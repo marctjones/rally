@@ -1,0 +1,112 @@
+#lang racket/base
+;; The one-line text field's model (docs/TEXT-ENGINE-DESIGN.md §8, "The chrome"): editing on a
+;; rackmac-text editor state (§4), pure, with no GUI. Every function takes a state and gives the
+;; next one; the field (text-field.rkt) keeps the current one and draws it. When Phase 3's engine
+;; has a single-line view, it replaces the field's drawing; this interface is what it must answer.
+;;
+;;   make-field-state       text -> a state, caret at the end, with undo
+;;   field-text  field-caret  field-anchor  field-range  field-selected-text
+;;   field-insert           replace the selection with text (typing, paste)
+;;   field-delete           'back 'forward 'word-back 'word-forward 'to-start: the selection, or that much
+;;   field-move             'left 'right 'word-left 'word-right 'start 'end, #:extend? for Shift
+;;   field-place            put the caret at a position (a click), #:extend? for Shift-click and drags
+;;   field-select-all  field-set-text  field-undo  field-redo
+;;
+;; One line: a line break or tab in inserted text becomes a space. Positions are characters (the
+;; grapheme layer of §4.1 is deferred for the engine, and so here). Typing and deleting within
+;; 500 ms join one undo step, when the caller passes #:time.
+(require racket/list racket/string "text-lib.rkt")
+(provide make-field-state field-text field-caret field-anchor field-range field-selected-text
+         field-insert field-delete field-move field-place field-select-all field-set-text
+         field-undo field-redo field-word-left field-word-right)
+
+(define (make-field-state [s ""])
+  (define t (one-line s))
+  (make-editor-state t #:selection (selection-cursor (string-length t)) #:extensions (list history-field)))
+
+(define (one-line s) (regexp-replace* #rx"[\r\n\t]+" s " "))
+
+(define (field-text st) (editor-state-string st))
+(define (main st) (selection-main (editor-state-selection st)))
+(define (field-caret st) (sel-range-head (main st)))
+(define (field-anchor st) (sel-range-anchor (main st)))
+;; The selection as (values from to); from = to for a caret.
+(define (field-range st) (let ([r (main st)]) (values (sel-range-from r) (sel-range-to r))))
+(define (field-selected-text st)
+  (define-values (from to) (field-range st))
+  (substring (field-text st) from to))
+
+(define (anns event time)
+  (append (list (cons user-event-annotation event)) (if time (list (cons time-annotation time)) '())))
+
+(define (select st anchor head)
+  (state-dispatch st (make-transaction st #:selection (selection-single anchor head))))
+
+;; Replaces [from, to) with s, the caret after it.
+(define (replace st from to s event time)
+  (define ins (one-line s))
+  (state-dispatch st (make-transaction st #:changes (list (list from to ins))
+                                       #:selection (selection-cursor (+ from (string-length ins)))
+                                       #:annotations (anns event time))))
+
+(define (field-insert st s #:event [event 'typing] #:time [time #f])
+  (define-values (from to) (field-range st))
+  (replace st from to s event time))
+
+;; ---- words: a run of letters and digits, as both platforms' Option/Ctrl-arrow step ----
+(define (word-char? c) (or (char-alphabetic? c) (char-numeric? c)))
+(define (field-word-left s pos)
+  (let* ([p (let loop ([p pos]) (if (and (> p 0) (not (word-char? (string-ref s (sub1 p))))) (loop (sub1 p)) p))])
+    (let loop ([p p]) (if (and (> p 0) (word-char? (string-ref s (sub1 p)))) (loop (sub1 p)) p))))
+(define (field-word-right s pos)
+  (define n (string-length s))
+  (let* ([p (let loop ([p pos]) (if (and (< p n) (not (word-char? (string-ref s p)))) (loop (add1 p)) p))])
+    (let loop ([p p]) (if (and (< p n) (word-char? (string-ref s p))) (loop (add1 p)) p))))
+
+(define (target st where)
+  (define s (field-text st)) (define c (field-caret st))
+  (case where
+    [(left) (max 0 (sub1 c))]
+    [(right) (min (string-length s) (add1 c))]
+    [(word-left) (field-word-left s c)]
+    [(word-right) (field-word-right s c)]
+    [(start) 0]
+    [(end) (string-length s)]
+    [else (raise-argument-error 'field-move "(or/c 'left 'right 'word-left 'word-right 'start 'end)" where)]))
+
+;; Without Shift, Left and Right on a selection go to its edge, as on both platforms.
+(define (field-move st where #:extend? [extend? #f])
+  (define-values (from to) (field-range st))
+  (cond
+    [extend? (select st (field-anchor st) (target st where))]
+    [(and (< from to) (eq? where 'left)) (select st from from)]
+    [(and (< from to) (eq? where 'right)) (select st to to)]
+    [else (let ([p (target st where)]) (select st p p))]))
+
+(define (field-place st pos #:extend? [extend? #f])
+  (define p (max 0 (min pos (string-length (field-text st)))))
+  (select st (if extend? (field-anchor st) p) p))
+
+(define (field-delete st what #:time [time #f])
+  (define-values (from to) (field-range st))
+  (define s (field-text st)) (define c (field-caret st))
+  (cond
+    [(< from to) (replace st from to "" 'delete time)]
+    [else
+     (define-values (a b)
+       (case what
+         [(back) (values (max 0 (sub1 c)) c)]
+         [(forward) (values c (min (string-length s) (add1 c)))]
+         [(word-back) (values (field-word-left s c) c)]
+         [(word-forward) (values c (field-word-right s c))]
+         [(to-start) (values 0 c)]
+         [else (raise-argument-error 'field-delete "(or/c 'back 'forward 'word-back 'word-forward 'to-start)" what)]))
+     (if (< a b) (replace st a b "" 'delete time) st)]))
+
+(define (field-select-all st) (select st 0 (string-length (field-text st))))
+
+;; A new text from outside (a caller's set-value): a fresh state, so undo never steps back across it.
+(define (field-set-text st s) (make-field-state s))
+
+(define (field-undo st) (let ([tr (undo-transaction st)]) (if tr (or (state-dispatch st tr) st) st)))
+(define (field-redo st) (let ([tr (redo-transaction st)]) (if tr (or (state-dispatch st tr) st) st)))

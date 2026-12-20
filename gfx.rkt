@@ -1,0 +1,215 @@
+#lang racket/base
+;; The drawing layer (docs/TEXT-ENGINE-DESIGN.md §6, decided 2026-12-13): the one interface every
+;; surface Rackmac paints itself draws through -- the status bar, the Library's painted lists,
+;; bench-table%, the text view, and later the custom controls of the chrome. Callers never send a
+;; message to a dc<%>; this module is the only place that does, so that Skia or racket/gui's GL
+;; canvas can replace racket/draw underneath without touching a caller.
+;;
+;; The interface is kept small on purpose; a new backend implements exactly these:
+;;
+;;   surfaces   gfx?  ->gfx  canvas-gfx  image-gfx  measure-gfx  gfx-backing-scale  gfx-size
+;;   mode       gfx-set-smoothing!   'aligned (snap to device pixels), 'smoothed, 'unsmoothed
+;;   fills      fill-rect!  fill-path!
+;;   strokes    stroke-line!  stroke-rect!  stroke-rounded-rect!
+;;   paths      make-path  path-move-to!  path-line-to!  path-curve-to!  path-close!  path-scale!
+;;   images     make-image  draw-image!
+;;   clipping   call-with-clip  call-with-translation
+;;   text       text-extent  text-width  draw-text!  text-x-at  text-index-at
+;;
+;; Every drawing call is stateless: it names its own color, width and font, so no call depends on
+;; what an earlier one left behind. The one exception is the smoothing mode, a property of the
+;; surface (like a canvas's antialiasing), which persists until it is set again.
+;;
+;; Values: a color is a color% or a color name (what ui/tokens.rkt's `token` returns); a font is a
+;; font% (what theme.rkt's `ui-font` returns); an image is a bitmap%. These are racket/draw's
+;; descriptions, plain data with no drawing in them; another backend reads their fields (rgb,
+;; face, size, weight; pixels) rather than replacing them. A path is this module's own value.
+;;
+;; Requires racket/draw only, never racket/gui: a canvas is reached by sending it `get-dc`, which
+;; every racket/gui canvas answers.
+(require racket/class racket/draw)
+(provide gfx? ->gfx canvas-gfx image-gfx measure-gfx gfx-backing-scale gfx-size
+         gfx-set-smoothing!
+         fill-rect! fill-path! stroke-line! stroke-rect! stroke-rounded-rect!
+         gfx-path? make-path path-move-to! path-line-to! path-curve-to! path-close! path-scale!
+         make-image draw-image!
+         call-with-clip call-with-translation
+         text-extent text-width draw-text! text-x-at text-index-at)
+
+;; ---- surfaces ---------------------------------------------------------------------------------
+
+(struct gfx (dc))
+
+;; A surface over a racket/draw dc<%>, or the surface itself. The one place a dc<%> becomes a
+;; surface: callers that are handed a dc at the edge (a test's bitmap-dc%, a print job) pass it
+;; straight to a drawing function, which calls this.
+(define (->gfx v)
+  (cond [(gfx? v) v]
+        [(is-a? v dc<%>) (gfx v)]
+        [else (raise-argument-error '->gfx "a gfx surface or a dc<%>" v)]))
+
+;; A racket/gui canvas's surface, for its on-paint.
+(define (canvas-gfx canvas) (gfx (send canvas get-dc)))
+
+;; A surface that draws into an image (from make-image or read-bitmap); `image-gfx-done!` is not
+;; needed: racket/draw flushes on every call.
+(define (image-gfx img) (gfx (new bitmap-dc% [bitmap img])))
+
+;; A surface for measuring text outside a paint (layout runs before anything is drawn). Text
+;; measured here matches text drawn on any surface at the same font.
+(define measure-surface #f)
+(define (measure-gfx)
+  (unless measure-surface (set! measure-surface (image-gfx (make-bitmap 1 1))))
+  measure-surface)
+
+(define (gfx-backing-scale g)
+  (define dc (gfx-dc g))
+  (if (is-a? dc bitmap-dc%)
+      (let ([bm (send dc get-bitmap)]) (if bm (send bm get-backing-scale) 1.0))
+      (send dc get-backing-scale)))
+
+;; The surface's size in logical units, as two values.
+(define (gfx-size g) (send (gfx-dc g) get-size))
+
+;; 'aligned: shapes snap to device pixels (crisp 1 px rules and fills); 'smoothed: antialiased
+;; at fractional positions (curves, rounded corners, icons); 'unsmoothed: neither.
+(define (gfx-set-smoothing! g mode)
+  (unless (memq mode '(aligned smoothed unsmoothed))
+    (raise-argument-error 'gfx-set-smoothing! "(or/c 'aligned 'smoothed 'unsmoothed)" mode))
+  (send (gfx-dc g) set-smoothing mode))
+
+;; ---- fills and strokes ------------------------------------------------------------------------
+
+(define (fill-rect! g color x y w h)
+  (define dc (gfx-dc g))
+  (send dc set-pen color 1 'transparent)
+  (send dc set-brush color 'solid)
+  (send dc draw-rectangle x y w h))
+
+(define (stroke-line! g color width x0 y0 x1 y1)
+  (define dc (gfx-dc g))
+  (send dc set-pen color width 'solid)
+  (send dc draw-line x0 y0 x1 y1))
+
+;; An outline of `width`, centered on the rectangle's edge (as a pen draws it).
+(define (stroke-rect! g color width x y w h)
+  (define dc (gfx-dc g))
+  (send dc set-pen color width 'solid)
+  (send dc set-brush color 'transparent)
+  (send dc draw-rectangle x y w h))
+
+(define (stroke-rounded-rect! g color width x y w h radius)
+  (define dc (gfx-dc g))
+  (send dc set-pen color width 'solid)
+  (send dc set-brush color 'transparent)
+  (send dc draw-rounded-rectangle x y w h radius))
+
+;; ---- paths ------------------------------------------------------------------------------------
+
+(struct gfx-path (p))
+(define (make-path) (gfx-path (new dc-path%)))
+(define (path-move-to! p x y) (send (gfx-path-p p) move-to x y))
+(define (path-line-to! p x y) (send (gfx-path-p p) line-to x y))
+(define (path-curve-to! p x1 y1 x2 y2 x3 y3) (send (gfx-path-p p) curve-to x1 y1 x2 y2 x3 y3))
+(define (path-close! p) (send (gfx-path-p p) close))
+(define (path-scale! p sx sy) (send (gfx-path-p p) scale sx sy))
+
+;; Fills `path` offset by (dx, dy), with the nonzero winding rule.
+(define (fill-path! g color path dx dy)
+  (define dc (gfx-dc g))
+  (send dc set-pen color 1 'transparent)
+  (send dc set-brush color 'solid)
+  (send dc draw-path (gfx-path-p path) dx dy 'winding))
+
+;; ---- images -----------------------------------------------------------------------------------
+
+;; A w x h (logical) image at `scale` device pixels per unit, transparent unless `opaque?`.
+(define (make-image w h #:scale [scale 1.0] #:opaque? [opaque? #f])
+  (make-bitmap w h (not opaque?) #:backing-scale scale))
+
+;; Draws img with its top left at x, y; or, given #:part (list sx sy sw sh), only that rectangle of
+;; it (in the image's own units), with that rectangle's top left at x, y.
+(define (draw-image! g img x y #:part [part #f])
+  (if part
+      (send (gfx-dc g) draw-bitmap-section img x y (car part) (cadr part) (caddr part) (cadddr part))
+      (send (gfx-dc g) draw-bitmap img x y)))
+
+;; ---- clipping and translation -----------------------------------------------------------------
+
+;; Runs thunk with drawing clipped to the rectangle (intersected with any clip already in force),
+;; and restores the clip afterwards.
+(define (call-with-clip g x y w h thunk)
+  (define dc (gfx-dc g))
+  (define old (send dc get-clipping-region))
+  (define r (new region% [dc dc]))
+  (send r set-rectangle x y (max 0 w) (max 0 h))
+  (when old (send r intersect old))
+  (send dc set-clipping-region r)
+  (dynamic-wind void thunk (lambda () (send dc set-clipping-region old))))
+
+;; Runs thunk with the origin moved by (dx, dy), and restores it afterwards.
+(define (call-with-translation g dx dy thunk)
+  (define dc (gfx-dc g))
+  (define-values (ox oy) (send dc get-origin))
+  (send dc set-origin (+ ox dx) (+ oy dy))
+  (dynamic-wind void thunk (lambda () (send dc set-origin ox oy))))
+
+;; ---- text -------------------------------------------------------------------------------------
+
+;; s's width, height, descent and ascent in `font`, as four values.
+(define (text-extent g s font)
+  (send (gfx-dc g) get-text-extent s font))
+
+(define (text-width g s font)
+  (define-values (w h d a) (send (gfx-dc g) get-text-extent s font))
+  w)
+
+;; s with its top-left at (x, y), in `font` and `color`, on a transparent ground. combine?: let the
+;; text shaper join across characters (kerning, ligatures) where it can, as a paragraph is shaped;
+;; #f draws character by character, which measures identically to text-extent.
+(define (draw-text! g s x y font color #:combine? [combine? #f])
+  (define dc (gfx-dc g))
+  (send dc set-font font)
+  (send dc set-text-foreground color)
+  (send dc draw-text s x y combine?))
+
+;; The x offset of the boundary before character i of s, as drawn from x = 0.
+(define (text-x-at g s font i)
+  (if (<= i 0) 0 (text-width g (substring s 0 (min i (string-length s))) font)))
+
+;; The character boundary of s nearest to x (0 to (string-length s)), by bisection on the width
+;; of prefixes: O(log n) measurements, never one per character.
+(define (text-index-at g s font x)
+  (define n (string-length s))
+  (cond
+    [(<= x 0) 0]
+    [(>= x (text-width g s font)) n]
+    [else
+     ;; lo's prefix ends at or before x; hi's after it
+     (let loop ([lo 0] [hi n])
+       (if (<= (- hi lo) 1)
+           (let ([xl (text-x-at g s font lo)] [xh (text-x-at g s font hi)])
+             (if (<= (- x xl) (- xh x)) lo hi))
+           (let ([mid (quotient (+ lo hi) 2)])
+             (if (<= (text-x-at g s font mid) x) (loop mid hi) (loop lo mid)))))]))
+
+;; ---- added for the chrome's controls (rackmac/ui/controls/, #536) -----------------------------
+;; Kept apart from the interface above, with its own provide, so additions from parallel work on
+;; the text view (Phase 3) do not touch the same lines.
+(provide fill-rounded-rect!)
+
+;; A filled rectangle with corners of `radius` (as a button's or a checkbox's ground is drawn).
+(define (fill-rounded-rect! g color x y w h radius)
+  (define dc (gfx-dc g))
+  (send dc set-pen color 1 'transparent)
+  (send dc set-brush color 'solid)
+  (send dc draw-rounded-rectangle x y w h radius))
+
+;; ---- added for the text view's widgets (Phase 4, F0) ---------------------------------------------
+;; Kept apart, with its own provide, as above.
+(provide draw-image-scaled!)
+
+;; Draws all of img into the box (x y w h), scaled smoothly (an image preview drawn at the size its
+;; widget was given).
+(define (draw-image-scaled! g img x y w h)
+  (send (gfx-dc g) draw-bitmap-section-smooth img x y w h 0 0 (send img get-width) (send img get-height)))
