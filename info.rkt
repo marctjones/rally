@@ -1,7 +1,7 @@
 #lang info
-;; canopy: a widget toolkit for Racket, drawn through racket/draw. It requires nothing of
-;; Rackmac; Rackmac depends on it. Working name until it is published.
-(define collection "canopy")
+;; Rally (owner's name, 2026-12-20): a widget toolkit for Racket, drawn through racket/draw. It requires nothing of
+;; Rackmac; Rackmac depends on it.
+(define collection "rally")
 (define deps '("base" "gui-lib" "draw-lib" "rackmac-text"))
 (define build-deps '("rackunit-lib"))
 (define pkg-desc "A widget toolkit for racket/gui canvases, drawn through racket/draw: inline input methods first")

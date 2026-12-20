@@ -1,5 +1,5 @@
 #lang racket/base
-;; A theme: the colours, fonts and metrics canopy's controls are drawn with, as one immutable value.
+;; A theme: the colours, fonts and metrics rally's controls are drawn with, as one immutable value.
 ;; Pure, racket/draw only.
 ;;
 ;;   (make-theme #:colors h #:font f #:bold-font b #:metrics m)   h: role -> a color% or color name;
@@ -11,7 +11,7 @@
 ;;                                         each time, so it can follow light and dark itself
 ;;
 ;; Which theme a drawing uses: the one call-with-theme names for its dynamic extent (a control with
-;; a theme of its own paints under it), else the app's source, else canopy's own light theme. A
+;; a theme of its own paints under it), else the app's source, else rally's own light theme. A
 ;; drawing function never reads a theme from anywhere else, so a test draws any theme it is given.
 ;;
 ;; The roles controls use: surface (a box's fill), text, text-2 (quieter text), text-disabled,
@@ -23,7 +23,7 @@
 
 (struct theme (colors font bold-font metrics))
 
-;; Metrics a control's layout reads from its theme, with canopy's own values.
+;; Metrics a control's layout reads from its theme, with rally's own values.
 (define default-metrics
   (hasheq 'radius-sm 3         ; inputs: fields, pop-ups
           'radius-md 4         ; buttons
@@ -47,7 +47,7 @@
   (hash-ref c role (lambda () (hash-ref c 'text "black"))))
 (define (theme-metric t key) (hash-ref (theme-metrics t) key))
 
-;; canopy's own: a light, quiet palette.
+;; rally's own: a light, quiet palette.
 (define default-theme
   (make-theme #:colors (hasheq 'surface "#F8F8F6" 'text "#2A2A28" 'text-2 "#686860" 'text-disabled "#888880"
                                'stroke "#DCDCD4" 'line-highlight "#EFEFE9" 'selection "#D5E3D3"

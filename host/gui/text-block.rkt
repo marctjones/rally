@@ -7,7 +7,7 @@
 ;; It takes no focus. The wheel scrolls it by whole lines; lines that do not fit are not drawn, so
 ;; no text is drawn under a clip (look.rkt says why).
 (require racket/class racket/gui/base racket/list racket/string racket/math
-         "../gfx.rkt" "../look.rkt" "control.rkt")
+         "../../gfx.rkt" "../../look.rkt" "control.rkt")
 (provide text-block-control% draw-text-block wrap-lines)
 
 (define pad 6)

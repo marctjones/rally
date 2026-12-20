@@ -1,7 +1,7 @@
 #lang racket/base
-;; The base every canopy control is built on (docs/TEXT-ENGINE-DESIGN.md §8, "The chrome"): a
+;; The base every rally control is built on (docs/TEXT-ENGINE-DESIGN.md §8, "The chrome"): a
 ;; canvas% subclass, placed in ordinary racket/gui panels, that draws itself through the drawing
-;; layer (canopy/gfx.rkt) and keeps the state every control shares -- hover, pressed, focus, enabled --
+;; layer (rally/gfx.rkt) and keeps the state every control shares -- hover, pressed, focus, enabled --
 ;; plus Rackmac's own keyboard traversal: Tab and Shift-Tab between controls, Return for the
 ;; window's default button, Escape to close a dialog.
 ;;
@@ -23,7 +23,7 @@
 ;; The canvas is 'transparent: what lies between a control's shapes is the window's own ground,
 ;; which follows the app's appearance (appearance.rkt sets NSApplication's), so a control never
 ;; paints a patch of another grey around itself.
-(require racket/class racket/gui/base racket/list "../gfx.rkt" "../look.rkt" (only-in "../theme.rkt" call-with-theme))
+(require racket/class racket/gui/base racket/list "../../gfx.rkt" "../../look.rkt" (only-in "../../theme.rkt" call-with-theme))
 (provide control% control? refresh-all-controls!
          focus-order set-focus-order! move-focus! focus-mover
          press-default! close-dialog!)

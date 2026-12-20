@@ -3,7 +3,7 @@
 ;; group-box-panel%, which draws the platform's box: a vertical-panel% (a layout panel, reused as
 ;; it is) whose first child is its title, a bold label-control%. The rows the caller adds follow it.
 ;; get-label answers the title, as group-box-panel%'s does.
-(require racket/class racket/gui/base "../look.rkt" "simple.rkt")
+(require racket/class racket/gui/base "../../look.rkt" "simple.rkt")
 (provide group-panel%)
 
 (define group-panel%

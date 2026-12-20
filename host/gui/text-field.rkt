@@ -17,7 +17,7 @@
 ;; Phase 3 replaces how the field is drawn with the engine's view in single-line mode; what it keeps
 ;; is this class's small interface (get-value, set-value, the callback) and field-model.rkt.
 (require racket/class racket/gui/base racket/math
-         "../gfx.rkt" "../look.rkt" "control.rkt" "../field-model.rkt"
+         "../../gfx.rkt" "../../look.rkt" "control.rkt" "../../field-model.rkt"
          "input-method.rkt")
 (provide text-field-control% draw-text-field field-clipboard field-first-visible field-visible-end)
 

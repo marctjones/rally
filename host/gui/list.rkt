@@ -16,7 +16,7 @@
 ;; `text-2`, on a 1 px rule; Left and Right move between them. Callback event: 'tab-panel. It is the
 ;; row only: what each tab shows is the caller's (frame.rkt's document tabs keep their own panel).
 (require racket/class racket/gui/base racket/list racket/math
-         "../gfx.rkt" "../look.rkt" "control.rkt")
+         "../../gfx.rkt" "../../look.rkt" "control.rkt")
 (provide list-control% draw-list list-row-height list-visible-rows column-layout
          tabs-control% draw-tabs tabs-layout)
 

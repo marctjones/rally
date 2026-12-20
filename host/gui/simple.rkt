@@ -7,7 +7,7 @@
 ;; control changes the class it makes and little else; callbacks get (control event) with the event
 ;; types racket/gui uses: 'button, 'check-box, 'choice.
 (require racket/class racket/gui/base racket/list racket/math
-         "../gfx.rkt" "../look.rkt" "control.rkt")
+         "../../gfx.rkt" "../../look.rkt" "control.rkt")
 (provide label-control% button-control% checkbox-control% chooser-control%
          draw-label draw-button draw-checkbox draw-chooser
          label-size button-size checkbox-size chooser-layout

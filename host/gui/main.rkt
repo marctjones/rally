@@ -1,5 +1,5 @@
 #lang racket/base
-;; canopy's controls: each a canvas% drawing itself through the drawing layer (../gfx.rkt), placed
+;; rally's controls: each a canvas% drawing itself through the drawing layer (../gfx.rkt), placed
 ;; in ordinary racket/gui panels, with hover, pressed, disabled and focus states, light and dark
 ;; through the theme (../theme.rkt), 1x and 2x, keyboard use and a Tab order of its own.
 ;;
