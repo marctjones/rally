@@ -632,9 +632,11 @@
 ;; the nearest relayout boundary (docs/DESIGN.md §6, rally #133): an ancestor whose size does not
 ;; follow its content, because it was laid out under tight constraints or its type says so. The climb
 ;; stops there, and the owner is told where ('layout boundary) and lays out from it. It goes on past a
-;; boundary whose natural size someone asked for since it last changed (a grid's auto track holds a
+;; boundary whose natural size someone asked for since it last changed (a grid's auto column holds a
 ;; child tight at a size that came from the child), and to the top in a tree no owner holds, which
-;; nothing would lay out from a boundary.
+;; nothing would lay out from a boundary. element-boundary? is #t for a boundary; layout.rkt's
+;; layout-child! sets it, and gives 'measured to an element whose tight size its parent took from a
+;; loose layout of it (a grid's auto row).
 (define (invalidate! el kinds)
   (for ([k (in-list kinds)])
     (unless (flag? el k) (set-element-flags! el (cons k (element-flags el)))))
@@ -650,16 +652,17 @@
            (define asked? (and (element-intrinsic p) (not (fixed-size? p))))
            (set-element-intrinsic! p #f)
            (unless (flag? p 'measure) (set-element-flags! p (cons 'measure (element-flags p))))
-           (if (and owner (element-boundary? p) (not asked?)) p (climb p))])))
+           (if (and owner (eq? (element-boundary? p) #t) (not asked?)) p (climb p))])))
     (when owner (owner 'layout stop)))
   (when owner (owner 'invalidated el kinds)))
 ;; Its width and height are both given: its natural size is those, whatever it holds.
 (define (fixed-size? el) (and (property el 'width) (property el 'height) #t))
 
-;; el's painter is to run again when el is next painted, and nothing is damaged: for what changes
-;; what the painter may read without changing where anything is (its layout ran again).
+;; el's painter is to run again when el is next painted, and nothing is damaged and nothing inside el
+;; is drawn again for it: for what changes what the painter may read without changing where anything
+;; is or what el's properties say (its layout ran again).
 (define (mark-repaint! el)
-  (unless (flag? el 'paint) (set-element-flags! el (cons 'paint (element-flags el)))))
+  (unless (flag? el 'repaint) (set-element-flags! el (cons 'repaint (element-flags el)))))
 
 ;; Whether el clips its children to its bounds: a repaint boundary (docs/DESIGN.md §6, rally #147).
 (define (element-clips? el)

@@ -276,6 +276,12 @@
 ;; (a label with its button's look). Each run takes the next stamp of `paint-clock`, kept with the list.
 (define paint-clock 0)
 
+;; For tests (private/display-list.rkt): #f, or a procedure given an element that is being replayed, the
+;; list kept for it and what its painter draws now. The two differ when something the painter reads
+;; changed and nothing marked the element for paint.
+(define current-replay-check (make-parameter #f))
+(module+ checking (provide current-replay-check))
+
 ;; under: the theme the element's parent was painted with (#f at the top): the drawing theme is set
 ;; where a subtree's theme differs, and holds for the subtree. above: the newest stamp among the
 ;; ancestors' painters.
@@ -287,18 +293,32 @@
       (define t (element-theme el))
       (define (paint!)
         (define was (element-painted el))
+        (define (record)
+          (define recorder (recording-gfx g))
+          (define bd (property el 'backdrop))
+          (when bd (bd el recorder (rect-w b) (rect-h b)))
+          ((element-type-paint (element-type el)) el recorder (rect-w b) (rect-h b))
+          (recorded recorder))
         (define ops
           (cond
-            [(and was (not (flag? el 'paint)) (>= (car was) above)) (cdr was)]
+            [(and was (not (flag? el 'paint)) (>= (car was) above))
+             (cond
+               [(flag? el 'repaint)
+                ;; its layout ran and nothing of its own changed: what it draws may differ, what the
+                ;; elements inside it read from it does not, so it keeps its stamp and they replay
+                (define ops (record))
+                (set-element-painted! el (cons (car was) ops))
+                (clear-flag! el 'repaint)
+                ops]
+               [else
+                (define check (current-replay-check))
+                (when check (check el (cdr was) (record)))
+                (cdr was)])]
             [else
-             (define recorder (recording-gfx g))
-             (define bd (property el 'backdrop))
-             (when bd (bd el recorder (rect-w b) (rect-h b)))
-             ((element-type-paint (element-type el)) el recorder (rect-w b) (rect-h b))
-             (define ops (recorded recorder))
+             (define ops (record))
              (set! paint-clock (add1 paint-clock))
              (set-element-painted! el (cons paint-clock ops))
-             (clear-flag! el 'paint)
+             (clear-flag! el 'paint) (clear-flag! el 'repaint)
              ops]))
         (unless (null? ops) (call-with-translation g x y (lambda () (replay! g ops))))
         (define below (max above (car (element-painted el))))

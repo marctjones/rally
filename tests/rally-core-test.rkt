@@ -292,14 +292,14 @@
   (check-equal? (text-field-value f) "ab")
   (check-equal? (pixels) before "nothing of the composition is left"))
 
-(test-case "text input: a long value scrolls by whole characters to keep the caret in view"
+(test-case "text input: a long value scrolls to keep the caret in view"
   (define f (text-field #:value (make-string 200 #\m) #:width 140))
   (define hl (make-headless (column #:align 'start f) #:width 300 #:height 60 #:theme light-theme))
   (headless-key! hl 'tab)
   (headless-key! hl 'end)
-  (check-true (> (hash-ref (element-data f) 'first) 150))
+  (check-true (> (hash-ref (element-data f) 'scroll) 1000))
   (headless-key! hl 'home)
-  (check-equal? (hash-ref (element-data f) 'first) 0))
+  (check-true (zero? (hash-ref (element-data f) 'scroll))))
 
 (require "../controls/choice.rkt" "../elements/scroll-area.rkt")
 

@@ -7,7 +7,7 @@
          "../geom.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording) "../private/element.rkt" "../private/display-list.rkt"
          "../layout.rkt" "../root.rkt" "../theme.rkt" "../controls/base.rkt" "../controls/simple.rkt"
          "../elements/text-field.rkt" "../elements/scroll-area.rkt"
-         "../theme/default.rkt" "../host/headless.rkt")
+         "../theme/default.rkt" "../host/headless.rkt" "../text-layout.rkt" "../host/pango-text.rkt")
 
 (define ran '())                       ; the names of the elements whose painter ran, newest first
 (define (reset!) (set! ran '()))
@@ -151,3 +151,37 @@
   (check-equal? (text-field-value f) "abcd")
   (check-equal? (filter (lambda (n) (memq n '(top row beside other))) ran) '()
                 "the pane's ancestors and neighbours are replayed, not painted"))
+
+(test-case "the replay check finds a painter whose source changed and told nobody, and passes one that told"
+  (define shade (box "red"))
+  (define-element careless
+    #:intrinsic (lambda (el) (size 20 20))
+    #:paint (lambda (el g w h) (fill-rect! g (unbox shade) 0 0 w h)))
+  (define el (careless))
+  (define hl (make-headless el #:width 40 #:height 40 #:theme light-theme))
+  (headless-frame! hl)
+  (check-equal? (element-kept-display-list el) (element-display-list el))
+  (check-equal? (call-with-replay-check (lambda () (headless-paint-all! hl))) '() "nothing changed")
+  (set-box! shade "blue")
+  (define stale (call-with-replay-check (lambda () (headless-paint-all! hl))))
+  (check-equal? (map car stale) (list el))
+  (check-equal? (cadr (car stale)) '((fill-rect "red" 0 0 40 40)) "what is replayed")
+  (check-equal? (caddr (car stale)) '((fill-rect "blue" 0 0 40 40)) "what the painter draws now")
+  (invalidate! el '(paint))
+  (check-equal? (call-with-replay-check (lambda () (headless-frame! hl) (headless-paint-all! hl))) '()))
+
+(test-case "a text layout is one operation of its list, and a replay draws its pixels"
+  (define font (theme-font light-theme))
+  (define l (lay-out-text pango-shaper (list (styled-run "Agj" font "black"))))
+  (define-element words
+    #:intrinsic (lambda (el) (size 60 30))
+    #:paint (lambda (el g w h) (fill-rect! g "white" 0 0 w h) (draw-text-layout! g l 4 3)))
+  (define el (words))
+  (define hl (make-headless el #:width 60 #:height 30 #:theme light-theme))
+  (headless-frame! hl)
+  (check-equal? (element-kept-display-list el) '((fill-rect "white" 0 0 60 30) (drawn (text-layout "Agj" 4 3) draw)))
+  (define first-pixels (pixels hl))
+  (check-true (for/or ([b (in-bytes first-pixels)]) (< b 100)) "the text was drawn")
+  (headless-paint-all! hl)
+  (check-true (element-replayed? el))
+  (check-equal? (pixels hl) first-pixels))

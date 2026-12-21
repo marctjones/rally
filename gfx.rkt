@@ -15,6 +15,7 @@
 ;;   images     make-image  draw-image!
 ;;   clipping   call-with-clip  call-with-translation
 ;;   text       text-extent  text-width  draw-text!  text-x-at  text-index-at
+;;   native     gfx-bitmap-target, for a host's text shaper
 ;;
 ;; Every drawing call is stateless: it names its own color, width and font, so no call depends on
 ;; what an earlier one left behind. The one exception is the smoothing mode, a property of the
@@ -39,6 +40,7 @@
   [measure-gfx (-> gfx?)]
   [gfx-backing-scale (-> gfx? (and/c real? positive?))]
   [gfx-size (-> gfx? (values real? real?))]
+  [gfx-bitmap-target (-> gfx? (values (or/c #f image/c) real? real? (or/c #f (list/c real? real? real? real?))))]
   [gfx-set-smoothing! (-> gfx? (or/c 'aligned 'smoothed 'unsmoothed) void?)]
   [fill-rect! (-> gfx? color/c real? real? real? real? void?)]
   [fill-rounded-rect! (-> gfx? color/c real? real? real? real? real? void?)]
@@ -66,10 +68,11 @@
 
 ;; ---- surfaces ---------------------------------------------------------------------------------
 
-;; dc: what it draws into, or what a recording surface measures with. ops: #f for a surface that
-;; draws; for one that records (below), what was recorded so far, newest first.
-(struct gfx (dc [ops #:mutable]))
-(define (surface dc) (gfx dc #f))
+;; clip: the rectangle drawing is held to, as a list x y w h in the surface's own units whatever the origin, or #f.
+;; Kept here because a dc's region cannot say it: the bounding box of an intersection is that of the union.
+;; ops: #f for a surface that draws; for one that records (below), what was recorded so far, newest first.
+(struct gfx (dc [clip #:mutable] [ops #:mutable]))
+(define (surface dc) (gfx dc #f #f))
 
 ;; A surface over a racket/draw dc<%>, or the surface itself. The one place a dc<%> becomes a
 ;; surface: callers that are handed a dc at the edge (a test's bitmap-dc%, a print job) pass it
@@ -95,6 +98,15 @@
 
 ;; The surface's size in logical units, as two values.
 (define (gfx-size g) (send (gfx-dc g) get-size))
+
+;; What a host's text shaper (host/pango-text.rkt) needs to draw on the surface itself: the image, the origin's x
+;; and y in the image's logical units, and the clip as a list x y w h in the same units, or #f for none. The image
+;; is #f when the surface is not one (a printer's). Rally moves the origin and clips to rectangles, and never
+;; scales or rotates (call-with-translation, call-with-clip), so these say all there is.
+(define (gfx-bitmap-target g)
+  (define dc (gfx-dc g))
+  (define-values (ox oy) (send dc get-origin))
+  (values (and (is-a? dc bitmap-dc%) (send dc get-bitmap)) ox oy (gfx-clip g)))
 
 ;; 'aligned: shapes snap to device pixels (crisp 1 px rules and fills); 'smoothed: antialiased
 ;; at fractional positions (curves, rounded corners, icons); 'unsmoothed: neither.
@@ -198,8 +210,17 @@
      (define r (new region% [dc dc]))
      (send r set-rectangle x y (max 0 w) (max 0 h))
      (when old (send r intersect old))
+     (define-values (ox oy) (send dc get-origin))
+     (define outer (gfx-clip g))
+     (define x0 (+ x ox)) (define y0 (+ y oy)) (define x1 (+ x0 (max 0 w))) (define y1 (+ y0 (max 0 h)))
+     (define inner
+       (if outer
+           (let ([left (max x0 (car outer))] [top (max y0 (cadr outer))])
+             (list left top (max 0 (- (min x1 (+ (car outer) (caddr outer))) left)) (max 0 (- (min y1 (+ (cadr outer) (cadddr outer))) top))))
+           (list x0 y0 (- x1 x0) (- y1 y0))))
      (send dc set-clipping-region r)
-     (dynamic-wind void thunk (lambda () (send dc set-clipping-region old)))]))
+     (set-gfx-clip! g inner)
+     (dynamic-wind void thunk (lambda () (send dc set-clipping-region old) (set-gfx-clip! g outer)))]))
 
 ;; Runs thunk with the origin moved by (dx, dy), and restores it afterwards.
 (define (call-with-translation g dx dy thunk)
@@ -313,9 +334,20 @@
    (contract-out
     [recording-gfx (-> gfx? gfx?)]
     [recorded (-> gfx? list?)]
-    [replay! (-> gfx? list? void?)]))
+    [replay! (-> gfx? list? void?)]
+    [draw-or-record! (-> gfx? any/c (-> gfx? any) void?)]
+    [path-datum (-> gfx-path? any/c)]))
+  ;; What a path holds, as data two paths can be compared by.
+  (define (path-datum p) (call-with-values (lambda () (send (gfx-path-p p) get-datum)) list))
+  ;; For drawing that goes past this module's calls (a text shaper's, straight onto the image): on a surface
+  ;; that draws, draws now; on one that records, becomes one operation that draws when replayed. `what` says
+  ;; what it is to a reader of the list; it is not drawn from.
+  (define (draw-or-record! g what draw)
+    (if (gfx-ops g)
+        (record! g (vector 'drawn what draw))
+        (void (draw g))))
   ;; A surface that records, measuring as `over` does.
-  (define (recording-gfx over) (gfx (gfx-dc over) '()))
+  (define (recording-gfx over) (gfx (gfx-dc over) #f '()))
   ;; What it has recorded, oldest first.
   (define (recorded g) (reverse (or (gfx-ops g) '())))
   ;; Draws a display list on g.
@@ -333,6 +365,7 @@
         [(image) (draw-image! g (at 1) (at 2) (at 3) #:part (at 4) #:size (at 5))]
         [(image-scaled) (draw-image-scaled! g (at 1) (at 2) (at 3) (at 4) (at 5))]
         [(smoothing) (gfx-set-smoothing! g (at 1))]
+        [(drawn) (void ((at 2) g))]
         [(clip) (call-with-clip g (at 1) (at 2) (at 3) (at 4) (lambda () (replay! g (at 5))))]
         [(translate) (call-with-translation g (at 1) (at 2) (lambda () (replay! g (at 3))))]
         [else (raise-argument-error 'replay! "a display-list operation" op)]))))

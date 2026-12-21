@@ -9,12 +9,33 @@
 ;;                              1), a font is (font face size weight), an image is the symbol image,
 ;;                              a path the symbol path; clip and translate end with a list.
 ;;   (element-replayed? el)     whether el's next paint replays what it drew last, running no painter
+;;   (element-kept-display-list el)  the list kept for el from its last paint, or #f: what a replay draws
+;;   (call-with-replay-check thunk)  runs thunk with every replay checked against what the painter
+;;                              draws now; -> the stale ones, each (list element kept now). A painter
+;;                              runs more often under it, so a test that counts painter runs cannot.
 (require racket/class racket/draw racket/contract/base
-         "element.rkt" "../geom.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording) "../theme.rkt" "../root.rkt")
+         "element.rkt" "../geom.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording) "../theme.rkt" "../root.rkt"
+         (submod "../root.rkt" checking))
 (provide
  (contract-out
   [element-display-list (-> element? list?)]
-  [element-replayed? (-> element? boolean?)]))
+  [element-replayed? (-> element? boolean?)]
+  [element-kept-display-list (-> element? (or/c #f list?))]
+  [call-with-replay-check (-> (-> any) list?)]))
+
+(define (element-kept-display-list el)
+  (define kept (element-painted el))
+  (and kept (map readable (cdr kept))))
+
+(define (call-with-replay-check thunk)
+  (define stale '())
+  (define (check el kept now)
+    (define k (map comparable kept)) (define n (map comparable now))
+    (unless (equal? k n) (set! stale (cons (list el k n) stale))))
+  (parameterize ([current-replay-check check]) (thunk))
+  (reverse stale))
+;; As readable, with a path as what it holds.
+(define (comparable op) (readable op path-datum))
 
 (define (element-display-list el)
   (define b (element-bounds el))
@@ -34,14 +55,15 @@
                   (>= (car (element-painted el)) (car (element-painted a)))
                   (up (element-parent a)))))))
 
-(define (readable op)
+(define (readable op [path (lambda (p) 'path)])
   (for/list ([v (in-vector op)])
     (cond
       [(is-a? v color%) (color->string v)]
       [(is-a? v font%) (list 'font (send v get-face) (send v get-size) (send v get-weight))]
       [(is-a? v bitmap%) 'image]
-      [(gfx-path? v) 'path]
-      [(and (pair? v) (vector? (car v))) (map readable v)]
+      [(gfx-path? v) (path v)]
+      [(procedure? v) 'draw]
+      [(and (pair? v) (vector? (car v))) (for/list ([o (in-list v)]) (readable o path))]
       [else v])))
 (define (color->string c)
   (define (hex n) (string-append (if (< n 16) "0" "") (number->string n 16)))
