@@ -22,7 +22,7 @@
 ;; strip, or a list with separators measures every row and shows them all. Selection and open rows
 ;; are keys, so they survive the source changing under them; closing a branch over the selection
 ;; moves it to the row that closed. Like every control, it reports changes through its callbacks
-;; and does not write into observables it is given.
+;; and does not write into signals it is given.
 ;;
 ;; Control theme parts ('items by default; menus use 'menu, tab strips 'tab-list): 'selected,
 ;; 'hover, 'selected-hover (row backgrounds and text), 'indicator (the selected row's accent mark),

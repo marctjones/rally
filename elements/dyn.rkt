@@ -1,6 +1,6 @@
 #lang racket/base
 ;; dyn (layer 4; primitive): the one child that a value calls for. When the value changes (it is
-;; usually an observable), the child is made again from it; with #:keep? each child made is kept by
+;; usually a signal), the child is made again from it; with #:keep? each child made is kept by
 ;; its value, so switching back shows the same element, with its scroll and selection.
 ;;
 ;;   (dyn page (lambda (i) (list-ref pages i)) #:keep? #t)

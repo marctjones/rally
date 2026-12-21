@@ -27,7 +27,7 @@
 ;; Each element has a process-unique id, also its accessibility node id, and a key for the view
 ;; layer's matching. The tree belongs to the interface thread.
 (require racket/list racket/string racket/contract/base (for-syntax racket/base racket/syntax)
-         "prop.rkt" "geom.rkt" "obs.rkt")
+         "prop.rkt" "geom.rkt" "signal.rkt")
 (provide define-element props (struct-out eclass) base-class
          element? element-id element-class element-key set-element-key! element-parent element-children
          element-size element-bounds set-element-size! set-element-bounds! element-last-c set-element-last-c!
@@ -179,14 +179,14 @@
 ;; The constructor: keywords set properties, positional arguments are children (#f dropped), and a
 ;; non-element first argument sets the class's content property. It accepts exactly the class's
 ;; properties as keywords (plus #:key), so procedure-keywords lists them and Racket rejects any other
-;; at the call; each value, or an observable's current value, is checked against its property's
+;; at the call; each value, or a signal's current value, is checked against its property's
 ;; contract, blaming the caller.
 (define (element-constructor c)
   (define kws (sort (cons '#:key (for/list ([n (in-hash-keys (eclass-props c))]) (string->keyword (symbol->string n))))
                     keyword<?))
   (define (check! name v)
     (define p (class-prop c name))
-    (define v* (if (obs? v) (obs-peek v) v))
+    (define v* (if (signal? v) (signal-ref v) v))
     (unless (prop-accepts? p v*)
       (raise-argument-error (eclass-name c) (format "~a for #:~a" (contract-name (prop-contract p)) name) v*)))
   (define proc
@@ -197,14 +197,14 @@
          (define name (string->symbol (keyword->string k)))
          (cond
            [(eq? name 'key) (set-element-key! el v)]
-           [(and (class-prop c name) (obs? v)) (check! name v) (bind-prop! el name v)]
+           [(and (class-prop c name) (signal? v)) (check! name v) (bind-prop! el name v)]
            [(class-prop c name) (check! name v) (hash-set! (element-locals el) name v)]
            [else (raise-arguments-error (eclass-name c) (format "no property ~a" name))]))
        (define rest
          (cond
            [(and (pair? args) (not (element? (car args))) (car args) (eclass-content c))
             (check! (eclass-content c) (car args))
-            (if (obs? (car args))
+            (if (signal? (car args))
                 (bind-prop! el (eclass-content c) (car args))
                 (hash-set! (element-locals el) (eclass-content c) (car args)))
             (cdr args)]
@@ -215,22 +215,22 @@
        el)))
   (procedure-rename (procedure-reduce-keyword-arity proc (arity-at-least 0) '() kws) (eclass-name c)))
 
-;; A property that follows an observable: its local value is the observable's, now and after
+;; A property that follows a signal: its local value is the signal's, now and after
 ;; each change. Binding is one way, as in gui-easy: data flows down, and a control reports a change
-;; through its callback without writing into the observable; the caller decides whether to store it.
+;; through its callback without writing into the signal; the caller decides whether to store it.
 ;; The observer holds the element weakly and drops itself once the element is gone, so a dropped
-;; element leaves nothing behind on a long-lived observable.
+;; element leaves nothing behind on a long-lived signal.
 (define (bind-prop! el name o)
-  (hash-set! (element-locals el) name (obs-peek o))
+  (hash-set! (element-locals el) name (signal-ref o))
   (hash-set! (hash-ref! (element-data el) 'bindings make-hasheq) name o)
   (define wb (make-weak-box el))
-  (obs-observe! o (lambda (v)
+  (signal-observe! o (lambda (v)
                     (define e (weak-box-value wb))
-                    (if e (set-prop! e name v) obs-drop))))
+                    (if e (set-prop! e name v) signal-drop))))
 (define (element-binding el name) (hash-ref (hash-ref (element-data el) 'bindings (hasheq)) name #f))
 ;; A control's own change to a property (a checkbox's checked?, a field's text): it takes effect when
-;; the property is not bound to an observable (an uncontrolled control). A bound one shows what the
-;; observable says, so the change shows once the caller's callback stores it.
+;; the property is not bound to a signal (an uncontrolled control). A bound one shows what the
+;; signal says, so the change shows once the caller's callback stores it.
 (define (set-uncontrolled! el name v)
   (unless (element-binding el name) (set-prop! el name v)))
 

@@ -8,7 +8,7 @@
 ;;              (popup #:open? open? #:on-dismiss (lambda () (:= open? #f))
 ;;                     (items ...)))
 ;;
-;; open? is a boolean or an observable of one: one way, like every property. Given an observable,
+;; open? is a boolean or a signal of one: one way, like every property. Given a signal,
 ;; the popup shows and hides as it changes, and a dismissal calls on-dismiss for the caller to store
 ;; #f; given a plain #t, the popup closes itself when dismissed. The anchor is the popup's parent;
 ;; #:placement is 'below or 'right; #:match-width? gives the content at least the anchor's width.

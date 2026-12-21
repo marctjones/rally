@@ -1,18 +1,18 @@
 #lang racket/base
-;; Function views (layer 3; design §7): a view is a procedure from observables to elements, and a
+;; Function views (layer 3; design §7): a view is a procedure from signals to elements, and a
 ;; list that changes is reconciled by key, so an element whose item stays keeps its state (focus,
 ;; a field's caret, scroll) while others come and go.
 ;;
-;;   (keyed-children! parent items-obs #:key key #:make make)
-;;       parent's children follow items-obs (an observable list): (key item) names each item's
+;;   (keyed-children! parent items-signal #:key key #:make make)
+;;       parent's children follow items-signal (a signal list): (key item) names each item's
 ;;       element, (make item) builds the element for an item it has not seen. Kept elements are
 ;;       reordered, not rebuilt.
-;;   (view-list items-obs #:key key #:make make [#:container stack] kw ...)
-;;       a container (a stack by default, given kw ...) whose children follow items-obs
+;;   (view-list items-signal #:key key #:make make [#:container stack] kw ...)
+;;       a container (a stack by default, given kw ...) whose children follow items-signal
 ;;
-;; An element's properties bind to observables by being given one (element.rkt), so components are
-;; ordinary closures: (define (name-row name-obs) (stack #:orientation 'horizontal (label name-obs) ...)).
-(require racket/list "element.rkt" "obs.rkt" "layout.rkt")
+;; An element's properties bind to signals by being given one (element.rkt), so components are
+;; ordinary closures: (define (name-row name-sig) (stack #:orientation 'horizontal (label name-sig) ...)).
+(require racket/list "element.rkt" "signal.rkt" "layout.rkt")
 (provide keyed-children! view-list)
 
 (define (keyed-children! parent items #:key [key values] #:make make)
@@ -27,9 +27,9 @@
             (let ([el (make item)]) (set-element-key! el k) (hash-set! by-key k el) el))))
     (for ([k (in-list (hash-keys by-key))] #:unless (member k keys)) (hash-remove! by-key k))
     (set-children! parent kids))
-  (reconcile! (obs-peek items))
+  (reconcile! (signal-ref items))
   (define wb (make-weak-box parent))
-  (obs-observe! items (lambda (lst) (when (weak-box-value wb) (reconcile! lst))))
+  (signal-observe! items (lambda (lst) (when (weak-box-value wb) (reconcile! lst))))
   parent)
 
 (define view-list

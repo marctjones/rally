@@ -14,7 +14,7 @@
 
 ;; ---- button ---------------------------------------------------------------------------------------
 
-;; (button text #:on-press thunk ...): text is a string or an observable of one.
+;; (button text #:on-press thunk ...): text is a string or a signal of one.
 (define button
   (control-procedure 'button pressable-class '()
     (lambda (opts pass text)

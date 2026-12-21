@@ -9,10 +9,10 @@
 ;;
 ;; A page is an element, or a thunk that makes it the first time its tab is chosen; a made page is
 ;; kept, so its state (scroll, selection) survives switching. #:selected is an index or an
-;; observable of one: bound, the tabs show the observable and report a choice through on-change;
+;; signal of one: bound, the tabs show the signal and report a choice through on-change;
 ;; given a plain index, they keep their own. Every other keyword is the stack's. The control theme
 ;; 'tab-list styles the strip.
-(require racket/contract/base racket/list "../element.rkt" "../obs.rkt" "../layout.rkt" "../item-source.rkt"
+(require racket/contract/base racket/list "../element.rkt" "../signal.rkt" "../layout.rkt" "../item-source.rkt"
          "../elements/items.rkt" "../elements/dyn.rkt" "base.rkt")
 (provide tab tab? tab-label tab-page tab-icon
          tabs tabs? tabs-strip tabs-selected tabs-current-page)
@@ -28,11 +28,11 @@
   (control-procedure 'tabs stack-class '(#:selected #:on-change)
     (lambda (opts pass entries)
       (define given (hash-ref opts '#:selected 0))
-      (define current (if (obs? given) given (obs given)))
+      (define current (if (signal? given) given (signal given)))
       (define on-change (hash-ref opts '#:on-change #f))
       (define (choose! i)
-        (unless (eqv? i (obs-peek current))
-          (unless (obs? given) (:= current i))
+        (unless (eqv? i (signal-ref current))
+          (unless (signal? given) (signal-set! current i))
           (when on-change (on-change i))))
       (define strip
         (items #:source (list-source (range (length entries))
@@ -52,5 +52,5 @@
 (define (tabs? v) (and (stack? v) (eq? (prop-ref v 'control) 'tabs)))
 ;; The strip, which has the focus; the chosen index; the page shown.
 (define (tabs-strip el) (tabs-part el 0))
-(define (tabs-selected el) (obs-peek (tabs-part el 2)))
+(define (tabs-selected el) (signal-ref (tabs-part el 2)))
 (define (tabs-current-page el) (dyn-child (tabs-part el 1)))

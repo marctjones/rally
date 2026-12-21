@@ -10,7 +10,7 @@
 ;;   (pressable #:control 'checkbox #:role 'checkbox #:toggle? #t #:checked? on #:on-change (lambda (on?) ...)
 ;;              (graphic draw-check-mark #:look-from 'box) (label "Wrap" #:look-from 'parent))
 ;;
-;; A toggle shows 'checked to its rules. Its checked? follows an observable it is given (one way:
+;; A toggle shows 'checked to its rules. Its checked? follows a signal it is given (one way:
 ;; the change is reported through on-change and shows when the caller stores it) or, given a plain
 ;; value, its own state. on-press runs after the toggle, on every activation.
 ;; Accessibility: the role given (default 'button), named by its 'name or the text of its labels,

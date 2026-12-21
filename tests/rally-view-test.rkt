@@ -1,64 +1,64 @@
 #lang racket/base
-;; Rally's observable state, bound properties, keyed views and the semantic tree (design §7, §9).
+;; Rally's signal state, bound properties, keyed views and the semantic tree (design §7, §9).
 (require rackunit racket/list
-         "../obs.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
+         "../signal.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
          "../view.rkt" "../a11y.rkt" "../geom.rkt"
          "../controls/simple.rkt" "../elements/text-input.rkt" "../theme/default.rkt"
          "../host/headless.rkt")
 
-(test-case "observables: set, update, derive, equal values are no change"
-  (define a (obs 1))
+(test-case "signals: set, update, derive, equal values are no change"
+  (define a (signal 1))
   (define seen '())
-  (define stop (obs-observe! a (lambda (v) (set! seen (cons v seen)))))
-  (:= a 2) (<~ a add1) (:= a 3)
+  (define stop (signal-observe! a (lambda (v) (set! seen (cons v seen)))))
+  (signal-set! a 2) (signal-update! a add1) (signal-set! a 3)
   (check-equal? seen '(3 2))
-  (define d (~> a (lambda (v) (* 10 v))))
-  (:= a 4)
-  (check-equal? (obs-peek d) 40)
-  (stop) (:= a 5)
+  (define d (signal-map (lambda (v) (* 10 v)) a))
+  (signal-set! a 4)
+  (check-equal? (signal-ref d) 40)
+  (stop) (signal-set! a 5)
   (check-equal? seen '(4 3 2)))
 
 (test-case "transactions: observers run once, after, and never see a half-made update"
-  (define lo (obs 0)) (define hi (obs 10))
-  (define both (obs-combine list lo hi))
+  (define lo (signal 0)) (define hi (signal 10))
+  (define both (signal-map list lo hi))
   (define seen '())
-  (obs-observe! both (lambda (v) (set! seen (cons v seen))))
-  (with-transaction (:= lo 20) (:= hi 30))
+  (signal-observe! both (lambda (v) (set! seen (cons v seen))))
+  (with-transaction (signal-set! lo 20) (signal-set! hi 30))
   (check-true (for/and ([v seen]) (<= (first v) (second v))) "lo never above hi... except mid-transaction")
   (check-equal? (car seen) '(20 30))
   (define runs 0)
-  (define o (obs 0))
-  (obs-observe! o (lambda (v) (set! runs (add1 runs))))
-  (with-transaction (:= o 1) (:= o 2) (with-transaction (:= o 3)))
+  (define o (signal 0))
+  (signal-observe! o (lambda (v) (set! runs (add1 runs))))
+  (with-transaction (signal-set! o 1) (signal-set! o 2) (with-transaction (signal-set! o 3)))
   (check-equal? runs 1)
-  (check-equal? (obs-peek o) 3))
+  (check-equal? (signal-ref o) 3))
 
-(test-case "one-way binding: a bound control shows its observable and reports changes; it never writes back"
-  (define title (obs "Save"))
-  (define wrap (obs #f))
-  (define text (obs "draft"))
+(test-case "one-way binding: a bound control shows its signal and reports changes; it never writes back"
+  (define title (signal "Save"))
+  (define wrap (signal #f))
+  (define text (signal "draft"))
   (define reported '())
   (define b (button title))
   (define c (checkbox "Wrap" #:checked? wrap #:on-change (lambda (on?) (set! reported (cons on? reported)))))
-  (define f (text-input text #:on-change (lambda (s) (:= text s))))
+  (define f (text-input text #:on-change (lambda (s) (signal-set! text s))))
   (define hl (make-headless (stack #:align 'start b c f) #:theme light-theme))
-  (:= title "Save all")
+  (signal-set! title "Save all")
   (headless-frame! hl)
-  (check-equal? (second (semantic-tree b)) "Save all" "the button's label follows the observable")
+  (check-equal? (second (semantic-tree b)) "Save all" "the button's label follows the signal")
   (check-true (> (rect-w (element-bounds b)) 0))
   (define cb (element-absolute-bounds c))
   (headless-click! hl (+ (rect-x cb) 8) (+ (rect-y cb) 8))
   (check-equal? reported '(#t) "the change is reported")
-  (check-false (obs-peek wrap) "and not written back")
-  (check-false (prop-ref c 'checked?) "so the bound checkbox still shows the observable")
-  (:= wrap #t)
+  (check-false (signal-ref wrap) "and not written back")
+  (check-false (prop-ref c 'checked?) "so the bound checkbox still shows the signal")
+  (signal-set! wrap #t)
   (check-true (prop-ref c 'checked?) "once the caller stores it, it shows")
   (headless-key! hl 'tab)                       ; the click focused the checkbox; the field is next
   (check-eq? (root-focused (headless-root hl)) f)
   (headless-key! hl 'end) (headless-key! hl #\!)
-  (check-equal? (obs-peek text) "draft!" "the field's callback stored it")
+  (check-equal? (signal-ref text) "draft!" "the field's callback stored it")
   (check-equal? (text-input-value f) "draft!")
-  (:= text "fresh")
+  (signal-set! text "fresh")
   (check-equal? (text-input-value f) "fresh"))
 
 (test-case "an unbound control keeps its own state"
@@ -69,26 +69,42 @@
   (headless-click! hl (+ (rect-x cb) 8) (+ (rect-y cb) 8))
   (check-true (prop-ref c 'checked?)))
 
-(test-case "derived observables are read-only, and follow their sources through a chain"
-  (define n (obs 1))
-  (define doubled (~> n (lambda (v) (* 2 v))))
-  (define label-text (~> doubled number->string))
-  (check-exn #rx"read-only" (lambda () (:= doubled 5)))
+(test-case "derived signals are read-only, and follow their sources through a chain"
+  (define n (signal 1))
+  (define doubled (signal-map (lambda (v) (* 2 v)) n))
+  (define label-text (signal-map number->string doubled))
+  (check-exn #rx"writable-signal[?]" (lambda () (signal-set! doubled 5)) "only a writable signal can be set")
+  (check-exn #rx"writable-signal[?]" (lambda () (signal-update! doubled add1)))
   (collect-garbage) (collect-garbage)
-  (:= n 4)
-  (check-equal? (obs-peek label-text) "8" "the middle of the chain was kept alive by its end")
-  (check-true (obs-derived? label-text))
-  (check-false (obs-derived? n)))
+  (signal-set! n 4)
+  (check-equal? (signal-ref label-text) "8" "the middle of the chain was kept alive by its end")
+  (check-false (writable-signal? label-text))
+  (check-true (writable-signal? n)))
+
+(test-case "computed: reads what its thunk reads, each time, and follows only that"
+  (define show-b? (signal #f)) (define a (signal 1)) (define b (signal 2))
+  (define runs 0)
+  (define c (computed (lambda () (set! runs (add1 runs)) (if (signal-ref show-b?) (signal-ref b) (signal-ref a)))))
+  (check-equal? (signal-ref c) 1)
+  (signal-set! b 20)
+  (check-equal? runs 1 "b is not read yet, so its change does not run the thunk")
+  (signal-set! show-b? #t)
+  (check-equal? (signal-ref c) 20)
+  (signal-set! a 10)
+  (check-equal? (signal-ref c) 20)
+  (check-equal? (signal-observer-count a) 0 "a is no longer read, so no longer observed")
+  (check-true (signal? c))
+  (check-false (writable-signal? c)))
 
 (test-case "a dropped element's observer goes away"
-  (define o (obs "a"))
+  (define o (signal "a"))
   (let ([l (label o)]) (void l))
   (collect-garbage) (collect-garbage)
-  (:= o "b") (:= o "c")
-  (check-equal? (obs-observer-count o) 0))
+  (signal-set! o "b") (signal-set! o "c")
+  (check-equal? (signal-observer-count o) 0))
 
 (test-case "keyed views keep an element (and its state) while its item stays"
-  (define items (obs '((1 . "one") (2 . "two") (3 . "three"))))
+  (define items (signal '((1 . "one") (2 . "two") (3 . "three"))))
   (define made 0)
   (define lst (view-list items #:key car #:gap 2
                          #:make (lambda (it) (set! made (add1 made)) (text-input (cdr it)))))
@@ -97,13 +113,13 @@
   (define two (second (element-children lst)))
   (headless-key! hl 'tab) (headless-key! hl 'tab)
   (check-eq? (root-focused (headless-root hl)) two)
-  (:= items '((3 . "three") (2 . "two") (4 . "four")))
+  (signal-set! items '((3 . "three") (2 . "two") (4 . "four")))
   (headless-frame! hl)
   (check-equal? made 4 "only the new item is built")
   (check-eq? (second (element-children lst)) two)
   (check-eq? (root-focused (headless-root hl)) two "focus stays with the kept element")
   (check-equal? (map element-key (element-children lst)) '(3 2 4))
-  (check-exn #rx"unique" (lambda () (:= items '((1 . "a") (1 . "b"))))))
+  (check-exn #rx"unique" (lambda () (signal-set! items '((1 . "a") (1 . "b"))))))
 
 (test-case "the semantic tree: roles, names, values, states; plain containers flattened"
   (define tree (stack (label "Settings")
