@@ -9,10 +9,16 @@
 ;;   (window-surface w)      the rally-surface%
 ;;   (set-menu-bar! mb)      menu-bar.rkt's data in every open window's menu-bar%, updated in place
 ;;   (wait-for-windows)      until every window is closed
-(require racket/class racket/gui/base racket/list
+;;   (call-soon thunk)  (call-after ms thunk) -> cancel thunk     on the windows' eventspace
+;;   (clipboard-text)  (set-clipboard-text! s)                     plain text, the-clipboard
+;;   (choose-file w mode on-done #:title #:directory #:name #:filters #:multiple?)
+;;       get-file, get-file-list or put-file, then (on-done paths-or-#f), on the eventspace
+;;   (system-appearance) -> 'light or 'dark    mrlib/panel-wob's guess at the desktop's mode
+(require racket/class racket/gui/base racket/list racket/string racket/math (only-in mrlib/panel-wob white-on-black-panel-scheme?)
          "surface.rkt" "../../root.rkt" "../../menu-bar.rkt" (only-in "../../element.rkt" element?))
 (provide open-window window? window-root window-close! window-set-title! window-closed? window-run-frame!
-         window-surface window-frame set-menu-bar! wait-for-windows)
+         window-surface window-frame set-menu-bar! wait-for-windows
+         call-soon call-after clipboard-text set-clipboard-text! choose-file system-appearance)
 
 (struct window (frame surface [closed? #:mutable] [menus #:mutable]))
 
@@ -21,7 +27,9 @@
 (define current-bar #f)
 
 (define (open-window tree #:title [title ""] #:width [width 480] #:height [height 320]
-                     #:theme [theme #f] #:on-close [on-close (lambda () #t)])
+                     #:theme [theme0 #f] #:follow-appearance [follow #f]
+                     #:on-close [on-close (lambda () #t)])
+  (define theme (if follow (follow (system-appearance)) theme0))
   (unless (element? tree) (raise-argument-error 'open-window "element?" tree))
   (define w-box (box #f))
   (define f (new (class frame%
@@ -33,6 +41,7 @@
   (define w (window f s #f '()))
   (set-box! w-box w)
   (set! windows (cons w windows))
+  (when follow (set! followers (cons (cons w follow) followers)) (watch-appearance!))
   (when current-bar (install-bar! w current-bar))
   (send f show #t)
   (send s focus)
@@ -42,6 +51,7 @@
   (unless (window-closed? w)
     (set-window-closed?! w #t)
     (set! windows (remq w windows))
+    (set! followers (filter (lambda (p) (not (eq? (car p) w))) followers))
     (when (null? windows) (semaphore-post all-closed))))
 
 (define (window-root w) (send (window-surface w) get-root))
@@ -117,3 +127,46 @@
                (hash-set! item-actions it (menu-command*-action c))
                it]))))
 (define item-actions (make-weak-hasheq))
+
+;; ---- services: the eventspace, the clipboard, file dialogs, the desktop's appearance ----------------
+
+(define (call-soon thunk) (queue-callback thunk #t))
+(define (call-after ms thunk)
+  (define t (new timer% [notify-callback thunk] [interval (max 1 (exact-round ms))] [just-once? #t]))
+  (lambda () (send t stop)))
+
+(define (clipboard-text) (send the-clipboard get-clipboard-string 0))
+(define (set-clipboard-text! s) (send the-clipboard set-clipboard-string s 0))
+
+;; racket/gui's filters are (list label "glob;glob")
+(define (gui-filters filters)
+  (for/list ([f (in-list filters)]) (list (car f) (string-join (cadr f) ";"))))
+(define (choose-file w mode on-done #:title [title #f] #:directory [dir #f] #:name [name #f]
+                     #:filters [filters '()] #:multiple? [multiple? #f])
+  (call-soon
+   (lambda ()
+     (define parent (and w (not (window-closed? w)) (window-frame w)))
+     (define fs (if (null? filters) '(("Any" "*.*")) (gui-filters filters)))
+     (define r
+       (case mode
+         [(save) (let ([p (put-file title parent dir name #f '() fs)]) (and p (list p)))]
+         [else (if multiple?
+                   (get-file-list title parent dir name #f '() fs)
+                   (let ([p (get-file title parent dir name #f '() fs)]) (and p (list p))))]))
+     (on-done (and r (map path->string r))))))
+
+(define (system-appearance) (if (white-on-black-panel-scheme?) 'dark 'light))
+
+;; Windows opened with #:follow-appearance get their theme again when the desktop's mode changes,
+;; where racket/gui reports it (application-dark-mode-handler; macOS only).
+(define followers '()) ; (cons window follow)
+(define watching? #f)
+(define (watch-appearance!)
+  (unless watching?
+    (set! watching? #t)
+    (define handler (dynamic-require 'racket/gui/base 'application-dark-mode-handler (lambda () #f)))
+    (when handler
+      (handler (lambda ()
+                 (define mode (system-appearance))
+                 (for ([p (in-list followers)])
+                   (send (window-surface (car p)) set-theme ((cdr p) mode))))))))

@@ -12,7 +12,7 @@
 ;;
 ;; Instantiating this module opens AppKit, so only host/window.rkt loads it, on macOS.
 (require ffi/unsafe racket/class racket/draw
-         "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt"
+         "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt"
          "../../geom.rkt" "../native/backend.rkt")
 (provide cocoa-backend window-ns-view window-ns-window window-composition window-presented-argb
          window-present-path window-accessibility window-closed?)
@@ -318,15 +318,40 @@
     (define name (tell #:type _NSString (tell app effectiveAppearance) name))
     (if (and name (regexp-match? #rx"Dark" name)) 'dark 'light)))
 
+;; The system's light or dark mode changing: NSApp's effectiveAppearance, observed (key-value
+;; observing), becomes a host-appearance event when the mode it names changes.
+(define-objc-class RallyAppearanceObserver NSObject
+  [last]
+  [-a _void (observeValueForKeyPath: [_id path] ofObject: [_id obj] change: [_id change] context: [_pointer ctx])
+      (define now (appearance))
+      (unless (eq? now last)
+        (set! last now)
+        (queue-event! (host-appearance now)))])
+(define appearance-observer #f)
+(define (observe-appearance!)
+  (unless appearance-observer
+    (with-autorelease
+      (define o (tell (tell RallyAppearanceObserver alloc) init))
+      (set-ivar! o last (appearance))
+      (set! appearance-observer o)
+      (tellv app addObserver: o forKeyPath: #:type _NSString "effectiveAppearance"
+             options: #:type _NSUInteger 1 context: #:type _pointer #f))))
+
+;; Open and save panels, as a sheet on the window: the paths come back as a host-file-chosen event.
+(define (choose-file! w mode title directory name filters multiple? token)
+  (begin-file-panel! (and w (not (window-closed? w)) (window-ns-window w))
+                     mode title directory name filters multiple?
+                     (lambda (paths) (queue-event! (host-file-chosen w token paths)))))
+
 ;; Quit (Command-Q, the application menu): each window gets a close, as its close box would give.
 (add-quit-hook! (lambda () (for ([w (in-list windows)]) (queue-event! (host-close w)))))
 
 (define cocoa-backend
-  (backend 'cocoa start! event-evt pump-events!
+  (backend 'cocoa (lambda () (start!) (observe-appearance!)) event-evt pump-events!
            open-window present! size-of scale-of
            (lambda (w s) (with-autorelease (tellv (window-ns-window w) setTitle: #:type _NSString s)))
            window-close! request-frame!
            (lambda (w r) (set-window-caret! w r))
            (lambda (w on?) (void)) ; every typing key goes through the input method already
            set-menu-bar-for! attach-accessibility!
-           clipboard-text set-clipboard-text! appearance))
+           clipboard-text set-clipboard-text! appearance choose-file!))
