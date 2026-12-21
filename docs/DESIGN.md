@@ -443,6 +443,11 @@ raise, logs it and answers a default, because a raise there would unwind through
 
 Known gaps: during a live resize Cocoa and Windows run a frame inside the callback (#155, #104); Windows modal dialogs stop Racket threads (#100); frame pacing (#74, #101).
 
+**Packaged programs.** A program that uses Rally is packaged with `raco exe` and `raco distribute`
+(`tests/rally-packaging-test.rkt`). What Rally loads from its own folders is a runtime path, so it is copied in: the
+fonts, and the AccessKit library when it has been built. On Linux and Windows build it first, or the packaged program
+runs without a screen reader's support and `accesskit-available?` says why.
+
 ## 10. Tests and budgets
 
 - Everything runs headless; CI and agents never need a window. `raco test tests` (Linux: `xvfb-run -a raco test
