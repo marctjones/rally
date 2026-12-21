@@ -26,6 +26,9 @@
 ;; same from one update to the next. AccessKit counts characters in a byte, so a long run is several.
 ;; Selecting a row by its key ('select on a list, tree or grid) has no AccessKit action: the rows' own do.
 ;;
+;; AccessKit takes a label's text from its value, not its label: a label node with no value of its own
+;; gives its name as the value, or assistive technology hears nothing (and a live one announces nothing).
+;;
 ;; The window node: the root's node becomes AccessKit's window; its bounds are in surface
 ;; coordinates (points), which AccessKit takes as the window's client coordinates.
 (require racket/contract/base racket/list racket/match racket/runtime-path json
@@ -155,11 +158,13 @@
   (define b (accessibility-node-bounds n))
   (define extras (accessibility-node-extras n))
   (define v (accessibility-node-value n))
+  (define name (or (accessibility-node-name n) (and window? window-name)))
+  (define text-label? (and (not window?) (eq? (accessibility-node-role n) 'label)))
   (define props
     (for/fold ([h (hasheq 'children (append (accessibility-node-children n) (map car pieces)))])
               ([kv (in-list
-                    (list* (cons 'label (or (accessibility-node-name n) (and window? window-name)))
-                          (cons 'value (and (string? v) v))
+                    (list* (cons 'label (and (not text-label?) name))
+                          (cons 'value (cond [(string? v) v] [else (and text-label? name)]))
                           (cons 'numericValue (and (real? v) (exact->inexact v)))
                           (cons 'toggled (cond [(memq 'checked states) "true"]
                                                [(memq 'checkbox-role states) "false"] [else #f]))
