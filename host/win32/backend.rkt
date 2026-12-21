@@ -17,7 +17,7 @@
 ;; class, one message-only window (the clipboard's owner) and the task dialog's activation context.
 ;; tests/windows/win32-host-checks.rkt holds the counts to a budget.
 ;;
-;; DPI: the process asks to be per-monitor aware (v2). Sizes Rally sees are points (pixels at
+;; DPI: the process, and the thread that makes the windows, ask to be per-monitor aware (v2). Sizes Rally sees are points (pixels at
 ;; 96 DPI); the scale is the window's DPI / 96 (1.25, 1.5, ...), and WM_DPICHANGED moves the window
 ;; to the size Windows suggests and reports the new scale.
 ;;
@@ -108,8 +108,10 @@
     (unless windows? (error 'win32-backend "the Win32 host needs Windows"))
     (call-as-atomic
      (lambda ()
-       ;; fails (harmlessly) when the program's manifest already chose an awareness
+       ;; fails (harmlessly) when the program's manifest already chose an awareness, as racket.exe's
+       ;; does (system aware); the thread's awareness, which its windows take, is set either way
        (SetProcessDpiAwarenessContext DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
+       (SetThreadDpiAwarenessContext DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
        ;; DPI_AWARENESS_PER_MONITOR_AWARE is 2; anything less and Windows stretches the window's pixels
        (set! dpi-aware? (= 2 (GetAwarenessFromDpiAwarenessContext (GetThreadDpiAwarenessContext))))
        (unless dpi-aware? (log-warning "rally win32: the process is not per-monitor DPI aware; Windows will scale its windows"))

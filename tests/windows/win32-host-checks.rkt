@@ -226,19 +226,21 @@
 (define (answer-dialog-with! f)
   (define id #f)
   (define ticks 0)
+  (define answered #f)   ; the tick f ran at
   (define proc (lambda (hw msg tid t)
                  (set! ticks (add1 ticks))
                  ;; GW_ENABLEDPOPUP answers the window itself while no popup is up
-                 (define dlg (GetWindow hwnd GW_ENABLEDPOPUP))
-                 (define fg (GetForegroundWindow))
-                 (when (or (<= ticks 3) (zero? (modulo ticks 10)))
-                   (eprintf "  timer ~a: popup ~a, window ~a, foreground ~a, class ~a\n" ticks
-                            (and dlg (cast dlg _pointer _intptr)) (cast hwnd _pointer _intptr) (and fg (cast fg _pointer _intptr))
-                            (and fg (class-name fg))))
+                 (define dlg (let ([d (GetWindow hwnd GW_ENABLEDPOPUP)]) (and d (not (ptr-equal? d hwnd)) d)))
+                 (when (or (<= ticks 2) (zero? (modulo ticks 10)))
+                   (eprintf "  timer ~a: popup ~a ~a\n" ticks (and dlg (cast dlg _pointer _intptr)) (and dlg (class-name dlg))))
                  (cond
-                   [(and dlg (not (ptr-equal? dlg hwnd))) (KillTimer #f id) (f dlg)]
-                   ;; no popup of this window after 6 s: whatever is in front, closed
-                   [(> ticks 30) (KillTimer #f id) (when fg (PostMessageW fg WM_CLOSE 0 0))])))
+                   [(and answered (not dlg)) (KillTimer #f id)]
+                   ;; still up 3 s after its answer, or no answer taken: closed, so the check fails, not hangs
+                   [(and dlg answered (> (- ticks answered) 15))
+                    (eprintf "  the dialog ignored its answer; closing it\n")
+                    (PostMessageW dlg WM_CLOSE 0 0)]
+                   [(and dlg (not answered)) (set! answered ticks) (f dlg)]
+                   [(and (not answered) (> ticks 50)) (eprintf "  no dialog came up\n") (KillTimer #f id)])))
   (set! id (SetTimer #f 0 200 proc))
   proc)   ; kept by the caller while the dialog runs
 

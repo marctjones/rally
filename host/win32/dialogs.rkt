@@ -14,10 +14,11 @@
 ;; freeze Racket's threads).
 ;;
 ;; comctl32 6 needs an activation context naming it. A program's manifest usually gives one;
-;; racket.exe's may not, so this makes one from the manifest Windows itself ships in shell32.dll
-;; (resource 124) and loads comctl32 6 under it. Without it, alerts fall back to MessageBoxW,
+;; racket.exe's does not, so this makes one from comctl6.manifest (beside this module) and loads
+;; comctl32 6 under it. Without it, alerts fall back to MessageBoxW,
 ;; whose buttons are Windows' own (OK, Cancel, Yes, No): the labels are lost, not the choice.
-(require racket/string ffi/unsafe "ffi.rkt")
+(require racket/string racket/runtime-path ffi/unsafe "ffi.rkt")
+(define-runtime-path manifest "comctl6.manifest")
 (provide run-file-dialog run-task-dialog task-dialog-available?)
 
 ;; ---- file dialogs -----------------------------------------------------------------------------------
@@ -92,14 +93,14 @@
       (when (eq? v 'unset)
         (set! v
               (with-handlers ([exn:fail? (lambda (e) (log-warning "rally win32: no task dialog: ~a" (exn-message e)) #f)])
-                (define src (wide-string "shell32.dll"))
-                (define actx (make-ACTCTXW (ctype-sizeof _ACTCTXW) ACTCTX_FLAG_RESOURCE_NAME_VALID src 0 0 #f
-                                           (cast 124 _intptr _pointer) #f #f))
+                (define src (wide-string (path->string (simplify-path manifest))))
+                (define actx (make-ACTCTXW (ctype-sizeof _ACTCTXW) 0 src 0 0 #f #f #f #f))
                 (define h (CreateActCtxW actx))
+                (define err (saved-errno))
                 (free src)
                 (cond
                   [(or (not h) (ptr-equal? h INVALID_HANDLE_VALUE))
-                   (log-warning "rally win32: CreateActCtxW failed: ~a" (GetLastError)) #f]
+                   (log-warning "rally win32: CreateActCtxW failed: ~a" err) #f]
                   [else
                    (define cookie (ActivateActCtx h))
                    (define lib (LoadLibraryW "comctl32.dll"))
