@@ -39,7 +39,7 @@
 
 ;; ---- input, from the view's callbacks (atomic mode: translate, then queue) ---------------------------
 
-(define (owner view) (let ([w (get-ivar view owner)]) (and w (not (window-closed? w)) w)))
+(define (owner-of view) (let ([w (get-ivar view owner)]) (and w (not (window-closed? w)) w)))
 
 (define (event-point view e)
   (define p (tell #:type _NSPoint view convertPoint: #:type _NSPoint (tell #:type _NSPoint e locationInWindow)
@@ -48,14 +48,14 @@
 (define (event-mods e) (mods-of (tell #:type _NSUInteger e modifierFlags)))
 
 (define (mouse view e type button)
-  (define w (owner view))
+  (define w (owner-of view))
   (when w
     (define-values (x y) (event-point view e))
     (define clicks (if (memq type '(pointer-down pointer-up)) (max 1 (tell #:type _NSInteger e clickCount)) 1))
     (queue-event! (host-pointer w type x y button clicks (event-mods e)))))
 
 (define (wheel view e)
-  (define w (owner view))
+  (define w (owner-of view))
   (when w
     (define-values (x y) (event-point view e))
     ;; Rally's wheel steps: a notch is 3 (as racket/gui gives), a trackpad's precise deltas are points
@@ -75,7 +75,7 @@
 
 (define current-key #f) ; the key event being interpreted
 
-(define (composing? view) (let ([w (owner view)]) (and w (window-composition w) #t)))
+(define (composing? view) (let ([w (owner-of view)]) (and w (window-composition w) #t)))
 
 (define (key-down view e)
   (define mods (event-mods e))
@@ -90,7 +90,7 @@
 ;; e as Rally's key: a named key, the character typed, or (with Command or Control) the key's own
 ;; character, so Command-Shift-Z is z with shift.
 (define (key view e type)
-  (define w (owner view))
+  (define w (owner-of view))
   (when w
     (define mods (event-mods e))
     (define named (mac-key->rally (tell #:type _ushort e keyCode)))
@@ -102,13 +102,13 @@
     (when k (queue-event! (host-key w type k mods)))))
 
 (define (set-composition! view text start len)
-  (define w (owner view))
+  (define w (owner-of view))
   (when w
     (set-window-composition! w (and (positive? (string-length text)) (vector text start len)))
     (queue-event! (host-text w 'compose text start len))))
 
 (define (insert-text! view s)
-  (define w (owner view))
+  (define w (owner-of view))
   (when w
     (define had? (and (window-composition w) #t))
     (set-window-composition! w #f)
@@ -143,7 +143,7 @@
   [-a _BOOL (acceptsFirstResponder) #t]
   [-a _BOOL (acceptsFirstMouse: [_id e]) #t]
   [-a _BOOL (wantsUpdateLayer) #t]
-  [-a _void (updateLayer) (guarded (void) (let ([w (owner self)]) (when w (refresh-layer! (window-presenter w)))))]
+  [-a _void (updateLayer) (guarded (void) (let ([w (owner-of self)]) (when w (refresh-layer! (window-presenter w)))))]
   [-a _void (mouseDown: [_id e]) (guarded (void) (mouse self e 'pointer-down 'left))]
   [-a _void (mouseUp: [_id e]) (guarded (void) (mouse self e 'pointer-up 'left))]
   [-a _void (mouseDragged: [_id e]) (guarded (void) (mouse self e 'pointer-move 'left))]
@@ -170,11 +170,11 @@
   [-a _BOOL (hasMarkedText) (guarded #f (composing? self))]
   [-a _NSRange (markedRange)
       (guarded (make-NSRange NSNotFound 0)
-        (define c (let ([w (owner self)]) (and w (window-composition w))))
+        (define c (let ([w (owner-of self)]) (and w (window-composition w))))
         (if c (make-NSRange 0 (utf16-length (vector-ref c 0))) (make-NSRange NSNotFound 0)))]
   [-a _NSRange (selectedRange)
       (guarded (make-NSRange 0 0)
-        (define c (let ([w (owner self)]) (and w (window-composition w))))
+        (define c (let ([w (owner-of self)]) (and w (window-composition w))))
         (if c
             (let ([t (vector-ref c 0)] [s (vector-ref c 1)] [n (vector-ref c 2)])
               (make-NSRange (utf16-length (substring t 0 s)) (utf16-length (substring t s (+ s n)))))
@@ -185,7 +185,7 @@
   [-a _NSRect (firstRectForCharacterRange: [_NSRange r] actualRange: [_pointer ar])
       ;; the caret the driver last set (view points, y down) -> the screen (y up), for the candidates
       (guarded zero-rect
-        (define w (owner self))
+        (define w (owner-of self))
         (define c (and w (window-caret w)))
         (define-values (x y cw ch) (if c (values (rect-x c) (rect-y c) (rect-w c) (rect-h c)) (values 0 0 1 16)))
         (define in-win (tell #:type _NSPoint self convertPoint: #:type _NSPoint
@@ -197,11 +197,11 @@
       (guarded (void) (when current-key (key self current-key 'key-down)))]
   ;; accessibility: the view is the window's container; its children are Rally's nodes
   [-a _id (accessibilityChildren)
-      (guarded #f (let ([w (owner self)]) (and w (window-accessibility w) (ax-children (window-accessibility w)))))]
+      (guarded #f (let ([w (owner-of self)]) (and w (window-accessibility w) (ax-children (window-accessibility w)))))]
   [-a _id (accessibilityFocusedUIElement)
-      (guarded #f (let ([w (owner self)]) (and w (window-accessibility w) (ax-focused (window-accessibility w)))))]
+      (guarded #f (let ([w (owner-of self)]) (and w (window-accessibility w) (ax-focused (window-accessibility w)))))]
   [-a _id (accessibilityHitTest: [_NSPoint p])
-      (guarded #f (let ([w (owner self)]) (and w (window-accessibility w) (ax-hit (window-accessibility w) p))))]
+      (guarded #f (let ([w (owner-of self)]) (and w (window-accessibility w) (ax-hit (window-accessibility w) p))))]
   [-a _BOOL (isAccessibilityElement) #f])
 
 (define-objc-class RallyWindow NSWindow
@@ -209,10 +209,10 @@
   [-a _BOOL (canBecomeKeyWindow) #t]
   [-a _BOOL (canBecomeMainWindow) #t]
   [-a _BOOL (windowShouldClose: [_id sender])
-      (guarded #f (let ([w (owner self)]) (when w (queue-event! (host-close w))) #f))]
+      (guarded #f (let ([w (owner-of self)]) (when w (queue-event! (host-close w))) #f))]
   [-a _void (windowDidResize: [_id n])
       (guarded (void)
-        (define w (owner self))
+        (define w (owner-of self))
         (when w
           (cond
             ;; AppKit's live-resize loop: no Racket thread runs until the mouse is released, so the
@@ -221,10 +221,10 @@
             [else (define-values (vw vh) (size-of w))
                   (queue-event! (host-resize w vw vh (scale-of w)))])))]
   [-a _void (windowDidChangeBackingProperties: [_id n])
-      (guarded (void) (let ([w (owner self)])
+      (guarded (void) (let ([w (owner-of self)])
                         (when w (define-values (vw vh) (size-of w)) (queue-event! (host-resize w vw vh (scale-of w))))))]
-  [-a _void (windowDidBecomeKey: [_id n]) (guarded (void) (let ([w (owner self)]) (when w (queue-event! (host-focus w #t)))))]
-  [-a _void (windowDidResignKey: [_id n]) (guarded (void) (let ([w (owner self)]) (when w (queue-event! (host-focus w #f)))))])
+  [-a _void (windowDidBecomeKey: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (queue-event! (host-focus w #t)))))]
+  [-a _void (windowDidResignKey: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (queue-event! (host-focus w #f)))))])
 
 ;; ---- the backend's operations ---------------------------------------------------------------------
 

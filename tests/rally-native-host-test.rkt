@@ -122,3 +122,10 @@
   (check-equal? (ctl 'windows) '())
   (native-host-run! b)   ; returns: no window is open
   (check-true #t))
+
+(test-case "a backend may give its size in flonum points (AppKit does): the frame bitmap is whole pixels"
+  (define-values (b ctl) (make-test-backend))
+  (define nw (open-native-window b (column (button "OK")) #:width 320.0 #:height 160.5 #:theme light-theme))
+  (drain! b)
+  (define bm (car (car (ctl 'presents (car (ctl 'windows))))))
+  (check-equal? (list (send bm get-width) (send bm get-height)) '(320 161)))
