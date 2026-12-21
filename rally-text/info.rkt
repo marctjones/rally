@@ -4,7 +4,8 @@
 ;; the rally package, so a process has one copy of its structs.
 (define collection "rally-text")
 (define deps '("base"))
-(define build-deps '("rackunit-lib"))
+(define build-deps '("rackunit-lib" "scribble-lib" "racket-doc"))
+(define scribblings '(("scribblings/rally-text.scrbl" (multi-page) ("Data Structures"))))
 ;; The benchmarks are run by hand (`racket rally-text/bench/bench.rkt`), never built or tested with the package.
 (define compile-omit-paths '("bench"))
 (define test-omit-paths '("bench"))
