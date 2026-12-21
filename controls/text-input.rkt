@@ -11,7 +11,7 @@
 ;; Shift, extending), Home and End, the shortcut modifier (Command on macOS, Control elsewhere) with
 ;; A, C, X, V, Z and Shift-Z. Enter calls on-enter. The pointer places the caret; a drag selects.
 ;; Labels are separate elements beside it (a grid row), so this has no label of its own.
-(require racket/math "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
+(require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
          "../field-model.rkt"
          (only-in "../look.rkt" text-size focus-margin box-pad-x text-pad-y)
          "base.rkt" (only-in "simple.rkt" draw-focus-ring*))
@@ -161,7 +161,7 @@
 
 (define-element text-input
   #:props (append look-props
-                  (props [value "" paint a11y] [placeholder "" paint a11y] [on-change #f] [on-enter #f]))
+                  (props [value "" paint a11y #:contract string?] [placeholder "" paint a11y #:contract string?] [on-change #f #:contract (callback/c 1)] [on-enter #f #:contract (callback/c 1)]))
   #:content 'value
   #:intrinsic (lambda (el) (size (+ min-box-width (* 2 box-pad-x) (* 2 focus-margin)) (+ (hash-ref (element-look el) 'control-height) (* 2 focus-margin))))
   #:paint (lambda (el g w h)

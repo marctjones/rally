@@ -10,7 +10,7 @@
 ;; States the rules see: hover, pressed, focused, disabled, and checked on a checkbox. A button
 ;; fires its click from the keyboard too (Space or Return while focused); a checkbox toggles on a
 ;; click or Space and then calls its on-change.
-(require racket/math "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
+(require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
          (only-in "../look.rkt" text-size fit-text focus-margin focus-width)
          "base.rkt")
 (provide label label-class label?
@@ -55,7 +55,7 @@
 (define (draw-label* g w h s look) (draw-text-in g s 0 0 w h look))
 
 (define-element label
-  #:props (append look-props (props [text "" measure paint a11y]))
+  #:props (append look-props (props [text "" measure paint a11y #:contract string?]))
   #:content 'text
   #:intrinsic (lambda (el)
                 (define-values (w h) (text-size (measure-gfx-for el) (prop-ref el 'text) (font-of el)))
@@ -80,7 +80,7 @@
 (define (activation-key? e) (and (eq? (ev-type e) 'key-down) (member (ev-key e) '(#\space enter))))
 
 (define-element button
-  #:props (append look-props (props [text "" measure paint a11y]))
+  #:props (append look-props (props [text "" measure paint a11y #:contract string?]))
   #:content 'text
   #:intrinsic (lambda (el)
                 (define-values (tw th) (text-size (measure-gfx-for el) (prop-ref el 'text) (font-of el)))
@@ -121,7 +121,7 @@
   (when f (f on?)))
 
 (define-element checkbox
-  #:props (append look-props (props [text "" measure paint a11y] [checked? #f style paint a11y] [on-change #f]))
+  #:props (append look-props (props [text "" measure paint a11y #:contract string?] [checked? #f style paint a11y #:contract boolean?] [on-change #f #:contract (callback/c 1)]))
   #:content 'text
   #:intrinsic (lambda (el)
                 (define-values (tw th) (text-size (measure-gfx-for el) (prop-ref el 'text) (font-of el)))

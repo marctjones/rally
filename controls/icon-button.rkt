@@ -10,7 +10,7 @@
 ;; An icon-only button has no visible text, so it must have a name: assistive technology reads it,
 ;; and it is the tooltip unless #:tooltip says otherwise. It is a button underneath, so its control
 ;; theme falls back to the button's ('subtle by default); a toggle shows 'checked in its rules.
-(require racket/math "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt" "../icon.rkt"
+(require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt" "../icon.rkt"
          (only-in "../look.rkt" text-size focus-margin)
          "base.rkt" "simple.rkt")
 (provide icon icon-class icon?
@@ -18,7 +18,7 @@
          draw-icon-button*)
 
 (define-element icon
-  #:props (append look-props (props [icon #f paint a11y] [size 16 measure paint]))
+  #:props (append look-props (props [icon #f paint a11y #:contract (or/c #f symbol?)] [size 16 measure paint #:contract (>/c 0)]))
   #:content 'icon
   #:intrinsic (lambda (el) (size (prop-ref el 'size) (prop-ref el 'size)))
   #:paint (lambda (el g w h)
@@ -57,8 +57,8 @@
 
 (define-element icon-button
   #:extends button-class
-  #:props (props [icon #f paint a11y] [text #f measure paint a11y] [style-class 'subtle style]
-                 [toggle? #f a11y] [checked? #f style paint a11y] [on-change #f])
+  #:props (props [icon #f paint a11y #:contract (or/c #f symbol?)] [text #f measure paint a11y] [style-class 'subtle style]
+                 [toggle? #f a11y #:contract boolean?] [checked? #f style paint a11y #:contract boolean?] [on-change #f #:contract (callback/c 1)])
   #:content 'icon
   #:intrinsic (lambda (el)
                 (define look (element-look el))

@@ -6,7 +6,7 @@
 ;; a control theme.
 ;;
 ;;   (make-tooltip text theme)   an element; theme: the hovered element's theme (a value or thunk)
-(require racket/math "geom.rkt" "gfx.rkt" "element.rkt" "theme.rkt" (only-in "look.rkt" text-size fit-text))
+(require racket/contract/base racket/math "geom.rkt" "gfx.rkt" "element.rkt" "theme.rkt" (only-in "look.rkt" text-size fit-text))
 (provide make-tooltip tooltip-class tooltip? tooltip-max-width)
 
 (define pad-x 8) (define pad-y 5)
@@ -16,7 +16,7 @@
 (define (font-of el) (theme-type (theme-of el) 'caption))
 
 (define-element tooltip
-  #:props (props [text "" measure paint a11y])
+  #:props (props [text "" measure paint a11y #:contract string?])
   #:content 'text
   #:intrinsic (lambda (el)
                 (define-values (w h) (text-size (measure-gfx) (prop-ref el 'text) (font-of el)))

@@ -13,7 +13,7 @@
 ;; Keyboard: Up and Down move over the enabled items (wrapping), Home and End, a letter jumps to the
 ;; next item starting with it, Enter or Space runs the highlighted one, Escape closes (the root's).
 ;; Pointer: moving highlights, a click runs. Control theme parts: 'highlight, 'shortcut, 'disabled.
-(require racket/list racket/math racket/string "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
+(require racket/contract/base racket/list racket/math racket/string "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
          (only-in "../look.rkt" text-size fit-text)
          "base.rkt" (only-in "../a11y.rkt" vnode))
 (provide menu menu-class menu? (rename-out [make-menu-item menu-item]) menu-item? menu-item-label
@@ -107,7 +107,7 @@
     (modulo (+ from k) n)))
 
 (define-element menu
-  #:props (append look-props (props [items '() measure paint a11y] [on-close #f]))
+  #:props (append look-props (props [items '() measure paint a11y] [on-close #f #:contract (callback/c 0)]))
   #:content 'items
   #:intrinsic (lambda (el)
                 (define look (element-look el))

@@ -12,7 +12,7 @@
 ;; share leftover space by their `grow`), and grid (pixel, auto and fractional tracks; children name
 ;; their cell with the attached grid-row, grid-column, row-span and column-span). Start and end, not
 ;; left and right: a horizontal stack runs right to left under direction 'rtl.
-(require racket/list racket/math "geom.rkt" "prop.rkt" "element.rkt")
+(require racket/contract/base racket/list racket/math "geom.rkt" "prop.rkt" "element.rkt")
 (provide layout-child! place-child! intrinsic-size
          stack stack-class stack? grid grid-class grid? fr fr? fr-weight px auto)
 
@@ -128,7 +128,7 @@
   outer)
 
 (define-element stack
-  #:props (props [orientation 'vertical measure] [gap 0 measure] [padding 0 measure] [align 'stretch measure])
+  #:props (props [orientation 'vertical measure #:contract (or/c 'vertical 'horizontal)] [gap 0 measure #:contract (>=/c 0)] [padding 0 measure #:contract (>=/c 0)] [align 'stretch measure #:contract (or/c 'start 'center 'end 'stretch)])
   #:intrinsic stack-intrinsic
   #:layout stack-layout
   #:role 'group)
@@ -203,7 +203,7 @@
 
 (define-element grid
   #:props (props [columns (list (fr 1)) measure] [rows (list 'auto) measure]
-                 [column-gap 0 measure] [row-gap 0 measure] [padding 0 measure])
+                 [column-gap 0 measure] [row-gap 0 measure] [padding 0 measure #:contract (>=/c 0)])
   #:intrinsic grid-intrinsic
   #:layout grid-layout
   #:role 'group)

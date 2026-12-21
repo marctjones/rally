@@ -26,7 +26,8 @@
 ;;
 ;; Each element has a process-unique id, also its accessibility node id, and a key for the view
 ;; layer's matching. The tree belongs to the interface thread.
-(require racket/list racket/string (for-syntax racket/base racket/syntax) "prop.rkt" "geom.rkt" "obs.rkt")
+(require racket/list racket/string racket/contract/base (for-syntax racket/base racket/syntax)
+         "prop.rkt" "geom.rkt" "obs.rkt")
 (provide define-element props (struct-out eclass) base-class
          element? element-id element-class element-key set-element-key! element-parent element-children
          element-size element-bounds set-element-size! set-element-bounds! element-last-c set-element-last-c!
@@ -40,7 +41,8 @@
          add-state! remove-state! has-state? set-state!
          invalidate! clear-flag! flag?
          element-focusable? element-visible? element-enabled? element-style-states
-         make-element bind-prop! element-binding set-uncontrolled! fresh-element-id)
+         make-element bind-prop! element-binding set-uncontrolled! fresh-element-id
+         size/c handler/c callback/c)
 
 ;; ---- classes --------------------------------------------------------------------------------------
 
@@ -50,8 +52,9 @@
 (define (class-prop c name) (hash-ref (eclass-props c) name #f))
 (define (class-props c) (hash-values (eclass-props c)))
 
-;; (props [name default affect ...] ...): a list of properties. An affect is measure, arrange, paint,
-;; a11y or style; #:inherits makes it inherit.
+;; (props [name default affect ... option ...] ...): a list of properties. An affect is measure,
+;; arrange, paint, a11y or style; the options are #:inherits (it inherits) and #:contract c (a flat
+;; contract on its values, checked by constructors).
 (define-syntax (props stx)
   (syntax-case stx ()
     [(_ clause ...)
@@ -59,32 +62,48 @@
         #,@(for/list ([c (in-list (syntax->list #'(clause ...)))])
              (syntax-case c ()
                [(name default rest ...)
-                (let* ([rest (syntax->datum #'(rest ...))]
-                       [inherits? (and (memq '#:inherits rest) #t)]
-                       [affects (filter symbol? rest)])
-                  #`(make-prop 'name default #:inherits? #,inherits? #:affects '#,(if (null? affects) '(paint) affects)))])))]))
+                (let loop ([rest (syntax->list #'(rest ...))] [affects '()] [inherits? #f] [contract #'any/c])
+                  (cond
+                    [(null? rest)
+                     #`(make-prop 'name default #:inherits? #,inherits?
+                                  #:affects '#,(if (null? affects) '(paint) (reverse affects))
+                                  #:contract #,contract)]
+                    [(eq? (syntax-e (car rest)) '#:inherits) (loop (cdr rest) affects #t contract)]
+                    [(and (eq? (syntax-e (car rest)) '#:contract) (pair? (cdr rest)))
+                     (loop (cddr rest) affects inherits? (cadr rest))]
+                    [(identifier? (car rest)) (loop (cdr rest) (cons (syntax-e (car rest)) affects) inherits? contract)]
+                    [else (raise-syntax-error 'props "expected an affect, #:inherits or #:contract" c (car rest))]))])))]))
+
+;; Contracts the properties share.
+(define size/c (or/c #f (>=/c 0)))
+(define handler/c (or/c #f (procedure-arity-includes/c 1)))
+(define (callback/c n) (or/c #f (procedure-arity-includes/c n)))
 
 ;; Every element's properties.
 (define base-props
-  (props [visible? #t measure paint a11y]
-         [enabled? #t paint a11y style]
-         [width #f measure] [height #f measure]
-         [min-width 0 measure] [min-height 0 measure]
-         [max-width +inf.0 measure] [max-height +inf.0 measure]
-         [style-class #f style]
+  (props [visible? #t measure paint a11y #:contract boolean?]
+         [enabled? #t paint a11y style #:contract boolean?]
+         [width #f measure #:contract size/c] [height #f measure #:contract size/c]
+         [min-width 0 measure #:contract (>=/c 0)] [min-height 0 measure #:contract (>=/c 0)]
+         [max-width +inf.0 measure #:contract (>=/c 0)] [max-height +inf.0 measure #:contract (>=/c 0)]
+         [style-class #f style #:contract (or/c #f symbol?)]
          [theme #f #:inherits style paint measure]
-         [direction 'ltr #:inherits measure]
-         [scale 1 #:inherits measure]
+         [direction 'ltr #:inherits measure #:contract (or/c 'ltr 'rtl)]
+         [scale 1 #:inherits measure #:contract (>/c 0)]
          ;; attached: read by the parent
-         [grow 0 measure] [align-self #f measure]
-         [grid-row 0 measure] [grid-column 0 measure] [row-span 1 measure] [column-span 1 measure]
-         ;; handlers: a procedure (el ev -> any; #t stops the event), or #f
-         [on-click #f] [on-key #f] [on-pointer #f] [on-focus #f]
+         [grow 0 measure #:contract (>=/c 0)] [align-self #f measure #:contract (or/c #f 'start 'center 'end 'stretch)]
+         [grid-row 0 measure #:contract exact-nonnegative-integer?]
+         [grid-column 0 measure #:contract exact-nonnegative-integer?]
+         [row-span 1 measure #:contract exact-positive-integer?]
+         [column-span 1 measure #:contract exact-positive-integer?]
+         ;; handlers: (ev -> any), #t stops the event; or #f
+         [on-click #f #:contract handler/c] [on-key #f #:contract handler/c]
+         [on-pointer #f #:contract handler/c] [on-focus #f #:contract handler/c]
          ;; a string shown after the pointer rests on the element; (el ev -> menu element or #f)
-         [tooltip #f] [context-menu #f]
-         [name #f a11y]
+         [tooltip #f #:contract (or/c #f string?)] [context-menu #f #:contract (or/c #f (procedure-arity-includes/c 2))]
+         [name #f a11y #:contract (or/c #f string?)]
          ;; a panel that shows part of its children (a scroll view) clips them to its bounds
-         [clip-children? #f paint]))
+         [clip-children? #f paint #:contract boolean?]))
 
 (define (default-intrinsic el) (size 0 0))
 (define (default-layout el c)
@@ -143,30 +162,43 @@
   (set-element-style-map! el style) (set-element-theme-map! el theme))
 
 ;; The constructor: keywords set properties, positional arguments are children (#f dropped), and a
-;; non-element first argument sets the class's content property.
+;; non-element first argument sets the class's content property. It accepts exactly the class's
+;; properties as keywords (plus #:key), so procedure-keywords lists them and Racket rejects any other
+;; at the call; each value, or an observable's current value, is checked against its property's
+;; contract, blaming the caller.
 (define (element-constructor c)
-  (make-keyword-procedure
-   (lambda (kws vals . args)
-     (define el (make-element c))
-     (for ([k (in-list kws)] [v (in-list vals)])
-       (define name (string->symbol (keyword->string k)))
-       (cond
-         [(eq? name 'key) (set-element-key! el v)]
-         [(and (class-prop c name) (obs? v)) (bind-prop! el name v)]
-         [(class-prop c name) (hash-set! (element-locals el) name v)]
-         [else (raise-arguments-error (eclass-name c) (format "no property ~a~a" name (suggest c name)))]))
-     (define rest
-       (cond
-         [(and (pair? args) (not (element? (car args))) (car args) (eclass-content c))
-          (if (obs? (car args))
-              (bind-prop! el (eclass-content c) (car args))
-              (hash-set! (element-locals el) (eclass-content c) (car args)))
-          (cdr args)]
-         [else args]))
-     (for ([ch (in-list rest)] #:when ch)
-       (unless (element? ch) (raise-argument-error (eclass-name c) "element?" ch))
-       (append-child! el ch))
-     el)))
+  (define kws (sort (cons '#:key (for/list ([n (in-hash-keys (eclass-props c))]) (string->keyword (symbol->string n))))
+                    keyword<?))
+  (define (check! name v)
+    (define p (class-prop c name))
+    (define v* (if (obs? v) (obs-peek v) v))
+    (unless (prop-accepts? p v*)
+      (raise-argument-error (eclass-name c) (format "~a for #:~a" (contract-name (prop-contract p)) name) v*)))
+  (define proc
+    (make-keyword-procedure
+     (lambda (kws vals . args)
+       (define el (make-element c))
+       (for ([k (in-list kws)] [v (in-list vals)])
+         (define name (string->symbol (keyword->string k)))
+         (cond
+           [(eq? name 'key) (set-element-key! el v)]
+           [(and (class-prop c name) (obs? v)) (check! name v) (bind-prop! el name v)]
+           [(class-prop c name) (check! name v) (hash-set! (element-locals el) name v)]
+           [else (raise-arguments-error (eclass-name c) (format "no property ~a" name))]))
+       (define rest
+         (cond
+           [(and (pair? args) (not (element? (car args))) (car args) (eclass-content c))
+            (check! (eclass-content c) (car args))
+            (if (obs? (car args))
+                (bind-prop! el (eclass-content c) (car args))
+                (hash-set! (element-locals el) (eclass-content c) (car args)))
+            (cdr args)]
+           [else args]))
+       (for ([ch (in-list rest)] #:when ch)
+         (unless (element? ch) (raise-argument-error (eclass-name c) "element?" ch))
+         (append-child! el ch))
+       el)))
+  (procedure-rename (procedure-reduce-keyword-arity proc (arity-at-least 0) '() kws) (eclass-name c)))
 
 ;; A property that follows an observable: its local value is the observable's, now and after
 ;; each change. Binding is one way, as in gui-easy: data flows down, and a control reports a change
@@ -186,23 +218,6 @@
 ;; observable says, so the change shows once the caller's callback stores it.
 (define (set-uncontrolled! el name v)
   (unless (element-binding el name) (set-prop! el name v)))
-
-(define (suggest c name)
-  (define s (symbol->string name))
-  (define (distance a b)          ; Levenshtein, small strings
-    (define m (string-length a)) (define n (string-length b))
-    (define row (build-vector (add1 n) values))
-    (for ([i (in-range 1 (add1 m))])
-      (define prev (vector-ref row 0))
-      (vector-set! row 0 i)
-      (for ([j (in-range 1 (add1 n))])
-        (define cur (vector-ref row j))
-        (vector-set! row j (min (add1 (vector-ref row j)) (add1 (vector-ref row (sub1 j)))
-                                (+ prev (if (char=? (string-ref a (sub1 i)) (string-ref b (sub1 j))) 0 1))))
-        (set! prev cur)))
-    (vector-ref row n))
-  (define best (argmin (lambda (p) (distance s (symbol->string (prop-name p)))) (class-props c)))
-  (if (<= (distance s (symbol->string (prop-name best))) 3) (format "; did you mean #:~a?" (prop-name best)) ""))
 
 ;; ---- values -----------------------------------------------------------------------------------------
 

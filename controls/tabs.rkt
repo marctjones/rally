@@ -9,7 +9,7 @@
 ;; A page is an element, or a thunk that makes it the first time its tab is chosen; a made page is
 ;; kept, so its state (scroll, selection) survives switching. Control theme parts: 'selected-tab,
 ;; 'hover-tab (label colours and backgrounds), 'indicator (the selected tab's accent underline).
-(require racket/list racket/math "../geom.rkt" "../gfx.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
+(require racket/contract/base racket/list racket/math "../geom.rkt" "../gfx.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
          "../input.rkt" "../icon.rkt" (only-in "../a11y.rkt" vnode)
          (only-in "../look.rkt" text-size focus-margin)
          "base.rkt" (only-in "simple.rkt" draw-focus-ring*))
@@ -100,7 +100,7 @@
           'hover-tab (element-look el 'hover-tab) 'indicator (element-look el 'indicator)))
 
 (define-element tabs
-  #:props (append look-props (props [tabs '() measure paint a11y] [selected 0 paint a11y] [on-change #f]))
+  #:props (append look-props (props [tabs '() measure paint a11y #:contract (listof tab?)] [selected 0 paint a11y #:contract (or/c #f exact-nonnegative-integer?)] [on-change #f #:contract (callback/c 1)]))
   #:content 'tabs
   #:intrinsic (lambda (el)
                 (define sh (strip-h el))

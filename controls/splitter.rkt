@@ -10,7 +10,7 @@
 ;; 1 px; Home and End go to the limits. Its accessibility role is 'splitter with the position as
 ;; its value and a set-value action. Control theme: 'background is the divider's line, the 'hover
 ;; and 'pressed states darken it, 'focused draws the ring.
-(require racket/math "../geom.rkt" "../gfx.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../input.rkt"
+(require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../input.rkt"
          "base.rkt" (only-in "simple.rkt" draw-focus-ring*))
 (provide splitter splitter-class splitter? splitter-position draw-splitter*)
 
@@ -100,8 +100,8 @@
 
 (define-element splitter
   #:props (append look-props
-                  (props [orientation 'horizontal measure] [position 240 measure paint a11y]
-                         [min 0 measure] [max +inf.0 measure] [on-change #f]))
+                  (props [orientation 'horizontal measure] [position 240 measure paint a11y #:contract (>=/c 0)]
+                         [min 0 measure #:contract (>=/c 0)] [max +inf.0 measure #:contract (>=/c 0)] [on-change #f #:contract (callback/c 1)]))
   #:intrinsic (lambda (el)
                 (define kids (element-children el))
                 (define ss (map intrinsic-size kids))

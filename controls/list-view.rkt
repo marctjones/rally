@@ -10,7 +10,7 @@
 ;;
 ;; Keys: Up, Down, Page Up, Page Down, Home, End move the selection; the wheel scrolls; a click
 ;; selects. The scroll offset is a whole number of rows, so no row's text is ever cut by the clip.
-(require racket/math "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
+(require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
          (only-in "../look.rkt" text-size fit-text focus-margin)
          "base.rkt" (only-in "simple.rkt" draw-focus-ring*))
 (provide list-view list-view-class list-view? list-view-scroll-to! list-view-top list-view-visible-rows
@@ -81,8 +81,8 @@
 
 (define-element list-view
   #:props (append look-props
-                  (props [count 0 paint a11y] [item number->string paint a11y] [row-height 24 measure paint]
-                         [selected #f paint a11y] [on-select #f]))
+                  (props [count 0 paint a11y #:contract exact-nonnegative-integer?] [item number->string paint a11y] [row-height 24 measure paint]
+                         [selected #f paint a11y] [on-select #f #:contract (callback/c 1)]))
   #:intrinsic (lambda (el) (size 160 (* 8 (row-h el))))
   #:paint (lambda (el g w h)
             (draw-list-view* g w h (top el) (count el) (row-h el) (prop-ref el 'item) (prop-ref el 'selected)

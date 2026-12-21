@@ -9,20 +9,26 @@
 ;;   inherited   the parent's value, for a property declared #:inherits? (the theme, the direction)
 ;;   default     the property's own
 ;;
-;; A property is plain data: its name, default, whether it inherits, and what a change to it
-;; invalidates ('measure, 'arrange, 'paint, 'a11y). "Attached" properties, such as a grid cell, are
+;; A property is plain data: its name, default, whether it inherits, what a change to it invalidates
+;; ('measure, 'arrange, 'paint, 'a11y), and the contract its values meet (a flat contract; a
+;; constructor checks each keyword against it and blames the caller). "Attached" properties, such as a grid cell, are
 ;; ordinary properties set on a child and read by its parent.
-(provide (struct-out prop) make-prop levels prop-affects-layout?)
+(require racket/contract/base)
+(provide (struct-out prop) make-prop levels prop-affects-layout? prop-accepts?)
 
-(struct prop (name default inherits? affects) #:transparent)
+(struct prop (name default inherits? affects contract) #:transparent)
 
 (define levels '(animation local style theme inherited default))
 
-(define (make-prop name default #:inherits? [inherits? #f] #:affects [affects '(paint)])
+(define (make-prop name default #:inherits? [inherits? #f] #:affects [affects '(paint)] #:contract [c any/c])
   (unless (symbol? name) (raise-argument-error 'make-prop "symbol?" name))
   (for ([a (in-list affects)])
     (unless (memq a '(measure arrange paint a11y style))
       (raise-argument-error 'make-prop "(listof (or/c 'measure 'arrange 'paint 'a11y 'style))" affects)))
-  (prop name default inherits? affects))
+  (unless (flat-contract? c) (raise-argument-error 'make-prop "flat-contract?" c))
+  (prop name default inherits? affects c))
+
+;; Whether v meets p's contract.
+(define (prop-accepts? p v) ((flat-contract-predicate (prop-contract p)) v))
 
 (define (prop-affects-layout? p) (and (or (memq 'measure (prop-affects p)) (memq 'arrange (prop-affects p))) #t))

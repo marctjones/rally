@@ -21,7 +21,10 @@
   (define b (boxy #:w 20 #:key 'k))
   (check-equal? (prop-ref b 'w) 20)
   (check-equal? (element-key b) 'k)
-  (check-exn #rx"did you mean #:width" (lambda () (boxy #:widht 3)))
+  (check-exn #rx"does not expect an argument with given keyword" (lambda () (boxy #:widht 3)))
+  (check-not-false (memq '#:width (call-with-values (lambda () (procedure-keywords boxy)) (lambda (req all) all)))
+                   "the constructor's keywords are its properties")
+  (check-exn #rx"boolean[?] for #:visible[?]" (lambda () (boxy #:visible? "yes")) "a property's contract")
   ;; local over style over theme over default
   (define-values (v0 l0) (prop-level b 'grow))
   (check-equal? (list v0 l0) '(0 default))

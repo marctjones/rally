@@ -21,7 +21,7 @@
 ;;
 ;; Control theme parts: 'selected-row, 'hover-row, 'selected-hover-row (backgrounds), 'indicator
 ;; (the selected row's accent bar), 'expander (the chevron's colour).
-(require racket/math racket/string "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
+(require racket/contract/base racket/math racket/string "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
          "../items.rkt" "../icon.rkt" (only-in "../a11y.rkt" vnode)
          (only-in "../look.rkt" text-size fit-text)
          "base.rkt" (only-in "simple.rkt" draw-focus-ring*))
@@ -270,9 +270,9 @@
 
 (define-element items-view
   #:props (append look-props
-                  (props [source (list-source '()) measure paint a11y] [expanded (hash) paint a11y]
-                         [selected #f paint a11y] [row-height #f measure paint]
-                         [on-select #f] [on-activate #f] [on-expand #f]))
+                  (props [source (list-source '()) measure paint a11y #:contract item-source?] [expanded (hash) paint a11y #:contract (and/c hash? immutable?)]
+                         [selected #f paint a11y] [row-height #f measure paint #:contract (or/c #f (>/c 0))]
+                         [on-select #f #:contract (callback/c 1)] [on-activate #f #:contract (callback/c 1)] [on-expand #f #:contract (callback/c 2)]))
   #:content 'source
   #:intrinsic (lambda (el) (size 200 (* 8 (row-h el))))
   #:paint (lambda (el g w h)

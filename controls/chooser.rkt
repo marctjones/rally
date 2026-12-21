@@ -5,7 +5,7 @@
 ;; unchanged. Up and Down on the closed chooser step through the items, as macOS's pop-up does.
 ;;
 ;;   (chooser #:choices '("System" "Light" "Dark") #:selection 0 #:on-change (lambda (el i) ...))
-(require racket/math racket/list "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
+(require racket/contract/base racket/math racket/list "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
          (only-in "../look.rkt" text-size fit-text focus-margin box-pad-x)
          "base.rkt" (only-in "simple.rkt" draw-focus-ring*) (only-in "../a11y.rkt" vnode))
 (provide chooser chooser-class chooser? choice-menu choice-menu-class choice-menu?
@@ -67,7 +67,7 @@
 (define (choose! el i) (define f (prop-ref el 'on-choose)) (when f (f i)))
 
 (define-element choice-menu
-  #:props (append look-props (props [items '() measure paint a11y] [chosen 0 paint a11y] [on-choose #f]))
+  #:props (append look-props (props [items '() measure paint a11y] [chosen 0 paint a11y] [on-choose #f #:contract (callback/c 1)]))
   #:intrinsic (lambda (el)
                 (define font (hash-ref (element-look el) 'font))
                 (define widest (for/fold ([m 0]) ([s (in-list (prop-ref el 'items))])
@@ -138,7 +138,7 @@
   (when (positive? n) (set-selection! el (max 0 (min (sub1 n) (+ (or (prop-ref el 'selection) 0) d))))))
 
 (define-element chooser
-  #:props (append look-props (props [choices '() measure paint a11y] [selection 0 paint a11y] [on-change #f]))
+  #:props (append look-props (props [choices '() measure paint a11y #:contract (listof string?)] [selection 0 paint a11y #:contract (or/c #f exact-nonnegative-integer?)] [on-change #f #:contract (callback/c 1)]))
   #:content 'choices
   #:intrinsic (lambda (el)
                 (define font (hash-ref (element-look el) 'font))
