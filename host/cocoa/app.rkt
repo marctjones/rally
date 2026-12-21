@@ -86,7 +86,6 @@
 (define (promote-to-gui!)
   (unless (or promoted? no-activate?)
     (set! promoted? #t)
-    (tellv app setActivationPolicy: #:type _NSInteger NSApplicationActivationPolicyRegular)
     (tellv app activateIgnoringOtherApps: #:type _BOOL #t)))
 
 ;; ---- the pipe that wakes AppKit when Racket's scheduler has work ---------------------------------------
@@ -202,6 +201,11 @@
 (define (start!)
   (unless started?
     (set! started? #t)
+    ;; A regular application (Dock icon, menu bar) from launch: switching from accessory to regular
+    ;; after finishLaunching leaves AppKit's menu bar showing only the application menu, and its
+    ;; other menus inert, until the application is deactivated and activated again.
+    (unless no-activate?
+      (tellv app setActivationPolicy: #:type _NSInteger NSApplicationActivationPolicyRegular))
     (tellv app finishLaunching)
     (post-dummy-event) ; nextEventMatchingMask: can hang on its first call without one (racket/gui's note)
     (unsafe-set-sleep-in-thread! sleep-until-event write-fd)))

@@ -1,0 +1,82 @@
+#lang scribble/manual
+@(require scribble/example
+          (for-label racket/base racket/contract/base rally/platform/spelling))
+@(define ev (make-base-eval '(require rally/platform/spelling)))
+
+@title[#:tag "spelling"]{Spelling}
+@defmodule[rally/platform/spelling]
+
+The misspelled words of a text, with suggestions, from the system's own checker, so the words a user
+taught it in other applications count here too.
+
+@tabular[#:sep @hspace[2] #:style 'boxed
+  (list (list @bold{macOS} @bold{Windows} @bold{Linux})
+        (list "NSSpellChecker (AppKit, no running application needed)"
+              "Spell Checking API, ISpellChecker (Windows 8 and later)"
+              "Enchant 2 over Hunspell dictionaries"))]
+
+Languages are BCP 47 tags with a hyphen, such as @racket["en-US"]; @racket[#f] means the user's
+own. Positions are string positions in the text checked, whatever units the system counts in.
+
+@defstruct*[misspelling ([start exact-nonnegative-integer?]
+                         [end exact-nonnegative-integer?]
+                         [suggestions (listof string?)])
+            #:transparent]{
+The text from @racket[start] up to @racket[end] is misspelled; @racket[suggestions] are
+replacements, best first, and may be empty.}
+
+@defproc[(check-spelling [text string?] [#:language language (or/c #f string?) #f])
+         (listof misspelling?)]{
+The misspelled words of @racket[text], in order. A word with a digit in it is not checked, and an
+apostrophe inside a word, @litchar{'} or @litchar{’}, belongs to it. On Windows a repeated word is
+not reported. Raises @racket[exn:fail:unsupported] when the system has no dictionary for
+@racket[language].
+@examples[#:eval ev
+  (parameterize ([current-spelling-backend
+                  (make-test-spelling-backend '("I" "saw" "the" "cat"))])
+    (check-spelling "I saw teh cat"))]}
+
+@defproc[(spelling-languages) (listof string?)]{The languages the system has dictionaries for, sorted.}
+
+@defproc[(learn-word! [word string?] [#:language language (or/c #f string?) #f]) void?]{
+Adds @racket[word] to the user's own dictionary, which the system keeps for every application. On
+macOS the dictionary is the same for every language.}
+
+@defproc[(forget-word! [word string?] [#:language language (or/c #f string?) #f]) void?]{
+Takes @racket[word] out of the user's own dictionary. Windows 10 or later.
+@examples[#:eval ev
+  (parameterize ([current-spelling-backend (make-test-spelling-backend '("cat"))])
+    (learn-word! "Rackmac")
+    (define before (check-spelling "Rackmac cat"))
+    (forget-word! "Rackmac")
+    (list before (check-spelling "Rackmac cat")))]}
+
+@section{Spelling Backends}
+
+@defproc[(spelling-backend? [v any/c]) boolean?]{Recognizes a backend.}
+
+@defproc[(make-spelling-backend [#:name name symbol?]
+                                [#:check check (-> string? (or/c #f string?) (listof misspelling?))]
+                                [#:languages languages (-> (listof string?))]
+                                [#:learn! learn (-> string? (or/c #f string?) any)]
+                                [#:forget! forget (-> string? (or/c #f string?) any)])
+         spelling-backend?]{
+A backend from its procedures. @racket[check] receives the text and the language, @racket[#f]
+for the user's own, and returns misspellings in string positions.}
+
+@defproc[(spelling-backend-name [b spelling-backend?]) symbol?]{
+The backend's name: @racket['macos], @racket['windows], @racket['unix] or @racket['test].}
+
+@defparam[current-spelling-backend backend (or/c #f spelling-backend?)]{
+The backend the service uses; @racket[#f] means @racket[(system-spelling-backend)].}
+
+@defproc[(system-spelling-backend) spelling-backend?]{
+The backend for the running system, made once. On Linux, raises @racket[exn:fail:unsupported] if
+Enchant 2 is not installed.}
+
+@defproc[(make-test-spelling-backend [words (listof string?)]
+                                     [#:languages languages (listof string?) '("en-US")])
+         spelling-backend?]{
+A backend that knows exactly @racket[words], without regard to case, whatever the language. Its
+suggestions are the known words within two edits, nearest first. @racket[learn-word!] and
+@racket[forget-word!] change its list.}
