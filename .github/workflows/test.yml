@@ -48,4 +48,9 @@ jobs:
         if: runner.os == 'Linux'
         run: xvfb-run -a raco test tests
       - name: Install as a package
-        run: raco pkg install --scope user --auto --batch --copy --name rally "$PWD" && racket -l rally -e '(void)'
+        run: raco pkg install --scope user --auto --batch --copy --name rally "$PWD"
+      # rally's main module includes the racket/gui host, so loading it on Linux needs a display.
+      - name: Load the installed collection
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then run="xvfb-run -a"; else run=""; fi
+          $run racket -l racket/base -l rally -e '(void)'
