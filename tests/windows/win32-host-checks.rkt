@@ -21,6 +21,9 @@
 (define (from file name) (dynamic-require (build-path win32 file) name))
 
 (check-eq? (current-host) 'win32 "RALLY_HOST=win32 selects the Win32 host")
+;; the backend's warnings (a dialog that failed, no DPI awareness) in the log
+(define warnings (make-log-receiver (current-logger) 'warning))
+(void (thread (lambda () (let loop () (eprintf "log: ~a\n" (vector-ref (sync warnings) 1)) (loop)))))
 
 (define hwnd-of (from "backend.rkt" 'win32-window-hwnd))
 (define handle-counts (from "backend.rkt" 'win32-handle-counts))
@@ -46,6 +49,12 @@
 (defu GetClientRect (_wfun _pointer _bytes -> _int))
 (defu GetWindow (_wfun _pointer _uint32 -> _pointer))
 (defu GetWindowRect (_wfun _pointer _bytes -> _int))
+(defu GetForegroundWindow (_wfun -> _pointer))
+(defu GetClassNameW (_wfun _pointer _bytes _int -> _int))
+(define (class-name h)
+  (define b (make-bytes 512 0))
+  (define n (GetClassNameW h b 256))
+  (list->string (for/list ([i (in-range n)]) (integer->char (integer-bytes->integer b #f #f (* 2 i) (* 2 (add1 i)))))))
 (defu SetWindowPos (_wfun _pointer _pointer _int _int _int _int _uint32 -> _int))
 (defu GetDpiForWindow (_wfun _pointer -> _uint32))
 (define _TIMERPROC (_wfun #:atomic? #t #:keep #t _pointer _uint32 _uintptr _uint32 -> _void))
@@ -85,7 +94,7 @@
 (settle)
 (define r (window-root w))
 (define scale (scale-of h))
-(printf "win32 host: DPI ~a, scale ~a, per-monitor aware: ~a, task dialog: ~a\n"
+(eprintf "win32 host: DPI ~a, scale ~a, per-monitor aware: ~a, task dialog: ~a\n"
         (GetDpiForWindow hwnd) scale (dpi-aware?) (task-dialog?))
 (define (px v) (exact-floor (* scale v)))
 (define (exact-floor v) (inexact->exact (floor v)))
@@ -216,10 +225,20 @@
 ;; answers it. Racket's threads wait meanwhile, so the timer's procedure is plain Win32.
 (define (answer-dialog-with! f)
   (define id #f)
+  (define ticks 0)
   (define proc (lambda (hw msg tid t)
+                 (set! ticks (add1 ticks))
                  ;; GW_ENABLEDPOPUP answers the window itself while no popup is up
                  (define dlg (GetWindow hwnd GW_ENABLEDPOPUP))
-                 (when (and dlg (not (ptr-equal? dlg hwnd))) (KillTimer #f id) (f dlg))))
+                 (define fg (GetForegroundWindow))
+                 (when (or (<= ticks 3) (zero? (modulo ticks 10)))
+                   (eprintf "  timer ~a: popup ~a, window ~a, foreground ~a, class ~a\n" ticks
+                            (and dlg (cast dlg _pointer _intptr)) (cast hwnd _pointer _intptr) (and fg (cast fg _pointer _intptr))
+                            (and fg (class-name fg))))
+                 (cond
+                   [(and dlg (not (ptr-equal? dlg hwnd))) (KillTimer #f id) (f dlg)]
+                   ;; no popup of this window after 6 s: whatever is in front, closed
+                   [(> ticks 30) (KillTimer #f id) (when fg (PostMessageW fg WM_CLOSE 0 0))])))
   (set! id (SetTimer #f 0 200 proc))
   proc)   ; kept by the caller while the dialog runs
 
@@ -267,7 +286,7 @@ PS
 
 (check-case "UI Automation reads the tree AccessKit serves and presses the button (when librally_accesskit is built)"
   (cond
-    [(not (file-exists? ak-lib)) (printf "win32 host: AccessKit library not built; UI Automation not checked\n")]
+    [(not (file-exists? ak-lib)) (eprintf "win32 host: AccessKit library not built; UI Automation not checked\n")]
     [else
      (check-not-equal? (SendMessageW hwnd WM_GETOBJECT 0 -25) 0 "AccessKit answers WM_GETOBJECT for the UIA root")
      (define script (make-temporary-file "rally-uia-~a.ps1"))
@@ -289,7 +308,7 @@ PS
      (close-input-port out) (close-input-port err)
      (settle 20)
      (define lines (string-split (get-output-string output) #rx"\r?\n"))
-     (printf "win32 host: UI Automation saw:\n~a\n~a" (string-join lines "\n") errs)
+     (eprintf "win32 host: UI Automation saw:\n~a\n~a" (string-join lines "\n") errs)
      (check-true (and (member "window|Rally on Win32" lines) #t) "the window node is named by the title")
      (check-true (and (findf (lambda (l) (regexp-match? #rx"^node\\|ControlType\\.Button\\|OK$" l)) lines) #t) "the OK button")
      (check-true (and (findf (lambda (l) (regexp-match? #rx"^node\\|ControlType\\.Edit\\|" l)) lines) #t) "the text field")
@@ -324,7 +343,7 @@ PS
   (collect-garbage)
   (settle)
   (define after (handle-counts))
-  (printf "win32 host: handles before ~s after 40 windows ~s\n" before after)
+  (eprintf "win32 host: handles before ~s after 40 windows ~s\n" before after)
   (check-true (<= (hash-ref after 'gdi) (hash-ref before 'gdi)) "GDI objects (DIB sections, memory DCs)")
   (check-true (<= (hash-ref after 'user) (hash-ref before 'user)) "USER objects (windows, menus)")
   ;; kernel handles: Racket's own (threads, timers) may vary a little; a leak would be 40 or more
@@ -334,5 +353,5 @@ PS
   (SendMessageW hwnd WM_CLOSE 0 0)
   (settle)
   (check-true (window-closed? w))
-  (printf "win32 host: ~a frames, median ~a ms\n" (length (native-window-frame-times w))
+  (eprintf "win32 host: ~a frames, median ~a ms\n" (length (native-window-frame-times w))
           (let ([l (sort (native-window-frame-times w) <)]) (if (null? l) 0 (list-ref l (quotient (length l) 2))))))

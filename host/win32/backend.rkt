@@ -28,7 +28,9 @@
 ;; window being dragged or sized, a dialog) call the window procedure with Racket's threads
 ;; stopped: a resize then draws at once through render-now.
 ;;
-;; Keys: a named key (arrows, Enter, F5, ...) or a key with Control, Alt or the Windows key is
+;; Keys: Alt alone is Rally's key 'alt while the window has no native menu bar (Rally draws its own,
+;; rally #37), and neither it nor F10 opens Windows' menu loop then. A named key (arrows, Enter,
+;; F5, ...) or a key with Control, Alt or the Windows key is
 ;; Rally's key-down at WM_KEYDOWN (after the menu bar's shortcuts, which win); the character
 ;; TranslateMessage makes for it is removed. Any other key types: its WM_CHAR is Rally's key-down
 ;; with the character (AltGr's characters too, without Control and Alt). Input methods: IMM32.
@@ -414,10 +416,18 @@
   (define a (menu-shortcut-action (wwin-menu w) mods k))
   (post! (if a (host-menu w a) (host-key w 'key-down k mods))))
 
+(define (alt-vk? vk) (memv vk (list VK_MENU #xA4 VK_RMENU)))
+;; With no native menu bar, Rally draws its own (rally #37): Alt alone is a key it hears, and
+;; neither Alt nor F10 may become SC_KEYMENU (Windows' menu loop on a bar that is not there)
+(define (drawn-bar? w) (null? (menu-state-handles (wwin-menu w))))
+
 (define (key-down! w hwnd vk lp sys?)
   (define mods (pointer-mods))
   (define named (vk->named vk))
   (cond
+    [(and (alt-vk? vk) (drawn-bar? w))
+     (unless (altgr?) (post! (host-key w 'key-down 'alt (remq 'alt mods))))
+     0]
     [(or (modifier-vk? vk) (= vk VK_PROCESSKEY)) #f]       ; a modifier alone; the input method's key
     ;; Alt-F4 closes the window, as everywhere on Windows (WM_CLOSE, so the program hears it)
     [(and (eqv? named 'f4) (equal? mods '(alt)) (not (menu-shortcut-action (wwin-menu w) mods named))) #f]
@@ -431,7 +441,8 @@
 (define (key-up! w vk sys?)
   (define named (vk->named vk))
   (cond
-    [(modifier-vk? vk) #f]                                   ; Alt's release opens the menu bar
+    [(and (alt-vk? vk) (drawn-bar? w)) (post! (host-key w 'key-up 'alt (remq 'alt (pointer-mods)))) 0]
+    [(modifier-vk? vk) #f]                                   ; with a native bar, Alt's release opens it
     [else (define k (or named (vk->char vk)))
           (when k (post! (host-key w 'key-up k (pointer-mods))))
           0]))
