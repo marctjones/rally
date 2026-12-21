@@ -1,0 +1,5 @@
+{
+  "name": "racket-lsp",
+  "version": "0.1.0",
+  "description": "racket-langserver for Claude Code's LSP tool: definitions, references, hover, symbols in .rkt files. Needs `raco pkg install racket-langserver`."
+}

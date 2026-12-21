@@ -1,0 +1,11 @@
+{
+  "name": "rally-tools",
+  "owner": { "name": "Rally" },
+  "plugins": [
+    {
+      "name": "racket-lsp",
+      "source": "./racket-lsp",
+      "description": "racket-langserver for Claude Code's LSP tool (.rkt files)"
+    }
+  ]
+}

@@ -1,10 +1,10 @@
 #lang racket/base
 ;; Rally's observable state, bound properties, keyed views and the semantic tree (design §7, §9).
 (require rackunit racket/list
-         "../rally/obs.rkt" "../rally/element.rkt" "../rally/layout.rkt" "../rally/root.rkt"
-         "../rally/view.rkt" "../rally/a11y.rkt" "../rally/geom.rkt"
-         "../rally/controls/simple.rkt" "../rally/controls/text-input.rkt" "../rally/theme/default.rkt"
-         "../rally/host/headless.rkt")
+         "../obs.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
+         "../view.rkt" "../a11y.rkt" "../geom.rkt"
+         "../controls/simple.rkt" "../controls/text-input.rkt" "../theme/default.rkt"
+         "../host/headless.rkt")
 
 (test-case "observables: set, update, derive, equal values are no change"
   (define a (obs 1))

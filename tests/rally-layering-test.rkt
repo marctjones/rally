@@ -1,10 +1,10 @@
 #lang racket/base
 ;; rally's layers (rally/, the widget toolkit; its design §5): the modules at its top (gfx, theme,
 ;; look, field-model, text-lib, main excepted) require racket/draw at most, never racket/gui; only
-;; rally/host/gui/ does. That nothing in rally/ requires rackmac/ is the layer lint's rule
-;; (tools/layers.rkt). Reads the sources, so it runs on every platform.
+;; rally/host/gui/ does. That nothing in rally/ requires rackmac/ is Rackmac's layer lint's rule
+;; (tools/layers.rkt there). Reads the sources, so it runs on every platform. tests/ is not a layer.
 (require rackunit racket/file racket/path racket/runtime-path racket/string)
-(define-runtime-path rally "../rally")
+(define-runtime-path rally "..")   ; the repository's root is the rally collection
 
 (define (code-of p) (regexp-replace* #px"(?m:;[^\n]*$)" (file->string p) ""))
 
@@ -35,7 +35,7 @@
 (test-case "rally modules require only their own layer or lower ones"
   (define files (for/list ([p (in-directory rally)]
                            #:when (regexp-match? #rx"[.]rkt$" (path->string p))
-                           #:unless (regexp-match? #rx"/compiled/" (path->string p)))
+                           #:unless (regexp-match? #rx"/(compiled|tests|[.]git)/" (path->string p)))
                   ;; "/"-separated on every platform, as the table names them
                   (string-join (map path->string (explode-path (find-relative-path (simple-form-path rally) (simple-form-path p)))) "/")))
   (for ([rel (in-list files)])

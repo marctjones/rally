@@ -1,0 +1,51 @@
+# Rally's tests on macOS, Linux (GTK under a virtual display) and Windows on every push and pull request.
+# Rally needs the rackmac-text package (the text model the field edits, rally/text-lib.rkt); standalone it
+# is installed from Rackmac's repository. As a submodule of Rackmac it is the sibling ../rackmac-text.
+name: test
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: test-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  RACKET_VERSION: '9.3'
+  RACKMAC_TEXT: 'https://github.com/marctjones/rackmac.git?path=rackmac-text#main'
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: ${{ env.RACKET_VERSION }}
+          variant: CS
+          distribution: full
+      - name: Install rackmac-text
+        run: raco pkg install --scope user --auto --batch "$RACKMAC_TEXT"
+      - name: Compile
+        run: raco make -v *.rkt */*.rkt */*/*.rkt
+      - name: Test (macOS, Windows)
+        if: runner.os != 'Linux'
+        run: raco test tests
+      - name: Test (Linux, under a virtual display)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a raco test tests
+      - name: Install as a package
+        run: raco pkg install --scope user --auto --batch --copy --name rally . && racket -l rally -e '(void)'

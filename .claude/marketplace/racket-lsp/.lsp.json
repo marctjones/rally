@@ -1,0 +1,9 @@
+{
+  "racket": {
+    "command": "racket",
+    "args": ["-l", "racket-langserver"],
+    "extensionToLanguage": { ".rkt": "racket", ".rktl": "racket", ".scrbl": "racket" },
+    "startupTimeout": 120000,
+    "requestTimeout": 180000
+  }
+}

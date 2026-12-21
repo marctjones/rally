@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "rally-tools": {
+      "source": {
+        "source": "directory",
+        "path": "/Users/marc/Documents/GitHub/rally/.claude/marketplace"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "racket-lsp@rally-tools": true
+  }
+}

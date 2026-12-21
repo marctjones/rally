@@ -2,9 +2,9 @@
 ;; Rally's racket/gui host: a tree in one canvas, driven by racket/gui's own event objects.
 ;; The window is never shown (tests do not take the screen); frames run by hand.
 (require rackunit racket/class racket/gui/base
-         "../rally/geom.rkt" "../rally/element.rkt" "../rally/layout.rkt" "../rally/root.rkt"
-         "../rally/controls/simple.rkt" "../rally/controls/text-input.rkt" "../rally/theme/default.rkt"
-         "../rally/host/gui/surface.rkt")
+         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
+         "../controls/simple.rkt" "../controls/text-input.rkt" "../theme/default.rkt"
+         "../host/gui/surface.rkt")
 
 (test-case "a surface runs frames and routes racket/gui's mouse and key events"
   (define clicks 0)

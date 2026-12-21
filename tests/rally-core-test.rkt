@@ -2,10 +2,10 @@
 ;; Rally's retained tree, properties, control themes, layout, input and the headless host
 ;; (the proving slice's first half, design §5, §6 and §12). No window: everything runs headless.
 (require rackunit racket/class racket/draw racket/list
-         "../rally/geom.rkt" "../rally/element.rkt" "../rally/layout.rkt" "../rally/style.rkt"
-         "../rally/theme.rkt" "../rally/root.rkt" "../rally/input.rkt"
-         "../rally/controls/base.rkt" "../rally/controls/simple.rkt" "../rally/theme/default.rkt"
-         "../rally/host/headless.rkt")
+         "../geom.rkt" "../element.rkt" "../layout.rkt" "../style.rkt"
+         "../theme.rkt" "../root.rkt" "../input.rkt"
+         "../controls/base.rkt" "../controls/simple.rkt" "../theme/default.rkt"
+         "../host/headless.rkt")
 
 ;; A fixed-size leaf for layout tests.
 (define-element boxy
@@ -218,7 +218,7 @@
     (check-equal? (bytes->list px) (bytes->list (ground-bytes t)) "the window ground is painted")))
 
 
-(require "../rally/controls/text-input.rkt" "../rally/controls/list-view.rkt")
+(require "../controls/text-input.rkt" "../controls/list-view.rkt")
 
 (test-case "text input: typing, selection, the clipboard, undo, Enter, a value set from outside"
   (define changes '()) (define entered #f)
@@ -287,7 +287,7 @@
   (headless-click! hl 50 45)
   (check-equal? (prop-ref lv 'selected) (+ (list-view-top lv) 2)))
 
-(require "../rally/controls/chooser.rkt" "../rally/controls/scroll.rkt")
+(require "../controls/chooser.rkt" "../controls/scroll.rkt")
 
 (test-case "chooser: the menu opens in an overlay, chooses, and closes on Escape or outside"
   (define picks '())
