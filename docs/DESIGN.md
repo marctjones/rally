@@ -1,0 +1,507 @@
+# Rally's design
+
+This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
+design artifacts that lived outside the repository. It describes rally `develop` at `7d5b7fe`; when the code and
+this document differ, one of them has a bug, and the fix is filed as an issue.
+
+Where it comes from:
+
+- [A modern Racket-native widget set: design](https://claude.ai/artifact/22XP3gcrsADFv9GCfwZRkK) (2026-12-20),
+  with its approved changes, glossary and second design pass. Its decisions are summarised here; its research
+  (what people complain about in racket/gui, the survey of other toolkits, licensing, names) stays there.
+- The Rally section of the adopted core redesign,
+  [Rackmac core architecture: a clean-slate redesign](https://claude.ai/artifact/3nTkq9suX7Hnw4jRWzKwJ1), and
+  Rackmac's [ARCHITECTURE.md](https://github.com/marctjones/rackmac/blob/develop/docs/ARCHITECTURE.md) and
+  [DECISIONS.md](https://github.com/marctjones/rackmac/blob/develop/docs/DECISIONS.md).
+- The [Rally redesign review](https://claude.ai/artifact/JLntNsSVA54oNhsGRWcGxZ) (2026-12-21). Its three
+  corrections and two riders were approved by Marc on 2026-12-21 and are written as "Amendment approved"
+  sections on #120, #121, #123, #124, #126 and #127. **Those sections govern** where the redesign's wording
+  differs, and this document follows them.
+
+Sections 1 to 10 describe what is built. Section 11 is what the redesign changes, milestone by milestone.
+Section 12 lists what is still open.
+
+## 1. What Rally is
+
+Rally is a widget toolkit for Racket: a retained tree of elements, drawn by Rally itself through `racket/draw`,
+in windows opened by Rally's own native hosts on macOS (AppKit), Linux (GTK 4) and Windows (Win32), and in a
+headless host for tests. It has signals for state, function views, layout, themes, input routing with focus,
+an accessibility tree bridged to screen readers through AccessKit, inline input-method composition, and data
+views (list, tree, grid) that virtualise their rows.
+
+Three facts bound everything else:
+
+1. **Rally knows nothing of Rackmac.** No Rally module requires a Rackmac module or a Rackmac concept. Rackmac's
+   kernel has values, transactions and `gen:presentable`; Rally has none of them and requires none of them.
+   Rally offers hooks that carry an application's values opaquely, and Rackmac fills them.
+2. **No racket/gui.** Windows open only on the native hosts (owner decision, 2026-12-21: no racket/gui
+   anywhere, no fallback). `host/gui/` remains only until Rackmac stops using its pieces, and then goes (#77).
+3. **One process, one interface thread.** Layout, paint and input run on the thread that opened the windows.
+   Other threads post work to it. No part of the toolkit runs in a second process.
+
+## 2. Idiom rules
+
+These hold for every module, and each is checked by a test or by review. They are the project's
+idiomatic-Racket rules applied to Rally, plus the rules the redesign set for its changes, as amended.
+
+1. **Data first.** Values a caller builds or receives are immutable structs with contracts, or immutable hashes
+   and lists: themes, style rules, input events, menu bars, grid selections and edits, and (from the redesign)
+   semantics, actions, view descriptions, dock layouts and dock edits. Mutation lives in the element tree, the
+   signal graph, caches and the hosts, never in a value handed across an API.
+2. **Element types are descriptors, not classes.** An element type is one immutable descriptor built by
+   `define-element` (section 3). Element types do not inherit. Behaviour two types share is an ordinary function
+   both call.
+3. **Per-element declarations are hooks.** What varies per element, such as its accessible name, value and
+   presented value, comes from a hook in the descriptor that returns an immutable struct for that element
+   (`#:semantics`, section 7). The descriptor holds the hook, not the per-element data.
+4. **State flows one way.** Signals in, elements out. An element shows a value and reports a change by calling an
+   action with the new value; it never writes into the signal it was given. No element reaches into another.
+5. **Rally has no transactions of its own and borrows none.** A change Rally proposes, such as a person dragging a
+   dock splitter, is reported as an edit value, and a pure function applies it. The application decides how to
+   store it (section 11, the dock).
+6. **Contracts, documentation and tests are exit criteria.** Every public binding is provided through
+   `contract-out` with real contracts, has a Scribble entry with an example that runs on the headless host, and
+   has rackunit tests (approved 2026-12-20). Code moved into Rally from Rackmac keeps all three, and gains what it
+   lacks.
+7. **Classes and the foreign interface stay in `host/`.** `racket/class` appears only where `racket/draw`
+   requires it (`gfx.rkt`, the only module that sends to a `dc<%>`) and inside the hosts. `ffi/unsafe` appears
+   only under `host/` (and in `rally-platform`, a separate package with the same rule for its `private/`
+   backends).
+8. **Parameters, not globals,** for ambient context: the current theme, the callback invoker, test answers for
+   dialogs.
+9. **No new element without a reason.** A new control is a function over the primitives unless the manual states
+   why composition cannot do the job. `tests/rally-layering-test.rkt` fails if `controls/` uses `define-element`.
+
+What is not yet true of the code, and is tracked: 30 of the 83 non-test modules use `contract-out`, and
+`element.rkt`, `property.rkt`, `style.rkt`, `theme.rkt`, `look.rkt`, `gfx.rkt`, `geom.rkt`, `color.rkt` and
+`main.rkt` do not (#118, #142). `element.rkt` exports internals (#118). Constructors are
+`make-keyword-procedure` wrappers that tools cannot read (#34). Several module headers still name the six-level
+property precedence and "class" for element type (#142).
+
+## 3. Repositories, packages and layers
+
+### Packages
+
+| Package | Where | What it holds | May require |
+| --- | --- | --- | --- |
+| `rally` | the repository root (collection `rally`) | the toolkit | `base`, `draw-lib`, the text package; `gui-lib` only for `host/gui/` until #77 |
+| `rally-platform` | `rally-platform/` (collection `rally/platform`) | services with no GUI: files and watching, trash, processes, search over SQLite, paths, paper, credentials, spelling | `racket/base` and the foreign interface |
+| the text package | today `rackmac-text` in Rackmac's repository; moves here (#122) | rope, changes, history, markers, decorations, range sets | `racket/base` libraries only |
+| `rally-accesskit` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built per OS | Rust and AccessKit |
+
+`text-lib.rkt` finds the text package: the sibling `../rackmac-text` in a checkout (so Rally and Rackmac share
+one instance), else the installed collection. When the package moves into this repository (#122), `text-lib.rkt`
+becomes a plain require and the sibling lookup goes. The package's name is the owner's choice and is still open.
+
+The split of the root into `rally-lib`, host packages and `rally-doc` is #1. Until then the root is the `rally`
+package and `info.rkt` omits `rally-platform/` from compiling and testing.
+
+### Layers
+
+A module requires only modules of its own layer or a lower one. `tests/rally-layering-test.rkt` holds the table
+below and fails for a module it does not list, so a new module gets its layer there in the same commit. `tests/`
+and `tools/` are not layers. `rally-platform/` has its own layering test.
+
+| Layer | What | Modules |
+| --- | --- | --- |
+| 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, themes, the shared look, the text package and the one-line field model | `geom.rkt`, `gfx.rkt`, `color.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt` |
+| 1 Tree | properties, signals, elements | `property.rkt`, `signal.rkt`, `element.rkt` |
+| 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data | `layout.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt` |
+| 3 Runtime | the root, function views, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `view.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
+| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/simple-paint.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt` |
+| 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
+| 8 Windows | the host facade, and the racket/gui pieces until #77 | `host/window.rkt`, everything under `host/gui/` |
+| 9 Entry | the collection's entry and its info | `main.rkt`, `info.rkt` |
+
+Layers 6 and 7 are unused. The test checks three more rules: the top-level modules (all but `main.rkt` and
+`info.rkt`) never require racket/gui or `host/`; nothing under `host/cocoa/`, `host/gtk/`, `host/win32/` or
+`host/native/` requires racket/gui (GTK 4 cannot share a process with racket/gui's GTK 3); and `controls/`
+defines no element type.
+
+Known gap: `main.rkt` re-exports `host/gui/main.rkt`, so requiring `rally` still loads racket/gui, and its header
+lists an older module set. Both go with #77, after which the layering test asserts that no module requires
+racket/gui. The modules the redesign adds get their layers in section 11.
+
+## 4. Elements and properties
+
+### The element and its type
+
+An element is one mutable struct (`element.rkt`): a process-unique id (also its accessibility node id), its type,
+a key for keyed views, parent and children, local property values, its resolved style map, states, dirty flags,
+size and bounds, cached intrinsic size, and its owner (the root that holds the tree). The tree belongs to the
+interface thread.
+
+An element type is an immutable descriptor, made by `define-element`:
+
+```racket
+(define-element dial
+  #:properties (properties [value 0.0 paint accessibility #:contract (real-in 0 1)]
+                           [on-change #f #:contract (callback/c 1)])
+  #:role 'slider
+  #:focusable? #t
+  #:intrinsic (λ (el) (size 48.0 48.0))
+  #:paint (λ (el g w h) (draw-dial g w h (element-style-states el) (property el 'value)))
+  #:on-event (λ (el e) (match e [(pointer-event 'pointer-move x y _ _ _ _) ... #t] [_ #f])))
+```
+
+The options are `#:properties`, `#:content` (the property a first positional argument sets), `#:intrinsic`
+(natural size, side-effect free), `#:layout` (size under constraints; a panel places its children here),
+`#:paint`, `#:hit`, `#:on-event` (the type's own handling of a routed event, `#t` when consumed), `#:focusable?`,
+`#:role`, `#:states` (states the type adds, such as `checked`), and today `#:accessibility` (section 7). It
+defines `dial-type`, `dial?` and the constructor `dial`. Dispatch is a field reference, and tools can enumerate a
+type's properties and hooks.
+
+The constructor takes properties as keywords and children as positional arguments; `#f` children are dropped, a
+non-element first argument sets the content property, and an unknown keyword is an error. Each value, or a
+signal's current value, is checked against its property's flat contract, blaming the caller. Because the
+constructor is a `make-keyword-procedure` wrapper, DrRacket, the language server and Scribble see only
+`(arity-at-least 0)`. #34 and the review make `define-element` emit a real keyword function with a generated
+`->*` contract through `contract-out`, from the same property table.
+
+### Properties: three sources and context
+
+A property is data (`property.rkt`): name, default, whether it is context, what a change invalidates (`measure`,
+`arrange`, `paint`, `accessibility`, `style`) and a flat contract. Its value comes from the first of:
+
+1. the **argument**: a constant, a signal's current value, or the element's own change to a property nobody bound
+   (`set-uncontrolled!`, for a checkbox nobody controls);
+2. the **element style**: the theme's rules for the element's type, states and style class;
+3. the **default**.
+
+`property-source` answers which source gave a value, for the inspector. **Context** (theme, direction, scale) is a
+separate mechanism: set on a subtree and read by descendants. Layout hints (`#:grow`, `#:align-self`,
+`#:grid-row` and the rest) are properties every element has and its parent reads. Applications never set a
+property after construction; they change the signal they passed.
+
+A property given a signal follows it: `bind-property!` observes the signal and sets the local value on each
+change. Two gaps: the observer is held through a weak box and removed only after the garbage collector clears it
+(#31, #130), and later values are not contract-checked (#136).
+
+### The tree and invalidation
+
+`append-child!`, `insert-child!`, `remove-child!` and `set-children!` change the tree; `invalidate!` marks flags,
+and `measure` climbs to the root so the next frame lays out the path to it. Every mark tells the root, which
+schedules a frame. Building, reordering and keyed reconciling are O(n²) today (#131), context and enabled are
+found by walking ancestors on each read (#132), and there are no relayout boundaries (#133).
+
+## 5. Signals and views
+
+### Signals
+
+`signal.rkt` is Rally's state (names adopted 2026-12-20):
+
+| Binding | What it does |
+| --- | --- |
+| `(signal v)` | a writable signal; `equal?` values are no change |
+| `signal-ref`, `signal-set!`, `signal-update!` | read, set, update |
+| `(computed thunk)`, `(signal-map f s ...)` | read-only derived signals; they record what they read |
+| `signal?`, `writable-signal?` | predicates; `signal-set!` on a derived one is a contract violation |
+| `(signal-observe! s proc)` | observe; the result stops the observation |
+| `with-transaction`, `call-with-transaction` | changes inside notify once, after the outermost ends |
+
+A Rally transaction batches notifications. It is not a Rackmac kernel transaction and has no undo.
+
+Today computed signals are eager and unordered, so a diamond recomputes twice and can see a mixed state (#119),
+observers are lists, a write from another thread races the frame, and one failing observer stops the rest (#135).
+The redesign's target, in C1: push dirty, pull values; recompute in height order, each once, only when read;
+`#:equal?` per signal, so a signal over a large value can cut off with `eq?`; `signal-peek` for an untracked read;
+`signal-post!` to queue a write from another thread onto the interface thread as one transaction; observer errors
+go to the one invoker (section 11).
+
+### Views
+
+A view is any function that builds elements. It is defined with plain `define`, local state is lexical, and
+properties given signals follow them. There is no view value and no general reconciler (second design pass,
+2026-12-20). Elements are created and discarded only by:
+
+- `signal-view` (swap form): the child is made again from the signal's value; `#:keep?` keeps each child by value.
+- `signal-view #:key` (keyed form), over `keyed-children!` in `view.rkt`: a child whose key stays keeps its
+  element and state (focus, caret, scroll); new keys build, missing keys discard; duplicate keys are an error.
+
+```racket
+(define (file-list files)
+  (signal-view files (λ (f) (file-row f)) #:key file-path #:gap 2))
+```
+
+The review splits the two forms into `signal-view` and `keyed-view`, each with a contract (#142).
+
+### Lifetimes
+
+Today an observer stops when the garbage collector clears its weak box, and `keyed-children!` never stops (#130).
+The target (#31, #140): an element subscribes its bound properties when it is attached to a root and unsubscribes
+when detached; the same moment lazily creates and shuts a custodian for the element's tasks and subscriptions
+(`task-view`, `subscribe!`), whose results arrive through `signal-post!`.
+
+## 6. Layout, styles, input and the frame
+
+**Layout** (`layout.rkt`): single-pass box constraints. A parent calls `layout-child!` with constraints, gets a
+size, and calls `place-child!`; edges, not sizes, are rounded to device pixels. A cached, side-effect-free
+`intrinsic-size` serves auto tracks and leaves. Panels: `row` and `column` (one element type, `stack`, with gaps
+and `grow`; start and end, so `'rtl` reverses a row) and `grid` (pixel, auto and fractional tracks).
+
+**Themes and element styles** (`theme.rkt`, `style.rkt`, `theme/`): a theme is an immutable value of colour
+roles, fonts, a type ramp, metrics, axes (scheme, density, OS, reduced motion, primary modifier, dialog button
+order) and one element style per element type. An element style is an ordered list of rules; a rule matches on
+states, part and style class only, and the last match wins. `resolve-look` is pure and memoised, so elements in
+one state share one map. Lookup never walks to another element type. The default theme is Fluent-inspired, with
+tokens imported from a pinned Avalonia release by `tools/import-fluent-tokens.rkt` and icons by
+`tools/import-fluent-icons.rkt`; licences are in `THIRD-PARTY-NOTICES.md`. Gaps: no theme contract (#33), and no
+expansion-time check of rule names (`define-element-style`, #142).
+
+**Input** (`input.rkt`): host-neutral transparent structs: `pointer-event`, `wheel-event`, `key-event`,
+`focus-event`, `text-event` (an input method's composition or commit). Hosts normalise once; the root routes to
+the target and bubbles through ancestors until a handler answers `#t`. That protocol is for element authors.
+Applications pass actions, bind keys with `#:keys` (key to thunk today, key to action after C1), and give
+`#:context-menu`.
+
+**The root and the frame** (`root.rkt`): one root per window holds the tree and runs a frame in phases, each
+skipped when clean: style, layout, damage (at most six rectangles), then the accessibility update. Handlers only
+mark things dirty, so no observer sees a half-updated tree. The root also owns focus (Tab order, roving groups,
+focus return), pointer capture, the overlay layer for popups, menus and tooltips, context menus, key hooks (a
+drawn menu bar's shortcuts run before focus), time (`root-tick!`, deadlines) and the caret rectangle for input
+methods.
+
+**Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes, paths, images, clips, translation, text) over
+`racket/draw`; the only module that sends to a `dc<%>`. Native hosts present the frame bitmap; Cairo stays the
+rasteriser (owner, 2026-12-21: native hosts do not mean Skia). Planned: per-element display lists through a
+recording `gfx`, which also makes the drawing seam a frozen interface a later backend implements (#134).
+
+## 7. Accessibility
+
+`accessibility.rkt` builds an AccessKit-shaped tree: each visible element is a node with its id, role, name,
+value, states, bounds, actions and extra properties; plain unnamed containers flatten into their parent; a
+virtualised view gives the rows in view as virtual nodes whose ids stay stable per row key.
+`accessibility-bridge.rkt` diffs the tree after each frame that may have changed it and sends AccessKit's
+`TreeUpdate` shape; actions come back as host events and run as input would. Bridges: AccessKit on Cocoa, GTK and
+Win32 through `native/rally-accesskit` and `host/native/accesskit.rkt`.
+
+Today a type declares its part with `#:accessibility`, a hash of symbols (`'name`, `'value`, `'states`,
+`'actions`, `'children`, `'active`, `'extras`, `'presentational-children?`, and `'out-of-flow?`, which layout
+reads). Keys are not checked. C1 replaces it with the semantics hook (section 11).
+
+## 8. Primitives and controls
+
+The primitives are the element types in `elements/` and `layout.rkt`; everything in `controls/` is a function over
+them. Names follow the glossary adopted 2026-12-20.
+
+| Primitive | Module | What it owns |
+| --- | --- | --- |
+| `text` | `elements/text.rkt` | measuring and drawing a run of text |
+| `image`, `canvas` | `elements/image.rkt` | a bitmap or icon; a draw procedure |
+| `text-field` | `elements/text-field.rkt` | caret, selection, clipboard, composition, over `field-model.rkt` |
+| `row`, `column` (`stack`), `grid` | `layout.rkt` | panels |
+| `scroll-area` | `elements/scroll-area.rkt` | a viewport and scroll bar |
+| `split-pane` | `elements/split-pane.rkt` | two panes and a divider |
+| `popup` | `elements/popup.rkt` | an anchored overlay with placement, dismissal and focus return |
+| `button` | `elements/button.rkt` | any content; hover, pressed, focused; activation by click, Space or Enter |
+| `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source: selection, keys, type-ahead |
+| `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing |
+| `signal-view` | `elements/signal-view.rkt` | structure that follows a signal (section 5) |
+| `menu-strip`, `menu-bar-frame` | `elements/menu-strip.rkt` | the drawn menu bar on hosts other than Cocoa |
+| `tooltip` | `tooltip.rkt` | the root's tooltip box (layer 2, so the root can make one) |
+
+`slider` and `progress` are in the glossary and not built. Controls: checkbox, radio, switch and label
+(`controls/simple.rkt`), icon button, choice, menu and context menu, toolbar, tabs, tree, data grid.
+
+Data views read protocols that hold no view state. `item-source.rkt` (`list-source`, `tree-source`) is a struct of
+closures whose rows are strings; `grid-source.rkt` gives cells, labels, kinds and editability, and immutable
+`grid-selection` and `cell-edit` values the view reports. Planned: item sources as a `racket/generic` protocol with
+change events and a row view function, so a row can hold any element (#137); rows of varying height (#138);
+`#:format`, `#:parse` and `#:validate` on `text-field` and a `record-form` helper (#139).
+
+## 9. Hosts
+
+`host/window.rkt` is the facade every application uses. `RALLY_HOST` picks `cocoa`, `gtk`, `win32` or `headless`;
+the default is the native host of the OS. Only the chosen host's modules are instantiated.
+
+- `open-window tree #:title #:width #:height #:theme #:follow-appearance #:on-close #:on-activate #:menu-bar?`,
+  `window-root`, `window-content`, `window-close!`, `window-run-frame!`, `set-window-title!`, `set-app-name!`.
+- The loop: `wait-for-windows`, `run-host-step!`, `call-soon`, `call-after` (returns a cancel thunk),
+  `set-event-wrapper!` (an application wraps every event, timer and tick: Rackmac runs them as commands).
+- Services: `set-menu-bar!` (native on macOS, drawn elsewhere), `clipboard-text`, `set-clipboard-text!`,
+  `choose-file`, `ask-choice`, `wait-for-answer`, `system-appearance`. Headless answers come from parameters such
+  as `current-file-choice` and `current-choice-answer`.
+
+Underneath, `host/native/driver.rkt` does everything that is the same on every OS (the root, the frame bitmap at
+the window's scale, frame pacing, input routing, the accessibility session), over a backend from
+`host/native/backend.rkt`: a struct of procedures, one per OS, that only translates and queues. The OS calls a
+backend from its own loop, often in atomic mode; the driver's thread syncs on the backend's event and pumps it. New
+backend fields are appended last because the struct is positional. `host/native/test-backend.rkt` is the headless
+OS. `host/headless.rkt` is the older offscreen host for tests of one tree. Host checks that need a real desktop run
+in child processes from `tests/macos/`, `tests/linux/`, `tests/windows/` and `tests/headless/`.
+
+Known gaps: each host guards foreign callbacks its own way and GTK not at all (#117); the backend interface is a
+convention, not a contract (#118); Windows modal dialogs stop Racket threads (#100); frame pacing (#74, #101).
+
+## 10. Tests and budgets
+
+- Everything runs headless; CI and agents never need a window. `raco test tests` (Linux: `xvfb-run -a raco test
+  tests`). The full suite runs on the owner's laptop against `develop`, not on GitHub's runners.
+- Pixels are asserted with probes and contrast checks, never golden images. Structure is asserted on layout, the
+  accessibility tree and, once built, display lists, which are text.
+- Property tests (rackcheck) for layout invariants, item-source changes and, from C2, `dock-apply`.
+- Budgets: the owner's typing gate is about 16 ms from keystroke to screen for small and normal documents; huge
+  files are best effort. A 100,000-row list scrolls within 8 ms a frame with memory proportional to the viewport.
+  `tools/host-bench.rkt` and `tools/host-frame-bench.rkt` measure frames per host. Each performance change in
+  #131 to #134 lands with a benchmark before and after.
+- Tests by role and name over semantics, so a test, a screen reader and a recording name the same thing (#141).
+
+## 11. The core redesign's changes
+
+Rally's part of the redesign is three milestones: **C1** semantics, actions and one invoker; **C2** the text view,
+the text package and the dock; **C3** views as data. Names below are the intended API; an issue may refine a
+name, and this section then changes with it.
+
+### C1. One semantic declaration per element (#120, as amended)
+
+Each element type may give one hook:
+
+```racket
+(define-element list-row
+  ...
+  #:semantics (λ (el) (semantics #:role 'list-item
+                                 #:name (property el 'label)
+                                 #:states (if (has-state? el 'selected) '(selected) '())
+                                 #:actions (list open-action)
+                                 #:presents (property el 'item)
+                                 #:text (λ () (property el 'label))))
+  #:merge-children? #t)
+```
+
+- `semantics` is an immutable, contracted struct: `role`, `name`, `value`, `states`, `actions`, `presents`, `text`.
+- `presents` is **opaque to Rally**: any value, carried and never inspected. `text` is a string, a thunk giving
+  one, or `#f`. Rally defines no generic over the presented value and never requires the kernel's
+  `gen:presentable`; Rackmac fills both fields from it when it builds an element.
+- The hook is per element, called with the element. The descriptor holds the hook, never per-element data.
+- `#:merge-children?` (children's text and actions fold into this node, as a button's label and icon do) and
+  `#:exclude-children?` (children are not nodes) are descriptor options and replace `'presentational-children?`.
+  `#:out-of-flow?` (a popup) becomes its own descriptor option, so layout no longer reads an accessibility table.
+- One reading of `element-semantics` feeds the accessibility tree, the text projection (Copy, Select All, "open
+  this list as a document"), Find, the test handle (#141) and command arguments. An element that shows text or
+  rows and gives no semantics fails a Rally test.
+- `text` is read lazily: never on a frame or a keystroke, only when accessibility, Copy, Find or a test asks.
+- Virtualised views (list, tree, grid, menu) keep a hook for the rows in view, as `'children` and `'active` are
+  today, and each row's virtual node carries `presents` and `text` as an element's do. A context menu, a command
+  argument and Copy of selected rows all need the row's value, not only its element's.
+- Selection is read from semantics: a selected row's virtual node has the `selected` state.
+- List, tree and grid elements accept a `select` action whose argument is a row key, so Find over the value (not
+  only the visible rows) can reveal and select a hit in a row that is not on screen.
+
+These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) needs from Rally. Rackmac fills
+`presents` with its own presented value and `text` with a thunk over its `present-text`.
+
+### C1. Actions (#121, as amended)
+
+```racket
+(define save (action 'save "Save" #:keys '((meta #\s)) #:enabled? dirty? #:run save!))
+(button "Save" #:action save)          ; an action is also a thunk
+(menu "File" (list save close))        ; menus, toolbars and context menus take lists of actions
+(column #:keys (hash '(meta #\s) save) ...)
+```
+
+- `action` is an immutable struct with a contract: `id` (a symbol), `title`, `keys`, `enabled?` (a boolean or a
+  signal), and the procedure to run. It has `prop:procedure`, so applying it runs it through the invoker, and it
+  fits every `#:action` that takes a thunk today. The five callback shapes (thunks, `#:on-change`, hashes of
+  `(el arg)`, `#:keys` thunks, context-menu thunks) become actions and value callbacks.
+- `#:keys` maps keys to actions; a context menu is a list of actions; the menu bar data in `menu-bar.rkt` is
+  built from actions. Done when the menu bar, a toolbar and a context menu in one test come from one list of
+  actions on every host.
+- An action's procedure is called only by the one invoker.
+
+### C1. One callback invoker (#117)
+
+Every call Rally makes into application code (actions, value callbacks, observers, timers, deferred calls,
+dialog completions) goes through one invoker, held in a parameter. The default catches every raise, not only
+`exn:fail`, logs it to Rally's logger and returns a default, so one failing callback never stops a frame or
+another observer. Rackmac sets the invoker to its own call-as-owner function, which applies limits, deadlines and
+Stop to interface callbacks. Inside the hosts, one callback-defining form wraps every foreign callback the same
+way, and a lint test forbids a raw `function-ptr` or Objective-C block outside it. Then the sites #117 lists are
+fixed.
+
+### C1. The host interface and the public element module (#118), lazy signals (#119)
+
+`element.rkt` splits into a public module with `contract-out` and `private/element.rkt`, and `main.rkt` stops
+re-exporting internals. The native backend interface becomes a contract that states what a host must provide;
+the test backend proves it sufficient, and a later host has a specification to meet. That contract also names the
+drawing seam (#134). Signals become lazy and ordered as in section 5, with a diamond test that counts
+recomputations.
+
+### C2. The text package (#122)
+
+The rope and edit model, `rackmac-text` today, moves into this repository as its own package under a neutral name
+(the owner's choice, open). It keeps `contract-out` and its rackunit tests and gains Scribble documentation. Rally
+and Rackmac both require it from here, and `rackmac-text` leaves Rackmac. It is layer 0 for Rally and requires
+nothing of Rally.
+
+### C2. The multi-line text view (#123, as amended)
+
+This is a rebuild, not a file move. Rackmac's `text-engine/view-core.rkt` is `text-view-mixin`, a `racket/class`
+mixin of 1,603 lines that reads racket/gui-style events through `send`, and `view-rally.rkt` adapts Rally's
+events back to that shape. Moved as it is, it would break rule 7.
+
+- `text-engine/layout.rkt` (pure line layout) moves as it is, to layer 2.
+- The view is a new `text-view` element (layer 4). Its state is an immutable `text-view-state` struct (scroll
+  start, caret, selection, preedit) changed by pure functions. Keys map to edits through a keymap value, not
+  methods.
+- It takes its text (a text-package state) and its decorations as signals, virtualises lines, draws the caret
+  and selection, and speaks the input-method protocol through `text-event` and the caret rectangle.
+- What it does not know: grammar, document structure, Markdown styles and link opening. Those stay in Rackmac and
+  reach the view as decorations and actions.
+- It keeps `contract-out` on every binding, Scribble entries with running examples, and rackunit tests.
+- Done when a Rally-only program edits a large text on every host and Rackmac's `rally-host.rkt` glue is not
+  needed. The Rally-only demo editor with the keystroke benchmark (#125) checks the 16 ms gate here, without
+  Rackmac.
+
+### C2. The dock (#124, as amended)
+
+```racket
+(dock #:layout layout-signal                ; a signal holding a dock layout value
+      #:pane (λ (pane-id) (pane-view pane-id))
+      #:on-edit (λ (e) (signal-update! layout-signal (λ (l) (dock-apply l e)))))
+```
+
+- A dock layout is an immutable, contracted value: splits (axis, children, sizes), tab groups (panes, selected)
+  and side panels, naming panes by id.
+- The dock draws the layout it is given and reports each change the person makes as a `dock-edit` struct: move
+  a tab, split, resize, close, select. It never stores the layout.
+- `dock-apply` is a pure function from a layout and an edit to a new layout, tested with property tests.
+- Rally does not depend on the kernel's transactions. Rackmac wraps each edit in a kernel transaction, which gives
+  undo, recording and saved layouts; any other application can `signal-update!` with `dock-apply`, as above.
+- Done when a test changes the layout value and the tree follows, and dragging a splitter yields a new layout.
+
+### C2. Delete host/gui (#77)
+
+Once Rackmac no longer requires `host/gui/`, it is deleted with `tests/rally-gui-host-test.rkt`, `main.rkt` stops
+re-exporting it, `gui-lib` leaves `info.rkt`, and the layering test asserts no racket/gui for the whole repository.
+
+### C3. Views as data (#127, #128, #129, as amended)
+
+- Beside views as procedures, a view can be a description: a tree of immutable contracted structs that Rally
+  renders and reconciles by key.
+- A **closed vocabulary** only: row, column, text, button, field, list, table, form. Not every element type gets
+  a data form.
+- The data form is generated from `define-element`'s property table, so it cannot drift from the constructors.
+- Actions in data are named by id; events come back as data naming the id. No closure crosses the boundary.
+- Descriptions and events that cross a place boundary use prefab structs or plain data, so an extension in its
+  own place can show a view (#129). Rackmac's panels service draws lists, forms and tables from these
+  descriptions (#128).
+- Done when a description renders the same element tree as the equivalent procedure view, checked by a test.
+
+### Layers of the new modules
+
+Planned, and entered in the layering test's table when each module lands: the text package outside Rally's
+table (its own package, layer 0 to Rally); `semantics` and `action` at layer 1 beside `element.rkt`; the invoker
+at layer 1 (signals call it); text layout at layer 2; `dock-apply` and the dock layout values at layer 2; the
+`text-view` and `dock` elements at layer 4; the view-data renderer at layer 4, over the elements it names.
+
+## 12. Open
+
+- The text package's name (#122).
+- From #120, proposed and not decided: views opened under an owner with a custodian (beyond #31's lifetimes), and
+  capability-checked host services (clipboard read, key observation outside a view's region, opening files with
+  the system), with permission prompts drawn where confined views cannot draw. Rackmac's trust work (its Core 4)
+  decides whether Rally needs them.
+- The exact form of the row hook for virtualised views (section 11): it keeps today's `'children` shape until #120
+  and #137 settle it.
+- gui-easy's operators in a later `rally/compat`, and contacting gui-easy's authors before Rally is announced.
+- The quality issues from the review not tied to a milestone: #131 to #134, #141.
