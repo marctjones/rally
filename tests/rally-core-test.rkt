@@ -341,3 +341,16 @@
   (check-eq? (root-focused (headless-root hl)) c "a canvas with a key action takes the focus")
   (headless-key! hl #\a)
   (check-equal? (car got) #\a))
+
+(test-case "keys: an element's own #:keys win over what it does with the key by itself"
+  (define moved '())
+  (define f (text-field "abc" #:keys (hash 'down (lambda () (set! moved (cons 'down moved)))
+                                          'page-down (lambda () (set! moved (cons 'page-down moved))))))
+  (define hl (make-headless (column f) #:theme light-theme))
+  (root-focus! (headless-root hl) f)
+  (headless-key! hl 'down)
+  (headless-key! hl 'page-down)
+  (check-equal? (reverse moved) '(down page-down) "a search field can move the list it filters")
+  (headless-key! hl 'end)
+  (headless-key! hl #\d)
+  (check-equal? (text-field-value f) "abcd" "keys it was not given still edit"))

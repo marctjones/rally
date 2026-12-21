@@ -245,16 +245,17 @@
               (hash-ref keys (if (null? mods) k (append (sort mods symbol<?) (list k)))
                         (lambda () (and (null? mods) #f)))))))
 
-;; Sends e to el, then up its ancestors, each seeing the pointer in its own coordinates: first the
-;; element type's input hook (#t when it consumed the event: element authors only), then, for a
-;; key, the element's key bindings. #t when something took it.
+;; Sends e to el, then up its ancestors, each seeing the pointer in its own coordinates: first, for
+;; a key, the element's own key bindings (an application's #:keys win over what the element does
+;; with that key by itself), then the element type's input hook (#t when it consumed the event:
+;; element authors only). #t when something took it.
 (define (route! r el e)
   (for/or ([target (in-list (cons el (element-ancestors el)))])
     (define a (element-absolute-bounds target))
     (define e* (event-at e (- (event-x e) (rect-x a)) (- (event-y e) (rect-y a))))
-    (or (and ((element-type-on-event (element-type target)) target e*) #t)
-        (let ([action (binding-for target e)])
-          (and action (begin (action) #t))))))
+    (or (let ([action (binding-for target e)])
+          (and action (begin (action) #t)))
+        (and ((element-type-on-event (element-type target)) target e*) #t))))
 
 ;; An element sends itself an event (a button pressed from the keyboard fires 'click).
 (define (fire! el e)
