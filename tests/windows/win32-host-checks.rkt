@@ -36,7 +36,7 @@
 ;; test-only Win32 calls
 (define user32 (ffi-lib "user32"))
 (define-syntax-rule (defu name type) (define name (get-ffi-obj 'name user32 type)))
-(define-syntax-rule (_wfun a ...) (_fun #:abi 'stdcall a ...))
+(define-syntax-rule (_wfun a ...) (_fun a ...))
 (defu SendMessageW (_wfun _pointer _uint32 _uintptr _intptr -> _intptr))
 (defu PostMessageW (_wfun _pointer _uint32 _uintptr _intptr -> _int))
 (defu SetKeyboardState (_wfun _bytes -> _int))

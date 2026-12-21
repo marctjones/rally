@@ -32,7 +32,8 @@
 ;; For the same reason, strings handed to such calls are wide-string's, not _string/utf-16.
 
 ;; ---- types ------------------------------------------------------------------------------------------
-(define-syntax-rule (_wfun arg ...) (_fun #:abi 'stdcall arg ...))
+;; 64-bit Windows has one calling convention; Chez rejects __stdcall there
+(define-syntax-rule (_wfun arg ...) (_fun arg ...))
 (define _HANDLE _pointer)
 (define _HWND _pointer) (define _HDC _pointer) (define _HMENU _pointer) (define _HBITMAP _pointer)
 (define _HGDIOBJ _pointer) (define _HINSTANCE _pointer) (define _HIMC _pointer) (define _HGLOBAL _pointer)
