@@ -66,8 +66,8 @@
          element-focusable? element-visible? element-enabled? element-style-states
          make-element bind-property! check-bound-values? element-binding set-uncontrolled! fresh-element-id
          size/c callback/c key-spec/c element-in-flow?
-         (rename-out [make-inputs inputs]) inputs? inputs-type inputs-key inputs-arguments inputs-children
-         inputs-with-key same-inputs? inputs->element update-element! element-inputs)
+         (rename-out [make-inputs inputs]) checked-inputs inputs? inputs-type inputs-key inputs-arguments inputs-children
+         inputs-with-key same-inputs? inputs->element update-element! update-arguments! element-inputs)
 
 ;; ---- classes --------------------------------------------------------------------------------------
 
@@ -513,19 +513,22 @@
      (define (child? v) (or (inputs? v) (element? v)))
      (define content? (and content (pair? args) (car args) (not (child? (car args)))))
      (define kids (filter values (if content? (cdr args) args)))
-     (for ([k (in-list kids)] #:unless (child? k)) (raise-argument-error (element-type-name c) "(or/c inputs? element?)" k))
      (define-values (key given)
        (for/fold ([key #f] [given (if content? (hasheq content (car args)) (hasheq))])
                  ([k (in-list kws)] [v (in-list vals)])
          (define name (string->symbol (keyword->string k)))
          (if (eq? name 'key) (values v given) (values key (hash-set given name v)))))
-     (for ([(name v) (in-hash given)])
-       (unless (type-property c name) (raise-arguments-error (element-type-name c) (format "no property ~a" name)))
-       (check-argument c name v))
-     (define keys (filter values (map child-key kids)))
-     (define twice (check-duplicates keys))
-     (when twice (raise-arguments-error (element-type-name c) "two children have one key" "key" twice))
-     (inputs c key given kids))))
+     (checked-inputs c key given kids))))
+;; The same from a hash of the arguments, by property name.
+(define (checked-inputs c key given kids)
+  (for ([k (in-list kids)] #:unless (or (inputs? k) (element? k)))
+    (raise-argument-error (element-type-name c) "(or/c inputs? element?)" k))
+  (for ([(name v) (in-hash given)])
+    (unless (type-property c name) (raise-arguments-error (element-type-name c) (format "no property ~a" name)))
+    (check-argument c name v))
+  (define twice (check-duplicates (filter values (map child-key kids))))
+  (when twice (raise-arguments-error (element-type-name c) "two children have one key" "key" twice))
+  (inputs c key given kids))
 
 ;; The same inputs under another key: a keyed view's items name their elements.
 (define (inputs-with-key i key) (struct-copy inputs i [key key]))
@@ -573,6 +576,8 @@
      (hash-set! (element-data el) 'inputs i)
      el]))
 
+;; old and new: hashes from a property's name to the value or signal given for it. Sets on el what
+;; differs. For a control its own procedure made, whose element has no inputs of its own.
 (define (update-arguments! el old new)
   (for ([name (in-hash-keys old)] #:unless (hash-has-key? new name))
     (unbind! el name)

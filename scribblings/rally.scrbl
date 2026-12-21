@@ -12,7 +12,8 @@
                      rally/controls/icon-button rally/controls/toolbar rally/controls/tabs
                      rally/controls/tree rally/grid-source rally/elements/grid-view rally/controls/data-grid
                      rally/menu-bar rally/elements/menu-strip
-                     rally/dock-layout rally/elements/dock))
+                     rally/dock-layout rally/elements/dock
+                     racket/place rally/view-data rally/controls/data-view rally/controls/place-view))
 
 @(define ev (make-base-eval))
 @(ev '(require racket/contract/base (only-in racket/list first) rally/signal rally/action rally/invoker rally/element rally/semantics
@@ -22,6 +23,11 @@
                rally/grid-source rally/elements/grid-view rally/controls/data-grid rally/elements/text-field
                rally/menu-bar rally/elements/menu-strip
                      rally/dock-layout rally/elements/dock))
+@; Its own evaluator: rally/view-data's item and the names of the other examples stay apart.
+@(define data-ev (make-base-eval))
+@(data-ev '(require racket/place rally/signal rally/action rally/invoker rally/element rally/elements/signal-view
+                    rally/host/headless rally/theme/default
+                    rally/view-data rally/controls/data-view rally/controls/place-view))
 
 @title{Rally: a GUI framework for Racket}
 @author{Marc Jones}
@@ -1074,6 +1080,163 @@ commits to every selected cell, Escape puts the cell's text back. The bar keeps 
 @defproc[(set-data-grid-revision! [dg data-grid?] [v any/c]) void?]{Tells the grid its data changed
 (an edit, an undo): it repaints and the cell bar shows the new text.}
 
+@section[#:tag "views-as-data"]{Views as data}
+
+A view can also be a @deftech{description}: a tree of immutable values that says what to show, with no
+element and no procedure in it. Code that must not hold the application's elements shows a view this
+way, such as an extension that runs in a place of its own.
+
+The vocabulary is closed: row, column, text, button, field, list, table and form. Where an element
+takes a callback, a description gives a symbol, and what happens comes back as a @racket[view-event]
+with that symbol as its @racket[id].
+
+@subsection{Describing a view}
+@defmodule[rally/view-data]
+Requiring this module loads no element and no drawing library.
+
+Each constructor takes the keywords of the element it describes, with the same values, when those are
+@tech{plain data}. The painters, the theme and the look keywords are not among them: a description
+says what is shown, and @racket[#:style-class] picks one of the theme's looks. @racket[#:keys] maps a
+key to a symbol. A child given as @racket[#f] is left out. Values are checked where the view is drawn.
+
+@deftogether[(@defproc[(row/data [#:key key plain-data? #f] [child (or/c #f view-data?)] ...) view-data?]
+              @defproc[(column/data [#:key key plain-data? #f] [child (or/c #f view-data?)] ...) view-data?])]{
+Children side by side, or one above the other; also @racket[#:gap], @racket[#:padding] and
+@racket[#:align], as for @racket[row] and @racket[column].}
+@defproc[(text/data [text string?] [#:key key plain-data? #f]) view-data?]{A run of text.}
+@defproc[(button/data [label (or/c #f string?)] [#:key key plain-data? #f] [#:icon icon (or/c #f symbol?) #f]
+                      [#:action action (or/c #f symbol?) #f] [#:toggle? toggle? boolean? #f]
+                      [#:checked? checked? boolean? #f] [#:on-change on-change (or/c #f symbol?) #f])
+         view-data?]{A @racket[button]. The event of a toggle has the new state as its value.}
+@defproc[(field/data [value plain-data?] [#:key key plain-data? #f]
+                     [#:kind kind (or/c 'text 'number 'check 'choice) 'text]
+                     [#:label label (or/c #f string?) #f]
+                     [#:choices choices (listof (cons/c plain-data? string?)) '()]
+                     [#:placeholder placeholder string? ""]
+                     [#:on-change on-change (or/c #f symbol?) #f]
+                     [#:on-enter on-enter (or/c #f symbol?) #f])
+         view-data?]{A value a person can change: a string, a number, a boolean, or one of the values in
+@racket[choices], each paired with the text to show for it. A number field reports only what reads as
+a whole number or a decimal. In a form, @racket[label] stands beside the field; it is also the name
+assistive technology reads.}
+@deftogether[(@defproc[(list/data [items (listof item?)] [#:key key plain-data? #f]
+                                  [#:selected selected plain-data? #f]
+                                  [#:on-select on-select (or/c #f symbol?) #f]
+                                  [#:on-activate on-activate (or/c #f symbol?) #f]
+                                  [#:expanded expanded any/c]
+                                  [#:on-expand on-expand (or/c #f symbol?) #f]
+                                  [#:actions actions (listof action-data?) '()]) view-data?]
+              @defproc[(table/data [items (listof item?)] [#:key key plain-data? #f]
+                                   [#:columns columns (listof (or/c string? (list/c string? (or/c #f (>/c 0)))))]
+                                   [#:selected selected plain-data? #f]
+                                   [#:on-select on-select (or/c #f symbol?) #f]
+                                   [#:on-activate on-activate (or/c #f symbol?) #f]
+                                   [#:actions actions (listof action-data?) '()]) view-data?])]{
+A @racket[list-view] of @racket[items]; a tree when an item has children. A table shows each item's
+label and cells under @racket[columns], each a title, or a title and a width. Items are named by their
+keys: @racket[selected] is one, and so is the value of an event. @racket[actions] are the context menu,
+and their shortcuts work while the list has the focus.}
+@defproc[(form/data [#:key key plain-data? #f] [field view-data?] ...) view-data?]{Fields, one below the
+other, with their labels in a column of their own.}
+
+@defproc[(item [key plain-data?] [label string?] [#:cells cells (listof string?) '()]
+               [#:detail detail (or/c #f string?) #f] [#:icon icon (or/c #f symbol?) #f]
+               [#:enabled? enabled? boolean? #t] [#:presents presents plain-data? #f]
+               [#:text text (or/c #f string?) #f] [#:children children (listof item?) '()])
+         item?]{A row of a list or a table. No two items of one list have the same key. @racket[text] is what
+copying the row gives; without it, the label.}
+@deftogether[(@defproc[(item? [v any/c]) boolean?]
+              @defproc[(item-key [i item?]) any/c]
+              @defproc[(item-label [i item?]) any/c]
+              @defproc[(item-cells [i item?]) any/c]
+              @defproc[(item-detail [i item?]) any/c]
+              @defproc[(item-icon [i item?]) any/c]
+              @defproc[(item-enabled? [i item?]) any/c]
+              @defproc[(item-presents [i item?]) any/c]
+              @defproc[(item-text [i item?]) any/c]
+              @defproc[(item-children [i item?]) any/c])]{What the item was given.}
+@defproc[(action-data [id symbol?] [title string?] [#:keys keys list? '()] [#:enabled? enabled? boolean? #t])
+         action-data?]{Something to do with the selected row. Its event's value is that row's key.}
+@deftogether[(@defproc[(action-data? [v any/c]) boolean?]
+              @defproc[(action-data-id [a action-data?]) any/c]
+              @defproc[(action-data-title [a action-data?]) any/c]
+              @defproc[(action-data-keys [a action-data?]) any/c]
+              @defproc[(action-data-enabled? [a action-data?]) any/c])]{What the action was given.}
+
+@defstruct*[view-event ([id symbol?] [key plain-data?] [value plain-data?]) #:prefab]{Something happened in a
+described view: @racket[id] is the symbol the description gave, @racket[key] the key of the part it
+happened in, and @racket[value] what is new, or @racket[#f].}
+@defproc[(plain-data? [v any/c]) boolean?]{Whether @racket[v] is @deftech{plain data}: numbers, strings, symbols,
+booleans and the like, and immutable lists, vectors, hashes and prefab structs of them.}
+@deftogether[(@defproc[(view-data? [v any/c]) boolean?]
+              @defproc[(view-data-kind [v view-data?]) symbol?]
+              @defproc[(view-data-key [v view-data?]) plain-data?]
+              @defproc[(view-data-properties [v view-data?]) hash?]
+              @defproc[(view-data-children [v view-data?]) (listof view-data?)])]{The parts of a description.}
+
+@examples[#:eval data-ev
+(define (boxes n)
+  (column/data #:gap 8
+    (list/data (list (item 'inbox "Inbox" #:detail (number->string n)) (item 'sent "Sent"))
+               #:key 'boxes #:on-select 'show)
+    (button/data "New message" #:key 'new #:action 'compose)))
+(define b (cadr (view-data-children (boxes 3))))
+(view-data-kind b)
+(view-data-key b)
+(view-data-properties b)
+(item-detail (item 'inbox "Inbox" #:detail "3"))
+(action-data-title (action-data 'delete "Delete" #:keys '(delete)))
+(plain-data? (boxes 3))
+(plain-data? (list 'save (lambda () 'saved)))]
+
+@subsection{Showing a description}
+@defmodule[rally/controls/data-view]
+@defproc[(data-view [description (or/c view-data? signal?)] [#:on-event on-event (-> view-event? any) void])
+         signal-view?]{Draws @racket[description], or the one the signal holds, and calls @racket[on-event]
+with what happens in it. When the signal changes, the elements made for the last description are
+updated, matched by key and then by order, so the focus, a caret and a scroll position stay. A part
+that is @racket[equal?] to what it was is not touched.
+
+A description that is not well formed is reported to the @tech{invoker} and changes nothing.
+
+What a person changes shows at once. It stays until a description asks for a value that is new: one
+that only gives back what was reported earlier, late, does not undo what was typed since. Accepts
+every common property.}
+@defproc[(render-view [v view-data?] [#:on-event on-event (-> view-event? any) void]) element?]{The element that shows
+@racket[v], for a view that does not change. One that is not well formed is an error.}
+
+@examples[#:eval data-ev
+(define described (signal (boxes 3)))
+(define view (data-view described #:on-event (lambda (e) (println e))))
+(define h (make-headless view #:theme light-theme))
+(define new-message (cadr (element-children (signal-view-child view))))
+(perform (property new-message 'action))
+(void (signal-set! described (boxes 4)))
+(eq? new-message (cadr (element-children (signal-view-child view))))
+(eval:error (render-view (text/data 7)))]
+
+@subsection{Showing a view from another place}
+@defmodule[rally/controls/place-view]
+@defproc[(place-view [channel place-channel?]) signal-view?]{Shows the last @tech{description} put on the other
+end of @racket[channel], and puts each @racket[view-event] on it. Neither side waits for the other. The
+thread that reads the channel belongs to the custodian that is current when the view is made. Accepts
+every common property.}
+
+The other place needs only @racketmodname[rally/view-data]. Here both ends are in one place:
+
+@examples[#:eval data-ev
+(define-values (ours theirs) (place-channel))
+(define remote (place-view ours))
+(define h2 (make-headless remote #:theme light-theme))
+(place-channel-put theirs (button/data "Pressed 0 times" #:key 'counter #:action 'press))]
+
+It is drawn at the next frame:
+@(data-ev '(sleep 0.2))
+@examples[#:eval data-ev #:label #f
+(void (headless-tick! h2 0))
+(perform (property (signal-view-child remote) 'action))
+(place-channel-get theirs)]
+
 @section{Running an interface}
 
 @subsection{Events}
@@ -1099,7 +1262,8 @@ input. A host makes one per window.
          root?]{}
 @defproc[(root-frame! [r root?]) (listof rect?)]{Restyles, lays out and finds what changed;
 returns the damaged rectangles.}
-@defproc[(root-focused [r root?]) (or/c #f element?)]{}
+@defproc[(root-focused [r root?]) (or/c #f element?)]{The element with the focus. One that leaves the tree
+loses it, so what this returns is always in the tree.}
 @defproc[(root-add-key-hook! [r root?] [hook (-> symbol? (or/c char? symbol?) (listof symbol?) any/c)])
          void?]{@racket[hook] sees every key before the focused element, newest hook first, and
 takes it by answering true: a drawn menu bar's shortcuts and Alt.}

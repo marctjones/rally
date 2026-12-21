@@ -250,6 +250,7 @@
     (unless (equal? b (hash-ref (element-data el) 'placed #f))
       (hash-set! (element-data el) 'placed b)
       (set-root-damage! r (cons b (root-damage r)))))
+  (let-go-of-gone! r)
   (for ([h (in-list (root-frame-hooks r))]) (h r))
   (define window (rect 0 0 (root-width r) (root-height r)))
   (define d (merge-damage (for/list ([b (in-list (root-damage r))]) (rect-intersect b window))))
@@ -350,9 +351,28 @@
   (define owner (element-owner (element-root el)))
   (and owner (owner 'fire el e)))
 
+;; ---- elements that leave the tree ---------------------------------------------------------------------
+
+;; el while it is in r's tree or an overlay of r's, else #f. The root holds elements (the focus, the
+;; hover, the capture, where a closed overlay returns the focus), and a container may take any of them
+;; out of the tree: whatever reads one reads it through this, so an event never goes to an element
+;; that is gone (rally #157).
+(define (still-in r el) (and el (eq? (element-root-of el) r) el))
+
+;; Lets go of what has left the tree, once a frame's layout is done: an element taken out and put back
+;; before then (a pane that moves) keeps the focus. One that lost it hears 'blur.
+(define (let-go-of-gone! r)
+  (define (gone? el) (and el (not (still-in r el))))
+  (define capture (root-capture r))
+  (when (gone? capture)
+    (set-root-capture! r #f)
+    (remove-state! capture 'pressed))
+  (when (gone? (root-hover r)) (set-hover! r #f))
+  (when (gone? (root-focus r)) (root-focus! r #f)))
+
 ;; ---- the pointer ------------------------------------------------------------------------------------
 
-(define (root-hovered r) (root-hover r))
+(define (root-hovered r) (still-in r (root-hover r)))
 (define (set-hover! r el)
   (unless (eq? el (root-hover r))
     (when (root-hover r) (remove-state! (root-hover r) 'hover))
@@ -371,7 +391,7 @@
     [(pointer-move)
      (set-hover! r (and target (element-enabled? target) target))
      (note-tooltip! r target x y (event-time e))
-     (route! r (or (root-capture r) target (root-element r)) e)]
+     (route! r (or (still-in r (root-capture r)) target (root-element r)) e)]
     [(pointer-down)
      (hide-tooltip! r)
      (when (and (not target) (pair? (modal-overlays r)))
@@ -388,7 +408,7 @@
      (define cap (root-capture r))
      (set-root-capture! r #f)
      (when cap (remove-state! cap 'pressed))
-     (route! r (or cap target (root-element r)) e)
+     (route! r (or (still-in r cap) target (root-element r)) e)
      ;; a click: the left button released over the element it was pressed on
      (when (and cap target (eq? button 'left) (or (eq? target cap) (memq cap (element-ancestors target))) (element-enabled? cap))
        (route! r cap (struct-copy pointer-event e [type 'click])))]
@@ -397,7 +417,7 @@
 
 ;; ---- the keyboard and the focus ---------------------------------------------------------------------
 
-(define (root-focused r) (root-focus r))
+(define (root-focused r) (still-in r (root-focus r)))
 
 ;; A roving group's focusable descendants, and the one Tab stops at: the last focused, or the first.
 (define (roving-items g)
@@ -456,7 +476,7 @@
 ;; type: 'key-down 'key-up 'char. A key nothing takes: Tab and Shift-Tab move the focus.
 (define (root-key! r type key #:mods [mods '()])
   (define e (make-key-event type key #:mods mods))
-  (define f (let ([f (root-focus r)]) (and f (element-focusable? f) f)))
+  (define f (let ([f (root-focused r)]) (and f (element-focusable? f) f)))
   (when (eq? type 'key-down) (hide-tooltip! r))
   (define taken (or (for/or ([h (in-list (root-key-hooks r))]) (and (h type key mods) #t))
                     (route! r (or f (root-element r)) e)))
@@ -482,11 +502,11 @@
 ;; An input method's text: to the focused element, as a key is. #t when something took it.
 (define (root-text-input! r type text #:start [start 0] #:length [len 0])
   (hide-tooltip! r)
-  (define f (let ([f (root-focus r)]) (and f (element-focusable? f) f)))
+  (define f (let ([f (root-focused r)]) (and f (element-focusable? f) f)))
   (and (route! r (or f (root-element r)) (text-event type text start len (current-inexact-milliseconds))) #t))
 
 (define (root-caret-rect r)
-  (define f (root-focus r))
+  (define f (root-focused r))
   (define c (and f (hash-ref (element-data f) 'caret-rect #f)))
   (and c (let ([a (element-absolute-bounds f)])
            (rect (+ (rect-x a) (rect-x c)) (+ (rect-y a) (rect-y c)) (rect-w c) (rect-h c)))))
@@ -522,7 +542,7 @@
     (set-element-owner! el #f)
     (set-root-accessibility-dirty?! r #t)
     (when (let ([f (root-focus r)]) (and f (or (eq? f el) (memq el (element-ancestors f)))))
-      (root-focus! r (overlay-return-focus o)))
+      (root-focus! r (still-in r (overlay-return-focus o))))
     ((root-request r))))
 
 (define (modal-overlays r) (filter overlay-modal? (root-overlays r)))

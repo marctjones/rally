@@ -1,0 +1,303 @@
+#lang racket/base
+;; Views as data (docs/DESIGN.md §11, C3; rally #127, #128, #146): a description draws the elements the
+;; same view written with constructors makes, what happens comes back as data, and drawing an equal
+;; description again does nothing.
+(require rackunit racket/list racket/match
+         "../view-data.rkt" "../controls/data-view.rkt" "../private/view-kinds.rkt" "../property.rkt"
+         (only-in "../private/view-values.rkt" [view-data forged])
+         "../element.rkt" (only-in "../private/element.rkt" fresh-element-id set-element-owner! element-type-props) "../geom.rkt"
+         "../signal.rkt" "../action.rkt" "../invoker.rkt" "../layout.rkt" "../root.rkt" "../item-source.rkt" "../accessibility.rkt" "../semantics.rkt"
+         "../controls/simple.rkt" "../controls/choice.rkt" "../elements/image.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt"
+         "../elements/signal-view.rkt" "../theme/default.rkt" "../host/headless.rkt" "../input.rkt")
+
+;; An element tree as a value: types, keys, every property's value and the children. A procedure is
+;; compared only by being one, and a source by its rows.
+(define (tree-of el)
+  (list (element-type-name (element-type el)) (element-key el)
+        (for/hasheq ([name (in-hash-keys (element-type-props (element-type el)))])
+          (values name (let ([v (property el name)])
+                         (cond [(item-source? v) (rows-of v)]
+                               [(memq name '(keys actions)) (sort (hash-keys v) string<? #:key (lambda (k) (format "~s" k)))]
+                               [(action? v) (action-id v)]
+                               [(procedure? v) 'procedure]
+                               [(list? v) (map (lambda (x) (if (action? x) (action-id x) x)) v)]
+                               [else v]))))
+        (map tree-of (element-children el))))
+(define (rows-of s)
+  (let loop ([items (source-roots s)])
+    (for/list ([i (in-list items)])
+      (list (source-key s i) (source-label s i) (source-cells s i) (source-detail s i) (source-icon s i) (source-enabled? s i)
+            (source-text s i) (loop (source-children s i))))))
+
+(define-check (check-same-tree described made)
+  (define a (tree-of (render-view described))) (define b (tree-of made))
+  (define d (difference a b))
+  (when d (with-check-info (['difference d]) (fail-check))))
+;; The first place two trees differ: the property or child, and both values.
+(define (difference a b)
+  (match-define (list type key props kids) a)
+  (match-define (list type2 key2 props2 kids2) b)
+  (cond [(not (equal? (list type key) (list type2 key2))) (list (list type key) (list type2 key2))]
+        [(for/first ([(n v) (in-hash props)] #:unless (equal? v (hash-ref props2 n #f))) (list type n v (hash-ref props2 n #f)))]
+        [(not (= (length kids) (length kids2))) (list type 'children (map car kids) (map car kids2))]
+        [else (for/or ([x (in-list kids)] [y (in-list kids2)]) (difference x y))]))
+
+;; Boxes and events for a data-view in a headless window.
+(define (show description)
+  (define events '())
+  (define s (signal description #:equal? eq?))
+  (define v (data-view s #:on-event (lambda (e) (set! events (append events (list e))))))
+  (define hl (make-headless (column v) #:theme light-theme))
+  (values s hl (lambda () (signal-view-child v)) (lambda () (begin0 events (set! events '())))))
+(define (set hl s v) (signal-set! s v) (headless-frame! hl))
+(define (focus! hl el) (root-focus! (headless-root hl) el))
+(define (click! hl el)
+  (define b (element-absolute-bounds el))
+  (headless-click! hl (+ (rect-x b) (/ (rect-w b) 2)) (+ (rect-y b) (/ (rect-h b) 2))))
+
+;; ---- the same tree (#127's "done when") -----------------------------------------------------------------
+
+(test-case "rows, columns, texts and buttons are the elements their constructors make"
+  (check-same-tree
+   (column/data #:gap 8 #:padding 12 #:key 'top
+                (text/data "Settings" #:style-class 'subtitle)
+                (row/data #:gap 6 #:align 'center #:grow 1
+                          (button/data "Save" #:action 'save #:style-class 'accent #:tooltip "Save it")
+                          (button/data "Delete" #:icon 'delete #:action 'delete #:enabled? #f)
+                          (button/data #:icon 'delete #:name "Delete")
+                          (button/data "Bold" #:toggle? #t #:checked? #t #:on-change 'bold)))
+   (column #:gap 8 #:padding 12 #:key 'top
+           (text "Settings" #:style-class 'subtitle)
+           (row #:gap 6 #:align 'center #:grow 1
+                (button "Save" #:action void #:style-class 'accent #:tooltip "Save it")
+                (button (image 'delete #:look-from 'parent) "Delete" #:action void #:enabled? #f)
+                (button (image 'delete #:look-from 'parent) #:name "Delete")
+                (button "Bold" #:toggle? #t #:checked? #t #:on-change void)))))
+
+(test-case "a form is a grid of labels and fields"
+  (check-same-tree
+   (form/data #:padding 4
+              (field/data "Ada" #:label "Name" #:key 'name #:on-change 'renamed #:placeholder "Who")
+              (field/data 36 #:label "Age" #:kind 'number)
+              (field/data #t #:label "Active" #:kind 'check #:on-change 'active)
+              (field/data 'b #:label "Plan" #:kind 'choice #:choices '((a . "Free") (b . "Paid"))))
+   (grid #:columns (list auto (fr 1)) #:rows (list auto auto auto auto) #:column-gap 8 #:row-gap 6 #:padding 4
+         (text "Name" #:grid-row 0 #:grid-column 0)
+         (text-field "Ada" #:name "Name" #:key 'name #:on-change void #:placeholder "Who" #:grid-row 0 #:grid-column 1)
+         (text "Age" #:grid-row 1 #:grid-column 0)
+         (text-field "36" #:name "Age" #:grid-row 1 #:grid-column 1)
+         (checkbox "Active" #:checked? #t #:name "Active" #:on-change void #:grid-row 2 #:grid-column 1)
+         (text "Plan" #:grid-row 3 #:grid-column 0)
+         (choice '("Free" "Paid") #:selection 1 #:name "Plan" #:grid-row 3 #:grid-column 1))))
+
+(test-case "a list, a tree and a table are list views over their items"
+  (check-same-tree
+   (list/data (list (item 1 "Inbox" #:detail "3" #:icon 'folder) (item 2 "Sent" #:enabled? #f #:text "Sent mail"))
+              #:selected 1 #:on-select 'chosen #:empty "No boxes" #:grow 1)
+   (list-view (list-source '(1 2) #:label (lambda (i) (if (= i 1) "Inbox" "Sent")) #:detail (lambda (i) (and (= i 1) "3"))
+                           #:icon (lambda (i) (and (= i 1) 'folder)) #:enabled? (lambda (i) (= i 1))
+                           #:text (lambda (i) (if (= i 1) "Inbox" "Sent mail")))
+              #:selected 1 #:on-select void #:empty "No boxes" #:grow 1))
+  (check-same-tree
+   (list/data (list (item "src" "src" #:children (list (item "a" "a.rkt")))) #:expanded (hash "src" #t) #:on-expand 'opened)
+   (list-view (tree-source '("src") (lambda (d) (if (equal? d "src") '("a") '())) #:label (lambda (d) (if (equal? d "a") "a.rkt" d)))
+              #:expanded (hash "src" #t) #:on-expand void))
+  (check-same-tree
+   (table/data (list (item 'ada "Ada" #:cells '("36"))) #:columns '("Name" ("Age" 60)) #:on-activate 'open
+               #:actions (list (action-data 'remove "Remove" #:keys '(delete))))
+   (list-view (list-source '(ada) #:label (lambda (_) "Ada") #:cells (lambda (_) '("36")))
+              #:columns '(("Name" #f) ("Age" 60)) #:on-activate void
+              #:keys (hash 'delete void) #:context-menu (list (action 'remove "Remove" #:run void)))))
+
+;; ---- events ------------------------------------------------------------------------------------------
+
+(test-case "what happens comes back as the id the description gave, the element's key and the new value"
+  (define-values (s hl child events)
+    (show (column/data #:align 'start
+                       (button/data "Save" #:key 'b #:action 'save #:keys (hash 'f2 'rename))
+                       (field/data "Ad" #:key 'name #:on-change 'renamed #:on-enter 'entered)
+                       (field/data 3 #:key 'n #:kind 'number #:on-change 'count)
+                       (field/data #f #:key 'wrap #:kind 'check #:label "Wrap" #:on-change 'wrapped)
+                       (field/data 'a #:key 'plan #:kind 'choice #:choices '((a . "Free") (b . "Paid")) #:on-change 'planned))))
+  (match-define (list b name n wrap plan) (element-children (child)))
+  (click! hl b)
+  (headless-key! hl 'f2)
+  (check-equal? (events) (list (view-event 'save 'b #f) (view-event 'rename 'b #f)))
+  (focus! hl name) (headless-key! hl 'end) (headless-key! hl #\a) (headless-key! hl 'enter)
+  (check-equal? (events) (list (view-event 'renamed 'name "Ada") (view-event 'entered 'name "Ada")))
+  (focus! hl n) (headless-key! hl 'end)
+  (for ([k '(#\5 #\. #\2 #\x)]) (headless-key! hl k))
+  (check-equal? (map view-event-value (events)) '(35 35.0 35.2) "text that is not a number is not reported")
+  (click! hl wrap)
+  (check-equal? (events) (list (view-event 'wrapped 'wrap #t)))
+  (focus! hl plan) (headless-key! hl 'down)
+  (check-equal? (events) (list (view-event 'planned 'plan 'b)))
+  (check-equal? (choice-selection plan) 1))
+
+(test-case "a list reports rows by key, and its actions run on the selection, by key and from its menu"
+  (define-values (s hl child events)
+    (show (list/data (list (item 'a "Apple") (item 'b "Pear" #:children (list (item 'c "Seed")))) #:key 'fruit #:height 100
+                     #:on-select 'chosen #:on-activate 'open #:on-expand 'grown
+                     #:actions (list (action-data 'eat "Eat" #:keys '((shift meta #\e))) (action-data 'buy "Buy" #:enabled? #f)))))
+  (define v (child))
+  (focus! hl v)
+  (headless-key! hl 'down) (headless-key! hl 'down) (headless-key! hl 'right) (headless-key! hl 'enter)
+  (check-equal? (events) (list (view-event 'chosen 'fruit 'a) (view-event 'chosen 'fruit 'b)
+                               (view-event 'grown 'fruit '(b #t)) (view-event 'open 'fruit 'b)))
+  (headless-key! hl #\e #:mods (list 'shift shortcut-mod))
+  (check-equal? (events) (list (view-event 'eat 'fruit 'b)))
+  (define b (element-absolute-bounds v))
+  (headless-right-click! hl (+ (rect-x b) 40) (+ (rect-y b) 5))
+  (headless-key! hl 'down) (headless-key! hl 'enter)
+  (define got (events))
+  (check-equal? (view-event-id (last got)) 'eat "the menu ran the action"))
+
+(test-case "a row carries the value it presents and its text"
+  (define v (render-view (list/data (list (item 1 "Ada" #:presents '(person 1) #:text "Ada Lovelace")))))
+  (void (make-headless (column v) #:theme light-theme))
+  (define row (car (accessibility-node-children (accessibility-root v))))
+  (check-equal? (accessibility-node-presents row) '(person 1))
+  (check-equal? (accessibility-node-read-text row) "Ada Lovelace"))
+
+;; ---- drawing again --------------------------------------------------------------------------------------
+
+(define (panel name rows #:extra [extra '()])
+  (apply column/data #:gap 4
+         (append extra
+                 (list (form/data (field/data name #:label "Name" #:key 'name #:on-change 'renamed)
+                                  (field/data #t #:label "On" #:kind 'check #:on-change 'on)
+                                  (field/data 1 #:label "Pick" #:kind 'choice #:choices '((1 . "One") (2 . "Two")) #:on-change 'picked))
+                       (list/data (for/list ([r (in-list rows)]) (item r r)) #:key 'rows #:on-select 'chosen
+                                  #:keys (hash 'f2 'edit) #:actions (list (action-data 'drop "Drop")))
+                       (button/data "Save" #:action 'save #:key 'save)))))
+
+(test-case "an equal description again makes, sets and lays out nothing (#146)"
+  (define-values (s hl child events) (show (panel "Ada" '("a" "b"))))
+  (define r (headless-root hl))
+  (define top (root-element r))
+  (define owner (element-owner top))
+  (define marked '())
+  (define v (child))
+  (set-element-owner! top (lambda (what . args)
+                            (when (eq? what 'invalidated) (set! marked (cons (element-type-name (element-type (car args))) marked)))
+                            (apply owner what args)))
+  (define id (fresh-element-id))
+  (set hl s (panel (string-copy "Ada") (list "a" "b")))
+  (check-equal? (- (fresh-element-id) id) 1 "nothing was made")
+  (check-equal? marked '() "nothing was set")
+  (check-eq? (child) v)
+  ;; a change in one place touches that place
+  (set! marked '())
+  (define id2 (fresh-element-id))
+  (set hl s (panel "Ada" '("a" "b" "c")))
+  (check-equal? (- (fresh-element-id) id2) 1)
+  (check-equal? (sort (remove-duplicates marked) symbol<?) '(list-view signal-view))
+  (set-element-owner! top owner))
+
+(test-case "elements stay by key, with the focus, the caret and what was typed"
+  (define-values (s hl child events) (show (panel "Ada" '("a"))))
+  (define (field-of) (findf (lambda (e) (equal? (element-key e) 'name)) (element-descendants (child))))
+  (define f (field-of)) (define save (last (element-children (child))))
+  (focus! hl f) (headless-key! hl 'end) (headless-key! hl #\!)
+  (set hl s (panel "Ada" '("b") #:extra (list (text/data "Note" #:key 'note))))
+  (check-eq? (last (element-children (child))) save "matched by key")
+  (define f2 (field-of))
+  (check-eq? f2 f "the form is the next child without a key")
+  (check-eq? (root-focused (headless-root hl)) f)
+  (check-equal? (text-field-value f) "Ada!" "a description that says what it said leaves what was typed")
+  (set hl s (panel "Grace" '("b")))
+  (check-equal? (text-field-value f) "Grace"))
+
+(test-case "an answer that comes back late undoes nothing; one that asks for something else is done"
+  (define (view text n on? [pick 'a] [sel #f])
+    (column/data (field/data text #:on-change 'typed) (field/data n #:kind 'number #:on-change 'count)
+                 (field/data on? #:kind 'check #:on-change 'on)
+                 (field/data pick #:kind 'choice #:choices '((a . "A") (b . "B") (c . "C")) #:on-change 'picked)
+                 (list/data (list (item 1 "one") (item 2 "two") (item 3 "three")) #:selected sel #:on-select 'chosen #:height 90)))
+  (define-values (s hl child events) (show (view "" #f #f)))
+  (match-define (list f n on pick rows) (element-children (child)))
+  (focus! hl f) (for ([c "abc"]) (headless-key! hl c))
+  (focus! hl n) (for ([c "4."]) (headless-key! hl c))
+  (focus! hl on) (headless-key! hl #\space) (headless-key! hl #\space)
+  (focus! hl pick) (headless-key! hl 'down) (headless-key! hl 'down)
+  (focus! hl rows) (headless-key! hl 'down) (headless-key! hl 'down)
+  (define (now) (list (text-field-value f) (text-field-value n) (property on 'checked?) (choice-selection pick) (property rows 'selected)))
+  (define after '("abc" "4." #f 2 2))
+  (check-equal? (now) after)
+  (set hl s (view "a" 4 #t 'b 1)) (check-equal? (now) after)
+  (set hl s (view "ab" 4 #f 'c 2)) (check-equal? (now) after)
+  (set hl s (view "abc" 4 #f 'c 2)) (check-equal? (now) after)
+  (set hl s (view "ABC" 5 #t 'a 3)) (check-equal? (now) '("ABC" "5" #t 0 3))
+  (set hl s (view "a" 5 #t 'a 3)) (check-equal? (text-field-value f) "a" "nothing is waiting, so this is a request"))
+
+(test-case "check and choice fields change in place; a new label or other choices make a new one"
+  (define (view on? pick #:choices [choices '((1 . "One") (2 . "Two"))] #:enabled? [enabled? #t])
+    (column/data (field/data on? #:kind 'check #:label "On" #:on-change 'on #:enabled? enabled?)
+                 (field/data pick #:kind 'choice #:choices choices #:on-change 'picked)))
+  (define-values (s hl child events) (show (view #f 1)))
+  (match-define (list c p) (element-children (child)))
+  (set hl s (view #t 2 #:enabled? #f))
+  (check-equal? (element-children (child)) (list c p))
+  (check-true (property c 'checked?))
+  (check-false (element-enabled? c))
+  (check-equal? (choice-selection p) 1)
+  (set hl s (view #t 2 #:choices '((2 . "Two")) #:enabled? #f))
+  (check-eq? (first (element-children (child))) c)
+  (check-equal? (choice-selection (second (element-children (child)))) 0)
+  (set hl s (view #t 2))
+  (check-true (element-enabled? (first (element-children (child)))) "an argument no longer given"))
+
+(test-case "a description of another kind takes the old one's place"
+  (define-values (s hl child events) (show (text/data "a")))
+  (check-true (text? (child)))
+  (set hl s (button/data "a"))
+  (check-true (button? (child))))
+
+;; ---- what is refused --------------------------------------------------------------------------------------
+
+(test-case "a malformed description is reported and the last good view stays"
+  (define-values (s hl child events) (show (text/data "good")))
+  (define v (child))
+  (define reported '())
+  (parameterize ([current-invoker (lambda (thunk default)
+                                    (with-handlers ([exn:fail? (lambda (e) (set! reported (cons (exn-message e) reported)) default)]) (thunk)))])
+    (for ([bad (list "text" (forged 'canvas #f (hasheq) '()) (column/data (text/data "new") (column/data #:gap "x")))])
+      (set hl s bad)
+      (check-eq? (child) v))
+    (set hl s (text/data "better")))
+  (check-equal? (length reported) 3)
+  (check-regexp-match #rx"not a value for #:gap.*in: '\\(column column\\)" (car reported))
+  (check-equal? (property (child) 'text) "better"))
+
+(test-case "check-view: what a forged description cannot hold"
+  (define (raw kind props [children '()]) (forged kind #f props children))
+  (define-syntax-rule (refused rx v) (check-exn rx (lambda () (check-view v))))
+  (refused #rx"no property backdrop" (raw 'row (hasheq 'backdrop 1)))
+  (refused #rx"no property background" (raw 'text (hasheq 'background "red")))
+  (refused #rx"#:action" (raw 'button (hasheq 'action void)))
+  (refused #rx"#:presents" (raw 'text (hasheq 'presents (box 1))))
+  (refused #rx"#:width" (raw 'text (hasheq 'width +inf.0)))
+  (refused #rx"#:keys" (raw 'text (hasheq 'keys (hash 'f2 void))))
+  (refused #rx"no such children" (raw 'text (hasheq) (list (text/data "a"))))
+  (refused #rx"immutable hash" (raw 'text (make-hasheq)))
+  (refused #rx"children are fields" (form/data (text/data "a")))
+  (refused #rx"two children have one key" (row/data (text/data #:key 1) (text/data #:key 1)))
+  (refused #rx"two items have one key" (list/data (list (item 1 "a" #:children (list (item 1 "b"))))))
+  (refused #rx"this kind of field" (field/data 'c #:kind 'choice #:choices '((a . "A"))))
+  (refused #rx"this kind of field" (field/data 3)))
+
+(test-case "constructors take data: ids for callbacks, no procedure or element, and no other keyword"
+  (check-exn #rx"button/data.*contract violation" (lambda () (button/data "a" #:action void)))
+  (check-exn #rx"column/data" (lambda () (column/data (text "a"))))
+  (check-exn #rx"#:backdrop" (lambda () (apply keyword-apply column/data '(#:backdrop) '(1) '(()))))
+  (check-true (plain-data? (panel "a" '("b"))))
+  (check-false (plain-data? (vector 1)))
+  (check-false (plain-data? (list (signal 1)))))
+
+(test-case "the vocabulary is closed, and follows the property tables"
+  (check-equal? view-kinds '(row column text button field list table form))
+  (define (callbacks k) (map property-spec-name (filter callback-property? (kind-properties k))))
+  (check-equal? (for/list ([k view-kinds]) (cons k (callbacks k)))
+                '((row) (column) (text) (button action on-change) (field on-change on-enter)
+                        (list on-activate on-expand on-select) (table on-activate on-select) (form))
+                "a new callback of an element is a new event of its description: say what value it gives"))

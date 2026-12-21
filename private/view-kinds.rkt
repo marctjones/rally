@@ -1,0 +1,159 @@
+#lang racket/base
+;; The closed vocabulary of views as data (layer 4; docs/DESIGN.md §11, C3; rally #127, #128): eight
+;; kinds, each over an element type. A kind's properties are read from the type's property table
+;; (define-element), so a description cannot drift from the constructor. What a table's property is
+;; in a description follows from the table too:
+;;
+;;   a callback (its contract takes a procedure, not just any value)   the id of an event, a symbol
+;;   #:incomparable (a painter)                                        not in descriptions
+;;   anything else                                                     plain data its contract accepts
+;;
+;; A description says what is shown and the theme says how, so the look properties are left out;
+;; #:style-class picks among the theme's looks. A kind adds a few properties of its own, for what a
+;; constructor takes as an object (a list's source is #:items here).
+;;
+;; view-data.rkt reads this module while it compiles, to write the constructors; the renderer
+;; (controls/data-view.rkt) reads it as it runs, to check a description.
+(require racket/contract/base racket/list
+         "element.rkt" "view-values.rkt" "../property.rkt" "../layout.rkt" "../action.rkt" "../icon.rkt" "../controls/base.rkt"
+         "../elements/text.rkt" "../elements/button.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt")
+(provide
+ (contract-out
+  [view-kinds (listof symbol?)]
+  [kind-type (-> symbol? element-type?)]
+  [kind-content (-> symbol? (or/c #f symbol?))]        ; the property a first argument gives
+  [kind-children? (-> symbol? boolean?)]
+  [kind-properties (-> symbol? (listof property-spec?))]
+  [callback-property? (-> property-spec? boolean?)]
+  [choice-pair/c flat-contract?]
+  [check-view (-> any/c view-data?)]))
+
+(struct kind (type* content* children?* own omit))
+
+;; What no description gives: how things look, and what only the element's own code can use.
+(define everywhere-omitted
+  (append (map property-spec-name look-properties)
+          '(theme scale style look-from clip-children? context-menu)))
+
+(define choice-pair/c (cons/c plain-data? string?))
+(define items/c (listof item?))
+(define columns/c (non-empty-listof (or/c string? (list/c string? (or/c #f (>/c 0))))))
+
+(define list-own (properties [items '() #:contract items/c] [actions '() #:contract (listof action-data?)]))
+(define kinds
+  (hasheq
+   'row (kind stack-type #f #t '() '(orientation))
+   'column (kind stack-type #f #t '() '(orientation))
+   'text (kind text-type 'text #f '() '())
+   'button (kind button-type 'label #f
+                 (properties [label #f #:contract (or/c #f string?)] [icon #f #:contract (or/c #f icon-name?)])
+                 ;; the last three are how a control made of a button describes itself
+                 '(center? actions value expanded?))
+   ;; kind 'text takes a string, 'number a real, 'check a boolean and 'choice one of the choices' values
+   'field (kind text-field-type 'value #f
+                (properties [value #f #:contract plain-data?] [label #f #:contract (or/c #f string?)]
+                            [kind 'text #:contract (or/c 'text 'number 'check 'choice)]
+                            [choices '() #:contract (listof choice-pair/c)])
+                '())
+   'list (kind list-view-type 'items #f list-own '(source columns))
+   'table (kind list-view-type 'items #f
+                (append list-own (properties [columns '("") #:contract columns/c])) '(source expanded on-expand))
+   'form (kind grid-type #f #t '() '(columns rows))))
+(define view-kinds '(row column text button field list table form))
+
+(define (kind-of k) (hash-ref kinds k (lambda () (raise-argument-error 'view-kind (format "one of ~a" view-kinds) k))))
+(define (kind-type k) (kind-type* (kind-of k)))
+(define (kind-content k) (kind-content* (kind-of k)))
+(define (kind-children? k) (kind-children?* (kind-of k)))
+
+;; k's properties, by name: its own, then the type's that a description can give.
+(define property-tables
+  (for/hasheq ([(name k) (in-hash kinds)])
+    (define omitted (append (map property-spec-name (kind-own k)) (kind-omit k) everywhere-omitted))
+    (values name
+            (for/hasheq ([p (in-list (append (kind-own k)
+                                             (for/list ([p (in-list (type-properties (kind-type* k)))]
+                                                        #:when (property-spec-comparable? p)
+                                                        #:unless (memq (property-spec-name p) omitted))
+                                               p)))])
+              (values (property-spec-name p) p)))))
+(define (kind-properties k)
+  (kind-of k)
+  (sort (hash-values (hash-ref property-tables k)) symbol<? #:key property-spec-name))
+
+;; A property that holds a procedure and nothing like an arbitrary value.
+(struct anything ())
+(define (callback-property? p) (and (property-accepts? p void) (not (property-accepts? p (anything)))))
+;; ---- checking ---------------------------------------------------------------------------------------
+
+;; v, when it is a description Rally can draw; else an error that says where it is wrong. The whole of
+;; it is checked before any of it is drawn, so a bad one changes nothing.
+(define (check-view v)
+  (let check ([v v] [where '()])
+    (unless (view-data? v) (wrong-at where "not a view description" v))
+    (define k (view-data-kind v))
+    (unless (memq k view-kinds) (wrong-at where "not a kind of view" k))
+    (let ([where (cons (if (view-data-key v) (list k (view-data-key v)) k) where)])
+      (define (wrong what given) (wrong-at where what given))
+      (unless (plain-data? (view-data-key v)) (wrong "a key must be plain data" (view-data-key v)))
+      (define given (view-data-properties v))
+      (unless (and (hash? given) (immutable? given)) (wrong "the properties must be an immutable hash" given))
+      (define table (hash-ref property-tables k))
+      (for ([(name x) (in-hash given)])
+        (define p (hash-ref table name (lambda () (wrong (format "no property ~a" name) x))))
+        (unless (value-ok? p x) (wrong (format "not a value for #:~a" name) x)))
+      (define children (view-data-children v))
+      (unless (and (list? children) (or (null? children) (kind-children? k))) (wrong "it takes no such children" children))
+      (for ([c (in-list children)])
+        (check c where)
+        (when (and (eq? k 'form) (not (eq? (view-data-kind c) 'field))) (wrong "a form's children are fields" c)))
+      (define twice (check-duplicates (filter values (map view-data-key children))))
+      (when twice (wrong "two children have one key" twice))
+      (define item-twice (check-duplicates (item-keys (hash-ref given 'items '()))))
+      (when item-twice (wrong "two items have one key" item-twice))
+      (when (eq? k 'field) (check-field given wrong))))
+  v)
+
+(define (wrong-at where what given)
+  (raise-arguments-error 'view-data what "in" (reverse where) "given" given))
+
+(define (value-ok? p x)
+  (cond
+    [(callback-property? p) (or (not x) (symbol? x))]
+    [(not (and (plain-data? x) (finite? p x))) #f]
+    [else
+     (case (property-spec-name p)
+       ;; the table's hash holds actions; a description's holds their ids
+       [(keys) (and (hash? x) (for/and ([(k id) (in-hash x)]) (and (key-spec? k) (symbol? id))))]
+       [(items) (and (list? x) (andmap item-ok? x))]
+       [(actions) (and (list? x) (andmap action-ok? x))]
+       [else (property-accepts? p x)])]))
+(define key-spec? (flat-contract-predicate key-spec/c))
+(define shortcut? (flat-contract-predicate shortcut/c))
+;; A size that is not finite would have no box to draw: only a maximum may be infinite.
+(define (finite? p x)
+  (or (not (flonum? x)) (< -inf.0 x +inf.0)
+      (and (eqv? x +inf.0) (memq (property-spec-name p) '(max-width max-height)) #t)))
+
+(define (item-ok? i)
+  (and (item? i) (string? (item-label i))
+       (list? (item-cells i)) (andmap string? (item-cells i))
+       (string-or-false? (item-detail i)) (string-or-false? (item-text i))
+       (or (not (item-icon i)) (icon-name? (item-icon i))) (boolean? (item-enabled? i))
+       (list? (item-children i)) (andmap item-ok? (item-children i))))
+(define (string-or-false? v) (or (not v) (string? v)))
+(define (action-ok? a)
+  (and (action-data? a) (symbol? (action-data-id a)) (string? (action-data-title a))
+       (list? (action-data-keys a)) (andmap shortcut? (action-data-keys a)) (boolean? (action-data-enabled? a))))
+(define (item-keys items)
+  (for/fold ([acc '()]) ([i (in-list items)]) (cons (item-key i) (append (item-keys (item-children i)) acc))))
+
+(define (check-field given wrong)
+  (define v (hash-ref given 'value #f))
+  (define fits?
+    (case (hash-ref given 'kind 'text)
+      [(text) (or (not v) (string? v))]
+      [(number) (or (not v) (rational? v))]
+      [(check) (boolean? v)]
+      [(choice) (or (not v) (assoc v (hash-ref given 'choices '())))]))
+  (unless fits? (wrong "not a value for this kind of field" v)))
