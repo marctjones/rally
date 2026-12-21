@@ -24,6 +24,12 @@
 ;;     #:rows       (el -> list of vnode)  the rows in view of a virtualised view (accessibility.rkt)
 ;;     #:active-row (el -> key or #f)   the row that has the focus when the element has it
 ;;     #:out-of-flow? #t: a panel gives it no room; its content shows above the tree (a popup)
+;;     #:relayout-boundary? #t: its size does not follow its content, so a size change below it is
+;;                                      laid out from it and climbs no further (docs/DESIGN.md §6).
+;;                                      Without it, an element laid out under tight constraints is one
+;;     #:repaint-boundary?  #t: it clips its children to its bounds, whatever clip-children? says,
+;;                                      so a paint change inside it damages nothing outside them
+;;     #:child-boundaries?  #t: it clips each child to that child's bounds (a split pane's panes)
 ;;
 ;; define-element also registers the type under its name and the module that defines it, replacing
 ;; an earlier definition: element-types lists them, and live redefinition (rally #151) will look a
@@ -56,6 +62,7 @@
          element-absolute-bounds element-descendants
          add-state! remove-state! has-state? set-state!
          invalidate! invalidate-subtree! clear-flag! flag?
+         element-boundary? set-element-boundary?! element-clips? element-damage-bounds element-clip-bounds element-shown?
          element-focusable? element-visible? element-enabled? element-style-states
          make-element bind-property! check-bound-values? element-binding set-uncontrolled! fresh-element-id
          size/c callback/c key-spec/c element-in-flow?
@@ -65,7 +72,8 @@
 ;; ---- classes --------------------------------------------------------------------------------------
 
 (struct element-type (name source props content intrinsic layout paint hit on-event focusable? states
-                      role semantics merge-children? exclude-children? rows active-row out-of-flow?)
+                      role semantics merge-children? exclude-children? rows active-row out-of-flow?
+                      relayout-boundary? repaint-boundary? child-boundaries?)
   #:name element-type-struct #:constructor-name element-type*)
 
 (define (type-property c name) (hash-ref (element-type-props c) name #f))
@@ -170,7 +178,7 @@
 (define base-type
   (element-type* 'element #f (for/hasheq ([p (in-list base-properties)]) (values (property-spec-name p) p)) #f
           default-intrinsic default-layout (lambda (el g w h) (void)) (lambda (el x y) #t)
-          (lambda (el ev) #f) #f (lambda (el) '()) 'generic-container #f #f #f #f #f #f))
+          (lambda (el ev) #f) #f (lambda (el) '()) 'generic-container #f #f #f #f #f #f #f #f #f))
 
 ;; An element type: its own properties over the base properties every element has, and its hooks,
 ;; each defaulting to the base's. Element types do not inherit from one another: behaviour two types
@@ -180,7 +188,9 @@
                            #:on-event [on-event #f] #:focusable? [focusable? #f] #:states [states #f]
                            #:role [role #f] #:semantics [semantics #f]
                            #:merge-children? [merge? #f] #:exclude-children? [exclude? #f]
-                           #:rows [rows #f] #:active-row [active-row #f] #:out-of-flow? [out-of-flow? #f])
+                           #:rows [rows #f] #:active-row [active-row #f] #:out-of-flow? [out-of-flow? #f]
+                           #:relayout-boundary? [relayout-boundary? #f] #:repaint-boundary? [repaint-boundary? #f]
+                           #:child-boundaries? [child-boundaries? #f])
   (define (hook who v arity)
     (unless (or (not v) (procedure-arity-includes? v arity))
       (raise-argument-error name (format "a procedure of ~a argument~a for ~a" arity (if (= arity 1) "" "s") who) v)))
@@ -196,7 +206,8 @@
                  (or paint (element-type-paint base)) (or hit (element-type-hit base))
                  (or on-event (element-type-on-event base))
                  focusable? (or states (element-type-states base))
-                 (or role (element-type-role base)) semantics merge? exclude? rows active-row out-of-flow?))
+                 (or role (element-type-role base)) semantics merge? exclude? rows active-row out-of-flow?
+                 (and relayout-boundary? #t) (and repaint-boundary? #t) (and child-boundaries? #t)))
 
 (define-syntax (define-element stx)
   (syntax-case stx ()
@@ -217,7 +228,7 @@
                  [states #:mutable] [flags #:mutable]
                  [size #:mutable] [bounds #:mutable] [last-c #:mutable] [intrinsic #:mutable]
                  [owner #:mutable] data
-                 [context-cache #:mutable]))
+                 [context-cache #:mutable] [boundary? #:mutable]))
 
 (define (element-is? v c) (and (element? v) (eq? (element-type v) c)))
 
@@ -228,7 +239,7 @@
 (define (make-element c #:key [key #f])
   (set! next-id (add1 next-id))
   (element next-id c key #f '() '() (make-hasheq) (hasheq) (seteq*) all-kinds
-           (size 0 0) (rect 0 0 0 0) #f #f #f (make-hasheq) #f))
+           (size 0 0) (rect 0 0 0 0) #f #f #f (make-hasheq) #f #f))
 (define (seteq*) '())
 
 ;; A value given for property name of type c, or a signal's current value, meets the property's
@@ -605,25 +616,56 @@
 (define all-kinds '(measure paint style accessibility))
 (define (flag? el f) (and (memq f (element-flags el)) #t))
 (define (clear-flag! el f) (set-element-flags! el (remq f (element-flags el))))
-;; Marks el for what changed. 'measure climbs to the root, so the next frame lays out the path to
-;; it; every mark tells the root's owner, which schedules a frame and records damage for 'paint.
+;; Marks el for what changed, and tells the tree's owner, which schedules a frame and records damage
+;; for 'paint. 'measure climbs: each ancestor is marked, so the next frame lays out the path, up to
+;; the nearest relayout boundary (docs/DESIGN.md §6, rally #133): an ancestor whose size does not
+;; follow its content, because it was laid out under tight constraints or its type says so. The climb
+;; stops there, and the owner is told where ('layout boundary) and lays out from it. It goes on past a
+;; boundary whose natural size someone asked for since it last changed (a grid's auto track holds a
+;; child tight at a size that came from the child), and to the top in a tree no owner holds, which
+;; nothing would lay out from a boundary.
 (define (invalidate! el kinds)
   (for ([k (in-list kinds)])
     (unless (flag? el k) (set-element-flags! el (cons k (element-flags el)))))
-  (define measure? (or (memq 'measure kinds) (memq 'arrange kinds)))
-  (when measure? (set-element-intrinsic! el #f))
-  ;; one climb: it marks the path when the size may have changed, and finds the top
-  (define top
-    (let climb ([e el])
-      (define p (element-parent e))
-      (cond
-        [p (when measure?
-             (set-element-intrinsic! p #f)
-             (unless (flag? p 'measure) (set-element-flags! p (cons 'measure (element-flags p)))))
-           (climb p)]
-        [else e])))
-  (define owner (element-owner top))
+  (define owner (element-owner (element-root el)))
+  (when (or (memq 'measure kinds) (memq 'arrange kinds))
+    (set-element-intrinsic! el #f)
+    (define stop
+      (let climb ([e el])
+        (define p (element-parent e))
+        (cond
+          [(not p) e]
+          [else
+           (define asked? (and (element-intrinsic p) (not (fixed-size? p))))
+           (set-element-intrinsic! p #f)
+           (unless (flag? p 'measure) (set-element-flags! p (cons 'measure (element-flags p))))
+           (if (and owner (element-boundary? p) (not asked?)) p (climb p))])))
+    (when owner (owner 'layout stop)))
   (when owner (owner 'invalidated el kinds)))
+;; Its width and height are both given: its natural size is those, whatever it holds.
+(define (fixed-size? el) (and (property el 'width) (property el 'height) #t))
+
+;; Whether el clips its children to its bounds: a repaint boundary (docs/DESIGN.md §6, rally #147).
+(define (element-clips? el)
+  (or (element-type-repaint-boundary? (element-type el)) (and (property el 'clip-children?) #t)))
+;; What a paint change of el can show of: its bounds in the top's coordinates, cut by every ancestor
+;; that clips. One climb.
+(define (element-damage-bounds el) (cut-by-ancestors el (element-bounds el)))
+;; All that el's subtree can show of, in the top's coordinates: what the ancestors that clip leave.
+(define (element-clip-bounds el) (cut-by-ancestors el everywhere))
+(define everywhere (rect -1e9 -1e9 2e9 2e9))
+(define (cut-by-ancestors el r0)
+  (let climb ([e el] [r r0])       ; r: in the coordinates of e's parent
+    (define p (element-parent e))
+    (cond
+      [(not p) r]
+      [else
+       (define pb (element-bounds p))
+       (define in-child (if (element-type-child-boundaries? (element-type p)) (rect-intersect r (element-bounds e)) r))
+       (define in-parent (if (element-clips? p) (rect-intersect in-child (rect 0 0 (rect-w pb) (rect-h pb))) in-child))
+       (climb p (rect-translate in-parent (rect-x pb) (rect-y pb)))])))
+;; Visible, with every ancestor.
+(define (element-shown? el) (context-visible? (element-context el)))
 
 ;; Marks every element of el's subtree, el too, in one walk that climbs nowhere.
 (define (mark-subtree! el kinds)

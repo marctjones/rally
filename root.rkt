@@ -94,7 +94,7 @@
 
 (struct root (element [width #:mutable] [height #:mutable] [scale #:mutable] [theme #:mutable] request
               [damage #:mutable] [focus #:mutable] [hover #:mutable] [capture #:mutable]
-              [layout? #:mutable] [style-dirty #:mutable]
+              [layout? #:mutable] [boundaries #:mutable] [style-dirty #:mutable]
               [owner #:mutable] [overlays #:mutable]
               [tip-pending #:mutable] [tip #:mutable]
               [accessibility-dirty? #:mutable] [frame-hooks #:mutable] [key-hooks #:mutable]))   ; (cons element due-ms) or #f; the open tooltip
@@ -110,11 +110,12 @@
 
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void])
-  (define r (root el w h scale theme request '() #f #f #f #t '() #f '() #f #f #t '() '()))
+  (define r (root el w h scale theme request '() #f #f #f #t '() '() #f '() #f #f #t '() '()))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
                          [(subtree) (apply note-subtree! r args)]
+                         [(layout) (note-layout! r (car args))]
                          [(context) (hasheq 'theme (root-theme* r) 'scale (root-scale r))]
                          [(fire) (apply route! r args)]
                          [(root) r])))
@@ -143,9 +144,9 @@
 (define (note! r el kinds)
   (when (or (memq 'accessibility kinds) (memq 'measure kinds)) (set-root-accessibility-dirty?! r #t))
   (when (memq 'style kinds) (set-root-style-dirty! r (cons el (root-style-dirty r))))
-  (when (memq 'measure kinds) (set-root-layout?! r #t))
   (when (memq 'paint kinds)
-    (define b (element-absolute-bounds el))
+    ;; cut by every ancestor that clips: a change inside a repaint boundary damages nothing outside it
+    (define b (element-damage-bounds el))
     (unless (rect-empty? b) (set-root-damage! r (cons b (root-damage r)))))
   ((root-request r)))
 
@@ -156,22 +157,45 @@
   (define style? (memq 'style kinds))
   (define paint? (memq 'paint kinds))
   (when (or (memq 'accessibility kinds) (memq 'measure kinds)) (set-root-accessibility-dirty?! r #t))
-  (when (memq 'measure kinds) (set-root-layout?! r #t))
   (when (or style? paint?)
     (define-values (ox oy)
       (let ([p (element-parent el)])
         (if p (let ([a (element-absolute-bounds p)]) (values (rect-x a) (rect-y a))) (values 0 0))))
-    (let walk ([e el] [ox ox] [oy oy])
+    ;; what el itself may show of, cut by the ancestors that clip; each clipping element below cuts more
+    (define outer (element-clip-bounds el))
+    (let walk ([e el] [ox ox] [oy oy] [clip outer])
       (when style? (set-root-style-dirty! r (cons e (root-style-dirty r))))
       (define b (element-bounds e))
       (define x (+ ox (rect-x b))) (define y (+ oy (rect-y b)))
       (when (and paint? (not (rect-empty? b)))
-        (set-root-damage! r (cons (rect x y (rect-w b) (rect-h b)) (root-damage r))))
-      (for ([k (in-list (element-children e))]) (walk k x y))))
+        (set-root-damage! r (cons (rect-intersect clip (rect x y (rect-w b) (rect-h b))) (root-damage r))))
+      (define kids (element-children e))
+      (unless (null? kids)
+        (define inner (if (element-clips? e) (rect-intersect clip (rect x y (rect-w b) (rect-h b))) clip))
+        (for ([k (in-list kids)]) (walk k x y inner)))))
   ((root-request r)))
 
+;; A size change climbed to b and stopped: the tree's top (the next frame lays out from it), or a
+;; relayout boundary below it, laid out by itself in the next frame. An overlay's top is laid out in
+;; every frame.
+(define (note-layout! r b)
+  (if (element-parent b)
+      (set-root-boundaries! r (cons b (root-boundaries r)))
+      (set-root-layout?! r #t)))
+;; Lays out the boundaries that were marked, the shallowest first, since one may hold another and
+;; then lays it out too. One whose size did change sends the change on to its parent.
+(define (layout-boundaries! r)
+  (define bs (remove-duplicates (root-boundaries r) eq?))
+  (set-root-boundaries! r '())
+  (define (depth el) (let up ([e (element-parent el)] [n 0]) (if e (up (element-parent e) (add1 n)) n)))
+  (for ([b (in-list (if (and (pair? bs) (pair? (cdr bs))) (sort bs < #:key depth #:cache-keys? #t) bs))])
+    (when (and (flag? b 'measure) (element-shown? b) (eq? (element-owner (element-root b)) (root-owner r)))
+      (unless (relayout! b)
+        (define p (element-parent b))
+        (when p (invalidate! p '(measure)))))))
+
 (define (root-needs-frame? r)
-  (or (root-layout? r) (pair? (root-style-dirty r)) (pair? (root-damage r))
+  (or (root-layout? r) (pair? (root-boundaries r)) (pair? (root-style-dirty r)) (pair? (root-damage r))
       (and (root-accessibility-dirty? r) (pair? (root-frame-hooks r)))))
 
 ;; Frame hooks: (hook r) runs at the end of each frame, after layout, so it sees final bounds
@@ -209,7 +233,8 @@
       (define el (root-element r))
       (layout-child! el (tight (root-width r) (root-height r)))
       (place-child! el 0 0))
-    (when (and (< n 3) (or (pair? (root-style-dirty r)) (root-layout? r)))
+    (layout-boundaries! r)
+    (when (and (< n 3) (or (pair? (root-style-dirty r)) (root-layout? r) (pair? (root-boundaries r))))
       (pass (add1 n))))
   (for ([o (in-list (root-overlays r))])
     (define el (overlay-element o))
@@ -259,7 +284,15 @@
         (define kids (element-children el))
         (cond
           [(null? kids) (void)]
-          [(property el 'clip-children?)
+          [(element-type-child-boundaries? (element-type el))
+           ;; each child is cut to its own bounds
+           (for ([c (in-list kids)])
+             (define cb (element-bounds c))
+             (define inner (rect-intersect clip (rect (+ x (rect-x cb)) (+ y (rect-y cb)) (rect-w cb) (rect-h cb))))
+             (unless (rect-empty? inner)
+               (call-with-clip g (rect-x inner) (rect-y inner) (rect-w inner) (rect-h inner)
+                               (lambda () (paint-element c g inner x y t)))))]
+          [(element-clips? el)
            (define inner (rect-intersect clip (rect x y (rect-w b) (rect-h b))))
            (call-with-clip g (rect-x inner) (rect-y inner) (rect-w inner) (rect-h inner)
                            (lambda () (for ([c (in-list kids)]) (paint-element c g inner x y t))))]
