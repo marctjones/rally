@@ -6,7 +6,7 @@
 ;;
 ;;   (chooser #:choices '("System" "Light" "Dark") #:selection 0 #:on-change (lambda (el i) ...))
 (require racket/math racket/list "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
-         (only-in "../look.rkt" text-size fit-text focus-margin box-height box-pad-x)
+         (only-in "../look.rkt" text-size fit-text focus-margin box-pad-x)
          "base.rkt" (only-in "simple.rkt" draw-focus-ring*))
 (provide chooser chooser-class chooser? choice-menu choice-menu-class choice-menu?
          draw-chooser* draw-choice-menu* chooser-open?)
@@ -22,6 +22,7 @@
   (stroke-rounded-rect! g (look-ref look 'border) 1 (+ x 0.5) (+ y 0.5) (- w 1) (- h 1) r))
 
 (define (draw-chooser* g w h s look #:focused? [focused? #f])
+  (define box-height (look-ref look 'control-height 22))
   (define font (look-ref look 'font))
   (define bx focus-margin) (define bw (- w (* 2 focus-margin)))
   (define by (floor (/ (- h box-height) 2)))
@@ -132,7 +133,7 @@
                 (define widest (for/fold ([m 0]) ([s (in-list (prop-ref el 'choices))])
                                  (max m (let-values ([(w h) (text-size (measure-gfx-for el) s font)]) w))))
                 (size (exact-ceiling (+ widest (* 2 box-pad-x) chevron-w (* 2 focus-margin) 4))
-                      (+ box-height (* 2 focus-margin))))
+                      (+ (hash-ref (element-look el) 'control-height) (* 2 focus-margin))))
   #:paint (lambda (el g w h)
             (define cs (prop-ref el 'choices)) (define i (prop-ref el 'selection))
             (draw-chooser* g w h (if (and i (< -1 i (length cs))) (list-ref cs i) "")

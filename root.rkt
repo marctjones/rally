@@ -8,6 +8,8 @@
 ;;   root-resize!  root-frame! (-> damage rects)  root-paint!  root-needs-frame?
 ;;   root-pointer!  root-key!  root-focus!  root-focused  root-hovered  root-hit  focus-order
 ;;   fire!  (an element sends itself an event, routed as input is)
+;;   root-set-theme! r t   switch the theme (a value or a thunk); root-theme-changed! r, when a
+;;                         thunk's answer changed (the system went dark): both restyle everything
 ;;
 ;; t is a theme value (theme.rkt) or a thunk giving one (an application's source that follows light
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
@@ -17,10 +19,10 @@
 (provide make-root root? root-element root-width root-height root-scale
          root-resize! root-frame! root-paint! root-needs-frame?
          root-pointer! root-key! root-focus! root-focused root-hovered root-hit focus-order
-         fire! element-theme
+         fire! element-theme root-set-theme! root-theme-changed!
          root-open-overlay! root-close-overlay! (rename-out [root-overlays* root-overlays]))
 
-(struct root (element [width #:mutable] [height #:mutable] [scale #:mutable] theme request
+(struct root (element [width #:mutable] [height #:mutable] [scale #:mutable] [theme #:mutable] request
               [damage #:mutable] [focus #:mutable] [hover #:mutable] [capture #:mutable]
               [layout? #:mutable] [style-dirty #:mutable]
               [owner #:mutable] [overlays #:mutable]))
@@ -48,6 +50,16 @@
 (define (root-theme* r)
   (define t (root-theme r))
   (cond [(procedure? t) (t)] [t t] [else (current-theme)]))
+;; A theme switch: every element of the tree and the overlays is restyled, laid out and painted in
+;; the next frame (a font or a density can change sizes). The style cache is per theme, so nothing
+;; resolved for the old theme is reused.
+(define (root-set-theme! r t) (set-root-theme! r t) (root-theme-changed! r))
+(define (root-theme-changed! r)
+  (for* ([top (in-list (cons (root-element r) (map overlay-element (root-overlays r))))]
+         [el (in-list (cons top (element-descendants top)))])
+    (invalidate! el '(style measure paint a11y)))
+  (set-root-damage! r (list (rect 0 0 (root-width r) (root-height r)))))
+
 ;; The theme an element is drawn and styled with: its own or inherited 'theme, else the root's.
 (define (element-theme el)
   (define t (prop-ref el 'theme))

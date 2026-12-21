@@ -15,10 +15,13 @@
 (provide look-props element-look resolve-look-value look-ref measure-gfx-for)
 
 ;; background, border, foreground: a colour role or a colour; radius: a metric name or a number;
-;; font: #f for the theme's; focus: the focus ring's colour; border-width in pixels.
+;; font: #f for the theme's, 'bold for its bold font, or a type role ('caption 'body 'body-strong
+;; 'subtitle 'title 'display); focus: the focus ring's colour; border-width in pixels;
+;; control-height: a box's height (a metric name, so density sets it).
 (define look-props
   (props [background #f paint] [border #f paint] [foreground 'text paint] [focus 'accent paint]
-         [radius 0 paint] [border-width 1 paint] [font #f measure paint]))
+         [radius 0 paint] [border-width 1 paint] [font #f measure paint]
+         [control-height 'control-height measure paint]))
 (define look-names (map prop-name look-props))
 
 (define (resolve-look-value t v)
@@ -46,9 +49,10 @@
      (for/hasheq ([n (in-list look-names)])
        (values n (resolve-font t n (resolve-look-value t (prop-ref el n)))))]))
 
-;; A font of #f is the theme's font; 'bold is its bold font.
+;; A font of #f is the theme's font; 'bold is its bold font; another symbol is a type role.
 (define (resolve-font t k v)
-  (cond [(not (eq? k 'font)) v] [(not v) (theme-font t)] [(eq? v 'bold) (theme-bold-font t)] [else v]))
+  (cond [(not (eq? k 'font)) v] [(not v) (theme-font t)] [(eq? v 'bold) (theme-bold-font t)]
+        [(symbol? v) (theme-type t v)] [else v]))
 (define (look-ref look k [default #f]) (hash-ref look k default))
 
 ;; A surface to measure text on at the element's scale: Cairo lays text out at the device scale, so

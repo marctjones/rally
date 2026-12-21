@@ -4,7 +4,9 @@
 ;; rally/host/gui/ does. That nothing in rally/ requires rackmac/ is Rackmac's layer lint's rule
 ;; (tools/layers.rkt there). Reads the sources, so it runs on every platform. tests/ is not a layer.
 (require rackunit racket/file racket/path racket/runtime-path racket/string)
-(define-runtime-path rally "..")   ; the repository's root is the rally collection
+(define-runtime-path rally-dir "..")   ; the repository's root is the rally collection
+;; simplified: the unsimplified path runs through tests/, which the listing below leaves out
+(define rally (simple-form-path rally-dir))
 
 (define (code-of p) (regexp-replace* #px"(?m:;[^\n]*$)" (file->string p) ""))
 
@@ -19,25 +21,28 @@
                  (format "~a requires racket/gui or rally/host/gui/" (file-name-from-path p)))))
 
 ;; The design's layers (§5): 0 drawing, 1 tree, 2 mechanisms, 3 runtime and the headless host,
-;; 4 controls, 5 the default theme, and the racket/gui host above them all. A module requires only
+;; 4 controls, 5 the default theme, and the racket/gui host above them all. tests/ and tools/ (the
+;; importers, run by hand) are not layers. A module requires only
 ;; its own layer or lower ones. A rally module not listed here fails the test, so a new one is placed.
 (define layers
-  (hash "geom.rkt" 0 "gfx.rkt" 0 "theme.rkt" 0 "look.rkt" 0 "text-lib.rkt" 0 "field-model.rkt" 0
+  (hash "geom.rkt" 0 "gfx.rkt" 0 "color.rkt" 0 "fonts.rkt" 0 "icon.rkt" 0 "icons/fluent.rkt" 0 "theme.rkt" 0 "look.rkt" 0 "text-lib.rkt" 0 "field-model.rkt" 0
         "prop.rkt" 1 "obs.rkt" 1 "element.rkt" 1
         "layout.rkt" 2 "style.rkt" 2 "input.rkt" 2 "a11y.rkt" 2
         "root.rkt" 3 "host/headless.rkt" 3 "view.rkt" 3
         "controls/base.rkt" 4 "controls/simple.rkt" 4 "controls/simple-paint.rkt" 4 "controls/text-input.rkt" 4 "controls/list-view.rkt" 4 "controls/chooser.rkt" 4 "controls/scroll.rkt" 4
-        "theme/default.rkt" 5
+        "theme/default.rkt" 5 "theme/fluent-tokens.rkt" 5
         "main.rkt" 9 "info.rkt" 9))
 (define (layer-of rel)
   (cond [(hash-ref layers rel #f)] [(string-prefix? rel "host/gui/") 8] [else #f]))
 
 (test-case "rally modules require only their own layer or lower ones"
-  (define files (for/list ([p (in-directory rally)]
-                           #:when (regexp-match? #rx"[.]rkt$" (path->string p))
-                           #:unless (regexp-match? #rx"/(compiled|tests|[.]git)/" (path->string p)))
-                  ;; "/"-separated on every platform, as the table names them
-                  (string-join (map path->string (explode-path (find-relative-path (simple-form-path rally) (simple-form-path p)))) "/")))
+  (define files (for*/list ([p (in-directory rally)]
+                            #:when (regexp-match? #rx"[.]rkt$" (path->string p))
+                            ;; "/"-separated on every platform, as the table names them
+                            [rel (in-value (string-join (map path->string (explode-path (find-relative-path rally (simple-form-path p)))) "/"))]
+                            #:unless (regexp-match? #rx"(^|/)(compiled|tests|tools|[.]git)/" rel))
+                  rel))
+  (check-true (> (length files) 20) "the listing finds the modules")
   (for ([rel (in-list files)])
     (define l (layer-of rel))
     (check-not-false l (format "~a has no layer in this test's table" rel))

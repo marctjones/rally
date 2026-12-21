@@ -11,7 +11,7 @@
 ;; fires its click from the keyboard too (Space or Return while focused); a checkbox toggles on a
 ;; click or Space and then calls its on-change.
 (require racket/math "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
-         (only-in "../look.rkt" text-size fit-text focus-margin focus-width box-height)
+         (only-in "../look.rkt" text-size fit-text focus-margin focus-width)
          "base.rkt")
 (provide label label-class label?
          button button-class button?
@@ -20,6 +20,7 @@
 
 (define (ceil x) (exact-ceiling x))
 (define (font-of el) (hash-ref (element-look el) 'font))
+(define (control-height el) (hash-ref (element-look el) 'control-height))
 
 ;; ---- shared parts -------------------------------------------------------------------------------
 
@@ -68,6 +69,7 @@
 (define button-pad-x 14)
 
 (define (draw-button* g w h s look #:focused? [focused? #f])
+  (define box-height (look-ref look 'control-height 22))
   (define bx focus-margin) (define bw (- w (* 2 focus-margin)))
   (define by (floor (/ (- h box-height) 2)))
   (draw-box* g bx by bw box-height look)
@@ -82,7 +84,7 @@
   #:intrinsic (lambda (el)
                 (define-values (tw th) (text-size (measure-gfx-for el) (prop-ref el 'text) (font-of el)))
                 (size (max 64 (+ (ceil tw) (* 2 button-pad-x) (* 2 focus-margin)))
-                      (+ box-height (* 2 focus-margin))))
+                      (+ (control-height el) (* 2 focus-margin))))
   #:paint (lambda (el g w h) (draw-button* g w h (prop-ref el 'text) (element-look el) #:focused? (focused? el)))
   #:on-event (lambda (el e)
                (cond [(activation-key? e) (fire! el (make-ev 'click)) #t]

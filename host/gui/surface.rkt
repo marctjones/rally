@@ -6,6 +6,8 @@
 ;;
 ;;   (new rally-surface% [parent p] [tree el] [theme t])   t: a theme, or a thunk that gives one
 ;;   (send s get-root)   (send s run-frame!)
+;;   (send s set-theme t)        switch the theme; (send s theme-changed) when a thunk's answer
+;;                               changed (the system went dark): either restyles the whole tree
 ;;
 ;; A canvas% whose tab focus is off is sent every key, Tab and Return included, so Rally's own
 ;; focus order sees them (control.rkt has the same note).
@@ -56,6 +58,8 @@
                    (= (send bitmap get-backing-scale) s))
         (set! bitmap (make-bitmap (max 1 w) (max 1 h) #f #:backing-scale s))))
     (define/public (get-root) root)
+    (define/public (set-theme t) (root-set-theme! root t) (request!))
+    (define/public (theme-changed) (root-theme-changed! root) (request!))
 
     ;; One frame: style, layout, then paint the damage into the frame bitmap and show it.
     (define/public (run-frame!)

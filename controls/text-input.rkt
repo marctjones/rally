@@ -13,7 +13,7 @@
 ;; Labels are separate elements beside it (a grid row), so this has no label of its own.
 (require racket/math "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
          "../field-model.rkt"
-         (only-in "../look.rkt" text-size focus-margin box-height box-pad-x text-pad-y)
+         (only-in "../look.rkt" text-size focus-margin box-pad-x text-pad-y)
          "base.rkt" (only-in "simple.rkt" draw-focus-ring*))
 (provide text-input text-input-class text-input? text-input-value set-text-input-value!
          draw-text-input*)
@@ -41,6 +41,7 @@
 ;; look: the box and its text; sel-look: the 'selection part; ph-look: the 'placeholder part.
 (define (draw-text-input* g w h s first from to caret look sel-look ph-look
                           #:placeholder [placeholder ""] #:focused? [focused? #f])
+  (define box-height (look-ref look 'control-height 22))
   (define font (look-ref look 'font))
   (define bx focus-margin) (define bw (max 0 (- w (* 2 focus-margin))))
   (define by (floor (/ (- h box-height) 2)))
@@ -59,6 +60,13 @@
     [(and (string=? s "") (not (string=? placeholder "")))
      (define shown (substring placeholder 0 (visible-end g placeholder 0 inner-w font)))
      (draw-text! g shown tx ty font (look-ref ph-look 'foreground))]
+    [(and focused? (< from to) (< from end) (> to first)
+          (look-ref sel-look 'foreground) (not (equal? (look-ref sel-look 'foreground) (look-ref look 'foreground))))
+     ;; the selection has its own text colour (high contrast): three runs, whole characters each
+     (define a (max first from)) (define b (min end to))
+     (draw-text! g (substring s first a) tx ty font (look-ref look 'foreground))
+     (draw-text! g (substring s a b) (x-of a) ty font (look-ref sel-look 'foreground))
+     (draw-text! g (substring s b end) (x-of b) ty font (look-ref look 'foreground))]
     [else (draw-text! g (substring s first end) tx ty font (look-ref look 'foreground))])
   (when (and focused? (= from to))
     (fill-rect! g (look-ref look 'foreground) (floor (x-of caret)) (+ by 4) 1 (- box-height 8)))
@@ -155,7 +163,7 @@
   #:props (append look-props
                   (props [value "" paint a11y] [placeholder "" paint a11y] [on-change #f] [on-enter #f]))
   #:content 'value
-  #:intrinsic (lambda (el) (size (+ min-box-width (* 2 box-pad-x) (* 2 focus-margin)) (+ box-height (* 2 focus-margin))))
+  #:intrinsic (lambda (el) (size (+ min-box-width (* 2 box-pad-x) (* 2 focus-margin)) (+ (hash-ref (element-look el) 'control-height) (* 2 focus-margin))))
   #:paint (lambda (el g w h)
             (define st (state el))
             (define-values (from to) (field-range st))

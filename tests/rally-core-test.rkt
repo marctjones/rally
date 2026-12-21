@@ -170,7 +170,7 @@
   (headless-click! hl fx fy)
   (check-false (has-state? off 'pressed))
   (check-equal? (element-style-states off) '(disabled))
-  (check-equal? (hex (hash-ref (element-look off) 'foreground)) "#A0A0A0"))
+  (check-equal? (hex (hash-ref (element-look off) 'foreground)) (hex (theme-color light-theme 'text-disabled))))
 
 (test-case "events bubble to ancestors' handlers until one takes them"
   (define seen '())

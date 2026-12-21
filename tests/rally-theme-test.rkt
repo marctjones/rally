@@ -1,0 +1,207 @@
+#lang racket/base
+;; Rally M2's exit tests (design §12): the imported tokens, the contrast matrix over every control
+;; theme in every scheme, and a theme switch on a live tree; with the density, OS, type and motion
+;; axes and the bundled font. Headless: no window.
+(require rackunit racket/class racket/draw racket/list racket/set
+         "../color.rkt" "../theme.rkt" "../style.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
+         "../fonts.rkt" "../geom.rkt" "../icon.rkt" (only-in "../gfx.rkt" image-gfx)
+         "../controls/base.rkt" "../controls/simple.rkt" "../controls/text-input.rkt"
+         "../theme/default.rkt" "../theme/fluent-tokens.rkt" "../host/headless.rkt")
+
+(define (exact-round* x) (inexact->exact (round x)))
+(define schemes (list (cons 'light light-theme) (cons 'dark dark-theme) (cons 'high-contrast high-contrast-theme)))
+
+(test-case "colours: parsing, compositing, shades and WCAG contrast"
+  (check-equal? (color->hex (parse-color "#336699")) "#336699")
+  (check-equal? (color->hex (parse-color "#80FFFFFF")) "#80FFFFFF" "XAML's order: alpha first")
+  (check-equal? (color->hex (over "#80FFFFFF" "#000000")) "#808080")
+  (check-equal? (exact-round* (contrast-ratio "#000000" "#FFFFFF")) 21)
+  (check-equal? (exact-round* (* 10 (contrast-ratio "#767676" "#FFFFFF"))) 45 "WCAG's own 4.5:1 grey")
+  (check-equal? (color->hex (shade "#808080" 0)) "#808080"))
+
+
+(test-case "tokens: imported from a pinned Avalonia release, every role in every scheme"
+  (check-regexp-match #rx"^AvaloniaUI/Avalonia [0-9]+[.][0-9]+[.][0-9]+, " fluent-source)
+  (for ([s '(light dark)])
+    (check-true (>= (hash-count (hash-ref fluent-palette s)) 60) (format "~a: about 60 roles or more" s))
+    (check-equal? (list->set (hash-keys (hash-ref fluent-palette s))) (list->set (hash-keys (hash-ref fluent-palette 'light)))
+                  "light and dark name the same tokens"))
+  (for* ([p (in-list schemes)] [role (in-list (append semantic-roles (hash-keys (hash-ref fluent-palette 'light))))])
+    (check-not-false (hash-ref (theme-colors (cdr p)) role #f) (format "~a has ~a" (car p) role))))
+
+(test-case "the accent ramp: the default's fixed shades, and Avalonia's steps for any other"
+  (check-equal? (color->hex (theme-color light-theme 'accent)) (hash-ref fluent-default-accent-shades 'dark1)
+                "light: the accent fill is the default accent's first dark shade")
+  ;; the steps were derived from the default accent's shades, so applied to it they land within a
+  ;; rounding step of them
+  (define computed (fluent-theme #:accent "#0078D8"))
+  (define (channels c) (let ([c (parse-color c)]) (list (send c red) (send c green) (send c blue))))
+  (for ([a (channels (theme-color computed 'accent))] [b (channels (hash-ref fluent-default-accent-shades 'dark1))])
+    (check-true (<= (abs (- a b)) 3)))
+  (define green (fluent-theme #:accent "#107C10"))
+  (check-not-equal? (color->hex (theme-color green 'accent)) (color->hex (theme-color light-theme 'accent)))
+  (check-true (>= (contrast-ratio (theme-color green 'on-accent) (theme-color green 'accent)) 4.5)))
+
+;; ---- the contrast matrix ------------------------------------------------------------------------------
+
+;; Text needs 4.5:1 (WCAG 1.4.3), 7:1 in high contrast; a check mark and an input's or a box's
+;; outline 3:1 (1.4.11). Disabled controls are exempt, as WCAG makes them.
+(define (text-min scheme) (if (eq? scheme 'high-contrast) 7 4.5))
+
+;; Every combination the rules of a class name: parts, style classes and state sets.
+(define (combinations rules)
+  (define parts (remove-duplicates (cons #f (map rule-part rules))))
+  (define classes (remove-duplicates (cons #f (map rule-class rules))))
+  (define states (remove-duplicates (cons '() (map rule-states rules))))
+  (for*/list ([p parts] [c classes] [s states]) (list p c s)))
+
+(define (resolved t cls part states sc)
+  (define-values (style th) (resolve-look t cls part states sc))
+  (for/fold ([m th]) ([(k v) (in-hash style)]) (hash-set m k v)))
+(define (ink t v) (and v (if (symbol? v) (theme-color t v) (parse-color v))))
+
+(test-case "contrast matrix: every control theme, part, style class and state, in every scheme"
+  (define checked 0)
+  (for* ([p (in-list schemes)]
+         [(cls rules) (in-hash default-control-themes)]
+         [combo (in-list (combinations rules))])
+    (define scheme (car p)) (define t (cdr p))
+    (define-values (part sc states) (apply values combo))
+    (unless (memq 'disabled states)
+      (define own (resolved t cls #f states sc))
+      (define m (if part (resolved t cls part states sc) own))
+      (define bg (or (ink t (hash-ref m 'background #f)) (ink t (hash-ref own 'background #f)) (theme-color t 'window)))
+      (define fg (ink t (hash-ref m 'foreground #f)))
+      (define where (format "~a ~a part ~a class ~a states ~a" scheme cls part sc states))
+      (cond
+        [(and (eq? cls 'checkbox) (eq? part 'box))
+         ;; the box's outline against the window; the check mark against the box when checked
+         (define line (ink t (hash-ref m 'border #f)))
+         (when line (check-true (>= (contrast-ratio (if (memq 'checked states) bg line) (theme-color t 'window)) 3) where))
+         (when (memq 'checked states) (check-true (>= (contrast-ratio fg bg) 3) where))]
+        [(and fg (not (memq part '(box))))
+         (set! checked (add1 checked))
+         (check-true (>= (contrast-ratio fg bg) (text-min scheme))
+                     (format "~a: ~a:1" where (/ (round (* 10 (contrast-ratio fg bg))) 10.0)))])
+      ;; an input's outline is all that shows where it is
+      (when (and (eq? cls 'text-input) (not part))
+        (check-true (>= (contrast-ratio (ink t (hash-ref m 'border)) (theme-color t 'window)) 3) where))))
+  (check-true (> checked 100) "the matrix covers the control themes"))
+
+(test-case "contrast: the roles a painter pairs outside the control themes"
+  (for ([p (in-list schemes)])
+    (define t (cdr p)) (define min (text-min (car p)))
+    (for ([pair '((text window) (text surface) (text-2 window) (text-2 surface) (text line-highlight)
+                  (on-selection selection) (on-accent accent) (accent-text surface) (error surface))])
+      (check-true (>= (contrast-ratio (theme-color t (car pair)) (theme-color t (cadr pair))) min)
+                  (format "~a: ~a on ~a" (car p) (car pair) (cadr pair))))
+    (check-true (>= (contrast-ratio (theme-color t 'accent) (theme-color t 'surface)) 3) "the focus ring")))
+
+;; ---- the theme switch ---------------------------------------------------------------------------------
+
+(define (pixel hl x y)
+  (define bm (headless-bitmap hl))
+  (define px (make-bytes 4))
+  (send bm get-argb-pixels x y 1 1 px)
+  (format "#~a~a~a" (h2 (bytes-ref px 1)) (h2 (bytes-ref px 2)) (h2 (bytes-ref px 3))))
+(define (h2 n) (string-upcase (if (< n 16) (format "0~x" n) (format "~x" n))))
+(define (hex c) (color->hex c))
+
+(test-case "theme switch: the whole tree restyles, relayouts and repaints in one frame"
+  (define ok (button "OK"))
+  (define name (text-input "x"))
+  (define note (label "Note" #:style-class 'secondary))
+  (define hl (make-headless (stack #:padding 8 #:gap 8 ok name note) #:width 240 #:height 160 #:theme light-theme))
+  (define r (headless-root hl))
+  (define (centre el) (let ([b (element-absolute-bounds el)]) (values (+ (rect-x b) 20) (+ (rect-y b) (quotient (rect-h b) 2)))))
+  (define-values (bx by) (centre ok))
+  (check-equal? (pixel hl bx by) (hex (theme-color light-theme 'control)))
+  (check-equal? (pixel hl 236 156) (hex (theme-color light-theme 'window)))
+  (root-set-theme! r dark-theme)
+  (check-true (root-needs-frame? r))
+  (define damage (headless-frame! hl))
+  (check-equal? damage (list (rect 0 0 240 160)) "the whole surface repaints")
+  (check-equal? (pixel hl bx by) (hex (theme-color dark-theme 'control)))
+  (check-equal? (pixel hl 236 156) (hex (theme-color dark-theme 'window)))
+  (check-equal? (hex (hash-ref (element-look note) 'foreground)) (hex (theme-color dark-theme 'text-2)))
+  ;; a thunk the app answers from the system's appearance: the root asks again when told
+  (define dark? #f)
+  (root-set-theme! r (lambda () (if dark? dark-theme light-theme)))
+  (headless-frame! hl)
+  (check-equal? (pixel hl bx by) (hex (theme-color light-theme 'control)))
+  (set! dark? #t)
+  (root-theme-changed! r)
+  (headless-frame! hl)
+  (check-equal? (pixel hl bx by) (hex (theme-color dark-theme 'control)))
+  ;; a denser or looser theme changes sizes, so the switch lays out again
+  (define h0 (rect-h (element-bounds ok)))
+  (root-set-theme! r (fluent-theme #:density 'touch))
+  (headless-frame! hl)
+  (check-equal? (- (rect-h (element-bounds ok)) h0) 16 "touch controls are 40 px, compact 24"))
+
+(test-case "a subtree carries its own theme: a dark sidebar in a light window"
+  (define a (button "A")) (define b (button "B"))
+  (define side (stack #:theme dark-theme b))
+  (make-headless (stack a side) #:theme light-theme)
+  (check-equal? (hex (hash-ref (element-look a) 'background)) (hex (theme-color light-theme 'control)))
+  (check-equal? (hex (hash-ref (element-look b) 'background)) (hex (theme-color dark-theme 'control))))
+
+;; ---- axes: density, the system, type, motion ------------------------------------------------------------
+
+(test-case "density sets control heights"
+  (for ([d '(compact normal touch)] [h '(24 32 40)])
+    (define t (fluent-theme #:density d))
+    (check-equal? (theme-metric t 'control-height) h)
+    (define b (button "OK"))
+    (make-headless b #:theme t)
+    (check-equal? (hash-ref (element-look b) 'control-height) h)))
+
+(test-case "the system axis is data: button order, the primary modifier, corner radii, scrollbars"
+  (define mac (fluent-theme #:os 'macos)) (define win (fluent-theme #:os 'windows)) (define gnome (fluent-theme #:os 'linux))
+  (check-equal? (theme-axis mac 'dialog-buttons) '(cancel ok))
+  (check-equal? (theme-axis win 'dialog-buttons) '(ok cancel))
+  (check-equal? (theme-axis gnome 'dialog-buttons) '(cancel ok))
+  (check-equal? (theme-axis mac 'primary-modifier) 'cmd)
+  (check-equal? (theme-axis win 'primary-modifier) 'ctrl)
+  (check-true (theme-axis mac 'overlay-scrollbars?))
+  (check-false (theme-axis win 'overlay-scrollbars?))
+  (check-true (> (theme-metric mac 'radius-md) (theme-metric win 'radius-md)))
+  (check-equal? (theme-axis high-contrast-theme 'scheme) 'high-contrast))
+
+(test-case "the type ramp, and labels that name a role"
+  (for ([(role px) (in-hash type-sizes)])
+    (check-= (send (theme-type light-theme role) get-size) px 0 (format "~a" role)))
+  (check-equal? (send (theme-type light-theme 'body-strong) get-weight) 600)
+  (define title (label "Settings" #:style-class 'title))
+  (define body (label "Wrap lines"))
+  (make-headless (stack title body) #:theme light-theme)
+  (check-= (send (hash-ref (element-look title) 'font) get-size) 28 0)
+  (check-= (send (hash-ref (element-look body) 'font) get-size) 14 0)
+  (check-true (> (rect-h (element-bounds title)) (rect-h (element-bounds body)))))
+
+(test-case "Inter is bundled and registered for this process, with its licence"
+  (for ([f (in-list inter-files)]) (check-true (file-exists? f)))
+  (check-true (file-exists? (build-path (let-values ([(d n _) (split-path (car inter-files))]) d) "Inter-OFL.txt")))
+  (when (memq (system-type 'os) '(unix macosx))
+    (check-equal? (ensure-inter!) "Inter")
+    (check-equal? (send (theme-font light-theme) get-face) "Inter")))
+
+(test-case "motion tokens, all zero under reduced motion"
+  (check-equal? (theme-metric light-theme 'motion-fast) 167)
+  (check-equal? (theme-metric light-theme 'motion-slow) 500)
+  (define calm (fluent-theme #:reduced-motion? #t))
+  (for ([k '(motion-faster motion-fast motion-normal motion-slow)]) (check-equal? (theme-metric calm k) 0))
+  (check-true (theme-axis calm 'reduced-motion?)))
+
+(test-case "icons: the imported subset draws, and directional ones mirror right to left"
+  (check-true (>= (length (icon-names)) 30))
+  (check-true (icon-mirrors? 'arrow-left))
+  (check-false (icon-mirrors? 'add))
+  (define (ink-at name dir x y)
+    (define bm (make-bitmap 40 40))
+    (draw-icon! (image-gfx bm) name 0 0 40 (make-object color% 0 0 0) #:direction dir)
+    (define px (make-bytes 4)) (send bm get-argb-pixels x y 1 1 px) (bytes-ref px 0))
+  (check-true (> (ink-at 'add 'ltr 20 20) 128) "the plus crosses the centre")
+  ;; the arrow's head is at the left in ltr, at the right in rtl
+  (check-true (> (ink-at 'arrow-left 'ltr 8 20) 128))
+  (check-true (> (ink-at 'arrow-left 'rtl 32 20) 128)))
