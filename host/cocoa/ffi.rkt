@@ -1,0 +1,65 @@
+#lang racket/base
+;; The Cocoa host's foreign definitions (layer 8, macOS only): the AppKit, Foundation, Core
+;; Foundation and Core Graphics entry points the host uses, the geometry structs, NSString
+;; conversion, an autorelease pool form, and macOS's virtual key codes as Rally's key names.
+;; Instantiating this module opens the frameworks, so only the Cocoa host requires it, and only
+;; host/select.rkt loads that, on macOS. It requires nothing of racket/gui.
+(require ffi/unsafe ffi/unsafe/objc ffi/unsafe/define)
+(provide (all-from-out ffi/unsafe/objc)
+         define-appkit define-foundation define-cf define-cg
+         _CGFloat _NSInteger _NSUInteger
+         (struct-out NSPoint) _NSPoint (struct-out NSSize) _NSSize (struct-out NSRect) _NSRect
+         (struct-out NSRange) _NSRange NSNotFound
+         _NSString ns->string with-autorelease retain release
+         mac-key->rally mods-of)
+
+(define (framework name) (ffi-lib (format "/System/Library/Frameworks/~a.framework/~a" name name)))
+(define-ffi-definer define-appkit (framework "AppKit"))
+(define-ffi-definer define-foundation (framework "Foundation"))
+(define-ffi-definer define-cf (framework "CoreFoundation"))
+(define-ffi-definer define-cg (framework "CoreGraphics"))
+
+(define _CGFloat _double)
+(define _NSInteger _long)
+(define _NSUInteger _ulong)
+(define-cstruct _NSPoint ([x _CGFloat] [y _CGFloat]))
+(define-cstruct _NSSize ([width _CGFloat] [height _CGFloat]))
+(define-cstruct _NSRect ([origin _NSPoint] [size _NSSize]))
+(define-cstruct _NSRange ([location _NSUInteger] [length _NSUInteger]))
+(define NSNotFound (sub1 (arithmetic-shift 1 63)))
+
+(import-class NSString NSAttributedString NSAutoreleasePool)
+
+;; A Racket string as an autoreleased NSString, and back; #f is nil both ways.
+(define (ns->string o)
+  (cond [(not o) #f]
+        [(tell #:type _BOOL o isKindOfClass: (tell NSAttributedString class)) (ns->string (tell o string))]
+        [else (let ([b (tell #:type _bytes o UTF8String)]) (and b (bytes->string/utf-8 b #\?)))]))
+(define _NSString
+  (make-ctype _id
+              (lambda (s) (and s (let ([o (tell (tell NSString alloc) initWithUTF8String: #:type _string/utf-8 s)])
+                                   (tellv o autorelease) o)))
+              ns->string))
+
+(define-syntax-rule (with-autorelease body ...)
+  (let ([pool (tell (tell NSAutoreleasePool alloc) init)])
+    (begin0 (let () body ...) (tellv pool release))))
+(define (retain o) (when o (tellv o retain)) o)
+(define (release o) (when o (tellv o release)))
+
+;; ---- keys -------------------------------------------------------------------------------------------
+
+;; NSEvent modifier flags as Rally's modifiers: Command is 'meta, Option is 'alt.
+(define (mods-of flags)
+  (define (bit m s) (if (zero? (bitwise-and flags m)) '() (list s)))
+  (append (bit (arithmetic-shift 1 17) 'shift) (bit (arithmetic-shift 1 18) 'control)
+          (bit (arithmetic-shift 1 19) 'alt) (bit (arithmetic-shift 1 20) 'meta)))
+
+;; The keys that are not text, by virtual key code (HIToolbox's Events.h), as Rally names them; #f
+;; for a key that types (its character comes from the event, through the input method).
+(define special-keys
+  (hasheqv 36 'enter 76 'enter 48 'tab 51 'backspace 117 'delete 53 'escape
+           123 'left 124 'right 125 'down 126 'up 115 'home 119 'end 116 'page-up 121 'page-down
+           114 'help 122 'f1 120 'f2 99 'f3 118 'f4 96 'f5 97 'f6 98 'f7 100 'f8 101 'f9 109 'f10
+           103 'f11 111 'f12))
+(define (mac-key->rally code) (hash-ref special-keys code #f))
