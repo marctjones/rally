@@ -1,0 +1,186 @@
+#lang racket/base
+;; The engine's costs (rally #131, #132, #133, #134, #147; docs/DESIGN.md §10): counts of work done and
+;; times, headless, for the tree, the frame and the paint. Run it before and after an engine change:
+;;
+;;   racket tools/engine-bench.rkt [--sizes 1000,10000] [--only NAME,...] [--runs 5]
+;;
+;; Counts are exact and are what to compare; times are the median of --runs and are noisy on a shared
+;; machine. A scenario prints one line: its name, its size, the time, then its counts.
+;;
+;;   build       (apply column children): the constructor
+;;   append      append-child! one at a time, to a parent in a root
+;;   reverse     set-children! with the children reversed
+;;   keyed       a keyed list (view.rkt's keyed-children!): one item removed, one put first, all reversed
+;;   detach      n elements bound to one signal, then the signal set (#132: observers)
+;;   deep-*      a tree of rows and columns ten wide, about `size` leaves: its first frame, a full
+;;               paint, a property read by every element, Tab's focus order, a pointer move, and
+;;               one leaf's size changed (how many layout hooks run, how many elements paint)
+;;   pane        a keystroke's worth: a leaf grows inside a fixed-size clipped pane beside other
+;;               panes; the layouts and paints outside the pane are the count (#133, #147)
+;;   window      a window of real controls, painted whole (the frame C1 made 6% slower)
+(require racket/list racket/format racket/string racket/cmdline
+         "../private/element.rkt" "../layout.rkt" "../root.rkt" "../view.rkt" "../signal.rkt" "../geom.rkt"
+         "../host/headless.rkt" "../controls/simple.rkt" "../elements/text-field.rkt" "../theme/default.rkt")
+
+(define sizes '(1000 10000))
+(define only #f)
+(define runs 5)
+(command-line
+ #:once-each
+ ["--sizes" s "comma-separated sizes (default 1000,10000)" (set! sizes (map string->number (string-split s ",")))]
+ ["--only" s "comma-separated scenario names" (set! only (string-split s ","))]
+ ["--runs" s "timed runs per scenario (default 5)" (set! runs (string->number s))])
+
+;; ---- counted elements -----------------------------------------------------------------------------
+
+(define layouts 0)   ; layout hooks run (leaves and panels)
+(define paints 0)    ; paint hooks run
+(define outside-layouts 0)   ; of those, on elements marked 'outside
+(define outside-paints 0)
+(define (count! el what)
+  (define out? (hash-ref (element-data el) 'outside #f))
+  (cond [(eq? what 'layout) (set! layouts (add1 layouts)) (when out? (set! outside-layouts (add1 outside-layouts)))]
+        [else (set! paints (add1 paints)) (when out? (set! outside-paints (add1 outside-paints)))]))
+(define (reset-counts!) (set! layouts 0) (set! paints 0) (set! outside-layouts 0) (set! outside-paints 0))
+
+;; A leaf of a set size.
+(define-element leaf
+  #:properties (properties [w 2 measure] [h 2 measure] [tint 0 paint])
+  #:intrinsic (lambda (el) (size (property el 'w) (property el 'h)))
+  #:layout (lambda (el c) (count! el 'layout) (bc-constrain c (size (property el 'w) (property el 'h))))
+  #:paint (lambda (el g w h) (count! el 'paint))
+  #:focusable? #t)
+;; A stack that counts: the stack type's own layout under a counter.
+(define-element cstack
+  #:properties (properties [orientation 'vertical measure] [gap 0 measure] [padding 0 measure] [align 'start measure])
+  #:intrinsic (element-type-intrinsic stack-type)
+  #:layout (lambda (el c) (count! el 'layout) ((element-type-layout stack-type) el c))
+  #:paint (lambda (el g w h) (count! el 'paint)))
+
+(define (mark-outside! el)
+  (hash-set! (element-data el) 'outside #t)
+  (for ([k (in-list (element-children el))]) (mark-outside! k)))
+
+;; ---- measuring ------------------------------------------------------------------------------------
+
+(define (median xs) (list-ref (sort xs <) (quotient (length xs) 2)))
+;; (setup) makes a fresh subject; (run subject) is timed. The counts are the last run's.
+(define (measure name n setup run)
+  (when (or (not only) (member name only))
+    (define times
+      (for/list ([i (in-range runs)])
+        (define subject (setup))
+        (collect-garbage)
+        (reset-counts!)
+        (define t0 (current-inexact-milliseconds))
+        (run subject)
+        (- (current-inexact-milliseconds) t0)))
+    (printf "~a ~a: ~a ms  layouts ~a paints ~a  outside: layouts ~a paints ~a\n"
+            (~a name #:min-width 14) (~a n #:min-width 7 #:align 'right)
+            (~r (median times) #:precision 2 #:min-width 9) layouts paints outside-layouts outside-paints)
+    (flush-output)))
+
+(define (leaves n) (for/list ([i (in-range n)]) (leaf)))
+
+;; A tree ten wide of rows and columns in turn with about n leaves, and its leaves.
+(define (deep-tree n)
+  (define depth (max 1 (inexact->exact (round (/ (log n) (log 10))))))
+  (let build ([d depth] [o 'vertical])
+    (if (zero? d)
+        (leaf)
+        (apply cstack #:orientation o
+               (for/list ([i (in-range 10)]) (build (sub1 d) (if (eq? o 'vertical) 'horizontal 'vertical)))))))
+(define (first-leaf el) (if (leaf? el) el (first-leaf (car (element-children el)))))
+(define (last-leaf el) (if (leaf? el) el (last-leaf (last (element-children el)))))
+(define (count-elements el) (add1 (for/sum ([k (in-list (element-children el))]) (count-elements k))))
+
+(define (rooted el [w 1200] [h 1200])
+  (make-headless el #:width w #:height h #:theme light-theme))
+
+;; ---- the scenarios --------------------------------------------------------------------------------
+
+(for ([n (in-list sizes)])
+  (measure "build" n (lambda () (leaves n)) (lambda (kids) (apply cstack kids)))
+
+  (measure "append" n
+           (lambda () (define p (cstack)) (rooted p) (cons p (leaves n)))
+           (lambda (s) (for ([k (in-list (cdr s))]) (append-child! (car s) k))))
+
+  (measure "reverse" n
+           (lambda () (define p (apply cstack (leaves n))) (rooted p) p)
+           (lambda (p) (set-children! p (reverse (element-children p)))))
+
+  (let ()
+    (define (keyed-setup)
+      (define items (signal (for/list ([i (in-range n)]) i)))
+      (define p (cstack))
+      (keyed-children! p items #:key values #:make (lambda (i) (leaf)))
+      (define hl (rooted p))
+      (list items hl))
+    (define ((keyed-run change) s)
+      (signal-update! (car s) change)
+      (headless-frame! (cadr s)))
+    (measure "keyed-remove" n keyed-setup (keyed-run (lambda (l) (remove (quotient n 2) l))))
+    (measure "keyed-first" n keyed-setup (keyed-run (lambda (l) (cons -1 l))))
+    (measure "keyed-reverse" n keyed-setup (keyed-run reverse)))
+
+  (measure "detach" n
+           (lambda ()
+             (define s (signal 0))
+             ;; the elements are dropped, so each observer leaves when the signal next changes
+             (for ([i (in-range n)]) (leaf #:tint s))
+             (collect-garbage)
+             s)
+           (lambda (s) (signal-set! s 1)))
+
+  (measure "deep-build" n (lambda () #f) (lambda (_) (deep-tree n)))
+  (measure "deep-frame1" n (lambda () (deep-tree n)) (lambda (t) (rooted t)))
+  (let ()
+    (define (setup) (define t (deep-tree n)) (list t (rooted t)))
+    (measure "deep-paint" n setup (lambda (s) (headless-paint-all! (cadr s))))
+    (measure "deep-context" n setup
+             (lambda (s) (let loop ([el (car s)])
+                           (property el 'direction) (element-enabled? el)
+                           (for ([k (in-list (element-children el))]) (loop k)))))
+    (measure "deep-tab" n setup (lambda (s) (focus-order (headless-root (cadr s)))))
+    (measure "deep-move" n setup
+             (lambda (s) (for ([i (in-range 100)]) (headless-move! (cadr s) (+ 1 (modulo i 50)) 1))))
+    (measure "deep-grow" n setup
+             (lambda (s) (set-property! (last-leaf (car s)) 'w 3) (headless-frame! (cadr s))))
+    (measure "deep-tint" n setup
+             (lambda (s) (set-property! (first-leaf (car s)) 'tint 1) (headless-frame! (cadr s))))
+    (measure "deep-theme" n setup
+             (lambda (s) (root-set-theme! (headless-root (cadr s)) dark-theme) (headless-frame! (cadr s))))))
+
+;; A leaf grows inside a fixed-size, clipped pane; four other panes of 200 leaves sit beside it,
+;; under three levels of panels.
+(let ()
+  (define (setup)
+    (define field (leaf #:w 10 #:h 10))
+    (define pane (cstack #:width 200 #:height 200 #:clip-children? #t (cstack (cstack field (leaf)) (leaf))))
+    (define others (for/list ([i (in-range 4)]) (apply cstack #:width 200 #:height 200 (leaves 200))))
+    (for-each mark-outside! others)
+    (define top (cstack #:padding 4 (cstack #:orientation 'horizontal (apply cstack #:orientation 'horizontal pane others))))
+    (hash-set! (element-data top) 'outside #t)
+    (for ([k (in-list (element-children top))])
+      (hash-set! (element-data k) 'outside #t)
+      (for ([k2 (in-list (element-children k))]) (hash-set! (element-data k2) 'outside #t)))
+    (list field (rooted top 1100 300)))
+  (measure "pane-grow" 800 setup
+           (lambda (s) (set-property! (car s) 'w 20) (headless-frame! (cadr s))))
+  (measure "pane-tint" 800 setup
+           (lambda (s) (set-property! (car s) 'tint 1) (headless-frame! (cadr s)))))
+
+;; A window of real controls, painted whole.
+(let ()
+  (define (setup)
+    (rooted
+     (column #:padding 12 #:gap 8
+             (apply row #:gap 6 (for/list ([i 8]) (button (format "Action ~a" i))))
+             (apply column #:gap 4
+                    (for/list ([r (in-range 14)])
+                      (row #:gap 12 (checkbox (format "Option ~a" r)) (text-field (format "Value ~a" r))
+                           (text (format "Row ~a: the quick brown fox jumps over the lazy dog" r))
+                           (button "Edit") (button "Remove")))))
+     900 640))
+  (measure "window-paint" 100 setup (lambda (hl) (for ([i (in-range 100)]) (headless-paint-all! hl)))))
