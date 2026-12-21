@@ -5,7 +5,7 @@
 ;;
 ;;   (text-field "draft" #:placeholder "Name" #:on-change (lambda (s) ...))
 ;;               #:on-enter (lambda (el s) ...))
-;;   (text-field-value el)   (set-text-field-value! el s)
+;;   (text-field-value el)   (set-text-field-value! el s)   (text-field-select-all! el)
 ;;
 ;; Keys: typing, Backspace and Delete (with Alt, by word), Left and Right (with Alt, by word; with
 ;; Shift, extending), Home and End, the shortcut modifier (Command on macOS, Control elsewhere) with
@@ -19,7 +19,7 @@
          "../field-model.rkt"
          (only-in "../look.rkt" text-size focus-margin box-pad-x text-pad-y)
          "../controls/base.rkt")
-(provide text-field text-field-type text-field? text-field-value set-text-field-value!
+(provide text-field text-field-type text-field? text-field-value set-text-field-value! text-field-select-all!
          draw-text-input*)
 
 (define min-box-width 120)
@@ -98,6 +98,9 @@
 (define (first-of el) (hash-ref (element-data el) 'first 0))
 (define (text-field-value el) (field-text (state el)))
 (define (set-text-field-value! el s) (set-property! el 'value s))
+;; Selects the whole text, as Tab into a field does on macOS: a program that hands the field the
+;; keyboard (a find bar opening over a query) selects what is there so typing replaces it.
+(define (text-field-select-all! el) (update! el (field-select-all (state el))))
 
 (define (inner-w el) (max 0 (- (rect-w (element-bounds el)) (* 2 focus-margin) (* 2 box-pad-x))))
 (define (font el) (hash-ref (element-look el) 'font))

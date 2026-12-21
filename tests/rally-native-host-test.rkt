@@ -123,6 +123,18 @@
   (native-host-run! b)   ; returns: no window is open
   (check-true #t))
 
+(test-case "the window hears when it becomes the key window and when it stops"
+  (define-values (b ctl) (make-test-backend))
+  (define heard '())
+  (define nw (open-native-window b (column (button "OK")) #:title "Test" #:width 200 #:height 100
+                                 #:on-activate (lambda (on?) (set! heard (cons on? heard)))))
+  (define h (native-window-handle nw))
+  (ctl 'post! (host-focus h #t))
+  (ctl 'post! (host-focus h #f))
+  (drain! b)
+  (check-equal? (reverse heard) '(#t #f))
+  (native-window-close! nw))
+
 (test-case "a backend may give its size in flonum points (AppKit does): the root and its bitmaps are exact"
   (define-values (b ctl) (make-test-backend))
   (define el (button "OK"))

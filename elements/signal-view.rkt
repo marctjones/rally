@@ -26,8 +26,13 @@
       (cond
         [(assq '#:key pairs)
          => (lambda (key-pair)
-              (define rest (filter (lambda (p) (not (eq? (car p) '#:key))) pairs))
-              (define container (keyword-apply column (map car rest) (map cdr rest) '()))
+              (define rest (filter (lambda (p) (not (memq (car p) '(#:key #:orientation)))) pairs))
+              ;; a column, or a row with #:orientation 'horizontal (the stack's own keyword)
+              (define stack (case (cond [(assq '#:orientation pairs) => cdr] [else 'vertical])
+                              [(horizontal) row] [(vertical) column]
+                              [else (raise-argument-error 'signal-view "(or/c 'horizontal 'vertical)"
+                                                          (cdr (assq '#:orientation pairs)))]))
+              (define container (keyword-apply stack (map car rest) (map cdr rest) '()))
               (keyed-children! container v #:key (cdr key-pair) #:make make))]
         [else (keyword-apply signal-view kws vals '() #:value v #:make make)])))
    'signal-view))

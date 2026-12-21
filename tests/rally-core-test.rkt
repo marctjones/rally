@@ -257,7 +257,12 @@
   (define b (element-absolute-bounds f))
   (headless-click! hl (+ (rect-x b) 6) (+ (rect-y b) 10))
   (headless-key! hl #\>)
-  (check-equal? (text-field-value f) ">reset"))
+  (check-equal? (text-field-value f) ">reset")
+  (text-field-select-all! f)
+  (headless-key! hl #\x)
+  (check-equal? (text-field-value f) "x" "select-all: typing replaces the whole text")
+  (check-eq? (element-root-of f) r "the root an element's tree is in")
+  (check-false (element-root-of (text-field "")) "a tree no root holds"))
 
 (test-case "text input: an input method's composition is drawn inline, then committed as one edit"
   (define f (text-field #:value "ab"))

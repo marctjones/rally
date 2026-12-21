@@ -16,9 +16,11 @@
 ;; Windows are driven while wait-for-windows (or run-host-step!) runs on the thread that opened them.
 ;;
 ;;   (current-host) -> 'cocoa, 'gtk or 'headless
-;;   (open-window tree #:title #:width #:height #:theme #:follow-appearance #:on-close) -> a window
+;;   (open-window tree #:title #:width #:height #:theme #:follow-appearance #:on-close #:on-activate) -> a window
 ;;       #:follow-appearance: ('light or 'dark -> theme); the window follows the desktop's mode
 ;;       #:on-close: a thunk run once, on the host's thread, when the person closes the window
+;;       #:on-activate: (on? -> any), on the host's thread: #t when the window becomes the key window
+;;       (it gets the keyboard: the app came to the front, or the person clicked it), #f when it stops
 ;;       (close box, Command-W, Quit), before it closes; window-close! does not run it
 ;;   (set-app-name! s)       the application's name in the menu bar and the Dock (macOS); call it
 ;;                           before the first window opens
@@ -46,7 +48,7 @@
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
 (require racket/runtime-path racket/contract/base "../menu-bar.rkt" (only-in "../element.rkt" element?)
          (only-in "../root.rkt" root?) "native/driver.rkt" "native/test-backend.rkt"
-         (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-appearance))
+         (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-appearance host-focus))
 (define size/c (and/c real? positive?))
 (define mode/c (or/c 'light 'dark))
 (define filters/c (listof (list/c string? (listof string?))))
@@ -56,7 +58,8 @@
  (contract-out
   [current-host (-> (or/c 'cocoa 'gtk 'headless))]
   [open-window (->* (element?) (#:title string? #:width size/c #:height size/c #:theme any/c
-                                #:follow-appearance (or/c #f (-> mode/c any/c)) #:on-close (-> any))
+                                #:follow-appearance (or/c #f (-> mode/c any/c)) #:on-close (-> any)
+                                #:on-activate (-> boolean? any))
                     any/c)]
   [window-root (-> any/c root?)]
   [window-close! (-> any/c any)]
@@ -82,6 +85,7 @@
   [wait-for-answer (-> (-> (-> any/c void?) any) any/c)]
   [headless-control (-> procedure?)]
   [headless-close-box! (-> any/c void?)]
+  [headless-activate! (-> any/c boolean? void?)]
   [set-app-name! (-> string? void?)]))
 
 (define-runtime-module-path-index cocoa-backend-module "cocoa/backend.rkt")
@@ -127,6 +131,8 @@
 
 ;; The headless host's close box: the person closes w, as a click on it would
 (define (headless-close-box! w) ((headless-control) 'close! (native-window-handle w)) (void))
+;; The headless host's window comes to the front (#t) or goes behind another (#f), as a click would
+(define (headless-activate! w on?) ((headless-control) 'post! (host-focus (native-window-handle w) on?)) (void))
 
 ;; The application's name, before the first window: on Cocoa the process's name (menu bar, Dock);
 ;; elsewhere the window titles carry the name
@@ -144,9 +150,9 @@
 (define current-bar #f)
 
 (define (open-window tree #:title [title ""] #:width [width 480] #:height [height 320] #:theme [theme #f]
-                     #:follow-appearance [follow #f] #:on-close [on-close void])
+                     #:follow-appearance [follow #f] #:on-close [on-close void] #:on-activate [on-activate void])
   (define w (open-native-window (backend) tree #:title title #:width width #:height height #:theme theme
-                                #:follow-appearance follow #:on-close on-close))
+                                #:follow-appearance follow #:on-close on-close #:on-activate on-activate))
   (when current-bar (set-bar! w current-bar))
   w)
 

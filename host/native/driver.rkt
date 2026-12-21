@@ -8,7 +8,8 @@
 ;;       t: a theme or a thunk giving one, as make-root takes; with #:follow-appearance a procedure
 ;;       ('light or 'dark -> theme), the window follows the desktop's light and dark mode. #:on-close
 ;;       is a thunk run (on the host's thread) when the person closes the window, before it closes;
-;;       native-window-close! does not run it.
+;;       native-window-close! does not run it. #:on-activate gets #t when the window becomes the one
+;;       the keyboard goes to (the key window) and #f when it stops being it, on the host's thread.
 ;;   (native-window-root w)  (native-window-close! w)  (native-window-render! w)
 ;;   (native-host-run! b)    runs the loop on this thread until b's last window closes
 ;;   (native-host-step! b #:timeout s)  one turn of it;  (open-windows b)
@@ -36,14 +37,14 @@
          "../../accessibility-bridge.rkt" "backend.rkt")
 
 (struct native-window (backend handle root [bitmap #:mutable] [pending? #:mutable]
-                       [closed? #:mutable] [times #:mutable] [session #:mutable] follow on-close))
+                       [closed? #:mutable] [times #:mutable] [session #:mutable] follow on-close on-activate))
 
 (provide
  (contract-out
   [open-native-window (->* (backend? element?)
                            (#:title string? #:width real? #:height real? #:theme any/c
                             #:follow-appearance (or/c #f (-> (or/c 'light 'dark) any/c))
-                            #:on-close (-> any))
+                            #:on-close (-> any) #:on-activate (-> boolean? any))
                            native-window?)]
   [native-window? (-> any/c boolean?)]
   [native-window-root (-> native-window? root?)]
@@ -79,7 +80,8 @@
 (define started (make-hasheq))   ; backend -> #t once started
 
 (define (open-native-window b tree #:title [title "Rally"] #:width [w 640] #:height [h 480]
-                            #:theme [theme #f] #:follow-appearance [follow #f] #:on-close [on-close void])
+                            #:theme [theme #f] #:follow-appearance [follow #f] #:on-close [on-close void]
+                            #:on-activate [on-activate void])
   (unless (hash-ref started b #f) ((backend-start! b)) (hash-set! started b #t))
   (define nw-box (box #f))
   (define (render-now) (let ([nw (unbox nw-box)]) (when nw (render! nw))))
@@ -89,7 +91,7 @@
   (define t (if follow (follow ((backend-appearance b))) theme))
   (define r (make-root tree #:width (points cw) #:height (points ch) #:scale scale #:theme t
                        #:request-frame (lambda () (request! (unbox nw-box)))))
-  (define nw (native-window b handle r #f #f #f '() #f follow on-close))
+  (define nw (native-window b handle r #f #f #f '() #f follow on-close on-activate))
   (set-box! nw-box nw)
   (hash-set! windows handle nw)
   (attach-bridge! nw)
@@ -198,7 +200,7 @@
                          #:mods (host-wheel-mods e))]
          [(host-key? e) (root-key! r (host-key-type e) (host-key-key e) #:mods (host-key-mods e))]
          [(host-text? e) (text-input! r e)]
-         [(host-focus? e) (void)]
+         [(host-focus? e) ((native-window-on-activate nw) (and (host-focus-in? e) #t))]
          ;; a menu-bar.rkt command's action (the backend passes it as the id)
          [(host-menu? e) (let ([a (host-menu-id e)]) (when (procedure? a) (a)))]
 

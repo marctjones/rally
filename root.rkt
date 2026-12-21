@@ -7,6 +7,7 @@
 ;;   (make-root el #:width w #:height h #:scale s #:theme t #:request-frame thunk)
 ;;   root-resize!  root-frame! (-> damage rects)  root-paint!  root-needs-frame?
 ;;   root-pointer!  root-key!  root-focus!  root-focused  root-hovered  root-hit  focus-order
+;;   element-root-of el -> the root el's tree is in, or #f (a tree no root holds)
 ;;   fire!  (an element sends itself an event, routed as input is)
 ;;   root-set-theme! r t   switch the theme (a value or a thunk); root-theme-changed! r, when a
 ;;                         thunk's answer changed (the system went dark): both restyle everything
@@ -61,6 +62,7 @@
                          (#:start exact-nonnegative-integer? #:length exact-nonnegative-integer?) any)]
   [root-caret-rect (-> root? (or/c #f rect?))]
   [root-focus! (-> root? (or/c #f element?) any)]
+  [element-root-of (-> element? (or/c #f root?))]
   [root-focused (-> root? (or/c #f element?))]
   [root-hovered (-> root? (or/c #f element?))]
   [root-hit (-> root? real? real? (or/c #f element?))]
@@ -502,4 +504,9 @@
       (root-open-overlay! r tip #f #f #:anchor (rect (vector-ref p 1) (+ (vector-ref p 2) 20) 0 0)
                           #:placement 'pointer #:modal? #f))))
 (define (root-tooltip r) (let ([t (root-tip r)]) (and t (cdr t))))
+;; The root el's tree is in: its top element's owner answers 'root.
+(define (element-root-of el)
+  (define o (element-owner (element-root el)))
+  (and o (o 'root)))
+
 (define (element-root-of? r el) (eq? (element-root el) (root-element r)))

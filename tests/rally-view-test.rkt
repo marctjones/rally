@@ -120,6 +120,12 @@
   (check-equal? (map element-key (element-children lst)) '(3 2 4))
   (check-exn #rx"unique" (lambda () (signal-set! items '((1 . "a") (1 . "b"))))))
 
+(test-case "a keyed view with #:orientation 'horizontal is a row"
+  (define items (signal '("a" "b")))
+  (define lst (signal-view items (lambda (s) (button s)) #:key values #:orientation 'horizontal #:gap 4))
+  (check-true (row? lst))
+  (check-true (column? (signal-view items (lambda (s) (button s)) #:key values))))
+
 (test-case "the accessibility tree: roles, names, values, states; plain containers flattened"
   (define tree (column (text "Settings")
                       (row (checkbox "Wrap lines" #:checked? #t)
