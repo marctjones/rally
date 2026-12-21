@@ -93,7 +93,7 @@
 ;; The surface's size in logical units, as two values.
 (define (gfx-size g) (send (gfx-dc g) get-size))
 
-;; What a host's text shaper (host/pango-text.rkt) needs to draw on the surface itself: the image, the origin's x
+;; What a host's text shaper (pango-text.rkt) needs to draw on the surface itself: the image, the origin's x
 ;; and y in the image's logical units, and the clip as a list x y w h in the same units, or #f for none. The image
 ;; is #f when the surface is not one (a printer's). Rally moves the origin and clips to rectangles, and never
 ;; scales or rotates (call-with-translation, call-with-clip), so these say all there is.

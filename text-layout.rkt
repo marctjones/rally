@@ -2,7 +2,7 @@
 ;; One paragraph of text laid out in lines (layer 0; design section 6, "Text layout"): where each character the
 ;; reader sees is, in any script and either direction, so that a caret, a selection and a click agree with what is
 ;; drawn. This module is data and pure functions over it. Shaping, which needs a font engine, is a text-shaper's
-;; work (host/pango-text.rkt is one); a shaper gives the glyph clusters of each line and draws them, no more.
+;; work (pango-text.rkt is one); a shaper gives the glyph clusters of each line and draws them, no more.
 ;;
 ;;   (styled-run text font ink)                 a piece of the paragraph; ink is its colour
 ;;   (lay-out-text shaper runs #:width #:direction)  -> text-layout

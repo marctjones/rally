@@ -10,12 +10,10 @@
 ;; is drawn, so light and dark follow the app's theme with no restyling step. `control-font`, the
 ;; radii and the list metrics name the current theme's: they are read each time they are used.
 ;;
-;; Two racket/draw facts from Phase 2 shape the drawing:
-;; - text that a clip cuts is drawn differently from text drawn whole, so no control draws text
-;;   under a clip: text that is too wide is shortened with "…" (`fit-text`), and the text field
-;;   and the list scroll by whole characters and whole rows, drawing only what fits;
-;; - at text sizes like 15 px the ink runs a few pixels below the font's extent, so every box
-;;   leaves at least `text-pad-y` below its text.
+;; Text is a text layout (text-layout.rkt), shaped by the current shaper, in every control (below).
+;; Text that is too wide is shortened with "…" (`fit-text`) and not left to a clip to cut. At text
+;; sizes like 15 px the ink runs a few pixels below the font's extent, so every box leaves at least
+;; `text-pad-y` below its text.
 (require racket/class racket/draw racket/contract/base (for-syntax racket/base) "gfx.rkt" "theme.rkt"
          "color.rkt" "text-layout.rkt" "pango-text.rkt")
 ;; control-font, the radii and the list metrics are syntax (below), so a contract
@@ -85,7 +83,8 @@
 ;; One line of s. A line break in a label is drawn as a space.
 (define (one-line s) (if (regexp-match? #rx"[\n\r\u2028\u2029]" s) (regexp-replace* #rx"[\n\r\u2028\u2029]" s " ") s))
 
-;; The layouts kept, by text, font, colour and shaper, and the shortened texts by text, font and width.
+;; The layouts kept, by text, font, colour and shaper; the widths by text and font; the places a text
+;; may be cut at.
 ;; Two generations: when the young one is full it becomes the old one, and what was not asked for
 ;; since the last turn goes. A cache at the edge: it changes no answer, only when the work is done.
 (define keep-limit 4096)
@@ -150,29 +149,35 @@
 ;; s, or the longest beginning of it with "…" that fits in w, never drawn under a clip. The cut is
 ;; between two characters as the reader sees them (never inside an emoji or between a letter and its
 ;; accent), and at the end of the text as it is read, which in right-to-left text is drawn on the left.
+;; Nothing is kept by width: the places s may be cut at are kept, and the width of each beginning once
+;; it was asked for, so a column dragged a pixel wider lays nothing out.
 (define (fit-text s w [font control-font])
   (cond
-    [(<= (label-width s font) w) s]
+    ;; a box is placed on whole device pixels, which at a scale of 1.5 can take a third of a pixel
+    ;; from the width its text asked for: text is whole when it is over by less than a pixel
+    [(< (- (label-width s font) w) 1) s]
     [(<= w 0) ""]
-    [else (kept (vector 'fit s (font-key font) w (current-text-shaper))
-                (lambda () (shortened (label-layout s font (ink 'text)) s w font)))]))
-(define (shortened l s w font)
-  (define (measure t) (text-layout-width (lay-out-text (current-text-shaper) (list (styled-run (one-line t) font (ink 'text))))))
-  (define room (- w (measure "…")))
-  ;; where each character ends, in reading order, and how wide the text is up to there: a first guess,
-  ;; since the letters before a cut may be shaped otherwise once the rest is gone
-  (define ends
-    (let loop ([cs (sort (for*/list ([ln (in-list (text-layout-lines l))] [c (in-vector (layout-line-clusters ln))]) c)
-                         < #:key cluster-from)]
-               [so-far 0] [out '()])
-      (cond [(null? cs) out]
-            [else (define upto (+ so-far (cluster-w (car cs))))
-                  (if (> upto room) out (loop (cdr cs) upto (cons (cluster-to (car cs)) out)))])))
-  ;; the longest of them that fits when laid out with its "…"
-  (or (for/first ([end (in-list ends)]
-                  #:when (<= (measure (string-append (substring s 0 end) "…")) w))
-        (string-append (substring s 0 end) "…"))
-      "…"))
+    [else
+     (define room (- w (label-width "…" font)))
+     (define (with-dots end) (string-append (substring s 0 end) "…"))
+     ;; from the longest beginning the first guess allows, the first that fits when laid out with its "…"
+     (or (for/first ([cut (in-list (cuts s font))]
+                     #:when (<= (cdr cut) room)
+                     #:when (<= (label-width (with-dots (car cut)) font) w))
+           (with-dots (car cut)))
+         "…")]))
+;; Where s may be cut, the longest beginning first: each the end of a character as the reader sees it,
+;; with the width of the text up to there in the whole layout. That width is a first guess: the
+;; letters before a cut may be shaped otherwise once the rest is gone.
+(define (cuts s font)
+  (kept (vector 'cuts s (font-key font) (current-text-shaper))
+        (lambda ()
+          (define l (label-layout s font (ink 'text)))
+          (for/fold ([so-far 0] [out '()] #:result out)
+                    ([c (in-list (sort (for*/list ([ln (in-list (text-layout-lines l))] [c (in-vector (layout-line-clusters ln))]) c)
+                                       < #:key cluster-from))])
+            (define upto (+ so-far (cluster-w c)))
+            (values upto (cons (cons (cluster-to c) upto) out))))))
 
 ;; A role's color now (light or dark, as the app is).
 (define (ink role) (theme-color (current-theme) role))

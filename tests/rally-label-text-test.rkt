@@ -6,7 +6,9 @@
          "../geom.rkt" "../gfx.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../look.rkt" "../controls/base.rkt" "../text-layout.rkt" "../pango-text.rkt"
          "../private/display-list.rkt" "../item-source.rkt" "../menu-bar.rkt" "../theme.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../elements/list-view.rkt" "../elements/menu-strip.rkt"
-         "../elements/text-field.rkt" "../theme/default.rkt" "../host/headless.rkt")
+         "../elements/text-field.rkt" "../theme/default.rkt" "../host/headless.rkt"
+         "../elements/grid-view.rkt" "../grid-source.rkt" "../elements/dock.rkt" "../dock-layout.rkt" "../signal.rkt" "../tooltip.rkt"
+         (submod "../gfx.rkt" recording))
 
 (define salaam "\u0633\u0644\u0627\u0645")       ; four Arabic letters, joined; lam and alef are one shape
 (define family "\U0001F468\u200D\U0001F469\u200D\U0001F467")   ; one emoji of five code points
@@ -91,6 +93,9 @@
   (check-true (string-prefix? long (substring cut 0 (sub1 (string-length cut)))))
   (check-true (fits? cut 120))
   (check-false (fits? (string-append (substring long 0 (string-length cut)) "…") 120) "one more character would not fit")
+  (define-values (exact th) (text-size "Open Recent" font))
+  (check-equal? (fit-text "Open Recent" (- exact 0.4) font) "Open Recent" "whole when it is over by less than a pixel")
+  (check-true (string-suffix? (fit-text "Open Recent" (- exact 1.5) font) "…"))
   ;; an emoji of several code points goes whole or stays whole
   (define row (string-append "ab" family family family))
   (for ([w (in-range 20 (inexact->exact (ceiling (width row))) 7)])
@@ -130,3 +135,67 @@
   (check-equal? (- (label-layouts-made) before) 1 "with the text colour of the theme it is the layout it was measured with")
   (draw-label! (image-gfx (make-image 10 10)) s 0 0 font "red")
   (check-equal? (- (label-layouts-made) before) 2 "another colour is another layout, and no new measurement"))
+
+(test-case "no label is shortened at the size it asked for, at scales 1, 1.5 and 2"
+  (define labels '("Save" "Open Recent" "A label with several words" "\u0633\u0644\u0627\u0645 \u0639\u0644\u064A\u0643\u0645" "Wj.fi 12:30"))
+  (define (whole? el) (for/and ([s (in-list (drawn-strings el))]) (not (string-suffix? s "…"))))
+  (for ([scale (in-list '(1 1.5 2))])
+    (define buttons (map button labels))
+    (define texts (map text labels))
+    (define boxes (map checkbox labels))
+    (define rows (list-view #:source (list-source labels #:label values) #:role 'list-box))
+    (define tabs (list-view #:source (list-source labels #:label values) #:role 'tab-list))
+    (define cells (grid-view #:source (grid-source #:rows (lambda () 2) #:columns (lambda () 3)
+                                                   #:cell (lambda (r c) (if (zero? r) "Head" "ab"))
+                                                   #:cell-kind (lambda (r c) (if (zero? r) 'header 'plain)))
+                             #:frozen-rows 1))
+    (define d (dock #:layout (signal (dock-layout (dock-tabs '(first second))))
+                    #:tab (lambda (id) (dock-tab (if (eq? id 'first) "A pane's title" "Another")))
+                    #:pane (lambda (id) (column (text "body")))))
+    (define m (menu (for/list ([s (in-list labels)]) (menu-item s void))))
+    (define tip (make-tooltip "A tip of a few words" light-theme))
+    (define hl (make-headless (column (apply row buttons) (apply column texts) (apply column boxes) rows tabs cells d)
+                              #:width 1200 #:height 900 #:scale scale #:theme light-theme))
+    (root-open-overlay! (headless-root hl) m 10 10)
+    (root-open-overlay! (headless-root hl) tip 400 10)
+    (headless-frame! hl)
+    (for ([el (in-list (append (list rows tabs cells m tip) texts
+                               (for*/list ([c (in-list (append buttons boxes))] [k (in-list (element-descendants c))]) k)
+                               (element-descendants d)))])
+      (check-true (whole? el) (format "~a at scale ~a: ~s" (element-type-name (element-type el)) scale (drawn-strings el))))
+    (check-equal? (drawn-strings rows) labels)
+    (check-equal? (drawn-strings tabs) labels)
+    (check-equal? (drawn-strings m) labels)
+    (check-equal? (drawn-strings tip) '("A tip of a few words"))
+    (check-not-false (member "A pane's title" (append-map drawn-strings (element-descendants d))))
+    (check-not-false (member "Head" (drawn-strings cells)))))
+
+(test-case "a line break in a label is drawn as a space"
+  (define t (text "one\ntwo"))
+  (define hl (make-headless (column t) #:width 200 #:height 100 #:theme light-theme))
+  (headless-frame! hl)
+  (check-equal? (drawn-strings t) '("one two"))
+  (define-values (w h) (text-size "one\ntwo" font))
+  (check-= w (width "one two") 0))
+
+(test-case "one line of a wrapped layout is an operation of its own, and a replay draws its pixels"
+  (define l (lay-out-text pango-shaper (list (styled-run "one two three four five six seven" font "black")) #:width 80))
+  (check-true (> (length (text-layout-lines l)) 2))
+  (define (shot paint!)
+    (define img (make-image 100 30 #:opaque? #t))
+    (define g (image-gfx img))
+    (fill-rect! g "white" 0 0 100 30)
+    (paint! g)
+    (define bs (make-bytes (* 4 100 30)))
+    (send img get-argb-pixels 0 0 100 30 bs)
+    bs)
+  (define direct (shot (lambda (g) (draw-text-layout-line! g l 1 4 5))))
+  (define r (recording-gfx (measure-gfx)))
+  (draw-text-layout-line! r l 1 4 5)
+  (define ops (recorded r))
+  (check-equal? (length ops) 1)
+  (check-equal? (vector-ref (car ops) 0) 'drawn)
+  (check-equal? (car (vector-ref (car ops) 1)) 'text-layout-line)
+  (check-true (for/or ([b (in-bytes direct)]) (< b 100)) "the line was drawn")
+  (check-equal? (shot (lambda (g) (replay! g ops))) direct)
+  (check-not-equal? (shot (lambda (g) (draw-text-layout-line! g l 0 4 5))) direct "another line is other pixels"))

@@ -318,10 +318,15 @@ keys are pure functions over that data, so they are right in any script and agre
   tooltips as well as the text field, through `look.rkt` (`text-size`, `fit-text`, `draw-label!`). `gfx.rkt` has no
   text calls. Text too wide is cut between two characters as the reader sees them, at the end as it is read. All
   labels in a font sit on the baseline of a plain line, whatever script they hold, so a row has one height.
-- A layout costs about 50 µs for a short label, four times the old measurement, and draws faster than the old call.
-  `look.rkt` keeps layouts by text, font and colour, and widths by text and font, in a bounded store: a label is laid
-  out once for its size and its drawing, a list's rows are not laid out again when the list is drawn again, and a
-  theme switch lays out only what is on screen. `tools/engine-bench.rkt` has the scenarios (labels and list rows).
+- A layout costs about 45 µs for a short label, of which Pango's shaping is about 20; the old measurement was 2 to
+  8. A layout draws about three times faster than the old call. `look.rkt` keeps layouts by text, font and colour,
+  widths by text and font, and the places a text may be cut at, in a bounded store. A label is laid out when it is
+  measured, and once more if it is drawn in another colour than the theme's text colour; a list's rows are not laid
+  out again when the list is drawn again; a theme switch and a column dragged wider lay nothing out again but what
+  changed. The first frame of new text is slower than it was (2,000 new labels: 26 ms to 133 ms) and every later
+  paint faster (a window of controls: 939 ms to 306 ms per 100). `tools/engine-bench.rkt` has the scenarios.
+- Text that is over its box by less than a pixel is drawn whole: a box is placed on whole device pixels, which at a
+  scale of 1.5 can take a third of a pixel from the width its text asked for.
 
 ### Containing a change
 

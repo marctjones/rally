@@ -209,4 +209,12 @@
            (lambda (s) (for ([i (in-range 1 11)]) (list-view-scroll-to! (car s) (* i 100)) (headless-frame! (cdr s)))))
   (measure "list-hover" rows shown
            (lambda (s) (for ([i (in-range 20)]) (headless-move! (cdr s) 50 (+ 10 (* i 24))))))
+  ;; rows too wide for the list: each is shortened with "…"; then the window grows 4 px at a time
+  (define (wide-list)
+    (set! turn (add1 turn))
+    (list-view #:source (list-source (build-vector rows values)
+                                     #:label (lambda (i) (format "Row ~a.~a: the quick brown fox jumps over the lazy dog" turn i)))))
+  (measure "wide-frame1" rows wide-list (lambda (el) (rooted el 220 1200)))
+  (measure "wide-resize" rows (lambda () (rooted (wide-list) 220 1200))
+           (lambda (hl) (for ([w (in-range 224 324 4)]) (headless-resize! hl w 1200) (headless-frame! hl))))
   (printf "text layouts made in the text scenarios: ~a\n" (- (label-layouts-made) made-before)))
