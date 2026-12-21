@@ -43,6 +43,11 @@
   (for ([_ (in-range 10)] #:break (not (eq? cancelled 'none))) (run-host-step! #:timeout 0.05))
   (check-false cancelled))
 
+(test-case "set-window-title! changes the title bar's text"
+  (set-window-title! w "notes.md")
+  (define h (car ((headless-control) 'windows)))
+  (check-equal? ((headless-control) 'title h) "notes.md"))
+
 (test-case "choose-file 'folder asks the host for one folder"
   (define got 'none)
   (parameterize ([current-file-choice (lambda (mode title dir name filters multiple?)

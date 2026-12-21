@@ -23,6 +23,7 @@
 ;;   (set-app-name! s)       the application's name in the menu bar and the Dock (macOS); call it
 ;;                           before the first window opens
 ;;   (window-root w)  (window-close! w)  (window-closed? w)  (window-run-frame! w)
+;;   (set-window-title! w s)          the title bar's text, e.g. the document now shown
 ;;   (set-menu-bar! mb)      menu-bar.rkt's data as the menu bar, updated in place
 ;;   (wait-for-windows)      returns when every window is closed
 ;;   (run-host-step! #:timeout s)   one turn of a native host's loop (tests, benchmarks)
@@ -61,6 +62,7 @@
                     any/c)]
   [window-root (-> any/c root?)]
   [window-close! (-> any/c any)]
+  [set-window-title! (-> any/c string? void?)]
   [window-closed? (-> any/c boolean?)]
   [window-run-frame! (-> any/c any)]
   [set-menu-bar! (-> menu-bar*? any)]
@@ -153,6 +155,7 @@
 
 (define (window-root w) (native-window-root w))
 (define (window-close! w) (native-window-close! w))
+(define (set-window-title! w s) (native-window-set-title! w s))
 (define (window-closed? w) (not (memq w (open-windows (backend)))))
 (define (window-run-frame! w) (native-window-render! w))
 

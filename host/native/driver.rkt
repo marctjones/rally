@@ -10,6 +10,7 @@
 ;;       is a thunk run (on the host's thread) when the person closes the window, before it closes;
 ;;       native-window-close! does not run it.
 ;;   (native-window-root w)  (native-window-close! w)  (native-window-render! w)
+;;   (native-window-set-title! w s)   the title bar's text
 ;;   (native-host-run! b)    runs the loop on this thread until b's last window closes
 ;;   (native-host-step! b #:timeout s)  one turn of it;  (open-windows b)
 ;;   (native-host-queue! b thunk)   run thunk on the host's thread at the loop's next turn
@@ -49,6 +50,7 @@
   [native-window-root (-> native-window? root?)]
   [native-window-handle (-> native-window? any/c)]
   [native-window-close! (-> native-window? void?)]
+  [native-window-set-title! (-> native-window? string? void?)]
   [native-window-render! (-> native-window? void?)]
   [native-window-frame-times (-> native-window? (listof real?))]
   [native-host-run! (->* (backend?) (#:until (-> boolean?)) void?)]
@@ -152,6 +154,11 @@
 (define (take-up-to l n) (if (> (length l) n) (take l n) l))
 (define (native-window-render! nw) (render! nw))
 (define (native-window-frame-times nw) (native-window-times nw))
+
+(define (native-window-set-title! nw s)
+  (unless (native-window-closed? nw)
+    ((backend-window-set-title! (native-window-backend nw)) (native-window-handle nw) s))
+  (void))
 
 (define (native-window-close! nw)
   (unless (native-window-closed? nw)
