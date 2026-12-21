@@ -267,7 +267,7 @@
     (define c (signal-map (lambda (v) (* 10 v)) a))
     (define d (computed (lambda ()
                           (set! runs (add1 runs))
-                          (define-values (x y) (values (signal-ref b) (signal-ref c)))
+                          (define x (signal-ref b)) (define y (signal-ref c))
                           (set! seen (cons (list x y) seen))
                           (list x y))))
     (define told '())

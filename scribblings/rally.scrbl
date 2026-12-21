@@ -1,7 +1,9 @@
 #lang scribble/manual
 @(require scribble/example
           (for-label racket/base racket/contract/base racket/draw
-                     rally/signal rally/element rally/layout rally/input rally/item-source rally/root
+                     rally/signal rally/action rally/invoker rally/element rally/semantics
+                     rally/accessibility rally/style rally/theme rally/theme/default rally/geom rally/gfx rally/view
+                     rally/layout rally/input rally/item-source rally/root
                      rally/host/headless
                      rally/elements/text rally/elements/image rally/elements/button
                      rally/elements/text-field rally/elements/scroll-area rally/elements/split-pane
@@ -12,7 +14,9 @@
                      rally/menu-bar rally/elements/menu-strip))
 
 @(define ev (make-base-eval))
-@(ev '(require rally/signal rally/layout rally/elements/text rally/elements/button
+@(ev '(require racket/contract/base rally/signal rally/action rally/invoker rally/element rally/semantics
+               rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/layout
+               rally/elements/list-view rally/item-source rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
                rally/controls/simple rally/host/headless rally/theme/default rally/root
                rally/grid-source rally/elements/grid-view rally/controls/data-grid rally/elements/text-field
                rally/menu-bar rally/elements/menu-strip))
@@ -35,36 +39,123 @@ A @deftech{signal} is a value that tells whatever depends on it when it changes.
 writable signal; a value derived from others is a @racket[computed] signal, which can be read but
 not set. Elements read signals; actions write them. Data flows one way.
 
-@defproc[(signal [v any/c] [#:name name (or/c #f symbol? string?) #f]) writable-signal?]{
-A writable signal holding @racket[v].}
+@defproc[(signal [v any/c] [#:name name (or/c #f symbol? string?) #f]
+                 [#:equal? same? (-> any/c any/c any/c) equal?]) writable-signal?]{
+A writable signal holding @racket[v]. Setting it to a value that is @racket[same?] as the one it
+holds is no change; @racket[#:equal? eq?] suits a large value.}
 
 @defproc[(signal? [v any/c]) boolean?]{Whether @racket[v] is a signal, writable or computed.}
 @defproc[(writable-signal? [v any/c]) boolean?]{Whether @racket[v] is a signal that
 @racket[signal-set!] accepts.}
 @defproc[(signal-ref [s signal?]) any/c]{The value of @racket[s] now. Inside @racket[computed],
 reading a signal makes the computed signal depend on it.}
+@defproc[(signal-peek [s signal?]) any/c]{The value of @racket[s] now, without depending on it.}
 @defproc[(signal-set! [s writable-signal?] [v any/c]) any/c]{Stores @racket[v] and tells the
-observers of @racket[s], unless @racket[v] is @racket[equal?] to the value it replaces.}
+observers of @racket[s], unless @racket[v] is the same as the value it replaces.}
 @defproc[(signal-update! [s writable-signal?] [f (-> any/c any/c)]) any/c]{Stores
-@racket[(f (signal-ref s))].}
-@defproc[(computed [thunk (-> any/c)]) signal?]{A read-only signal whose value is
-@racket[(thunk)]. It depends on exactly the signals the last call read.}
-@defproc[(signal-map [f procedure?] [s signal?] ...+) signal?]{A read-only signal of @racket[f]
-applied to the values of the @racket[s]s.}
+@racket[(f (signal-peek s))].}
+@defproc[(signal-post! [s writable-signal?] [v any/c]) void?]{Sets @racket[s] from another thread:
+the change is queued, and the interface's thread makes every queued change, in order, as one
+transaction. The other procedures here belong to the interface's thread.}
+@defproc[(computed [thunk (-> any/c)] [#:name name (or/c #f symbol? string?) #f]
+                   [#:equal? same? (-> any/c any/c any/c) equal?]) signal?]{A read-only signal whose
+value is @racket[(thunk)]. It depends on exactly the signals the last call read. It is lazy: a change
+marks it, and the thunk runs once, when something next needs the value.}
+@defproc[(signal-map [f procedure?] [s signal?] ...+ [#:equal? same? (-> any/c any/c any/c) equal?]) signal?]{
+A read-only signal of @racket[f] applied to the values of the @racket[s]s.}
 @defproc[(signal-observe! [s signal?] [f (-> any/c any/c)]) (-> void?)]{Calls @racket[f] with each
-new value of @racket[s]; the result stops observing.}
+new value of @racket[s]; the result stops observing. @racket[f] is called through the
+@tech{invoker}, so an observer that raises does not stop the others.}
 
 @defform[(with-transaction body ...+)]{Runs the @racket[body]s so that observers see the signals
 they change only once, after the last one, in a consistent state.}
 @defproc[(call-with-transaction [thunk (-> any/c)]) any/c]{The procedure form of
 @racket[with-transaction].}
 
+A host, or a program that runs without one, uses two more:
+@defproc[(run-posted-signals!) void?]{Makes the changes @racket[signal-post!] has queued.}
+@defproc[(set-signal-wake! [wake (-> any)]) void?]{Has @racket[wake] called, on the posting thread,
+whenever something is posted.}
+@defproc[(signal-observer-count [s signal?]) exact-nonnegative-integer?]{How many observers and
+computed signals follow @racket[s] now, for tests.}
+@defidform[signal-drop]{What an observer returns to be removed.}
+
 @examples[#:eval ev
 (define count (signal 0))
 (define label (signal-map (lambda (n) (format "Pressed ~a times" n)) count))
 (signal-update! count add1)
 (signal-ref label)
+(thread-wait (thread (lambda () (signal-post! count 5))))
+(signal-ref label)
+(run-posted-signals!)
+(signal-ref label)
 (eval:error (signal-set! label "no"))]
+
+@section{Actions}
+@defmodule[rally/action]
+
+An @deftech{action} is one command, wherever it shows. A button, a toolbar, a menu bar, a context
+menu and a key binding all take the same value, so its title, its keys and whether it can run now are
+said once.
+
+@defproc[(action [id symbol?] [title string?] [#:run run (-> any)]
+                 [#:keys keys (listof shortcut/c) '()]
+                 [#:enabled? enabled? (or/c boolean? signal?) #t]) action?]{
+A command. @racket[id] names it to tests and to views written as data. An @litchar{&} in
+@racket[title] marks its mnemonic. Menus show the first of @racket[keys]. An action is also a
+procedure of no arguments: applying it calls @racket[run] through the @tech{invoker}, or does nothing
+while it is not enabled.
+
+Two actions are @racket[equal?] when their fields are, with @racket[run] and an @racket[enabled?]
+signal compared by identity.}
+@defproc[(action? [v any/c]) boolean?]{}
+@defproc[(action-id [a action?]) symbol?]{}
+@defproc[(action-title [a action?]) string?]{}
+@defproc[(action-keys [a action?]) (listof list?)]{Each shortcut as a list of modifiers, then the key.}
+@defproc[(action-enabled? [a action?]) (or/c boolean? signal?)]{As it was given.}
+@defproc[(action-enabled-now? [a action?]) boolean?]{}
+@defthing[shortcut/c flat-contract?]{A key (a character or a symbol such as @racket['f5]), or a list
+of @racket['shift], @racket['control], @racket['alt] and @racket['meta] that ends in one.
+@racket['meta] is Command on macOS and Control elsewhere.}
+@defproc[(perform [f procedure?] [arg any/c] ... [#:default default any/c (void)]) any]{Calls
+@racket[f], an action or any procedure, through the @tech{invoker} exactly once.}
+
+@examples[#:eval ev
+(define dirty? (signal #f))
+(define save (action 'save "Save" #:keys '((meta #\s)) #:enabled? dirty?
+                     #:run (lambda () (displayln "saved") (signal-set! dirty? #f))))
+(code:line (save) (code:comment "nothing to save"))
+(signal-set! dirty? #t)
+(define h (make-headless (row (button #:action save)
+                              (column #:context-menu (list save) #:width 40 #:height 40))))
+(headless-click! h 10 10)
+(action-enabled-now? save)]
+
+@section{The invoker}
+@defmodule[rally/invoker]
+
+Rally calls an application's code in one way: through the @deftech{invoker}. Actions, callbacks such
+as @racket[#:on-change], signal observers, timers and the answers of dialogs all pass through it.
+Procedures that compute a value for Rally, such as a @racket[computed] thunk, do not; what they raise
+reaches whoever asked for the value.
+
+@defparam[current-invoker invoke invoker/c]{Given a thunk and a default, runs the thunk and answers
+its result, or answers the default. An application sets its own to run callbacks with limits, or as
+the extension that owns them. The default is @racket[guarded-invoker].}
+@defthing[invoker/c contract?]{@racket[(-> (-> any) any/c any)]}
+@defproc[(guarded-invoker [thunk (-> any)] [default any/c]) any]{Catches whatever @racket[thunk]
+raises, logs it to the @racketidfont{rally} topic as an error, and answers @racket[default].}
+@defproc[(direct-invoker [thunk (-> any)] [default any/c]) any]{Calls @racket[thunk] and lets a raise
+out, for a test that wants the error.}
+@defproc[(invoke-callback [proc procedure?] [arg any/c] ... [#:default default any/c (void)]) any]{
+Calls @racket[proc] through @racket[current-invoker].}
+
+@examples[#:eval ev
+(define (loud thunk default) (printf "calling\n") (guarded-invoker thunk default))
+(parameterize ([current-invoker loud])
+  (invoke-callback + 1 2))
+(eval:error (parameterize ([current-invoker direct-invoker])
+              (invoke-callback (lambda () (error "no")))))]
 
 @section{Elements and their properties}
 @defmodule[rally/element]
@@ -90,18 +181,246 @@ Every element accepts these properties:
 @item{State: @racket[#:enabled?], @racket[#:visible?].}
 @item{Look: @racket[#:style] (the element style's name), @racket[#:style-class],
       @racket[#:theme], @racket[#:direction], @racket[#:look-from].}
-@item{Accessibility: @racket[#:name], @racket[#:role].}
+@item{Meaning: @racket[#:name], @racket[#:role], @racket[#:presents] (the value the element stands
+      for), @racket[#:labelled-by] and @racket[#:described-by] (lists of elements or their
+      @racket[#:key]s), @racket[#:live] (@racket['polite] or @racket['assertive], to have its changes
+      announced).}
 @item{Actions: @racket[#:keys], a hash from a key (a character or a symbol such as
-      @racket['enter], or a list of modifiers then the key) to a thunk run when the element or one
+      @racket['enter], or a list of modifiers then the key) to an @tech{action} or a thunk, run when the element or one
       of its descendants has the focus and nothing nearer takes the key;
-      @racket[#:context-menu], a thunk that returns a menu or @racket[#f]; @racket[#:tooltip].}
+      @racket[#:context-menu], a list of actions, or a thunk that returns one, a menu or @racket[#f];
+      @racket[#:tooltip].}
 @item{@racket[#:key], a value that identifies the element among its siblings.}]
 
 @defproc[(element? [v any/c]) boolean?]{Whether @racket[v] is an element.}
 
-Applications respond to input only through actions. Defining a new kind of element, with its own
-input handling, painting and layout, is done with @racket[define-element]; that interface is for
-element authors and is described in the source of @filepath{element.rkt}.
+@subsection{Defining an element}
+
+An application composes the elements this manual lists. A new kind of element, with its own painting,
+layout or input, is defined with @racket[define-element]; do that when no composition can do the job.
+
+@defform[(define-element name option ...)
+         #:grammar ([option (code:line #:properties properties-expr) (code:line #:content property-name)
+                            (code:line #:intrinsic (el . -> . size)) (code:line #:layout (el bc . -> . size))
+                            (code:line #:paint (el g w h . -> . any)) (code:line #:hit (el x y . -> . boolean))
+                            (code:line #:on-event (el event . -> . boolean))
+                            (code:line #:focusable? boolean-or-proc) (code:line #:states (el . -> . symbols))
+                            (code:line #:role symbol) (code:line #:semantics (el . -> . semantics))
+                            (code:line #:rows (el . -> . vnodes)) (code:line #:active-row (el . -> . key))
+                            (code:line #:merge-children? #t) (code:line #:exclude-children? #t)
+                            (code:line #:out-of-flow? #t)])]{
+Defines the constructor @racket[name], the predicate @racketidfont{name?} and the descriptor
+@racketidfont{name-type}. An element that shows text or rows must give @racket[#:semantics].
+
+@racket[#:merge-children?] folds the children into this element for assistive technology, as a
+button's label is part of the button. @racket[#:exclude-children?] leaves them out, as decoration.
+@racket[#:out-of-flow?] gives the element no room in its panel, as for a popup.}
+
+@defform[(properties [name default affect ... option ...] ...)
+         #:grammar ([affect measure arrange paint accessibility style]
+                    [option #:inherits (code:line #:contract flat-contract-expr)])]{
+A list of properties, for @racket[#:properties]. The affects say what a change calls for.}
+
+@examples[#:eval ev
+(define-element meter
+  #:properties (properties [value 0 paint accessibility #:contract (real-in 0 1)])
+  #:content 'value
+  #:intrinsic (lambda (el) (size 100 8))
+  #:paint (lambda (el g w h) (fill-rect! g "seagreen" 0 0 (* w (property el 'value)) h))
+  #:semantics (lambda (el) (semantics #:role 'meter #:value (property el 'value))))
+(define level (signal 1/4))
+(define m (meter #:value level #:name "Disk"))
+(signal-set! level 1/2)
+(accessibility-tree m)
+(eval:error (meter #:value 2))]
+
+@defproc[(property [el element?] [name symbol?]) any/c]{A property's value now.}
+@defproc[(property-source [el element?] [name symbol?])
+         (values any/c (or/c 'argument 'style 'context 'default))]{Its value and where it came from.}
+@defproc[(set-property! [el element?] [name symbol?] [v any/c]) any]{The element's own change to its
+property. A caller changes the signal it passed instead.}
+@defproc[(clear-property! [el element?] [name symbol?]) any]{}
+@defproc[(set-uncontrolled! [el element?] [name symbol?] [v any/c]) any]{Sets the property unless the
+caller gave it a signal, in which case the caller decides.}
+@defproc[(element-binding [el element?] [name symbol?]) (or/c #f signal?)]{The signal a property follows.}
+@defparam[check-bound-values? check? any/c]{Whether a bound signal's later values are checked against
+the property's contract. A value that fails is reported and the last good one stays.}
+@defproc[(run-callback! [el element?] [name symbol?] [arg any/c] ...) void?]{Calls what a callback
+property holds, if anything, through the @tech{invoker}.}
+@defproc[(invalidate! [el element?] [what (listof (or/c 'measure 'arrange 'paint 'accessibility 'style))]) any]{
+Says what changed; the next frame does that much work.}
+
+@deftogether[(@defproc[(has-state? [el element?] [state symbol?]) boolean?]
+              @defproc[(add-state! [el element?] [state symbol?]) any]
+              @defproc[(remove-state! [el element?] [state symbol?]) any]
+              @defproc[(set-state! [el element?] [state symbol?] [on? any/c]) any])]{States, such as
+@racket['hover], choose the rules of an @tech{element style}.}
+
+@deftogether[(@defproc[(element-id [el element?]) exact-positive-integer?]
+              @defproc[(element-key [el element?]) any/c]
+              @defproc[(element-data [el element?]) hash?]
+              @defproc[(element-owner [el element?]) (or/c #f procedure?)]
+              @defproc[(element-visible? [el element?]) boolean?]
+              @defproc[(element-enabled? [el element?]) boolean?]
+              @defproc[(element-focusable? [el element?]) any/c])]{@racket[element-data] is a mutable
+hash for the element's own state.}
+
+@deftogether[(@defproc[(element-parent [el element?]) (or/c #f element?)]
+              @defproc[(element-children [el element?]) (listof element?)]
+              @defproc[(element-ancestors [el element?]) (listof element?)]
+              @defproc[(element-descendants [el element?]) (listof element?)]
+              @defproc[(element-root [el element?]) element?])]{The tree.}
+@deftogether[(@defproc[(append-child! [el element?] [child element?]) any]
+              @defproc[(insert-child! [el element?] [child element?] [i exact-nonnegative-integer?]) any]
+              @defproc[(remove-child! [el element?] [child element?]) any]
+              @defproc[(set-children! [el element?] [children (listof element?)]) any])]{}
+@deftogether[(@defproc[(element-size [el element?]) size?]
+              @defproc[(element-bounds [el element?]) rect?]
+              @defproc[(element-absolute-bounds [el element?]) rect?])]{After layout, in the parent's
+coordinates and in the window's.}
+
+@deftogether[(@defproc[(element-types) (listof element-type?)]
+              @defproc[(element-type? [v any/c]) boolean?]
+              @defproc[(element-type [el element?]) element-type?]
+              @defproc[(element-type-name [t element-type?]) symbol?]
+              @defproc[(element-type-source [t element-type?]) any/c]
+              @defproc[(element-type-properties [t element-type?]) (listof symbol?)]
+              @defproc[(element-type-has-semantics? [t element-type?]) boolean?]
+              @defproc[(element-type-has-rows? [t element-type?]) boolean?])]{What a tool can ask. A
+type is registered by its name and the module that defines it.}
+
+@deftogether[(@defthing[size/c flat-contract?]
+              @defproc[(callback/c [arity exact-nonnegative-integer?]) flat-contract?]
+              @defthing[key-spec/c flat-contract?])]{Contracts for properties: a size or @racket[#f]; a
+procedure of so many arguments or @racket[#f]; a key.}
+
+@section{What an element means}
+@defmodule[rally/semantics]
+
+@deftech{Semantics} say what an element is, apart from how it looks. Assistive technology, Copy, Find
+and tests all read the same value.
+
+@defproc[(semantics [#:role role symbol?] [#:name name (or/c #f string?) #f]
+                    [#:value value (or/c #f string? real?) #f] [#:states states (listof symbol?) '()]
+                    [#:actions actions semantic-actions/c (hasheq)] [#:presents presents any/c #f]
+                    [#:text text semantic-text/c #f] [#:relations relations hash? (hasheq)]
+                    [#:live live live/c #f] [#:text-runs text-runs (or/c #f (-> text-content?)) #f]
+                    [#:extras extras (listof (cons/c symbol? any/c)) '()]) semantics?]{
+@itemlist[
+@item{@racket[role] is a name from AccessKit's vocabulary. Without a @racket[name], Rally uses the
+      element's @racket[#:name], what labels it, or its text.}
+@item{@racket[actions] is a hash from a name such as @racket['press] to a procedure of one argument,
+      or a list of @tech{actions}.}
+@item{@racket[presents] is the value the element stands for. Rally carries it and never looks at it.}
+@item{@racket[text] may be a thunk; it runs only when something asks for the text.}
+@item{@racket[relations] maps a @racket[relation/c] to a list of elements or their @racket[#:key]s.}
+@item{@racket[live] has a change of the name or value announced.}
+@item{@racket[text-runs] gives text a person can move through, with its selection.}]}
+@deftogether[(@defproc[(semantics? [v any/c]) boolean?]
+              @defproc[(semantics-role [s semantics?]) symbol?]
+              @defproc[(semantics-name [s semantics?]) (or/c #f string?)]
+              @defproc[(semantics-value [s semantics?]) (or/c #f string? real?)]
+              @defproc[(semantics-states [s semantics?]) (listof symbol?)]
+              @defproc[(semantics-actions [s semantics?]) hash?]
+              @defproc[(semantics-presents [s semantics?]) any/c]
+              @defproc[(semantics-text [s semantics?]) (or/c #f string?)]
+              @defproc[(semantics-text-source [s semantics?]) semantic-text/c]
+              @defproc[(semantics-relations [s semantics?]) hash?]
+              @defproc[(semantics-live [s semantics?]) live/c]
+              @defproc[(semantics-text-runs [s semantics?]) (or/c #f (-> any))]
+              @defproc[(semantics-extras [s semantics?]) (listof pair?)])]{@racket[semantics-text] runs
+a thunk; @racket[semantics-text-source] gives the thunk.}
+@defstruct*[text-run ([start exact-nonnegative-integer?] [text string?] [bounds (or/c #f rect?)]) #:transparent]{
+A line of text, or a part of one: where it starts in the whole text, and its rectangle.}
+@defstruct*[text-content ([runs (listof text-run?)] [anchor exact-nonnegative-integer?]
+                          [caret exact-nonnegative-integer?]) #:transparent]{Text and its selection.}
+@deftogether[(@defthing[relation/c flat-contract?] @defthing[semantic-actions/c flat-contract?]
+              @defthing[semantic-text/c flat-contract?] @defthing[live/c flat-contract?])]{
+@racket[relation/c] is @racket['labelled-by], @racket['described-by], @racket['controls],
+@racket['details], @racket['flows-to], @racket['member-of] or @racket['error-message];
+@racket[live/c] is @racket[#f], @racket['polite] or @racket['assertive].}
+@defproc[(normalize-actions [actions semantic-actions/c]) hash?]{As a hash from name to procedure.}
+@defproc[(read-text [text semantic-text/c]) (or/c #f string?)]{The text, running a thunk.}
+
+@subsection{Reading the tree}
+@defmodule[rally/accessibility]
+
+@defproc[(element-semantics [el element?]) semantics?]{The element's semantics, with its own
+@racket[#:name], @racket[#:role], @racket[#:presents], @racket[#:live] and labels.}
+@deftogether[(@defproc[(accessibility-tree [el element?]) list?]
+              @defproc[(accessibility-tree* [el element?]) list?])]{The tree as lists, for tests: role,
+name, value, states and children; and with actions and extras.}
+@defproc[(vnode [key any/c] [role symbol?] [name (or/c #f string?)]
+                [#:value value (or/c #f string? real?) #f] [#:states states (listof symbol?) '()]
+                [#:bounds bounds rect? (rect 0 0 0 0)] [#:actions actions semantic-actions/c (hasheq)]
+                [#:presents presents any/c #f] [#:text text semantic-text/c #f]
+                [#:level level (or/c #f exact-nonnegative-integer?) #f]
+                [#:position position (or/c #f exact-nonnegative-integer?) #f]
+                [#:set-size set-size (or/c #f exact-nonnegative-integer?) #f]
+                [#:shortcut shortcut (or/c #f string?) #f]
+                [#:row-index row-index (or/c #f exact-nonnegative-integer?) #f]
+                [#:column-index column-index (or/c #f exact-nonnegative-integer?) #f]
+                [#:children children (listof vnode?) '()]) vnode?]{A row that is not an element, for a
+@racket[#:rows] hook.}
+@defproc[(vnode? [v any/c]) boolean?]{}
+@defstruct*[accessibility-node ([id exact-positive-integer?] [role symbol?] [name (or/c #f string?)]
+                                [value any/c] [states (listof symbol?)] [bounds rect?] [actions any/c]
+                                [extras (listof pair?)] [children list?] [relations hash?] [live live/c]
+                                [presents any/c] [text semantic-text/c] [content any/c])]{
+An element or a row as a host's adapter reads it.}
+@deftogether[(@defproc[(accessibility-root [el element?]) accessibility-node?]
+              @defproc[(accessibility-nodes [el element?]) (listof accessibility-node?)]
+              @defproc[(accessibility-node-ids [el element?]) (listof exact-positive-integer?)]
+              @defproc[(accessibility-focus-id [el (or/c #f element?)]) (or/c #f exact-positive-integer?)]
+              @defproc[(accessibility-node-action-names [n accessibility-node?]) (listof symbol?)]
+              @defproc[(accessibility-node-read-text [n accessibility-node?]) string?]
+              @defproc[(accessibility-node-read-content [n accessibility-node?]) (or/c #f text-content?)])]{
+@racket[accessibility-node-read-text] is a node's text and its children's, as Copy takes it.}
+
+@examples[#:eval ev
+(define people (list-view #:source (list-source '(ada grace) #:label symbol->string
+                                                #:presents (lambda (p) (list 'person p)))
+                          #:name "People"))
+(void (make-headless people))
+(define row1 (car (accessibility-node-children (accessibility-root people))))
+(accessibility-node-name row1)
+(accessibility-node-presents row1)]
+
+@section{Element styles}
+@defmodule[rally/style]
+
+How an element type looks is an ordered list of rules. A rule matches on the element's states, a part
+and a style class, and the last match wins.
+
+@defform[(element-style own ... clause ...)
+         #:grammar ([own (code:line #:with-states (state ...)) (code:line #:with-properties (property ...))
+                         (code:line #:with-names (name ...))]
+                    [clause [match ... property value ...]]
+                    [match (code:line #:states (state ...)) (code:line #:part part) (code:line #:class class)])]{
+A list of rules. A quoted @racket[value] is a name of the theme's: a colour role, a metric or a type
+role. States, properties and theme names are checked when the module is compiled; names of your own
+are declared first.}
+@defform[(define-element-style name own ... clause ...)]{Defines @racket[name] as
+@racket[(element-style own ... clause ...)].}
+@defproc[(rule* [#:states states (listof symbol?) '()] [#:part part (or/c #f symbol?) #f]
+                [#:class class (or/c #f symbol?) #f] [property-and-value any/c] ...) rule?]{One rule,
+unchecked, for a style known only when the program runs.}
+@defstruct*[rule ([states (listof symbol?)] [part (or/c #f symbol?)] [class (or/c #f symbol?)]
+                  [values hash?]) #:transparent]{}
+@defproc[(resolve-look [t theme?] [type-name symbol?] [part (or/c #f symbol?)] [states (listof symbol?)]
+                       [style-class (or/c #f symbol?)]) (values hash? hash?)]{What the application's
+rules set, and what the theme's do.}
+@defproc[(apply-style! [el element?] [t theme?]) any]{}
+@defproc[(clear-style-cache!) any]{}
+
+@examples[#:eval ev
+(define-element-style danger-style
+  [#:class danger background 'error foreground 'on-accent]
+  [#:class danger #:states (hover) background 'accent-hover])
+(define my-theme (theme-refine light-theme 'button danger-style))
+(define-values (own theirs) (resolve-look my-theme 'button #f '(hover) 'danger))
+(hash-ref own 'background)
+(eval:error (element-style [backgruond 'error]))]
 
 @section{Layout}
 @defmodule[rally/layout]
@@ -160,7 +479,8 @@ focus and receives its keys.}
          element?]{Something a person presses with a click, Space or Return. Its content is any
 elements; a string, or a signal of one, becomes text in the button's look. A toggle reports its
 new state through @racket[on-change]; given a signal for @racket[checked?] it shows the signal,
-so the caller stores the change. @racket[action] runs on every activation.}
+so the caller stores the change. @racket[action] runs on every activation. Given an @tech{action},
+the button takes its title when it has no other content, and is enabled when the action is.}
 
 @subsection{Text fields}
 @defmodule[rally/elements/text-field]
@@ -223,6 +543,8 @@ wheel, the keyboard and its scroll bars.}
          element?]{Rows over an @tech{item source}, with a selection, keyboard navigation and
 type-ahead. Only the rows on screen are made. The role picks the keyboard profile: a tree opens
 and closes branches with Right and Left, a menu wraps and skips separators.}
+@defproc[(list-view-select! [l list-view?] [key any/c]) boolean?]{Selects the row with that key, as a
+click would, and scrolls to it, on screen or not; @racket[#f] when there is no such row.}
 
 @subsection{Item sources}
 @defmodule[rally/item-source]
@@ -234,9 +556,13 @@ An @deftech{item source} says what the items are and how they nest; the view kee
                       [#:enabled? enabled? (-> any/c any/c) (const #t)]
                       [#:detail detail (-> any/c any/c) (const #f)]
                       [#:separator? separator? (or/c #f (-> any/c any/c)) #f]
-                      [#:checked? checked? (-> any/c (or/c #f 'off 'on)) (const #f)])
+                      [#:checked? checked? (-> any/c (or/c #f 'off 'on)) (const #f)]
+                      [#:presents presents (-> any/c any/c) (lambda (item) item)]
+                      [#:text text (or/c #f (-> any/c string?)) #f])
          item-source?]{A flat source. @racket[checked?] makes an item a check item: a menu draws
-its mark when @racket['on], and assistive technology hears a checkable menu item.}
+its mark when @racket['on], and assistive technology hears a checkable menu item.
+@racket[presents] gives the value a row stands for, and @racket[text] its text when that is more
+than its label.}
 @defproc[(tree-source [roots list?] [children (-> any/c list?)]
                       [#:label label (-> any/c any/c) ~a]
                       [#:icon icon (-> any/c any/c) (const #f)]
@@ -244,7 +570,9 @@ its mark when @racket['on], and assistive technology hears a checkable menu item
                       [#:leaf? leaf? (or/c #f (-> any/c any/c)) #f]
                       [#:enabled? enabled? (-> any/c any/c) (const #t)]
                       [#:detail detail (-> any/c any/c) (const #f)]
-                      [#:separator? separator? (or/c #f (-> any/c any/c)) #f])
+                      [#:separator? separator? (or/c #f (-> any/c any/c)) #f]
+                      [#:presents presents (-> any/c any/c) (lambda (item) item)]
+                      [#:text text (or/c #f (-> any/c string?)) #f])
          item-source?]{A hierarchy. @racket[children] is asked only for open items, or, without
 @racket[leaf?], to learn whether an item has any.}
 @defproc[(item-source? [v any/c]) boolean?]{}
@@ -314,6 +642,8 @@ starting an edit if there is none: how a cell bar types into the cell.}
 reports it, to the cell it began in or, with @racket[all?], to every selected cell.}
 @defproc[(grid-view-cancel-edit! [g grid-view?]) void?]{}
 @defproc[(grid-view-scroll-to! [g grid-view?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) void?]{}
+@defproc[(grid-view-select! [g grid-view?] [key any/c]) boolean?]{Selects the cell or row a key
+names, @racket['(cell row column)] or @racket['(row row)], and scrolls to it; @racket[#f] when there is none.}
 @defproc[(grid-view-top [g grid-view?]) exact-nonnegative-integer?]{The first scrolling row in view.}
 @defproc[(grid-view-left [g grid-view?]) exact-nonnegative-integer?]{The first column in view.}
 @defproc[(grid-view-visible-rows [g grid-view?]) exact-positive-integer?]{}
@@ -332,7 +662,8 @@ keeps the scroll, the selection and the column widths.
                       [#:row-label row-label (-> exact-nonnegative-integer? string?) (lambda (r) (number->string (add1 r)))]
                       [#:cell-kind cell-kind (-> exact-nonnegative-integer? exact-nonnegative-integer? kind/c) (const 'plain)]
                       [#:align align (-> exact-nonnegative-integer? exact-nonnegative-integer? align/c) (const 'start)]
-                      [#:editable? editable? (-> exact-nonnegative-integer? exact-nonnegative-integer? any/c) (const #t)])
+                      [#:editable? editable? (-> exact-nonnegative-integer? exact-nonnegative-integer? any/c) (const #t)]
+                      [#:presents presents (-> exact-nonnegative-integer? exact-nonnegative-integer? any/c) (const #f)])
          grid-source?]{A cell's kind is @racket['plain], @racket['header] (drawn in a medium weight),
 @racket['row-header] (shaded) or @racket['section] (a band).}
 @defproc[(vector-grid-source [rows (or/c vector? list?)] [#:header-rows header-rows exact-nonnegative-integer? 0])
@@ -375,16 +706,30 @@ every cell of @racket[range].}
 
 @subsection{Views of a signal}
 @defmodule[rally/elements/signal-view]
-@defproc[(signal-view [value signal?] [make (-> any/c element?)]
-                      [#:keep? keep? boolean? #f]
-                      [#:key key (or/c #f (-> any/c any/c)) #f])
-         element?]{The only place the structure of an interface changes. Without @racket[key],
-one child made by @racket[make] from the signal's value, made again when it changes; with
-@racket[keep?], each child is kept by value, so switching back shows the same element. With
-@racket[key], the value is a list and each item has an element, made once for its key and kept,
-with its state, while the key stays; the elements form a column.}
+@defproc[(signal-view [value signal?] [make (-> any/c element?)] [#:keep? keep? boolean? #f]) signal-view?]{
+The element that @racket[make] returns for the signal's value, made again when the value changes.
+With @racket[keep?], each element made is kept by its value, so switching back shows the same one,
+with its scrolling and selection. Accepts every common property.}
+@defproc[(keyed-view [items signal?] [make (-> any/c element?)] [#:key key (-> any/c any/c)]
+                     [#:orientation orientation (or/c 'vertical 'horizontal) 'vertical]) element?]{
+One element for each item of a list a signal holds, in a @racket[column] or a @racket[row], whose
+keywords it accepts. An item whose @racket[key] stays keeps its element and that element's state;
+two items with one key are an error.}
 @defproc[(signal-view? [v any/c]) boolean?]{}
-@defproc[(signal-view-child [v signal-view?]) (or/c #f element?)]{The child shown now.}
+@defproc[(signal-view-child [v signal-view?]) element?]{The child shown now.}
+
+@examples[#:eval ev
+(define files (signal '("a.txt" "b.txt")))
+(define shown (keyed-view files text #:key values #:gap 2))
+(define kept (cadr (element-children shown)))
+(signal-set! files '("b.txt" "c.txt"))
+(eq? kept (car (element-children shown)))]
+
+@subsection{Keyed children}
+@defmodule[rally/view]
+@defproc[(keyed-children! [parent element?] [items signal?] [#:key key (-> any/c any/c) values]
+                          [#:make make (-> any/c element?)]) any]{What @racket[keyed-view] is built on:
+makes the children of any panel follow @racket[items].}
 
 @section{Controls}
 
@@ -409,10 +754,10 @@ Down on the closed choice step through them.}
 
 @subsection{Menus}
 @defmodule[rally/controls/menu]
-@defproc[(menu [entries (listof (or/c menu-item? 'separator))]
+@defproc[(menu [entries (listof (or/c menu-item? action? 'separator))]
                [#:on-close on-close (or/c #f (-> any)) #f]
                [#:keys keys hash? (hash)])
-         element?]{A menu, for @racket[#:context-menu] or a popup. @racket[on-close] runs when an
+         element?]{A menu of @tech{actions} and items, for @racket[#:context-menu] or a popup. @racket[on-close] runs when an
 item runs, before its action; @racket[keys] are more key bindings, as an element's @racket[#:keys].}
 @defproc[(menu-item [label string?] [action (-> any)]
                     [#:enabled? enabled? boolean? #t]
@@ -423,7 +768,7 @@ not shown, and the letter alone runs the item while the menu is open. @racket[sh
 shown at the right; @racket[check] makes it a check item.}
 @defthing[menu-separator 'separator]{A line between groups of a menu; the same binding as
 @racketmodname[rally/menu-bar]'s.}
-@defproc[(menu-set-entries! [m menu?] [entries (listof (or/c menu-item? 'separator))]) void?]{
+@defproc[(menu-set-entries! [m menu?] [entries (listof (or/c menu-item? action? 'separator))]) void?]{
 Gives an open menu new entries in place: the same element, the highlight on the same position.}
 @defproc[(menu-activate! [m menu?] [i exact-nonnegative-integer?]) void?]{Runs entry @racket[i]
 as a click does: the menu closes, then @racket[on-close], then the action. A disabled entry does
@@ -435,7 +780,14 @@ A menu bar as plain data: what @racket[set-menu-bar!] (in @racketfont{rally/host
 natively on macOS and drawn by Rally (@racketmodname[rally/elements/menu-strip]) on Windows and
 Linux.
 @defproc[(menu-bar [menu bar-menu*?] ...) menu-bar*?]{}
-@defproc[(bar-menu [label string?] [item (or/c menu-command*? 'separator)] ...) bar-menu*?]{}
+@defproc[(bar-menu [label string?] [item (or/c bar-item? (listof bar-item?))] ...) bar-menu*?]{A menu
+of @tech{actions}, commands and separators. A list of them, as a toolbar or a context menu takes,
+is spliced in.}
+@defproc[(bar-item? [v any/c]) boolean?]{An action, a @racket[menu-command] or @racket['separator].}
+@defproc[(menu-bar-commands [bar menu-bar*?]) menu-bar*?]{The bar with each action as the command it
+is now, for a host. Read inside a @racket[computed] signal, it follows the actions'
+@racket[enabled?] signals.}
+@defproc[(action->command [a action?]) menu-command*?]{}
 @defproc[(menu-command [label string?] [action (-> any)]
                        [#:shortcut shortcut (or/c #f (cons/c symbol? list?)) #f]
                        [#:enabled? enabled? any/c #t] [#:checked? checked? any/c #f])
@@ -501,12 +853,13 @@ saved]
 @defproc[(icon-button [icon symbol?] [#:name name string?] [#:text caption (or/c #f string?) #f]
                       [#:toggle? toggle? boolean? #f])
          element?]{A subtle button showing an icon. An icon alone must have a name, which
-assistive technology reads and which is its tooltip.}
+assistive technology reads and which is its tooltip; given an @tech{action}, its title is the name.}
 
 @subsection{Toolbars}
 @defmodule[rally/controls/toolbar]
-@defproc[(toolbar [child (or/c #f element?)] ...) element?]{A band of controls, one stop in the
-Tab order; the arrow keys move along it.}
+@defproc[(toolbar [child (or/c #f element? action? 'separator (listof any/c))] ...) element?]{A band of
+controls, one stop in the Tab order; the arrow keys move along it. An @tech{action} becomes a button,
+@racket['separator] a line, and a list is spliced in, so a menu's list of actions makes a toolbar.}
 @defproc[(toolbar-separator [#:orientation orientation (or/c 'vertical 'horizontal) 'vertical])
          element?]{}
 

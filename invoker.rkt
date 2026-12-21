@@ -37,11 +37,12 @@
 (define (log-raise e)
   (define text
     (with-handlers ([void (lambda (_) "a raise that could not be printed")])
-      (if (exn? e)
-          (let ([out (open-output-string)])
-            (parameterize ([current-error-port out]) ((error-display-handler) (exn-message e) e))
-            (get-output-string out))
-          (format "raised ~e" e))))
+      (cond
+        [(exn? e)
+         (define out (open-output-string))
+         (parameterize ([current-error-port out]) ((error-display-handler) (exn-message e) e))
+         (get-output-string out)]
+        [else (format "raised ~e" e)])))
   (log-rally-error "callback failed: ~a" text))
 
 (define current-invoker (make-parameter guarded-invoker))
