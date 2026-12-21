@@ -3,15 +3,18 @@
 ;; 'context-menu property builds one, and the root opens it at the pointer (root.rkt); a drawn menu
 ;; bar (elements/menu-strip.rkt) opens one under each title.
 ;;
-;;   (button "Copy" #:context-menu (lambda (el e) (menu (list (menu-item "Copy" copy!)
-;;                                                            menu-separator
-;;                                                            (menu-item "Paste" paste! #:enabled? #f)))))
+;;   (button "Copy" #:context-menu (lambda () (menu (list (menu-item "Copy" copy!)
+;;                                                        menu-separator
+;;                                                        (menu-item "Paste" paste! #:enabled? #f)))))
 ;;
 ;;   (menu-item label action #:enabled? #t #:shortcut #f #:check #f)
 ;;       a command: action is a thunk, run after the menu closes. shortcut: the text shown at the
 ;;       right ("Ctrl+O"). check: #f, or 'off or 'on for a check item (a mark shows when 'on).
 ;;       The label may mark a mnemonic with "&" (menu-bar.rkt's menu-label-text): the mark is not
 ;;       shown, and the letter alone runs the item.
+;;   an action (action.rkt) is an entry too: its title, its first shortcut in the system's terms, and
+;;       whether it is enabled when the menu opens. A list of entries is all an element's #:context-menu
+;;       needs: (button "Copy" #:context-menu (list copy paste menu-separator select-all))
 ;;   menu-separator                                         a line between groups
 ;;   (menu entries #:on-close thunk #:keys hash)            the element; (menu-entries m) gives them
 ;;       back. on-close runs when an item runs, before its action. keys: more key bindings, as an
@@ -22,21 +25,23 @@
 ;; Keys and pointer are the items primitive's menu profile: Up and Down over the enabled items,
 ;; wrapping; Home, End; a letter jumps (or runs the item it marks); Return, Space or a click runs;
 ;; Escape closes (the root's).
-(require racket/contract/base "../private/element.rkt" "../root.rkt" "../item-source.rkt" (only-in "../menu-bar.rkt" menu-label-text menu-label-mnemonic menu-separator)
+(require racket/contract/base "../private/element.rkt" "../action.rkt" "../root.rkt" "../item-source.rkt" 
+         (only-in "../menu-bar.rkt" menu-label-text menu-label-mnemonic menu-separator shortcut->string)
          "../elements/list-view.rkt")
 (struct menu-item (label action enabled? shortcut check) #:transparent)
 (define entries/c (listof (or/c menu-item? 'separator)))
+(define given/c (listof (or/c menu-item? action? 'separator)))
 (define keys/c (hash/c (or/c char? symbol? (listof (or/c char? symbol?))) (procedure-arity-includes/c 0)
                        #:flat? #t))
 (provide (contract-out
-          [menu (->* (entries/c) (#:on-close (or/c #f (-> any)) #:keys keys/c) element?)]
+          [menu (->* (given/c) (#:on-close (or/c #f (-> any)) #:keys keys/c) element?)]
           [rename make-menu-item menu-item
                   (->* (string? (-> any)) (#:enabled? boolean? #:shortcut (or/c #f string?)
                                            #:check (or/c #f 'off 'on))
                        menu-item?)]
           [menu? (-> any/c boolean?)]
           [menu-entries (-> menu? entries/c)]
-          [menu-set-entries! (-> menu? entries/c void?)]
+          [menu-set-entries! (-> menu? given/c void?)]
           [menu-highlight (-> menu? (or/c #f exact-nonnegative-integer?))]
           [menu-activate! (-> menu? exact-nonnegative-integer? void?)])
          menu-separator menu-item? menu-item-label menu-item-enabled? menu-item-shortcut menu-item-action
@@ -44,6 +49,11 @@
 
 (define (make-menu-item label action #:enabled? [enabled? #t] #:shortcut [shortcut #f] #:check [check #f])
   (menu-item label action enabled? shortcut check))
+(define (as-item e)
+  (cond [(action? e)
+         (define keys (action-keys e))
+         (menu-item (action-title e) e (action-enabled-now? e) (and (pair? keys) (shortcut->string (car keys))) #f)]
+        [else e]))
 ;; menu-separator is menu-bar.rkt's, the same binding, so both modules can be required together
 
 ;; entries are keyed by position, so two items with the same label stay distinct, and a menu given
@@ -52,6 +62,7 @@
   (define (command p) (and (menu-item? (cdr p)) (cdr p)))
   (list-source (for/list ([e (in-list entries)] [i (in-naturals)]) (cons i e))
                #:key car
+               #:presents cdr
                #:label (lambda (p) (if (command p) (menu-label-text (menu-item-label (command p))) ""))
                #:enabled? (lambda (p) (and (command p) (menu-item-enabled? (command p))))
                #:detail (lambda (p) (and (command p) (menu-item-shortcut (command p))))
@@ -66,8 +77,8 @@
     (define owner (element-owner (element-root el)))
     (when owner (root-close-overlay! (owner 'root) el))
     (define on-close (hash-ref (element-data el) 'menu-on-close #f))
-    (when on-close (on-close))
-    ((menu-item-action e)))
+    (when on-close (perform on-close))
+    (perform (menu-item-action e)))
   (void))
 
 ;; The letters the entries mark, each bound to run its entry; extra bindings (a bar's) are kept.
@@ -80,7 +91,8 @@
   (set-property! el 'keys (for/fold ([h (hash-ref (element-data el) 'menu-keys (hash))]) ([(k v) (in-hash marks)])
                             (hash-set h k v))))
 
-(define (menu entries #:on-close [on-close #f] #:keys [keys (hash)])
+(define (menu given #:on-close [on-close #f] #:keys [keys (hash)])
+  (define entries (map as-item given))
   (define el
     (list-view #:source (entries-source entries) #:role 'menu #:style 'menu
                #:on-activate (lambda (p) (menu-activate! el (car p)))))
@@ -90,7 +102,8 @@
   (bind-keys! el)
   el)
 
-(define (menu-set-entries! el entries)
+(define (menu-set-entries! el given)
+  (define entries (map as-item given))
   (unless (equal? entries (menu-entries el))
     (define sel (menu-highlight el))
     (hash-set! (element-data el) 'menu-entries entries)
@@ -104,3 +117,6 @@
 (define (menu-entries m) (hash-ref (element-data m) 'menu-entries))
 ;; The index of the highlighted entry, or #f.
 (define (menu-highlight m) (property m 'selected))
+
+;; An element's #:context-menu given as a list is built here.
+(set-context-menu-maker! menu)

@@ -89,7 +89,8 @@
   [root-remove-key-hook! (-> root? procedure? void?)]
   [root-accessibility-dirty? (-> root? boolean?)]
   [set-root-accessibility-dirty?! (-> root? boolean? void?)]
-  [root-accessibility-changed! (-> root? any)]))
+  [root-accessibility-changed! (-> root? any)]
+  [set-context-menu-maker! (-> (-> list? element?) void?)]))
 
 (struct root (element [width #:mutable] [height #:mutable] [scale #:mutable] [theme #:mutable] request
               [damage #:mutable] [focus #:mutable] [hover #:mutable] [capture #:mutable]
@@ -462,6 +463,17 @@
 
 ;; ---- context menus -------------------------------------------------------------------------------
 
+;; What a 'context-menu property asks for, as a menu element or #f: a list of actions and separators,
+;; or a thunk that gives a list, an element or #f. The menu itself is a control (controls/menu.rkt, a
+;; higher layer), which registers how a list becomes one when it is loaded; every window host loads it.
+(define (context-menu-of m)
+  (define v (if (procedure? m) (perform #:default #f m) m))
+  (cond [(not (pair? v)) (and (element? v) v)]
+        [context-menu-maker (context-menu-maker v)]
+        [else (error 'context-menu "a menu given as a list needs controls/menu.rkt: require it")]))
+(define context-menu-maker #f)
+(define (set-context-menu-maker! f) (set! context-menu-maker f))
+
 ;; 'context-menu to el; when nothing takes it, the nearest 'context-menu property builds a menu,
 ;; opened at (x, y) in surface coordinates. #t when a menu opened or a handler took it.
 (define (context-menu! r el x y e)
@@ -470,10 +482,10 @@
   (cond
     [(route! r el ce) #t]
     [(for/or ([a (in-list (cons el (element-ancestors el)))])
-       (define make (property a 'context-menu))
-       (and make (element-enabled? a) (cons a make)))
+       (define m (property a 'context-menu))
+       (and m (element-enabled? a) (list m)))
      => (lambda (found)
-          (define menu ((cdr found)))
+          (define menu (context-menu-of (car found)))
           (cond
             [menu (root-open-overlay! r menu #f #f #:anchor (rect x y 0 0) #:placement 'pointer #:focus menu)
                   #t]

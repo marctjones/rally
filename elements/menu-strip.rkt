@@ -55,7 +55,7 @@
 (define (data el k [default #f]) (hash-ref (element-data el) k default))
 (define (data! el k v) (hash-set! (element-data el) k v))
 
-(define (menus el) (let ([mb (property el 'bar)]) (if mb (menu-bar*-menus mb) '())))
+(define (menus el) (let ([mb (property el 'bar)]) (if mb (menu-bar*-menus (menu-bar-commands mb)) '())))
 (define (titles el) (map (lambda (m) (menu-label-text (bar-menu*-label m))) (menus el)))
 (define (mnemonics el) (assign-mnemonics (map bar-menu*-label (menus el))))
 

@@ -6,11 +6,16 @@
 ;; platform allocates grows as an application updates its menus (rackmac's Windows menu leak).
 ;;
 ;;   (menu-bar menu ...)                       the bar
-;;   (bar-menu label item ...)                 one menu; items are commands and separators
+;;   (bar-menu label item ...)                 one menu; items are actions (action.rkt), commands and
+;;                                             separators, or lists of them
 ;;   (menu-command label action #:shortcut s #:enabled? e #:checked? c)
 ;;       action: a thunk, run on the host's UI thread. s: #f or a list of modifiers and a key, as
 ;;       an element's #:keys name them: '(meta #\o), '(meta shift #\z); 'meta is Command on macOS.
 ;;   menu-separator
+;;   (menu-bar-commands mb)                    mb with each action as the command it is now: its title,
+;;       its first shortcut, whether it is enabled. Hosts and the drawn bar show this; inside a computed
+;;       signal it follows the actions' enabled? signals (host/window.rkt keeps a shown bar current so)
+;;   (action->command a)                       one action as a command
 ;;
 ;; Labels may mark a mnemonic with "&" before its letter ("&File", "Save &As…"); "&&" is a literal
 ;; "&". A drawn bar (Windows, Linux) underlines it and opens the menu on Alt+letter; macOS has no
@@ -25,7 +30,8 @@
 ;; on every system (elsewhere the same key as Mod).
 ;;   (shortcut->string s #:os os) -> "Ctrl+Shift+Z" (os 'windows or 'unix), "⇧⌘Z" (os 'macosx)
 ;;   (shortcut-matches? s key mods #:os os) -> whether a key-down of key with mods is shortcut s
-(require racket/contract/base racket/list racket/string)
+(require racket/contract/base racket/list racket/string
+         (only-in "action.rkt" action action? action-title action-keys action-enabled-now?))
 (define os/c (or/c 'macosx 'windows 'unix))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (define shortcut/c (or/c #f (and/c pair? (lambda (l) (let ([k (car (reverse l))]) (or (char? k) (symbol? k)))))))
@@ -34,7 +40,10 @@
  (struct-out menu-bar*) (struct-out bar-menu*) (struct-out menu-command*)
  (contract-out
   [menu-bar (-> bar-menu*? ... menu-bar*?)]
-  [bar-menu (-> string? (or/c menu-command*? (lambda (v) (eq? v menu-separator))) ... bar-menu*?)]
+  [bar-menu (-> string? (or/c bar-item? (listof bar-item?)) ... bar-menu*?)]
+  [bar-item? (-> any/c boolean?)]
+  [menu-bar-commands (-> menu-bar*? menu-bar*?)]
+  [action->command (-> action? menu-command*?)]
   [menu-command (->* (string? (-> any)) (#:shortcut shortcut/c #:enabled? any/c #:checked? any/c) menu-command*?)]
   [menu-separator? (-> any/c boolean?)]
   [shortcut-key (-> pair? (or/c char? symbol?))]
@@ -53,9 +62,21 @@
 (define (menu-separator? v) (eq? v menu-separator))
 
 (define (menu-bar . menus) (menu-bar* menus))
-(define (bar-menu label . items) (bar-menu* label items))
+(define (bar-menu label . items) (bar-menu* label (flatten items)))
+(define (bar-item? v) (or (action? v) (menu-command*? v) (menu-separator? v)))
 (define (menu-command label action #:shortcut [shortcut #f] #:enabled? [enabled? #t] #:checked? [checked? #f])
   (menu-command* label action shortcut (and enabled? #t) (and checked? #t)))
+
+(define (action->command a)
+  (define keys (action-keys a))
+  (menu-command (action-title a) a #:shortcut (and (pair? keys) (car keys)) #:enabled? (action-enabled-now? a)))
+(define (menu-bar-commands mb)
+  (define (has-action? m) (ormap action? (bar-menu*-items m)))
+  (if (ormap has-action? (menu-bar*-menus mb))
+      (menu-bar* (for/list ([m (in-list (menu-bar*-menus mb))])
+                   (bar-menu* (bar-menu*-label m)
+                              (for/list ([i (in-list (bar-menu*-items m))]) (if (action? i) (action->command i) i)))))
+      mb))
 
 (define (shortcut-key s) (car (reverse s)))
 (define (shortcut-mods s) (reverse (cdr (reverse s))))
@@ -151,6 +172,13 @@
   (check-equal? (shortcut-key '(meta shift #\z)) #\z)
   (check-equal? (shortcut-mods '(meta shift #\z)) '(meta shift))
 
+  (test-case "actions become commands as they are now"
+    (define save (action 'save "&Save" #:keys '((meta #\s) f2) #:enabled? #f #:run void))
+    (define bar (menu-bar (bar-menu "File" (list save menu-separator) (menu-command "Quit" void))))
+    (define items (bar-menu*-items (car (menu-bar*-menus (menu-bar-commands bar)))))
+    (check-equal? (car items) (menu-command "&Save" save #:shortcut '(meta #\s) #:enabled? #f))
+    (check-equal? (length items) 3)
+    (check-eq? (menu-bar-commands mb) mb "a bar with no action is itself"))
   (test-case "mnemonic marks"
     (check-equal? (menu-label-text "&File") "File")
     (check-equal? (menu-label-mnemonic "&File") #\f)

@@ -67,7 +67,8 @@
 ;;       later; the host's loop runs until it does, then v is returned. The modal pattern, for a
 ;;       command that must have the answer before it returns; safe to call from a handler (it nests)
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
-(require racket/runtime-path racket/contract/base (for-syntax racket/base) "../menu-bar.rkt" (only-in "../private/element.rkt" element?)
+(require racket/runtime-path racket/contract/base (for-syntax racket/base) "../menu-bar.rkt" (only-in "../element.rkt" element?)
+         "../signal.rkt"
          (only-in "../root.rkt" root? root-element) "native/driver.rkt" "native/test-backend.rkt"
          (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-appearance backend-screens
                   backend-window-set-fullscreen! host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
@@ -208,7 +209,11 @@
   the-control)
 
 
-(define current-bar #f)
+(define current-bar #f)      ; what is shown: a menu bar of commands
+;; the bar's actions as commands, kept current: a change of an action's enabled? signal shows in every
+;; window's bar. The signal is held here for as long as the bar is set.
+(define live-bar (signal #f))
+(define stop-following void)
 
 ;; Whether Rally draws the menu bar: on every host that has no native one it keeps
 (define (draws-menu-bar?) (not (eq? host 'cocoa)))
@@ -245,6 +250,11 @@
       (menu-bar-frame-set-bar! f mb)
       ((backend-window-set-menu-bar! (backend)) (native-window-handle w) mb)))
 (define (set-menu-bar! mb)
+  (stop-following)
+  (set! live-bar (computed (lambda () (menu-bar-commands mb))))
+  (set! stop-following (signal-observe! live-bar show-bar!))
+  (show-bar! (signal-ref live-bar)))
+(define (show-bar! mb)
   (set! current-bar mb)
   (for ([w (in-list (open-windows (backend)))] #:when (or (hash-ref frames w #f) (not (draws-menu-bar?))))
     (set-bar! w mb)))
