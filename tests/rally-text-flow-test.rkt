@@ -2,7 +2,7 @@
 ;; A text laid out in rows (text-flow.rkt): wrapping in pieces, folds, replaced and virtual text, merged styles,
 ;; prefixes, and the caret over all of them (#123, #148). Expected places are orders, never pixel numbers.
 (require rackunit racket/class racket/draw racket/list racket/string "../text-lib.rkt" "../text-flow.rkt" "../text-layout.rkt"
-         "../text-style.rkt" "../text-decoration.rkt" "../theme/default.rkt" "../host/pango-text.rkt" "../host/headless.rkt")
+         "../text-style.rkt" "../text-decoration.rkt" "../theme/default.rkt" "../pango-text.rkt" "../host/headless.rkt")
 
 (define font (make-font #:size 14 #:family 'swiss #:size-in-pixels? #t))
 (define (flow s #:width [w #f] . ds)

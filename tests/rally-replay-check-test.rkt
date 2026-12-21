@@ -33,7 +33,7 @@
 
 (check-true (> (length suites) 15))
 (define quiet (open-output-nowhere))
-(define (unjudged thunk) (with-handlers ([(lambda (e) #t) void]) (thunk)))
+(define (unjudged thunk) (with-handlers ([(lambda (e) (not (exn:break? e))) void]) (thunk)))
 (define total 0)
 (for ([f (in-list suites)])
   (define-values (stale compared)

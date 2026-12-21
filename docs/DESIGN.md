@@ -111,11 +111,11 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 
 | Layer | What | Modules |
 | --- | --- | --- |
-| 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, themes, the shared look, the text package, the one-line field model and the layout of a paragraph (section 6) | `geom.rkt`, `gfx.rkt`, `color.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `private/style-names.rkt` |
+| 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), text styles and text decorations (section 11, C2) | `geom.rkt`, `gfx.rkt`, `color.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `pango-text.rkt`, `text-style.rkt`, `text-decoration.rkt`, `private/style-names.rkt` |
 | 1 Tree | properties, the invoker, signals, actions, semantics, elements | `property.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/view-values.rkt`, `element.rkt` |
-| 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts | `layout.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
+| 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, function views, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `view.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
-| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
+| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
 | 8 Windows | the host facade | `host/window.rkt` |
 | 9 Entry | the collection's entry and its info | `main.rkt`, `info.rkt` |
@@ -303,7 +303,7 @@ place, width and direction, as immutable data. The caret, a click, a selection's
 keys are pure functions over that data, so they are right in any script and agree with one another.
 
 - What needs a font engine is a `text-shaper` value: a function that gives the clusters of each line, and one that
-  draws them. `host/pango-text.rkt` is the only one, over the Pango that `racket/draw` loads (Marc, 2026-12-20: Pango
+  draws them. `pango-text.rkt` is the only one, over the Pango that `racket/draw` loads (Marc, 2026-12-20: Pango
   through the foreign interface). `current-text-shaper` holds it, so another host can bring CoreText or Skia.
 - A layout is drawn by the shaper that measured it, straight onto the image. `racket/draw`'s own text drawing picks
   other fallback fonts and does not say where its glyphs went. So a layout draws on images only for now (#165), and
@@ -314,7 +314,19 @@ keys are pure functions over that data, so they are right in any script and agre
   the text model does not.
 - The arrow keys follow what is drawn on macOS and GNOME and the reading order on Windows
   (`current-caret-order`).
-- The text field and the grid's cell editor use it. Labels, lists and menus still draw by character (#164).
+- Every control draws its text with it (#164): labels, buttons, list rows, menus, menu titles, tabs, grid cells and
+  tooltips as well as the text field, through `look.rkt` (`text-size`, `fit-text`, `draw-label!`). `gfx.rkt` has no
+  text calls. Text too wide is cut between two characters as the reader sees them, at the end as it is read. All
+  labels in a font sit on the baseline of a plain line, whatever script they hold, so a row has one height.
+- A layout costs about 45 µs for a short label, of which Pango's shaping is about 20; the old measurement was 2 to
+  8. A layout draws about three times faster than the old call. `look.rkt` keeps layouts by text, font and colour,
+  widths by text and font, and the places a text may be cut at, in a bounded store. A label is laid out when it is
+  measured, and once more if it is drawn in another colour than the theme's text colour; a list's rows are not laid
+  out again when the list is drawn again; a theme switch and a column dragged wider lay nothing out again but what
+  changed. The first frame of new text is slower than it was (2,000 new labels: 26 ms to 133 ms) and every later
+  paint faster (a window of controls: 939 ms to 306 ms per 100). `tools/engine-bench.rkt` has the scenarios.
+- Text that is over its box by less than a pixel is drawn whole: a box is placed on whole device pixels, which at a
+  scale of 1.5 can take a third of a pixel from the width its text asked for.
 
 ### Containing a change
 
@@ -405,6 +417,7 @@ them. Names follow the glossary adopted 2026-12-20.
 | `text` | `elements/text.rkt` | measuring and drawing a run of text |
 | `image`, `canvas` | `elements/image.rkt` | a bitmap or icon; a draw procedure |
 | `text-field` | `elements/text-field.rkt` | caret, selection, clipboard, composition, over `field-model.rkt` |
+| `text-view` | `elements/text-view.rkt` | a text of any size: rows in view, caret, selection, clipboard, undo, composition, decorations, gutter (section 11, C2) |
 | `row`, `column` (`stack`), `grid` | `layout.rkt` | panels |
 | `scroll-area` | `elements/scroll-area.rkt` | a viewport and scroll bar |
 | `split-pane` | `elements/split-pane.rkt` | two panes and a divider |
@@ -573,22 +586,43 @@ nothing of Rally, and the layering test holds it to `racket/base`'s libraries. I
 
 ### C2. The multi-line text view (#123, as amended)
 
-This is a rebuild, not a file move. Rackmac's `text-engine/view-core.rkt` is `text-view-mixin`, a `racket/class`
-mixin of 1,603 lines that reads racket/gui-style events through `send`, and `view-rally.rkt` adapts Rally's
-events back to that shape. Moved as it is, it would break rule 7.
+Built, with the decorations of #148. A rebuild, not a file move: Rackmac's `text-engine/view-core.rkt` is a
+`racket/class` mixin that reads racket/gui-style events, which would break rule 7.
 
-- `text-engine/layout.rkt` (pure line layout) moves as it is, to layer 2.
-- The view is a new `text-view` element (layer 4). Its state is an immutable `text-view-state` struct (scroll
-  start, caret, selection, preedit) changed by pure functions. Keys map to edits through a keymap value, not
-  methods.
-- It takes its text (a text-package state) and its decorations as signals, virtualises lines, draws the caret
-  and selection, and speaks the input-method protocol through `text-event` and the caret rectangle.
-- What it does not know: grammar, document structure, Markdown styles and link opening. Those stay in Rackmac and
-  reach the view as decorations and actions.
-- It keeps `contract-out` on every binding, Scribble entries with running examples, and rackunit tests.
-- Done when a Rally-only program edits a large text on every host and Rackmac's `rally-host.rkt` glue is not
-  needed. The Rally-only demo editor with the keystroke benchmark (#125) checks the 16 ms gate here, without
-  Rackmac.
+**Changed from the approved plan**, which said that Rackmac's `text-engine/layout.rkt` moves as it is. It does not
+move. It measures one character at a time, so it cannot join Arabic letters, order Hebrew or place an emoji made of
+several characters, and #149 has given every text in Rally a layout that can. `text-flow.rkt` replaces it.
+
+| Module | What |
+| --- | --- |
+| `text-style.rkt` | a named text style: partial attributes, merged by priority. A theme names them (`make-theme #:text-styles`) |
+| `text-decoration.rkt` | what the text package's decorations carry: a style, a hidden or replaced range, virtual text, a line's prefixes, gutter marks and background |
+| `text-flow.rkt` | a text with its decorations and a width, as rows; pure questions about places. Only the rows asked for are laid out |
+| `text-view-state.rkt` | one view's state (scroll, selection, preedit), the commands as pure functions, and the keymap value |
+| `elements/text-view.rkt` | the element: it paints rows, applies what a command returns, and tells the application |
+
+- **Rows.** A line is laid out in pieces of about 1,000 characters, each starting where a row starts, so typing in a
+  long paragraph lays out one piece again. A line over 10,000 characters is cut there as if it ended, so nothing walks a
+  line of megabytes. Layouts are kept by content from one state to the next.
+- **Scrolling** is kept as a position in the text and a distance below its row, never as a height from the top, which
+  is not known. The scroll bar counts lines.
+- **Shown and written.** A piece keeps which characters shown stand for which in the text. The caret passes a replaced
+  range in one step and hidden text in none; Copy and the semantics read the text. A place beside a hint may be drawn
+  on its far side where two directions meet, so a step of the arrow keys counts only when it is on the way as drawn.
+- **Decorations** come in sets, which move with every edit, or from a source, a procedure asked only about the lines
+  laid out. A view takes its own beside those the document's extensions provide. When an application has not made new
+  ones after an edit, the view moves the old ones, so a fold does not slip off its text.
+- **Two views of one text** share a signal of the document. Each has its own caret; one given a document it did not make
+  maps its places through the difference between the two (`changes-between` in `rally-text`).
+- **Repainting.** The view is a relayout and a repaint boundary. Its painter reads its own properties and state only
+  (#147).
+- What it does not know: grammar, document structure, Markdown styles and link opening. Those reach it as decorations
+  and commands.
+- **Cost** of a keystroke with its frame, headless, 900 by 800 at scale 2 on the owner's Mac: 2 ms in a text of 60,000
+  lines, 3 ms in a line of 100,000 characters, 6 ms with 1,000 styled ranges in view (medians; the slowest 9 ms).
+- Not built: images and elements as shown content (#174); dragging the scroll bar, and scrolling on while a selection is
+  held past the edge (#175).
+- The Rally-only demo editor with the keystroke benchmark (#125) checks the 16 ms gate on every host.
 
 ### C2. The dock (#124, as amended)
 

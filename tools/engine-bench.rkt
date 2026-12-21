@@ -20,7 +20,8 @@
 ;;   window      a window of real controls, painted whole (the frame C1 made 6% slower)
 (require racket/list racket/format racket/string racket/cmdline
          "../private/element.rkt" "../layout.rkt" "../root.rkt" "../view.rkt" "../signal.rkt" "../geom.rkt"
-         "../host/headless.rkt" "../controls/simple.rkt" "../elements/text-field.rkt" "../theme/default.rkt")
+         "../host/headless.rkt" "../controls/simple.rkt" "../elements/text-field.rkt" "../theme/default.rkt"
+         "../elements/list-view.rkt" "../item-source.rkt" (only-in "../look.rkt" label-layouts-made))
 
 (define sizes '(1000 10000))
 (define only #f)
@@ -184,3 +185,36 @@
                            (button "Edit") (button "Remove")))))
      900 640))
   (measure "window-paint" 100 setup (lambda (hl) (for ([i (in-range 100)]) (headless-paint-all! hl)))))
+
+;; Text (rally #164): what labels and list rows cost to measure and draw. Every run has strings of its own,
+;; so no layout is kept from one run to the next; `again` scenarios draw strings that were drawn before.
+;; The counts are of this file's own elements, so they are 0 here; the text layouts made are printed last.
+(let ()
+  (define n 2000)
+  (define turn 0)
+  (define (labels)
+    (set! turn (add1 turn))
+    (apply column #:gap 2 (for/list ([i (in-range n)]) (text (format "Label ~a.~a: the quick brown fox" turn i)))))
+  (define made-before (label-layouts-made))
+  (measure "labels-frame1" n labels (lambda (t) (rooted t 600 1200)))
+  (measure "labels-theme" n (lambda () (rooted (labels) 600 1200))
+           (lambda (hl) (root-set-theme! (headless-root hl) dark-theme) (headless-frame! hl)))
+  (define rows 100000)
+  (define (a-list)
+    (set! turn (add1 turn))
+    (list-view #:source (list-source (build-vector rows values) #:label (lambda (i) (format "Row ~a.~a of the list" turn i)))))
+  (define (shown) (define el (a-list)) (cons el (rooted el 600 1200)))
+  (measure "list-frame1" rows a-list (lambda (el) (rooted el 600 1200)))
+  (measure "list-page" rows shown
+           (lambda (s) (for ([i (in-range 1 11)]) (list-view-scroll-to! (car s) (* i 100)) (headless-frame! (cdr s)))))
+  (measure "list-hover" rows shown
+           (lambda (s) (for ([i (in-range 20)]) (headless-move! (cdr s) 50 (+ 10 (* i 24))))))
+  ;; rows too wide for the list: each is shortened with "…"; then the window grows 4 px at a time
+  (define (wide-list)
+    (set! turn (add1 turn))
+    (list-view #:source (list-source (build-vector rows values)
+                                     #:label (lambda (i) (format "Row ~a.~a: the quick brown fox jumps over the lazy dog" turn i)))))
+  (measure "wide-frame1" rows wide-list (lambda (el) (rooted el 220 1200)))
+  (measure "wide-resize" rows (lambda () (rooted (wide-list) 220 1200))
+           (lambda (hl) (for ([w (in-range 224 324 4)]) (headless-resize! hl w 1200) (headless-frame! hl))))
+  (printf "text layouts made in the text scenarios: ~a\n" (- (label-layouts-made) made-before)))

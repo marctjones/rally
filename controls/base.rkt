@@ -12,7 +12,7 @@
 ;;   look-properties                 the properties below, for a control's #:properties
 ;;   (element-look el [part])   the resolved look; with a part, that part's element-style rules
 ;;   (resolve-look-value t v)   one value resolved against theme t
-(require racket/list racket/draw racket/contract/base "../gfx.rkt" (only-in "../look.rkt" text-size fit-text focus-width) "../property.rkt" "../private/element.rkt" "../theme.rkt" "../style.rkt" "../root.rkt")
+(require racket/list racket/draw racket/contract/base "../gfx.rkt" (only-in "../look.rkt" text-size fit-text draw-label! focus-width) "../property.rkt" "../private/element.rkt" "../theme.rkt" "../style.rkt" "../root.rkt")
 ;; Only that it is an immutable hash: a painter is handed one many times a frame.
 (define look/c (and/c hash? immutable?))
 (define box-drawer/c (-> gfx? real? real? real? real? look/c any))
@@ -22,7 +22,6 @@
   [element-look (->* (element?) ((or/c #f symbol?)) look/c)]
   [resolve-look-value (-> theme? any/c any/c)]
   [look-ref (->* (look/c symbol?) (any/c) any/c)]
-  [measure-gfx-for (-> element? gfx?)]
   [draw-box* box-drawer/c]
   [draw-focus-ring* box-drawer/c]
   [draw-text-in (->* (gfx? string? real? real? real? real? look/c) (#:center? any/c) any)]
@@ -72,13 +71,6 @@
         [(symbol? v) (theme-type t v)] [else v]))
 (define (look-ref look k [default #f]) (hash-ref look k default))
 
-;; A surface to measure text on at the element's scale: Cairo lays text out at the device scale, so
-;; text measured at 1x can come out 2 px wider at 2x and be shortened with "…" when drawn.
-(define measure-surfaces (make-hash))
-(define (measure-gfx-for el)
-  (define s (property el 'scale))
-  (hash-ref! measure-surfaces s (lambda () (image-gfx (make-bitmap 1 1 #:backing-scale s)))))
-
 ;; ---- the parts controls draw ------------------------------------------------------------------
 
 ;; A box: the look's background and border, its radius.
@@ -100,10 +92,10 @@
 
 (define (draw-text-in g s x y w h look #:center? [center? #f])
   (define font (look-ref look 'font))
-  (define shown (fit-text g s (max 0 w) font))
-  (define-values (tw th) (text-size g shown font))
-  (draw-text! g shown (floor (if center? (+ x (/ (- w tw) 2)) x)) (floor (+ y (/ (- h th) 2)))
-              font (look-ref look 'foreground)))
+  (define shown (fit-text s (max 0 w) font))
+  (define-values (tw th) (text-size shown font))
+  (draw-label! g shown (floor (if center? (+ x (/ (- w tw) 2)) x)) (floor (+ y (/ (- h th) 2)))
+               font (look-ref look 'foreground)))
 
 
 ;; Whether el shows the keyboard focus: it has it and is enabled.

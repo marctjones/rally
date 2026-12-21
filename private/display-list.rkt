@@ -64,6 +64,7 @@
 
 (define (readable op [path (lambda (p) 'path)])
   (for/list ([v (in-vector op)])
+    (let value ([v v])
     (cond
       [(is-a? v color%) (color->string v)]
       [(is-a? v font%) (list 'font (send v get-face) (send v get-size) (send v get-weight))]
@@ -71,7 +72,8 @@
       [(gfx-path? v) (path v)]
       [(procedure? v) 'draw]
       [(and (pair? v) (vector? (car v))) (for/list ([o (in-list v)]) (readable o path))]
-      [else v])))
+      [(pair? v) (cons (value (car v)) (value (cdr v)))]   ; what a text layout was made from
+      [else v]))))
 (define (color->string c)
   (define (hex n) (string-append (if (< n 16) "0" "") (number->string n 16)))
   (define a (send c alpha))

@@ -112,6 +112,9 @@ The offset where @racket[line] ends: before its line break, or at the end of the
 line.}
 @defproc[(text-line-string [t text?] [line exact-positive-integer?]) string?]{The characters of
 @racket[line], without its line break.}
+@defproc[(text-shared-ends [a text?] [b text?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]{How many
+characters at the start and at the end two texts hold in the same chunks, without reading them. Texts made from one
+another by edits share all but the chunks that changed.}
 @defproc[(text-offset->byte [t text?] [off exact-nonnegative-integer?]) exact-nonnegative-integer?]{
 The index in the UTF-8 bytes of @racket[t] of the character at @racket[off].}
 

@@ -25,8 +25,8 @@
 ;; Decorations the application has not made anew after an edit move with the text meanwhile.
 ;; Tab is not used, so the focus can leave; a program editor binds it in its keymap.
 (require racket/contract/base racket/list racket/math
-         "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt" "../text-lib.rkt"
-         "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../host/pango-text.rkt"
+         "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt" "../text-lib.rkt"
+         "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../pango-text.rkt"
          "../controls/base.rkt")
 (define position/c exact-nonnegative-integer?)
 (provide text-view text-view-type
@@ -85,7 +85,7 @@
 ;; ---- geometry -------------------------------------------------------------------------------------
 
 (define (font el) (look-ref (element-look el) 'font))
-(define (digit el) (text-width (measure-gfx) "0" (font el)))
+(define (digit el) (let-values ([(w _h) (text-size "0" (font el))]) w))
 (define (gutter-width el)
   (for/sum ([c (in-list (property el 'gutter))]) (+ (ceiling (* (cdr c) (digit el))) column-gap)))
 (define (view-width el) (rect-w (element-bounds el)))

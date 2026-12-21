@@ -12,7 +12,7 @@
 ;; drawn by the other would not meet. Widths here do not follow the screen's scale (no hinting of metrics).
 (require (for-syntax racket/base) ffi/unsafe racket/class (only-in racket/contract/base contract-out parameter/c) racket/draw racket/list racket/runtime-path
          racket/draw/unsafe/cairo racket/draw/unsafe/pango
-         "../color.rkt" "../gfx.rkt" "../text-layout.rkt")
+         "color.rkt" "gfx.rkt" "text-layout.rkt")
 (provide (contract-out [pango-shaper text-shaper?]
                        [current-text-shaper (parameter/c text-shaper?)]))
 

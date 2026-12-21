@@ -7,7 +7,7 @@
          "../geom.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording) "../private/element.rkt" "../private/display-list.rkt"
          "../layout.rkt" "../root.rkt" "../theme.rkt" "../controls/base.rkt" "../controls/simple.rkt"
          "../elements/text-field.rkt" "../elements/scroll-area.rkt"
-         "../theme/default.rkt" "../host/headless.rkt" "../text-layout.rkt" "../host/pango-text.rkt")
+         "../theme/default.rkt" "../host/headless.rkt" "../text-layout.rkt" "../pango-text.rkt" (only-in "../look.rkt" draw-label!))
 
 (define ran '())                       ; the names of the elements whose painter ran, newest first
 (define (reset!) (set! ran '()))
@@ -33,14 +33,12 @@
   (send bm get-argb-pixels 0 0 w h bs)
   bs)
 
-(test-case "a recording surface keeps what it is asked to draw, nested as it was drawn, and measures as its surface"
+(test-case "a recording surface keeps what it is asked to draw, nested as it was drawn"
   (define g (recording-gfx (measure-gfx)))
   (fill-rect! g "red" 0 0 10 10)
   (check-equal? (call-with-translation g 5 6 (lambda () (stroke-line! g "blue" 1 0 0 3 3) 'done)) 'done
                 "the thunk's value comes back")
   (call-with-clip g 0 0 4 4 (lambda () (call-with-translation g 1 1 (lambda () (fill-rect! g "green" 0 0 1 1)))))
-  (define f (theme-font light-theme))
-  (check-equal? (text-width g "abc" f) (text-width (measure-gfx) "abc" f))
   (check-equal? (recorded g)
                 (list (vector 'fill-rect "red" 0 0 10 10)
                       (vector 'translate 5 6 (list (vector 'stroke-line "blue" 1 0 0 3 3)))
@@ -52,7 +50,7 @@
     (call-with-clip g 5 5 20 20
                     (lambda ()
                       (call-with-translation g 3 3 (lambda () (fill-rounded-rect! g "navy" 0 0 30 30 4)))
-                      (draw-text! g "Ag" 6 6 (theme-font light-theme) "red")))
+                      (draw-label! g "Ag" 6 6 (theme-font light-theme) "red")))
     (stroke-rect! g "green" 2 30 30 8 8))
   (define (shot paint!)
     (define img (make-image 40 40 #:opaque? #t))
@@ -69,8 +67,8 @@
   (define b (button "Save"))
   (define hl (make-headless (column #:padding 8 b) #:theme light-theme))
   (define ops (element-display-list (car (element-children b))))    ; the label
-  (check-equal? (map car ops) '(text))
-  (check-equal? (cadr (car ops)) "Save")
+  (check-equal? (map car ops) '(drawn))
+  (check-equal? (car (caaadr (cadr (car ops)))) "Save" "a text layout of one run, the label's text")
   (check-not-false (memq 'fill-rounded-rect (map car (element-display-list b))) "the button's box"))
 
 (test-case "a clean element is replayed: damage over it runs no painter, and the pixels are the same"
@@ -180,7 +178,7 @@
   (define el (words))
   (define hl (make-headless el #:width 60 #:height 30 #:theme light-theme))
   (headless-frame! hl)
-  (check-equal? (element-kept-display-list el) '((fill-rect "white" 0 0 60 30) (drawn (text-layout "Agj" 4 3) draw)))
+  (check-equal? (element-kept-display-list el) `((fill-rect "white" 0 0 60 30) (drawn (text-layout ((("Agj" ,(let ([f (theme-font light-theme)]) (list 'font (send f get-face) (send f get-size) (send f get-weight))) "black")) #f auto 0) 4 3) draw)))
   (define first-pixels (pixels hl))
   (check-true (for/or ([b (in-bytes first-pixels)]) (< b 100)) "the text was drawn")
   (headless-paint-all! hl)

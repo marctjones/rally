@@ -6,7 +6,8 @@
                      rally/layout rally/input rally/item-source rally/root
                      rally/host/headless
                      rally/elements/text rally/elements/image rally/elements/button
-                     rally/elements/text-field rally/text-layout rally/host/pango-text rally/elements/scroll-area rally/elements/split-pane
+                     rally/elements/text-field rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow
+                     (except-in rally/rally-text/rope text?) rally/rally-text/changes rally/rally-text/state rally/rally-text/decorations rally/text-layout rally/pango-text rally/elements/scroll-area rally/elements/split-pane
                      rally/elements/popup rally/elements/list-view rally/elements/signal-view
                      rally/controls/simple rally/controls/choice rally/controls/menu
                      rally/controls/icon-button rally/controls/toolbar rally/controls/tabs
@@ -16,11 +17,12 @@
                      racket/place rally/view-data rally/controls/data-view rally/controls/place-view))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/text-layout rally/host/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/element rally/semantics
+@(ev '(require racket/contract/base rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/element rally/semantics
                rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/layout
                rally/elements/list-view rally/item-source rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
                rally/controls/simple rally/host/headless rally/theme/default rally/root
                rally/grid-source rally/elements/grid-view rally/controls/data-grid rally/elements/text-field
+               rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow (except-in rally/text-lib text?)
                rally/menu-bar rally/elements/menu-strip
                      rally/dock-layout rally/elements/dock))
 @; Its own evaluator: rally/view-data's item and the names of the other examples stay apart.
@@ -594,6 +596,260 @@ Which way it goes in right-to-left text is @racket[current-caret-order]'s to say
                             [width (>=/c 0)] [affinity affinity/c 'after]) (or/c #f (>=/c 0))]{How much of a line too
 long for @racket[width] to hide at its left so that the caret shows, moving as little as it can from @racket[scroll].
 It is @racket[#f] when the whole line fits.}
+
+@subsection[#:tag "text-view"]{Texts of many lines}
+@defmodule[rally/elements/text-view]
+A text view shows a document of the @racketmodname[rally/rally-text/state] package, of any size, to read and to edit.
+Only the rows in view are laid out and drawn. It has selection, the clipboard, undo, inline input methods and text of
+either direction, and screen readers read its rows.
+
+@examples[#:eval ev #:label "A program types into one, as a person would:"
+(define heard (signal "nothing yet"))
+(define letter
+  (text-view (text-document "Dear all,\n")
+             #:on-change (lambda (document transaction)
+                           (signal-set! heard (editor-state-string document)))))
+(define letter-window (make-headless letter #:width 300 #:height 120 #:theme light-theme))
+(root-focus! (headless-root letter-window) letter)
+(text-view-run! letter 'text-end)
+(for ([c (in-string "Hello")]) (headless-key! letter-window c))
+(signal-ref heard)
+(text-view-run! letter 'undo)
+(editor-state-string (text-view-document letter))]
+
+@defproc[(text-view [document (or/c editor-state? signal?) (text-document)]
+                    [#:decorations decorations (or/c decoration-source/c (listof decoration-source/c)) '()]
+                    [#:keymap keymap text-keymap/c default-text-keymap]
+                    [#:gutter gutter (listof (cons/c symbol? (>/c 0))) '()]
+                    [#:wrap? wrap? boolean? #t]
+                    [#:measure measure (or/c #f (>/c 0)) #f]
+                    [#:line-spacing line-spacing (>=/c 1) 1.25]
+                    [#:read-only? read-only? boolean? #f]
+                    [#:on-change on-change (or/c #f (-> editor-state? transaction? any)) #f]
+                    [#:on-selection on-selection (or/c #f (-> exact-nonnegative-integer? exact-nonnegative-integer? any)) #f]
+                    [#:on-gutter on-gutter (or/c #f (-> symbol? exact-positive-integer? any)) #f])
+         element?]{A view of @racket[document]. Each edit is reported to @racket[on-change] with the new document and the
+transaction that made it. Given a signal, the view shows the signal, so the caller stores the new document. Two views of
+one signal edit one text, each with its own caret, selection and scroll: a view given a document that it did not make
+moves its places by what changed.
+
+@racket[decorations] are this view's own (see @secref["text-decorations"]); what the document's extensions provide is
+shown in every view of it. Decorations that the application has not made anew after an edit move with the text
+meanwhile. @racket[gutter] lists the columns at the left, each a name and a width in digits, and @racket[on-gutter]
+is called with the column and the line, counted from 1, when one is clicked. @racket[measure] is the widest a row may be,
+in digits; the text is centred then. Without @racket[wrap?] the view scrolls sideways. In a @racket[read-only?] view the
+caret and the selection work, and edits do nothing.}
+@defproc[(text-document [text string? ""] [#:extensions extensions list? '()]) editor-state?]{A document with undo.}
+@defproc[(text-view? [v any/c]) boolean?]{Whether @racket[v] is a text view.}
+@deftogether[(@defproc[(text-view-document [view text-view?]) editor-state?]
+              @defproc[(text-view-selection [view text-view?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]
+              @defproc[(text-view-state-of [view text-view?]) text-view-state?])]{What the view shows now. The selection
+is its fixed end and its caret, equal when nothing is selected.}
+@defproc[(text-view-select! [view text-view?] [anchor exact-nonnegative-integer?] [caret exact-nonnegative-integer?]) any]{
+Selects from @racket[anchor] to @racket[caret] and shows the caret.}
+@defproc[(text-view-run! [view text-view?] [command (or/c symbol? procedure?)]) boolean?]{Runs a command, a name from
+@racket[text-commands] or a procedure, as its key would. The result is @racket[#f] when the command had nothing to do
+here.}
+@defproc[(text-view-dispatch! [view text-view?] [tr transaction?]) any]{Applies a transaction made from
+@racket[(text-view-document view)], as an edit of this view's.}
+
+@subsection[#:tag "text-decorations"]{Decorating a text}
+@defmodule[rally/text-decoration]
+A @deftech{decoration} says how a place in a text looks or what is shown there. The text itself is not changed, so what
+is copied, saved and read aloud stays what was written. Decorations go to a view in a @racket[decoration-set], which
+moves with every edit, or as a source: a procedure of the text and two positions that returns the decorations between
+them, asked only about the lines laid out.
+
+@examples[#:eval ev #:label "A fold, an inlay hint and line numbers:"
+(define program
+  (text-view (text-document "def f(x):\n  y = x\n  return y\nf(1)")
+             #:decorations (list (decoration-set (list (style-range 0 3 'keyword)
+                                                       (virtual-text 7 ": int" #:style 'hint)
+                                                       (replace-range 9 30 " \u2026" #:style 'dim)))
+                                 (line-number-source))
+             #:gutter '((numbers . 3))))
+(define program-window (make-headless program #:width 240 #:height 60 #:theme light-theme))
+(headless-paint-all! program-window)
+(headless-bitmap program-window)]
+
+@defproc[(style-range [from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [style (or/c symbol? text-style?)]
+                      [#:priority priority real? 0]) decoration?]{Gives a range a style, by its name in the theme or as a
+value. Where several cover a character they are merged, a higher @racket[priority] winning attribute by attribute.}
+@defproc[(hide-range [from exact-nonnegative-integer?] [to exact-nonnegative-integer?]) decoration?]{Does not show a
+range. When it holds line breaks, the lines it joins are one row: a fold.}
+@defproc[(replace-range [from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [text string?]
+                        [#:style style (or/c #f symbol? text-style?) #f]) decoration?]{Shows @racket[text] in a range's
+place. The caret passes it in one step.}
+@defproc[(virtual-text [pos exact-nonnegative-integer?] [text string?] [#:style style (or/c #f symbol? text-style?) #f]
+                       [#:joins joins (or/c 'before 'after) 'before]) decoration?]{Shows a text that is not in the
+document. @racket[joins] says which neighbour it stays with when something is typed at @racket[pos].}
+@defproc[(line-decoration [pos exact-nonnegative-integer?] [#:prefix prefix (or/c string? (>=/c 0)) 0]
+                          [#:wrap-prefix wrap-prefix (or/c string? (>=/c 0)) 0] [#:gutter gutter (listof gutter-mark?) '()]
+                          [#:style style (or/c #f symbol? text-style?) #f]) decoration?]{For the line that holds
+@racket[pos]: what stands before its first row and before the others, a text or a width, its marks in the gutter, and a
+style, whose background fills the row.}
+@deftogether[(@defproc[(gutter-mark [column symbol?] [text string?] [#:style style (or/c #f symbol? text-style?) #f]) gutter-mark?]
+              @defproc[(gutter-mark? [v any/c]) boolean?])]{What a line shows in one column of the gutter.}
+@defproc[(line-number-source [#:column column symbol? 'numbers] [#:style style (or/c symbol? text-style?) 'line-number])
+         decoration-source/c]{Numbers the lines in a column of the gutter.}
+@defthing[decoration-source/c contract?]{A @racket[decoration-set?] or a procedure of a text and two positions that
+returns a list of decorations.}
+@deftogether[(@defstruct*[styled ([style (or/c symbol? text-style?)] [priority real?])]
+              @defstruct*[shown-as ([text string?] [style (or/c #f symbol? text-style?)])]
+              @defstruct*[line-look ([prefix (or/c string? (>=/c 0))] [wrap-prefix (or/c string? (>=/c 0))]
+                                     [gutter (listof gutter-mark?)] [style (or/c #f symbol? text-style?)])]
+              @defstruct*[mark ([column symbol?] [text string?] [style (or/c #f symbol? text-style?)])])]{What the
+decorations above carry, for code that reads them.}
+
+@subsection{Named text styles}
+@defmodule[rally/text-style]
+A text style holds only the attributes it cares about. A theme names them, so an extension says @racket['comment] and
+never a colour. Every theme has @racket[strong], @racket[emphasis], @racket[code], @racket[heading], @racket[link],
+@racket[keyword], @racket[string], @racket[comment], @racket[dim], @racket[hint], @racket[line-number], @racket[match],
+@racket[error] and @racket[composition]; @racket[make-theme]'s @racket[#:text-styles], a hash, replaces some or adds more.
+
+@examples[#:eval ev #:label "Two styles over one word:"
+(define both (merge-text-styles (text-style #:weight 'bold #:color 'accent) (text-style #:color 'danger)))
+(text-style-weight both)
+(text-style-color both)]
+
+@defproc[(text-style [#:color color (or/c #f symbol? color/c) #f] [#:background background (or/c #f symbol? color/c) #f]
+                     [#:weight weight (or/c #f symbol? (integer-in 100 1000)) #f] [#:slant slant (or/c #f 'normal 'slant 'italic) #f]
+                     [#:underline underline (or/c #f 'none 'line 'wavy) #f] [#:strike strike (or/c #f 'none 'line) #f]
+                     [#:family family (or/c #f 'code string?) #f] [#:size size (or/c #f (>/c 0)) #f]) text-style?]{A
+style. A symbol for a colour is one of the theme's roles; @racket[size] is a factor of the text's own.}
+@deftogether[(@defproc[(text-style? [v any/c]) boolean?]
+              @defproc[(text-style-color [style text-style?]) (or/c #f symbol? color/c)]
+              @defproc[(text-style-background [style text-style?]) (or/c #f symbol? color/c)]
+              @defproc[(text-style-weight [style text-style?]) (or/c #f symbol? (integer-in 100 1000))]
+              @defproc[(text-style-slant [style text-style?]) (or/c #f 'normal 'slant 'italic)]
+              @defproc[(text-style-underline [style text-style?]) (or/c #f 'none 'line 'wavy)]
+              @defproc[(text-style-strike [style text-style?]) (or/c #f 'none 'line)]
+              @defproc[(text-style-family [style text-style?]) (or/c #f 'code string?)]
+              @defproc[(text-style-size [style text-style?]) (or/c #f (>/c 0))])]{The attributes, @racket[#f] where the
+style leaves one as it is.}
+@defthing[plain-text-style text-style?]{The style that changes nothing.}
+@defproc[(merge-text-styles [under text-style?] [over text-style?]) text-style?]{@racket[over]'s attributes, and
+@racket[under]'s where it has none.}
+@defproc[(text-style-font [base (is-a?/c font%)] [style text-style?]) (is-a?/c font%)]{The font a style makes of another.}
+
+@subsection{Keys and commands of a text view}
+@defmodule[rally/text-view-state]
+What a key does is a value: a @deftech{keymap} is an immutable hash from keys to commands, and a command is a function
+from where the view is to what comes next. A key is a character or a symbol, or a list that ends in one and begins with
+its modifiers in alphabetical order. Shift with a key that is not bound with it runs the key's command and extends the
+selection.
+
+@examples[#:eval ev #:label "Tab indents, which no text view does by itself, so that Tab can leave it:"
+(define (indent c) (view-replace c "  "))
+(define code
+  (text-view (text-document "x = 1") #:keymap (hash-set default-text-keymap 'tab indent)))
+(define code-window (make-headless code #:theme light-theme))
+(root-focus! (headless-root code-window) code)
+(void (headless-key! code-window 'tab))
+(editor-state-string (text-view-document code))]
+
+@defthing[default-text-keymap text-keymap/c]{The keys of the system the program runs on.}
+@defthing[text-keymap/c contract?]{A keymap: an immutable hash from keys to names in @racket[text-commands] or commands.}
+@defthing[text-commands (hash/c symbol? procedure?)]{The commands by name: @racket['left], @racket['right],
+@racket['up], @racket['down], @racket['page-up], @racket['page-down], @racket['word-back], @racket['word-forward],
+@racket['row-start], @racket['row-end], @racket['text-start], @racket['text-end], @racket['select-all],
+@racket['delete-back], @racket['delete-forward], @racket['delete-word-back], @racket['delete-word-forward],
+@racket['delete-to-row-start], @racket['new-line], @racket['undo], @racket['redo], @racket['copy], @racket['cut] and
+@racket['paste].}
+@defstruct*[view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
+                          [extend? boolean?] [time real?])]{What a command is given: the document, the view's state, the
+text as laid out, the rows in a page, whether to extend the selection, and the event's time. A command returns a
+@racket[text-view-state] (the caret moved), a transaction (the text changed), @racket[#t] (done, nothing to change), or
+@racket[#f] (not for this command, so the key goes on).}
+@defproc[(view-replace [c view-context?] [text string?] [#:from from exact-nonnegative-integer? _selection-start]
+                       [#:to to exact-nonnegative-integer? _selection-end] [#:event event symbol? 'type]) transaction?]{
+The edit that puts @racket[text] in place of a range, the selection when none is given, and the caret after it.}
+@defproc[(view-move [state text-view-state?] [pos exact-nonnegative-integer?] [affinity affinity/c 'after]
+                    [#:extend? extend? any/c #f] [#:goal-x goal-x (or/c #f real?) #f]) text-view-state?]{The state with
+the caret at @racket[pos], and the selection's other end left behind when @racket[extend?].}
+@defproc[(key->command [keymap text-keymap/c] [key (or/c char? symbol?)] [mods (listof symbol?)])
+         (values (or/c #f procedure?) boolean?)]{The command a key runs, and whether it extends the selection.}
+@defproc[(word-range [text text?] [pos exact-nonnegative-integer?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]{
+The word at a position, or the run of spaces or other signs there.}
+@deftogether[(@defstruct*[text-view-state ([top exact-nonnegative-integer?] [offset (>=/c 0)] [scroll-x (>=/c 0)]
+                                           [anchor exact-nonnegative-integer?] [caret exact-nonnegative-integer?]
+                                           [affinity affinity/c] [goal-x (or/c #f real?)] [preedit (or/c #f preedit?)])]
+              @defstruct*[preedit ([text string?] [start exact-nonnegative-integer?] [length exact-nonnegative-integer?])]
+              @defthing[initial-text-view-state text-view-state?])]{Where one view is: the row at its top, by a
+position in it and the distance scrolled past its start; how far it is scrolled sideways; the selection; the x that Up
+and Down keep to; and an input method's composition.}
+@deftogether[(@defproc[(view-selection-from [state text-view-state?]) exact-nonnegative-integer?]
+              @defproc[(view-selection-to [state text-view-state?]) exact-nonnegative-integer?])]{The selection's ends in
+the text's order.}
+@defproc[(view-map [state text-view-state?] [c changes?]) text-view-state?]{The state after the text changed under it.}
+@deftogether[(@defproc[(view-scroll [state text-view-state?] [flow text-flow?] [dy real?] [height (>=/c 0)]) text-view-state?]
+              @defproc[(view-reveal [state text-view-state?] [flow text-flow?] [height (>=/c 0)] [width (or/c #f (>=/c 0))])
+                       text-view-state?])]{The state scrolled by @racket[dy], not past either end of the text; and
+scrolled as little as shows the caret in a view of that size.}
+
+@subsection{A text in rows}
+@defmodule[rally/text-flow]
+This section is for authors of elements that show long texts in ways the text view does not. A text flow is a text with
+its decorations and a width, and answers where things are. It lays out only the rows it is asked about.
+
+@examples[#:eval ev #:label "Rows of a text 80 wide:"
+(define flow
+  (make-text-flow (string->text "some words that wrap\nand a line")
+                  #:shaper (current-text-shaper) #:theme light-theme #:font (make-font #:size 12) #:ink "black"
+                  #:width 80))
+(let loop ([row (flow-row-at flow 0)])
+  (if row
+      (cons (cons (flow-row-start row) (flow-row-end row)) (loop (flow-row-after flow row)))
+      '()))]
+
+@defproc[(make-text-flow [text text?] [#:shaper shaper text-shaper?] [#:theme theme theme?] [#:font font (is-a?/c font%)]
+                         [#:ink ink color/c] [#:width width (or/c #f (>=/c 0)) #f]
+                         [#:sources sources (listof decoration-source/c) '()] [#:spacing spacing (>=/c 1) 1.25]
+                         [#:cache cache flow-cache? (make-flow-cache)]) text-flow?]{A text to be shown, wrapped to
+@racket[width] or not at all. Flows made one after another with the same @racket[cache] lay out only what changed.}
+@deftogether[(@defproc[(text-flow? [v any/c]) boolean?] @defproc[(text-flow-text [flow text-flow?]) text?]
+              @defproc[(make-flow-cache) flow-cache?] @defproc[(flow-cache? [v any/c]) boolean?])]{A flow's text, and
+the store it shares with the next ones.}
+@deftogether[(@defproc[(flow-row-at [flow text-flow?] [pos exact-nonnegative-integer?] [affinity affinity/c 'after]) flow-row?]
+              @defproc[(flow-top-row [flow text-flow?] [pos exact-nonnegative-integer?]) flow-row?]
+              @defproc[(flow-row-after [flow text-flow?] [row flow-row?]) (or/c #f flow-row?)]
+              @defproc[(flow-row-before [flow text-flow?] [row flow-row?]) (or/c #f flow-row?)])]{The row that shows a
+position, its neighbours, and the first of the rows that start where that row does: a row that holds only hints starts
+where the next one does.}
+@deftogether[(@defproc[(flow-row? [v any/c]) boolean?]
+              @defproc[(flow-row-start [row flow-row?]) exact-nonnegative-integer?]
+              @defproc[(flow-row-end [row flow-row?]) exact-nonnegative-integer?]
+              @defproc[(flow-row-width [row flow-row?]) (>=/c 0)] @defproc[(flow-row-height [row flow-row?]) (>=/c 0)]
+              @defproc[(flow-row-baseline [row flow-row?]) real?]
+              @defproc[(flow-row-first? [row flow-row?]) boolean?] @defproc[(flow-row-last? [row flow-row?]) boolean?]
+              @defproc[(flow-row-rtl? [row flow-row?]) boolean?] @defproc[(flow-row-look [row flow-row?]) row-look?]
+              @defstruct*[row-look ([style text-style?] [gutter (listof gutter-mark?)])])]{The parts of a row:
+the positions it holds, its size, how far down its letters stand, whether it is the first or the last of its line,
+whether its line reads from right to left, and what its line's decorations say of it.}
+@deftogether[(@defproc[(flow-caret-x [flow text-flow?] [row flow-row?] [pos exact-nonnegative-integer?] [affinity affinity/c 'after]) real?]
+              @defproc[(flow-hit [flow text-flow?] [row flow-row?] [x real?]) (values exact-nonnegative-integer? affinity/c)]
+              @defproc[(flow-spans [flow text-flow?] [row flow-row?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])
+                       (listof (cons/c real? (>=/c 0)))])]{Where the caret goes in a row, the position nearest an x, and
+the pieces of the row a range covers, each an x and a width.}
+@deftogether[(@defproc[(flow-move [flow text-flow?] [pos exact-nonnegative-integer?] [affinity affinity/c] [direction (or/c 'left 'right)])
+                       (values exact-nonnegative-integer? affinity/c)]
+              @defproc[(flow-step [flow text-flow?] [pos exact-nonnegative-integer?] [direction (or/c 'back 'forward)])
+                       exact-nonnegative-integer?])]{One step of the caret, as drawn and in reading order. What is hidden
+is passed over, and what is replaced is one step.}
+@defproc[(flow-hidden-range [flow text-flow?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])
+         (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]{The first range in reach that is
+hidden or replaced, whole.}
+@deftogether[(@defproc[(flow-style-font [flow text-flow?] [style (or/c #f symbol? text-style?)]) (is-a?/c font%)]
+              @defproc[(flow-style-ink [flow text-flow?] [style (or/c #f symbol? text-style?)]) color/c]
+              @defproc[(flow-color [flow text-flow?] [color (or/c symbol? color/c)]) color/c])]{What a style and a
+colour's role are in this flow's theme.}
+@defproc[(draw-flow-row! [g gfx?] [flow text-flow?] [row flow-row?] [x real?] [y real?] [#:under under (-> any) void]) void?]{
+Draws a row with its top left corner at @racket[x], @racket[y]. @racket[under] is called after the backgrounds and before
+the letters, to draw a selection.}
+@defproc[(draw-flow-text! [g gfx?] [flow text-flow?] [text string?] [style (or/c #f symbol? text-style?)] [x real?]
+                          [baseline real?] [#:right? right? boolean?]) void?]{Draws a short text of the view's own, such
+as a line number, on a baseline. With @racket[right?], @racket[x] is where it ends.}
 
 @subsection{Scrolling}
 @defmodule[rally/elements/scroll-area]
@@ -1291,7 +1547,9 @@ It is drawn at the next frame:
 @defmodule[rally/text-layout]
 
 This section is for authors of elements that draw text a person can point at or edit. An application uses
-@racket[text] and @racket[text-field], which need none of it.
+@racket[text] and @racket[text-field], which need none of it. Every control draws its text as a text
+layout, so letters are joined and ordered as their script asks in a button, a list row or a menu as they are in a
+text field, and text that is too wide is cut between whole characters.
 
 A @deftech{text layout} is one paragraph placed in lines. It says where each character the reader sees is, in any
 script and in either direction, so that a caret, a click and a selection agree with what is drawn. It is a value: to
@@ -1318,13 +1576,17 @@ affinity that @racket[text-layout-hit] and @racket[text-layout-move] return toge
 
 @defproc[(lay-out-text [shaper text-shaper?] [runs (non-empty-listof styled-run?)]
                        [#:width width (or/c #f (>=/c 0)) #f]
-                       [#:direction direction (or/c 'auto 'ltr 'rtl) 'auto]) text-layout?]{
+                       [#:direction direction (or/c 'auto 'ltr 'rtl) 'auto]
+                       [#:indent indent real? 0]) text-layout?]{
 Lays out the paragraph that @racket[runs] make up together, wrapped to @racket[width], or in one line when it is
-@racket[#f]. With @racket['auto] the first letter with a direction decides the paragraph's.}
+@racket[#f]. With @racket['auto] the first letter with a direction decides the paragraph's. The first
+line is set in by @racket[indent], or the others are when it is negative.}
 @defstruct*[styled-run ([text string?] [font (is-a?/c font%)] [ink color/c])]{A piece of a paragraph. The text holds
 no line break. Runs that differ only in @racket[ink] are shaped as one, so a colour can change inside a joined word.}
 @defproc[(draw-text-layout! [g gfx?] [layout text-layout?] [x real?] [y real?]) void?]{Draws the layout with its top
 left corner at @racket[x], @racket[y]. The surface must be an image's; every host's is.}
+@defproc[(draw-text-layout-line! [g gfx?] [layout text-layout?] [line exact-nonnegative-integer?] [x real?] [y real?]) void?]{
+Draws one line, counted from 0, with its top at @racket[y].}
 @deftogether[(@defproc[(text-layout? [v any/c]) boolean?]
               @defproc[(text-layout-text [layout text-layout?]) string?]
               @defproc[(text-layout-lines [layout text-layout?]) (listof layout-line?)]
@@ -1343,6 +1605,10 @@ need more than one.}
                            [direction (or/c 'left 'right)]) (values exact-nonnegative-integer? affinity/c)]{One step
 past the character drawn on that side of the caret, going on to the next line in reading order. At the paragraph's end
 the position stays.}
+@defproc[(text-layout-step [layout text-layout?] [pos exact-nonnegative-integer?] [affinity affinity/c]
+                           [direction (or/c 'left 'right)] [good? (-> exact-nonnegative-integer? affinity/c any/c)])
+         (values exact-nonnegative-integer? affinity/c)]{The first of the steps that way whose place is @racket[good?], or
+where the caret was when none is.}
 @defthing[affinity/c flat-contract?]{@racket['before] or @racket['after].}
 @defparam[current-caret-order order (or/c 'visual 'logical)]{What the arrow keys follow: what is drawn, as on macOS and
 GNOME, or the reading order, as on Windows. The default is the system's.}
@@ -1353,14 +1619,14 @@ place in the layout, and its @racket[cluster]s from left to right as drawn.}
                      [rtl? boolean?])]{One character as the reader sees it, which may be several in the string.}
 
 @subsection{Shapers}
-@defmodule[rally/host/pango-text]
+@defmodule[rally/pango-text]
 @defparam[current-text-shaper shaper text-shaper?]{The @tech{text shaper} elements use, @racket[pango-shaper] by default.}
 @defthing[pango-shaper text-shaper?]{Shapes and draws with Pango, on every system.}
 @defstruct*[text-shaper ([name symbol?] [shape procedure?] [draw procedure?])
             #:omit-constructor]{From @racketmodname[rally/text-layout]. @racket[shape] takes the runs, the width or
-@racket[#f] and the direction, and returns three values: whether the paragraph reads from right to left, its lines with
-the font's glyph clusters, and a handle of its own. @racket[draw] takes a surface, that handle and the place of the
-layout's top left corner. @racket[lay-out-text] turns glyph clusters into characters.}
+@racket[#f], the direction and the indent, and returns three values: whether the paragraph reads from right to left, its lines with
+the font's glyph clusters, and a handle of its own. @racket[draw] takes a surface, that handle, @racket[#f] and the
+place of the layout's top left corner, or a line's number and the left end of its baseline. @racket[lay-out-text] turns glyph clusters into characters.}
 
 @section{Running an interface}
 

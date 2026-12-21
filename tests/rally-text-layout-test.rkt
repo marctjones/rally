@@ -1,8 +1,8 @@
 #lang racket/base
-;; Text layout (text-layout.rkt, host/pango-text.rkt) and what the text field makes of it: the caret, a click and a
+;; Text layout (text-layout.rkt, pango-text.rkt) and what the text field makes of it: the caret, a click and a
 ;; selection in right-to-left text, joined letters, emoji and accents (#149). The expected places are orders and
 ;; joins, never pixel numbers, which follow the machine's fonts.
-(require rackunit racket/class racket/draw racket/list racket/string "../geom.rkt" "../gfx.rkt" "../text-layout.rkt" "../host/pango-text.rkt"
+(require rackunit racket/class racket/draw racket/list racket/string "../geom.rkt" "../gfx.rkt" "../text-layout.rkt" "../pango-text.rkt"
          "../text-lib.rkt" "../field-model.rkt" "../elements/text-field.rkt" "../private/element.rkt" "../root.rkt" "../input.rkt"
          "../host/headless.rkt" "../theme/default.rkt")
 

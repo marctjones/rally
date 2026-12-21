@@ -101,3 +101,20 @@
   (check-equal? x y "both compose to: replace b with Q")
   (check-equal? (changes-map-pos (changes 3 '((1 1 "Q"))) (changes-map-pos (changes 4 '((1 2 ""))) 1 #:side 'after) #:side 'after) 2)
   (check-equal? (changes-map-pos (changes 5 '((1 2 ""))) (changes-map-pos (changes 4 '((2 2 "Q"))) 1 #:side 'after) #:side 'after) 1))
+
+(test-case "the change between two texts turns one into the other, and reads little of a large one"
+  (parameterize ([text-chunk-max 16])
+    (run-property "changes-between" #:runs 300
+      (lambda (rng run)
+        (define s (random-text-string rng 80))
+        (define t (string->text s))
+        (define new (if (zero? (random 4 rng))
+                        (string->text (random-text-string rng 80))   ; nothing shared
+                        (changes-apply (changes (string-length s) (random-specs rng (string-length s) #:touching? #f)) t)))
+        (check-equal? (text->string (changes-apply (changes-between t new) t)) (text->string new)))))
+  (define big (string->text (make-string 200000 #\a)))
+  (define edited (text-replace big 100000 100000 "b"))
+  (define-values (start end) (text-shared-ends big edited))
+  (check-true (< (- 200000 start end) 10000) "all but the chunks around the edit")
+  (check-equal? (changes-replacements (changes-between big edited)) '((100000 100000 "b")))
+  (check-true (changes-empty? (changes-between big big))))

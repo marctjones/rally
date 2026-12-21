@@ -57,7 +57,7 @@
 (require racket/contract/base racket/match racket/math racket/string racket/list
          "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../root.rkt" "../input.rkt"
          "../grid-source.rkt" "../field-model.rkt" (only-in "../accessibility.rkt" vnode)
-         (only-in "../look.rkt" text-size fit-text box-pad-x focus-margin)
+         (only-in "../look.rkt" text-size fit-text draw-label! box-pad-x focus-margin)
          "../controls/base.rkt" (only-in "text-field.rkt" draw-text-input* text-input-key text-input-arrow text-input-scroll line-break-symbols))
 (define index/c exact-nonnegative-integer?)
 (provide grid-view grid-view-type
@@ -104,7 +104,7 @@
     [else
      (define n (nrows el))
      (define label (if (zero? n) "0" (grid-source-row-label (src el) (sub1 n))))
-     (define-values (tw th) (text-size (measure-gfx-for el) label (look-ref (element-look el) 'font)))
+     (define-values (tw th) (text-size label (look-ref (element-look el) 'font)))
      (max 32 (+ (exact-ceiling tw) (* 2 pad)))]))
 
 (define (grid-view-column-width el c)
@@ -435,10 +435,9 @@
 
 ;; The width that shows the widest text of column c among the rows in view and its heading.
 (define (fit-width el c)
-  (define g (measure-gfx-for el))
   (define font (look-ref (element-look el) 'font))
   (define bold (look-ref (element-look el 'header) 'font font))
-  (define (w-of s f) (let-values ([(w h) (text-size g (display-text s) f)]) w))
+  (define (w-of s f) (let-values ([(w h) (text-size (display-text s) f)]) w))
   (exact-ceiling
    (+ (* 2 pad) 2
       (for/fold ([m (w-of (grid-source-column-label (src el) c) font)]) ([r (in-list (shown-rows el))])
@@ -550,13 +549,13 @@
   (define e (edit el))
   (define (text-in! t x y cw f color align)
     (define avail (- (min (+ x cw) w) x (* 2 pad)))
-    (define shown (fit-text g (display-text t) (max 0 avail) f))
-    (define-values (tw th) (text-size g shown f))
+    (define shown (fit-text (display-text t) (max 0 avail) f))
+    (define-values (tw th) (text-size shown f))
     (define tx (case align
                  [(end) (- (+ x (min cw (- w x))) pad tw)]
                  [(center) (+ x (floor (/ (- (min cw (- w x)) tw) 2)))]
                  [else (+ x pad)]))
-    (draw-text! g shown (floor tx) (+ y (floor (/ (- rh th) 2))) f color))
+    (draw-label! g shown (floor tx) (+ y (floor (/ (- rh th) 2))) f color))
   ;; the cells
   (for ([r (in-list rows)])
     (define y (row-y el r))
@@ -631,7 +630,7 @@
           (values s* caret caret caret (cons from (+ from (string-length t)))))
         (values text (field-caret st) from to #f)))
   (define shown* (display-text shown))
-  (define-values (tw th) (text-size g shown* font))
+  (define-values (tw th) (text-size shown* font))
   (define ew (max 0 (min (max (rect-w cr) (+ (exact-ceiling tw) (* 2 (+ box-pad-x focus-margin)) 2)) (- w (rect-x cr)))))
   (define affinity (if comp 'before (hash-ref (data el) 'affinity 'after)))
   (define scroll (text-input-scroll shown* font #f caret (max 0 (- ew (* 2 (+ box-pad-x focus-margin)))) affinity))

@@ -2,7 +2,7 @@
 ;; One paragraph of text laid out in lines (layer 0; design section 6, "Text layout"): where each character the
 ;; reader sees is, in any script and either direction, so that a caret, a selection and a click agree with what is
 ;; drawn. This module is data and pure functions over it. Shaping, which needs a font engine, is a text-shaper's
-;; work (host/pango-text.rkt is one); a shaper gives the glyph clusters of each line and draws them, no more.
+;; work (pango-text.rkt is one); a shaper gives the glyph clusters of each line and draws them, no more.
 ;;
 ;;   (styled-run text font ink)                 a piece of the paragraph; ink is its colour
 ;;   (lay-out-text shaper runs #:width #:direction)  -> text-layout
@@ -66,7 +66,8 @@
 ;; clusters: in the order they are drawn, left to right. x: where the line's text starts.
 (struct layout-line (from to x top height baseline clusters) #:transparent)
 (struct text-shaper (name shape draw))
-(struct text-layout (text lines rtl? width height shaper handle))
+;; runs, wrap, direction, indent: what it was made from (wrap is the width it was given to wrap at, or #f).
+(struct text-layout (text lines rtl? width height shaper handle runs wrap direction indent))
 
 ;; What the arrow keys follow in text of both directions: the drawn order, as on macOS and GNOME, or the reading
 ;; order, as on Windows.
@@ -80,19 +81,24 @@
   (text-layout text cut rtl?
                (for*/fold ([w 0]) ([ln (in-list cut)] [c (in-vector (layout-line-clusters ln))]) (max w (+ (cluster-x c) (cluster-w c))))
                (for/fold ([h 0]) ([ln (in-list cut)]) (max h (+ (layout-line-top ln) (layout-line-height ln))))
-               shaper handle))
+               shaper handle runs width direction indent))
 
 ;; Under a recording surface (a display list), one operation of its own: the shaper draws past the surface's
 ;; calls, so there is nothing else to record.
+;; What a layout says of itself in a display list, as data: all it was made from, so two that draw alike compare equal.
+(define (made-from l)
+  (list (for/list ([r (in-list (text-layout-runs l))]) (list (styled-run-text r) (styled-run-font r) (styled-run-ink r)))
+        (text-layout-wrap l) (text-layout-direction l) (text-layout-indent l)))
 (define (draw-text-layout! g l x y)
-  (draw-or-record! g (list 'text-layout (text-layout-text l) x y)
+  (draw-or-record! g (list 'text-layout (made-from l) x y)
                    (lambda (g) ((text-shaper-draw (text-layout-shaper l)) g (text-layout-handle l) #f x y))))
-;; A shaper draws a line from the left end of its baseline.
+;; A shaper draws a line from the left end of its baseline. Recorded as an operation of its own, as a whole layout is.
 (define (draw-text-layout-line! g l i x y)
   (define ln (list-ref (text-layout-lines l) i))
-  (draw-or-record! g (list 'text-layout-line (text-layout-text l) i x y)
-                   (lambda (g) ((text-shaper-draw (text-layout-shaper l)) g (text-layout-handle l) i
-                                (+ x (layout-line-x ln)) (+ y (- (layout-line-baseline ln) (layout-line-top ln)))))))
+  (draw-or-record! g (list 'text-layout-line (made-from l) i x y)
+                   (lambda (g)
+                     ((text-shaper-draw (text-layout-shaper l)) g (text-layout-handle l) i
+                      (+ x (layout-line-x ln)) (+ y (- (layout-line-baseline ln) (layout-line-top ln)))))))
 
 ;; A shaper's clusters follow the font: a ligature (ffi) is one cluster of three characters, and an accent the font
 ;; has no joined glyph for is a cluster of its own. The caret follows the reader, so a ligature is shared out among

@@ -17,7 +17,7 @@
 ;; as one edit) or emptied. The painter keeps the caret's rectangle under 'caret-rect in the
 ;; element's data, where the host finds it for the candidate window (root.rkt's root-caret-rect).
 (require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt"
-         "../field-model.rkt" "../text-layout.rkt" "../host/pango-text.rkt"
+         "../field-model.rkt" "../text-layout.rkt" "../pango-text.rkt"
          (only-in "../text-lib.rkt" grapheme-next grapheme-previous)
          (only-in "../look.rkt" focus-margin box-pad-x text-pad-y)
          "../controls/base.rkt")
