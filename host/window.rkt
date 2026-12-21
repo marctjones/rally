@@ -34,6 +34,7 @@
 ;;   (set-app-name! s)       the application's name in the menu bar and the Dock (macOS); call it
 ;;                           before the first window opens
 ;;   (window-root w)  (window-close! w)  (window-closed? w)  (window-run-frame! w)
+;;   (set-window-title! w s)          the title bar's text, e.g. the document now shown
 ;;   (window-content w)      the tree open-window was given (window-root's element on cocoa; below
 ;;                           the drawn menu bar elsewhere)
 ;;   (window-menu-strip w)   the drawn menu bar's strip, or #f on cocoa (tests, accessibility)
@@ -46,7 +47,8 @@
 ;;   (call-after ms thunk) -> cancel   once, after ms milliseconds; (cancel) before then stops it
 ;;   (clipboard-text) -> string or #f  (set-clipboard-text! s)      plain text
 ;;   (choose-file w mode on-done #:title #:directory #:name #:filters #:multiple?)
-;;       the OS's open (mode 'open) or save ('save) dialog, attached to window w where the OS can;
+;;       the OS's open (mode 'open), save ('save) or choose-a-folder ('folder) dialog, attached to
+;;       window w where the OS can;
 ;;       it does not block: (on-done paths) runs later, paths a list of path strings or #f if
 ;;       cancelled. filters: (list (list label (list glob ...)) ...), e.g. '(("Markdown" ("*.md")))
 ;;   (system-appearance) -> 'light or 'dark
@@ -88,6 +90,7 @@
   [window-content (-> any/c element?)]
   [window-menu-strip (-> any/c (or/c #f element?))]
   [window-close! (-> any/c any)]
+  [set-window-title! (-> any/c string? void?)]
   [window-closed? (-> any/c boolean?)]
   [window-run-frame! (-> any/c any)]
   [set-menu-bar! (-> menu-bar*? any)]
@@ -97,7 +100,7 @@
   [call-after (-> (>=/c 0) (-> any) (-> void?))]
   [clipboard-text (-> (or/c #f string?))]
   [set-clipboard-text! (-> string? void?)]
-  [choose-file (->* ((or/c #f any/c) (or/c 'open 'save) (-> paths/c any))
+  [choose-file (->* ((or/c #f any/c) (or/c 'open 'save 'folder) (-> paths/c any))
                     (#:title (or/c #f string?) #:directory (or/c #f path-string?)
                      #:name (or/c #f string?) #:filters filters/c #:multiple? boolean?)
                     void?)]
@@ -207,6 +210,7 @@
   (define f (hash-ref frames w #f))
   (and f (menu-bar-frame-strip f)))
 (define (window-close! w) (native-window-close! w))
+(define (set-window-title! w s) (native-window-set-title! w s))
 (define (window-closed? w) (not (memq w (open-windows (backend)))))
 (define (window-run-frame! w) (native-window-render! w))
 

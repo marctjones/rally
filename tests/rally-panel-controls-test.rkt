@@ -4,7 +4,7 @@
          "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../icon.rkt" "../theme.rkt" "../color.rkt"
          "../controls/base.rkt" "../controls/simple.rkt" "../controls/icon-button.rkt"
          "../controls/toolbar.rkt" "../controls/tabs.rkt" "../elements/split-pane.rkt"
-         "../theme/default.rkt" "../host/headless.rkt")
+         "../theme/default.rkt" "../host/headless.rkt" "../signal.rkt")
 
 (define (center el)
   (define b (element-absolute-bounds el))
@@ -169,6 +169,27 @@
   (check-equal? (accessibility-tree* sp)
                 '(splitter #f 300 (focused horizontal) (focus set-value) ()
                            ((label "side" #f () () () ()) (label "editor" #f () () () ())))))
+
+(test-case "split pane: a hidden first pane takes no room and has no divider"
+  (define shown (signal #t))
+  (define a (text "side" #:visible? shown)) (define b (text "editor"))
+  (define sp (split-pane a b #:position 120))
+  (define hl (make-headless sp #:width 500 #:height 200 #:theme light-theme))
+  (headless-frame! hl)
+  (check-equal? (rect-x (element-bounds b)) 126)
+  (signal-set! shown #f)
+  (headless-frame! hl)
+  (check-equal? (rect-x (element-bounds b)) 0 "the second pane fills the split")
+  (check-equal? (rect-w (element-bounds b)) 500)
+  (check-equal? (split-pane-position sp) 0)
+  (check-false (element-focusable? sp) "no divider to tab to")
+  (root-pointer! (headless-root hl) 'pointer-down 3 50)
+  (root-pointer! (headless-root hl) 'pointer-move 100 50)
+  (root-pointer! (headless-root hl) 'pointer-up 100 50)
+  (check-equal? (split-pane-position sp) 0 "nothing to drag")
+  (signal-set! shown #t)
+  (headless-frame! hl)
+  (check-equal? (rect-x (element-bounds b)) 126 "shown again at its position"))
 
 (test-case "split pane: vertical, and right to left"
   (define a (text "top")) (define b (text "bottom"))

@@ -11,6 +11,9 @@
 ;;   'tab-list  horizontal: Left and Right (mirrored right to left) select and wrap, Home, End
 ;;   'list-box  the list's keys; a single click activates (a choice's list of choices)
 ;;
+;; #:activate-on 'click makes one click activate a list or tree row too (a sidebar of files, where a
+;; click opens one); a click on a chevron still only opens or closes.
+;;
 ;;   (list-view #:source (tree-source roots children #:label name-of #:key path-of) #:role 'tree
 ;;          #:expanded (hash) #:selected key
 ;;          #:on-select (lambda (item) ...) #:on-activate (lambda (item) ...)
@@ -415,6 +418,9 @@
      (cond
        [(not i) (void)]
        [(memq (list-view-role el) '(menu list-box)) (activate! el i)]
+       ;; #:activate-on 'click: one click activates (a sidebar of files, where a click opens one)
+       [(eq? (property el 'activate-on) 'click)
+        (when (and (= (pointer-event-clicks e) 1) (not (on-chevron? el i (event-x e)))) (activate! el i))]
        [(and (= (pointer-event-clicks e) 2) (not (on-chevron? el i (event-x e))))
         (when (eq? (list-view-role el) 'tree) (toggle! el i))
         (activate! el i)])
@@ -514,7 +520,8 @@
                          [empty #f paint #:contract (or/c #f string?)]
                          [on-select #f #:contract (callback/c 1)]
                          [on-activate #f #:contract (callback/c 1)]
-                         [on-expand #f #:contract (callback/c 2)]))
+                         [on-expand #f #:contract (callback/c 2)]
+                         [activate-on 'double #:contract (or/c 'double 'click)]))
   #:content 'source
   #:intrinsic intrinsic
   #:paint paint

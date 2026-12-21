@@ -114,6 +114,24 @@
   (check-equal? activated '(("docs")))
   (check-equal? (list-ref (labels el) 5) "  guide.md" "the double click opened docs"))
 
+(test-case "#:activate-on 'click: one click activates a row, once; the chevron still only toggles"
+  (define activated '())
+  (define el (tree-view #:activate-on 'click #:on-activate (lambda (it) (set! activated (cons it activated)))))
+  (define hl (setup el))
+  (define rh (look-ref (element-look el) 'control-height))
+  (headless-click! hl 120 (+ (* 2 rh) (quotient rh 2)))
+  (check-equal? activated '(("README.md")))
+  (headless-click! hl 14 (quotient rh 2))
+  (check-equal? activated '(("README.md")) "the chevron activates nothing")
+  (check-equal? (take (labels el) 2) '("src -" "  main.rkt"))
+  ;; a double click is one activation, not two
+  (define y (+ rh (quotient rh 2)))
+  (root-pointer! (headless-root hl) 'pointer-down 120 y)
+  (root-pointer! (headless-root hl) 'pointer-up 120 y)
+  (root-pointer! (headless-root hl) 'pointer-down 120 y #:clicks 2)
+  (root-pointer! (headless-root hl) 'pointer-up 120 y #:clicks 2)
+  (check-equal? activated '(("src" "main.rkt") ("README.md"))))
+
 (test-case "virtualized: 100,000 rows draw and scroll; only the rows in view are reported"
   (define el (list-view #:source (list-source (build-vector 100000 values) #:label (lambda (i) (format "Row ~a" i)))))
   (define hl (setup el 200 240))

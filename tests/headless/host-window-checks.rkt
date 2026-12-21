@@ -44,6 +44,20 @@
   (for ([_ (in-range 10)] #:break (not (eq? cancelled 'none))) (run-host-step! #:timeout 0.05))
   (check-false cancelled))
 
+(test-case "set-window-title! changes the title bar's text"
+  (set-window-title! w "notes.md")
+  (define h (car ((headless-control) 'windows)))
+  (check-equal? ((headless-control) 'title h) "notes.md"))
+
+(test-case "choose-file 'folder asks the host for one folder"
+  (define got 'none)
+  (parameterize ([current-file-choice (lambda (mode title dir name filters multiple?)
+                                        (list (format "~a:~a:~a" mode dir multiple?)))])
+    (choose-file w 'folder (lambda (ps) (set! got ps)) #:directory "/tmp" #:multiple? #t))
+  (for ([_ (in-range 10)] #:break (not (eq? got 'none))) (run-host-step! #:timeout 0.05))
+  ;; one folder only: #:multiple? is an open dialog's
+  (check-equal? got '("folder:/tmp:#f")))
+
 (test-case "system-appearance is the backend's, and a following window gets a theme for it"
   (check-eq? (system-appearance) 'light)
   (define asked '())

@@ -5,7 +5,7 @@
 ;; hands them to `done`, which must queue them and return.
 ;;
 ;;   (begin-file-panel! ns-window mode title directory name filters multiple? done)
-;;       mode: 'open or 'save; directory, name: strings or #f
+;;       mode: 'open, 'save or 'folder (an open panel that chooses one folder); directory, name: strings or #f
 ;;       filters: (listof (list label (listof glob))); only "*.ext" globs restrict the panel,
 ;;                and "*" or "*.*" in any filter allows every type
 ;;       done: called once with a list of path strings, or #f when the panel was cancelled
@@ -43,9 +43,15 @@
              (tell NSArray arrayWithObjects: #:type (_list i _NSString) exts
                    count: #:type _NSUInteger (length exts)))
       (tellv panel setAllowsOtherFileTypes: #:type _BOOL any?))
-    (when (eq? mode 'open)
-      (tellv panel setCanChooseFiles: #:type _BOOL #t)
-      (tellv panel setAllowsMultipleSelection: #:type _BOOL multiple?))
+    (case mode
+      [(open)
+       (tellv panel setCanChooseFiles: #:type _BOOL #t)
+       (tellv panel setAllowsMultipleSelection: #:type _BOOL multiple?)]
+      [(folder)
+       (tellv panel setCanChooseFiles: #:type _BOOL #f)
+       (tellv panel setCanChooseDirectories: #:type _BOOL #t)
+       (tellv panel setAllowsMultipleSelection: #:type _BOOL #f)]
+      [else (void)])
     (tellv panel setCanCreateDirectories: #:type _BOOL #t)
     (when (and title (not (string=? title "")))
       (tellv panel setMessage: #:type _NSString title))
@@ -58,7 +64,7 @@
     (define (finished blk result)
       (define paths
         (and (= result 1) ; NSModalResponseOK
-             (if (eq? mode 'open)
+             (if (memq mode '(open folder))
                  (let ([urls (tell panel URLs)])
                    (for/list ([i (in-range (tell #:type _NSUInteger urls count))])
                      (url->path-string (tell urls objectAtIndex: #:type _NSUInteger i))))

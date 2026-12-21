@@ -96,6 +96,8 @@
 (define-gtk gtk_file_dialog_open_multiple_finish (_fun _pointer _pointer (_ptr io _pointer) -> _pointer))
 (define-gtk gtk_file_dialog_save (_fun _pointer _pointer _pointer _fpointer _intptr -> _void))
 (define-gtk gtk_file_dialog_save_finish (_fun _pointer _pointer (_ptr io _pointer) -> _pointer))
+(define-gtk gtk_file_dialog_select_folder (_fun _pointer _pointer _pointer _fpointer _intptr -> _void))
+(define-gtk gtk_file_dialog_select_folder_finish (_fun _pointer _pointer (_ptr io _pointer) -> _pointer))
 ;; GtkAlertDialog (GTK 4.10+). gtk_alert_dialog_new takes a printf format; Rally always passes "%s".
 (define-gtk gtk_alert_dialog_new (_fun #:varargs-after 1 _string/utf-8 _string/utf-8 -> _pointer))
 (define-gtk gtk_alert_dialog_set_detail (_fun _pointer _string/utf-8 -> _void))
