@@ -10,7 +10,7 @@
 ;; racket/draw's own drawing is not used for this text. It lays characters out one at a time, or, combined, chooses
 ;; other substitute fonts than Pango does and does not say where the glyphs went; a caret placed by one and glyphs
 ;; drawn by the other would not meet. Widths here do not follow the screen's scale (no hinting of metrics).
-(require (for-syntax racket/base) ffi/unsafe racket/class (only-in racket/contract/base contract-out parameter/c) racket/draw racket/list racket/runtime-path
+(require (for-syntax racket/base) ffi/unsafe racket/class (only-in racket/contract/base contract-out parameter/c) racket/draw racket/list racket/promise racket/runtime-path
          racket/draw/unsafe/cairo racket/draw/unsafe/pango
          "color.rkt" "gfx.rkt" "text-layout.rkt")
 (provide (contract-out [pango-shaper text-shaper?]
@@ -98,7 +98,9 @@
     c)))
 
 ;; Characters Pango would stop at or refuse, each replaced by one other, so positions stay.
-(define (clean s) (regexp-replace* #rx"[\u0000\uFFFE\uFFFF]" s "\uFFFD"))
+(define (refused? c) (memv c '(#\nul #\uFFFE #\uFFFF)))
+(define (clean s) (if (for/or ([c (in-string s)]) (refused? c)) (replace-refused s) s))
+(define (replace-refused s) (build-string (string-length s) (lambda (i) (let ([c (string-ref s i)]) (if (refused? c) #\uFFFD c)))))
 
 ;; The character position of each byte that starts one, and the end's; identity for ASCII.
 (define (byte->char s n-bytes)
@@ -110,85 +112,105 @@
      (vector-set! v n-bytes (string-length s))
      (lambda (b) (vector-ref v b))]))
 
-(define (attributes runs)
-  (define all (pango_attr_list_new))
+
+;; What differs from the layout's own font, and the inks when they are not one shared ink; #f when nothing does.
+(define (attributes runs texts one-ink?)
+  (define all #f)
   (define (add! a from to)
+    (unless all (set! all (pango_attr_list_new)))
     (define p (cast a _pointer _attribute-pointer))
     (set-attribute-start! p from) (set-attribute-end! p to)
     (insert-attribute! all a))
+  (define ends (let loop ([at 0] [ts texts]) (if (null? ts) '() (let ([end (+ at (string-utf-8-length (car ts)))]) (cons end (loop end (cdr ts)))))))
+  (define starts (cons 0 ends))
   ;; runs that differ in colour only share one font attribute: a new one would start a new item, and break a joined word
-  (for/fold ([at 0]) ([group (in-list (group-by-neighbour runs))])
-    (define end (+ at (for/sum ([r (in-list group)]) (bytes-utf-8-size (clean (styled-run-text r))))))
-    (when (< at end) (add! (pango_attr_font_desc_new (description-of (styled-run-font (car group)))) at end))
-    end)
-  (for/fold ([at 0]) ([r (in-list runs)])
-    (define s (clean (styled-run-text r)))
-    (define end (+ at (bytes-utf-8-size s)))
-    (define ink (parse-color (styled-run-ink r)))
-    (define font (styled-run-font r))
-    (when (< at end)
+  (define groups (group-by-neighbour runs))
+  (when (pair? (cdr groups))
+    (for/fold ([starts starts] [ends ends] #:result (void)) ([group (in-list groups)])
+      (define k (length group))
+      (define from (car starts)) (define to (list-ref ends (sub1 k)))
+      (when (< from to) (add! (pango_attr_font_desc_new (description-of (styled-run-font (car group)))) from to))
+      (values (drop starts k) (drop ends k))))
+  (for ([r (in-list runs)] [s (in-list texts)] [at (in-list starts)] [end (in-list ends)] #:when (< at end))
+    (unless one-ink?
+      (define ink (parse-color (styled-run-ink r)))
       (add! (new-foreground (* 257 (send ink red)) (* 257 (send ink green)) (* 257 (send ink blue))) at end)
       (define alpha (inexact->exact (round (* 65535 (send ink alpha)))))
-      (when (< alpha 65535) (add! (new-alpha (max 1 alpha)) at end))
-      (when (send font get-underlined) (add! (new-underline 1) at end))
-      (when emoji-family
-        (for ([m (in-list (regexp-match-positions* emoji-rx s))])
-          (define from (+ at (bytes-utf-8-size (substring s 0 (car m)))))
-          (add! (pango_attr_family_new emoji-family) from (+ from (bytes-utf-8-size (substring s (car m) (cdr m))))))))
-    end)
+      (when (< alpha 65535) (add! (new-alpha (max 1 alpha)) at end)))
+    (when (send (styled-run-font r) get-underlined) (add! (new-underline 1) at end))
+    (when (and emoji-family (for/or ([c (in-string s)]) (char=? c #\uFE0F)))
+      (for ([m (in-list (regexp-match-positions* emoji-rx s))])
+        (define from (+ at (string-utf-8-length s 0 (car m))))
+        (add! (pango_attr_family_new emoji-family) from (+ from (string-utf-8-length s (car m) (cdr m)))))))
   all)
 ;; runs in lists of neighbours with one font
 (define (group-by-neighbour runs)
   (for/foldr ([out '()]) ([r (in-list runs)])
     (if (and (pair? out) (eq? (styled-run-font r) (styled-run-font (caar out)))) (cons (cons r (car out)) (cdr out)) (cons (list r) out))))
-(define (bytes-utf-8-size s) (string-utf-8-length s))
 ;; A character followed by U+FE0F asks for its colour form. On macOS Pango's choice of font does not follow it (a red
 ;; heart came out as a small outline), so the colour font is named.
 (define emoji-family (and (eq? (system-type) 'macosx) "Apple Color Emoji"))
 (define emoji-rx #rx".\uFE0F\u20E3?")
 
-(define (shape runs width direction indent)
-  (define text (apply string-append (map (lambda (r) (clean (styled-run-text r))) runs)))
+(define (shape runs width direction indent one-ink?)
+  (define texts (map (lambda (r) (clean (styled-run-text r))) runs))
+  (define text (apply string-append texts))
   (define bs (string->bytes/utf-8 text))
-  (define c (context (eq? direction 'rtl)))
-  (define layout (pango_layout_new c))
-  (pango_layout_set_auto_dir layout (eq? direction 'auto))
+  (define layout (pango_layout_new (context (eq? direction 'rtl))))
+  (unless (eq? direction 'auto) (pango_layout_set_auto_dir layout #f))   ; Pango's own default is to find it
   ;; Pango turns left into right for a right-to-left paragraph only where it found the direction itself
   (when (eq? direction 'rtl) (pango_layout_set_alignment layout 2))
-  (pango_layout_set_font_description layout (description-of (styled-run-font (car runs))))   ; an empty line's height
+  (pango_layout_set_font_description layout (description-of (styled-run-font (car runs))))
   (unless (zero? indent) (pango_layout_set_indent layout (inexact->exact (round (* units indent)))))
   (when width
     (pango_layout_set_width layout (inexact->exact (round (* units width))))
     (pango_layout_set_wrap layout word-char-wrap))
   (set-text layout bs (bytes-length bs))
-  (pango_layout_set_attributes layout (attributes runs))
+  (define attrs (attributes runs texts one-ink?))
+  (when attrs (pango_layout_set_attributes layout attrs))
   (define at (byte->char text (bytes-length bs)))
-  (define iter (pango_layout_get_iter layout))
-  (define box (make-PangoRectangle 0 0 0 0))
-  (define-values (lines rtl?) (read-lines iter box at))
-  (pango_layout_iter_free iter)
+  (define-values (rtl? lines) (read-lines layout at))
   (values rtl? lines layout))
 
-;; Every line, with its clusters in the order they are drawn. A cluster ends where the next one in the line's text
-;; starts, or at the line's end.
-(define (read-lines iter box at)
-  (let loop ([out '()] [rtl? #f])
-    (define ln (cast (pango_layout_iter_get_line_readonly iter) _pointer _line-pointer))
-    (define start (line-start ln)) (define end (+ start (line-length ln)))
-    (define this-rtl? (line-rtl? ln))
-    (pango_layout_iter_get_line_extents iter #f box)
-    (define x (points (PangoRectangle-x box))) (define top (points (PangoRectangle-y box)))
-    (define height (points (PangoRectangle-height box)))
-    (define baseline (points (pango_layout_iter_get_baseline iter)))
-    (define-values (raw more?) (read-clusters iter box start end))
-    (define starts (sort (map car raw) <))
-    (define ends (for/hasheqv ([s (in-list starts)] [e (in-list (append (if (null? starts) '() (cdr starts)) (list end)))]) (values s e)))
-    (define clusters
-      (for/vector ([r (in-list raw)])
-        (cluster (at (first r)) (at (hash-ref ends (first r))) (second r) (third r) (fourth r))))
-    (define line (layout-line (at start) (at end) x top height baseline clusters))
-    (define all (cons line out))
-    (if more? (loop all (if (null? out) this-rtl? rtl?)) (values (reverse all) (if (null? out) this-rtl? rtl?)))))
+;; Whether the paragraph is right to left, and every line. The clusters of all lines are read together, when those of
+;; one are first asked for.
+(define (read-lines layout at)
+  (define iter (pango_layout_get_iter layout))
+  (define box (make-PangoRectangle 0 0 0 0))
+  (define rtl? (line-rtl? (line-at iter)))
+  (define clusters (delay (read-all-clusters layout at)))
+  (define lines
+    (let loop ([i 0])
+      (define ln (line-at iter))
+      (define start (line-start ln))
+      (pango_layout_iter_get_line_extents iter #f box)
+      (define line
+        (make-layout-line (at start) (at (+ start (line-length ln))) (points (PangoRectangle-x box)) (points (PangoRectangle-y box))
+                          (max 0 (points (PangoRectangle-width box))) (points (PangoRectangle-height box))
+                          (points (pango_layout_iter_get_baseline iter)) (delay (vector-ref (force clusters) i))))
+      (cons line (if (pango_layout_iter_next_line iter) (loop (add1 i)) '()))))
+  (pango_layout_iter_free iter)
+  (values rtl? lines))
+(define (line-at iter) (cast (pango_layout_iter_get_line_readonly iter) _pointer _line-pointer))
+
+;; For each line, a vector of its clusters in the order they are drawn. A cluster ends where the next one in the line's
+;; text starts, or at the line's end.
+(define (read-all-clusters layout at)
+  (define iter (pango_layout_get_iter layout))
+  (define box (make-PangoRectangle 0 0 0 0))
+  (define all
+    (let loop ()
+      (define ln (line-at iter))
+      (define start (line-start ln)) (define end (+ start (line-length ln)))
+      (define-values (raw more?) (read-clusters iter box start end))
+      (define starts (sort (map car raw) <))
+      (define ends (for/hasheqv ([s (in-list starts)] [e (in-list (append (if (null? starts) '() (cdr starts)) (list end)))]) (values s e)))
+      (define clusters
+        (for/vector ([r (in-list raw)])
+          (cluster (at (first r)) (at (hash-ref ends (first r))) (second r) (third r) (fourth r))))
+      (cons clusters (if more? (loop) '()))))
+  (pango_layout_iter_free iter)
+  (list->vector all))
 
 ;; The clusters of the line the iterator is on, each (list byte x width rtl?), and whether another line follows. The
 ;; iterator is left on that next line, which it reaches without a stop: only the index says so. A run that is #f
@@ -211,7 +233,8 @@
 
 ;; On an image, straight onto its Cairo surface, at the origin and in the clip the surface has. The text's place is
 ;; rounded to a device pixel, so a line drawn again after a scroll has the same pixels.
-(define (draw g layout line x y)
+;; ink: the colour of runs that share one, which the layout does not hold.
+(define (draw g layout line x y ink)
   (define-values (image ox oy clip) (gfx-bitmap-target g))
   (unless image
     (raise-arguments-error 'draw-text-layout! "text layouts draw on an image only" "surface" g))
@@ -223,6 +246,9 @@
     (cairo_rectangle cr (exact->inexact (first clip)) (exact->inexact (second clip)) (exact->inexact (third clip)) (exact->inexact (fourth clip)))
     (cairo_clip cr))
   (cairo_move_to cr (exact->inexact (snap (+ x ox))) (exact->inexact (snap (+ y oy))))
+  (when ink
+    (define (part v) (/ v 255.0))
+    (cairo_set_source_rgba cr (part (send ink red)) (part (send ink green)) (part (send ink blue)) (exact->inexact (send ink alpha))))
   (if line
       (pango_cairo_show_layout_line cr (pango_layout_get_line_readonly layout line))
       (pango_cairo_show_layout cr layout))

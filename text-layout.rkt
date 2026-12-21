@@ -17,25 +17,34 @@
 ;; Positions are characters in the paragraph's text, in logical order (the order it is read and stored in). Where a
 ;; left-to-right and a right-to-left run meet, and where a line wraps, one position has two places. Its affinity
 ;; says which: 'after is beside the character after the position, 'before beside the one before it.
-(require racket/class racket/contract/base racket/draw racket/list racket/string
+(require racket/class racket/contract/base racket/draw racket/list racket/promise racket/string
          "color.rkt" "geom.rkt" "gfx.rkt" (only-in (submod "gfx.rkt" recording) draw-or-record!) (only-in "text-lib.rkt" grapheme-floor grapheme-next grapheme-previous))
 
 (define affinity/c (or/c 'before 'after))
 (define direction/c (or/c 'auto 'ltr 'rtl))
 (define paragraph/c (flat-named-contract 'text-without-line-breaks
-                                         (lambda (s) (and (string? s) (not (regexp-match? #rx"[\n\r\u2028\u2029]" s))))))
+                                         (lambda (s) (and (string? s) (not (for/or ([c (in-string s)]) (memv c '(#\newline #\return #\u2028 #\u2029))))))))
 (define (position/c l) (integer-in 0 (string-length (text-layout-text l))))
 (provide
  affinity/c
  (struct-out cluster)   ; checks its fields itself: a paragraph has one for each character
  (contract-out
   [struct styled-run ([text paragraph/c] [font (is-a?/c font%)] [ink color/c])]
-  [struct layout-line ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [x real?] [top real?]
-                       [height (>=/c 0)] [baseline real?] [clusters vector?])]
+  [layout-line? (-> any/c boolean?)]
+  [make-layout-line (-> exact-nonnegative-integer? exact-nonnegative-integer? real? real? (>=/c 0) (>=/c 0) real?
+                        (or/c vector? (promise/c vector?)) layout-line?)]
+  [layout-line-from (-> layout-line? exact-nonnegative-integer?)]
+  [layout-line-to (-> layout-line? exact-nonnegative-integer?)]
+  [layout-line-x (-> layout-line? real?)]
+  [layout-line-top (-> layout-line? real?)]
+  [layout-line-width (-> layout-line? (>=/c 0))]
+  [layout-line-height (-> layout-line? (>=/c 0))]
+  [layout-line-baseline (-> layout-line? real?)]
+  [layout-line-clusters (-> layout-line? vector?)]
   [struct text-shaper ([name symbol?]
-                       [shape (-> (listof styled-run?) (or/c #f (>=/c 0)) direction/c real?
+                       [shape (-> (listof styled-run?) (or/c #f (>=/c 0)) direction/c real? boolean?
                                   (values boolean? (listof layout-line?) any/c))]
-                       [draw (-> gfx? any/c (or/c #f exact-nonnegative-integer?) real? real? any)])]
+                       [draw (-> gfx? any/c (or/c #f exact-nonnegative-integer?) real? real? (or/c #f (is-a?/c color%)) any)])]
   [lay-out-text (->* (text-shaper? (non-empty-listof styled-run?)) (#:width (or/c #f (>=/c 0)) #:direction direction/c #:indent real?)
                      text-layout?)]
   [text-layout? (-> any/c boolean?)]
@@ -44,6 +53,8 @@
   [text-layout-rtl? (-> text-layout? boolean?)]
   [text-layout-width (-> text-layout? (>=/c 0))]
   [text-layout-height (-> text-layout? (>=/c 0))]
+  [text-layout-ink (-> text-layout? (or/c #f (is-a?/c color%)))]
+  [text-layout-in-ink (-> (and/c text-layout? text-layout-ink) color/c text-layout?)]
   [draw-text-layout! (-> gfx? text-layout? real? real? void?)]
   [draw-text-layout-line! (->i ([g gfx?] [l text-layout?] [i (l) (integer-in 0 (sub1 (length (text-layout-lines l))))] [x real?] [y real?]) [r void?])]
   [text-layout-caret (->i ([l text-layout?] [pos (l) (position/c l)]) ([affinity affinity/c]) [r rect?])]
@@ -63,11 +74,17 @@
             (unless (and (exact-nonnegative-integer? from) (exact-nonnegative-integer? to) (real? x) (real? w) (>= w 0) (boolean? rtl?))
               (raise-argument-error who "two positions, a real x, a width of 0 or more and a boolean" (list from to x w rtl?)))
             (values from to x w rtl?)))
-;; clusters: in the order they are drawn, left to right. x: where the line's text starts.
-(struct layout-line (from to x top height baseline clusters) #:transparent)
+;; x: where the line's text starts. clusters: a vector in the order they are drawn, left to right, or a promise of one:
+;; a label is measured and drawn without them, and reading them costs as much again as the shaping (#173).
+(struct layout-line (from to x top width height baseline clusters*) #:constructor-name make-layout-line #:omit-define-syntaxes)
+(define (layout-line-clusters ln) (force (layout-line-clusters* ln)))
+;; shape: runs, wrap width, direction, indent and whether the runs share one ink, to whether the paragraph is right to
+;; left, its lines and a handle. A handle does not hold a shared ink, so that one serves a label in every colour.
+;; draw: a surface, the handle, a line's index or #f for all, a place, and the shared ink or #f.
 (struct text-shaper (name shape draw))
-;; runs, wrap, direction, indent: what it was made from (wrap is the width it was given to wrap at, or #f).
-(struct text-layout (text lines rtl? width height shaper handle runs wrap direction indent))
+;; runs, wrap, direction, indent: what it was made from (wrap is the width it was given to wrap at, or #f). ink: the
+;; color% all its runs share, or #f.
+(struct text-layout (text lines rtl? width height shaper handle runs wrap direction indent ink))
 
 ;; What the arrow keys follow in text of both directions: the drawn order, as on macOS and GNOME, or the reading
 ;; order, as on Windows.
@@ -75,13 +92,24 @@
 
 (define (lay-out-text shaper runs #:width [width #f] #:direction [direction 'auto] #:indent [indent 0])
   (define text (string-append* (map styled-run-text runs)))
-  (define-values (rtl? lines handle) ((text-shaper-shape shaper) runs width direction indent))
+  (define ink (shared-ink runs))
+  (define-values (rtl? lines handle) ((text-shaper-shape shaper) runs width direction indent (and ink #t)))
   (define cut (for/list ([ln (in-list lines)])
-                (struct-copy layout-line ln [clusters (by-grapheme text ln)])))
+                (make-layout-line (layout-line-from ln) (layout-line-to ln) (layout-line-x ln) (layout-line-top ln) (layout-line-width ln)
+                                  (layout-line-height ln) (layout-line-baseline ln) (delay (by-grapheme text ln)))))
   (text-layout text cut rtl?
-               (for*/fold ([w 0]) ([ln (in-list cut)] [c (in-vector (layout-line-clusters ln))]) (max w (+ (cluster-x c) (cluster-w c))))
+               (for/fold ([w 0]) ([ln (in-list cut)]) (max w (+ (layout-line-x ln) (layout-line-width ln))))
                (for/fold ([h 0]) ([ln (in-list cut)]) (max h (+ (layout-line-top ln) (layout-line-height ln))))
-               shaper handle runs width direction indent))
+               shaper handle runs width direction indent ink))
+;; The color% all runs are drawn in, or #f when they differ.
+(define (shared-ink runs)
+  (define first-ink (styled-run-ink (car runs)))
+  (and (for/and ([r (in-list (cdr runs))]) (or (eq? (styled-run-ink r) first-ink) (equal? (color->hex (styled-run-ink r)) (color->hex first-ink))))
+       (parse-color first-ink)))
+;; l, whose runs share one ink, in another: nothing is laid out again.
+(define (text-layout-in-ink l ink)
+  (struct-copy text-layout l [ink (parse-color ink)]
+               [runs (for/list ([r (in-list (text-layout-runs l))]) (struct-copy styled-run r [ink ink]))]))
 
 ;; Under a recording surface (a display list), one operation of its own: the shaper draws past the surface's
 ;; calls, so there is nothing else to record.
@@ -91,14 +119,14 @@
         (text-layout-wrap l) (text-layout-direction l) (text-layout-indent l)))
 (define (draw-text-layout! g l x y)
   (draw-or-record! g (list 'text-layout (made-from l) x y)
-                   (lambda (g) ((text-shaper-draw (text-layout-shaper l)) g (text-layout-handle l) #f x y))))
+                   (lambda (g) ((text-shaper-draw (text-layout-shaper l)) g (text-layout-handle l) #f x y (text-layout-ink l)))))
 ;; A shaper draws a line from the left end of its baseline. Recorded as an operation of its own, as a whole layout is.
 (define (draw-text-layout-line! g l i x y)
   (define ln (list-ref (text-layout-lines l) i))
   (draw-or-record! g (list 'text-layout-line (made-from l) i x y)
                    (lambda (g)
                      ((text-shaper-draw (text-layout-shaper l)) g (text-layout-handle l) i
-                      (+ x (layout-line-x ln)) (+ y (- (layout-line-baseline ln) (layout-line-top ln)))))))
+                      (+ x (layout-line-x ln)) (+ y (- (layout-line-baseline ln) (layout-line-top ln))) (text-layout-ink l)))))
 
 ;; A shaper's clusters follow the font: a ligature (ffi) is one cluster of three characters, and an accent the font
 ;; has no joined glyph for is a cluster of its own. The caret follows the reader, so a ligature is shared out among

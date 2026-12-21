@@ -237,14 +237,13 @@
       (define-values (a _a) (if (= i 0) (values start 'after) (shown->text segs start (layout-line-from ln) 'after)))
       (define-values (b _b) (cond [(= i (sub1 kept)) (values (if complete? end next) 'before)]
                                   [else (shown->text segs start (layout-line-from (list-ref lines (add1 i))) 'after)]))
-      (define h (max (layout-line-height ln) (if (pair? (cluster-heights ln)) 0 (layout-line-height base))))
+      (define h (max (layout-line-height ln) (if (= (layout-line-from ln) (layout-line-to ln)) (layout-line-height base) 0)))
       (define full (ceiling (* h (text-flow-spacing f))))
       (list i ln a b full (floor (/ (- full h) 2)))))
   (define p (piece start end next (and next (not (and complete? (after-break t end) #t))) first? layout segs paints (make-vector kept #f) look shift
                    prefix wrap-prefix))
   (for ([r (in-vector rows)]) (vector-set! (piece-rows p) (car r) (apply flow-row p r)))
   p)
-(define (cluster-heights ln) (if (= 0 (vector-length (layout-line-clusters ln))) '() '(1)))
 (define (grapheme-end t p)
   (define from (max 0 (- p 32)))
   (+ from (grapheme-floor (text-ref-string t from (min (text-length t) (+ p 32))) (- p from))))

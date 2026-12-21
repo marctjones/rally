@@ -1612,9 +1612,25 @@ where the caret was when none is.}
 @defthing[affinity/c flat-contract?]{@racket['before] or @racket['after].}
 @defparam[current-caret-order order (or/c 'visual 'logical)]{What the arrow keys follow: what is drawn, as on macOS and
 GNOME, or the reading order, as on Windows. The default is the system's.}
-@defstruct*[layout-line ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [x real?] [top real?]
-                         [height (>=/c 0)] [baseline real?] [clusters vector?])]{One line: the positions it holds, its
-place in the layout, and its @racket[cluster]s from left to right as drawn.}
+@defproc[(text-layout-ink [layout text-layout?]) (or/c #f (is-a?/c color%))]{The colour all its runs have, or @racket[#f]
+when they differ.}
+@defproc[(text-layout-in-ink [layout (and/c text-layout? text-layout-ink)] [ink color/c]) text-layout?]{The same layout
+drawn in another colour. Nothing is laid out again. All the runs of @racket[layout] must have one ink.}
+@deftogether[(@defproc[(layout-line? [v any/c]) boolean?]
+              @defproc[(make-layout-line [from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [x real?] [top real?]
+                                         [width (>=/c 0)] [height (>=/c 0)] [baseline real?]
+                                         [clusters (or/c vector? (promise/c vector?))]) layout-line?]
+              @defproc[(layout-line-from [line layout-line?]) exact-nonnegative-integer?]
+              @defproc[(layout-line-to [line layout-line?]) exact-nonnegative-integer?]
+              @defproc[(layout-line-x [line layout-line?]) real?]
+              @defproc[(layout-line-top [line layout-line?]) real?]
+              @defproc[(layout-line-width [line layout-line?]) (>=/c 0)]
+              @defproc[(layout-line-height [line layout-line?]) (>=/c 0)]
+              @defproc[(layout-line-baseline [line layout-line?]) real?]
+              @defproc[(layout-line-clusters [line layout-line?]) (vectorof cluster?)])]{One line: the positions it holds,
+its place in the layout, and its @racket[cluster]s from left to right as drawn. A shaper may give the clusters as a
+promise. They are then read when a caret, a click or a cut first needs them, and a label that is only measured and drawn
+never pays for them.}
 @defstruct*[cluster ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [x real?] [w (>=/c 0)]
                      [rtl? boolean?])]{One character as the reader sees it, which may be several in the string.}
 
@@ -1624,9 +1640,10 @@ place in the layout, and its @racket[cluster]s from left to right as drawn.}
 @defthing[pango-shaper text-shaper?]{Shapes and draws with Pango, on every system.}
 @defstruct*[text-shaper ([name symbol?] [shape procedure?] [draw procedure?])
             #:omit-constructor]{From @racketmodname[rally/text-layout]. @racket[shape] takes the runs, the width or
-@racket[#f], the direction and the indent, and returns three values: whether the paragraph reads from right to left, its lines with
+@racket[#f], the direction, the indent and whether all runs have one ink, and returns three values: whether the paragraph reads from right to left, its lines with
 the font's glyph clusters, and a handle of its own. @racket[draw] takes a surface, that handle, @racket[#f] and the
-place of the layout's top left corner, or a line's number and the left end of its baseline. @racket[lay-out-text] turns glyph clusters into characters.}
+place of the layout's top left corner, or a line's number and the left end of its baseline, and then the runs' one ink, a @racket[color%], or @racket[#f]. A handle
+need not hold an ink that all runs share. @racket[lay-out-text] turns glyph clusters into characters.}
 
 @section{Running an interface}
 
