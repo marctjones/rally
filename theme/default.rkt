@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Rally's default theme (layer 5; design §6 and §10): Fluent-inspired tokens on three axes, and one
-;; element style per class. A theme requires no host and no control module: it names control
-;; classes and parts by symbol.
+;; element style per element type. A theme requires no host and no control module: it names element
+;; types and parts by symbol.
 ;;
 ;;   (fluent-theme #:scheme 'light #:accent #f #:density 'compact #:os <this system>
 ;;                 #:reduced-motion? #f #:font-face #f)
@@ -9,7 +9,7 @@
 ;;       default; density: compact (24 px controls), normal (32) or touch (40); font-face: #f for
 ;;       Inter (bundled, fonts.rkt) or the system font where Inter cannot be registered
 ;;   light-theme  dark-theme  high-contrast-theme     the default accent, compact, this system
-;;   default-control-themes                           class -> rules
+;;   default-control-themes                           type name -> rules
 ;;   semantic-roles                                   the role names every theme defines
 ;;   motion-durations  type-sizes                     the motion and type tokens
 ;;
@@ -30,136 +30,136 @@
 
 ;; ---- element styles ---------------------------------------------------------------------------------
 
-;; One element style per class, in the order the rules apply (the last match wins).
+;; One element style per element type, in the order the rules apply (the last match wins).
 (define default-control-themes
   (hasheq
    'text
-   (list (rule* 'foreground 'text)
-         (rule* #:class 'secondary 'foreground 'text-2)
-         (rule* #:class 'heading 'font 'body-strong)
-         (rule* #:class 'caption 'font 'caption 'foreground 'text-2)
-         (rule* #:class 'subtitle 'font 'subtitle)
-         (rule* #:class 'title 'font 'title)
-         ;; a status that matters: a find bar's count, a field's complaint
-         (rule* #:class 'accent 'foreground 'accent-text)
-         (rule* #:class 'error 'foreground 'error)
-         (rule* #:states '(disabled) 'foreground 'text-disabled))
+   (element-style [foreground 'text]
+                  [#:class secondary foreground 'text-2]
+                  [#:class heading font 'body-strong]
+                  [#:class caption font 'caption foreground 'text-2]
+                  [#:class subtitle font 'subtitle]
+                  [#:class title font 'title]
+                  ;; a status that matters: a find bar's count, a field's complaint
+                  [#:class accent foreground 'accent-text]
+                  [#:class error foreground 'error]
+                  [#:states (disabled) foreground 'text-disabled])
    'button
-   (list (rule* 'background 'control 'border 'stroke 'foreground 'text 'radius 'radius-md 'padding-x 14)
-         (rule* #:states '(hover) 'background 'control-hover)
-         (rule* #:states '(pressed) 'background 'control-pressed 'foreground 'text-2)
-         (rule* #:class 'accent 'background 'accent 'border 'accent 'foreground 'on-accent)
-         (rule* #:class 'accent #:states '(hover) 'background 'accent-hover 'border 'accent-hover)
-         (rule* #:class 'accent #:states '(pressed) 'background 'accent-pressed 'border 'accent-pressed)
-         (rule* #:class 'subtle 'background #f 'border #f)
-         (rule* #:class 'subtle #:states '(hover) 'background 'subtle-hover)
-         (rule* #:class 'subtle #:states '(pressed) 'background 'subtle-pressed)
-         (rule* #:states '(disabled) 'background 'control-disabled 'border 'stroke 'foreground 'text-disabled))
+   (element-style [background 'control border 'stroke foreground 'text radius 'radius-md padding-x 14]
+                  [#:states (hover) background 'control-hover]
+                  [#:states (pressed) background 'control-pressed foreground 'text-2]
+                  [#:class accent background 'accent border 'accent foreground 'on-accent]
+                  [#:class accent #:states (hover) background 'accent-hover border 'accent-hover]
+                  [#:class accent #:states (pressed) background 'accent-pressed border 'accent-pressed]
+                  [#:class subtle background #f border #f]
+                  [#:class subtle #:states (hover) background 'subtle-hover]
+                  [#:class subtle #:states (pressed) background 'subtle-pressed]
+                  [#:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled])
    'checkbox
-   (list (rule* 'foreground 'text)
-         (rule* #:states '(disabled) 'foreground 'text-disabled)
-         (rule* #:part 'box 'background 'control 'border 'stroke-strong 'foreground 'on-accent
-                'radius 'radius-sm 'focus 'accent)
-         (rule* #:part 'box #:states '(hover) 'background 'control-hover)
-         (rule* #:part 'box #:states '(pressed) 'background 'control-pressed)
-         (rule* #:part 'box #:states '(checked) 'background 'accent 'border 'accent)
-         (rule* #:part 'box #:states '(checked hover) 'background 'accent-hover 'border 'accent-hover)
-         (rule* #:part 'box #:states '(checked pressed) 'background 'accent-pressed 'border 'accent-pressed)
-         (rule* #:part 'box #:states '(disabled) 'background 'control-disabled 'border 'stroke)
-         (rule* #:part 'box #:states '(checked disabled) 'background 'text-disabled 'border 'text-disabled))
+   (element-style [foreground 'text]
+                  [#:states (disabled) foreground 'text-disabled]
+                  [#:part box background 'control border 'stroke-strong foreground 'on-accent
+                   radius 'radius-sm focus 'accent]
+                  [#:part box #:states (hover) background 'control-hover]
+                  [#:part box #:states (pressed) background 'control-pressed]
+                  [#:part box #:states (checked) background 'accent border 'accent]
+                  [#:part box #:states (checked hover) background 'accent-hover border 'accent-hover]
+                  [#:part box #:states (checked pressed) background 'accent-pressed border 'accent-pressed]
+                  [#:part box #:states (disabled) background 'control-disabled border 'stroke]
+                  [#:part box #:states (checked disabled) background 'text-disabled border 'text-disabled])
    'text-field
-   (list (rule* 'background 'surface 'border 'stroke-strong 'foreground 'text 'radius 'radius-sm)
-         (rule* #:states '(hover) 'border 'text-2)
-         (rule* #:states '(focused) 'border 'stroke-strong)
-         (rule* #:states '(disabled) 'background 'control-disabled 'border 'stroke 'foreground 'text-disabled)
-         (rule* #:part 'selection 'background 'selection 'foreground 'on-selection)
-         (rule* #:part 'placeholder 'foreground 'text-2))
+   (element-style [background 'surface border 'stroke-strong foreground 'text radius 'radius-sm]
+                  [#:states (hover) border 'text-2]
+                  [#:states (focused) border 'stroke-strong]
+                  [#:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled]
+                  [#:part selection background 'selection foreground 'on-selection]
+                  [#:part placeholder foreground 'text-2])
    'choice
-   (list (rule* 'background 'control 'border 'stroke 'foreground 'text 'radius 'radius-sm)
-         (rule* #:states '(hover) 'background 'control-hover)
-         (rule* #:states '(pressed) 'background 'control-pressed)
-         (rule* #:states '(disabled) 'background 'control-disabled 'foreground 'text-disabled))
+   (element-style [background 'control border 'stroke foreground 'text radius 'radius-sm]
+                  [#:states (hover) background 'control-hover]
+                  [#:states (pressed) background 'control-pressed]
+                  [#:states (disabled) background 'control-disabled foreground 'text-disabled])
    'menu
-   (list (rule* 'background 'surface 'border 'stroke 'foreground 'text 'radius 'radius-md)
-         (rule* #:part 'selected 'background 'subtle-hover 'foreground 'text)
-         (rule* #:part 'detail 'foreground 'text-2)
-         (rule* #:part 'disabled 'foreground 'text-disabled))
+   (element-style [background 'surface border 'stroke foreground 'text radius 'radius-md]
+                  [#:part selected background 'subtle-hover foreground 'text]
+                  [#:part detail foreground 'text-2]
+                  [#:part disabled foreground 'text-disabled])
    ;; a drawn menu bar (Windows, Linux): the band and its bottom line, a title's highlight
    'menu-strip
-   (list (rule* 'background #f 'border 'divider 'foreground 'text 'radius 'radius-sm)
-         (rule* #:part 'hover 'background 'subtle-hover 'foreground 'text)
-         (rule* #:part 'open 'background 'subtle-pressed 'foreground 'text))
+   (element-style [background #f border 'divider foreground 'text radius 'radius-sm]
+                  [#:part hover background 'subtle-hover foreground 'text]
+                  [#:part open background 'subtle-pressed foreground 'text])
    'scroll-area
-   (list (rule* 'border 'stroke-strong))
+   (element-style [border 'stroke-strong])
    'icon
-   (list (rule* 'foreground 'text)
-         (rule* #:states '(disabled) 'foreground 'text-disabled))
+   (element-style [foreground 'text]
+                  [#:states (disabled) foreground 'text-disabled])
    'icon-button
-   (list (rule* 'background #f 'border #f 'foreground 'text 'radius 'radius-md 'padding-x 4)
-         (rule* #:states '(hover) 'background 'subtle-hover)
-         (rule* #:states '(pressed) 'background 'subtle-pressed 'foreground 'text-2)
-         (rule* #:states '(checked) 'background 'accent 'foreground 'on-accent)
-         (rule* #:states '(checked hover) 'background 'accent-hover)
-         (rule* #:states '(checked pressed) 'background 'accent-pressed 'foreground 'on-accent)
-         (rule* #:class 'accent 'background 'accent 'border 'accent 'foreground 'on-accent)
-         (rule* #:states '(disabled) 'background #f 'foreground 'text-disabled))
+   (element-style [background #f border #f foreground 'text radius 'radius-md padding-x 4]
+                  [#:states (hover) background 'subtle-hover]
+                  [#:states (pressed) background 'subtle-pressed foreground 'text-2]
+                  [#:states (checked) background 'accent foreground 'on-accent]
+                  [#:states (checked hover) background 'accent-hover]
+                  [#:states (checked pressed) background 'accent-pressed foreground 'on-accent]
+                  [#:class accent background 'accent border 'accent foreground 'on-accent]
+                  [#:states (disabled) background #f foreground 'text-disabled])
    'toolbar
-   (list (rule* 'background #f 'border #f)
-         (rule* #:class 'status 'background 'surface 'border 'divider 'foreground 'text-2))
+   (element-style [background #f border #f]
+                  [#:class status background 'surface border 'divider foreground 'text-2])
    'toolbar-separator
-   (list (rule* 'border 'divider 'foreground #f))   ; decorative: WCAG asks no contrast of it
+   (element-style [border 'divider foreground #f])   ; decorative: WCAG asks no contrast of it
    'tabs
-   (list (rule* 'background #f 'border 'divider 'foreground 'text-2 'radius 'radius-md)
-         (rule* #:states '(disabled) 'foreground 'text-disabled)
-         (rule* #:part 'hover-tab 'background 'subtle-hover 'foreground 'text)
-         (rule* #:part 'selected-tab 'foreground 'text 'font 'body-strong)
-         (rule* #:part 'indicator 'background 'accent))
+   (element-style [background #f border 'divider foreground 'text-2 radius 'radius-md]
+                  [#:states (disabled) foreground 'text-disabled]
+                  [#:part hover-tab background 'subtle-hover foreground 'text]
+                  [#:part selected-tab foreground 'text font 'body-strong]
+                  [#:part indicator background 'accent])
    'split-pane
-   (list (rule* 'background 'divider)
-         (rule* #:states '(hover) 'background 'stroke-strong)
-         (rule* #:states '(pressed) 'background 'accent)
-         (rule* #:states '(focused) 'background 'accent))
+   (element-style [background 'divider]
+                  [#:states (hover) background 'stroke-strong]
+                  [#:states (pressed) background 'accent]
+                  [#:states (focused) background 'accent])
    'list-view
-   (list (rule* 'background #f 'border #f 'foreground 'text 'radius 'radius-sm)
-         (rule* #:states '(disabled) 'foreground 'text-disabled)
-         (rule* #:part 'hover 'background 'subtle-hover 'foreground 'text)
-         (rule* #:part 'selected 'background 'subtle-hover 'foreground 'text)
-         (rule* #:part 'selected-hover 'background 'subtle-pressed 'foreground 'text)
-         (rule* #:part 'indicator 'background 'accent)
-         (rule* #:part 'expander 'foreground 'text-2)
-         (rule* #:part 'expander #:states '(disabled) 'foreground 'text-disabled)
-         (rule* #:part 'detail 'foreground 'text-2)
-         (rule* #:part 'disabled 'foreground 'text-disabled))
+   (element-style [background #f border #f foreground 'text radius 'radius-sm]
+                  [#:states (disabled) foreground 'text-disabled]
+                  [#:part hover background 'subtle-hover foreground 'text]
+                  [#:part selected background 'subtle-hover foreground 'text]
+                  [#:part selected-hover background 'subtle-pressed foreground 'text]
+                  [#:part indicator background 'accent]
+                  [#:part expander foreground 'text-2]
+                  [#:part expander #:states (disabled) foreground 'text-disabled]
+                  [#:part detail foreground 'text-2]
+                  [#:part disabled foreground 'text-disabled])
    ;; the data grid: cells on the surface, lines between them, letters and numbers in a band
    'grid-view
-   (list (rule* 'background 'surface 'border 'stroke 'foreground 'text)
-         (rule* #:states '(disabled) 'foreground 'text-disabled)
-         (rule* #:part 'gridline 'border 'divider)
-         (rule* #:part 'heading 'background 'control 'foreground 'text-2 'border 'stroke)
-         (rule* #:part 'heading-selected 'background 'subtle-pressed 'foreground 'text)
-         (rule* #:part 'header 'font 'body-strong)
-         (rule* #:part 'row-header 'background 'control 'font 'body-strong)
-         (rule* #:part 'section 'background 'subtle-hover 'font 'body-strong)
-         (rule* #:part 'selected 'background 'selection 'foreground 'on-selection)
-         (rule* #:part 'active 'border 'text-2)
-         (rule* #:part 'editor 'background 'surface 'border 'accent 'foreground 'text 'radius 0)
-         (rule* #:part 'editor-selection 'background 'selection 'foreground 'on-selection))
+   (element-style [background 'surface border 'stroke foreground 'text]
+                  [#:states (disabled) foreground 'text-disabled]
+                  [#:part gridline border 'divider]
+                  [#:part heading background 'control foreground 'text-2 border 'stroke]
+                  [#:part heading-selected background 'subtle-pressed foreground 'text]
+                  [#:part header font 'body-strong]
+                  [#:part row-header background 'control font 'body-strong]
+                  [#:part section background 'subtle-hover font 'body-strong]
+                  [#:part selected background 'selection foreground 'on-selection]
+                  [#:part active border 'text-2]
+                  [#:part editor background 'surface border 'accent foreground 'text radius 0]
+                  [#:part editor-selection background 'selection foreground 'on-selection])
    ;; a list in a popup (a choice's): a surface with a border
    'popup-list
-   (list (rule* 'background 'surface 'border 'stroke 'foreground 'text 'radius 'radius-md)
-         (rule* #:part 'hover 'background 'subtle-hover 'foreground 'text)
-         (rule* #:part 'selected 'background 'subtle-hover 'foreground 'text)
-         (rule* #:part 'selected-hover 'background 'subtle-pressed 'foreground 'text)
-         (rule* #:part 'indicator 'background 'accent)
-         (rule* #:part 'disabled 'foreground 'text-disabled))
+   (element-style [background 'surface border 'stroke foreground 'text radius 'radius-md]
+                  [#:part hover background 'subtle-hover foreground 'text]
+                  [#:part selected background 'subtle-hover foreground 'text]
+                  [#:part selected-hover background 'subtle-pressed foreground 'text]
+                  [#:part indicator background 'accent]
+                  [#:part disabled foreground 'text-disabled])
    'tab-list
-   (list (rule* 'background #f 'border 'divider 'foreground 'text-2 'radius 'radius-md)
-         (rule* #:states '(disabled) 'foreground 'text-disabled)
-         (rule* #:part 'hover 'background 'subtle-hover 'foreground 'text)
-         (rule* #:part 'selected 'foreground 'text 'font 'body-strong)
-         (rule* #:part 'selected-hover 'background 'subtle-hover 'foreground 'text 'font 'body-strong)
-         (rule* #:part 'indicator 'background 'accent)
-         (rule* #:part 'disabled 'foreground 'text-disabled))))
+   (element-style [background #f border 'divider foreground 'text-2 radius 'radius-md]
+                  [#:states (disabled) foreground 'text-disabled]
+                  [#:part hover background 'subtle-hover foreground 'text]
+                  [#:part selected foreground 'text font 'body-strong]
+                  [#:part selected-hover background 'subtle-hover foreground 'text font 'body-strong]
+                  [#:part indicator background 'accent]
+                  [#:part disabled foreground 'text-disabled])))
 
 ;; ---- tokens -------------------------------------------------------------------------------------------
 

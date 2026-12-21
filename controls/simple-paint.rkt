@@ -2,9 +2,19 @@
 ;; The label's, the push button's and the checkbox's pure parts: each a painter, draw-<name> g w h
 ;; ... st, and a size, <name>-size. racket/draw only, so both hosting modes share them: the
 ;; racket/gui control% (../host/gui/simple.rkt) and the element (simple.rkt here).
-(require racket/math "../gfx.rkt" "../look.rkt")
-(provide draw-label draw-button draw-checkbox label-size button-size checkbox-size checkbox-box
-         button-pad-x check-size check-gap)
+(require racket/contract/base racket/math (only-in racket/class is-a?/c) (only-in racket/draw dc<%> font%)
+         "../gfx.rkt" "../look.rkt")
+(define surface/c (or/c gfx? (is-a?/c dc<%>)))
+(provide
+ (contract-out
+  [draw-label (->* (surface/c real? real? string? cstate?) (#:font (is-a?/c font%) #:role symbol?) any)]
+  [draw-button (->* (surface/c real? real? string? cstate?) (#:default? any/c) any)]
+  [draw-checkbox (-> surface/c real? real? string? any/c cstate? any)]
+  [label-size (-> string? (is-a?/c font%) (values real? real?))]
+  [button-size (-> string? (values real? real?))]
+  [checkbox-size (-> string? (values real? real?))]
+  [checkbox-box (-> real? real? (values real? real? real?))]
+  [button-pad-x real?] [check-size real?] [check-gap real?]))
 
 (define (ceil x) (exact-ceiling x))
 

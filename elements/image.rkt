@@ -13,10 +13,12 @@
 ;; have a tooltip (or, a canvas, an on-pointer action).
 (require racket/contract/base racket/class racket/draw racket/math "../geom.rkt" "../gfx.rkt" "../input.rkt"
          "../private/element.rkt" "../action.rkt" "../icon.rkt" "../controls/base.rkt")
-(provide image image-type image? icon draw-image*
-         canvas canvas-type canvas?)
-
 (define picture/c (or/c #f icon-name? (is-a?/c bitmap%)))
+(provide image image-type icon canvas canvas-type
+         (contract-out
+          [image? (-> any/c boolean?)]
+          [canvas? (-> any/c boolean?)]
+          [draw-image* (->* (gfx? real? real? picture/c real? (and/c hash? immutable?)) (#:direction (or/c 'ltr 'rtl)) any)]))
 
 (define (draw-image* g w h picture s look #:direction [direction 'ltr])
   (define x (floor (/ (- w s) 2))) (define y (floor (/ (- h s) 2)))

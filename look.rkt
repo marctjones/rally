@@ -16,14 +16,32 @@
 ;;   and the list scroll by whole characters and whole rows, drawing only what fits;
 ;; - at text sizes like 15 px the ink runs a few pixels below the font's extent, so every box
 ;;   leaves at least `text-pad-y` below its text.
-(require racket/class racket/draw (for-syntax racket/base) "gfx.rkt" "theme.rkt")
-(provide (struct-out cstate) plain-state
-         control-font control-bold-font
-         focus-width radius-sm radius-md list-row-pad list-pad list-inset list-indent list-marker
-         focus-margin box-height text-pad-y box-pad-x
-         text-size text-height fit-text
-         draw-box! draw-focus-ring! ground!
-         ink text-ink)
+(require racket/class racket/draw racket/contract/base (for-syntax racket/base) "gfx.rkt" "theme.rkt")
+;; control-font, control-bold-font, the radii and the list metrics are syntax (below), so a contract
+;; cannot wrap them; theme.rkt's accessors, which they call, are contracted.
+(define dim/c (and/c real? (not/c negative?)))
+(define surface/c (or/c gfx? (is-a?/c dc<%>)))
+(define font/c (is-a?/c font%))
+(provide
+ control-font control-bold-font radius-sm radius-md list-pad list-inset list-indent list-marker
+ (contract-out
+  [struct cstate ([hover? any/c] [pressed? any/c] [focused? any/c] [enabled? any/c])]
+  [plain-state cstate?]
+  [focus-width dim/c]
+  [focus-margin dim/c]
+  [box-height dim/c]
+  [text-pad-y dim/c]
+  [box-pad-x dim/c]
+  [list-row-pad (-> real?)]
+  [text-size (->* (surface/c string?) (font/c) (values real? real?))]
+  [text-height (->* () (font/c) real?)]
+  [fit-text (->* (surface/c string? real?) (font/c) string?)]
+  [draw-box! (->* (surface/c real? real? real? real?)
+                  (#:fill (or/c #f symbol?) #:line (or/c #f symbol?) #:radius real?) any)]
+  [draw-focus-ring! (->* (surface/c real? real? real? real?) (#:radius real?) any)]
+  [ground! (-> surface/c real? real? symbol? any)]
+  [ink (-> symbol? any/c)]
+  [text-ink (->* (cstate?) (symbol?) any/c)]))
 
 ;; The state a control is drawn in. focused?: it has the keyboard focus (the ring shows).
 (struct cstate (hover? pressed? focused? enabled?) #:transparent)

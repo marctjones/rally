@@ -7,7 +7,7 @@
 ;;       parent's children follow items-signal (a signal list): (key item) names each item's
 ;;       element, (make item) builds the element for an item it has not seen. Kept elements are
 ;;       reordered, not rebuilt.
-;;   elements/signal-view.rkt's signal-view, given #:key, is the usual way to use it.
+;;   elements/signal-view.rkt's keyed-view is the usual way to use it.
 ;;
 ;; An element's properties bind to signals by being given one (element.rkt), so components are
 ;; ordinary closures: (define (name-row name-sig) (row (text name-sig) ...)).

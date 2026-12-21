@@ -15,7 +15,11 @@
 ;; and 'pressed states darken it, 'focused draws the ring.
 (require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../layout.rkt" "../root.rkt" "../input.rkt"
          "../controls/base.rkt")
-(provide split-pane split-pane-type split-pane? split-pane-position draw-split-pane*)
+(provide split-pane split-pane-type
+         (contract-out
+          [split-pane? (-> any/c boolean?)]
+          [split-pane-position (-> split-pane? real?)]
+          [draw-split-pane* (->* (gfx? rect? (and/c hash? immutable?)) (#:focused? any/c #:horizontal? any/c) any)]))
 
 (define grip 6)     ; the divider's width, all of it hit; the line drawn is 1 px in its middle
 

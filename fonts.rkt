@@ -14,8 +14,12 @@
 ;;            DirectWrite, which does not see these; then the system font is used)
 ;; Registering must come before the first text is laid out in that face; a theme module calls
 ;; ensure-inter! when it is loaded.
-(require racket/runtime-path ffi/unsafe (only-in racket/draw get-face-list))
-(provide register-font-file! ensure-inter! inter-files)
+(require (rename-in racket/contract/base [-> -->]) racket/runtime-path ffi/unsafe (only-in racket/draw get-face-list))
+(provide
+ (contract-out
+  [register-font-file! (--> path-string? boolean?)]
+  [ensure-inter! (--> (or/c #f string?))]
+  [inter-files (listof path?)]))
 
 (define-runtime-path fonts-dir "fonts")
 (define inter-files (list (build-path fonts-dir "Inter-Regular.ttf") (build-path fonts-dir "Inter-SemiBold.ttf")))

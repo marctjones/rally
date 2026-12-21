@@ -17,10 +17,27 @@
 ;; the cell editor draws them as symbols and keeps them, so an edit never changes text it did not touch). Positions are characters (the
 ;; grapheme layer of §4.1 is deferred for the engine, and so here). Typing and deleting within
 ;; 500 ms join one undo step, when the caller passes #:time.
-(require racket/list racket/string "text-lib.rkt")
-(provide make-field-state field-text field-caret field-anchor field-range field-selected-text
-         field-insert field-delete field-move field-place field-select-all field-set-text
-         field-undo field-redo field-word-left field-word-right)
+(require racket/contract/base racket/list racket/string "text-lib.rkt")
+(define pos/c exact-nonnegative-integer?)
+(define breaks/c (or/c 'space 'keep))
+(provide
+ (contract-out
+  [make-field-state (->* () (string? #:line-breaks breaks/c) editor-state?)]
+  [field-text (-> editor-state? string?)]
+  [field-caret (-> editor-state? pos/c)]
+  [field-anchor (-> editor-state? pos/c)]
+  [field-range (-> editor-state? (values pos/c pos/c))]
+  [field-selected-text (-> editor-state? string?)]
+  [field-insert (->* (editor-state? string?) (#:event symbol? #:time (or/c #f real?) #:line-breaks breaks/c) editor-state?)]
+  [field-delete (->* (editor-state? (or/c 'back 'forward 'word-back 'word-forward 'to-start)) (#:time (or/c #f real?)) editor-state?)]
+  [field-move (->* (editor-state? (or/c 'left 'right 'word-left 'word-right 'start 'end)) (#:extend? any/c) editor-state?)]
+  [field-place (->* (editor-state? exact-integer?) (#:extend? any/c) editor-state?)]
+  [field-select-all (-> editor-state? editor-state?)]
+  [field-set-text (-> editor-state? string? editor-state?)]
+  [field-undo (-> editor-state? editor-state?)]
+  [field-redo (-> editor-state? editor-state?)]
+  [field-word-left (-> string? pos/c pos/c)]
+  [field-word-right (-> string? pos/c pos/c)]))
 
 (define (make-field-state [s ""] #:line-breaks [mode 'space])
   (define t (one-line s mode))

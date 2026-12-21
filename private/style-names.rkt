@@ -1,0 +1,22 @@
+#lang racket/base
+;; The names an element style may use (layer 0), for style.rkt's element-style to check while it
+;; expands. They repeat what the modules that own them define, because an expander cannot read a
+;; run-time table; tests/rally-theme-test.rkt fails when the two differ.
+(provide style-states style-properties)
+
+;; What an element can be in (private/element.rkt, root.rkt) and what Rally's own types add.
+(define style-states '(hover pressed focused disabled checked))
+
+(define colours
+  '(window surface control control-hover control-pressed control-disabled subtle-hover subtle-pressed
+    text text-2 text-disabled stroke stroke-strong divider line-highlight accent accent-hover accent-pressed
+    accent-text on-accent focus-outer focus-inner success caution error smoke selection on-selection shadow))
+(define metrics
+  '(radius-sm radius-md list-row-pad list-pad list-inset list-indent list-marker control-height))
+(define fonts '(bold caption body body-strong subtitle title display))
+
+;; Each look property (controls/base.rkt) and the theme names its value may be.
+(define style-properties
+  (hasheq 'background colours 'border colours 'foreground colours 'focus colours
+          'radius metrics 'border-width metrics 'control-height metrics 'padding-x metrics
+          'font fonts))

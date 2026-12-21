@@ -2,11 +2,11 @@
 ;; Rally M2's exit tests (design §12): the imported tokens, the contrast matrix over every control
 ;; theme in every scheme, and a theme switch on a live tree; with the density, OS, type and motion
 ;; axes and the bundled font. Headless: no window.
-(require rackunit racket/class racket/draw racket/list racket/set
+(require rackunit syntax/macro-testing racket/class racket/draw racket/list racket/set
          "../color.rkt" "../theme.rkt" "../style.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
          "../fonts.rkt" "../geom.rkt" "../icon.rkt" (only-in "../gfx.rkt" image-gfx)
          "../controls/base.rkt" "../controls/simple.rkt" "../elements/text-field.rkt"
-         "../theme/default.rkt" "../theme/fluent-tokens.rkt" "../host/headless.rkt")
+         "../property.rkt" "../private/style-names.rkt" "../theme/default.rkt" "../theme/fluent-tokens.rkt" "../host/headless.rkt")
 
 (define (exact-round* x) (inexact->exact (round x)))
 (define schemes (list (cons 'light light-theme) (cons 'dark dark-theme) (cons 'high-contrast high-contrast-theme)))
@@ -205,3 +205,24 @@
   ;; the arrow's head is at the left in ltr, at the right in rtl
   (check-true (> (ink-at 'arrow-left 'ltr 8 20) 128))
   (check-true (> (ink-at 'arrow-left 'rtl 32 20) 128)))
+
+(test-case "element-style checks its names while it compiles, and gives rule*'s rules"
+  (define-element-style s
+    #:with-names (brand) #:with-states (open)
+    [background 'surface radius 2]
+    [#:states (hover open) #:part knob #:class accent background 'brand font 'title])
+  (check-equal? s (list (rule* 'background 'surface 'radius 2)
+                        (rule* #:states '(hover open) #:part 'knob #:class 'accent 'background 'brand 'font 'title)))
+  (define-syntax-rule (refuses rx clause) (check-exn rx (lambda () (convert-compile-time-error (element-style clause)))))
+  (refuses #rx"unknown state" [#:states (hovered) background 'surface])
+  (refuses #rx"unknown style property" [backgruond 'surface])
+  (refuses #rx"unknown theme name for background" [background 'surfaec])
+  (refuses #rx"unknown theme name for font" [font 'surface])
+  (refuses #rx"twice" [radius 1 radius 2]))
+
+(test-case "the names element-style knows are the ones a theme and a look have"
+  (define (same a b) (check-equal? (list->set a) (list->set b)))
+  (same (hash-keys style-properties) (map property-spec-name look-properties))
+  (same (hash-ref style-properties 'background) semantic-roles)
+  (same (hash-ref style-properties 'radius) (hash-keys default-metrics))
+  (same (remq 'bold (hash-ref style-properties 'font)) (map car (hash->list type-sizes))))

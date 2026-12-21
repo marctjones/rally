@@ -3,11 +3,15 @@
 ;; whose 'tooltip property is a string, after the pointer rests on it. The root owns when it shows
 ;; (root.rkt); this is only what it is. It lives below the controls so the root can make one, so
 ;; its painter reads the theme's roles itself (surface, stroke, text, the caption type) rather than
-;; a element style.
+;; an element style.
 ;;
 ;;   (make-tooltip text theme)   an element; theme: the hovered element's theme (a value or thunk)
 (require racket/contract/base racket/math "geom.rkt" "gfx.rkt" "private/element.rkt" "semantics.rkt" "theme.rkt" (only-in "look.rkt" text-size fit-text))
-(provide make-tooltip tooltip-type tooltip? tooltip-max-width)
+(provide tooltip-type
+         (contract-out
+          [make-tooltip (-> string? (or/c #f theme? (-> theme?)) tooltip?)]
+          [tooltip? (-> any/c boolean?)]
+          [tooltip-max-width (and/c real? positive?)]))
 
 (define pad-x 8) (define pad-y 5)
 (define tooltip-max-width 320)

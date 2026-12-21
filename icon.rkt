@@ -7,8 +7,15 @@
 ;;   (icon-name? v)
 ;;   (draw-icon! g name x y size color #:direction 'ltr)   fills the icon in a size x size square
 ;;   (icon-mirrors? name)               whether it flips in a right-to-left context
-(require racket/list "gfx.rkt" "icons/fluent.rkt")
-(provide icon-names icon-name? draw-icon! icon-mirrors?)
+(require racket/list racket/contract/base (only-in racket/class is-a?/c) (only-in racket/draw dc<%>)
+         "gfx.rkt" (only-in "color.rkt" color/c) "icons/fluent.rkt")
+(provide
+ (contract-out
+  [icon-names (-> (listof symbol?))]
+  [icon-name? (-> any/c boolean?)]
+  [icon-mirrors? (-> icon-name? boolean?)]
+  [draw-icon! (->* ((or/c gfx? (is-a?/c dc<%>)) icon-name? real? real? (and/c real? positive?) color/c)
+                   (#:direction (or/c 'ltr 'rtl)) any)]))
 
 (define (icon-names) (sort (hash-keys fluent-icons) symbol<?))
 (define (icon-name? v) (and (symbol? v) (hash-has-key? fluent-icons v)))

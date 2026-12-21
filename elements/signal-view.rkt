@@ -1,41 +1,58 @@
 #lang racket/base
-;; signal-view (layer 4; primitive): the elements a signal's value calls for.
+;; Structure that follows a signal (layer 4; docs/DESIGN.md §5): signal-view swaps one element,
+;; keyed-view keeps a list of them.
 ;;
-;; One element. When the value changes, the child is made again from it; with #:keep? each child
-;; made is kept by its value, so switching back shows the same element, with its scroll and
-;; selection. The child fills the signal-view, which sizes itself to the child.
+;; signal-view: the element a signal's value calls for. When the value changes, the child is made
+;; again from it; with #:keep? each child made is kept by its value, so switching back shows the same
+;; element, with its scroll and selection. The child fills the signal-view, which sizes itself to it.
 ;;
 ;;   (signal-view page (lambda (i) (list-ref pages i)) #:keep? #t)
 ;;   (signal-view mode (lambda (m) (if (eq? m 'edit) (editor) (viewer))))
 ;;
-;; A list, given #:key. The value is a list; each item has one element, made by (make item) the
-;; first time its key appears and kept, with its state, while the key stays. The elements are a
-;; column (or a row, with #:orientation 'horizontal) that takes a column's keywords.
+;; keyed-view: the elements of a list a signal holds. Each item has one element, made by (make item)
+;; the first time its key appears and kept, with its state, while the key stays. The elements are a
+;; column, or a row with #:orientation 'horizontal, that takes a column's keywords.
 ;;
-;;   (signal-view files (lambda (f) (file-row f)) #:key file-path #:gap 2)
-(require racket/contract/base "../geom.rkt" "../private/element.rkt" "../layout.rkt" "../view.rkt")
-(provide (rename-out [make-signal-view signal-view]) signal-view-type
-         (contract-out [signal-view? (-> any/c boolean?)]
-                       [signal-view-child (-> signal-view? (or/c #f element?))]))
+;;   (keyed-view files (lambda (f) (file-row f)) #:key file-path #:gap 2)
+;;
+;; Both take the keywords of the element they make, and those are checked against its properties, so
+;; their contracts leave the keywords open and the two positional arguments are checked here.
+(require racket/contract/base "../geom.rkt" "../signal.rkt" "../private/element.rkt" "../layout.rkt" "../view.rkt")
+(provide signal-view-type
+         (contract-out [rename make-signal-view signal-view (unconstrained-domain-> signal-view?)]
+                       [keyed-view (unconstrained-domain-> element?)]
+                       [signal-view? (-> any/c boolean?)]
+                       [signal-view-child (-> signal-view? element?)]))
+
+(define (check-arguments who v make)
+  (unless (signal? v) (raise-argument-error who "signal?" 0 v make))
+  (unless (and (procedure? make) (procedure-arity-includes? make 1))
+    (raise-argument-error who "(-> any/c element?)" 1 v make)))
 
 (define make-signal-view
   (procedure-rename
    (make-keyword-procedure
     (lambda (kws vals v make)
-      (define pairs (map cons kws vals))
-      (cond
-        [(assq '#:key pairs)
-         => (lambda (key-pair)
-              (define rest (filter (lambda (p) (not (memq (car p) '(#:key #:orientation)))) pairs))
-              ;; a column, or a row with #:orientation 'horizontal (the stack's own keyword)
-              (define stack (case (cond [(assq '#:orientation pairs) => cdr] [else 'vertical])
-                              [(horizontal) row] [(vertical) column]
-                              [else (raise-argument-error 'signal-view "(or/c 'horizontal 'vertical)"
-                                                          (cdr (assq '#:orientation pairs)))]))
-              (define container (keyword-apply stack (map car rest) (map cdr rest) '()))
-              (keyed-children! container v #:key (cdr key-pair) #:make make))]
-        [else (keyword-apply signal-view kws vals '() #:value v #:make make)])))
+      (check-arguments 'signal-view v make)
+      (keyword-apply signal-view kws vals '() #:value v #:make make)))
    'signal-view))
+
+(define keyed-view
+  (make-keyword-procedure
+   (lambda (kws vals v make)
+     (check-arguments 'keyed-view v make)
+     (define given (for/hasheq ([k (in-list kws)] [x (in-list vals)]) (values k x)))
+     (define key (hash-ref given '#:key (lambda () (raise-arguments-error 'keyed-view "needs #:key, what names an item"))))
+     (unless (and (procedure? key) (procedure-arity-includes? key 1))
+       (raise-argument-error 'keyed-view "(-> any/c any/c)" key))
+     (define orientation (hash-ref given '#:orientation 'vertical))
+     (define stack
+       (case orientation
+         [(vertical) column] [(horizontal) row]
+         [else (raise-argument-error 'keyed-view "(or/c 'horizontal 'vertical)" orientation)]))
+     (define-values (stack-kws stack-vals)
+       (for/lists (ks xs) ([k (in-list kws)] [x (in-list vals)] #:unless (memq k '(#:key #:orientation))) (values k x)))
+     (keyed-children! (keyword-apply stack stack-kws stack-vals '()) v #:key key #:make make))))
 
 ;; The element made for the value now, made on first need.
 (define (signal-view-child el)

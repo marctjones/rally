@@ -26,14 +26,41 @@
 ;; The roles controls use: surface (a box's fill), text, text-2 (quieter text), text-disabled,
 ;; stroke (outlines and rules), line-highlight (a sunk fill), selection, accent (focus, the chosen
 ;; item), success, error. An app's theme may hold more; a role missing falls back to `text`.
-(require racket/class racket/draw "color.rkt")
-(provide (struct-out theme) make-theme theme-color theme-metric theme-type theme-axis
-         default-theme default-metrics default-axes
-         theme-control-rules theme-refine theme-set-control
-         current-theme call-with-theme set-theme-source!)
+(require racket/class racket/draw racket/contract/base "color.rkt")
+;; What is built is checked in full, once. What is read is not: every control reads its theme on every
+;; frame, and walking the palette on each read doubled the frame's time.
+(define font/c (is-a?/c font%))
+(define role->rules/c (hash/c symbol? list? #:immutable #t #:flat? #t))
+(define metrics/c (hash/c symbol? real? #:immutable #t #:flat? #t))
+(define axes/c (hash/c symbol? any/c #:immutable #t #:flat? #t))
+(provide
+ (contract-out
+  [theme? (-> any/c boolean?)]
+  [theme-colors (-> theme? hash?)]
+  [theme-font (-> theme? font/c)]
+  [theme-bold-font (-> theme? font/c)]
+  [theme-metrics (-> theme? hash?)]
+  [theme-axes (-> theme? hash?)]
+  [make-theme (->* (#:colors (hash/c symbol? color/c #:flat? #t))
+                   (#:font font/c #:bold-font (or/c #f font/c) #:metrics metrics/c #:controls role->rules/c
+                    #:type (hash/c symbol? font/c #:flat? #t) #:axes axes/c)
+                   theme?)]
+  [theme-color (-> theme? symbol? (or/c string? (is-a?/c color%)))]
+  [theme-metric (-> theme? symbol? real?)]
+  [theme-type (-> theme? symbol? font/c)]
+  [theme-axis (-> theme? symbol? any/c)]
+  [default-theme theme?]
+  [default-metrics metrics/c]
+  [default-axes axes/c]
+  [theme-control-rules (-> theme? symbol? (values list? list?))]
+  [theme-refine (-> theme? symbol? list? theme?)]
+  [theme-set-control (-> theme? symbol? list? theme?)]
+  [current-theme (-> theme?)]
+  [call-with-theme (-> (or/c #f theme?) (-> any) any)]
+  [set-theme-source! (-> (or/c #f (-> theme?)) void?)]))
 
-;; controls: element class name -> its element style, a list of rules (style.rkt's `rule`), in order;
-;; app-rules: the same, appended by the application (theme-refine), applied at the style level above.
+;; controls: element type name -> its element style, a list of rules (style.rkt's `rule`), in order;
+;; app-rules: the same, appended by the application (theme-refine), applied after them.
 (struct theme (colors font bold-font metrics controls app-rules type-ramp axes))
 
 ;; Metrics a control's layout reads from its theme, with rally's own values.
@@ -65,15 +92,15 @@
          controls (hasheq) type
          (for/fold ([a default-axes]) ([(k v) (in-hash axes)]) (hash-set a k v))))
 
-;; A control class's rules: the element style's, then the application's.
-(define (theme-control-rules t class)
-  (values (hash-ref (theme-controls t) class '()) (hash-ref (theme-app-rules t) class '())))
-;; t with rules appended for class at the application's level (restyling without subclassing).
-(define (theme-refine t class rules)
-  (struct-copy theme t [app-rules (hash-update (theme-app-rules t) class (lambda (rs) (append rs rules)) '())]))
-;; t with class's whole element style replaced.
-(define (theme-set-control t class rules)
-  (struct-copy theme t [controls (hash-set (theme-controls t) class rules)]))
+;; An element type's rules: the element style's, then the application's.
+(define (theme-control-rules t type)
+  (values (hash-ref (theme-controls t) type '()) (hash-ref (theme-app-rules t) type '())))
+;; t with rules appended for an element type, applied after the theme's own.
+(define (theme-refine t type rules)
+  (struct-copy theme t [app-rules (hash-update (theme-app-rules t) type (lambda (rs) (append rs rules)) '())]))
+;; t with an element type's whole element style replaced.
+(define (theme-set-control t type rules)
+  (struct-copy theme t [controls (hash-set (theme-controls t) type rules)]))
 
 (define (theme-color t role)
   (define c (theme-colors t))

@@ -11,8 +11,20 @@
 ;;                            derive an accent's light and dark shades
 ;;   (relative-luminance c)   WCAG 2.x relative luminance, 0..1
 ;;   (contrast-ratio a b)     WCAG 2.x contrast ratio, 1..21, of two opaque colours
-(require racket/class racket/draw racket/math)
-(provide parse-color color->hex over shade relative-luminance contrast-ratio)
+(require racket/class racket/draw racket/math racket/contract/base)
+(provide
+ (contract-out
+  [color/c flat-contract?]
+  [parse-color (-> color/c (is-a?/c color%))]
+  [color->hex (-> color/c string?)]
+  [over (-> color/c color/c (is-a?/c color%))]
+  [shade (-> color/c real? (is-a?/c color%))]
+  [relative-luminance (-> color/c (real-in 0 1))]
+  [contrast-ratio (-> color/c color/c (>=/c 1))]))
+
+;; A colour as a caller may give it: "#RRGGBB", "#AARRGGBB", a colour's name, or a color%. parse-color
+;; says which strings are colours.
+(define color/c (or/c string? (is-a?/c color%)))
 
 (define (parse-color v)
   (cond

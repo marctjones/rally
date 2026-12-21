@@ -27,14 +27,43 @@
 ;;
 ;; Requires racket/draw only, never racket/gui: a canvas is reached by sending it `get-dc`, which
 ;; every racket/gui canvas answers.
-(require racket/class racket/draw)
-(provide gfx? ->gfx canvas-gfx image-gfx measure-gfx gfx-backing-scale gfx-size
-         gfx-set-smoothing!
-         fill-rect! fill-path! stroke-line! stroke-rect! stroke-rounded-rect!
-         gfx-path? make-path path-move-to! path-line-to! path-curve-to! path-close! path-scale!
-         make-image draw-image!
-         call-with-clip call-with-translation
-         text-extent text-width draw-text! text-x-at text-index-at)
+(require racket/class racket/draw racket/contract/base (only-in "color.rkt" color/c))
+(define dim/c (and/c real? (not/c negative?)))
+(define font/c (is-a?/c font%))
+(define image/c (is-a?/c bitmap%))
+(provide
+ (contract-out
+  [gfx? (-> any/c boolean?)]
+  [->gfx (-> (or/c gfx? (is-a?/c dc<%>)) gfx?)]
+  [canvas-gfx (-> object? gfx?)]
+  [image-gfx (-> image/c gfx?)]
+  [measure-gfx (-> gfx?)]
+  [gfx-backing-scale (-> gfx? (and/c real? positive?))]
+  [gfx-size (-> gfx? (values real? real?))]
+  [gfx-set-smoothing! (-> gfx? (or/c 'aligned 'smoothed 'unsmoothed) void?)]
+  [fill-rect! (-> gfx? color/c real? real? real? real? void?)]
+  [fill-rounded-rect! (-> gfx? color/c real? real? real? real? real? void?)]
+  [fill-path! (-> gfx? color/c gfx-path? real? real? void?)]
+  [stroke-line! (-> gfx? color/c dim/c real? real? real? real? void?)]
+  [stroke-rect! (-> gfx? color/c dim/c real? real? real? real? void?)]
+  [stroke-rounded-rect! (-> gfx? color/c dim/c real? real? real? real? real? void?)]
+  [gfx-path? (-> any/c boolean?)]
+  [make-path (-> gfx-path?)]
+  [path-move-to! (-> gfx-path? real? real? void?)]
+  [path-line-to! (-> gfx-path? real? real? void?)]
+  [path-curve-to! (-> gfx-path? real? real? real? real? real? real? void?)]
+  [path-close! (-> gfx-path? void?)]
+  [path-scale! (-> gfx-path? real? real? void?)]
+  [make-image (->* (exact-positive-integer? exact-positive-integer?) (#:scale (and/c real? positive?) #:opaque? any/c) image/c)]
+  [draw-image! (->* (gfx? image/c real? real?) (#:part (or/c #f (list/c real? real? dim/c dim/c)) #:size (or/c #f (cons/c dim/c dim/c))) any)]
+  [draw-image-scaled! (-> gfx? image/c real? real? dim/c dim/c any)]
+  [call-with-clip (-> gfx? real? real? real? real? (-> any) any)]
+  [call-with-translation (-> gfx? real? real? (-> any) any)]
+  [text-extent (-> gfx? string? font/c (values real? real? real? real?))]
+  [text-width (-> gfx? string? font/c real?)]
+  [draw-text! (->* (gfx? string? real? real? font/c color/c) (#:combine? any/c) void?)]
+  [text-x-at (-> gfx? string? font/c exact-integer? real?)]
+  [text-index-at (-> gfx? string? font/c real? exact-nonnegative-integer?)]))
 
 ;; ---- surfaces ---------------------------------------------------------------------------------
 
@@ -43,10 +72,7 @@
 ;; A surface over a racket/draw dc<%>, or the surface itself. The one place a dc<%> becomes a
 ;; surface: callers that are handed a dc at the edge (a test's bitmap-dc%, a print job) pass it
 ;; straight to a drawing function, which calls this.
-(define (->gfx v)
-  (cond [(gfx? v) v]
-        [(is-a? v dc<%>) (gfx v)]
-        [else (raise-argument-error '->gfx "a gfx surface or a dc<%>" v)]))
+(define (->gfx v) (if (gfx? v) v (gfx v)))
 
 ;; A racket/gui canvas's surface, for its on-paint.
 (define (canvas-gfx canvas) (gfx (send canvas get-dc)))
@@ -74,8 +100,6 @@
 ;; 'aligned: shapes snap to device pixels (crisp 1 px rules and fills); 'smoothed: antialiased
 ;; at fractional positions (curves, rounded corners, icons); 'unsmoothed: neither.
 (define (gfx-set-smoothing! g mode)
-  (unless (memq mode '(aligned smoothed unsmoothed))
-    (raise-argument-error 'gfx-set-smoothing! "(or/c 'aligned 'smoothed 'unsmoothed)" mode))
   (send (gfx-dc g) set-smoothing mode))
 
 ;; ---- fills and strokes ------------------------------------------------------------------------
@@ -204,7 +228,6 @@
 ;; ---- added for the chrome's controls (rackmac/ui/controls/, #536) -----------------------------
 ;; Kept apart from the interface above, with its own provide, so additions from parallel work on
 ;; the text view (Phase 3) do not touch the same lines.
-(provide fill-rounded-rect!)
 
 ;; A filled rectangle with corners of `radius` (as a button's or a checkbox's ground is drawn).
 (define (fill-rounded-rect! g color x y w h radius)
@@ -215,7 +238,6 @@
 
 ;; ---- added for the text view's widgets (Phase 4, F0) ---------------------------------------------
 ;; Kept apart, with its own provide, as above.
-(provide draw-image-scaled!)
 
 ;; Draws all of img into the box (x y w h), scaled smoothly (an image preview drawn at the size its
 ;; widget was given).

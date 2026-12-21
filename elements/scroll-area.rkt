@@ -6,9 +6,13 @@
 ;; border colour.
 ;;
 ;;   (scroll-area #:grow 1 content)    (scroll-area-offset el)  (scroll-area-scroll-to! el y)
-(require racket/math racket/list "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../layout.rkt"
+(require racket/contract/base racket/math racket/list "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../layout.rkt"
          "../root.rkt" "../input.rkt" "../controls/base.rkt")
-(provide scroll-area scroll-area-type scroll-area? scroll-area-offset scroll-area-scroll-to!)
+(provide scroll-area scroll-area-type
+         (contract-out
+          [scroll-area? (-> any/c boolean?)]
+          [scroll-area-offset (-> scroll-area? real?)]
+          [scroll-area-scroll-to! (-> scroll-area? real? any)]))
 
 (define gutter 10)
 (define wheel-step 16)

@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Geometry for the element tree (layer 0): sizes, rectangles, box constraints, and the rounding
-;; that keeps neighbours from gapping or overlapping at fractional scales. Pure, racket/base only.
+;; that keeps neighbours from gapping or overlapping at fractional scales. Pure: no drawing.
 ;;
 ;;   (size w h)  (rect x y w h)                        immutable
 ;;   (bc min-w max-w min-h max-h)                      box constraints; a max may be +inf.0
@@ -14,15 +14,47 @@
 ;;       a tooltip at a point: the anchor is that point, 0 x 0). It flips to the other side when
 ;;       its own side lacks room and the other has more, then shifts to stay inside. Right to left,
 ;;       'below aligns end edges and 'right opens to the left.
-(require racket/list racket/math)
-(provide (struct-out size) (struct-out rect) (struct-out bc)
-         tight loose unbounded bc-constrain bc-deflate bc-with-max bc-tight? bc-bounded-w? bc-bounded-h?
-         rect-contains? rect-intersect rect-union rect-translate rect-empty? rect-right rect-bottom
-         merge-damage max-damage round-edge place-rect popup-position)
+(require racket/list racket/math racket/contract/base)
+;; The three structs check their fields where they are made (#:guard) and their accessors check what
+;; they are given, so they need no contract around them: layout makes and reads thousands a frame.
+(provide
+ (struct-out size) (struct-out rect) (struct-out bc)
+ (contract-out
+  [tight (-> real? real? bc?)]
+  [loose (-> real? real? bc?)]
+  [unbounded bc?]
+  [bc-constrain (-> bc? size? size?)]
+  [bc-deflate (-> bc? real? real? bc?)]
+  [bc-with-max (->* (bc?) (#:w (or/c #f real?) #:h (or/c #f real?)) bc?)]
+  [bc-tight? (-> bc? boolean?)]
+  [bc-bounded-w? (-> bc? boolean?)]
+  [bc-bounded-h? (-> bc? boolean?)]
+  [rect-contains? (-> rect? real? real? boolean?)]
+  [rect-intersect (-> rect? rect? rect?)]
+  [rect-union (-> rect? rect? rect?)]
+  [rect-translate (-> rect? real? real? rect?)]
+  [rect-empty? (-> rect? boolean?)]
+  [rect-right (-> rect? real?)]
+  [rect-bottom (-> rect? real?)]
+  [merge-damage (-> (listof rect?) (listof rect?))]
+  [max-damage exact-positive-integer?]
+  [round-edge (-> real? (and/c real? positive?) real?)]
+  [place-rect (-> real? real? real? real? (and/c real? positive?) rect?)]
+  [popup-position (->* (rect? real? real? rect?)
+                       (#:placement (or/c 'below 'right 'pointer)
+                        #:direction (or/c 'ltr 'rtl))
+                       (values real? real?))]))
 
-(struct size (w h) #:transparent)
-(struct rect (x y w h) #:transparent)
-(struct bc (min-w max-w min-h max-h) #:transparent)
+;; Plain procedures: struct-guard/c makes the same check and added a millisecond to every frame.
+(define (reals2 a b who)
+  (unless (and (real? a) (real? b)) (raise-argument-error who "real? fields" (list a b)))
+  (values a b))
+(define (reals4 a b c d who)
+  (unless (and (real? a) (real? b) (real? c) (real? d)) (raise-argument-error who "real? fields" (list a b c d)))
+  (values a b c d))
+(struct size (w h) #:transparent #:guard reals2)
+(struct rect (x y w h) #:transparent #:guard reals4)
+(struct bc (min-w max-w min-h max-h) #:transparent #:guard reals4)
 
 (define (tight w h) (bc w w h h))
 (define (loose w h) (bc 0 w 0 h))

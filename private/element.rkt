@@ -134,13 +134,13 @@
          [labelled-by '() accessibility #:contract list?] [described-by '() accessibility #:contract list?]
          [live #f #:inherits accessibility #:contract live/c]
          [presents #f accessibility]
-         ;; control: the element style that styles the element, when not its class's (a button
+         ;; control: the element style that styles the element, when not its type's (a button
          ;; that is a button is styled by 'button); look-from: draw with the parent's look, all of it
          ;; ('parent) or one part (a checkbox's mark draws the checkbox's 'box part), so content
          ;; follows the state of the control it is in
          [style #f style paint #:contract (or/c #f symbol?)]
          [look-from #f style paint #:contract (or/c #f symbol?)]
-         ;; role: the accessibility role, when not its class's
+         ;; role: the accessibility role, when not its type's
          [role #f accessibility #:contract (or/c #f symbol?)]
          ;; a panel that shows part of its children (a scroll view) clips them to its bounds
          [clip-children? #f paint #:contract boolean?]
@@ -220,7 +220,7 @@
 (define (seteq*) '())
 
 ;; The constructor: keywords set properties, positional arguments are children (#f dropped), and a
-;; non-element first argument sets the class's content property. It accepts exactly the class's
+;; non-element first argument sets the type's content property. It accepts exactly the type's
 ;; properties as keywords (plus #:key), so procedure-keywords lists them and Racket rejects any other
 ;; at the call; each value, or a signal's current value, is checked against its property's
 ;; contract, blaming the caller.
@@ -402,7 +402,7 @@
        (element-visible? el) (for/and ([a (in-list (element-ancestors el))]) (element-visible? a))))
 
 ;; The states a element style's rules see: the element's own (hover, pressed, focused, ...), the
-;; class's (a checkbox adds checked), and disabled when it or an ancestor is not enabled.
+;; type's (a checkbox adds checked), and disabled when it or an ancestor is not enabled.
 (define (element-style-states el)
   (append (element-states el) ((element-type-states (element-type el)) el)
           (if (element-enabled? el) '() '(disabled))))

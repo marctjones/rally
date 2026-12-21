@@ -243,7 +243,7 @@
 
 ;; ---- hit testing ------------------------------------------------------------------------------------
 
-;; The deepest visible element at (x, y) whose class claims the point; later children are on top.
+;; The deepest visible element at (x, y) whose type claims the point; later children are on top.
 (define (root-hit r x y)
   (define modal (filter overlay-modal? (root-overlays r)))
   (or (for/or ([o (in-list modal)]) (hit-in (overlay-element o) x y))

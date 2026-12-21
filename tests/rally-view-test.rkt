@@ -106,7 +106,7 @@
 (test-case "keyed views keep an element (and its state) while its item stays"
   (define items (signal '((1 . "one") (2 . "two") (3 . "three"))))
   (define made 0)
-  (define lst (signal-view items (lambda (it) (set! made (add1 made)) (text-field (cdr it))) #:key car #:gap 2))
+  (define lst (keyed-view items (lambda (it) (set! made (add1 made)) (text-field (cdr it))) #:key car #:gap 2))
   (define hl (make-headless lst #:theme light-theme))
   (check-equal? made 3)
   (define two (second (element-children lst)))
@@ -123,7 +123,7 @@
 
 (test-case "a keyed view that is gone leaves nothing on a long-lived signal"
   (define items (signal '(1 2)))
-  (let ([v (signal-view items (lambda (i) (text (number->string i))) #:key values)]) (void v))
+  (let ([v (keyed-view items (lambda (i) (text (number->string i))) #:key values)]) (void v))
   (check-equal? (signal-observer-count items) 1)
   (collect-garbage) (collect-garbage)
   (signal-set! items '(2 3))
@@ -176,9 +176,9 @@
 
 (test-case "a keyed view with #:orientation 'horizontal is a row"
   (define items (signal '("a" "b")))
-  (define lst (signal-view items (lambda (s) (button s)) #:key values #:orientation 'horizontal #:gap 4))
+  (define lst (keyed-view items (lambda (s) (button s)) #:key values #:orientation 'horizontal #:gap 4))
   (check-true (row? lst))
-  (check-true (column? (signal-view items (lambda (s) (button s)) #:key values))))
+  (check-true (column? (keyed-view items (lambda (s) (button s)) #:key values))))
 
 (test-case "the accessibility tree: roles, names, values, states; plain containers flattened"
   (define tree (column (text "Settings")

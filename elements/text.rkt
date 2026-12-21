@@ -6,10 +6,12 @@
 ;;
 ;; A primitive because nothing else measures and draws text. The pointer goes through a label to
 ;; what is under it, unless the label has a tooltip or a context menu of its own.
-(require racket/contract/base racket/math "../geom.rkt" "../private/element.rkt" "../semantics.rkt"
+(require racket/contract/base racket/math "../geom.rkt" (only-in "../gfx.rkt" gfx?) "../private/element.rkt" "../semantics.rkt"
          (only-in "../look.rkt" text-size)
          "../controls/base.rkt")
-(provide text text-type text? draw-text*)
+(provide text text-type
+         (contract-out [text? (-> any/c boolean?)]
+                       [draw-text* (-> gfx? real? real? string? (and/c hash? immutable?) any)]))
 
 (define (draw-text* g w h s look) (draw-text-in g s 0 0 w h look))
 (define (font-of el) (look-ref (element-look el) 'font))

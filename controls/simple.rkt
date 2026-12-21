@@ -10,7 +10,10 @@
 (require racket/contract/base "../gfx.rkt" "../private/element.rkt" "../elements/text.rkt"
          "../elements/button.rkt" "../elements/image.rkt" "base.rkt")
 (provide text text-type text? draw-text*
-         button button? checkbox checkbox? draw-check-mark draw-focus-ring* draw-box*)
+         button button? checkbox draw-focus-ring* draw-box*
+         (contract-out
+          [checkbox? (-> any/c boolean?)]
+          [draw-check-mark (-> gfx? real? real? (and/c hash? immutable?) #:checked? any/c any)]))
 
 ;; ---- checkbox -------------------------------------------------------------------------------------
 

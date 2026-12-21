@@ -1,19 +1,34 @@
 #lang racket/base
-;; What every Rally control shares (layer 4; design §6): the look properties a element style sets,
-;; and the resolved look a painter is handed.
+;; What every Rally control shares (layer 4; docs/DESIGN.md §6): the look properties an element style
+;; sets, and the resolved look a painter is handed.
 ;;
 ;; A painter never reads a theme. It is called as (draw-<name> g w h look ...) with `look`, an
-;; immutable hash of the element's look properties after precedence (animation, local, style,
-;; theme, inherited, default) with theme names resolved to values: a colour role ('accent) to the
-;; element's theme's colour, a metric name ('radius-md) to its metric, and a font of #f to the
-;; theme's font. So a test paints any look it builds by hand, and controls hold no colour literals.
+;; immutable hash of the element's look properties. Each has come from the first of its three sources
+;; (argument, element style, default; property.rkt) and its theme names are resolved to values: a
+;; colour role ('accent) to the element's theme's colour, a metric name ('radius-md) to its metric,
+;; and a font of #f to the theme's font. So a test paints any look it builds by hand, and controls
+;; hold no colour literals.
 ;;
 ;;   look-properties                 the properties below, for a control's #:properties
-;;   (element-look el [part])   the resolved look; with a part, that part's control-theme rules
+;;   (element-look el [part])   the resolved look; with a part, that part's element-style rules
 ;;   (resolve-look-value t v)   one value resolved against theme t
-(require racket/list racket/draw "../gfx.rkt" (only-in "../look.rkt" text-size fit-text focus-width) "../property.rkt" "../private/element.rkt" "../theme.rkt" "../style.rkt" "../root.rkt")
-(provide look-properties element-look resolve-look-value look-ref measure-gfx-for
-         draw-box* draw-focus-ring* draw-text-in focused?)
+(require racket/list racket/draw racket/contract/base "../gfx.rkt" (only-in "../look.rkt" text-size fit-text focus-width) "../property.rkt" "../private/element.rkt" "../theme.rkt" "../style.rkt" "../root.rkt")
+;; Only that it is an immutable hash: a painter is handed one many times a frame.
+(define look/c (and/c hash? immutable?))
+(define box-drawer/c (-> gfx? real? real? real? real? look/c any))
+(provide
+ (contract-out
+  [look-properties (listof property-spec?)]
+  [element-look (->* (element?) ((or/c #f symbol?)) look/c)]
+  [resolve-look-value (-> theme? any/c any/c)]
+  [look-ref (->* (look/c symbol?) (any/c) any/c)]
+  [measure-gfx-for (-> element? gfx?)]
+  [draw-box* box-drawer/c]
+  [draw-focus-ring* box-drawer/c]
+  [draw-text-in (->* (gfx? string? real? real? real? real? look/c) (#:center? any/c) any)]
+  [focused? (-> element? boolean?)]
+  [control-procedure (-> symbol? element-type? (listof keyword?) procedure? procedure?)]
+  [type-keywords (-> element-type? (listof keyword?))]))
 
 ;; background, border, foreground: a colour role or a colour; radius: a metric name or a number;
 ;; font: #f for the theme's, 'bold for its bold font, or a type role ('caption 'body 'body-strong
@@ -92,17 +107,16 @@
 
 
 ;; Whether el shows the keyboard focus: it has it and is enabled.
-(define (focused? el) (and (has-state? el 'focused) (element-enabled? el)))
+(define (focused? el) (and (has-state? el 'focused) (element-enabled? el) #t))
 
 ;; ---- controls as functions -----------------------------------------------------------------------
 
 ;; A control is a function over a primitive (rally/elements/): (control-procedure name prim own build)
 ;; makes a procedure that accepts its own keywords (own, a list) and every keyword the primitive's
-;; class accepts, so procedure-keywords lists them all. (build opts pass arg ...) gets the own
+;; type accepts, so procedure-keywords lists them all. (build opts pass arg ...) gets the own
 ;; keywords' values in opts (a hasheq keyword -> value) and `pass`, which calls a constructor with
 ;; the caller's other keywords: (pass button #:style 'button child ...). A keyword given to pass
 ;; is a default: the caller's own keyword wins.
-(provide control-procedure type-keywords)
 (define (type-keywords c)
   (cons '#:key (for/list ([n (in-hash-keys (element-type-props c))]) (string->keyword (symbol->string n)))))
 (define (control-procedure name prim own build)

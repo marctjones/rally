@@ -22,7 +22,8 @@
 (require racket/contract/base racket/list racket/math "../geom.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../layout.rkt"
          "../root.rkt" "../input.rkt" (only-in "../look.rkt" focus-margin)
          "../controls/base.rkt" "../signal.rkt" (only-in "../menu-bar.rkt" menu-label-text) "text.rkt")
-(provide (rename-out [make-button button]) button-type button? button-text)
+(provide (rename-out [make-button button]) button-type
+         (contract-out [button? (-> any/c boolean?)] [button-text (-> element? (or/c #f string?))]))
 
 (define gap 6)
 
