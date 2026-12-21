@@ -86,6 +86,15 @@
          (rule* #:part 'disabled 'foreground 'text-disabled))
    'scroll-view
    (list (rule* 'border 'stroke-strong))
+   'items-view
+   (list (rule* 'background #f 'border #f 'foreground 'text 'radius 'radius-sm)
+         (rule* #:states '(disabled) 'foreground 'text-disabled)
+         (rule* #:part 'hover-row 'background 'subtle-hover 'foreground 'text)
+         (rule* #:part 'selected-row 'background 'subtle-hover 'foreground 'text)
+         (rule* #:part 'selected-hover-row 'background 'subtle-pressed 'foreground 'text)
+         (rule* #:part 'indicator 'background 'accent)
+         (rule* #:part 'expander 'foreground 'text-2)
+         (rule* #:part 'expander #:states '(disabled) 'foreground 'text-disabled))
    'list-view
    (list (rule* 'background 'surface 'border 'stroke 'foreground 'text)
          (rule* #:states '(disabled) 'foreground 'text-disabled)

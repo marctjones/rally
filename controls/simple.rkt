@@ -91,7 +91,8 @@
                (cond [(activation-key? e) (fire! el (make-ev 'click)) #t]
                      [else #f]))
   #:focusable? #t
-  #:role 'button)
+  #:role 'button
+  #:a11y (hasheq 'actions (lambda (el) (hasheq 'press (lambda (el arg) (fire! el (make-ev 'click)))))))
 
 ;; ---- checkbox -----------------------------------------------------------------------------------
 
@@ -136,4 +137,5 @@
                  [else #f]))
   #:states (lambda (el) (if (prop-ref el 'checked?) '(checked) '()))
   #:focusable? #t
-  #:role 'checkbox)
+  #:role 'checkbox
+  #:a11y (hasheq 'actions (lambda (el) (hasheq 'toggle (lambda (el arg) (fire! el (make-ev 'click)))))))

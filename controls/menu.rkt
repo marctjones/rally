@@ -15,7 +15,7 @@
 ;; Pointer: moving highlights, a click runs. Control theme parts: 'highlight, 'shortcut, 'disabled.
 (require racket/list racket/math racket/string "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
          (only-in "../look.rkt" text-size fit-text)
-         "base.rkt")
+         "base.rkt" (only-in "../a11y.rkt" vnode))
 (provide menu menu-class menu? (rename-out [make-menu-item menu-item]) menu-item? menu-item-label
          menu-item-enabled? menu-separator menu-highlight draw-menu*)
 
@@ -148,5 +148,20 @@
                            [else #f])])]
                  [else #f]))
   #:focusable? #t
-  #:role 'menu)
+  #:role 'menu
+  ;; each item is a node with its label, shortcut and press; separators are not nodes
+  #:a11y (hasheq
+          'children (lambda (el)
+                      (define w (rect-w (element-bounds el)))
+                      (define rs (filter (lambda (row) (item? (car row))) (rows (items-of el) (element-look el))))
+                      (define index (for/hasheq ([it (in-list (items-of el))] [i (in-naturals)]) (values it i)))
+                      (for/list ([row (in-list rs)] [k (in-naturals)])
+                        (define it (car row)) (define i (hash-ref index it))
+                        (vnode i 'menu-item (menu-item-label it) #:bounds (rect 0 (cadr row) w (caddr row))
+                               #:states (append (if (menu-item-enabled? it) '() '(disabled))
+                                                (if (eqv? i (menu-highlight el)) '(selected) '()))
+                               #:actions (if (menu-item-enabled? it) (hasheq 'press (lambda (arg) (run! el i))) (hasheq))
+                               #:shortcut (menu-item-shortcut it)
+                               #:position (add1 k) #:set-size (length rs))))
+          'active (lambda (el) (menu-highlight el))))
 

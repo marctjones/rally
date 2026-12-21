@@ -12,6 +12,7 @@
 ;;                         thunk's answer changed (the system went dark): both restyle everything
 ;;   root-open-overlay! r el x y #:anchor a #:placement p #:modal? m   a popup (below)
 ;;   root-tick! r now  root-next-deadline r   time: a host calls root-tick! at the deadline (ms)
+;;   root-add-frame-hook! r h   (h r) at the end of each frame; root-a11y-dirty? (below)
 ;;
 ;; Context menus: a right-button press, Shift-F10 or the Menu key sends 'context-menu to the element
 ;; under the pointer or with the focus. When no handler takes it, the nearest element (it or an
@@ -32,13 +33,15 @@
          root-pointer! root-key! root-focus! root-focused root-hovered root-hit focus-order
          fire! element-theme root-set-theme! root-theme-changed!
          root-open-overlay! root-close-overlay! (rename-out [root-overlays* root-overlays])
-         root-tick! root-next-deadline root-tooltip tooltip-delay)
+         root-tick! root-next-deadline root-tooltip tooltip-delay
+         root-add-frame-hook! root-remove-frame-hook! root-a11y-dirty? set-root-a11y-dirty?! root-a11y-changed!)
 
 (struct root (element [width #:mutable] [height #:mutable] [scale #:mutable] [theme #:mutable] request
               [damage #:mutable] [focus #:mutable] [hover #:mutable] [capture #:mutable]
               [layout? #:mutable] [style-dirty #:mutable]
               [owner #:mutable] [overlays #:mutable]
-              [tip-pending #:mutable] [tip #:mutable]))   ; (cons element due-ms) or #f; the open tooltip
+              [tip-pending #:mutable] [tip #:mutable]
+              [a11y-dirty? #:mutable] [frame-hooks #:mutable]))   ; (cons element due-ms) or #f; the open tooltip
 
 ;; An overlay (a pop-up's menu, a context menu, a tooltip): an element tree of its own above the
 ;; main one, painted last. It is placed at x, y in surface coordinates, or beside an anchor
@@ -51,7 +54,7 @@
 
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void])
-  (define r (root el w h scale theme request '() #f #f #f #t '() #f '() #f #f))
+  (define r (root el w h scale theme request '() #f #f #f #t '() #f '() #f #f #t '()))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
@@ -82,6 +85,7 @@
   (cond [(procedure? t) (t)] [t t] [else (current-theme)]))
 
 (define (note! r el kinds)
+  (when (or (memq 'a11y kinds) (memq 'measure kinds)) (set-root-a11y-dirty?! r #t))
   (when (memq 'style kinds) (set-root-style-dirty! r (cons el (root-style-dirty r))))
   (when (memq 'measure kinds) (set-root-layout?! r #t))
   (when (memq 'paint kinds)
@@ -90,7 +94,15 @@
   ((root-request r)))
 
 (define (root-needs-frame? r)
-  (or (root-layout? r) (pair? (root-style-dirty r)) (pair? (root-damage r))))
+  (or (root-layout? r) (pair? (root-style-dirty r)) (pair? (root-damage r))
+      (and (root-a11y-dirty? r) (pair? (root-frame-hooks r)))))
+
+;; Frame hooks: (hook r) runs at the end of each frame, after layout, so it sees final bounds
+;; (accessibility.rkt sends the semantic tree's changes from one). root-a11y-dirty? says whether
+;; anything that the semantic tree shows may have changed since the hook last cleared it.
+(define (root-add-frame-hook! r h) (set-root-frame-hooks! r (append (root-frame-hooks r) (list h))))
+(define (root-remove-frame-hook! r h) (set-root-frame-hooks! r (remq h (root-frame-hooks r))))
+(define (root-a11y-changed! r) (set-root-a11y-dirty?! r #t) ((root-request r)))
 
 (define (root-resize! r w h [scale (root-scale r)])
   (unless (and (= w (root-width r)) (= h (root-height r)) (= scale (root-scale r)))
@@ -129,6 +141,7 @@
     (unless (equal? b (hash-ref (element-data el) 'placed #f))
       (hash-set! (element-data el) 'placed b)
       (set-root-damage! r (cons b (root-damage r)))))
+  (for ([h (in-list (root-frame-hooks r))]) (h r))
   (define window (rect 0 0 (root-width r) (root-height r)))
   (define d (merge-damage (for/list ([b (in-list (root-damage r))]) (rect-intersect b window))))
   (set-root-damage! r '())
@@ -259,6 +272,7 @@
   (unless (eq? el (root-focus r))
     (define old (root-focus r))
     (set-root-focus! r el)
+    (root-a11y-changed! r)
     (when old (remove-state! old 'focused) (route! r old (make-ev 'blur)))
     (when el (add-state! el 'focused) (route! r el (make-ev 'focus)))))
 
@@ -315,6 +329,7 @@
     (when (root-capture r) (set-root-capture! r #f))
     (set-hover! r #f)
     (set-element-owner! el #f)
+    (set-root-a11y-dirty?! r #t)
     (when (let ([f (root-focus r)]) (and f (or (eq? f el) (memq el (element-ancestors f)))))
       (root-focus! r (overlay-return-focus o)))
     ((root-request r))))

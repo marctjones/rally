@@ -14,6 +14,8 @@
 ;;     #:on-event  (el ev -> boolean)   the class's own handling of a routed event; #t stops it
 ;;     #:focusable? boolean or (el -> boolean)
 ;;     #:role      the accessibility role (AccessKit's vocabulary), a symbol
+;;     #:a11y      what the semantic tree asks of the class beyond its role (a11y.rkt): a hash of
+;;                 'value 'states 'actions 'children 'active, each a procedure of the element
 ;;
 ;;   (name #:prop value ... child ...)  a new element; an unknown keyword is an error naming the
 ;;                                       closest property; #f children are dropped
@@ -38,11 +40,11 @@
          add-state! remove-state! has-state? set-state!
          invalidate! clear-flag! flag?
          element-focusable? element-visible? element-enabled? element-style-states
-         make-element bind-prop! element-binding set-prop/bound!)
+         make-element bind-prop! element-binding set-prop/bound! fresh-element-id)
 
 ;; ---- classes --------------------------------------------------------------------------------------
 
-(struct eclass (name super props content intrinsic layout paint hit on-event focusable? role states))
+(struct eclass (name super props content intrinsic layout paint hit on-event focusable? role states a11y))
 
 (define (class-is? c target) (let loop ([c c]) (and c (or (eq? c target) (loop (eclass-super c))))))
 (define (class-prop c name) (hash-ref (eclass-props c) name #f))
@@ -91,19 +93,21 @@
 (define base-class
   (eclass 'element #f (for/hasheq ([p (in-list base-props)]) (values (prop-name p) p)) #f
           default-intrinsic default-layout (lambda (el g w h) (void)) (lambda (el x y) #t)
-          (lambda (el ev) #f) #f 'generic-container (lambda (el) '())))
+          (lambda (el ev) #f) #f 'generic-container (lambda (el) '()) (hasheq)))
 
 (define (make-eclass name #:extends [super base-class] #:props [ps '()] #:content [content #f]
                      #:intrinsic [intrinsic #f] #:layout [layout #f] #:paint [paint #f] #:hit [hit #f]
                      #:on-event [on-event #f] #:focusable? [focusable? 'inherit] #:role [role #f]
-                     #:states [states #f])
+                     #:states [states #f] #:a11y [a11y #f])
   (eclass name super
           (for/fold ([h (eclass-props super)]) ([p (in-list ps)]) (hash-set h (prop-name p) p))
           (or content (eclass-content super))
           (or intrinsic (eclass-intrinsic super)) (or layout (eclass-layout super))
           (or paint (eclass-paint super)) (or hit (eclass-hit super)) (or on-event (eclass-on-event super))
           (if (eq? focusable? 'inherit) (eclass-focusable? super) focusable?)
-          (or role (eclass-role super)) (or states (eclass-states super))))
+          (or role (eclass-role super)) (or states (eclass-states super))
+          ;; the class's own a11y entries over its super's (a11y.rkt reads them)
+          (for/fold ([h (eclass-a11y super)]) ([(k v) (in-hash (or a11y (hasheq)))]) (hash-set h k v))))
 
 (define-syntax (define-element stx)
   (syntax-case stx ()
@@ -126,6 +130,9 @@
 (define (element-is? v c) (and (element? v) (class-is? (element-class v) c)))
 
 (define next-id 0)
+;; A process-unique id, from the same counter as elements' ids: a11y.rkt gives one to each row of a
+;; virtualized view, which is a node of the semantic tree but not an element.
+(define (fresh-element-id) (set! next-id (add1 next-id)) next-id)
 (define (make-element c #:key [key #f])
   (set! next-id (add1 next-id))
   (element next-id c key #f '() (make-hasheq) (make-hasheq) (hasheq) (hasheq) (seteq*) '(measure paint style a11y)

@@ -7,7 +7,7 @@
 ;;   (chooser #:choices '("System" "Light" "Dark") #:selection 0 #:on-change (lambda (el i) ...))
 (require racket/math racket/list "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
          (only-in "../look.rkt" text-size fit-text focus-margin box-pad-x)
-         "base.rkt" (only-in "simple.rkt" draw-focus-ring*))
+         "base.rkt" (only-in "simple.rkt" draw-focus-ring*) (only-in "../a11y.rkt" vnode))
 (provide chooser chooser-class chooser? choice-menu choice-menu-class choice-menu?
          draw-chooser* draw-choice-menu* chooser-open?)
 
@@ -89,7 +89,19 @@
                     [else #f])]
                  [else #f]))
   #:focusable? #t
-  #:role 'menu)
+  #:role 'menu
+  ;; each choice is a menu item, for the assistive technology to read and press
+  #:a11y (hasheq
+          'children (lambda (el)
+                      (define items (prop-ref el 'items)) (define n (length items))
+                      (define w (rect-w (element-bounds el)))
+                      (for/list ([s (in-list items)] [i (in-naturals)])
+                        (vnode i 'menu-item-radio s #:bounds (rect 0 (+ 4 (* i row-h)) w row-h)
+                               #:states (append (if (eqv? i (prop-ref el 'chosen)) '(checked) '())
+                                                (if (eqv? i (highlight el)) '(selected) '()))
+                               #:actions (hasheq 'press (lambda (arg) (choose! el i)))
+                               #:position (add1 i) #:set-size n)))
+          'active (lambda (el) (highlight el))))
 
 ;; ---- the chooser ----------------------------------------------------------------------------------
 
@@ -149,4 +161,15 @@
                     [else #f])]
                  [else #f]))
   #:focusable? #t
-  #:role 'combo-box)
+  #:role 'combo-box
+  #:a11y (hasheq 'value (lambda (el)
+                          (define cs (prop-ref el 'choices)) (define i (prop-ref el 'selection))
+                          (and i (< -1 i (length cs)) (list-ref cs i)))
+                 'states (lambda (el) (if (chooser-open? el) '(expanded) '(collapsed)))
+                 'actions (lambda (el)
+                            (hasheq 'expand (lambda (el arg) (unless (chooser-open? el) (open-menu! el (owner-call el 'root))))
+                                    'collapse (lambda (el arg) (close-menu! el (owner-call el 'root)))
+                                    'set-value (lambda (el s)
+                                                 (define i (for/first ([c (in-list (prop-ref el 'choices))] [k (in-naturals)]
+                                                                       #:when (equal? c s)) k))
+                                                 (when i (set-selection! el i)))))))

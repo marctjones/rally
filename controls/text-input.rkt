@@ -173,4 +173,9 @@
                               #:placeholder (prop-ref el 'placeholder) #:focused? focused?))
   #:on-event on-event
   #:focusable? #t
-  #:role 'text-input)
+  #:role 'text-input
+  ;; set-value replaces the text as one edit, so it can be undone
+  #:a11y (hasheq 'value (lambda (el) (field-text (state el)))
+                 'actions (lambda (el)
+                            (hasheq 'set-value
+                                    (lambda (el s) (update! el (field-insert (field-select-all (state el)) (or s ""))))))))

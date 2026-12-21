@@ -90,4 +90,5 @@
                              #:focused? (and (has-state? el 'focused) (element-enabled? el))))
   #:on-event on-event
   #:focusable? #t
-  #:role 'list)
+  #:role 'list
+  #:a11y (hasheq 'value (lambda (el) (prop-ref el 'selected))))
