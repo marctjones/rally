@@ -16,3 +16,9 @@ test backend that records calls and answers as told. A parameter such as
 @table-of-contents[]
 
 @include-section["files.scrbl"]
+@include-section["search.scrbl"]
+@include-section["processes.scrbl"]
+@include-section["paths.scrbl"]
+@include-section["paper.scrbl"]
+@include-section["credentials.scrbl"]
+@include-section["spelling.scrbl"]

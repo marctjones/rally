@@ -30,7 +30,6 @@
 (define _HANDLE _intptr)
 (define INVALID_HANDLE_VALUE -1)
 
-(define-win GetLastError kernel32 (_fun #:abi 'stdcall -> _uint32))
 
 (define (win-error who what code)
   (raise (exn:fail:filesystem (format "~a: ~a failed (Windows error ~a)" who what code)
@@ -60,7 +59,7 @@
 ;; ---- reveal and open ------------------------------------------------------------------------
 
 (define-win CoInitializeEx ole32 (_fun #:abi 'stdcall _pointer _uint32 -> _int32))
-(define-win ILCreateFromPathW shell32 (_fun #:abi 'stdcall _string/utf-16 -> _pointer))
+(define-win ILCreateFromPathW shell32 (_fun #:abi 'stdcall #:save-errno 'windows _string/utf-16 -> _pointer))
 (define-win ILFree shell32 (_fun #:abi 'stdcall _pointer -> _void))
 (define-win SHOpenFolderAndSelectItems shell32 (_fun #:abi 'stdcall _pointer _uint _pointer _uint32 -> _int32))
 (define-win ShellExecuteW shell32
@@ -71,7 +70,7 @@
 (define (select-in-explorer! p)
   (CoInitializeEx #f COINIT_APARTMENTTHREADED)   ; S_FALSE when already initialised: fine
   (define pidl (ILCreateFromPathW (path->string p)))
-  (unless pidl (win-error 'reveal! (format "ILCreateFromPathW on ~a" p) (GetLastError)))
+  (unless pidl (win-error 'reveal! (format "ILCreateFromPathW on ~a" p) (saved-errno)))
   (define hr (SHOpenFolderAndSelectItems pidl 0 #f 0))
   (ILFree pidl)
   (unless (zero? hr) (win-error 'reveal! "SHOpenFolderAndSelectItems" hr)))
@@ -98,13 +97,13 @@
 ;; ---- ReadDirectoryChangesW ------------------------------------------------------------------
 
 (define-win CreateFileW kernel32
-  (_fun #:abi 'stdcall _string/utf-16 _uint32 _uint32 _pointer _uint32 _uint32 _pointer -> _HANDLE))
+  (_fun #:abi 'stdcall #:save-errno 'windows _string/utf-16 _uint32 _uint32 _pointer _uint32 _uint32 _pointer -> _HANDLE))
 (define-win CreateEventW kernel32 (_fun #:abi 'stdcall _pointer _int _int _pointer -> _HANDLE))
 (define-win ResetEvent kernel32 (_fun #:abi 'stdcall _HANDLE -> _int))
 (define-win CloseHandle kernel32 (_fun #:abi 'stdcall _HANDLE -> _int))
 (define-win CancelIoEx kernel32 (_fun #:abi 'stdcall _HANDLE _pointer -> _int))
 (define-win ReadDirectoryChangesW kernel32
-  (_fun #:abi 'stdcall _HANDLE _pointer _uint32 _int _uint32 _pointer _pointer _pointer -> _int))
+  (_fun #:abi 'stdcall #:save-errno 'windows _HANDLE _pointer _uint32 _int _uint32 _pointer _pointer _pointer -> _int))
 (define-win GetOverlappedResult kernel32
   (_fun #:abi 'stdcall #:blocking? #t _HANDLE _pointer _pointer _int -> _int))
 
@@ -121,7 +120,7 @@
 (define (directory-changes-watch root deliver!)
   (define h (CreateFileW (path->string root) FILE_LIST_DIRECTORY FILE_SHARE_ALL #f OPEN_EXISTING
                          (bitwise-ior FILE_FLAG_BACKUP_SEMANTICS FILE_FLAG_OVERLAPPED) #f))
-  (when (= h INVALID_HANDLE_VALUE) (win-error 'watch-folder (format "CreateFileW on ~a" root) (GetLastError)))
+  (when (= h INVALID_HANDLE_VALUE) (win-error 'watch-folder (format "CreateFileW on ~a" root) (saved-errno)))
   (define event (CreateEventW #f 1 0 #f))
   ;; raw memory: the OS writes into it while Racket's collector may run
   (define buf (malloc buffer-size 'raw))
@@ -133,7 +132,7 @@
     (ResetEvent event)
     (not (zero? (ReadDirectoryChangesW h buf buffer-size 1 notify-filter #f ov #f))))
   (unless (queue-read!)
-    (define code (GetLastError))
+    (define code (saved-errno))
     (CloseHandle h) (CloseHandle event) (free buf) (free ov) (free got)
     (win-error 'watch-folder "ReadDirectoryChangesW" code))
   (define ch (make-os-async-channel))

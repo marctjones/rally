@@ -42,11 +42,33 @@ jobs:
       # rackcheck: property-based tests (test-only; owner approved 2026-12-21)
       - name: Install test dependencies
         run: raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
-      # rally-platform (#46): a package of its own in rally-platform/, with no GUI dependency
+      # rally-platform (#46): a package of its own in rally-platform/, with no GUI dependency.
+      # Its services' tests run against each OS's real backends, which need these.
+      - name: rally-platform system services (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libenchant-2-2 hunspell-en-us gnome-keyring libsecret-1-0 dbus-x11 locales
+          sudo locale-gen en_US.UTF-8 de_DE.UTF-8
+      - name: rally-platform keychain (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          security create-keychain -p ci rally-ci.keychain
+          security default-keychain -s rally-ci.keychain
+          security unlock-keychain -p ci rally-ci.keychain
+          security set-keychain-settings rally-ci.keychain
+      # The one SQLite with FTS5 that search loads on every OS (#49); before installing, whose docs run it
+      - name: Build the bundled SQLite (FTS5)
+        run: racket rally-platform/rally/platform/tools/build-sqlite.rkt
       - name: Install rally-platform
         run: raco pkg install --scope user --auto --batch --link --name rally-platform "$PWD/rally-platform"
-      - name: Test rally-platform
+      - name: Test rally-platform (macOS, Windows)
+        if: runner.os != 'Linux'
         run: raco test rally-platform/rally/platform
+      # credentials need a session bus and an unlocked Secret Service
+      - name: Test rally-platform (Linux)
+        if: runner.os == 'Linux'
+        run: dbus-run-session -- bash -c 'echo -n ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null; raco test rally-platform/rally/platform'
       - name: rally-platform declares its dependencies (no GUI)
         run: raco setup --check-pkg-deps --unused-pkg-deps --pkgs rally-platform
       # In batches: on Windows the raco launcher refuses a command line over 1024 characters.
