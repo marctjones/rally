@@ -78,7 +78,9 @@
          [grid-row 0 measure] [grid-column 0 measure] [row-span 1 measure] [column-span 1 measure]
          ;; handlers: a procedure (el ev -> any; #t stops the event), or #f
          [on-click #f] [on-key #f] [on-pointer #f] [on-focus #f]
-         [name #f a11y]))
+         [name #f a11y]
+         ;; a panel that shows part of its children (a scroll view) clips them to its bounds
+         [clip-children? #f paint]))
 
 (define (default-intrinsic el) (size 0 0))
 (define (default-layout el c)

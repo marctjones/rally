@@ -152,7 +152,7 @@
          (cond
            [(or (ptr-equal? kind RackmacInputView) (ptr-equal? kind (cls "RacketView")))
             (void (object_setClass view RackmacInputView))
-            (define h (holder (make-weak-box client) (send canvas get-eventspace) #f "" (cons 0 0)))
+            (define h (holder (make-weak-box client) (send (send canvas get-top-level-window) get-eventspace) #f "" (cons 0 0)))
             (hash-set! holders (addr view) h)
             (lambda (x y w ch) (set-holder-caret! h (vector x y w ch)))]
            [else #f]))))

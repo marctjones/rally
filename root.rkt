@@ -17,20 +17,30 @@
 (provide make-root root? root-element root-width root-height root-scale
          root-resize! root-frame! root-paint! root-needs-frame?
          root-pointer! root-key! root-focus! root-focused root-hovered root-hit focus-order
-         fire! element-theme)
+         fire! element-theme
+         root-open-overlay! root-close-overlay! (rename-out [root-overlays* root-overlays]))
 
 (struct root (element [width #:mutable] [height #:mutable] [scale #:mutable] theme request
               [damage #:mutable] [focus #:mutable] [hover #:mutable] [capture #:mutable]
-              [layout? #:mutable] [style-dirty #:mutable]))
+              [layout? #:mutable] [style-dirty #:mutable]
+              [owner #:mutable] [overlays #:mutable]))
+
+;; An overlay (a pop-up's menu, later a tooltip): an element tree of its own above the main one,
+;; at x, y in surface coordinates (kept inside the surface), hit and painted first and last.
+;; While one is open the focus stays inside the overlays; a press outside them, or Escape that
+;; nothing takes, closes the topmost and calls its on-dismiss.
+(struct overlay (element x y on-dismiss return-focus))
 
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void])
-  (define r (root el w h scale theme request '() #f #f #f #t '()))
-  (set-element-owner! el (lambda (msg . args)
-                           (case msg
-                             [(invalidated) (apply note! r args)]
-                             [(context) (hasheq 'theme (root-theme* r) 'scale (root-scale r))]
-                             [(fire) (apply route! r args)])))
+  (define r (root el w h scale theme request '() #f #f #f #t '() #f '()))
+  (set-root-owner! r (lambda (msg . args)
+                       (case msg
+                         [(invalidated) (apply note! r args)]
+                         [(context) (hasheq 'theme (root-theme* r) 'scale (root-scale r))]
+                         [(fire) (apply route! r args)]
+                         [(root) r])))
+  (set-element-owner! el (root-owner r))
   (for ([e (in-list (cons el (element-descendants el)))]) (set-root-style-dirty! r (cons e (root-style-dirty r))))
   (invalidate! el '(measure paint))
   r)
@@ -77,6 +87,11 @@
     (define el (root-element r))
     (layout-child! el (tight (root-width r) (root-height r)))
     (place-child! el 0 0))
+  (for ([o (in-list (root-overlays r))])
+    (define el (overlay-element o))
+    (define s (layout-child! el (bc 0 (root-width r) 0 (root-height r))))
+    (place-child! el (max 0 (min (overlay-x o) (- (root-width r) (size-w s))))
+                  (max 0 (min (overlay-y o) (- (root-height r) (size-h s))))))
   (define window (rect 0 0 (root-width r) (root-height r)))
   (define d (merge-damage (for/list ([b (in-list (root-damage r))]) (rect-intersect b window))))
   (set-root-damage! r '())
@@ -89,7 +104,9 @@
   (define all (rect 0 0 (root-width r) (root-height r)))
   (for ([clip (in-list (or rects (list all)))])
     (call-with-clip g (rect-x clip) (rect-y clip) (rect-w clip) (rect-h clip)
-                    (lambda () (paint-element (root-element r) g clip 0 0)))))
+                    (lambda ()
+                      (paint-element (root-element r) g clip 0 0)
+                      (for ([o (in-list (reverse (root-overlays r)))]) (paint-element (overlay-element o) g clip 0 0))))))
 
 (define (paint-element el g clip ox oy)
   (when (element-visible? el)
@@ -100,14 +117,22 @@
         (lambda ()
           (call-with-theme (element-theme el)
                            (lambda () ((eclass-paint (element-class el)) el g (rect-w b) (rect-h b))))))
-      (for ([c (in-list (element-children el))]) (paint-element c g clip x y)))
+      (cond
+        [(prop-ref el 'clip-children?)
+         (define inner (rect-intersect clip (rect x y (rect-w b) (rect-h b))))
+         (call-with-clip g (rect-x inner) (rect-y inner) (rect-w inner) (rect-h inner)
+                         (lambda () (for ([c (in-list (element-children el))]) (paint-element c g inner x y))))]
+        [else (for ([c (in-list (element-children el))]) (paint-element c g clip x y))]))
     (clear-flag! el 'paint)))
 
 ;; ---- hit testing ------------------------------------------------------------------------------------
 
 ;; The deepest visible element at (x, y) whose class claims the point; later children are on top.
 (define (root-hit r x y)
-  (let loop ([el (root-element r)] [ox 0] [oy 0])
+  (or (for/or ([o (in-list (root-overlays r))]) (hit-in (overlay-element o) x y))
+      (and (null? (root-overlays r)) (hit-in (root-element r) x y))))
+(define (hit-in top x y)
+  (let loop ([el top] [ox 0] [oy 0])
     (define b (element-bounds el))
     (define lx (- x ox (rect-x b))) (define ly (- y oy (rect-y b)))
     (and (element-visible? el)
@@ -160,6 +185,8 @@
      (set-hover! r (and target (element-enabled? target) target))
      (route! r (or (root-capture r) target (root-element r)) e)]
     [(pointer-down)
+     (when (and (not target) (pair? (root-overlays r)))
+       (dismiss-top! r))
      (when target
        (define f (findf element-focusable? (cons target (element-ancestors target))))
        (when f (root-focus! r f))
@@ -184,7 +211,8 @@
 
 ;; The focusable elements in tree order.
 (define (focus-order r)
-  (filter element-focusable? (cons (root-element r) (element-descendants (root-element r)))))
+  (define top (if (pair? (root-overlays r)) (overlay-element (car (root-overlays r))) (root-element r)))
+  (filter element-focusable? (cons top (element-descendants top))))
 
 (define (root-focus! r el)
   (unless (eq? el (root-focus r))
@@ -200,6 +228,7 @@
   (define taken (route! r (or f (root-element r)) e))
   (cond
     [taken #t]
+    [(and (eq? type 'key-down) (eq? key 'escape) (pair? (root-overlays r))) (dismiss-top! r) #t]
     [(and (eq? type 'key-down) (eq? key 'tab) (null? (remq 'shift mods)))
      (define order (focus-order r))
      (cond
@@ -209,3 +238,40 @@
         (root-focus! r (list-ref order (modulo (+ i (if (memq 'shift mods) -1 1)) (length order))))
         #t])]
     [else #f]))
+
+;; ---- overlays -----------------------------------------------------------------------------------
+
+(define (all-elements r)
+  (append (cons (root-element r) (element-descendants (root-element r)))
+          (append* (for/list ([o (in-list (root-overlays r))])
+                     (cons (overlay-element o) (element-descendants (overlay-element o)))))))
+
+;; Opens el as an overlay at x, y (surface coordinates). focus: an element in it to focus, or #f.
+(define (root-open-overlay! r el x y #:on-dismiss [on-dismiss void] #:focus [focus #f])
+  (set-element-owner! el (root-owner r))
+  (set-root-overlays! r (cons (overlay el x y on-dismiss (root-focus r)) (root-overlays r)))
+  (for ([e (in-list (cons el (element-descendants el)))]) (invalidate! e '(measure paint style a11y)))
+  (set-root-layout?! r #t)
+  (set-hover! r #f)
+  (when focus (root-focus! r focus))
+  ((root-request r)))
+
+(define (root-close-overlay! r el)
+  (define o (findf (lambda (o) (eq? (overlay-element o) el)) (root-overlays r)))
+  (when o
+    (define b (element-bounds el))
+    (set-root-overlays! r (remq o (root-overlays r)))
+    (set-root-damage! r (cons b (root-damage r)))
+    (when (root-capture r) (set-root-capture! r #f))
+    (set-hover! r #f)
+    (set-element-owner! el #f)
+    (when (let ([f (root-focus r)]) (and f (or (eq? f el) (memq el (element-ancestors f)))))
+      (root-focus! r (overlay-return-focus o)))
+    ((root-request r))))
+
+(define (dismiss-top! r)
+  (define o (car (root-overlays r)))
+  (root-close-overlay! r (overlay-element o))
+  ((overlay-on-dismiss o)))
+
+(define (root-overlays* r) (map overlay-element (root-overlays r)))

@@ -16,6 +16,7 @@
    'label
    (list (rule* 'foreground 'text)
          (rule* #:class 'secondary 'foreground 'text-2)
+         (rule* #:class 'heading 'font 'bold)
          (rule* #:states '(disabled) 'foreground 'text-disabled))
    'button
    (list (rule* 'background 'control 'border 'stroke 'foreground 'text 'radius 'radius-md)
@@ -44,6 +45,16 @@
          (rule* #:states '(disabled) 'background 'control-disabled 'foreground 'text-disabled)
          (rule* #:part 'selection 'background 'selection)
          (rule* #:part 'placeholder 'foreground 'text-2))
+   'chooser
+   (list (rule* 'background 'control 'border 'stroke 'foreground 'text 'radius 'radius-sm)
+         (rule* #:states '(hover) 'background 'control-hover)
+         (rule* #:states '(pressed) 'background 'control-pressed)
+         (rule* #:states '(disabled) 'background 'control-disabled 'foreground 'text-disabled))
+   'choice-menu
+   (list (rule* 'background 'surface 'border 'stroke 'foreground 'text 'radius 'radius-md)
+         (rule* #:part 'highlight 'background 'accent 'foreground 'on-accent))
+   'scroll-view
+   (list (rule* 'border 'stroke-strong))
    'list-view
    (list (rule* 'background 'surface 'border 'stroke 'foreground 'text)
          (rule* #:states '(disabled) 'foreground 'text-disabled)

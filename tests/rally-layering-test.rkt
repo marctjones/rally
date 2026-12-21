@@ -26,7 +26,7 @@
         "prop.rkt" 1 "obs.rkt" 1 "element.rkt" 1
         "layout.rkt" 2 "style.rkt" 2 "input.rkt" 2 "a11y.rkt" 2
         "root.rkt" 3 "host/headless.rkt" 3 "view.rkt" 3
-        "controls/base.rkt" 4 "controls/simple.rkt" 4 "controls/simple-paint.rkt" 4 "controls/text-input.rkt" 4 "controls/list-view.rkt" 4
+        "controls/base.rkt" 4 "controls/simple.rkt" 4 "controls/simple-paint.rkt" 4 "controls/text-input.rkt" 4 "controls/list-view.rkt" 4 "controls/chooser.rkt" 4 "controls/scroll.rkt" 4
         "theme/default.rkt" 5
         "main.rkt" 9 "info.rkt" 9))
 (define (layer-of rel)

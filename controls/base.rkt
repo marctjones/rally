@@ -46,7 +46,9 @@
      (for/hasheq ([n (in-list look-names)])
        (values n (resolve-font t n (resolve-look-value t (prop-ref el n)))))]))
 
-(define (resolve-font t k v) (if (and (eq? k 'font) (not v)) (theme-font t) v))
+;; A font of #f is the theme's font; 'bold is its bold font.
+(define (resolve-font t k v)
+  (cond [(not (eq? k 'font)) v] [(not v) (theme-font t)] [(eq? v 'bold) (theme-bold-font t)] [else v]))
 (define (look-ref look k [default #f]) (hash-ref look k default))
 
 ;; A surface to measure text on at the element's scale: Cairo lays text out at the device scale, so

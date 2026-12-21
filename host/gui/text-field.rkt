@@ -102,6 +102,9 @@
     (define st (make-field-state init-value))
     (define first 0)
     (define lw (label-width label*))
+    ;; #t once the whole class body has run: a paint that comes sooner (macOS can paint while the
+    ;; input method is attached) draws nothing, rather than reach a field not yet defined.
+    (define ready? #f)
     (super-new [min-width (max (or min-width 0) (+ lw min-box-width (* 2 focus-margin)))]
                [min-height (+ box-height (* 2 focus-margin))] [stretchable-width #t])
     (inherit refresh fire! get-width get-height focus has-focus? set-cursor)
@@ -117,7 +120,6 @@
       (when (positive? (string-length comp))
         (discard-composition! this)
         (composition-changed! "" 0 0)))
-    (attach-input-method! this this)
 
     (define/public (get-value) (field-text st))
     ;; As text-field%'s set-value: replaces the text, no callback; undo starts afresh.
@@ -218,6 +220,7 @@
     (define/override (draw-control g w h st*)
       (define-values (from to) (field-range st))
       (cond
+        [(not ready?) (void)]
         [(string=? comp "")
          (draw-text-field g w h label* (field-text st) first from to (field-caret st) st*)
          (report-caret! (field-text st) first (field-caret st))]
@@ -232,4 +235,7 @@
     ;; Where the caret is, for the input method's candidate window.
     (define/private (report-caret! s first* caret)
       (define by (floor (/ (- (get-height) box-height) 2)))
-      (input-method-caret! this (+ (box-x) (span-width (measure-gfx) s first* (max first* caret))) by 1 box-height))))
+      (input-method-caret! this (+ (box-x) (span-width (measure-gfx) s first* (max first* caret))) by 1 box-height))
+
+    (attach-input-method! this this)
+    (set! ready? #t)))
