@@ -376,7 +376,9 @@
                                 (begin0 (path->string (g-file->path f)) (g_object_unref f)))
                               (g_object_unref m)))]
               [else
-               (define f ((if (eq? mode 'save) gtk_file_dialog_save_finish gtk_file_dialog_open_finish) src res #f))
+               (define f ((case mode [(save) gtk_file_dialog_save_finish] [(folder) gtk_file_dialog_select_folder_finish]
+                                [else gtk_file_dialog_open_finish])
+                          src res #f))
                (and f (begin0 (list (path->string (g-file->path f))) (g_object_unref f)))]))
           (g_object_unref dialog)
           (post! (host-file-chosen gw token paths))))
@@ -401,7 +403,7 @@
        (g_object_unref store))
      (set! dialog-count (add1 dialog-count))
      (hash-set! dialogs dialog-count (list gw mode multiple? token d))
-     ((case mode [(save) gtk_file_dialog_save] [else (if multiple? gtk_file_dialog_open_multiple gtk_file_dialog_open)])
+     ((case mode [(save) gtk_file_dialog_save] [(folder) gtk_file_dialog_select_folder] [else (if multiple? gtk_file_dialog_open_multiple gtk_file_dialog_open)])
       d (gwin-window gw) #f dialog-done dialog-count))))
 
 ;; ---- alerts: GtkAlertDialog, modal on the window ----------------------------------------------

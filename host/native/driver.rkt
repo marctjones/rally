@@ -63,7 +63,7 @@
                                    #:default (or/c #f exact-nonnegative-integer?))
                                   void?)]
   [native-host-wait (-> backend? (-> (-> any/c void?) any) any/c)]
-  [native-window-choose-file! (->* (native-window? (or/c 'open 'save) (-> (or/c #f (listof string?)) any))
+  [native-window-choose-file! (->* (native-window? (or/c 'open 'save 'folder) (-> (or/c #f (listof string?)) any))
                                    (#:title (or/c #f string?) #:directory (or/c #f path-string?)
                                     #:name (or/c #f string?) #:filters (listof (list/c string? (listof string?)))
                                     #:multiple? boolean?)

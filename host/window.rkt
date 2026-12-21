@@ -32,7 +32,8 @@
 ;;   (call-after ms thunk) -> cancel   once, after ms milliseconds; (cancel) before then stops it
 ;;   (clipboard-text) -> string or #f  (set-clipboard-text! s)      plain text
 ;;   (choose-file w mode on-done #:title #:directory #:name #:filters #:multiple?)
-;;       the OS's open (mode 'open) or save ('save) dialog, attached to window w where the OS can;
+;;       the OS's open (mode 'open), save ('save) or choose-a-folder ('folder) dialog, attached to
+;;       window w where the OS can;
 ;;       it does not block: (on-done paths) runs later, paths a list of path strings or #f if
 ;;       cancelled. filters: (list (list label (list glob ...)) ...), e.g. '(("Markdown" ("*.md")))
 ;;   (system-appearance) -> 'light or 'dark
@@ -69,7 +70,7 @@
   [call-after (-> (>=/c 0) (-> any) (-> void?))]
   [clipboard-text (-> (or/c #f string?))]
   [set-clipboard-text! (-> string? void?)]
-  [choose-file (->* ((or/c #f any/c) (or/c 'open 'save) (-> paths/c any))
+  [choose-file (->* ((or/c #f any/c) (or/c 'open 'save 'folder) (-> paths/c any))
                     (#:title (or/c #f string?) #:directory (or/c #f path-string?)
                      #:name (or/c #f string?) #:filters filters/c #:multiple? boolean?)
                     void?)]

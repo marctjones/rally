@@ -115,7 +115,7 @@
      [clipboard-text (-> (or/c #f string?))]
      [set-clipboard-text! (-> string? any)]
      [appearance (-> (or/c 'light 'dark))]
-     [choose-file! (-> any/c (or/c 'open 'save) (or/c #f string?) (or/c #f string?) (or/c #f string?)
+     [choose-file! (-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
                        (listof (list/c string? (listof string?))) boolean? any/c any)]
      [ask-choice! (-> any/c string? (or/c #f string?) (listof string?) (or/c #f exact-nonnegative-integer?)
                       (or/c #f string?) any/c any)])]))
