@@ -107,11 +107,10 @@
 ;; laid out once.
 (define font-keys (make-weak-hasheq))
 (define (font-key f)
-  (or (hash-ref font-keys f #f)
-      (let ([k (list (send f get-face) (send f get-family) (send f get-size #t) (send f get-weight) (send f get-style)
-                     (send f get-underlined) (send f get-feature-settings))])
-        (hash-set! font-keys f k)
-        k)))
+  (hash-ref! font-keys f
+             (lambda ()
+               (list (send f get-face) (send f get-family) (send f get-size #t) (send f get-weight) (send f get-style)
+                     (send f get-underlined) (send f get-feature-settings)))))
 
 ;; s as one line in font and ink (a colour or a colour's name), laid out and kept.
 (define (label-layout s font ink)
