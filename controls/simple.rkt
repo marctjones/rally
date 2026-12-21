@@ -61,7 +61,8 @@
                 (define-values (w h) (text-size (measure-gfx-for el) (prop-ref el 'text) (font-of el)))
                 (size (max 1 (ceil w)) (+ (ceil h) 2)))
   #:paint (lambda (el g w h) (draw-label* g w h (prop-ref el 'text) (element-look el)))
-  #:hit (lambda (el x y) #f)                ; the pointer goes to what is under a label
+  ;; the pointer goes to what is under a label, unless the label has a menu or a tooltip of its own
+  #:hit (lambda (el x y) (and (or (prop-ref el 'context-menu) (prop-ref el 'tooltip)) #t))
   #:role 'label)
 
 ;; ---- push button --------------------------------------------------------------------------------

@@ -175,3 +175,14 @@
   (define tip (root-tooltip (headless-root hl)))
   (check-equal? (prop-ref tip 'text) "About this group")
   (check-eq? (let ([t (prop-ref tip 'theme)]) t) dark-theme))
+
+(test-case "a label with a menu or a tooltip takes the pointer; a plain one passes it through"
+  (define plain (label "Plain"))
+  (define named (label "Wrap lines" #:context-menu (lambda (el e) (menu (list (menu-item "Show Definition" void))))))
+  (define hl (make-headless (stack #:padding 8 plain named) #:theme light-theme))
+  (define r (headless-root hl))
+  (define-values (px py) (centre plain)) (define-values (nx ny) (centre named))
+  (check-not-eq? (root-hit r px py) plain)
+  (check-eq? (root-hit r nx ny) named)
+  (headless-right-click! hl nx ny)
+  (check-true (menu? (car (root-overlays r)))))
