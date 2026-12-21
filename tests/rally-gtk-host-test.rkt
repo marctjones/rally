@@ -2,10 +2,16 @@
 ;; The GTK 4 host (Linux; rally #53): a Rally window on GTK 4 with no racket/gui. GTK 4 and
 ;; racket/gui's GTK 3 cannot share a process, and `raco test tests` runs every file in one, so on
 ;; Linux with a display this runs linux/gtk-host-checks.rkt in a child process; elsewhere it checks
-;; nothing. The child skips what its machine cannot do (see that file).
+;; nothing. The child skips what its machine cannot do (see that file). linux/gtk-menu-bar-checks.rkt
+;; drives the drawn menu bar (rally #37) the same way, through host/window.rkt with RALLY_HOST=gtk.
 (require rackunit racket/system racket/runtime-path compiler/find-exe)
 (define-runtime-path checks "linux/gtk-host-checks.rkt")
+(define-runtime-path menu-bar-checks "linux/gtk-menu-bar-checks.rkt")
 
 (when (and (eq? (system-type 'os) 'unix) (or (getenv "DISPLAY") (getenv "WAYLAND_DISPLAY")))
   (test-case "the GTK 4 host's checks pass in a process of their own"
-    (check-true (system* (find-exe) "-l-" "raco" "test" (path->string checks)))))
+    (check-true (system* (find-exe) "-l-" "raco" "test" (path->string checks))))
+  (test-case "the drawn menu bar on GTK 4 takes real keys, in a process of its own"
+    (parameterize ([current-environment-variables (environment-variables-copy (current-environment-variables))])
+      (putenv "RALLY_HOST" "gtk")
+      (check-true (system* (find-exe) "-l-" "raco" "test" (path->string menu-bar-checks))))))

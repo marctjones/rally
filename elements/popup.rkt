@@ -10,8 +10,9 @@
 ;;
 ;; open? is a boolean or a signal of one: one way, like every property. Given a signal,
 ;; the popup shows and hides as it changes, and a dismissal calls on-dismiss for the caller to store
-;; #f; given a plain #t, the popup closes itself when dismissed. The anchor is the popup's parent;
-;; #:placement is 'below or 'right; #:match-width? gives the content at least the anchor's width.
+;; #f; given a plain #t, the popup closes itself when dismissed. The anchor is the popup's parent,
+;; or #:anchor, a rectangle in the parent's coordinates (a menu bar's title); #:placement is 'below
+;; or 'right; #:match-width? gives the content at least the anchor's width.
 ;; A modal popup (the default: menus, lists) takes the focus and the pointer while open.
 (require racket/contract/base racket/list "../geom.rkt" "../element.rkt" "../root.rkt"
          (only-in "../look.rkt" focus-margin) "../controls/base.rkt")
@@ -37,7 +38,12 @@
   (define shown (hash-ref (element-data el) 'shown #f))
   (cond
     [(and want? (not shown))
-     (define anchor (let ([p (element-parent el)]) (if p (element-absolute-bounds p) (rect 0 0 0 0))))
+     (define anchor
+       (let ([p (element-parent el)] [a (property el 'anchor)])
+         (cond [(and p a) (let ([pb (element-absolute-bounds p)])
+                            (rect (+ (rect-x pb) (rect-x a)) (+ (rect-y pb) (rect-y a)) (rect-w a) (rect-h a)))]
+               [p (element-absolute-bounds p)]
+               [else (rect 0 0 0 0)])))
      (define inset (if (property el 'match-width?) focus-margin 0))
      (when (property el 'match-width?) (set-property! content 'min-width (max 0 (- (rect-w anchor) (* 2 inset)))))
      (unless (property content 'theme) (set-property! content 'theme (element-theme el)))
@@ -63,6 +69,7 @@
   #:properties (properties [open? #f measure #:contract boolean?]
                  [on-dismiss #f #:contract (callback/c 0)]
                  [placement 'below measure #:contract (or/c 'below 'right 'pointer)]
+                 [anchor #f measure #:contract (or/c #f rect?)]
                  [modal? #t measure #:contract boolean?]
                  [match-width? #f measure #:contract boolean?])
   #:intrinsic (lambda (el) (size 0 0))

@@ -8,11 +8,14 @@
                      rally/elements/popup rally/elements/list-view rally/elements/signal-view
                      rally/controls/simple rally/controls/choice rally/controls/menu
                      rally/controls/icon-button rally/controls/toolbar rally/controls/tabs
-                     rally/controls/tree))
+                     rally/controls/tree rally/grid-source rally/elements/grid-view rally/controls/data-grid
+                     rally/menu-bar rally/elements/menu-strip))
 
 @(define ev (make-base-eval))
 @(ev '(require rally/signal rally/layout rally/elements/text rally/elements/button
-               rally/controls/simple rally/host/headless rally/theme/default))
+               rally/controls/simple rally/host/headless rally/theme/default rally/root
+               rally/grid-source rally/elements/grid-view rally/controls/data-grid rally/elements/text-field
+               rally/menu-bar rally/elements/menu-strip))
 
 @title{Rally: a GUI framework for Racket}
 @author{Marc Jones}
@@ -167,7 +170,18 @@ so the caller stores the change. @racket[action] runs on every activation.}
                      [#:on-enter on-enter (or/c #f (-> string? any)) #f])
          element?]{One line of editable text, with selection, the clipboard, undo and inline input
 methods. Each edit is reported to @racket[on-change]; given a signal, the field shows the signal,
-so the caller stores what is typed.}
+so the caller stores what is typed. With @racket[#:line-breaks 'keep] it keeps line breaks and tabs
+that are pasted or set, drawn as symbols (@racket[line-break-symbols]); by default they become spaces.}
+@defproc[(line-break-symbols [s string?]) string?]{@racket[s] with each line break and tab as a
+symbol, one character for one, so a position in @racket[s] is a position in what is drawn.}
+@defproc[(text-input-key [state any/c] [e key-event?] [#:line-breaks line-breaks (or/c 'space 'keep) 'space])
+         any/c]{One key on a field state, for an element that edits a line of text (a text field,
+a grid's cell editor): the next state, @racket[#t] when the key was used without changing the state
+(a copy), or @racket[#f] when it is not an editing key. Enter, Tab and Escape are the element's.}
+@defproc[(text-input-first-visible [g any/c] [s string?] [first exact-nonnegative-integer?]
+                                   [caret exact-nonnegative-integer?] [width (>=/c 0)] [font any/c])
+         exact-nonnegative-integer?]{The first character to draw so that the caret shows in
+@racket[width], scrolling as little as it can from @racket[first].}
 
 @subsection{Scrolling}
 @defmodule[rally/elements/scroll-area]
@@ -187,9 +201,11 @@ wheel, the keyboard and its scroll bars.}
 @defproc[(popup [#:open? open? (or/c boolean? signal?)]
                 [#:on-dismiss on-dismiss (or/c #f (-> any)) #f]
                 [#:placement placement symbol? 'below]
+                [#:anchor anchor (or/c #f rect?) #f]
                 [#:match-width? match-width? boolean? #f]
                 [content element?])
-         element?]{Shows @racket[content] above the window, beside the popup's parent, while
+         element?]{Shows @racket[content] above the window, beside the popup's parent (or beside
+@racket[anchor], a rectangle in the parent's coordinates, such as a menu bar's title), while
 @racket[open?] is true. It takes no room in its parent. A click outside or Escape calls
 @racket[on-dismiss]; the caller closes it by changing @racket[open?].}
 @defproc[(popup? [v any/c]) boolean?]{}
@@ -217,8 +233,10 @@ An @deftech{item source} says what the items are and how they nest; the view kee
                       [#:key key (-> any/c any/c) values]
                       [#:enabled? enabled? (-> any/c any/c) (const #t)]
                       [#:detail detail (-> any/c any/c) (const #f)]
-                      [#:separator? separator? (or/c #f (-> any/c any/c)) #f])
-         item-source?]{A flat source.}
+                      [#:separator? separator? (or/c #f (-> any/c any/c)) #f]
+                      [#:checked? checked? (-> any/c (or/c #f 'off 'on)) (const #f)])
+         item-source?]{A flat source. @racket[checked?] makes an item a check item: a menu draws
+its mark when @racket['on], and assistive technology hears a checkable menu item.}
 @defproc[(tree-source [roots list?] [children (-> any/c list?)]
                       [#:label label (-> any/c any/c) ~a]
                       [#:icon icon (-> any/c any/c) (const #f)]
@@ -230,6 +248,130 @@ An @deftech{item source} says what the items are and how they nest; the view kee
          item-source?]{A hierarchy. @racket[children] is asked only for open items, or, without
 @racket[leaf?], to learn whether an item has any.}
 @defproc[(item-source? [v any/c]) boolean?]{}
+
+@subsection{Grids}
+@defmodule[rally/elements/grid-view]
+@defproc[(grid-view [#:source source grid-source?]
+                    [#:revision revision any/c #f]
+                    [#:selection selection (or/c #f grid-selection?) #f]
+                    [#:frozen-rows frozen-rows exact-nonnegative-integer? 0]
+                    [#:headings? headings? boolean? #t]
+                    [#:row-height row-height (or/c #f (>/c 0)) #f]
+                    [#:column-width column-width (>/c 0) 100]
+                    [#:column-widths column-widths (hash/c exact-nonnegative-integer? (>/c 0)) (hash)]
+                    [#:empty empty (or/c #f string?) #f]
+                    [#:on-select on-select (or/c #f (-> grid-selection? any)) #f]
+                    [#:on-edit on-edit (or/c #f (-> cell-edit? any)) #f]
+                    [#:on-clear on-clear (or/c #f (-> grid-range? any)) #f]
+                    [#:on-column-resize on-column-resize (or/c #f (-> exact-nonnegative-integer? (>/c 0) any)) #f]
+                    [#:on-draft on-draft (or/c #f (-> (or/c #f string?) any)) #f]
+                    [#:on-key on-key (or/c #f (-> key-event? any/c)) #f])
+         element?]{A spreadsheet's grid over a @tech{grid source}, virtualized in both
+directions: only the rows and columns on screen are read, drawn or given to assistive technology,
+so a million rows cost what thirty do. Column letters run across the top and row numbers down the
+side; @racket[frozen-rows] rows stay at the top. Dragging a heading's right edge resizes a column;
+a double click there fits it.
+
+The selection is a rectangle with an active cell. Arrows move and Shift-arrows extend; the
+shortcut modifier with an arrow goes to the edge of the data; Home, End, Page Up, Page Down, Tab
+and the shortcut modifier with A select as in a spreadsheet. Return edits the active cell keeping
+its text, and typing (or an input method) edits it replacing its text, in an editor over the cell.
+While editing, Return and Tab commit and move, the shortcut modifier with Return commits to every
+selected cell, Alt-Return breaks the line and Escape cancels. Delete reports the selection to
+@racket[on-clear].
+
+The grid changes no data: an edit is a @racket[cell-edit] handed to @racket[on-edit], which
+updates the application's model and gives the grid a new @racket[revision]. With no
+@racket[on-edit] the grid is read-only. A key the grid does not use goes to @racket[on-key] (an
+application's keymap), which answers whether it used it.
+
+@examples[#:eval ev
+(define cells (vector (vector "Name" "Age") (vector "Ada" "36") (vector "Grace" "85")))
+(define g
+  (grid-view #:source (grid-source #:rows (lambda () (vector-length cells))
+                                   #:columns (lambda () 2)
+                                   #:cell (lambda (r c) (vector-ref (vector-ref cells r) c)))
+             #:on-edit (lambda (e)
+                         (for ([rc (grid-range-cells (cell-edit-range e))])
+                           (vector-set! (vector-ref cells (car rc)) (cdr rc) (cell-edit-text e))))))
+(define h (make-headless g #:theme light-theme))
+(root-focus! (headless-root h) g)
+(void (headless-key! h 'down) (headless-key! h #\B) (headless-key! h 'enter))
+(vector-ref cells 1)
+(grid-view-selection g)]}
+@defproc[(grid-view? [v any/c]) boolean?]{}
+@defproc[(grid-view-selection [g grid-view?]) (or/c #f grid-selection?)]{The selection, inside the
+table as it is now.}
+@defproc[(grid-view-active-cell [g grid-view?]) (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]{The
+cell typing would edit, as @racket[(cons row column)].}
+@defproc[(grid-view-editing? [g grid-view?]) boolean?]{}
+@defproc[(grid-view-draft [g grid-view?]) (or/c #f string?)]{The cell editor's text, while editing.}
+@defproc[(grid-view-begin-edit! [g grid-view?] [text (or/c #f string?) #f]) boolean?]{Edits the active
+cell, starting from @racket[text] or the cell's own; @racket[#f] when it cannot be edited.}
+@defproc[(grid-view-set-draft! [g grid-view?] [text string?]) boolean?]{Sets the editor's text,
+starting an edit if there is none: how a cell bar types into the cell.}
+@defproc[(grid-view-commit! [g grid-view?] [#:all? all? boolean? #f]) void?]{Ends the edit and
+reports it, to the cell it began in or, with @racket[all?], to every selected cell.}
+@defproc[(grid-view-cancel-edit! [g grid-view?]) void?]{}
+@defproc[(grid-view-scroll-to! [g grid-view?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) void?]{}
+@defproc[(grid-view-top [g grid-view?]) exact-nonnegative-integer?]{The first scrolling row in view.}
+@defproc[(grid-view-left [g grid-view?]) exact-nonnegative-integer?]{The first column in view.}
+@defproc[(grid-view-visible-rows [g grid-view?]) exact-positive-integer?]{}
+@defproc[(grid-view-column-width [g grid-view?] [column exact-nonnegative-integer?]) (>/c 0)]{}
+@defproc[(grid-view-cell-rect [g grid-view?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?])
+         (or/c #f rect?)]{The cell's rectangle in the grid, or @racket[#f] when it is not in view.}
+
+@subsection{Grid sources}
+@defmodule[rally/grid-source]
+A @deftech{grid source} says what the cells are, reading the application's data as it is; the view
+keeps the scroll, the selection and the column widths.
+@defproc[(grid-source [#:rows rows (-> exact-nonnegative-integer?)]
+                      [#:columns columns (-> exact-nonnegative-integer?)]
+                      [#:cell cell (-> exact-nonnegative-integer? exact-nonnegative-integer? string?)]
+                      [#:column-label column-label (-> exact-nonnegative-integer? string?) column-letters]
+                      [#:row-label row-label (-> exact-nonnegative-integer? string?) (lambda (r) (number->string (add1 r)))]
+                      [#:cell-kind cell-kind (-> exact-nonnegative-integer? exact-nonnegative-integer? kind/c) (const 'plain)]
+                      [#:align align (-> exact-nonnegative-integer? exact-nonnegative-integer? align/c) (const 'start)]
+                      [#:editable? editable? (-> exact-nonnegative-integer? exact-nonnegative-integer? any/c) (const #t)])
+         grid-source?]{A cell's kind is @racket['plain], @racket['header] (drawn in a medium weight),
+@racket['row-header] (shaded) or @racket['section] (a band).}
+@defproc[(vector-grid-source [rows (or/c vector? list?)] [#:header-rows header-rows exact-nonnegative-integer? 0])
+         grid-source?]{A source over rows of strings; a short row reads as empty cells.
+@examples[#:eval ev
+(define s (vector-grid-source '(("a" "b") ("c"))))
+(list (grid-source-rows s) (grid-source-columns s) (grid-source-cell s 1 1))]}
+@defproc[(grid-source? [v any/c]) boolean?]{}
+@defproc[(grid-source-rows [s grid-source?]) exact-nonnegative-integer?]{}
+@defproc[(grid-source-columns [s grid-source?]) exact-nonnegative-integer?]{}
+@defproc[(grid-source-cell [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) string?]{}
+@defproc[(grid-source-column-label [s grid-source?] [column exact-nonnegative-integer?]) string?]{}
+@defproc[(grid-source-row-label [s grid-source?] [row exact-nonnegative-integer?]) string?]{}
+@defproc[(grid-source-cell-kind [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) kind/c]{}
+@defproc[(grid-source-align [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) align/c]{}
+@defproc[(grid-source-editable? [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) boolean?]{}
+@defthing[kind/c flat-contract?]{@racket[(or/c 'plain 'header 'row-header 'section)]}
+@defthing[align/c flat-contract?]{@racket[(or/c 'start 'center 'end)]}
+@defproc[(column-letters [i exact-nonnegative-integer?]) string?]{A spreadsheet's name for column @racket[i].
+@examples[#:eval ev (map column-letters '(0 25 26 701 702))]}
+@defstruct*[grid-range ([top exact-nonnegative-integer?] [left exact-nonnegative-integer?]
+                        [bottom exact-nonnegative-integer?] [right exact-nonnegative-integer?])]{Cells
+from @racket[top] to @racket[bottom] and @racket[left] to @racket[right], inclusive.}
+@defstruct*[grid-selection ([row exact-nonnegative-integer?] [column exact-nonnegative-integer?]
+                            [end-row exact-nonnegative-integer?] [end-column exact-nonnegative-integer?])]{The
+active cell (@racket[row], @racket[column]), which typing edits and Shift-arrows keep, and the
+corner the Shift-arrows move. The selection is the rectangle they span.}
+@defstruct*[cell-edit ([range grid-range?] [text string?])]{What an edit asks: put @racket[text] in
+every cell of @racket[range].}
+@defproc[(cell-selection [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) grid-selection?]{One cell.}
+@defproc[(grid-selection-range [s grid-selection?]) grid-range?]{
+@examples[#:eval ev (grid-selection-range (grid-selection 3 4 1 6))]}
+@defproc[(grid-selection-contains? [s grid-selection?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) boolean?]{}
+@defproc[(grid-selection-single? [s grid-selection?]) boolean?]{}
+@defproc[(grid-selection-clamp [s grid-selection?] [rows exact-nonnegative-integer?] [columns exact-nonnegative-integer?])
+         (or/c #f grid-selection?)]{The part of @racket[s] inside a table of that size.}
+@defproc[(grid-range-contains? [r grid-range?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) boolean?]{}
+@defproc[(grid-range-count [r grid-range?]) exact-positive-integer?]{}
+@defproc[(grid-range-cells [r grid-range?]) (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]{Row by row.}
 
 @subsection{Views of a signal}
 @defmodule[rally/elements/signal-view]
@@ -268,13 +410,91 @@ Down on the closed choice step through them.}
 @subsection{Menus}
 @defmodule[rally/controls/menu]
 @defproc[(menu [entries (listof (or/c menu-item? 'separator))]
-               [#:on-close on-close (or/c #f (-> any)) #f])
-         element?]{A menu, for @racket[#:context-menu] or a popup.}
+               [#:on-close on-close (or/c #f (-> any)) #f]
+               [#:keys keys hash? (hash)])
+         element?]{A menu, for @racket[#:context-menu] or a popup. @racket[on-close] runs when an
+item runs, before its action; @racket[keys] are more key bindings, as an element's @racket[#:keys].}
 @defproc[(menu-item [label string?] [action (-> any)]
                     [#:enabled? enabled? boolean? #t]
-                    [#:shortcut shortcut (or/c #f string?) #f])
-         menu-item?]{}
-@defthing[menu-separator 'separator]{A line between groups of a menu.}
+                    [#:shortcut shortcut (or/c #f string?) #f]
+                    [#:check check (or/c #f 'off 'on) #f])
+         menu-item?]{A command. A @litchar{&} in @racket[label] marks its mnemonic: the mark is
+not shown, and the letter alone runs the item while the menu is open. @racket[shortcut] is text
+shown at the right; @racket[check] makes it a check item.}
+@defthing[menu-separator 'separator]{A line between groups of a menu; the same binding as
+@racketmodname[rally/menu-bar]'s.}
+@defproc[(menu-set-entries! [m menu?] [entries (listof (or/c menu-item? 'separator))]) void?]{
+Gives an open menu new entries in place: the same element, the highlight on the same position.}
+@defproc[(menu-activate! [m menu?] [i exact-nonnegative-integer?]) void?]{Runs entry @racket[i]
+as a click does: the menu closes, then @racket[on-close], then the action. A disabled entry does
+nothing.}
+
+@subsection{Menu bars}
+@defmodule[rally/menu-bar]
+A menu bar as plain data: what @racket[set-menu-bar!] (in @racketfont{rally/host/window}) shows,
+natively on macOS and drawn by Rally (@racketmodname[rally/elements/menu-strip]) on Windows and
+Linux.
+@defproc[(menu-bar [menu bar-menu*?] ...) menu-bar*?]{}
+@defproc[(bar-menu [label string?] [item (or/c menu-command*? 'separator)] ...) bar-menu*?]{}
+@defproc[(menu-command [label string?] [action (-> any)]
+                       [#:shortcut shortcut (or/c #f (cons/c symbol? list?)) #f]
+                       [#:enabled? enabled? any/c #t] [#:checked? checked? any/c #f])
+         menu-command*?]{@racket[shortcut] lists modifiers and a key in Mod terms:
+@racket['(meta #\o)] is Command-O on macOS and Control-O elsewhere.}
+@defproc[(menu-label-text [label string?]) string?]{The label as shown: @litchar{&} marks
+removed, @litchar{&&} a literal @litchar{&}.}
+@defproc[(menu-label-mnemonic [label string?]) (or/c #f char?)]{The marked letter, in lower case.}
+@defproc[(assign-mnemonics [labels (listof string?)]) (listof (or/c #f char?))]{One distinct
+letter per label: the marked one, else the first letter of a word not yet taken, else any other.}
+@defproc[(shortcut->string [s (or/c #f pair?)] [#:os os (or/c 'macosx 'windows 'unix) (system-type 'os)])
+         string?]{The shortcut as a menu shows it on @racket[os].}
+@defproc[(shortcut-matches? [s (or/c #f pair?)] [key (or/c char? symbol?)] [mods (listof symbol?)]
+                            [#:os os (or/c 'macosx 'windows 'unix) (system-type 'os)])
+         boolean?]{Whether a key-down of @racket[key] with @racket[mods] is @racket[s].}
+
+@examples[#:eval ev
+(menu-label-text "Save &As…")
+(assign-mnemonics '("File" "Edit" "Format" "&Find"))
+(shortcut->string '(meta shift #\z) #:os 'windows)
+(shortcut->string '(meta shift #\z) #:os 'macosx)
+(shortcut-matches? '(meta #\o) #\o '(control) #:os 'unix)]
+
+@subsection{The drawn menu bar}
+@defmodule[rally/elements/menu-strip]
+On Windows and Linux Rally draws the menu bar: @racketfont{rally/host/window} puts every window's
+tree below a menu-bar frame, and @racket[set-menu-bar!] updates its strip in place. Each title
+opens a @racket[menu] in a @racket[popup]. Alt pressed and released alone, or F10, puts the focus
+on the bar with the mnemonics underlined; Alt+letter opens a menu; Left, Right, Down, Return and
+Escape move, open and leave; in an open menu Left and Right open its neighbours. Commands'
+shortcuts run before the focused element sees the key (@racket[root-add-key-hook!]). To assistive
+technology the strip is a menu bar whose titles are menu items.
+@defproc[(menu-bar-frame [content element?] [#:bar bar (or/c #f menu-bar*?) #f]
+                         [#:os os (or/c 'macosx 'windows 'unix) (system-type 'os)])
+         element?]{The bar above @racket[content]; @racket[os] picks how shortcuts are written.}
+@defproc[(menu-bar-frame-set-bar! [f menu-bar-frame?] [bar (or/c #f menu-bar*?)]) void?]{New data;
+an open menu takes its new entries in place.}
+@defproc[(menu-bar-frame-strip [f menu-bar-frame?]) menu-strip?]{}
+@defproc[(menu-bar-frame-content [f menu-bar-frame?]) element?]{}
+@defproc[(menu-strip-open-index [s menu-strip?]) (or/c #f exact-nonnegative-integer?)]{The title
+whose menu is open.}
+@defproc[(menu-strip-active-index [s menu-strip?]) (or/c #f exact-nonnegative-integer?)]{The title
+the keyboard is on, or @racket[#f] when the bar is not in use.}
+@defproc[(menu-strip-open-menu [s menu-strip?]) (or/c #f element?)]{}
+@defproc[(menu-strip-title-rect [s menu-strip?] [i exact-nonnegative-integer?]) rect?]{}
+
+@examples[#:eval ev
+(define saved 0)
+(define f (menu-bar-frame (column (text "document"))
+                          #:bar (menu-bar (bar-menu "&File" (menu-command "&Save" (lambda () (set! saved (add1 saved)))
+                                                                          #:shortcut '(meta #\s))))
+                          #:os 'unix))
+(define h (make-headless f #:width 300 #:height 120 #:theme light-theme))
+(void (headless-key! h #\s #:mods '(control)))
+saved
+(void (headless-key! h #\f #:mods '(alt)))
+(menu-strip-open-index (menu-bar-frame-strip f))
+(void (headless-key! h #\s))
+saved]
 
 @subsection{Icon buttons}
 @defmodule[rally/controls/icon-button]
@@ -311,6 +531,22 @@ the first time its tab is chosen, and kept.}
          element?]{A @racket[list-view] with the @racket['tree] role over a
 @racket[tree-source]. Right opens a branch and then enters it; Left closes it and then climbs.}
 
+@subsection{Data grids}
+@defmodule[rally/controls/data-grid]
+@defproc[(data-grid [#:cell-bar? cell-bar? boolean? #t] [option any/c] ...) data-grid?]{A
+@racket[grid-view], given every keyword of @racket[grid-view], with a cell bar above it: the active
+cell's name and its whole text, editable. Typing in the bar edits the cell, which shows the text as
+it is typed; Return commits and gives the focus back to the grid, the shortcut modifier with Return
+commits to every selected cell, Escape puts the cell's text back. The bar keeps line breaks.
+@examples[#:eval ev
+(define dg (data-grid #:source (vector-grid-source '(("x" "y"))) #:on-edit void))
+(text-field-value (data-grid-cell-bar dg))]}
+@defproc[(data-grid? [v any/c]) boolean?]{}
+@defproc[(data-grid-view [dg data-grid?]) grid-view?]{}
+@defproc[(data-grid-cell-bar [dg data-grid?]) (or/c #f element?)]{}
+@defproc[(set-data-grid-revision! [dg data-grid?] [v any/c]) void?]{Tells the grid its data changed
+(an edit, an undo): it repaints and the cell bar shows the new text.}
+
 @section{Running an interface}
 
 @subsection{Events}
@@ -337,6 +573,10 @@ input. A host makes one per window.
 @defproc[(root-frame! [r root?]) (listof rect?)]{Restyles, lays out and finds what changed;
 returns the damaged rectangles.}
 @defproc[(root-focused [r root?]) (or/c #f element?)]{}
+@defproc[(root-add-key-hook! [r root?] [hook (-> symbol? (or/c char? symbol?) (listof symbol?) any/c)])
+         void?]{@racket[hook] sees every key before the focused element, newest hook first, and
+takes it by answering true: a drawn menu bar's shortcuts and Alt.}
+@defproc[(root-remove-key-hook! [r root?] [hook procedure?]) void?]{}
 
 @subsection{The headless host}
 @defmodule[rally/host/headless]

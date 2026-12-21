@@ -1,0 +1,82 @@
+#lang racket/base
+;; The data grid (layer 4; design §12 M7, the Tables design §5.1): a grid-view with a cell bar above
+;; it, a function over the primitives. The cell bar names the active cell ("B3") and shows its whole
+;; text, which a cell is often too narrow for, and edits it: typing there edits the cell, with the
+;; cell showing the text as it is typed; Return commits it and gives the focus back to the grid,
+;; Mod-Return commits it to every selected cell, Escape puts the cell's text back.
+;;
+;;   (data-grid #:source src #:on-edit (lambda (edit) ...) #:frozen-rows 1)
+;;   (data-grid-view dg)                 the grid-view inside, for grid-view-... calls
+;;   (set-data-grid-revision! dg v)      the data changed (an edit, an undo): repaint, refresh the bar
+;;
+;; It accepts every keyword of grid-view, plus #:cell-bar? (#t: #f leaves only the grid). The bar
+;; keeps line breaks (they show as symbols), so editing a cell there never changes text it did not touch.
+(require racket/contract/base "../element.rkt" "../layout.rkt" "../root.rkt" "../input.rkt"
+         "../grid-source.rkt" "../elements/grid-view.rkt" "../elements/text-field.rkt" "../elements/text.rkt"
+         "base.rkt")
+(provide data-grid
+         (contract-out [data-grid? (-> any/c boolean?)]
+                       [data-grid-view (-> data-grid? grid-view?)]
+                       [data-grid-cell-bar (-> data-grid? (or/c #f text-field?))]
+                       [set-data-grid-revision! (-> data-grid? any/c void?)]))
+
+(define (data-grid? v) (and (element? v) (hash-ref (element-data v) 'data-grid #f) #t))
+(define (data-grid-view dg) (vector-ref (hash-ref (element-data dg) 'data-grid) 0))
+(define (data-grid-cell-bar dg) (vector-ref (hash-ref (element-data dg) 'data-grid) 1))
+(define (data-grid-name dg) (vector-ref (hash-ref (element-data dg) 'data-grid) 2))
+
+(define (root-of el) (let ([o (element-owner (element-root el))]) (and o (o 'root))))
+
+;; The bar shows the draft while there is one, else the active cell's text.
+(define (sync-bar! dg)
+  (define gv (data-grid-view dg)) (define bar (data-grid-cell-bar dg))
+  (when bar
+    (define a (grid-view-active-cell gv))
+    (define src (property gv 'source))
+    (define name (and a (string-append (grid-source-column-label src (cdr a)) (grid-source-row-label src (car a)))))
+    (set-property! (data-grid-name dg) 'text (or name ""))
+    (define v (or (grid-view-draft gv) (and a (grid-source-cell src (car a) (cdr a))) ""))
+    (unless (equal? v (text-field-value bar)) (set-text-field-value! bar v))
+    (set-property! bar 'enabled? (and a (property gv 'on-edit) (grid-source-editable? src (car a) (cdr a)) #t))))
+
+(define (set-data-grid-revision! dg v)
+  (set-property! (data-grid-view dg) 'revision v)
+  (sync-bar! dg))
+
+(define data-grid
+  (control-procedure 'data-grid grid-view-type '(#:cell-bar? #:on-select #:on-draft)
+    (lambda (opts pass . kids)
+      (define on-select (hash-ref opts '#:on-select #f))
+      (define on-draft (hash-ref opts '#:on-draft #f))
+      (define dg-box (box #f))
+      (define (dg) (unbox dg-box))
+      (define gv
+        (pass grid-view #:grow 1
+              #:on-select (lambda (s) (when (dg) (sync-bar! (dg))) (when on-select (on-select s)))
+              #:on-draft (lambda (t) (when (dg) (sync-bar! (dg))) (when on-draft (on-draft t)))))
+      (define (back-to-grid!) (let ([r (root-of gv)]) (when r (root-focus! r gv))))
+      (define bar?
+        (hash-ref opts '#:cell-bar? #t))
+      (define name (text "" #:width 56 #:style-class 'secondary))
+      (define bar
+        (and bar?
+             (text-field "" #:grow 1 #:line-breaks 'keep #:name "Cell contents"
+                         #:on-change (lambda (t) (grid-view-set-draft! gv t))
+                         #:on-enter (lambda (t)
+                                      (when (grid-view-set-draft! gv t) (grid-view-commit! gv))
+                                      (back-to-grid!))
+                         #:keys (hash (list shortcut-mod 'enter)
+                                      (lambda ()
+                                        (when (grid-view-set-draft! gv (text-field-value (data-grid-cell-bar (dg))))
+                                          (grid-view-commit! gv #:all? #t))
+                                        (back-to-grid!))
+                                      'escape
+                                      (lambda () (grid-view-cancel-edit! gv) (sync-bar! (dg)) (back-to-grid!))))))
+      (define el
+        (if bar
+            (column #:gap 4 (row #:gap 6 #:align 'center name bar) gv)
+            (column gv)))
+      (hash-set! (element-data el) 'data-grid (vector gv bar name))
+      (set-box! dg-box el)
+      (sync-bar! el)
+      el)))

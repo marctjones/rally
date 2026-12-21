@@ -128,11 +128,19 @@
   (make-bitmap w h (not opaque?) #:backing-scale scale))
 
 ;; Draws img with its top left at x, y; or, given #:part (list sx sy sw sh), only that rectangle of
-;; it (in the image's own units), with that rectangle's top left at x, y.
-(define (draw-image! g img x y #:part [part #f])
-  (if part
-      (send (gfx-dc g) draw-bitmap-section img x y (car part) (cadr part) (caddr part) (cadddr part))
-      (send (gfx-dc g) draw-bitmap img x y)))
+;; it (in the image's own units), with that rectangle's top left at x, y. Given #:size (cons w h),
+;; the image (or the part) is scaled, smoothly, to fill a w x h rectangle at x, y: a slide's picture,
+;; a thumbnail.
+(define (draw-image! g img x y #:part [part #f] #:size [size #f])
+  (define dc (gfx-dc g))
+  (define-values (sx sy sw sh)
+    (if part
+        (values (car part) (cadr part) (caddr part) (cadddr part))
+        (values 0 0 (send img get-width) (send img get-height))))
+  (cond
+    [size (send dc draw-bitmap-section-smooth img x y (car size) (cdr size) sx sy sw sh)]
+    [part (send dc draw-bitmap-section img x y sx sy sw sh)]
+    [else (send dc draw-bitmap img x y)]))
 
 ;; ---- clipping and translation -----------------------------------------------------------------
 
@@ -213,3 +221,21 @@
 ;; widget was given).
 (define (draw-image-scaled! g img x y w h)
   (send (gfx-dc g) draw-bitmap-section-smooth img x y w h 0 0 (send img get-width) (send img get-height)))
+
+(module+ test
+  (require rackunit)
+  ;; #:size scales the image to fill the rectangle: a 2x2 red image drawn into 8x8 covers the corner pixels
+  (define red (make-image 2 2 #:opaque? #t))
+  (fill-rect! (image-gfx red) "red" 0 0 2 2)
+  (define out (make-image 10 10 #:opaque? #t))
+  (define g (image-gfx out))
+  (fill-rect! g "white" 0 0 10 10)
+  (void (draw-image! g red 1 1 #:size (cons 8 8)))
+  (define (pixel x y)
+    (define bs (make-bytes 4))
+    (send out get-argb-pixels x y 1 1 bs)
+    (list (bytes-ref bs 1) (bytes-ref bs 2) (bytes-ref bs 3)))
+  ;; smoothing blends the edges; the inside is the image's color, well past its own 2x2
+  (check-equal? (pixel 5 5) '(255 0 0))
+  (check-true (< (cadr (pixel 3 6)) 128))
+  (check-true (> (cadr (pixel 9 9)) 128)))

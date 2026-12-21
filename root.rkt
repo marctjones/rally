@@ -14,6 +14,9 @@
 ;;   root-open-overlay! r el x y #:anchor a #:placement p #:modal? m   a popup (below)
 ;;   root-tick! r now  root-next-deadline r   time: a host calls root-tick! at the deadline (ms)
 ;;   root-add-frame-hook! r h   (h r) at the end of each frame; root-accessibility-dirty? (below)
+;;   root-add-key-hook! r h     (h type key mods) -> #t when it took the key: offered every key before
+;;                         the focused element, newest hook first, as a menu bar's shortcuts and Alt
+;;                         are (a drawn menu bar, elements/menu-strip.rkt); root-remove-key-hook! r h
 ;;   root-text-input! r type text #:start #:length   an input method's composition or committed
 ;;                         text (input.rkt's text-event), to the focused element
 ;;   root-caret-rect r     the focused element's caret in surface coordinates, or #f: where a host
@@ -82,6 +85,8 @@
   [root-tooltip (-> root? (or/c #f element?))]
   [root-add-frame-hook! (-> root? procedure? void?)]
   [root-remove-frame-hook! (-> root? procedure? void?)]
+  [root-add-key-hook! (-> root? (-> (or/c 'key-down 'key-up 'char) key/c mods/c any/c) void?)]
+  [root-remove-key-hook! (-> root? procedure? void?)]
   [root-accessibility-dirty? (-> root? boolean?)]
   [set-root-accessibility-dirty?! (-> root? boolean? void?)]
   [root-accessibility-changed! (-> root? any)]))
@@ -91,7 +96,7 @@
               [layout? #:mutable] [style-dirty #:mutable]
               [owner #:mutable] [overlays #:mutable]
               [tip-pending #:mutable] [tip #:mutable]
-              [accessibility-dirty? #:mutable] [frame-hooks #:mutable]))   ; (cons element due-ms) or #f; the open tooltip
+              [accessibility-dirty? #:mutable] [frame-hooks #:mutable] [key-hooks #:mutable]))   ; (cons element due-ms) or #f; the open tooltip
 
 ;; An overlay (a pop-up's menu, a context menu, a tooltip): an element tree of its own above the
 ;; main one, painted last. It is placed at x, y in surface coordinates, or beside an anchor
@@ -104,7 +109,7 @@
 
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void])
-  (define r (root el w h scale theme request '() #f #f #f #t '() #f '() #f #f #t '()))
+  (define r (root el w h scale theme request '() #f #f #f #t '() #f '() #f #f #t '() '()))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
@@ -152,6 +157,8 @@
 ;; anything that the accessibility tree shows may have changed since the hook last cleared it.
 (define (root-add-frame-hook! r h) (set-root-frame-hooks! r (append (root-frame-hooks r) (list h))))
 (define (root-remove-frame-hook! r h) (set-root-frame-hooks! r (remq h (root-frame-hooks r))))
+(define (root-add-key-hook! r h) (set-root-key-hooks! r (cons h (root-key-hooks r))))
+(define (root-remove-key-hook! r h) (set-root-key-hooks! r (remq h (root-key-hooks r))))
 (define (root-accessibility-changed! r) (set-root-accessibility-dirty?! r #t) ((root-request r)))
 
 (define (root-resize! r w h [scale (root-scale r)])
@@ -372,7 +379,8 @@
   (define e (make-key-event type key #:mods mods))
   (define f (let ([f (root-focus r)]) (and f (element-focusable? f) f)))
   (when (eq? type 'key-down) (hide-tooltip! r))
-  (define taken (route! r (or f (root-element r)) e))
+  (define taken (or (for/or ([h (in-list (root-key-hooks r))]) (and (h type key mods) #t))
+                    (route! r (or f (root-element r)) e)))
   (cond
     [taken #t]
     [(and (eq? type 'key-down) (eq? key 'escape) (pair? (modal-overlays r))) (dismiss-top! r) #t]

@@ -27,33 +27,35 @@
 (define layers
   (hash "geom.rkt" 0 "gfx.rkt" 0 "color.rkt" 0 "fonts.rkt" 0 "icon.rkt" 0 "icons/fluent.rkt" 0 "theme.rkt" 0 "look.rkt" 0 "text-lib.rkt" 0 "field-model.rkt" 0
         "property.rkt" 1 "signal.rkt" 1 "element.rkt" 1
-        "layout.rkt" 2 "style.rkt" 2 "input.rkt" 2 "accessibility.rkt" 2 "tooltip.rkt" 2 "item-source.rkt" 2
+        "layout.rkt" 2 "style.rkt" 2 "input.rkt" 2 "accessibility.rkt" 2 "tooltip.rkt" 2 "item-source.rkt" 2 "grid-source.rkt" 2
         "menu-bar.rkt" 2 "root.rkt" 3 "host/headless.rkt" 3 "view.rkt" 3 "accessibility-bridge.rkt" 3
         "host/native/backend.rkt" 3 "host/native/driver.rkt" 3 "host/native/test-backend.rkt" 3 "host/native/accesskit.rkt" 3
-        "controls/base.rkt" 4 "controls/simple.rkt" 4 "controls/simple-paint.rkt" 4 "elements/text-field.rkt" 4 "controls/choice.rkt" 4 "elements/scroll-area.rkt" 4 "controls/menu.rkt" 4 "elements/list-view.rkt" 4 "controls/icon-button.rkt" 4 "controls/toolbar.rkt" 4 "controls/tabs.rkt" 4 "elements/split-pane.rkt" 4 "elements/signal-view.rkt" 4 "controls/tree.rkt" 4 "elements/text.rkt" 4 "elements/image.rkt" 4 "elements/button.rkt" 4 "elements/popup.rkt" 4
+        "controls/base.rkt" 4 "controls/simple.rkt" 4 "controls/simple-paint.rkt" 4 "elements/text-field.rkt" 4 "controls/choice.rkt" 4 "elements/scroll-area.rkt" 4 "controls/menu.rkt" 4 "elements/list-view.rkt" 4 "controls/icon-button.rkt" 4 "controls/toolbar.rkt" 4 "controls/tabs.rkt" 4 "elements/split-pane.rkt" 4 "elements/signal-view.rkt" 4 "controls/tree.rkt" 4 "elements/text.rkt" 4 "elements/image.rkt" 4 "elements/button.rkt" 4 "elements/popup.rkt" 4 "elements/grid-view.rkt" 4 "controls/data-grid.rkt" 4 "elements/menu-strip.rkt" 4
         "theme/default.rkt" 5 "theme/fluent-tokens.rkt" 5
         "host/window.rkt" 8 "main.rkt" 9 "info.rkt" 9))
 (define (layer-of rel)
-  ;; a native backend (host/gtk/, host/cocoa/) is OS calls under the driver's interface: layer 3
+  ;; a native backend (host/gtk/, host/cocoa/, host/win32/) is OS calls under the driver's interface: layer 3
   (cond [(hash-ref layers rel #f)] [(string-prefix? rel "host/gui/") 8]
-        [(or (string-prefix? rel "host/gtk/") (string-prefix? rel "host/cocoa/")) 3] [else #f]))
+        [(or (string-prefix? rel "host/gtk/") (string-prefix? rel "host/cocoa/") (string-prefix? rel "host/win32/")) 3]
+        [else #f]))
 
-;; The native hosts own their windows: nothing under host/cocoa/, host/gtk/ or host/native/ loads
+;; The native hosts own their windows: nothing under host/cocoa/, host/gtk/, host/win32/ or host/native/ loads
 ;; racket/gui (on Linux GTK 4 cannot even share a process with it).
 (test-case "the native hosts never require racket/gui"
-  (for* ([d (in-list '("cocoa" "gtk" "native"))]
+  (for* ([d (in-list '("cocoa" "gtk" "win32" "native"))]
          #:when (directory-exists? (build-path rally "host" d))
          [p (in-directory (build-path rally "host" d))]
          #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
     (check-false (regexp-match? #rx"racket/gui|\"[.][.]/gui/" (code-of p))
                  (format "~a requires racket/gui" (file-name-from-path p)))))
 
+;; rally-platform/ is its own package with its own layering test (rally-platform/rally/platform/tests/).
 (test-case "rally modules require only their own layer or lower ones"
   (define files (for*/list ([p (in-directory rally)]
                             #:when (regexp-match? #rx"[.]rkt$" (path->string p))
                             ;; "/"-separated on every platform, as the table names them
                             [rel (in-value (string-join (map path->string (explode-path (find-relative-path rally (simple-form-path p)))) "/"))]
-                            #:unless (regexp-match? #rx"(^|/)(compiled|tests|tools|[.]git)/" rel))
+                            #:unless (regexp-match? #rx"(^|/)(compiled|tests|tools|[.]git)/|^rally-platform/" rel))
                   rel))
   (check-true (> (length files) 20) "the listing finds the modules")
   (for ([rel (in-list files)])

@@ -1,0 +1,238 @@
+#lang racket/base
+;; The drawn menu bar (rally #37): the strip Rally draws on Windows and Linux from set-menu-bar!'s
+;; data, its menus in popups, the keyboard (Alt, F10, mnemonics, arrows), shortcuts in Mod terms,
+;; updates in place, and its accessibility nodes. Headless.
+(require rackunit racket/list
+         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt"
+         "../menu-bar.rkt" "../controls/simple.rkt" "../controls/menu.rkt" "../elements/text-field.rkt"
+         "../elements/menu-strip.rkt" "../theme/default.rkt" "../host/headless.rkt")
+
+(define log '())
+(define (did! what) (lambda () (set! log (cons what log))))
+
+(define (bar #:wrap? [wrap? #f] #:save-on? [save-on? #t] #:extra [extra '()])
+  (menu-bar (apply bar-menu "&File"
+                   (menu-command "&Open…" (did! 'open) #:shortcut '(meta #\o))
+                   (menu-command "&Save" (did! 'save) #:shortcut '(meta #\s) #:enabled? save-on?)
+                   menu-separator
+                   (menu-command "&Quit" (did! 'quit) #:shortcut '(meta #\q))
+                   extra)
+            (bar-menu "Edit"
+                      (menu-command "Undo" (did! 'undo) #:shortcut '(meta #\z))
+                      (menu-command "Redo" (did! 'redo) #:shortcut '(meta shift #\z)))
+            (bar-menu "View"
+                      (menu-command "Wrap Lines" (did! 'wrap) #:checked? wrap?))))
+
+;; A window: the frame over a text field that has the focus, as an editor would.
+(define (setup #:bar [mb (bar)])
+  (set! log '())
+  (define field (text-field "body"))
+  (define frame (menu-bar-frame (column #:padding 8 field) #:bar mb #:os 'unix))
+  (define hl (make-headless frame #:width 480 #:height 240 #:theme light-theme))
+  (define r (headless-root hl))
+  (root-focus! r field)
+  (headless-frame! hl)
+  (values hl r frame (menu-bar-frame-strip frame) field))
+
+(define (title-center s i)
+  (define a (element-absolute-bounds s)) (define t (menu-strip-title-rect s i))
+  (values (+ (rect-x a) (rect-x t) (/ (rect-w t) 2)) (+ (rect-y a) (rect-y t) (/ (rect-h t) 2))))
+(define (key! hl k #:mods [mods '()]) (headless-key! hl k #:mods mods) (headless-frame! hl))
+(define (key-down! hl k) (root-key! (headless-root hl) 'key-down k) (headless-frame! hl))
+(define (key-up! hl k) (root-key! (headless-root hl) 'key-up k #:mods '(alt)) (headless-frame! hl))
+
+(test-case "the strip sits above the content and shows each menu's title"
+  (define-values (hl r frame s field) (setup))
+  (define sb (element-bounds s)) (define cb (element-bounds (menu-bar-frame-content frame)))
+  (check-equal? (rect-y sb) 0)
+  (check-true (> (rect-h sb) 20) "a bar's height")
+  (check-equal? (rect-y cb) (rect-h sb) "the content starts below the bar")
+  (check-equal? (+ (rect-h sb) (rect-h cb)) 240)
+  (define r0 (menu-strip-title-rect s 0)) (define r1 (menu-strip-title-rect s 1))
+  (check-true (<= (rect-right r0) (rect-x r1)) "titles left to right, not overlapping")
+  (check-false (menu-strip-open-index s))
+  (check-false (element-focusable? s) "not a Tab stop while unused"))
+
+(test-case "no data, no bar: the content has the whole window"
+  (define-values (hl r frame s field) (setup #:bar #f))
+  (check-equal? (rect-h (element-bounds s)) 0)
+  (check-equal? (rect-h (element-bounds (menu-bar-frame-content frame))) 240))
+
+(test-case "a click opens a title's menu in a popup; a click on an item runs it and closes the menu"
+  (define-values (hl r frame s field) (setup))
+  (define-values (x y) (title-center s 0))
+  (headless-click! hl x y)
+  (check-eqv? (menu-strip-open-index s) 0)
+  (define m (menu-strip-open-menu s))
+  (check-true (menu? m))
+  (check-not-false (memq m (root-overlays r)) "the menu is an overlay")
+  (check-equal? (map (lambda (e) (if (menu-item? e) (menu-item-shortcut e) e)) (menu-entries m))
+                '("Ctrl+O" "Ctrl+S" separator "Ctrl+Q") "shortcuts shown in Ctrl terms on Linux and Windows")
+  (check-true (>= (rect-y (element-bounds m)) (rect-bottom (menu-strip-title-rect s 0))) "below its title")
+  (check-eq? (root-focused r) m "the open menu has the focus")
+  ;; the first item
+  (define mb (element-absolute-bounds m))
+  (headless-click! hl (+ (rect-x mb) 30) (+ (rect-y mb) 14))
+  (check-equal? log '(open))
+  (check-false (menu-strip-open-index s))
+  (check-false (memq m (root-overlays r)))
+  (check-eq? (root-focused r) field "the focus is back in the editor"))
+
+(test-case "a second click on the open title closes it; moving onto another title switches menus"
+  (define-values (hl r frame s field) (setup))
+  (define-values (x0 y0) (title-center s 0)) (define-values (x1 y1) (title-center s 1))
+  (headless-click! hl x0 y0)
+  (check-eqv? (menu-strip-open-index s) 0)
+  (headless-move! hl x1 y1)
+  (check-eqv? (menu-strip-open-index s) 1 "hovering another title while a menu is open opens it")
+  (check-equal? (length (root-overlays r)) 1 "one menu at a time")
+  (headless-click! hl x1 y1)
+  (check-false (menu-strip-open-index s))
+  (check-equal? (root-overlays r) '()))
+
+(test-case "Alt pressed and released alone enters the bar; again leaves it, focus back"
+  (define-values (hl r frame s field) (setup))
+  (key-down! hl 'alt) (key-up! hl 'alt)
+  (check-eqv? (menu-strip-active-index s) 0)
+  (check-eq? (root-focused r) s)
+  (check-false (menu-strip-open-index s) "entering does not open a menu")
+  (key! hl 'right)
+  (check-eqv? (menu-strip-active-index s) 1)
+  (key! hl 'right) (key! hl 'right)
+  (check-eqv? (menu-strip-active-index s) 0 "wraps")
+  (key! hl 'left)
+  (check-eqv? (menu-strip-active-index s) 2)
+  (key-down! hl 'alt) (key-up! hl 'alt)
+  (check-false (menu-strip-active-index s))
+  (check-eq? (root-focused r) field))
+
+(test-case "Alt with another key is not a tap"
+  (define-values (hl r frame s field) (setup))
+  (key-down! hl 'alt) (key! hl 'left #:mods '(alt)) (key-up! hl 'alt)
+  (check-false (menu-strip-active-index s))
+  (check-eq? (root-focused r) field))
+
+(test-case "F10 enters; Down opens with the first command highlighted; Escape steps back out"
+  (define-values (hl r frame s field) (setup))
+  (key! hl 'f10)
+  (check-eqv? (menu-strip-active-index s) 0)
+  (key! hl 'down)
+  (check-eqv? (menu-strip-open-index s) 0)
+  (define m (menu-strip-open-menu s))
+  (check-eqv? (menu-highlight m) 0)
+  (key! hl 'down)
+  (check-eqv? (menu-highlight m) 1)
+  (key! hl 'escape)
+  (check-false (menu-strip-open-index s) "Escape closes the menu")
+  (check-eqv? (menu-strip-active-index s) 0 "back on its title")
+  (check-eq? (root-focused r) s)
+  (key! hl 'escape)
+  (check-false (menu-strip-active-index s))
+  (check-eq? (root-focused r) field "the focus goes back"))
+
+(test-case "Left and Right in an open menu open the neighbouring menus"
+  (define-values (hl r frame s field) (setup))
+  (key! hl 'f10) (key! hl 'enter)
+  (check-eqv? (menu-strip-open-index s) 0)
+  (key! hl 'right)
+  (check-eqv? (menu-strip-open-index s) 1)
+  (check-eqv? (menu-strip-active-index s) 1)
+  (key! hl 'left) (key! hl 'left)
+  (check-eqv? (menu-strip-open-index s) 2 "wraps")
+  (check-equal? (length (root-overlays r)) 1)
+  (key! hl 'enter)
+  (check-equal? log '(wrap) "Return runs the highlighted command")
+  (check-false (menu-strip-active-index s))
+  (check-eq? (root-focused r) field))
+
+(test-case "mnemonics: Alt+letter opens a menu; a marked letter in a menu runs its item"
+  (define-values (hl r frame s field) (setup))
+  (key! hl #\e #:mods '(alt))
+  (check-eqv? (menu-strip-open-index s) 1 "Edit's mnemonic is chosen: e")
+  (key! hl #\f #:mods '(alt))
+  (check-eqv? (menu-strip-open-index s) 0 "&File")
+  (key! hl #\s)
+  (check-equal? log '(save) "&Save")
+  (check-false (menu-strip-open-index s))
+  (key! hl 'f10) (key! hl #\v)
+  (check-eqv? (menu-strip-open-index s) 2 "a letter on the bar opens by mnemonic")
+  (check-false (shortcut-matches? #f #\x '())))
+
+(test-case "an Alt+letter that is no mnemonic, or plain typing, is left to the editor"
+  (define-values (hl r frame s field) (setup))
+  (key! hl #\k #:mods '(alt))
+  (check-false (menu-strip-open-index s))
+  (key! hl #\o)
+  (check-equal? log '() "a plain letter is text, never a shortcut"))
+
+(test-case "shortcuts run their command before the focused element sees the key"
+  (define-values (hl r frame s field) (setup))
+  (key! hl #\o #:mods '(control))
+  (key! hl #\z #:mods '(control shift))
+  (key! hl #\z #:mods '(control))
+  (check-equal? (reverse log) '(open redo undo))
+  (set! log '())
+  (key! hl #\s #:mods '(control))
+  (check-equal? log '(save))
+  (check-false (menu-strip-open-index s)))
+
+(test-case "a disabled command's shortcut is not taken, and its item does not run"
+  (define-values (hl r frame s field) (setup #:bar (bar #:save-on? #f)))
+  (key! hl #\s #:mods '(control))
+  (check-equal? log '())
+  (key! hl #\f #:mods '(alt))
+  (key! hl #\s)
+  (check-equal? log '())
+  (check-eqv? (menu-strip-open-index s) 0 "the menu stays open"))
+
+(test-case "new data updates the open menu in place: the same element, the highlight kept"
+  (define-values (hl r frame s field) (setup))
+  (key! hl 'f10) (key! hl 'right) (key! hl 'right) (key! hl 'down)
+  (define m (menu-strip-open-menu s))
+  (check-equal? (menu-item-check (car (menu-entries m))) #f)
+  (menu-bar-frame-set-bar! frame (bar #:wrap? #t))
+  (headless-frame! hl)
+  (check-eq? (menu-strip-open-menu s) m "not rebuilt")
+  (check-eq? (menu-item-check (car (menu-entries m))) 'on "the check shows")
+  (check-eqv? (menu-highlight m) 0)
+  ;; a menu that goes away closes
+  (menu-bar-frame-set-bar! frame (menu-bar (bar-menu "File" (menu-command "Quit" void))))
+  (headless-frame! hl)
+  (check-false (menu-strip-open-index s))
+  (check-equal? (root-overlays r) '()))
+
+(test-case "a longer File menu grows while open, the extra command runs"
+  (define-values (hl r frame s field) (setup))
+  (key! hl #\f #:mods '(alt))
+  (menu-bar-frame-set-bar! frame (bar #:extra (list (menu-command "Save &All" (did! 'save-all)))))
+  (headless-frame! hl)
+  (check-equal? (length (menu-entries (menu-strip-open-menu s))) 5)
+  (key! hl #\a)
+  (check-equal? log '(save-all)))
+
+(test-case "accessibility: a menu bar of menu items, expanded while open, with press"
+  (define-values (hl r frame s field) (setup))
+  (define (strip-node) (findf (lambda (n) (eq? (car n) 'menu-bar)) (cadddr (cdr (accessibility-tree frame)))))
+  (define node (strip-node))
+  (check-not-false node)
+  (check-equal? (map cadr (list-ref node 4)) '("File" "Edit" "View"))
+  (check-equal? (map car (list-ref node 4)) '(menu-item menu-item menu-item))
+  (check-not-false (memq 'collapsed (list-ref (car (list-ref node 4)) 3)))
+  ;; an assistive technology presses Edit
+  (define edit-id (list-ref (accessibility-node-ids s) 2))
+  (define nodes (accessibility-nodes s))
+  (define edit (findf (lambda (n) (equal? (accessibility-node-id n) edit-id))
+                      (accessibility-node-children (car nodes))))
+  (check-not-false edit)
+  ((hash-ref (accessibility-node-actions edit) 'press) #f)
+  (headless-frame! hl)
+  (check-eqv? (menu-strip-open-index s) 1)
+  (check-not-false (memq 'expanded (list-ref (cadr (list-ref (strip-node) 4)) 3))))
+
+(test-case "a checked command is a check item to assistive technology"
+  (define-values (hl r frame s field) (setup #:bar (bar #:wrap? #t)))
+  (key! hl #\v #:mods '(alt))
+  (define m (menu-strip-open-menu s))
+  (define rows (list-ref (accessibility-tree m) 4))
+  (check-equal? (car (car rows)) 'menu-item-checkbox)
+  (check-not-false (memq 'checked (list-ref (car rows) 3))))

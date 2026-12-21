@@ -1,16 +1,21 @@
 #lang racket/base
 ;; The AccessKit bridge (layer 3; design §9): Rally's accessibility updates (accessibility-bridge.rkt)
 ;; as AccessKit TreeUpdates, handed to AccessKit's platform adapter through librally_accesskit
-;; (native/rally-accesskit, a small Rust library; AT-SPI on Linux today). AccessKit's JSON form is
+;; (native/rally-accesskit, a small Rust library: AT-SPI on Linux, UI Automation on Windows). AccessKit's JSON form is
 ;; its own serde schema, so the library keeps no schema of its own; this module is the one
 ;; translation from Rally's roles, states and actions to AccessKit's.
 ;;
 ;;   (accesskit-available?)  #t, or a string saying why not (library not built, no session bus)
-;;   (make-accesskit-adapter post-action! #:toolkit name #:window-name thunk) -> (values adapter evt pump! a)
+;;   (make-accesskit-adapter post-action! #:toolkit name #:window-name thunk #:hwnd h #:wake-message m)
+;;       -> (values adapter evt pump! a)
 ;;       the window node is named by its own name, else by (thunk) (the window's title)
 ;;       adapter: (accessibility-update -> void), what the driver's session calls
 ;;       evt: ready when an assistive technology asked for an action; pump! then calls
 ;;       (post-action! id action arg) for each, with Rally's action names ('press, 'focus, ...)
+;;       Windows: h is the window's HWND, not yet shown (AccessKit subclasses it and answers
+;;       WM_GETOBJECT itself); evt is never ready: AccessKit posts message m to the window, whose
+;;       window procedure calls pump!
+;;   (accesskit-close! a)   frees the adapter (on Windows, takes its subclass off the window)
 ;;   (update->json u [full? #f])   the TreeUpdate as a jsexpr (for tests)
 ;;   (accesskit-set-window-focused! a on?)
 ;;
@@ -22,8 +27,11 @@
 (provide
  (contract-out
   [accesskit-available? (-> (or/c #t string?))]
-  [make-accesskit-adapter (->* ((-> exact-integer? symbol? any/c any)) (#:toolkit string? #:window-name (-> (or/c #f string?)))
+  [make-accesskit-adapter (->* ((-> exact-integer? symbol? any/c any))
+                               (#:toolkit string? #:window-name (-> (or/c #f string?))
+                                #:hwnd (or/c #f cpointer?) #:wake-message exact-nonnegative-integer?)
                                (values procedure? evt? (-> void?) any/c))]
+  [accesskit-close! (-> any/c void?)]
   [accesskit-set-window-focused! (-> any/c boolean? void?)]
   [update->json (->* (accessibility-update?) (boolean? #:window-name (or/c #f string?)) jsexpr?)]
   [role->accesskit (-> symbol? string?)]))
@@ -32,7 +40,9 @@
 (define-runtime-path lib-dir "../../native/rally-accesskit/target/release")
 (define lib
   (with-handlers ([exn:fail? (lambda (e) #f)])
-    (ffi-lib (or (getenv "RALLY_ACCESSKIT_LIB") (build-path lib-dir "librally_accesskit")))))
+    ;; cargo names a Windows DLL without the lib prefix
+    (ffi-lib (or (getenv "RALLY_ACCESSKIT_LIB")
+                 (build-path lib-dir (if (eq? (system-type 'os) 'windows) "rally_accesskit" "librally_accesskit"))))))
 (define (fn name type) (and lib (get-ffi-obj name lib type (lambda () #f))))
 (define ak-new (fn "rally_ak_new" (_fun _string _string f:-> _pointer)))
 (define ak-update (fn "rally_ak_update" (_fun _pointer _string/utf-8 f:-> _int)))
@@ -40,9 +50,12 @@
 (define ak-fd (fn "rally_ak_action_fd" (_fun _pointer f:-> _int)))
 (define ak-take (fn "rally_ak_take_action" (_fun _pointer f:-> _pointer)))
 (define ak-free-string (fn "rally_ak_free_string" (_fun _pointer f:-> _void)))
+(define ak-new-window (fn "rally_ak_new_window" (_fun _string _string _pointer _uint32 f:-> _pointer)))
+(define ak-free (fn "rally_ak_free" (_fun _pointer f:-> _void)))
 
 (define (accesskit-available?)
   (cond [(not lib) "librally_accesskit is not built (cargo build --release in native/rally-accesskit)"]
+        [(eq? (system-type 'os) 'windows) #t]
         [(not (getenv "DBUS_SESSION_BUS_ADDRESS")) "no D-Bus session bus, so no AT-SPI"]
         [else #t]))
 
@@ -50,10 +63,12 @@
 (define roles
   (hasheq 'button "button" 'toggle-button "button" 'checkbox "checkBox" 'text-input "textInput"
           'label "label" 'image "image" 'list "list" 'list-box "listBox" 'list-item "listItem"
-          'tree "tree" 'tree-item "treeItem" 'row "row" 'menu "menu" 'menu-item "menuItem"
+          'tree "tree" 'tree-item "treeItem" 'row "row" 'menu "menu" 'menu-item "menuItem" 'menu-bar "menuBar"
+          'menu-item-checkbox "menuItemCheckBox"
           'tab-list "tabList" 'tab "tab" 'toolbar "toolbar" 'separator "splitter" 'splitter "splitter"
           'scroll-area "scrollView" 'combo-box "comboBox" 'group "group" 'generic-container "genericContainer"
-          'window "window" 'slider "slider" 'tooltip "tooltip"))
+          'window "window" 'slider "slider" 'tooltip "tooltip"
+          'grid "grid" 'cell "cell" 'column-header "columnHeader" 'row-header "rowHeader"))
 (define (role->accesskit r) (hash-ref roles r "unknown"))
 
 ;; AccessKit's Action enum, in order: an action's bit is 1 << its position.
@@ -93,6 +108,10 @@
                           (cons 'positionInSet (let ([x (assq 'position extras)]) (and x (cdr x))))
                           (cons 'sizeOfSet (let ([x (assq 'set-size extras)]) (and x (cdr x))))
                           (cons 'keyboardShortcut (let ([x (assq 'shortcut extras)]) (and x (cdr x))))
+                          (cons 'rowCount (let ([x (assq 'row-count extras)]) (and x (cdr x))))
+                          (cons 'columnCount (let ([x (assq 'column-count extras)]) (and x (cdr x))))
+                          (cons 'rowIndex (let ([x (assq 'row-index extras)]) (and x (cdr x))))
+                          (cons 'columnIndex (let ([x (assq 'column-index extras)]) (and x (cdr x))))
                           (cons 'bounds (and (not (rect-empty? b))
                                              (hasheq 'x0 (exact->inexact (rect-x b)) 'y0 (exact->inexact (rect-y b))
                                                      'x1 (exact->inexact (+ (rect-x b) (rect-w b)))
@@ -115,21 +134,24 @@
           'focus (or (accessibility-update-focus u) root)))
 
 ;; ---- the adapter ------------------------------------------------------------------------------------
-(struct ak (ptr))
+(struct ak ([ptr #:mutable]))
 
-(define (make-accesskit-adapter post-action! #:toolkit [toolkit "Rally"] #:window-name [window-name (lambda () #f)])
-  (define p (ak-new toolkit "0.1"))
+(define (make-accesskit-adapter post-action! #:toolkit [toolkit "Rally"] #:window-name [window-name (lambda () #f)]
+                                #:hwnd [hwnd #f] #:wake-message [wake-message 0])
+  (define p (if hwnd (ak-new-window toolkit "0.1" hwnd wake-message) (ak-new toolkit "0.1")))
   (define a (ak p))
   (define first? #t)
   (define (adapter u)
+    (when (ak-ptr a) (adapter* u)))
+  (define (adapter* u)
     (define js (update->json u first? #:window-name (window-name)))
     (set! first? #f)
     (ak-update p (jsexpr->string (if (hash-ref js 'tree #f) js (hash-remove js 'tree)) #:null 'null)))
   (define fd (ak-fd p))
-  (define evt (unsafe-fd->evt fd 'read))
+  (define evt (if (>= fd 0) (unsafe-fd->evt fd 'read) never-evt))
   (define (pump!)
     (let loop ()
-      (define s (ak-take p))
+      (define s (and (ak-ptr a) (ak-take p)))
       (when s
         (define js (string->jsexpr (cast s _pointer _string/utf-8)))
         (ak-free-string s)
@@ -144,4 +166,9 @@
         (loop))))
   (values adapter evt pump! a))
 
-(define (accesskit-set-window-focused! a on?) (when (ak? a) (ak-focused (ak-ptr a) (if on? 1 0))) (void))
+(define (accesskit-set-window-focused! a on?) (when (and (ak? a) (ak-ptr a)) (ak-focused (ak-ptr a) (if on? 1 0))) (void))
+(define (accesskit-close! a)
+  (when (and (ak? a) (ak-ptr a) ak-free)
+    (ak-free (ak-ptr a))
+    (set-ak-ptr! a #f))
+  (void))
