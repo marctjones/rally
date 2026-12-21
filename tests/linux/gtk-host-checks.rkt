@@ -76,6 +76,24 @@
         (sh "xdotool search --name 'Open notes' windowfocus key Escape") (run 1000)
         (check-false got "cancelled")
         (delete-directory/files dir))
+      (test-case "an alert answers with the default button, and Escape dismisses it, inside a nested wait"
+        ;; GtkAlertDialog has no title: the alert is the visible window that isn't the Rally window.
+        (define (alert-key key)
+          (thread (lambda ()
+                    (sleep 1.5)
+                    (define a (for/first ([w (in-list (string-split (sh "xdotool search --onlyvisible --name '.*'")))]
+                                          #:unless (equal? w wid))
+                                w))
+                    (when a (sh "xdotool windowfocus ~a key ~a" a key)))))
+        (define (ask)
+          (native-host-wait gtk-backend
+                            (lambda (done)
+                              (native-window-ask-choice! nw "Save changes to notes.md?" '("Don't Save" "Save" "Cancel") done
+                                                         #:detail "Your changes will be lost." #:default 1))))
+        (alert-key "Return")
+        (check-equal? (ask) 1 "Return chose the default button")
+        (alert-key "Escape")
+        (check-false (ask) "Escape dismissed the alert"))
       (test-case "context menus opened and closed 300 times leave nothing behind"
         (define-values (mx my) (centre target))
         (define (cycle n) (for ([i n]) (sh "xdotool mousemove --window ~a ~a ~a click 3" wid mx my) (run 15)
