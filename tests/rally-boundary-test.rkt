@@ -121,7 +121,7 @@
   (define pane (box #:name 'pane #:width 50 #:height 50 a))
   (define top (box #:name 'top pane))
   (layout-child! top (tight 100 100))
-  (check-true (element-boundary? pane))
+  (check-eq? (element-boundary? pane) #t)
   (set-property! a 'h 25)
   (check-true (flag? top 'measure))
   (layout-child! top (tight 100 100))
@@ -154,7 +154,7 @@
   (define right (box #:name 'right (leaf #:name 'r)))
   (define sp (split-pane #:orientation 'horizontal #:position 100 left right))
   (define hl (make-headless sp #:width 300 #:height 100 #:theme light-theme))
-  (check-true (element-boundary? left) "laid out tight")
+  (check-eq? (element-boundary? left) #t "laid out tight")
   (reset!)
   (set-property! wide 'tint 1)                     ; it overflows the left pane
   (define damage (headless-frame! hl))
@@ -162,3 +162,14 @@
   (check-true (pair? damage))
   (for ([d (in-list damage)]) (check-true (inside? d (element-absolute-bounds left)) (format "~a" d)))
   (check-false (memq 'r painted) "the right pane is not painted"))
+
+(test-case "a grid's auto row follows what is inside its child: measured loose, then held tight"
+  (define inside (leaf #:name 'inside #:h 10))
+  (define below (leaf #:name 'below #:grid-row 1))
+  (define g (grid #:columns (list (fr 1)) #:rows (list auto auto) (box #:name 'cell inside) below))
+  (define hl (make-headless (box #:name 'top #:align 'stretch g) #:width 200 #:height 200 #:theme light-theme))
+  (check-equal? (rect-y (element-bounds below)) 10)
+  (set-property! inside 'h 40)
+  (headless-frame! hl)
+  (check-equal? (rect-h (element-bounds (car (element-children g)))) 40 "the row grew")
+  (check-equal? (rect-y (element-bounds below)) 40 "and the row below moved"))

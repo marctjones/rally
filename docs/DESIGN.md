@@ -334,8 +334,8 @@ spreading:
   not change. Built (#133): `layout-child!` records whether an element was laid out tight; `invalidate!` stops
   its climb at the first such ancestor and tells the root (`'layout boundary`); the frame lays out the marked
   boundaries, shallowest first, with `relayout!`. The climb goes on past a boundary whose natural size was
-  asked for since it last changed (a grid's auto track holds its child tight at a size that came from the
-  child), past a declared boundary whose size did change, and to the top of a tree that no root holds.
+  asked for since it last changed (a grid's auto column holds its child tight at a size that came from the
+  child), past an element its parent measured loose before holding it tight (a grid's auto row), past a declared boundary whose size did change, and to the top of a tree that no root holds.
 - **Repaint boundary.** An element that clips its children to its bounds (scroll areas, split-pane panes, the text
   view, dock panes), or one in the overlay layer (popups, menus, tooltips). A paint change inside it damages only
   its bounds. Built (#147): damage is an element's bounds cut by every clipping ancestor
