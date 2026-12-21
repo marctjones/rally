@@ -79,22 +79,23 @@ jobs:
       - name: Package dependencies (raco setup --check-pkg-deps)
         run: |
           { echo '## Package dependencies'; echo '```';
-            xvfb-run -a raco setup --check-pkg-deps --unused-pkg-deps --pkgs rally 2>&1 | tail -40 || true;
+            xvfb-run -a raco setup --check-pkg-deps --unused-pkg-deps --pkgs rally > deps.txt 2>&1 || true; tail -40 deps.txt;
             echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Install the checkers
         run: raco pkg install --scope user --auto --batch resyntax review cover || true
       - name: raco review (unused bindings, shadowing, bad forms)
         run: |
           { echo '## raco review'; echo '```';
-            for f in *.rkt */*.rkt */*/*.rkt; do raco review "$f" 2>&1 || true; done | grep -v '^$' | head -300;
+            for f in *.rkt */*.rkt */*/*.rkt; do raco review "$f" >> review.txt 2>&1 || true; done;
+            grep -v '^$' review.txt > review-nonblank.txt || true; head -300 review-nonblank.txt;
             echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Resyntax (refactoring suggestions)
         run: |
           { echo '## Resyntax'; echo '```';
-            xvfb-run -a racket -l- resyntax/cli analyze --package rally 2>&1 | tail -300 || true;
+            xvfb-run -a racket -l- resyntax/cli analyze --package rally > resyntax.txt 2>&1 || true; tail -300 resyntax.txt;
             echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Coverage (raco cover)
         run: |
           { echo '## Coverage'; echo '```';
-            xvfb-run -a raco cover -f text tests 2>&1 | tail -80 || true;
+            xvfb-run -a raco cover -f text tests > cover.txt 2>&1 || true; tail -80 cover.txt;
             echo '```'; } >> "$GITHUB_STEP_SUMMARY"
