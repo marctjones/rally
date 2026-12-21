@@ -36,7 +36,8 @@
   (define files (for/list ([p (in-directory rally)]
                            #:when (regexp-match? #rx"[.]rkt$" (path->string p))
                            #:unless (regexp-match? #rx"/compiled/" (path->string p)))
-                  (path->string (find-relative-path (simple-form-path rally) (simple-form-path p)))))
+                  ;; "/"-separated on every platform, as the table names them
+                  (string-join (map path->string (explode-path (find-relative-path (simple-form-path rally) (simple-form-path p)))) "/")))
   (for ([rel (in-list files)])
     (define l (layer-of rel))
     (check-not-false l (format "~a has no layer in this test's table" rel))
@@ -44,7 +45,8 @@
     (when (and l (not (equal? rel "text-lib.rkt")))
       (define dir (let ([d (path-only rel)]) (if d (path->string d) ".")))
       (for ([m (in-list (regexp-match* #px"\"((?:\\.\\./|[a-z/-])*[a-z-]+[.]rkt)\"" (code-of (build-path rally rel)) #:match-select cadr))])
-        (define target (path->string (simplify-path (build-path "/r/" dir m) #f)))
-        (define t (and (string-prefix? target "/r/") (layer-of (substring target 3))))
+        ;; resolved under a made-up root /r, then named from it with "/" (Windows' separators too)
+        (define parts (map path->string (explode-path (simplify-path (build-path "/r/" dir m) #f))))
+        (define t (and (>= (length parts) 3) (equal? (cadr parts) "r") (layer-of (string-join (cddr parts) "/"))))
         (when t
           (check-true (<= t l) (format "~a (layer ~a) requires ~a (layer ~a)" rel l m t)))))))
