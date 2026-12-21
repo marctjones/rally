@@ -20,7 +20,13 @@
          (only-in "../look.rkt" text-size focus-margin box-pad-x text-pad-y)
          "../controls/base.rkt")
 (provide text-field text-field-type text-field? text-field-value set-text-field-value!
-         draw-text-input*)
+         draw-text-input*
+         (contract-out [text-input-first-visible
+                        (-> any/c string? exact-nonnegative-integer? exact-nonnegative-integer? (>=/c 0) any/c
+                            exact-nonnegative-integer?)]
+                       [line-break-symbols (-> string? string?)]
+                       [text-input-key (->* (any/c key-event?) (#:line-breaks (or/c 'space 'keep))
+                                            any/c)]))
 
 (define min-box-width 120)
 
@@ -41,6 +47,10 @@
           (let ([mid (quotient (+ lo hi) 2)])
             (if (<= (span-width g s mid end font) inner-w) (loop lo mid) (loop (add1 mid) hi))))))
   (max (smallest-from caret) (min (min first caret) (smallest-from (string-length s)))))
+
+;; The first character to draw so the caret shows in inner-w, for any element that draws a line
+;; of text with draw-text-input* (a grid's cell editor).
+(define (text-input-first-visible g s first caret inner-w font) (first-visible g s first caret inner-w font))
 
 ;; look: the box and its text; sel-look: the 'selection part; ph-look: the 'placeholder part.
 ;; marked: (cons a b), the characters of s that are an input method's composition, underlined.
@@ -83,6 +93,15 @@
   (when focused? (draw-focus-ring* g bx by bw box-height look))
   (rect (floor (x-of caret)) (+ by 4) 1 (- box-height 8)))
 
+;; Line breaks and tabs as symbols, one character for one, so positions in the text are positions in
+;; what is drawn: how a field that keeps them (#:line-breaks 'keep) and a grid's cells show them.
+(define (line-break-symbols s)
+  (if (regexp-match? #rx"[\r\n\t]" s)
+      (list->string (for/list ([ch (in-string s)])
+                      (case ch [(#\newline) #\u23CE] [(#\return) #\u21B5] [(#\tab) #\u2192] [else ch])))
+      s))
+(define (shown-text el s) (if (eq? (property el 'line-breaks) 'keep) (line-break-symbols s) s))
+
 ;; ---- the element ----------------------------------------------------------------------------------
 
 ;; The editing state, kept with the element. A 'value set from outside (one the state does not
@@ -91,7 +110,7 @@
   (define v (property el 'value))
   (define st (hash-ref (element-data el) 'state #f))
   (cond [(and st (equal? v (field-text st))) st]
-        [else (define new (make-field-state v))
+        [else (define new (make-field-state v #:line-breaks (property el 'line-breaks)))
               (hash-set! (element-data el) 'state new)
               (hash-set! (element-data el) 'first 0)
               new]))
@@ -107,7 +126,7 @@
   (define old (state el))
   (hash-set! (element-data el) 'state new)
   (hash-set! (element-data el) 'first
-             (first-visible (measure-gfx-for el) (field-text new) (first-of el) (field-caret new) (inner-w el) (font el)))
+             (first-visible (measure-gfx-for el) (shown-text el (field-text new)) (first-of el) (field-caret new) (inner-w el) (font el)))
   (invalidate! el '(paint accessibility))
   (unless (string=? (field-text new) (field-text old))
     (set-uncontrolled! el 'value (field-text new))
@@ -115,44 +134,53 @@
     (when f (f (field-text new)))))
 
 (define (position-at el x)
-  (define s (field-text (state el)))
+  (define s (shown-text el (field-text (state el))))
   (+ (first-of el) (text-index-at (measure-gfx-for el) (substring s (first-of el)) (font el)
                                   (- x focus-margin box-pad-x))))
 
-(define (on-key el e)
-  (define st (state el))
+;; One key on a field state, for any element that edits a line of text (this field, a grid's cell
+;; editor): the next state, #t when the key was used with no change of state (a copy), or #f when
+;; the key is not an editing key (Enter, Tab, Escape and the shortcuts it does not know are the
+;; element's). line-breaks: 'keep when pasted line breaks stay (field-model.rkt).
+(define (text-input-key st e #:line-breaks [mode 'space])
   (define k (key-event-key e))
   (define shift? (mod? e 'shift)) (define alt? (mod? e 'alt))
   (define (now) (event-time e))
-  (define (go! new) (update! el new) #t)
   (cond
     [(shortcut? e)
      (case (and (char? k) (char-downcase k))
-       [(#\a) (go! (field-select-all st))]
+       [(#\a) (field-select-all st)]
        [(#\c) (copy! st) #t]
-       [(#\x) (copy! st) (go! (field-delete st 'back))]
+       [(#\x) (copy! st) (field-delete st 'back)]
        [(#\v) (define s ((current-clipboard)))
-              (if (and s (positive? (string-length s))) (go! (field-insert st s #:event 'paste)) #t)]
-       [(#\z) (go! (if shift? (field-redo st) (field-undo st)))]
+              (if (and s (positive? (string-length s))) (field-insert st s #:event 'paste #:line-breaks mode) #t)]
+       [(#\z) (if shift? (field-redo st) (field-undo st))]
        [else (case k
-               [(left) (go! (field-move st 'start #:extend? shift?))]
-               [(right) (go! (field-move st 'end #:extend? shift?))]
-               [(backspace) (go! (field-delete st 'to-start #:time (now)))]
+               [(left) (field-move st 'start #:extend? shift?)]
+               [(right) (field-move st 'end #:extend? shift?)]
+               [(backspace) (field-delete st 'to-start #:time (now))]
                [else #f])])]
     [(or (mod? e 'control) (mod? e 'meta)) #f]
     [else
      (case k
-       [(enter) (define f (property el 'on-enter)) (when f (f (field-text st))) #t]
-       [(backspace) (go! (field-delete st (if alt? 'word-back 'back) #:time (now)))]
-       [(delete) (go! (field-delete st (if alt? 'word-forward 'forward) #:time (now)))]
-       [(left) (go! (field-move st (if alt? 'word-left 'left) #:extend? shift?))]
-       [(right) (go! (field-move st (if alt? 'word-right 'right) #:extend? shift?))]
-       [(home up) (go! (field-move st 'start #:extend? shift?))]
-       [(end down) (go! (field-move st 'end #:extend? shift?))]
+       [(backspace) (field-delete st (if alt? 'word-back 'back) #:time (now))]
+       [(delete) (field-delete st (if alt? 'word-forward 'forward) #:time (now))]
+       [(left) (field-move st (if alt? 'word-left 'left) #:extend? shift?)]
+       [(right) (field-move st (if alt? 'word-right 'right) #:extend? shift?)]
+       [(home up) (field-move st 'start #:extend? shift?)]
+       [(end down) (field-move st 'end #:extend? shift?)]
+       [(space) (field-insert st " " #:time (now))]
        [else
-        (if (and (char? k) (not (char-iso-control? k)))
-            (go! (field-insert st (string k) #:time (now)))
-            #f)])]))
+        (and (char? k) (not (char-iso-control? k))
+             (field-insert st (string k) #:time (now)))])]))
+
+(define (on-key el e)
+  (cond
+    [(and (eq? (key-event-key e) 'enter) (not (shortcut? e)) (not (mod? e 'control)) (not (mod? e 'meta)))
+     (define f (property el 'on-enter)) (when f (f (field-text (state el)))) #t]
+    [else
+     (define r (text-input-key (state el) e #:line-breaks (property el 'line-breaks)))
+     (cond [(eq? r #t) #t] [r (update! el r) #t] [else #f])]))
 
 (define (copy! st)
   (define s (field-selected-text st))
@@ -172,7 +200,7 @@
      #t]
     [(commit)
      (hash-remove! (element-data el) 'composition)
-     (if (string=? t "") (invalidate! el '(paint)) (update! el (field-insert (state el) t #:time (event-time e))))
+     (if (string=? t "") (invalidate! el '(paint)) (update! el (field-insert (state el) t #:time (event-time e) #:line-breaks (property el 'line-breaks))))
      #t]
     [else #f]))
 
@@ -192,7 +220,7 @@
 
 (define-element text-field
   #:properties (append look-properties
-                  (properties [value "" paint accessibility #:contract string?] [placeholder "" paint accessibility #:contract string?] [on-change #f #:contract (callback/c 1)] [on-enter #f #:contract (callback/c 1)]))
+                  (properties [value "" paint accessibility #:contract string?] [line-breaks 'space paint #:contract (or/c 'space 'keep)] [placeholder "" paint accessibility #:contract string?] [on-change #f #:contract (callback/c 1)] [on-enter #f #:contract (callback/c 1)]))
   #:content 'value
   #:intrinsic (lambda (el) (size (+ min-box-width (* 2 box-pad-x) (* 2 focus-margin)) (+ (hash-ref (element-look el) 'control-height) (* 2 focus-margin))))
   #:paint (lambda (el g w h)
@@ -204,7 +232,7 @@
               (cond
                 [c ;; the composition in place of the selection, the caret at its selected part
                  (define-values (t cs) (values (vector-ref c 0) (vector-ref c 1)))
-                 (define s (field-text st))
+                 (define s (shown-text el (field-text st)))
                  (define shown (string-append (substring s 0 from) t (substring s to)))
                  (define caret (+ from (min cs (string-length t))))
                  (define first (first-visible g shown (first-of el) caret (inner-w el) (font el)))
@@ -212,7 +240,7 @@
                                    (element-look el) (element-look el 'selection) (element-look el 'placeholder)
                                    #:focused? focused? #:marked (cons from (+ from (string-length t))))]
                 [else
-                 (draw-text-input* g w h (field-text st) (first-of el) from to (field-caret st)
+                 (draw-text-input* g w h (shown-text el (field-text st)) (first-of el) from to (field-caret st)
                                    (element-look el) (element-look el 'selection) (element-look el 'placeholder)
                                    #:placeholder (property el 'placeholder) #:focused? focused?)]))
             (hash-set! (element-data el) 'caret-rect caret-rect))
@@ -223,4 +251,4 @@
   #:accessibility (hasheq 'value (lambda (el) (field-text (state el)))
                  'actions (lambda (el)
                             (hasheq 'set-value
-                                    (lambda (el s) (update! el (field-insert (field-select-all (state el)) (or s ""))))))))
+                                    (lambda (el s) (update! el (field-insert (field-select-all (state el)) (or s "") #:line-breaks (property el 'line-breaks))))))))

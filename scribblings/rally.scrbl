@@ -8,11 +8,12 @@
                      rally/elements/popup rally/elements/list-view rally/elements/signal-view
                      rally/controls/simple rally/controls/choice rally/controls/menu
                      rally/controls/icon-button rally/controls/toolbar rally/controls/tabs
-                     rally/controls/tree))
+                     rally/controls/tree rally/grid-source rally/elements/grid-view rally/controls/data-grid))
 
 @(define ev (make-base-eval))
 @(ev '(require rally/signal rally/layout rally/elements/text rally/elements/button
-               rally/controls/simple rally/host/headless rally/theme/default))
+               rally/controls/simple rally/host/headless rally/theme/default rally/root
+               rally/grid-source rally/elements/grid-view rally/controls/data-grid rally/elements/text-field))
 
 @title{Rally: a GUI framework for Racket}
 @author{Marc Jones}
@@ -167,7 +168,18 @@ so the caller stores the change. @racket[action] runs on every activation.}
                      [#:on-enter on-enter (or/c #f (-> string? any)) #f])
          element?]{One line of editable text, with selection, the clipboard, undo and inline input
 methods. Each edit is reported to @racket[on-change]; given a signal, the field shows the signal,
-so the caller stores what is typed.}
+so the caller stores what is typed. With @racket[#:line-breaks 'keep] it keeps line breaks and tabs
+that are pasted or set, drawn as symbols (@racket[line-break-symbols]); by default they become spaces.}
+@defproc[(line-break-symbols [s string?]) string?]{@racket[s] with each line break and tab as a
+symbol, one character for one, so a position in @racket[s] is a position in what is drawn.}
+@defproc[(text-input-key [state any/c] [e key-event?] [#:line-breaks line-breaks (or/c 'space 'keep) 'space])
+         any/c]{One key on a field state, for an element that edits a line of text (a text field,
+a grid's cell editor): the next state, @racket[#t] when the key was used without changing the state
+(a copy), or @racket[#f] when it is not an editing key. Enter, Tab and Escape are the element's.}
+@defproc[(text-input-first-visible [g any/c] [s string?] [first exact-nonnegative-integer?]
+                                   [caret exact-nonnegative-integer?] [width (>=/c 0)] [font any/c])
+         exact-nonnegative-integer?]{The first character to draw so that the caret shows in
+@racket[width], scrolling as little as it can from @racket[first].}
 
 @subsection{Scrolling}
 @defmodule[rally/elements/scroll-area]
@@ -230,6 +242,128 @@ An @deftech{item source} says what the items are and how they nest; the view kee
          item-source?]{A hierarchy. @racket[children] is asked only for open items, or, without
 @racket[leaf?], to learn whether an item has any.}
 @defproc[(item-source? [v any/c]) boolean?]{}
+
+@subsection{Grids}
+@defmodule[rally/elements/grid-view]
+@defproc[(grid-view [#:source source grid-source?]
+                    [#:revision revision any/c #f]
+                    [#:selection selection (or/c #f grid-selection?) #f]
+                    [#:frozen-rows frozen-rows exact-nonnegative-integer? 0]
+                    [#:headings? headings? boolean? #t]
+                    [#:row-height row-height (or/c #f (>/c 0)) #f]
+                    [#:column-width column-width (>/c 0) 100]
+                    [#:column-widths column-widths (hash/c exact-nonnegative-integer? (>/c 0)) (hash)]
+                    [#:empty empty (or/c #f string?) #f]
+                    [#:on-select on-select (or/c #f (-> grid-selection? any)) #f]
+                    [#:on-edit on-edit (or/c #f (-> cell-edit? any)) #f]
+                    [#:on-clear on-clear (or/c #f (-> grid-range? any)) #f]
+                    [#:on-column-resize on-column-resize (or/c #f (-> exact-nonnegative-integer? (>/c 0) any)) #f]
+                    [#:on-draft on-draft (or/c #f (-> (or/c #f string?) any)) #f])
+         element?]{A spreadsheet's grid over a @tech{grid source}, virtualized in both
+directions: only the rows and columns on screen are read, drawn or given to assistive technology,
+so a million rows cost what thirty do. Column letters run across the top and row numbers down the
+side; @racket[frozen-rows] rows stay at the top. Dragging a heading's right edge resizes a column;
+a double click there fits it.
+
+The selection is a rectangle with an active cell. Arrows move and Shift-arrows extend; the
+shortcut modifier with an arrow goes to the edge of the data; Home, End, Page Up, Page Down, Tab
+and the shortcut modifier with A select as in a spreadsheet. Return edits the active cell keeping
+its text, and typing (or an input method) edits it replacing its text, in an editor over the cell.
+While editing, Return and Tab commit and move, the shortcut modifier with Return commits to every
+selected cell, Alt-Return breaks the line and Escape cancels. Delete reports the selection to
+@racket[on-clear].
+
+The grid changes no data: an edit is a @racket[cell-edit] handed to @racket[on-edit], which
+updates the application's model and gives the grid a new @racket[revision]. With no
+@racket[on-edit] the grid is read-only.
+
+@examples[#:eval ev
+(define cells (vector (vector "Name" "Age") (vector "Ada" "36") (vector "Grace" "85")))
+(define g
+  (grid-view #:source (grid-source #:rows (lambda () (vector-length cells))
+                                   #:columns (lambda () 2)
+                                   #:cell (lambda (r c) (vector-ref (vector-ref cells r) c)))
+             #:on-edit (lambda (e)
+                         (for ([rc (grid-range-cells (cell-edit-range e))])
+                           (vector-set! (vector-ref cells (car rc)) (cdr rc) (cell-edit-text e))))))
+(define h (make-headless g #:theme light-theme))
+(root-focus! (headless-root h) g)
+(void (headless-key! h 'down) (headless-key! h #\B) (headless-key! h 'enter))
+(vector-ref cells 1)
+(grid-view-selection g)]}
+@defproc[(grid-view? [v any/c]) boolean?]{}
+@defproc[(grid-view-selection [g grid-view?]) (or/c #f grid-selection?)]{The selection, inside the
+table as it is now.}
+@defproc[(grid-view-active-cell [g grid-view?]) (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]{The
+cell typing would edit, as @racket[(cons row column)].}
+@defproc[(grid-view-editing? [g grid-view?]) boolean?]{}
+@defproc[(grid-view-draft [g grid-view?]) (or/c #f string?)]{The cell editor's text, while editing.}
+@defproc[(grid-view-begin-edit! [g grid-view?] [text (or/c #f string?) #f]) boolean?]{Edits the active
+cell, starting from @racket[text] or the cell's own; @racket[#f] when it cannot be edited.}
+@defproc[(grid-view-set-draft! [g grid-view?] [text string?]) boolean?]{Sets the editor's text,
+starting an edit if there is none: how a cell bar types into the cell.}
+@defproc[(grid-view-commit! [g grid-view?] [#:all? all? boolean? #f]) void?]{Ends the edit and
+reports it, to the cell it began in or, with @racket[all?], to every selected cell.}
+@defproc[(grid-view-cancel-edit! [g grid-view?]) void?]{}
+@defproc[(grid-view-scroll-to! [g grid-view?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) void?]{}
+@defproc[(grid-view-top [g grid-view?]) exact-nonnegative-integer?]{The first scrolling row in view.}
+@defproc[(grid-view-left [g grid-view?]) exact-nonnegative-integer?]{The first column in view.}
+@defproc[(grid-view-visible-rows [g grid-view?]) exact-positive-integer?]{}
+@defproc[(grid-view-column-width [g grid-view?] [column exact-nonnegative-integer?]) (>/c 0)]{}
+@defproc[(grid-view-cell-rect [g grid-view?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?])
+         (or/c #f rect?)]{The cell's rectangle in the grid, or @racket[#f] when it is not in view.}
+
+@subsection{Grid sources}
+@defmodule[rally/grid-source]
+A @deftech{grid source} says what the cells are, reading the application's data as it is; the view
+keeps the scroll, the selection and the column widths.
+@defproc[(grid-source [#:rows rows (-> exact-nonnegative-integer?)]
+                      [#:columns columns (-> exact-nonnegative-integer?)]
+                      [#:cell cell (-> exact-nonnegative-integer? exact-nonnegative-integer? string?)]
+                      [#:column-label column-label (-> exact-nonnegative-integer? string?) column-letters]
+                      [#:row-label row-label (-> exact-nonnegative-integer? string?) (lambda (r) (number->string (add1 r)))]
+                      [#:cell-kind cell-kind (-> exact-nonnegative-integer? exact-nonnegative-integer? kind/c) (const 'plain)]
+                      [#:align align (-> exact-nonnegative-integer? exact-nonnegative-integer? align/c) (const 'start)]
+                      [#:editable? editable? (-> exact-nonnegative-integer? exact-nonnegative-integer? any/c) (const #t)])
+         grid-source?]{A cell's kind is @racket['plain], @racket['header] (drawn in a medium weight),
+@racket['row-header] (shaded) or @racket['section] (a band).}
+@defproc[(vector-grid-source [rows (or/c vector? list?)] [#:header-rows header-rows exact-nonnegative-integer? 0])
+         grid-source?]{A source over rows of strings; a short row reads as empty cells.
+@examples[#:eval ev
+(define s (vector-grid-source '(("a" "b") ("c"))))
+(list (grid-source-rows s) (grid-source-columns s) (grid-source-cell s 1 1))]}
+@defproc[(grid-source? [v any/c]) boolean?]{}
+@defproc[(grid-source-rows [s grid-source?]) exact-nonnegative-integer?]{}
+@defproc[(grid-source-columns [s grid-source?]) exact-nonnegative-integer?]{}
+@defproc[(grid-source-cell [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) string?]{}
+@defproc[(grid-source-column-label [s grid-source?] [column exact-nonnegative-integer?]) string?]{}
+@defproc[(grid-source-row-label [s grid-source?] [row exact-nonnegative-integer?]) string?]{}
+@defproc[(grid-source-cell-kind [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) kind/c]{}
+@defproc[(grid-source-align [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) align/c]{}
+@defproc[(grid-source-editable? [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) boolean?]{}
+@defthing[kind/c flat-contract?]{@racket[(or/c 'plain 'header 'row-header 'section)]}
+@defthing[align/c flat-contract?]{@racket[(or/c 'start 'center 'end)]}
+@defproc[(column-letters [i exact-nonnegative-integer?]) string?]{A spreadsheet's name for column @racket[i].
+@examples[#:eval ev (map column-letters '(0 25 26 701 702))]}
+@defstruct*[grid-range ([top exact-nonnegative-integer?] [left exact-nonnegative-integer?]
+                        [bottom exact-nonnegative-integer?] [right exact-nonnegative-integer?])]{Cells
+from @racket[top] to @racket[bottom] and @racket[left] to @racket[right], inclusive.}
+@defstruct*[grid-selection ([row exact-nonnegative-integer?] [column exact-nonnegative-integer?]
+                            [end-row exact-nonnegative-integer?] [end-column exact-nonnegative-integer?])]{The
+active cell (@racket[row], @racket[column]), which typing edits and Shift-arrows keep, and the
+corner the Shift-arrows move. The selection is the rectangle they span.}
+@defstruct*[cell-edit ([range grid-range?] [text string?])]{What an edit asks: put @racket[text] in
+every cell of @racket[range].}
+@defproc[(cell-selection [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) grid-selection?]{One cell.}
+@defproc[(grid-selection-range [s grid-selection?]) grid-range?]{
+@examples[#:eval ev (grid-selection-range (grid-selection 3 4 1 6))]}
+@defproc[(grid-selection-contains? [s grid-selection?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) boolean?]{}
+@defproc[(grid-selection-single? [s grid-selection?]) boolean?]{}
+@defproc[(grid-selection-clamp [s grid-selection?] [rows exact-nonnegative-integer?] [columns exact-nonnegative-integer?])
+         (or/c #f grid-selection?)]{The part of @racket[s] inside a table of that size.}
+@defproc[(grid-range-contains? [r grid-range?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) boolean?]{}
+@defproc[(grid-range-count [r grid-range?]) exact-positive-integer?]{}
+@defproc[(grid-range-cells [r grid-range?]) (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]{Row by row.}
 
 @subsection{Views of a signal}
 @defmodule[rally/elements/signal-view]
@@ -310,6 +444,22 @@ the first time its tab is chosen, and kept.}
                [#:on-activate on-activate (or/c #f (-> any/c any)) #f])
          element?]{A @racket[list-view] with the @racket['tree] role over a
 @racket[tree-source]. Right opens a branch and then enters it; Left closes it and then climbs.}
+
+@subsection{Data grids}
+@defmodule[rally/controls/data-grid]
+@defproc[(data-grid [#:cell-bar? cell-bar? boolean? #t] [option any/c] ...) data-grid?]{A
+@racket[grid-view], given every keyword of @racket[grid-view], with a cell bar above it: the active
+cell's name and its whole text, editable. Typing in the bar edits the cell, which shows the text as
+it is typed; Return commits and gives the focus back to the grid, the shortcut modifier with Return
+commits to every selected cell, Escape puts the cell's text back. The bar keeps line breaks.
+@examples[#:eval ev
+(define dg (data-grid #:source (vector-grid-source '(("x" "y"))) #:on-edit void))
+(text-field-value (data-grid-cell-bar dg))]}
+@defproc[(data-grid? [v any/c]) boolean?]{}
+@defproc[(data-grid-view [dg data-grid?]) grid-view?]{}
+@defproc[(data-grid-cell-bar [dg data-grid?]) (or/c #f element?)]{}
+@defproc[(set-data-grid-revision! [dg data-grid?] [v any/c]) void?]{Tells the grid its data changed
+(an edit, an undo): it repaints and the cell bar shows the new text.}
 
 @section{Running an interface}
 
