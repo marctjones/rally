@@ -54,7 +54,6 @@ jobs:
       - name: Native host frame times (macOS; rally #52)
         if: runner.os == 'macOS'
         run: |
-          RALLY_HOST=gui racket tools/host-bench.rkt 300
           RALLY_HOST=cocoa RALLY_NO_ACTIVATE=1 racket tools/host-bench.rkt 300
           RALLY_HOST=cocoa RALLY_NO_ACTIVATE=1 RALLY_PRESENT=cgimage racket tools/host-bench.rkt 300
       - name: Install as a package
@@ -94,9 +93,8 @@ jobs:
         run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | grep -v property-test | xargs -n 15 raco make -v
       - name: GTK 4 host checks (X11, then Wayland)
         run: dbus-run-session -- tools/gtk-host-checks.sh
-      - name: Frame times, racket/gui host then GTK 4 host
+      - name: Frame times, GTK 4 host
         run: |
-          RALLY_HOST=gui dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" racket tools/host-frame-bench.rkt
           RALLY_HOST=gtk dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" racket tools/host-frame-bench.rkt
 
   # Idiom checks (issue #28): they report and do not fail the build yet. Their findings are in the

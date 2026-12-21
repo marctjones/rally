@@ -1,26 +1,21 @@
 #lang racket/base
 ;; Rally's windows, on the host chosen at startup (layer 8): the same operations whichever host runs
-;; them. RALLY_HOST names it:
-;;   gui     racket/gui (host/gui/window.rkt), on every platform: the fallback, and the default
-;;           except on macOS
-;;   cocoa   macOS: AppKit directly, through the native driver (host/native/driver.rkt) and the Cocoa
-;;           backend (host/cocoa/), with no racket/gui
-;;   gtk     Linux (GNOME and others, Wayland or X11): GTK 4 through the native driver and the GTK
-;;           backend (host/gtk/). GTK 4 cannot share a process with racket/gui's GTK 3, so this
-;;           host and the gui host never mix; its menu bar is drawn by Rally (rally #37), so
-;;           set-menu-bar! does nothing there yet
+;; them. Every host is native; racket/gui is never loaded. RALLY_HOST names one:
+;;   cocoa     macOS: AppKit directly, through the native driver (host/native/driver.rkt) and the
+;;             Cocoa backend (host/cocoa/). The default on macOS.
+;;   gtk       Linux and other Unix (Wayland or X11): GTK 4 through the driver and host/gtk/. The
+;;             default there. Its menu bar is drawn by Rally (rally #37), so set-menu-bar! does
+;;             nothing there yet.
 ;;   headless  no OS: the driver over host/native/test-backend.rkt, for tests of an application.
-;;           The clipboard is in memory, choose-file answers from current-file-choice
-;;           (test-backend.rkt: mode title directory name filters multiple? -> paths or #f),
-;;           and nothing runs until run-host-step! (or wait-for-windows) does
-;; Unset means cocoa on macOS (go/no-go, rally #52) unless racket/gui is already loaded in the
-;; process, and gui elsewhere (GTK 4 is opt-in until its own go, rally #53). Only the chosen host's
-;; modules are instantiated: with cocoa or gtk, racket/gui is never loaded.
+;;             The clipboard is in memory, choose-file answers from current-file-choice
+;;             (test-backend.rkt: mode title directory name filters multiple? -> paths or #f),
+;;             and nothing runs until run-host-step! (or wait-for-windows) does
+;; Windows has no host yet (rally #54): there, an unset RALLY_HOST is an error.
+;; Only the chosen host's modules are instantiated.
 ;;
-;; A native host's windows are driven while wait-for-windows (or run-host-step!) runs on the thread
-;; that opened them; racket/gui's run on its own eventspace.
+;; Windows are driven while wait-for-windows (or run-host-step!) runs on the thread that opened them.
 ;;
-;;   (current-host) -> 'cocoa, 'gtk, 'gui or 'headless
+;;   (current-host) -> 'cocoa, 'gtk or 'headless
 ;;   (open-window tree #:title #:width #:height #:theme #:follow-appearance #:on-close) -> a window
 ;;       #:follow-appearance: ('light or 'dark -> theme); the window follows the desktop's mode
 ;;       #:on-close: a thunk run once, on the host's thread, when the person closes the window
@@ -32,7 +27,7 @@
 ;;   (wait-for-windows)      returns when every window is closed
 ;;   (run-host-step! #:timeout s)   one turn of a native host's loop (tests, benchmarks)
 ;;
-;; Services, on the host's thread (a native host's loop, racket/gui's eventspace):
+;; Services, on the host's thread (the loop wait-for-windows or run-host-step! runs):
 ;;   (call-soon thunk)                 at the host's next turn
 ;;   (call-after ms thunk) -> cancel   once, after ms milliseconds; (cancel) before then stops it
 ;;   (clipboard-text) -> string or #f  (set-clipboard-text! s)      plain text
@@ -59,7 +54,7 @@
 (provide
  current-file-choice current-choice-answer
  (contract-out
-  [current-host (-> (or/c 'cocoa 'gtk 'gui 'headless))]
+  [current-host (-> (or/c 'cocoa 'gtk 'headless))]
   [open-window (->* (element?) (#:title string? #:width size/c #:height size/c #:theme any/c
                                 #:follow-appearance (or/c #f (-> mode/c any/c)) #:on-close (-> any))
                     any/c)]
@@ -89,33 +84,30 @@
   [headless-close-box! (-> any/c void?)]
   [set-app-name! (-> string? void?)]))
 
-(define-runtime-module-path-index gui-host "gui/window.rkt")
 (define-runtime-module-path-index cocoa-backend-module "cocoa/backend.rkt")
 (define-runtime-module-path-index gtk-backend-module "gtk/backend.rkt")
 (define-runtime-module-path-index cocoa-app-module "cocoa/app.rkt")
 
+(define (default-host)
+  (case (system-type 'os)
+    [(macosx) 'cocoa]
+    [(unix) 'gtk]
+    [else (error 'rally "no native host for ~a yet (rally #54); set RALLY_HOST=headless for tests"
+                 (system-type 'os))]))
 (define (choose)
   (define h (getenv "RALLY_HOST"))
+  (define (needs os name)
+    (unless (eq? (system-type 'os) os)
+      (error 'rally "RALLY_HOST=~a needs ~a" name (if (eq? os 'macosx) "macOS" "Linux or another Unix"))))
   (cond
-    [(equal? h "cocoa")
-     (if (eq? (system-type 'os) 'macosx) 'cocoa
-         (begin (log-warning "rally: RALLY_HOST=cocoa needs macOS; using racket/gui") 'gui))]
-    [(equal? h "gtk")
-     (if (eq? (system-type 'os) 'unix) 'gtk
-         (begin (log-warning "rally: RALLY_HOST=gtk needs Linux or another Unix; using racket/gui") 'gui))]
+    [(member h '(#f "")) (default-host)]
+    [(equal? h "cocoa") (needs 'macosx "cocoa") 'cocoa]
+    [(equal? h "gtk") (needs 'unix "gtk") 'gtk]
     [(equal? h "headless") 'headless]
-    [(equal? h "gui") 'gui]
-    ;; unset: Cocoa on macOS (owner's decision, 2026-12-21), racket/gui elsewhere. AppKit's
-    ;; application and racket/gui's cannot share a process, so a program that has already loaded
-    ;; racket/gui (a test suite, an editor embedding Rally) keeps racket/gui's.
-    [(member h '(#f "")) (choose-default)]
-    [else (log-warning "rally: unknown RALLY_HOST ~s; using the default" h) (choose-default)]))
-(define (choose-default)
-  (if (and (eq? (system-type 'os) 'macosx) (not (module-declared? 'racket/gui/base #f))) 'cocoa 'gui))
+    [else (error 'rally "unknown RALLY_HOST ~s: cocoa, gtk or headless" h)]))
 (define host (choose))
 (define (current-host) host)
 
-(define (gui name) (dynamic-require gui-host name))
 (define the-backend #f)
 (define the-control #f)
 (define (backend)
@@ -123,12 +115,15 @@
     (set! the-backend
           (case host
             [(gtk) (dynamic-require gtk-backend-module 'gtk-backend)]
-            [(cocoa) (dynamic-require cocoa-backend-module 'cocoa-backend)]
+            [(cocoa)
+             ;; AppKit has one application per process, and racket/gui's would already be it
+             (when (module-declared? 'racket/gui/base #f)
+               (error 'rally "the Cocoa host cannot run in a process that has loaded racket/gui"))
+             (dynamic-require cocoa-backend-module 'cocoa-backend)]
             [else (let-values ([(b control) (make-test-backend)])
                     (set! the-control control)
                     b)])))
   the-backend)
-(define (native?) (and (memq host '(cocoa gtk headless)) #t))
 
 ;; The headless host's close box: the person closes w, as a click on it would
 (define (headless-close-box! w) ((headless-control) 'close! (native-window-handle w)) (void))
@@ -150,69 +145,51 @@
 
 (define (open-window tree #:title [title ""] #:width [width 480] #:height [height 320] #:theme [theme #f]
                      #:follow-appearance [follow #f] #:on-close [on-close void])
-  (cond
-    [(native?)
-     (define w (open-native-window (backend) tree #:title title #:width width #:height height #:theme theme
-                                   #:follow-appearance follow #:on-close on-close))
-     (when current-bar (set-bar! w current-bar))
-     w]
-    [else ((gui 'open-window) tree #:title title #:width width #:height height #:theme theme
-                              #:follow-appearance follow #:on-close on-close)]))
+  (define w (open-native-window (backend) tree #:title title #:width width #:height height #:theme theme
+                                #:follow-appearance follow #:on-close on-close))
+  (when current-bar (set-bar! w current-bar))
+  w)
 
-(define (window-root w) (if (native?) (native-window-root w) ((gui 'window-root) w)))
-(define (window-close! w) (if (native?) (native-window-close! w) ((gui 'window-close!) w)))
-(define (window-closed? w)
-  (if (native?) (not (memq w (open-windows (backend)))) ((gui 'window-closed?) w)))
-(define (window-run-frame! w) (if (native?) (native-window-render! w) ((gui 'window-run-frame!) w)))
+(define (window-root w) (native-window-root w))
+(define (window-close! w) (native-window-close! w))
+(define (window-closed? w) (not (memq w (open-windows (backend)))))
+(define (window-run-frame! w) (native-window-render! w))
 
 (define (set-bar! w mb) ((backend-window-set-menu-bar! (backend)) (native-window-handle w) mb))
 (define (set-menu-bar! mb)
-  (cond
-    [(native?) (set! current-bar mb)
-               (for ([w (in-list (open-windows (backend)))]) (set-bar! w mb))]
-    [else ((gui 'set-menu-bar!) mb)]))
+  (set! current-bar mb)
+  (for ([w (in-list (open-windows (backend)))]) (set-bar! w mb)))
 
-(define (wait-for-windows) (if (native?) (native-host-run! (backend)) ((gui 'wait-for-windows))))
-(define (run-host-step! #:timeout [timeout 0])
-  (if (native?) (native-host-step! (backend) #:timeout timeout) (void)))
+(define (wait-for-windows) (native-host-run! (backend)))
+(define (run-host-step! #:timeout [timeout 0]) (native-host-step! (backend) #:timeout timeout))
 
 ;; ---- services -----------------------------------------------------------------------------------
 
-(define (call-soon thunk) (if (native?) (native-host-queue! (backend) thunk) ((gui 'call-soon) thunk)) (void))
+(define (call-soon thunk) (native-host-queue! (backend) thunk) (void))
 (define (call-after ms thunk)
-  (define cancel (if (native?) (native-host-after! (backend) ms thunk) ((gui 'call-after) ms thunk)))
+  (define cancel (native-host-after! (backend) ms thunk))
   (lambda () (cancel) (void)))
-(define (clipboard-text) (if (native?) (native-clipboard-text (backend)) ((gui 'clipboard-text))))
-(define (set-clipboard-text! s)
-  (if (native?) (native-set-clipboard-text! (backend) s) ((gui 'set-clipboard-text!) s))
-  (void))
+(define (clipboard-text) (native-clipboard-text (backend)))
+(define (set-clipboard-text! s) (native-set-clipboard-text! (backend) s) (void))
 (define (choose-file w mode on-done #:title [title #f] #:directory [dir #f] #:name [name #f]
                      #:filters [filters '()] #:multiple? [multiple? #f])
   (define d (and dir (if (path? dir) (path->string dir) dir)))
-  (cond
-    [(native?)
-     ;; a native dialog belongs to a window: w, or else the oldest open one
-     (define nw (or w (let ([ws (open-windows (backend))]) (and (pair? ws) (car ws)))))
-     (if nw
-         (native-window-choose-file! nw mode on-done #:title title #:directory d #:name name
-                                     #:filters filters #:multiple? multiple?)
-         (call-soon (lambda () (on-done #f))))]
-    [else ((gui 'choose-file) w mode on-done #:title title #:directory d #:name name
-                              #:filters filters #:multiple? multiple?)])
+  ;; a dialog belongs to a window: w, or else the oldest open one
+  (define nw (or w (oldest-window)))
+  (if nw
+      (native-window-choose-file! nw mode on-done #:title title #:directory d #:name name
+                                  #:filters filters #:multiple? multiple?)
+      (call-soon (lambda () (on-done #f))))
   (void))
-(define (system-appearance)
-  (if (native?) ((backend-appearance (backend))) ((gui 'system-appearance))))
+(define (oldest-window) (let ([ws (open-windows (backend))]) (and (pair? ws) (car ws))))
+(define (system-appearance) ((backend-appearance (backend))))
 
 (define (ask-choice w message buttons on-done #:title [title #f] #:detail [detail #f] #:default [default #f])
-  (cond
-    [(native?)
-     (define nw (or w (let ([ws (open-windows (backend))]) (and (pair? ws) (car ws)))))
-     (if nw
-         (native-window-ask-choice! nw message buttons on-done #:title title #:detail detail #:default default)
-         ;; no window to attach it to: dismissed (headless: answered as with one)
-         (let ([answer (and (eq? host 'headless) ((current-choice-answer) message buttons))])
-           (call-soon (lambda () (on-done answer)))))]
-    [else ((gui 'ask-choice) w message buttons on-done #:title title #:detail detail #:default default)])
+  (define nw (or w (oldest-window)))
+  (if nw
+      (native-window-ask-choice! nw message buttons on-done #:title title #:detail detail #:default default)
+      ;; no window to attach it to: dismissed (headless: answered as with one)
+      (let ([answer (and (eq? host 'headless) ((current-choice-answer) message buttons))])
+        (call-soon (lambda () (on-done answer)))))
   (void))
-(define (wait-for-answer start)
-  (if (native?) (native-host-wait (backend) start) ((gui 'wait-for-answer) start)))
+(define (wait-for-answer start) (native-host-wait (backend) start))

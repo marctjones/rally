@@ -1,8 +1,7 @@
 #lang racket/base
-;; Frame time on the host RALLY_HOST names (rally #52): the same tree, the same inputs, on the
-;; racket/gui host and on the native Cocoa host, so the two can be compared on one machine.
+;; Frame time on the host RALLY_HOST names (rally #52): the same tree and inputs on every host.
+;; The racket/gui host it was first compared with is gone; its numbers are in rally #52.
 ;;
-;;   RALLY_HOST=gui   racket tools/host-bench.rkt [frames]
 ;;   RALLY_HOST=cocoa racket tools/host-bench.rkt [frames]
 ;;
 ;; The window is 1200x800 points: a form of 24 rows (a label, a text field, a checkbox each) beside a
@@ -12,9 +11,8 @@
 ;;   scroll   the list scrolled three rows per frame: the list's area
 ;;   full     the theme switched per frame: the whole window repainted
 ;; frame: one synchronous frame, from the input to the pixels handed to the window system (style,
-;; layout, paint, and the host's present: racket/gui's canvas draw-bitmap and refresh-now, or the
-;; Cocoa backend's IOSurface copy). loop: wall time per frame with the window system's own turn
-;; (racket/gui's yield, the native host's step) after each, which adds the compositor's commit.
+;; layout, paint, and the host's present, e.g. the Cocoa backend's IOSurface copy). loop: wall time
+;; per frame with the host's own turn after each, which adds the compositor's commit.
 ;; Prints a table of median and 95th-percentile milliseconds, and one line of S-expression per
 ;; scenario for CI to keep.
 (require racket/list racket/format racket/class
@@ -34,9 +32,7 @@
 (define w (open-window tree #:title (format "Rally host bench (~a)" (current-host)) #:width 1200 #:height 800
                        #:theme light-theme))
 (define r (window-root w))
-(define (turn) (if (eq? (current-host) 'gui)
-                   ((dynamic-require 'racket/gui/base 'yield))
-                   (run-host-step! #:timeout 0)))
+(define (turn) (run-host-step! #:timeout 0))
 (for ([_ 10]) (turn) (window-run-frame! w))
 
 (define (center el) (let ([b (element-absolute-bounds el)]) (values (+ (rect-x b) (/ (rect-w b) 2)) (+ (rect-y b) (/ (rect-h b) 2)))))
