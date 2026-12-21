@@ -1,0 +1,18 @@
+#lang scribble/manual
+@(require (for-label racket/base))
+@title[#:style '(toc)]{Rally Platform: Services Without a GUI}
+@author["marctjones"]
+
+The @tt{rally-platform} package holds the operating-system services a program needs beside its
+windows: the trash, the file manager, opening files, watching folders, full-text search, processes,
+standard paths, credentials and spelling. It needs only @racketmodname[racket/base] and the FFI, so
+a program without a GUI can install it alone.
+
+Each service is one contracted interface with a backend per operating system (macOS, Windows, and
+Linux or another Unix that follows the freedesktop.org conventions), chosen once on first use, and a
+test backend that records calls and answers as told. A parameter such as
+@racket[current-files-backend] selects the backend; @racket[#f], the default, means the system's.
+
+@table-of-contents[]
+
+@include-section["files.scrbl"]

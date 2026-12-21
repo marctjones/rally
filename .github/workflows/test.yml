@@ -42,6 +42,13 @@ jobs:
       # rackcheck: property-based tests (test-only; owner approved 2026-12-21)
       - name: Install test dependencies
         run: raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
+      # rally-platform (#46): a package of its own in rally-platform/, with no GUI dependency
+      - name: Install rally-platform
+        run: raco pkg install --scope user --auto --batch --link --name rally-platform "$PWD/rally-platform"
+      - name: Test rally-platform
+        run: raco test rally-platform/rally/platform
+      - name: rally-platform declares its dependencies (no GUI)
+        run: raco setup --check-pkg-deps --unused-pkg-deps --pkgs rally-platform
       # In batches: on Windows the raco launcher refuses a command line over 1024 characters.
       - name: Compile
         run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | xargs -n 15 raco make -v

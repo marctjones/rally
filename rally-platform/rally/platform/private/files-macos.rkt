@@ -1,0 +1,188 @@
+#lang racket/base
+;; The files backend for macOS.
+;; - trash!: NSFileManager trashItemAtURL:resultingItemURL:error: (the Finder's Put Back works).
+;; - reveal!, open-file, open-url: /usr/bin/open (-R to reveal), which LaunchServices answers.
+;; - cloud-only?: the SF_DATALESS file flag, set on iCloud Drive and File Provider placeholders.
+;; - watching: FSEvents with per-file events on a dispatch queue: one stream for the whole tree,
+;;   no descriptor per directory. Its callback runs on a dispatch thread; it only copies the event
+;;   out into an OS async channel, which a Racket thread reads. The stream is stopped from an OS
+;;   thread, because stopping waits for a callback in flight, which needs Racket's thread free.
+(require (rename-in racket/contract/base [-> c->]) racket/list
+         ffi/unsafe ffi/unsafe/objc ffi/unsafe/nsstring ffi/unsafe/os-thread ffi/unsafe/os-async-channel
+         "../files.rkt" "spawn.rkt")
+(provide (contract-out [macos-files-backend (c-> files-backend?)]))
+
+(define (macos-files-backend)
+  (make-files-backend #:name 'macos
+                      #:trash! trash-item!
+                      #:reveal! (lambda (p) (open! (list "-R" (path->string p))))
+                      #:open-file (lambda (p) (open! (list (path->string p))))
+                      #:open-url (lambda (u) (open! (list u)))
+                      #:cloud-only? dataless?
+                      #:watch fsevents-watch))
+
+(define (open! args)
+  (define code (run-program "/usr/bin/open" args))
+  (unless (zero? code)
+    (raise (exn:fail (format "open: /usr/bin/open ~s failed with exit code ~a" args code)
+                     (current-continuation-marks)))))
+
+;; ---- trash ----------------------------------------------------------------------------------
+
+(define foundation (ffi-lib "/System/Library/Frameworks/Foundation.framework/Foundation" #:fail (lambda () #f)))
+(import-class NSFileManager NSURL NSAutoreleasePool)
+
+(define (trash-item! p)
+  (define pool (tell (tell NSAutoreleasePool alloc) init))
+  (dynamic-wind
+   void
+   (lambda ()
+     (define url (tell NSURL fileURLWithPath: #:type _NSString (path->string p)))
+     (define err (malloc _pointer 'raw))
+     (ptr-set! err _pointer #f)
+     (define ok? (tell #:type _BOOL (tell NSFileManager defaultManager)
+                       trashItemAtURL: #:type _id url resultingItemURL: #:type _pointer #f
+                       error: #:type _pointer err))
+     (define e (ptr-ref err _pointer))
+     (free err)
+     (unless ok?
+       (define why (if e (tell #:type _NSString (cast e _pointer _id) localizedDescription) "unknown error"))
+       (raise (exn:fail:filesystem (format "trash!: ~a\n  path: ~a" why p) (current-continuation-marks)))))
+   (lambda () (tell pool drain))))
+
+;; ---- cloud placeholders ---------------------------------------------------------------------
+
+;; struct stat (64-bit inodes): st_flags is the uint32 at byte 116 on x86_64 and arm64.
+(define SF_DATALESS #x40000000)
+(define lstat
+  (get-ffi-obj (if (eq? (system-type 'arch) 'x86_64) "lstat$INODE64" "lstat") #f
+               (_fun #:save-errno 'posix _path _pointer -> _int)
+               (lambda () #f)))
+
+(define (dataless? p)
+  (define buf (malloc 256 'atomic-interior))
+  (and lstat
+       (zero? (lstat p buf))
+       (not (zero? (bitwise-and (ptr-ref buf _uint32 'abs 116) SF_DATALESS)))))
+
+;; ---- FSEvents -------------------------------------------------------------------------------
+
+(define core-services (ffi-lib "/System/Library/Frameworks/CoreServices.framework/CoreServices" #:fail (lambda () #f)))
+(define cf (ffi-lib "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" #:fail (lambda () #f)))
+(define-syntax-rule (define-c name lib type)
+  (define name (get-ffi-obj (symbol->string 'name) lib type (lambda () #f))))
+
+(define kCFStringEncodingUTF8 #x08000100)
+(define-c CFStringCreateWithCString cf (_fun _pointer _bytes _uint32 -> _pointer))
+(define-c CFArrayCreate cf (_fun _pointer _pointer _long _pointer -> _pointer))
+(define-c CFRelease cf (_fun _pointer -> _void))
+(define kCFTypeArrayCallBacks (and cf (ffi-obj-ref "kCFTypeArrayCallBacks" cf (lambda () #f))))
+
+(define-c dispatch_queue_create #f (_fun _bytes _pointer -> _pointer))
+(define-c dispatch_release #f (_fun _pointer -> _void))
+(define-c realpath #f (_fun _path _pointer -> _pointer))
+
+(define callback-type
+  (_fun #:async-apply (lambda (thunk) (thunk))
+        _pointer _pointer _size _pointer _pointer _pointer -> _void))
+(define-c FSEventStreamCreate core-services
+  (_fun _pointer _fpointer _pointer _pointer _uint64 _double _uint32 -> _pointer))
+(define-c FSEventStreamSetDispatchQueue core-services (_fun _pointer _pointer -> _void))
+(define-c FSEventStreamStart core-services (_fun _pointer -> _stdbool))
+(define-c FSEventStreamStop core-services (_fun #:blocking? #t _pointer -> _void))
+(define-c FSEventStreamInvalidate core-services (_fun #:blocking? #t _pointer -> _void))
+(define-c FSEventStreamRelease core-services (_fun #:blocking? #t _pointer -> _void))
+
+(define kFSEventStreamEventIdSinceNow #xFFFFFFFFFFFFFFFF)
+(define kFSEventStreamCreateFlagNoDefer #x2)
+(define kFSEventStreamCreateFlagWatchRoot #x4)
+(define kFSEventStreamCreateFlagFileEvents #x10)
+(define MustScanSubDirs #x1) (define UserDropped #x2) (define KernelDropped #x4) (define RootChanged #x20)
+(define ItemCreated #x100) (define ItemRemoved #x200) (define ItemInodeMetaMod #x400)
+(define ItemRenamed #x800) (define ItemModified #x1000) (define ItemIsDir #x20000)
+
+;; The canonical spelling FSEvents reports (/private/var for /var).
+(define (canonical p)
+  (define r (and realpath (realpath p #f)))
+  (cond
+    [r (begin0 (bytes->path (cast r _pointer _bytes)) (free r))]
+    [else p]))
+
+(define (fsevents-watch root deliver!)
+  (unless (and core-services cf)
+    (raise (exn:fail:unsupported "watch-folder: FSEvents is not available" (current-continuation-marks))))
+  (define real-root (canonical root))
+  (define real-prefix (path->bytes real-root))
+  (define root-bytes (path->bytes root))
+  (define (as-given b)
+    ;; map /private/var/... back to the spelling the caller used
+    (define n (bytes-length real-prefix))
+    (bytes->path
+     (if (and (>= (bytes-length b) n) (equal? (subbytes b 0 n) real-prefix))
+         (bytes-append root-bytes (subbytes b n))
+         b)))
+  (define ch (make-os-async-channel))
+  (define callback
+    (function-ptr
+     (lambda (stream info n paths flags ids)
+       ;; on a dispatch thread, by way of Racket's: copy the events out, nothing more
+       (os-async-channel-put
+        ch
+        (for/list ([i (in-range n)])
+          (cons (cast (ptr-ref paths _pointer i) _pointer _bytes)
+                (ptr-ref flags _uint32 i)))))
+     callback-type))
+  (define cf-path (CFStringCreateWithCString #f (path->bytes real-root) kCFStringEncodingUTF8))
+  (define values-ptr (malloc _pointer 'raw))
+  (ptr-set! values-ptr _pointer cf-path)
+  (define paths (CFArrayCreate #f values-ptr 1 kCFTypeArrayCallBacks))
+  (free values-ptr)
+  (define stream
+    (FSEventStreamCreate #f callback #f paths kFSEventStreamEventIdSinceNow 0.03
+                         (bitwise-ior kFSEventStreamCreateFlagNoDefer kFSEventStreamCreateFlagWatchRoot
+                                      kFSEventStreamCreateFlagFileEvents)))
+  (CFRelease paths)
+  (CFRelease cf-path)
+  (define queue (dispatch_queue_create #"org.racket-lang.rally.platform.watch" #f))
+  (FSEventStreamSetDispatchQueue stream queue)
+  (unless (FSEventStreamStart stream)
+    (FSEventStreamInvalidate stream)
+    (FSEventStreamRelease stream)
+    (dispatch_release queue)
+    (raise (exn:fail:filesystem (format "watch-folder: FSEvents could not watch ~a" root)
+                                (current-continuation-marks))))
+  (define (change-of b flags)
+    (define path (as-given b))
+    (define (has? bit) (not (zero? (bitwise-and flags bit))))
+    (define entry (if (has? ItemIsDir) 'directory 'file))
+    (cond
+      [(or (has? MustScanSubDirs) (has? UserDropped) (has? KernelDropped))
+       (file-change 'rescan (if (has? MustScanSubDirs) path root) 'directory)]
+      [(has? RootChanged) (file-change 'rescan root 'directory)]
+      [(not (or (file-exists? path) (directory-exists? path) (link-exists? path)))
+       (and (or (has? ItemRemoved) (has? ItemRenamed) (has? ItemCreated)) (file-change 'removed path entry))]
+      [(or (has? ItemCreated) (has? ItemRenamed)) (file-change 'added path entry)]
+      [(and (not (has? ItemIsDir)) (or (has? ItemModified) (has? ItemInodeMetaMod)))
+       (file-change 'modified path 'file)]
+      [else #f]))
+  (define reader
+    (thread (lambda ()
+              (let loop ()
+                (define events (sync ch))
+                (deliver! (filter-map (lambda (e) (change-of (car e) (cdr e))) events))
+                (loop)))))
+  (lambda ()
+    (kill-thread reader)
+    ;; stopping waits for a callback in flight, and that callback waits for Racket's OS thread:
+    ;; stop from another OS thread so Racket's stays free to run it
+    (define done (make-os-async-channel))
+    (call-in-os-thread
+     (lambda ()
+       (FSEventStreamStop stream)
+       (FSEventStreamInvalidate stream)
+       (FSEventStreamRelease stream)
+       (os-async-channel-put done #t)))
+    (sync done)
+    (dispatch_release queue)
+    ;; keep the callback reachable until the stream is gone
+    (void callback)))
