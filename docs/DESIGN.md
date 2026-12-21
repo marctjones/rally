@@ -92,12 +92,13 @@ a contract cannot wrap; and the drawing, geometry, colour and theme modules have
 | --- | --- | --- | --- |
 | `rally` | the repository root (collection `rally`) | the toolkit | `base`, `draw-lib`, the text package |
 | `rally-platform` | `rally-platform/` (collection `rally/platform`) | services with no GUI: files and watching, trash, processes, search over SQLite, paths, paper, credentials, spelling | `racket/base` and the foreign interface |
-| the text package | today `rackmac-text` in Rackmac's repository; moves here (#122) | rope, changes, history, markers, decorations, range sets | `racket/base` libraries only |
+| `rally-text` | `rally-text/` | the text model: rope, changes, history, markers, decorations, range sets, several selections | `racket/base` libraries only |
 | `rally-accesskit` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built per OS | Rust and AccessKit |
 
-`text-lib.rkt` finds the text package: the sibling `../rackmac-text` in a checkout (so Rally and Rackmac share
-one instance), else the installed collection. When the package moves into this repository (#122), `text-lib.rkt`
-becomes a plain require and the sibling lookup goes. The package's name is the owner's choice and is still open.
+Rally's modules reach `rally-text` through `text-lib.rkt`, and Rackmac's by path inside this repository
+(`../rally/rally-text/`), so every way of installing gives a process one copy of its structs. Until the split (#1)
+`rally-text/` ships inside the `rally` package. Installing it by itself as well would load a second copy, whose
+editor states Rally's elements do not recognise.
 
 The split of the root into `rally-lib`, host packages and `rally-doc` is #1. Until then the root is the `rally`
 package and `info.rkt` omits `rally-platform/` from compiling and testing.
@@ -487,10 +488,9 @@ recomputations.
 
 ### C2. The text package (#122)
 
-The rope and edit model, `rackmac-text` today, moves into this repository as its own package under a neutral name
-(the owner's choice, open). It keeps `contract-out` and its rackunit tests and gains Scribble documentation. Rally
-and Rackmac both require it from here, and `rackmac-text` leaves Rackmac. It is layer 0 for Rally and requires
-nothing of Rally.
+Built. The rope and edit model, once `rackmac-text` in Rackmac's repository, is `rally-text/` here (working name;
+the owner may still change it). It keeps `contract-out` and its rackunit tests. It is layer 0 for Rally, requires
+nothing of Rally, and the layering test holds it to `racket/base`'s libraries. Its Scribble manual is part of #122.
 
 ### C2. The multi-line text view (#123, as amended)
 
@@ -584,7 +584,7 @@ beside `view.rkt`.
 
 ## 12. Open
 
-- The text package's name (#122).
+- The text package's name: `rally-text` is the working name (#122).
 - From #120, proposed and not decided: views opened under an owner with a custodian (beyond #31's lifetimes), and
   capability-checked host services (clipboard read, key observation outside a view's region, opening files with
   the system), with permission prompts drawn where confined views cannot draw. Rackmac's trust work (its Core 4)

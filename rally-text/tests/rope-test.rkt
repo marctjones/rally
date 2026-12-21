@@ -1,0 +1,92 @@
+#lang racket/base
+;; Layer 1 against a plain-string oracle, with chunks small enough (16 to 24 bytes) that short random
+;; strings split, merge and rotate the tree; every edit is followed by the invariant check.
+(require rackunit racket/list "../rope.rkt" "gen.rkt")
+
+(define (check-agrees t s where)
+  (check-equal? (text-invariant-errors t) '() where)
+  (check-equal? (text->string t) s where)
+  (check-equal? (text-length t) (string-length s) where)
+  (check-equal? (text-byte-length t) (bytes-length (string->bytes/utf-8 s)) where)
+  (check-equal? (text-line-count t) (length (string-lines s)) where))
+
+(test-case "the empty text"
+  (check-equal? (text-length empty-text) 0)
+  (check-equal? (text-line-count empty-text) 1)
+  (check-equal? (text-line->offset empty-text 1) 0)
+  (check-equal? (text-line-end empty-text 1) 0)
+  (check-equal? (text->string (text-insert empty-text 0 "x")) "x"))
+
+(test-case "line endings stay as the file has them; \\r\\n is one break, a lone \\r is none"
+  (define t (string->text "one\r\ntwo\rstill two\nthree"))
+  (check-equal? (text-line-count t) 3)
+  (check-equal? (text-line-string t 1) "one")
+  (check-equal? (text-line-string t 2) "two\rstill two")
+  (check-equal? (text-line-string t 3) "three")
+  (check-equal? (text->string t) "one\r\ntwo\rstill two\nthree"))
+
+(test-case "a snapshot is the old value"
+  (define t (string->text "hello world"))
+  (define t2 (text-replace t 0 5 "goodbye"))
+  (check-equal? (text->string t) "hello world")
+  (check-equal? (text->string t2) "goodbye world"))
+
+(test-case "bytes that are not UTF-8 are replaced, or refused"
+  (define bad (bytes-append #"ok " (bytes #xff #xfe) #" fine"))
+  (check-equal? (text->string (bytes->text bad)) "ok �� fine")
+  (check-exn #rx"not UTF-8" (lambda () (bytes->text bad #:invalid 'error))))
+
+(test-case "a range outside the text is refused"
+  (check-exn exn:fail:contract? (lambda () (text-replace (string->text "abc") 2 4 "")))
+  (check-exn exn:fail:contract? (lambda () (text-line->offset (string->text "abc") 2))))
+
+(define (lookups-agree t s where)
+  (for ([off (in-range (add1 (string-length s)))])
+    (check-equal? (text-offset->line t off) (add1 (for/sum ([c (in-string s 0 off)]) (if (char=? c #\newline) 1 0))) where)
+    (check-equal? (text-offset->byte t off) (bytes-length (string->bytes/utf-8 (substring s 0 off))) where))
+  (for ([line (in-range 1 (add1 (text-line-count t)))])
+    (check-equal? (text-line->offset t line) (line-start s line) where)
+    (check-equal? (text-line-end t line) (line-end s line) where))
+  (unless (string=? s "")
+    (define a (random (string-length s)))
+    (define b (+ a (random (add1 (- (string-length s) a)))))
+    (check-equal? (text-ref-string t a b) (substring s a b) where)
+    (check-equal? (text-char-ref t a) (string-ref s a) where)))
+
+(test-case "random edits agree with a string, at every chunk size"
+  (for ([chunk (in-list '(16 24 64))])
+    (parameterize ([text-chunk-max chunk])
+      (run-property (format "rope edits, chunks of ~a" chunk) #:runs 60
+        (lambda (rng run)
+          (define s0 (random-text-string rng 150))
+          (let loop ([t (if (zero? (random 2 rng)) (string->text s0) (bytes->text (string->bytes/utf-8 s0)))]
+                     [s s0] [step 0])
+            (define where (format "chunks ~a, run ~a, step ~a" chunk run step))
+            (check-agrees t s where)
+            (when (zero? (modulo step 5)) (lookups-agree t s where))
+            (when (< step 40)
+              (define e (random-edit rng (string-length s)))
+              (loop (apply text-replace t e) (apply oracle-replace s e) (add1 step)))))))))
+
+(test-case "appending agrees with string-append and keeps the tree sound"
+  (parameterize ([text-chunk-max 16])
+    (run-property "append" #:runs 100
+      (lambda (rng run)
+        (define a (random-text-string rng 80))
+        (define b (random-text-string rng 80))
+        (define t (text-append (string->text a) (string->text b)))
+        (check-equal? (text->string t) (string-append a b))
+        (check-equal? (text-invariant-errors t) '())))))
+
+(test-case "a long text stays shallow and its chunks stay in bounds"
+  (parameterize ([text-chunk-max 64])
+    (define s (apply string-append (for/list ([i 2000]) (format "line ~a\n" i))))
+    (define t (string->text s))
+    (check-equal? (text-invariant-errors t) '())
+    (check-true (<= (text-depth t) (* 1.45 (log (text-leaf-count t) 2)) ) "AVL height bound")
+    ;; Typing at the end, a character at a time.
+    (define typed (for/fold ([t t]) ([c (in-string "typed at the end of the text")])
+                    (text-insert t (text-length t) (string c))))
+    (check-equal? (text->string typed) (string-append s "typed at the end of the text"))
+    (check-equal? (text-invariant-errors typed) '())
+    (check-equal? (text-line-string typed 2001) "typed at the end of the text")))
