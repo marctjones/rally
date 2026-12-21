@@ -7,7 +7,7 @@
 ;;
 ;;   (scroll-view #:grow 1 content)    (scroll-view-offset el)  (scroll-view-scroll-to! el y)
 (require racket/math racket/list "../geom.rkt" "../gfx.rkt" "../element.rkt" "../layout.rkt"
-         "../root.rkt" "../input.rkt" "base.rkt")
+         "../root.rkt" "../input.rkt" "../controls/base.rkt")
 (provide scroll-view scroll-view-class scroll-view? scroll-view-offset scroll-view-scroll-to!)
 
 (define gutter 10)

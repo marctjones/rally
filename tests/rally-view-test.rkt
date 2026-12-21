@@ -3,7 +3,7 @@
 (require rackunit racket/list
          "../obs.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
          "../view.rkt" "../a11y.rkt" "../geom.rkt"
-         "../controls/simple.rkt" "../controls/text-input.rkt" "../theme/default.rkt"
+         "../controls/simple.rkt" "../elements/text-input.rkt" "../theme/default.rkt"
          "../host/headless.rkt")
 
 (test-case "observables: set, update, derive, equal values are no change"

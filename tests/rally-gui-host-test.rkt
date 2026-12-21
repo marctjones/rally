@@ -3,7 +3,7 @@
 ;; The window is never shown (tests do not take the screen); frames run by hand.
 (require rackunit racket/class racket/gui/base
          "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
-         "../controls/simple.rkt" "../controls/text-input.rkt" "../theme/default.rkt"
+         "../controls/simple.rkt" "../elements/text-input.rkt" "../theme/default.rkt"
          "../host/gui/surface.rkt")
 
 (test-case "a surface runs frames and routes racket/gui's mouse and key events"

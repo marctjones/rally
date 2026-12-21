@@ -166,7 +166,10 @@
       (call-with-translation g x y
         (lambda ()
           (call-with-theme (element-theme el)
-                           (lambda () ((eclass-paint (element-class el)) el g (rect-w b) (rect-h b))))))
+                           (lambda ()
+                             (define bd (prop-ref el 'backdrop))
+                             (when bd (bd el g (rect-w b) (rect-h b)))
+                             ((eclass-paint (element-class el)) el g (rect-w b) (rect-h b))))))
       (cond
         [(prop-ref el 'clip-children?)
          (define inner (rect-intersect clip (rect x y (rect-w b) (rect-h b))))
@@ -263,17 +266,40 @@
 
 (define (root-focused r) (root-focus r))
 
-;; The focusable elements in tree order that Tab stops at. A container whose class has a 'tab-stop
-;; entry in its #:a11y hash, (container el -> boolean), keeps some of its own out (a toolbar: all
-;; but its current item).
+;; A roving group's focusable descendants, and the one Tab stops at: the last focused, or the first.
+(define (roving-items g)
+  (filter (lambda (k) (and (element-focusable? k) (element-visible? k))) (element-descendants g)))
+(define (roving-current g)
+  (define its (roving-items g))
+  (define last-one (hash-ref (element-data g) 'roving-current #f))
+  (if (and last-one (memq last-one its)) last-one (and (pair? its) (car its))))
+(define (roving-group el)
+  (for/first ([a (in-list (element-ancestors el))] #:when (prop-ref a 'roving)) a))
+
+;; The focusable elements in tree order that Tab stops at: in a roving group, only its current one.
 (define (focus-order r)
   (define top (if (pair? (modal-overlays r)) (overlay-element (car (modal-overlays r))) (root-element r)))
   (filter (lambda (el)
             (and (element-focusable? el)
                  (for/and ([a (in-list (element-ancestors el))])
-                   (define f (hash-ref (eclass-a11y (element-class a)) 'tab-stop #f))
-                   (or (not f) (f a el)))))
+                   (or (not (prop-ref a 'roving)) (eq? el (roving-current a))))))
           (cons top (element-descendants top))))
+
+;; An arrow key along a roving group's axis, Home or End, moves the focus within the group.
+(define (roving-key! r f key)
+  (define g (and f (roving-group f)))
+  (and g
+       (let* ([v? (eq? (prop-ref g 'roving) 'vertical)]
+              [rtl? (eq? (prop-ref g 'direction) 'rtl)]
+              [next (if v? 'down (if rtl? 'left 'right))]
+              [prev (if v? 'up (if rtl? 'right 'left))]
+              [its (roving-items g)]
+              [i (or (for/first ([k (in-list its)] [j (in-naturals)] #:when (eq? k f)) j) 0)]
+              [n (length its)])
+         (define j (cond [(zero? n) #f]
+                         [(eq? key next) (modulo (add1 i) n)] [(eq? key prev) (modulo (sub1 i) n)]
+                         [(eq? key 'home) 0] [(eq? key 'end) (sub1 n)] [else #f]))
+         (and j (begin (root-focus! r (list-ref its j)) #t)))))
 
 (define (root-focus! r el)
   (unless (eq? el (root-focus r))
@@ -281,7 +307,10 @@
     (set-root-focus! r el)
     (root-a11y-changed! r)
     (when old (remove-state! old 'focused) (route! r old (make-ev 'blur)))
-    (when el (add-state! el 'focused) (route! r el (make-ev 'focus)))))
+    (when el
+      (for ([a (in-list (element-ancestors el))] #:when (prop-ref a 'roving))
+        (hash-set! (element-data a) 'roving-current el))
+      (add-state! el 'focused) (route! r el (make-ev 'focus)))))
 
 ;; type: 'key-down 'key-up 'char. A key nothing takes: Tab and Shift-Tab move the focus.
 (define (root-key! r type key #:mods [mods '()])
@@ -297,6 +326,7 @@
      (define el (or f (root-element r)))
      (define b (element-absolute-bounds el))
      (context-menu! r el (+ (rect-x b) 4) (rect-bottom b) e)]
+    [(and (eq? type 'key-down) (null? mods) (roving-key! r f key)) #t]
     [(and (eq? type 'key-down) (eq? key 'tab) (null? (remq 'shift mods)))
      (define order (focus-order r))
      (cond

@@ -5,7 +5,7 @@
 (require rackunit racket/class racket/draw racket/list racket/set
          "../color.rkt" "../theme.rkt" "../style.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
          "../fonts.rkt" "../geom.rkt" "../icon.rkt" (only-in "../gfx.rkt" image-gfx)
-         "../controls/base.rkt" "../controls/simple.rkt" "../controls/text-input.rkt"
+         "../controls/base.rkt" "../controls/simple.rkt" "../elements/text-input.rkt"
          "../theme/default.rkt" "../theme/fluent-tokens.rkt" "../host/headless.rkt")
 
 (define (exact-round* x) (inexact->exact (round x)))

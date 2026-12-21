@@ -106,7 +106,7 @@
          (rule* #:part 'hover-tab 'background 'subtle-hover 'foreground 'text)
          (rule* #:part 'selected-tab 'foreground 'text 'font 'body-strong)
          (rule* #:part 'indicator 'background 'accent))
-   'splitter
+   'split
    (list (rule* 'background 'divider)
          (rule* #:states '(hover) 'background 'stroke-strong)
          (rule* #:states '(pressed) 'background 'accent)

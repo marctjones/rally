@@ -5,7 +5,7 @@
 (require rackunit racket/list
          "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../item-source.rkt" "../a11y.rkt"
          "../accessibility.rkt"
-         "../controls/base.rkt" "../controls/simple.rkt" "../controls/text-input.rkt"
+         "../controls/base.rkt" "../controls/simple.rkt" "../elements/text-input.rkt"
          "../controls/chooser.rkt" "../controls/menu.rkt" "../elements/items.rkt"
          "../theme/default.rkt" "../host/headless.rkt")
 

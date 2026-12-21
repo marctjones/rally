@@ -111,7 +111,14 @@
          ;; role: the accessibility role, when not its class's
          [role #f a11y #:contract (or/c #f symbol?)]
          ;; a panel that shows part of its children (a scroll view) clips them to its bounds
-         [clip-children? #f paint #:contract boolean?]))
+         [clip-children? #f paint #:contract boolean?]
+         ;; backdrop: (el g w h -> any), drawn under the element's own paint and its children (a
+         ;; toolbar's band, drawn from its control theme by a control function)
+         [backdrop #f paint #:contract (or/c #f (procedure-arity-includes/c 4))]
+         ;; roving: a group that is one stop in the Tab order. Tab enters it at the descendant last
+         ;; focused (the first at the start); the arrow keys along its axis, Home and End move among
+         ;; its focusable descendants, wrapping (the WAI-ARIA roving tab index)
+         [roving #f #:contract (or/c #f 'horizontal 'vertical)]))
 
 (define (default-intrinsic el) (size 0 0))
 (define (default-layout el c)

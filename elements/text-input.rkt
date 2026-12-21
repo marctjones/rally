@@ -14,7 +14,7 @@
 (require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
          "../field-model.rkt"
          (only-in "../look.rkt" text-size focus-margin box-pad-x text-pad-y)
-         "base.rkt" (only-in "simple.rkt" draw-focus-ring*))
+         "../controls/base.rkt")
 (provide text-input text-input-class text-input? text-input-value set-text-input-value!
          draw-text-input*)
 

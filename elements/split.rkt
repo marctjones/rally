@@ -1,18 +1,18 @@
 #lang racket/base
-;; The splitter (layer 4; design §11): two panes and a divider between them that the pointer drags
-;; and the keyboard moves, as Rackmac's side panels need. The first pane has the position's size,
+;; split (layer 4; primitive): two panes and a divider between them that the pointer drags and the
+;; keyboard moves, as Rackmac's side panels need. The first pane has the position's size,
 ;; the second the rest; right to left, the first pane is on the right.
 ;;
-;;   (splitter side-panel editor #:position 240 #:min 120 #:max 600 #:on-change (lambda (el pos) ...))
-;;   (splitter top bottom #:orientation 'vertical)
+;;   (split side-panel editor #:position 240 #:min 120 #:max 600 #:on-change (lambda (pos) ...))
+;;   (split top bottom #:orientation 'vertical)
 ;;
 ;; The divider is focusable: Left and Right (Up and Down when vertical) move it 10 px, with Shift
 ;; 1 px; Home and End go to the limits. Its accessibility role is 'splitter with the position as
-;; its value and a set-value action. Control theme: 'background is the divider's line, the 'hover
+;; its value and a set-value action. Control theme 'split: 'background is the divider's line, the 'hover
 ;; and 'pressed states darken it, 'focused draws the ring.
 (require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../input.rkt"
-         "base.rkt" (only-in "simple.rkt" draw-focus-ring*))
-(provide splitter splitter-class splitter? splitter-position draw-splitter*)
+         "../controls/base.rkt")
+(provide split split-class split? split-position draw-split*)
 
 (define grip 6)     ; the divider's width, all of it hit; the line drawn is 1 px in its middle
 
@@ -24,12 +24,12 @@
 (define (clamp el p room)
   (define hi (prop-ref el 'max))
   (exact-round (max 0 (min room (max (prop-ref el 'min) (if (infinite? hi) p (min hi p)))))))
-(define (splitter-position el) (clamp el (prop-ref el 'position) (max 0 (- (extent el) grip))))
+(define (split-position el) (clamp el (prop-ref el 'position) (max 0 (- (extent el) grip))))
 
 (define (set-position! el p)
   (define room (max 0 (- (extent el) grip)))
   (define p* (clamp el p room))
-  (unless (= p* (splitter-position el))
+  (unless (= p* (split-position el))
     (set-uncontrolled! el 'position p*)
     (invalidate! el '(measure paint a11y))
     (define f (prop-ref el 'on-change))
@@ -37,12 +37,12 @@
 
 ;; The divider's rectangle in the element's coordinates.
 (define (divider el)
-  (define b (element-bounds el)) (define p (splitter-position el))
+  (define b (element-bounds el)) (define p (split-position el))
   (cond [(not (h? el)) (rect 0 p (rect-w b) grip)]
         [(rtl? el) (rect (- (rect-w b) p grip) 0 grip (rect-h b))]
         [else (rect p 0 grip (rect-h b))]))
 
-(define (draw-splitter* g d look #:focused? [focused? #f] #:horizontal? [horizontal? #t])
+(define (draw-split* g d look #:focused? [focused? #f] #:horizontal? [horizontal? #t])
   (define c (look-ref look 'background))
   (when c
     (if horizontal?
@@ -78,7 +78,7 @@
   (case (ev-type e)
     [(pointer-down)
      (hash-set! (element-data el) 'drag
-                (cons (if (h? el) (ev-x e) (ev-y e)) (splitter-position el)))
+                (cons (if (h? el) (ev-x e) (ev-y e)) (split-position el)))
      #t]
     [(pointer-move)
      (define d (hash-ref (element-data el) 'drag #f))
@@ -91,16 +91,16 @@
      (define step (if (mod? e 'shift) 1 10))
      (define k (let ([k (ev-key e)]) (if (rtl? el) (case k [(left) 'right] [(right) 'left] [else k]) k)))
      (define-values (less more) (if (h? el) (values 'left 'right) (values 'up 'down)))
-     (cond [(eq? k less) (set-position! el (- (splitter-position el) step)) #t]
-           [(eq? k more) (set-position! el (+ (splitter-position el) step)) #t]
+     (cond [(eq? k less) (set-position! el (- (split-position el) step)) #t]
+           [(eq? k more) (set-position! el (+ (split-position el) step)) #t]
            [(eq? k 'home) (set-position! el (prop-ref el 'min)) #t]
            [(eq? k 'end) (set-position! el (prop-ref el 'max)) #t]
            [else #f])]
     [else #f]))
 
-(define-element splitter
+(define-element split
   #:props (append look-props
-                  (props [orientation 'horizontal measure] [position 240 measure paint a11y #:contract (>=/c 0)]
+                  (props [orientation 'horizontal measure #:contract (or/c 'horizontal 'vertical)] [position 240 measure paint a11y #:contract (>=/c 0)]
                          [min 0 measure #:contract (>=/c 0)] [max +inf.0 measure #:contract (>=/c 0)] [on-change #f #:contract (callback/c 1)]))
   #:intrinsic (lambda (el)
                 (define kids (element-children el))
@@ -112,14 +112,14 @@
                           (+ (prop-ref el 'position) grip (if (> (length ss) 1) (size-h (cadr ss)) 0)))))
   #:layout layout
   #:paint (lambda (el g w h)
-            (draw-splitter* g (divider el) (element-look el)
+            (draw-split* g (divider el) (element-look el)
                             #:focused? (and (has-state? el 'focused) (element-enabled? el))
                             #:horizontal? (h? el)))
-  ;; only the divider is the splitter's own; the panes take the pointer elsewhere
+  ;; only the divider is the split's own; the panes take the pointer elsewhere
   #:hit on-divider?
   #:on-event on-event
   #:focusable? #t
   #:role 'splitter
-  #:a11y (hasheq 'value (lambda (el) (splitter-position el))
+  #:a11y (hasheq 'value (lambda (el) (split-position el))
                  'states (lambda (el) (if (h? el) '(horizontal) '(vertical)))
                  'actions (lambda (el) (hasheq 'set-value (lambda (el v) (when (real? v) (set-position! el v)))))))

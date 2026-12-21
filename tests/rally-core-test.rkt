@@ -221,7 +221,7 @@
     (check-equal? (bytes->list px) (bytes->list (ground-bytes t)) "the window ground is painted")))
 
 
-(require "../controls/text-input.rkt")
+(require "../elements/text-input.rkt")
 
 (test-case "text input: typing, selection, the clipboard, undo, Enter, a value set from outside"
   (define changes '()) (define entered #f)
@@ -264,7 +264,7 @@
   (headless-key! hl 'home)
   (check-equal? (hash-ref (element-data f) 'first) 0))
 
-(require "../controls/chooser.rkt" "../controls/scroll.rkt")
+(require "../controls/chooser.rkt" "../elements/scroll.rkt")
 
 (test-case "chooser: the menu opens in an overlay, chooses, and closes on Escape or outside"
   (define picks '())

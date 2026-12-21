@@ -29,7 +29,7 @@
         "prop.rkt" 1 "obs.rkt" 1 "element.rkt" 1
         "layout.rkt" 2 "style.rkt" 2 "input.rkt" 2 "a11y.rkt" 2 "tooltip.rkt" 2 "item-source.rkt" 2
         "root.rkt" 3 "host/headless.rkt" 3 "view.rkt" 3 "accessibility.rkt" 3
-        "controls/base.rkt" 4 "controls/simple.rkt" 4 "controls/simple-paint.rkt" 4 "controls/text-input.rkt" 4 "controls/chooser.rkt" 4 "controls/scroll.rkt" 4 "controls/menu.rkt" 4 "elements/items.rkt" 4 "controls/icon-button.rkt" 4 "controls/toolbar.rkt" 4 "controls/tabs.rkt" 4 "controls/splitter.rkt" 4 "elements/text.rkt" 4 "elements/graphic.rkt" 4 "elements/pressable.rkt" 4 "elements/popup.rkt" 4
+        "controls/base.rkt" 4 "controls/simple.rkt" 4 "controls/simple-paint.rkt" 4 "elements/text-input.rkt" 4 "controls/chooser.rkt" 4 "elements/scroll.rkt" 4 "controls/menu.rkt" 4 "elements/items.rkt" 4 "controls/icon-button.rkt" 4 "controls/toolbar.rkt" 4 "controls/tabs.rkt" 4 "elements/split.rkt" 4 "elements/dyn.rkt" 4 "controls/tree.rkt" 4 "elements/text.rkt" 4 "elements/graphic.rkt" 4 "elements/pressable.rkt" 4 "elements/popup.rkt" 4
         "theme/default.rkt" 5 "theme/fluent-tokens.rkt" 5
         "main.rkt" 9 "info.rkt" 9))
 (define (layer-of rel)
@@ -55,3 +55,10 @@
         (define t (and (>= (length parts) 3) (equal? (cadr parts) "r") (layer-of (string-join (cddr parts) "/"))))
         (when t
           (check-true (<= t l) (format "~a (layer ~a) requires ~a (layer ~a)" rel l m t)))))))
+
+;; Controls are functions over the primitives (rally/elements/): none defines an element class.
+(test-case "controls/ defines no element class"
+  (for ([f (in-list (directory-list (build-path rally-dir "controls") #:build? #t))]
+        #:when (regexp-match? #rx"[.]rkt$" (path->string f)))
+    (check-false (regexp-match? #rx"[(]define-element " (file->string f))
+                 (format "~a uses define-element; make it a function over a primitive" f))))
