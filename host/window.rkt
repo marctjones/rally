@@ -1,7 +1,8 @@
 #lang racket/base
 ;; Rally's windows, on the host chosen at startup (layer 8): the same operations whichever host runs
 ;; them. RALLY_HOST names it:
-;;   gui     racket/gui (host/gui/window.rkt), on every platform: the default and the fallback
+;;   gui     racket/gui (host/gui/window.rkt), on every platform: the fallback, and the default
+;;           except on macOS
 ;;   cocoa   macOS: AppKit directly, through the native driver (host/native/driver.rkt) and the Cocoa
 ;;           backend (host/cocoa/), with no racket/gui
 ;;   gtk     Linux (GNOME and others, Wayland or X11): GTK 4 through the native driver and the GTK
@@ -12,8 +13,9 @@
 ;;           The clipboard is in memory, choose-file answers from current-file-choice
 ;;           (test-backend.rkt: mode title directory name filters multiple? -> paths or #f),
 ;;           and nothing runs until run-host-step! (or wait-for-windows) does
-;; The native hosts are spikes until their go/no-go (rally #52, #53), so unset means gui. Only the
-;; chosen host's modules are instantiated: with cocoa, racket/gui is never loaded.
+;; Unset means cocoa on macOS (go/no-go, rally #52) unless racket/gui is already loaded in the
+;; process, and gui elsewhere (GTK 4 is opt-in until its own go, rally #53). Only the chosen host's
+;; modules are instantiated: with cocoa or gtk, racket/gui is never loaded.
 ;;
 ;; A native host's windows are driven while wait-for-windows (or run-host-step!) runs on the thread
 ;; that opened them; racket/gui's run on its own eventspace.
@@ -102,8 +104,14 @@
      (if (eq? (system-type 'os) 'unix) 'gtk
          (begin (log-warning "rally: RALLY_HOST=gtk needs Linux or another Unix; using racket/gui") 'gui))]
     [(equal? h "headless") 'headless]
-    [(member h '(#f "" "gui")) 'gui]
-    [else (log-warning "rally: unknown RALLY_HOST ~s; using racket/gui" h) 'gui]))
+    [(equal? h "gui") 'gui]
+    ;; unset: Cocoa on macOS (owner's decision, 2026-12-21), racket/gui elsewhere. AppKit's
+    ;; application and racket/gui's cannot share a process, so a program that has already loaded
+    ;; racket/gui (a test suite, an editor embedding Rally) keeps racket/gui's.
+    [(member h '(#f "")) (choose-default)]
+    [else (log-warning "rally: unknown RALLY_HOST ~s; using the default" h) (choose-default)]))
+(define (choose-default)
+  (if (and (eq? (system-type 'os) 'macosx) (not (module-declared? 'racket/gui/base #f))) 'cocoa 'gui))
 (define host (choose))
 (define (current-host) host)
 

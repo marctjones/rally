@@ -7,7 +7,7 @@
          "../controls/simple.rkt" "../theme/default.rkt" "../host/window.rkt"
          (only-in "../host/gui/window.rkt" window-frame))
 
-(test-case "the racket/gui host is the default; a window runs frames"
+(test-case "with racket/gui loaded, the racket/gui host is chosen; a window runs frames"
   (check-eq? (current-host) 'gui)
   (define clicks 0)
   (define ok (button "OK" #:action (lambda () (set! clicks (add1 clicks)))))
