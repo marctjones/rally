@@ -35,6 +35,14 @@
 ;;       it does not block: (on-done paths) runs later, paths a list of path strings or #f if
 ;;       cancelled. filters: (list (list label (list glob ...)) ...), e.g. '(("Markdown" ("*.md")))
 ;;   (system-appearance) -> 'light or 'dark
+;;   (ask-choice w message buttons on-done #:title #:detail #:default)
+;;       the OS's alert over window w (or the oldest open one), not blocking: buttons 1 to 3
+;;       labels, the affirmative first; #:default the index Return presses. (on-done index) runs
+;;       later, index 0-based, or #f when dismissed
+;;   (wait-for-answer start) -> v    start: (done -> any) begins a request that calls (done v)
+;;       later; the host's loop runs until it does, then v is returned. The modal pattern, for a
+;;       command that must have the answer before it returns; safe to call from a handler (it nests)
+;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
 (require racket/runtime-path racket/contract/base "../menu-bar.rkt" (only-in "../element.rkt" element?)
          (only-in "../root.rkt" root?) "native/driver.rkt" "native/test-backend.rkt"
          (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-appearance))
@@ -43,7 +51,7 @@
 (define filters/c (listof (list/c string? (listof string?))))
 (define paths/c (or/c #f (listof string?)))
 (provide
- current-file-choice
+ current-file-choice current-choice-answer
  (contract-out
   [current-host (-> (or/c 'cocoa 'gtk 'gui 'headless))]
   [open-window (->* (element?) (#:title string? #:width size/c #:height size/c #:theme any/c
@@ -65,6 +73,12 @@
                      #:name (or/c #f string?) #:filters filters/c #:multiple? boolean?)
                     void?)]
   [system-appearance (-> mode/c)]
+  [ask-choice (->* ((or/c #f any/c) string? (and/c (listof string?) pair? (lambda (l) (<= (length l) 3)))
+                    (-> (or/c #f exact-nonnegative-integer?) any))
+                   (#:title (or/c #f string?) #:detail (or/c #f string?)
+                    #:default (or/c #f exact-nonnegative-integer?))
+                   void?)]
+  [wait-for-answer (-> (-> (-> any/c void?) any) any/c)]
   [headless-control (-> procedure?)]))
 
 (define-runtime-module-path-index gui-host "gui/window.rkt")
@@ -164,3 +178,17 @@
   (void))
 (define (system-appearance)
   (if (native?) ((backend-appearance (backend))) ((gui 'system-appearance))))
+
+(define (ask-choice w message buttons on-done #:title [title #f] #:detail [detail #f] #:default [default #f])
+  (cond
+    [(native?)
+     (define nw (or w (let ([ws (open-windows (backend))]) (and (pair? ws) (car ws)))))
+     (if nw
+         (native-window-ask-choice! nw message buttons on-done #:title title #:detail detail #:default default)
+         ;; no window to attach it to: dismissed (headless: answered as with one)
+         (let ([answer (and (eq? host 'headless) ((current-choice-answer) message buttons))])
+           (call-soon (lambda () (on-done answer)))))]
+    [else ((gui 'ask-choice) w message buttons on-done #:title title #:detail detail #:default default)])
+  (void))
+(define (wait-for-answer start)
+  (if (native?) (native-host-wait (backend) start) ((gui 'wait-for-answer) start)))

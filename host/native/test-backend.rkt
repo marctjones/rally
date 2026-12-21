@@ -11,9 +11,11 @@
 ;;            (control 'title h)      (control 'accessibility h) the updates the bridge was handed
 ;;   current-file-choice: what a file dialog answers, a procedure
 ;;       (mode title directory name filters multiple? -> (listof path-string) or #f); default: cancelled
+;;   current-choice-answer: what an alert answers, (message buttons -> index or #f); default: dismissed
 (require racket/contract/base racket/list "backend.rkt")
 (define current-file-choice (make-parameter (lambda (mode title dir name filters multiple?) #f)))
-(provide current-file-choice
+(define current-choice-answer (make-parameter (lambda (message buttons) #f)))
+(provide current-file-choice current-choice-answer
          (contract-out
           [make-test-backend (->* () (#:scale (and/c real? positive?) #:appearance (or/c 'light 'dark)
                                   #:accessibility? boolean?)
@@ -57,7 +59,9 @@
              (lambda () mode)
              (lambda (t mode title dir name filters multiple? token)
                (define paths ((current-file-choice) mode title dir name filters multiple?))
-               (post! (host-file-chosen t token (and paths (map (lambda (p) (if (path? p) (path->string p) p)) paths)))))))
+               (post! (host-file-chosen t token (and paths (map (lambda (p) (if (path? p) (path->string p) p)) paths)))))
+             (lambda (t message detail buttons default title token)
+               (post! (host-choice-made t token ((current-choice-answer) message buttons))))))
   (define (control msg . args)
     (case msg
       [(post!) (post! (car args))]

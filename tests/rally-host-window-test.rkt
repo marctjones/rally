@@ -65,3 +65,6 @@
                          #:follow-appearance (lambda (m) (set! asked (cons m asked)) light-theme)))
   (check-equal? asked (list (system-appearance)))
   (window-close! w))
+
+(test-case "racket/gui host: wait-for-answer yields to the eventspace until the answer"
+  (check-equal? (wait-for-answer (lambda (done) (call-after 20 (lambda () (done 'answered))))) 'answered))

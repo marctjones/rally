@@ -16,6 +16,12 @@
 ;;   (native-window-choose-file! w mode on-done #:title #:directory #:name #:filters #:multiple?)
 ;;       an open ('open) or save ('save) dialog over w; on-done gets a list of path strings, or #f
 ;;       when cancelled, on the host's thread
+;;   (native-window-ask-choice! w message buttons on-done #:title #:detail #:default)
+;;       the OS's alert over w (1 to 3 buttons); on-done gets the chosen button's index, or #f when
+;;       dismissed, on the host's thread
+;;   (native-host-wait b start) -> v   start: (done -> any); runs b's loop until (done v) is
+;;       called, then returns v. The modal pattern (an alert's answer, before Quit goes on); it may
+;;       be called from a handler the loop is running, and nests.
 ;;   (native-window-frame-times w)  milliseconds of the last frames (style, layout, paint, present),
 ;;                                  newest first, for the frame-time comparison
 ;;
@@ -49,6 +55,11 @@
   [native-host-after! (-> backend? (>=/c 0) (-> any) (-> void?))]
   [native-clipboard-text (-> backend? (or/c #f string?))]
   [native-set-clipboard-text! (-> backend? string? void?)]
+  [native-window-ask-choice! (->* (native-window? string? (listof string?) (-> (or/c #f exact-nonnegative-integer?) any))
+                                  (#:title (or/c #f string?) #:detail (or/c #f string?)
+                                   #:default (or/c #f exact-nonnegative-integer?))
+                                  void?)]
+  [native-host-wait (-> backend? (-> (-> any/c void?) any) any/c)]
   [native-window-choose-file! (->* (native-window? (or/c 'open 'save) (-> (or/c #f (listof string?)) any))
                                    (#:title (or/c #f string?) #:directory (or/c #f path-string?)
                                     #:name (or/c #f string?) #:filters (listof (list/c string? (listof string?)))
@@ -155,6 +166,10 @@
      (define k (hash-ref choosers (host-file-chosen-token e) #f))
      (hash-remove! choosers (host-file-chosen-token e))
      (when k (k (host-file-chosen-paths e)))]
+    [(host-choice-made? e)
+     (define k (hash-ref choosers (host-choice-made-token e) #f))
+     (hash-remove! choosers (host-choice-made-token e))
+     (when k (k (host-choice-made-index e)))]
     [(host-appearance? e)
      (for ([nw (in-hash-values windows)] #:when (native-window-follow nw))
        (root-set-theme! (native-window-root nw) ((native-window-follow nw) (host-appearance-mode e))))]
@@ -194,6 +209,7 @@
         [(host-close? e) (host-close-window e)] [(host-focus? e) (host-focus-window e)]
         [(host-menu? e) (host-menu-window e)] [(host-accessibility-action? e) (host-accessibility-action-window e)]
         [(host-file-chosen? e) (host-file-chosen-window e)]
+        [(host-choice-made? e) (host-choice-made-window e)]
         [else #f]))
 
 ;; An input method's composition and committed text go to the focused element, which draws the
@@ -257,6 +273,30 @@
                                                      (and dir (path->string (path->complete-path dir))) name filters
                                                      (and multiple? (eq? mode 'open)) token)
   (void))
+
+;; token -> on-done, as for file dialogs
+(define (native-window-ask-choice! nw message buttons on-done #:title [title #f] #:detail [detail #f]
+                                   #:default [default #f])
+  (unless (<= 1 (length buttons) 3)
+    (raise-argument-error 'native-window-ask-choice! "a list of 1 to 3 button labels" buttons))
+  (define token (gensym 'ask))
+  (hash-set! choosers token on-done)
+  ((backend-ask-choice! (native-window-backend nw)) (native-window-handle nw) message detail buttons
+                                                    (and default (< default (length buttons)) default)
+                                                    title token)
+  (void))
+
+;; A nested loop: each turn may run handlers that call native-host-wait again; each returns when
+;; its own done has been called, innermost first.
+(define (native-host-wait b start)
+  (define answer #f)
+  (define answered? #f)
+  (start (lambda (v) (set! answer v) (set! answered? #t) (void)))
+  (let loop ()
+    (unless answered?
+      (native-host-step! b #:timeout 0.05)
+      (loop)))
+  answer)
 
 ;; ---- the loop -------------------------------------------------------------------------------
 

@@ -219,6 +219,16 @@
   (for ([_ (in-range 50)] #:break (not (eq? saved 'none))) (run-host-step! #:timeout 0.02))
   (check-false saved))
 
+(test-case "an alert is a sheet on the window; wait-for-answer gets the button chosen"
+  (call-after 50 (lambda ()
+                   (define sheet (tell nswin attachedSheet))
+                   ;; the second button, as a click on it would end the sheet
+                   (when sheet (tellv nswin endSheet: sheet returnCode: #:type _NSInteger 1001))))
+  (check-equal? (wait-for-answer
+                 (lambda (done) (ask-choice w "Save changes?" '("Save" "Don't Save" "Cancel") done
+                                            #:detail "Your changes will be lost." #:default 0)))
+                1))
+
 ;; ---- resize and close ------------------------------------------------------------------------------
 
 (test-case "a resize lays out at the new size; the close box closes"

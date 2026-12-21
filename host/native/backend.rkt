@@ -39,6 +39,11 @@
 ;;       strings or #f; filters (listof (list label (listof glob))), e.g. '(("Markdown" ("*.md")));
 ;;       when it closes the backend posts (host-file-chosen window token paths), paths a list of
 ;;       path strings, or #f when cancelled
+;;   (ask-choice! h message detail buttons default title token)
+;;       the OS's alert, attached to window h where the OS can, that does not block: buttons 1 to 3
+;;       labels, the first the rightmost (macOS) or the affirmative one; default the index of the
+;;       button Return presses, or #f; detail and title strings or #f. When it closes the backend
+;;       posts (host-choice-made window token index), index 0-based, or #f when dismissed
 ;;   (appearance) -> 'light or 'dark     changes come as host-appearance events
 ;;
 ;; Host events (all transparent structs; window is a handle):
@@ -53,6 +58,7 @@
 ;;   (host-focus window in?)  (host-appearance mode)  (host-menu window id)
 ;;   (host-accessibility-action window id action arg)    an assistive technology asks for an action
 ;;   (host-file-chosen window token paths)               a file dialog closed (choose-file!)
+;;   (host-choice-made window token index)               an alert closed (ask-choice!)
 (require racket/contract/base "../../geom.rkt")
 
 (define point/c real?)
@@ -70,23 +76,24 @@
 (struct host-menu (window id) #:transparent)
 (struct host-accessibility-action (window id action arg) #:transparent)
 (struct host-file-chosen (window token paths) #:transparent)
+(struct host-choice-made (window token index) #:transparent)
 
 (define (host-event? v)
   (or (host-pointer? v) (host-wheel? v) (host-key? v) (host-text? v) (host-resize? v) (host-frame? v)
       (host-close? v) (host-focus? v) (host-appearance? v) (host-menu? v) (host-accessibility-action? v)
-      (host-file-chosen? v)))
+      (host-file-chosen? v) (host-choice-made? v)))
 
 (struct backend (name start! event-evt pump!
                  open-window window-present! window-size window-scale window-set-title! window-close!
                  window-request-frame! window-set-input-rect! window-set-input-enabled!
                  window-set-menu-bar! window-attach-accessibility!
-                 clipboard-text set-clipboard-text! appearance choose-file!))
+                 clipboard-text set-clipboard-text! appearance choose-file! ask-choice!))
 
 (provide
  (struct-out host-pointer) (struct-out host-wheel) (struct-out host-key) (struct-out host-text)
  (struct-out host-resize) (struct-out host-frame) (struct-out host-close) (struct-out host-focus)
  (struct-out host-appearance) (struct-out host-menu) (struct-out host-accessibility-action)
- (struct-out host-file-chosen)
+ (struct-out host-file-chosen) (struct-out host-choice-made)
  (contract-out
   [host-event? (-> any/c boolean?)]
   [struct backend
@@ -109,4 +116,6 @@
      [set-clipboard-text! (-> string? any)]
      [appearance (-> (or/c 'light 'dark))]
      [choose-file! (-> any/c (or/c 'open 'save) (or/c #f string?) (or/c #f string?) (or/c #f string?)
-                       (listof (list/c string? (listof string?))) boolean? any/c any)])]))
+                       (listof (list/c string? (listof string?))) boolean? any/c any)]
+     [ask-choice! (-> any/c string? (or/c #f string?) (listof string?) (or/c #f exact-nonnegative-integer?)
+                      (or/c #f string?) any/c any)])]))

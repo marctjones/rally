@@ -14,11 +14,15 @@
 ;;   (choose-file w mode on-done #:title #:directory #:name #:filters #:multiple?)
 ;;       get-file, get-file-list or put-file, then (on-done paths-or-#f), on the eventspace
 ;;   (system-appearance) -> 'light or 'dark    mrlib/panel-wob's guess at the desktop's mode
+;;   (ask-choice w message buttons on-done #:title #:detail #:default)   message-box/custom, then
+;;       (on-done index-or-#f), on the eventspace
+;;   (wait-for-answer start) -> v     yield to the eventspace until start's done is called
 (require racket/class racket/gui/base racket/list racket/string racket/math (only-in mrlib/panel-wob white-on-black-panel-scheme?)
          "surface.rkt" "../../root.rkt" "../../menu-bar.rkt" (only-in "../../element.rkt" element?))
 (provide open-window window? window-root window-close! window-set-title! window-closed? window-run-frame!
          window-surface window-frame set-menu-bar! wait-for-windows
-         call-soon call-after clipboard-text set-clipboard-text! choose-file system-appearance)
+         call-soon call-after clipboard-text set-clipboard-text! choose-file system-appearance
+         ask-choice wait-for-answer)
 
 (struct window (frame surface [closed? #:mutable] [menus #:mutable]))
 
@@ -156,6 +160,30 @@
      (on-done (and r (map path->string r))))))
 
 (define (system-appearance) (if (white-on-black-panel-scheme?) 'dark 'light))
+
+;; message-box/custom's buttons are numbered from 1, and it shows at most three
+(define (ask-choice w message buttons on-done #:title [title #f] #:detail [detail #f] #:default [default #f])
+  (call-soon
+   (lambda ()
+     (define parent (and w (not (window-closed? w)) (window-frame w)))
+     (define (label i) (and (< i (length buttons)) (list-ref buttons i)))
+     (define r (message-box/custom (or title "") (if detail (string-append message "\n\n" detail) message)
+                                   (label 0) (label 1) (label 2) parent
+                                   (append '(caution)
+                                           (if default
+                                               (list (string->symbol (format "default=~a" (add1 default))))
+                                               '(no-default)))
+                                   #f))
+     (on-done (and r (sub1 r))))))
+
+(define (wait-for-answer start)
+  (define done (make-semaphore 0))
+  (define answer #f)
+  (start (lambda (v) (set! answer v) (semaphore-post done) (void)))
+  (if (eq? (current-thread) (eventspace-handler-thread (current-eventspace)))
+      (yield done)
+      (semaphore-wait done))
+  answer)
 
 ;; Windows opened with #:follow-appearance get their theme again when the desktop's mode changes,
 ;; where racket/gui reports it (application-dark-mode-handler; macOS only).

@@ -53,6 +53,30 @@
   (check-equal? asked '(dark light))
   (window-close! w2))
 
+(test-case "ask-choice answers from current-choice-answer, later"
+  (define got 'none)
+  (parameterize ([current-choice-answer (lambda (message buttons) (index-of buttons "Don't Save"))])
+    (ask-choice w "Save changes?" '("Save" "Don't Save" "Cancel") (lambda (i) (set! got i)) #:default 0))
+  (check-eq? got 'none)
+  (turns 2)
+  (check-equal? got 1))
+
+(test-case "wait-for-answer runs the loop until the answer, and nests inside a handler"
+  (define order '())
+  (define outer
+    (parameterize ([current-choice-answer (lambda (message buttons) 0)])
+      (wait-for-answer
+       (lambda (done)
+         (call-soon
+          (lambda ()
+            ;; a handler that itself needs an answer before it returns
+            (define inner (wait-for-answer (lambda (d) (call-after 10 (lambda () (d 'inner))))))
+            (set! order (cons inner order))
+            (ask-choice w "Quit?" '("Quit" "Cancel")
+                        (lambda (i) (set! order (cons i order)) (done 'outer)))))))))
+  (check-equal? outer 'outer)
+  (check-equal? (reverse order) '(inner 0)))
+
 (test-case "racket/gui was never loaded"
   (check-false (module-declared? 'racket/gui/base #f)))
 

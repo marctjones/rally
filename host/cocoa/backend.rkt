@@ -337,6 +337,11 @@
       (tellv app addObserver: o forKeyPath: #:type _NSString "effectiveAppearance"
              options: #:type _NSUInteger 1 context: #:type _pointer #f))))
 
+;; Alerts, as a sheet on the window: the answer comes back as a host-choice-made event.
+(define (ask-choice! w message detail buttons default title token)
+  (begin-alert! (and w (not (window-closed? w)) (window-ns-window w)) message detail buttons default
+                (lambda (i) (queue-event! (host-choice-made w token i)))))
+
 ;; Open and save panels, as a sheet on the window: the paths come back as a host-file-chosen event.
 (define (choose-file! w mode title directory name filters multiple? token)
   (begin-file-panel! (and w (not (window-closed? w)) (window-ns-window w))
@@ -354,4 +359,4 @@
            (lambda (w r) (set-window-caret! w r))
            (lambda (w on?) (void)) ; every typing key goes through the input method already
            set-menu-bar-for! attach-accessibility!
-           clipboard-text set-clipboard-text! appearance choose-file!))
+           clipboard-text set-clipboard-text! appearance choose-file! ask-choice!))

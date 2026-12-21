@@ -466,4 +466,6 @@
            attach-accessibility
            clipboard-text set-clipboard-text!
            (lambda () mode)
-           choose-file!))
+           choose-file!
+           ;; alerts: GtkAlertDialog still to come; until then every alert is dismissed
+           (lambda (gw message detail buttons default title token) (post! (host-choice-made gw token #f)))))
