@@ -22,7 +22,7 @@
 
 (define gap 6)
 
-(define (in-row el) (filter element-visible? (element-children el)))
+(define (in-row el) (filter element-in-flow? (element-children el)))
 (define (box-h el) (look-ref (element-look el) 'control-height 24))
 (define (pad-x el) (look-ref (element-look el) 'padding-x 0))
 
@@ -44,9 +44,18 @@
   (define-values (rw rh) (row-size el))
   (define inner (- w (* 2 focus-margin) (* 2 (pad-x el))))
   (define rtl? (eq? (prop-ref el 'direction) 'rtl))
-  (define start (+ focus-margin (pad-x el) (if (prop-ref el 'center?) (max 0 (floor (/ (- inner rw) 2))) 0)))
+  ;; room left over goes to the children that grow (a chooser's text), else centres the row
+  (define spare (max 0 (- inner rw)))
+  (define growing (filter (lambda (k) (> (prop-ref k 'grow) 0)) (in-row el)))
+  (define weight (for/sum ([k (in-list growing)]) (prop-ref k 'grow)))
+  (define start (+ focus-margin (pad-x el)
+                   (if (and (null? growing) (prop-ref el 'center?)) (floor (/ spare 2)) 0)))
+  (for ([k (in-list (element-children el))] #:unless (element-in-flow? k))   ; a popup
+    (layout-child! k (tight 0 0)) (place-child! k 0 0))
   (for/fold ([x start]) ([k (in-list (in-row el))])
-    (define s (layout-child! k (bc 0 (max 0 (- (+ focus-margin (pad-x el) inner) x)) 0 h)))
+    (define extra (if (memq k growing) (floor (* spare (/ (prop-ref k 'grow) weight))) 0))
+    (define nat (size-w (intrinsic-size k)))
+    (define s (layout-child! k (bc (+ (if (memq k growing) nat 0) extra) (max 0 (- (+ focus-margin (pad-x el) inner) x)) 0 h)))
     (define y (floor (/ (- h (size-h s)) 2)))
     (place-child! k (if rtl? (- w x (size-w s)) x) y)
     (+ x (size-w s) gap))
@@ -95,7 +104,12 @@
                          [toggle? #f a11y #:contract boolean?]
                          [checked? #f style paint a11y #:contract boolean?]
                          [on-change #f #:contract (callback/c 1)]
-                         [center? #t measure #:contract boolean?]))
+                         [center? #t measure #:contract boolean?]
+                         ;; for assistive technology: a value (a chooser's choice), whether it is
+                         ;; expanded ('n/a when it opens nothing), and actions beyond its press
+                         [value #f a11y #:contract (or/c #f string?)]
+                         [expanded? 'n/a a11y #:contract (or/c 'n/a boolean?)]
+                         [actions (hasheq) a11y #:contract (hash/c symbol? (procedure-arity-includes/c 1) #:flat? #t)]))
   #:intrinsic intrinsic
   #:layout layout
   #:paint paint
@@ -107,6 +121,10 @@
   #:role 'button
   #:a11y (hasheq 'name pressable-text
                  'presentational-children? #t
+                 'value (lambda (el) (prop-ref el 'value))
+                 'states (lambda (el) (case (prop-ref el 'expanded?) [(#t) '(expanded)] [(#f) '(collapsed)] [else '()]))
                  'actions (lambda (el)
-                            (hasheq (if (prop-ref el 'toggle?) 'toggle 'press)
-                                    (lambda (el arg) (fire! el (make-ev 'click)))))))
+                            (for/fold ([h (hasheq (if (prop-ref el 'toggle?) 'toggle 'press)
+                                                  (lambda (el arg) (fire! el (make-ev 'click))))])
+                                      ([(k f) (in-hash (prop-ref el 'actions))])
+                              (hash-set h k (lambda (el arg) (f arg)))))))

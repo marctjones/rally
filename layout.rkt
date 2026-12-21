@@ -13,7 +13,7 @@
 ;; their cell with the attached grid-row, grid-column, row-span and column-span). Start and end, not
 ;; left and right: a horizontal stack runs right to left under direction 'rtl.
 (require racket/contract/base racket/list racket/math "geom.rkt" "prop.rkt" "element.rkt")
-(provide layout-child! place-child! intrinsic-size
+(provide layout-child! place-child! intrinsic-size in-flow-children
          stack stack-class stack? grid grid-class grid? fr fr? fr-weight px auto)
 
 ;; The element's own size limits (width, height, min-, max-) applied to the parent's constraints.
@@ -64,11 +64,16 @@
 ;; align: across the stack, 'stretch (default), 'start, 'center or 'end (a child's align-self wins).
 (define (stack-props el)
   (values (prop-ref el 'orientation) (prop-ref el 'gap) (prop-ref el 'padding) (prop-ref el 'align)))
-(define (shown el) (filter element-visible? (element-children el)))
+;; The children a panel lays out; the others (a popup) are laid out at no size where they are.
+(define (shown el)
+  (for ([k (in-list (element-children el))] #:unless (element-in-flow? k))
+    (layout-child! k (tight 0 0)) (place-child! k 0 0))
+  (filter element-in-flow? (element-children el)))
 
+(define (in-flow-children el) (filter element-in-flow? (element-children el)))
 (define (stack-intrinsic el)
   (define-values (o gap pad align) (stack-props el))
-  (define kids (shown el))
+  (define kids (in-flow-children el))
   (define sizes (map intrinsic-size kids))
   (define main (+ (for/sum ([s (in-list sizes)]) (if (eq? o 'vertical) (size-h s) (size-w s)))
                   (* gap (max 0 (sub1 (length kids))))))
@@ -172,7 +177,7 @@
 
 (define (grid-intrinsic el)
   (define-values (cols rows cgap rgap pad) (grid-tracks el))
-  (define kids (shown el))
+  (define kids (in-flow-children el))
   (define cs (track-sizes cols kids +inf.0 cgap (lambda (k) (size-w (intrinsic-size k)))
                           (lambda (k) (prop-ref k 'grid-column)) (lambda (k) (prop-ref k 'column-span))))
   (define rs (track-sizes rows kids +inf.0 rgap (lambda (k) (size-h (intrinsic-size k)))

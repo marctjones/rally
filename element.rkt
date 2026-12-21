@@ -42,7 +42,7 @@
          invalidate! clear-flag! flag?
          element-focusable? element-visible? element-enabled? element-style-states
          make-element bind-prop! element-binding set-uncontrolled! fresh-element-id
-         size/c handler/c callback/c)
+         size/c handler/c callback/c element-in-flow?)
 
 ;; ---- classes --------------------------------------------------------------------------------------
 
@@ -326,6 +326,10 @@
   (when owner (owner 'invalidated el kinds)))
 
 (define (element-visible? el) (and (prop-ref el 'visible?) #t))
+;; Whether a panel lays el out among its children: a popup (its class's 'out-of-flow? entry) is
+;; laid out at no size and shown above the tree instead.
+(define (element-in-flow? el)
+  (and (element-visible? el) (not (hash-ref (eclass-a11y (element-class el)) 'out-of-flow? #f))))
 (define (element-enabled? el)
   (and (prop-ref el 'enabled?) (for/and ([a (in-list (element-ancestors el))]) (prop-ref a 'enabled?))))
 (define (element-focusable? el)

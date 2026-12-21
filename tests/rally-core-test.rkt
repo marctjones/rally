@@ -221,7 +221,7 @@
     (check-equal? (bytes->list px) (bytes->list (ground-bytes t)) "the window ground is painted")))
 
 
-(require "../controls/text-input.rkt" "../controls/list-view.rkt")
+(require "../controls/text-input.rkt")
 
 (test-case "text input: typing, selection, the clipboard, undo, Enter, a value set from outside"
   (define changes '()) (define entered #f)
@@ -264,32 +264,6 @@
   (headless-key! hl 'home)
   (check-equal? (hash-ref (element-data f) 'first) 0))
 
-(test-case "list view: 100,000 rows, only the visible ones drawn; keys, wheel, click"
-  (define drawn 0)
-  (define selected '())
-  (define lv (list-view #:count 100000 #:row-height 20 #:grow 1
-                        #:item (lambda (i) (set! drawn (add1 drawn)) (format "Row ~a" i))
-                        #:on-select (lambda (i) (set! selected (cons i selected)))))
-  (define hl (make-headless (stack lv) #:width 300 #:height 200 #:theme light-theme))
-  (check-equal? (list-view-visible-rows lv) 10)
-  (check-true (<= drawn 10) "the first frame draws the ten rows in view")
-  (headless-key! hl 'tab)
-  (headless-key! hl 'end)
-  (check-equal? (prop-ref lv 'selected) 99999)
-  (check-equal? (list-view-top lv) 99990)
-  (headless-key! hl 'home)
-  (check-equal? (list-view-top lv) 0)
-  (set! drawn 0)
-  (define t0 (current-inexact-milliseconds))
-  (for ([i 50]) (headless-key! hl 'page-down))
-  (check-true (< (- (current-inexact-milliseconds) t0) 2000) "fifty pages in well under two seconds")
-  (check-true (<= drawn (* 51 10)) "each frame draws one page of rows")
-  (root-pointer! (headless-root hl) 'wheel 50 50 #:dy 3)
-  (headless-frame! hl)
-  (check-equal? (list-view-top lv) (+ 3 (- (prop-ref lv 'selected) 9)))
-  (headless-click! hl 50 45)
-  (check-equal? (prop-ref lv 'selected) (+ (list-view-top lv) 2)))
-
 (require "../controls/chooser.rkt" "../controls/scroll.rkt")
 
 (test-case "chooser: the menu opens in an overlay, chooses, and closes on Escape or outside"
@@ -306,7 +280,7 @@
   (check-true (> (rect-y (element-bounds m)) (rect-y b)) "below the chooser")
   (headless-key! hl 'down) (headless-key! hl 'down) (headless-key! hl 'enter)
   (check-false (chooser-open? c))
-  (check-equal? (prop-ref c 'selection) 2)
+  (check-equal? (chooser-selection c) 2)
   (check-equal? picks '(2))
   (check-eq? (root-focused r) c "focus returns to the chooser")
   ;; Space opens; Escape closes unchanged
@@ -316,19 +290,19 @@
   (check-eq? (root-focused r) (car (root-overlays r)) "Tab stays inside the open menu")
   (headless-key! hl 'escape)
   (check-false (chooser-open? c))
-  (check-equal? (prop-ref c 'selection) 2)
+  (check-equal? (chooser-selection c) 2)
   ;; a click on a row chooses it; a click outside closes and does nothing else
   (headless-click! hl (+ (rect-x b) 10) (+ (rect-y b) 10))
   (define mb (element-absolute-bounds (car (root-overlays r))))
   (headless-click! hl (+ (rect-x mb) 30) (+ (rect-y mb) 4 12))
-  (check-equal? (prop-ref c 'selection) 0)
+  (check-equal? (chooser-selection c) 0)
   (headless-click! hl (+ (rect-x b) 10) (+ (rect-y b) 10))
   (headless-click! hl 290 190)
   (check-false (chooser-open? c))
-  (check-equal? (prop-ref c 'selection) 0)
+  (check-equal? (chooser-selection c) 0)
   ;; Up and Down on the closed chooser step through the items
   (headless-key! hl 'down)
-  (check-equal? (prop-ref c 'selection) 1))
+  (check-equal? (chooser-selection c) 1))
 
 (test-case "scroll view: clips, scrolls by the wheel, reveals the focused element"
   (define rows (for/list ([i 30]) (checkbox (format "Option ~a" i))))

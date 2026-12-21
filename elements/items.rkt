@@ -9,6 +9,7 @@
 ;;   'menu      the selection follows the pointer and wraps; disabled rows and separators are
 ;;              skipped; a click, Return or Space activates; details (shortcuts) at the end
 ;;   'tab-list  horizontal: Left and Right (mirrored right to left) select and wrap, Home, End
+;;   'list-box  the list's keys; a single click activates (a chooser's list of choices)
 ;;
 ;;   (items #:source (tree-source roots children #:label name-of #:key path-of) #:role 'tree
 ;;          #:expanded (hash) #:selected key
@@ -62,7 +63,7 @@
   (and i (< -1 i (n-rows el)) (source-enabled? (src el) (row-item (rows-ref (items-rows el) i)))))
 
 ;; Measured rows: every row's start and extent along the axis. #f for rows of one height.
-(define (measured? el) (or (horizontal? el) (menu? el) (source-has-separators? (src el))))
+(define (measured? el) (or (horizontal? el) (menu? el) (eq? (items-role el) 'list-box) (source-has-separators? (src el))))
 (define (extents el)
   (and (measured? el)
        (hash-ref! (element-data el) 'extents
@@ -360,7 +361,7 @@
      (define i (row-at el (ev-x e) (ev-y e)))
      (cond
        [(not i) (void)]
-       [(menu? el) (activate! el i)]
+       [(memq (items-role el) '(menu list-box)) (activate! el i)]
        [(and (= (ev-clicks e) 2) (not (on-chevron? el i (ev-x e))))
         (when (eq? (items-role el) 'tree) (toggle! el i))
         (activate! el i)])
@@ -400,7 +401,8 @@
 
 ;; ---- accessibility ------------------------------------------------------------------------------
 
-(define child-role (hasheq 'list 'list-item 'tree 'tree-item 'menu 'menu-item 'tab-list 'tab))
+(define child-role (hasheq 'list 'list-item 'tree 'tree-item 'menu 'menu-item 'tab-list 'tab
+                           'list-box 'list-box-option))
 
 (define (a11y-rows el)
   (define rs (items-rows el)) (define s (src el)) (define role (items-role el))

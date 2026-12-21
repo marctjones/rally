@@ -126,6 +126,27 @@
   (check-equal? (length (fifth t)) n)
   (check-equal? (second (last (fifth t))) "Row 99999"))
 
+(test-case "virtualized: paging, the wheel and a click draw only a page of rows at a time"
+  (define drawn 0)
+  (define el (items #:row-height 20 #:grow 1
+                    #:source (list-source (build-vector 100000 values)
+                                          #:label (lambda (i) (set! drawn (add1 drawn)) (format "Row ~a" i)))))
+  (define hl (make-headless (stack el) #:width 300 #:height 200 #:theme light-theme))
+  (check-equal? (items-visible-rows el) 10)
+  (check-true (<= drawn 11) "the first frame draws the ten rows in view and the next, partly shown")
+  (root-focus! (headless-root hl) el)
+  (set! drawn 0)
+  (define t0 (current-inexact-milliseconds))
+  (for ([i 50]) (headless-key! hl 'page-down))
+  (check-true (< (- (current-inexact-milliseconds) t0) 2000) "fifty pages in well under two seconds")
+  (check-true (<= drawn (* 51 11)) "each frame draws one page of rows")
+  (define top (items-top el))
+  (root-pointer! (headless-root hl) 'wheel 50 50 #:dy 3)
+  (headless-frame! hl)
+  (check-equal? (items-top el) (+ top 3))
+  (headless-click! hl 50 45)
+  (check-equal? (prop-ref el 'selected) (+ (items-top el) 2)))
+
 (test-case "every theme draws it: selection, hover, the chevron, right to left"
   (for ([th (list light-theme dark-theme high-contrast-theme)])
     (define el (tree-view #:selected '("docs") #:expanded (hash '("src") #t)))

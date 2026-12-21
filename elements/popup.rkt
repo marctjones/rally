@@ -1,0 +1,70 @@
+#lang racket/base
+;; popup (layer 4; primitive): content shown above the window, beside the element it is in, while
+;; open? holds. It owns placement (below or beside its anchor, flipped and shifted to stay inside the
+;; window: geom.rkt's popup-position), dismissal (a press outside or Escape), and returning the focus
+;; to where it was. It takes no room among its parent's children.
+;;
+;;   (pressable #:on-press (lambda () (:= open? #t)) (label "Theme")
+;;              (popup #:open? open? #:on-dismiss (lambda () (:= open? #f))
+;;                     (items ...)))
+;;
+;; open? is a boolean or an observable of one: one way, like every property. Given an observable,
+;; the popup shows and hides as it changes, and a dismissal calls on-dismiss for the caller to store
+;; #f; given a plain #t, the popup closes itself when dismissed. The anchor is the popup's parent;
+;; #:placement is 'below or 'right; #:match-width? gives the content at least the anchor's width.
+;; A modal popup (the default: menus, lists) takes the focus and the pointer while open.
+(require racket/contract/base racket/list "../geom.rkt" "../element.rkt" "../root.rkt"
+         (only-in "../look.rkt" focus-margin) "../controls/base.rkt")
+(provide popup popup-class popup? popup-shown? popup-content)
+
+(define (popup-content el) (let ([ks (element-children el)]) (and (pair? ks) (car ks))))
+(define (root-of el) (let ([o (element-owner (element-root el))]) (and o (o 'root))))
+
+;; Whether its content is open in the window now.
+(define (popup-shown? el) (and (hash-ref (element-data el) 'shown #f) #t))
+
+;; The content is kept while closed, so it keeps its state (a selection, a scroll) between openings.
+(define (sync! el)
+  (define r (root-of el))
+  (define content (hash-ref! (element-data el) 'content (lambda () (popup-content el))))
+  ;; the content is never among the popup's children: closed, it is in no tree (so not in the
+  ;; semantic tree either); open, it is an overlay
+  (when (and content (memq content (element-children el))) (remove-child! el content))
+  (define want? (and (prop-ref el 'open?) (element-enabled? el) content r #t))
+  (define shown (hash-ref (element-data el) 'shown #f))
+  (cond
+    [(and want? (not shown))
+     (define anchor (let ([p (element-parent el)]) (if p (element-absolute-bounds p) (rect 0 0 0 0))))
+     (define inset (if (prop-ref el 'match-width?) focus-margin 0))
+     (when (prop-ref el 'match-width?) (set-prop! content 'min-width (max 0 (- (rect-w anchor) (* 2 inset)))))
+     (unless (prop-ref content 'theme) (set-prop! content 'theme (element-theme el)))
+     (hash-set! (element-data el) 'shown r)
+     (root-open-overlay! r content #f #f
+                         #:anchor (rect (+ (rect-x anchor) inset) (rect-y anchor) (- (rect-w anchor) (* 2 inset))
+                                        (- (rect-h anchor) inset))
+                         #:placement (prop-ref el 'placement)
+                         #:modal? (prop-ref el 'modal?)
+                         #:focus (and (prop-ref el 'modal?) (element-focusable? content) content)
+                         #:on-dismiss (lambda () (dismissed! el)))]
+    [(and shown (not want?))
+     (hash-remove! (element-data el) 'shown)
+     (root-close-overlay! shown content)]))
+
+(define (dismissed! el)
+  (hash-remove! (element-data el) 'shown)
+  (set-uncontrolled! el 'open? #f)
+  (define f (prop-ref el 'on-dismiss))
+  (when f (f)))
+
+(define-element popup
+  #:props (props [open? #f measure #:contract boolean?]
+                 [on-dismiss #f #:contract (callback/c 0)]
+                 [placement 'below measure #:contract (or/c 'below 'right 'pointer)]
+                 [modal? #t measure #:contract boolean?]
+                 [match-width? #f measure #:contract boolean?])
+  #:intrinsic (lambda (el) (size 0 0))
+  ;; a frame that lays it out (its open? changed, or it was just placed) opens or closes it
+  #:layout (lambda (el c) (sync! el) (size 0 0))
+  #:hit (lambda (el x y) #f)
+  #:role 'generic-container
+  #:a11y (hasheq 'out-of-flow? #t))

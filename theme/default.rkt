@@ -76,9 +76,6 @@
          (rule* #:states '(hover) 'background 'control-hover)
          (rule* #:states '(pressed) 'background 'control-pressed)
          (rule* #:states '(disabled) 'background 'control-disabled 'foreground 'text-disabled))
-   'choice-menu
-   (list (rule* 'background 'surface 'border 'stroke 'foreground 'text 'radius 'radius-md)
-         (rule* #:part 'highlight 'background 'accent 'foreground 'on-accent))
    'menu
    (list (rule* 'background 'surface 'border 'stroke 'foreground 'text 'radius 'radius-md)
          (rule* #:part 'selected 'background 'subtle-hover 'foreground 'text)
@@ -140,12 +137,7 @@
          (rule* #:part 'selected 'foreground 'text 'font 'body-strong)
          (rule* #:part 'selected-hover 'background 'subtle-hover 'foreground 'text 'font 'body-strong)
          (rule* #:part 'indicator 'background 'accent)
-         (rule* #:part 'disabled 'foreground 'text-disabled))
-   'list-view
-   (list (rule* 'background 'surface 'border 'stroke 'foreground 'text)
-         (rule* #:states '(disabled) 'foreground 'text-disabled)
-         (rule* #:part 'selected-row 'background 'line-highlight 'foreground 'text)
-         (rule* #:part 'selected-row #:states '(focused) 'background 'accent 'foreground 'on-accent))))
+         (rule* #:part 'disabled 'foreground 'text-disabled))))
 
 ;; ---- tokens -------------------------------------------------------------------------------------------
 
