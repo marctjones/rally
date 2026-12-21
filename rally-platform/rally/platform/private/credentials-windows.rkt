@@ -18,11 +18,11 @@
 
 (define-syntax-rule (define-win name lib type)
   (define name (and lib (get-ffi-obj (symbol->string 'name) lib type (lambda () #f)))))
-(define-win CredWriteW advapi32 (_fun #:abi 'stdcall #:save-errno 'windows _CREDENTIALW-pointer _uint32 -> _int))
+(define-win CredWriteW advapi32 (_fun #:save-errno 'windows _CREDENTIALW-pointer _uint32 -> _int))
 (define-win CredReadW advapi32
-  (_fun #:abi 'stdcall #:save-errno 'windows _string/utf-16 _uint32 _uint32 (out : (_ptr o _pointer)) -> (ok : _int) -> (and (not (zero? ok)) out)))
-(define-win CredDeleteW advapi32 (_fun #:abi 'stdcall #:save-errno 'windows _string/utf-16 _uint32 _uint32 -> _int))
-(define-win CredFree advapi32 (_fun #:abi 'stdcall _pointer -> _void))
+  (_fun #:save-errno 'windows _string/utf-16 _uint32 _uint32 (out : (_ptr o _pointer)) -> (ok : _int) -> (and (not (zero? ok)) out)))
+(define-win CredDeleteW advapi32 (_fun #:save-errno 'windows _string/utf-16 _uint32 _uint32 -> _int))
+(define-win CredFree advapi32 (_fun _pointer -> _void))
 
 (define CRED_TYPE_GENERIC 1)
 (define CRED_PERSIST_LOCAL_MACHINE 2)

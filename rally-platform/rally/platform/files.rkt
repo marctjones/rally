@@ -232,7 +232,9 @@
 
 (module+ test
   (require rackunit)
-  (define (c k p [e 'file]) (file-change k (string->path p) e))
+  ;; complete on every OS: "/a" is not complete on Windows
+  (define root (find-system-path 'temp-dir))
+  (define (c k p [e 'file]) (file-change k (build-path root (substring p 1)) e))
   (check-equal? (fold-changes (list (c 'added "/a") (c 'modified "/a"))) (list (c 'added "/a")))
   (check-equal? (fold-changes (list (c 'added "/a") (c 'removed "/a"))) '())
   (check-equal? (fold-changes (list (c 'removed "/a") (c 'added "/a"))) (list (c 'modified "/a")))

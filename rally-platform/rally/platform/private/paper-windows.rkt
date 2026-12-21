@@ -7,7 +7,7 @@
 
 (define kernel32 (and (eq? (system-type) 'windows) (ffi-lib "kernel32.dll")))
 (define GetLocaleInfoEx
-  (and kernel32 (get-ffi-obj "GetLocaleInfoEx" kernel32 (_fun #:abi 'stdcall _pointer _uint32 _pointer _int -> _int))))
+  (and kernel32 (get-ffi-obj "GetLocaleInfoEx" kernel32 (_fun _pointer _uint32 _pointer _int -> _int))))
 (define LOCALE_IPAPERSIZE #x100A)
 (define LOCALE_RETURN_NUMBER #x20000000)
 

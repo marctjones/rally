@@ -17,18 +17,18 @@
 (define _HANDLE _intptr)
 (define INVALID_HANDLE_VALUE -1)
 
-(define-win OpenProcess (_fun #:abi 'stdcall _uint32 _int _uint32 -> _HANDLE))
-(define-win CloseHandle (_fun #:abi 'stdcall _HANDLE -> _int))
-(define-win GetExitCodeProcess (_fun #:abi 'stdcall _HANDLE (code : (_ptr o _uint32)) -> (ok : _int)
+(define-win OpenProcess (_fun _uint32 _int _uint32 -> _HANDLE))
+(define-win CloseHandle (_fun _HANDLE -> _int))
+(define-win GetExitCodeProcess (_fun _HANDLE (code : (_ptr o _uint32)) -> (ok : _int)
                                      -> (and (not (zero? ok)) code)))
-(define-win K32GetProcessMemoryInfo (_fun #:abi 'stdcall _HANDLE _pointer _uint32 -> _int))
-(define-win GetLastError (_fun #:abi 'stdcall -> _uint32))
-(define-win CreateJobObjectW (_fun #:abi 'stdcall _pointer _pointer -> _HANDLE))
-(define-win SetInformationJobObject (_fun #:abi 'stdcall _HANDLE _int _pointer _uint32 -> _int))
-(define-win AssignProcessToJobObject (_fun #:abi 'stdcall _HANDLE _HANDLE -> _int))
-(define-win CreateIoCompletionPort (_fun #:abi 'stdcall _HANDLE _HANDLE _uintptr _uint32 -> _HANDLE))
+(define-win K32GetProcessMemoryInfo (_fun _HANDLE _pointer _uint32 -> _int))
+(define-win GetLastError (_fun -> _uint32))
+(define-win CreateJobObjectW (_fun _pointer _pointer -> _HANDLE))
+(define-win SetInformationJobObject (_fun _HANDLE _int _pointer _uint32 -> _int))
+(define-win AssignProcessToJobObject (_fun _HANDLE _HANDLE -> _int))
+(define-win CreateIoCompletionPort (_fun _HANDLE _HANDLE _uintptr _uint32 -> _HANDLE))
 (define-win GetQueuedCompletionStatus
-  (_fun #:abi 'stdcall _HANDLE (msg : (_ptr o _uint32)) (key : (_ptr o _uintptr)) (ov : (_ptr o _pointer)) _uint32
+  (_fun _HANDLE (msg : (_ptr o _uint32)) (key : (_ptr o _uintptr)) (ov : (_ptr o _pointer)) _uint32
         -> (ok : _int) -> (and (not (zero? ok)) msg)))
 
 (define PROCESS_TERMINATE #x1)

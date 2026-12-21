@@ -33,9 +33,9 @@
 (define ole32 (and windows? (ffi-lib "ole32.dll")))
 (define SHGetKnownFolderPath
   (and shell32 (get-ffi-obj "SHGetKnownFolderPath" shell32
-                            (_fun #:abi 'stdcall _bytes _uint32 _pointer (out : (_ptr o _pointer))
+                            (_fun _bytes _uint32 _pointer (out : (_ptr o _pointer))
                                   -> (hr : _int32) -> (values hr out)))))
-(define CoTaskMemFree (and ole32 (get-ffi-obj "CoTaskMemFree" ole32 (_fun #:abi 'stdcall _pointer -> _void))))
+(define CoTaskMemFree (and ole32 (get-ffi-obj "CoTaskMemFree" ole32 (_fun _pointer -> _void))))
 
 ;; The wide string at p, up to its NUL.
 (define (wide-string-at p)

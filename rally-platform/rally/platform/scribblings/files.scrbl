@@ -87,10 +87,11 @@ One change per path, @racket['rescan]s first, then in path order. A path's kinds
 order: added then removed is nothing, removed then added is modified, added then modified stays
 added, and anything then removed is removed.
 @examples[#:eval ev
-  (fold-changes (list (file-change 'added (string->path "/n/a") 'file)
-                      (file-change 'removed (string->path "/n/a") 'file)
-                      (file-change 'removed (string->path "/n/b") 'file)
-                      (file-change 'added (string->path "/n/b") 'file)))]}
+  (define a (build-path (find-system-path 'temp-dir) "a"))
+  (define b (build-path (find-system-path 'temp-dir) "b"))
+  (map file-change-kind
+       (fold-changes (list (file-change 'added a 'file) (file-change 'removed a 'file)
+                           (file-change 'removed b 'file) (file-change 'added b 'file))))]}
 
 @section[#:tag "files-backends"]{Backends}
 

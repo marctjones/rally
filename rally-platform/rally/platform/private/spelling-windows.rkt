@@ -14,11 +14,11 @@
 (define-syntax-rule (define-win name lib type)
   (define name (and lib (get-ffi-obj (symbol->string 'name) lib type (lambda () #f)))))
 
-(define-win CoInitializeEx ole32 (_fun #:abi 'stdcall _pointer _uint32 -> _int32))
+(define-win CoInitializeEx ole32 (_fun _pointer _uint32 -> _int32))
 (define-win CoCreateInstance ole32
-  (_fun #:abi 'stdcall _bytes _pointer _uint32 _bytes (out : (_ptr o _pointer)) -> (hr : _int32) -> (values hr out)))
-(define-win CoTaskMemFree ole32 (_fun #:abi 'stdcall _pointer -> _void))
-(define-win GetUserDefaultLocaleName kernel32 (_fun #:abi 'stdcall _pointer _int -> _int))
+  (_fun _bytes _pointer _uint32 _bytes (out : (_ptr o _pointer)) -> (hr : _int32) -> (values hr out)))
+(define-win CoTaskMemFree ole32 (_fun _pointer -> _void))
+(define-win GetUserDefaultLocaleName kernel32 (_fun _pointer _int -> _int))
 
 (define COINIT_APARTMENTTHREADED 2)
 (define CLSCTX_INPROC_SERVER 1)
@@ -41,7 +41,7 @@
 
 ;; The method at vtable slot i of a COM object, as a procedure of the given type (object first).
 (define (method obj i type) (cast (ptr-ref (ptr-ref obj _pointer) _pointer i) _pointer type))
-(define (release! obj) (when obj ((method obj 2 (_fun #:abi 'stdcall _pointer -> _uint32)) obj)) (void))
+(define (release! obj) (when obj ((method obj 2 (_fun _pointer -> _uint32)) obj)) (void))
 
 (define (check-hr who hr)
   (unless (>= hr 0)
@@ -63,7 +63,7 @@
 
 ;; Every string of an IEnumString, which is released after.
 (define (enum-strings e)
-  (define next (method e 3 (_fun #:abi 'stdcall _pointer _uint32 (s : (_ptr o _pointer)) (_ptr o _uint32)
+  (define next (method e 3 (_fun _pointer _uint32 (s : (_ptr o _pointer)) (_ptr o _uint32)
                                  -> (hr : _int32) -> (values hr s))))
   (begin0
     (let loop ([acc '()])
@@ -100,14 +100,14 @@
                (define supported?
                  (call-with-wide tag
                    (lambda (w)
-                     ((method f 4 (_fun #:abi 'stdcall _pointer _pointer (b : (_ptr o _int)) -> (hr : _int32) -> (and (>= hr 0) (not (zero? b)))))
+                     ((method f 4 (_fun _pointer _pointer (b : (_ptr o _int)) -> (hr : _int32) -> (and (>= hr 0) (not (zero? b)))))
                       f w))))
                (unless supported?
                  (raise (exn:fail:unsupported (format "spelling: no dictionary for ~a" tag) (current-continuation-marks))))
                (call-with-wide tag
                  (lambda (w)
                    (define-values (hr c)
-                     ((method f 5 (_fun #:abi 'stdcall _pointer _pointer (c : (_ptr o _pointer)) -> (hr : _int32) -> (values hr c)))
+                     ((method f 5 (_fun _pointer _pointer (c : (_ptr o _pointer)) -> (hr : _int32) -> (values hr c)))
                       f w))
                    (check-hr "CreateSpellChecker" hr)
                    c)))))
@@ -116,7 +116,7 @@
   (call-with-wide word
     (lambda (w)
       (define-values (hr e)
-        ((method c 5 (_fun #:abi 'stdcall _pointer _pointer (e : (_ptr o _pointer)) -> (hr : _int32) -> (values hr e))) c w))
+        ((method c 5 (_fun _pointer _pointer (e : (_ptr o _pointer)) -> (hr : _int32) -> (values hr e))) c w))
       (if (and (>= hr 0) e) (enum-strings e) '()))))
 
 ;; utf16->char: a vector from each UTF-16 index (and the end) to its string position
@@ -128,7 +128,7 @@
     (if (>= (char->integer c) #x10000) (begin (vector-set! v (add1 u) i) (+ u 2)) (add1 u)))
   v)
 
-(define ulong-getter (_fun #:abi 'stdcall _pointer (v : (_ptr o _uint32)) -> (hr : _int32) -> v))
+(define ulong-getter (_fun _pointer (v : (_ptr o _uint32)) -> (hr : _int32) -> v))
 
 (define (check text lang)
   (define c (checker-for lang))
@@ -137,9 +137,9 @@
   (call-with-wide text
     (lambda (w)
       (define-values (hr errors)
-        ((method c 4 (_fun #:abi 'stdcall _pointer _pointer (e : (_ptr o _pointer)) -> (hr : _int32) -> (values hr e))) c w))
+        ((method c 4 (_fun _pointer _pointer (e : (_ptr o _pointer)) -> (hr : _int32) -> (values hr e))) c w))
       (check-hr "ISpellChecker::Check" hr)
-      (define next (method errors 3 (_fun #:abi 'stdcall _pointer (e : (_ptr o _pointer)) -> (hr : _int32) -> (values hr e))))
+      (define next (method errors 3 (_fun _pointer (e : (_ptr o _pointer)) -> (hr : _int32) -> (values hr e))))
       (begin0
         (let loop ([acc '()])
           (define-values (hr err) (next errors))
@@ -155,7 +155,7 @@
                (case action
                  [(1) (misspelling (vector-ref index start) (vector-ref index end) (suggest c word))]   ; get suggestions
                  [(2) (define-values (rhr r)                                                       ; replace
-                        ((method err 6 (_fun #:abi 'stdcall _pointer (r : (_ptr o _pointer)) -> (hr : _int32) -> (values hr r))) err))
+                        ((method err 6 (_fun _pointer (r : (_ptr o _pointer)) -> (hr : _int32) -> (values hr r))) err))
                       (misspelling (vector-ref index start) (vector-ref index end)
                                    (if (and (>= rhr 0) r) (list (take-wide! r)) '()))]
                  [else #f]))                                                                       ; delete: a repeated word
@@ -166,25 +166,25 @@
 (define (languages)
   (define f (the-factory))
   (define-values (hr e)
-    ((method f 3 (_fun #:abi 'stdcall _pointer (e : (_ptr o _pointer)) -> (hr : _int32) -> (values hr e))) f))
+    ((method f 3 (_fun _pointer (e : (_ptr o _pointer)) -> (hr : _int32) -> (values hr e))) f))
   (check-hr "get_SupportedLanguages" hr)
   (enum-strings e))
 
 (define (learn! word lang)
   (define c (checker-for lang))
   (call-with-wide (plain-apostrophes word)
-    (lambda (w) (check-hr "ISpellChecker::Add" ((method c 6 (_fun #:abi 'stdcall _pointer _pointer -> _int32)) c w)))))
+    (lambda (w) (check-hr "ISpellChecker::Add" ((method c 6 (_fun _pointer _pointer -> _int32)) c w)))))
 
 ;; Remove is on ISpellChecker2 (Windows 10 and later), slot 17 after ISpellChecker's fourteen methods.
 (define (forget! word lang)
   (define c (checker-for lang))
   (define-values (hr c2)
-    ((method c 0 (_fun #:abi 'stdcall _pointer _bytes (o : (_ptr o _pointer)) -> (hr : _int32) -> (values hr o))) c IID_ISpellChecker2))
+    ((method c 0 (_fun _pointer _bytes (o : (_ptr o _pointer)) -> (hr : _int32) -> (values hr o))) c IID_ISpellChecker2))
   (unless (and (>= hr 0) c2)
     (raise (exn:fail:unsupported "forget-word!: this Windows has no ISpellChecker2 (Windows 10 or later)"
                                  (current-continuation-marks))))
   (call-with-wide (plain-apostrophes word)
-    (lambda (w) (check-hr "ISpellChecker2::Remove" ((method c2 17 (_fun #:abi 'stdcall _pointer _pointer -> _int32)) c2 w))))
+    (lambda (w) (check-hr "ISpellChecker2::Remove" ((method c2 17 (_fun _pointer _pointer -> _int32)) c2 w))))
   (release! c2))
 
 (define (windows-spelling-backend)

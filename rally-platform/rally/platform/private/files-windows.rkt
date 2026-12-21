@@ -43,7 +43,7 @@
 (define-cstruct _SHFILEOPSTRUCTW
   ([hwnd _pointer] [wFunc _uint] [pFrom _pointer] [pTo _pointer] [fFlags _uint16]
    [fAnyOperationsAborted _int] [hNameMappings _pointer] [lpszProgressTitle _pointer]))
-(define-win SHFileOperationW shell32 (_fun #:abi 'stdcall _SHFILEOPSTRUCTW-pointer -> _int))
+(define-win SHFileOperationW shell32 (_fun _SHFILEOPSTRUCTW-pointer -> _int))
 
 (define (recycle! p)
   ;; pFrom is a list of names, each NUL-terminated, ended by an empty one
@@ -58,12 +58,12 @@
 
 ;; ---- reveal and open ------------------------------------------------------------------------
 
-(define-win CoInitializeEx ole32 (_fun #:abi 'stdcall _pointer _uint32 -> _int32))
-(define-win ILCreateFromPathW shell32 (_fun #:abi 'stdcall #:save-errno 'windows _string/utf-16 -> _pointer))
-(define-win ILFree shell32 (_fun #:abi 'stdcall _pointer -> _void))
-(define-win SHOpenFolderAndSelectItems shell32 (_fun #:abi 'stdcall _pointer _uint _pointer _uint32 -> _int32))
+(define-win CoInitializeEx ole32 (_fun _pointer _uint32 -> _int32))
+(define-win ILCreateFromPathW shell32 (_fun #:save-errno 'windows _string/utf-16 -> _pointer))
+(define-win ILFree shell32 (_fun _pointer -> _void))
+(define-win SHOpenFolderAndSelectItems shell32 (_fun _pointer _uint _pointer _uint32 -> _int32))
 (define-win ShellExecuteW shell32
-  (_fun #:abi 'stdcall _pointer _string/utf-16 _string/utf-16 _pointer _pointer _int -> _intptr))
+  (_fun _pointer _string/utf-16 _string/utf-16 _pointer _pointer _int -> _intptr))
 (define COINIT_APARTMENTTHREADED #x2)
 (define SW_SHOWNORMAL 1)
 
@@ -82,7 +82,7 @@
 
 ;; ---- cloud placeholders ---------------------------------------------------------------------
 
-(define-win GetFileAttributesW kernel32 (_fun #:abi 'stdcall _string/utf-16 -> _uint32))
+(define-win GetFileAttributesW kernel32 (_fun _string/utf-16 -> _uint32))
 (define FILE_ATTRIBUTE_OFFLINE #x1000)
 (define FILE_ATTRIBUTE_RECALL_ON_OPEN #x40000)
 (define FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS #x400000)
@@ -97,15 +97,15 @@
 ;; ---- ReadDirectoryChangesW ------------------------------------------------------------------
 
 (define-win CreateFileW kernel32
-  (_fun #:abi 'stdcall #:save-errno 'windows _string/utf-16 _uint32 _uint32 _pointer _uint32 _uint32 _pointer -> _HANDLE))
-(define-win CreateEventW kernel32 (_fun #:abi 'stdcall _pointer _int _int _pointer -> _HANDLE))
-(define-win ResetEvent kernel32 (_fun #:abi 'stdcall _HANDLE -> _int))
-(define-win CloseHandle kernel32 (_fun #:abi 'stdcall _HANDLE -> _int))
-(define-win CancelIoEx kernel32 (_fun #:abi 'stdcall _HANDLE _pointer -> _int))
+  (_fun #:save-errno 'windows _string/utf-16 _uint32 _uint32 _pointer _uint32 _uint32 _pointer -> _HANDLE))
+(define-win CreateEventW kernel32 (_fun _pointer _int _int _pointer -> _HANDLE))
+(define-win ResetEvent kernel32 (_fun _HANDLE -> _int))
+(define-win CloseHandle kernel32 (_fun _HANDLE -> _int))
+(define-win CancelIoEx kernel32 (_fun _HANDLE _pointer -> _int))
 (define-win ReadDirectoryChangesW kernel32
-  (_fun #:abi 'stdcall #:save-errno 'windows _HANDLE _pointer _uint32 _int _uint32 _pointer _pointer _pointer -> _int))
+  (_fun #:save-errno 'windows _HANDLE _pointer _uint32 _int _uint32 _pointer _pointer _pointer -> _int))
 (define-win GetOverlappedResult kernel32
-  (_fun #:abi 'stdcall #:blocking? #t _HANDLE _pointer _pointer _int -> _int))
+  (_fun #:blocking? #t _HANDLE _pointer _pointer _int -> _int))
 
 (define FILE_LIST_DIRECTORY 1)
 (define FILE_SHARE_ALL 7)                 ; read, write, delete
