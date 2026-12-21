@@ -34,7 +34,7 @@
 ;; burst of input costs one frame per vsync. render! is also the render-now a backend may call
 ;; inside an OS callback (live resize).
 (require racket/contract/base racket/list racket/math racket/class racket/draw
-         "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt"
+         "../../action.rkt" "../../invoker.rkt" "../../signal.rkt" "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt"
          "../../accessibility-bridge.rkt" "backend.rkt")
 
 (struct native-window (backend handle root [bitmap #:mutable] [pending? #:mutable]
@@ -82,7 +82,12 @@
 ;; handle -> native-window, for the windows open in this process
 (define windows (make-hasheq))
 (define started (make-hasheq))   ; backend -> #t once started
-(define (ensure-started! b) (unless (hash-ref started b #f) ((backend-start! b)) (hash-set! started b #t)))
+(define (ensure-started! b)
+  (unless (hash-ref started b #f)
+    ((backend-start! b))
+    (hash-set! started b #t)
+    ;; a signal written from another thread (signal-post!) is set here, on the host's thread
+    (set-signal-wake! (lambda () (native-host-queue! b run-posted-signals!)))))
 
 ;; The displays: the OS is asked once its window system has started (GTK knows none before).
 (define (native-screens b) (ensure-started! b) ((backend-screens b)))
@@ -187,14 +192,15 @@
     [(host-file-chosen? e)
      (define k (hash-ref choosers (host-file-chosen-token e) #f))
      (hash-remove! choosers (host-file-chosen-token e))
-     (when k (k (host-file-chosen-paths e)))]
+     (when k (perform k (host-file-chosen-paths e)))]
     [(host-choice-made? e)
      (define k (hash-ref choosers (host-choice-made-token e) #f))
      (hash-remove! choosers (host-choice-made-token e))
-     (when k (k (host-choice-made-index e)))]
+     (when k (perform k (host-choice-made-index e)))]
     [(host-appearance? e)
      (for ([nw (in-hash-values windows)] #:when (native-window-follow nw))
-       (root-set-theme! (native-window-root nw) ((native-window-follow nw) (host-appearance-mode e))))]
+       (define t (perform #:default #f (native-window-follow nw) (host-appearance-mode e)))
+       (when t (root-set-theme! (native-window-root nw) t)))]
     [else
      (define nw (window-of (event-window e)))
      (when nw
@@ -203,7 +209,7 @@
          [(host-frame? e) (render! nw)]
          [(host-resize? e) (request! nw)]
          ;; the person closed it (close box, Command-W, Quit): the program hears so, then it closes
-         [(host-close? e) (unless (native-window-closed? nw) ((native-window-on-close nw)) (native-window-close! nw))]
+         [(host-close? e) (unless (native-window-closed? nw) (perform (native-window-on-close nw)) (native-window-close! nw))]
          [(host-pointer? e)
           (root-pointer! r (host-pointer-type e) (host-pointer-x e) (host-pointer-y e)
                          #:button (or (host-pointer-button e) 'left) #:clicks (max 1 (host-pointer-clicks e))
@@ -213,10 +219,9 @@
                          #:mods (host-wheel-mods e))]
          [(host-key? e) (root-key! r (host-key-type e) (host-key-key e) #:mods (host-key-mods e))]
          [(host-text? e) (text-input! r e)]
-         [(host-focus? e) ((native-window-on-activate nw) (and (host-focus-in? e) #t))]
+         [(host-focus? e) (perform (native-window-on-activate nw) (host-focus-in? e))]
          ;; a menu-bar.rkt command's action (the backend passes it as the id)
-         [(host-menu? e) (let ([a (host-menu-id e)]) (when (procedure? a) (a)))]
-
+         [(host-menu? e) (let ([a (host-menu-id e)]) (when (procedure? a) (perform a)))]
          [(host-accessibility-action? e)
           (define s (native-window-session nw))
           ;; AccessKit's click is press, toggle or select, whichever the node has
@@ -269,7 +274,7 @@
   (let loop ()
     (define q (locked w (lambda () (begin0 (work-queue w) (set-work-queue! w '())))))
     (unless (null? q)
-      (for ([f (in-list q)]) (event-wrapper f))
+      (for ([f (in-list q)]) (event-wrapper (lambda () (perform f))))
       (loop)))
   (define now (current-inexact-milliseconds))
   (define-values (due later)
@@ -277,7 +282,7 @@
                 (define-values (due later) (partition (lambda (t) (<= (mcar t) now)) (work-timers w)))
                 (set-work-timers! w later)
                 (values due later))))
-  (for ([t (in-list (sort due < #:key mcar))]) (event-wrapper (mcdr t))))
+  (for ([t (in-list (sort due < #:key mcar))]) (event-wrapper (lambda () (perform (mcdr t))))))
 
 (define (next-timer b)
   (for/fold ([d #f]) ([t (in-list (let ([w (work-of b)]) (locked w (lambda () (work-timers w)))))])

@@ -4,8 +4,16 @@
 ;; conversion, an autorelease pool form, and macOS's virtual key codes as Rally's key names.
 ;; Instantiating this module opens the frameworks, so only the Cocoa host requires it, and only
 ;; host/select.rkt loads that, on macOS. It requires nothing of racket/gui.
-(require ffi/unsafe ffi/unsafe/objc ffi/unsafe/define)
-(provide (all-from-out ffi/unsafe/objc)
+;;
+;; Callbacks from Objective-C, over host/native/callback.rkt's guarded:
+;;   (define-callback-class name super #:protocols (p ...) [ivar ...] method ...)
+;;       define-objc-class, whose every method body must be (guarded default body ...), a constant or
+;;       a name: an unguarded one is a syntax error
+;;   (completion-block proc)   a block for a completion handler that takes an integer: (proc n). The
+;;       block, and what it needs, live until it has run once
+(require ffi/unsafe ffi/unsafe/objc ffi/unsafe/define "../native/callback.rkt" (for-syntax racket/base))
+(provide (except-out (all-from-out ffi/unsafe/objc) define-objc-class objc-block)
+         guarded define-callback-class completion-block
          define-appkit define-foundation define-cf define-cg
          _CGFloat _NSInteger _NSUInteger
          (struct-out NSPoint) _NSPoint (struct-out NSSize) _NSSize (struct-out NSRect) _NSRect
@@ -46,6 +54,35 @@
     (begin0 (let () body ...) (tellv pool release))))
 (define (retain o) (when o (tellv o retain)) o)
 (define (release o) (when o (tellv o release)))
+
+;; ---- callbacks ------------------------------------------------------------------------------------------
+
+(define-syntax (define-callback-class stx)
+  (define (check-method! m)
+    (syntax-case m ()
+      [(kind type signature body)
+       (syntax-case #'body (guarded)
+         [(guarded default e0 e ...) (void)]
+         [b (or (identifier? #'b) (memv (syntax-e #'b) '(#t #f)) (number? (syntax-e #'b))) (void)]
+         [b (raise-syntax-error 'define-callback-class "a method's body must be (guarded default body ...)" m #'b)])]
+      [_ (raise-syntax-error 'define-callback-class "a method has one body: (guarded default body ...)" m)]))
+  (syntax-case stx ()
+    [(_ name super #:protocols protocols ivars method ...)
+     (begin (for-each check-method! (syntax->list #'(method ...)))
+            #'(define-objc-class name super #:protocols protocols ivars method ...))]
+    [(_ name super ivars method ...)
+     (begin (for-each check-method! (syntax->list #'(method ...)))
+            #'(define-objc-class name super ivars method ...))]))
+
+(define blocks (make-hasheq))   ; the boxes that keep blocks AppKit has not called yet
+(define (completion-block proc)
+  (define keep (box null))
+  (hash-set! blocks keep #t)
+  (objc-block (_fun #:atomic? #t #:keep keep _pointer _NSInteger -> _void)
+              (lambda (block n)
+                (hash-remove! blocks keep)
+                (guarded (void) (proc n)))
+              #:keep keep))
 
 ;; ---- keys -------------------------------------------------------------------------------------------
 

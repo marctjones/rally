@@ -39,7 +39,7 @@
 ;; is placed beside the caret.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math racket/string
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/schedule racket/draw/unsafe/cairo-lib
-         "../native/backend.rkt" "../native/accesskit.rkt" "../../geom.rkt"
+         "../native/backend.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt"
          "ffi.rkt" "menu.rkt" "dialogs.rkt" "ime.rkt")
 (provide (contract-out [win32-backend backend?]
                        [win32-available? (c:-> (or/c #t string?))]
@@ -276,13 +276,9 @@
   (define w (hash-ref windows (hwnd-key hwnd) #f))
   (define r
     (and w
-         (with-handlers ([(lambda (e) #t)
-                          (lambda (e)
-                            (log-error "rally win32: window procedure, message ~x: ~a" m (if (exn? e) (exn-message e) e))
-                            #f)])
-           (handle w hwnd m wp lp))))
+         (guarded #f (handle w hwnd m wp lp))))   ; a message that failed gets Windows' own handling
   (or r (DefWindowProcW hwnd m wp lp)))
-(define the-wndproc (function-ptr wndproc _WNDPROC))
+(define the-wndproc (foreign-callback wndproc wndproc-type))
 
 (define (point-of w lp)
   (define s (scale-of w))
@@ -547,13 +543,18 @@
   (with-clipboard
     (lambda ()
       (define h (GlobalAlloc GMEM_MOVEABLE (+ 2 (bytes-length b))))
-      (define p (GlobalLock h))
-      (memcpy p b (bytes-length b))
-      (ptr-set! p _uint16 (quotient (bytes-length b) 2) 0)
-      (GlobalUnlock h)
-      (EmptyClipboard)
-      ;; the clipboard owns the memory once SetClipboardData takes it; else it is ours to free
-      (unless (SetClipboardData CF_UNICODETEXT h) (GlobalFree h))))
+      (define p (and h (GlobalLock h)))
+      (cond
+        [p
+         (memcpy p b (bytes-length b))
+         (ptr-set! p _uint16 (quotient (bytes-length b) 2) 0)
+         (GlobalUnlock h)
+         (EmptyClipboard)
+         ;; the clipboard owns the memory once SetClipboardData takes it; else it is ours to free
+         (unless (SetClipboardData CF_UNICODETEXT h) (GlobalFree h))]
+        [else   ; no memory: the clipboard keeps what it had
+         (when h (GlobalFree h))
+         (log-error "rally win32: no memory for ~a bytes of clipboard text" (bytes-length b))])))
   (void))
 
 ;; ---- dialogs: run from the pump, posting their answers --------------------------------------------
@@ -616,14 +617,15 @@
 ;; is per-monitor DPI aware); a screen's points are its pixels over the window scale of the system DPI.
 (define (monitor-infos)
   (define found '())
-  (call-as-atomic
-   (lambda ()
-     (EnumDisplayMonitors #f #f
-                          (lambda (hmon hdc rect data)
-                            (define mi (make-MONITORINFO (ctype-sizeof _MONITORINFO) (make-RECT 0 0 0 0) (make-RECT 0 0 0 0) 0))
-                            (when (not (zero? (GetMonitorInfoW hmon mi))) (set! found (cons mi found)))
-                            1)
-                          0)))
+  (define each
+    (foreign-callback
+     (lambda (hmon hdc rect data)
+       (define mi (make-MONITORINFO (ctype-sizeof _MONITORINFO) (make-RECT 0 0 0 0) (make-RECT 0 0 0 0) 0))
+       (when (not (zero? (GetMonitorInfoW hmon mi))) (set! found (cons mi found)))
+       1)
+     monitor-enum-type))
+  (call-as-atomic (lambda () (EnumDisplayMonitors #f #f each 0)))
+  (void/reference-sink each)
   (define all (reverse found))
   (append (filter primary? all) (filter (lambda (m) (not (primary? m))) all)))
 (define (primary? mi) (not (zero? (bitwise-and (MONITORINFO-dwFlags mi) MONITORINFOF_PRIMARY))))

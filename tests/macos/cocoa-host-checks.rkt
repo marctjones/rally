@@ -8,7 +8,8 @@
          "../../geom.rkt" "../../element.rkt" "../../layout.rkt" "../../root.rkt" "../../menu-bar.rkt"
          "../../controls/simple.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
-         (only-in "../../host/native/driver.rkt" native-window-handle native-window-frame-times open-windows))
+         (only-in "../../host/native/driver.rkt" native-window-handle native-window-frame-times open-windows)
+         "../host-contract.rkt")
 
 (define cocoa (build-path (let-values ([(d n _) (split-path (variable-reference->module-source (#%variable-reference)))]) d)
                           'up 'up "host" "cocoa"))
@@ -37,6 +38,9 @@
 (define _NSUInteger _ulong) (define _NSInteger _long)
 
 (define (settle [n 6]) (for ([_ (in-range n)]) (run-host-step! #:timeout 0.02)))
+
+;; the backend meets the host contract; the clipboard is the person's, so it is left alone here
+(check-host-contract (from "backend.rkt" 'cocoa-backend))
 
 ;; ---- the window ------------------------------------------------------------------------------------
 

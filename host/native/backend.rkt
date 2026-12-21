@@ -10,12 +10,20 @@
 ;; Threads: the OS calls a backend from its own event loop, often in atomic mode. A backend only
 ;; translates and queues; the driver's thread syncs on (backend-event-evt b), then calls
 ;; (backend-pump! b), which runs the OS loop's ready work and returns the queued host events, oldest
-;; first. A backend that must draw synchronously inside an OS callback (macOS live resize runs a
-;; nested loop) calls the render-now procedure open-window was given.
+;; first. A backend that must draw synchronously inside an OS callback (macOS live resize and Windows'
+;; sizing loop run nested loops, in which no Racket thread runs) calls the render-now procedure
+;; open-window was given. That frame runs in atomic mode, so what it runs (styles, layout, painting,
+;; bound signals) must not block; it is the one thing a callback does besides queueing.
+;; Every procedure a backend gives the OS is made with callback.rkt, so no raise reaches the OS.
+;;
+;; This is the whole of what a host must provide, and the contract on `backend` states it: the driver
+;; asks nothing else of one. test-backend.rkt meets it with no OS at all, and tests/host-contract.rkt
+;; checks any backend's behaviour against it.
 ;;
 ;; Windows. Sizes and positions are in points (logical pixels); a scale may be fractional (1.25).
 ;;   (open-window title w h render-now) -> handle        render-now: (-> void), see above
-;;   (window-present! h bitmap damage)   bitmap: racket/draw bitmap at the window's scale, its
+;;   (window-present! h bitmap damage)   the drawing seam: the driver draws, the backend shows.
+;;                                       bitmap (frame/c): a racket/draw bitmap at the window's scale, its
 ;;                                       pixels w*scale x h*scale; damage: rects in points changed
 ;;                                       since the last present. The backend copies what it needs
 ;;                                       before it returns, so the driver may draw again at once.
@@ -65,10 +73,15 @@
 ;;   (host-accessibility-action window id action arg)    an assistive technology asks for an action
 ;;   (host-file-chosen window token paths)               a file dialog closed (choose-file!)
 ;;   (host-choice-made window token index)               an alert closed (ask-choice!)
-(require racket/contract/base "../../geom.rkt")
+(require racket/contract/base racket/class (only-in racket/draw bitmap%)
+         "../../geom.rkt" (only-in "../../menu-bar.rkt" menu-bar*?)
+         (only-in "../../accessibility-bridge.rkt" accessibility-update?))
 
 (define point/c real?)
 (define scale/c (and/c real? positive?))
+(define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
+;; What the driver draws a frame in and a backend shows.
+(define frame/c (is-a?/c bitmap%))
 
 (struct host-pointer (window type x y button clicks mods) #:transparent)
 (struct host-wheel (window x y dx dy mods) #:transparent)
@@ -99,11 +112,25 @@
                  screens window-set-fullscreen!))
 
 (provide
- (struct-out host-pointer) (struct-out host-wheel) (struct-out host-key) (struct-out host-text)
- (struct-out host-resize) (struct-out host-frame) (struct-out host-close) (struct-out host-focus)
- (struct-out host-appearance) (struct-out host-menu) (struct-out host-accessibility-action)
- (struct-out host-file-chosen) (struct-out host-choice-made) (struct-out host-screen)
  (contract-out
+  [struct host-pointer ([window any/c] [type (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave)]
+                        [x real?] [y real?] [button (or/c #f 'left 'middle 'right)]
+                        [clicks exact-nonnegative-integer?] [mods mods/c])]
+  [struct host-wheel ([window any/c] [x real?] [y real?] [dx real?] [dy real?] [mods mods/c])]
+  [struct host-key ([window any/c] [type (or/c 'key-down 'key-up)] [key (or/c char? symbol?)] [mods mods/c])]
+  [struct host-text ([window any/c] [type (or/c 'compose 'commit)] [text string?]
+                     [start exact-nonnegative-integer?] [length exact-nonnegative-integer?])]
+  [struct host-resize ([window any/c] [w real?] [h real?] [scale scale/c])]
+  [struct host-frame ([window any/c])]
+  [struct host-close ([window any/c])]
+  [struct host-focus ([window any/c] [in? boolean?])]
+  [struct host-appearance ([mode (or/c 'light 'dark)])]
+  [struct host-menu ([window any/c] [id any/c])]
+  [struct host-accessibility-action ([window any/c] [id exact-integer?] [action symbol?] [arg any/c])]
+  [struct host-file-chosen ([window any/c] [token any/c] [paths (or/c #f (listof string?))])]
+  [struct host-choice-made ([window any/c] [token any/c] [index (or/c #f exact-nonnegative-integer?)])]
+  [struct host-screen ([x real?] [y real?] [w real?] [h real?] [scale scale/c])]
+  [frame/c contract?]
   [host-event? (-> any/c boolean?)]
   [struct backend
     ([name symbol?]
@@ -111,7 +138,7 @@
      [event-evt (-> evt?)]
      [pump! (-> (listof host-event?))]
      [open-window (-> string? point/c point/c (-> any) any/c)]
-     [window-present! (-> any/c any/c (listof rect?) any)]
+     [window-present! (-> any/c frame/c (listof rect?) any)]
      [window-size (-> any/c (values point/c point/c))]
      [window-scale (-> any/c scale/c)]
      [window-set-title! (-> any/c string? any)]
@@ -119,8 +146,8 @@
      [window-request-frame! (-> any/c any)]
      [window-set-input-rect! (-> any/c (or/c #f rect?) any)]
      [window-set-input-enabled! (-> any/c boolean? any)]
-     [window-set-menu-bar! (-> any/c any/c any)]
-     [window-attach-accessibility! (-> any/c (-> any/c) (or/c #f (-> any/c any)))]
+     [window-set-menu-bar! (-> any/c (or/c #f menu-bar*?) any)]
+     [window-attach-accessibility! (-> any/c (-> accessibility-update?) (or/c #f (-> accessibility-update? any)))]
      [clipboard-text (-> (or/c #f string?))]
      [set-clipboard-text! (-> string? any)]
      [appearance (-> (or/c 'light 'dark))]

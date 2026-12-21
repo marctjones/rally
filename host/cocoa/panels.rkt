@@ -30,9 +30,6 @@
 
 (define (url->path-string url) (ns->string (tell url path)))
 
-;; The blocks given to AppKit stay reachable until their handler has run.
-(define pending (make-hasheq))
-
 (define (begin-file-panel! ns-window mode title directory name filters multiple? done)
   (with-autorelease
     (define panel (if (eq? mode 'save) (tell NSSavePanel savePanel) (tell NSOpenPanel openPanel)))
@@ -60,21 +57,21 @@
                                           isDirectory: #:type _BOOL #t)))
     (when (and name (eq? mode 'save))
       (tellv panel setNameFieldStringValue: #:type _NSString name))
-    (define keep (box null))
-    (define (finished blk result)
+    ;; whatever goes wrong in reading the answer, done hears one: the caller may be waiting on it
+    (define (finished result)
       (define paths
-        (and (= result 1) ; NSModalResponseOK
-             (if (memq mode '(open folder))
-                 (let ([urls (tell panel URLs)])
-                   (for/list ([i (in-range (tell #:type _NSUInteger urls count))])
-                     (url->path-string (tell urls objectAtIndex: #:type _NSUInteger i))))
-                 (list (url->path-string (tell panel URL))))))
-      (hash-remove! pending keep)
+        (guarded #f
+          (and (= result 1) ; NSModalResponseOK
+               (if (memq mode '(open folder))
+                   (let ([urls (tell panel URLs)])
+                     (for*/list ([i (in-range (tell #:type _NSUInteger urls count))]
+                                 [p (in-value (url->path-string (tell urls objectAtIndex: #:type _NSUInteger i)))]
+                                 #:when p)
+                       p))
+                   (let ([p (url->path-string (tell panel URL))]) (and p (list p)))))))
       (release panel)
-      (done paths))
-    (hash-set! pending keep #t)
-    (define handler
-      (objc-block (_fun #:atomic? #t #:keep keep _pointer _NSInteger -> _void) finished #:keep keep))
+      (done (and (pair? paths) paths)))
+    (define handler (completion-block finished))
     (if ns-window
         (tellv panel beginSheetModalForWindow: ns-window completionHandler: #:type _pointer handler)
         (tellv panel beginWithCompletionHandler: #:type _pointer handler))))
@@ -92,18 +89,15 @@
       (cond
         [(eqv? i default) (tellv b setKeyEquivalent: #:type _NSString "\r")]
         [(equal? (tell #:type _NSString b keyEquivalent) "\r") (tellv b setKeyEquivalent: #:type _NSString "")]))
-    (define keep (box null))
-    (define (finished blk response)
+    (define (finished response)
       (define i (- response NSAlertFirstButtonReturn))
-      (hash-remove! pending keep)
       (release alert)
       (done (and (<= 0 i) (< i (length buttons)) i)))
-    (hash-set! pending keep #t)
     (cond
       [ns-window
        (tellv alert beginSheetModalForWindow: ns-window
               completionHandler: #:type _pointer
-              (objc-block (_fun #:atomic? #t #:keep keep _pointer _NSInteger -> _void) finished #:keep keep))]
+              (completion-block finished))]
       [else
        ;; no window to attach a sheet to: app-modal, which runs AppKit's loop until it is answered
-       (finished #f (tell #:type _NSInteger alert runModal))])))
+       (finished (tell #:type _NSInteger alert runModal))])))

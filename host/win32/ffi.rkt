@@ -7,7 +7,7 @@
 ;;
 ;; On another OS the libraries are absent and every binding raises when called, so the module
 ;; still loads (the layering test and `raco make` read it everywhere).
-(require ffi/unsafe ffi/unsafe/define)
+(require ffi/unsafe ffi/unsafe/define "../native/callback.rkt")
 (provide (all-defined-out))
 
 (define windows? (eq? (system-type 'os) 'windows))
@@ -46,7 +46,8 @@
 (define-cstruct _RECT ([left _LONG] [top _LONG] [right _LONG] [bottom _LONG]) #:malloc-mode 'atomic-interior)
 (define-cstruct _MSG ([hwnd _HWND] [message _UINT] [wParam _WPARAM] [lParam _LPARAM] [time _DWORD]
                       [pt _POINT] [lPrivate _DWORD]) #:malloc-mode 'atomic-interior)
-(define _WNDPROC (_wfun #:atomic? #t #:keep #t _HWND _UINT _WPARAM _LPARAM -> _LRESULT))
+;; the types of callbacks, each with what one answers when it raises (host/native/callback.rkt)
+(define wndproc-type (callback-type (_wfun #:atomic? #t _HWND _UINT _WPARAM _LPARAM -> _LRESULT) 0))
 (define-cstruct _WNDCLASSEXW ([cbSize _UINT] [style _UINT] [lpfnWndProc _fpointer] [cbClsExtra _int]
                               [cbWndExtra _int] [hInstance _HINSTANCE] [hIcon _pointer] [hCursor _pointer]
                               [hbrBackground _pointer] [lpszMenuName _pointer] [lpszClassName _pointer]
@@ -148,8 +149,8 @@
 ;; displays and full screen
 (define-cstruct _MONITORINFO ([cbSize _DWORD] [rcMonitor _RECT] [rcWork _RECT] [dwFlags _DWORD]) #:malloc-mode 'atomic-interior)
 (define MONITORINFOF_PRIMARY 1)
-(define _MONITORENUMPROC (_wfun _pointer _pointer _pointer _LPARAM -> _BOOL))
-(define-user32 EnumDisplayMonitors (_wfun _pointer _pointer _MONITORENUMPROC _LPARAM -> _BOOL))
+(define monitor-enum-type (callback-type (_wfun #:atomic? #t _pointer _pointer _pointer _LPARAM -> _BOOL) 1))
+(define-user32 EnumDisplayMonitors (_wfun _pointer _pointer _fpointer _LPARAM -> _BOOL))
 (define-user32 GetMonitorInfoW (_wfun _pointer _MONITORINFO-pointer -> _BOOL))
 (define-user32 GetWindowRect (_wfun _HWND _RECT-pointer -> _BOOL))
 (define-user32 GetWindowLongPtrW (_wfun _HWND _int -> _intptr))

@@ -129,14 +129,9 @@
 
 (import-protocol NSTextInputClient)
 
-;; An exception must not leave an Objective-C callback.
-(define-syntax-rule (guarded default body ...)
-  (with-handlers ([exn:fail? (lambda (x) (log-error "rally/host/cocoa: ~a" (exn-message x)) default)])
-    body ...))
-
 (define zero-rect (make-NSRect (make-NSPoint 0.0 0.0) (make-NSSize 0.0 0.0)))
 
-(define-objc-class RallyView NSView
+(define-callback-class RallyView NSView
   #:protocols (NSTextInputClient)
   [owner]
   [-a _BOOL (isFlipped) #t]
@@ -179,7 +174,7 @@
             (let ([t (vector-ref c 0)] [s (vector-ref c 1)] [n (vector-ref c 2)])
               (make-NSRange (utf16-length (substring t 0 s)) (utf16-length (substring t s (+ s n)))))
             (make-NSRange 0 0)))]
-  [-a _id (validAttributesForMarkedText) (tell NSArray array)]
+  [-a _id (validAttributesForMarkedText) (guarded #f (tell NSArray array))]
   [-a _id (attributedSubstringForProposedRange: [_NSRange r] actualRange: [_pointer ar]) #f]
   [-a _NSUInteger (characterIndexForPoint: [_NSPoint p]) NSNotFound]
   [-a _NSRect (firstRectForCharacterRange: [_NSRange r] actualRange: [_pointer ar])
@@ -204,7 +199,7 @@
       (guarded #f (let ([w (owner-of self)]) (and w (window-accessibility w) (ax-hit (window-accessibility w) p))))]
   [-a _BOOL (isAccessibilityElement) #f])
 
-(define-objc-class RallyWindow NSWindow
+(define-callback-class RallyWindow NSWindow
   [owner]
   [-a _BOOL (canBecomeKeyWindow) #t]
   [-a _BOOL (canBecomeMainWindow) #t]
@@ -216,7 +211,8 @@
         (when w
           (cond
             ;; AppKit's live-resize loop: no Racket thread runs until the mouse is released, so the
-            ;; driver's frame runs here, inside this callback
+            ;; driver's frame runs here, inside this callback, in atomic mode (backend.rkt says what
+            ;; that asks of a frame)
             [(tell #:type _BOOL self inLiveResize) ((window-render-now w))]
             [else (define-values (vw vh) (size-of w))
                   (queue-event! (host-resize w vw vh (scale-of w)))])))]
@@ -320,13 +316,14 @@
 
 ;; The system's light or dark mode changing: NSApp's effectiveAppearance, observed (key-value
 ;; observing), becomes a host-appearance event when the mode it names changes.
-(define-objc-class RallyAppearanceObserver NSObject
+(define-callback-class RallyAppearanceObserver NSObject
   [last]
   [-a _void (observeValueForKeyPath: [_id path] ofObject: [_id obj] change: [_id change] context: [_pointer ctx])
-      (define now (appearance))
-      (unless (eq? now last)
-        (set! last now)
-        (queue-event! (host-appearance now)))])
+      (guarded (void)
+        (define now (appearance))
+        (unless (eq? now last)
+          (set! last now)
+          (queue-event! (host-appearance now))))])
 (define appearance-observer #f)
 (define (observe-appearance!)
   (unless appearance-observer

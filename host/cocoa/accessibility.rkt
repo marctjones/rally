@@ -5,7 +5,8 @@
 ;; node's life, which macOS's accessibility clients pull from: the window's view answers
 ;; accessibilityChildren, accessibilityFocusedUIElement and accessibilityHitTest: from here, and
 ;; each proxy answers its role, label, value, frame, parent, children, states and press. Changes
-;; are announced with NSAccessibilityPostNotification (focus, value, layout). An action a client asks
+;; are announced with NSAccessibilityPostNotification (focus, value, layout), and what a live node now
+;; says with an announcement VoiceOver speaks. An action a client asks
 ;; for is handed to on-action, which queues it for the driver, which runs it as input would.
 ;;
 ;; AccessKit (design §9: the optional rally-accessibility package, one adapter per OS) would sit at
@@ -21,13 +22,30 @@
 (provide make-ax-bridge ax-update! ax-detach! ax-children ax-focused ax-hit ax-node ax-proxy ax-root-id ax-focus-id
          ax-role-of ax-press!)
 
-(import-class NSAccessibilityElement NSMutableArray NSArray NSNumber)
+(import-class NSAccessibilityElement NSMutableArray NSArray NSNumber NSMutableDictionary)
 
 (define-appkit NSAccessibilityPostNotification (_fun _id _id -> _void))
 (define-appkit NSAccessibilityFocusedUIElementChangedNotification _id)
 (define-appkit NSAccessibilityValueChangedNotification _id)
 (define-appkit NSAccessibilityLayoutChangedNotification _id)
 (define-appkit NSAccessibilityTitleChangedNotification _id)
+(define-appkit NSAccessibilityPostNotificationWithUserInfo (_fun _id _id _id -> _void))
+(define-appkit NSAccessibilityAnnouncementRequestedNotification _id)
+(define-appkit NSAccessibilityAnnouncementKey _id)
+(define-appkit NSAccessibilityPriorityKey _id)
+(define NSAccessibilityPriorityMedium 50)
+(define NSAccessibilityPriorityHigh 90)
+
+;; Speaks text: 'polite waits for what is being said, 'assertive interrupts it.
+(define (announce! view live text)
+  (define info (tell (tell NSMutableDictionary alloc) init))
+  (tellv info setObject: #:type _NSString text forKey: NSAccessibilityAnnouncementKey)
+  (tellv info setObject: (tell NSNumber numberWithInteger: #:type _NSInteger
+                               (if (eq? live 'assertive) NSAccessibilityPriorityHigh NSAccessibilityPriorityMedium))
+         forKey: NSAccessibilityPriorityKey)
+  (NSAccessibilityPostNotificationWithUserInfo (or (tell view window) view)
+                                               NSAccessibilityAnnouncementRequestedNotification info)
+  (tellv info release))
 
 ;; ---- roles ------------------------------------------------------------------------------------------
 
@@ -89,7 +107,8 @@
       (NSAccessibilityPostNotification (ax-proxy b (car c)) NSAccessibilityValueChangedNotification))
     (when structure? (NSAccessibilityPostNotification (bridge-view b) NSAccessibilityLayoutChangedNotification))
     (when (and focus-changed? (bridge-focus-id b) (ax-node b (bridge-focus-id b)))
-      (NSAccessibilityPostNotification (ax-proxy b (bridge-focus-id b)) NSAccessibilityFocusedUIElementChangedNotification))))
+      (NSAccessibilityPostNotification (ax-proxy b (bridge-focus-id b)) NSAccessibilityFocusedUIElementChangedNotification))
+    (for ([a (in-list (accessibility-update-announcements u))]) (announce! (bridge-view b) (car a) (cdr a)))))
 
 ;; The proxy for a node id, made the first time it is asked for.
 (define (ax-proxy b id)
@@ -144,11 +163,7 @@
 
 (define (node-of self) (let ([b (get-ivar self bridge)]) (and b (ax-node b (get-ivar self node-id)))))
 (define (has? n s) (and n (memq s (accessibility-node-states n)) #t))
-(define-syntax-rule (guarded default body ...)
-  (with-handlers ([exn:fail? (lambda (x) (log-error "rally/host/cocoa accessibility: ~a" (exn-message x)) default)])
-    body ...))
-
-(define-objc-class RallyAXElement NSAccessibilityElement
+(define-callback-class RallyAXElement NSAccessibilityElement
   [bridge node-id]
   [-a _NSString (accessibilityRole)
       (guarded "AXGroup" (let ([n (node-of self)]) (if n (ax-role-of (accessibility-node-role n)) "AXGroup")))]

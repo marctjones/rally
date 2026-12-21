@@ -10,7 +10,7 @@
          (only-in racket/os getpid)
          "../../host/native/driver.rkt" "../../host/native/accesskit.rkt" "../../host/gtk/backend.rkt"
          "../../root.rkt" "../../element.rkt" "../../geom.rkt" "../../layout.rkt"
-         "../../controls/simple.rkt" "../../controls/menu.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt")
+         "../host-contract.rkt" "../../controls/simple.rkt" "../../controls/menu.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt")
 (define-runtime-path atspi-check "atspi-check.py")
 (define-runtime-path fake-portal "fake-settings-portal.py")
 
@@ -29,6 +29,7 @@
 (cond
   [(not (eq? ok? #t)) (skip ok?)]
   [else
+   (check-host-contract gtk-backend #:clipboard? #t)
    (define presses 0)
    (define ok (button "OK" #:action (lambda () (set! presses (add1 presses)))))
    (define field (text-field ""))

@@ -12,7 +12,7 @@
 (require rackunit racket/class racket/draw racket/list racket/file racket/port racket/system racket/string
          ffi/unsafe
          "../../geom.rkt" "../../element.rkt" "../../layout.rkt" "../../root.rkt" "../../menu-bar.rkt"
-         "../../controls/simple.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt"
+         "../host-contract.rkt" "../../controls/simple.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-handle native-window-frame-times open-windows))
 
@@ -21,6 +21,7 @@
 (define (from file name) (dynamic-require (build-path win32 file) name))
 
 (check-eq? (current-host) 'win32 "RALLY_HOST=win32 selects the Win32 host")
+(check-host-contract (from "backend.rkt" 'win32-backend))
 ;; the backend's warnings (a dialog that failed, no DPI awareness) in the log
 (define warnings (make-log-receiver (current-logger) 'warning))
 (void (thread (lambda () (let loop () (eprintf "log: ~a\n" (vector-ref (sync warnings) 1)) (loop)))))

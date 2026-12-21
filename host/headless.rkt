@@ -12,7 +12,8 @@
 ;;   (headless-resize! hl w h) (headless-root hl)
 ;;
 ;; Each input runs a frame after it, as a window's event loop would.
-(require racket/contract/base racket/class racket/draw "../geom.rkt" "../gfx.rkt" "../theme.rkt" "../private/element.rkt" "../root.rkt")
+(require racket/contract/base racket/class racket/draw "../geom.rkt" "../gfx.rkt" "../theme.rkt" "../private/element.rkt" "../root.rkt"
+         (only-in "../signal.rkt" run-posted-signals!))
 (define size/c (and/c real? (not/c negative?)))
 (define damage/c (listof rect?))
 (define (at/c) (-> headless? real? real? damage/c))
@@ -56,6 +57,7 @@
   (root-paint! r g rects))
 
 (define (headless-frame! hl)
+  (run-posted-signals!)   ; what other threads posted, as a host's loop sets it before a frame
   (define d (root-frame! (headless-root hl)))
   (set-headless-frames! hl (add1 (headless-frames hl)))
   (paint! hl d)

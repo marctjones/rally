@@ -17,13 +17,20 @@
 ;;       window procedure calls pump!
 ;;   (accesskit-close! a)   frees the adapter (on Windows, takes its subclass off the window)
 ;;   (update->json u [full? #f])   the TreeUpdate as a jsexpr (for tests)
+;;   (action-argument js starts)   an ActionRequest's argument for the element's action (for tests)
 ;;   (accesskit-set-window-focused! a on?)
+;;
+;; Relations name nodes by id. An element with text-runs (a text input) gets its text as AccessKit has
+;; it: child nodes of the role textRun, each with its characters' lengths in UTF-8 bytes and where its words
+;; start, and a textSelection from anchor to caret. A run's id is made from its element's, so it is the
+;; same from one update to the next. AccessKit counts characters in a byte, so a long run is several.
+;; Selecting a row by its key ('select on a list, tree or grid) has no AccessKit action: the rows' own do.
 ;;
 ;; The window node: the root's node becomes AccessKit's window; its bounds are in surface
 ;; coordinates (points), which AccessKit takes as the window's client coordinates.
-(require racket/contract/base racket/list racket/runtime-path json
+(require racket/contract/base racket/list racket/match racket/runtime-path json
          (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/port
-         "../../geom.rkt" "../../accessibility.rkt" "../../accessibility-bridge.rkt")
+         "../../geom.rkt" "../../semantics.rkt" "../../accessibility.rkt" "../../accessibility-bridge.rkt")
 (provide
  (contract-out
   [accesskit-available? (-> (or/c #t string?))]
@@ -34,6 +41,7 @@
   [accesskit-close! (-> any/c void?)]
   [accesskit-set-window-focused! (-> any/c boolean? void?)]
   [update->json (->* (accessibility-update?) (boolean? #:window-name (or/c #f string?)) jsexpr?)]
+  [action-argument (-> jsexpr? (or/c #f (listof exact-nonnegative-integer?)) any/c)]
   [role->accesskit (-> symbol? string?)]))
 
 ;; ---- the library ------------------------------------------------------------------------------------
@@ -78,7 +86,8 @@
                      setSequentialFocusNavigationStartingPoint setValue showContextMenu))
 (define rally->ak (hasheq 'press 'click 'toggle 'click 'focus 'focus 'expand 'expand 'collapse 'collapse
                           'set-value 'setValue 'show-menu 'showContextMenu 'increment 'increment
-                          'decrement 'decrement 'select 'click))
+                          'decrement 'decrement 'select 'click
+                          'set-selection 'setTextSelection 'replace-selection 'replaceSelectedText))
 (define (action-bits names)
   (for/fold ([b 0]) ([n (in-list names)])
     (define a (hash-ref rally->ak n #f))
@@ -89,15 +98,67 @@
   (for/fold ([b 0]) ([s (in-list states)])
     (bitwise-ior b (case s [(disabled) 512] [(busy) 16] [(read-only) 256] [(multiselectable) 2] [else 0]))))
 
-(define (node->json n window? [window-name #f])
+(define keyed-views '(list list-box tree grid menu))   ; their 'select takes a row's key
+
+;; ---- text ----
+
+;; A text node's runs as AccessKit takes them: (list id start text bounds), at most 200 characters each
+;; (AccessKit's word starts are bytes), at least one, so an empty field has a place for its caret.
+(define run-length 200)
+(define run-id-step (expt 2 40))      ; an element's id is far below, and the sum fits a JSON number
+(define (run-id node k) (+ node (* (add1 k) run-id-step)))
+(define (run-id->index id) (sub1 (quotient id run-id-step)))
+(define (text-pieces n)
+  (define c (accessibility-node-content n))
+  (define pieces
+    (for*/list ([r (in-list (text-content-runs c))]
+                [text (in-value (text-run-text r))]
+                [at (in-range 0 (max 1 (string-length text)) run-length)])
+      (list (+ (text-run-start r) at) (substring text at (min (string-length text) (+ at run-length)))
+            (or (text-run-bounds r) (accessibility-node-bounds n)))))
+  (for/list ([p (in-list (if (null? pieces) (list (list 0 "" (accessibility-node-bounds n))) pieces))] [k (in-naturals)])
+    (cons (run-id (accessibility-node-id n) k) p)))
+
+;; A position in the element's text as AccessKit's: the run that holds it (the later one, between two).
+(define (position->json pieces p)
+  (define piece (or (for/last ([x (in-list pieces)] #:when (<= (cadr x) p)) x) (car pieces)))
+  (hasheq 'node (car piece) 'characterIndex (min (- p (min p (cadr piece))) (string-length (caddr piece)))))
+
+(define (word-starts text)
+  (for/list ([i (in-range (string-length text))]
+             #:when (and (not (char-whitespace? (string-ref text i)))
+                         (or (zero? i) (char-whitespace? (string-ref text (sub1 i))))))
+    i))
+(define (piece->json p)
+  (match-define (list id start text b) p)
+  (list id (hasheq 'role "textRun" 'actions 0 'childActions 0 'flags 0
+                   'properties (let ([h (hasheq 'value text
+                                                'characterLengths (for/list ([c (in-string text)]) (char-utf-8-length c))
+                                                'wordStarts (word-starts text))])
+                                 (if (rect-empty? b) h (hash-set h 'bounds (rect->json b)))))))
+
+(define (rect->json b)
+  (hasheq 'x0 (exact->inexact (rect-x b)) 'y0 (exact->inexact (rect-y b))
+          'x1 (exact->inexact (+ (rect-x b) (rect-w b))) 'y1 (exact->inexact (+ (rect-y b) (rect-h b)))))
+
+;; Rally's relations as AccessKit's properties; some there are one node.
+(define relations
+  (hasheq 'labelled-by '(labelledBy) 'described-by '(describedBy) 'controls '(controls) 'details '(details)
+          'flows-to '(flowTo) 'member-of '(memberOf one) 'error-message '(errorMessage one)))
+(define (relation-props n)
+  (for*/list ([(rel ids) (in-hash (accessibility-node-relations n))]
+              [to (in-value (hash-ref relations rel #f))] #:when (and to (pair? ids)))
+    (cons (car to) (if (null? (cdr to)) ids (car ids)))))
+
+(define (node->json n window? [window-name #f] [pieces '()])
   (define states (accessibility-node-states n))
   (define b (accessibility-node-bounds n))
   (define extras (accessibility-node-extras n))
   (define v (accessibility-node-value n))
   (define props
-    (for/fold ([h (hasheq 'children (accessibility-node-children n))])
+    (for/fold ([h (hasheq 'children (append (accessibility-node-children n) (map car pieces)))])
               ([kv (in-list
-                    (list (cons 'label (or (accessibility-node-name n) (and window? window-name)))
+                    (list* (cons 'label (or (accessibility-node-name n) (and window? window-name)))
                           (cons 'value (and (string? v) v))
                           (cons 'numericValue (and (real? v) (exact->inexact v)))
                           (cons 'toggled (cond [(memq 'checked states) "true"]
@@ -112,26 +173,49 @@
                           (cons 'columnCount (let ([x (assq 'column-count extras)]) (and x (cdr x))))
                           (cons 'rowIndex (let ([x (assq 'row-index extras)]) (and x (cdr x))))
                           (cons 'columnIndex (let ([x (assq 'column-index extras)]) (and x (cdr x))))
-                          (cons 'bounds (and (not (rect-empty? b))
-                                             (hasheq 'x0 (exact->inexact (rect-x b)) 'y0 (exact->inexact (rect-y b))
-                                                     'x1 (exact->inexact (+ (rect-x b) (rect-w b)))
-                                                     'y1 (exact->inexact (+ (rect-y b) (rect-h b))))))))]
+                          (cons 'live (case (accessibility-node-live n) [(polite) "polite"] [(assertive) "assertive"] [else #f]))
+                          (cons 'textSelection
+                                (and (pair? pieces)
+                                     (let ([c (accessibility-node-content n)])
+                                       (hasheq 'anchor (position->json pieces (text-content-anchor c))
+                                               'focus (position->json pieces (text-content-caret c))))))
+                          (cons 'bounds (and (not (rect-empty? b)) (rect->json b)))
+                          (relation-props n)))]
                     #:when (cdr kv))
       (hash-set h (car kv) (if (eq? (cdr kv) 'false) #f (cdr kv)))))
   (define role (if window? "window" (role->accesskit (accessibility-node-role n))))
   ;; a check box with no 'checked state is unchecked, not "no toggle"
   (define props* (if (and (equal? role "checkBox") (not (hash-ref props 'toggled #f))) (hash-set props 'toggled "false") props))
   (list (accessibility-node-id n)
-        (hasheq 'role role 'actions (action-bits (accessibility-node-actions n)) 'childActions 0
+        (hasheq 'role role 'childActions 0
+                'actions (action-bits (if (memq (accessibility-node-role n) keyed-views)
+                                          (remq 'select (accessibility-node-actions n))
+                                          (accessibility-node-actions n)))
                 'flags (flag-bits states) 'properties props*)))
 
 (define (update->json u [full? #f] #:window-name [window-name #f])
   (define root (accessibility-update-root u))
-  (hasheq 'nodes (for/list ([n (in-list (accessibility-update-nodes u))])
-                   (node->json n (= (accessibility-node-id n) root) window-name))
+  (hasheq 'nodes (append*
+                  (for/list ([n (in-list (accessibility-update-nodes u))])
+                    (define pieces (if (accessibility-node-content n) (text-pieces n) '()))
+                    (cons (node->json n (= (accessibility-node-id n) root) window-name pieces) (map piece->json pieces))))
           'tree (and full? (hasheq 'root root 'toolkitName "Rally" 'toolkitVersion 'null))
           'treeId "00000000-0000-0000-0000-000000000000"
           'focus (or (accessibility-update-focus u) root)))
+
+;; An action's argument as Rally's actions take it: a string, a number, or for set-selection a pair of
+;; the anchor and the caret, in the element's own text. starts: where that text's runs start, or #f.
+(define (action-argument js starts)
+  (define (position p)
+    (define k (run-id->index (hash-ref p 'node)))
+    (and starts (< -1 k (length starts)) (+ (list-ref starts k) (hash-ref p 'characterIndex))))
+  (match (hash-ref js 'data #f)
+    [(hash-table ['setTextSelection (hash-table ['anchor a] ['focus f])])
+     (define from (position a)) (define to (position f))
+     (and from to (cons from to))]
+    [(hash-table ['value v]) v]
+    [(hash-table ['numericValue v]) v]
+    [_ #f]))
 
 ;; ---- the adapter ------------------------------------------------------------------------------------
 (struct ak ([ptr #:mutable]))
@@ -141,12 +225,18 @@
   (define p (if hwnd (ak-new-window toolkit "0.1" hwnd wake-message) (ak-new toolkit "0.1")))
   (define a (ak p))
   (define first? #t)
+  (define starts (make-hasheqv))   ; a text node's id -> where each of its runs starts
   (define (adapter u)
     (when (ak-ptr a) (adapter* u)))
   (define (adapter* u)
     (define js (update->json u first? #:window-name (window-name)))
     (set! first? #f)
-    (ak-update p (jsexpr->string (if (hash-ref js 'tree #f) js (hash-remove js 'tree)) #:null 'null)))
+    (define status (ak-update p (jsexpr->string (if (hash-ref js 'tree #f) js (hash-remove js 'tree)) #:null 'null)))
+    (unless (zero? status) (log-error "rally: AccessKit refused a tree update (~a); assistive technology sees the last one" status))
+    (for ([n (in-list (accessibility-update-nodes u))])
+      (hash-set! starts (accessibility-node-id n)
+                 (and (accessibility-node-content n) (map cadr (text-pieces n)))))
+    (for ([id (in-list (accessibility-update-removed u))]) (hash-remove! starts id)))
   (define fd (ak-fd p))
   (define evt (if (>= fd 0) (unsafe-fd->evt fd 'read) never-evt))
   (define (pump!)
@@ -159,10 +249,10 @@
         (define rally (case action
                         [(click) 'press] [(focus) 'focus] [(expand) 'expand] [(collapse) 'collapse]
                         [(setValue) 'set-value] [(showContextMenu) 'show-menu]
-                        [(increment) 'increment] [(decrement) 'decrement] [else #f]))
-        (define data (hash-ref js 'data #f))
-        (define arg (and (hash? data) (or (hash-ref data 'value #f) (hash-ref data 'numericValue #f))))
-        (when rally (post-action! (hash-ref js 'targetNode) rally arg))
+                        [(increment) 'increment] [(decrement) 'decrement]
+                        [(setTextSelection) 'set-selection] [(replaceSelectedText) 'replace-selection] [else #f]))
+        (define target (hash-ref js 'targetNode))
+        (when rally (post-action! target rally (action-argument js (hash-ref starts target #f))))
         (loop))))
   (values adapter evt pump! a))
 

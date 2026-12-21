@@ -59,6 +59,7 @@
 (define-gtk gtk_widget_grab_focus (_fun _pointer -> _gboolean))
 (define-gtk gtk_widget_add_controller (_fun _pointer _pointer -> _void))
 (define-gtk gtk_widget_add_tick_callback (_fun _pointer _fpointer _pointer _pointer -> _uint))
+(define-gtk gtk_widget_remove_tick_callback (_fun _pointer _uint -> _void))
 (define-gtk gtk_widget_get_native (_fun _pointer -> _pointer))
 (define-gtk gtk_native_get_surface (_fun _pointer -> _pointer))
 (define-gtk gtk_widget_set_cursor_from_name (_fun _pointer _string -> _void))
@@ -130,7 +131,7 @@
 (define-gtk gtk_window_unfullscreen (_fun _pointer -> _void))
 (define-gtk gdk_display_get_clipboard (_fun _pointer -> _pointer))
 (define-gtk gdk_clipboard_set_text (_fun _pointer _string/utf-8 -> _void))
-(define-gtk gdk_clipboard_read_text_async (_fun _pointer _pointer _fpointer _pointer -> _void))
+(define-gtk gdk_clipboard_read_text_async (_fun _pointer _pointer _fpointer _intptr -> _void))
 (define-gtk gdk_clipboard_read_text_finish (_fun _pointer _pointer (_ptr io _pointer) -> _pointer))
 
 ;; ---- GIO: the desktop settings portal ------------------------------------------------------------

@@ -19,11 +19,12 @@
 (import-class NSObject NSMenu NSMenuItem NSProcessInfo)
 
 (define actions (make-hasheqv)) ; tag -> thunk
-(define-objc-class RallyMenuTarget NSObject
+(define-callback-class RallyMenuTarget NSObject
   []
   [-a _void (rallyMenuAction: [_id item])
-      (define f (hash-ref actions (tell #:type _NSInteger item tag) #f))
-      (when f (on-action f))])
+      (guarded (void)
+        (define f (hash-ref actions (tell #:type _NSInteger item tag) #f))
+        (when f (on-action f)))])
 (define target (tell (tell RallyMenuTarget alloc) init))
 
 (define main-menu #f)

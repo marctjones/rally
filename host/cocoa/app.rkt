@@ -19,7 +19,7 @@
 ;;   (start!)  (event-evt) -> evt  (pump!) -> host events, oldest first  (queue-event! e)
 ;;   (promote-to-gui!)   a regular application: a Dock icon, the menu bar, in front
 ;;   app  no-activate?  (add-quit-hook! thunk)   Quit (Command-Q) runs the hooks
-(require ffi/unsafe ffi/unsafe/schedule ffi/unsafe/atomic "ffi.rkt")
+(require ffi/unsafe ffi/unsafe/schedule ffi/unsafe/atomic "ffi.rkt" "../native/callback.rkt")
 (provide set-app-name! app start! event-evt pump! queue-event! promote-to-gui! post-dummy-event no-activate?)
 
 (import-class NSObject NSApplication NSEvent NSDate NSUserDefaults NSDictionary NSArray NSRunLoop
@@ -57,12 +57,13 @@
 ;; becoming key.
 (define no-activate? (equal? (getenv "RALLY_NO_ACTIVATE") "1"))
 
-(define-objc-class RallyAppDelegate NSObject
+(define-callback-class RallyAppDelegate NSObject
   []
   [-a _NSUInteger (applicationShouldTerminate: [_id a])
       ;; Quit from the menu: close the windows the ordinary way, and let the program end
-      (for ([h (in-list quit-hooks)]) (h))
-      0] ; NSTerminateCancel: the program ends when its windows are closed
+      (guarded 0
+        (for ([h (in-list quit-hooks)]) (h))
+        0)] ; NSTerminateCancel: the program ends when its windows are closed
   [-a _BOOL (applicationShouldHandleReopen: [_id a] hasVisibleWindows: [_BOOL visible?]) visible?])
 (define quit-hooks '())
 (provide add-quit-hook!)
@@ -98,18 +99,22 @@
     (unless (zero? (c-pipe s)) (error 'rally/host/cocoa "pipe failed"))
     (begin0 (values (ptr-ref s _int 0) (ptr-ref s _int 1)) (free s))))
 
-(define (socket-callback) (c-read ready-fd read-buf 1) (post-dummy-event))
+;; The socket's source is on the main run loop only, so AppKit calls this on the main OS thread, while it
+;; waits in sleep-until-event. That wait is a blocking foreign call, in which Racket has given up its hold
+;; on the thread; #:async-apply is what makes a callback take it back. postEvent:atStart: is one of the
+;; few AppKit methods any thread may call, so it would be safe from another thread too.
+(define socket-callback
+  (foreign-callback (lambda () (c-read ready-fd read-buf 1) (post-dummy-event))
+                    (callback-type (_fun #:atomic? #t #:async-apply (lambda (f) (f)) -> _void) (void))))
 (define _CFIndex _long)
-(define _CFSocketCallBack (_fun #:atomic? #t #:async-apply (lambda (f) (f)) -> _void))
 (define-cf CFAllocatorGetDefault (_fun -> _pointer))
-(define-cf CFSocketCreateWithNative (_fun _pointer _int _ulong _CFSocketCallBack _pointer -> _pointer))
+(define-cf CFSocketCreateWithNative (_fun _pointer _int _ulong _fpointer _pointer -> _pointer))
 (define-cf CFSocketCreateRunLoopSource (_fun _pointer _pointer _CFIndex -> _pointer))
 (define-cf CFRunLoopAddSource (_fun _pointer _pointer _pointer -> _void))
 (define-cf CFRunLoopGetMain (_fun -> _pointer))
 (define-cf kCFRunLoopCommonModes _pointer)
 (define kCFSocketReadCallBack 1)
-(define socket-callback-keep socket-callback) ; the callback must outlive this module's body
-(let* ([cfs (CFSocketCreateWithNative (CFAllocatorGetDefault) ready-fd kCFSocketReadCallBack socket-callback-keep #f)]
+(let* ([cfs (CFSocketCreateWithNative (CFAllocatorGetDefault) ready-fd kCFSocketReadCallBack socket-callback #f)]
        [src (CFSocketCreateRunLoopSource (CFAllocatorGetDefault) cfs 0)])
   (CFRunLoopAddSource (CFRunLoopGetMain) src kCFRunLoopCommonModes))
 

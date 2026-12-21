@@ -4,7 +4,7 @@
 ;; follows the window's (fractional) scale, the accessibility bridge gets the tree and its actions
 ;; run, and the theme follows the desktop's appearance. No window system needed.
 (require rackunit racket/list racket/class racket/draw
-         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../accessibility-bridge.rkt"
+         "../signal.rkt" "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../accessibility-bridge.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../elements/text-field.rkt"
          "../theme/default.rkt"
          "../host/native/backend.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt")
@@ -113,6 +113,39 @@
     (drain! b))
   (check-equal? (root-overlays r) '())
   (check-equal? (length (element-descendants (root-element r))) n0))
+
+(test-case "a callback that fails stops neither the loop nor the event after it"
+  (define-values (b ctl) (make-test-backend))
+  (define ran '())
+  (define (fails what) (lambda _ (set! ran (cons what ran)) (raise what)))
+  (define nw (open-native-window b (column (button "OK")) #:width 200 #:height 100 #:theme light-theme
+                                 #:on-close (fails 'close) #:on-activate (fails 'activate)))
+  (define h (native-window-handle nw))
+  (drain! b)
+  (native-window-ask-choice! nw "Sure?" '("Yes") (fails 'answer))
+  (native-window-choose-file! nw 'open (fails 'files))
+  (native-host-queue! b (fails 'queued))
+  (native-host-after! b 0 (fails 'timer))
+  (ctl 'post! (host-focus h #t))
+  (ctl 'post! (host-menu h (fails 'menu)))
+  (ctl 'post! (host-close h))
+  (drain! b)
+  (check-equal? (sort ran symbol<?) '(activate answer close files menu queued timer))
+  (check-equal? (ctl 'windows) '() "the window closed although on-close failed"))
+
+(test-case "a signal posted from another thread is set on the host's thread, in one transaction"
+  (define-values (b ctl) (make-test-backend))
+  (define s (signal "one"))
+  (define seen '())
+  (signal-observe! s (lambda (v) (set! seen (cons (cons v (current-thread)) seen))))
+  (define nw (open-native-window b (column (button s)) #:width 200 #:height 100 #:theme light-theme))
+  (drain! b)
+  (thread-wait (thread (lambda () (signal-post! s "two"))))
+  (check-equal? (signal-ref s) "one" "not before the host's turn")
+  (drain! b)
+  (check-equal? (signal-ref s) "two")
+  (check-equal? seen (list (cons "two" (current-thread))))
+  (native-window-close! nw))
 
 (test-case "closing the window detaches it"
   (define-values (b ctl nw ok field pressed) (fixture))

@@ -29,6 +29,7 @@
 (define IOSurfaceLock (io "IOSurfaceLock" (_fun _pointer _uint32 _pointer -> _int)))
 (define IOSurfaceUnlock (io "IOSurfaceUnlock" (_fun _pointer _uint32 _pointer -> _int)))
 (define IOSurfaceGetBaseAddress (io "IOSurfaceGetBaseAddress" (_fun _pointer -> _pointer)))
+(define IOSurfaceGetHeight (io "IOSurfaceGetHeight" (_fun _pointer -> _size)))
 (define IOSurfaceGetBytesPerRow (io "IOSurfaceGetBytesPerRow" (_fun _pointer -> _size)))
 (define-cf CFRelease (_fun _pointer -> _void))
 (import-class NSNumber NSDictionary NSArray)
@@ -49,19 +50,27 @@
                           (map key '("kIOSurfaceWidth" "kIOSurfaceHeight" "kIOSurfaceBytesPerElement" "kIOSurfacePixelFormat"))
                           count: #:type _NSUInteger 4)))))
 
-;; rects: device-pixel #(l t r b); copies those rows of src into surf
+;; rects: device-pixel #(l t r b); copies those rows of src into surf, within what both really hold
+;; (their own strides and heights, not only the size asked for). #f, and nothing written, when the
+;; surface cannot be locked.
 (define (copy-rects! surf src src-stride pw ph rects)
-  (IOSurfaceLock surf 0 #f)
-  (define dst (IOSurfaceGetBaseAddress surf))
-  (define dst-stride (IOSurfaceGetBytesPerRow surf))
-  (for ([r (in-list rects)])
-    (define l (max 0 (vector-ref r 0))) (define t (max 0 (vector-ref r 1)))
-    (define rr (min pw (vector-ref r 2))) (define b (min ph (vector-ref r 3)))
-    (when (and (< l rr) (< t b))
-      (define n (* 4 (- rr l)))
-      (for ([y (in-range t b)])
-        (memcpy dst (+ (* y dst-stride) (* 4 l)) src (+ (* y src-stride) (* 4 l)) n))))
-  (IOSurfaceUnlock surf 0 #f))
+  (cond
+    [(not (zero? (IOSurfaceLock surf 0 #f))) #f]
+    [else
+     (define dst (IOSurfaceGetBaseAddress surf))
+     (define dst-stride (IOSurfaceGetBytesPerRow surf))
+     (define w (min pw (quotient dst-stride 4) (quotient src-stride 4)))
+     (define h (min ph (IOSurfaceGetHeight surf)))
+     (when dst
+       (for ([r (in-list rects)])
+         (define l (max 0 (vector-ref r 0))) (define t (max 0 (vector-ref r 1)))
+         (define rr (min w (vector-ref r 2))) (define b (min h (vector-ref r 3)))
+         (when (and (< l rr) (< t b))
+           (define n (* 4 (- rr l)))
+           (for ([y (in-range t b)])
+             (memcpy dst (+ (* y dst-stride) (* 4 l)) src (+ (* y src-stride) (* 4 l)) n)))))
+     (IOSurfaceUnlock surf 0 #f)
+     (and dst #t)]))
 
 (define (union a b)
   (vector (min (vector-ref a 0) (vector-ref b 0)) (min (vector-ref a 1) (vector-ref b 1))
@@ -145,27 +154,37 @@
           (vector (exact-floor (* s (rect-x r))) (exact-floor (* s (rect-y r)))
                   (exact-ceiling (* s (rect-right r))) (exact-ceiling (* s (rect-bottom r)))))
         (list all)))
+  (define (present-image!)
+    (define img (cgimage src stride pw ph))
+    (define old (presenter-image p))
+    (set-contents! p img s)
+    (set-presenter-image! p img)
+    (when old (CGImageRelease old)))
   (cond
     [use-iosurface?
      (unless (and (presenter-bufs p) (= pw (presenter-pw p)) (= ph (presenter-ph p)))
-       (when (presenter-bufs p) (for ([b (in-vector (presenter-bufs p))]) (CFRelease (mcar b))))
+       (when (presenter-bufs p) (for ([b (in-vector (presenter-bufs p))] #:when (mcar b)) (CFRelease (mcar b))))
        (set-presenter-bufs! p (vector (mcons (make-iosurface pw ph) (list all)) (mcons (make-iosurface pw ph) (list all))))
        (set-presenter-pw! p pw) (set-presenter-ph! p ph))
      (define back-i (- 1 (presenter-front p)))
      (define back (vector-ref (presenter-bufs p) back-i))
      (define front (vector-ref (presenter-bufs p) (presenter-front p)))
      ;; the back surface also lacks what went to the front one since it was last written
-     (copy-rects! (mcar back) src stride pw ph (merge (mcdr back) dev))
-     (set-mcdr! back '())
+     (define missing (merge (mcdr back) dev))
      (set-mcdr! front (merge (mcdr front) dev))
-     (set-presenter-front! p back-i)
-     (set-contents! p (mcar back) s)]
+     (cond
+       [(and (mcar back) (copy-rects! (mcar back) src stride pw ph missing))
+        (set-mcdr! back '())
+        (set-presenter-front! p back-i)
+        (set-contents! p (mcar back) s)
+        (when (presenter-image p) (CGImageRelease (presenter-image p)) (set-presenter-image! p #f))]
+       [else   ; no surface, or it would not lock: this frame as an image, and the surface still owes it
+        (log-warning "rally/host/cocoa: no writable IOSurface of ~ax~a pixels; presenting an image" pw ph)
+        (set-mcdr! back missing)
+        (present-image!)])]
     [else
-     (define img (cgimage src stride pw ph))
      (set-presenter-pw! p pw) (set-presenter-ph! p ph)
-     (set-contents! p img s)
-     (when (presenter-image p) (CGImageRelease (presenter-image p)))
-     (set-presenter-image! p img)]))
+     (present-image!)]))
 
 (define (presenter-path p) (if use-iosurface? 'iosurface 'cgimage))
 
@@ -176,7 +195,7 @@
   (define c (presenter-contents p))
   (cond
     [(not c) #f]
-    [use-iosurface?
+    [(not (presenter-image p))
      (IOSurfaceLock c 1 #f) ; read-only
      (define base (IOSurfaceGetBaseAddress c))
      (define off (+ (* y (IOSurfaceGetBytesPerRow c)) (* 4 x)))
