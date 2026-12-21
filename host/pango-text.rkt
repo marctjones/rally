@@ -32,6 +32,8 @@
 
 (define-pango pango_layout_set_width (_locked _pointer _int -> _void))
 (define-pango pango_layout_set_wrap (_locked _pointer _int -> _void))
+(define-pango pango_layout_set_alignment (_locked _pointer _int -> _void))
+(define-pango pango_layout_set_indent (_locked _pointer _int -> _void))
 (define-pango pango_layout_set_auto_dir (_locked _pointer _bool -> _void))
 (define-pango pango_context_set_base_dir (_locked _pointer _int -> _void))
 (define-pango pango_layout_iter_get_index (_locked _pointer -> _int))
@@ -81,17 +83,19 @@
 
 ;; ---- shaping --------------------------------------------------------------------------------------
 
-(define measuring-context #f)
-(define (context)
-  (unless measuring-context
+;; One context for each direction a paragraph may be given. A layout lays itself out again, when it is next read or
+;; drawn, if its context has changed since, so a context is never changed once a layout is made in it.
+(define contexts (make-hasheqv))
+(define (context rtl?)
+  (hash-ref! contexts rtl? (lambda ()
     (define cr (cairo_create (cairo_image_surface_create CAIRO_FORMAT_ARGB32 1 1)))
     (define c (pango_cairo_create_context cr))
     (define options (cairo_font_options_create))
     (cairo_font_options_set_hint_metrics options CAIRO_HINT_METRICS_OFF)
     (cairo_font_options_set_antialias options CAIRO_ANTIALIAS_GRAY)
     (pango_cairo_context_set_font_options c options)
-    (set! measuring-context c))
-  measuring-context)
+    (pango_context_set_base_dir c (if rtl? 1 0))
+    c)))
 
 ;; Characters Pango would stop at or refuse, each replaced by one other, so positions stay.
 (define (clean s) (regexp-replace* #rx"[\u0000\uFFFE\uFFFF]" s "\uFFFD"))
@@ -143,14 +147,16 @@
 (define emoji-family (and (eq? (system-type) 'macosx) "Apple Color Emoji"))
 (define emoji-rx #rx".\uFE0F\u20E3?")
 
-(define (shape runs width direction)
+(define (shape runs width direction indent)
   (define text (apply string-append (map (lambda (r) (clean (styled-run-text r))) runs)))
   (define bs (string->bytes/utf-8 text))
-  (define c (context))
-  (pango_context_set_base_dir c (if (eq? direction 'rtl) 1 0))
+  (define c (context (eq? direction 'rtl)))
   (define layout (pango_layout_new c))
   (pango_layout_set_auto_dir layout (eq? direction 'auto))
+  ;; Pango turns left into right for a right-to-left paragraph only where it found the direction itself
+  (when (eq? direction 'rtl) (pango_layout_set_alignment layout 2))
   (pango_layout_set_font_description layout (description-of (styled-run-font (car runs))))   ; an empty line's height
+  (unless (zero? indent) (pango_layout_set_indent layout (inexact->exact (round (* units indent)))))
   (when width
     (pango_layout_set_width layout (inexact->exact (round (* units width))))
     (pango_layout_set_wrap layout word-char-wrap))
@@ -205,7 +211,7 @@
 
 ;; On an image, straight onto its Cairo surface, at the origin and in the clip the surface has. The text's place is
 ;; rounded to a device pixel, so a line drawn again after a scroll has the same pixels.
-(define (draw g layout x y)
+(define (draw g layout line x y)
   (define-values (image ox oy clip) (gfx-bitmap-target g))
   (unless image
     (raise-arguments-error 'draw-text-layout! "text layouts draw on an image only" "surface" g))
@@ -217,7 +223,9 @@
     (cairo_rectangle cr (exact->inexact (first clip)) (exact->inexact (second clip)) (exact->inexact (third clip)) (exact->inexact (fourth clip)))
     (cairo_clip cr))
   (cairo_move_to cr (exact->inexact (snap (+ x ox))) (exact->inexact (snap (+ y oy))))
-  (pango_cairo_show_layout cr layout)
+  (if line
+      (pango_cairo_show_layout_line cr (pango_layout_get_line_readonly layout line))
+      (pango_cairo_show_layout cr layout))
   (cairo_destroy cr))
 
 (define pango-shaper (text-shaper 'pango shape draw))

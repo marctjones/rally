@@ -186,3 +186,15 @@
     (for ([k '(end home end)])
       (headless-key! hl k)
       (check-true (<= 0 (caret-of hl) 200) (format "~a: ~a" k (caret-of hl))))))
+
+(test-case "a layout made for one direction is drawn as measured after one of the other direction is made"
+  (define (picture l)
+    (define bm (make-bitmap 120 24))
+    (draw-text-layout! (image-gfx bm) l 0 0)
+    (define px (make-bytes (* 4 120 24))) (send bm get-argb-pixels 0 0 120 24 px) px)
+  (define s "\u05E9\u05DC\u05D5\u05DD ab")
+  (define rtl (lay s #:direction 'rtl))
+  (define before (picture rtl))
+  (define ltr (lay s #:direction 'ltr))
+  (check-equal? (picture rtl) before)
+  (check-not-equal? (picture ltr) before))

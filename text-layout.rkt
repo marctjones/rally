@@ -7,6 +7,7 @@
 ;;   (styled-run text font ink)                 a piece of the paragraph; ink is its colour
 ;;   (lay-out-text shaper runs #:width #:direction)  -> text-layout
 ;;   (draw-text-layout! g layout x y)           its top left corner at x, y
+;;   (draw-text-layout-line! g layout i x y)    line i alone, the top of it at y
 ;;   (text-layout-caret l pos affinity)         -> the caret's rectangle, of width 0
 ;;   (text-layout-hit l x y)                    -> the position nearest a point, and its affinity
 ;;   (text-layout-selection l from to)          -> the rectangles a selection covers
@@ -31,10 +32,10 @@
   [struct layout-line ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [x real?] [top real?]
                        [height (>=/c 0)] [baseline real?] [clusters vector?])]
   [struct text-shaper ([name symbol?]
-                       [shape (-> (listof styled-run?) (or/c #f (>=/c 0)) direction/c
+                       [shape (-> (listof styled-run?) (or/c #f (>=/c 0)) direction/c real?
                                   (values boolean? (listof layout-line?) any/c))]
-                       [draw (-> gfx? any/c real? real? any)])]
-  [lay-out-text (->* (text-shaper? (non-empty-listof styled-run?)) (#:width (or/c #f (>=/c 0)) #:direction direction/c)
+                       [draw (-> gfx? any/c (or/c #f exact-nonnegative-integer?) real? real? any)])]
+  [lay-out-text (->* (text-shaper? (non-empty-listof styled-run?)) (#:width (or/c #f (>=/c 0)) #:direction direction/c #:indent real?)
                      text-layout?)]
   [text-layout? (-> any/c boolean?)]
   [text-layout-text (-> text-layout? string?)]
@@ -43,6 +44,7 @@
   [text-layout-width (-> text-layout? (>=/c 0))]
   [text-layout-height (-> text-layout? (>=/c 0))]
   [draw-text-layout! (-> gfx? text-layout? real? real? void?)]
+  [draw-text-layout-line! (->i ([g gfx?] [l text-layout?] [i (l) (integer-in 0 (sub1 (length (text-layout-lines l))))] [x real?] [y real?]) [r void?])]
   [text-layout-caret (->i ([l text-layout?] [pos (l) (position/c l)]) ([affinity affinity/c]) [r rect?])]
   [text-layout-hit (-> text-layout? real? real? (values exact-nonnegative-integer? affinity/c))]
   [text-layout-selection (->i ([l text-layout?] [from (l) (position/c l)] [to (l) (position/c l)]) [r (listof rect?)])]
@@ -66,9 +68,9 @@
 ;; order, as on Windows.
 (define current-caret-order (make-parameter (if (eq? (system-type) 'windows) 'logical 'visual)))
 
-(define (lay-out-text shaper runs #:width [width #f] #:direction [direction 'auto])
+(define (lay-out-text shaper runs #:width [width #f] #:direction [direction 'auto] #:indent [indent 0])
   (define text (string-append* (map styled-run-text runs)))
-  (define-values (rtl? lines handle) ((text-shaper-shape shaper) runs width direction))
+  (define-values (rtl? lines handle) ((text-shaper-shape shaper) runs width direction indent))
   (define cut (for/list ([ln (in-list lines)])
                 (struct-copy layout-line ln [clusters (by-grapheme text ln)])))
   (text-layout text cut rtl?
@@ -77,7 +79,12 @@
                shaper handle))
 
 (define (draw-text-layout! g l x y)
-  (void ((text-shaper-draw (text-layout-shaper l)) g (text-layout-handle l) x y)))
+  (void ((text-shaper-draw (text-layout-shaper l)) g (text-layout-handle l) #f x y)))
+;; A shaper draws a line from the left end of its baseline.
+(define (draw-text-layout-line! g l i x y)
+  (define ln (list-ref (text-layout-lines l) i))
+  (void ((text-shaper-draw (text-layout-shaper l)) g (text-layout-handle l) i
+         (+ x (layout-line-x ln)) (+ y (- (layout-line-baseline ln) (layout-line-top ln))))))
 
 ;; A shaper's clusters follow the font: a ligature (ffi) is one cluster of three characters, and an accent the font
 ;; has no joined glyph for is a cluster of its own. The caret follows the reader, so a ligature is shared out among
