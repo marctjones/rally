@@ -34,9 +34,19 @@
         "theme/default.rkt" 5 "theme/fluent-tokens.rkt" 5
         "main.rkt" 9 "info.rkt" 9))
 (define (layer-of rel)
-  ;; a native backend (host/gtk/, host/cocoa/) is OS calls under the driver's interface: layer 3
-  (cond [(hash-ref layers rel #f)] [(string-prefix? rel "host/gui/") 8]
-        [(or (string-prefix? rel "host/gtk/") (string-prefix? rel "host/cocoa/")) 3] [else #f]))
+  ;; the GTK backend is OS calls under the native driver's interface (host/native/): layer 3
+  (cond [(hash-ref layers rel #f)] [(string-prefix? rel "host/gui/") 8] [(string-prefix? rel "host/cocoa/") 8]
+        [(string-prefix? rel "host/gtk/") 3] [else #f]))
+
+;; The native hosts own their windows: nothing under host/cocoa/, host/gtk/ or host/native/ loads
+;; racket/gui (on Linux GTK 4 cannot even share a process with it).
+(test-case "the native hosts never require racket/gui"
+  (for* ([d (in-list '("cocoa" "gtk" "native"))]
+         #:when (directory-exists? (build-path rally "host" d))
+         [p (in-directory (build-path rally "host" d))]
+        #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
+    (check-false (regexp-match? #rx"racket/gui|\"[.][.]/gui/" (code-of p))
+                 (format "~a requires racket/gui" (file-name-from-path p)))))
 
 (test-case "rally modules require only their own layer or lower ones"
   (define files (for*/list ([p (in-directory rally)]
