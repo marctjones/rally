@@ -108,6 +108,10 @@
     [r (begin0 (bytes->path (cast r _pointer _bytes)) (free r))]
     [else p]))
 
+;; The callbacks of live streams: FSEvents holds only a C pointer, so Racket must keep each one
+;; reachable until its stream is released.
+(define live-callbacks (make-hasheq))
+
 (define (fsevents-watch root deliver!)
   (unless (and core-services cf)
     (raise (exn:fail:unsupported "watch-folder: FSEvents is not available" (current-continuation-marks))))
@@ -132,6 +136,7 @@
           (cons (cast (ptr-ref paths _pointer i) _pointer _bytes)
                 (ptr-ref flags _uint32 i)))))
      callback-type))
+  (hash-set! live-callbacks callback #t)
   (define cf-path (CFStringCreateWithCString #f (path->bytes real-root) kCFStringEncodingUTF8))
   (define values-ptr (malloc _pointer 'raw))
   (ptr-set! values-ptr _pointer cf-path)
@@ -151,18 +156,32 @@
     (dispatch_release queue)
     (raise (exn:fail:filesystem (format "watch-folder: FSEvents could not watch ~a" root)
                                 (current-continuation-marks))))
+  ;; FSEvents' item flags are sticky: once a file is created, later events for it within the
+  ;; coalescing window still carry ItemCreated (and a rewrite can arrive as Created|Modified). So
+  ;; the kind comes from what this watch already reported, not from the flags alone: a path seen
+  ;; to exist is 'modified when it changes again, and 'added only the first time.
+  (define known (make-hash))                ; paths this watch reported as existing
   (define (change-of b flags)
     (define path (as-given b))
     (define (has? bit) (not (zero? (bitwise-and flags bit))))
     (define entry (if (has? ItemIsDir) 'directory 'file))
+    (define exists? (or (file-exists? path) (directory-exists? path) (link-exists? path)))
     (cond
       [(or (has? MustScanSubDirs) (has? UserDropped) (has? KernelDropped))
        (file-change 'rescan (if (has? MustScanSubDirs) path root) 'directory)]
       [(has? RootChanged) (file-change 'rescan root 'directory)]
-      [(not (or (file-exists? path) (directory-exists? path) (link-exists? path)))
+      [(not exists?)
+       (hash-remove! known path)
        (and (or (has? ItemRemoved) (has? ItemRenamed) (has? ItemCreated)) (file-change 'removed path entry))]
-      [(or (has? ItemCreated) (has? ItemRenamed)) (file-change 'added path entry)]
+      [(hash-ref known path #f)
+       (and (not (has? ItemIsDir))
+            (or (has? ItemModified) (has? ItemInodeMetaMod) (has? ItemCreated) (has? ItemRenamed))
+            (file-change 'modified path 'file))]
+      [(or (has? ItemCreated) (has? ItemRenamed))
+       (hash-set! known path #t)
+       (file-change 'added path entry)]
       [(and (not (has? ItemIsDir)) (or (has? ItemModified) (has? ItemInodeMetaMod)))
+       (hash-set! known path #t)
        (file-change 'modified path 'file)]
       [else #f]))
   (define reader
@@ -184,5 +203,4 @@
        (os-async-channel-put done #t)))
     (sync done)
     (dispatch_release queue)
-    ;; keep the callback reachable until the stream is gone
-    (void callback)))
+    (hash-remove! live-callbacks callback)))
