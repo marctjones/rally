@@ -43,7 +43,9 @@
 (define clicks 0)
 (define ok (button "OK" #:action (lambda () (set! clicks (add1 clicks)))))
 (define name (text-field #:value "ab"))
-(define (tree) (column #:padding 10 #:gap 6 #:align 'start ok name))
+;; the window's tree, and (tree ok* name*) a twin of it for the headless host: an element belongs
+;; to one tree, so the twin needs elements of its own
+(define (tree [ok ok] [name name]) (column #:padding 10 #:gap 6 #:align 'start ok name))
 (define w (open-window (tree) #:title "Rally on Cocoa" #:width 320 #:height 160 #:theme light-theme))
 (define h (native-window-handle w))
 (define view (view-of h))
@@ -61,7 +63,7 @@
 (test-case "the window shows Rally's tree: the presented pixels are the headless host's"
   (check-true (> (rect-w (element-bounds ok)) 0))
   (check-true (pair? (native-window-frame-times w)) "frames ran")
-  (define hl (make-headless (tree) #:width 320 #:height 160 #:scale scale #:theme light-theme))
+  (define hl (make-headless (tree (button "OK") (text-field #:value "ab")) #:width 320 #:height 160 #:scale scale #:theme light-theme))
   (define bm (headless-bitmap hl))
   (define px (make-bytes 4))
   (for ([p (in-list (list (list 3 3) (list 40 20) (list 60 52) (list 300 150)))])
