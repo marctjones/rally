@@ -40,6 +40,9 @@
          (rule* #:class 'caption 'font 'caption 'foreground 'text-2)
          (rule* #:class 'subtitle 'font 'subtitle)
          (rule* #:class 'title 'font 'title)
+         ;; a status that matters: a find bar's count, a field's complaint
+         (rule* #:class 'accent 'foreground 'accent-text)
+         (rule* #:class 'error 'foreground 'error)
          (rule* #:states '(disabled) 'foreground 'text-disabled))
    'button
    (list (rule* 'background 'control 'border 'stroke 'foreground 'text 'radius 'radius-md 'padding-x 14)

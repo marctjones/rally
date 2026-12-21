@@ -23,10 +23,12 @@
 ;; Windows are driven while wait-for-windows (or run-host-step!) runs on the thread that opened them.
 ;;
 ;;   (current-host) -> 'cocoa, 'gtk, 'win32 or 'headless
-;;   (open-window tree #:title #:width #:height #:theme #:follow-appearance #:on-close #:menu-bar?) -> a window
+;;   (open-window tree #:title #:width #:height #:theme #:follow-appearance #:on-close #:on-activate #:menu-bar?) -> a window
 ;;       #:follow-appearance: ('light or 'dark -> theme); the window follows the desktop's mode
 ;;       #:on-close: a thunk run once, on the host's thread, when the person closes the window
 ;;       (close box, Command-W, Quit), before it closes; window-close! does not run it
+;;       #:on-activate: (on? -> any), on the host's thread: #t when the window becomes the key window
+;;       (it gets the keyboard: the app came to the front, or the person clicked it), #f when it stops
 ;;       #:menu-bar? (default #t): whether the window shows the drawn menu bar where the host draws
 ;;       one; #f for a palette or a dialog. On macOS the bar is the application's: ignored there
 ;;   (set-app-name! s)       the application's name in the menu bar and the Dock (macOS); call it
@@ -63,7 +65,7 @@
 (require racket/runtime-path racket/contract/base "../menu-bar.rkt" (only-in "../element.rkt" element?)
          (only-in "../root.rkt" root? root-element) "native/driver.rkt" "native/test-backend.rkt"
          (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-appearance backend-screens
-                  backend-window-set-fullscreen! host-screen host-screen? host-screen-x host-screen-y
+                  backend-window-set-fullscreen! host-focus host-screen host-screen? host-screen-x host-screen-y
                   host-screen-w host-screen-h host-screen-scale)
          (only-in "../elements/menu-strip.rkt" menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-content
                   menu-bar-frame-strip))
@@ -80,7 +82,7 @@
   [current-host (-> (or/c 'cocoa 'gtk 'win32 'headless))]
   [open-window (->* (element?) (#:title string? #:width size/c #:height size/c #:theme any/c
                                 #:follow-appearance (or/c #f (-> mode/c any/c)) #:on-close (-> any)
-                                #:menu-bar? boolean?)
+                                #:on-activate (-> boolean? any) #:menu-bar? boolean?)
                     any/c)]
   [window-root (-> any/c root?)]
   [window-content (-> any/c element?)]
@@ -108,6 +110,7 @@
   [wait-for-answer (-> (-> (-> any/c void?) any) any/c)]
   [headless-control (-> procedure?)]
   [headless-close-box! (-> any/c void?)]
+  [headless-activate! (-> any/c boolean? void?)]
   [set-app-name! (-> string? void?)]))
 
 (define-runtime-module-path-index cocoa-backend-module "cocoa/backend.rkt")
@@ -161,6 +164,8 @@
 
 ;; The headless host's close box: the person closes w, as a click on it would
 (define (headless-close-box! w) ((headless-control) 'close! (native-window-handle w)) (void))
+;; The headless host's window comes to the front (#t) or goes behind another (#f), as a click would
+(define (headless-activate! w on?) ((headless-control) 'post! (host-focus (native-window-handle w) on?)) (void))
 
 ;; The application's name, before the first window: on Cocoa the process's name (menu bar, Dock);
 ;; elsewhere the window titles carry the name
@@ -184,10 +189,12 @@
 (define frames (make-weak-hasheq))
 
 (define (open-window tree #:title [title ""] #:width [width 480] #:height [height 320] #:theme [theme #f]
-                     #:follow-appearance [follow #f] #:on-close [on-close void] #:menu-bar? [bar? #t])
+                     #:follow-appearance [follow #f] #:on-close [on-close void] #:on-activate [on-activate void]
+                     #:menu-bar? [bar? #t])
   (define frame (and bar? (draws-menu-bar?) (menu-bar-frame tree #:bar current-bar)))
   (define w (open-native-window (backend) (or frame tree) #:title title #:width width #:height height
-                                #:theme theme #:follow-appearance follow #:on-close on-close))
+                                #:theme theme #:follow-appearance follow #:on-close on-close
+                                #:on-activate on-activate))
   (cond [frame (hash-set! frames w frame)]
         [(and current-bar (not (draws-menu-bar?))) (set-bar! w current-bar)])
   w)
