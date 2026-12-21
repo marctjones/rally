@@ -291,6 +291,23 @@ changed, it does no work for that element or its subtree. This is the counterpar
 - The table marks a property whose values cannot be compared, such as a painter procedure. It always counts as
   changed.
 
+Built (#146) in `private/element.rkt`:
+
+- `(inputs type #:prop v ... child ...)` is what an element would be made from, as a value. It takes and checks
+  what the type's constructor takes, and makes nothing. A child is inputs, or an element already made.
+- `same-inputs?` is the skip check. A property marked `#:incomparable` in the table never compares the same: a
+  canvas's `draw` and the `backdrop` every element has.
+- `inputs->element` makes the element, and `update-element!` gives an element new inputs. It keeps the element when
+  its type and key are the same, sets the arguments that differ, clears those no longer given, and continues each
+  child by key, or by order for a child without one.
+- `signal-view` and `keyed-view` take inputs from `make` in place of an element. The child is then updated in
+  place, and in a keyed view so is a kept child whose item changed. A `make` that gives an element works as it did:
+  a constructor has already done the work, so there is nothing left to skip.
+- An argument the element changed itself, such as the text typed into a field nobody bound, stays until the
+  argument given changes.
+- `tools/skip-bench.rkt`, 10,000 rows of two texts (macOS, 2026-12-21): making them takes 700 ms; the check on
+  equal inputs takes 3.7 ms, after 34 ms to make the inputs; a keyed view given an equal list takes 1.3 ms.
+
 This fits one-way state. Signals update properties in place, and most changes never rebuild anything. The skip
 check covers the rebuilds that remain, and it gives views as data a cheap re-render.
 
@@ -592,4 +609,4 @@ beside `view.rkt`.
 - Row views for virtualised views (#137): `#:rows` gives virtual nodes today, and a row that holds elements will
   need its elements' nodes instead.
 - gui-easy's operators in a later `rally/compat`, and contacting gui-easy's authors before Rally is announced.
-- The quality issues not tied to a C milestone: #131 to #134, #141, #146, #147.
+- The quality issues not tied to a C milestone: #131 to #134, #141, #147.
