@@ -113,9 +113,9 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 | --- | --- | --- |
 | 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, themes, the shared look, the text package and the one-line field model | `geom.rkt`, `gfx.rkt`, `color.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `private/style-names.rkt` |
 | 1 Tree | properties, the invoker, signals, actions, semantics, elements | `property.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `element.rkt` |
-| 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data | `layout.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt` |
+| 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts | `layout.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, function views, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `view.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
-| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt` |
+| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
 | 8 Windows | the host facade | `host/window.rkt` |
 | 9 Entry | the collection's entry and its info | `main.rkt`, `info.rkt` |
@@ -187,8 +187,11 @@ a weak box and removed at the first change after the garbage collector clears it
 
 `append-child!`, `insert-child!`, `remove-child!` and `set-children!` change the tree; `invalidate!` marks flags,
 and `measure` climbs to the root so the next frame lays out the path to it. Every mark tells the root, which
-schedules a frame. Building, reordering and keyed reconciling are O(n²) today (#131), context and enabled are
-found by walking ancestors on each read (#132), and there are no relayout boundaries (#133).
+schedules a frame. Building, reordering and keyed reconciling are linear in the number of children (#131):
+appends are constant time and join the child list when it is next read, `set-children!` is one pass in which a
+child that stays keeps its layout wherever it now stands, and a subtree that joins the tree is marked in one walk
+and told to the root once. `tools/engine-bench.rkt` counts the work. Context and enabled are found by walking
+ancestors on each read (#132), and there are no relayout boundaries (#133).
 
 ## 5. Signals and views
 
@@ -360,6 +363,7 @@ them. Names follow the glossary adopted 2026-12-20.
 | `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing |
 | `signal-view`, `keyed-view` | `elements/signal-view.rkt` | structure that follows a signal (section 5) |
 | `menu-strip`, `menu-bar-frame` | `elements/menu-strip.rkt` | the drawn menu bar on hosts other than Cocoa |
+| `dock`, `dock-tab` | `elements/dock.rkt` | panes in splits, tab groups and side panels, from a layout value (section 11, C2) |
 | `tooltip` | `tooltip.rkt` | the root's tooltip box (layer 2, so the root can make one) |
 
 `slider` and `progress` are in the glossary and not built. Controls: checkbox, radio, switch and label
@@ -409,7 +413,8 @@ Known gaps: during a live resize Cocoa and Windows run a frame inside the callba
 - Property tests (rackcheck) for layout invariants, item-source changes and, from C2, `dock-apply`.
 - Budgets: the owner's typing gate is about 16 ms from keystroke to screen for small and normal documents; huge
   files are best effort. A 100,000-row list scrolls within 8 ms a frame with memory proportional to the viewport.
-  `tools/host-bench.rkt` and `tools/host-frame-bench.rkt` measure frames per host. Each performance change in
+  `tools/host-bench.rkt` and `tools/host-frame-bench.rkt` measure frames per host, and `tools/engine-bench.rkt`
+  counts the engine's work headless (layout hooks run, elements painted) and times it. Each performance change in
   #131 to #134 lands with a benchmark before and after.
 - Tests by role and name over semantics, so a test, a screen reader and a recording name the same thing (#141).
 
@@ -545,6 +550,18 @@ events back to that shape. Moved as it is, it would break rule 7.
   undo, recording and saved layouts; any other application can `signal-update!` with `dock-apply`, as above.
 - Done when a test changes the layout value and the tree follows, and dragging a splitter yields a new layout.
 
+As built (`dock-layout.rkt`, `private/dock-geometry.rkt`, `elements/dock.rkt`):
+
+- Edits name a node by its path in the layout, such as `'(center 1 0)`. `dock-apply` ignores an edit that names
+  what the layout does not have, and tidies after a move, a split or a close: no empty group in a split, no split
+  with one child, no split directly inside another of its axis.
+- Splits share their room by weight; side panels have a size in pixels, changed by a sixth edit, `resize-side-edit`.
+  `#:tab` makes a pane's tab (title, icon, closable).
+- Every strip, pane and divider is the dock's own child, placed by the pure `dock-arrange`. A pane therefore keeps
+  its element, with its scroll, caret and focus, wherever it moves: no move changes a parent.
+- Dragging a divider reports an edit for each step, so the layout value is always what is on the screen. An
+  application with undo joins the resize edits of one drag into one step.
+
 ### C2. Delete host/gui (#77)
 
 Done. `host/gui/` and `tests/rally-gui-host-test.rkt` are deleted, with what only they used
@@ -609,4 +626,5 @@ beside `view.rkt`.
 - Row views for virtualised views (#137): `#:rows` gives virtual nodes today, and a row that holds elements will
   need its elements' nodes instead.
 - gui-easy's operators in a later `rally/compat`, and contacting gui-easy's authors before Rally is announced.
-- The quality issues not tied to a C milestone: #131 to #134, #141, #147.
+- The engine work (#131 to #134, #147) is built alongside C3 (Marc, 2026-12-21), each change with
+  `tools/engine-bench.rkt` before and after. The quality issue not tied to a C milestone: #141.

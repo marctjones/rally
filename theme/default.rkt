@@ -119,6 +119,24 @@
                   [#:states (hover) background 'stroke-strong]
                   [#:states (pressed) background 'accent]
                   [#:states (focused) background 'accent])
+   ;; the dock: a strip's tabs are drawn as tabs' are, with a bar and a mark for a drop
+   'dock-strip
+   (element-style [border 'divider])
+   'dock-tab
+   (element-style [foreground 'text-2 radius 'radius-md]
+                  [#:states (disabled) foreground 'text-disabled]
+                  [#:part hover background 'subtle-hover foreground 'text radius 'radius-md]
+                  [#:part selected foreground 'text font 'body-strong radius 'radius-md]
+                  [#:part selected #:states (hover) background 'subtle-hover]
+                  [#:part close-hover background 'subtle-pressed foreground 'text]
+                  [#:part indicator background 'accent])
+   'dock-divider
+   (element-style [background 'divider]
+                  [#:states (hover) background 'stroke-strong]
+                  [#:states (pressed) background 'accent]
+                  [#:states (focused) background 'accent])
+   'dock-hint
+   (element-style [border 'accent])
    'list-view
    (element-style [background #f border #f foreground 'text radius 'radius-sm]
                   [#:states (disabled) foreground 'text-disabled]
