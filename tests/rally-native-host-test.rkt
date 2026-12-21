@@ -123,12 +123,19 @@
   (native-host-run! b)   ; returns: no window is open
   (check-true #t))
 
-(test-case "a backend may give its size in flonum points (AppKit does): the frame bitmap is whole pixels"
+(test-case "a backend may give its size in flonum points (AppKit does): the root and its bitmaps are exact"
   (define-values (b ctl) (make-test-backend))
-  (define nw (open-native-window b (column (button "OK")) #:width 320.0 #:height 160.5 #:theme light-theme))
+  (define el (button "OK"))
+  (define nw (open-native-window b (column el) #:width 760.0 #:height 160.4 #:theme light-theme))
   (drain! b)
+  (define r (native-window-root nw))
+  (check-equal? (list (root-width r) (root-height r)) '(760 161))
+  (check-true (andmap exact? (let ([bb (element-bounds el)]) (list (rect-x bb) (rect-y bb) (rect-w bb) (rect-h bb)))))
   (define bm (car (car (ctl 'presents (car (ctl 'windows))))))
-  (check-equal? (list (send bm get-width) (send bm get-height)) '(320 161)))
+  (check-equal? (list (send bm get-width) (send bm get-height)) '(760 161))
+  (ctl 'resize! (car (ctl 'windows)) 500.0 300.7)
+  (drain! b)
+  (check-equal? (list (root-width r) (root-height r)) '(500 301)))
 
 (test-case "queued thunks and one-shot timers run on the host's thread, in order; a cancelled timer does not"
   (define-values (b ctl nw ok field pressed) (fixture))

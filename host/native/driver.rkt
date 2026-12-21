@@ -31,7 +31,7 @@
 ;; (window-request-frame!), and the backend's frame clock answers with a host-frame event, so a
 ;; burst of input costs one frame per vsync. render! is also the render-now a backend may call
 ;; inside an OS callback (live resize).
-(require racket/contract/base racket/list racket/class racket/draw
+(require racket/contract/base racket/list racket/math racket/class racket/draw
          "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../element.rkt" "../../root.rkt"
          "../../accessibility-bridge.rkt" "backend.rkt")
 
@@ -69,6 +69,11 @@
                                     #:multiple? boolean?)
                                    void?)]))
 
+;; A backend's size in points (AppKit gives flonums) as the root's: a whole number, at least 1, so
+;; every element's bounds and the bitmaps made from them are exact. Rounded up, so the frame covers
+;; the whole view.
+(define (points v) (max 1 (exact-ceiling v)))
+
 ;; handle -> native-window, for the windows open in this process
 (define windows (make-hasheq))
 (define started (make-hasheq))   ; backend -> #t once started
@@ -82,7 +87,7 @@
   (define-values (cw ch) ((backend-window-size b) handle))
   (define scale ((backend-window-scale b) handle))
   (define t (if follow (follow ((backend-appearance b))) theme))
-  (define r (make-root tree #:width (max 1 cw) #:height (max 1 ch) #:scale scale #:theme t
+  (define r (make-root tree #:width (points cw) #:height (points ch) #:scale scale #:theme t
                        #:request-frame (lambda () (request! (unbox nw-box)))))
   (define nw (native-window b handle r #f #f #f '() #f follow on-close))
   (set-box! nw-box nw)
@@ -108,9 +113,8 @@
   (define adapter ((backend-window-attach-accessibility! (native-window-backend nw)) (native-window-handle nw) full))
   (when adapter (set-native-window-session! nw (attach-accessibility! r adapter))))
 
-;; w and h are points, which a backend may give as flonums (AppKit's are): the bitmap's are whole.
-(define (ensure-bitmap! nw w h s)
-  (define bw (max 1 (inexact->exact (ceiling w)))) (define bh (max 1 (inexact->exact (ceiling h))))
+;; w and h are the root's whole points.
+(define (ensure-bitmap! nw bw bh s)
   (define bm (native-window-bitmap nw))
   (unless (and bm (= (send bm get-width) bw) (= (send bm get-height) bh) (= (send bm get-backing-scale) s))
     (set-native-window-bitmap! nw (make-bitmap bw bh #f #:backing-scale s))))
@@ -124,8 +128,8 @@
     (define t0 (current-inexact-milliseconds))
     (define-values (w ht) ((backend-window-size b) h))
     (define s ((backend-window-scale b) h))
-    (root-resize! r (max 1 w) (max 1 ht) s)
-    (ensure-bitmap! nw w ht s)
+    (root-resize! r (points w) (points ht) s)
+    (ensure-bitmap! nw (points w) (points ht) s)
     (define damage (root-frame! r))
     (unless (null? damage)
       (define g (image-gfx (native-window-bitmap nw)))
