@@ -20,7 +20,8 @@
 ;;   window      a window of real controls, painted whole (the frame C1 made 6% slower)
 (require racket/list racket/format racket/string racket/cmdline
          "../private/element.rkt" "../layout.rkt" "../root.rkt" "../view.rkt" "../signal.rkt" "../geom.rkt"
-         "../host/headless.rkt" "../controls/simple.rkt" "../elements/text-field.rkt" "../theme/default.rkt")
+         "../host/headless.rkt" "../controls/simple.rkt" "../elements/text-field.rkt" "../theme/default.rkt"
+         "../elements/list-view.rkt" "../item-source.rkt")
 
 (define sizes '(1000 10000))
 (define only #f)
@@ -184,3 +185,21 @@
                            (button "Edit") (button "Remove")))))
      900 640))
   (measure "window-paint" 100 setup (lambda (hl) (for ([i (in-range 100)]) (headless-paint-all! hl)))))
+
+;; Text (rally #164): what labels and list rows cost to measure and draw. Each label has a string of its
+;; own, so nothing is shared between them. The counts are of this file's own elements, so they are 0 here.
+(let ()
+  (define n 2000)
+  (define (labels) (apply column #:gap 2 (for/list ([i (in-range n)]) (text (format "Label ~a: the quick brown fox" i)))))
+  (measure "labels-frame1" n labels (lambda (t) (rooted t 600 1200)))
+  (measure "labels-theme" n (lambda () (rooted (labels) 600 1200))
+           (lambda (hl) (root-set-theme! (headless-root hl) dark-theme) (headless-frame! hl)))
+  (define rows 100000)
+  (define (a-list)
+    (list-view #:source (list-source (build-vector rows values) #:label (lambda (i) (format "Row ~a of the list" i)))))
+  (define (shown) (define el (a-list)) (cons el (rooted el 600 1200)))
+  (measure "list-frame1" rows a-list (lambda (el) (rooted el 600 1200)))
+  (measure "list-page" rows shown
+           (lambda (s) (for ([i (in-range 1 11)]) (list-view-scroll-to! (car s) (* i 100)) (headless-frame! (cdr s)))))
+  (measure "list-hover" rows shown
+           (lambda (s) (for ([i (in-range 20)]) (headless-move! (cdr s) 50 (+ 10 (* i 24)))))))
