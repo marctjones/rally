@@ -152,6 +152,7 @@
   (check-equal? (filter (lambda (n) (memq n '(top row beside other))) ran) '()
                 "the pane's ancestors and neighbours are replayed, not painted"))
 
+(define (stale-in thunk) (let-values ([(stale compared) (call-with-replay-check thunk)]) stale))
 (test-case "the replay check finds a painter whose source changed and told nobody, and passes one that told"
   (define shade (box "red"))
   (define-element careless
@@ -161,14 +162,14 @@
   (define hl (make-headless el #:width 40 #:height 40 #:theme light-theme))
   (headless-frame! hl)
   (check-equal? (element-kept-display-list el) (element-display-list el))
-  (check-equal? (call-with-replay-check (lambda () (headless-paint-all! hl))) '() "nothing changed")
+  (check-equal? (stale-in (lambda () (headless-paint-all! hl))) '() "nothing changed")
   (set-box! shade "blue")
-  (define stale (call-with-replay-check (lambda () (headless-paint-all! hl))))
+  (define stale (stale-in (lambda () (headless-frame! hl))))   ; no damage: the check looks at the whole window
   (check-equal? (map car stale) (list el))
-  (check-equal? (cadr (car stale)) '((fill-rect "red" 0 0 40 40)) "what is replayed")
-  (check-equal? (caddr (car stale)) '((fill-rect "blue" 0 0 40 40)) "what the painter draws now")
+  (check-equal? (cadr (car stale)) '((fill-rect "red" 0.0 0.0 40.0 40.0)) "what is replayed")
+  (check-equal? (caddr (car stale)) '((fill-rect "blue" 0.0 0.0 40.0 40.0)) "what the painter draws now")
   (invalidate! el '(paint))
-  (check-equal? (call-with-replay-check (lambda () (headless-frame! hl) (headless-paint-all! hl))) '()))
+  (check-equal? (stale-in (lambda () (headless-frame! hl))) '()))
 
 (test-case "a text layout is one operation of its list, and a replay draws its pixels"
   (define font (theme-font light-theme))
@@ -185,3 +186,17 @@
   (headless-paint-all! hl)
   (check-true (element-replayed? el))
   (check-equal? (pixels hl) first-pixels))
+
+(test-case "an element whose layout ran at the size it had records again, and what is inside it is replayed"
+  (define a (swatch #:name 'a)) (define b (swatch #:name 'b #:color "blue"))
+  (define top (panel #:name 'top a b))
+  (define hl (make-headless top #:width 100 #:height 100 #:theme light-theme))
+  (reset!)
+  (set-property! a 'h 30)            ; top lays out again at the window's size; b moves down
+  (headless-frame! hl)
+  (check-equal? (sort ran symbol<?) '(a top) "b is drawn at its new place from its list")
+  (check-= (rect-y (element-bounds b)) 30 0)
+  (check-true (element-replayed? top))
+  (define probe (make-bytes 4))
+  (send (headless-bitmap hl) get-argb-pixels 5 35 1 1 probe)
+  (check-equal? (bytes->list probe) '(255 0 0 255) "b's pixels are where b is now"))

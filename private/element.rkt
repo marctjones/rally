@@ -65,7 +65,7 @@
          element-absolute-bounds element-descendants
          add-state! remove-state! has-state? set-state!
          invalidate! invalidate-subtree! clear-flag! flag?
-         element-painted set-element-painted! mark-repaint!
+         element-painted set-element-painted! mark-repaint! damage!
          element-boundary? set-element-boundary?! element-clips? element-damage-bounds element-clip-bounds element-shown?
          element-focusable? element-visible? element-enabled? element-style-states
          make-element bind-property! check-bound-values? element-binding set-uncontrolled! fresh-element-id
@@ -655,6 +655,11 @@
            (if (and owner (eq? (element-boundary? p) #t) (not asked?)) p (climb p))])))
     (when owner (owner 'layout stop)))
   (when owner (owner 'invalidated el kinds)))
+;; Where el is drawn is to be painted again, and el's painter need not run for it: for an element that
+;; moved. What it draws is the same at its new place, so its kept list serves (root.rkt).
+(define (damage! el)
+  (define owner (element-owner (element-root el)))
+  (when owner (owner 'invalidated el '(paint))))
 ;; Its width and height are both given: its natural size is those, whatever it holds.
 (define (fixed-size? el) (and (property el 'width) (property el 'height) #t))
 

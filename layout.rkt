@@ -77,9 +77,11 @@
   (define s (element-size el))
   (define b (place-rect x y (size-w s) (size-h s) (property el 'scale)))
   (unless (equal? b (element-bounds el))
-    (invalidate! el '(paint))             ; where it was
+    ;; a move damages where it was and where it is; what it draws is the same, so its painter does not run
+    (damage! el)
     (set-element-bounds! el b)
-    (invalidate! el '(paint accessibility))))       ; and where it is
+    (damage! el)
+    (invalidate! el '(accessibility))))
 
 (define (intrinsic-size el)
   (cond

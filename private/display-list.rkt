@@ -10,9 +10,10 @@
 ;;                              a path the symbol path; clip and translate end with a list.
 ;;   (element-replayed? el)     whether el's next paint replays what it drew last, running no painter
 ;;   (element-kept-display-list el)  the list kept for el from its last paint, or #f: what a replay draws
-;;   (call-with-replay-check thunk)  runs thunk with every replay checked against what the painter
-;;                              draws now; -> the stale ones, each (list element kept now). A painter
-;;                              runs more often under it, so a test that counts painter runs cannot.
+;;   (call-with-replay-check thunk)  runs thunk, and after each paint in it compares every kept list on
+;;                              screen with what its painter draws now; -> the stale ones, each
+;;                              (list element kept now), and how many were compared. Painters run
+;;                              more often under it, so a test that counts painter runs cannot.
 (require racket/class racket/draw racket/contract/base
          "element.rkt" "../geom.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording) "../theme.rkt" "../root.rkt"
          (submod "../root.rkt" checking))
@@ -21,7 +22,7 @@
   [element-display-list (-> element? list?)]
   [element-replayed? (-> element? boolean?)]
   [element-kept-display-list (-> element? (or/c #f list?))]
-  [call-with-replay-check (-> (-> any) list?)]))
+  [call-with-replay-check (-> (-> any) (values list? exact-nonnegative-integer?))]))
 
 (define (element-kept-display-list el)
   (define kept (element-painted el))
@@ -29,13 +30,19 @@
 
 (define (call-with-replay-check thunk)
   (define stale '())
+  (define compared 0)
   (define (check el kept now)
+    (set! compared (add1 compared))
     (define k (map comparable kept)) (define n (map comparable now))
-    (unless (equal? k n) (set! stale (cons (list el k n) stale))))
+    (unless (or (equal? k n) (assq el stale)) (set! stale (cons (list el k n) stale))))
   (parameterize ([current-replay-check check]) (thunk))
-  (reverse stale))
-;; As readable, with a path as what it holds.
-(define (comparable op) (readable op path-datum))
+  (values (reverse stale) compared))
+;; As readable, with a path as what it holds and each number inexact (14 and 14.0 draw the same).
+(define (comparable op)
+  (let inexact ([v (readable op path-datum)])
+    (cond [(pair? v) (cons (inexact (car v)) (inexact (cdr v)))]
+          [(real? v) (exact->inexact v)]
+          [else v])))
 
 (define (element-display-list el)
   (define b (element-bounds el))
@@ -48,7 +55,7 @@
   (map readable (recorded recorder)))
 
 (define (element-replayed? el)
-  (and (element-painted el) (not (flag? el 'paint))
+  (and (element-painted el) (not (flag? el 'paint)) (not (flag? el 'repaint))
        (let up ([a (element-parent el)])
          (or (not a)
              (and (element-painted a) (not (flag? a 'paint))

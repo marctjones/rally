@@ -288,11 +288,12 @@ recording `gfx`, keeps what it drew on the element, and replays it for as long a
 that passes over an unchanged element runs none of its code. A painter runs again when its element was marked for
 paint, when its layout ran, or when an ancestor's painter ran after its own, since an element may draw by what is
 above it (a label takes its button's look). So a painter may read its element's properties, states, data and
-style and its ancestors'; when anything else it reads changes, the element must be marked for paint. A layout
+style, and its ancestors' properties, states and style; when anything else it reads changes (an ancestor's data,
+a model, a box), the element must be marked for paint. A layout
 that ran re-records its own element without making the elements inside it draw again. A text layout's drawing,
 which goes past `gfx` straight onto the image, is one operation of the list. `tests/rally-replay-check-test.rkt`
-runs the other headless suites with every replay compared with what the painter draws at that moment, so a control
-that changes what it draws and marks nothing fails there. The recorder
+runs the other headless suites and, after every paint, compares each list kept in the window with what its painter
+draws at that moment, so a control that changes what it draws and marks nothing fails there. The recorder
 is the second implementation of the `gfx` interface (`(submod "gfx.rkt" recording)`: `recording-gfx`, `recorded`,
 `replay!`), and `replay!` is all a later backend implements. Display lists are internal; tests read them as text
 through `private/display-list.rkt`.

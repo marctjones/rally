@@ -266,7 +266,30 @@
     (call-with-clip g (rect-x clip) (rect-y clip) (rect-w clip) (rect-h clip)
                     (lambda ()
                       (paint-element (root-element r) g clip 0 0 #f)
-                      (for ([o (in-list (reverse (root-overlays r)))]) (paint-element (overlay-element o) g clip 0 0 #f))))))
+                      (for ([o (in-list (reverse (root-overlays r)))]) (paint-element (overlay-element o) g clip 0 0 #f)))))
+  (define check (current-replay-check))
+  (when check
+    (check-replays (root-element r) g check)
+    (for ([o (in-list (root-overlays r))]) (check-replays (overlay-element o) g check))))
+
+;; Under `current-replay-check`: after a paint, every element on screen whose list is kept, in the damage
+;; or not, is compared with what its painter draws now. One still marked for paint is left out: damage
+;; is on its way for it. One whose layout ran is not: nothing was damaged for it.
+(define (check-replays el g check)
+  (when (element-visible? el)
+    (define was (element-painted el))
+    (when (and was (not (flag? el 'paint)))
+      (call-with-theme (element-theme el) (lambda () (check el (cdr was) (record-element el g)))))
+    (for ([c (in-list (element-children el))]) (check-replays c g check))))
+
+;; What el's painter draws now, measured as g measures; the drawing theme is the caller's to set.
+(define (record-element el g)
+  (define b (element-bounds el))
+  (define recorder (recording-gfx g))
+  (define bd (property el 'backdrop))
+  (when bd (bd el recorder (rect-w b) (rect-h b)))
+  ((element-type-paint (element-type el)) el recorder (rect-w b) (rect-h b))
+  (recorded recorder))
 
 ;; Display lists (design §6 "Drawing", rally #134; internal): an element's painter runs into a recording
 ;; surface, and what it drew is kept on the element and replayed for as long as the element is clean,
@@ -280,7 +303,8 @@
 ;; list kept for it and what its painter draws now. The two differ when something the painter reads
 ;; changed and nothing marked the element for paint.
 (define current-replay-check (make-parameter #f))
-(module+ checking (provide current-replay-check))
+(module+ checking
+  (provide (contract-out [current-replay-check (parameter/c (or/c #f (-> element? list? list? any)))])))
 
 ;; under: the theme the element's parent was painted with (#f at the top): the drawing theme is set
 ;; where a subtree's theme differs, and holds for the subtree. above: the newest stamp among the
@@ -293,12 +317,7 @@
       (define t (element-theme el))
       (define (paint!)
         (define was (element-painted el))
-        (define (record)
-          (define recorder (recording-gfx g))
-          (define bd (property el 'backdrop))
-          (when bd (bd el recorder (rect-w b) (rect-h b)))
-          ((element-type-paint (element-type el)) el recorder (rect-w b) (rect-h b))
-          (recorded recorder))
+        (define (record) (record-element el g))
         (define ops
           (cond
             [(and was (not (flag? el 'paint)) (>= (car was) above))
@@ -310,10 +329,7 @@
                 (set-element-painted! el (cons (car was) ops))
                 (clear-flag! el 'repaint)
                 ops]
-               [else
-                (define check (current-replay-check))
-                (when check (check el (cdr was) (record)))
-                (cdr was)])]
+               [else (cdr was)])]
             [else
              (define ops (record))
              (set! paint-clock (add1 paint-clock))
