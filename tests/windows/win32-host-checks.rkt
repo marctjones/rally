@@ -266,8 +266,12 @@
   (define keep2 (answer-dialog-with! (lambda (dlg) (PostMessageW dlg WM_COMMAND IDOK 0))))
   (define saved (wait-for-answer (lambda (done) (choose-file w 'save done #:directory dir #:name "rally-check.md"
                                                              #:filters '(("Markdown" ("*.md")))))))
-  (check-equal? (and saved (map (lambda (p) (path->string (simplify-path p))) saved))
-                (list (path->string (simplify-path (build-path dir "rally-check.md")))))
+  ;; the dialog may spell the folder long where the temporary one is short (RUNNER~1): the same folder
+  (check-equal? (and saved (length saved)) 1)
+  (when (and saved (= 1 (length saved)))
+    (define-values (folder file _) (split-path (car saved)))
+    (check-equal? (path->string file) "rally-check.md")
+    (check-equal? (file-or-directory-identity folder) (file-or-directory-identity dir)))
   (delete-directory/files dir)
   (void keep keep2))
 
@@ -320,13 +324,15 @@ PS
 ;; ---- resize, close, handles ----------------------------------------------------------------------------
 
 (check-case "a resize lays out at the new size"
+  (define-values (w0 h0) (values (root-width r) (root-height r)))
   (define wr (make-bytes 16 0))
   (GetWindowRect hwnd wr)
   (define (at i) (integer-bytes->integer wr #t #f (* 4 i) (* 4 (add1 i))))
   (SetWindowPos hwnd #f 0 0 (+ (- (at 2) (at 0)) (px 80)) (+ (- (at 3) (at 1)) (px 40)) (bitwise-ior 2 4 16))
   (settle)
-  (check-= (root-width r) 400 1)
-  (check-= (root-height r) 200 1))
+  ;; the client area grew by what the frame did (the menu bar, set above, takes its own height)
+  (check-= (root-width r) (+ w0 80) 1)
+  (check-= (root-height r) (+ h0 40) 1))
 
 (check-case "many windows opened, drawn, given menu bars and closed leave no GDI, USER or kernel handle behind"
   (define bar (menu-bar (bar-menu "File" (menu-command "Close" void #:shortcut '(control #\w))) (bar-menu "Help" (menu-command "About" void))))
