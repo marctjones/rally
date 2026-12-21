@@ -1,0 +1,211 @@
+#lang racket/base
+;; The Cocoa backend's application and event loop (layer 3, macOS only), with no racket/gui.
+;;
+;; AppKit wants its events pulled on the main OS thread; every Racket thread of the main place runs
+;; there. The driver's thread (host/native/driver.rkt) syncs on event-evt: ready when AppKit has an
+;; event (a poller over nextEventMatchingMask: without dequeuing) or a callback queued a host event.
+;; It then calls pump!, which sends the ready AppKit events to their windows (sendEvent:) and returns
+;; the host events their callbacks queued. When no Racket thread can run, Racket's scheduler sleeps
+;; inside AppKit (sleep-until-event, installed with unsafe-set-sleep-in-thread!), so the process
+;; waits for either an OS event or a Racket wakeup: the scheduler writes to a pipe, and a CFSocket on
+;; its other end posts an application-defined event that ends AppKit's wait. This is racket/gui's
+;; own scheme (mred/private/wx/cocoa/queue.rkt) without its eventspaces.
+;;
+;; Objective-C callbacks (a view's mouseDown:, the input method's setMarkedText:) run inside
+;; sendEvent:, in atomic mode: they translate the event and queue it (queue-event!), never run Rally
+;; code. One exception is the backend's: AppKit's live-resize loop runs inside the mouse-down's
+;; sendEvent:, where no Racket thread runs, so a resize calls the driver's render-now right there.
+;;
+;;   (start!)  (event-evt) -> evt  (pump!) -> host events, oldest first  (queue-event! e)
+;;   (promote-to-gui!)   a regular application: a Dock icon, the menu bar, in front
+;;   app  no-activate?  (add-quit-hook! thunk)   Quit (Command-Q) runs the hooks
+(require ffi/unsafe ffi/unsafe/schedule ffi/unsafe/atomic "ffi.rkt")
+(provide set-app-name! app start! event-evt pump! queue-event! promote-to-gui! post-dummy-event no-activate?)
+
+(import-class NSObject NSApplication NSEvent NSDate NSUserDefaults NSDictionary NSArray NSRunLoop
+              NSAutoreleasePool NSThread NSProcessInfo NSMenu NSMenuItem)
+
+(unless (tell #:type _BOOL NSThread isMainThread)
+  (error 'rally/host/cocoa "the Cocoa host runs only in the main place"))
+
+;; AppKit would take the command line's arguments for files to open
+(with-autorelease
+  (tellv (tell NSUserDefaults standardUserDefaults)
+         registerDefaults: (tell NSDictionary dictionaryWithObject: #:type _NSString "NO"
+                                 forKey: #:type _NSString "NSTreatUnknownArgumentsAsOpen")))
+
+(define app (tell NSApplication sharedApplication))
+
+;; ---- the wake-up event ------------------------------------------------------------------------------
+
+(define NSApplicationDefined 15)
+(define wake-evt
+  (retain (tell NSEvent otherEventWithType: #:type _NSUInteger NSApplicationDefined
+                location: #:type _NSPoint (make-NSPoint 0.0 0.0)
+                modifierFlags: #:type _NSUInteger 0 timestamp: #:type _double 0.0
+                windowNumber: #:type _NSInteger 0 context: #:type _pointer #f
+                subtype: #:type _short 0 data1: #:type _NSInteger 0 data2: #:type _NSInteger 0)))
+(define (post-dummy-event) (tellv app postEvent: wake-evt atStart: #:type _BOOL #t))
+
+;; ---- the application -----------------------------------------------------------------------------
+
+(define NSApplicationActivationPolicyRegular 0)
+(define NSApplicationActivationPolicyAccessory 1)
+
+;; RALLY_NO_ACTIVATE=1 (tests, benchmarks): never take the focus from the person at the machine: an
+;; accessory application (no Dock icon, no menu bar of its own), windows ordered in without
+;; becoming key.
+(define no-activate? (equal? (getenv "RALLY_NO_ACTIVATE") "1"))
+
+(define-objc-class RallyAppDelegate NSObject
+  []
+  [-a _NSUInteger (applicationShouldTerminate: [_id a])
+      ;; Quit from the menu: close the windows the ordinary way, and let the program end
+      (for ([h (in-list quit-hooks)]) (h))
+      0] ; NSTerminateCancel: the program ends when its windows are closed
+  [-a _BOOL (applicationShouldHandleReopen: [_id a] hasVisibleWindows: [_BOOL visible?]) visible?])
+(define quit-hooks '())
+(provide add-quit-hook!)
+(define (add-quit-hook! h) (set! quit-hooks (cons h quit-hooks)))
+
+(tellv app setDelegate: (tell (tell RallyAppDelegate alloc) init))
+(tellv app setActivationPolicy: #:type _NSInteger NSApplicationActivationPolicyAccessory)
+
+;; The application's name: AppKit takes the menu bar's title and the Dock's label from the main
+;; bundle's CFBundleName, or the process's name when there is none, as it finishes launching (start!),
+;; so a program names itself before its first window.
+(import-class NSBundle)
+(define (set-app-name! name)
+  (with-autorelease
+    (tellv (tell NSProcessInfo processInfo) setProcessName: #:type _NSString name)
+    (define info (tell (tell NSBundle mainBundle) infoDictionary))
+    (when (and info (tell #:type _BOOL info respondsToSelector: #:type _SEL (selector setObject:forKey:)))
+      (tellv info setObject: #:type _NSString name forKey: #:type _NSString "CFBundleName"))))
+
+(define promoted? #f)
+(define (promote-to-gui!)
+  (unless (or promoted? no-activate?)
+    (set! promoted? #t)
+    (tellv app activateIgnoringOtherApps: #:type _BOOL #t)))
+
+;; ---- the pipe that wakes AppKit when Racket's scheduler has work ---------------------------------------
+
+(define c-pipe (get-ffi-obj 'pipe #f (_fun _pointer -> _int)))
+(define c-read (get-ffi-obj 'read #f (_fun _int _pointer _long -> _long)))
+(define read-buf (make-bytes 1))
+(define-values (ready-fd write-fd)
+  (let ([s (malloc 'raw 2 _int)])
+    (unless (zero? (c-pipe s)) (error 'rally/host/cocoa "pipe failed"))
+    (begin0 (values (ptr-ref s _int 0) (ptr-ref s _int 1)) (free s))))
+
+(define (socket-callback) (c-read ready-fd read-buf 1) (post-dummy-event))
+(define _CFIndex _long)
+(define _CFSocketCallBack (_fun #:atomic? #t #:async-apply (lambda (f) (f)) -> _void))
+(define-cf CFAllocatorGetDefault (_fun -> _pointer))
+(define-cf CFSocketCreateWithNative (_fun _pointer _int _ulong _CFSocketCallBack _pointer -> _pointer))
+(define-cf CFSocketCreateRunLoopSource (_fun _pointer _pointer _CFIndex -> _pointer))
+(define-cf CFRunLoopAddSource (_fun _pointer _pointer _pointer -> _void))
+(define-cf CFRunLoopGetMain (_fun -> _pointer))
+(define-cf kCFRunLoopCommonModes _pointer)
+(define kCFSocketReadCallBack 1)
+(define socket-callback-keep socket-callback) ; the callback must outlive this module's body
+(let* ([cfs (CFSocketCreateWithNative (CFAllocatorGetDefault) ready-fd kCFSocketReadCallBack socket-callback-keep #f)]
+       [src (CFSocketCreateRunLoopSource (CFAllocatorGetDefault) cfs 0)])
+  (CFRunLoopAddSource (CFRunLoopGetMain) src kCFRunLoopCommonModes))
+
+;; ---- pulling events ---------------------------------------------------------------------------------
+
+(define-foundation NSDefaultRunLoopMode _id)
+(define distant-future (retain (tell NSDate distantFuture)))
+(define NSAnyEventMask (sub1 (arithmetic-shift 1 64)))
+
+;; The next event, or #f: dequeued when dequeue?, and waiting for one when wait?. Atomic mode.
+(define (next-event wait? dequeue?)
+  (with-blocking-tell
+    (tell app nextEventMatchingMask: #:type _NSUInteger NSAnyEventMask
+          untilDate: (if wait? distant-future #f)
+          inMode: NSDefaultRunLoopMode
+          dequeue: #:type _BOOL dequeue?)))
+
+;; Ready when AppKit has an event; polled by the scheduler, in atomic mode.
+(struct appkit-ready ()
+  #:property prop:evt
+  (unsafe-poller (lambda (self wakeups)
+                   (if (with-autorelease (next-event #f #f))
+                       (values (list self) #f)
+                       (values #f self)))))
+(define appkit-evt (appkit-ready))
+
+;; Racket's scheduler, with no thread to run, waits here for an AppKit event or its own wakeup.
+(define (sleep-until-event) (with-autorelease (next-event #t #f)) (void))
+
+;; Sends every ready event to its window, on the driver's thread; each sendEvent: is a foreign call
+;; whose callbacks only queue (and, during a live resize, render).
+(define (dispatch-ready!)
+  (let loop ()
+    (define more?
+      (with-autorelease
+        (define e (next-event #f #t))
+        (and e (begin (send-event! e) #t))))
+    (when more? (loop))))
+
+;; A key event reaches the key window. When the application is not active it has none, and AppKit
+;; would drop a key posted to this process (CGEventPostToPid: tests, automation, accessibility
+;; tools): the menu bar's key equivalents get it first, then the frontmost of the application's
+;; windows, as if it were key.
+(define NSEventTypeKeyDown 10)
+(define NSEventTypeKeyUp 11)
+(define (send-event! e)
+  (define type (tell #:type _NSUInteger e type))
+  (define target
+    (and (memv type (list NSEventTypeKeyDown NSEventTypeKeyUp))
+         (not (tell app keyWindow))
+         (frontmost-window)))
+  (cond
+    [(not target) (tellv app sendEvent: e)]
+    [(and (= type NSEventTypeKeyDown) (tell app mainMenu)
+          (tell #:type _BOOL (tell app mainMenu) performKeyEquivalent: e))
+     (void)]
+    [else (tellv target sendEvent: e)]))
+(define (frontmost-window)
+  (define ws (tell app orderedWindows))
+  (for/first ([i (in-range (tell #:type _NSUInteger ws count))]
+              #:when (let ([w (tell ws objectAtIndex: #:type _NSUInteger i)])
+                       (and (tell #:type _BOOL w isVisible) (tell #:type _BOOL w canBecomeKeyWindow))))
+    (tell ws objectAtIndex: #:type _NSUInteger i)))
+
+;; ---- the queue of host events ----------------------------------------------------------------------
+
+(define queued '())                       ; host events, newest first; changed in atomic mode only
+(define queued-sema (make-semaphore 0))   ; posted when the queue becomes non-empty
+(define (queue-event! e)
+  (start-atomic)
+  (define was-empty? (null? queued))
+  (set! queued (cons e queued))
+  (end-atomic)
+  (when was-empty? (semaphore-post queued-sema)))
+
+(define (take-queued!)
+  (start-atomic)
+  (define l (reverse queued))
+  (set! queued '())
+  (semaphore-try-wait? queued-sema)
+  (end-atomic)
+  l)
+
+(define the-event-evt (choice-evt appkit-evt (semaphore-peek-evt queued-sema)))
+(define (event-evt) the-event-evt)
+(define (pump!) (dispatch-ready!) (take-queued!))
+
+(define started? #f)
+(define (start!)
+  (unless started?
+    (set! started? #t)
+    ;; A regular application (Dock icon, menu bar) from launch: switching from accessory to regular
+    ;; after finishLaunching leaves AppKit's menu bar showing only the application menu, and its
+    ;; other menus inert, until the application is deactivated and activated again.
+    (unless no-activate?
+      (tellv app setActivationPolicy: #:type _NSInteger NSApplicationActivationPolicyRegular))
+    (tellv app finishLaunching)
+    (post-dummy-event) ; nextEventMatchingMask: can hang on its first call without one (racket/gui's note)
+    (unsafe-set-sleep-in-thread! sleep-until-event write-fd)))

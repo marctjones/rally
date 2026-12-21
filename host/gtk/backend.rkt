@@ -1,0 +1,500 @@
+#lang racket/base
+;; The GTK 4 backend (layer 3; host/native/backend.rkt): GNOME and other Linux desktops, on Wayland
+;; or X11. GTK provides the window and its input only: each window is a GtkWindow holding one
+;; GtkDrawingArea, and the area's draw function paints the frame the driver presented, which this
+;; backend keeps in a Cairo image surface of its own at the window's device pixels.
+;;
+;;   gtk-backend          the backend value (GTK starts on the first window)
+;;   (gtk-available?)     #t, or a string saying why not (no display, GTK 4 missing, GTK 3 loaded)
+;;
+;; Scale: GTK 4.12 and later report the surface's scale as a real (1.25 on Wayland with fractional
+;; scaling); the frame bitmap is drawn at that scale, so a 125% desktop gets 125% pixels.
+;; The event loop: GLib's default main context, iterated in atomic mode when its file descriptors
+;; or timeouts are ready (racket/gui's GTK pump does the same); signal handlers only translate and
+;; queue host events. GTK's own accessibility tree is turned off (GTK_A11Y=none): Rally's goes to
+;; AT-SPI through AccessKit instead (host/gtk/accesskit.rkt).
+;; Menus: a Linux window has no native menu bar here; Rally draws its own (rally #37).
+(require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math
+         ffi/unsafe ffi/unsafe/atomic ffi/unsafe/schedule
+         "../native/backend.rkt" "../native/accesskit.rkt" "../../geom.rkt" "ffi.rkt")
+(provide (contract-out [gtk-backend backend?]
+                       [gtk-available? (c:-> (or/c #t string?))]
+                       [gtk-window-widget (c:-> any/c any/c)]
+                       [gtk-window-draw-scale (c:-> any/c (or/c #f real?))]
+                       [gtk-window-draw-times (c:-> any/c (listof real?))]))
+
+;; ---- the queue the signal handlers fill -------------------------------------------------------
+(define queue '())          ; newest first
+(define queue-sema (make-semaphore 0))
+(define (post! e) (set! queue (cons e queue)) (semaphore-post queue-sema))
+
+;; Callbacks must outlive the C objects that hold them: a window's live in its own box, dropped
+;; when the window is destroyed; the process's in `kept`.
+(define kept '())
+(define current-keep (make-parameter #f))
+(define (keep! v)
+  (define b (current-keep))
+  (if b (set-box! b (cons v (unbox b))) (set! kept (cons v kept)))
+  v)
+(define (cb proc type) (keep! (function-ptr proc type)))
+(define (connect! obj signal type proc) (g_signal_connect_data obj signal (cb proc type) #f #f 0))
+
+;; ---- GLib's loop as a Racket evt ----------------------------------------------------------------
+(define poll-n 8)
+(define poll-fds (malloc _GPollFD poll-n 'raw))
+(define timeout-ms (malloc _int 'raw))
+(define POLLIN 1) (define POLLOUT 4) (define POLLERR 8) (define POLLHUP 16)
+
+(define (install-wakeups! ctx)
+  (define n (g_main_context_query (g_main_context_default) #x7FFFFFFF timeout-ms poll-fds poll-n))
+  (cond
+    [(> n poll-n) (free poll-fds) (set! poll-n n) (set! poll-fds (malloc _GPollFD n 'raw)) (install-wakeups! ctx)]
+    [else
+     (define to (ptr-ref timeout-ms _int))
+     (when (>= to 0) (unsafe-poll-ctx-milliseconds-wakeup ctx (+ (current-inexact-milliseconds) to)))
+     (for ([i (in-range n)])
+       (define p (ptr-ref poll-fds _GPollFD i))
+       (define ev (GPollFD-events p))
+       (when (positive? (bitwise-and ev POLLIN)) (unsafe-poll-ctx-fd-wakeup ctx (GPollFD-fd p) 'read))
+       (when (positive? (bitwise-and ev POLLOUT)) (unsafe-poll-ctx-fd-wakeup ctx (GPollFD-fd p) 'write))
+       (when (positive? (bitwise-and ev (bitwise-ior POLLERR POLLHUP))) (unsafe-poll-ctx-fd-wakeup ctx (GPollFD-fd p) 'error)))]))
+
+(struct glib-evt ()
+  #:property prop:evt
+  (unsafe-poller (lambda (self ctx)
+                   (cond [(g_main_context_pending (g_main_context_default)) (values (list self) #f)]
+                         [ctx (install-wakeups! ctx) (values #f self)]
+                         [else (values #f self)]))))
+(define the-glib-evt (glib-evt))
+
+(define (run-ready!)
+  (start-atomic)
+  (let loop ([n 0])
+    (when (and (< n 1000) (g_main_context_iteration (g_main_context_default) #f)) (loop (add1 n))))
+  (end-atomic))
+
+;; ---- starting GTK ---------------------------------------------------------------------------------
+(define started? #f)
+
+(define (gtk-available?)
+  (cond
+    [(not gtk-lib) "libgtk-4 is not installed"]
+    [(not (or (getenv "WAYLAND_DISPLAY") (getenv "DISPLAY"))) "no display: neither WAYLAND_DISPLAY nor DISPLAY is set"]
+    [(gtk3-loaded?) "GTK 3 is already loaded in this process (by the classic GUI host); GTK 4 cannot share it"]
+    [else #t]))
+(define (gtk3-loaded?)
+  (with-handlers ([exn:fail? (lambda (e) #f)])
+    (and (get-ffi-obj "gtk_widget_get_type" #f _fpointer (lambda () #f))
+         (get-ffi-obj "gtk_container_add" #f _fpointer (lambda () #f))
+         #t)))
+
+(define (start!)
+  (unless started?
+    (define ok (gtk-available?))
+    (unless (eq? ok #t) (error 'gtk-backend "cannot start GTK 4: ~a" ok))
+    ;; Rally's accessibility tree is the one AT-SPI should see, not GTK's empty drawing area
+    (unless (getenv "GTK_A11Y") (putenv "GTK_A11Y" "none"))
+    (unless (gtk_init_check) (error 'gtk-backend "gtk_init_check failed"))
+    ;; the name GTK files recent documents under; an application sets its own with RALLY_APP_NAME
+    (unless (g_get_application_name)
+      (g_set_application_name (or (getenv "RALLY_APP_NAME") "Rally")))
+    (start-appearance!)
+    (set! started? #t)))
+
+;; ---- windows ------------------------------------------------------------------------------------
+(struct gwin (window area im key [surface #:mutable] [pw #:mutable] [ph #:mutable] [s #:mutable]
+              [w #:mutable] [h #:mutable] [input? #:mutable] [closed? #:mutable] [native-surface #:mutable]
+              [draw-scale #:mutable] [tick #:mutable] [callbacks #:mutable] [draw-times #:mutable])
+  #:authentic)
+(define (gtk-window-widget gw) (gwin-window gw))
+;; The device scale of the Cairo target GTK last gave the draw function: equal to the frame's scale
+;; when the frame reaches the screen without resampling.
+(define (gtk-window-draw-scale gw) (gwin-draw-scale gw))
+;; Milliseconds GTK's draw function took, newest first (the last 240): the present's other half.
+(define (gtk-window-draw-times gw) (gwin-draw-times gw))
+
+(define (scale-of gw)
+  (define ns (gwin-native-surface gw))
+  (cond [(and ns (>= (gtk_get_minor_version) 12)) (gdk_surface_get_scale ns)]
+        [else (gtk_widget_get_scale_factor (gwin-area gw))]))
+
+(define (mods-of state)
+  (append (if (positive? (bitwise-and state GDK_SHIFT_MASK)) '(shift) '())
+          (if (positive? (bitwise-and state GDK_CONTROL_MASK)) '(control) '())
+          (if (positive? (bitwise-and state GDK_ALT_MASK)) '(alt) '())
+          (if (positive? (bitwise-and state (bitwise-ior GDK_SUPER_MASK GDK_META_MASK))) '(meta) '())))
+
+(define named-keys
+  (hash #xff0d 'enter #xff8d 'enter #xff08 'backspace #xff09 'tab #xfe20 'tab #xff1b 'escape
+        #xffff 'delete #xff9f 'delete #xff50 'home #xff57 'end #xff51 'left #xff52 'up #xff53 'right
+        #xff54 'down #xff55 'page-up #xff56 'page-down #xff67 'menu #xff63 'insert
+        #xff95 'home #xff9c 'end #xff96 'left #xff97 'up #xff98 'right #xff99 'down))
+;; A GDK keyval as Rally's key: a named symbol, a character, or #f (a modifier alone).
+(define (keyval->key kv)
+  (cond
+    [(hash-ref named-keys kv #f)]
+    [(<= #xffbe kv #xffc9) (string->symbol (format "f~a" (+ 1 (- kv #xffbe))))]
+    [(<= #xffe1 kv #xffee) #f]
+    [else (define u (gdk_keyval_to_unicode kv))
+          (and (positive? u) (not (<= #xd800 u #xdfff)) (integer->char u))]))
+
+(define _draw-cb (_fun _pointer _pointer _int _int _pointer -> _void))
+(define _resize-cb (_fun _pointer _int _int _pointer -> _void))
+(define _bool-cb (_fun _pointer _pointer -> _gboolean))
+(define _void-cb (_fun _pointer _pointer -> _void))
+(define _tick-cb (_fun _pointer _pointer _pointer -> _gboolean))
+(define _xy-cb (_fun _pointer _double _double _pointer -> _void))
+(define _scroll-cb (_fun _pointer _double _double _pointer -> _gboolean))
+(define _click-cb (_fun _pointer _int _double _double _pointer -> _void))
+(define _key-cb (_fun _pointer _uint _uint _uint _pointer -> _gboolean))
+(define _key-up-cb (_fun _pointer _uint _uint _uint _pointer -> _void))
+(define _commit-cb (_fun _pointer _string/utf-8 _pointer -> _void))
+(define _notify-cb (_fun _pointer _pointer _pointer -> _void))
+
+(define (open-window title w h render-now)
+  (start!)
+  (define callbacks (box '()))
+  (parameterize ([current-keep callbacks]) (open-window* title w h callbacks)))
+(define (open-window* title w h callbacks)
+  (define win (gtk_window_new))
+  (gtk_window_set_title win title)
+  (gtk_window_set_default_size win (exact-round w) (exact-round h))
+  (define area (gtk_drawing_area_new))
+  (gtk_widget_set_focusable area #t)
+  (gtk_window_set_child win area)
+  (define im (gtk_im_multicontext_new))
+  (define key (gtk_event_controller_key_new))
+  (define gw (gwin win area im key #f 0 0 1 (exact-round w) (exact-round h) #f #f #f #f #f callbacks '()))
+  ;; one frame-clock callback per window, made once: a callback made per frame would be kept forever
+  (set-gwin-tick! gw (cb (lambda (w clock data) (post! (host-frame gw)) #f) _tick-cb))
+
+  ;; drawing: paint what was presented
+  (gtk_drawing_area_set_draw_func
+   area (cb (lambda (a cr cw ch data)
+              (define s (gwin-surface gw))
+              (when s
+                (define t0 (current-inexact-milliseconds))
+                (set-gwin-draw-scale! gw (let-values ([(x y) (cairo_surface_get_device_scale (cairo_get_target cr))]) x))
+                (cairo_save cr)
+                (cairo_scale cr (/ 1.0 (gwin-s gw)) (/ 1.0 (gwin-s gw)))
+                (cairo_set_source_surface cr s 0.0 0.0)
+                (cairo_paint cr)
+                (cairo_restore cr)
+                (set-gwin-draw-times! gw (let ([l (cons (- (current-inexact-milliseconds) t0) (gwin-draw-times gw))])
+                                          (if (> (length l) 240) (take l 240) l)))))
+            _draw-cb)
+   #f #f)
+  (connect! area "resize" _resize-cb
+            (lambda (a nw nh data)
+              (set-gwin-w! gw nw) (set-gwin-h! gw nh)
+              (post! (host-resize gw nw nh (scale-of gw)))))
+  (connect! win "close-request" _bool-cb (lambda (wn data) (post! (host-close gw)) #t))
+
+  ;; the pointer
+  (define motion (gtk_event_controller_motion_new))
+  (connect! motion "motion" _xy-cb
+            (lambda (c x y data)
+              (post! (host-pointer gw 'pointer-move x y #f 0 (mods-of (gtk_event_controller_get_current_event_state c))))))
+  (connect! motion "leave" _void-cb (lambda (c data) (post! (host-pointer gw 'pointer-leave 0 0 #f 0 '()))))
+  (gtk_widget_add_controller area motion)
+  (define click (gtk_gesture_click_new))
+  (gtk_gesture_single_set_button click 0)
+  (define (button-of g) (case (gtk_gesture_single_get_current_button g) [(1) 'left] [(2) 'middle] [(3) 'right] [else 'left]))
+  (connect! click "pressed" _click-cb
+            (lambda (g n x y data)
+              (gtk_widget_grab_focus area)
+              (post! (host-pointer gw 'pointer-down x y (button-of g) n (mods-of (gtk_event_controller_get_current_event_state g))))))
+  (connect! click "released" _click-cb
+            (lambda (g n x y data)
+              (post! (host-pointer gw 'pointer-up x y (button-of g) n (mods-of (gtk_event_controller_get_current_event_state g))))))
+  (gtk_widget_add_controller area click)
+  (define scroll (gtk_event_controller_scroll_new GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES))
+  (define last-xy (box '(0 . 0)))
+  (connect! motion "motion" _xy-cb (lambda (c x y data) (set-box! last-xy (cons x y))))
+  (connect! scroll "scroll" _scroll-cb
+            (lambda (c dx dy data)
+              ;; three lines a notch, as the racket/gui host gives
+              (post! (host-wheel gw (car (unbox last-xy)) (cdr (unbox last-xy)) (* 3 dx) (* 3 dy)
+                                 (mods-of (gtk_event_controller_get_current_event_state c))))
+              #t))
+  (gtk_widget_add_controller area scroll)
+
+  ;; keys, through the input method while a text field has the focus
+  (connect! key "key-pressed" _key-cb
+            (lambda (c kv code state data)
+              (define k (keyval->key kv))
+              (and k (begin (post! (host-key gw 'key-down k (mods-of state))) #t))))
+  (connect! key "key-released" _key-up-cb
+            (lambda (c kv code state data)
+              (define k (keyval->key kv))
+              (when k (post! (host-key gw 'key-up k (mods-of state))))))
+  (gtk_widget_add_controller area key)
+  (gtk_im_context_set_client_widget im area)
+  (gtk_im_context_set_use_preedit im #t)
+  (connect! im "commit" _commit-cb (lambda (ctx s data) (post! (host-text gw 'commit s 0 0))))
+  (connect! im "preedit-changed" _void-cb
+            (lambda (ctx data)
+              (define-values (p attrs cursor) (gtk_im_context_get_preedit_string ctx))
+              (define s (cast p _pointer _string/utf-8))
+              (g_free p)
+              (when attrs (pango-attr-list-unref attrs))
+              (post! (host-text gw 'compose s cursor 0))))
+  (connect! im "preedit-end" _void-cb (lambda (ctx data) (post! (host-text gw 'compose "" 0 0))))
+  (define focus (gtk_event_controller_focus_new))
+  (connect! focus "enter" _void-cb (lambda (c data) (when (gwin-input? gw) (gtk_im_context_focus_in im)) (post! (host-focus gw #t)) (let ([a (bridge-of gw)]) (when a (accesskit-set-window-focused! a #t)))))
+  (connect! focus "leave" _void-cb (lambda (c data) (when (gwin-input? gw) (gtk_im_context_focus_out im)) (post! (host-focus gw #f)) (let ([a (bridge-of gw)]) (when a (accesskit-set-window-focused! a #f)))))
+  (gtk_widget_add_controller area focus)
+
+  (gtk_window_present win)
+  (define ns (gtk_native_get_surface (gtk_widget_get_native area)))
+  (set-gwin-native-surface! gw ns)
+  (when ns
+    (connect! ns "notify::scale" _notify-cb
+              (lambda (o p data) (post! (host-resize gw (gwin-w gw) (gwin-h gw) (scale-of gw))))))
+  (connect! area "notify::scale-factor" _notify-cb
+            (lambda (o p data) (post! (host-resize gw (gwin-w gw) (gwin-h gw) (scale-of gw)))))
+  (gtk_widget_grab_focus area)
+  gw)
+
+(define pango-attr-list-unref
+  (let ([f (with-handlers ([exn:fail? (lambda (e) #f)])
+             (get-ffi-obj "pango_attr_list_unref" (ffi-lib "libpango-1.0" '("0" "")) (_fun _pointer -> _void)))])
+    (or f void)))
+
+(define (window-size gw)
+  (define w (gtk_widget_get_width (gwin-area gw))) (define h (gtk_widget_get_height (gwin-area gw)))
+  (if (and (positive? w) (positive? h)) (values w h) (values (gwin-w gw) (gwin-h gw))))
+
+;; Copies the damaged part of bm (racket/draw, at scale s) into the window's own surface.
+(define (present! gw bm damage)
+  (unless (gwin-closed? gw)
+    (define s (send bm get-backing-scale))
+    (define pw (send bm get-width)) (define ph (send bm get-height))
+    (define dw (exact-ceiling (* pw s))) (define dh (exact-ceiling (* ph s)))
+    (define src (send bm get-handle))
+    (start-atomic)
+    (define whole?
+      (cond [(and (gwin-surface gw) (= dw (gwin-pw gw)) (= dh (gwin-ph gw)) (= s (gwin-s gw))) #f]
+            [else
+             (when (gwin-surface gw) (cairo_surface_destroy (gwin-surface gw)))
+             (set-gwin-surface! gw (cairo_image_surface_create CAIRO_FORMAT_RGB24 dw dh))
+             (set-gwin-pw! gw dw) (set-gwin-ph! gw dh) (set-gwin-s! gw s)
+             #t]))
+    (cairo_surface_flush src)
+    (define cr (cairo_create (gwin-surface gw)))
+    (define-values (ds _y) (cairo_surface_get_device_scale src))
+    ;; user space = the source's own units, so the source's pixels land 1:1 on ours
+    (cairo_scale cr ds ds)
+    (cairo_set_operator cr CAIRO_OPERATOR_SOURCE)
+    (cairo_set_source_surface cr src 0.0 0.0)
+    (cairo_pattern_set_filter (cairo_get_source cr) CAIRO_FILTER_NEAREST)
+    (define k (/ s ds))
+    (for ([d (in-list (if whole? (list (rect 0 0 pw ph)) damage))])
+      (define x0 (floor (* (rect-x d) s))) (define y0 (floor (* (rect-y d) s)))
+      (define x1 (ceiling (* (+ (rect-x d) (rect-w d)) s))) (define y1 (ceiling (* (+ (rect-y d) (rect-h d)) s)))
+      (cairo_rectangle cr (exact->inexact (/ x0 ds)) (exact->inexact (/ y0 ds))
+                       (exact->inexact (/ (- x1 x0) ds)) (exact->inexact (/ (- y1 y0) ds))))
+    (cairo_fill cr)
+    (cairo_destroy cr)
+    (gtk_widget_queue_draw (gwin-area gw))
+    (end-atomic)))
+
+(define (request-frame! gw)
+  (unless (gwin-closed? gw)
+    (call-as-atomic (lambda () (gtk_widget_add_tick_callback (gwin-area gw) (gwin-tick gw) #f #f)))))
+
+(define (close! gw)
+  (unless (gwin-closed? gw)
+    (set-gwin-closed?! gw #t)
+    (call-as-atomic (lambda ()
+                      (gtk_im_context_set_client_widget (gwin-im gw) #f)
+                      (gtk_window_destroy (gwin-window gw))
+                      (g_object_unref (gwin-im gw))))
+    (when (gwin-surface gw) (cairo_surface_destroy (gwin-surface gw)) (set-gwin-surface! gw #f))
+    (set! bridges (filter (lambda (b) (not (eq? (car b) gw))) bridges))
+    ;; GTK has dropped its handlers with the widgets; let the window's callbacks go after the
+    ;; events already queued for it are drained
+    (set-gwin-callbacks! gw #f)))
+
+(define (set-input-rect! gw r)
+  (when r
+    (gtk_im_context_set_cursor_location
+     (gwin-im gw) (make-GdkRectangle (exact-round (rect-x r)) (exact-round (rect-y r))
+                                     (max 1 (exact-round (rect-w r))) (max 1 (exact-round (rect-h r)))))))
+
+(define (set-input-enabled! gw on?)
+  (unless (eq? on? (gwin-input? gw))
+    (set-gwin-input?! gw on?)
+    (call-as-atomic
+     (lambda ()
+       (cond [on? (gtk_event_controller_key_set_im_context (gwin-key gw) (gwin-im gw))
+                  (gtk_im_context_focus_in (gwin-im gw))]
+             [else (gtk_im_context_reset (gwin-im gw))
+                   (gtk_im_context_focus_out (gwin-im gw))
+                   (gtk_event_controller_key_set_im_context (gwin-key gw) #f)])))))
+
+;; ---- the clipboard --------------------------------------------------------------------------------
+(define (clipboard) (gdk_display_get_clipboard (gdk_display_get_default)))
+(define _async-cb (_fun _pointer _pointer _pointer -> _void))
+(define read-done #f) (define read-text #f)
+(define read-cb (cb (lambda (src res data)
+                      (define p (gdk_clipboard_read_text_finish src res #f))
+                      (set! read-text (and p (begin0 (cast p _pointer _string/utf-8) (g_free p))))
+                      (set! read-done #t))
+                    _async-cb))
+(define (clipboard-text)
+  (set! read-done #f) (set! read-text #f)
+  (call-as-atomic (lambda () (gdk_clipboard_read_text_async (clipboard) #f read-cb #f)))
+  (define until (+ (current-inexact-milliseconds) 1000))
+  (let loop ()
+    (unless (or read-done (> (current-inexact-milliseconds) until))
+      (call-as-atomic (lambda () (g_main_context_iteration (g_main_context_default) #f)))
+      (sync/timeout 0.005 the-glib-evt)
+      (loop)))
+  read-text)
+(define (set-clipboard-text! s) (call-as-atomic (lambda () (gdk_clipboard_set_text (clipboard) s))))
+
+;; ---- file dialogs: GtkFileDialog (through the FileChooser portal where GTK uses portals) -----
+;; One callback for every dialog; its user data is the dialog's number in `dialogs`.
+(define dialogs (make-hasheqv))   ; n -> (list gw mode multiple? token dialog)
+(define dialog-count 0)
+(define (g-file->path f)
+  (define p (g_file_get_path f))
+  (begin0 (and p (cast p _pointer _path)) (when p (g_free p))))
+(define dialog-done
+  (cb (lambda (src res n)
+        (define d (hash-ref dialogs n #f))
+        (hash-remove! dialogs n)
+        (when d
+          (define-values (gw mode multiple? token dialog) (apply values d))
+          (define paths
+            (cond
+              [multiple?
+               (define m (gtk_file_dialog_open_multiple_finish src res #f))
+               (and m (begin0 (for/list ([i (in-range (g_list_model_get_n_items m))])
+                                (define f (g_list_model_get_item m i))
+                                (begin0 (path->string (g-file->path f)) (g_object_unref f)))
+                              (g_object_unref m)))]
+              [else
+               (define f ((if (eq? mode 'save) gtk_file_dialog_save_finish gtk_file_dialog_open_finish) src res #f))
+               (and f (begin0 (list (path->string (g-file->path f))) (g_object_unref f)))]))
+          (g_object_unref dialog)
+          (post! (host-file-chosen gw token paths))))
+      (_fun _pointer _pointer _intptr -> _void)))
+
+(define (choose-file! gw mode title dir name filters multiple? token)
+  (call-as-atomic
+   (lambda ()
+     (define d (gtk_file_dialog_new))
+     (when title (gtk_file_dialog_set_title d title))
+     (when dir (let ([f (g_file_new_for_path dir)]) (gtk_file_dialog_set_initial_folder d f) (g_object_unref f)))
+     (when name (gtk_file_dialog_set_initial_name d name))
+     (unless (null? filters)
+       (define store (g_list_store_new (gtk_file_filter_get_type)))
+       (for ([f (in-list filters)])
+         (define ff (gtk_file_filter_new))
+         (gtk_file_filter_set_name ff (car f))
+         (for ([g (in-list (cadr f))]) (gtk_file_filter_add_pattern ff g))
+         (g_list_store_append store ff)
+         (g_object_unref ff))
+       (gtk_file_dialog_set_filters d store)
+       (g_object_unref store))
+     (set! dialog-count (add1 dialog-count))
+     (hash-set! dialogs dialog-count (list gw mode multiple? token d))
+     ((case mode [(save) gtk_file_dialog_save] [else (if multiple? gtk_file_dialog_open_multiple gtk_file_dialog_open)])
+      d (gwin-window gw) #f dialog-done dialog-count))))
+
+;; ---- alerts: GtkAlertDialog, modal on the window ----------------------------------------------
+;; GNOME's alerts have no title, so `title` is not shown. No cancel button is set: Escape or closing
+;; the alert dismisses it, choose_finish fails with GTK_DIALOG_ERROR_DISMISSED and returns -1, and the
+;; driver gets #f, as backend.rkt's contract says.
+(define alerts (make-hasheqv))   ; n -> (list gw token dialog)
+(define alert-count 0)
+(define alert-done
+  (cb (lambda (src res n)
+        (define a (hash-ref alerts n #f))
+        (hash-remove! alerts n)
+        (when a
+          (define-values (gw token dialog) (apply values a))
+          (define i (gtk_alert_dialog_choose_finish src res #f))
+          (g_object_unref dialog)
+          (post! (host-choice-made gw token (and (>= i 0) i)))))
+      (_fun _pointer _pointer _intptr -> _void)))
+
+(define (ask-choice! gw message detail buttons default title token)
+  (call-as-atomic
+   (lambda ()
+     (define d (gtk_alert_dialog_new "%s" message))
+     (when detail (gtk_alert_dialog_set_detail d detail))
+     (gtk_alert_dialog_set_buttons d (append buttons (list #f)))
+     (when default (gtk_alert_dialog_set_default_button d default))
+     (gtk_alert_dialog_set_modal d #t)
+     (set! alert-count (add1 alert-count))
+     (hash-set! alerts alert-count (list gw token d))
+     (gtk_alert_dialog_choose d (and gw (not (gwin-closed? gw)) (gwin-window gw)) #f alert-done alert-count))))
+
+;; ---- light and dark: the desktop settings portal ------------------------------------------------
+(define mode 'light)
+(define (scheme->mode v) (if (= v 1) 'dark 'light))   ; 0 no preference, 1 prefer dark, 2 prefer light
+(define (unwrap v) (if (equal? (g_variant_get_type_string v) "v") (unwrap (g_variant_get_variant v)) v))
+(define _dbus-cb (_fun _pointer _string _string _string _string _pointer _pointer -> _void))
+(define (start-appearance!)
+  (define bus (g_bus_get_sync G_BUS_TYPE_SESSION #f #f))
+  (when bus
+    (define reply
+      (g_dbus_connection_call_sync bus "org.freedesktop.portal.Desktop" "/org/freedesktop/portal/desktop"
+                                   "org.freedesktop.portal.Settings" "Read"
+                                   (g_variant_new_parsed "('org.freedesktop.appearance', 'color-scheme')")
+                                   #f 0 1000 #f #f))
+    (when reply
+      (define v (unwrap (g_variant_get_child_value reply 0)))
+      (when (equal? (g_variant_get_type_string v) "u") (set! mode (scheme->mode (g_variant_get_uint32 v)))))
+    (g_dbus_connection_signal_subscribe
+     bus #f "org.freedesktop.portal.Settings" "SettingChanged" "/org/freedesktop/portal/desktop"
+     "org.freedesktop.appearance" 0
+     (cb (lambda (conn sender path iface signal params data)
+           (define key (g_variant_get_string (g_variant_get_child_value params 1) #f))
+           (when (equal? key "color-scheme")
+             (define v (unwrap (g_variant_get_child_value params 2)))
+             (when (equal? (g_variant_get_type_string v) "u")
+               (define m (scheme->mode (g_variant_get_uint32 v)))
+               (unless (eq? m mode) (set! mode m) (post! (host-appearance m))))))
+         _dbus-cb)
+     #f #f)))
+
+;; ---- accessibility: AccessKit's AT-SPI adapter, one per window -----------------------------------
+(define bridges '())   ; (list gw evt pump! ak)
+(define (attach-accessibility gw full)
+  (cond
+    [(eq? (accesskit-available?) #t)
+     (define-values (adapter evt pump! a)
+       (make-accesskit-adapter (lambda (id action arg) (post! (host-accessibility-action gw id action arg)))
+                               #:window-name (lambda () (gtk_window_get_title (gwin-window gw)))))
+     (set! bridges (cons (list gw evt pump! a) bridges))
+     (accesskit-set-window-focused! a #t)
+     adapter]
+    [else (log-info "rally gtk: no accessibility bridge: ~a" (accesskit-available?)) #f]))
+(define (bridge-of gw) (for/first ([b (in-list bridges)] #:when (eq? (car b) gw)) (cadddr b)))
+
+;; ---- the backend ------------------------------------------------------------------------------------
+
+(define gtk-backend
+  (backend 'gtk start!
+           (lambda () (apply choice-evt the-glib-evt (semaphore-peek-evt queue-sema) (map cadr bridges)))
+           (lambda ()
+             (run-ready!)
+             (for ([b (in-list bridges)]) ((caddr b)))
+             (define q (reverse queue))
+             (set! queue '())
+             (for ([_ (in-list q)]) (semaphore-try-wait? queue-sema))
+             q)
+           open-window present! window-size scale-of
+           (lambda (gw s) (call-as-atomic (lambda () (gtk_window_set_title (gwin-window gw) s))))
+           close! request-frame! set-input-rect! set-input-enabled!
+           (lambda (gw menus) (void))
+           attach-accessibility
+           clipboard-text set-clipboard-text!
+           (lambda () mode)
+           choose-file!
+           ;; alerts: GtkAlertDialog still to come; until then every alert is dismissed
+           ask-choice!))

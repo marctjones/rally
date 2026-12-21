@@ -13,6 +13,11 @@
 ;;   root-open-overlay! r el x y #:anchor a #:placement p #:modal? m   a popup (below)
 ;;   root-tick! r now  root-next-deadline r   time: a host calls root-tick! at the deadline (ms)
 ;;   root-add-frame-hook! r h   (h r) at the end of each frame; root-accessibility-dirty? (below)
+;;   root-text-input! r type text #:start #:length   an input method's composition or committed
+;;                         text (input.rkt's text-event), to the focused element
+;;   root-caret-rect r     the focused element's caret in surface coordinates, or #f: where a host
+;;                         puts the input method's candidate window. An element that has a caret
+;;                         keeps it, in its own coordinates, under 'caret-rect in its data when it paints.
 ;;
 ;; Context menus: a right-button press, Shift-F10 or the Menu key sends 'context-menu to the element
 ;; under the pointer or with the focus. When no handler takes it, the nearest element (it or an
@@ -52,6 +57,9 @@
                        #:dx real? #:dy real?)
                       any)]
   [root-key! (->* (root? (or/c 'key-down 'key-up 'char) key/c) (#:mods mods/c) any)]
+  [root-text-input! (->* (root? (or/c 'compose 'commit) string?)
+                         (#:start exact-nonnegative-integer? #:length exact-nonnegative-integer?) any)]
+  [root-caret-rect (-> root? (or/c #f rect?))]
   [root-focus! (-> root? (or/c #f element?) any)]
   [root-focused (-> root? (or/c #f element?))]
   [root-hovered (-> root? (or/c #f element?))]
@@ -381,6 +389,18 @@
         (root-focus! r (list-ref order (modulo (+ i (if (memq 'shift mods) -1 1)) (length order))))
         #t])]
     [else #f]))
+
+;; An input method's text: to the focused element, as a key is. #t when something took it.
+(define (root-text-input! r type text #:start [start 0] #:length [len 0])
+  (hide-tooltip! r)
+  (define f (let ([f (root-focus r)]) (and f (element-focusable? f) f)))
+  (and (route! r (or f (root-element r)) (text-event type text start len (current-inexact-milliseconds))) #t))
+
+(define (root-caret-rect r)
+  (define f (root-focus r))
+  (define c (and f (hash-ref (element-data f) 'caret-rect #f)))
+  (and c (let ([a (element-absolute-bounds f)])
+           (rect (+ (rect-x a) (rect-x c)) (+ (rect-y a) (rect-y c)) (rect-w c) (rect-h c)))))
 
 ;; ---- overlays -----------------------------------------------------------------------------------
 
