@@ -1,0 +1,138 @@
+#lang racket/base
+;; GTK 4, GDK 4, GLib, GObject, GIO and Cairo, as much of each as the GTK backend calls (layer 3).
+;; GTK 4 cannot share a process with GTK 3, so loading this module in a process that has loaded
+;; racket/gui (GTK 3) on Linux fails: gtk-available? says why without loading GTK.
+(require ffi/unsafe ffi/unsafe/define)
+(provide (all-defined-out))
+
+(define (lib name versions) (with-handlers ([exn:fail? (lambda (e) #f)]) (ffi-lib name versions)))
+(define gtk-lib (lib "libgtk-4" '("1" "")))
+(define glib-lib (lib "libglib-2.0" '("0" "")))
+(define gobject-lib (lib "libgobject-2.0" '("0" "")))
+(define gio-lib (lib "libgio-2.0" '("0" "")))
+(define cairo-lib (lib "libcairo" '("2" "")))
+
+(define-ffi-definer define-gtk gtk-lib #:default-make-fail make-not-available)
+(define-ffi-definer define-glib glib-lib #:default-make-fail make-not-available)
+(define-ffi-definer define-gobject gobject-lib #:default-make-fail make-not-available)
+(define-ffi-definer define-gio gio-lib #:default-make-fail make-not-available)
+(define-ffi-definer define-cairo cairo-lib #:default-make-fail make-not-available)
+
+(define _gboolean (make-ctype _int (lambda (v) (if v 1 0)) (lambda (v) (not (zero? v)))))
+(define _GObject _pointer)
+
+;; ---- GLib's main context ------------------------------------------------------------------------
+(define-cstruct _GPollFD ([fd _int] [events _short] [revents _short]))
+(define-glib g_main_context_default (_fun -> _pointer))
+(define-glib g_main_context_pending (_fun _pointer -> _gboolean))
+(define-glib g_main_context_iteration (_fun _pointer _gboolean -> _gboolean))
+(define-glib g_main_context_query (_fun _pointer _int _pointer _pointer _int -> _int))
+(define-glib g_free (_fun _pointer -> _void))
+
+;; ---- GObject ------------------------------------------------------------------------------------
+(define-gobject g_signal_connect_data (_fun _pointer _string _fpointer _pointer _pointer _int -> _ulong))
+(define-gobject g_signal_handler_disconnect (_fun _pointer _ulong -> _void))
+(define-gobject g_object_unref (_fun _pointer -> _void))
+(define-gobject g_object_ref (_fun _pointer -> _pointer))
+(define-gobject g_object_ref_sink (_fun _pointer -> _pointer))
+
+;; ---- GTK ------------------------------------------------------------------------------------------
+(define-gtk gtk_init_check (_fun -> _gboolean))
+(define-gtk gtk_get_minor_version (_fun -> _uint))
+(define-gtk gtk_window_new (_fun -> _pointer))
+(define-gtk gtk_window_set_title (_fun _pointer _string/utf-8 -> _void))
+(define-gtk gtk_window_get_title (_fun _pointer -> _string/utf-8))
+(define-gtk gtk_window_set_default_size (_fun _pointer _int _int -> _void))
+(define-gtk gtk_window_set_child (_fun _pointer _pointer -> _void))
+(define-gtk gtk_window_present (_fun _pointer -> _void))
+(define-gtk gtk_window_destroy (_fun _pointer -> _void))
+(define-gtk gtk_drawing_area_new (_fun -> _pointer))
+(define-gtk gtk_drawing_area_set_draw_func (_fun _pointer _fpointer _pointer _pointer -> _void))
+(define-gtk gtk_widget_queue_draw (_fun _pointer -> _void))
+(define-gtk gtk_widget_get_width (_fun _pointer -> _int))
+(define-gtk gtk_widget_get_height (_fun _pointer -> _int))
+(define-gtk gtk_widget_get_scale_factor (_fun _pointer -> _int))
+(define-gtk gtk_widget_set_focusable (_fun _pointer _gboolean -> _void))
+(define-gtk gtk_widget_set_can_focus (_fun _pointer _gboolean -> _void))
+(define-gtk gtk_widget_grab_focus (_fun _pointer -> _gboolean))
+(define-gtk gtk_widget_add_controller (_fun _pointer _pointer -> _void))
+(define-gtk gtk_widget_add_tick_callback (_fun _pointer _fpointer _pointer _pointer -> _uint))
+(define-gtk gtk_widget_get_native (_fun _pointer -> _pointer))
+(define-gtk gtk_native_get_surface (_fun _pointer -> _pointer))
+(define-gtk gtk_widget_set_cursor_from_name (_fun _pointer _string -> _void))
+(define-gtk gtk_event_controller_get_current_event_state (_fun _pointer -> _uint))
+(define-gtk gtk_event_controller_motion_new (_fun -> _pointer))
+(define-gtk gtk_event_controller_scroll_new (_fun _int -> _pointer))
+(define-gtk gtk_event_controller_key_new (_fun -> _pointer))
+(define-gtk gtk_event_controller_key_set_im_context (_fun _pointer _pointer -> _void))
+(define-gtk gtk_event_controller_focus_new (_fun -> _pointer))
+(define-gtk gtk_gesture_click_new (_fun -> _pointer))
+(define-gtk gtk_gesture_single_set_button (_fun _pointer _uint -> _void))
+(define-gtk gtk_gesture_single_get_current_button (_fun _pointer -> _uint))
+(define-gtk gtk_im_multicontext_new (_fun -> _pointer))
+(define-gtk gtk_im_context_set_client_widget (_fun _pointer _pointer -> _void))
+(define-gtk gtk_im_context_set_use_preedit (_fun _pointer _gboolean -> _void))
+(define-gtk gtk_im_context_focus_in (_fun _pointer -> _void))
+(define-gtk gtk_im_context_focus_out (_fun _pointer -> _void))
+(define-gtk gtk_im_context_reset (_fun _pointer -> _void))
+(define-cstruct _GdkRectangle ([x _int] [y _int] [width _int] [height _int]))
+(define-gtk gtk_im_context_set_cursor_location (_fun _pointer _GdkRectangle-pointer -> _void))
+(define-gtk gtk_im_context_get_preedit_string
+  (_fun _pointer (s : (_ptr o _pointer)) (attrs : (_ptr o _pointer)) (cursor : (_ptr o _int))
+        -> _void -> (values s attrs cursor)))
+(define-gtk gtk_settings_get_default (_fun -> _pointer))
+
+;; ---- GDK ------------------------------------------------------------------------------------------
+(define-gtk gdk_surface_get_scale (_fun _pointer -> _double))    ; GTK 4.12 and later
+(define-gtk gdk_keyval_to_unicode (_fun _uint -> _uint32))
+(define-gtk gdk_display_get_default (_fun -> _pointer))
+(define-gtk gdk_display_get_clipboard (_fun _pointer -> _pointer))
+(define-gtk gdk_clipboard_set_text (_fun _pointer _string/utf-8 -> _void))
+(define-gtk gdk_clipboard_read_text_async (_fun _pointer _pointer _fpointer _pointer -> _void))
+(define-gtk gdk_clipboard_read_text_finish (_fun _pointer _pointer (_ptr io _pointer) -> _pointer))
+
+;; ---- GIO: the desktop settings portal ------------------------------------------------------------
+(define-gio g_bus_get_sync (_fun _int _pointer (_ptr io _pointer) -> _pointer))
+(define-gio g_dbus_connection_call_sync
+  (_fun _pointer _string _string _string _string _pointer _pointer _int _int _pointer (_ptr io _pointer) -> _pointer))
+(define-gio g_dbus_connection_signal_subscribe
+  (_fun _pointer _string _string _string _string _string _int _fpointer _pointer _pointer -> _uint))
+(define-glib g_variant_new_parsed (_fun _string -> _pointer))
+(define-glib g_variant_get_child_value (_fun _pointer _size -> _pointer))
+(define-glib g_variant_get_variant (_fun _pointer -> _pointer))
+(define-glib g_variant_is_of_type (_fun _pointer _pointer -> _gboolean))
+(define-glib g_variant_get_type_string (_fun _pointer -> _string))
+(define-glib g_variant_get_uint32 (_fun _pointer -> _uint32))
+(define-glib g_variant_get_string (_fun _pointer _pointer -> _string/utf-8))
+(define-glib g_variant_unref (_fun _pointer -> _void))
+(define-glib g_variant_ref_sink (_fun _pointer -> _pointer))
+
+;; ---- Cairo ------------------------------------------------------------------------------------------
+(define-cairo cairo_image_surface_create (_fun _int _int _int -> _pointer))
+(define-cairo cairo_surface_destroy (_fun _pointer -> _void))
+(define-cairo cairo_surface_flush (_fun _pointer -> _void))
+(define-cairo cairo_surface_get_device_scale
+  (_fun _pointer (x : (_ptr o _double)) (y : (_ptr o _double)) -> _void -> (values x y)))
+(define-cairo cairo_create (_fun _pointer -> _pointer))
+(define-cairo cairo_destroy (_fun _pointer -> _void))
+(define-cairo cairo_save (_fun _pointer -> _void))
+(define-cairo cairo_restore (_fun _pointer -> _void))
+(define-cairo cairo_scale (_fun _pointer _double _double -> _void))
+(define-cairo cairo_set_operator (_fun _pointer _int -> _void))
+(define-cairo cairo_set_source_surface (_fun _pointer _pointer _double _double -> _void))
+(define-cairo cairo_rectangle (_fun _pointer _double _double _double _double -> _void))
+(define-cairo cairo_clip (_fun _pointer -> _void))
+(define-cairo cairo_fill (_fun _pointer -> _void))
+(define-cairo cairo_paint (_fun _pointer -> _void))
+(define-cairo cairo_get_target (_fun _pointer -> _pointer))
+(define-cairo cairo_pattern_set_filter (_fun _pointer _int -> _void))
+(define-cairo cairo_get_source (_fun _pointer -> _pointer))
+(define CAIRO_FORMAT_RGB24 1)
+(define CAIRO_OPERATOR_SOURCE 1)
+(define CAIRO_FILTER_NEAREST 3)
+
+;; ---- constants ---------------------------------------------------------------------------------
+(define GDK_SHIFT_MASK 1) (define GDK_CONTROL_MASK 4) (define GDK_ALT_MASK 8)
+(define GDK_SUPER_MASK (arithmetic-shift 1 26)) (define GDK_META_MASK (arithmetic-shift 1 28))
+(define GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES 3)
+(define G_BUS_TYPE_SESSION 2)

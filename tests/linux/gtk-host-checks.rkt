@@ -1,0 +1,106 @@
+#lang racket/base
+;; The GTK 4 host on a real display server (rally #53), Xvfb or a headless Wayland compositor:
+;; run by tests/rally-gtk-host-test.rkt in a process of its own. Checks that need a tool the machine
+;; lacks are skipped, and say so:
+;;   input            xdotool (X11 only): real pointer and key events reach the tree
+;;   accessibility    librally_accesskit built, an AT-SPI bus and python3 with Atspi
+;;   appearance       python3 with Gio, to stand in for the desktop settings portal
+;; A missing GTK 4 or display skips everything.
+(require rackunit racket/list racket/string racket/system racket/port racket/file racket/math racket/runtime-path
+         (only-in racket/os getpid)
+         "../../host/native/driver.rkt" "../../host/native/accesskit.rkt" "../../host/gtk/backend.rkt"
+         "../../root.rkt" "../../element.rkt" "../../geom.rkt" "../../layout.rkt"
+         "../../controls/simple.rkt" "../../controls/menu.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt")
+(define-runtime-path atspi-check "atspi-check.py")
+(define-runtime-path fake-portal "fake-settings-portal.py")
+
+(define (skip why) (printf "skipped: ~a\n" why))
+(define (run ms)
+  (define t0 (current-inexact-milliseconds))
+  (let loop () (when (< (current-inexact-milliseconds) (+ t0 ms)) (native-host-step! gtk-backend #:timeout 0.01) (loop))))
+(define (sh fmt . args) (string-trim (with-output-to-string (lambda () (system (apply format fmt args))))))
+(define x11? (and (getenv "DISPLAY") (not (getenv "WAYLAND_DISPLAY"))))
+(define xdotool? (and x11? (find-executable-path "xdotool")))
+(define python (for/or ([p '("python3.12" "python3")]) (find-executable-path p)))
+(define (python-has? module) (and python (system (format "~a -c 'import gi; gi.require_version(\"~a\", \"2.0\") if \"~a\" == \"Atspi\" else None; from gi.repository import ~a' 2>/dev/null" python module module module))))
+(define (centre el) (define a (element-absolute-bounds el)) (values (exact-round (+ (rect-x a) (/ (rect-w a) 2))) (exact-round (+ (rect-y a) (/ (rect-h a) 2)))))
+
+(define ok? (gtk-available?))
+(cond
+  [(not (eq? ok? #t)) (skip ok?)]
+  [else
+   (define presses 0)
+   (define ok (button "OK" #:action (lambda () (set! presses (add1 presses)))))
+   (define field (text-field ""))
+   (define target (button "Menu" #:context-menu (lambda () (menu (list (menu-item "Copy" void) menu-separator (menu-item "Paste" void))))))
+   (define nw (open-native-window gtk-backend (column #:padding 8 #:gap 8 ok field target)
+                                  #:title "Rally GTK checks" #:width 320 #:height 220 #:theme light-theme
+                                  #:follow-appearance (lambda (m) (if (eq? m 'dark) dark-theme light-theme))))
+   (define r (native-window-root nw))
+   (run 1000)
+   (printf "GTK 4 host on ~a: ~a x ~a points at scale ~a\n" (if x11? "X11" "Wayland") (root-width r) (root-height r) (root-scale r))
+
+   (test-case "a window draws Rally's tree at the window's size and scale"
+     (check-true (pair? (native-window-frame-times nw)) "a frame was presented")
+     (check-true (> (rect-w (element-bounds ok)) 0))
+     (check-true (positive? (root-scale r))))
+
+   (cond
+     [(not xdotool?) (skip "pointer and keys: xdotool is not installed (or this is Wayland)")]
+     [else
+      (define wid (sh "xdotool search --name 'Rally GTK checks' | head -1"))
+      (test-case "real pointer and key events reach the tree"
+        (define-values (bx by) (centre ok))
+        (sh "xdotool mousemove --window ~a ~a ~a click 1" wid bx by) (run 300)
+        (check-equal? presses 1)
+        (define-values (fx fy) (centre field))
+        (sh "xdotool mousemove --window ~a ~a ~a click 1" wid fx fy) (run 200)
+        (sh "xdotool type --window ~a --delay 20 'hello'" wid) (run 500)
+        (sh "xdotool key BackSpace") (run 300)
+        (check-equal? (text-field-value field) "hell"))
+      (test-case "a resize reaches the root"
+        (sh "xdotool windowsize ~a 400 260" wid) (run 600)
+        (check-equal? (list (root-width r) (root-height r)) '(400 260)))
+      (test-case "context menus opened and closed 300 times leave nothing behind"
+        (define-values (mx my) (centre target))
+        (define (cycle n) (for ([i n]) (sh "xdotool mousemove --window ~a ~a ~a click 3" wid mx my) (run 15)
+                            (sh "xdotool key Escape") (run 15)))
+        (cycle 50)
+        (define (heap) (collect-garbage) (collect-garbage) (current-memory-use))
+        (define m0 (heap))
+        (cycle 300)
+        (check-equal? (root-overlays r) '())
+        (define grown (- (heap) m0))
+        (printf "Racket heap after 300 menus: ~a KiB\n" (quotient grown 1024))
+        (check-true (< grown (* 512 1024)) "under 0.5 MiB of growth"))])
+
+   (cond
+     [(not (eq? (accesskit-available?) #t)) (skip (format "accessibility: ~a" (accesskit-available?)))]
+     [(not (python-has? "Atspi")) (skip "accessibility: python3 with gi's Atspi is not installed")]
+     [else
+      (test-case "AT-SPI sees the tree through AccessKit, and its press reaches the button"
+        (define before presses)
+        (define out (open-output-string))
+        (define p (process*/ports out #f (current-error-port) python (path->string atspi-check) (number->string (getpid))))
+        (let loop () (when (eq? ((list-ref p 4) 'status) 'running) (run 50) (loop)))
+        (run 300)
+        (define tree (get-output-string out))
+        (display tree)
+        (check-regexp-match #rx"frame 'Rally GTK checks'" tree)
+        (check-regexp-match #rx"push button 'OK'" tree)
+        (check-regexp-match #rx"entry" tree)
+        (check-equal? presses (add1 before)))])
+
+   (cond
+     [(not (python-has? "Gio")) (skip "appearance: python3 with gi's Gio is not installed")]
+     [(not (getenv "RALLY_FAKE_PORTAL")) (skip "appearance: set RALLY_FAKE_PORTAL=1 in a D-Bus session of its own (the stand-in portal takes the portal's name)")]
+     [else
+      (test-case "the theme follows the settings portal's color-scheme as it changes"
+        ;; the stand-in portal started before this process with color-scheme 1 (dark): see the CI job
+        (define (theme) (element-theme (root-element r)))
+        (check-eq? (theme) dark-theme "the portal said dark at start")
+        (sh "pkill -USR1 -f fake-settings-portal.py") (run 800)
+        (check-eq? (theme) light-theme "SettingChanged to light"))])
+
+   (native-window-close! nw)
+   (run 100)])

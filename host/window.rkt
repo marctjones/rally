@@ -4,13 +4,17 @@
 ;;   gui     racket/gui (host/gui/window.rkt), on every platform: the default and the fallback
 ;;   cocoa   macOS: AppKit directly, through the native driver (host/native/driver.rkt) and the Cocoa
 ;;           backend (host/cocoa/), with no racket/gui
+;;   gtk     Linux (GNOME and others, Wayland or X11): GTK 4 through the native driver and the GTK
+;;           backend (host/gtk/). GTK 4 cannot share a process with racket/gui's GTK 3, so this
+;;           host and the gui host never mix; its menu bar is drawn by Rally (rally #37), so
+;;           set-menu-bar! does nothing there yet
 ;; The native hosts are spikes until their go/no-go (rally #52, #53), so unset means gui. Only the
 ;; chosen host's modules are instantiated: with cocoa, racket/gui is never loaded.
 ;;
 ;; A native host's windows are driven while wait-for-windows (or run-host-step!) runs on the thread
 ;; that opened them; racket/gui's run on its own eventspace.
 ;;
-;;   (current-host) -> 'cocoa or 'gui
+;;   (current-host) -> 'cocoa, 'gtk or 'gui
 ;;   (open-window tree #:title #:width #:height #:theme) -> a window
 ;;   (window-root w)  (window-close! w)  (window-closed? w)  (window-run-frame! w)
 ;;   (set-menu-bar! mb)      menu-bar.rkt's data as the menu bar, updated in place
@@ -21,7 +25,7 @@
 (define size/c (and/c real? positive?))
 (provide
  (contract-out
-  [current-host (-> (or/c 'cocoa 'gui))]
+  [current-host (-> (or/c 'cocoa 'gtk 'gui))]
   [open-window (->* (element?) (#:title string? #:width size/c #:height size/c #:theme any/c) any/c)]
   [window-root (-> any/c root?)]
   [window-close! (-> any/c any)]
@@ -33,6 +37,7 @@
 
 (define-runtime-module-path-index gui-host "gui/window.rkt")
 (define-runtime-module-path-index cocoa-backend-module "cocoa/backend.rkt")
+(define-runtime-module-path-index gtk-backend-module "gtk/backend.rkt")
 
 (define (choose)
   (define h (getenv "RALLY_HOST"))
@@ -40,6 +45,9 @@
     [(equal? h "cocoa")
      (if (eq? (system-type 'os) 'macosx) 'cocoa
          (begin (log-warning "rally: RALLY_HOST=cocoa needs macOS; using racket/gui") 'gui))]
+    [(equal? h "gtk")
+     (if (eq? (system-type 'os) 'unix) 'gtk
+         (begin (log-warning "rally: RALLY_HOST=gtk needs Linux or another Unix; using racket/gui") 'gui))]
     [(member h '(#f "" "gui")) 'gui]
     [else (log-warning "rally: unknown RALLY_HOST ~s; using racket/gui" h) 'gui]))
 (define host (choose))
@@ -48,9 +56,12 @@
 (define (gui name) (dynamic-require gui-host name))
 (define the-backend #f)
 (define (backend)
-  (unless the-backend (set! the-backend (dynamic-require cocoa-backend-module 'cocoa-backend)))
+  (unless the-backend
+    (set! the-backend (if (eq? host 'gtk)
+                          (dynamic-require gtk-backend-module 'gtk-backend)
+                          (dynamic-require cocoa-backend-module 'cocoa-backend))))
   the-backend)
-(define (native?) (eq? host 'cocoa))
+(define (native?) (memq host '(cocoa gtk)))
 
 (define current-bar #f)
 

@@ -104,9 +104,17 @@
       (for ([d (in-list damage)]) (fill-rect! g ground (rect-x d) (rect-y d) (rect-w d) (rect-h d)))
       (root-paint! r g damage)
       ((backend-window-present! b) h (native-window-bitmap nw) damage)
-      ;; where the input method's candidate window goes: the focused element's caret
-      ((backend-window-set-input-rect! b) h (root-caret-rect r))
-      (set-native-window-times! nw (take-up-to (cons (- (current-inexact-milliseconds) t0) (native-window-times nw)) 240)))))
+      (set-native-window-times! nw (take-up-to (cons (- (current-inexact-milliseconds) t0) (native-window-times nw)) 240)))
+    (update-input-method! nw)))
+
+;; The input method is on while a text input has the focus, its candidate window beside the caret
+;; (root-caret-rect), or beside the element when it keeps no caret rectangle.
+(define (update-input-method! nw)
+  (define b (native-window-backend nw)) (define h (native-window-handle nw))
+  (define f (root-focused (native-window-root nw)))
+  (define text? (and f (eq? (element-type-role (element-type f)) 'text-input)))
+  ((backend-window-set-input-enabled! b) h (and text? #t))
+  (when text? ((backend-window-set-input-rect! b) h (or (root-caret-rect (native-window-root nw)) (element-absolute-bounds f)))))
 
 (define (take-up-to l n) (if (> (length l) n) (take l n) l))
 (define (native-window-render! nw) (render! nw))
@@ -152,8 +160,11 @@
          [(host-menu? e) (let ([a (host-menu-id e)]) (when (procedure? a) (a)))]
          [(host-accessibility-action? e)
           (define s (native-window-session nw))
-          (when s (accessibility-action! s (host-accessibility-action-id e) (host-accessibility-action-action e)
-                                         (host-accessibility-action-arg e)))]))]))
+          ;; AccessKit's click is press, toggle or select, whichever the node has
+          (define a (host-accessibility-action-action e))
+          (when s
+            (for/or ([act (in-list (if (memq a '(press click)) '(press toggle select) (list a)))])
+              (accessibility-action! s (host-accessibility-action-id e) act (host-accessibility-action-arg e))))]))]))
 
 (define (event-window e)
   (cond [(host-pointer? e) (host-pointer-window e)] [(host-wheel? e) (host-wheel-window e)]
@@ -163,10 +174,10 @@
         [(host-menu? e) (host-menu-window e)] [(host-accessibility-action? e) (host-accessibility-action-window e)]
         [else #f]))
 
-;; An input method's composition (drawn inline by the focused text field) or committed text.
+;; An input method's composition and committed text go to the focused element, which draws the
+;; composition inline.
 (define (text-input! r e)
-  (root-text-input! r (host-text-type e) (host-text-text e)
-                    #:start (host-text-start e) #:length (host-text-length e)))
+  (root-text-input! r (host-text-type e) (host-text-text e) #:start (host-text-start e) #:length (host-text-length e)))
 
 ;; ---- the loop -------------------------------------------------------------------------------
 
