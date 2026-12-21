@@ -6,7 +6,7 @@
 ;; an element style.
 ;;
 ;;   (make-tooltip text theme)   an element; theme: the hovered element's theme (a value or thunk)
-(require racket/contract/base racket/math "geom.rkt" "gfx.rkt" "private/element.rkt" "semantics.rkt" "theme.rkt" (only-in "look.rkt" text-size fit-text))
+(require racket/contract/base racket/math "geom.rkt" "gfx.rkt" "private/element.rkt" "semantics.rkt" "theme.rkt" (only-in "look.rkt" text-size fit-text draw-label!))
 (provide tooltip-type
          (contract-out
           [make-tooltip (-> string? (or/c #f theme? (-> theme?)) tooltip?)]
@@ -23,7 +23,7 @@
   #:properties (properties [text "" measure paint accessibility #:contract string?])
   #:content 'text
   #:intrinsic (lambda (el)
-                (define-values (w h) (text-size (measure-gfx) (property el 'text) (font-of el)))
+                (define-values (w h) (text-size (property el 'text) (font-of el)))
                 (size (min tooltip-max-width (+ (exact-ceiling w) (* 2 pad-x))) (+ (exact-ceiling h) (* 2 pad-y))))
   #:paint (lambda (el g w h)
             (define t (theme-of el))
@@ -33,9 +33,9 @@
             (stroke-rounded-rect! g (theme-color t 'stroke-strong) 1 0.5 0.5 (- w 1) (- h 1) r)
             (gfx-set-smoothing! g 'aligned)
             (define font (font-of el))
-            (define shown (fit-text g (property el 'text) (- w (* 2 pad-x)) font))
-            (define-values (tw th) (text-size g shown font))
-            (draw-text! g shown pad-x (floor (/ (- h th) 2)) font (theme-color t 'text)))
+            (define shown (fit-text (property el 'text) (- w (* 2 pad-x)) font))
+            (define-values (tw th) (text-size shown font))
+            (draw-label! g shown pad-x (floor (/ (- h th) 2)) font (theme-color t 'text)))
   #:hit (lambda (el x y) #f)
   #:role 'tooltip
   #:semantics (lambda (el) (semantics #:role 'tooltip #:name (property el 'text) #:text (property el 'text))))

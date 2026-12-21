@@ -303,7 +303,7 @@ place, width and direction, as immutable data. The caret, a click, a selection's
 keys are pure functions over that data, so they are right in any script and agree with one another.
 
 - What needs a font engine is a `text-shaper` value: a function that gives the clusters of each line, and one that
-  draws them. `host/pango-text.rkt` is the only one, over the Pango that `racket/draw` loads (Marc, 2026-12-20: Pango
+  draws them. `pango-text.rkt` is the only one, over the Pango that `racket/draw` loads (Marc, 2026-12-20: Pango
   through the foreign interface). `current-text-shaper` holds it, so another host can bring CoreText or Skia.
 - A layout is drawn by the shaper that measured it, straight onto the image. `racket/draw`'s own text drawing picks
   other fallback fonts and does not say where its glyphs went. So a layout draws on images only for now (#165), and
@@ -314,7 +314,14 @@ keys are pure functions over that data, so they are right in any script and agre
   the text model does not.
 - The arrow keys follow what is drawn on macOS and GNOME and the reading order on Windows
   (`current-caret-order`).
-- The text field and the grid's cell editor use it. Labels, lists and menus still draw by character (#164).
+- Every control draws its text with it (#164): labels, buttons, list rows, menus, menu titles, tabs, grid cells and
+  tooltips as well as the text field, through `look.rkt` (`text-size`, `fit-text`, `draw-label!`). `gfx.rkt` has no
+  text calls. Text too wide is cut between two characters as the reader sees them, at the end as it is read. All
+  labels in a font sit on the baseline of a plain line, whatever script they hold, so a row has one height.
+- A layout costs about 50 µs for a short label, four times the old measurement, and draws faster than the old call.
+  `look.rkt` keeps layouts by text, font and colour, and widths by text and font, in a bounded store: a label is laid
+  out once for its size and its drawing, a list's rows are not laid out again when the list is drawn again, and a
+  theme switch lays out only what is on screen. `tools/engine-bench.rkt` has the scenarios (labels and list rows).
 
 ### Containing a change
 

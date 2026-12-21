@@ -14,8 +14,7 @@
 ;;   paths      make-path  path-move-to!  path-line-to!  path-curve-to!  path-close!  path-scale!
 ;;   images     make-image  draw-image!
 ;;   clipping   call-with-clip  call-with-translation
-;;   text       text-extent  text-width  draw-text!  text-x-at  text-index-at
-;;   native     gfx-bitmap-target, for a host's text shaper
+;;   text       none here: a text shaper draws it (text-layout.rkt), onto what gfx-bitmap-target names
 ;;
 ;; Every drawing call is stateless: it names its own color, width and font, so no call depends on
 ;; what an earlier one left behind. The one exception is the smoothing mode, a property of the
@@ -59,12 +58,7 @@
   [draw-image! (->* (gfx? image/c real? real?) (#:part (or/c #f (list/c real? real? dim/c dim/c)) #:size (or/c #f (cons/c dim/c dim/c))) any)]
   [draw-image-scaled! (-> gfx? image/c real? real? dim/c dim/c any)]
   [call-with-clip (-> gfx? real? real? real? real? (-> any) any)]
-  [call-with-translation (-> gfx? real? real? (-> any) any)]
-  [text-extent (-> gfx? string? font/c (values real? real? real? real?))]
-  [text-width (-> gfx? string? font/c real?)]
-  [draw-text! (->* (gfx? string? real? real? font/c color/c) (#:combine? any/c) void?)]
-  [text-x-at (-> gfx? string? font/c exact-integer? real?)]
-  [text-index-at (-> gfx? string? font/c real? exact-nonnegative-integer?)]))
+  [call-with-translation (-> gfx? real? real? (-> any) any)]))
 
 ;; ---- surfaces ---------------------------------------------------------------------------------
 
@@ -232,48 +226,6 @@
      (send dc set-origin (+ ox dx) (+ oy dy))
      (dynamic-wind void thunk (lambda () (send dc set-origin ox oy)))]))
 
-;; ---- text -------------------------------------------------------------------------------------
-
-;; s's width, height, descent and ascent in `font`, as four values.
-(define (text-extent g s font)
-  (send (gfx-dc g) get-text-extent s font))
-
-(define (text-width g s font)
-  (define-values (w h d a) (send (gfx-dc g) get-text-extent s font))
-  w)
-
-;; s with its top-left at (x, y), in `font` and `color`, on a transparent ground. combine?: let the
-;; text shaper join across characters (kerning, ligatures) where it can, as a paragraph is shaped;
-;; #f draws character by character, which measures identically to text-extent.
-(define (draw-text! g s x y font color #:combine? [combine? #f])
-  (cond
-    [(gfx-ops g) (record! g (vector 'text s x y font color (and combine? #t)))]
-    [else
-     (define dc (gfx-dc g))
-     (send dc set-font font)
-     (send dc set-text-foreground color)
-     (send dc draw-text s x y combine?)]))
-
-;; The x offset of the boundary before character i of s, as drawn from x = 0.
-(define (text-x-at g s font i)
-  (if (<= i 0) 0 (text-width g (substring s 0 (min i (string-length s))) font)))
-
-;; The character boundary of s nearest to x (0 to (string-length s)), by bisection on the width
-;; of prefixes: O(log n) measurements, never one per character.
-(define (text-index-at g s font x)
-  (define n (string-length s))
-  (cond
-    [(<= x 0) 0]
-    [(>= x (text-width g s font)) n]
-    [else
-     ;; lo's prefix ends at or before x; hi's after it
-     (let loop ([lo 0] [hi n])
-       (if (<= (- hi lo) 1)
-           (let ([xl (text-x-at g s font lo)] [xh (text-x-at g s font hi)])
-             (if (<= (- x xl) (- xh x)) lo hi))
-           (let ([mid (quotient (+ lo hi) 2)])
-             (if (<= (text-x-at g s font mid) x) (loop mid hi) (loop lo mid)))))]))
-
 ;; ---- added for the chrome's controls (rackmac/ui/controls/, #536) -----------------------------
 ;; Kept apart from the interface above, with its own provide, so additions from parallel work on
 ;; the text view (Phase 3) do not touch the same lines.
@@ -311,13 +263,12 @@
 ;;   #(fill-rect color x y w h)              #(fill-rounded-rect color x y w h radius)
 ;;   #(stroke-line color width x0 y0 x1 y1)  #(stroke-rect color width x y w h)
 ;;   #(stroke-rounded-rect color width x y w h radius)
-;;   #(fill-path color path dx dy)           #(text string x y font color combine?)
+;;   #(fill-path color path dx dy)           #(drawn what draw), see draw-or-record!
 ;;   #(image image x y part size)            #(image-scaled image x y w h)
 ;;   #(smoothing mode)
 ;;   #(clip x y w h list)                    #(translate dx dy list)
 ;;
-;; The measuring calls (text-extent, text-width, text-x-at, text-index-at, gfx-backing-scale,
-;; gfx-size) are answered by the surface the recorder was made over, so a recording made for a
+;; The measuring calls (gfx-backing-scale, gfx-size) are answered by the surface the recorder was made over, so a recording made for a
 ;; surface measures as a paint on it would.
 (define (record! g op) (set-gfx-ops! g (cons op (gfx-ops g))))
 ;; The operations thunk records become one operation, made by `make` from their list.
@@ -357,7 +308,6 @@
       (case (at 0)
         [(fill-rect) (fill-rect! g (at 1) (at 2) (at 3) (at 4) (at 5))]
         [(fill-rounded-rect) (fill-rounded-rect! g (at 1) (at 2) (at 3) (at 4) (at 5) (at 6))]
-        [(text) (draw-text! g (at 1) (at 2) (at 3) (at 4) (at 5) #:combine? (at 6))]
         [(stroke-line) (stroke-line! g (at 1) (at 2) (at 3) (at 4) (at 5) (at 6))]
         [(stroke-rect) (stroke-rect! g (at 1) (at 2) (at 3) (at 4) (at 5) (at 6))]
         [(stroke-rounded-rect) (stroke-rounded-rect! g (at 1) (at 2) (at 3) (at 4) (at 5) (at 6) (at 7))]

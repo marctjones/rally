@@ -6,7 +6,7 @@
                      rally/layout rally/input rally/item-source rally/root
                      rally/host/headless
                      rally/elements/text rally/elements/image rally/elements/button
-                     rally/elements/text-field rally/text-layout rally/host/pango-text rally/elements/scroll-area rally/elements/split-pane
+                     rally/elements/text-field rally/text-layout rally/pango-text rally/elements/scroll-area rally/elements/split-pane
                      rally/elements/popup rally/elements/list-view rally/elements/signal-view
                      rally/controls/simple rally/controls/choice rally/controls/menu
                      rally/controls/icon-button rally/controls/toolbar rally/controls/tabs
@@ -16,7 +16,7 @@
                      racket/place rally/view-data rally/controls/data-view rally/controls/place-view))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/text-layout rally/host/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/element rally/semantics
+@(ev '(require racket/contract/base rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/element rally/semantics
                rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/layout
                rally/elements/list-view rally/item-source rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
                rally/controls/simple rally/host/headless rally/theme/default rally/root
@@ -1291,7 +1291,9 @@ It is drawn at the next frame:
 @defmodule[rally/text-layout]
 
 This section is for authors of elements that draw text a person can point at or edit. An application uses
-@racket[text] and @racket[text-field], which need none of it.
+@racket[text] and @racket[text-field], which need none of it. Every control draws its text as a text
+layout, so letters are joined and ordered as their script asks in a button, a list row or a menu as they are in a
+text field, and text that is too wide is cut between whole characters.
 
 A @deftech{text layout} is one paragraph placed in lines. It says where each character the reader sees is, in any
 script and in either direction, so that a caret, a click and a selection agree with what is drawn. It is a value: to
@@ -1353,7 +1355,7 @@ place in the layout, and its @racket[cluster]s from left to right as drawn.}
                      [rtl? boolean?])]{One character as the reader sees it, which may be several in the string.}
 
 @subsection{Shapers}
-@defmodule[rally/host/pango-text]
+@defmodule[rally/pango-text]
 @defparam[current-text-shaper shaper text-shaper?]{The @tech{text shaper} elements use, @racket[pango-shaper] by default.}
 @defthing[pango-shaper text-shaper?]{Shapes and draws with Pango, on every system.}
 @defstruct*[text-shaper ([name symbol?] [shape procedure?] [draw procedure?])

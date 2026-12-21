@@ -16,7 +16,8 @@
 ;;   and the list scroll by whole characters and whole rows, drawing only what fits;
 ;; - at text sizes like 15 px the ink runs a few pixels below the font's extent, so every box
 ;;   leaves at least `text-pad-y` below its text.
-(require racket/class racket/draw racket/contract/base (for-syntax racket/base) "gfx.rkt" "theme.rkt")
+(require racket/class racket/draw racket/contract/base (for-syntax racket/base) "gfx.rkt" "theme.rkt"
+         "color.rkt" "text-layout.rkt" "pango-text.rkt")
 ;; control-font, the radii and the list metrics are syntax (below), so a contract
 ;; cannot wrap them; theme.rkt's accessors, which they call, are contracted.
 (define dim/c (and/c real? (not/c negative?)))
@@ -33,8 +34,11 @@
   [text-pad-y dim/c]
   [box-pad-x dim/c]
   [list-row-pad (-> real?)]
-  [text-size (->* (surface/c string?) (font/c) (values real? real?))]
-  [fit-text (->* (surface/c string? real?) (font/c) string?)]
+  [text-size (->* (string?) (font/c) (values real? real?))]
+  [fit-text (->* (string? real?) (font/c) string?)]
+  [label-layout (-> string? font/c color/c text-layout?)]
+  [draw-label! (-> surface/c string? real? real? font/c color/c void?)]
+  [label-layouts-made (-> exact-nonnegative-integer?)]
   [draw-box! (->* (surface/c real? real? real? real?)
                   (#:fill (or/c #f symbol?) #:line (or/c #f symbol?) #:radius real?) any)]
   [draw-focus-ring! (->* (surface/c real? real? real? real?) (#:radius real?) any)]
@@ -71,26 +75,104 @@
 (define text-pad-y 3)               ; the least space below text inside a box (the ink runs below the extent)
 (define box-pad-x 8)                ; text's inset inside a field or a pop-up
 
-;; s's width and height in `font`, as two values.
-(define (text-size g s [font control-font])
-  (define-values (w h d a) (text-extent (->gfx g) s font))
-  (values w h))
+;; ---- text ------------------------------------------------------------------------------------------
+;;
+;; Every label is a text layout (text-layout.rkt), shaped by the current shaper: letters are joined and
+;; ordered as their script asks, in a button as in a text field. A layout costs about as much as four
+;; of the old measurements, so layouts are kept: a label is laid out once for its size and its
+;; drawing, and a list's rows are not laid out again when the list is drawn again.
 
-;; s, or the longest prefix of it with "…" that fits in w, never drawn under a clip.
-(define (fit-text g0 s w [font control-font])
-  (define g (->gfx g0))
+;; One line of s. A line break in a label is drawn as a space.
+(define (one-line s) (if (regexp-match? #rx"[\n\r\u2028\u2029]" s) (regexp-replace* #rx"[\n\r\u2028\u2029]" s " ") s))
+
+;; The layouts kept, by text, font, colour and shaper, and the shortened texts by text, font and width.
+;; Two generations: when the young one is full it becomes the old one, and what was not asked for
+;; since the last turn goes. A cache at the edge: it changes no answer, only when the work is done.
+(define keep-limit 4096)
+(define young (make-hash))
+(define old (make-hash))
+(define made 0)
+;; How many layouts were made since the program began: what a benchmark counts.
+(define (label-layouts-made) made)
+(define (kept key make)
+  (cond [(hash-ref young key #f)]
+        [else
+         (define v (or (hash-ref old key #f) (make)))
+         (when (>= (hash-count young) keep-limit)
+           (set! old young)
+           (set! young (make-hash)))
+         (hash-set! young key v)
+         v]))
+
+;; What a font is, as data: two themes make their fonts apart, and text in two fonts that are alike is
+;; laid out once.
+(define font-keys (make-weak-hasheq))
+(define (font-key f)
+  (or (hash-ref font-keys f #f)
+      (let ([k (list (send f get-face) (send f get-family) (send f get-size #t) (send f get-weight) (send f get-style)
+                     (send f get-underlined) (send f get-feature-settings))])
+        (hash-set! font-keys f k)
+        k)))
+
+;; s as one line in font and ink (a colour or a colour's name), laid out and kept.
+(define (label-layout s font ink)
+  (define c (if (string? ink) (or (send the-color-database find-color ink) (make-color 0 0 0)) ink))
+  (define shaper (current-text-shaper))
+  (kept (vector s (font-key font) (send c red) (send c green) (send c blue) (send c alpha) shaper)
+        (lambda ()
+          (set! made (add1 made))
+          (define l (lay-out-text shaper (list (styled-run (one-line s) font c))))
+          (kept (vector 'width s (font-key font) shaper) (lambda () (text-layout-width l)))
+          l)))
+;; s's width in font, whatever its colour: a label is measured before its colour is known, and a new
+;; theme changes colours and no width.
+(define (label-width s font)
+  (define shaper (current-text-shaper))
+  (kept (vector 'width s (font-key font) shaper) (lambda () (text-layout-width (label-layout s font (ink 'text))))))
+
+;; The line every label in a font is placed by: a label whose script needs a taller font keeps the
+;; baseline of the plain text beside it, and a row of labels has one height.
+(define (plain-line font)
+  (kept (vector 'line (font-key font) (current-text-shaper))
+        (lambda () (car (text-layout-lines (label-layout "Xg" font (ink 'text)))))))
+
+;; s's width, and the height of a line of `font`, as two values. No surface is asked: a layout
+;; measures the same at every scale.
+(define (text-size s [font control-font])
+  (values (label-width s font) (layout-line-height (plain-line font))))
+
+;; s with its top left at (x, y), where the top is that of a plain line of `font` (text-size's height).
+(define (draw-label! g0 s x y font color)
+  (define l (label-layout s font color))
+  (draw-text-layout! (->gfx g0) l x (+ y (- (layout-line-baseline (plain-line font))
+                                            (layout-line-baseline (car (text-layout-lines l)))))))
+
+;; s, or the longest beginning of it with "…" that fits in w, never drawn under a clip. The cut is
+;; between two characters as the reader sees them (never inside an emoji or between a letter and its
+;; accent), and at the end of the text as it is read, which in right-to-left text is drawn on the left.
+(define (fit-text s w [font control-font])
   (cond
-    [(<= (text-width g s font) w) s]
+    [(<= (label-width s font) w) s]
     [(<= w 0) ""]
-    [else
-     ;; the longest n with (prefix n)+"…" inside w, by bisection
-     (let loop ([lo 0] [hi (string-length s)])
-       (if (>= lo hi)
-           (if (zero? lo) "…" (string-append (substring s 0 lo) "…"))
-           (let ([mid (quotient (+ lo hi 1) 2)])
-             (if (<= (text-width g (string-append (substring s 0 mid) "…") font) w)
-                 (loop mid hi)
-                 (loop lo (sub1 mid))))))]))
+    [else (kept (vector 'fit s (font-key font) w (current-text-shaper))
+                (lambda () (shortened (label-layout s font (ink 'text)) s w font)))]))
+(define (shortened l s w font)
+  (define (measure t) (text-layout-width (lay-out-text (current-text-shaper) (list (styled-run (one-line t) font (ink 'text))))))
+  (define room (- w (measure "…")))
+  ;; where each character ends, in reading order, and how wide the text is up to there: a first guess,
+  ;; since the letters before a cut may be shaped otherwise once the rest is gone
+  (define ends
+    (let loop ([cs (sort (for*/list ([ln (in-list (text-layout-lines l))] [c (in-vector (layout-line-clusters ln))]) c)
+                         < #:key cluster-from)]
+               [so-far 0] [out '()])
+      (cond [(null? cs) out]
+            [else (define upto (+ so-far (cluster-w (car cs))))
+                  (if (> upto room) out (loop (cdr cs) upto (cons (cluster-to (car cs)) out)))])))
+  ;; the longest of them that fits when laid out with its "…"
+  (or (for/first ([end (in-list ends)]
+                  #:when (<= (measure (string-append (substring s 0 end) "…")) w))
+        (string-append (substring s 0 end) "…"))
+      "…"))
 
 ;; A role's color now (light or dark, as the app is).
 (define (ink role) (theme-color (current-theme) role))

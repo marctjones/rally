@@ -78,7 +78,7 @@
 
 (define (tab-intrinsic t)
   ;; measured in the selected font, the wider, so selecting a tab moves no other
-  (define-values (w h) (text-size (measure-gfx-for t) (property t 'title) (look-ref (part-look t 'selected) 'font)))
+  (define-values (w h) (text-size (property t 'title) (look-ref (part-look t 'selected) 'font)))
   (size (+ (* 2 pad) (exact-ceiling w) (if (property t 'icon) (+ icon-size gap) 0) (if (property t 'closable?) (+ close-size gap) 0))
         (+ (look-ref (element-look t) 'control-height 24) 4)))
 

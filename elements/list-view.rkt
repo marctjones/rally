@@ -37,7 +37,7 @@
 (require racket/contract/base racket/math racket/string racket/list
          "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt"
          "../item-source.rkt" "../icon.rkt" (only-in "../accessibility.rkt" vnode)
-         (only-in "../look.rkt" text-size fit-text)
+         (only-in "../look.rkt" text-size fit-text draw-label!)
          "../controls/base.rkt")
 (provide list-view list-view-type list-view? list-view-scroll-to! list-view-rows list-view-top list-view-expand! list-view-visible-rows
          list-view-role
@@ -93,7 +93,7 @@
   (and (measured? el)
        (hash-ref! (element-data el) 'extents
                   (lambda ()
-                    (define g (measure-gfx-for el)) (define font (look-ref (element-look el) 'font))
+                    (define font (look-ref (element-look el) 'font))
                     (define rs (list-view-rows el))
                     (define h? (horizontal? el))
                     (for/fold ([at (if h? 4 (if (menu? el) menu-pad 0))] [acc '()] #:result (list->vector (reverse acc)))
@@ -101,7 +101,7 @@
                       (define it (source-row-item (rows-ref rs i)))
                       (define e
                         (cond [(source-separator? (src el) it) sep-h]
-                              [h? (let-values ([(tw th) (text-size g (source-label (src el) it) font)])
+                              [h? (let-values ([(tw th) (text-size (source-label (src el) it) font)])
                                     (+ (* 2 tab-pad) (exact-ceiling tw) (if (source-icon (src el) it) (+ icon-size gap) 0)))]
                               [else (row-h el)]))
                       (values (+ at e) (cons (cons at e) acc)))))))
@@ -280,13 +280,13 @@
          (define ic (or (source-icon s it) (and (eq? (source-checked s it) 'on) 'checkmark)))
          (cond
            [h?
-            (define-values (lw lh) (text-size g label rfont))
+            (define-values (lw lh) (text-size label rfont))
             (define content (+ (exact-ceiling lw) (if ic (+ icon-size gap) 0)))
             (define cx (+ rx (floor (/ (- rw content) 2))))
             (define-values (ix lx) (if rtl? (values (- (+ cx content) icon-size) cx)
                                        (values cx (+ cx (if ic (+ icon-size gap) 0)))))
             (when (and ic (icon-name? ic)) (draw-icon! g ic ix (floor (/ (- rh icon-size) 2)) icon-size ink #:direction direction))
-            (draw-text! g label lx (floor (/ (- rh lh) 2)) rfont ink)]
+            (draw-label! g label lx (floor (/ (- rh lh) 2)) rfont ink)]
            [else
             (define (x-of x width) (if rtl? (- w x width) x))
             (define x0 (+ (if (menu? el) (+ pad-x 4) pad-x) (* indent (source-row-depth r))))
@@ -307,20 +307,20 @@
                     [else x1]))
             (define spans (and (columns el) (column-spans el w)))
             (define detail (and (not spans) (source-detail s it)))
-            (define dw (if detail (let-values ([(dw dh) (text-size g detail rfont)]) (+ (exact-ceiling dw) 24)) 0))
+            (define dw (if detail (let-values ([(dw dh) (text-size detail rfont)]) (+ (exact-ceiling dw) 24)) 0))
             (define label-end (if spans (+ (car (car spans)) (cdr (car spans)) (- gap)) (- w pad-x dw)))
-            (define shown (fit-text g label (max 0 (- label-end x2)) rfont))
-            (define-values (tw th) (text-size g shown rfont))
-            (draw-text! g shown (x-of x2 tw) (+ ry (floor (/ (- rh th) 2))) rfont ink)
+            (define shown (fit-text label (max 0 (- label-end x2)) rfont))
+            (define-values (tw th) (text-size shown rfont))
+            (draw-label! g shown (x-of x2 tw) (+ ry (floor (/ (- rh th) 2))) rfont ink)
             (when spans
               (define cell-ink (if (or sel? dim? (not on?)) ink (look-ref (hash-ref looks 'detail) 'foreground ink)))
               (for ([c (in-list (source-cells s it))] [span (in-list (cdr spans))])
-                (define cs (fit-text g c (max 0 (- (cdr span) gap)) rfont))
-                (define-values (cw ch) (text-size g cs rfont))
-                (draw-text! g cs (x-of (car span) cw) (+ ry (floor (/ (- rh ch) 2))) rfont cell-ink)))
+                (define cs (fit-text c (max 0 (- (cdr span) gap)) rfont))
+                (define-values (cw ch) (text-size cs rfont))
+                (draw-label! g cs (x-of (car span) cw) (+ ry (floor (/ (- rh ch) 2))) rfont cell-ink)))
             (when detail
-              (define-values (sw sh) (text-size g detail rfont))
-              (draw-text! g detail (x-of (- w pad-x 4 sw) sw) (+ ry (floor (/ (- rh sh) 2))) rfont
+              (define-values (sw sh) (text-size detail rfont))
+              (draw-label! g detail (x-of (- w pad-x 4 sw) sw) (+ ry (floor (/ (- rh sh) 2))) rfont
                           (if on? (look-ref (hash-ref looks 'detail) 'foreground ink) ink)))])
          (when (and sel? focused)
            (if h?
@@ -331,15 +331,15 @@
     (define hh (header-h el))
     (define (x-of x width) (if rtl? (- w x width) x))
     (for ([c (in-list (columns el))] [span (in-list (column-spans el w))])
-      (define t (fit-text g (car c) (max 0 (- (cdr span) gap)) font))
-      (define-values (cw ch) (text-size g t font))
-      (draw-text! g t (x-of (car span) cw) (floor (/ (- hh ch) 2)) font (look-ref hl 'foreground (look-ref look 'foreground))))
+      (define t (fit-text (car c) (max 0 (- (cdr span) gap)) font))
+      (define-values (cw ch) (text-size t font))
+      (draw-label! g t (x-of (car span) cw) (floor (/ (- hh ch) 2)) font (look-ref hl 'foreground (look-ref look 'foreground))))
     (define line (look-ref look 'border #f))
     (when line (fill-rect! g line 0 (- hh 1) w 1)))
   (when (and (zero? (rows-count rs)) (property el 'empty))
-    (define t (fit-text g (property el 'empty) (max 0 (- w (* 2 pad-x))) font))
-    (define-values (ew eh) (text-size g t font))
-    (draw-text! g t (if rtl? (- w pad-x ew) pad-x) (+ (header-h el) (floor (/ (- (row-h el) eh) 2))) font
+    (define t (fit-text (property el 'empty) (max 0 (- w (* 2 pad-x))) font))
+    (define-values (ew eh) (text-size t font))
+    (draw-label! g t (if rtl? (- w pad-x ew) pad-x) (+ (header-h el) (floor (/ (- (row-h el) eh) 2))) font
                 (look-ref (hash-ref looks 'detail) 'foreground (look-ref look 'foreground))))
   (when (and (look-ref look 'border) (not h?))
     (if (> radius 0)
@@ -449,14 +449,14 @@
      (size (+ 8 (if (zero? (vector-length ex)) 0 (let ([e (vector-ref ex (sub1 (vector-length ex)))]) (+ (car e) (cdr e)))))
            (+ (row-h el) 8))]
     [ex
-     (define g (measure-gfx-for el)) (define font (look-ref (element-look el) 'font))
+     (define font (look-ref (element-look el) 'font))
      (define s (src el)) (define rs (list-view-rows el))
      (define widest
        (for/fold ([m 0]) ([i (in-range (rows-count rs))])
          (define it (source-row-item (rows-ref rs i)))
-         (define-values (lw lh) (text-size g (source-label s it) font))
+         (define-values (lw lh) (text-size (source-label s it) font))
          (define d (source-detail s it))
-         (max m (+ lw (if d (let-values ([(dw dh) (text-size g d font)]) (+ dw 24)) 0)
+         (max m (+ lw (if d (let-values ([(dw dh) (text-size d font)]) (+ dw 24)) 0)
                    (if (or (source-icon s it) (source-checked s it)) (+ icon-size gap) 0)))))
      (size (max 120 (exact-ceiling (+ widest (* 2 pad-x) 8)))
            (+ (if (menu? el) menu-pad 0)

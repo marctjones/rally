@@ -28,7 +28,7 @@
 ;; and 'open for a title's highlight.
 (require racket/contract/base racket/list racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt"
          "../layout.rkt" "../root.rkt" "../input.rkt" "../accessibility.rkt" "../menu-bar.rkt"
-         (only-in "../look.rkt" text-size) "../controls/base.rkt"
+         (only-in "../look.rkt" text-size draw-label! label-layout) (only-in "../text-layout.rkt" text-layout-selection) "../controls/base.rkt"
          (only-in "../controls/menu.rkt" menu menu-item menu-item? menu-item-enabled? menu-entries menu-set-entries!)
          "popup.rkt")
 (define os/c (or/c 'macosx 'windows 'unix))
@@ -79,9 +79,9 @@
 
 ;; Each title's (x . width), left to right; right to left, mirrored at draw and hit time.
 (define (title-spans el)
-  (define g (measure-gfx-for el)) (define font (font-of el))
+  (define font (font-of el))
   (for/fold ([x 4] [acc '()] #:result (reverse acc)) ([t (in-list (titles el))])
-    (define-values (tw th) (text-size g t font))
+    (define-values (tw th) (text-size t font))
     (define w (+ (exact-ceiling tw) (* 2 title-pad)))
     (values (+ x w) (cons (cons x w) acc))))
 
@@ -307,14 +307,15 @@
       (draw-focus-ring* g (rect-x r) (rect-y r) (rect-w r) (rect-h r) look))
     (define text (menu-label-text (bar-menu*-label m)))
     (define ink (look-ref pl 'foreground (look-ref look 'foreground)))
-    (define-values (tw th) (text-size g text font))
+    (define-values (tw th) (text-size text font))
     (define tx (+ (rect-x r) title-pad)) (define ty (+ (rect-y r) (floor (/ (- (rect-h r) th) 2))))
-    (draw-text! g text tx ty font ink)
+    (draw-label! g text tx ty font ink)
     (define at (and underline? (mnemonic-position (bar-menu*-label m) ch)))
     (when at
-      (define-values (pw ph) (text-size g (substring text 0 at) font))
-      (define-values (cw chh) (text-size g (substring text at (add1 at)) font))
-      (fill-rect! g ink (+ tx pw) (+ ty th -2) (max 1 cw) 1))))
+      ;; under the letter where the layout drew it, which in joined or right-to-left text no width of a
+      ;; beginning of the label gives
+      (for ([span (in-list (text-layout-selection (label-layout text font ink) at (add1 at)))])
+        (fill-rect! g ink (+ tx (rect-x span)) (+ ty th -2) (max 1 (rect-w span)) 1)))))
 
 (define (strip-layout el c)
   ;; the open menu's popup takes no room; laying it out opens it (popup.rkt)
