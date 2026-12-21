@@ -140,3 +140,13 @@
                          (button "Off" #f (disabled) ())
                          (text-input "Name" "Ada" () ()))))
   (check-equal? (length (remove-duplicates (accessibility-node-ids tree))) 5 "node ids are the elements' ids"))
+
+(test-case "an element a signal-view makes during layout is styled before its first paint"
+  (define s (signal 'label))
+  (define field (text-field "typed"))
+  (define hl (make-headless (column (signal-view s (lambda (v) (if (eq? v 'label) (button "x") field)) #:grow 1))
+                            #:theme light-theme))
+  (headless-frame! hl)
+  (signal-set! s 'field)
+  (headless-frame! hl)   ; made, styled, laid out and painted in this one frame: no colour is missing
+  (check-true (positive? (hash-count (element-style-map field))) "its style is applied"))

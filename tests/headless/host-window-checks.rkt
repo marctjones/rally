@@ -4,7 +4,8 @@
 ;; no racket/gui.
 (require rackunit racket/list "../../host/window.rkt" "../../controls/simple.rkt" "../../layout.rkt"
          "../../theme/default.rkt" "../../menu-bar.rkt" "../../root.rkt" "../../geom.rkt" "../../element.rkt"
-         "../../elements/menu-strip.rkt" "../../host/native/backend.rkt" "../../host/native/driver.rkt")
+         "../../elements/menu-strip.rkt" "../../host/native/backend.rkt" (except-in "../../host/native/driver.rkt" set-event-wrapper!)
+         (only-in "../../elements/text-field.rkt" text-field text-field-value))
 
 (check-eq? (current-host) 'headless)
 (define w (open-window (column (text "x")) #:title "headless" #:width 200 #:height 100 #:theme light-theme))
@@ -136,6 +137,41 @@
   (check-eq? (root-element (window-root w6)) tree6)
   (window-close! w6)
   (window-close! w5))
+
+(test-case "headless-window-key! and headless-window-type! reach a window as the keyboard does"
+  (define ran '())
+  (define field (text-field))
+  (define w7 (open-window (column field) #:width 300 #:height 200 #:theme light-theme))
+  (set-menu-bar! (menu-bar (bar-menu "File" (menu-command "Save" (lambda () (set! ran (cons 'save ran)))
+                                                          #:shortcut '(meta #\s)))))
+  (turns 2)
+  (root-focus! (window-root w7) field)
+  (headless-window-type! w7 "hi")
+  (turns 2)
+  (check-equal? (text-field-value field) "hi" "typed text goes to the focused element")
+  (headless-window-key! w7 #\s #:mods (list (if (eq? (system-type 'os) 'macosx) 'meta 'control)))
+  (turns 2)
+  (check-equal? ran '(save) "Mod-s is the shortcut's, once")
+  (check-equal? (text-field-value field) "hi" "the shortcut typed nothing")
+  (window-close! w7))
+
+(test-case "set-event-wrapper!: every event, queued thunk and timer runs inside the application's wrapper"
+  (define inside (make-parameter #f))
+  (define seen '())
+  (set-event-wrapper! (lambda (thunk) (parameterize ([inside #t]) (thunk))))
+  (define w8 (open-window (column (text "w")) #:width 100 #:height 50 #:theme light-theme))
+  (call-soon (lambda () (set! seen (cons (list 'soon (inside)) seen))))
+  (call-after 1 (lambda () (set! seen (cons (list 'after (inside)) seen))))
+  (set-menu-bar! (menu-bar (bar-menu "File" (menu-command "Go" (lambda () (set! seen (cons (list 'menu (inside)) seen)))
+                                                          #:shortcut '(meta #\g)))))
+  (headless-window-key! w8 #\g #:mods (list (if (eq? (system-type 'os) 'macosx) 'meta 'control)))
+  (turns 3)
+  (sleep 0.01)
+  (turns 2)
+  (set-event-wrapper! (lambda (thunk) (thunk)))
+  (check-equal? (sort (map car seen) symbol<?) '(after menu soon))
+  (check-true (andmap cadr seen) "each ran inside the wrapper")
+  (window-close! w8))
 
 (test-case "racket/gui was never loaded"
   (check-false (module-declared? 'racket/gui/base #f)))

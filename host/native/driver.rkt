@@ -48,6 +48,7 @@
                             #:on-close (-> any) #:on-activate (-> boolean? any))
                            native-window?)]
   [native-window? (-> any/c boolean?)]
+  [set-event-wrapper! (-> (-> (-> any) any) void?)]
   [native-window-root (-> native-window? root?)]
   [native-window-handle (-> native-window? any/c)]
   [native-window-close! (-> native-window? void?)]
@@ -268,7 +269,7 @@
   (let loop ()
     (define q (locked w (lambda () (begin0 (work-queue w) (set-work-queue! w '())))))
     (unless (null? q)
-      (for-each (lambda (f) (f)) q)
+      (for ([f (in-list q)]) (event-wrapper f))
       (loop)))
   (define now (current-inexact-milliseconds))
   (define-values (due later)
@@ -276,7 +277,7 @@
                 (define-values (due later) (partition (lambda (t) (<= (mcar t) now)) (work-timers w)))
                 (set-work-timers! w later)
                 (values due later))))
-  (for ([t (in-list (sort due < #:key mcar))]) ((mcdr t))))
+  (for ([t (in-list (sort due < #:key mcar))]) (event-wrapper (mcdr t))))
 
 (define (next-timer b)
   (for/fold ([d #f]) ([t (in-list (let ([w (work-of b)]) (locked w (lambda () (work-timers w)))))])
@@ -335,12 +336,18 @@
                 ((backend-event-evt b))
                 (semaphore-peek-evt (work-wake w))
                 (if d (alarm-evt d) never-evt))
-  (for-each dispatch! ((backend-pump! b)))
+  (for ([e (in-list ((backend-pump! b)))]) (event-wrapper (lambda () (dispatch! e))))
   (run-work! b)
   (define now (current-inexact-milliseconds))
   (for ([nw (in-list (open-windows b))])
     (define x (root-next-deadline (native-window-root nw)))
-    (when (and x (<= x now)) (root-tick! (native-window-root nw) now))))
+    (when (and x (<= x now)) (event-wrapper (lambda () (root-tick! (native-window-root nw) now))))))
+
+;; How each event, queued thunk, timer and animation tick runs: (event-wrapper thunk). An application sets it
+;; (set-event-wrapper!) to run them outside whatever its own code was doing when it entered the loop: a
+;; command that waits on a dialog runs the loop, and a click then is the person's, not that command's.
+(define event-wrapper (lambda (thunk) (thunk)))
+(define (set-event-wrapper! f) (set! event-wrapper f))
 
 (define (open-windows b)
   (for/list ([nw (in-hash-values windows)] #:when (eq? (native-window-backend nw) b)) nw))

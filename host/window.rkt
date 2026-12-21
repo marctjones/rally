@@ -10,7 +10,8 @@
 ;;   headless  no OS: the driver over host/native/test-backend.rkt, for tests of an application.
 ;;             The clipboard is in memory, choose-file answers from current-file-choice
 ;;             (test-backend.rkt: mode title directory name filters multiple? -> paths or #f),
-;;             and nothing runs until run-host-step! (or wait-for-windows) does
+;;             and nothing runs until run-host-step! (or wait-for-windows) does. headless-window-key! and
+;;             headless-window-type! press a key or type text in a window as the keyboard would.
 ;; Only the chosen host's modules are instantiated.
 ;;
 ;; The menu bar: macOS (cocoa) shows set-menu-bar!'s data as the application's native menu bar.
@@ -23,6 +24,8 @@
 ;; Windows are driven while wait-for-windows (or run-host-step!) runs on the thread that opened them.
 ;;
 ;;   (current-host) -> 'cocoa, 'gtk, 'win32 or 'headless
+;;   (set-event-wrapper! wrap)   each event, call-soon thunk, timer and tick runs as (wrap thunk): an
+;;       application runs them outside whatever it was doing when it entered the loop (rackmac: a command)
 ;;   (open-window tree #:title #:width #:height #:theme #:follow-appearance #:on-close #:on-activate #:menu-bar?) -> a window
 ;;       #:follow-appearance: ('light or 'dark -> theme); the window follows the desktop's mode
 ;;       #:on-close: a thunk run once, on the host's thread, when the person closes the window
@@ -67,7 +70,7 @@
 (require racket/runtime-path racket/contract/base (for-syntax racket/base) "../menu-bar.rkt" (only-in "../element.rkt" element?)
          (only-in "../root.rkt" root? root-element) "native/driver.rkt" "native/test-backend.rkt"
          (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-appearance backend-screens
-                  backend-window-set-fullscreen! host-focus host-screen host-screen? host-screen-x host-screen-y
+                  backend-window-set-fullscreen! host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
                   host-screen-w host-screen-h host-screen-scale)
          (only-in "../elements/menu-strip.rkt" menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-content
                   menu-bar-frame-strip))
@@ -114,6 +117,9 @@
   [headless-control (-> procedure?)]
   [headless-close-box! (-> any/c void?)]
   [headless-activate! (-> any/c boolean? void?)]
+  [set-event-wrapper! (-> (-> (-> any) any) void?)]
+  [headless-window-key! (->* (any/c (or/c char? symbol?)) (#:mods (listof (or/c 'shift 'control 'alt 'meta))) void?)]
+  [headless-window-type! (-> any/c string? void?)]
   [set-app-name! (-> string? void?)]))
 
 (define-runtime-module-path-index cocoa-backend-module "cocoa/backend.rkt")
@@ -177,6 +183,17 @@
 (define (headless-close-box! w) ((headless-control) 'close! (native-window-handle w)) (void))
 ;; The headless host's window comes to the front (#t) or goes behind another (#f), as a click would
 (define (headless-activate! w on?) ((headless-control) 'post! (host-focus (native-window-handle w) on?)) (void))
+
+;; The headless host: the person presses key in w with mods held, as the keyboard sends it (down, then up)
+(define (headless-window-key! w key #:mods [mods '()])
+  (define h (native-window-handle w))
+  ((headless-control) 'post! (host-key h 'key-down key mods))
+  ((headless-control) 'post! (host-key h 'key-up key mods))
+  (void))
+;; The headless host: the person types text in w, as the system's text input commits it
+(define (headless-window-type! w text)
+  ((headless-control) 'post! (host-text (native-window-handle w) 'commit text 0 0))
+  (void))
 
 ;; The application's name, before the first window: on Cocoa the process's name (menu bar, Dock);
 ;; elsewhere the window titles carry the name
