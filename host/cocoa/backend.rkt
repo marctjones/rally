@@ -282,9 +282,14 @@
     (set-window-frame-queued?! w #t)
     (queue-event! (host-frame w))))
 
-(define (present! w bm damage)
-  (set-window-frame-queued?! w #f)
-  (present-bitmap! (window-presenter w) bm damage))
+(define (present! w bm damage) (present-bitmap! (window-presenter w) bm damage))
+
+;; A frame event handed to the driver is no longer queued: the next request queues another (the
+;; driver presents only when something was damaged, so presenting cannot be what clears it).
+(define (pump-events!)
+  (define es (pump!))
+  (for ([e (in-list es)] #:when (host-frame? e)) (set-window-frame-queued?! (host-frame-window e) #f))
+  es)
 
 ;; The menu bar is the application's; an action comes back as a host-menu event for the window that
 ;; set it, whose id is the action itself.
@@ -317,7 +322,7 @@
 (add-quit-hook! (lambda () (for ([w (in-list windows)]) (queue-event! (host-close w)))))
 
 (define cocoa-backend
-  (backend 'cocoa start! event-evt pump!
+  (backend 'cocoa start! event-evt pump-events!
            open-window present! size-of scale-of
            (lambda (w s) (with-autorelease (tellv (window-ns-window w) setTitle: #:type _NSString s)))
            window-close! request-frame!

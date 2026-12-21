@@ -43,7 +43,9 @@
 (define clicks 0)
 (define ok (button "OK" #:action (lambda () (set! clicks (add1 clicks)))))
 (define name (text-field #:value "ab"))
-(define (tree) (column #:padding 10 #:gap 6 #:align 'start ok name))
+;; the window's tree, and (tree ok* name*) a twin of it for the headless host: an element belongs
+;; to one tree, so the twin needs elements of its own
+(define (tree [ok ok] [name name]) (column #:padding 10 #:gap 6 #:align 'start ok name))
 (define w (open-window (tree) #:title "Rally on Cocoa" #:width 320 #:height 160 #:theme light-theme))
 (define h (native-window-handle w))
 (define view (view-of h))
@@ -61,7 +63,7 @@
 (test-case "the window shows Rally's tree: the presented pixels are the headless host's"
   (check-true (> (rect-w (element-bounds ok)) 0))
   (check-true (pair? (native-window-frame-times w)) "frames ran")
-  (define hl (make-headless (tree) #:width 320 #:height 160 #:scale scale #:theme light-theme))
+  (define hl (make-headless (tree (button "OK") (text-field #:value "ab")) #:width 320 #:height 160 #:scale scale #:theme light-theme))
   (define bm (headless-bitmap hl))
   (define px (make-bytes 4))
   (for ([p (in-list (list (list 3 3) (list 40 20) (list 60 52) (list 300 150)))])
@@ -79,9 +81,11 @@
         modifierFlags: #:type _NSUInteger 0 timestamp: #:type _double 0.0
         windowNumber: #:type _NSInteger (tell #:type _NSInteger nswin windowNumber) context: #f
         eventNumber: #:type _NSInteger 0 clickCount: #:type _NSInteger 1 pressure: #:type _float 1.0))
+;; to the view, as NSWindow's sendEvent: hands them on (an accessory application in CI, never
+;; active, need not get its window's clicks routed by AppKit)
 (define (click! x y)
-  (tellv nswin sendEvent: (mouse-event 1 x y))   ; NSEventTypeLeftMouseDown
-  (tellv nswin sendEvent: (mouse-event 2 x y))   ; NSEventTypeLeftMouseUp
+  (tellv view mouseDown: (mouse-event 1 x y))    ; NSEventTypeLeftMouseDown
+  (tellv view mouseUp: (mouse-event 2 x y))      ; NSEventTypeLeftMouseUp
   (settle))
 (define (key-event chars code #:flags [flags 0])
   (tell NSEvent keyEventWithType: #:type _NSUInteger 10 location: #:type _NSPoint (make-NSPoint 0.0 0.0)
@@ -179,8 +183,8 @@
 (test-case "a resize lays out at the new size; the close box closes"
   (tellv nswin setContentSize: #:type (from "ffi.rkt" '_NSSize) ((from "ffi.rkt" 'make-NSSize) 400.0 200.0))
   (settle)
-  (check-equal? (root-width r) 400)
-  (check-equal? (root-height r) 200)
+  (check-= (root-width r) 400 0)
+  (check-= (root-height r) 200 0)
   (tellv nswin performClose: #f)
   (settle)
   (check-true (window-closed? w))
