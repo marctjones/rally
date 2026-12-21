@@ -122,6 +122,12 @@
 (define-gtk gdk_surface_get_scale (_fun _pointer -> _double))    ; GTK 4.12 and later
 (define-gtk gdk_keyval_to_unicode (_fun _uint -> _uint32))
 (define-gtk gdk_display_get_default (_fun -> _pointer))
+;; displays and full screen
+(define-gtk gdk_display_get_monitors (_fun _pointer -> _pointer))          ; a GListModel, not owned
+(define-gtk gdk_monitor_get_geometry (_fun _pointer _GdkRectangle-pointer -> _void))
+(define-gtk gdk_monitor_get_scale_factor (_fun _pointer -> _int))
+(define-gtk gtk_window_fullscreen_on_monitor (_fun _pointer _pointer -> _void))
+(define-gtk gtk_window_unfullscreen (_fun _pointer -> _void))
 (define-gtk gdk_display_get_clipboard (_fun _pointer -> _pointer))
 (define-gtk gdk_clipboard_set_text (_fun _pointer _string/utf-8 -> _void))
 (define-gtk gdk_clipboard_read_text_async (_fun _pointer _pointer _fpointer _pointer -> _void))

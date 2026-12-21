@@ -59,6 +59,7 @@
   [native-host-queue! (-> backend? (-> any) void?)]
   [native-host-after! (-> backend? (>=/c 0) (-> any) (-> void?))]
   [native-clipboard-text (-> backend? (or/c #f string?))]
+  [native-screens (-> backend? (listof host-screen?))]
   [native-set-clipboard-text! (-> backend? string? void?)]
   [native-window-ask-choice! (->* (native-window? string? (listof string?) (-> (or/c #f exact-nonnegative-integer?) any))
                                   (#:title (or/c #f string?) #:detail (or/c #f string?)
@@ -79,10 +80,14 @@
 ;; handle -> native-window, for the windows open in this process
 (define windows (make-hasheq))
 (define started (make-hasheq))   ; backend -> #t once started
+(define (ensure-started! b) (unless (hash-ref started b #f) ((backend-start! b)) (hash-set! started b #t)))
+
+;; The displays: the OS is asked once its window system has started (GTK knows none before).
+(define (native-screens b) (ensure-started! b) ((backend-screens b)))
 
 (define (open-native-window b tree #:title [title "Rally"] #:width [w 640] #:height [h 480]
                             #:theme [theme #f] #:follow-appearance [follow #f] #:on-close [on-close void])
-  (unless (hash-ref started b #f) ((backend-start! b)) (hash-set! started b #t))
+  (ensure-started! b)
   (define nw-box (box #f))
   (define (render-now) (let ([nw (unbox nw-box)]) (when nw (render! nw))))
   (define handle ((backend-open-window b) title w h render-now))

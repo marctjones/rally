@@ -1,0 +1,365 @@
+#lang racket/base
+;; The Win32 host's checks (Windows, RALLY_HOST=win32, a process of its own:
+;; tests/rally-win32-host-test.rkt runs this). Input is sent to the window as Windows sends it
+;; (SendMessageW for one message, PostMessageW for the message loop's own path, with the thread's
+;; keyboard state set for modifiers); dialogs are answered by a Win32 timer, which Windows runs inside
+;; the dialog's own loop; UI Automation is asked from another process (Windows PowerShell's
+;; UIAutomationClient), as a screen reader asks. Every check that allocates handles runs under a
+;; budget: the process's GDI, USER and kernel handle counts after many windows, frames and menu
+;; updates must come back to where they were (rackmac #704, #725, #752).
+;; What this cannot check on a CI runner: a real input method (no Japanese IME installed), a DPI
+;; change between monitors, Narrator speaking. They are listed in rally #54.
+(require rackunit racket/class racket/draw racket/list racket/file racket/port racket/system racket/string
+         ffi/unsafe
+         "../../geom.rkt" "../../element.rkt" "../../layout.rkt" "../../root.rkt" "../../menu-bar.rkt"
+         "../../controls/simple.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt"
+         "../../host/headless.rkt" "../../host/window.rkt"
+         (only-in "../../host/native/driver.rkt" native-window-handle native-window-frame-times open-windows))
+
+(define here (let-values ([(d n _) (split-path (variable-reference->module-source (#%variable-reference)))]) d))
+(define win32 (build-path here 'up 'up "host" "win32"))
+(define (from file name) (dynamic-require (build-path win32 file) name))
+
+(check-eq? (current-host) 'win32 "RALLY_HOST=win32 selects the Win32 host")
+;; the backend's warnings (a dialog that failed, no DPI awareness) in the log
+(define warnings (make-log-receiver (current-logger) 'warning))
+(void (thread (lambda () (let loop () (eprintf "log: ~a\n" (vector-ref (sync warnings) 1)) (loop)))))
+
+(define hwnd-of (from "backend.rkt" 'win32-window-hwnd))
+(define handle-counts (from "backend.rkt" 'win32-handle-counts))
+(define presented-argb (from "backend.rkt" 'win32-window-presented-argb))
+(define scale-of (from "backend.rkt" 'win32-window-scale-of))
+(define input-enabled? (from "backend.rkt" 'win32-window-input-enabled?))
+(define menu-state-of (from "backend.rkt" 'win32-window-menu-state))
+(define dpi-aware? (from "backend.rkt" 'win32-dpi-aware?))
+(define task-dialog? (from "backend.rkt" 'win32-task-dialog-available?))
+(define menu-state-handles (from "menu.rkt" 'menu-state-handles))
+(define menu-item-text (from "menu.rkt" 'menu-item-text))
+
+;; test-only Win32 calls
+(define user32 (ffi-lib "user32"))
+(define-syntax-rule (defu name type) (define name (get-ffi-obj 'name user32 type)))
+(define-syntax-rule (_wfun a ...) (_fun a ...))
+(defu SendMessageW (_wfun _pointer _uint32 _uintptr _intptr -> _intptr))
+(defu PostMessageW (_wfun _pointer _uint32 _uintptr _intptr -> _int))
+(defu SetKeyboardState (_wfun _bytes -> _int))
+(defu GetKeyboardState (_wfun _bytes -> _int))
+(defu MapVirtualKeyW (_wfun _uint32 _uint32 -> _uint32))
+(defu GetMenu (_wfun _pointer -> _pointer))
+(defu GetClientRect (_wfun _pointer _bytes -> _int))
+(defu GetWindow (_wfun _pointer _uint32 -> _pointer))
+(defu GetWindowRect (_wfun _pointer _bytes -> _int))
+(defu GetForegroundWindow (_wfun -> _pointer))
+(defu GetClassNameW (_wfun _pointer _bytes _int -> _int))
+(define (class-name h)
+  (define b (make-bytes 512 0))
+  (define n (GetClassNameW h b 256))
+  (list->string (for/list ([i (in-range n)]) (integer->char (integer-bytes->integer b #f #f (* 2 i) (* 2 (add1 i)))))))
+(defu SetWindowPos (_wfun _pointer _pointer _int _int _int _int _uint32 -> _int))
+(defu GetDpiForWindow (_wfun _pointer -> _uint32))
+(define _TIMERPROC (_wfun #:atomic? #t #:keep #t _pointer _uint32 _uintptr _uint32 -> _void))
+(defu SetTimer (_wfun _pointer _uintptr _uint32 _TIMERPROC -> _uintptr))
+(defu KillTimer (_wfun _pointer _uintptr -> _int))
+(define WM_KEYDOWN #x100) (define WM_CHAR #x102) (define WM_LBUTTONDOWN #x201) (define WM_LBUTTONUP #x202)
+(define WM_COMMAND #x111) (define WM_CLOSE #x10) (define WM_SIZE 5) (define WM_GETOBJECT #x3D)
+(define WM_IME_ENDCOMPOSITION #x10E)
+(define VK_CONTROL #x11) (define VK_TAB 9) (define VK_RIGHT #x27) (define VK_BACK 8)
+(define GW_ENABLEDPOPUP 6) (define TDM_CLICK_BUTTON (+ #x400 102)) (define IDOK 1) (define IDCANCEL 2)
+
+;; each check names itself first (stderr, unbuffered), so a CI log shows where a hang is
+(define-syntax-rule (check-case name body ...)
+  (begin (eprintf "-- ~a\n" name) (test-case name body ...)))
+
+(define (settle [n 6]) (for ([_ (in-range n)]) (run-host-step! #:timeout 0.02)))
+(define (lparam x y) (bitwise-ior (bitwise-and x #xFFFF) (arithmetic-shift (bitwise-and y #xFFFF) 16)))
+
+;; the thread's keyboard state with these virtual keys down, while thunk runs
+(define (with-keys-down vks thunk)
+  (define saved (make-bytes 256 0))
+  (GetKeyboardState saved)
+  (define st (bytes-copy saved))
+  (for ([vk (in-list vks)]) (bytes-set! st vk #x80))
+  (SetKeyboardState st)
+  (dynamic-wind void thunk (lambda () (SetKeyboardState saved))))
+
+;; ---- the window ------------------------------------------------------------------------------------
+
+(define clicks 0)
+(define ok (button "OK" #:action (lambda () (set! clicks (add1 clicks)))))
+(define name (text-field #:value "ab"))
+(define (tree [ok ok] [name name]) (column #:padding 10 #:gap 6 #:align 'start ok name))
+(define w (open-window (tree) #:title "Rally on Win32" #:width 320 #:height 160 #:theme light-theme))
+(define h (native-window-handle w))
+(define hwnd (hwnd-of h))
+(settle)
+(define r (window-root w))
+(define scale (scale-of h))
+(eprintf "win32 host: DPI ~a, scale ~a, per-monitor aware: ~a, task dialog: ~a\n"
+        (GetDpiForWindow hwnd) scale (dpi-aware?) (task-dialog?))
+(define (px v) (exact-floor (* scale v)))
+(define (exact-floor v) (inexact->exact (floor v)))
+
+(check-case "no racket/gui in the process"
+  (check-false (module-declared? 'racket/gui/base #f))
+  (check-false (module-declared? 'mred #f)))
+
+(check-case "the window shows Rally's tree: the presented pixels are the headless host's"
+  (check-true (> (rect-w (element-bounds ok)) 0))
+  (check-true (pair? (native-window-frame-times w)) "frames ran")
+  (define hl (make-headless (tree (button "OK") (text-field #:value "ab")) #:width 320 #:height 160 #:scale scale #:theme light-theme))
+  (define bm (headless-bitmap hl))
+  (define p (make-bytes 4))
+  (for ([pt (in-list '((3 3) (40 20) (60 52) (300 150)))])
+    (define-values (x y) (values (px (car pt)) (px (cadr pt))))
+    (send bm get-argb-pixels x y 1 1 p #f #t #:unscaled? #t)
+    (check-equal? (presented-argb h x y) (bytes->list p) (format "pixel ~a" pt))))
+
+(check-case "the window's client area is the size asked for, in points at the window's DPI"
+  (define rc (make-bytes 16 0))
+  (GetClientRect hwnd rc)
+  (check-equal? (integer-bytes->integer rc #t #f 8 12) (inexact->exact (round (* scale 320))))
+  (check-equal? (integer-bytes->integer rc #t #f 12 16) (inexact->exact (round (* scale 160)))))
+
+;; ---- input -------------------------------------------------------------------------------------------
+
+(define (click! x y)
+  (SendMessageW hwnd WM_LBUTTONDOWN 1 (lparam (px x) (px y)))
+  (SendMessageW hwnd WM_LBUTTONUP 0 (lparam (px x) (px y)))
+  (settle))
+(define (key! vk) (SendMessageW hwnd WM_KEYDOWN vk 1) (settle))
+(define (char! c) (SendMessageW hwnd WM_CHAR (char->integer c) 1) (settle))
+
+(check-case "a click reaches the button; keys reach the focused field"
+  (define b (element-absolute-bounds ok))
+  (click! (+ (rect-x b) 8) (+ (rect-y b) 8))
+  (check-equal? clicks 1)
+  (check-false (input-enabled? h) "no input method while a button has the focus")
+  (key! VK_TAB)
+  (check-eq? (root-focused r) name)
+  (check-true (input-enabled? h) "the input method is on in a text field")
+  (key! VK_RIGHT)
+  (char! #\c)
+  (check-equal? (text-field-value name) "abc" "a character key types")
+  (key! VK_BACK)
+  (check-equal? (text-field-value name) "ab")
+  (with-keys-down (list VK_CONTROL) (lambda () (key! (char->integer #\Z))))
+  (check-equal? (text-field-value name) "abc" "Control-Z reaches the field as z with control"))
+
+(check-case "a key posted to the window goes through the message loop: TranslateMessage makes its character"
+  (define before (text-field-value name))
+  (define scan (MapVirtualKeyW (char->integer #\D) 0))
+  (PostMessageW hwnd WM_KEYDOWN (char->integer #\D) (bitwise-ior 1 (arithmetic-shift scan 16)))
+  (settle)
+  (check-equal? (text-field-value name) (string-append before "d")))
+
+(check-case "a character outside the BMP comes as two WM_CHARs and arrives as one character"
+  (define before (text-field-value name))
+  (SendMessageW hwnd WM_CHAR #xD83D 1)
+  (SendMessageW hwnd WM_CHAR #xDE00 1)
+  (settle)
+  (check-equal? (text-field-value name) (string-append before "\U1F600")))
+
+(check-case "an input method's composition ending with nothing committed clears it"
+  (SendMessageW hwnd WM_IME_ENDCOMPOSITION 0 0)
+  (settle)
+  (check-false ((from "backend.rkt" 'win32-window-composition) h)))
+
+;; ---- the menu bar --------------------------------------------------------------------------------
+
+(check-case "the menu bar is native and updated in place: no USER handle after the first"
+  (define ran 0)
+  (define saved 0)
+  (define (bar n)
+    (menu-bar (bar-menu "File" (menu-command (format "Open ~a" n) (lambda () (set! ran (add1 ran))) #:shortcut '(control #\o))
+                        menu-separator
+                        (menu-command "Save" (lambda () (set! saved (add1 saved))) #:enabled? (even? n) #:checked? (odd? n)
+                                      #:shortcut '(control #\s)))
+              (bar-menu "Edit & Go" (menu-command "Undo" void #:shortcut '(control #\z)))))
+  (set-menu-bar! (bar 0))
+  (settle)
+  (check-not-false (GetMenu hwnd) "the window has a menu bar")
+  (define st (menu-state-of h))
+  (define handles (menu-state-handles st))
+  (check-equal? (length handles) 3 "the bar and two popups")
+  (define before (handle-counts))
+  (for ([n (in-range 1 1001)]) (set-menu-bar! (bar n)))
+  (define after (handle-counts))
+  (check-equal? (menu-state-handles st) handles "the same HMENUs")
+  (check-equal? (hash-ref after 'user) (hash-ref before 'user) "no USER handle grew over 1000 updates")
+  (check-equal? (menu-item-text st 0 0) "Open 1000\tCtrl+O")
+  (check-equal? (menu-item-text st 0 1) 'separator)
+  ;; a shape change replaces one menu's items, not its HMENU
+  (set-menu-bar! (menu-bar (bar-menu "File" (menu-command "Only" void)) (bar-menu "Edit & Go" (menu-command "Undo" void))))
+  (check-equal? (menu-state-handles st) handles)
+  (set-menu-bar! (bar 1000))
+  ;; WM_COMMAND, as a click on the item sends: the first item's id is 1
+  (SendMessageW hwnd WM_COMMAND 1 0)
+  (settle)
+  (check-equal? ran 1 "a command's action runs on the driver's thread")
+  ;; Control-O is the menu's: the field does not see it
+  (define text-before (text-field-value name))
+  (with-keys-down (list VK_CONTROL) (lambda () (key! (char->integer #\O))))
+  (check-equal? ran 2 "a shortcut runs its command")
+  (check-equal? (text-field-value name) text-before)
+  ;; Save is disabled at n = 1000? No: even, so enabled
+  (with-keys-down (list VK_CONTROL) (lambda () (key! (char->integer #\S))))
+  (check-equal? saved 1))
+
+;; ---- host services ---------------------------------------------------------------------------------
+
+(check-case "call-soon and call-after run on the driver's thread; a cancelled timer never runs"
+  (define log '())
+  (call-soon (lambda () (set! log (cons 'soon log))))
+  (define cancel (call-after 10 (lambda () (set! log (cons 'cancelled log)))))
+  (cancel)
+  (call-after 20 (lambda () (set! log (cons 'after log))))
+  (for ([_ (in-range 50)] #:break (memq 'after log)) (run-host-step! #:timeout 0.02))
+  (check-equal? (reverse log) '(soon after)))
+
+(check-case "the clipboard is Windows' (CF_UNICODETEXT, CRLF lines); the appearance is the setting's"
+  (set-clipboard-text! "rally on win32\nsecond line \U1F600")
+  (check-equal? (clipboard-text) "rally on win32\nsecond line \U1F600")
+  (check-not-false (memq (system-appearance) '(light dark))))
+
+;; Windows runs a dialog's own loop inside the call: a Win32 timer, which that loop dispatches,
+;; answers it. Racket's threads wait meanwhile, so the timer's procedure is plain Win32.
+(define (answer-dialog-with! f)
+  (define id #f)
+  (define ticks 0)
+  (define answered #f)   ; the tick f ran at
+  (define proc (lambda (hw msg tid t)
+                 (set! ticks (add1 ticks))
+                 ;; GW_ENABLEDPOPUP answers the window itself while no popup is up
+                 (define dlg (let ([d (GetWindow hwnd GW_ENABLEDPOPUP)]) (and d (not (ptr-equal? d hwnd)) d)))
+                 (when (or (<= ticks 2) (zero? (modulo ticks 10)))
+                   (eprintf "  timer ~a: popup ~a ~a\n" ticks (and dlg (cast dlg _pointer _intptr)) (and dlg (class-name dlg))))
+                 (cond
+                   [(and answered (not dlg)) (KillTimer #f id)]
+                   ;; still up 3 s after its answer, or no answer taken: closed, so the check fails, not hangs
+                   [(and dlg answered (> (- ticks answered) 15))
+                    (eprintf "  the dialog ignored its answer; closing it\n")
+                    (PostMessageW dlg WM_CLOSE 0 0)]
+                   [(and dlg (not answered)) (set! answered ticks) (f dlg)]
+                   [(and (not answered) (> ticks 50)) (eprintf "  no dialog came up\n") (KillTimer #f id)])))
+  (set! id (SetTimer #f 0 200 proc))
+  proc)   ; kept by the caller while the dialog runs
+
+(check-case "an alert is a task dialog with the buttons' own labels; the answer is the button's index"
+  (define keep (answer-dialog-with! (lambda (dlg) (SendMessageW dlg TDM_CLICK_BUTTON 101 0))))
+  (define answer (wait-for-answer
+                  (lambda (done) (ask-choice w "Save changes?" '("Save" "Don't Save" "Cancel") done
+                                             #:detail "Your changes will be lost." #:default 0))))
+  (check-true (task-dialog?) "comctl32 6's task dialog, not the MessageBoxW fallback")
+  (check-equal? answer 1 "the second button")
+  (void keep))
+
+(check-case "Escape (IDCANCEL) dismisses an alert: #f"
+  (define keep (answer-dialog-with! (lambda (dlg) (PostMessageW dlg WM_COMMAND IDCANCEL 0))))
+  (check-false (wait-for-answer (lambda (done) (ask-choice w "Really?" '("OK") done))))
+  (void keep))
+
+(check-case "an open dialog cancelled answers #f; a save dialog answers the folder and name given"
+  (define keep (answer-dialog-with! (lambda (dlg) (PostMessageW dlg WM_COMMAND IDCANCEL 0))))
+  (check-false (wait-for-answer (lambda (done) (choose-file w 'open done #:title "Pick a note"
+                                                            #:filters '(("Markdown" ("*.md")) ("All files" ("*.*")))))))
+  (define dir (make-temporary-directory))
+  (define keep2 (answer-dialog-with! (lambda (dlg) (PostMessageW dlg WM_COMMAND IDOK 0))))
+  (define saved (wait-for-answer (lambda (done) (choose-file w 'save done #:directory dir #:name "rally-check.md"
+                                                             #:filters '(("Markdown" ("*.md")))))))
+  ;; the dialog may spell the folder long where the temporary one is short (RUNNER~1): the same folder
+  (check-equal? (and saved (length saved)) 1)
+  (when (and saved (= 1 (length saved)))
+    (define-values (folder file _) (split-path (car saved)))
+    (check-equal? (path->string file) "rally-check.md")
+    (check-equal? (file-or-directory-identity folder) (file-or-directory-identity dir)))
+  (delete-directory/files dir)
+  (void keep keep2))
+
+;; ---- accessibility: UI Automation, asked from another process ----------------------------------------
+
+(define ak-lib (build-path here 'up 'up "native" "rally-accesskit" "target" "release" "rally_accesskit.dll"))
+(define ps-script #<<PS
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$h = [IntPtr]::new([Int64]$args[0])
+$e = [System.Windows.Automation.AutomationElement]::FromHandle($h)
+"window|" + $e.Current.Name
+$all = $e.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+foreach ($x in $all) { "node|" + $x.Current.ControlType.ProgrammaticName + "|" + $x.Current.Name }
+$ok = $all | Where-Object { $_.Current.Name -eq 'OK' } | Select-Object -First 1
+if ($ok) { $ok.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); "invoked" }
+PS
+  )
+
+(check-case "UI Automation reads the tree AccessKit serves and presses the button (when librally_accesskit is built)"
+  (cond
+    [(not (file-exists? ak-lib)) (eprintf "win32 host: AccessKit library not built; UI Automation not checked\n")]
+    [else
+     (check-not-equal? (SendMessageW hwnd WM_GETOBJECT 0 -25) 0 "AccessKit answers WM_GETOBJECT for the UIA root")
+     (define script (make-temporary-file "rally-uia-~a.ps1"))
+     (call-with-output-file script #:exists 'truncate (lambda (o) (write-string ps-script o)))
+     (define before clicks)
+     (define-values (sp out in err)
+       (subprocess #f #f #f (find-executable-path "powershell.exe") "-NoProfile" "-ExecutionPolicy" "Bypass"
+                   "-File" (path->string script) (number->string (cast hwnd _pointer _intptr))))
+     (close-output-port in)
+     ;; the other process asks; this one must keep its loop turning to answer
+     (define output (open-output-string))
+     (define reader (thread (lambda () (copy-port out output))))
+     (let loop ([n 0])
+       (when (and (< n 1500) (eq? (subprocess-status sp) 'running))
+         (run-host-step! #:timeout 0.01)
+         (loop (add1 n))))
+     (thread-wait reader)
+     (define errs (port->string err))
+     (close-input-port out) (close-input-port err)
+     (settle 20)
+     (define lines (string-split (get-output-string output) #rx"\r?\n"))
+     (eprintf "win32 host: UI Automation saw:\n~a\n~a" (string-join lines "\n") errs)
+     (check-true (and (member "window|Rally on Win32" lines) #t) "the window node is named by the title")
+     (check-true (and (findf (lambda (l) (regexp-match? #rx"^node\\|ControlType\\.Button\\|OK$" l)) lines) #t) "the OK button")
+     (check-true (and (findf (lambda (l) (regexp-match? #rx"^node\\|ControlType\\.Edit\\|" l)) lines) #t) "the text field")
+     (check-equal? clicks (add1 before) "Invoke pressed the button, through the window's loop")
+     (delete-file script)]))
+
+;; ---- resize, close, handles ----------------------------------------------------------------------------
+
+(check-case "a resize lays out at the new size"
+  (define-values (w0 h0) (values (root-width r) (root-height r)))
+  (define wr (make-bytes 16 0))
+  (GetWindowRect hwnd wr)
+  (define (at i) (integer-bytes->integer wr #t #f (* 4 i) (* 4 (add1 i))))
+  (SetWindowPos hwnd #f 0 0 (+ (- (at 2) (at 0)) (px 80)) (+ (- (at 3) (at 1)) (px 40)) (bitwise-ior 2 4 16))
+  (settle)
+  ;; the client area grew by what the frame did (the menu bar, set above, takes its own height)
+  (check-= (root-width r) (+ w0 80) 1)
+  (check-= (root-height r) (+ h0 40) 1))
+
+(check-case "many windows opened, drawn, given menu bars and closed leave no GDI, USER or kernel handle behind"
+  (define bar (menu-bar (bar-menu "File" (menu-command "Close" void #:shortcut '(control #\w))) (bar-menu "Help" (menu-command "About" void))))
+  (define (cycle!)
+    (define w2 (open-window (column #:padding 8 (button "One") (text-field #:value "two")) #:title "cycle" #:width 300 #:height 200
+                            #:theme light-theme))
+    (set-menu-bar! bar)
+    (settle 3)
+    (window-close! w2)
+    (settle 1))
+  ;; the first cycles warm caches (fonts, the task dialog's activation context, Racket's own threads)
+  (for ([_ 3]) (cycle!))
+  (collect-garbage)
+  (define before (handle-counts))
+  (for ([_ 40]) (cycle!))
+  (collect-garbage)
+  (settle)
+  (define after (handle-counts))
+  (eprintf "win32 host: handles before ~s after 40 windows ~s\n" before after)
+  (check-true (<= (hash-ref after 'gdi) (hash-ref before 'gdi)) "GDI objects (DIB sections, memory DCs)")
+  (check-true (<= (hash-ref after 'user) (hash-ref before 'user)) "USER objects (windows, menus)")
+  ;; kernel handles: Racket's own (threads, timers) may vary a little; a leak would be 40 or more
+  (check-true (<= (hash-ref after 'kernel) (+ (hash-ref before 'kernel) 8)) "kernel handles"))
+
+(check-case "the close box closes, after the program hears it"
+  (SendMessageW hwnd WM_CLOSE 0 0)
+  (settle)
+  (check-true (window-closed? w))
+  (eprintf "win32 host: ~a frames, median ~a ms\n" (length (native-window-frame-times w))
+          (let ([l (sort (native-window-frame-times w) <)]) (if (null? l) 0 (list-ref l (quotient (length l) 2))))))

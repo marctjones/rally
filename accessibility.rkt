@@ -22,9 +22,13 @@
 ;;                                    focusable, and accessibility.rkt runs it
 ;;   'children (el -> list of vnode)  virtual children (below)
 ;;   'active   (el -> key or #f)      the virtual child that has the focus when the element has it
+;;   'extras   (el -> alist)          extra properties of the element's own node: a grid's
+;;                                    (row-count . n) and (column-count . n)
 ;;
-;;   (vnode key role name #:value #:states #:bounds #:actions #:level #:position #:set-size #:shortcut)
-;;     bounds in the element's coordinates; actions: action -> (arg -> any)
+;;   (vnode key role name #:value #:states #:bounds #:actions #:level #:position #:set-size #:shortcut
+;;          #:row-index #:column-index #:children)
+;;     bounds in the element's coordinates; actions: action -> (arg -> any); children: more vnodes
+;;     (a grid's row holds its cells), each key unique within the element
 ;;
 ;;   (accessibility-tree el)       -> (list role name value states children)   for snapshot tests
 ;;   (accessibility-tree* el)      -> (list role name value states actions extras children), extras an
@@ -39,13 +43,16 @@
          accessibility-node-action-names)
 
 (struct accessibility-node (id role name value states bounds actions extras children) #:transparent)
-(struct virtual-node (key role name value states bounds actions extras))
+(struct virtual-node (key role name value states bounds actions extras children))
 
 (define (vnode key role name #:value [value #f] #:states [states '()] #:bounds [bounds (rect 0 0 0 0)]
                #:actions [actions (hasheq)] #:level [level #f] #:position [position #f]
-               #:set-size [set-size #f] #:shortcut [shortcut #f])
+               #:set-size [set-size #f] #:shortcut [shortcut #f]
+               #:row-index [row-index #f] #:column-index [column-index #f] #:children [children '()])
   (virtual-node key role name value states bounds actions
-         (filter cdr `((level . ,level) (position . ,position) (set-size . ,set-size) (shortcut . ,shortcut)))))
+         (filter cdr `((level . ,level) (position . ,position) (set-size . ,set-size) (shortcut . ,shortcut)
+                       (row-index . ,row-index) (column-index . ,column-index)))
+         children))
 
 (define (hook el k) (hash-ref (element-type-accessibility (element-type el)) k #f))
 (define (prop-or el name default) (if (type-property (element-type el) name) (property el name) default))
@@ -80,7 +87,8 @@
                        (if (hook el 'presentational-children?) '() (append-map nodes-of (element-children el)))))
   (accessibility-node (element-id el) role name value states bounds
              (if (element-focusable? el) (hash-set actions 'focus #f) actions)
-             (filter cdr (list (cons 'shortcut (prop-or el 'shortcut #f))))
+             (append (filter cdr (list (cons 'shortcut (prop-or el 'shortcut #f))))
+                     (let ([f (hook el 'extras)]) (if f (f el) '())))
              kids))
 
 (define (virtual el origin v)
@@ -88,7 +96,8 @@
   (accessibility-node (virtual-id el (virtual-node-key v)) (virtual-node-role v) (virtual-node-name v) (virtual-node-value v)
              (sort (remove-duplicates (virtual-node-states v)) symbol<?)
              (rect (+ (rect-x origin) (rect-x b)) (+ (rect-y origin) (rect-y b)) (rect-w b) (rect-h b))
-             (virtual-node-actions v) (virtual-node-extras v) '()))
+             (virtual-node-actions v) (virtual-node-extras v)
+             (for/list ([c (in-list (virtual-node-children v))]) (virtual el origin c))))
 
 ;; A node for el, or its children's nodes when el is a plain container with no name.
 (define (nodes-of el)

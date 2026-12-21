@@ -1,0 +1,151 @@
+#lang racket/base
+;; A Windows window's menu bar (layer 3), from menu-bar.rkt's data: a native HMENU, one per window
+;; (Windows menus belong to a window). Each set-menu-bar! updates it in place, as the Cocoa host
+;; does: a menu or command already at a position keeps its HMENU and item and only has its label,
+;; shortcut text, enabled state and check mark set (SetMenuItemInfoW); only a menu whose shape
+;; changed (a command became a separator, items came or went) has its items replaced. So an
+;; application that relabels or disables its commands every keystroke allocates no USER handle,
+;; and the popup menus a bar holds are destroyed with it (racket/gui leaked one per rebuild:
+;; rackmac #704, #725).
+;;
+;; Shortcuts: Windows shows a command's shortcut as text after a tab; the backend matches keys
+;; against (menu-shortcut-action st mods key) before they reach Rally, as AppKit matches key
+;; equivalents.
+;;
+;;   (make-menu-state) -> st
+;;   (set-window-menu-bar! hwnd st mb)     mb: menu-bar.rkt's data or #f (no bar)
+;;   (menu-command-action st id) -> thunk or #f       for WM_COMMAND
+;;   (menu-shortcut-action st mods key) -> thunk or #f
+;;   (destroy-window-menu-bar! hwnd st)    before the window is destroyed
+;;   (menu-state-handles st) -> (listof HMENU)  the bar and its popups (tests)
+;;   (menu-item-text st i j) -> string     the text Windows shows for menu i's item j (tests)
+(require racket/list racket/string ffi/unsafe "ffi.rkt" "../../menu-bar.rkt")
+(provide make-menu-state set-window-menu-bar! menu-command-action menu-shortcut-action
+         destroy-window-menu-bar! menu-state-handles menu-item-text menu-label shortcut-text
+         canonical-mods)
+
+;; bar: the HMENU or #f; menus: a vector-like list of (mcons popup items-shown) per menu, where
+;; items-shown is a list of 'separator or (vector text enabled? checked?); labels: the bar's labels
+(struct menu-state ([bar #:mutable] [menus #:mutable] [labels #:mutable] [actions #:mutable] [keys #:mutable]))
+(define (make-menu-state) (menu-state #f '() '() (hasheqv) (hash)))
+
+(define mod-order '(shift control alt meta))
+(define (canonical-mods mods) (filter (lambda (m) (memq m mods)) mod-order))
+(define (shortcut-id mods key) (cons (canonical-mods mods) (if (char? key) (char-downcase key) key)))
+
+(define (menu-label s) (string-replace s "&" "&&"))
+(define named-key-text
+  (hasheq 'enter "Enter" 'tab "Tab" 'escape "Esc" 'backspace "Backspace" 'delete "Del" 'insert "Ins"
+          'left "Left" 'right "Right" 'up "Up" 'down "Down" 'home "Home" 'end "End"
+          'page-up "PgUp" 'page-down "PgDn" 'menu "Menu"))
+(define (shortcut-text s)
+  (define k (shortcut-key s))
+  (string-join (append (for/list ([m (in-list (canonical-mods (shortcut-mods s)))])
+                         (case m [(control) "Ctrl"] [(alt) "Alt"] [(shift) "Shift"] [(meta) "Win"]))
+                       (list (cond [(char? k) (string (char-upcase k))]
+                                   [(hash-ref named-key-text k #f)]
+                                   [else (string-upcase (symbol->string k))])))
+               "+"))
+(define (item-text c)
+  (define s (menu-command*-shortcut c))
+  (string-append (menu-label (menu-command*-label c)) (if s (string-append "\t" (shortcut-text s)) "")))
+(define (shown-of item)
+  (if (menu-separator? item)
+      'separator
+      (vector (item-text item) (menu-command*-enabled? item) (menu-command*-checked? item))))
+(define (kind-of shown) (if (eq? shown 'separator) 'separator 'command))
+(define (command-id i j) (+ 1 (* i 512) j))
+
+;; ---- Win32 ------------------------------------------------------------------------------------------
+(define (set-item-info! menu pos mask #:text [text #f] #:state [state 0])
+  (define p (and text (wide-string text)))
+  (define info (make-MENUITEMINFOW (ctype-sizeof _MENUITEMINFOW) mask MFT_STRING state 0 #f #f #f 0 p 0 #f))
+  (SetMenuItemInfoW menu pos 1 info)
+  (when p (free p)))
+(define (state-bits shown) (bitwise-ior (if (vector-ref shown 1) 0 MFS_GRAYED) (if (vector-ref shown 2) MFS_CHECKED 0)))
+
+(define (append-item! popup shown id)
+  (if (eq? shown 'separator)
+      (AppendMenuW popup MF_SEPARATOR 0 #f)
+      (AppendMenuW popup (bitwise-ior MF_STRING (if (vector-ref shown 1) 0 MF_GRAYED) (if (vector-ref shown 2) MF_CHECKED 0))
+                   id (vector-ref shown 0))))
+
+;; popup's items as `new`, given they now show `old`
+(define (update-items! popup i old new)
+  (cond
+    [(equal? (map kind-of old) (map kind-of new))
+     (for ([o (in-list old)] [n (in-list new)] [j (in-naturals)] #:unless (equal? o n))
+       (set-item-info! popup j (bitwise-ior MIIM_STRING MIIM_STATE) #:text (vector-ref n 0) #:state (state-bits n)))]
+    [else
+     ;; command items hold no submenus, so deleting them frees nothing else
+     (for ([_ (in-range (GetMenuItemCount popup))]) (DeleteMenu popup 0 MF_BYPOSITION))
+     (for ([n (in-list new)] [j (in-naturals)]) (append-item! popup n (command-id i j)))]))
+
+(define (set-window-menu-bar! hwnd st mb)
+  (cond
+    [(not mb) (destroy-window-menu-bar! hwnd st)]
+    [else
+     (define new? (not (menu-state-bar st)))
+     (when new? (set-menu-state-bar! st (CreateMenu)))
+     (define bar (menu-state-bar st))
+     (define menus (menu-bar*-menus mb))
+     (define old (menu-state-menus st))
+     (define labels-changed? #f)
+     (define kept
+       (for/list ([m (in-list menus)] [i (in-naturals)])
+         (define label (menu-label (bar-menu*-label m)))
+         (define shown (map shown-of (bar-menu*-items m)))
+         (cond
+           [(< i (length old))
+            (define slot (list-ref old i))
+            (unless (equal? label (list-ref (menu-state-labels st) i))
+              (set! labels-changed? #t)
+              (set-item-info! bar i MIIM_STRING #:text label))
+            (update-items! (mcar slot) i (mcdr slot) shown)
+            (mcons (mcar slot) shown)]
+           [else
+            (define popup (CreatePopupMenu))
+            (for ([n (in-list shown)] [j (in-naturals)]) (append-item! popup n (command-id i j)))
+            (AppendMenuW bar MF_POPUP (cast popup _pointer _uintptr) label)
+            (set! labels-changed? #t)
+            (mcons popup shown)])))
+     ;; menus that are gone: DeleteMenu destroys a popup with its item
+     (for ([_ (in-range (length menus) (length old))])
+       (DeleteMenu bar (length menus) MF_BYPOSITION)
+       (set! labels-changed? #t))
+     (set-menu-state-menus! st kept)
+     (set-menu-state-labels! st (for/list ([m (in-list menus)]) (menu-label (bar-menu*-label m))))
+     (define-values (actions keys)
+       (for*/fold ([actions (hasheqv)] [keys (hash)])
+                  ([(m i) (in-indexed menus)] [(c j) (in-indexed (bar-menu*-items m))] #:unless (menu-separator? c))
+         (define s (menu-command*-shortcut c))
+         (values (hash-set actions (command-id i j) (menu-command*-action c))
+                 (if (and s (menu-command*-enabled? c))
+                     (hash-set keys (shortcut-id (shortcut-mods s) (shortcut-key s)) (menu-command*-action c))
+                     keys))))
+     (set-menu-state-actions! st actions)
+     (set-menu-state-keys! st keys)
+     (cond [new? (SetMenu hwnd bar)]
+           [labels-changed? (DrawMenuBar hwnd)])]))
+
+(define (in-indexed l) (in-parallel (in-list l) (in-naturals)))
+
+(define (destroy-window-menu-bar! hwnd st)
+  (define bar (menu-state-bar st))
+  (when bar
+    ;; detach first: a window destroys the menu it holds, and the bar is destroyed exactly once, here
+    (SetMenu hwnd #f)
+    (DestroyMenu bar)
+    (set-menu-state-bar! st #f)
+    (set-menu-state-menus! st '())
+    (set-menu-state-labels! st '())
+    (set-menu-state-actions! st (hasheqv))
+    (set-menu-state-keys! st (hash))))
+
+(define (menu-command-action st id) (hash-ref (menu-state-actions st) id #f))
+(define (menu-shortcut-action st mods key) (hash-ref (menu-state-keys st) (shortcut-id mods key) #f))
+(define (menu-state-handles st)
+  (if (menu-state-bar st) (cons (menu-state-bar st) (map mcar (menu-state-menus st))) '()))
+(define (menu-item-text st i j)
+  (define shown (list-ref (mcdr (list-ref (menu-state-menus st) i)) j))
+  (if (eq? shown 'separator) 'separator (vector-ref shown 0)))

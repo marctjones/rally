@@ -1,20 +1,29 @@
-//! A small C interface over AccessKit's platform adapter for Rally, a Racket GUI framework.
+//! A small C interface over AccessKit's platform adapters for Rally, a Racket GUI framework:
+//! AT-SPI on Linux (accesskit_unix), UI Automation on Windows (accesskit_windows).
 //!
 //! Rally builds AccessKit `TreeUpdate`s in Racket and hands them over as AccessKit's own JSON
 //! (its serde form), so this library has no schema of its own to keep in step. Actions from
-//! assistive technologies are queued as JSON `ActionRequest`s and an eventfd becomes readable,
-//! so Racket picks them up on its own thread: AccessKit calls its handlers from another thread,
-//! and Racket code must not run there.
+//! assistive technologies are queued as JSON `ActionRequest`s and Racket is woken, so it picks them
+//! up on its own thread: AccessKit calls its handlers from another thread, and Racket code must not
+//! run there. On Linux an eventfd becomes readable; on Windows a message is posted to the window,
+//! whose window procedure (Racket's) then takes the actions.
+//!
+//! On Windows the adapter subclasses the window (SubclassingAdapter), so it answers WM_GETOBJECT
+//! itself, from the whole tree it keeps, without calling into Racket; it tracks the window's focus
+//! from WM_SETFOCUS and WM_KILLFOCUS, so rally_ak_set_window_focused does nothing there.
 //!
 //! The adapter keeps the whole tree (every update merged in), so when an assistive technology
 //! starts later, the activation handler answers with the full tree without calling into Racket.
 //!
 //! C interface (all strings UTF-8, NUL-terminated):
-//!   RallyAk *rally_ak_new(const char *toolkit_name, const char *toolkit_version);
+//!   RallyAk *rally_ak_new(const char *toolkit_name, const char *toolkit_version);         Linux
+//!   RallyAk *rally_ak_new_window(const char *toolkit_name, const char *toolkit_version,
+//!                                void *hwnd, unsigned wake_message);    Windows: before the window
+//!                                is first shown; actions post wake_message to hwnd
 //!   int  rally_ak_update(RallyAk *, const char *tree_update_json);   0 ok, -1 bad JSON
 //!   void rally_ak_set_window_focused(RallyAk *, int focused);
 //!   void rally_ak_set_window_bounds(RallyAk *, double x, double y, double w, double h);
-//!   int  rally_ak_action_fd(RallyAk *);      readable while actions are queued
+//!   int  rally_ak_action_fd(RallyAk *);      readable while actions are queued (Linux; -1 elsewhere)
 //!   char *rally_ak_take_action(RallyAk *);   the oldest action as JSON, or NULL
 //!   int  rally_ak_is_active(RallyAk *);      an assistive technology has asked for the tree
 //!   void rally_ak_free_string(char *);
@@ -72,12 +81,24 @@ impl Shared {
     }
 }
 
+/// How Racket is woken when an action is queued: an eventfd (Linux), or a message posted to the
+/// window (Windows; the HWND as an integer, so the handler is Send).
+#[derive(Clone, Copy)]
+enum Waker {
+    #[cfg(target_os = "linux")]
+    Fd(c_int),
+    #[cfg(windows)]
+    Window(isize, u32),
+}
+
 pub struct RallyAk {
     shared: Arc<Mutex<Shared>>,
     active: Arc<AtomicBool>,
-    event_fd: c_int,
+    waker: Waker,
     #[cfg(target_os = "linux")]
     adapter: accesskit_unix::Adapter,
+    #[cfg(windows)]
+    adapter: accesskit_windows::SubclassingAdapter,
 }
 
 struct Activation(Arc<Mutex<Shared>>, Arc<AtomicBool>);
@@ -88,7 +109,7 @@ impl accesskit::ActivationHandler for Activation {
     }
 }
 
-struct Actions(Arc<Mutex<Shared>>, c_int);
+struct Actions(Arc<Mutex<Shared>>, Waker);
 impl accesskit::ActionHandler for Actions {
     fn do_action(&mut self, request: ActionRequest) {
         if let Ok(json) = serde_json::to_string(&request) {
@@ -98,7 +119,9 @@ impl accesskit::ActionHandler for Actions {
     }
 }
 
+#[cfg(target_os = "linux")]
 struct Deactivation(Arc<AtomicBool>);
+#[cfg(target_os = "linux")]
 impl accesskit::DeactivationHandler for Deactivation {
     fn deactivate_accessibility(&mut self) {
         self.0.store(false, Ordering::SeqCst);
@@ -109,18 +132,41 @@ impl accesskit::DeactivationHandler for Deactivation {
 fn make_fd() -> c_int {
     unsafe { libc::eventfd(0, libc::EFD_NONBLOCK | libc::EFD_CLOEXEC) }
 }
-#[cfg(target_os = "linux")]
-fn signal(fd: c_int) {
-    let one: u64 = 1;
-    unsafe {
-        libc::write(fd, &one as *const u64 as *const libc::c_void, 8);
+
+#[cfg(windows)]
+#[link(name = "user32")]
+extern "system" {
+    fn PostMessageW(hwnd: isize, msg: u32, wparam: usize, lparam: isize) -> i32;
+}
+
+fn signal(w: Waker) {
+    match w {
+        #[cfg(target_os = "linux")]
+        Waker::Fd(fd) => {
+            let one: u64 = 1;
+            unsafe {
+                libc::write(fd, &one as *const u64 as *const libc::c_void, 8);
+            }
+        }
+        // one message per action; the window procedure takes them all at the first
+        #[cfg(windows)]
+        Waker::Window(hwnd, msg) => unsafe {
+            PostMessageW(hwnd, msg, 0, 0);
+        },
     }
 }
-#[cfg(target_os = "linux")]
-fn drain(fd: c_int) {
-    let mut v: u64 = 0;
-    unsafe {
-        libc::read(fd, &mut v as *mut u64 as *mut libc::c_void, 8);
+
+fn drain(w: Waker) {
+    match w {
+        #[cfg(target_os = "linux")]
+        Waker::Fd(fd) => {
+            let mut v: u64 = 0;
+            unsafe {
+                libc::read(fd, &mut v as *mut u64 as *mut libc::c_void, 8);
+            }
+        }
+        #[cfg(windows)]
+        Waker::Window(..) => {}
     }
 }
 
@@ -132,19 +178,46 @@ unsafe fn opt_str(p: *const c_char) -> Option<String> {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn rally_ak_new(toolkit_name: *const c_char, toolkit_version: *const c_char) -> *mut RallyAk {
+unsafe fn new_shared(toolkit_name: *const c_char, toolkit_version: *const c_char) -> (Arc<Mutex<Shared>>, Arc<AtomicBool>) {
     let shared = Arc::new(Mutex::new(Shared::default()));
     shared.lock().unwrap().toolkit = (opt_str(toolkit_name), opt_str(toolkit_version));
-    let active = Arc::new(AtomicBool::new(false));
-    let fd = make_fd();
-    #[cfg(target_os = "linux")]
+    (shared, Arc::new(AtomicBool::new(false)))
+}
+
+#[cfg(target_os = "linux")]
+#[no_mangle]
+pub unsafe extern "C" fn rally_ak_new(toolkit_name: *const c_char, toolkit_version: *const c_char) -> *mut RallyAk {
+    let (shared, active) = new_shared(toolkit_name, toolkit_version);
+    let waker = Waker::Fd(make_fd());
     let adapter = accesskit_unix::Adapter::new(
         Activation(Arc::clone(&shared), Arc::clone(&active)),
-        Actions(Arc::clone(&shared), fd),
+        Actions(Arc::clone(&shared), waker),
         Deactivation(Arc::clone(&active)),
     );
-    Box::into_raw(Box::new(RallyAk { shared, active, event_fd: fd, adapter }))
+    Box::into_raw(Box::new(RallyAk { shared, active, waker, adapter }))
+}
+
+/// Windows: the adapter for one window, which must not have been shown yet (AccessKit subclasses
+/// it). Returns NULL if hwnd is NULL.
+#[cfg(windows)]
+#[no_mangle]
+pub unsafe extern "C" fn rally_ak_new_window(
+    toolkit_name: *const c_char,
+    toolkit_version: *const c_char,
+    hwnd: *mut std::ffi::c_void,
+    wake_message: u32,
+) -> *mut RallyAk {
+    if hwnd.is_null() {
+        return std::ptr::null_mut();
+    }
+    let (shared, active) = new_shared(toolkit_name, toolkit_version);
+    let waker = Waker::Window(hwnd as isize, wake_message);
+    let adapter = accesskit_windows::SubclassingAdapter::new(
+        accesskit_windows::HWND(hwnd),
+        Activation(Arc::clone(&shared), Arc::clone(&active)),
+        Actions(Arc::clone(&shared), waker),
+    );
+    Box::into_raw(Box::new(RallyAk { shared, active, waker, adapter }))
 }
 
 #[no_mangle]
@@ -165,27 +238,45 @@ pub unsafe extern "C" fn rally_ak_update(ak: *mut RallyAk, json: *const c_char) 
         first
     };
     let shared = Arc::clone(&ak.shared);
-    ak.adapter.update_if_active(move || {
+    let factory = move || {
         // the adapter's first tree must be whole
         if first { shared.lock().unwrap().full().unwrap_or(update) } else { update }
-    });
+    };
+    #[cfg(target_os = "linux")]
+    ak.adapter.update_if_active(factory);
+    // UI Automation's events are raised here, on the window's thread, with no lock held
+    #[cfg(windows)]
+    if let Some(events) = ak.adapter.update_if_active(factory) {
+        events.raise();
+    }
     0
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn rally_ak_set_window_focused(ak: *mut RallyAk, focused: c_int) {
+    #[cfg(target_os = "linux")]
     (*ak).adapter.update_window_focus_state(focused != 0);
+    #[cfg(not(target_os = "linux"))]
+    let _ = (ak, focused);
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn rally_ak_set_window_bounds(ak: *mut RallyAk, x: f64, y: f64, w: f64, h: f64) {
     let r = accesskit::Rect { x0: x, y0: y, x1: x + w, y1: y + h };
+    #[cfg(target_os = "linux")]
     (*ak).adapter.set_root_window_bounds(r, r);
+    #[cfg(not(target_os = "linux"))]
+    let _ = (ak, r);
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn rally_ak_action_fd(ak: *mut RallyAk) -> c_int {
-    (*ak).event_fd
+    match (*ak).waker {
+        #[cfg(target_os = "linux")]
+        Waker::Fd(fd) => fd,
+        #[allow(unreachable_patterns)]
+        _ => -1,
+    }
 }
 
 #[no_mangle]
@@ -195,12 +286,12 @@ pub unsafe extern "C" fn rally_ak_take_action(ak: *mut RallyAk) -> *mut c_char {
     match s.actions.pop_front() {
         Some(json) => {
             if s.actions.is_empty() {
-                drain(ak.event_fd);
+                drain(ak.waker);
             }
             CString::new(json).map(|c| c.into_raw()).unwrap_or(std::ptr::null_mut())
         }
         None => {
-            drain(ak.event_fd);
+            drain(ak.waker);
             std::ptr::null_mut()
         }
     }
@@ -222,7 +313,12 @@ pub unsafe extern "C" fn rally_ak_free_string(s: *mut c_char) {
 pub unsafe extern "C" fn rally_ak_free(ak: *mut RallyAk) {
     if !ak.is_null() {
         let ak = Box::from_raw(ak);
-        libc::close(ak.event_fd);
+        #[cfg(target_os = "linux")]
+        {
+            let Waker::Fd(fd) = ak.waker;
+            libc::close(fd);
+        }
+        // Windows: dropping the adapter removes its subclass from the window
         drop(ak);
     }
 }
