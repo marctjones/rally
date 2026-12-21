@@ -25,22 +25,71 @@ env:
   RACKMAC_TEXT: 'https://github.com/marctjones/rackmac.git?path=rackmac-text#main'
 
 jobs:
+  # Marc's Mac (self-hosted; Rackmac's tools/mac-runner) takes the macOS work when its supervisor's heartbeat
+  # (the MAC_RUNNER variable, "ready EPOCH") is under 3 minutes old, and only for a push by marctjones to his
+  # own repository: no pull request, from anyone, ever runs there. Otherwise GitHub's macos-latest.
+  runner:
+    if: github.repository_owner == 'marctjones' && github.actor == 'marctjones'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mac: ${{ steps.runner.outputs.mac }}
+    steps:
+      - name: Which Mac
+        id: runner
+        env:
+          HEARTBEAT: ${{ vars.MAC_RUNNER }}
+          EVENT: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING: ${{ github.triggering_actor }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          read -r state at <<< "${HEARTBEAT:-off 0}"
+          age=$(( $(date +%s) - ${at:-0} ))
+          if [ "$EVENT" = push ] && [ "$ACTOR" = marctjones ] && [ "$TRIGGERING" = marctjones ] && [ "$OWNER" = marctjones ] \
+             && [ "$state" = ready ] && [ "$age" -lt 180 ]; then
+            echo 'mac=["self-hosted","macOS","ARM64","marc-mac"]' >> "$GITHUB_OUTPUT"
+            echo "### macOS runner: Marc's Mac (heartbeat ${age}s old)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'mac="macos-latest"' >> "$GITHUB_OUTPUT"
+            echo "### macOS runner: GitHub-hosted (Mac runner $state, heartbeat ${age}s old)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   test:
+    needs: runner
     strategy:
       fail-fast: false
       matrix:
         os: [macos-latest, ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'macos-latest' && fromJSON(needs.runner.outputs.mac) || matrix.os }}
     timeout-minutes: 30
     defaults:
       run:
         shell: bash
     steps:
+      # Marc's Mac runs only pushes by marctjones (the `runner` job routes nothing else there); refuse anything else.
+      # Packages go to a folder of the job there, never Marc's own Racket user scope.
+      - name: Only the owner's pushes on the owner's Mac
+        if: runner.environment == 'self-hosted'
+        env:
+          EVENT: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING: ${{ github.triggering_actor }}
+        run: |
+          [ "$EVENT" = push ] && [ "$ACTOR" = marctjones ] && [ "$TRIGGERING" = marctjones ] || { echo "refused: $EVENT by $ACTOR"; exit 1; }
+          echo "PLTADDONDIR=$RUNNER_TEMP/racket-addon" >> "$GITHUB_ENV"
       - run: git config --global core.autocrlf false
+        if: runner.environment != 'self-hosted'
       - uses: actions/checkout@v7
+        with:
+          clean: ${{ runner.environment != 'self-hosted' }}
+      - name: Remove untracked files, keep compiled/ (Marc's Mac)
+        if: runner.environment == 'self-hosted'
+        run: git clean -ffd
       # The Racket installation is cached on macOS (2.9 of the job's 10.5 minutes went to installing it).
       # arm64 on macOS (Apple silicon; setup-racket's default x64 runs under Rosetta).
       - uses: ./.github/actions/racket
+        if: runner.environment != 'self-hosted'
         with:
           version: ${{ env.RACKET_VERSION }}
           architecture: ${{ runner.os == 'macOS' && 'arm64' || '' }}
@@ -55,6 +104,7 @@ jobs:
           echo "sha=${sha:-unknown-$GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
       - name: Restore the user-scope packages
         id: pkgs
+        if: runner.environment != 'self-hosted'
         uses: actions/cache/restore@v6
         with:
           path: ${{ runner.os == 'macOS' && '~/Library/Racket' || runner.os == 'Windows' && '~/AppData/Roaming/Racket' || '~/.local/share/racket' }}
@@ -67,7 +117,7 @@ jobs:
         if: steps.pkgs.outputs.cache-hit != 'true'
         run: raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
       - name: Keep the user-scope packages
-        if: steps.pkgs.outputs.cache-hit != 'true'
+        if: runner.environment != 'self-hosted' && steps.pkgs.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: ${{ runner.os == 'macOS' && '~/Library/Racket' || runner.os == 'Windows' && '~/AppData/Roaming/Racket' || '~/.local/share/racket' }}
@@ -75,6 +125,7 @@ jobs:
       # compiled/ from the newest tree of this branch or of main; `raco make` rebuilds what changed.
       - name: Restore compiled files
         id: compiled
+        if: runner.environment != 'self-hosted'
         uses: actions/cache/restore@v6
         with:
           path: '**/compiled'
@@ -86,7 +137,7 @@ jobs:
         id: compile
         run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | xargs -n 15 raco make -v
       - name: Keep the compiled files
-        if: steps.compile.outcome == 'success' && steps.compiled.outputs.cache-hit != 'true'
+        if: runner.environment != 'self-hosted' && steps.compile.outcome == 'success' && steps.compiled.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: '**/compiled'
@@ -114,6 +165,7 @@ jobs:
   # bus, a stand-in settings portal and the AccessKit library built; then frame times against the
   # racket/gui host. Reports; not yet gating.
   gtk:
+    if: github.repository_owner == 'marctjones' && github.actor == 'marctjones'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     continue-on-error: true
@@ -146,6 +198,7 @@ jobs:
   # Idiom checks (issue #28): they report and do not fail the build yet. Their findings are in the
   # job's summary. Architecture rules (layers, no define-element in controls/) are tests above.
   idioms:
+    if: github.repository_owner == 'marctjones' && github.actor == 'marctjones'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     continue-on-error: true
