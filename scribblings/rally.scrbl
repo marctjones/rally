@@ -1388,7 +1388,10 @@ input. A host makes one per window.
 @defproc[(root-frame! [r root?]) (listof rect?)]{Restyles, lays out and finds what changed;
 returns the damaged rectangles.}
 @defproc[(root-focused [r root?]) (or/c #f element?)]{The element with the focus. One that leaves the tree
-loses it, so what this returns is always in the tree.}
+loses it.}
+@defproc[(root-focus! [r root?] [el (or/c #f element?)]) any]{Gives @racket[el] the focus, or takes it from
+every element. @racket[el] may be an element that the next frame adds, such as a view a signal was just
+set to: it gets the keys from now on, and loses the focus if that frame does not add it.}
 @defproc[(root-add-key-hook! [r root?] [hook (-> symbol? (or/c char? symbol?) (listof symbol?) any/c)])
          void?]{@racket[hook] sees every key before the focused element, newest hook first, and
 takes it by answering true: a drawn menu bar's shortcuts and Alt.}

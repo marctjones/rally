@@ -93,7 +93,7 @@
   [set-context-menu-maker! (-> (-> list? element?) void?)]))
 
 (struct root (element [width #:mutable] [height #:mutable] [scale #:mutable] [theme #:mutable] request
-              [damage #:mutable] [focus #:mutable] [hover #:mutable] [capture #:mutable]
+              [damage #:mutable] [focus #:mutable] [focus-awaited? #:mutable] [hover #:mutable] [capture #:mutable]
               [layout? #:mutable] [boundaries #:mutable] [style-dirty #:mutable]
               [owner #:mutable] [overlays #:mutable]
               [tip-pending #:mutable] [tip #:mutable]
@@ -110,7 +110,7 @@
 
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void])
-  (define r (root el w h scale theme request '() #f #f #f #t '() '() #f '() #f #f #t '() '()))
+  (define r (root el w h scale theme request '() #f #f #f #f #t '() '() #f '() #f #f #t '() '()))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
@@ -399,8 +399,10 @@
 (define (still-in r el) (and el (eq? (element-root-of el) r) el))
 
 ;; Lets go of what has left the tree, once a frame's layout is done: an element taken out and put back
-;; before then (a pane that moves) keeps the focus. One that lost it hears 'blur.
+;; before then (a pane that moves) keeps the focus. One that lost it hears 'blur. This is also where a
+;; focus given ahead of its element (root-focus!) is settled: the element is there by now, or it is let go.
 (define (let-go-of-gone! r)
+  (set-root-focus-awaited?! r #f)
   (define (gone? el) (and el (not (still-in r el))))
   (define capture (root-capture r))
   (when (gone? capture)
@@ -456,7 +458,8 @@
 
 ;; ---- the keyboard and the focus ---------------------------------------------------------------------
 
-(define (root-focused r) (still-in r (root-focus r)))
+;; The element with the focus: in the tree, or awaited there by the next frame.
+(define (root-focused r) (if (root-focus-awaited? r) (root-focus r) (still-in r (root-focus r))))
 
 ;; A roving group's focusable descendants, and the one Tab stops at: the last focused, or the first.
 (define (roving-items g)
@@ -501,7 +504,10 @@
                          [(eq? key 'home) 0] [(eq? key 'end) (sub1 n)] [else #f]))
          (and j (begin (root-focus! r (list-ref its j)) #t)))))
 
+;; el may be one that the next frame adds (a view a signal was just set to, which its signal-view makes
+;; or places in layout): it has the focus from now, keys included, and keeps it if that frame adds it.
 (define (root-focus! r el)
+  (set-root-focus-awaited?! r (and el (not (still-in r el))))
   (unless (eq? el (root-focus r))
     (define old (root-focus r))
     (set-root-focus! r el)
@@ -545,7 +551,7 @@
   (and (route! r (or f (root-element r)) (text-event type text start len (current-inexact-milliseconds))) #t))
 
 (define (root-caret-rect r)
-  (define f (root-focused r))
+  (define f (still-in r (root-focus r)))
   (define c (and f (hash-ref (element-data f) 'caret-rect #f)))
   (and c (let ([a (element-absolute-bounds f)])
            (rect (+ (rect-x a) (rect-x c)) (+ (rect-y a) (rect-y c)) (rect-w c) (rect-h c)))))
