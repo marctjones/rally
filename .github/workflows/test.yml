@@ -3,12 +3,18 @@
 # is installed from Rackmac's repository. As a submodule of Rackmac it is the sibling ../rackmac-text.
 name: test
 
+# Documents alone run nothing: no test reads README.md or a .md file of this repository.
 on:
   push:
+    paths-ignore: ['**.md', 'LICENSE']
   pull_request:
+    paths-ignore: ['**.md', 'LICENSE']
 
+# One run per branch: a pull request's branch gets a push run and a pull_request run for the same commit, and
+# both took a macOS runner (46 of 99 runs were pull_request runs, December 2026). Keyed by the branch, the
+# second cancels the first. A newer push also supersedes the older run.
 concurrency:
-  group: test-${{ github.workflow }}-${{ github.ref }}
+  group: test-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
@@ -32,19 +38,59 @@ jobs:
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
-      - uses: Bogdanp/setup-racket@v1.15
+      # The Racket installation is cached on macOS (2.9 of the job's 10.5 minutes went to installing it).
+      # arm64 on macOS (Apple silicon; setup-racket's default x64 runs under Rosetta).
+      - uses: ./.github/actions/racket
         with:
           version: ${{ env.RACKET_VERSION }}
-          variant: CS
-          distribution: full
+          architecture: ${{ runner.os == 'macOS' && 'arm64' || '' }}
+      # The user-scope packages (rackmac-text from Rackmac's main, rackcheck-lib) are cached under a key of
+      # the rackmac-text tree's hash on Rackmac's main, so a change there installs it again.
+      - name: rackmac-text's version on Rackmac's main
+        id: text
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api repos/marctjones/rackmac/contents?ref=main --jq '.[] | select(.name == "rackmac-text") | .sha' || true)
+          echo "sha=${sha:-unknown-$GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
+      - name: Restore the user-scope packages
+        id: pkgs
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.os == 'macOS' && '~/Library/Racket' || runner.os == 'Windows' && '~/AppData/Roaming/Racket' || '~/.local/share/racket' }}
+          key: pkgs-${{ runner.os }}-${{ runner.arch }}-racket${{ env.RACKET_VERSION }}-text-${{ steps.text.outputs.sha }}-rackcheck-1
       - name: Install rackmac-text
+        if: steps.pkgs.outputs.cache-hit != 'true'
         run: raco pkg install --scope user --auto --batch "$RACKMAC_TEXT"
       # rackcheck: property-based tests (test-only; owner approved 2026-12-21)
       - name: Install test dependencies
+        if: steps.pkgs.outputs.cache-hit != 'true'
         run: raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
+      - name: Keep the user-scope packages
+        if: steps.pkgs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.os == 'macOS' && '~/Library/Racket' || runner.os == 'Windows' && '~/AppData/Roaming/Racket' || '~/.local/share/racket' }}
+          key: ${{ steps.pkgs.outputs.cache-primary-key }}
+      # compiled/ from the newest tree of this branch or of main; `raco make` rebuilds what changed.
+      - name: Restore compiled files
+        id: compiled
+        uses: actions/cache/restore@v6
+        with:
+          path: '**/compiled'
+          key: compiled-${{ runner.os }}-${{ runner.arch }}-racket${{ env.RACKET_VERSION }}-${{ steps.text.outputs.sha }}-${{ hashFiles('**/*.rkt', '**/*.rktd', '**/*.scrbl') }}
+          restore-keys: |
+            compiled-${{ runner.os }}-${{ runner.arch }}-racket${{ env.RACKET_VERSION }}-${{ steps.text.outputs.sha }}-
       # In batches: on Windows the raco launcher refuses a command line over 1024 characters.
       - name: Compile
+        id: compile
         run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | xargs -n 15 raco make -v
+      - name: Keep the compiled files
+        if: steps.compile.outcome == 'success' && steps.compiled.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: '**/compiled'
+          key: ${{ steps.compiled.outputs.cache-primary-key }}
       - name: Test (macOS, Windows)
         if: runner.os != 'Linux'
         run: raco test tests

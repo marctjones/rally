@@ -1,0 +1,45 @@
+name: Racket, cached on macOS
+description: >-
+  Bogdanp/setup-racket, with the installed tree kept in the Actions cache on macOS. There setup-racket mounts
+  the .dmg and copies the full distribution into /Applications/Racket, which took a median 2.8 minutes of
+  every macOS job (December 2026, 700 jobs); restoring the cached tree replaces that. Linux and Windows
+  install in about a minute and call setup-racket directly.
+inputs:
+  version:
+    description: Racket version
+    required: true
+  architecture:
+    description: setup-racket's architecture (arm64 on macos-latest; left empty elsewhere)
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Restore the Racket installation (macOS)
+      id: restore
+      if: runner.os == 'macOS'
+      uses: actions/cache/restore@v6
+      with:
+        path: /Applications/Racket
+        # Bump the trailing number to throw the cached tree away.
+        key: racket-${{ runner.os }}-${{ runner.arch }}-${{ inputs.version }}-CS-full-1
+    - name: Install Racket
+      if: runner.os != 'macOS' || steps.restore.outputs.cache-hit != 'true'
+      uses: Bogdanp/setup-racket@v1.15
+      with:
+        version: ${{ inputs.version }}
+        variant: CS
+        distribution: full
+        architecture: ${{ inputs.architecture != '' && inputs.architecture || 'x64' }}
+    # Saved straight after the install, before any job step can write into the tree.
+    - name: Keep the Racket installation (macOS)
+      if: runner.os == 'macOS' && steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: /Applications/Racket
+        key: ${{ steps.restore.outputs.cache-primary-key }}
+    - name: Put the cached Racket on PATH (macOS)
+      if: runner.os == 'macOS' && steps.restore.outputs.cache-hit == 'true'
+      shell: bash
+      run: |
+        echo /Applications/Racket/bin >> "$GITHUB_PATH"
+        /Applications/Racket/bin/racket -e '(displayln (version))'
