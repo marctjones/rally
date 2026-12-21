@@ -258,7 +258,8 @@ An @deftech{item source} says what the items are and how they nest; the view kee
                     [#:on-edit on-edit (or/c #f (-> cell-edit? any)) #f]
                     [#:on-clear on-clear (or/c #f (-> grid-range? any)) #f]
                     [#:on-column-resize on-column-resize (or/c #f (-> exact-nonnegative-integer? (>/c 0) any)) #f]
-                    [#:on-draft on-draft (or/c #f (-> (or/c #f string?) any)) #f])
+                    [#:on-draft on-draft (or/c #f (-> (or/c #f string?) any)) #f]
+                    [#:on-key on-key (or/c #f (-> key-event? any/c)) #f])
          element?]{A spreadsheet's grid over a @tech{grid source}, virtualized in both
 directions: only the rows and columns on screen are read, drawn or given to assistive technology,
 so a million rows cost what thirty do. Column letters run across the top and row numbers down the
@@ -275,7 +276,8 @@ selected cell, Alt-Return breaks the line and Escape cancels. Delete reports the
 
 The grid changes no data: an edit is a @racket[cell-edit] handed to @racket[on-edit], which
 updates the application's model and gives the grid a new @racket[revision]. With no
-@racket[on-edit] the grid is read-only.
+@racket[on-edit] the grid is read-only. A key the grid does not use goes to @racket[on-key] (an
+application's keymap), which answers whether it used it.
 
 @examples[#:eval ev
 (define cells (vector (vector "Name" "Age") (vector "Ada" "36") (vector "Grace" "85")))

@@ -9,7 +9,8 @@
 ;;              #:on-edit (lambda (edit) ...)             a cell-edit: put its text in its range
 ;;              #:on-clear (lambda (range) ...)           Delete: empty the cells of a grid-range
 ;;              #:on-column-resize (lambda (col width) ...)
-;;              #:on-draft (lambda (text-or-#f) ...))     the cell editor's text as it changes
+;;              #:on-draft (lambda (text-or-#f) ...)      the cell editor's text as it changes
+;;              #:on-key (lambda (key-event) ...))        a key the grid does not use; #t if it was used
 ;;
 ;; It shows the source's cells with column letters across the top and row numbers down the side
 ;; (#:headings? #f hides both), header rows in a medium weight, row headers shaded and section rows
@@ -499,7 +500,11 @@
 
 (define (on-event el e)
   (case (event-type e)
-    [(key-down) (and (element-enabled? el) (if (grid-view-editing? el) (on-edit-key el e) (on-grid-key el e)))]
+    [(key-down)
+     (and (element-enabled? el)
+          (or (if (grid-view-editing? el) (on-edit-key el e) (on-grid-key el e))
+              ;; a key the grid does not use: the application's (its keymap, its menus' shortcuts)
+              (let ([f (property el 'on-key)]) (and f (f e) #t))))]
     [(compose commit) (and (element-enabled? el) (on-text el e))]
     [(pointer-down) (on-pointer-down el e)]
     [(pointer-move) (on-pointer-move el e)]
@@ -701,7 +706,8 @@
                               [on-edit #f #:contract (callback/c 1)]
                               [on-clear #f #:contract (callback/c 1)]
                               [on-column-resize #f #:contract (callback/c 2)]
-                              [on-draft #f #:contract (callback/c 1)]))
+                              [on-draft #f #:contract (callback/c 1)]
+                              [on-key #f #:contract (callback/c 1)]))
   #:content 'source
   #:intrinsic intrinsic
   #:paint paint

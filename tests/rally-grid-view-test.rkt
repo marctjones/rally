@@ -276,6 +276,14 @@
   (define hl2 (make-headless dg2 #:width 300 #:height 120 #:theme light-theme))
   (check-equal? (text-field-value (data-grid-cell-bar dg2)) "one\ntwo" "the bar keeps line breaks"))
 
+(test-case "a key the grid does not use goes to on-key"
+  (define seen '())
+  (define el (grid-view #:source (source-of (people)) #:on-key (lambda (e) (set! seen (cons (key-event-key e) seen)) #t)))
+  (define hl (make-headless el #:theme light-theme))
+  (root-focus! (headless-root hl) el)
+  (key! hl 'down) (key! hl #\s M) (key! hl 'f5)
+  (check-equal? (reverse seen) '(#\s f5) "the grid's own keys stay the grid's"))
+
 (test-case "every theme paints the grid, editing and not"
   (for ([th (list light-theme dark-theme high-contrast-theme)])
     (define t (people))
