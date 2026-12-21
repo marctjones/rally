@@ -51,6 +51,12 @@ jobs:
       - name: Test (Linux, under a virtual display)
         if: runner.os == 'Linux'
         run: xvfb-run -a raco test tests
+      - name: Native host frame times (macOS; rally #52)
+        if: runner.os == 'macOS'
+        run: |
+          RALLY_HOST=gui racket tools/host-bench.rkt 300
+          RALLY_HOST=cocoa RALLY_NO_ACTIVATE=1 racket tools/host-bench.rkt 300
+          RALLY_HOST=cocoa RALLY_NO_ACTIVATE=1 RALLY_PRESENT=cgimage racket tools/host-bench.rkt 300
       - name: Install as a package
         run: raco pkg install --scope user --auto --batch --copy --name rally "$PWD"
       # rally's main module includes the racket/gui host, so loading it on Linux needs a display.
