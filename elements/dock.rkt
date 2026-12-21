@@ -1,0 +1,487 @@
+#lang racket/base
+;; dock (layer 4; primitive; docs/DESIGN.md §11, rally #124): panes in splits, tab groups and side
+;; panels, drawn from a layout value (dock-layout.rkt) the application holds. The dock keeps no layout:
+;; what a person does is reported as a dock-edit, and shows once the application stores the layout
+;; that dock-apply makes of it.
+;;
+;;   (define layout (signal (dock-layout (dock-tabs '(notes plan)) (dock-side 'start (dock-tabs '(files))))))
+;;   (dock #:layout layout
+;;         #:pane (lambda (id) (pane-view id))              the element (or inputs) a pane shows
+;;         #:tab (lambda (id) (dock-tab "Notes" #:icon 'document))   its tab; the id by default
+;;         #:on-edit (lambda (e) (signal-update! layout (lambda (l) (dock-apply l e)))))
+;;
+;;   (dock-tab title #:icon name #:closable? #t)   title, icon and closable? may be signals; a tab takes
+;;       every element's keywords too, such as #:tooltip and #:context-menu
+;;
+;; A pane is made the first time it shows and kept, with its scroll, caret and focus, while its id is in
+;; the layout, wherever it moves: every pane is the dock's own child, so a move changes no parent. A
+;; pane behind another tab is out of the tree. A tab is made once for each pane.
+;;
+;; The pointer: a press on a tab shows its pane, which takes the focus; its × or the middle button
+;; closes it; dragging it past a few pixels marks where a drop would put it, on a strip (among its
+;; tabs), the middle of a pane (its group) or near a pane's edge (a new group there), or at the dock's
+;; edge (a closed or empty side panel), and Escape drops nothing. Dividers drag, an edit for each step.
+;; The keyboard: Tab stops at each group's selected tab; the arrows along the strip, Home and End
+;; show another pane, with Control and Shift an arrow moves the tab instead, Return or Down enters the
+;; pane, Delete closes it. A divider moves with the arrows by 10 px, with Shift by 1.
+;; When the focus was in a pane that no longer shows, the pane in its place takes it.
+;;
+;; Semantics: a 'tab-list of 'tabs, a 'tab-panel named by its tab, and 'splitters whose value is a size
+;; in pixels. Why primitives and not a composition of split-pane and tabs: those own their position
+;; and choice and nest their panes, so moving a pane would rebuild or reparent it.
+(require racket/contract/base racket/list racket/match racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt"
+         "../semantics.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" "../icon.rkt" "../dock-layout.rkt"
+         "../private/dock-geometry.rkt" (only-in "../look.rkt" text-size) "../controls/base.rkt"
+         (only-in "split-pane.rkt" draw-split-pane*))
+(provide dock dock-type dock-tab dock-tab-type
+         (contract-out
+          [dock? (-> any/c boolean?)]
+          [dock-tab? (-> any/c boolean?)]
+          [dock-pane-element (-> dock? any/c (or/c #f element?))]
+          [dock-tab-element (-> dock? any/c (or/c #f dock-tab?))]
+          [dock-dividers (-> dock? (listof element?))]))
+
+(define (data el k [default #f]) (hash-ref (element-data el) k default))
+(define (data! el k v) (hash-set! (element-data el) k v))
+
+;; ---- from a part to its dock -------------------------------------------------------------------------
+
+(define (dock-of el) (findf dock? (element-ancestors el)))
+(define (layout-of d) (property d 'layout))
+(define (report! d edit) (run-callback! d 'on-edit edit))
+(define (pane-of el) (data el 'pane))
+(define (tab-selected? t) (let ([d (dock-of t)]) (and d (dock-selected? (layout-of d) (pane-of t)))))
+(define (rtl? el) (eq? (property el 'direction) 'rtl))
+;; An event's position in the dock's coordinates.
+(define (in-dock d el e)
+  (define a (element-absolute-bounds el)) (define b (element-absolute-bounds d))
+  (values (+ (event-x e) (- (rect-x a) (rect-x b))) (+ (event-y e) (- (rect-y a) (rect-y b)))))
+
+(define (select! t)
+  (define d (dock-of t))
+  (unless (tab-selected? t) (report! d (select-edit (pane-of t)))))
+(define (close! t) (when (property t 'closable?) (report! (dock-of t) (close-edit (pane-of t)))))
+(define (focus! el) (let ([r (element-root-of el)]) (when r (root-focus! r el))))
+
+;; ---- tabs -------------------------------------------------------------------------------------------
+
+(define icon-size 16)
+(define gap 6)
+(define pad 10)
+(define close-size 16)
+(define min-tab 48)
+(define drag-start 5)       ; how far a pressed tab moves before it is dragged
+
+;; The tab's look with a part's rules over it: what the part does not set, its font say, is the tab's.
+(define (part-look t part)
+  (for/fold ([look (element-look t)]) ([(k v) (in-hash (if part (element-look t part) (hasheq)))]) (hash-set look k v)))
+
+(define (tab-intrinsic t)
+  ;; measured in the selected font, the wider, so selecting a tab moves no other
+  (define-values (w h) (text-size (measure-gfx-for t) (property t 'title) (look-ref (part-look t 'selected) 'font)))
+  (size (+ (* 2 pad) (exact-ceiling w) (if (property t 'icon) (+ icon-size gap) 0) (if (property t 'closable?) (+ close-size gap) 0))
+        (+ (look-ref (element-look t) 'control-height 24) 4)))
+
+;; The ×'s square in the tab's coordinates.
+(define (close-rect t)
+  (define w (rect-w (element-bounds t))) (define h (rect-h (element-bounds t)))
+  (rect (if (rtl? t) gap (- w gap close-size)) (floor (/ (- h close-size) 2)) close-size close-size))
+(define (over-close? t x y) (and (property t 'closable?) (rect-contains? (close-rect t) x y)))
+
+(define (tab-paint t g w h)
+  (define selected? (tab-selected? t)) (define hover? (has-state? t 'hover))
+  (define look (part-look t (cond [selected? 'selected] [hover? 'hover] [else #f])))
+  (define radius (max 0.01 (look-ref look 'radius 0)))
+  (define bg (look-ref look 'background)) (define ink (look-ref look 'foreground))
+  (when bg (fill-rounded-rect! g bg 1 3 (- w 2) (- h 6) radius))
+  (define icon (property t 'icon))
+  (define before (+ pad (if icon (+ icon-size gap) 0)))
+  (define after (if (property t 'closable?) (+ gap close-size gap) pad))
+  (when icon
+    (draw-icon! g icon (if (rtl? t) (- w pad icon-size) pad) (floor (/ (- h icon-size) 2)) icon-size ink
+                #:direction (property t 'direction)))
+  (draw-text-in g (property t 'title) (if (rtl? t) after before) 0 (max 0 (- w before after)) h look)
+  (when (and (property t 'closable?) (or selected? hover?))
+    (define c (close-rect t))
+    (define over (and (data t 'over-close?) (look-ref (element-look t 'close-hover) 'background)))
+    (when over (fill-rounded-rect! g over (rect-x c) (rect-y c) (rect-w c) (rect-h c) radius))
+    (draw-icon! g 'dismiss (+ (rect-x c) 2) (+ (rect-y c) 2) (- close-size 4) ink))
+  (define mark (and selected? (look-ref (element-look t 'indicator) 'background)))
+  (when mark (fill-rounded-rect! g mark pad (- h 3) (max 0 (- w (* 2 pad))) 3 1.5))
+  (when (focused? t) (draw-focus-ring* g 4 4 (- w 8) (- h 8) look)))
+
+(define (strip-tabs t) (element-children (element-parent t)))
+;; Shows a tab's pane; the tab takes the focus, unless the application kept its layout.
+(define (go! to)
+  (select! to)
+  (when (tab-selected? to) (focus! to)))
+(define (move! t by)
+  (define d (dock-of t)) (define tabs (strip-tabs t))
+  (define to (+ (index-of tabs t eq?) by))
+  (when (< -1 to (length tabs))
+    (report! d (move-tab-edit (pane-of t) (dock-find (layout-of d) (pane-of t)) to))))
+
+(define (tab-key t e)
+  (define tabs (strip-tabs t)) (define i (index-of tabs t eq?)) (define n (length tabs))
+  (define key (let ([k (key-event-key e)]) (if (rtl? t) (case k [(left) 'right] [(right) 'left] [else k]) k)))
+  (define mods (event-mods e))
+  (define moving? (and (memq 'control mods) (memq 'shift mods) (= (length mods) 2)))
+  (cond
+    [(and (eq? key 'escape) (data t 'drag)) (end-drag! t) #t]
+    [(and moving? (memq key '(left right))) (move! t (if (eq? key 'left) -1 1)) #t]
+    [(pair? mods) #f]
+    [else
+     (case key
+       [(left) (go! (list-ref tabs (modulo (sub1 i) n))) #t]
+       [(right) (go! (list-ref tabs (modulo (add1 i) n))) #t]
+       [(home) (go! (first tabs)) #t]
+       [(end) (go! (last tabs)) #t]
+       [(enter down) (enter-pane! (dock-of t) (pane-of t))]
+       [(delete) (and (property t 'closable?) (begin (close! t) #t))]
+       [else #f])]))
+
+(define (tab-event t e)
+  (define d (dock-of t))
+  (define (over?) (over-close? t (event-x e) (event-y e)))
+  (case (event-type e)
+    [(pointer-down)
+     (define-values (x y) (in-dock d t e))
+     (case (pointer-event-button e)
+       [(middle) (data! t 'middle? #t)]
+       [(left)
+        (data! t 'closing? (over?))
+        (unless (over?)
+          (data! t 'press (cons x y))
+          (go! t))])
+     #t]
+    [(pointer-move)
+     (unless (eq? (over?) (data t 'over-close?)) (data! t 'over-close? (over?)) (invalidate! t '(paint)))
+     (define press (data t 'press))
+     (when press
+       (define-values (x y) (in-dock d t e))
+       (when (or (data t 'drag) (> (max (abs (- x (car press))) (abs (- y (cdr press)))) drag-start))
+         (data! t 'drag #t)
+         (aim! d (drop-at d (pane-of t) x y))))
+     #t]
+    [(pointer-up)
+     (cond
+       [(eq? (pointer-event-button e) 'middle) (when (data t 'middle?) (close! t))]
+       [(data t 'drag)
+        (define target (data d 'target))
+        (end-drag! t)
+        (when target (report! d (drop-target-edit target)))]
+       [(and (data t 'closing?) (over?)) (close! t)]
+       ;; a plain click: the focus goes on into the pane, once it is laid out
+       [(and (data t 'press) (tab-selected? t)) (data! d 'enter (pane-of t)) (invalidate! d '(measure))])
+     (data! t 'press #f) (data! t 'closing? #f) (data! t 'middle? #f)
+     #t]
+    [(key-down) (tab-key t e)]
+    [else #f]))
+
+(define (end-drag! t) (data! t 'drag #f) (data! t 'press #f) (aim! (dock-of t) #f))
+(define (aim! d target)
+  (unless (equal? target (data d 'target))
+    (data! d 'target target)
+    (invalidate! d '(measure))))
+
+(define (drop-at d pane x y)
+  (define b (element-bounds d))
+  (dock-drop (layout-of d) (data d 'spots '()) (rect-w b) (rect-h b) x y pane
+             (lambda (path x) (insertion-point d path pane x)) #:direction (property d 'direction)))
+
+;; Among the tabs of the strip at path but pane's: how many are before x, and the edge to mark.
+(define (insertion-point d path pane x)
+  (define strip (hash-ref (data d 'strips) path))
+  (define at (rect-x (element-bounds strip)))
+  (define flip? (rtl? d))
+  (define others (filter (lambda (t) (not (equal? (pane-of t) pane))) (element-children strip)))
+  (define (near t)
+    (define b (element-bounds t))
+    (+ at (if flip? (rect-right b) (rect-x b))))
+  (define (far t)
+    (define b (element-bounds t))
+    (+ at (if flip? (rect-x b) (rect-right b))))
+  (define (before? t)
+    (define middle (/ (+ (near t) (far t)) 2))
+    (if flip? (< x middle) (> x middle)))
+  (define index (length (takef others before?)))
+  (values index
+          (cond [(null? others) (if flip? (rect-right (element-bounds strip)) at)]
+                [(zero? index) (near (first others))]
+                [else (far (list-ref others (sub1 index)))])))
+
+(define-element dock-tab
+  #:properties (append look-properties
+                       (properties [title "" measure paint accessibility #:contract string?]
+                                   [icon #f measure paint #:contract (or/c #f icon-name?)]
+                                   [closable? #t measure paint accessibility #:contract boolean?]))
+  #:content 'title
+  #:intrinsic tab-intrinsic
+  #:paint tab-paint
+  #:on-event tab-event
+  #:focusable? tab-selected?      ; one stop in the Tab order for each strip
+  #:role 'tab
+  #:semantics (lambda (t)
+                (define (select arg) (select! t))
+                (define own (hasheq 'press select 'select select))
+                (semantics #:role 'tab #:name (property t 'title) #:text (property t 'title)
+                           #:states (if (tab-selected? t) '(selected) '())
+                           #:actions (if (property t 'closable?) (hash-set own 'close (lambda (arg) (close! t))) own)
+                           #:extras (let ([tabs (strip-tabs t)])
+                                      `((position . ,(add1 (index-of tabs t eq?))) (set-size . ,(length tabs)))))))
+
+;; A tab group's strip: its tabs at their natural widths, narrower when they do not all fit, and
+;; scrolled by the wheel, or to show the selected tab, when even the narrowest do not.
+(define (strip-layout s c)
+  (define w (bc-max-w c)) (define h (bc-max-h c))
+  (define tabs (element-children s))
+  (define natural (map (lambda (t) (size-w (intrinsic-size t))) tabs))
+  (define total (apply + natural))
+  (define widths
+    (if (<= total w) natural (for/list ([n (in-list natural)]) (max (min n min-tab) (floor (* n (/ w total)))))))
+  (define spare (max 0 (- (apply + widths) w)))
+  (define selected (findf tab-selected? tabs))
+  (define now (list selected widths w))
+  (define wanted
+    (cond
+      [(or (not selected) (equal? now (data s 'shown))) (data s 'offset 0)]
+      [else      ; a new selection or size: the selected tab comes into view
+       (define i (index-of tabs selected eq?))
+       (define from (apply + (take widths i)))
+       (max (- (+ from (list-ref widths i)) w) (min from (data s 'offset 0)))]))
+  (define offset (max 0 (min spare wanted)))
+  (data! s 'shown now) (data! s 'offset offset) (data! s 'spare spare)
+  (for/fold ([x (- offset)]) ([t (in-list tabs)] [tw (in-list widths)])
+    (layout-child! t (tight tw h))
+    (place-child! t (if (rtl? s) (- w x tw) x) 0)
+    (+ x tw))
+  (size w h))
+(define-element dock-strip
+  #:properties (append look-properties (properties [clip-children? #t paint #:contract boolean?]))
+  #:layout strip-layout
+  #:paint (lambda (s g w h)
+            (define look (element-look s))
+            (define bg (look-ref look 'background)) (define line (look-ref look 'border))
+            (when bg (fill-rect! g bg 0 0 w h))
+            (when line (fill-rect! g line 0 (- h 1) w 1)))
+  #:on-event (lambda (s e)
+               (and (wheel-event? e) (positive? (data s 'spare 0))
+                    (let ([steps (if (zero? (wheel-event-dx e)) (wheel-event-dy e) (wheel-event-dx e))])
+                      (data! s 'offset (max 0 (min (data s 'spare) (+ (data s 'offset 0) (* 16 steps)))))
+                      (invalidate! s '(measure paint))
+                      #t)))
+  #:role 'tab-list
+  #:semantics (lambda (s) (semantics #:role 'tab-list #:states '(horizontal))))
+
+;; ---- panes ------------------------------------------------------------------------------------------
+
+;; Around a pane's element: clips it, names it by its tab, and remembers which of its elements had the
+;; focus.
+(define (pane-layout p c)
+  (define s (size (bc-max-w c) (bc-max-h c)))
+  (for ([k (in-list (element-children p))])
+    (layout-child! k (tight (size-w s) (size-h s))) (place-child! k 0 0))
+  s)
+(define-element dock-pane
+  #:properties (properties [clip-children? #t paint #:contract boolean?])
+  #:layout pane-layout
+  #:on-event (lambda (p e)
+               (when (eq? (event-type e) 'focus)
+                 (define r (element-root-of p))
+                 (when r (data! p 'focused (root-focused r))))
+               #f)
+  #:role 'tab-panel
+  #:semantics (lambda (p)
+                (define t (data p 'tab))
+                (semantics #:role 'tab-panel #:relations (if t (hasheq 'labelled-by (list t)) (hasheq)))))
+
+;; What takes the focus in pane: what had it last, or the first thing that can.
+(define (pane-focus-target p)
+  (define inside (element-descendants p))
+  (define last-one (data p 'focused))
+  (if (and last-one (memq last-one inside) (element-focusable? last-one)) last-one (findf element-focusable? inside)))
+(define (enter-pane! d pane)
+  (define p (hash-ref (data d 'panes) pane #f))
+  (define f (and p (element-parent p) (pane-focus-target p)))
+  (and f (begin (focus! f) #t)))
+
+;; ---- dividers ---------------------------------------------------------------------------------------
+
+(define (divider-size v) (divider-spot-size (property v 'spot)))
+(define (set-divider! v size)
+  (define d (dock-of v)) (define spot (property v 'spot))
+  (define new (max (divider-spot-lo spot) (min (divider-spot-hi spot) (exact-round size))))
+  (unless (= new (divider-spot-size spot))
+    (define edit (divider-edit (layout-of d) spot new))
+    (when edit (report! d edit))))
+(define (divider-event v e)
+  (define spot (property v 'spot))
+  (define across? (eq? (divider-spot-axis spot) 'horizontal))
+  (define (at)
+    (define-values (x y) (in-dock (dock-of v) v e))
+    (if across? x y))
+  (case (event-type e)
+    [(pointer-down) (when (eq? (pointer-event-button e) 'left) (data! v 'drag (cons (at) (divider-size v)))) #t]
+    [(pointer-move)
+     (define drag (data v 'drag))
+     (when (and drag (has-state? v 'pressed))
+       (set-divider! v (+ (cdr drag) (* (divider-spot-sign spot) (- (at) (car drag))))))
+     #t]
+    [(pointer-up) (data! v 'drag #f) #t]
+    [(key-down)
+     (define step (* (divider-spot-sign spot) (if (mod? e 'shift) 1 10)))
+     (define-values (less more) (if across? (values 'left 'right) (values 'up 'down)))
+     (define key (key-event-key e))
+     (cond [(eq? key less) (set-divider! v (- (divider-size v) step)) #t]
+           [(eq? key more) (set-divider! v (+ (divider-size v) step)) #t]
+           [(eq? key 'home) (set-divider! v (divider-spot-lo spot)) #t]
+           [(eq? key 'end) (set-divider! v (divider-spot-hi spot)) #t]
+           [else #f])]
+    [else #f]))
+(define-element dock-divider
+  #:properties (append look-properties (properties [spot #f paint accessibility #:contract (or/c #f divider-spot?)]))
+  #:paint (lambda (v g w h)
+            (draw-split-pane* g (rect 0 0 w h) (element-look v) #:focused? (focused? v)
+                              #:horizontal? (eq? (divider-spot-axis (property v 'spot)) 'horizontal)))
+  #:on-event divider-event
+  #:focusable? #t
+  #:role 'splitter
+  #:semantics (lambda (v)
+                (semantics #:role 'splitter #:value (divider-size v)
+                           #:states (list (divider-spot-axis (property v 'spot)))
+                           #:actions (hasheq 'set-value (lambda (n) (when (real? n) (set-divider! v n)))))))
+
+;; Where a dragged tab would go: the dock's last child, so it is drawn over the panes.
+(define-element dock-hint
+  #:properties look-properties
+  #:exclude-children? #t
+  #:hit (lambda (el x y) #f)
+  #:paint (lambda (el g w h)
+            (define look (element-look el))
+            (define line (look-ref look 'border))
+            (when line
+              (if (<= w 2) (fill-rect! g line 0 0 w h) (stroke-rect! g line 2 1 1 (- w 2) (- h 2))))))
+
+;; ---- the dock ---------------------------------------------------------------------------------------
+
+;; The elements for the layout: a tab for each pane, a strip for each group, a divider for each bar, and
+;; the panes that show. They are kept by pane id, by path and by place, and dropped with them.
+(define (keep! table keys) (for ([k (in-list (hash-keys table))] #:unless (member k keys)) (hash-remove! table k)))
+
+(define (tab-for d pane)
+  (hash-ref! (data d 'tabs) pane
+             (lambda ()
+               (define t ((property d 'tab) pane))
+               (unless (dock-tab? t) (raise-result-error 'dock "a dock-tab from #:tab" t))
+               (data! t 'pane pane)
+               t)))
+(define (pane-for d pane)
+  (hash-ref! (data d 'panes) pane
+             (lambda ()
+               (define given ((property d 'pane) pane))
+               (define content (if (inputs? given) (inputs->element given) given))
+               (unless (element? content) (raise-result-error 'dock "an element or inputs from #:pane" content))
+               (define p (dock-pane content))
+               (data! p 'tab (tab-for d pane))
+               p)))
+(define (strip-for d path) (hash-ref! (data d 'strips) path (lambda () (dock-strip))))
+(define (divider-for d spot)
+  (define v (hash-ref! (data d 'dividers) (cons (divider-spot-index spot) (divider-spot-path spot)) (lambda () (dock-divider))))
+  (set-property! v 'spot spot)
+  v)
+
+;; The strip's height, in the theme's metrics: a control and the room around a tab's ground.
+(define (strip-height d) (+ (look-ref (element-look d) 'control-height 24) 4))
+
+(define (dock-layout! d c)
+  (define w (if (infinite? (bc-max-w c)) 600 (bc-max-w c)))
+  (define h (if (infinite? (bc-max-h c)) 400 (bc-max-h c)))
+  (for ([k (in-list '(tabs panes strips dividers))]) (unless (data d k) (data! d k (make-hash))))
+  (define l (layout-of d))
+  (define spots (dock-arrange l w h #:strip (strip-height d) #:direction (property d 'direction)))
+  (define groups (filter group-spot? spots))
+  (define hint (or (data d 'hint) (let ([el (dock-hint)]) (data! d 'hint el) el)))
+  (define was (focus-place d))
+  (define changed? (not (eq? l (data d 'drawn))))
+  ;; each child with its rectangle, in reading order: strip, pane, divider, ..., the hint on top
+  (define placed
+    (append
+     (append*
+      (for/list ([s (in-list spots)])
+        (match s
+          [(? divider-spot?) (list (cons (divider-for d s) (divider-spot-rect s)))]
+          [(group-spot path strip body)
+           (match (dock-node-at l path)
+             [(app dock-tabs-panes '()) '()]
+             [g (define el (strip-for d path))
+                (set-children! el (for/list ([p (in-list (dock-tabs-panes g))]) (tab-for d p)))
+                ;; which tab is selected is read from the layout: a new one is laid out and drawn again
+                (when changed?
+                  (invalidate! el '(measure paint))
+                  (for ([t (in-list (element-children el))]) (invalidate! t '(paint accessibility))))
+                (list (cons el strip) (cons (pane-for d (dock-tabs-selected g)) body))])])))
+     (list (cons hint (let ([t (data d 'target)]) (if t (drop-target-hint t) (rect 0 0 0 0)))))))
+  (keep! (data d 'tabs) (dock-panes l))
+  (keep! (data d 'panes) (dock-panes l))
+  (keep! (data d 'strips) (map group-spot-path groups))
+  (keep! (data d 'dividers)
+         (for/list ([s (in-list spots)] #:when (divider-spot? s)) (cons (divider-spot-index s) (divider-spot-path s))))
+  (set-children! d (map car placed))
+  (for ([p (in-list placed)])
+    (define r (cdr p))
+    (layout-child! (car p) (tight (rect-w r) (rect-h r)))
+    (place-child! (car p) (rect-x r) (rect-y r)))
+  (data! d 'spots spots)
+  (settle-focus! d was)
+  (size w h))
+
+;; Where the focus is in the dock before its children change: 'pane or 'tab, whose, and the element
+;; that has it; or #f.
+(define (focus-place d)
+  (define r (element-root-of d))
+  (define f (and r (root-focused r)))
+  (define up (if f (cons f (element-ancestors f)) '()))
+  (define kind (cond [(findf dock-pane? up) 'pane] [(findf dock-tab? up) 'tab] [else #f]))
+  (define part (and kind (findf (if (eq? kind 'pane) dock-pane? dock-tab?) up)))
+  (and part (eq? (dock-of part) d)
+       (list kind (if (eq? kind 'pane) (pane-of (data part 'tab)) (pane-of part)) f)))
+
+;; After the change: a click's pane takes the focus; else, when what had the focus is gone from view, the
+;; pane or tab that took its place does. Done last, when the elements have their bounds.
+(define (settle-focus! d was)
+  (define l (layout-of d))
+  (define before (data d 'drawn))
+  (define enter (data d 'enter))
+  (data! d 'enter #f)
+  (data! d 'drawn l)
+  (cond
+    [(and enter (dock-selected? l enter)) (enter-pane! d enter)]
+    [was
+     (match-define (list kind pane f) was)
+     (unless (or (eq? before l) (and (memq d (element-ancestors f)) (element-focusable? f)))
+       (define path (or (dock-find l pane) (and before (dock-find before pane)) '(center)))
+       (define (shown-at path) (let ([n (dock-node-at l path)]) (and (dock-tabs? n) (dock-tabs-selected n))))
+       (define next (or (shown-at path) (shown-at (dock-first-group l 'center))))
+       (define r (element-root-of d))
+       (cond [(not next) (when r (root-focus! r #f))]
+             [(and (eq? kind 'pane) (enter-pane! d next)) (void)]
+             [(tab-selected? (tab-for d next)) (focus! (tab-for d next))]))]))
+
+(define-element dock
+  #:properties (append look-properties
+                       (properties [layout (dock-layout (dock-tabs '())) measure accessibility #:contract dock-layout?]
+                                   [pane (lambda (id) (raise-arguments-error 'dock "needs #:pane, what makes a pane's element"))
+                                         #:contract (procedure-arity-includes/c 1)]
+                                   [tab (lambda (id) (dock-tab (format "~a" id))) #:contract (procedure-arity-includes/c 1)]
+                                   [on-edit #f #:contract (callback/c 1)]))
+  #:intrinsic (lambda (d) (size 600 400))
+  #:layout dock-layout!
+  #:hit (lambda (d x y) #f)
+  #:role 'group)
+
+;; For tests and tools: what a pane shows, once made; its tab; the dividers, in reading order.
+(define (dock-pane-element d pane)
+  (define p (hash-ref (data d 'panes (hash)) pane #f))
+  (and p (car (element-children p))))
+(define (dock-tab-element d pane) (hash-ref (data d 'tabs (hash)) pane #f))
+(define (dock-dividers d) (filter dock-divider? (element-children d)))
