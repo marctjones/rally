@@ -259,6 +259,34 @@
   (headless-key! hl #\>)
   (check-equal? (text-field-value f) ">reset"))
 
+(test-case "text input: an input method's composition is drawn inline, then committed as one edit"
+  (define f (text-field #:value "ab"))
+  (define hl (make-headless (column #:padding 10 #:align 'start f) #:width 300 #:height 80 #:theme light-theme))
+  (define r (headless-root hl))
+  (headless-key! hl 'tab)
+  (define (pixels) (let ([b (make-bytes (* 4 300 80))]) (send (headless-bitmap hl) get-argb-pixels 0 0 300 80 b) b))
+  (define before (pixels))
+  (define caret0 (root-caret-rect r))
+  (check-true (rect? caret0) "a focused field reports its caret")
+  ;; the composition (Japanese before conversion) is shown, not inserted
+  (check-true (root-text-input! r 'compose "にほ" #:start 2))
+  (headless-frame! hl)
+  (check-equal? (text-field-value f) "ab")
+  (check-not-equal? (pixels) before "the composition is drawn")
+  (check-true (> (rect-x (root-caret-rect r)) (rect-x caret0)) "the caret follows the composition")
+  ;; committed: one edit, so one undo removes it
+  (root-text-input! r 'commit "日本")
+  (headless-frame! hl)
+  (check-equal? (text-field-value f) "ab日本")
+  (headless-key! hl #\z #:mods (list shortcut-mod))
+  (check-equal? (text-field-value f) "ab")
+  ;; a composition emptied (Escape in the input method) leaves the text as it was
+  (root-text-input! r 'compose "x")
+  (root-text-input! r 'compose "")
+  (headless-frame! hl)
+  (check-equal? (text-field-value f) "ab")
+  (check-equal? (pixels) before "nothing of the composition is left"))
+
 (test-case "text input: a long value scrolls by whole characters to keep the caret in view"
   (define f (text-field #:value (make-string 200 #\m) #:width 140))
   (define hl (make-headless (column #:align 'start f) #:width 300 #:height 60 #:theme light-theme))

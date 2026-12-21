@@ -33,7 +33,15 @@
         "theme/default.rkt" 5 "theme/fluent-tokens.rkt" 5
         "main.rkt" 9 "info.rkt" 9))
 (define (layer-of rel)
-  (cond [(hash-ref layers rel #f)] [(string-prefix? rel "host/gui/") 8] [else #f]))
+  (cond [(hash-ref layers rel #f)] [(string-prefix? rel "host/gui/") 8] [(string-prefix? rel "host/cocoa/") 8]
+        [else #f]))
+
+;; The native hosts own their windows: nothing under host/cocoa/ loads racket/gui.
+(test-case "the Cocoa host never requires racket/gui"
+  (for ([p (in-directory (build-path rally "host" "cocoa"))]
+        #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
+    (check-false (regexp-match? #rx"racket/gui|\"[.][.]/gui/" (code-of p))
+                 (format "~a requires racket/gui" (file-name-from-path p)))))
 
 (test-case "rally modules require only their own layer or lower ones"
   (define files (for*/list ([p (in-directory rally)]

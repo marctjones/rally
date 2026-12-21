@@ -11,6 +11,10 @@
 ;; Shift, extending), Home and End, the shortcut modifier (Command on macOS, Control elsewhere) with
 ;; A, C, X, V, Z and Shift-Z. Enter calls on-enter. The pointer places the caret; a drag selects.
 ;; Labels are separate elements beside it (a grid row), so this has no label of its own.
+;; Input methods (input.rkt's text-event): a composition is drawn inline at the caret, in place of
+;; the selection and underlined, with the caret at its selected part, until it is committed (inserted
+;; as one edit) or emptied. The painter keeps the caret's rectangle under 'caret-rect in the
+;; element's data, where the host finds it for the candidate window (root.rkt's root-caret-rect).
 (require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
          "../field-model.rkt"
          (only-in "../look.rkt" text-size focus-margin box-pad-x text-pad-y)
@@ -39,8 +43,10 @@
   (max (smallest-from caret) (min (min first caret) (smallest-from (string-length s)))))
 
 ;; look: the box and its text; sel-look: the 'selection part; ph-look: the 'placeholder part.
+;; marked: (cons a b), the characters of s that are an input method's composition, underlined.
+;; -> the caret's rectangle, in the element's coordinates.
 (define (draw-text-input* g w h s first from to caret look sel-look ph-look
-                          #:placeholder [placeholder ""] #:focused? [focused? #f])
+                          #:placeholder [placeholder ""] #:focused? [focused? #f] #:marked [marked #f])
   (define box-height (look-ref look 'control-height 22))
   (define font (look-ref look 'font))
   (define bx focus-margin) (define bw (max 0 (- w (* 2 focus-margin))))
@@ -68,9 +74,14 @@
      (draw-text! g (substring s a b) (x-of a) ty font (look-ref sel-look 'foreground))
      (draw-text! g (substring s b end) (x-of b) ty font (look-ref look 'foreground))]
     [else (draw-text! g (substring s first end) tx ty font (look-ref look 'foreground))])
+  (when (and marked (< (car marked) (cdr marked)))
+    (define a (max first (car marked))) (define b (min end (cdr marked)))
+    (when (< a b)
+      (fill-rect! g (look-ref look 'foreground) (x-of a) (+ ty th) (- (x-of b) (x-of a)) 1)))
   (when (and focused? (= from to))
     (fill-rect! g (look-ref look 'foreground) (floor (x-of caret)) (+ by 4) 1 (- box-height 8)))
-  (when focused? (draw-focus-ring* g bx by bw box-height look)))
+  (when focused? (draw-focus-ring* g bx by bw box-height look))
+  (rect (floor (x-of caret)) (+ by 4) 1 (- box-height 8)))
 
 ;; ---- the element ----------------------------------------------------------------------------------
 
@@ -147,16 +158,36 @@
   (define s (field-selected-text st))
   (unless (string=? s "") ((current-clipboard) s)))
 
+;; The composition in progress: (vector text start length), or #f.
+(define (composition el) (hash-ref (element-data el) 'composition #f))
+
+(define (on-text el e)
+  (define t (text-event-text e))
+  (case (text-event-type e)
+    [(compose)
+     (if (string=? t "")
+         (hash-remove! (element-data el) 'composition)
+         (hash-set! (element-data el) 'composition (vector t (text-event-start e) (text-event-length e))))
+     (invalidate! el '(paint))
+     #t]
+    [(commit)
+     (hash-remove! (element-data el) 'composition)
+     (if (string=? t "") (invalidate! el '(paint)) (update! el (field-insert (state el) t #:time (event-time e))))
+     #t]
+    [else #f]))
+
 (define (on-event el e)
   (case (event-type e)
     [(key-down) (and (element-enabled? el) (on-key el e))]
+    [(compose commit) (and (element-enabled? el) (on-text el e))]
     [(pointer-down)
      (update! el (field-place (state el) (position-at el (event-x e)) #:extend? (mod? e 'shift)))
      #t]
     [(pointer-move)
      (cond [(has-state? el 'pressed) (update! el (field-place (state el) (position-at el (event-x e)) #:extend? #t)) #t]
            [else #f])]
-    [(blur) (hash-set! (element-data el) 'first 0) (invalidate! el '(paint)) #f]
+    [(blur) (hash-set! (element-data el) 'first 0) (hash-remove! (element-data el) 'composition)
+            (invalidate! el '(paint)) #f]
     [else #f]))
 
 (define-element text-field
@@ -168,9 +199,23 @@
             (define st (state el))
             (define-values (from to) (field-range st))
             (define focused? (and (has-state? el 'focused) (element-enabled? el)))
-            (draw-text-input* g w h (field-text st) (first-of el) from to (field-caret st)
-                              (element-look el) (element-look el 'selection) (element-look el 'placeholder)
-                              #:placeholder (property el 'placeholder) #:focused? focused?))
+            (define c (composition el))
+            (define caret-rect
+              (cond
+                [c ;; the composition in place of the selection, the caret at its selected part
+                 (define-values (t cs) (values (vector-ref c 0) (vector-ref c 1)))
+                 (define s (field-text st))
+                 (define shown (string-append (substring s 0 from) t (substring s to)))
+                 (define caret (+ from (min cs (string-length t))))
+                 (define first (first-visible g shown (first-of el) caret (inner-w el) (font el)))
+                 (draw-text-input* g w h shown first caret caret caret
+                                   (element-look el) (element-look el 'selection) (element-look el 'placeholder)
+                                   #:focused? focused? #:marked (cons from (+ from (string-length t))))]
+                [else
+                 (draw-text-input* g w h (field-text st) (first-of el) from to (field-caret st)
+                                   (element-look el) (element-look el 'selection) (element-look el 'placeholder)
+                                   #:placeholder (property el 'placeholder) #:focused? focused?)]))
+            (hash-set! (element-data el) 'caret-rect caret-rect))
   #:on-event on-event
   #:focusable? #t
   #:role 'text-input
