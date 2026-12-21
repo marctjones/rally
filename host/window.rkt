@@ -8,32 +8,64 @@
 ;;           backend (host/gtk/). GTK 4 cannot share a process with racket/gui's GTK 3, so this
 ;;           host and the gui host never mix; its menu bar is drawn by Rally (rally #37), so
 ;;           set-menu-bar! does nothing there yet
+;;   headless  no OS: the driver over host/native/test-backend.rkt, for tests of an application.
+;;           The clipboard is in memory, choose-file answers from current-headless-file-choice,
+;;           and nothing runs until run-host-step! (or wait-for-windows) does
 ;; The native hosts are spikes until their go/no-go (rally #52, #53), so unset means gui. Only the
 ;; chosen host's modules are instantiated: with cocoa, racket/gui is never loaded.
 ;;
 ;; A native host's windows are driven while wait-for-windows (or run-host-step!) runs on the thread
 ;; that opened them; racket/gui's run on its own eventspace.
 ;;
-;;   (current-host) -> 'cocoa, 'gtk or 'gui
-;;   (open-window tree #:title #:width #:height #:theme) -> a window
+;;   (current-host) -> 'cocoa, 'gtk, 'gui or 'headless
+;;   (open-window tree #:title #:width #:height #:theme #:follow-appearance) -> a window
+;;       #:follow-appearance: ('light or 'dark -> theme); the window follows the desktop's mode
 ;;   (window-root w)  (window-close! w)  (window-closed? w)  (window-run-frame! w)
 ;;   (set-menu-bar! mb)      menu-bar.rkt's data as the menu bar, updated in place
 ;;   (wait-for-windows)      returns when every window is closed
 ;;   (run-host-step! #:timeout s)   one turn of a native host's loop (tests, benchmarks)
+;;
+;; Services, on the host's thread (a native host's loop, racket/gui's eventspace):
+;;   (call-soon thunk)                 at the host's next turn
+;;   (call-after ms thunk) -> cancel   once, after ms milliseconds; (cancel) before then stops it
+;;   (clipboard-text) -> string or #f  (set-clipboard-text! s)      plain text
+;;   (choose-file w mode on-done #:title #:directory #:name #:filters #:multiple?)
+;;       the OS's open (mode 'open) or save ('save) dialog, attached to window w where the OS can;
+;;       it does not block: (on-done paths) runs later, paths a list of path strings or #f if
+;;       cancelled. filters: (list (list label (list glob ...)) ...), e.g. '(("Markdown" ("*.md")))
+;;   (system-appearance) -> 'light or 'dark
 (require racket/runtime-path racket/contract/base "../menu-bar.rkt" (only-in "../element.rkt" element?)
-         (only-in "../root.rkt" root?) "native/driver.rkt" (only-in "native/backend.rkt" backend-window-set-menu-bar!))
+         (only-in "../root.rkt" root?) "native/driver.rkt" "native/test-backend.rkt"
+         (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-appearance))
 (define size/c (and/c real? positive?))
+(define mode/c (or/c 'light 'dark))
+(define filters/c (listof (list/c string? (listof string?))))
+(define paths/c (or/c #f (listof string?)))
 (provide
  (contract-out
-  [current-host (-> (or/c 'cocoa 'gtk 'gui))]
-  [open-window (->* (element?) (#:title string? #:width size/c #:height size/c #:theme any/c) any/c)]
+  [current-host (-> (or/c 'cocoa 'gtk 'gui 'headless))]
+  [open-window (->* (element?) (#:title string? #:width size/c #:height size/c #:theme any/c
+                                #:follow-appearance (or/c #f (-> mode/c any/c)))
+                    any/c)]
   [window-root (-> any/c root?)]
   [window-close! (-> any/c any)]
   [window-closed? (-> any/c boolean?)]
   [window-run-frame! (-> any/c any)]
   [set-menu-bar! (-> menu-bar*? any)]
   [wait-for-windows (-> any)]
-  [run-host-step! (->* () (#:timeout (or/c #f (>=/c 0))) any)]))
+  [run-host-step! (->* () (#:timeout (or/c #f (>=/c 0))) any)]
+  [call-soon (-> (-> any) void?)]
+  [call-after (-> (>=/c 0) (-> any) (-> void?))]
+  [clipboard-text (-> (or/c #f string?))]
+  [set-clipboard-text! (-> string? void?)]
+  [choose-file (->* ((or/c #f any/c) (or/c 'open 'save) (-> paths/c any))
+                    (#:title (or/c #f string?) #:directory (or/c #f path-string?)
+                     #:name (or/c #f string?) #:filters filters/c #:multiple? boolean?)
+                    void?)]
+  [system-appearance (-> mode/c)]
+  [current-headless-file-choice
+   (parameter/c (-> (or/c 'open 'save) (or/c #f string?) (or/c #f string?) paths/c))]
+  [headless-control (-> procedure?)]))
 
 (define-runtime-module-path-index gui-host "gui/window.rkt")
 (define-runtime-module-path-index cocoa-backend-module "cocoa/backend.rkt")
@@ -48,6 +80,7 @@
     [(equal? h "gtk")
      (if (eq? (system-type 'os) 'unix) 'gtk
          (begin (log-warning "rally: RALLY_HOST=gtk needs Linux or another Unix; using racket/gui") 'gui))]
+    [(equal? h "headless") 'headless]
     [(member h '(#f "" "gui")) 'gui]
     [else (log-warning "rally: unknown RALLY_HOST ~s; using racket/gui" h) 'gui]))
 (define host (choose))
@@ -55,23 +88,39 @@
 
 (define (gui name) (dynamic-require gui-host name))
 (define the-backend #f)
+(define the-control #f)
 (define (backend)
   (unless the-backend
-    (set! the-backend (if (eq? host 'gtk)
-                          (dynamic-require gtk-backend-module 'gtk-backend)
-                          (dynamic-require cocoa-backend-module 'cocoa-backend))))
+    (set! the-backend
+          (case host
+            [(gtk) (dynamic-require gtk-backend-module 'gtk-backend)]
+            [(cocoa) (dynamic-require cocoa-backend-module 'cocoa-backend)]
+            [else (let-values ([(b control) (make-test-backend)])
+                    (set! the-control control)
+                    b)])))
   the-backend)
-(define (native?) (memq host '(cocoa gtk)))
+(define (native?) (and (memq host '(cocoa gtk headless)) #t))
+
+;; The headless host's control (test-backend.rkt): post host events, read its windows' presents.
+(define (headless-control)
+  (unless (eq? host 'headless) (raise-arguments-error 'headless-control "the host is not headless" "host" host))
+  (backend)
+  the-control)
+;; mode directory name -> the paths the headless host's choose-file answers; cancels by default
+(define current-headless-file-choice (make-parameter (lambda (mode dir name) #f)))
 
 (define current-bar #f)
 
-(define (open-window tree #:title [title ""] #:width [width 480] #:height [height 320] #:theme [theme #f])
+(define (open-window tree #:title [title ""] #:width [width 480] #:height [height 320] #:theme [theme #f]
+                     #:follow-appearance [follow #f])
   (cond
     [(native?)
-     (define w (open-native-window (backend) tree #:title title #:width width #:height height #:theme theme))
+     (define w (open-native-window (backend) tree #:title title #:width width #:height height #:theme theme
+                                   #:follow-appearance follow))
      (when current-bar (set-bar! w current-bar))
      w]
-    [else ((gui 'open-window) tree #:title title #:width width #:height height #:theme theme)]))
+    [else ((gui 'open-window) tree #:title title #:width width #:height height #:theme theme
+                              #:follow-appearance follow)]))
 
 (define (window-root w) (if (native?) (native-window-root w) ((gui 'window-root) w)))
 (define (window-close! w) (if (native?) (native-window-close! w) ((gui 'window-close!) w)))
@@ -89,3 +138,29 @@
 (define (wait-for-windows) (if (native?) (native-host-run! (backend)) ((gui 'wait-for-windows))))
 (define (run-host-step! #:timeout [timeout 0])
   (if (native?) (native-host-step! (backend) #:timeout timeout) (void)))
+
+;; ---- services -----------------------------------------------------------------------------------
+
+(define (call-soon thunk) (if (native?) (native-host-queue! (backend) thunk) ((gui 'call-soon) thunk)) (void))
+(define (call-after ms thunk)
+  (define cancel (if (native?) (native-host-after! (backend) ms thunk) ((gui 'call-after) ms thunk)))
+  (lambda () (cancel) (void)))
+(define (clipboard-text) (if (native?) (native-clipboard-text (backend)) ((gui 'clipboard-text))))
+(define (set-clipboard-text! s)
+  (if (native?) (native-set-clipboard-text! (backend) s) ((gui 'set-clipboard-text!) s))
+  (void))
+(define (choose-file w mode on-done #:title [title #f] #:directory [dir #f] #:name [name #f]
+                     #:filters [filters '()] #:multiple? [multiple? #f])
+  (define d (and dir (if (path? dir) (path->string dir) dir)))
+  (case host
+    [(headless)
+     (define answer ((current-headless-file-choice) mode d name))
+     (call-soon (lambda () (on-done answer)))]
+    [(cocoa gtk)
+     (native-window-choose-file! w mode on-done #:title (or title "") #:directory d #:name name
+                                 #:filters filters #:multiple? multiple?)]
+    [else ((gui 'choose-file) w mode on-done #:title title #:directory d #:name name
+                              #:filters filters #:multiple? multiple?)])
+  (void))
+(define (system-appearance)
+  (if (native?) ((backend-appearance (backend))) ((gui 'system-appearance))))
