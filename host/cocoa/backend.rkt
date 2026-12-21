@@ -1,0 +1,327 @@
+#lang racket/base
+;; The Cocoa backend (layer 3, macOS only): host/native/backend.rkt's interface on AppKit, with no
+;; racket/gui. Each window is an NSWindow whose content view, RallyView, is Rally's own. The view
+;; shows the driver's frame bitmap (present.rkt), turns AppKit's mouse, wheel and key events into
+;; host events, is the input method's client (NSTextInputClient) for inline composition, and answers
+;; VoiceOver (accessibility.rkt). Owning the view is the point: racket/gui's canvas needs its class
+;; swapped at run time for the input method, and offers no seam for accessibility.
+;;
+;;   cocoa-backend          the backend value; host/native/driver.rkt drives it
+;;   (window-ns-view h) (window-ns-window h) (window-composition h) (window-presented-argb h x y)
+;;   (window-present-path h) (window-accessibility h)   for tests
+;;
+;; Instantiating this module opens AppKit, so only host/window.rkt loads it, on macOS.
+(require ffi/unsafe racket/class racket/draw
+         "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt"
+         "../../geom.rkt" "../native/backend.rkt")
+(provide cocoa-backend window-ns-view window-ns-window window-composition window-presented-argb
+         window-present-path window-accessibility window-closed?)
+
+(import-class NSView NSWindow NSArray NSTrackingArea NSPasteboard NSEvent)
+
+;; ---- a window's state -----------------------------------------------------------------------------
+
+(struct window (ns-window ns-view presenter render-now
+                [caret #:mutable]          ; the caret (points, y down) the driver last set, or #f
+                [composition #:mutable]    ; (vector text start length) or #f
+                [accessibility #:mutable]  ; accessibility.rkt's bridge, or #f
+                [frame-queued? #:mutable] [closed? #:mutable]))
+
+(define windows '())
+
+(define (window-presented-argb h x y) (presented-argb (window-presenter h) x y))
+(define (window-present-path h) (presenter-path (window-presenter h)))
+
+(define (scale-of h) (tell #:type _CGFloat (window-ns-window h) backingScaleFactor))
+(define (size-of h)
+  (define r (tell #:type _NSRect (window-ns-view h) bounds))
+  (values (NSSize-width (NSRect-size r)) (NSSize-height (NSRect-size r))))
+
+;; ---- input, from the view's callbacks (atomic mode: translate, then queue) ---------------------------
+
+(define (owner view) (let ([w (get-ivar view owner)]) (and w (not (window-closed? w)) w)))
+
+(define (event-point view e)
+  (define p (tell #:type _NSPoint view convertPoint: #:type _NSPoint (tell #:type _NSPoint e locationInWindow)
+                  fromView: #f))
+  (values (NSPoint-x p) (NSPoint-y p)))
+(define (event-mods e) (mods-of (tell #:type _NSUInteger e modifierFlags)))
+
+(define (mouse view e type button)
+  (define w (owner view))
+  (when w
+    (define-values (x y) (event-point view e))
+    (define clicks (if (memq type '(pointer-down pointer-up)) (max 1 (tell #:type _NSInteger e clickCount)) 1))
+    (queue-event! (host-pointer w type x y button clicks (event-mods e)))))
+
+(define (wheel view e)
+  (define w (owner view))
+  (when w
+    (define-values (x y) (event-point view e))
+    ;; Rally's wheel steps: a notch is 3 (as racket/gui gives), a trackpad's precise deltas are points
+    (define precise? (tell #:type _BOOL e hasPreciseScrollingDeltas))
+    (define (steps v) (- (if precise? (/ v 4.0) (* 3.0 v))))
+    (define dx (steps (tell #:type _CGFloat e scrollingDeltaX)))
+    (define dy (steps (tell #:type _CGFloat e scrollingDeltaY)))
+    (unless (and (zero? dx) (zero? dy))
+      (queue-event! (host-wheel w x y dx dy (event-mods e))))))
+
+;; ---- keys and the input method ----------------------------------------------------------------------
+;; A key that types (no Command or Control, not a named key), and every key while a composition is
+;; in progress, goes through the input method ([view interpretKeyEvents:]), which answers with
+;; insertText: (text: an ordinary key's character, a dead key's letter, a conversion's result),
+;; setMarkedText: (the composition so far, which the text field draws inline) or
+;; doCommandBySelector: (not text: delivered as the key it was). Other keys go straight to Rally.
+
+(define current-key #f) ; the key event being interpreted
+
+(define (composing? view) (let ([w (owner view)]) (and w (window-composition w) #t)))
+
+(define (key-down view e)
+  (define mods (event-mods e))
+  (cond
+    [(or (composing? view)
+         (and (null? (remq 'shift (remq 'alt mods))) (not (mac-key->rally (tell #:type _ushort e keyCode)))))
+     (set! current-key e)
+     (tellv view interpretKeyEvents: (tell NSArray arrayWithObject: e))
+     (set! current-key #f)]
+    [else (key view e 'key-down)]))
+
+;; e as Rally's key: a named key, the character typed, or (with Command or Control) the key's own
+;; character, so Command-Shift-Z is z with shift.
+(define (key view e type)
+  (define w (owner view))
+  (when w
+    (define mods (event-mods e))
+    (define named (mac-key->rally (tell #:type _ushort e keyCode)))
+    (define (one s) (and (string? s) (= 1 (string-length s)) (string-ref s 0)))
+    (define k (cond [named named]
+                    [(or (memq 'control mods) (memq 'meta mods))
+                     (let ([c (one (tell #:type _NSString e charactersIgnoringModifiers))]) (and c (char-downcase c)))]
+                    [else (one (tell #:type _NSString e characters))]))
+    (when k (queue-event! (host-key w type k mods)))))
+
+(define (set-composition! view text start len)
+  (define w (owner view))
+  (when w
+    (set-window-composition! w (and (positive? (string-length text)) (vector text start len)))
+    (queue-event! (host-text w 'compose text start len))))
+
+(define (insert-text! view s)
+  (define w (owner view))
+  (when w
+    (define had? (and (window-composition w) #t))
+    (set-window-composition! w #f)
+    (define e current-key)
+    (cond
+      ;; an ordinary key: its own key-down, so key bindings see it
+      [(and e (not had?) (= 1 (string-length s)) (equal? s (tell #:type _NSString e characters)))
+       (key view e 'key-down)]
+      [(or had? (positive? (string-length s))) (queue-event! (host-text w 'commit s 0 0))]
+      [else (void)])))
+
+;; The input method's ranges count UTF-16 units; Racket strings count characters.
+(define (char-units c) (if (> (char->integer c) #xFFFF) 2 1))
+(define (utf16-length s) (for/sum ([c (in-string s)]) (char-units c)))
+(define (utf16->index s u)
+  (let loop ([k 0] [at 0])
+    (if (or (>= k (string-length s)) (>= at u)) k (loop (add1 k) (+ at (char-units (string-ref s k)))))))
+
+(import-protocol NSTextInputClient)
+
+;; An exception must not leave an Objective-C callback.
+(define-syntax-rule (guarded default body ...)
+  (with-handlers ([exn:fail? (lambda (x) (log-error "rally/host/cocoa: ~a" (exn-message x)) default)])
+    body ...))
+
+(define zero-rect (make-NSRect (make-NSPoint 0.0 0.0) (make-NSSize 0.0 0.0)))
+
+(define-objc-class RallyView NSView
+  #:protocols (NSTextInputClient)
+  [owner]
+  [-a _BOOL (isFlipped) #t]
+  [-a _BOOL (acceptsFirstResponder) #t]
+  [-a _BOOL (acceptsFirstMouse: [_id e]) #t]
+  [-a _BOOL (wantsUpdateLayer) #t]
+  [-a _void (updateLayer) (guarded (void) (let ([w (owner self)]) (when w (refresh-layer! (window-presenter w)))))]
+  [-a _void (mouseDown: [_id e]) (guarded (void) (mouse self e 'pointer-down 'left))]
+  [-a _void (mouseUp: [_id e]) (guarded (void) (mouse self e 'pointer-up 'left))]
+  [-a _void (mouseDragged: [_id e]) (guarded (void) (mouse self e 'pointer-move 'left))]
+  [-a _void (mouseMoved: [_id e]) (guarded (void) (mouse self e 'pointer-move #f))]
+  [-a _void (mouseExited: [_id e]) (guarded (void) (mouse self e 'pointer-leave #f))]
+  [-a _void (rightMouseDown: [_id e]) (guarded (void) (mouse self e 'pointer-down 'right))]
+  [-a _void (rightMouseUp: [_id e]) (guarded (void) (mouse self e 'pointer-up 'right))]
+  [-a _void (rightMouseDragged: [_id e]) (guarded (void) (mouse self e 'pointer-move 'right))]
+  [-a _void (otherMouseDown: [_id e]) (guarded (void) (mouse self e 'pointer-down 'middle))]
+  [-a _void (otherMouseUp: [_id e]) (guarded (void) (mouse self e 'pointer-up 'middle))]
+  [-a _void (scrollWheel: [_id e]) (guarded (void) (wheel self e))]
+  [-a _void (keyDown: [_id e]) (guarded (void) (key-down self e))]
+  [-a _void (keyUp: [_id e]) (guarded (void) (key self e 'key-up))]
+  ;; NSTextInputClient
+  [-a _void (insertText: [_id s] replacementRange: [_NSRange r])
+      (guarded (void) (insert-text! self (or (ns->string s) "")))]
+  [-a _void (setMarkedText: [_id s] selectedRange: [_NSRange sel] replacementRange: [_NSRange r])
+      (guarded (void)
+        (define t (or (ns->string s) ""))
+        (define start (utf16->index t (NSRange-location sel)))
+        (define end (utf16->index t (+ (NSRange-location sel) (NSRange-length sel))))
+        (set-composition! self t start (- end start)))]
+  [-a _void (unmarkText) (guarded (void) (when (composing? self) (set-composition! self "" 0 0)))]
+  [-a _BOOL (hasMarkedText) (guarded #f (composing? self))]
+  [-a _NSRange (markedRange)
+      (guarded (make-NSRange NSNotFound 0)
+        (define c (let ([w (owner self)]) (and w (window-composition w))))
+        (if c (make-NSRange 0 (utf16-length (vector-ref c 0))) (make-NSRange NSNotFound 0)))]
+  [-a _NSRange (selectedRange)
+      (guarded (make-NSRange 0 0)
+        (define c (let ([w (owner self)]) (and w (window-composition w))))
+        (if c
+            (let ([t (vector-ref c 0)] [s (vector-ref c 1)] [n (vector-ref c 2)])
+              (make-NSRange (utf16-length (substring t 0 s)) (utf16-length (substring t s (+ s n)))))
+            (make-NSRange 0 0)))]
+  [-a _id (validAttributesForMarkedText) (tell NSArray array)]
+  [-a _id (attributedSubstringForProposedRange: [_NSRange r] actualRange: [_pointer ar]) #f]
+  [-a _NSUInteger (characterIndexForPoint: [_NSPoint p]) NSNotFound]
+  [-a _NSRect (firstRectForCharacterRange: [_NSRange r] actualRange: [_pointer ar])
+      ;; the caret the driver last set (view points, y down) -> the screen (y up), for the candidates
+      (guarded zero-rect
+        (define w (owner self))
+        (define c (and w (window-caret w)))
+        (define-values (x y cw ch) (if c (values (rect-x c) (rect-y c) (rect-w c) (rect-h c)) (values 0 0 1 16)))
+        (define in-win (tell #:type _NSPoint self convertPoint: #:type _NSPoint
+                             (make-NSPoint (exact->inexact x) (exact->inexact (+ y ch))) toView: #f))
+        (define r (make-NSRect in-win (make-NSSize (exact->inexact (max 1 cw)) (exact->inexact ch))))
+        (define nswin (tell self window))
+        (if nswin (tell #:type _NSRect nswin convertRectToScreen: #:type _NSRect r) r))]
+  [-a _void (doCommandBySelector: [_SEL sel])
+      (guarded (void) (when current-key (key self current-key 'key-down)))]
+  ;; accessibility: the view is the window's container; its children are Rally's nodes
+  [-a _id (accessibilityChildren)
+      (guarded #f (let ([w (owner self)]) (and w (window-accessibility w) (ax-children (window-accessibility w)))))]
+  [-a _id (accessibilityFocusedUIElement)
+      (guarded #f (let ([w (owner self)]) (and w (window-accessibility w) (ax-focused (window-accessibility w)))))]
+  [-a _id (accessibilityHitTest: [_NSPoint p])
+      (guarded #f (let ([w (owner self)]) (and w (window-accessibility w) (ax-hit (window-accessibility w) p))))]
+  [-a _BOOL (isAccessibilityElement) #f])
+
+(define-objc-class RallyWindow NSWindow
+  [owner]
+  [-a _BOOL (canBecomeKeyWindow) #t]
+  [-a _BOOL (canBecomeMainWindow) #t]
+  [-a _BOOL (windowShouldClose: [_id sender])
+      (guarded #f (let ([w (owner self)]) (when w (queue-event! (host-close w))) #f))]
+  [-a _void (windowDidResize: [_id n])
+      (guarded (void)
+        (define w (owner self))
+        (when w
+          (cond
+            ;; AppKit's live-resize loop: no Racket thread runs until the mouse is released, so the
+            ;; driver's frame runs here, inside this callback
+            [(tell #:type _BOOL self inLiveResize) ((window-render-now w))]
+            [else (define-values (vw vh) (size-of w))
+                  (queue-event! (host-resize w vw vh (scale-of w)))])))]
+  [-a _void (windowDidChangeBackingProperties: [_id n])
+      (guarded (void) (let ([w (owner self)])
+                        (when w (define-values (vw vh) (size-of w)) (queue-event! (host-resize w vw vh (scale-of w))))))]
+  [-a _void (windowDidBecomeKey: [_id n]) (guarded (void) (let ([w (owner self)]) (when w (queue-event! (host-focus w #t)))))]
+  [-a _void (windowDidResignKey: [_id n]) (guarded (void) (let ([w (owner self)]) (when w (queue-event! (host-focus w #f)))))])
+
+;; ---- the backend's operations ---------------------------------------------------------------------
+
+(define NSTitledWindowMask 1) (define NSClosableWindowMask 2) (define NSMiniaturizableWindowMask 4)
+(define NSResizableWindowMask 8) (define NSBackingStoreBuffered 2)
+
+(define (open-window title width height render-now)
+  (with-autorelease
+    (define frame (make-NSRect (make-NSPoint 0.0 0.0) (make-NSSize (exact->inexact width) (exact->inexact height))))
+    (define nswin (tell (tell RallyWindow alloc)
+                        initWithContentRect: #:type _NSRect frame
+                        styleMask: #:type _NSUInteger (bitwise-ior NSTitledWindowMask NSClosableWindowMask
+                                                                   NSMiniaturizableWindowMask NSResizableWindowMask)
+                        backing: #:type _NSUInteger NSBackingStoreBuffered
+                        defer: #:type _BOOL #f))
+    (tellv nswin setReleasedWhenClosed: #:type _BOOL #f)
+    (tellv nswin setDelegate: nswin)
+    (tellv nswin setAcceptsMouseMovedEvents: #:type _BOOL #t)
+    (tellv nswin setTitle: #:type _NSString title)
+    (define view (tell (tell RallyView alloc) initWithFrame: #:type _NSRect frame))
+    (tellv view setWantsLayer: #:type _BOOL #t)
+    (tellv view setLayerContentsPlacement: #:type _NSInteger 11)    ; top left: no stretching while resizing
+    (tellv view setLayerContentsRedrawPolicy: #:type _NSInteger 2)  ; on setNeedsDisplay
+    (tellv nswin setContentView: view)
+    (tellv view release)
+    (define ta (tell (tell NSTrackingArea alloc)
+                     initWithRect: #:type _NSRect zero-rect
+                     options: #:type _NSUInteger (bitwise-ior #x01 #x02 #x80 #x200) ; entered/exited, moved, always, visible rect
+                     owner: view userInfo: #f))
+    (tellv view addTrackingArea: ta)
+    (tellv ta release)
+    (tellv nswin center)
+    (define w (window nswin view (make-presenter view) render-now #f #f #f #f #f))
+    (set-ivar! view owner w)
+    (set-ivar! nswin owner w)
+    (set! windows (cons w windows))
+    (promote-to-gui!)
+    (if no-activate? (tellv nswin orderFrontRegardless) (tellv nswin makeKeyAndOrderFront: #f))
+    (tellv nswin makeFirstResponder: view)
+    w))
+
+(define (window-close! w)
+  (unless (window-closed? w)
+    (set-window-closed?! w #t)
+    (set! windows (remq w windows))
+    (when (window-accessibility w) (ax-detach! (window-accessibility w)))
+    (set-ivar! (window-ns-view w) owner #f)
+    (set-ivar! (window-ns-window w) owner #f)
+    (tellv (window-ns-window w) orderOut: #f)
+    (tellv (window-ns-window w) close)))
+
+;; No frame clock yet: a frame asked for is answered at the next pump (rally issue on vsync pacing).
+(define (request-frame! w)
+  (unless (window-frame-queued? w)
+    (set-window-frame-queued?! w #t)
+    (queue-event! (host-frame w))))
+
+(define (present! w bm damage)
+  (set-window-frame-queued?! w #f)
+  (present-bitmap! (window-presenter w) bm damage))
+
+;; The menu bar is the application's; an action comes back as a host-menu event for the window that
+;; set it, whose id is the action itself.
+(define (set-menu-bar-for! w mb)
+  (when mb (set-menu-bar! mb (lambda (action) (queue-event! (host-menu w action))))))
+
+(define (attach-accessibility! w full)
+  (define b (make-ax-bridge (window-ns-view w)
+                            (lambda (id action arg) (queue-event! (host-accessibility-action w id action arg)))))
+  (set-window-accessibility! w b)
+  (define first (full))
+  (when first (ax-update! b first))
+  (lambda (u) (ax-update! b u)))
+
+(define-appkit NSPasteboardTypeString _id)
+(define (clipboard-text)
+  (with-autorelease (tell #:type _NSString (tell NSPasteboard generalPasteboard) stringForType: NSPasteboardTypeString)))
+(define (set-clipboard-text! s)
+  (with-autorelease
+    (define pb (tell NSPasteboard generalPasteboard))
+    (tellv pb clearContents)
+    (void (tell #:type _BOOL pb setString: #:type _NSString s forType: NSPasteboardTypeString))))
+
+(define (appearance)
+  (with-autorelease
+    (define name (tell #:type _NSString (tell app effectiveAppearance) name))
+    (if (and name (regexp-match? #rx"Dark" name)) 'dark 'light)))
+
+;; Quit (Command-Q, the application menu): each window gets a close, as its close box would give.
+(add-quit-hook! (lambda () (for ([w (in-list windows)]) (queue-event! (host-close w)))))
+
+(define cocoa-backend
+  (backend 'cocoa start! event-evt pump!
+           open-window present! size-of scale-of
+           (lambda (w s) (with-autorelease (tellv (window-ns-window w) setTitle: #:type _NSString s)))
+           window-close! request-frame!
+           (lambda (w r) (set-window-caret! w r))
+           (lambda (w on?) (void)) ; every typing key goes through the input method already
+           set-menu-bar-for! attach-accessibility!
+           clipboard-text set-clipboard-text! appearance))

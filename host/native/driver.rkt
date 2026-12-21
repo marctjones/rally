@@ -106,7 +106,8 @@
       (set-native-window-times! nw (take-up-to (cons (- (current-inexact-milliseconds) t0) (native-window-times nw)) 240)))
     (update-input-method! nw)))
 
-;; The input method is on while a text input has the focus, its candidate window beside it.
+;; The input method is on while a text input has the focus, its candidate window beside the caret
+;; (root-caret-rect), or beside the element when it keeps no caret rectangle.
 (define (update-input-method! nw)
   (define b (native-window-backend nw)) (define h (native-window-handle nw))
   (define f (root-focused (native-window-root nw)))
@@ -154,7 +155,8 @@
          [(host-key? e) (root-key! r (host-key-type e) (host-key-key e) #:mods (host-key-mods e))]
          [(host-text? e) (text-input! r e)]
          [(host-focus? e) (void)]
-         [(host-menu? e) (void)]
+         ;; a menu-bar.rkt command's action (the backend passes it as the id)
+         [(host-menu? e) (let ([a (host-menu-id e)]) (when (procedure? a) (a)))]
          [(host-accessibility-action? e)
           (define s (native-window-session nw))
           (when s (accessibility-action! s (host-accessibility-action-id e) (host-accessibility-action-action e)
