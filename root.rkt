@@ -114,7 +114,7 @@
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
-                         [(attached) (note-attached! r (car args))]
+                         [(subtree) (apply note-subtree! r args)]
                          [(context) (hasheq 'theme (root-theme* r) 'scale (root-scale r))]
                          [(fire) (apply route! r args)]
                          [(root) r])))
@@ -131,9 +131,8 @@
 ;; resolved for the old theme is reused.
 (define (root-set-theme! r t) (set-root-theme! r t) (root-theme-changed! r))
 (define (root-theme-changed! r)
-  (for* ([top (in-list (cons (root-element r) (map overlay-element (root-overlays r))))]
-         [el (in-list (cons top (element-descendants top)))])
-    (invalidate! el '(style measure paint accessibility)))
+  (for ([top (in-list (cons (root-element r) (map overlay-element (root-overlays r))))])
+    (invalidate-subtree! top '(style measure paint accessibility)))
   (set-root-damage! r (list (rect 0 0 (root-width r) (root-height r)))))
 
 ;; The theme an element is drawn and styled with: its own or inherited 'theme, else the root's.
@@ -150,20 +149,25 @@
     (unless (rect-empty? b) (set-root-damage! r (cons b (root-damage r)))))
   ((root-request r)))
 
-;; A subtree joined the tree at el: each of its elements is styled in the next frame, and where they
-;; were drawn (elements that moved here keep their bounds until they are laid out) is repainted. One
-;; walk, with the offset passed down.
-(define (note-attached! r el)
-  (set-root-accessibility-dirty?! r #t)
-  (define-values (ox oy)
-    (let ([p (element-parent el)])
-      (if p (let ([a (element-absolute-bounds p)]) (values (rect-x a) (rect-y a))) (values 0 0))))
-  (let walk ([e el] [ox ox] [oy oy])
-    (set-root-style-dirty! r (cons e (root-style-dirty r)))
-    (define b (element-bounds e))
-    (define x (+ ox (rect-x b))) (define y (+ oy (rect-y b)))
-    (unless (rect-empty? b) (set-root-damage! r (cons (rect x y (rect-w b) (rect-h b)) (root-damage r))))
-    (for ([k (in-list (element-children e))]) (walk k x y)))
+;; note! for a whole subtree (one that joined the tree, or whose context changed), el's own mark
+;; apart: its elements are styled in the next frame when 'style is among kinds, and where they are
+;; drawn is repainted when 'paint is. One walk, with the offset passed down.
+(define (note-subtree! r el kinds)
+  (define style? (memq 'style kinds))
+  (define paint? (memq 'paint kinds))
+  (when (or (memq 'accessibility kinds) (memq 'measure kinds)) (set-root-accessibility-dirty?! r #t))
+  (when (memq 'measure kinds) (set-root-layout?! r #t))
+  (when (or style? paint?)
+    (define-values (ox oy)
+      (let ([p (element-parent el)])
+        (if p (let ([a (element-absolute-bounds p)]) (values (rect-x a) (rect-y a))) (values 0 0))))
+    (let walk ([e el] [ox ox] [oy oy])
+      (when style? (set-root-style-dirty! r (cons e (root-style-dirty r))))
+      (define b (element-bounds e))
+      (define x (+ ox (rect-x b))) (define y (+ oy (rect-y b)))
+      (when (and paint? (not (rect-empty? b)))
+        (set-root-damage! r (cons (rect x y (rect-w b) (rect-h b)) (root-damage r))))
+      (for ([k (in-list (element-children e))]) (walk k x y))))
   ((root-request r)))
 
 (define (root-needs-frame? r)
@@ -184,7 +188,7 @@
     (set-root-width! r w) (set-root-height! r h)
     (when (not (= scale (root-scale r)))
       (set-root-scale! r scale)
-      (for ([e (in-list (cons (root-element r) (element-descendants (root-element r))))]) (invalidate! e '(measure))))
+      (invalidate-subtree! (root-element r) '(measure)))
     (set-root-layout?! r #t)
     (set-root-damage! r (list (rect 0 0 w h)))))
 
@@ -235,27 +239,32 @@
   (for ([clip (in-list (or rects (list all)))])
     (call-with-clip g (rect-x clip) (rect-y clip) (rect-w clip) (rect-h clip)
                     (lambda ()
-                      (paint-element (root-element r) g clip 0 0)
-                      (for ([o (in-list (reverse (root-overlays r)))]) (paint-element (overlay-element o) g clip 0 0))))))
+                      (paint-element (root-element r) g clip 0 0 #f)
+                      (for ([o (in-list (reverse (root-overlays r)))]) (paint-element (overlay-element o) g clip 0 0 #f))))))
 
-(define (paint-element el g clip ox oy)
+;; under: the theme the element's parent was painted with (#f at the top): the drawing theme is set
+;; where a subtree's theme differs, and holds for the subtree.
+(define (paint-element el g clip ox oy under)
   (when (element-visible? el)
     (define b (element-bounds el))
     (define x (+ ox (rect-x b))) (define y (+ oy (rect-y b)))
     (when (not (rect-empty? (rect-intersect clip (rect x y (rect-w b) (rect-h b)))))
-      (call-with-translation g x y
-        (lambda ()
-          (call-with-theme (element-theme el)
-                           (lambda ()
-                             (define bd (property el 'backdrop))
-                             (when bd (bd el g (rect-w b) (rect-h b)))
-                             ((element-type-paint (element-type el)) el g (rect-w b) (rect-h b))))))
-      (cond
-        [(property el 'clip-children?)
-         (define inner (rect-intersect clip (rect x y (rect-w b) (rect-h b))))
-         (call-with-clip g (rect-x inner) (rect-y inner) (rect-w inner) (rect-h inner)
-                         (lambda () (for ([c (in-list (element-children el))]) (paint-element c g inner x y))))]
-        [else (for ([c (in-list (element-children el))]) (paint-element c g clip x y))]))
+      (define t (element-theme el))
+      (define (paint!)
+        (call-with-translation g x y
+          (lambda ()
+            (define bd (property el 'backdrop))
+            (when bd (bd el g (rect-w b) (rect-h b)))
+            ((element-type-paint (element-type el)) el g (rect-w b) (rect-h b))))
+        (define kids (element-children el))
+        (cond
+          [(null? kids) (void)]
+          [(property el 'clip-children?)
+           (define inner (rect-intersect clip (rect x y (rect-w b) (rect-h b))))
+           (call-with-clip g (rect-x inner) (rect-y inner) (rect-w inner) (rect-h inner)
+                           (lambda () (for ([c (in-list kids)]) (paint-element c g inner x y t))))]
+          [else (for ([c (in-list kids)]) (paint-element c g clip x y t))]))
+      (if (eq? t under) (paint!) (call-with-theme t paint!)))
     (clear-flag! el 'paint)))
 
 ;; ---- hit testing ------------------------------------------------------------------------------------
@@ -291,12 +300,17 @@
 ;; with that key by itself), then the element type's input hook (#t when it consumed the event:
 ;; element authors only). #t when something took it.
 (define (route! r el e)
-  (for/or ([target (in-list (cons el (element-ancestors el)))])
-    (define a (element-absolute-bounds target))
-    (define e* (event-at e (- (event-x e) (rect-x a)) (- (event-y e) (rect-y a))))
+  ;; the target's origin in the surface, found once for el and stepped back to each ancestor's
+  (define a (element-absolute-bounds el))
+  (let up ([target el] [ox (rect-x a)] [oy (rect-y a)])
+    (define e* (event-at e (- (event-x e) ox) (- (event-y e) oy)))
+    ;; a handler may take target out of the tree: where the event goes next is settled first
+    (define parent (element-parent target))
+    (define b (element-bounds target))
     (or (let ([action (binding-for target e)])
           (and action (begin (perform action) #t)))
-        (and ((element-type-on-event (element-type target)) target e*) #t))))
+        (and ((element-type-on-event (element-type target)) target e*) #t)
+        (and parent (up parent (- ox (rect-x b)) (- oy (rect-y b)))))))
 
 ;; An element sends itself an event (a button pressed from the keyboard fires 'click).
 (define (fire! el e)
@@ -363,13 +377,21 @@
   (for/first ([a (in-list (element-ancestors el))] #:when (property a 'roving)) a))
 
 ;; The focusable elements in tree order that Tab stops at: in a roving group, only its current one.
+;; One walk down: `only` is the one element the roving groups above allow (#f: any; 'none: none),
+;; and a subtree that is hidden or disabled is not entered.
 (define (focus-order r)
   (define top (if (pair? (modal-overlays r)) (overlay-element (car (modal-overlays r))) (root-element r)))
-  (filter (lambda (el)
-            (and (element-focusable? el)
-                 (for/and ([a (in-list (element-ancestors el))])
-                   (or (not (property a 'roving)) (eq? el (roving-current a))))))
-          (cons top (element-descendants top))))
+  (let walk ([el top] [only #f] [after '()])
+    (cond
+      [(not (and (element-visible? el) (property el 'enabled?))) after]
+      [else
+       (define below
+         (cond [(not (property el 'roving)) only]
+               [else (define current (roving-current el))
+                     (if (and current (or (not only) (eq? only current))) current 'none)]))
+       (define rest
+         (for/foldr ([acc after]) ([k (in-list (element-children el))]) (walk k below acc)))
+       (if (and (or (not only) (eq? only el)) (element-focusable? el)) (cons el rest) rest)])))
 
 ;; An arrow key along a roving group's axis, Home or End, moves the focus within the group.
 (define (roving-key! r f key)
@@ -450,7 +472,7 @@
   (set-element-owner! el (root-owner r))
   (set-root-overlays! r (cons (overlay el (or x 0) (or y 0) anchor placement modal? on-dismiss (root-focus r))
                               (root-overlays r)))
-  (for ([e (in-list (cons el (element-descendants el)))]) (invalidate! e '(measure paint style accessibility)))
+  (invalidate-subtree! el '(measure paint style accessibility))
   (set-root-layout?! r #t)
   (set-hover! r #f)
   (when focus (root-focus! r focus))

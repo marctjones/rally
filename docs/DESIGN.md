@@ -189,8 +189,16 @@ and `measure` climbs to the root so the next frame lays out the path to it. Ever
 schedules a frame. Building, reordering and keyed reconciling are linear in the number of children (#131):
 appends are constant time and join the child list when it is next read, `set-children!` is one pass in which a
 child that stays keeps its layout wherever it now stands, and a subtree that joins the tree is marked in one walk
-and told to the root once. `tools/engine-bench.rkt` counts the work. Context and enabled are found by walking
-ancestors on each read (#132), and there are no relayout boundaries (#133).
+and told to the root once. `tools/engine-bench.rkt` counts the work. There are no relayout boundaries yet (#133).
+
+Nothing on a frame's path walks to the root for each element (#132). An element caches its context: the
+inherited values set on its path, and whether it and every ancestor are enabled and visible. A cache holds while
+a global epoch stands; setting an inherited property, `enabled?` or `visible?` anywhere, or moving a subtree,
+moves the epoch on, and each element then makes its answer again from its parent's the next time it is asked. So
+a read straight after a change is right with no frame between, and a root's thunk theme is still asked on each
+read. A change that reaches a subtree marks it in one walk and tells the root once (`invalidate-subtree!`). Tab
+order is one walk down, routing finds the target's origin once, the drawing theme is set only where a subtree's
+theme differs, and elements in one state share one merged style map.
 
 ## 5. Signals and views
 
