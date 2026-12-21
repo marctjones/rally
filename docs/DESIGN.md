@@ -186,8 +186,11 @@ a weak box and removed at the first change after the garbage collector clears it
 
 `append-child!`, `insert-child!`, `remove-child!` and `set-children!` change the tree; `invalidate!` marks flags,
 and `measure` climbs to the root so the next frame lays out the path to it. Every mark tells the root, which
-schedules a frame. Building, reordering and keyed reconciling are O(n²) today (#131), context and enabled are
-found by walking ancestors on each read (#132), and there are no relayout boundaries (#133).
+schedules a frame. Building, reordering and keyed reconciling are linear in the number of children (#131):
+appends are constant time and join the child list when it is next read, `set-children!` is one pass in which a
+child that stays keeps its layout wherever it now stands, and a subtree that joins the tree is marked in one walk
+and told to the root once. `tools/engine-bench.rkt` counts the work. Context and enabled are found by walking
+ancestors on each read (#132), and there are no relayout boundaries (#133).
 
 ## 5. Signals and views
 
@@ -408,7 +411,8 @@ Known gaps: during a live resize Cocoa and Windows run a frame inside the callba
 - Property tests (rackcheck) for layout invariants, item-source changes and, from C2, `dock-apply`.
 - Budgets: the owner's typing gate is about 16 ms from keystroke to screen for small and normal documents; huge
   files are best effort. A 100,000-row list scrolls within 8 ms a frame with memory proportional to the viewport.
-  `tools/host-bench.rkt` and `tools/host-frame-bench.rkt` measure frames per host. Each performance change in
+  `tools/host-bench.rkt` and `tools/host-frame-bench.rkt` measure frames per host, and `tools/engine-bench.rkt`
+  counts the engine's work headless (layout hooks run, elements painted) and times it. Each performance change in
   #131 to #134 lands with a benchmark before and after.
 - Tests by role and name over semantics, so a test, a screen reader and a recording name the same thing (#141).
 
@@ -609,4 +613,5 @@ beside `view.rkt`.
 - Row views for virtualised views (#137): `#:rows` gives virtual nodes today, and a row that holds elements will
   need its elements' nodes instead.
 - gui-easy's operators in a later `rally/compat`, and contacting gui-easy's authors before Rally is announced.
-- The quality issues not tied to a C milestone: #131 to #134, #141, #147.
+- The engine work (#131 to #134, #147) is built alongside C3 (Marc, 2026-12-21), each change with
+  `tools/engine-bench.rkt` before and after. The quality issue not tied to a C milestone: #141.

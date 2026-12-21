@@ -387,3 +387,60 @@
   (headless-key! hl 'end)
   (headless-key! hl #\d)
   (check-equal? (text-field-value f) "abcd" "keys it was not given still edit"))
+
+;; ---- the child list (rally #131) --------------------------------------------------------------------
+
+(test-case "children: appends join the list in order, however reads and appends interleave"
+  (define p (column))
+  (define ks (for/list ([i 5]) (boxy)))
+  (append-child! p (first ks)) (append-child! p (second ks))
+  (check-equal? (element-children p) (take ks 2))
+  (append-child! p (third ks))
+  (insert-child! p (fifth ks) 1)
+  (append-child! p (fourth ks))
+  (check-equal? (element-children p) (list (first ks) (fifth ks) (second ks) (third ks) (fourth ks)))
+  (remove-child! p (fifth ks))
+  (check-equal? (element-children p) (take ks 4))
+  (check-false (element-parent (fifth ks))))
+
+(test-case "children: appending an element takes it from the parent it had"
+  (define k (boxy))
+  (define a (column k)) (define b (column))
+  (append-child! b k)
+  (check-equal? (element-children a) '())
+  (check-equal? (element-children b) (list k))
+  (check-eq? (element-parent k) b))
+
+(test-case "set-children!: one pass; a child that stays is not laid out again, wherever it stands"
+  (define laid '())
+  (define-element probe
+    #:properties (properties [n 0])
+    #:layout (lambda (el c) (set! laid (cons (property el 'n) laid)) (bc-constrain c (size 10 10))))
+  (define ks (for/list ([i 6]) (probe #:n i)))
+  (define p (apply column ks))
+  (define hl (make-headless p #:theme light-theme))
+  (set! laid '())
+  (define new (probe #:n 9))
+  ;; the first leaves, one arrives, the rest are reversed
+  (set-children! p (cons new (reverse (cdr ks))))
+  (headless-frame! hl)
+  (check-equal? laid '(9) "only the one that arrived is laid out")
+  (check-equal? (map (lambda (k) (rect-y (element-bounds k))) (element-children p)) '(0 10 20 30 40 50)
+                "and all are placed in the new order")
+  (check-false (element-parent (car ks)))
+  (check-eq? (element-parent new) p)
+  (check-not-false (element-style-map new) "the arrival was styled")
+  (check-exn #rx"given twice" (lambda () (set-children! p (list new new)))))
+
+(test-case "set-children!: an element that arrives with a subtree has all of it styled and painted"
+  (define painted '())
+  (define-element dot
+    #:properties (properties [n 0])
+    #:intrinsic (lambda (el) (size 10 10))
+    #:paint (lambda (el g w h) (set! painted (cons (property el 'n) painted))))
+  (define p (column (dot #:n 0)))
+  (define hl (make-headless p #:theme light-theme))
+  (set! painted '())
+  (set-children! p (list (column (dot #:n 1) (row (dot #:n 2)))))
+  (headless-frame! hl)
+  (check-equal? (sort painted <) '(1 2)))
