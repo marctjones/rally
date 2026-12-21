@@ -1,0 +1,281 @@
+#lang racket/base
+;; What one view of a text holds, and what its keys do (layer 2; docs/DESIGN.md section 11, C2, #123). Pure: the state
+;; is an immutable value, a command is a function from where the view is to what comes next, and a keymap is a hash
+;; from keys to commands. An element draws the state and applies what a command returns; tests need no element.
+;;
+;;   (text-view-state top offset scroll-x anchor caret affinity goal-x preedit)
+;;       top, offset   the row at the top of the view, by a position in it, and how much of it is scrolled out
+;;       scroll-x      how far unwrapped text is scrolled
+;;       anchor, caret the selection's fixed end and the end that moves; equal when nothing is selected
+;;       affinity      which side of the caret's position it is drawn on (text-layout.rkt)
+;;       goal-x        the x that Up and Down keep to, or #f
+;;       preedit       an input method's composition, or #f
+;;
+;;   a command: view-context -> a text-view-state (the caret moved), a transaction (the text changed),
+;;              #t (done, with nothing to change), or #f (not for this command: the key goes on)
+;;   (view-context document state flow page extend? time)
+;;   (key->command keymap key mods)   -> (values command extend?), or #f and #f
+;;
+;; A keymap's command is a name from text-commands or a procedure. Shift with a key that has no binding of its own
+;; runs the key's command with extend?, so a movement is bound once.
+(require racket/contract/base "input.rkt" "text-lib.rkt" "text-flow.rkt" "text-layout.rkt")
+(define position/c exact-nonnegative-integer?)
+(define command/c (procedure-arity-includes/c 1))
+(define keymap/c (hash/c (or/c char? symbol? (listof (or/c char? symbol?))) (or/c symbol? (procedure-arity-includes/c 1)) #:immutable #t #:flat? #t))
+(provide
+ (contract-out
+  [struct text-view-state ([top position/c] [offset (>=/c 0)] [scroll-x (>=/c 0)] [anchor position/c] [caret position/c]
+                           [affinity affinity/c] [goal-x (or/c #f real?)] [preedit (or/c #f preedit?)])]
+  [struct preedit ([text string?] [start position/c] [length position/c])]
+  [struct view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
+                        [extend? boolean?] [time real?])]
+  [initial-text-view-state text-view-state?]
+  [view-selection-from (-> text-view-state? position/c)]
+  [view-selection-to (-> text-view-state? position/c)]
+  [view-move (->* (text-view-state? position/c) (affinity/c #:extend? any/c #:goal-x (or/c #f real?)) text-view-state?)]
+  [view-map (-> text-view-state? changes? text-view-state?)]
+  [view-replace (->* (view-context? string?) (#:from position/c #:to position/c #:event symbol?) transaction?)]
+  [view-scroll (-> text-view-state? text-flow? real? (>=/c 0) text-view-state?)]
+  [view-reveal (-> text-view-state? text-flow? (>=/c 0) (or/c #f (>=/c 0)) text-view-state?)]
+  [text-commands (hash/c symbol? command/c #:immutable #t #:flat? #t)]
+  [default-text-keymap keymap/c]
+  [text-keymap/c contract?]
+  [key->command (-> keymap/c (or/c char? symbol?) (listof symbol?) (values (or/c #f procedure?) boolean?))]
+  [word-range (-> text? position/c (values position/c position/c))]))
+(define text-keymap/c keymap/c)
+
+(struct preedit (text start length) #:transparent)
+(struct text-view-state (top offset scroll-x anchor caret affinity goal-x preedit) #:transparent)
+(struct view-context (document state flow page extend? time))
+(define initial-text-view-state (text-view-state 0 0 0 0 0 'after #f #f))
+
+(define (view-selection-from s) (min (text-view-state-anchor s) (text-view-state-caret s)))
+(define (view-selection-to s) (max (text-view-state-anchor s) (text-view-state-caret s)))
+(define (selected? s) (not (= (text-view-state-anchor s) (text-view-state-caret s))))
+
+(define (view-move s pos [affinity 'after] #:extend? [extend? #f] #:goal-x [goal-x #f])
+  (struct-copy text-view-state s [caret pos] [anchor (if extend? (text-view-state-anchor s) pos)] [affinity affinity] [goal-x goal-x]))
+
+;; The state after the text changed under it: every position moves with its character.
+(define (view-map s c)
+  (define (to p side) (changes-map-pos c (min p (changes-length c)) #:side side))
+  (struct-copy text-view-state s [top (to (text-view-state-top s) 'before)] [goal-x #f]
+               [anchor (to (text-view-state-anchor s) 'before)] [caret (to (text-view-state-caret s) 'before)]))
+
+;; ---- scrolling ------------------------------------------------------------------------------------
+
+;; s scrolled so that off px of r are above the view. The place is kept as a position and a distance below the first
+;; row that starts there.
+(define (at-top s f r off)
+  (define first-row (flow-top-row f (flow-row-start r)))
+  (define above (let loop ([q first-row]) (if (eq? q r) 0 (+ (flow-row-height q) (loop (flow-row-after f q))))))
+  (struct-copy text-view-state s [top (flow-row-start r)] [offset (+ above off)]))
+
+;; Moves the text up by dy (down when it is negative), not past its first row, nor past its last one's end when the
+;; view is h tall.
+(define (view-scroll s f dy h)
+  (define r0 (flow-top-row f (text-view-state-top s)))
+  (define-values (r off)
+    (let loop ([r r0] [off (+ (text-view-state-offset s) dy)])
+      (cond [(< off 0) (define b (flow-row-before f r)) (if b (loop b (+ off (flow-row-height b))) (values r 0))]
+            [(>= off (flow-row-height r)) (define n (flow-row-after f r)) (if n (loop n (- off (flow-row-height r))) (values r off))]
+            [else (values r off)])))
+  ;; what is left below the view's bottom; when nothing is, the last rows are moved to it
+  (define-values (r* off*)
+    (let loop ([q r] [below (- (+ h off))])
+      (cond [(>= (+ below (flow-row-height q)) 0) (values r off)]
+            [(flow-row-after f q) => (lambda (n) (loop n (+ below (flow-row-height q))))]
+            [else (back f r (+ off below (flow-row-height q)))])))
+  (at-top s f r* off*))
+;; The row off px down from r's top, looking back when off is negative; the text's start when there is none.
+(define (back f r off)
+  (cond [(>= off 0) (values r off)]
+        [(flow-row-before f r) => (lambda (b) (back f b (+ off (flow-row-height b))))]
+        [else (values r 0)]))
+
+;; Scrolls as little as shows the caret whole in a view h tall, and w wide when the text is not wrapped.
+(define (view-reveal s0 f h w)
+  (define r (flow-row-at f (text-view-state-caret s0) (text-view-state-affinity s0)))
+  (define s (let ([top (flow-top-row f (min (text-view-state-top s0) (text-length (text-flow-text f))))])
+              (at-top s0 f top (if (flow-row-after f top) (text-view-state-offset s0) (min (text-view-state-offset s0) (flow-row-height top))))))
+  (define top (flow-top-row f (text-view-state-top s)))
+  (define start (flow-row-start r))
+  (define down
+    (cond
+      [(< start (flow-row-start top)) (at-top s f r 0)]
+      [else
+       ;; how far down the caret's row ends, or #f when that is more than a view away
+       (define bottom
+         (let loop ([q top] [y (- (text-view-state-offset s))])
+           (define y* (+ y (flow-row-height q)))
+           (cond [(eq? q r) y*]
+                 [(> y* h) #f]
+                 [else (define n (flow-row-after f q)) (if n (loop n y*) y*)])))
+       (cond [(and bottom (< (- bottom (flow-row-height r)) 0)) (at-top s f r 0)]
+             [(and bottom (<= bottom h)) s]
+             [else (define-values (q off) (back f r (- (flow-row-height r) h)))
+                   (at-top s f q (max 0 off))])]))
+  (cond
+    [w (define x (flow-caret-x f r (text-view-state-caret s) (text-view-state-affinity s)))
+       (define now (text-view-state-scroll-x down))
+       (struct-copy text-view-state down [scroll-x (max 0 (cond [(< x now) (- x (min x 24))] [(> x (- w 2)) (max now (+ (- x w) 24))] [else now]))])]
+    [else (struct-copy text-view-state down [scroll-x 0])]))
+
+;; ---- words ----------------------------------------------------------------------------------------
+
+(define (word-char? c) (or (char-alphabetic? c) (char-numeric? c) (memv c '(#\_ #\')) (memq (char-general-category c) '(mn mc me))))
+(define ((reader t) p) (text-char-ref t p))
+(define (word-forward t pos)
+  (define n (text-length t)) (define ch (reader t))
+  (let* ([p (let skip ([p pos]) (if (and (< p n) (not (word-char? (ch p)))) (skip (add1 p)) p))])
+    (let on ([p p]) (if (and (< p n) (word-char? (ch p))) (on (add1 p)) p))))
+(define (word-back t pos)
+  (define ch (reader t))
+  (let* ([p (let skip ([p pos]) (if (and (> p 0) (not (word-char? (ch (sub1 p))))) (skip (sub1 p)) p))])
+    (let on ([p p]) (if (and (> p 0) (word-char? (ch (sub1 p)))) (on (sub1 p)) p))))
+;; The word at pos, or the run of spaces or of other characters, within its line.
+(define (word-range t pos)
+  (define n (text-length t)) (define ch (reader t))
+  (define (kind c) (cond [(char=? c #\newline) 'break] [(word-char? c) 'word] [(char-whitespace? c) 'space] [else 'other]))
+  (define at (cond [(and (< pos n) (not (char=? (ch pos) #\newline))) pos]
+                   [(and (> pos 0) (not (char=? (ch (sub1 pos)) #\newline))) (sub1 pos)]
+                   [else #f]))
+  (cond
+    [(not at) (values pos pos)]
+    [else
+     (define k (kind (ch at)))
+     (values (let loop ([p at]) (if (and (> p 0) (eq? k (kind (ch (sub1 p))))) (loop (sub1 p)) p))
+             (let loop ([p at]) (if (and (< p n) (eq? k (kind (ch p)))) (loop (add1 p)) p)))]))
+
+;; ---- commands: moving -----------------------------------------------------------------------------
+
+(define (text-of c) (editor-state-text (view-context-document c)))
+(define (to c pos [affinity 'after] #:goal-x [goal-x #f])
+  (view-move (view-context-state c) pos affinity #:extend? (view-context-extend? c) #:goal-x goal-x))
+
+(define ((arrow dir) c)
+  (define s (view-context-state c)) (define f (view-context-flow c))
+  (define caret (text-view-state-caret s))
+  (define rtl? (flow-row-rtl? (flow-row-at f caret (text-view-state-affinity s))))
+  (define forward? (eq? (eq? dir 'right) (not rtl?)))
+  (cond
+    ;; from a selection the caret goes to the end of it on that side
+    [(and (selected? s) (not (view-context-extend? c)))
+     (if forward? (to c (view-selection-to s) 'before) (to c (view-selection-from s) 'after))]
+    [(eq? (current-caret-order) 'visual)
+     (define-values (p side) (flow-move f caret (text-view-state-affinity s) dir))
+     (to c p side)]
+    [else (to c (flow-step f caret (if forward? 'forward 'back)))]))
+
+;; n rows down (up when negative), keeping to the x the caret had when the first of these moves began.
+(define ((rows-by count) c)
+  (define s (view-context-state c)) (define f (view-context-flow c))
+  (define n (count c))
+  (define r0 (flow-row-at f (text-view-state-caret s) (text-view-state-affinity s)))
+  (define x (or (text-view-state-goal-x s) (flow-caret-x f r0 (text-view-state-caret s) (text-view-state-affinity s))))
+  (define-values (r gone)
+    (for/fold ([r r0] [gone 0]) ([_ (in-range (abs n))])
+      (define q (if (> n 0) (flow-row-after f r) (flow-row-before f r)))
+      (if q (values q (add1 gone)) (values r gone))))
+  (cond
+    ;; past the first or the last row: to the text's end on that side
+    [(= gone 0) (to c (if (> n 0) (text-length (text-of c)) 0) (if (> n 0) 'before 'after) #:goal-x x)]
+    [else (define-values (p side) (flow-hit f r x)) (to c p side #:goal-x x)]))
+(define (row-now c) (flow-row-at (view-context-flow c) (text-view-state-caret (view-context-state c)) (text-view-state-affinity (view-context-state c))))
+(define (row-start c) (to c (flow-row-start (row-now c)) 'after))
+(define (row-end c) (to c (flow-row-end (row-now c)) 'before))
+(define (select-all c) (view-move (view-move (view-context-state c) 0) (text-length (text-of c)) 'before #:extend? #t))
+
+;; ---- commands: editing ----------------------------------------------------------------------------
+
+;; The transaction that puts str in place of [from, to), the selection unless they are given, with the caret after it.
+(define (view-replace c str #:from [from (view-selection-from (view-context-state c))] #:to [to (view-selection-to (view-context-state c))]
+                      #:event [event 'typing])
+  (make-transaction (with-view-selection c) #:changes (list (list from to str)) #:selection (selection-cursor (+ from (string-length str)))
+                    #:annotations (list (cons user-event-annotation event) (cons time-annotation (view-context-time c)))))
+;; The document with the view's own selection, which undo then brings back.
+(define (with-view-selection c)
+  (define d (view-context-document c)) (define s (view-context-state c))
+  (define sel (selection-single (text-view-state-anchor s) (text-view-state-caret s)))
+  (if (equal? sel (editor-state-selection d)) d (apply-transaction d (make-transaction d #:selection sel))))
+
+(define ((delete-to where event) c)
+  (define s (view-context-state c))
+  (define caret (text-view-state-caret s))
+  (cond
+    [(selected? s) (view-replace c "" #:event 'delete)]
+    [else
+     (define p (where c caret))
+     ;; what a fold hides beside the caret stays: only the character that shows goes
+     (define-values (from to) (if (< p caret) (values p (visible-end c p caret)) (values (visible-start c caret p) p)))
+     (if (= from to) #t (view-replace c "" #:from from #:to to #:event event))]))
+(define (visible-end c p caret) (if (= 1 (- caret p)) caret (let ([h (hidden c p caret)]) (if (and h (= (cdr h) caret)) (max p (car h)) caret))))
+(define (visible-start c caret p) (if (= 1 (- p caret)) caret (let ([h (hidden c caret p)]) (if (and h (= (car h) caret)) (min p (cdr h)) caret))))
+(define (hidden c from to)
+  (define h (flow-hidden-range (view-context-flow c) from to))
+  (and h (not (and (= (car h) from) (= (cdr h) to))) h))      ; the whole step is the unit itself: it goes as one
+
+(define (move-history step)
+  (lambda (c) (or (with-handlers ([exn:fail:contract? (lambda (e) #f)]) (step (view-context-document c))) #t)))
+(define (selected-text c)
+  (define s (view-context-state c))
+  (text-ref-string (text-of c) (view-selection-from s) (view-selection-to s)))
+(define (copy c)
+  (when (selected? (view-context-state c)) ((current-clipboard) (selected-text c)))
+  #t)
+(define (cut c)
+  (copy c)
+  (if (selected? (view-context-state c)) (view-replace c "" #:event 'cut) #t))
+(define (paste c)
+  (define s ((current-clipboard)))
+  (if (and s (not (string=? s ""))) (view-replace c (regexp-replace* #rx"\r\n?" s "\n") #:event 'paste) #t))
+
+(define text-commands
+  (hasheq
+   'left (arrow 'left) 'right (arrow 'right)
+   'up (rows-by (lambda (c) -1)) 'down (rows-by (lambda (c) 1))
+   'page-up (rows-by (lambda (c) (- (view-context-page c)))) 'page-down (rows-by view-context-page)
+   'word-back (lambda (c) (to c (word-back (text-of c) (text-view-state-caret (view-context-state c)))))
+   'word-forward (lambda (c) (to c (word-forward (text-of c) (text-view-state-caret (view-context-state c))) 'before))
+   'row-start row-start 'row-end row-end
+   'text-start (lambda (c) (to c 0)) 'text-end (lambda (c) (to c (text-length (text-of c)) 'before))
+   'select-all select-all
+   'delete-back (delete-to (lambda (c p) (flow-step (view-context-flow c) p 'back)) 'delete)
+   'delete-forward (delete-to (lambda (c p) (flow-step (view-context-flow c) p 'forward)) 'delete)
+   'delete-word-back (delete-to (lambda (c p) (word-back (text-of c) p)) 'delete-word)
+   'delete-word-forward (delete-to (lambda (c p) (word-forward (text-of c) p)) 'delete-word)
+   'delete-to-row-start (delete-to (lambda (c p) (flow-row-start (row-now c))) 'delete-word)
+   'new-line (lambda (c) (view-replace c "\n" #:event 'new-line))
+   'undo (move-history undo-transaction) 'redo (move-history redo-transaction)
+   'copy copy 'cut cut 'paste paste))
+
+;; ---- keys -----------------------------------------------------------------------------------------
+
+;; Modifiers in alphabetical order before the key, as an element's #:keys are.
+(define (sort-key k) (if (pair? k) (let ([r (reverse k)]) (append (sort (cdr r) symbol<?) (list (car r)))) k))
+(define mac? (eq? shortcut-mod 'meta))
+(define default-text-keymap
+  (let ([word (if mac? 'alt 'control)])
+    (for/fold ([m (hash 'left 'left 'right 'right 'up 'up 'down 'down 'home (if mac? 'text-start 'row-start) 'end (if mac? 'text-end 'row-end)
+                        'page-up 'page-up 'page-down 'page-down 'backspace 'delete-back 'delete 'delete-forward 'enter 'new-line
+                        (list word 'left) 'word-back (list word 'right) 'word-forward
+                        (list word 'backspace) 'delete-word-back (list word 'delete) 'delete-word-forward
+                        (list shortcut-mod #\a) 'select-all (list shortcut-mod #\c) 'copy (list shortcut-mod #\x) 'cut
+                        (list shortcut-mod #\v) 'paste (list shortcut-mod #\z) 'undo
+                        (sort-key (list shortcut-mod 'shift #\z)) 'redo)])
+              ([b (in-list (if mac?
+                               '(((meta left) row-start) ((meta right) row-end) ((meta up) text-start) ((meta down) text-end)
+                                 ((meta backspace) delete-to-row-start)
+                                 ((control #\a) row-start) ((control #\e) row-end) ((control #\b) left) ((control #\f) right)
+                                 ((control #\p) up) ((control #\n) down) ((control #\d) delete-forward) ((control #\h) delete-back))
+                               '(((control home) text-start) ((control end) text-end) ((control #\y) redo))))])
+      (hash-set m (car b) (cadr b)))))
+(define (key->command keymap key mods)
+  (define k (if (char? key) (char-downcase key) key))
+  (define (find mods)
+    (define v (hash-ref keymap (if (null? mods) k (sort-key (append mods (list k)))) #f))
+    (if (symbol? v) (hash-ref text-commands v #f) v))
+  (cond
+    [(find mods) => (lambda (c) (values c #f))]
+    [(and (memq 'shift mods) (find (remq 'shift mods))) => (lambda (c) (values c #t))]
+    [else (values #f #f)]))

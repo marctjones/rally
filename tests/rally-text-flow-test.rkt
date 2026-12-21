@@ -1,0 +1,159 @@
+#lang racket/base
+;; A text laid out in rows (text-flow.rkt): wrapping in pieces, folds, replaced and virtual text, merged styles,
+;; prefixes, and the caret over all of them (#123, #148). Expected places are orders, never pixel numbers.
+(require rackunit racket/class racket/draw racket/list racket/string "../text-lib.rkt" "../text-flow.rkt" "../text-layout.rkt"
+         "../text-style.rkt" "../text-decoration.rkt" "../theme/default.rkt" "../host/pango-text.rkt" "../host/headless.rkt")
+
+(define font (make-font #:size 14 #:family 'swiss #:size-in-pixels? #t))
+(define (flow s #:width [w #f] . ds)
+  (make-text-flow (if (string? s) (string->text s) s) #:shaper pango-shaper #:theme light-theme #:font font #:ink "black" #:width w
+                  #:sources (list (decoration-set ds))))
+(define (rows f) (let loop ([r (flow-top-row f 0)]) (if r (cons r (loop (flow-row-after f r))) '())))
+(define (row-list f) (for/list ([r (rows f)]) (cons (flow-row-start r) (flow-row-end r))))
+(define (backwards f) (let loop ([r (flow-row-at f (text-length (text-flow-text f)))] [out '()]) (if r (loop (flow-row-before f r) (cons r out)) out)))
+;; the positions the caret passes from p until it stays
+(define (walk f p side dir)
+  (let loop ([p p] [side side] [n 0])
+    (define-values (q s) (flow-move f p side dir))
+    (cond [(> n 500) 'endless] [(and (= p q) (eq? side s)) '()]
+          [else (define rest (loop q s (add1 n))) (if (pair? rest) (cons q rest) (if (null? rest) (list q) rest))])))
+
+(test-case "rows follow the lines, an empty line and an empty text included"
+  (check-equal? (row-list (flow "one\n\nthree")) '((0 . 3) (4 . 4) (5 . 10)))
+  (check-equal? (row-list (flow "a\n")) '((0 . 1) (2 . 2)))
+  (check-equal? (row-list (flow "")) '((0 . 0)))
+  (check-equal? (row-list (flow "a\r\nb")) '((0 . 1) (3 . 4)) "a Windows line break")
+  (check-equal? (map flow-row-start (backwards (flow "one\n\nthree"))) '(0 4 5)))
+
+(define prose (string-join (for/list ([i 900]) (list-ref '("lorem" "ipsum" "dolor" "sit" "amet," "consectetur" "a") (modulo (* i i 7) 7))) " "))
+(test-case "a long line wraps in pieces as it does whole, forwards and backwards"
+  (define f (flow prose #:width 300))
+  (define whole (lay-out-text pango-shaper (list (styled-run prose font "black")) #:width 300))
+  (check-equal? (map flow-row-start (rows f)) (map layout-line-from (text-layout-lines whole)))
+  (check-equal? (map flow-row-start (backwards f)) (map flow-row-start (rows f)))
+  (for ([p (in-range 0 (string-length prose) 97)])
+    (define r (flow-row-at f p))
+    (check-true (<= (flow-row-start r) p (flow-row-end r)))))
+
+(test-case "a line of a million characters is cut, and its end is found at once"
+  (define s (make-string 1000000 #\x))
+  (define f (flow s #:width 400))
+  (define t0 (current-inexact-milliseconds))
+  (check-equal? (flow-row-end (flow-row-at f 1000000)) 1000000)
+  (check-true (< (- (current-inexact-milliseconds) t0) 1500)))
+
+(test-case "a fold hides its characters and its line breaks, and the caret passes it as nothing"
+  (define f (flow "head\nbody\ntail\nend" (hide-range 4 14)))
+  (check-equal? (row-list f) '((0 . 14) (15 . 18)))
+  (check-equal? (flow-row-start (flow-row-at f 7)) 0)
+  (check-equal? (flow-row-start (flow-row-before f (flow-row-at f 15))) 0)
+  (check-equal? (flow-step f 14 'back) 3)
+  (check-equal? (flow-step f 3 'forward) 4)
+  (check-equal? (flow-step f 4 'forward) 15)
+  (check-equal? (walk f 0 'after 'right) '(1 2 3 4 15 16 17 18))
+  (check-equal? (length (walk f 18 'before 'left)) 8))
+
+(test-case "replaced text is one step, and a click takes its nearer end"
+  (define f (flow "see [image.png] here" (replace-range 4 15 "a picture")))
+  (check-equal? (row-list f) '((0 . 20)))
+  (check-equal? (flow-step f 4 'forward) 15)
+  (check-equal? (flow-step f 15 'back) 4)
+  (check-equal? (walk f 0 'after 'right) '(1 2 3 4 15 16 17 18 19 20))
+  (define r (flow-row-at f 0))
+  (define a (flow-caret-x f r 4)) (define b (flow-caret-x f r 15 'before))
+  (check-true (> b (+ a 20)))
+  (define (hit x) (let-values ([(p s) (flow-hit f r x)]) p))
+  (check-equal? (hit (+ a (* 0.25 (- b a)))) 4)
+  (check-equal? (hit (+ a (* 0.75 (- b a)))) 15))
+
+(test-case "virtual text takes room and no step"
+  (define f (flow "let x = 1" (virtual-text 5 ": int" #:style 'hint)))
+  (check-equal? (walk f 0 'after 'right) '(1 2 3 4 5 6 7 8 9))
+  (check-equal? (walk f 9 'before 'left) '(8 7 6 5 4 3 2 1 0))
+  (define r (flow-row-at f 0))
+  (check-true (> (- (flow-caret-x f r 5 'after) (flow-caret-x f r 5 'before)) 15))
+  (check-true (> (flow-row-width r) (flow-row-width (flow-row-at (flow "let x = 1") 0)))))
+
+(test-case "three styles over one word: each gives what it says, the highest priority where two disagree"
+  (define styles
+    (list (style-range 0 9 'link) (style-range 4 9 (text-style #:weight 'bold #:color "red") #:priority 5)
+          (style-range 4 6 (text-style #:background "yellow" #:color "blue") #:priority 1)))
+  (define f (apply flow "one three" styles))
+  (define g (apply flow "one three" (reverse styles)))
+  (check-equal? (flow-row-width (flow-row-at f 0)) (flow-row-width (flow-row-at g 0)) "the order given does not matter")
+  (check-true (> (flow-row-width (flow-row-at f 0)) (flow-row-width (flow-row-at (flow "one three") 0))) "bold is wider"))
+
+(test-case "a hanging prefix moves the wrapped rows and not the first"
+  (define words (string-join (for/list ([i 30]) "word") " "))
+  (define f (flow words #:width 200 (line-decoration 0 #:wrap-prefix 24)))
+  (define rs (rows f))
+  (check-true (> (length rs) 2))
+  (check-equal? (for/list ([r rs]) (round (flow-caret-x f r (flow-row-start r)))) (cons 0.0 (for/list ([r (cdr rs)]) 24.0)))
+  (check-true (for/and ([r rs]) (<= (flow-row-width r) 205))))
+
+(test-case "right-to-left lines, and the caret through mixed text over two lines"
+  (define s "abc \u05E9\u05DC\u05D5\u05DD de\n\u05E9\u05DC\u05D5\u05DD x")
+  (define f (flow s))
+  (define (steps p side dir n)
+    (for/fold ([out '()] [p p] [side side] #:result (reverse out)) ([_ n]) (define-values (q t) (flow-move f p side dir)) (values (cons q out) q t)))
+  ;; Right goes through the first line and on to the second, whose text then runs to the left
+  (define first (steps 0 'after 'right 12))
+  (check-equal? (last first) 12)
+  (check-equal? (length (remove-duplicates first)) 11 "every place once, but for the one where the directions meet")
+  (check-equal? (length (remove-duplicates (steps 12 'after 'left 6))) 5)
+  (check-true (> (flow-caret-x f (flow-row-at f 12) 12) (flow-caret-x f (flow-row-at f 12) 15)))
+  (check-equal? (length (flow-spans f (flow-row-at f 0) 2 6)) 2))
+
+(test-case "a source is asked about what is laid out only"
+  (define asked '())
+  (define t (string->text (string-join (for/list ([i 5000]) "line") "\n")))
+  (define f (make-text-flow t #:shaper pango-shaper #:theme light-theme #:font font #:ink "black"
+                            #:sources (list (lambda (t from to) (set! asked (cons from asked)) ((line-number-source) t from to)))))
+  (define r (flow-row-at f 10000))
+  (check-equal? (map mark-text (row-look-gutter (flow-row-look r))) '("2001"))
+  (check-true (andmap (lambda (a) (<= 9990 a 10010)) asked)))
+
+(test-case "a line that reads from the right starts at the right edge when it wraps"
+  (define f (flow "\u05E9\u05DC\u05D5\u05DD x" #:width 300))
+  (define r (flow-row-at f 0))
+  (check-true (> (flow-caret-x f r 0) 295))
+  (check-true (< 200 (flow-caret-x f r 6) (flow-caret-x f r 4))))
+
+(test-case "any text, any decorations: rows cover the text in order both ways, and a click finds the caret"
+  (random-seed 149)
+  (define alphabet (vector #\a #\b #\space #\space #\newline #\tab #\u05E9 #\u0633 #\u0301 #\U0001F468 #\u200D #\日 #\return))
+  (for ([_ 250])
+    (define n (random 60))
+    (define s (build-string n (lambda (i) (vector-ref alphabet (random (vector-length alphabet))))))
+    (define (range) (define a (random (add1 n))) (define b (random (add1 n))) (values (min a b) (max a b)))
+    (define ds
+      (filter values
+              (for/list ([_ (random 6)])
+                (define-values (a b) (range))
+                (case (random 5)
+                  [(0) (and (< a b) (hide-range a b))] [(1) (and (< a b) (replace-range a b "[...]"))] [(2) (virtual-text a "hint" #:joins (if (zero? (random 2)) 'before 'after))]
+                  [(3) (and (< a b) (style-range a b 'heading #:priority (random 3)))] [else (line-decoration a #:prefix "> " #:wrap-prefix 12)]))))
+    (define f (apply flow s ds #:width (list-ref '(#f 60 200) (random 3))))
+    (define rs (rows f))
+    (define (say what) (format "~a: ~s ~s" what s ds))
+    (check-equal? (flow-row-start (car rs)) 0 (say "start"))
+    (check-equal? (flow-row-end (last rs)) n (say "end"))
+    (for ([a rs] [b (cdr rs)])
+      (check-true (<= (flow-row-start a) (flow-row-end a) (flow-row-start b)) (say "order"))
+      (check-not-false (member (substring s (flow-row-end a) (flow-row-start b)) (quote ("" "\n" "\r\n"))) (say "nothing left out")))
+    (check-equal? (map flow-row-start (backwards f)) (map flow-row-start rs) (say "backwards"))
+    (for ([p (add1 n)] #:when (= p (grapheme-floor s p)))
+      (define r (flow-row-at f p))
+      (check-true (<= (flow-row-start r) p (flow-row-end r)) (say (format "row of ~a" p)))
+      (define x (flow-caret-x f r p))
+      (define-values (q side) (flow-hit f r x))
+      (check-= (flow-caret-x f r q side) x 0.6 (say (format "click at ~a" p))))
+    ;; a step in reading order always gets on, and gets to the end
+    (define (steps p dir) (if (= p (if (eq? dir 'forward) n 0)) '() (let ([q (flow-step f p dir)]) (cons q (if (= p q) '(stuck) (steps q dir))))))
+    (for ([dir '(forward back)] [start (list 0 n)] [before? (list < >)])
+      (define path (cons start (steps start dir)))
+      (check-false (memq 'stuck path) (say dir))
+      (check-true (or (= n 0) (apply before? path)) (say dir)))
+    ;; in one line, the arrows end at its edges
+    (unless (regexp-match? #rx"\n" s)
+      (for ([dir '(left right)]) (check-true (list? (walk f (random (add1 n)) 'after dir)) (say dir))))))

@@ -198,3 +198,17 @@
   (define ltr (lay s #:direction 'ltr))
   (check-equal? (picture rtl) before)
   (check-not-equal? (picture ltr) before))
+
+(test-case "a joiner drawn away from its letter leaves the letter where it is"
+  ;; before a tab, the joiner takes the paragraph's direction
+  (define l (lay "\u05E9 ab\u65E5\u200D\tb"))
+  (define (x p) (rect-x (text-layout-caret l p)))
+  (check-true (< (x 2) (x 3) (x 4)))
+  (for ([p '(2 3 4)]) (define-values (q side) (text-layout-hit l (+ (x p) 1) 1)) (check-equal? q p)))
+
+(test-case "steps go on as drawn to the first good place, and end"
+  (define l (lay "one two"))
+  (define-values (p side) (text-layout-step l 1 'after 'right (lambda (q side) (= q 5))))
+  (check-equal? p 5)
+  (define-values (q _s) (text-layout-step l 1 'after 'right (lambda (q side) #f)))
+  (check-equal? q 1))

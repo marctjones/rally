@@ -1,0 +1,408 @@
+#lang racket/base
+;; A text of many lines, to read and to edit (layer 4; docs/DESIGN.md section 11, C2, #123 and #148). It shows a
+;; document of the text package (rally-text's editor-state), of any size: only the rows in view are laid out and
+;; painted. The element is thin: text-flow.rkt places the text and text-view-state.rkt says what a key does; this
+;; module keeps the current values, paints them and applies what a command returns.
+;;
+;;   (text-view (text-document "Dear all,") #:grow 1 #:on-change (lambda (document transaction) ...))
+;;       #:decorations   a decoration set, a source (text-decoration.rkt), or a list of them, for this view alone; the
+;;                       document's own providers are shown in every view of it
+;;       #:keymap        keys to commands (text-view-state.rkt)
+;;       #:gutter        the gutter's columns, left to right: (list (cons 'numbers 4)), a name and a width in digits
+;;       #:on-gutter     (lambda (column line) ...) when a column is clicked at a line, counted from 1 as
+;;                       the text package counts them
+;;       #:wrap?         #f: rows are as long as their lines, and the view scrolls sideways
+;;       #:measure       the widest a row may be, in digits, or #f; the text is then centred
+;;       #:read-only?    the caret and the selection work and edits do nothing
+;;       #:on-selection  (lambda (from to) ...) after either changes
+;;
+;;   (text-view-document el)  (text-view-selection el) -> anchor, caret  (text-view-select! el anchor caret)
+;;   (text-view-run! el 'undo)         runs a command, as its key would
+;;   (text-view-dispatch! el tr)       applies a transaction made from text-view-document, as an edit of this view's
+;;
+;; Give the same signal of a document to two views and set it in on-change, and they edit one text, each with its own
+;; caret, selection and scroll: a view that is given a document it did not make moves its places by what changed.
+;; Decorations the application has not made anew after an edit move with the text meanwhile.
+;; Tab is not used, so the focus can leave; a program editor binds it in its keymap.
+(require racket/contract/base racket/list racket/math
+         "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt" "../text-lib.rkt"
+         "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../host/pango-text.rkt"
+         "../controls/base.rkt")
+(define position/c exact-nonnegative-integer?)
+(provide text-view text-view-type
+         (contract-out
+          [text-view? (-> any/c boolean?)]
+          [text-document (->* () (string? #:extensions list?) editor-state?)]
+          [text-view-document (-> text-view? editor-state?)]
+          [text-view-state-of (-> text-view? text-view-state?)]
+          [text-view-selection (-> text-view? (values position/c position/c))]
+          [text-view-select! (-> text-view? position/c position/c any)]
+          [text-view-dispatch! (-> text-view? transaction? any)]
+          [text-view-run! (-> text-view? (or/c symbol? procedure?) boolean?)]))
+
+(define pad-x 8) (define pad-y 4)
+(define column-gap 8)
+(define wheel-step 16)
+(define bar-width 8)
+
+(define (text-document [text ""] #:extensions [extensions '()])
+  (make-editor-state text #:extensions (cons (history-extension) extensions)))
+
+;; ---- what the element keeps -------------------------------------------------------------------------
+
+(define (ref el key [default #f]) (hash-ref (element-data el) key default))
+(define (put! el key v) (hash-set! (element-data el) key v))
+
+;; The document shown. When the property holds one this view did not make, the view's places move by what changed.
+(define (text-view-document el)
+  (define given (property el 'document))
+  (define held (ref el 'document))
+  (cond
+    [(eq? given held) held]
+    [else
+     (put! el 'document given)
+     (when held
+       (define a (editor-state-text held)) (define b (editor-state-text given))
+       (unless (eq? a b) (moved! el (changes-between a b))))
+     given]))
+(define (moved! el c)
+  (put! el 'view (view-map (view el) c))
+  (define s (ref el 'sources))
+  (when s (put! el 'sources (cons (car s) (map-sources (cdr s) c)))))
+(define (map-sources sources c) (for/list ([s (in-list sources)]) (if (decoration-set? s) (decoration-set-map s c) s)))
+
+(define (view el) (ref el 'view initial-text-view-state))
+(define (text-view-state-of el) (text-view-document el) (view el))
+(define (text-view-selection el) (let ([s (text-view-state-of el)]) (values (text-view-state-anchor s) (text-view-state-caret s))))
+
+;; The view's own sources, as given or as moved by the edits since.
+(define (sources el)
+  (define given (property el 'decorations))
+  (define held (ref el 'sources))
+  (cond [(and held (eq? (car held) given)) (cdr held)]
+        [else (define s (if (list? given) given (list given))) (put! el 'sources (cons given s)) s]))
+
+;; ---- geometry -------------------------------------------------------------------------------------
+
+(define (font el) (look-ref (element-look el) 'font))
+(define (digit el) (text-width (measure-gfx) "0" (font el)))
+(define (gutter-width el)
+  (for/sum ([c (in-list (property el 'gutter))]) (+ (ceiling (* (cdr c) (digit el))) column-gap)))
+(define (view-width el) (rect-w (element-bounds el)))
+(define (view-height el) (max 1 (- (rect-h (element-bounds el)) (* 2 pad-y))))
+;; (values x width): where the text's column starts, and how wide it is
+(define (text-column el)
+  (define left (+ pad-x (gutter-width el)))
+  (define room (max 20 (- (view-width el) left pad-x bar-width)))
+  (define most (and (property el 'measure) (* (property el 'measure) (digit el))))
+  (if (and most (< most room)) (values (+ left (floor (/ (- room most) 2))) most) (values left room)))
+
+;; The document as shown: with an input method's composition in place of the selection. -> flow, state to draw.
+(define (shown el)
+  (define d (text-view-document el)) (define s (view el))
+  (define-values (_x w) (text-column el))
+  (define look (element-look el))
+  (define sel-ink (look-ref (element-look el 'selection) 'foreground #f))
+  (define selection (and (has-state? el 'focused) (not (equal? sel-ink (look-ref look 'foreground))) (cons (view-selection-from s) (view-selection-to s))))
+  (define key (list (text-view-document el) (text-view-state-preedit s) (and (text-view-state-preedit s) (view-selection-from s)) (and selection sel-ink selection)
+                    (sources el) w (property el 'wrap?) (property el 'line-spacing) (font el) (look-ref look 'foreground) (element-theme el) (current-text-shaper)))
+  (define memo (ref el 'flow))
+  (cond
+    [(and memo (= (length key) (length (car memo))) (andmap same? key (car memo))) (values (cadr memo) (cddr memo))]
+    [else
+     (define own (map cdr (state-decorations d)))
+     (define p (text-view-state-preedit s))
+     (define from (view-selection-from s))
+     (define c (and p (changes-single (editor-state-length d) from (view-selection-to s) (preedit-text p))))
+     (define all (append own (sources el)))
+     (define extra
+       (append (if (and p (not (string=? (preedit-text p) "")))
+                   (list (decoration-set (list (style-range from (+ from (string-length (preedit-text p))) 'composition #:priority 1000)))) '())
+               (if (and selection (not p) (< (car selection) (cdr selection)))
+                   (list (decoration-set (list (style-range (car selection) (cdr selection) (text-style #:color sel-ink) #:priority 1001)))) '())))
+     (define f
+       (make-text-flow (if c (changes-apply c (editor-state-text d)) (editor-state-text d))
+                       #:shaper (current-text-shaper) #:theme (element-theme el) #:font (font el) #:ink (look-ref look 'foreground)
+                       #:width (and (property el 'wrap?) w) #:spacing (property el 'line-spacing)
+                       #:sources (append (if c (map-sources all c) all) extra)
+                       #:cache (or (ref el 'cache) (let ([k (make-flow-cache)]) (put! el 'cache k) k))))
+     (define state (if p (view-move (view-map s c) (+ from (min (preedit-start p) (string-length (preedit-text p)))) 'before) s))
+     (put! el 'flow (cons key (cons f (and p state))))
+     (values f (and p state))]))
+(define (same? a b) (or (eq? a b) (and (or (pair? a) (number? a)) (equal? a b))))
+(define (flow-of el) (let-values ([(f _s) (shown el)]) f))
+
+;; ---- changing what is shown -------------------------------------------------------------------------
+
+(define (context el #:extend? [extend? #f] #:time [time (current-inexact-milliseconds)])
+  (define f (flow-of el))
+  (define row (flow-row-height (flow-row-at f (text-view-state-top (view el)))))
+  (view-context (text-view-document el) (view el) f (max 1 (sub1 (exact-floor (/ (view-height el) (max 1 row))))) extend? time))
+
+;; A new state, with the caret in sight unless only the scroll changed.
+(define (set-view! el s #:reveal? [reveal? #t])
+  (define old (view el))
+  (put! el 'view s)
+  (when reveal?
+    (define-values (f drawn) (shown el))
+    (define-values (_x w) (text-column el))
+    (define r (view-reveal (or drawn s) f (view-height el) (and (not (property el 'wrap?)) w)))
+    (put! el 'view (struct-copy text-view-state s [top (min (text-view-state-top r) (editor-state-length (text-view-document el)))]
+                                [offset (text-view-state-offset r)] [scroll-x (text-view-state-scroll-x r)])))
+  (invalidate! el '(paint accessibility))
+  (unless (and (= (text-view-state-anchor old) (text-view-state-anchor s)) (= (text-view-state-caret old) (text-view-state-caret s)))
+    (run-callback! el 'on-selection (view-selection-from s) (view-selection-to s))))
+
+(define (dispatch! el tr)
+  (unless (property el 'read-only?)
+    (define-values (new tr*) (state-dispatch/filtered (transaction-start tr) tr))
+    (when new
+      (define before (view el))
+      (define c (transaction-changes tr*))
+      (moved! el c)
+      (put! el 'document new)
+      (define r (selection-main (editor-state-selection new)))
+      (define s (struct-copy text-view-state (view el) [anchor (sel-range-anchor r)] [caret (sel-range-head r)]
+                             [affinity (if (transaction-doc-changed? tr*) 'before 'after)] [preedit #f]))
+      (put! el 'view s)
+      ;; the application hears of it before the caret is revealed, since new decorations may move the rows
+      (set-uncontrolled! el 'document new)
+      (run-callback! el 'on-change new tr*)
+      (put! el 'view (struct-copy text-view-state before [anchor (min (text-view-state-anchor before) (editor-state-length (text-view-document el)))]
+                                  [caret (min (text-view-state-caret before) (editor-state-length (text-view-document el)))]))
+      (set-view! el s))))
+
+(define (text-view-dispatch! el tr) (dispatch! el tr))
+(define (text-view-select! el anchor caret)
+  (define n (editor-state-length (text-view-document el)))
+  (set-view! el (view-move (view-move (view el) (min anchor n)) (min caret n) 'after #:extend? #t)))
+
+;; Applies what a command returned: #f when the key was not for it.
+(define (perform! el r)
+  (cond [(text-view-state? r) (set-view! el r) #t]
+        [(transaction? r) (dispatch! el r) #t]
+        [else (and r #t)]))
+(define (text-view-run! el command)
+  (define proc (if (symbol? command)
+                   (hash-ref text-commands command (lambda () (raise-argument-error 'text-view-run! "the name of a text command" command)))
+                   command))
+  (perform! el (proc (context el))))
+
+;; ---- input ----------------------------------------------------------------------------------------
+
+(define (on-key el e)
+  (define key (key-event-key e)) (define mods (key-event-mods e))
+  (define-values (command extend?) (key->command (property el 'keymap) key mods))
+  (define ch (cond [(eq? key 'space) #\space] [(char? key) key] [else #f]))
+  (cond
+    [(and command (perform! el (command (context el #:extend? extend? #:time (event-time e))))) #t]
+    [(and ch (not (char-iso-control? ch)) (not (memq 'control mods)) (not (memq 'meta mods)))
+     (dispatch! el (view-replace (context el #:time (event-time e)) (string ch)))
+     #t]
+    [else #f]))
+
+(define (on-text el e)
+  (define t (text-event-text e))
+  (define s (view el))
+  (case (text-event-type e)
+    [(compose)
+     (unless (property el 'read-only?)
+       (set-view! el (struct-copy text-view-state s [preedit (and (not (string=? t "")) (preedit t (text-event-start e) (text-event-length e)))])))]
+    [else
+     (put! el 'view (struct-copy text-view-state s [preedit #f]))
+     (if (string=? t "") (invalidate! el '(paint)) (dispatch! el (view-replace (context el #:time (event-time e)) t)))])
+  #t)
+
+;; The row at y in the element, the last one when y is below it, and its top.
+(define (row-at-y el f y)
+  (define s (view el))
+  (let loop ([r (flow-top-row f (text-view-state-top s))] [top (- pad-y (text-view-state-offset s))])
+    (define bottom (+ top (flow-row-height r)))
+    (cond [(< y bottom) r]
+          [(flow-row-after f r) => (lambda (n) (loop n bottom))]
+          [else r])))
+(define (position-at el x y)
+  (define f (flow-of el))
+  (define-values (tx _w) (text-column el))
+  (define r0 (row-at-y el f y))
+  (define r (if (< y 0) (or (flow-row-before f r0) r0) r0))
+  (flow-hit f r (+ (- x tx) (text-view-state-scroll-x (view el)))))
+
+;; What a click of n selects at p: nothing, the word, the line with its break.
+(define (unit-at el p n)
+  (define t (editor-state-text (text-view-document el)))
+  (case n
+    [(1) (values p p)]
+    [(2) (word-range t p)]
+    [else (define line (text-offset->line t p)) (values (text-line->offset t line) (min (text-length t) (add1 (text-line-end t line))))]))
+(define (on-pointer-down el e)
+  (define x (event-x e)) (define y (event-y e))
+  (define-values (p side) (position-at el x y))
+  (define column (gutter-column el x))
+  (cond
+    [column
+     (define t (editor-state-text (text-view-document el)))
+     (run-callback! el 'on-gutter column (text-offset->line t (flow-row-start (row-at-y el (flow-of el) y))))]
+    [(mod? e 'shift) (put! el 'drag (list 1 (text-view-state-anchor (view el)) (text-view-state-anchor (view el)))) (drag-to! el p side)]
+    ;; the other button keeps a selection it is pressed on, for a context menu about it
+    [(and (eq? (pointer-event-button e) 'right) (< (view-selection-from (view el)) (view-selection-to (view el)))
+          (<= (view-selection-from (view el)) p (view-selection-to (view el))))
+     (void)]
+    [else
+     (define n (min 3 (pointer-event-clicks e)))
+     (define-values (from to) (unit-at el p n))
+     (put! el 'drag (list n from to))
+     (set-view! el (if (= n 1) (view-move (view el) p side) (view-move (view-move (view el) from) to 'before #:extend? #t)))]))
+;; Extends the selection from the unit the drag began on to the one at p.
+(define (drag-to! el p side)
+  (define d (ref el 'drag))
+  (when d
+    (define-values (n a b) (apply values d))
+    (define-values (from to) (unit-at el p n))
+    (define back? (< from a))
+    (set-view! el (view-move (view-move (view el) (if back? b a)) (if back? from (max to b)) (if (= n 1) side 'before) #:extend? #t))))
+;; The gutter column at x, or #f.
+(define (gutter-column el x)
+  (for/fold ([left pad-x] [found #f] #:result found) ([c (in-list (property el 'gutter))])
+    (define right (+ left (ceiling (* (cdr c) (digit el))) column-gap))
+    (values right (or found (and (<= left x) (< x right) (car c))))))
+
+(define (on-event el e)
+  (define on? (element-enabled? el))
+  (case (event-type e)
+    [(key-down) (and on? (on-key el e))]
+    [(compose commit) (and on? (on-text el e))]
+    [(pointer-down) (when on? (on-pointer-down el e)) on?]
+    [(pointer-move)
+     (cond [(and on? (has-state? el 'pressed) (ref el 'drag))
+            (define-values (p side) (position-at el (event-x e) (event-y e)))
+            (drag-to! el p side) #t]
+           [else #f])]
+    [(pointer-up) (put! el 'drag #f) #f]
+    [(wheel)
+     (define s (text-view-state-of el))
+     (define moved (view-scroll s (flow-of el) (* wheel-step (wheel-event-dy e)) (view-height el)))
+     (set-view! el #:reveal? #f
+                (if (property el 'wrap?) moved
+                    (struct-copy text-view-state moved [scroll-x (max 0 (+ (text-view-state-scroll-x moved) (* wheel-step (wheel-event-dx e))))])))
+     #t]
+    [(focus) (invalidate! el '(paint)) #f]
+    [(blur)
+     (put! el 'drag #f)
+     (put! el 'view (struct-copy text-view-state (view el) [preedit #f]))
+     (invalidate! el '(paint)) #f]
+    [else #f]))
+
+;; ---- painting -------------------------------------------------------------------------------------
+
+;; The rows in view: a list of (cons row y).
+(define (rows-in-view el f)
+  (define s (view el))
+  (define h (rect-h (element-bounds el)))
+  (let loop ([r (flow-top-row f (min (text-view-state-top s) (text-length (text-flow-text f))))] [y (- pad-y (text-view-state-offset s))])
+    (cond [(not (and r (< y h))) '()]
+          [(<= (+ y (flow-row-height r)) 0) (loop (flow-row-after f r) (+ y (flow-row-height r)))]
+          [else (cons (cons r y) (loop (flow-row-after f r) (+ y (flow-row-height r))))])))
+
+(define (paint el g w h)
+  (define look (element-look el))
+  (define-values (f drawn) (shown el))
+  (define s (or drawn (view el)))
+  (define-values (tx tw) (text-column el))
+  (define x (- tx (text-view-state-scroll-x s)))
+  (define rows (rows-in-view el f))
+  (define focused? (and (has-state? el 'focused) (element-enabled? el)))
+  (define from (view-selection-from s)) (define to (view-selection-to s))
+  (define sel (look-ref (element-look el 'selection) 'background))
+  (define caret-row (flow-row-at f (text-view-state-caret s) (text-view-state-affinity s)))
+  (define gutter? (pair? (property el 'gutter)))
+  (hash-remove! (element-data el) 'caret-rect)
+  (call-with-clip g 0 0 w h
+    (lambda ()
+      (when (look-ref look 'background) (fill-rect! g (look-ref look 'background) 0 0 w h))
+      (for ([r+y (in-list rows)])
+        (define r (car r+y)) (define y (cdr r+y)) (define rh (flow-row-height r))
+        (define line-ground (text-style-background (row-look-style (flow-row-look r))))
+        (when line-ground (fill-rect! g (flow-color f line-ground) 0 y w rh))
+        (when gutter? (paint-gutter el g f r y))
+        (call-with-clip g (- tx 2) 0 (+ tw 4 pad-x) h
+          (lambda ()
+            (draw-flow-row! g f r x y
+              #:under (lambda ()
+                        (when (< from to)
+                          (for ([sp (in-list (flow-spans f r from to))]) (fill-rect! g sel (+ x (car sp)) y (cdr sp) rh))
+                          ;; a line break that is selected shows as a little more than the line
+                          (when (and (flow-row-last? r) (<= from (flow-row-end r)) (> to (flow-row-end r)))
+                            (fill-rect! g sel (+ x (if (flow-row-rtl? r) -6 (flow-row-width r))) y 6 rh)))))
+            (when (eq? r caret-row)
+              (define cx (floor (+ x (flow-caret-x f r (text-view-state-caret s) (text-view-state-affinity s)))))
+              (put! el 'caret-rect (rect cx y 1 rh))
+              (when (and focused? (= from to)) (fill-rect! g (look-ref look 'foreground) cx (+ y 1) 1 (- rh 2)))))))
+      (paint-bar el g f rows w h))))
+
+(define (paint-gutter el g f r y)
+  (when (flow-row-first? r)
+    (define marks (row-look-gutter (flow-row-look r)))
+    (for/fold ([left pad-x]) ([c (in-list (property el 'gutter))])
+      (define right (+ left (ceiling (* (cdr c) (digit el)))))
+      (for ([m (in-list marks)] #:when (eq? (mark-column m) (car c)))
+        (draw-flow-text! g f (mark-text m) (or (mark-style m) 'line-number) right (+ y (flow-row-baseline r)) #:right? #t))
+      (+ right column-gap))))
+
+;; How far through the text the view is, by lines: the height of text not laid out is not known.
+(define (paint-bar el g f rows w h)
+  (define t (text-flow-text f))
+  (define n (text-line-count t))
+  (define r0 (car (first rows))) (define r1 (car (last rows)))
+  (define a (sub1 (text-offset->line t (flow-row-start r0)))) (define b (text-offset->line t (flow-row-start r1)))
+  (when (and (> h 30) (or (> (flow-row-start r0) 0) (flow-row-after f r1)))
+    (define thumb (max 24 (* h (/ (- b a) (max 1 n)))))
+    (define y (if (flow-row-after f r1) (min (- h thumb) (* h (/ a n))) (- h thumb)))
+    (fill-rounded-rect! g (look-ref (element-look el 'scroll-bar) 'background) (- w bar-width -2) (+ y 2) 4 (- thumb 4) 2)))
+
+;; ---- what it means --------------------------------------------------------------------------------
+
+;; The rows in view are its runs, with places counted in the whole text; the text itself is read only when asked for.
+(define (text-view-semantics el)
+  (define d (text-view-document el)) (define t (editor-state-text d))
+  (define (inside p) (max 0 (min p (editor-state-length (text-view-document el)))))
+  (define (insert! s) (dispatch! el (view-replace (context el) s #:event 'paste)))
+  (semantics
+   #:role 'text-input #:text (lambda () (text->string t))
+   #:states (if (property el 'read-only?) '(multiline read-only) '(multiline))
+   #:text-runs
+   (lambda ()
+     (define f (flow-of el))
+     (define-values (tx _w) (text-column el))
+     (define n (text-length (text-flow-text f)))
+     (text-content (for/list ([r+y (in-list (rows-in-view el f))])
+                     (define r (car r+y)) (define a (flow-row-start r))
+                     (text-run a (text-ref-string (text-flow-text f) a (let ([next (and (flow-row-last? r) (flow-row-after f r))]) (if next (flow-row-start next) (flow-row-end r))))
+                               (rect tx (cdr r+y) (flow-row-width r) (flow-row-height r))))
+                   (min n (text-view-state-anchor (view el))) (min n (text-view-state-caret (view el)))))
+   #:actions
+   (hasheq 'set-value (lambda (s) (text-view-select! el 0 (editor-state-length (text-view-document el))) (insert! (if (string? s) s "")))
+           'replace-selection (lambda (s) (when (string? s) (insert! s)))
+           'set-selection (lambda (p)
+                            (when (and (pair? p) (exact-integer? (car p)) (exact-integer? (cdr p)))
+                              (text-view-select! el (inside (car p)) (inside (cdr p))))))))
+
+(define-element text-view
+  #:properties (append look-properties
+                (properties [document (text-document) paint accessibility #:contract editor-state?]
+                            [decorations '() paint accessibility #:contract (or/c decoration-source/c (listof decoration-source/c))]
+                            [keymap default-text-keymap #:contract text-keymap/c]
+                            [gutter '() paint #:contract (listof (cons/c symbol? (>/c 0)))]
+                            [wrap? #t paint #:contract boolean?] [measure #f paint #:contract (or/c #f (>/c 0))]
+                            [line-spacing 1.25 paint #:contract (>=/c 1)] [read-only? #f accessibility #:contract boolean?]
+                            [on-change #f #:contract (callback/c 2)] [on-selection #f #:contract (callback/c 2)]
+                            [on-gutter #f #:contract (callback/c 2)]))
+  #:content 'document
+  #:intrinsic (lambda (el) (size 200 100))
+  #:paint paint
+  #:on-event on-event
+  #:focusable? #t
+  #:relayout-boundary? #t
+  #:repaint-boundary? #t
+  #:role 'text-input
+  #:semantics text-view-semantics)

@@ -24,7 +24,7 @@
 ;; decorations) is mapped through each change in turn, and composition is used for text and undo.
 (require racket/list "rope.rkt")
 (provide changes? changes changes-single changes-empty
-         changes-length changes-new-length changes-empty?
+         changes-between changes-length changes-new-length changes-empty?
          changes-apply changes-invert changes-compose changes-compose*
          changes-map-pos changes-touches? changes-replacements changes-sections
          (struct-out rep))
@@ -88,6 +88,18 @@
   (raise-arguments-error 'changes "the ranges overlap or are not inside the document" "length" len "ranges" specs))
 
 (define (changes-single len from to ins) (changes len (list (list from to ins))))
+
+;; One replacement that makes the text new of the text old, as small as it can be, for a client that has only the two:
+;; a second view of a text that someone else edited. Several edits at once are covered by one.
+(define (changes-between old new)
+  (define-values (start end) (text-shared-ends old new))
+  (define a (text-ref-string old start (- (text-length old) end)))
+  (define b (text-ref-string new start (- (text-length new) end)))
+  (define room (min (string-length a) (string-length b)))
+  (define p (let loop ([i 0]) (if (and (< i room) (char=? (string-ref a i) (string-ref b i))) (loop (add1 i)) i)))
+  (define s (let loop ([i 0])
+              (if (and (< i (- room p)) (char=? (string-ref a (- (string-length a) i 1)) (string-ref b (- (string-length b) i 1)))) (loop (add1 i)) i)))
+  (changes-single (text-length old) (+ start p) (+ start (- (string-length a) s)) (substring b p (- (string-length b) s))))
 
 ;; The replacements, as (list from to string) in the old document's coordinates.
 (define (changes-replacements c)

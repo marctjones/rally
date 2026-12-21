@@ -74,6 +74,11 @@
                   [#:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled]
                   [#:part selection background 'selection foreground 'on-selection]
                   [#:part placeholder foreground 'text-2])
+   'text-view
+   (element-style [background 'surface foreground 'text]
+                  [#:states (disabled) foreground 'text-disabled]
+                  [#:part selection background 'selection foreground 'on-selection]
+                  [#:part scroll-bar background 'stroke-strong])
    'choice
    (element-style [background 'control border 'stroke foreground 'text radius 'radius-sm]
                   [#:states (hover) background 'control-hover]

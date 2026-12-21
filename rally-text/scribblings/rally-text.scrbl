@@ -214,6 +214,9 @@ document of @racket[len] characters.}
 @defproc[(changes-empty? [c changes?]) boolean?]{Whether @racket[c] changes nothing.}
 @defproc[(changes-apply [c changes?] [t text?]) text?]{The text @racket[c] gives from @racket[t].
 @racket[(text-length t)] must be @racket[(changes-length c)].}
+@defproc[(changes-between [old text?] [new text?]) changes?]{One replacement that turns @racket[old] into
+@racket[new], for when only the two texts are known. It compares only the chunks the texts do not share, so after a
+small edit of a large text it costs little. Edits in several places are covered by one replacement.}
 @defproc[(changes-invert [c changes?] [t text?]) changes?]{The change set that undoes @racket[c], given
 the text @racket[t] that @racket[c] was applied to.}
 @defproc[(changes-compose [a changes?] [b changes?]) changes?]{The change set that does @racket[a] and

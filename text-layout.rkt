@@ -12,6 +12,7 @@
 ;;   (text-layout-hit l x y)                    -> the position nearest a point, and its affinity
 ;;   (text-layout-selection l from to)          -> the rectangles a selection covers
 ;;   (text-layout-move l pos affinity dir)      -> the caret one step 'left or 'right as drawn
+;;   (text-layout-step l pos affinity dir good?) -> the first step that way whose place is good
 ;;
 ;; Positions are characters in the paragraph's text, in logical order (the order it is read and stored in). Where a
 ;; left-to-right and a right-to-left run meet, and where a line wraps, one position has two places. Its affinity
@@ -49,6 +50,9 @@
   [text-layout-hit (-> text-layout? real? real? (values exact-nonnegative-integer? affinity/c))]
   [text-layout-selection (->i ([l text-layout?] [from (l) (position/c l)] [to (l) (position/c l)]) [r (listof rect?)])]
   [text-layout-move (->i ([l text-layout?] [pos (l) (position/c l)] [affinity affinity/c] [direction (or/c 'left 'right)])
+                         (values [new exact-nonnegative-integer?] [side affinity/c]))]
+  [text-layout-step (->i ([l text-layout?] [pos (l) (position/c l)] [affinity affinity/c] [direction (or/c 'left 'right)]
+                          [good? (-> exact-nonnegative-integer? affinity/c any/c)])
                          (values [new exact-nonnegative-integer?] [side affinity/c]))]
   [current-caret-order (parameter/c (or/c 'visual 'logical))]))
 
@@ -110,8 +114,12 @@
        (define before (car out))
        (define left (min x (cluster-x before)))
        (define right (max (+ x w) (+ (cluster-x before) (cluster-w before))))
-       (cons (struct-copy cluster before [x left] [w (- right left)]) (cdr out))]
-      [else (list c)]))
+       ;; A joiner before a tab takes the paragraph's direction, so it may be drawn far from its letter, with other
+       ;; text between them; the letter keeps its own place then.
+       (if (<= (- right left) (+ w (cluster-w before) 0.01))
+           (cons (struct-copy cluster before [x left] [w (- right left)]) (cdr out))
+           out)]
+      [else (list (struct-copy cluster c [to (max (cluster-to c) (min end (grapheme-next text (cluster-from c))))]))]))
   (define pieces
     (for/fold ([out '()]) ([c (in-list raw)])
       (if (and (= (cluster-to c) (add1 (cluster-from c))) (apart? (cluster-from c)) (apart? (cluster-to c)))
@@ -148,6 +156,15 @@
                 0))
   (values (list-ref lines i) i))
 
+;; Where the caret stands for a position, as (values position line index): not inside a character, but for one that a
+;; line starts or ends in (a line may wrap between a space and an accent), which that line's edge is a place in.
+(define (stop-at l pos affinity)
+  (define-values (ln i) (line-of l pos affinity))
+  (values (if (or (= pos (layout-line-from ln)) (= pos (layout-line-to ln)))
+              pos
+              (max (layout-line-from ln) (grapheme-floor (text-layout-text l) pos)))
+          ln i))
+
 ;; The place of a position on its line: how many clusters are drawn to its left.
 (define (place-on ln pos affinity)
   (define cs (layout-line-clusters ln))
@@ -164,8 +181,7 @@
         [else (define c (vector-ref cs (sub1 n))) (+ (cluster-x c) (cluster-w c))]))
 
 (define (text-layout-caret l pos [affinity 'after])
-  (define p (grapheme-floor (text-layout-text l) pos))
-  (define-values (ln _i) (line-of l p affinity))
+  (define-values (p ln _i) (stop-at l pos affinity))
   (rect (place-x ln (place-on ln p affinity)) (layout-line-top ln) 0 (layout-line-height ln)))
 
 ;; The position at one side of a cluster, held to that cluster.
@@ -203,30 +219,32 @@
 ;; the next step goes on the same way even where two directions meet. Past the end of a wrapped line it goes on at
 ;; the next line in reading order; at the paragraph's end it stays.
 (define (text-layout-move l pos affinity direction)
-  (define text (text-layout-text l))
-  (define p (grapheme-floor text pos))
+  (text-layout-step l pos affinity direction (lambda (q side) #t)))
+
+;; The first of the steps that way whose place is good, or where it was when none is. The steps are counted by what is
+;; drawn, not from place to place, so they end: two drawn places may be one position.
+(define (text-layout-step l pos affinity direction good?)
   (define lines (text-layout-lines l))
-  (define-values (ln i) (line-of l p affinity))
+  (define-values (p ln i) (stop-at l pos affinity))
   (define right? (eq? direction 'right))
   (define line-step (if (eq? right? (text-layout-rtl? l)) -1 1))
-  (define (cross ln place)
+  (define (first-place ln) (if right? 0 (vector-length (layout-line-clusters ln))))
+  ;; Going on at the end of a wrapped line, the caret is drawn at the start of the next one, the same position. Only
+  ;; when that is the next line's edge: a line that starts with a run of the other direction starts inside itself.
+  (define (place-of c)
+    (define-values (q side) (side-of c direction))
+    (define after-line (and (eq? side 'before) (= line-step 1)
+                            (for/first ([o (in-list (cdr lines))] #:when (= (layout-line-from o) q)) o)))
+    (values q (if (and after-line (= (place-on after-line q 'after) (first-place after-line))) 'after side)))
+  (let loop ([ln ln] [i i] [place (place-on ln p affinity)])
     (define cs (layout-line-clusters ln))
     (define k (if right? place (sub1 place)))
-    (and (<= 0 k) (< k (vector-length cs)) (vector-ref cs k)))
-  (define next-i (+ i line-step))
-  (define c
-    (or (cross ln (place-on ln p affinity))
-        (and (<= 0 next-i) (< next-i (length lines))
-             (let ([other (list-ref lines next-i)])
-               (cross other (if right? 0 (vector-length (layout-line-clusters other))))))))
-  (cond
-    [(not c) (values p affinity)]
-    [else
-     (define-values (q side) (side-of c direction))
-     ;; Going on at the end of a wrapped line, the caret is drawn at the start of the next one, the same position. Only
-     ;; when that is the next line's edge: a line that starts with a run of the other direction starts inside itself.
-     (define after-line (and (eq? side 'before) (= line-step 1)
-                             (for/first ([o (in-list (cdr lines))] #:when (= (layout-line-from o) q)) o)))
-     (if (and after-line (= (place-on after-line q 'after) (if right? 0 (vector-length (layout-line-clusters after-line)))))
-         (values q 'after)
-         (values q side))]))
+    (define next-i (+ i line-step))
+    (cond
+      [(and (<= 0 k) (< k (vector-length cs)))
+       (define-values (q side) (place-of (vector-ref cs k)))
+       (if (good? q side) (values q side) (loop ln i (if right? (add1 k) k)))]
+      [(and (<= 0 next-i) (< next-i (length lines)))
+       (define next (list-ref lines next-i))
+       (loop next next-i (first-place next))]
+      [else (values p affinity)])))

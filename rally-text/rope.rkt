@@ -24,7 +24,7 @@
          text->string text->bytes text-ref-string text-char-ref
          text-replace text-insert text-delete text-append
          text-offset->line text-line->offset text-line-end text-line-string
-         text-offset->byte text-chunks
+         text-offset->byte text-chunks text-shared-ends
          text-chunk-max text-chunk-min
          ;; for tests and benchmarks
          text-depth text-leaf-count text-invariant-errors)
@@ -283,6 +283,21 @@
   (define acc '())
   (for-each-slice t 0 (text-length t) (lambda (bs a b) (set! acc (cons (subbytes bs a b) acc))))
   (reverse acc))
+
+;; How many characters at the start and at the end a and b hold in the same chunks: (values start end), the two not
+;; overlapping in either. Texts made from one another by edits share all but the chunks they changed, so this finds
+;; where they differ without reading them.
+(define (text-shared-ends a b)
+  (define (leaves t) (let walk ([n (text-root t)] [acc '()]) (if (leaf? n) (cons n acc) (walk (node-left n) (walk (node-right n) acc)))))
+  (define (shared as bs room)
+    (let loop ([as as] [bs bs] [n 0])
+      (if (and (pair? as) (pair? bs) (eq? (car as) (car bs)) (<= (+ n (leaf-chars (car as))) room))
+          (loop (cdr as) (cdr bs) (+ n (leaf-chars (car as))))
+          n)))
+  (define room (min (text-length a) (text-length b)))
+  (define as (leaves a)) (define bs (leaves b))
+  (define start (shared as bs room))
+  (values start (shared (reverse as) (reverse bs) (- room start))))
 
 (define (text-char-ref t pos)
   (unless (and (exact-nonnegative-integer? pos) (< pos (text-length t)))

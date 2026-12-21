@@ -26,7 +26,7 @@
 ;; The roles controls use: surface (a box's fill), text, text-2 (quieter text), text-disabled,
 ;; stroke (outlines and rules), line-highlight (a sunk fill), selection, accent (focus, the chosen
 ;; item), success, error. An app's theme may hold more; a role missing falls back to `text`.
-(require racket/class racket/draw racket/contract/base "color.rkt")
+(require racket/class racket/draw racket/contract/base "color.rkt" "text-style.rkt")
 ;; What is built is checked in full, once. What is read is not: every control reads its theme on every
 ;; frame, and walking the palette on each read doubled the frame's time.
 (define font/c (is-a?/c font%))
@@ -43,12 +43,15 @@
   [theme-axes (-> theme? hash?)]
   [make-theme (->* (#:colors (hash/c symbol? color/c #:flat? #t))
                    (#:font font/c #:bold-font (or/c #f font/c) #:metrics metrics/c #:controls role->rules/c
-                    #:type (hash/c symbol? font/c #:flat? #t) #:axes axes/c)
+                    #:type (hash/c symbol? font/c #:flat? #t) #:axes axes/c
+                    #:text-styles (hash/c symbol? text-style? #:flat? #t))
                    theme?)]
   [theme-color (-> theme? symbol? (or/c string? (is-a?/c color%)))]
   [theme-metric (-> theme? symbol? real?)]
   [theme-type (-> theme? symbol? font/c)]
   [theme-axis (-> theme? symbol? any/c)]
+  [theme-text-style (-> theme? symbol? text-style?)]
+  [default-text-styles (and/c hash? immutable?)]
   [default-theme theme?]
   [default-metrics metrics/c]
   [default-axes axes/c]
@@ -61,7 +64,7 @@
 
 ;; controls: element type name -> its element style, a list of rules (style.rkt's `rule`), in order;
 ;; app-rules: the same, appended by the application (theme-refine), applied after them.
-(struct theme (colors font bold-font metrics controls app-rules type-ramp axes))
+(struct theme (colors font bold-font metrics controls app-rules type-ramp axes text-styles))
 
 ;; Metrics a control's layout reads from its theme, with rally's own values.
 (define default-metrics
@@ -80,17 +83,28 @@
           'dialog-buttons (if (eq? (system-type 'os) 'windows) '(ok cancel) '(cancel ok))
           'overlay-scrollbars? (eq? (system-type 'os) 'macosx)))
 
+;; The named text styles (text-style.rkt) every theme has; #:text-styles replaces some or adds more.
+(define default-text-styles
+  (hasheq 'strong (text-style #:weight 'bold) 'emphasis (text-style #:slant 'italic) 'code (text-style #:family 'code)
+          'heading (text-style #:weight 'bold #:size 1.25) 'link (text-style #:color 'accent #:underline 'line)
+          'keyword (text-style #:color 'accent) 'string (text-style #:color 'success)
+          'comment (text-style #:color 'text-2 #:slant 'italic) 'dim (text-style #:color 'text-2)
+          'hint (text-style #:color 'text-2 #:size 0.9) 'line-number (text-style #:color 'text-2 #:size 0.9)
+          'match (text-style #:background 'selection) 'error (text-style #:underline 'wavy #:color 'error)
+          'composition (text-style #:underline 'line)))
+
 (define (bold-of f)
   (make-font #:face (send f get-face) #:family (send f get-family)
              #:size (send f get-size) #:size-in-pixels? (send f get-size-in-pixels) #:weight 'bold))
 
 (define (make-theme #:colors colors #:font [font (make-font #:size 13 #:family 'system)]
                     #:bold-font [bold #f] #:metrics [metrics default-metrics] #:controls [controls (hasheq)]
-                    #:type [type (hasheq)] #:axes [axes (hasheq)])
+                    #:type [type (hasheq)] #:axes [axes (hasheq)] #:text-styles [text-styles (hasheq)])
   (theme (for/hasheq ([(k v) (in-hash colors)]) (values k (parse-color v))) font (or bold (bold-of font))
          (for/fold ([m default-metrics]) ([(k v) (in-hash metrics)]) (hash-set m k v))
          controls (hasheq) type
-         (for/fold ([a default-axes]) ([(k v) (in-hash axes)]) (hash-set a k v))))
+         (for/fold ([a default-axes]) ([(k v) (in-hash axes)]) (hash-set a k v))
+         (for/fold ([m default-text-styles]) ([(k v) (in-hash text-styles)]) (hash-set m k v))))
 
 ;; An element type's rules: the element style's, then the application's.
 (define (theme-control-rules t type)
@@ -109,6 +123,8 @@
 ;; A type role's font ('caption 'body 'body-strong 'subtitle 'title 'display); the theme's font for a
 ;; role it has no ramp entry for.
 (define (theme-type t role) (hash-ref (theme-type-ramp t) role (lambda () (if (eq? role 'body-strong) (theme-bold-font t) (theme-font t)))))
+;; A name no theme knows is plain, so an extension's text is readable under a theme that has never heard of it.
+(define (theme-text-style t name) (hash-ref (theme-text-styles t) name plain-text-style))
 (define (theme-axis t key) (hash-ref (theme-axes t) key (lambda () (hash-ref default-axes key #f))))
 
 ;; rally's own: a light, quiet palette.
