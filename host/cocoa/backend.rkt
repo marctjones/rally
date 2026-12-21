@@ -17,7 +17,7 @@
 (provide cocoa-backend window-ns-view window-ns-window window-composition window-presented-argb
          window-present-path window-accessibility window-closed?)
 
-(import-class NSView NSWindow NSArray NSTrackingArea NSPasteboard NSEvent)
+(import-class NSObject NSView NSWindow NSArray NSTrackingArea NSPasteboard NSEvent)
 
 ;; ---- a window's state -----------------------------------------------------------------------------
 
