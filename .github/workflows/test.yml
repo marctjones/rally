@@ -39,6 +39,9 @@ jobs:
           distribution: full
       - name: Install rackmac-text
         run: raco pkg install --scope user --auto --batch "$RACKMAC_TEXT"
+      # rackcheck: property-based tests (test-only; owner approved 2026-12-21)
+      - name: Install test dependencies
+        run: raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
       # In batches: on Windows the raco launcher refuses a command line over 1024 characters.
       - name: Compile
         run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | xargs -n 15 raco make -v
