@@ -7,7 +7,9 @@
 ;;   (list-source items #:label ~a #:icon (const #f) #:key values)    items: a list or a vector
 ;;   (tree-source roots children #:label ~a #:icon (const #f) #:key values #:leaf? #f)
 ;;   both also take #:enabled? (item -> boolean), #:detail (item -> string or #f: a menu item's
-;;   shortcut) and #:separator? (item -> boolean: a line between groups, never selected)
+;;   shortcut), #:separator? (item -> boolean: a line between groups, never selected),
+;;   #:cells (item -> list of strings: the second and later columns of a list with columns) and
+;;   #:dimmed? (item -> boolean: drawn in the disabled ink, but still chosen like any row)
 ;;       children: item -> list, asked only when the item is open (or to see whether it has any,
 ;;       unless #:leaf? answers that without building them)
 ;;
@@ -28,16 +30,20 @@
  (contract-out
   [list-source (->* ((or/c list? vector?))
                     (#:label item-fn/c #:icon item-fn/c #:key item-fn/c
-                     #:enabled? item-pred/c #:detail item-fn/c #:separator? (or/c #f item-pred/c))
+                     #:enabled? item-pred/c #:detail item-fn/c #:separator? (or/c #f item-pred/c)
+                     #:cells (-> any/c (listof string?)) #:dimmed? item-pred/c)
                     item-source?)]
   [tree-source (->* (list? (-> any/c list?))
                     (#:label item-fn/c #:icon item-fn/c #:key item-fn/c #:leaf? (or/c #f item-pred/c)
-                     #:enabled? item-pred/c #:detail item-fn/c #:separator? (or/c #f item-pred/c))
+                     #:enabled? item-pred/c #:detail item-fn/c #:separator? (or/c #f item-pred/c)
+                     #:cells (-> any/c (listof string?)) #:dimmed? item-pred/c)
                     item-source?)]
   [item-source? (-> any/c boolean?)]
   [source-tree? (-> item-source? boolean?)]
   [source-enabled? (-> item-source? any/c boolean?)]
   [source-detail (-> item-source? any/c (or/c #f string?))]
+  [source-cells (-> item-source? any/c (listof string?))]
+  [source-dimmed? (-> item-source? any/c boolean?)]
   [source-separator? (-> item-source? any/c boolean?)]
   [source-has-separators? (-> item-source? boolean?)]
   [source-label (-> item-source? any/c any/c)]
@@ -53,22 +59,26 @@
   [rows-index (-> rows? any/c (or/c #f exact-nonnegative-integer?))]
   [rows-parent-index (-> rows? exact-nonnegative-integer? (or/c #f exact-nonnegative-integer?))]))
 
-(struct item-source (roots children label icon key leaf? tree? enabled? detail separator?))
+(struct item-source (roots children label icon key leaf? tree? enabled? detail separator? cells dimmed?))
 (struct source-row (item key depth kind) #:transparent)
 
 (define (list-source items #:label [label ~a] #:icon [icon (const #f)] #:key [key values]
-                     #:enabled? [enabled? (const #t)] #:detail [detail (const #f)] #:separator? [sep? #f])
+                     #:enabled? [enabled? (const #t)] #:detail [detail (const #f)] #:separator? [sep? #f]
+                     #:cells [cells (const '())] #:dimmed? [dimmed? (const #f)])
   (item-source (if (vector? items) items (list->vector items)) (const '()) label icon key (const #t) #f
-               enabled? detail sep?))
+               enabled? detail sep? cells dimmed?))
 
 (define (tree-source roots children #:label [label ~a] #:icon [icon (const #f)] #:key [key values]
                      #:leaf? [leaf? #f]
-                     #:enabled? [enabled? (const #t)] #:detail [detail (const #f)] #:separator? [sep? #f])
+                     #:enabled? [enabled? (const #t)] #:detail [detail (const #f)] #:separator? [sep? #f]
+                     #:cells [cells (const '())] #:dimmed? [dimmed? (const #f)])
   (item-source (list->vector roots) children label icon key
-               (or leaf? (lambda (it) (null? (children it)))) #t enabled? detail sep?))
+               (or leaf? (lambda (it) (null? (children it)))) #t enabled? detail sep? cells dimmed?))
 
 (define (source-enabled? s it) (and ((item-source-enabled? s) it) (not (source-separator? s it))))
 (define (source-detail s it) ((item-source-detail s) it))
+(define (source-cells s it) ((item-source-cells s) it))
+(define (source-dimmed? s it) (and ((item-source-dimmed? s) it) #t))
 (define (source-separator? s it) (let ([f (item-source-separator? s)]) (and f (f it) #t)))
 (define (source-has-separators? s) (and (item-source-separator? s) #t))
 

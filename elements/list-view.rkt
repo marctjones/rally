@@ -15,6 +15,10 @@
 ;;          #:expanded (hash) #:selected key
 ;;          #:on-select (lambda (item) ...) #:on-activate (lambda (item) ...)
 ;;          #:on-expand (lambda (item open?) ...))
+;;   (list-view #:source (list-source cmds #:label name #:cells (lambda (c) (list (category c) (keys c))))
+;;              #:columns '(("Command" #f) ("Category" 120) ("Shortcut" 120)) #:empty "No commands")
+;;   a plain list with columns: the label is the first, the source's cells the rest; a non-empty
+;;   heading adds a heading row. #:empty is what the list says when it has no rows.
 ;;   (list-view-scroll-to! el key)  (list-view-rows el)  (list-view-expand! el key open?)  (list-view-top el)
 ;;
 ;; A list or tree with no separators has rows of one height and is virtualized: only the rows in
@@ -33,7 +37,8 @@
          (only-in "../look.rkt" text-size fit-text)
          "../controls/base.rkt")
 (provide list-view list-view-type list-view? list-view-scroll-to! list-view-rows list-view-top list-view-expand! list-view-visible-rows
-         list-view-role)
+         list-view-role
+         (contract-out [list-view-row-rect (-> list-view? exact-nonnegative-integer? rect?)]))
 
 (define indent 16) (define chevron 12) (define icon-size 16) (define pad-x 8) (define gap 6)
 (define menu-pad 4) (define sep-h 9) (define tab-pad 12)
@@ -58,6 +63,22 @@
 (define (row-h el)
   (or (property el 'row-height)
       (+ (look-ref (element-look el) 'control-height 24) (if (menu? el) 4 0))))
+
+;; Columns: #f, or a list of (list heading width), the first the label's, the rest the source's
+;; cells; a width of #f takes what the fixed ones leave. A heading row shows when any heading is
+;; non-empty (a plain list only).
+(define (columns el) (and (not (measured? el)) (property el 'columns)))
+(define (header-h el)
+  (define cs (columns el))
+  (if (and cs (for/or ([c (in-list cs)]) (positive? (string-length (car c))))) (row-h el) 0))
+(define (column-spans el w)
+  (define cs (columns el))
+  (define fixed (for/sum ([c (in-list cs)]) (or (cadr c) 0)))
+  (define flex (max 1 (for/sum ([c (in-list cs)]) (if (cadr c) 0 1))))
+  (define avail (max 0 (- w (* 2 pad-x) fixed)))
+  (for/fold ([x pad-x] [acc '()] #:result (reverse acc)) ([c (in-list cs)])
+    (define cw (or (cadr c) (/ avail flex)))
+    (values (+ x cw) (cons (cons x cw) acc))))
 (define (sep? el i) (source-separator? (src el) (source-row-item (rows-ref (list-view-rows el) i))))
 (define (enabled-row? el i)
   (and i (< -1 i (n-rows el)) (source-enabled? (src el) (source-row-item (rows-ref (list-view-rows el) i)))))
@@ -85,7 +106,7 @@
 (define (rows-in-view el)
   (if (measured? el)
       (n-rows el)
-      (max 1 (quotient (exact-floor (rect-h (element-bounds el))) (row-h el)))))
+      (max 1 (quotient (exact-floor (- (rect-h (element-bounds el)) (header-h el))) (row-h el)))))
 (define (list-view-visible-rows el) (rows-in-view el))
 (define (selected-index el)
   (define k (property el 'selected))
@@ -98,7 +119,9 @@
   (cond
     [(horizontal? el) (let ([e (vector-ref ex i)]) (rect (car e) 0 (cdr e) (rect-h b)))]
     [ex (let ([e (vector-ref ex i)]) (rect 0 (car e) (rect-w b) (cdr e)))]
-    [else (rect 0 (* (- i (list-view-top el)) (row-h el)) (rect-w b) (row-h el))]))
+    [else (rect 0 (+ (header-h el) (* (- i (list-view-top el)) (row-h el))) (rect-w b) (row-h el))]))
+
+(define (list-view-row-rect el i) (row-rect el i))
 
 (define (row-at el x y)
   (define ex (extents el))
@@ -108,7 +131,9 @@
      (define x* (if (eq? (property el 'direction) 'rtl) (- w x) x))
      (for/first ([e (in-vector ex)] [i (in-naturals)] #:when (<= (car e) x* (+ (car e) (cdr e)))) i)]
     [ex (for/first ([e (in-vector ex)] [i (in-naturals)] #:when (and (<= (car e) y) (< y (+ (car e) (cdr e))))) i)]
-    [else (let ([i (+ (list-view-top el) (quotient (exact-floor (max 0 y)) (row-h el)))]) (and (< i (n-rows el)) i))]))
+    [(< y (header-h el)) #f]
+    [else (let ([i (+ (list-view-top el) (quotient (exact-floor (max 0 (- y (header-h el)))) (row-h el)))])
+            (and (< i (n-rows el)) i))]))
 
 ;; ---- state changes ------------------------------------------------------------------------------
 
@@ -226,6 +251,7 @@
          (define sel? (eqv? i sel)) (define hov? (and on? (eqv? i hover) (not (menu? el))))
          (define rl (hash-ref looks (cond [(not on?) 'disabled] [(and sel? hov?) 'selected-hover]
                                           [sel? 'selected] [hov? 'hover] [else 'look])))
+         (define dim? (and on? (source-dimmed? s it)))
          (define rbg (and on? (or sel? hov?) (look-ref rl 'background)))
          (when rbg (fill-rounded-rect! g rbg (+ rx (if h? 0 4)) (+ ry (if h? 4 2)) (- rw (if h? 0 8)) (- rh (if h? 8 4))
                                        (max 0.01 radius)))
@@ -236,7 +262,8 @@
                  (let ([bw (min 16 (- rw 8))])
                    (fill-rounded-rect! g bar (+ rx (floor (/ (- rw bw) 2))) (- rh 4) bw 3 1.5))
                  (fill-rounded-rect! g bar (if rtl? (- w 7) 4) (+ ry (quotient rh 4)) 3 (- rh (* 2 (quotient rh 4))) 1.5))))
-         (define ink (look-ref rl 'foreground))
+         (define ink (if dim? (look-ref (hash-ref looks 'disabled) 'foreground (look-ref rl 'foreground))
+                         (look-ref rl 'foreground)))
          (define rfont (look-ref rl 'font font))
          (define label (source-label s it))
          (define ic (source-icon s it))
@@ -267,11 +294,19 @@
                        (draw-icon! g ic (x-of x1 icon-size) (+ ry (quotient (- rh icon-size) 2)) icon-size ink #:direction direction))
                      (+ x1 icon-size gap)]
                     [else x1]))
-            (define detail (source-detail s it))
+            (define spans (and (columns el) (column-spans el w)))
+            (define detail (and (not spans) (source-detail s it)))
             (define dw (if detail (let-values ([(dw dh) (text-size g detail rfont)]) (+ (exact-ceiling dw) 24)) 0))
-            (define shown (fit-text g label (max 0 (- w x2 pad-x dw)) rfont))
+            (define label-end (if spans (+ (car (car spans)) (cdr (car spans)) (- gap)) (- w pad-x dw)))
+            (define shown (fit-text g label (max 0 (- label-end x2)) rfont))
             (define-values (tw th) (text-size g shown rfont))
             (draw-text! g shown (x-of x2 tw) (+ ry (floor (/ (- rh th) 2))) rfont ink)
+            (when spans
+              (define cell-ink (if (or sel? dim? (not on?)) ink (look-ref (hash-ref looks 'detail) 'foreground ink)))
+              (for ([c (in-list (source-cells s it))] [span (in-list (cdr spans))])
+                (define cs (fit-text g c (max 0 (- (cdr span) gap)) rfont))
+                (define-values (cw ch) (text-size g cs rfont))
+                (draw-text! g cs (x-of (car span) cw) (+ ry (floor (/ (- rh ch) 2))) rfont cell-ink)))
             (when detail
               (define-values (sw sh) (text-size g detail rfont))
               (draw-text! g detail (x-of (- w pad-x 4 sw) sw) (+ ry (floor (/ (- rh sh) 2))) rfont
@@ -280,6 +315,21 @@
            (if h?
                (draw-focus-ring* g (+ rx 1) 5 (- rw 2) (- rh 10) look)
                (draw-focus-ring* g 5 (+ ry 3) (- w 10) (- rh 6) look)))])))
+  (when (positive? (header-h el))
+    (define hl (hash-ref looks 'detail))
+    (define hh (header-h el))
+    (define (x-of x width) (if rtl? (- w x width) x))
+    (for ([c (in-list (columns el))] [span (in-list (column-spans el w))])
+      (define t (fit-text g (car c) (max 0 (- (cdr span) gap)) font))
+      (define-values (cw ch) (text-size g t font))
+      (draw-text! g t (x-of (car span) cw) (floor (/ (- hh ch) 2)) font (look-ref hl 'foreground (look-ref look 'foreground))))
+    (define line (look-ref look 'border #f))
+    (when line (fill-rect! g line 0 (- hh 1) w 1)))
+  (when (and (zero? (rows-count rs)) (property el 'empty))
+    (define t (fit-text g (property el 'empty) (max 0 (- w (* 2 pad-x))) font))
+    (define-values (ew eh) (text-size g t font))
+    (draw-text! g t (if rtl? (- w pad-x ew) pad-x) (+ (header-h el) (floor (/ (- (row-h el) eh) 2))) font
+                (look-ref (hash-ref looks 'detail) 'foreground (look-ref look 'foreground))))
   (when (and (look-ref look 'border) (not h?))
     (if (> radius 0)
         (stroke-rounded-rect! g (look-ref look 'border) 1 0.5 0.5 (- w 1) (- h 1) radius)
@@ -453,6 +503,8 @@
                          [expanded (hash) measure paint accessibility #:contract (and/c hash? immutable?)]
                          [selected #f paint accessibility]
                          [row-height #f measure paint #:contract (or/c #f (>/c 0))]
+                         [columns #f measure paint #:contract (or/c #f (listof (list/c string? (or/c #f (>/c 0)))))]
+                         [empty #f paint #:contract (or/c #f string?)]
                          [on-select #f #:contract (callback/c 1)]
                          [on-activate #f #:contract (callback/c 1)]
                          [on-expand #f #:contract (callback/c 2)]))

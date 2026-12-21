@@ -3,7 +3,7 @@
 ;; (a rackmac-text editor state, with undo); the element keeps the state and the first visible
 ;; character, and draws only whole characters (a clip that cuts a glyph changes its pixels).
 ;;
-;;   (text-field #:value "draft" #:placeholder "Name" #:on-change (lambda (el s) ...)
+;;   (text-field "draft" #:placeholder "Name" #:on-change (lambda (s) ...))
 ;;               #:on-enter (lambda (el s) ...))
 ;;   (text-field-value el)   (set-text-field-value! el s)
 ;;

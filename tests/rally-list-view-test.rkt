@@ -160,3 +160,27 @@
   (headless-key! hl 'left)
   (check-equal? (property el 'selected) '("src" "main.rkt") "right to left: Left goes in")
   (headless-paint-all! hl))
+
+(test-case "columns: a heading row above the rows, cells from the source, dimmed rows still chosen"
+  (define picked #f)
+  (define cmds '(("Save" "File" "Ctrl+S") ("Undo" "Edit" "Ctrl+Z") ("Wrap" "View" "")))
+  (define lv (list-view #:source (list-source cmds #:label first #:cells cdr #:key first
+                                              #:dimmed? (lambda (c) (equal? (first c) "Undo")))
+                        #:columns '(("Command" #f) ("Category" 80) ("Shortcut" 80))
+                        #:on-activate (lambda (c) (set! picked (first c)))))
+  (define hl (make-headless (column #:padding 0 lv) #:width 360 #:height 200 #:theme light-theme))
+  (define rh (rect-h (list-view-row-rect lv 0)))
+  (check-true (> (rect-y (list-view-row-rect lv 0)) 0) "the first row is below the headings")
+  (define b (element-absolute-bounds lv))
+  (headless-click! hl (+ (rect-x b) 20) (+ (rect-y b) 2))
+  (check-false (property lv 'selected) "a click on the headings chooses nothing")
+  (define r1 (list-view-row-rect lv 1))
+  (headless-click! hl (+ (rect-x b) 20) (+ (rect-y b) (rect-y r1) (/ rh 2)))
+  (headless-key! hl 'enter)
+  (check-equal? picked "Undo" "a dimmed row is chosen like any other"))
+
+(test-case "empty: a list with no rows says so"
+  (define lv (list-view #:source (list-source '()) #:empty "Nothing matches"))
+  (define hl (make-headless (column lv) #:width 200 #:height 100 #:theme light-theme))
+  (check-equal? (property lv 'empty) "Nothing matches")
+  (check-not-exn (lambda () (headless-paint-all! hl))))
