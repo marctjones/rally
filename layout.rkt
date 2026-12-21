@@ -49,7 +49,9 @@
      ;; a relayout boundary (design §6): its size cannot follow its content
      (set-element-boundary?! el (or (element-type-relayout-boundary? (element-type el)) (bc-tight? c*)))
      (define s (bc-constrain c* ((element-type-layout (element-type el)) el c*)))
-     (unless (equal? s (element-size el)) (invalidate! el '(paint)))
+     ;; its painter may draw what its layout decided (a scroll bar's thumb): it runs again when the
+     ;; element is next painted; only a new size is damage
+     (if (equal? s (element-size el)) (mark-repaint! el) (invalidate! el '(paint)))
      (set-element-size! el s)
      (set-element-last-c! el c)
      (clear-flag! el 'measure) (clear-flag! el 'arrange)

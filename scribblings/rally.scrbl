@@ -226,6 +226,14 @@ Defines the constructor @racket[name], the predicate @racketidfont{name?} and th
 button's label is part of the button. @racket[#:exclude-children?] leaves them out, as decoration.
 @racket[#:out-of-flow?] gives the element no room in its panel, as for a popup.
 
+Rally keeps what a @racket[#:paint] procedure drew and draws that again for as long as the element is
+unchanged, so the procedure does not run each time the element's part of the window is repainted. It runs
+again after one of the element's properties that affects @racket[paint] is set, after a state or its
+style changes, after its layout runs, after @racket[(invalidate! el '(paint))], and after the painter of
+an element above it runs. A painter may therefore draw from its element's properties, states and style
+and from those of the elements above it. When it draws from anything else (a child's state, a value kept
+outside the tree), the code that changes that must call @racket[invalidate!] on the element.
+
 The last three declare a boundary (@secref["boundaries"]). @racket[#:relayout-boundary?] says the
 element's size does not follow its content. @racket[#:repaint-boundary?] says it clips its children to
 its bounds, whatever its @racket[#:clip-children?] says. @racket[#:child-boundaries?] says it clips

@@ -282,8 +282,15 @@ is done (#157), so no container has to repair them; one that only moves keeps th
 
 **Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes, paths, images, clips, translation, text) over
 `racket/draw`; the only module that sends to a `dc<%>`. Native hosts present the frame bitmap; Cairo stays the
-rasteriser (owner, 2026-12-21: native hosts do not mean Skia). Planned: per-element display lists through a
-recording `gfx`, which also makes the drawing seam a frozen interface a later backend implements (#134).
+rasteriser (owner, 2026-12-21: native hosts do not mean Skia). Each element has a display list (#134): the root runs an element's painter into a
+recording `gfx`, keeps what it drew on the element, and replays it for as long as the element is clean, so damage
+that passes over an unchanged element runs none of its code. A painter runs again when its element was marked for
+paint, when its layout ran, or when an ancestor's painter ran after its own, since an element may draw by what is
+above it (a label takes its button's look). So a painter may read its element's properties, states, data and
+style and its ancestors'; when anything else it reads changes, the element must be marked for paint. The recorder
+is the second implementation of the `gfx` interface (`(submod "gfx.rkt" recording)`: `recording-gfx`, `recorded`,
+`replay!`), and `replay!` is all a later backend implements. Display lists are internal; tests read them as text
+through `private/display-list.rkt`.
 
 ### Containing a change
 
@@ -341,7 +348,8 @@ spreading:
   its bounds. Built (#147): damage is an element's bounds cut by every clipping ancestor
   (`element-damage-bounds`), so what is scrolled out of view damages nothing; a split pane clips each pane to
   its own bounds (`#:child-boundaries?`). Ancestors that lie under the damage still run their painters until
-  display lists replay them (#134).
+  display lists replay them (#134, built: a keystroke in a field inside a fixed-size pane runs no painter outside
+  the pane).
 - An element type may declare itself a boundary in `define-element` (`#:relayout-boundary?`,
   `#:repaint-boundary?`, `#:child-boundaries?`). Otherwise the rules above decide. Applications do not set
   boundaries.
@@ -429,7 +437,7 @@ Known gaps: during a live resize Cocoa and Windows run a frame inside the callba
 - Everything runs headless; CI and agents never need a window. `raco test tests` (Linux: `xvfb-run -a raco test
   tests`). The full suite runs on the owner's laptop against `develop`, not on GitHub's runners.
 - Pixels are asserted with probes and contrast checks, never golden images. Structure is asserted on layout, the
-  accessibility tree and, once built, display lists, which are text.
+  accessibility tree and display lists, which are text (`private/display-list.rkt`).
 - Property tests (rackcheck) for layout invariants, item-source changes and, from C2, `dock-apply`.
 - Budgets: the owner's typing gate is about 16 ms from keystroke to screen for small and normal documents; huge
   files are best effort. A 100,000-row list scrolls within 8 ms a frame with memory proportional to the viewport.

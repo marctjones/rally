@@ -66,16 +66,19 @@
 
 ;; ---- surfaces ---------------------------------------------------------------------------------
 
-(struct gfx (dc))
+;; dc: what it draws into, or what a recording surface measures with. ops: #f for a surface that
+;; draws; for one that records (below), what was recorded so far, newest first.
+(struct gfx (dc [ops #:mutable]))
+(define (surface dc) (gfx dc #f))
 
 ;; A surface over a racket/draw dc<%>, or the surface itself. The one place a dc<%> becomes a
 ;; surface: callers that are handed a dc at the edge (a test's bitmap-dc%, a print job) pass it
 ;; straight to a drawing function, which calls this.
-(define (->gfx v) (if (gfx? v) v (gfx v)))
+(define (->gfx v) (if (gfx? v) v (surface v)))
 
 ;; A surface that draws into an image (from make-image or read-bitmap); `image-gfx-done!` is not
 ;; needed: racket/draw flushes on every call.
-(define (image-gfx img) (gfx (new bitmap-dc% [bitmap img])))
+(define (image-gfx img) (surface (new bitmap-dc% [bitmap img])))
 
 ;; A surface for measuring text outside a paint (layout runs before anything is drawn). Text
 ;; measured here matches text drawn on any surface at the same font.
@@ -96,33 +99,47 @@
 ;; 'aligned: shapes snap to device pixels (crisp 1 px rules and fills); 'smoothed: antialiased
 ;; at fractional positions (curves, rounded corners, icons); 'unsmoothed: neither.
 (define (gfx-set-smoothing! g mode)
-  (send (gfx-dc g) set-smoothing mode))
+  (if (gfx-ops g)
+      (record! g (vector 'smoothing mode))
+      (send (gfx-dc g) set-smoothing mode)))
 
 ;; ---- fills and strokes ------------------------------------------------------------------------
 
 (define (fill-rect! g color x y w h)
-  (define dc (gfx-dc g))
-  (send dc set-pen color 1 'transparent)
-  (send dc set-brush color 'solid)
-  (send dc draw-rectangle x y w h))
+  (cond
+    [(gfx-ops g) (record! g (vector 'fill-rect color x y w h))]
+    [else
+     (define dc (gfx-dc g))
+     (send dc set-pen color 1 'transparent)
+     (send dc set-brush color 'solid)
+     (send dc draw-rectangle x y w h)]))
 
 (define (stroke-line! g color width x0 y0 x1 y1)
-  (define dc (gfx-dc g))
-  (send dc set-pen color width 'solid)
-  (send dc draw-line x0 y0 x1 y1))
+  (cond
+    [(gfx-ops g) (record! g (vector 'stroke-line color width x0 y0 x1 y1))]
+    [else
+     (define dc (gfx-dc g))
+     (send dc set-pen color width 'solid)
+     (send dc draw-line x0 y0 x1 y1)]))
 
 ;; An outline of `width`, centered on the rectangle's edge (as a pen draws it).
 (define (stroke-rect! g color width x y w h)
-  (define dc (gfx-dc g))
-  (send dc set-pen color width 'solid)
-  (send dc set-brush color 'transparent)
-  (send dc draw-rectangle x y w h))
+  (cond
+    [(gfx-ops g) (record! g (vector 'stroke-rect color width x y w h))]
+    [else
+     (define dc (gfx-dc g))
+     (send dc set-pen color width 'solid)
+     (send dc set-brush color 'transparent)
+     (send dc draw-rectangle x y w h)]))
 
 (define (stroke-rounded-rect! g color width x y w h radius)
-  (define dc (gfx-dc g))
-  (send dc set-pen color width 'solid)
-  (send dc set-brush color 'transparent)
-  (send dc draw-rounded-rectangle x y w h radius))
+  (cond
+    [(gfx-ops g) (record! g (vector 'stroke-rounded-rect color width x y w h radius))]
+    [else
+     (define dc (gfx-dc g))
+     (send dc set-pen color width 'solid)
+     (send dc set-brush color 'transparent)
+     (send dc draw-rounded-rectangle x y w h radius)]))
 
 ;; ---- paths ------------------------------------------------------------------------------------
 
@@ -136,10 +153,13 @@
 
 ;; Fills `path` offset by (dx, dy), with the nonzero winding rule.
 (define (fill-path! g color path dx dy)
-  (define dc (gfx-dc g))
-  (send dc set-pen color 1 'transparent)
-  (send dc set-brush color 'solid)
-  (send dc draw-path (gfx-path-p path) dx dy 'winding))
+  (cond
+    [(gfx-ops g) (record! g (vector 'fill-path color path dx dy))]
+    [else
+     (define dc (gfx-dc g))
+     (send dc set-pen color 1 'transparent)
+     (send dc set-brush color 'solid)
+     (send dc draw-path (gfx-path-p path) dx dy 'winding)]))
 
 ;; ---- images -----------------------------------------------------------------------------------
 
@@ -152,35 +172,44 @@
 ;; the image (or the part) is scaled, smoothly, to fill a w x h rectangle at x, y: a slide's picture,
 ;; a thumbnail.
 (define (draw-image! g img x y #:part [part #f] #:size [size #f])
-  (define dc (gfx-dc g))
-  (define-values (sx sy sw sh)
-    (if part
-        (values (car part) (cadr part) (caddr part) (cadddr part))
-        (values 0 0 (send img get-width) (send img get-height))))
   (cond
-    [size (send dc draw-bitmap-section-smooth img x y (car size) (cdr size) sx sy sw sh)]
-    [part (send dc draw-bitmap-section img x y sx sy sw sh)]
-    [else (send dc draw-bitmap img x y)]))
+    [(gfx-ops g) (record! g (vector 'image img x y part size))]
+    [else
+     (define dc (gfx-dc g))
+     (define-values (sx sy sw sh)
+       (if part
+           (values (car part) (cadr part) (caddr part) (cadddr part))
+           (values 0 0 (send img get-width) (send img get-height))))
+     (cond
+       [size (send dc draw-bitmap-section-smooth img x y (car size) (cdr size) sx sy sw sh)]
+       [part (send dc draw-bitmap-section img x y sx sy sw sh)]
+       [else (send dc draw-bitmap img x y)])]))
 
 ;; ---- clipping and translation -----------------------------------------------------------------
 
 ;; Runs thunk with drawing clipped to the rectangle (intersected with any clip already in force),
 ;; and restores the clip afterwards.
 (define (call-with-clip g x y w h thunk)
-  (define dc (gfx-dc g))
-  (define old (send dc get-clipping-region))
-  (define r (new region% [dc dc]))
-  (send r set-rectangle x y (max 0 w) (max 0 h))
-  (when old (send r intersect old))
-  (send dc set-clipping-region r)
-  (dynamic-wind void thunk (lambda () (send dc set-clipping-region old))))
+  (cond
+    [(gfx-ops g) (record-group g (lambda (inner) (vector 'clip x y w h inner)) thunk)]
+    [else
+     (define dc (gfx-dc g))
+     (define old (send dc get-clipping-region))
+     (define r (new region% [dc dc]))
+     (send r set-rectangle x y (max 0 w) (max 0 h))
+     (when old (send r intersect old))
+     (send dc set-clipping-region r)
+     (dynamic-wind void thunk (lambda () (send dc set-clipping-region old)))]))
 
 ;; Runs thunk with the origin moved by (dx, dy), and restores it afterwards.
 (define (call-with-translation g dx dy thunk)
-  (define dc (gfx-dc g))
-  (define-values (ox oy) (send dc get-origin))
-  (send dc set-origin (+ ox dx) (+ oy dy))
-  (dynamic-wind void thunk (lambda () (send dc set-origin ox oy))))
+  (cond
+    [(gfx-ops g) (record-group g (lambda (inner) (vector 'translate dx dy inner)) thunk)]
+    [else
+     (define dc (gfx-dc g))
+     (define-values (ox oy) (send dc get-origin))
+     (send dc set-origin (+ ox dx) (+ oy dy))
+     (dynamic-wind void thunk (lambda () (send dc set-origin ox oy)))]))
 
 ;; ---- text -------------------------------------------------------------------------------------
 
@@ -196,10 +225,13 @@
 ;; text shaper join across characters (kerning, ligatures) where it can, as a paragraph is shaped;
 ;; #f draws character by character, which measures identically to text-extent.
 (define (draw-text! g s x y font color #:combine? [combine? #f])
-  (define dc (gfx-dc g))
-  (send dc set-font font)
-  (send dc set-text-foreground color)
-  (send dc draw-text s x y combine?))
+  (cond
+    [(gfx-ops g) (record! g (vector 'text s x y font color (and combine? #t)))]
+    [else
+     (define dc (gfx-dc g))
+     (send dc set-font font)
+     (send dc set-text-foreground color)
+     (send dc draw-text s x y combine?)]))
 
 ;; The x offset of the boundary before character i of s, as drawn from x = 0.
 (define (text-x-at g s font i)
@@ -227,10 +259,13 @@
 
 ;; A filled rectangle with corners of `radius` (as a button's or a checkbox's ground is drawn).
 (define (fill-rounded-rect! g color x y w h radius)
-  (define dc (gfx-dc g))
-  (send dc set-pen color 1 'transparent)
-  (send dc set-brush color 'solid)
-  (send dc draw-rounded-rectangle x y w h radius))
+  (cond
+    [(gfx-ops g) (record! g (vector 'fill-rounded-rect color x y w h radius))]
+    [else
+     (define dc (gfx-dc g))
+     (send dc set-pen color 1 'transparent)
+     (send dc set-brush color 'solid)
+     (send dc draw-rounded-rectangle x y w h radius)]))
 
 ;; ---- added for the text view's widgets (Phase 4, F0) ---------------------------------------------
 ;; Kept apart, with its own provide, as above.
@@ -238,7 +273,69 @@
 ;; Draws all of img into the box (x y w h), scaled smoothly (an image preview drawn at the size its
 ;; widget was given).
 (define (draw-image-scaled! g img x y w h)
-  (send (gfx-dc g) draw-bitmap-section-smooth img x y w h 0 0 (send img get-width) (send img get-height)))
+  (if (gfx-ops g)
+      (record! g (vector 'image-scaled img x y w h))
+      (send (gfx-dc g) draw-bitmap-section-smooth img x y w h 0 0 (send img get-width) (send img get-height))))
+
+;; ---- recording (rally #134; docs/DESIGN.md §6 "Drawing") ---------------------------------------------
+;;
+;; The second implementation of the interface above: a surface that draws nothing and keeps what it
+;; was asked to draw, as a display list. Rally's root records an element's painter once and replays
+;; the list while the element is clean; a test reads a list as text; a later backend (Skia, a GPU)
+;; implements `replay!` and nothing else. Internal: required as (submod "gfx.rkt" recording), by the
+;; root and by private/display-list.rkt, never by an application.
+;;
+;; A display list is a list of operations, each an immutable-in-use vector that starts with its name:
+;;
+;;   #(fill-rect color x y w h)              #(fill-rounded-rect color x y w h radius)
+;;   #(stroke-line color width x0 y0 x1 y1)  #(stroke-rect color width x y w h)
+;;   #(stroke-rounded-rect color width x y w h radius)
+;;   #(fill-path color path dx dy)           #(text string x y font color combine?)
+;;   #(image image x y part size)            #(image-scaled image x y w h)
+;;   #(smoothing mode)
+;;   #(clip x y w h list)                    #(translate dx dy list)
+;;
+;; The measuring calls (text-extent, text-width, text-x-at, text-index-at, gfx-backing-scale,
+;; gfx-size) are answered by the surface the recorder was made over, so a recording made for a
+;; surface measures as a paint on it would.
+(define (record! g op) (set-gfx-ops! g (cons op (gfx-ops g))))
+;; The operations thunk records become one operation, made by `make` from their list.
+(define (record-group g make thunk)
+  (define outer (gfx-ops g))
+  (set-gfx-ops! g '())
+  (dynamic-wind
+   void
+   thunk
+   (lambda () (set-gfx-ops! g (cons (make (reverse (gfx-ops g))) outer)))))
+
+(module+ recording
+  (provide
+   (contract-out
+    [recording-gfx (-> gfx? gfx?)]
+    [recorded (-> gfx? list?)]
+    [replay! (-> gfx? list? void?)]))
+  ;; A surface that records, measuring as `over` does.
+  (define (recording-gfx over) (gfx (gfx-dc over) '()))
+  ;; What it has recorded, oldest first.
+  (define (recorded g) (reverse (or (gfx-ops g) '())))
+  ;; Draws a display list on g.
+  (define (replay! g ops)
+    (for ([op (in-list ops)])
+      (define (at i) (vector-ref op i))
+      (case (at 0)
+        [(fill-rect) (fill-rect! g (at 1) (at 2) (at 3) (at 4) (at 5))]
+        [(fill-rounded-rect) (fill-rounded-rect! g (at 1) (at 2) (at 3) (at 4) (at 5) (at 6))]
+        [(text) (draw-text! g (at 1) (at 2) (at 3) (at 4) (at 5) #:combine? (at 6))]
+        [(stroke-line) (stroke-line! g (at 1) (at 2) (at 3) (at 4) (at 5) (at 6))]
+        [(stroke-rect) (stroke-rect! g (at 1) (at 2) (at 3) (at 4) (at 5) (at 6))]
+        [(stroke-rounded-rect) (stroke-rounded-rect! g (at 1) (at 2) (at 3) (at 4) (at 5) (at 6) (at 7))]
+        [(fill-path) (fill-path! g (at 1) (at 2) (at 3) (at 4))]
+        [(image) (draw-image! g (at 1) (at 2) (at 3) #:part (at 4) #:size (at 5))]
+        [(image-scaled) (draw-image-scaled! g (at 1) (at 2) (at 3) (at 4) (at 5))]
+        [(smoothing) (gfx-set-smoothing! g (at 1))]
+        [(clip) (call-with-clip g (at 1) (at 2) (at 3) (at 4) (lambda () (replay! g (at 5))))]
+        [(translate) (call-with-translation g (at 1) (at 2) (lambda () (replay! g (at 3))))]
+        [else (raise-argument-error 'replay! "a display-list operation" op)]))))
 
 (module+ test
   (require rackunit)

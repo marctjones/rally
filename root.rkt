@@ -36,7 +36,7 @@
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
 (require racket/contract/base racket/list "geom.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "theme.rkt" "tooltip.rkt"
-         (only-in "gfx.rkt" call-with-clip call-with-translation))
+         (only-in "gfx.rkt" call-with-clip call-with-translation) (submod "gfx.rkt" recording))
 (define real/c (and/c real? (not/c negative?)))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (define key/c (or/c char? symbol?))
@@ -268,20 +268,40 @@
                       (paint-element (root-element r) g clip 0 0 #f)
                       (for ([o (in-list (reverse (root-overlays r)))]) (paint-element (overlay-element o) g clip 0 0 #f))))))
 
+;; Display lists (design §6 "Drawing", rally #134; internal): an element's painter runs into a recording
+;; surface, and what it drew is kept on the element and replayed for as long as the element is clean,
+;; so damage that passes over an element that did not change runs none of its code. A painter runs
+;; again when its element was marked for paint (a property, a state or a style changed, or its layout
+;; ran), or when an ancestor's painter ran after its own did: an element may draw by what is above it
+;; (a label with its button's look). Each run takes the next stamp of `paint-clock`, kept with the list.
+(define paint-clock 0)
+
 ;; under: the theme the element's parent was painted with (#f at the top): the drawing theme is set
-;; where a subtree's theme differs, and holds for the subtree.
-(define (paint-element el g clip ox oy under)
+;; where a subtree's theme differs, and holds for the subtree. above: the newest stamp among the
+;; ancestors' painters.
+(define (paint-element el g clip ox oy under [above 0])
   (when (element-visible? el)
     (define b (element-bounds el))
     (define x (+ ox (rect-x b))) (define y (+ oy (rect-y b)))
     (when (not (rect-empty? (rect-intersect clip (rect x y (rect-w b) (rect-h b)))))
       (define t (element-theme el))
       (define (paint!)
-        (call-with-translation g x y
-          (lambda ()
-            (define bd (property el 'backdrop))
-            (when bd (bd el g (rect-w b) (rect-h b)))
-            ((element-type-paint (element-type el)) el g (rect-w b) (rect-h b))))
+        (define was (element-painted el))
+        (define ops
+          (cond
+            [(and was (not (flag? el 'paint)) (>= (car was) above)) (cdr was)]
+            [else
+             (define recorder (recording-gfx g))
+             (define bd (property el 'backdrop))
+             (when bd (bd el recorder (rect-w b) (rect-h b)))
+             ((element-type-paint (element-type el)) el recorder (rect-w b) (rect-h b))
+             (define ops (recorded recorder))
+             (set! paint-clock (add1 paint-clock))
+             (set-element-painted! el (cons paint-clock ops))
+             (clear-flag! el 'paint)
+             ops]))
+        (unless (null? ops) (call-with-translation g x y (lambda () (replay! g ops))))
+        (define below (max above (car (element-painted el))))
         (define kids (element-children el))
         (cond
           [(null? kids) (void)]
@@ -292,14 +312,13 @@
              (define inner (rect-intersect clip (rect (+ x (rect-x cb)) (+ y (rect-y cb)) (rect-w cb) (rect-h cb))))
              (unless (rect-empty? inner)
                (call-with-clip g (rect-x inner) (rect-y inner) (rect-w inner) (rect-h inner)
-                               (lambda () (paint-element c g inner x y t)))))]
+                               (lambda () (paint-element c g inner x y t below)))))]
           [(element-clips? el)
            (define inner (rect-intersect clip (rect x y (rect-w b) (rect-h b))))
            (call-with-clip g (rect-x inner) (rect-y inner) (rect-w inner) (rect-h inner)
-                           (lambda () (for ([c (in-list kids)]) (paint-element c g inner x y t))))]
-          [else (for ([c (in-list kids)]) (paint-element c g clip x y t))]))
-      (if (eq? t under) (paint!) (call-with-theme t paint!)))
-    (clear-flag! el 'paint)))
+                           (lambda () (for ([c (in-list kids)]) (paint-element c g inner x y t below))))]
+          [else (for ([c (in-list kids)]) (paint-element c g clip x y t below))]))
+      (if (eq? t under) (paint!) (call-with-theme t paint!)))))
 
 ;; ---- hit testing ------------------------------------------------------------------------------------
 
