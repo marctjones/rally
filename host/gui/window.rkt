@@ -3,7 +3,8 @@
 ;; (host/cocoa/window.rkt), on a frame% holding one rally-surface% (surface.rkt). host/window.rkt
 ;; picks one of the two at startup; this one runs everywhere racket/gui does and is the fallback.
 ;;
-;;   (open-window tree #:title #:width #:height #:theme #:on-close) -> window
+;;   (open-window tree #:title #:width #:height #:theme #:follow-appearance #:on-close) -> window
+;;       on-close: a thunk run once when the person closes the window (not by window-close!)
 ;;   (window-root w)  (window-close! w)  (window-set-title! w s)  (window-closed? w)
 ;;   (window-run-frame! w)   a frame now, painted to the screen (benchmarks, tests)
 ;;   (window-surface w)      the rally-surface%
@@ -32,14 +33,15 @@
 
 (define (open-window tree #:title [title ""] #:width [width 480] #:height [height 320]
                      #:theme [theme0 #f] #:follow-appearance [follow #f]
-                     #:on-close [on-close (lambda () #t)])
+                     #:on-close [on-close void])
   (define theme (if follow (follow (system-appearance)) theme0))
+  (define on-close-thunk on-close)
   (unless (element? tree) (raise-argument-error 'open-window "element?" tree))
   (define w-box (box #f))
   (define f (new (class frame%
                    (super-new)
-                   (define/augment (can-close?) (on-close))
-                   (define/augment (on-close) (closed! (unbox w-box))))
+                   ;; on-close runs only when the person closes the frame; window-close! hides it
+                   (define/augment (on-close) (on-close-thunk) (closed! (unbox w-box))))
                  [label title] [width width] [height height]))
   (define s (new rally-surface% [parent f] [tree tree] [theme theme]))
   (define w (window f s #f '()))

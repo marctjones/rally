@@ -20,7 +20,7 @@
 ;;   (promote-to-gui!)   a regular application: a Dock icon, the menu bar, in front
 ;;   app  no-activate?  (add-quit-hook! thunk)   Quit (Command-Q) runs the hooks
 (require ffi/unsafe ffi/unsafe/schedule ffi/unsafe/atomic "ffi.rkt")
-(provide app start! event-evt pump! queue-event! promote-to-gui! post-dummy-event no-activate?)
+(provide set-app-name! app start! event-evt pump! queue-event! promote-to-gui! post-dummy-event no-activate?)
 
 (import-class NSObject NSApplication NSEvent NSDate NSUserDefaults NSDictionary NSArray NSRunLoop
               NSAutoreleasePool NSThread NSProcessInfo NSMenu NSMenuItem)
@@ -70,7 +70,17 @@
 
 (tellv app setDelegate: (tell (tell RallyAppDelegate alloc) init))
 (tellv app setActivationPolicy: #:type _NSInteger NSApplicationActivationPolicyAccessory)
-(tellv app finishLaunching)
+
+;; The application's name: AppKit takes the menu bar's title and the Dock's label from the main
+;; bundle's CFBundleName, or the process's name when there is none, as it finishes launching (start!),
+;; so a program names itself before its first window.
+(import-class NSBundle)
+(define (set-app-name! name)
+  (with-autorelease
+    (tellv (tell NSProcessInfo processInfo) setProcessName: #:type _NSString name)
+    (define info (tell (tell NSBundle mainBundle) infoDictionary))
+    (when (and info (tell #:type _BOOL info respondsToSelector: #:type _SEL (selector setObject:forKey:)))
+      (tellv info setObject: #:type _NSString name forKey: #:type _NSString "CFBundleName"))))
 
 (define promoted? #f)
 (define (promote-to-gui!)
@@ -137,8 +147,33 @@
     (define more?
       (with-autorelease
         (define e (next-event #f #t))
-        (and e (begin (tellv app sendEvent: e) #t))))
+        (and e (begin (send-event! e) #t))))
     (when more? (loop))))
+
+;; A key event reaches the key window. When the application is not active it has none, and AppKit
+;; would drop a key posted to this process (CGEventPostToPid: tests, automation, accessibility
+;; tools): the menu bar's key equivalents get it first, then the frontmost of the application's
+;; windows, as if it were key.
+(define NSEventTypeKeyDown 10)
+(define NSEventTypeKeyUp 11)
+(define (send-event! e)
+  (define type (tell #:type _NSUInteger e type))
+  (define target
+    (and (memv type (list NSEventTypeKeyDown NSEventTypeKeyUp))
+         (not (tell app keyWindow))
+         (frontmost-window)))
+  (cond
+    [(not target) (tellv app sendEvent: e)]
+    [(and (= type NSEventTypeKeyDown) (tell app mainMenu)
+          (tell #:type _BOOL (tell app mainMenu) performKeyEquivalent: e))
+     (void)]
+    [else (tellv target sendEvent: e)]))
+(define (frontmost-window)
+  (define ws (tell app orderedWindows))
+  (for/first ([i (in-range (tell #:type _NSUInteger ws count))]
+              #:when (let ([w (tell ws objectAtIndex: #:type _NSUInteger i)])
+                       (and (tell #:type _BOOL w isVisible) (tell #:type _BOOL w canBecomeKeyWindow))))
+    (tell ws objectAtIndex: #:type _NSUInteger i)))
 
 ;; ---- the queue of host events ----------------------------------------------------------------------
 
@@ -167,5 +202,6 @@
 (define (start!)
   (unless started?
     (set! started? #t)
+    (tellv app finishLaunching)
     (post-dummy-event) ; nextEventMatchingMask: can hang on its first call without one (racket/gui's note)
     (unsafe-set-sleep-in-thread! sleep-until-event write-fd)))

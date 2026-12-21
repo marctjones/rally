@@ -6,7 +6,9 @@
 ;;
 ;;   (open-native-window b tree #:title s #:width w #:height h #:theme t) -> native-window
 ;;       t: a theme or a thunk giving one, as make-root takes; with #:follow-appearance a procedure
-;;       ('light or 'dark -> theme), the window follows the desktop's light and dark mode.
+;;       ('light or 'dark -> theme), the window follows the desktop's light and dark mode. #:on-close
+;;       is a thunk run (on the host's thread) when the person closes the window, before it closes;
+;;       native-window-close! does not run it.
 ;;   (native-window-root w)  (native-window-close! w)  (native-window-render! w)
 ;;   (native-host-run! b)    runs the loop on this thread until b's last window closes
 ;;   (native-host-step! b #:timeout s)  one turn of it;  (open-windows b)
@@ -34,13 +36,14 @@
          "../../accessibility-bridge.rkt" "backend.rkt")
 
 (struct native-window (backend handle root [bitmap #:mutable] [pending? #:mutable]
-                       [closed? #:mutable] [times #:mutable] [session #:mutable] follow))
+                       [closed? #:mutable] [times #:mutable] [session #:mutable] follow on-close))
 
 (provide
  (contract-out
   [open-native-window (->* (backend? element?)
                            (#:title string? #:width real? #:height real? #:theme any/c
-                            #:follow-appearance (or/c #f (-> (or/c 'light 'dark) any/c)))
+                            #:follow-appearance (or/c #f (-> (or/c 'light 'dark) any/c))
+                            #:on-close (-> any))
                            native-window?)]
   [native-window? (-> any/c boolean?)]
   [native-window-root (-> native-window? root?)]
@@ -71,7 +74,7 @@
 (define started (make-hasheq))   ; backend -> #t once started
 
 (define (open-native-window b tree #:title [title "Rally"] #:width [w 640] #:height [h 480]
-                            #:theme [theme #f] #:follow-appearance [follow #f])
+                            #:theme [theme #f] #:follow-appearance [follow #f] #:on-close [on-close void])
   (unless (hash-ref started b #f) ((backend-start! b)) (hash-set! started b #t))
   (define nw-box (box #f))
   (define (render-now) (let ([nw (unbox nw-box)]) (when nw (render! nw))))
@@ -81,7 +84,7 @@
   (define t (if follow (follow ((backend-appearance b))) theme))
   (define r (make-root tree #:width (max 1 cw) #:height (max 1 ch) #:scale scale #:theme t
                        #:request-frame (lambda () (request! (unbox nw-box)))))
-  (define nw (native-window b handle r #f #f #f '() #f follow))
+  (define nw (native-window b handle r #f #f #f '() #f follow on-close))
   (set-box! nw-box nw)
   (hash-set! windows handle nw)
   (attach-bridge! nw)
@@ -180,7 +183,8 @@
        (cond
          [(host-frame? e) (render! nw)]
          [(host-resize? e) (request! nw)]
-         [(host-close? e) (native-window-close! nw)]
+         ;; the person closed it (close box, Command-W, Quit): the program hears so, then it closes
+         [(host-close? e) (unless (native-window-closed? nw) ((native-window-on-close nw)) (native-window-close! nw))]
          [(host-pointer? e)
           (root-pointer! r (host-pointer-type e) (host-pointer-x e) (host-pointer-y e)
                          #:button (or (host-pointer-button e) 'left) #:clicks (max 1 (host-pointer-clicks e))

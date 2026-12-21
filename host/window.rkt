@@ -19,8 +19,12 @@
 ;; that opened them; racket/gui's run on its own eventspace.
 ;;
 ;;   (current-host) -> 'cocoa, 'gtk, 'gui or 'headless
-;;   (open-window tree #:title #:width #:height #:theme #:follow-appearance) -> a window
+;;   (open-window tree #:title #:width #:height #:theme #:follow-appearance #:on-close) -> a window
 ;;       #:follow-appearance: ('light or 'dark -> theme); the window follows the desktop's mode
+;;       #:on-close: a thunk run once, on the host's thread, when the person closes the window
+;;       (close box, Command-W, Quit), before it closes; window-close! does not run it
+;;   (set-app-name! s)       the application's name in the menu bar and the Dock (macOS); call it
+;;                           before the first window opens
 ;;   (window-root w)  (window-close! w)  (window-closed? w)  (window-run-frame! w)
 ;;   (set-menu-bar! mb)      menu-bar.rkt's data as the menu bar, updated in place
 ;;   (wait-for-windows)      returns when every window is closed
@@ -55,7 +59,7 @@
  (contract-out
   [current-host (-> (or/c 'cocoa 'gtk 'gui 'headless))]
   [open-window (->* (element?) (#:title string? #:width size/c #:height size/c #:theme any/c
-                                #:follow-appearance (or/c #f (-> mode/c any/c)))
+                                #:follow-appearance (or/c #f (-> mode/c any/c)) #:on-close (-> any))
                     any/c)]
   [window-root (-> any/c root?)]
   [window-close! (-> any/c any)]
@@ -79,11 +83,14 @@
                     #:default (or/c #f exact-nonnegative-integer?))
                    void?)]
   [wait-for-answer (-> (-> (-> any/c void?) any) any/c)]
-  [headless-control (-> procedure?)]))
+  [headless-control (-> procedure?)]
+  [headless-close-box! (-> any/c void?)]
+  [set-app-name! (-> string? void?)]))
 
 (define-runtime-module-path-index gui-host "gui/window.rkt")
 (define-runtime-module-path-index cocoa-backend-module "cocoa/backend.rkt")
 (define-runtime-module-path-index gtk-backend-module "gtk/backend.rkt")
+(define-runtime-module-path-index cocoa-app-module "cocoa/app.rkt")
 
 (define (choose)
   (define h (getenv "RALLY_HOST"))
@@ -115,6 +122,15 @@
   the-backend)
 (define (native?) (and (memq host '(cocoa gtk headless)) #t))
 
+;; The headless host's close box: the person closes w, as a click on it would
+(define (headless-close-box! w) ((headless-control) 'close! (native-window-handle w)) (void))
+
+;; The application's name, before the first window: on Cocoa the process's name (menu bar, Dock);
+;; elsewhere the window titles carry the name
+(define (set-app-name! s)
+  (when (eq? host 'cocoa) ((dynamic-require cocoa-app-module 'set-app-name!) s))
+  (void))
+
 ;; The headless host's control (test-backend.rkt): post host events, read its windows' presents.
 (define (headless-control)
   (unless (eq? host 'headless) (raise-arguments-error 'headless-control "the host is not headless" "host" host))
@@ -125,15 +141,15 @@
 (define current-bar #f)
 
 (define (open-window tree #:title [title ""] #:width [width 480] #:height [height 320] #:theme [theme #f]
-                     #:follow-appearance [follow #f])
+                     #:follow-appearance [follow #f] #:on-close [on-close void])
   (cond
     [(native?)
      (define w (open-native-window (backend) tree #:title title #:width width #:height height #:theme theme
-                                   #:follow-appearance follow))
+                                   #:follow-appearance follow #:on-close on-close))
      (when current-bar (set-bar! w current-bar))
      w]
     [else ((gui 'open-window) tree #:title title #:width width #:height height #:theme theme
-                              #:follow-appearance follow)]))
+                              #:follow-appearance follow #:on-close on-close)]))
 
 (define (window-root w) (if (native?) (native-window-root w) ((gui 'window-root) w)))
 (define (window-close! w) (if (native?) (native-window-close! w) ((gui 'window-close!) w)))

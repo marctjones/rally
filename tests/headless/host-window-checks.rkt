@@ -77,6 +77,17 @@
   (check-equal? outer 'outer)
   (check-equal? (reverse order) '(inner 0)))
 
+(test-case "#:on-close runs when the person closes a window, not when the program does"
+  (define closed 0)
+  (define w3 (open-window (column (text "z")) #:on-close (lambda () (set! closed (add1 closed)))))
+  (define answer (wait-for-answer (lambda (done) (headless-close-box! w3) (call-after 200 (lambda () (done (window-closed? w3))))))) 
+  (check-true answer)
+  (check-equal? closed 1)
+  (define w4 (open-window (column (text "z")) #:on-close (lambda () (set! closed (add1 closed)))))
+  (window-close! w4)
+  (turns 2)
+  (check-equal? closed 1))
+
 (test-case "racket/gui was never loaded"
   (check-false (module-declared? 'racket/gui/base #f)))
 

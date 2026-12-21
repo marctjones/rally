@@ -46,6 +46,7 @@
 ;; the window's tree, and (tree ok* name*) a twin of it for the headless host: an element belongs
 ;; to one tree, so the twin needs elements of its own
 (define (tree [ok ok] [name name]) (column #:padding 10 #:gap 6 #:align 'start ok name))
+(set-app-name! "Rally Checks")
 (define w (open-window (tree) #:title "Rally on Cocoa" #:width 320 #:height 160 #:theme light-theme))
 (define h (native-window-handle w))
 (define view (view-of h))
@@ -108,6 +109,26 @@
   (check-equal? (text-field-value name) "ab")
   (type! "z" 6 #:flags (arithmetic-shift 1 20))     ; Command-Z
   (check-equal? (text-field-value name) "abc" "a Command shortcut reaches the field"))
+
+;; Posted to the process (as CGEventPostToPid does) while the application is not active: no key window
+(test-case "a key posted to the application reaches the frontmost window's focused field"
+  (define NSApp (tell (objc_lookUpClass "NSApplication") sharedApplication))
+  (check-false (tell NSApp keyWindow) "RALLY_NO_ACTIVATE: the window was ordered in without becoming key")
+  (define before (text-field-value name))
+  (define e (tell NSEvent keyEventWithType: #:type _NSUInteger 10 location: #:type _NSPoint (make-NSPoint 0.0 0.0)
+                  modifierFlags: #:type _NSUInteger 0 timestamp: #:type _double 0.0
+                  windowNumber: #:type _NSInteger 0 context: #f
+                  characters: #:type _NSString "d" charactersIgnoringModifiers: #:type _NSString "d"
+                  isARepeat: #:type _BOOL #f keyCode: #:type _ushort 2))
+  (tellv NSApp postEvent: e atStart: #:type _BOOL #f)
+  (settle)
+  (check-equal? (string-length (text-field-value name)) (add1 (string-length before)))
+  (check-true (regexp-match? #rx"d" (text-field-value name))))
+
+(test-case "the application's name is the program's (menu bar, Dock)"
+  (check-equal? (ns->string (tell (tell (objc_lookUpClass "NSProcessInfo") processInfo) processName)) "Rally Checks")
+  (define info (tell (tell (objc_lookUpClass "NSBundle") mainBundle) infoDictionary))
+  (check-equal? (ns->string (tell info objectForKey: #:type _NSString "CFBundleName")) "Rally Checks"))
 
 ;; ---- the input method ---------------------------------------------------------------------------------
 

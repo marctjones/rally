@@ -8,6 +8,7 @@
 ;;            (control 'windows)      the open handles, oldest first
 ;;            (control 'presents h)   (list bitmap damage) of the last 64 presents to h, newest first
 ;;            (control 'resize! h w height [scale])  change a window's size and queue host-resize
+;;            (control 'close! h)     the person closes h (its close box): queue host-close
 ;;            (control 'title h)      (control 'accessibility h) the updates the bridge was handed
 ;;   current-file-choice: what a file dialog answers, a procedure
 ;;       (mode title directory name filters multiple? -> (listof path-string) or #f); default: cancelled
@@ -65,6 +66,7 @@
   (define (control msg . args)
     (case msg
       [(post!) (post! (car args))]
+      [(close!) (post! (host-close (car args)))]
       [(windows) (filter (lambda (t) (not (twin-closed? t))) wins)]
       [(presents) (twin-presents (car args))]
       [(title) (twin-title (car args))]
