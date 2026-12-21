@@ -31,6 +31,8 @@
 ;;
 ;;   (name #:prop value ... child ...)  a new element; an unknown keyword is an error naming the
 ;;                                       closest property; #f children are dropped
+;;   (inputs type #:prop value ... child ...)   what an element would be made from, as a value: an
+;;                                       element's rebuild compares it with the last one (rally #146)
 ;;   property  property-source                     a value, and which of the three sources gave it
 ;;   set-property!  clear-property!                    for element authors: an element's own change
 ;;   run-callback!                                     calls what a callback property holds, through the invoker
@@ -56,7 +58,9 @@
          invalidate! clear-flag! flag?
          element-focusable? element-visible? element-enabled? element-style-states
          make-element bind-property! check-bound-values? element-binding set-uncontrolled! fresh-element-id
-         size/c callback/c key-spec/c element-in-flow?)
+         size/c callback/c key-spec/c element-in-flow?
+         (rename-out [make-inputs inputs]) inputs? inputs-type inputs-key inputs-arguments inputs-children
+         inputs-with-key same-inputs? inputs->element update-element! element-inputs)
 
 ;; ---- classes --------------------------------------------------------------------------------------
 
@@ -75,8 +79,9 @@
 (define (element-types) (hash-values registry))
 
 ;; (properties [name default affect ... option ...] ...): a list of properties. An affect is measure,
-;; arrange, paint, accessibility or style; the options are #:inherits (it inherits) and #:contract c (a flat
-;; contract on its values, checked by constructors).
+;; arrange, paint, accessibility or style; the options are #:inherits (it inherits), #:contract c (a flat
+;; contract on its values, checked by constructors) and #:incomparable (two values cannot be compared,
+;; as a painter's cannot, so a new one always counts as changed).
 (define-syntax (properties stx)
   (syntax-case stx ()
     [(_ clause ...)
@@ -84,17 +89,18 @@
         #,@(for/list ([c (in-list (syntax->list #'(clause ...)))])
              (syntax-case c ()
                [(name default rest ...)
-                (let loop ([rest (syntax->list #'(rest ...))] [affects '()] [inherits? #f] [contract #'any/c])
+                (let loop ([rest (syntax->list #'(rest ...))] [affects '()] [inherits? #f] [contract #'any/c] [comparable? #t])
                   (cond
                     [(null? rest)
                      #`(make-property-spec 'name default #:inherits? #,inherits?
                                   #:affects '#,(if (null? affects) '(paint) (reverse affects))
-                                  #:contract #,contract)]
-                    [(eq? (syntax-e (car rest)) '#:inherits) (loop (cdr rest) affects #t contract)]
+                                  #:contract #,contract #:comparable? #,comparable?)]
+                    [(eq? (syntax-e (car rest)) '#:inherits) (loop (cdr rest) affects #t contract comparable?)]
+                    [(eq? (syntax-e (car rest)) '#:incomparable) (loop (cdr rest) affects inherits? contract #f)]
                     [(and (eq? (syntax-e (car rest)) '#:contract) (pair? (cdr rest)))
-                     (loop (cddr rest) affects inherits? (cadr rest))]
-                    [(identifier? (car rest)) (loop (cdr rest) (cons (syntax-e (car rest)) affects) inherits? contract)]
-                    [else (raise-syntax-error 'props "expected an affect, #:inherits or #:contract" c (car rest))]))])))]))
+                     (loop (cddr rest) affects inherits? (cadr rest) comparable?)]
+                    [(identifier? (car rest)) (loop (cdr rest) (cons (syntax-e (car rest)) affects) inherits? contract comparable?)]
+                    [else (raise-syntax-error 'props "expected an affect, #:inherits, #:incomparable or #:contract" c (car rest))]))])))]))
 
 ;; Contracts the properties share.
 (define size/c (or/c #f (>=/c 0)))
@@ -146,7 +152,7 @@
          [clip-children? #f paint #:contract boolean?]
          ;; backdrop: (el g w h -> any), drawn under the element's own paint and its children (a
          ;; toolbar's band, drawn from its element style by a control function)
-         [backdrop #f paint #:contract (or/c #f (procedure-arity-includes/c 4))]
+         [backdrop #f paint #:incomparable #:contract (or/c #f (procedure-arity-includes/c 4))]
          ;; roving: a group that is one stop in the Tab order. Tab enters it at the descendant last
          ;; focused (the first at the start); the arrow keys along its axis, Home and End move among
          ;; its focusable descendants, wrapping (the WAI-ARIA roving tab index)
@@ -219,6 +225,14 @@
            (size 0 0) (rect 0 0 0 0) #f #f #f (make-hasheq)))
 (define (seteq*) '())
 
+;; A value given for property name of type c, or a signal's current value, meets the property's
+;; contract, or the caller is blamed.
+(define (check-argument c name v)
+  (define p (type-property c name))
+  (define v* (if (signal? v) (signal-ref v) v))
+  (unless (property-accepts? p v*)
+    (raise-argument-error (element-type-name c) (format "~a for #:~a" (contract-name (property-spec-contract p)) name) v*)))
+
 ;; The constructor: keywords set properties, positional arguments are children (#f dropped), and a
 ;; non-element first argument sets the type's content property. It accepts exactly the type's
 ;; properties as keywords (plus #:key), so procedure-keywords lists them and Racket rejects any other
@@ -227,11 +241,7 @@
 (define (element-constructor c)
   (define kws (sort (cons '#:key (for/list ([n (in-hash-keys (element-type-props c))]) (string->keyword (symbol->string n))))
                     keyword<?))
-  (define (check! name v)
-    (define p (type-property c name))
-    (define v* (if (signal? v) (signal-ref v) v))
-    (unless (property-accepts? p v*)
-      (raise-argument-error (element-type-name c) (format "~a for #:~a" (contract-name (property-spec-contract p)) name) v*)))
+  (define (check! name v) (check-argument c name v))
   (define proc
     (make-keyword-procedure
      (lambda (kws vals . args)
@@ -262,7 +272,8 @@
 ;; each change. Binding is one way, as in gui-easy: data flows down, and a control reports a change
 ;; through its callback without writing into the signal; the caller decides whether to store it.
 ;; The observer holds the element weakly and drops itself once the element is gone, so a dropped
-;; element leaves nothing behind on a long-lived signal.
+;; element leaves nothing behind on a long-lived signal; so does one whose property has since been
+;; given another value or signal (update-element!).
 (define (bind-property! el name o)
   (define p (the-property el name))
   (hash-set! (element-locals el) name (signal-ref o))
@@ -270,7 +281,7 @@
   (define wb (make-weak-box el))
   (signal-observe! o (lambda (v)
                        (define e (weak-box-value wb))
-                       (cond [e (check-bound-value e p o v) (set-property! e name v)]
+                       (cond [(and e (eq? (element-binding e name) o)) (check-bound-value e p o v) (set-property! e name v)]
                              [else signal-drop]))))
 ;; A bound property's later values meet its contract too, or the element keeps the value it has and
 ;; the error, which names the signal, goes to the invoker: the code that set the signal is at fault,
@@ -364,6 +375,116 @@
   (define b (element-bounds el))
   (for/fold ([r b]) ([a (in-list (element-ancestors el))])
     (rect-translate r (rect-x (element-bounds a)) (rect-y (element-bounds a)))))
+
+;; ---- inputs: rebuilding without redoing ----------------------------------------------------------
+;;
+;; What an element is made from, as a value: its type, its key, its arguments (property name -> value
+;; or signal) and its children (inputs, or elements already made). Code that runs a view again gives
+;; the new inputs to the element made from the old ones. The type's property table says which
+;; arguments changed; only those are set, and an element and subtree whose inputs are the same are
+;; not touched at all (docs/DESIGN.md §6, "Skipping unchanged subtrees"; rally #146).
+(struct inputs (type key arguments children))
+
+;; (inputs type #:prop value ... child ...): takes what type's constructor takes, and checks as much,
+;; but makes nothing. A child is inputs or an element; #f is dropped.
+(define make-inputs
+  (make-keyword-procedure
+   (lambda (kws vals c . args)
+     (unless (element-type? c) (raise-argument-error 'inputs "element-type?" c))
+     (define content (element-type-content c))
+     (define (child? v) (or (inputs? v) (element? v)))
+     (define content? (and content (pair? args) (car args) (not (child? (car args)))))
+     (define kids (filter values (if content? (cdr args) args)))
+     (for ([k (in-list kids)] #:unless (child? k)) (raise-argument-error (element-type-name c) "(or/c inputs? element?)" k))
+     (define-values (key given)
+       (for/fold ([key #f] [given (if content? (hasheq content (car args)) (hasheq))])
+                 ([k (in-list kws)] [v (in-list vals)])
+         (define name (string->symbol (keyword->string k)))
+         (if (eq? name 'key) (values v given) (values key (hash-set given name v)))))
+     (for ([(name v) (in-hash given)])
+       (unless (type-property c name) (raise-arguments-error (element-type-name c) (format "no property ~a" name)))
+       (check-argument c name v))
+     (define keys (filter values (map child-key kids)))
+     (define twice (check-duplicates keys))
+     (when twice (raise-arguments-error (element-type-name c) "two children have one key" "key" twice))
+     (inputs c key given kids))))
+
+;; The same inputs under another key: a keyed view's items name their elements.
+(define (inputs-with-key i key) (struct-copy inputs i [key key]))
+
+(define (child-key k) (if (inputs? k) (inputs-key k) (element-key k)))
+
+;; Whether b asks for what a did. An argument the table marks #:incomparable never is the same.
+(define (same-inputs? a b)
+  (and (eq? (inputs-type a) (inputs-type b))
+       (equal? (inputs-key a) (inputs-key b))
+       (same-arguments? (inputs-type a) (inputs-arguments a) (inputs-arguments b))
+       (let loop ([as (inputs-children a)] [bs (inputs-children b)])
+         (cond [(null? as) (null? bs)]
+               [(null? bs) #f]
+               [else (and (same-child? (car as) (car bs)) (loop (cdr as) (cdr bs)))]))))
+(define (same-child? a b)
+  (if (and (inputs? a) (inputs? b)) (same-inputs? a b) (eq? a b)))
+(define (same-arguments? c as bs)
+  (and (= (hash-count as) (hash-count bs))
+       (for/and ([(name v) (in-hash as)])
+         (define new (hash-ref bs name none))
+         (and (not (eq? new none)) (property-same? (type-property c name) v new)))))
+
+;; The inputs el was last given, or #f for an element its constructor made.
+(define (element-inputs el) (hash-ref (element-data el) 'inputs #f))
+
+(define (inputs->element i)
+  (define el (make-element (inputs-type i) #:key (inputs-key i)))
+  (for ([(name v) (in-hash (inputs-arguments i))])
+    (if (signal? v) (bind-property! el name v) (hash-set! (element-locals el) name v)))
+  (for ([k (in-list (inputs-children i))]) (append-child! el (if (inputs? k) (inputs->element k) k)))
+  (hash-set! (element-data el) 'inputs i)
+  el)
+
+;; The element for i, given the one made from earlier inputs: el itself, with what changed set, when
+;; its type and key are i's; else a new one, for the caller to put in el's place.
+(define (update-element! el i)
+  (define old (element-inputs el))
+  (cond
+    [(not (and old (eq? (inputs-type old) (inputs-type i)) (equal? (inputs-key old) (inputs-key i)))) (inputs->element i)]
+    [(same-inputs? old i) el]
+    [else
+     (update-arguments! el (inputs-arguments old) (inputs-arguments i))
+     (update-children! el (inputs-children i))
+     (hash-set! (element-data el) 'inputs i)
+     el]))
+
+(define (update-arguments! el old new)
+  (for ([name (in-hash-keys old)] #:unless (hash-has-key? new name))
+    (unbind! el name)
+    (clear-property! el name))
+  (for ([(name v) (in-hash new)])
+    (define p (the-property el name))
+    (unless (property-same? p (hash-ref old name none) v)
+      (unbind! el name)
+      (cond [(signal? v) (define before (hash-ref (element-locals el) name none))
+                         (bind-property! el name v)
+                         (unless (property-same? p before (signal-ref v)) (changed! el p))]
+            [(property-spec-comparable? p) (set-property! el name v)]
+            [else (hash-set! (element-locals el) name v) (changed! el p)]))))
+;; The signal's observer sees that it is no longer the property's, and goes at its next change.
+(define (unbind! el name)
+  (when (element-binding el name) (hash-remove! (hash-ref (element-data el) 'bindings) name)))
+
+;; A child with a key continues the old child with that key; one without continues the next old child
+;; without, in order, when the types agree.
+(define (update-children! el new)
+  (define old (element-children el))
+  (define by-key (for/hash ([c (in-list old)] #:when (element-key c)) (values (element-key c) c)))
+  (define kids
+    (for/fold ([acc '()] [unkeyed (filter (lambda (c) (not (element-key c))) old)] #:result (reverse acc))
+              ([k (in-list new)])
+      (define key (child-key k))
+      (define was (if key (hash-ref by-key key #f) (and (pair? unkeyed) (car unkeyed))))
+      (values (cons (cond [(element? k) k] [was (update-element! was k)] [else (inputs->element k)]) acc)
+              (if (or key (null? unkeyed)) unkeyed (cdr unkeyed)))))
+  (unless (and (= (length kids) (length old)) (andmap eq? kids old)) (set-children! el kids)))
 
 ;; ---- states and flags -------------------------------------------------------------------------------
 

@@ -15,6 +15,12 @@
 ;;
 ;;   (keyed-view files (lambda (f) (file-row f)) #:key file-path #:gap 2)
 ;;
+;; For either, make may give inputs (element.rkt) in place of an element. Then a change updates the
+;; element made before, when it is of the same type, in what differs: what is the same is not made,
+;; set or laid out again (rally #146).
+;;
+;;   (signal-view doc (lambda (d) (inputs text-type (doc-title d))))
+;;
 ;; Both take the keywords of the element they make, and those are checked against its properties, so
 ;; their contracts leave the keywords open and the two positional arguments are checked here.
 (require racket/contract/base "../geom.rkt" "../signal.rkt" "../private/element.rkt" "../layout.rkt" "../view.rkt")
@@ -27,7 +33,7 @@
 (define (check-arguments who v make)
   (unless (signal? v) (raise-argument-error who "signal?" 0 v make))
   (unless (and (procedure? make) (procedure-arity-includes? make 1))
-    (raise-argument-error who "(-> any/c element?)" 1 v make)))
+    (raise-argument-error who "(-> any/c (or/c element? inputs?))" 1 v make)))
 
 (define make-signal-view
   (procedure-rename
@@ -62,12 +68,17 @@
     [(and (hash-has-key? data 'child) (equal? (hash-ref data 'shown) v)) (hash-ref data 'child)]
     [else
      (define keep (and (property el 'keep?) (hash-ref! data 'kept make-hash)))
-     (define k (if keep (hash-ref! keep v (lambda () ((property el 'make) v))) ((property el 'make) v)))
-     (unless (element? k)
-       (raise-result-error 'signal-view "element?" k))
+     (define (made)
+       (define k ((property el 'make) v))
+       (cond [(element? k) k]
+             [(not (inputs? k)) (raise-result-error 'signal-view "(or/c element? inputs?)" k)]
+             ;; a kept child stays as it is, for its own value to come back to
+             [(or keep (not (hash-ref data 'child #f))) (inputs->element k)]
+             [else (update-element! (hash-ref data 'child) k)]))
+     (define k (if keep (hash-ref! keep v made) (made)))
      (hash-set! data 'shown v)
      (hash-set! data 'child k)
-     (set-children! el (list k))
+     (unless (equal? (element-children el) (list k)) (set-children! el (list k)))
      k]))
 
 (define-element signal-view

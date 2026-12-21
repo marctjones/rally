@@ -38,6 +38,17 @@
   [insert-child! (-> element? element? exact-nonnegative-integer? any)]
   [remove-child! (-> element? element? any)]
   [set-children! (-> element? (listof element?) any)]
+  ;; what an element is made from, as a value; rebuilding one from new inputs
+  [inputs (unconstrained-domain-> inputs?)]
+  [inputs? (-> any/c boolean?)]
+  [inputs-type (-> inputs? element-type?)]
+  [inputs-key (-> inputs? any/c)]
+  [inputs-arguments (-> inputs? (and/c hash? immutable?))]
+  [inputs-children (-> inputs? (listof (or/c inputs? element?)))]
+  [same-inputs? (-> inputs? inputs? boolean?)]
+  [inputs->element (-> inputs? element?)]
+  [update-element! (-> element? inputs? element?)]
+  [element-inputs (-> element? (or/c #f inputs?))]
   ;; where it is, after layout
   [element-size (-> element? size?)]
   [element-bounds (-> element? rect?)]
