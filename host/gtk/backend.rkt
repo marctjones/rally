@@ -480,6 +480,38 @@
     [else (log-info "rally gtk: no accessibility bridge: ~a" (accesskit-available?)) #f]))
 (define (bridge-of gw) (for/first ([b (in-list bridges)] #:when (eq? (car b) gw)) (cadddr b)))
 
+;; ---- displays and full screen ---------------------------------------------------------------------
+
+;; Each monitor, in GDK's order, with what to do with it: (proc monitor) -> v, the monitor's reference
+;; released after.
+(define (map-monitors proc)
+  (call-as-atomic
+   (lambda ()
+     (define display (gdk_display_get_default))
+     (if (not display)
+         '()
+         (let ([model (gdk_display_get_monitors display)])
+           (for/list ([i (in-range (g_list_model_get_n_items model))])
+             (define m (g_list_model_get_item model i))
+             (begin0 (proc m) (g_object_unref m))))))))
+
+(define (screens)
+  (map-monitors (lambda (m)
+                  (define r (make-GdkRectangle 0 0 0 0))
+                  (gdk_monitor_get_geometry m r)
+                  (host-screen (GdkRectangle-x r) (GdkRectangle-y r) (GdkRectangle-width r) (GdkRectangle-height r)
+                               (gdk_monitor_get_scale_factor m)))))
+
+(define (set-fullscreen! gw i)
+  (call-as-atomic
+   (lambda ()
+     (cond
+       [i (define model (gdk_display_get_monitors (gdk_display_get_default)))
+          (define m (g_list_model_get_item model i))
+          (gtk_window_fullscreen_on_monitor (gwin-window gw) m)
+          (g_object_unref m)]
+       [else (gtk_window_unfullscreen (gwin-window gw))]))))
+
 ;; ---- the backend ------------------------------------------------------------------------------------
 
 (define gtk-backend
@@ -501,4 +533,5 @@
            (lambda () mode)
            choose-file!
            ;; alerts: GtkAlertDialog still to come; until then every alert is dismissed
-           ask-choice!))
+           ask-choice!
+           screens set-fullscreen!))

@@ -127,6 +127,20 @@
          (rule* #:part 'expander #:states '(disabled) 'foreground 'text-disabled)
          (rule* #:part 'detail 'foreground 'text-2)
          (rule* #:part 'disabled 'foreground 'text-disabled))
+   ;; the data grid: cells on the surface, lines between them, letters and numbers in a band
+   'grid-view
+   (list (rule* 'background 'surface 'border 'stroke 'foreground 'text)
+         (rule* #:states '(disabled) 'foreground 'text-disabled)
+         (rule* #:part 'gridline 'border 'divider)
+         (rule* #:part 'heading 'background 'control 'foreground 'text-2 'border 'stroke)
+         (rule* #:part 'heading-selected 'background 'subtle-pressed 'foreground 'text)
+         (rule* #:part 'header 'font 'body-strong)
+         (rule* #:part 'row-header 'background 'control 'font 'body-strong)
+         (rule* #:part 'section 'background 'subtle-hover 'font 'body-strong)
+         (rule* #:part 'selected 'background 'selection 'foreground 'on-selection)
+         (rule* #:part 'active 'border 'text-2)
+         (rule* #:part 'editor 'background 'surface 'border 'accent 'foreground 'text 'radius 0)
+         (rule* #:part 'editor-selection 'background 'selection 'foreground 'on-selection))
    ;; a list in a popup (a choice's): a surface with a border
    'popup-list
    (list (rule* 'background 'surface 'border 'stroke 'foreground 'text 'radius 'radius-md)

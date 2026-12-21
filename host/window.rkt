@@ -5,11 +5,12 @@
 ;;             Cocoa backend (host/cocoa/). The default on macOS.
 ;;   gtk       Linux and other Unix (Wayland or X11): GTK 4 through the driver and host/gtk/. The
 ;;             default there.
+;;   win32     Windows 10 and 11: user32, gdi32 and IMM32 through the driver and host/win32/ (rally
+;;             #54). The default there.
 ;;   headless  no OS: the driver over host/native/test-backend.rkt, for tests of an application.
 ;;             The clipboard is in memory, choose-file answers from current-file-choice
 ;;             (test-backend.rkt: mode title directory name filters multiple? -> paths or #f),
 ;;             and nothing runs until run-host-step! (or wait-for-windows) does
-;; Windows has no host yet (rally #54): there, an unset RALLY_HOST is an error.
 ;; Only the chosen host's modules are instantiated.
 ;;
 ;; The menu bar: macOS (cocoa) shows set-menu-bar!'s data as the application's native menu bar.
@@ -21,7 +22,7 @@
 ;;
 ;; Windows are driven while wait-for-windows (or run-host-step!) runs on the thread that opened them.
 ;;
-;;   (current-host) -> 'cocoa, 'gtk or 'headless
+;;   (current-host) -> 'cocoa, 'gtk, 'win32 or 'headless
 ;;   (open-window tree #:title #:width #:height #:theme #:follow-appearance #:on-close #:menu-bar?) -> a window
 ;;       #:follow-appearance: ('light or 'dark -> theme); the window follows the desktop's mode
 ;;       #:on-close: a thunk run once, on the host's thread, when the person closes the window
@@ -47,6 +48,10 @@
 ;;       it does not block: (on-done paths) runs later, paths a list of path strings or #f if
 ;;       cancelled. filters: (list (list label (list glob ...)) ...), e.g. '(("Markdown" ("*.md")))
 ;;   (system-appearance) -> 'light or 'dark
+;;   (screens) -> (listof host-screen)   the displays, the main one first: host-screen-x -y -w -h
+;;                                       (points, desktop coordinates) and host-screen-scale
+;;   (window-set-fullscreen! w on? #:screen i)   w fills display i (default: the main one), or leaves
+;;                                       full screen; the window hears of its new size as a resize
 ;;   (ask-choice w message buttons on-done #:title #:detail #:default)
 ;;       the OS's alert over window w (or the oldest open one), not blocking: buttons 1 to 3
 ;;       labels, the affirmative first; #:default the index Return presses. (on-done index) runs
@@ -57,7 +62,9 @@
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
 (require racket/runtime-path racket/contract/base "../menu-bar.rkt" (only-in "../element.rkt" element?)
          (only-in "../root.rkt" root? root-element) "native/driver.rkt" "native/test-backend.rkt"
-         (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-appearance)
+         (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-appearance backend-screens
+                  backend-window-set-fullscreen! host-screen host-screen? host-screen-x host-screen-y
+                  host-screen-w host-screen-h host-screen-scale)
          (only-in "../elements/menu-strip.rkt" menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-content
                   menu-bar-frame-strip))
 (define size/c (and/c real? positive?))
@@ -66,8 +73,11 @@
 (define paths/c (or/c #f (listof string?)))
 (provide
  current-file-choice current-choice-answer
+ host-screen host-screen? host-screen-x host-screen-y host-screen-w host-screen-h host-screen-scale
  (contract-out
-  [current-host (-> (or/c 'cocoa 'gtk 'headless))]
+  [screens (-> (listof host-screen?))]
+  [window-set-fullscreen! (->* (any/c boolean?) (#:screen exact-nonnegative-integer?) void?)]
+  [current-host (-> (or/c 'cocoa 'gtk 'win32 'headless))]
   [open-window (->* (element?) (#:title string? #:width size/c #:height size/c #:theme any/c
                                 #:follow-appearance (or/c #f (-> mode/c any/c)) #:on-close (-> any)
                                 #:menu-bar? boolean?)
@@ -102,25 +112,27 @@
 
 (define-runtime-module-path-index cocoa-backend-module "cocoa/backend.rkt")
 (define-runtime-module-path-index gtk-backend-module "gtk/backend.rkt")
+(define-runtime-module-path-index win32-backend-module "win32/backend.rkt")
 (define-runtime-module-path-index cocoa-app-module "cocoa/app.rkt")
 
 (define (default-host)
   (case (system-type 'os)
     [(macosx) 'cocoa]
     [(unix) 'gtk]
-    [else (error 'rally "no native host for ~a yet (rally #54); set RALLY_HOST=headless for tests"
-                 (system-type 'os))]))
+    [(windows) 'win32]
+    [else (error 'rally "no native host for ~a; set RALLY_HOST=headless for tests" (system-type 'os))]))
 (define (choose)
   (define h (getenv "RALLY_HOST"))
   (define (needs os name)
     (unless (eq? (system-type 'os) os)
-      (error 'rally "RALLY_HOST=~a needs ~a" name (if (eq? os 'macosx) "macOS" "Linux or another Unix"))))
+      (error 'rally "RALLY_HOST=~a needs ~a" name (case os [(macosx) "macOS"] [(windows) "Windows"] [else "Linux or another Unix"]))))
   (cond
     [(member h '(#f "")) (default-host)]
     [(equal? h "cocoa") (needs 'macosx "cocoa") 'cocoa]
     [(equal? h "gtk") (needs 'unix "gtk") 'gtk]
+    [(equal? h "win32") (needs 'windows "win32") 'win32]
     [(equal? h "headless") 'headless]
-    [else (error 'rally "unknown RALLY_HOST ~s: cocoa, gtk or headless" h)]))
+    [else (error 'rally "unknown RALLY_HOST ~s: cocoa, gtk, win32 or headless" h)]))
 (define host (choose))
 (define (current-host) host)
 
@@ -131,6 +143,12 @@
     (set! the-backend
           (case host
             [(gtk) (dynamic-require gtk-backend-module 'gtk-backend)]
+            [(win32)
+             ;; one window procedure per process: racket/gui's windows and Rally's would contend
+             ;; for the same message loop
+             (when (module-declared? 'racket/gui/base #f)
+               (error 'rally "the Win32 host cannot run in a process that has loaded racket/gui"))
+             (dynamic-require win32-backend-module 'win32-backend)]
             [(cocoa)
              ;; AppKit has one application per process, and racket/gui's would already be it
              (when (module-declared? 'racket/gui/base #f)
@@ -218,6 +236,13 @@
   (void))
 (define (oldest-window) (let ([ws (open-windows (backend))]) (and (pair? ws) (car ws))))
 (define (system-appearance) ((backend-appearance (backend))))
+(define (screens) (native-screens (backend)))
+(define (window-set-fullscreen! w on? #:screen [i 0])
+  (define n (length (screens)))
+  (when (and on? (>= i n))
+    (raise-arguments-error 'window-set-fullscreen! "no display has this index" "screen" i "displays" n))
+  ((backend-window-set-fullscreen! (backend)) (native-window-handle w) (and on? i))
+  (void))
 
 (define (ask-choice w message buttons on-done #:title [title #f] #:detail [detail #f] #:default [default #f])
   (define nw (or w (oldest-window)))

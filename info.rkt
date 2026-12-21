@@ -8,3 +8,7 @@
 (define pkg-desc "A widget toolkit for racket/gui canvases, drawn through racket/draw: inline input methods first")
 (define pkg-authors '("marctjones"))
 (define license 'MIT)
+;; rally-platform/ is a package of its own (rally #46), installed beside this one; until the split into
+;; packages (#1) this repository's root is also the rally package, so it leaves that folder alone.
+(define compile-omit-paths '("rally-platform"))
+(define test-omit-paths '("rally-platform"))

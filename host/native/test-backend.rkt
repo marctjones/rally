@@ -10,6 +10,8 @@
 ;;            (control 'resize! h w height [scale])  change a window's size and queue host-resize
 ;;            (control 'close! h)     the person closes h (its close box): queue host-close
 ;;            (control 'title h)      (control 'accessibility h) the updates the bridge was handed
+;;            (control 'fullscreen h) the index of the screen h fills, or #f
+;;   #:screens: the displays (screens answers them); default one 1440 x 900 display
 ;;   current-file-choice: what a file dialog answers, a procedure
 ;;       (mode title directory name filters multiple? -> (listof path-string) or #f); default: cancelled
 ;;   current-choice-answer: what an alert answers, (message buttons -> index or #f); default: dismissed
@@ -19,16 +21,17 @@
 (provide current-file-choice current-choice-answer
          (contract-out
           [make-test-backend (->* () (#:scale (and/c real? positive?) #:appearance (or/c 'light 'dark)
-                                  #:accessibility? boolean?)
+                                  #:accessibility? boolean? #:screens (listof host-screen?))
                                   (values backend? procedure?))]))
 
 (struct twin (id [title #:mutable] [w #:mutable] [h #:mutable] [scale #:mutable] [presents #:mutable]
-              [updates #:mutable] [closed? #:mutable]) #:transparent)
+              [updates #:mutable] [closed? #:mutable] [fullscreen #:mutable] [restore #:mutable]) #:transparent)
 
 ;; The newest records only, so a long test holds no growing history.
 (define (keep-recent l) (if (> (length l) 64) (take l 64) l))
 
-(define (make-test-backend #:scale [scale0 1] #:appearance [mode 'light] #:accessibility? [a11y? #t])
+(define (make-test-backend #:scale [scale0 1] #:appearance [mode 'light] #:accessibility? [a11y? #t]
+                           #:screens [screens (list (host-screen 0 0 1440 900 scale0))])
   (define queue '())
   (define sema (make-semaphore 0))
   (define wins '())
@@ -43,7 +46,7 @@
                (for ([_ (in-list q)]) (semaphore-try-wait? sema))
                q)
              (lambda (title w h render-now)
-               (define t (twin (length wins) title w h scale0 '() '() #f))
+               (define t (twin (length wins) title w h scale0 '() '() #f #f #f))
                (set! wins (append wins (list t)))
                t)
              (lambda (t bm damage) (set-twin-presents! t (keep-recent (cons (list bm damage) (twin-presents t)))))
@@ -62,7 +65,18 @@
                (define paths ((current-file-choice) mode title dir name filters multiple?))
                (post! (host-file-chosen t token (and paths (map (lambda (p) (if (path? p) (path->string p) p)) paths)))))
              (lambda (t message detail buttons default title token)
-               (post! (host-choice-made t token ((current-choice-answer) message buttons))))))
+               (post! (host-choice-made t token ((current-choice-answer) message buttons))))
+             (lambda () screens)
+             ;; full screen: the window takes the screen's size, and leaving gives the old size back
+             (lambda (t i)
+               (define sc (and i (list-ref screens i)))
+               (unless (equal? i (twin-fullscreen t))
+                 (cond
+                   [sc (unless (twin-fullscreen t) (set-twin-restore! t (cons (twin-w t) (twin-h t))))
+                       (set-twin-w! t (host-screen-w sc)) (set-twin-h! t (host-screen-h sc))]
+                   [else (set-twin-w! t (car (twin-restore t))) (set-twin-h! t (cdr (twin-restore t)))])
+                 (set-twin-fullscreen! t i)
+                 (post! (host-resize t (twin-w t) (twin-h t) (twin-scale t)))))))
   (define (control msg . args)
     (case msg
       [(post!) (post! (car args))]
@@ -70,6 +84,7 @@
       [(windows) (filter (lambda (t) (not (twin-closed? t))) wins)]
       [(presents) (twin-presents (car args))]
       [(title) (twin-title (car args))]
+      [(fullscreen) (twin-fullscreen (car args))]
       [(accessibility) (twin-updates (car args))]
       [(appearance!) (set! mode (car args)) (post! (host-appearance mode))]
       [(resize!)

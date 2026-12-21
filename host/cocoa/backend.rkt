@@ -17,7 +17,7 @@
 (provide cocoa-backend window-ns-view window-ns-window window-composition window-presented-argb
          window-present-path window-accessibility window-closed?)
 
-(import-class NSObject NSView NSWindow NSArray NSTrackingArea NSPasteboard NSEvent)
+(import-class NSObject NSView NSWindow NSArray NSTrackingArea NSPasteboard NSEvent NSScreen)
 
 ;; ---- a window's state -----------------------------------------------------------------------------
 
@@ -348,6 +348,44 @@
                      mode title directory name filters multiple?
                      (lambda (paths) (queue-event! (host-file-chosen w token paths)))))
 
+;; ---- displays and full screen ---------------------------------------------------------------------
+
+;; NSScreen's screens, the one with the menu bar first; AppKit's frames are y-up from the main
+;; screen's bottom left, the desktop's coordinates here y-down from its top left.
+(define (ns-screens)
+  (define arr (tell NSScreen screens))
+  (for/list ([i (in-range (tell #:type _NSUInteger arr count))])
+    (tell arr objectAtIndex: #:type _NSUInteger i)))
+
+(define (screens)
+  (with-autorelease
+    (define all (ns-screens))
+    (define main-h (if (null? all) 0 (NSSize-height (NSRect-size (tell #:type _NSRect (car all) frame)))))
+    (for/list ([sc (in-list all)])
+      (define r (tell #:type _NSRect sc frame))
+      (define o (NSRect-origin r)) (define z (NSRect-size r))
+      (host-screen (NSPoint-x o) (- main-h (+ (NSPoint-y o) (NSSize-height z))) (NSSize-width z) (NSSize-height z)
+                   (tell #:type _CGFloat sc backingScaleFactor)))))
+
+(define NSWindowStyleMaskFullScreen (arithmetic-shift 1 14))
+(define NSWindowCollectionBehaviorFullScreenPrimary (arithmetic-shift 1 7))
+(define (fullscreen? nsw) (not (zero? (bitwise-and (tell #:type _NSUInteger nsw styleMask) NSWindowStyleMaskFullScreen))))
+
+;; Full screen as AppKit does it (the window gets a Space of its own on that display): the window
+;; moves to the display first, since toggleFullScreen: fills the display the window is on.
+(define (set-fullscreen! w i)
+  (with-autorelease
+    (define nsw (window-ns-window w))
+    (cond
+      [i
+       (define sc (list-ref (ns-screens) i))
+       (when (fullscreen? nsw) (tellv nsw toggleFullScreen: #:type _pointer #f))
+       (tellv nsw setCollectionBehavior: #:type _NSUInteger
+              (bitwise-ior (tell #:type _NSUInteger nsw collectionBehavior) NSWindowCollectionBehaviorFullScreenPrimary))
+       (tellv nsw setFrame: #:type _NSRect (tell #:type _NSRect sc visibleFrame) display: #:type _BOOL #t)
+       (tellv nsw toggleFullScreen: #:type _pointer #f)]
+      [(fullscreen? nsw) (tellv nsw toggleFullScreen: #:type _pointer #f)])))
+
 ;; Quit (Command-Q, the application menu): each window gets a close, as its close box would give.
 (add-quit-hook! (lambda () (for ([w (in-list windows)]) (queue-event! (host-close w)))))
 
@@ -359,4 +397,5 @@
            (lambda (w r) (set-window-caret! w r))
            (lambda (w on?) (void)) ; every typing key goes through the input method already
            set-menu-bar-for! attach-accessibility!
-           clipboard-text set-clipboard-text! appearance choose-file! ask-choice!))
+           clipboard-text set-clipboard-text! appearance choose-file! ask-choice!
+           screens set-fullscreen!))
