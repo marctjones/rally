@@ -54,3 +54,46 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = Linux ]; then run="xvfb-run -a"; else run=""; fi
           $run racket -l racket/base -l rally -e '(void)'
+
+  # Idiom checks (issue #28): they report and do not fail the build yet. Their findings are in the
+  # job's summary. Architecture rules (layers, no define-element in controls/) are tests above.
+  idioms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: ${{ env.RACKET_VERSION }}
+          variant: CS
+          distribution: full
+      - name: Install rackmac-text and Rally
+        run: |
+          raco pkg install --scope user --auto --batch "$RACKMAC_TEXT"
+          raco pkg install --scope user --auto --batch --link --name rally "$PWD"
+      - name: Package dependencies (raco setup --check-pkg-deps)
+        run: |
+          { echo '## Package dependencies'; echo '```';
+            xvfb-run -a raco setup --check-pkg-deps --unused-pkg-deps --pkgs rally 2>&1 | tail -40 || true;
+            echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Install the checkers
+        run: raco pkg install --scope user --auto --batch resyntax review cover || true
+      - name: raco review (unused bindings, shadowing, bad forms)
+        run: |
+          { echo '## raco review'; echo '```';
+            for f in *.rkt */*.rkt */*/*.rkt; do raco review "$f" 2>&1 || true; done | grep -v '^$' | head -300;
+            echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Resyntax (refactoring suggestions)
+        run: |
+          { echo '## Resyntax'; echo '```';
+            xvfb-run -a racket -l- resyntax/cli analyze --package rally 2>&1 | tail -300 || true;
+            echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Coverage (raco cover)
+        run: |
+          { echo '## Coverage'; echo '```';
+            xvfb-run -a raco cover -f text tests 2>&1 | tail -80 || true;
+            echo '```'; } >> "$GITHUB_STEP_SUMMARY"
