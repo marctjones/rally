@@ -269,6 +269,43 @@ methods.
 rasteriser (owner, 2026-12-21: native hosts do not mean Skia). Planned: per-element display lists through a
 recording `gfx`, which also makes the drawing seam a frozen interface a later backend implements (#134).
 
+### Containing a change
+
+Two rules bound how far one change spreads. Marc approved both on 2026-12-21, before C1. They are contracts that
+element types and applications can rely on now. The engine work that makes them cheap comes later.
+
+**Skipping unchanged subtrees** (#146). When Rally rebuilds or reconciles an element whose inputs have not
+changed, it does no work for that element or its subtree. This is the counterpart of Compose's skipping, with
+`define-element` doing the job of Compose's compiler. Rebuilds happen in the swap and keyed forms of
+`signal-view`, in row views (#137) and in the views-as-data renderer (C3).
+
+- An element's inputs must be comparable with `equal?`. Inputs are its property arguments, its content, its key
+  and its children's descriptions. Comparable values are immutable structs (transparent or prefab), immutable
+  hashes and lists, numbers, strings and symbols. Signals compare by identity.
+- `define-element` generates the skip check from its property table. Given new inputs for an existing element, it
+  compares each one with the old. When all are equal, the element and its subtree stay untouched.
+- Closures compare by `eq?`, so a view that makes a fresh `lambda` on each call defeats the skip. Actions (C1) are
+  the comparable form, because an action compares equal by its id and its procedure.
+- The table marks a property whose values cannot be compared, such as a painter procedure. It always counts as
+  changed.
+
+This fits one-way state. Signals update properties in place, and most changes never rebuild anything. The skip
+check covers the rebuilds that remain, and it gives views as data a cheap re-render.
+
+**Relayout and repaint boundaries** (#147). The layout contract says which elements stop a change from
+spreading:
+
+- **Relayout boundary.** An element laid out under tight constraints, or with a fixed width and height. A size
+  change below it is laid out again from the boundary, and the climb stops there when the boundary's own size does
+  not change. The engine work is #133.
+- **Repaint boundary.** An element that clips its children to its bounds (scroll areas, split-pane panes, the text
+  view, dock panes), or one in the overlay layer (popups, menus, tooltips). A paint change inside it damages only
+  its bounds.
+- An element type may declare itself a boundary in `define-element`. Otherwise the rules above decide.
+  Applications do not set boundaries.
+- Display lists (#134) stay internal. They are how the engine replays a clean subtree, and they are not public
+  API. Tests read them through a test-only module.
+
 ## 7. Accessibility
 
 `accessibility.rkt` builds an AccessKit-shaped tree: each visible element is a node with its id, role, name,
@@ -507,4 +544,4 @@ at layer 1 (signals call it); text layout at layer 2; `dock-apply` and the dock 
 - The exact form of the row hook for virtualised views (section 11): it keeps today's `'children` shape until #120
   and #137 settle it.
 - gui-easy's operators in a later `rally/compat`, and contacting gui-easy's authors before Rally is announced.
-- The quality issues from the review not tied to a milestone: #131 to #134, #141.
+- The quality issues not tied to a C milestone: #131 to #134, #141, #146, #147.
