@@ -1,0 +1,10 @@
+#lang info
+;; rally-platform (rally #46): the non-GUI platform services, collection rally/platform. One
+;; contracted interface per service, a backend per OS chosen once at start-up, and a test backend.
+;; It needs only racket/base and the FFI, so a program without a GUI can install and use it alone.
+(define collection 'multi)
+(define deps '("base"))
+(define build-deps '("rackunit-lib" "scribble-lib" "racket-doc"))
+(define pkg-desc "Rally's platform services without a GUI: files, watching, search, processes, paths, credentials, spelling")
+(define pkg-authors '("marctjones"))
+(define license 'MIT)

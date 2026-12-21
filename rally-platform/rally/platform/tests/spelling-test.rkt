@@ -1,0 +1,44 @@
+#lang racket/base
+;; The spelling service on the system's own checker (NSSpellChecker, ISpellChecker or Enchant), the
+;; same checks on every OS, plus the test backend. Linux CI needs Enchant and an English dictionary.
+(require rackunit racket/list rally/platform/spelling)
+
+(define (spans ms) (for/list ([m (in-list ms)]) (cons (misspelling-start m) (misspelling-end m))))
+
+(test-case "the system's checker finds a misspelled word and suggests the fix"
+  (define text "I saw teh cat")
+  (define found (check-spelling text #:language "en-US"))
+  (check-equal? (spans found) '((6 . 9)))
+  (check-not-false (member "the" (misspelling-suggestions (first found)))))
+
+(test-case "the system's checker accepts a correct sentence"
+  (check-equal? (check-spelling "The quick brown fox jumps over the lazy dog." #:language "en-US") '())
+  (check-equal? (check-spelling "" #:language "en-US") '()))
+
+(test-case "positions count characters, not bytes or UTF-16 units"
+  ;; ü is two bytes in UTF-8; the emoji is two UTF-16 units: both come before the misspelling
+  (define text (string-append "Grüße " (string (integer->char #x1F600)) " teh"))
+  (define found (filter (lambda (m) (equal? (substring text (misspelling-start m) (misspelling-end m)) "teh"))
+                        (check-spelling text #:language "en-US")))
+  (check-equal? (spans found) '((8 . 11))))
+
+(test-case "the system's checker lists English among its languages"
+  (check-not-false (for/or ([l (in-list (spelling-languages))]) (regexp-match? #rx"^en" l))))
+
+(test-case "a learned word is accepted until it is forgotten"
+  (define word "Zxqvrallyplatformword")
+  (learn-word! word #:language "en-US")
+  (check-equal? (check-spelling word #:language "en-US") '())
+  (forget-word! word #:language "en-US")
+  (check-equal? (spans (check-spelling word #:language "en-US")) (list (cons 0 (string-length word)))))
+
+(test-case "the test backend checks against its word list"
+  (parameterize ([current-spelling-backend (make-test-spelling-backend '("I" "saw" "the" "cat" "don't"))])
+    (define found (check-spelling "I saw teh cat, don’t I"))
+    (check-equal? (spans found) '((6 . 9)))
+    (check-equal? (misspelling-suggestions (first found)) '("the"))
+    (learn-word! "teh")
+    (check-equal? (check-spelling "teh") '())
+    (forget-word! "teh")
+    (check-equal? (length (check-spelling "teh")) 1)
+    (check-equal? (spelling-languages) '("en-US"))))

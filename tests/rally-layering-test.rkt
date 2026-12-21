@@ -48,12 +48,13 @@
     (check-false (regexp-match? #rx"racket/gui|\"[.][.]/gui/" (code-of p))
                  (format "~a requires racket/gui" (file-name-from-path p)))))
 
+;; rally-platform/ is its own package with its own layering test (rally-platform/rally/platform/tests/).
 (test-case "rally modules require only their own layer or lower ones"
   (define files (for*/list ([p (in-directory rally)]
                             #:when (regexp-match? #rx"[.]rkt$" (path->string p))
                             ;; "/"-separated on every platform, as the table names them
                             [rel (in-value (string-join (map path->string (explode-path (find-relative-path rally (simple-form-path p)))) "/"))]
-                            #:unless (regexp-match? #rx"(^|/)(compiled|tests|tools|[.]git)/" rel))
+                            #:unless (regexp-match? #rx"(^|/)(compiled|tests|tools|[.]git)/|^rally-platform/" rel))
                   rel))
   (check-true (> (length files) 20) "the listing finds the modules")
   (for ([rel (in-list files)])
