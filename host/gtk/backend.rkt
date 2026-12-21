@@ -16,19 +16,26 @@
 ;; Menus: a Linux window has no native menu bar here; Rally draws its own (rally #37).
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/schedule
-         "../native/backend.rkt" "../../geom.rkt" "ffi.rkt")
+         "../native/backend.rkt" "../native/accesskit.rkt" "../../geom.rkt" "ffi.rkt")
 (provide (contract-out [gtk-backend backend?]
                        [gtk-available? (c:-> (or/c #t string?))]
-                       [gtk-window-widget (c:-> any/c any/c)]))
+                       [gtk-window-widget (c:-> any/c any/c)]
+                       [gtk-window-draw-scale (c:-> any/c (or/c #f real?))]
+                       [gtk-window-draw-times (c:-> any/c (listof real?))]))
 
 ;; ---- the queue the signal handlers fill -------------------------------------------------------
 (define queue '())          ; newest first
 (define queue-sema (make-semaphore 0))
 (define (post! e) (set! queue (cons e queue)) (semaphore-post queue-sema))
 
-;; Callbacks must outlive the C objects that hold them.
+;; Callbacks must outlive the C objects that hold them: a window's live in its own box, dropped
+;; when the window is destroyed; the process's in `kept`.
 (define kept '())
-(define (keep! v) (set! kept (cons v kept)) v)
+(define current-keep (make-parameter #f))
+(define (keep! v)
+  (define b (current-keep))
+  (if b (set-box! b (cons v (unbox b))) (set! kept (cons v kept)))
+  v)
 (define (cb proc type) (keep! (function-ptr proc type)))
 (define (connect! obj signal type proc) (g_signal_connect_data obj signal (cb proc type) #f #f 0))
 
@@ -93,9 +100,15 @@
 
 ;; ---- windows ------------------------------------------------------------------------------------
 (struct gwin (window area im key [surface #:mutable] [pw #:mutable] [ph #:mutable] [s #:mutable]
-              [w #:mutable] [h #:mutable] [input? #:mutable] [closed? #:mutable] [native-surface #:mutable])
+              [w #:mutable] [h #:mutable] [input? #:mutable] [closed? #:mutable] [native-surface #:mutable]
+              [draw-scale #:mutable] [tick #:mutable] [callbacks #:mutable] [draw-times #:mutable])
   #:authentic)
 (define (gtk-window-widget gw) (gwin-window gw))
+;; The device scale of the Cairo target GTK last gave the draw function: equal to the frame's scale
+;; when the frame reaches the screen without resampling.
+(define (gtk-window-draw-scale gw) (gwin-draw-scale gw))
+;; Milliseconds GTK's draw function took, newest first (the last 240): the present's other half.
+(define (gtk-window-draw-times gw) (gwin-draw-times gw))
 
 (define (scale-of gw)
   (define ns (gwin-native-surface gw))
@@ -137,6 +150,9 @@
 
 (define (open-window title w h render-now)
   (start!)
+  (define callbacks (box '()))
+  (parameterize ([current-keep callbacks]) (open-window* title w h callbacks)))
+(define (open-window* title w h callbacks)
   (define win (gtk_window_new))
   (gtk_window_set_title win title)
   (gtk_window_set_default_size win (exact-round w) (exact-round h))
@@ -145,18 +161,24 @@
   (gtk_window_set_child win area)
   (define im (gtk_im_multicontext_new))
   (define key (gtk_event_controller_key_new))
-  (define gw (gwin win area im key #f 0 0 1 (exact-round w) (exact-round h) #f #f #f))
+  (define gw (gwin win area im key #f 0 0 1 (exact-round w) (exact-round h) #f #f #f #f #f callbacks '()))
+  ;; one frame-clock callback per window, made once: a callback made per frame would be kept forever
+  (set-gwin-tick! gw (cb (lambda (w clock data) (post! (host-frame gw)) #f) _tick-cb))
 
   ;; drawing: paint what was presented
   (gtk_drawing_area_set_draw_func
    area (cb (lambda (a cr cw ch data)
               (define s (gwin-surface gw))
               (when s
+                (define t0 (current-inexact-milliseconds))
+                (set-gwin-draw-scale! gw (let-values ([(x y) (cairo_surface_get_device_scale (cairo_get_target cr))]) x))
                 (cairo_save cr)
                 (cairo_scale cr (/ 1.0 (gwin-s gw)) (/ 1.0 (gwin-s gw)))
                 (cairo_set_source_surface cr s 0.0 0.0)
                 (cairo_paint cr)
-                (cairo_restore cr)))
+                (cairo_restore cr)
+                (set-gwin-draw-times! gw (let ([l (cons (- (current-inexact-milliseconds) t0) (gwin-draw-times gw))])
+                                          (if (> (length l) 240) (take l 240) l)))))
             _draw-cb)
    #f #f)
   (connect! area "resize" _resize-cb
@@ -216,8 +238,8 @@
               (post! (host-text gw 'compose s cursor 0))))
   (connect! im "preedit-end" _void-cb (lambda (ctx data) (post! (host-text gw 'compose "" 0 0))))
   (define focus (gtk_event_controller_focus_new))
-  (connect! focus "enter" _void-cb (lambda (c data) (when (gwin-input? gw) (gtk_im_context_focus_in im)) (post! (host-focus gw #t))))
-  (connect! focus "leave" _void-cb (lambda (c data) (when (gwin-input? gw) (gtk_im_context_focus_out im)) (post! (host-focus gw #f))))
+  (connect! focus "enter" _void-cb (lambda (c data) (when (gwin-input? gw) (gtk_im_context_focus_in im)) (post! (host-focus gw #t)) (let ([a (bridge-of gw)]) (when a (accesskit-set-window-focused! a #t)))))
+  (connect! focus "leave" _void-cb (lambda (c data) (when (gwin-input? gw) (gtk_im_context_focus_out im)) (post! (host-focus gw #f)) (let ([a (bridge-of gw)]) (when a (accesskit-set-window-focused! a #f)))))
   (gtk_widget_add_controller area focus)
 
   (gtk_window_present win)
@@ -276,17 +298,20 @@
 
 (define (request-frame! gw)
   (unless (gwin-closed? gw)
-    (gtk_widget_add_tick_callback (gwin-area gw)
-                                  (cb (lambda (w clock data) (post! (host-frame gw)) #f) _tick-cb)
-                                  #f #f)
-    ;; a window that is not mapped yet has no frame clock ticks: wake GLib so it maps
-    (void)))
+    (call-as-atomic (lambda () (gtk_widget_add_tick_callback (gwin-area gw) (gwin-tick gw) #f #f)))))
 
 (define (close! gw)
   (unless (gwin-closed? gw)
     (set-gwin-closed?! gw #t)
-    (call-as-atomic (lambda () (gtk_window_destroy (gwin-window gw))))
-    (when (gwin-surface gw) (cairo_surface_destroy (gwin-surface gw)) (set-gwin-surface! gw #f))))
+    (call-as-atomic (lambda ()
+                      (gtk_im_context_set_client_widget (gwin-im gw) #f)
+                      (gtk_window_destroy (gwin-window gw))
+                      (g_object_unref (gwin-im gw))))
+    (when (gwin-surface gw) (cairo_surface_destroy (gwin-surface gw)) (set-gwin-surface! gw #f))
+    (set! bridges (filter (lambda (b) (not (eq? (car b) gw))) bridges))
+    ;; GTK has dropped its handlers with the widgets; let the window's callbacks go after the
+    ;; events already queued for it are drained
+    (set-gwin-callbacks! gw #f)))
 
 (define (set-input-rect! gw r)
   (when r
@@ -308,22 +333,22 @@
 ;; ---- the clipboard --------------------------------------------------------------------------------
 (define (clipboard) (gdk_display_get_clipboard (gdk_display_get_default)))
 (define _async-cb (_fun _pointer _pointer _pointer -> _void))
+(define read-done #f) (define read-text #f)
+(define read-cb (cb (lambda (src res data)
+                      (define p (gdk_clipboard_read_text_finish src res #f))
+                      (set! read-text (and p (begin0 (cast p _pointer _string/utf-8) (g_free p))))
+                      (set! read-done #t))
+                    _async-cb))
 (define (clipboard-text)
-  (define done #f) (define text #f)
-  (define k (function-ptr (lambda (src res data)
-                            (define p (gdk_clipboard_read_text_finish src res #f))
-                            (set! text (and p (begin0 (cast p _pointer _string/utf-8) (g_free p))))
-                            (set! done #t))
-                          _async-cb))
-  (call-as-atomic (lambda () (gdk_clipboard_read_text_async (clipboard) #f k #f)))
+  (set! read-done #f) (set! read-text #f)
+  (call-as-atomic (lambda () (gdk_clipboard_read_text_async (clipboard) #f read-cb #f)))
   (define until (+ (current-inexact-milliseconds) 1000))
   (let loop ()
-    (unless (or done (> (current-inexact-milliseconds) until))
+    (unless (or read-done (> (current-inexact-milliseconds) until))
       (call-as-atomic (lambda () (g_main_context_iteration (g_main_context_default) #f)))
       (sync/timeout 0.005 the-glib-evt)
       (loop)))
-  (keep! k)
-  text)
+  read-text)
 (define (set-clipboard-text! s) (call-as-atomic (lambda () (gdk_clipboard_set_text (clipboard) s))))
 
 ;; ---- light and dark: the desktop settings portal ------------------------------------------------
@@ -355,18 +380,28 @@
          _dbus-cb)
      #f #f)))
 
-;; ---- the backend ------------------------------------------------------------------------------------
+;; ---- accessibility: AccessKit's AT-SPI adapter, one per window -----------------------------------
+(define bridges '())   ; (list gw evt pump! ak)
 (define (attach-accessibility gw full)
-  (and (file-exists? (collapse "accesskit.rkt"))
-       ((dynamic-require (collapse "accesskit.rkt") 'gtk-accessibility-adapter) gw full post!)))
-(define-values (here-dir) (let-values ([(d n _) (split-path (variable-reference->module-source (#%variable-reference)))]) d))
-(define (collapse f) (build-path here-dir f))
+  (cond
+    [(eq? (accesskit-available?) #t)
+     (define-values (adapter evt pump! a)
+       (make-accesskit-adapter (lambda (id action arg) (post! (host-accessibility-action gw id action arg)))
+                               #:window-name (lambda () (gtk_window_get_title (gwin-window gw)))))
+     (set! bridges (cons (list gw evt pump! a) bridges))
+     (accesskit-set-window-focused! a #t)
+     adapter]
+    [else (log-info "rally gtk: no accessibility bridge: ~a" (accesskit-available?)) #f]))
+(define (bridge-of gw) (for/first ([b (in-list bridges)] #:when (eq? (car b) gw)) (cadddr b)))
+
+;; ---- the backend ------------------------------------------------------------------------------------
 
 (define gtk-backend
   (backend 'gtk start!
-           (lambda () (choice-evt the-glib-evt (semaphore-peek-evt queue-sema)))
+           (lambda () (apply choice-evt the-glib-evt (semaphore-peek-evt queue-sema) (map cadr bridges)))
            (lambda ()
              (run-ready!)
+             (for ([b (in-list bridges)]) ((caddr b)))
              (define q (reverse queue))
              (set! queue '())
              (for ([_ (in-list q)]) (semaphore-try-wait? queue-sema))

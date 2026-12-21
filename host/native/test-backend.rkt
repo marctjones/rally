@@ -6,7 +6,7 @@
 ;;   (make-test-backend #:scale s #:appearance m) -> (values backend control)
 ;;   control: (control 'post! event)  queue a host event (a window handle is what open-window gave)
 ;;            (control 'windows)      the open handles, oldest first
-;;            (control 'presents h)   (list bitmap damage) of each present to h, newest first
+;;            (control 'presents h)   (list bitmap damage) of the last 64 presents to h, newest first
 ;;            (control 'resize! h w height [scale])  change a window's size and queue host-resize
 ;;            (control 'title h)      (control 'accessibility h) the updates the bridge was handed
 (require racket/contract/base racket/list "backend.rkt")
@@ -17,6 +17,9 @@
 
 (struct twin (id [title #:mutable] [w #:mutable] [h #:mutable] [scale #:mutable] [presents #:mutable]
               [updates #:mutable] [closed? #:mutable]) #:transparent)
+
+;; The newest records only, so a long test holds no growing history.
+(define (keep-recent l) (if (> (length l) 64) (take l 64) l))
 
 (define (make-test-backend #:scale [scale0 1] #:appearance [mode 'light] #:accessibility? [a11y? #t])
   (define queue '())
@@ -36,7 +39,7 @@
                (define t (twin (length wins) title w h scale0 '() '() #f))
                (set! wins (append wins (list t)))
                t)
-             (lambda (t bm damage) (set-twin-presents! t (cons (list bm damage) (twin-presents t))))
+             (lambda (t bm damage) (set-twin-presents! t (keep-recent (cons (list bm damage) (twin-presents t)))))
              (lambda (t) (values (twin-w t) (twin-h t)))
              twin-scale
              set-twin-title!
@@ -44,7 +47,7 @@
              (lambda (t) (post! (host-frame t)))
              void void void
              (lambda (t full)
-               (and a11y? (lambda (u) (set-twin-updates! t (cons u (twin-updates t))))))
+               (and a11y? (lambda (u) (set-twin-updates! t (keep-recent (cons u (twin-updates t)))))))
              (lambda () clip)
              (lambda (s) (set! clip s))
              (lambda () mode)))

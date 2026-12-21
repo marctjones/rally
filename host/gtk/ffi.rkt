@@ -41,6 +41,7 @@
 (define-gtk gtk_get_minor_version (_fun -> _uint))
 (define-gtk gtk_window_new (_fun -> _pointer))
 (define-gtk gtk_window_set_title (_fun _pointer _string/utf-8 -> _void))
+(define-gtk gtk_window_get_title (_fun _pointer -> _string/utf-8))
 (define-gtk gtk_window_set_default_size (_fun _pointer _int _int -> _void))
 (define-gtk gtk_window_set_child (_fun _pointer _pointer -> _void))
 (define-gtk gtk_window_present (_fun _pointer -> _void))

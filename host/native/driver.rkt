@@ -160,8 +160,11 @@
          [(host-menu? e) (let ([a (host-menu-id e)]) (when (procedure? a) (a)))]
          [(host-accessibility-action? e)
           (define s (native-window-session nw))
-          (when s (accessibility-action! s (host-accessibility-action-id e) (host-accessibility-action-action e)
-                                         (host-accessibility-action-arg e)))]))]))
+          ;; AccessKit's click is press, toggle or select, whichever the node has
+          (define a (host-accessibility-action-action e))
+          (when s
+            (for/or ([act (in-list (if (memq a '(press click)) '(press toggle select) (list a)))])
+              (accessibility-action! s (host-accessibility-action-id e) act (host-accessibility-action-arg e))))]))]))
 
 (define (event-window e)
   (cond [(host-pointer? e) (host-pointer-window e)] [(host-wheel? e) (host-wheel-window e)]
