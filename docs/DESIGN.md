@@ -18,6 +18,9 @@ Where it comes from:
   sections on #120, #121, #123, #124, #126 and #127. **Those sections govern** where the redesign's wording
   differs, and this document follows them.
 
+**Status.** Signed by Marc on 2026-12-21 (15:52 UTC), as one of the core redesign's first-stage specifications.
+The items in section 12 stayed open at the sign-off.
+
 Sections 1 to 10 describe what is built. Section 11 is what the redesign changes, milestone by milestone.
 Section 12 lists what is still open.
 
