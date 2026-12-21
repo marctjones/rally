@@ -10,7 +10,7 @@
 (define colours
   '(window surface control control-hover control-pressed control-disabled subtle-hover subtle-pressed
     text text-2 text-disabled stroke stroke-strong divider line-highlight accent accent-hover accent-pressed
-    accent-text on-accent focus-outer focus-inner success caution error smoke selection on-selection shadow))
+    accent-text on-accent focus-outer focus-inner success caution match error smoke selection on-selection shadow))
 (define metrics
   '(radius-sm radius-md list-row-pad list-pad list-inset list-indent list-marker control-height))
 (define fonts '(bold caption body body-strong subtitle title display))

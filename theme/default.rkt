@@ -213,6 +213,7 @@
     (success         system-fill-color-success)
     (caution         system-fill-color-caution)
     (error           system-fill-color-critical)
+    (match           system-fill-color-caution-background)
     (smoke           smoke-fill-color-default)))
 (define semantic-roles (append (map car semantic) '(selection on-selection shadow)))
 
@@ -281,7 +282,7 @@
                       ;; hover and pressed fills are hues, not greys, in high contrast: a visible change
                       'control-hover (parse-color "#1A1A1A") 'control-pressed (parse-color "#333333")
                       'subtle-hover (parse-color "#1A1A1A") 'subtle-pressed (parse-color "#333333")
-                      'line-highlight (parse-color "#1A1A1A")
+                      'line-highlight (parse-color "#1A1A1A") 'match (parse-color "#333333")
                       'accent-hover (parse-color (hash-ref hc 'hotlight)) 'accent-pressed (parse-color (hash-ref hc 'hotlight))
                       'shadow (make-object color% 0 0 0 0.0))))
 

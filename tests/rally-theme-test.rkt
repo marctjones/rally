@@ -3,7 +3,7 @@
 ;; theme in every scheme, and a theme switch on a live tree; with the density, OS, type and motion
 ;; axes and the bundled font. Headless: no window.
 (require rackunit syntax/macro-testing racket/class racket/draw racket/list racket/set
-         "../color.rkt" "../theme.rkt" "../style.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
+         "../color.rkt" "../theme.rkt" "../text-style.rkt" "../style.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
          "../fonts.rkt" "../geom.rkt" "../icon.rkt" (only-in "../gfx.rkt" image-gfx)
          "../controls/base.rkt" "../controls/simple.rkt" "../elements/text-field.rkt"
          "../property.rkt" "../private/style-names.rkt" "../theme/default.rkt" "../theme/fluent-tokens.rkt" "../host/headless.rkt")
@@ -226,3 +226,12 @@
   (same (hash-ref style-properties 'background) semantic-roles)
   (same (hash-ref style-properties 'radius) (hash-keys default-metrics))
   (same (remq 'bold (hash-ref style-properties 'font)) (map car (hash->list type-sizes))))
+
+(test-case "contrast: every named text style on a text's ground, and on a search match"
+  (for* ([s (in-list schemes)] [(name style) (in-hash default-text-styles)] [ground '(surface match)])
+    (define t (cdr s))
+    (define ink (or (text-style-color style) 'text))
+    (check-true (>= (contrast-ratio (theme-color t ink) (theme-color t ground)) (if (eq? (car s) 'high-contrast) 7 4.5))
+                (format "~a ~a on ~a: ~a" (car s) name ground (contrast-ratio (theme-color t ink) (theme-color t ground)))))
+  (for ([s (in-list schemes)])
+    (check-false (equal? (color->hex (theme-color (cdr s) 'match)) (color->hex (theme-color (cdr s) 'selection))) "told from the selection")))

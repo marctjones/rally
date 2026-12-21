@@ -118,7 +118,7 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
 | 8 Windows | the host facade | `host/window.rkt` |
-| 9 Entry | the collection's entry and its info | `main.rkt`, `info.rkt` |
+| 9 Entry | the collection's entry and its info, and the demo editor | `main.rkt`, `info.rkt`, `demo/editor.rkt` |
 
 Layers 6 and 7 are unused. The test checks three more rules: the top-level modules (all but `main.rkt` and
 `info.rkt`) never require `host/`; nothing in the repository, tests and tools included, requires racket/gui (GTK 4
@@ -483,6 +483,7 @@ runs without a screen reader's support and `accesskit-available?` says why.
 - Property tests (rackcheck) for layout invariants, item-source changes and, from C2, `dock-apply`.
 - Budgets: the owner's typing gate is about 16 ms from keystroke to screen for small and normal documents; huge
   files are best effort. A 100,000-row list scrolls within 8 ms a frame with memory proportional to the viewport.
+  `tools/editor-bench.rkt` checks the typing gate in the demo editor on any host.
   `tools/host-bench.rkt` and `tools/host-frame-bench.rkt` measure frames per host, and `tools/engine-bench.rkt`
   counts the engine's work headless (layout hooks run, elements painted) and times it. Each performance change in
   #131 to #134 lands with a benchmark before and after.
@@ -622,7 +623,11 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   lines, 3 ms in a line of 100,000 characters, 6 ms with 1,000 styled ranges in view (medians; the slowest 9 ms).
 - Not built: images and elements as shown content (#174); dragging the scroll bar, and scrolling on while a selection is
   held past the edge (#175).
-- The Rally-only demo editor with the keystroke benchmark (#125) checks the 16 ms gate on every host.
+- `demo/editor.rkt` (#125) is an application on Rally alone: a dock of text views, actions, a menu bar, folding and
+  search. `tools/editor-bench.rkt` types into its whole window and fails when a median key is over 16 ms. On the owner's
+  Mac, in a Cocoa window of 1000 by 700 at scale 2, from the key to the frame handed to the window system: 3 ms in a
+  page of prose and in 60,000 lines, 6 ms with the text shown twice, 7 ms with 1,000 styled ranges in view, 9 ms in one
+  line of 100,000 characters (medians, 2026-12-21). GTK and Windows are still to be run.
 
 ### C2. The dock (#124, as amended)
 

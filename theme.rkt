@@ -25,7 +25,7 @@
 ;;
 ;; The roles controls use: surface (a box's fill), text, text-2 (quieter text), text-disabled,
 ;; stroke (outlines and rules), line-highlight (a sunk fill), selection, accent (focus, the chosen
-;; item), success, error. An app's theme may hold more; a role missing falls back to `text`.
+;; item), match (behind what a search found), success, error. An app's theme may hold more; a role missing falls back to `text`.
 (require racket/class racket/draw racket/contract/base "color.rkt" "text-style.rkt")
 ;; What is built is checked in full, once. What is read is not: every control reads its theme on every
 ;; frame, and walking the palette on each read doubled the frame's time.
@@ -90,7 +90,7 @@
           'keyword (text-style #:color 'accent) 'string (text-style #:color 'success)
           'comment (text-style #:color 'text-2 #:slant 'italic) 'dim (text-style #:color 'text-2)
           'hint (text-style #:color 'text-2 #:size 0.9) 'line-number (text-style #:color 'text-2 #:size 0.9)
-          'match (text-style #:background 'selection) 'error (text-style #:underline 'wavy #:color 'error)
+          'match (text-style #:background 'match) 'error (text-style #:underline 'wavy #:color 'error)
           'composition (text-style #:underline 'line)))
 
 (define (bold-of f)
@@ -130,7 +130,7 @@
 ;; rally's own: a light, quiet palette.
 (define default-theme
   (make-theme #:colors (hasheq 'surface "#F8F8F6" 'text "#2A2A28" 'text-2 "#686860" 'text-disabled "#888880"
-                               'stroke "#DCDCD4" 'line-highlight "#EFEFE9" 'selection "#D5E3D3"
+                               'stroke "#DCDCD4" 'line-highlight "#EFEFE9" 'selection "#D5E3D3" 'match "#F6E8B4"
                                'accent "#4A7C4A" 'success "#3A5C3A" 'error "#7A3526")))
 
 (define theme-source #f)

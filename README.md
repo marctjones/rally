@@ -29,6 +29,13 @@ cd rally
 raco test tests rally-text/tests
 ```
 
+[demo/editor.rkt](demo/editor.rkt) is a small text editor built on Rally alone: tabs that split, folding, find and a
+menu bar. [tools/editor-bench.rkt](tools/editor-bench.rkt) times a keystroke in it.
+
+```sh
+racket demo/editor.rkt README.md
+```
+
 ## License
 
 MIT, see [LICENSE](LICENSE).

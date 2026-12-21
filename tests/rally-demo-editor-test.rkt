@@ -1,0 +1,83 @@
+#lang racket/base
+;; The demo editor (demo/editor.rkt, #125) on the headless host: an application made of Rally alone edits a text in two
+;; views, folds, finds and saves.
+(require rackunit racket/file racket/string racket/system racket/runtime-path compiler/find-exe "../demo/editor.rkt" "../host/headless.rkt" "../root.rkt" "../signal.rkt" "../input.rkt" "../element.rkt"
+         "../text-lib.rkt" "../elements/text-view.rkt" "../elements/dock.rkt" "../semantics.rkt" "../accessibility.rkt" "../action.rkt" "../geom.rkt" "../theme/default.rkt")
+
+(define (open text #:choose-path [choose (lambda (mode name done) (done #f))])
+  (define e (make-editor #:choose-path choose))
+  (editor-open! e #:text text)
+  (define hl (make-headless (editor-view e) #:width 900 #:height 500 #:theme light-theme))
+  (root-focus! (headless-root hl) (editor-text-view e)) (headless-frame! hl)
+  (values e hl))
+(define (text-of e) (editor-state-string (text-view-document (editor-text-view e))))
+(define (run! e hl id) ((editor-action e id)) (headless-frame! hl))
+(define (type! hl s) (for ([c (in-string s)]) (headless-key! hl c)))
+(define (rows v) (length (text-content-runs ((semantics-text-runs (element-semantics v))))))
+
+;; the middle of the first tab's close button
+(define (tab-close-point e)
+  (define tab (let find ([el (editor-view e)]) (if (dock-tab? el) el (for/or ([c (in-list (element-children el))]) (find c)))))
+  (define b (element-absolute-bounds tab))
+  (values (- (rect-right b) 14) (+ (rect-y b) (/ (rect-h b) 2))))
+
+(test-case "typing shows in both views of a text, and undo in either takes it back"
+  (define-values (e hl) (open "one\ntwo"))
+  (run! e hl 'split)
+  (check-equal? (length (editor-text-views e)) 2)
+  (define second (editor-text-view e))
+  (root-focus! (headless-root hl) second)
+  (type! hl "x")
+  (check-equal? (map (lambda (v) (editor-state-string (text-view-document v))) (editor-text-views e)) '("xone\ntwo" "xone\ntwo"))
+  (check-equal? (signal-ref (editor-status e)) "Line 1, column 2")
+  (run! e hl 'undo)
+  (check-equal? (text-of e) "one\ntwo"))
+
+(test-case "a fold hides the selection in both views, moves with typing, and unfolds"
+  (define-values (e hl) (open "a\nb\nc\nd"))
+  (run! e hl 'split)
+  (text-view-select! (editor-text-view e) 1 5)
+  (run! e hl 'fold)
+  (check-equal? (map rows (editor-text-views e)) '(2 2))
+  (root-focus! (headless-root hl) (editor-text-view e))
+  (text-view-select! (editor-text-view e) 0 0) (type! hl "zz")
+  (check-equal? (map rows (editor-text-views e)) '(2 2))
+  (check-equal? (text-of e) "zza\nb\nc\nd" "the text is whole")
+  (run! e hl 'unfold)
+  (check-equal? (map rows (editor-text-views e)) '(4 4)))
+
+(test-case "Find Next selects each match and goes round"
+  (define-values (e hl) (open "ab x ab y AB"))
+  (signal-set! (editor-query e) "ab")
+  (define (selected) (call-with-values (lambda () (text-view-selection (editor-text-view e))) cons))
+  (run! e hl 'find-next) (check-equal? (selected) '(0 . 2))
+  (run! e hl 'find-next) (check-equal? (selected) '(5 . 7))
+  (run! e hl 'find-next) (check-equal? (selected) '(10 . 12) "whatever the case")
+  (run! e hl 'find-next) (check-equal? (selected) '(0 . 2)))
+
+(test-case "Save asks for a name once, writes the text, and a changed text's tab does not close"
+  (define dir (make-temporary-file "rally-editor-~a" 'directory))
+  (define asked 0)
+  (define-values (e hl) (open "" #:choose-path (lambda (mode name done) (set! asked (add1 asked)) (done (build-path dir "note.txt")))))
+  (type! hl "hi")
+  (define-values (x y) (tab-close-point e))
+  (headless-click! hl x y)
+  (check-equal? (length (editor-text-views e)) 1 "not saved, so still open")
+  (run! e hl 'save)
+  (root-focus! (headless-root hl) (editor-text-view e)) (type! hl "!") (run! e hl 'save)
+  (check-equal? asked 1)
+  (check-equal? (file->string (build-path dir "note.txt")) "hi!")
+  (define-values (x2 y2) (tab-close-point e))   ; the tab has the file's name now
+  (headless-click! hl x2 y2)
+  (check-equal? (editor-text-views e) '())
+  (check-false (action-enabled-now? (editor-action e 'save)))
+  (delete-directory/files dir))
+
+(define-runtime-path bench "../tools/editor-bench.rkt")
+(test-case "the keystroke benchmark runs on the headless host; the times are for a person to read"
+  (define env (environment-variables-copy (current-environment-variables)))
+  (environment-variables-set! env #"RALLY_HOST" #"headless")
+  (define out (open-output-string))
+  (check-true (parameterize ([current-environment-variables env] [current-output-port out])
+                (system* (find-exe) (path->string bench) "--keys" "5" "--report")))
+  (check-equal? (length (regexp-match* #rx"\\(editor-bench " (get-output-string out))) 6))

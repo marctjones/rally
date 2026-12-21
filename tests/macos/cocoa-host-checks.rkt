@@ -6,7 +6,7 @@
 ;; typing Japanese with the system's input method) is listed in the findings for rally #52.
 (require rackunit racket/class racket/draw ffi/unsafe ffi/unsafe/objc
          "../../geom.rkt" "../../element.rkt" "../../layout.rkt" "../../root.rkt" "../../menu-bar.rkt"
-         "../../controls/simple.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt"
+         "../../controls/simple.rkt" "../../elements/text-field.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string) "../../theme/default.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-handle native-window-frame-times open-windows)
          "../host-contract.rkt")
@@ -266,3 +266,40 @@
   (check-true (window-closed? w))
   (printf "cocoa host: ~a frames, median ~a ms\n" (length (native-window-frame-times w))
           (let ([l (sort (native-window-frame-times w) <)]) (if (null? l) 0 (list-ref l (quotient (length l) 2))))))
+
+;; ---- the text view (#123) ----------------------------------------------------------------------------
+
+(test-case "a text view takes AppKit's own keys and a composition"
+  (define tv (text-view (text-document "one\ntwo") #:grow 1 #:name "Text"))
+  (define w2 (open-window (column #:grow 1 tv) #:title "Rally text view" #:width 320 #:height 160 #:theme light-theme))
+  (define v2 (view-of (native-window-handle w2)))
+  (define win2 (nswin-of (native-window-handle w2)))
+  (settle)
+  (root-focus! (window-root w2) tv) (settle)
+  (define (now) (editor-state-string (text-view-document tv)))
+  (define (key2! chars code [flags 0])
+    (tellv v2 keyDown:
+           (tell NSEvent keyEventWithType: #:type _NSUInteger 10 location: #:type _NSPoint (make-NSPoint 0.0 0.0)
+                 modifierFlags: #:type _NSUInteger flags timestamp: #:type _double 0.0
+                 windowNumber: #:type _NSInteger (tell #:type _NSInteger win2 windowNumber) context: #f
+                 characters: #:type _NSString chars charactersIgnoringModifiers: #:type _NSString chars
+                 isARepeat: #:type _BOOL #f keyCode: #:type _ushort code))
+    (settle))
+  (define fn #x800000)   ; an arrow's event has the function flag
+  (key2! "a" 0) (key2! "b" 11)
+  (check-equal? (now) "abone\ntwo")
+  (key2! "\uF701" 125 fn) (key2! "c" 8)   ; Down
+  (check-equal? (now) "abone\ntwco")
+  (key2! "\r" 36)
+  (check-equal? (now) "abone\ntwc\no")
+  (key2! "\u007F" 51)
+  (check-equal? (now) "abone\ntwco")
+  (define none (make-NSRange (sub1 (arithmetic-shift 1 63)) 0))
+  (tellv v2 setMarkedText: #:type _NSString "に" selectedRange: #:type _NSRange (make-NSRange 1 0) replacementRange: #:type _NSRange none)
+  (settle)
+  (check-equal? (now) "abone\ntwco" "a composition is shown, not inserted")
+  (tellv v2 insertText: #:type _NSString "日" replacementRange: #:type _NSRange none)
+  (settle)
+  (check-equal? (now) "abone\ntwc日o")
+  (check-true (pair? (native-window-frame-times w2)))
+  (window-close! w2) (settle))
