@@ -8,11 +8,17 @@
 ;;   rect-contains?  rect-intersect  rect-union  rect-translate  rect-empty?
 ;;   merge-damage                                       at most `max-damage` rectangles, touching ones joined
 ;;   round-edge  place-rect                             edges, not sizes, rounded to device pixels
+;;   (popup-position anchor w h win #:placement p #:direction d)  -> (values x y): where a popup of
+;;       w x h goes beside the anchor rectangle, inside the window rectangle win. p: 'below (a
+;;       menu under its button), 'right (a submenu beside its item), 'pointer (a context menu or
+;;       a tooltip at a point: the anchor is that point, 0 x 0). It flips to the other side when
+;;       its own side lacks room and the other has more, then shifts to stay inside. Right to left,
+;;       'below aligns end edges and 'right opens to the left.
 (require racket/list racket/math)
 (provide (struct-out size) (struct-out rect) (struct-out bc)
          tight loose unbounded bc-constrain bc-deflate bc-with-max bc-tight? bc-bounded-w? bc-bounded-h?
          rect-contains? rect-intersect rect-union rect-translate rect-empty? rect-right rect-bottom
-         merge-damage max-damage round-edge place-rect)
+         merge-damage max-damage round-edge place-rect popup-position)
 
 (struct size (w h) #:transparent)
 (struct rect (x y w h) #:transparent)
@@ -84,3 +90,28 @@
 (define (place-rect x y w h scale)
   (define x0 (round-edge x scale)) (define y0 (round-edge y scale))
   (rect x0 y0 (- (round-edge (+ x w) scale) x0) (- (round-edge (+ y h) scale) y0)))
+
+;; ---- popups ---------------------------------------------------------------------------------------
+
+(define (popup-position anchor w h win #:placement [placement 'below] #:direction [direction 'ltr])
+  (define rtl? (eq? direction 'rtl))
+  (define (fit lo hi size v) (max lo (min v (- hi size))))
+  ;; one axis: the popup goes after `after` (or before `before`), flipping when that side lacks room
+  (define (side after before size lo hi prefer-after?)
+    (define room-after (- hi after)) (define room-before (- before lo))
+    (define after? (if prefer-after?
+                       (or (>= room-after size) (>= room-after room-before))
+                       (not (or (>= room-before size) (>= room-before room-after)))))
+    (fit lo hi size (if after? after (- before size))))
+  (define-values (wx wy wr wb) (values (rect-x win) (rect-y win) (rect-right win) (rect-bottom win)))
+  (case placement
+    [(below)
+     (values (fit wx wr w (if rtl? (- (rect-right anchor) w) (rect-x anchor)))
+             (side (rect-bottom anchor) (rect-y anchor) h wy wb #t))]
+    [(right)
+     (values (side (rect-right anchor) (rect-x anchor) w wx wr (not rtl?))
+             (fit wy wb h (rect-y anchor)))]
+    [(pointer)
+     (values (side (rect-x anchor) (rect-x anchor) w wx wr (not rtl?))
+             (side (rect-y anchor) (rect-y anchor) h wy wb #t))]
+    [else (raise-argument-error 'popup-position "(or/c 'below 'right 'pointer)" placement)]))

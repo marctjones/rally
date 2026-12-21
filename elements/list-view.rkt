@@ -1,0 +1,519 @@
+#lang racket/base
+;; list-view (layer 4; primitive): one collection of rows over an item source (item-source.rkt), with a
+;; selection, keyboard navigation, type-ahead and an optional hierarchy. A list, a tree, a menu and a
+;; tab strip are this element with a different role, which picks the navigation profile:
+;;
+;;   'list      Up, Down, Page Up, Page Down, Home, End; Return or a double click activates
+;;   'tree      the list's keys, plus Right (open, then first child) and Left (close, then parent);
+;;              a chevron per branch; a double click opens or closes and activates
+;;   'menu      the selection follows the pointer and wraps; disabled rows and separators are
+;;              skipped; a click, Return or Space activates; details (shortcuts) at the end
+;;   'tab-list  horizontal: Left and Right (mirrored right to left) select and wrap, Home, End
+;;   'list-box  the list's keys; a single click activates (a choice's list of choices)
+;;
+;;   (list-view #:source (tree-source roots children #:label name-of #:key path-of) #:role 'tree
+;;          #:expanded (hash) #:selected key
+;;          #:on-select (lambda (item) ...) #:on-activate (lambda (item) ...)
+;;          #:on-expand (lambda (item open?) ...))
+;;   (list-view #:source (list-source cmds #:label name #:cells (lambda (c) (list (category c) (keys c))))
+;;              #:columns '(("Command" #f) ("Category" 120) ("Shortcut" 120)) #:empty "No commands")
+;;   a plain list with columns: the label is the first, the source's cells the rest; a non-empty
+;;   heading adds a heading row. #:empty is what the list says when it has no rows.
+;;   (list-view-scroll-to! el key)  (list-view-rows el)  (list-view-expand! el key open?)  (list-view-top el)
+;;
+;; A list or tree with no separators has rows of one height and is virtualized: only the rows in
+;; view are drawn or reported to assistive technology, so 100,000 rows cost what 30 do. A menu, a tab
+;; strip, or a list with separators measures every row and shows them all. Selection and open rows
+;; are keys, so they survive the source changing under them; closing a branch over the selection
+;; moves it to the row that closed. Like every control, it reports changes through its callbacks
+;; and does not write into signals it is given.
+;;
+;; Element style parts ('list-view by default; menus use 'menu, tab strips 'tab-list): 'selected,
+;; 'hover, 'selected-hover (row backgrounds and text), 'indicator (the selected row's accent mark),
+;; 'expander (the chevron), 'detail (a shortcut), 'disabled (a disabled row's text).
+(require racket/contract/base racket/math racket/string racket/list
+         "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
+         "../item-source.rkt" "../icon.rkt" (only-in "../accessibility.rkt" vnode)
+         (only-in "../look.rkt" text-size fit-text)
+         "../controls/base.rkt")
+(provide list-view list-view-type list-view? list-view-scroll-to! list-view-rows list-view-top list-view-expand! list-view-visible-rows
+         list-view-role
+         (contract-out [list-view-row-rect (-> list-view? exact-nonnegative-integer? rect?)]))
+
+(define indent 16) (define chevron 12) (define icon-size 16) (define pad-x 8) (define gap 6)
+(define menu-pad 4) (define sep-h 9) (define tab-pad 12)
+
+;; ---- rows and geometry --------------------------------------------------------------------------
+
+(define (list-view-rows el)
+  (define src (property el 'source)) (define ex (property el 'expanded))
+  (define c (hash-ref (element-data el) 'rows #f))
+  (if (and c (eq? (car c) src) (eq? (cadr c) ex))
+      (caddr c)
+      (let ([rs (source-rows src ex)])
+        (hash-set! (element-data el) 'rows (list src ex rs))
+        (hash-remove! (element-data el) 'extents)
+        rs)))
+(define (n-rows el) (rows-count (list-view-rows el)))
+(define (src el) (property el 'source))
+(define (list-view-role el)
+  (or (property el 'role) (if (source-tree? (src el)) 'tree 'list)))
+(define (horizontal? el) (eq? (list-view-role el) 'tab-list))
+(define (menu? el) (eq? (list-view-role el) 'menu))
+(define (row-h el)
+  (or (property el 'row-height)
+      (+ (look-ref (element-look el) 'control-height 24) (if (menu? el) 4 0))))
+
+;; Columns: #f, or a list of (list heading width), the first the label's, the rest the source's
+;; cells; a width of #f takes what the fixed ones leave. A heading row shows when any heading is
+;; non-empty (a plain list only).
+(define (columns el) (and (not (measured? el)) (property el 'columns)))
+(define (header-h el)
+  (define cs (columns el))
+  (if (and cs (for/or ([c (in-list cs)]) (positive? (string-length (car c))))) (row-h el) 0))
+(define (column-spans el w)
+  (define cs (columns el))
+  (define fixed (for/sum ([c (in-list cs)]) (or (cadr c) 0)))
+  (define flex (max 1 (for/sum ([c (in-list cs)]) (if (cadr c) 0 1))))
+  (define avail (max 0 (- w (* 2 pad-x) fixed)))
+  (for/fold ([x pad-x] [acc '()] #:result (reverse acc)) ([c (in-list cs)])
+    (define cw (or (cadr c) (/ avail flex)))
+    (values (+ x cw) (cons (cons x cw) acc))))
+(define (sep? el i) (source-separator? (src el) (source-row-item (rows-ref (list-view-rows el) i))))
+(define (enabled-row? el i)
+  (and i (< -1 i (n-rows el)) (source-enabled? (src el) (source-row-item (rows-ref (list-view-rows el) i)))))
+
+;; Measured rows: every row's start and extent along the axis. #f for rows of one height.
+(define (measured? el) (or (horizontal? el) (menu? el) (eq? (list-view-role el) 'list-box) (source-has-separators? (src el))))
+(define (extents el)
+  (and (measured? el)
+       (hash-ref! (element-data el) 'extents
+                  (lambda ()
+                    (define g (measure-gfx-for el)) (define font (look-ref (element-look el) 'font))
+                    (define rs (list-view-rows el))
+                    (define h? (horizontal? el))
+                    (for/fold ([at (if h? 4 (if (menu? el) menu-pad 0))] [acc '()] #:result (list->vector (reverse acc)))
+                              ([i (in-range (rows-count rs))])
+                      (define it (source-row-item (rows-ref rs i)))
+                      (define e
+                        (cond [(source-separator? (src el) it) sep-h]
+                              [h? (let-values ([(tw th) (text-size g (source-label (src el) it) font)])
+                                    (+ (* 2 tab-pad) (exact-ceiling tw) (if (source-icon (src el) it) (+ icon-size gap) 0)))]
+                              [else (row-h el)]))
+                      (values (+ at e) (cons (cons at e) acc)))))))
+
+(define (list-view-top el) (if (measured? el) 0 (hash-ref (element-data el) 'top 0)))
+(define (rows-in-view el)
+  (if (measured? el)
+      (n-rows el)
+      (max 1 (quotient (exact-floor (- (rect-h (element-bounds el)) (header-h el))) (row-h el)))))
+(define (list-view-visible-rows el) (rows-in-view el))
+(define (selected-index el)
+  (define k (property el 'selected))
+  (and k (rows-index (list-view-rows el) k)))
+
+;; Row i's rectangle in the element's coordinates (start-relative along a horizontal strip).
+(define (row-rect el i)
+  (define b (element-bounds el))
+  (define ex (extents el))
+  (cond
+    [(horizontal? el) (let ([e (vector-ref ex i)]) (rect (car e) 0 (cdr e) (rect-h b)))]
+    [ex (let ([e (vector-ref ex i)]) (rect 0 (car e) (rect-w b) (cdr e)))]
+    [else (rect 0 (+ (header-h el) (* (- i (list-view-top el)) (row-h el))) (rect-w b) (row-h el))]))
+
+(define (list-view-row-rect el i) (row-rect el i))
+
+(define (row-at el x y)
+  (define ex (extents el))
+  (define w (rect-w (element-bounds el)))
+  (cond
+    [(horizontal? el)
+     (define x* (if (eq? (property el 'direction) 'rtl) (- w x) x))
+     (for/first ([e (in-vector ex)] [i (in-naturals)] #:when (<= (car e) x* (+ (car e) (cdr e)))) i)]
+    [ex (for/first ([e (in-vector ex)] [i (in-naturals)] #:when (and (<= (car e) y) (< y (+ (car e) (cdr e))))) i)]
+    [(< y (header-h el)) #f]
+    [else (let ([i (+ (list-view-top el) (quotient (exact-floor (max 0 (- y (header-h el)))) (row-h el)))])
+            (and (< i (n-rows el)) i))]))
+
+;; ---- state changes ------------------------------------------------------------------------------
+
+(define (set-top! el t)
+  (unless (measured? el)
+    (define t* (max 0 (min t (max 0 (- (n-rows el) (rows-in-view el))))))
+    (unless (= t* (list-view-top el))
+      (hash-set! (element-data el) 'top t*)
+      (invalidate! el '(paint accessibility)))))
+(define (scroll-to-index! el i)
+  (define top (list-view-top el))
+  (cond [(< i top) (set-top! el i)]
+        [(>= i (+ top (rows-in-view el))) (set-top! el (add1 (- i (rows-in-view el))))]))
+(define (list-view-scroll-to! el key)
+  (define i (rows-index (list-view-rows el) key))
+  (when i (scroll-to-index! el i)))
+
+(define (select-index! el i)
+  (define n (n-rows el))
+  (when (positive? n)
+    (define i* (max 0 (min (sub1 n) i)))
+    (when (enabled-row? el i*)
+      (define r (rows-ref (list-view-rows el) i*))
+      (scroll-to-index! el i*)
+      (unless (equal? (source-row-key r) (property el 'selected))
+        (set-uncontrolled! el 'selected (source-row-key r))
+        (invalidate! el '(paint accessibility))
+        (define f (property el 'on-select))
+        (when f (f (source-row-item r)))))))
+
+;; From row i, |d| enabled rows forward (d > 0) or back: wrapping in a menu and a tab strip,
+;; stopping at the last enabled row otherwise.
+(define (step el i d)
+  (define n (n-rows el))
+  (define wrap? (memq (list-view-role el) '(menu tab-list)))
+  (define dir (if (> d 0) 1 -1))
+  (let loop ([j i] [k (abs d)] [best i] [tries 0])
+    (define nj (if wrap? (modulo (+ j dir) n) (+ j dir)))
+    (cond
+      [(or (zero? k) (>= tries n)) best]
+      [(and (not wrap?) (or (< nj 0) (>= nj n))) best]
+      [(enabled-row? el nj) (loop nj (sub1 k) nj (add1 tries))]
+      [else (loop nj k best (add1 tries))])))
+(define (step-to-end el d)
+  (define n (n-rows el))
+  (for/first ([j (if (> d 0) (in-range (sub1 n) -1 -1) (in-range n))] #:when (enabled-row? el j)) j))
+(define (first-enabled el)
+  (for/first ([j (in-range (n-rows el))] #:when (enabled-row? el j)) j))
+
+(define (list-view-expand! el key open?)
+  (define ex (property el 'expanded))
+  (unless (eq? (and (hash-ref ex key #f) #t) open?)
+    (define rs (list-view-rows el))
+    (define i (rows-index rs key))
+    (define sel (selected-index el))
+    (when (and (not open?) i sel (> sel i) (descends? rs sel i))
+      (set-uncontrolled! el 'selected key))
+    (set-uncontrolled! el 'expanded (if open? (hash-set ex key #t) (hash-remove ex key)))
+    (invalidate! el '(measure paint accessibility))
+    (set-top! el (list-view-top el))
+    (define f (property el 'on-expand))
+    (when (and f i) (f (source-row-item (rows-ref rs i)) open?))))
+
+(define (descends? rs i ancestor)
+  (let loop ([p (rows-parent-index rs i)]) (and p (or (= p ancestor) (loop (rows-parent-index rs p))))))
+
+(define (activate! el i)
+  (define f (property el 'on-activate))
+  (when (and f i (enabled-row? el i)) (f (source-row-item (rows-ref (list-view-rows el) i)))))
+
+(define (toggle! el i)
+  (define r (rows-ref (list-view-rows el) i))
+  (unless (eq? (source-row-kind r) 'leaf) (list-view-expand! el (source-row-key r) (eq? (source-row-kind r) 'collapsed))))
+
+;; ---- painting -----------------------------------------------------------------------------------
+
+(define (looks-of el)
+  (hasheq 'look (element-look el) 'selected (element-look el 'selected) 'hover (element-look el 'hover)
+          'selected-hover (element-look el 'selected-hover) 'indicator (element-look el 'indicator)
+          'expander (element-look el 'expander) 'detail (element-look el 'detail)
+          'disabled (element-look el 'disabled)))
+
+(define (paint el g w h)
+  (define looks (looks-of el))
+  (define look (hash-ref looks 'look))
+  (define font (look-ref look 'font))
+  (define rs (list-view-rows el))
+  (define s (src el))
+  (define bg (look-ref look 'background))
+  (define radius (look-ref look 'radius 0))
+  (when bg (if (> radius 0) (fill-rounded-rect! g bg 0 0 w h radius) (fill-rect! g bg 0 0 w h)))
+  (define h? (horizontal? el))
+  (define direction (property el 'direction))
+  (define rtl? (eq? direction 'rtl))
+  (define tree? (eq? (list-view-role el) 'tree))
+  (define sel (selected-index el)) (define hover (hash-ref (element-data el) 'hover #f))
+  (define focused (and (focused? el) (not (menu? el))))
+  (define top (list-view-top el))
+  (define end (min (rows-count rs) (+ top (rows-in-view el) (if (measured? el) 0 1))))
+  (define icons? (for/or ([i (in-range top end)]) (source-icon s (source-row-item (rows-ref rs i)))))
+  (for ([i (in-range top end)])
+    (define r (rows-ref rs i)) (define it (source-row-item r))
+    (define rr (row-rect el i))
+    (define-values (rx ry rw rh)
+      (values (if (and h? rtl?) (- w (rect-x rr) (rect-w rr)) (rect-x rr)) (rect-y rr) (rect-w rr) (rect-h rr)))
+    (when (<= ry h)
+      (cond
+        [(source-separator? s it)
+         (define line (look-ref look 'border))
+         (when line
+           (if h? (fill-rect! g line (+ rx (quotient rw 2)) (+ ry 6) 1 (- rh 12))
+               (fill-rect! g line menu-pad (+ ry (quotient rh 2)) (- w (* 2 menu-pad)) 1)))]
+        [else
+         (define on? (source-enabled? s it))
+         (define sel? (eqv? i sel)) (define hov? (and on? (eqv? i hover) (not (menu? el))))
+         (define rl (hash-ref looks (cond [(not on?) 'disabled] [(and sel? hov?) 'selected-hover]
+                                          [sel? 'selected] [hov? 'hover] [else 'look])))
+         (define dim? (and on? (source-dimmed? s it)))
+         (define rbg (and on? (or sel? hov?) (look-ref rl 'background)))
+         (when rbg (fill-rounded-rect! g rbg (+ rx (if h? 0 4)) (+ ry (if h? 4 2)) (- rw (if h? 0 8)) (- rh (if h? 8 4))
+                                       (max 0.01 radius)))
+         (when sel?
+           (define bar (look-ref (hash-ref looks 'indicator) 'background))
+           (when bar
+             (if h?
+                 (let ([bw (min 16 (- rw 8))])
+                   (fill-rounded-rect! g bar (+ rx (floor (/ (- rw bw) 2))) (- rh 4) bw 3 1.5))
+                 (fill-rounded-rect! g bar (if rtl? (- w 7) 4) (+ ry (quotient rh 4)) 3 (- rh (* 2 (quotient rh 4))) 1.5))))
+         (define ink (if dim? (look-ref (hash-ref looks 'disabled) 'foreground (look-ref rl 'foreground))
+                         (look-ref rl 'foreground)))
+         (define rfont (look-ref rl 'font font))
+         (define label (source-label s it))
+         (define ic (source-icon s it))
+         (cond
+           [h?
+            (define-values (lw lh) (text-size g label rfont))
+            (define content (+ (exact-ceiling lw) (if ic (+ icon-size gap) 0)))
+            (define cx (+ rx (floor (/ (- rw content) 2))))
+            (define-values (ix lx) (if rtl? (values (- (+ cx content) icon-size) cx)
+                                       (values cx (+ cx (if ic (+ icon-size gap) 0)))))
+            (when (and ic (icon-name? ic)) (draw-icon! g ic ix (floor (/ (- rh icon-size) 2)) icon-size ink #:direction direction))
+            (draw-text! g label lx (floor (/ (- rh lh) 2)) rfont ink)]
+           [else
+            (define (x-of x width) (if rtl? (- w x width) x))
+            (define x0 (+ (if (menu? el) (+ pad-x 4) pad-x) (* indent (source-row-depth r))))
+            (define x1
+              (cond
+                [tree?
+                 (unless (eq? (source-row-kind r) 'leaf)
+                   (draw-icon! g (if (eq? (source-row-kind r) 'expanded) 'chevron-down 'chevron-right)
+                               (x-of x0 chevron) (+ ry (quotient (- rh chevron) 2)) chevron
+                               (look-ref (hash-ref looks 'expander) 'foreground) #:direction direction))
+                 (+ x0 chevron gap)]
+                [else x0]))
+            (define x2
+              (cond [icons?
+                     (when (and ic (icon-name? ic))
+                       (draw-icon! g ic (x-of x1 icon-size) (+ ry (quotient (- rh icon-size) 2)) icon-size ink #:direction direction))
+                     (+ x1 icon-size gap)]
+                    [else x1]))
+            (define spans (and (columns el) (column-spans el w)))
+            (define detail (and (not spans) (source-detail s it)))
+            (define dw (if detail (let-values ([(dw dh) (text-size g detail rfont)]) (+ (exact-ceiling dw) 24)) 0))
+            (define label-end (if spans (+ (car (car spans)) (cdr (car spans)) (- gap)) (- w pad-x dw)))
+            (define shown (fit-text g label (max 0 (- label-end x2)) rfont))
+            (define-values (tw th) (text-size g shown rfont))
+            (draw-text! g shown (x-of x2 tw) (+ ry (floor (/ (- rh th) 2))) rfont ink)
+            (when spans
+              (define cell-ink (if (or sel? dim? (not on?)) ink (look-ref (hash-ref looks 'detail) 'foreground ink)))
+              (for ([c (in-list (source-cells s it))] [span (in-list (cdr spans))])
+                (define cs (fit-text g c (max 0 (- (cdr span) gap)) rfont))
+                (define-values (cw ch) (text-size g cs rfont))
+                (draw-text! g cs (x-of (car span) cw) (+ ry (floor (/ (- rh ch) 2))) rfont cell-ink)))
+            (when detail
+              (define-values (sw sh) (text-size g detail rfont))
+              (draw-text! g detail (x-of (- w pad-x 4 sw) sw) (+ ry (floor (/ (- rh sh) 2))) rfont
+                          (if on? (look-ref (hash-ref looks 'detail) 'foreground ink) ink)))])
+         (when (and sel? focused)
+           (if h?
+               (draw-focus-ring* g (+ rx 1) 5 (- rw 2) (- rh 10) look)
+               (draw-focus-ring* g 5 (+ ry 3) (- w 10) (- rh 6) look)))])))
+  (when (positive? (header-h el))
+    (define hl (hash-ref looks 'detail))
+    (define hh (header-h el))
+    (define (x-of x width) (if rtl? (- w x width) x))
+    (for ([c (in-list (columns el))] [span (in-list (column-spans el w))])
+      (define t (fit-text g (car c) (max 0 (- (cdr span) gap)) font))
+      (define-values (cw ch) (text-size g t font))
+      (draw-text! g t (x-of (car span) cw) (floor (/ (- hh ch) 2)) font (look-ref hl 'foreground (look-ref look 'foreground))))
+    (define line (look-ref look 'border #f))
+    (when line (fill-rect! g line 0 (- hh 1) w 1)))
+  (when (and (zero? (rows-count rs)) (property el 'empty))
+    (define t (fit-text g (property el 'empty) (max 0 (- w (* 2 pad-x))) font))
+    (define-values (ew eh) (text-size g t font))
+    (draw-text! g t (if rtl? (- w pad-x ew) pad-x) (+ (header-h el) (floor (/ (- (row-h el) eh) 2))) font
+                (look-ref (hash-ref looks 'detail) 'foreground (look-ref look 'foreground))))
+  (when (and (look-ref look 'border) (not h?))
+    (if (> radius 0)
+        (stroke-rounded-rect! g (look-ref look 'border) 1 0.5 0.5 (- w 1) (- h 1) radius)
+        (stroke-rect! g (look-ref look 'border) 1 0.5 0.5 (- w 1) (- h 1))))
+  (when (and (look-ref look 'border) h?)
+    (fill-rect! g (look-ref look 'border) 0 (- h 1) w 1)))
+
+;; ---- events -------------------------------------------------------------------------------------
+
+(define (on-chevron? el i x)
+  (define r (rows-ref (list-view-rows el) i))
+  (define x0 (+ pad-x (* indent (source-row-depth r))))
+  (define w (rect-w (element-bounds el)))
+  (define sx (if (eq? (property el 'direction) 'rtl) (- w x) x))
+  (and (eq? (list-view-role el) 'tree) (not (eq? (source-row-kind r) 'leaf))
+       (<= (- x0 4) sx (+ x0 chevron 4))))
+
+(define type-ahead-ms 1000)
+(define (type-ahead! el ch time)
+  (define d (element-data el))
+  (define prev (hash-ref d 'typed #f))
+  (define prefix (string-downcase
+                  (if (and prev (< (- time (cdr prev)) type-ahead-ms)) (string-append (car prev) (string ch)) (string ch))))
+  (hash-set! d 'typed (cons prefix time))
+  (define rs (list-view-rows el)) (define n (rows-count rs))
+  (define from (or (selected-index el) -1))
+  ;; a longer prefix may still match the selected row; one letter moves on
+  (define start (if (> (string-length prefix) 1) (max from 0) (add1 from)))
+  (define hit
+    (for/first ([k (in-range n)]
+                #:when (let ([j (modulo (+ start k) n)])
+                         (and (enabled-row? el j)
+                              (string-prefix? (string-downcase (source-label (src el) (source-row-item (rows-ref rs j)))) prefix))))
+      (modulo (+ start k) n)))
+  (when hit (select-index! el hit)))
+
+(define (on-key el e)
+  (define rs (list-view-rows el))
+  (define sel (selected-index el))
+  (define role (list-view-role el))
+  (define rtl? (eq? (property el 'direction) 'rtl))
+  (define k (let ([k (key-event-key e)]) (if rtl? (case k [(left) 'right] [(right) 'left] [else k]) k)))
+  (define-values (next prev) (if (horizontal? el) (values 'right 'left) (values 'down 'up)))
+  (define (go! j) (when j (select-index! el j)) #t)
+  (cond
+    [(eq? k next) (go! (if sel (step el sel 1) (first-enabled el)))]
+    [(eq? k prev) (go! (if sel (step el sel -1) (first-enabled el)))]
+    [(eq? k 'home) (go! (step-to-end el -1))]
+    [(eq? k 'end) (go! (step-to-end el 1))]
+    [(and (memq k '(page-down next)) (not (measured? el))) (go! (step el (or sel 0) (rows-in-view el)))]
+    [(and (memq k '(page-up prior)) (not (measured? el))) (go! (step el (or sel 0) (- (rows-in-view el))))]
+    [(and (eq? role 'tree) (eq? k 'right))
+     (when sel
+       (case (source-row-kind (rows-ref rs sel))
+         [(collapsed) (toggle! el sel)]
+         [(expanded) (select-index! el (add1 sel))]))
+     #t]
+    [(and (eq? role 'tree) (eq? k 'left))
+     (when sel
+       (cond [(eq? (source-row-kind (rows-ref rs sel)) 'expanded) (toggle! el sel)]
+             [(rows-parent-index rs sel) => (lambda (p) (select-index! el p))]))
+     #t]
+    [(eq? k 'enter) (activate! el sel) #t]
+    [(and (eqv? k #\space) (eq? role 'menu)) (activate! el sel) #t]
+    [(and (char? k) (or (char-alphabetic? k) (char-numeric? k)) (null? (remq 'shift (event-mods e))))
+     (type-ahead! el k (event-time e)) #t]
+    [else #f]))
+
+(define (on-event el e)
+  (case (event-type e)
+    [(key-down) (on-key el e)]
+    [(wheel) (set-top! el (+ (list-view-top el) (exact-round (wheel-event-dy e)))) #t]
+    [(pointer-down)
+     (define i (row-at el (event-x e) (event-y e)))
+     (when (and i (not (menu? el)))
+       (if (on-chevron? el i (event-x e)) (toggle! el i) (select-index! el i)))
+     #t]
+    [(click)
+     (define i (row-at el (event-x e) (event-y e)))
+     (cond
+       [(not i) (void)]
+       [(memq (list-view-role el) '(menu list-box)) (activate! el i)]
+       [(and (= (pointer-event-clicks e) 2) (not (on-chevron? el i (event-x e))))
+        (when (eq? (list-view-role el) 'tree) (toggle! el i))
+        (activate! el i)])
+     #t]
+    [(pointer-move)
+     (define i (row-at el (event-x e) (event-y e)))
+     (cond
+       [(menu? el) (when (enabled-row? el i) (select-index! el i))]
+       [(not (eqv? i (hash-ref (element-data el) 'hover #f)))
+        (hash-set! (element-data el) 'hover i) (invalidate! el '(paint))])
+     #f]
+    [(pointer-leave) (hash-set! (element-data el) 'hover #f) (invalidate! el '(paint)) #f]
+    [else #f]))
+
+;; ---- size ---------------------------------------------------------------------------------------
+
+(define (intrinsic el)
+  (define ex (extents el))
+  (cond
+    [(horizontal? el)
+     (size (+ 8 (if (zero? (vector-length ex)) 0 (let ([e (vector-ref ex (sub1 (vector-length ex)))]) (+ (car e) (cdr e)))))
+           (+ (row-h el) 8))]
+    [ex
+     (define g (measure-gfx-for el)) (define font (look-ref (element-look el) 'font))
+     (define s (src el)) (define rs (list-view-rows el))
+     (define widest
+       (for/fold ([m 0]) ([i (in-range (rows-count rs))])
+         (define it (source-row-item (rows-ref rs i)))
+         (define-values (lw lh) (text-size g (source-label s it) font))
+         (define d (source-detail s it))
+         (max m (+ lw (if d (let-values ([(dw dh) (text-size g d font)]) (+ dw 24)) 0)
+                   (if (source-icon s it) (+ icon-size gap) 0)))))
+     (size (max 120 (exact-ceiling (+ widest (* 2 pad-x) 8)))
+           (+ (if (menu? el) menu-pad 0)
+              (if (zero? (vector-length ex)) 0 (let ([e (vector-ref ex (sub1 (vector-length ex)))]) (+ (car e) (cdr e))))))]
+    [else (size 200 (* 8 (row-h el)))]))
+
+;; ---- accessibility ------------------------------------------------------------------------------
+
+(define child-role (hasheq 'list 'list-item 'tree 'tree-item 'menu 'menu-item 'tab-list 'tab
+                           'list-box 'list-box-option))
+
+(define (a11y-rows el)
+  (define rs (list-view-rows el)) (define s (src el)) (define role (list-view-role el))
+  (define tree? (eq? role 'tree))
+  (define top (list-view-top el))
+  (define sel (selected-index el))
+  (define w (rect-w (element-bounds el)))
+  (define shown (for/list ([i (in-range top (min (rows-count rs) (+ top (rows-in-view el))))]
+                           #:unless (sep? el i))
+                  i))
+  (define n-shown-set (if (measured? el) (length shown) (for/sum ([i (in-range (rows-count rs))]) 1)))
+  (for/list ([i (in-list shown)] [k (in-naturals)])
+    (define r (rows-ref rs i)) (define it (source-row-item r))
+    (define on? (source-enabled? s it))
+    (define-values (pos size)
+      (cond
+        [tree?
+         (define p (rows-parent-index rs i))
+         (define sibs (if p (source-children s (source-row-item (rows-ref rs p))) (source-roots s)))
+         (values (add1 (or (for/first ([x (in-list sibs)] [j (in-naturals)] #:when (equal? (source-key s x) (source-row-key r))) j) 0))
+                 (length sibs))]
+        [(measured? el) (values (add1 k) n-shown-set)]
+        [else (values (add1 i) (rows-count rs))]))
+    (define rr (row-rect el i))
+    (vnode (source-row-key r) (hash-ref child-role role 'list-item) (source-label s it)
+           #:bounds (if (and (horizontal? el) (eq? (property el 'direction) 'rtl))
+                        (rect (- w (rect-x rr) (rect-w rr)) (rect-y rr) (rect-w rr) (rect-h rr))
+                        rr)
+           #:states (append (if (eqv? i sel) '(selected) '()) (if on? '() '(disabled))
+                            (case (source-row-kind r) [(expanded) '(expanded)] [(collapsed) '(collapsed)] [else '()]))
+           #:actions (cond
+                       [(not on?) (hasheq)]
+                       [else
+                        (define key (source-row-key r))
+                        (define (idx) (rows-index (list-view-rows el) key))
+                        (define a (hasheq 'select (lambda (arg) (let ([j (idx)]) (when j (select-index! el j))))
+                                          'press (lambda (arg) (activate! el (idx)))))
+                        (case (source-row-kind r)
+                          [(collapsed) (hash-set a 'expand (lambda (arg) (list-view-expand! el key #t)))]
+                          [(expanded) (hash-set a 'collapse (lambda (arg) (list-view-expand! el key #f)))]
+                          [else a])])
+           #:shortcut (source-detail s it)
+           #:level (and tree? (add1 (source-row-depth r))) #:position pos #:set-size size)))
+
+(define-element list-view
+  #:properties (append look-properties
+                  (properties [source (list-source '()) measure paint accessibility #:contract item-source?]
+                         [expanded (hash) measure paint accessibility #:contract (and/c hash? immutable?)]
+                         [selected #f paint accessibility]
+                         [row-height #f measure paint #:contract (or/c #f (>/c 0))]
+                         [columns #f measure paint #:contract (or/c #f (listof (list/c string? (or/c #f (>/c 0)))))]
+                         [empty #f paint #:contract (or/c #f string?)]
+                         [on-select #f #:contract (callback/c 1)]
+                         [on-activate #f #:contract (callback/c 1)]
+                         [on-expand #f #:contract (callback/c 2)]))
+  #:content 'source
+  #:intrinsic intrinsic
+  #:paint paint
+  #:on-event on-event
+  #:focusable? #t
+  #:role 'list
+  #:accessibility (hasheq 'children a11y-rows
+                 'active (lambda (el) (property el 'selected))
+                 'role list-view-role))

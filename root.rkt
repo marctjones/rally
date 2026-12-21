@@ -8,32 +8,93 @@
 ;;   root-resize!  root-frame! (-> damage rects)  root-paint!  root-needs-frame?
 ;;   root-pointer!  root-key!  root-focus!  root-focused  root-hovered  root-hit  focus-order
 ;;   fire!  (an element sends itself an event, routed as input is)
+;;   root-set-theme! r t   switch the theme (a value or a thunk); root-theme-changed! r, when a
+;;                         thunk's answer changed (the system went dark): both restyle everything
+;;   root-open-overlay! r el x y #:anchor a #:placement p #:modal? m   a popup (below)
+;;   root-tick! r now  root-next-deadline r   time: a host calls root-tick! at the deadline (ms)
+;;   root-add-frame-hook! r h   (h r) at the end of each frame; root-accessibility-dirty? (below)
+;;
+;; Context menus: a right-button press, Shift-F10 or the Menu key sends 'context-menu to the element
+;; under the pointer or with the focus. When no handler takes it, the nearest element (it or an
+;; ancestor) whose 'context-menu property is set gets the menu: the property is a procedure
+;; (el ev -> element or #f) that builds the menu element (controls/menu.rkt's `menu`), and the root
+;; opens it at the pointer as a modal overlay that takes the focus.
+;; Tooltips: when the pointer rests tooltip-delay ms on an element (or a descendant of one) whose
+;; 'tooltip property is a string, the root shows it below the pointer as a non-modal overlay; a
+;; press, a key, leaving or moving to another element hides it.
 ;;
 ;; t is a theme value (theme.rkt) or a thunk giving one (an application's source that follows light
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
-(require racket/list "geom.rkt" "element.rkt" "layout.rkt" "style.rkt" "input.rkt" "theme.rkt"
+(require racket/contract/base racket/list "geom.rkt" "element.rkt" "layout.rkt" "style.rkt" "input.rkt" "theme.rkt" "tooltip.rkt"
          (only-in "gfx.rkt" call-with-clip call-with-translation))
-(provide make-root root? root-element root-width root-height root-scale
-         root-resize! root-frame! root-paint! root-needs-frame?
-         root-pointer! root-key! root-focus! root-focused root-hovered root-hit focus-order
-         fire! element-theme
-         root-open-overlay! root-close-overlay! (rename-out [root-overlays* root-overlays]))
+(define real/c (and/c real? (not/c negative?)))
+(define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
+(define key/c (or/c char? symbol?))
+(define theme/c any/c)                                   ; a theme, or a thunk giving one
+(provide
+ tooltip-delay
+ (contract-out
+  [make-root (->* (element?) (#:width real/c #:height real/c #:scale (and/c real? positive?)
+                              #:theme theme/c #:request-frame (-> any))
+                  root?)]
+  [root? (-> any/c boolean?)]
+  [root-element (-> root? element?)]
+  [root-width (-> root? real/c)]
+  [root-height (-> root? real/c)]
+  [root-scale (-> root? (and/c real? positive?))]
+  [root-resize! (->* (root? real/c real/c) ((and/c real? positive?)) void?)]
+  [root-frame! (-> root? (listof rect?))]
+  [root-paint! (->* (root? any/c) ((or/c #f (listof rect?))) void?)]
+  [root-needs-frame? (-> root? boolean?)]
+  [root-pointer! (->* (root? (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'wheel) real? real?)
+                      (#:button (or/c 'left 'right 'middle) #:clicks exact-positive-integer? #:mods mods/c
+                       #:dx real? #:dy real?)
+                      any)]
+  [root-key! (->* (root? (or/c 'key-down 'key-up 'char) key/c) (#:mods mods/c) any)]
+  [root-focus! (-> root? (or/c #f element?) any)]
+  [root-focused (-> root? (or/c #f element?))]
+  [root-hovered (-> root? (or/c #f element?))]
+  [root-hit (-> root? real? real? (or/c #f element?))]
+  [focus-order (-> root? (listof element?))]
+  [fire! (-> element? event? any)]
+  [element-theme (-> element? any/c)]
+  [root-set-theme! (-> root? theme/c void?)]
+  [root-theme-changed! (-> root? void?)]
+  [root-open-overlay! (->* (root? element? (or/c #f real?) (or/c #f real?))
+                           (#:on-dismiss (-> any) #:focus (or/c #f element?) #:anchor (or/c #f rect?)
+                            #:placement symbol? #:modal? boolean?)
+                           any)]
+  [root-close-overlay! (-> root? element? any)]
+  [rename root-overlays* root-overlays (-> root? (listof element?))]
+  [root-tick! (-> root? real? any)]
+  [root-next-deadline (-> root? (or/c #f real?))]
+  [root-tooltip (-> root? (or/c #f element?))]
+  [root-add-frame-hook! (-> root? procedure? void?)]
+  [root-remove-frame-hook! (-> root? procedure? void?)]
+  [root-accessibility-dirty? (-> root? boolean?)]
+  [set-root-accessibility-dirty?! (-> root? boolean? void?)]
+  [root-accessibility-changed! (-> root? any)]))
 
-(struct root (element [width #:mutable] [height #:mutable] [scale #:mutable] theme request
+(struct root (element [width #:mutable] [height #:mutable] [scale #:mutable] [theme #:mutable] request
               [damage #:mutable] [focus #:mutable] [hover #:mutable] [capture #:mutable]
               [layout? #:mutable] [style-dirty #:mutable]
-              [owner #:mutable] [overlays #:mutable]))
+              [owner #:mutable] [overlays #:mutable]
+              [tip-pending #:mutable] [tip #:mutable]
+              [accessibility-dirty? #:mutable] [frame-hooks #:mutable]))   ; (cons element due-ms) or #f; the open tooltip
 
-;; An overlay (a pop-up's menu, later a tooltip): an element tree of its own above the main one,
-;; at x, y in surface coordinates (kept inside the surface), hit and painted first and last.
-;; While one is open the focus stays inside the overlays; a press outside them, or Escape that
-;; nothing takes, closes the topmost and calls its on-dismiss.
-(struct overlay (element x y on-dismiss return-focus))
+;; An overlay (a pop-up's menu, a context menu, a tooltip): an element tree of its own above the
+;; main one, painted last. It is placed at x, y in surface coordinates, or beside an anchor
+;; rectangle by geom.rkt's popup-position ('below, 'right or 'pointer), flipping and shifting to
+;; stay inside the surface. A modal overlay (a menu) is hit and keeps the focus while it is open; a
+;; press outside it, or Escape that nothing takes, closes the topmost and calls its on-dismiss. A
+;; non-modal one (a tooltip) is never hit and takes no focus.
+(struct overlay (element x y anchor placement modal? on-dismiss return-focus))
+(define tooltip-delay 500)
 
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void])
-  (define r (root el w h scale theme request '() #f #f #f #t '() #f '()))
+  (define r (root el w h scale theme request '() #f #f #f #t '() #f '() #f #f #t '()))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
@@ -48,12 +109,23 @@
 (define (root-theme* r)
   (define t (root-theme r))
   (cond [(procedure? t) (t)] [t t] [else (current-theme)]))
+;; A theme switch: every element of the tree and the overlays is restyled, laid out and painted in
+;; the next frame (a font or a density can change sizes). The style cache is per theme, so nothing
+;; resolved for the old theme is reused.
+(define (root-set-theme! r t) (set-root-theme! r t) (root-theme-changed! r))
+(define (root-theme-changed! r)
+  (for* ([top (in-list (cons (root-element r) (map overlay-element (root-overlays r))))]
+         [el (in-list (cons top (element-descendants top)))])
+    (invalidate! el '(style measure paint accessibility)))
+  (set-root-damage! r (list (rect 0 0 (root-width r) (root-height r)))))
+
 ;; The theme an element is drawn and styled with: its own or inherited 'theme, else the root's.
 (define (element-theme el)
-  (define t (prop-ref el 'theme))
+  (define t (property el 'theme))
   (cond [(procedure? t) (t)] [t t] [else (current-theme)]))
 
 (define (note! r el kinds)
+  (when (or (memq 'accessibility kinds) (memq 'measure kinds)) (set-root-accessibility-dirty?! r #t))
   (when (memq 'style kinds) (set-root-style-dirty! r (cons el (root-style-dirty r))))
   (when (memq 'measure kinds) (set-root-layout?! r #t))
   (when (memq 'paint kinds)
@@ -62,7 +134,15 @@
   ((root-request r)))
 
 (define (root-needs-frame? r)
-  (or (root-layout? r) (pair? (root-style-dirty r)) (pair? (root-damage r))))
+  (or (root-layout? r) (pair? (root-style-dirty r)) (pair? (root-damage r))
+      (and (root-accessibility-dirty? r) (pair? (root-frame-hooks r)))))
+
+;; Frame hooks: (hook r) runs at the end of each frame, after layout, so it sees final bounds
+;; (accessibility.rkt sends the accessibility tree's changes from one). root-accessibility-dirty? says whether
+;; anything that the accessibility tree shows may have changed since the hook last cleared it.
+(define (root-add-frame-hook! r h) (set-root-frame-hooks! r (append (root-frame-hooks r) (list h))))
+(define (root-remove-frame-hook! r h) (set-root-frame-hooks! r (remq h (root-frame-hooks r))))
+(define (root-accessibility-changed! r) (set-root-accessibility-dirty?! r #t) ((root-request r)))
 
 (define (root-resize! r w h [scale (root-scale r)])
   (unless (and (= w (root-width r)) (= h (root-height r)) (= scale (root-scale r)))
@@ -78,9 +158,9 @@
   (define dirty (remove-duplicates (root-style-dirty r) eq?))
   (set-root-style-dirty! r '())
   (for ([el (in-list dirty)])
-    (define s0 (element-style-map el)) (define t0 (element-theme-map el))
+    (define s0 (element-style-map el))
     (apply-style! el (element-theme el))
-    (unless (and (eq? s0 (element-style-map el)) (eq? t0 (element-theme-map el)))
+    (unless (equal? s0 (element-style-map el))
       (invalidate! el '(measure paint))))
   (when (root-layout? r)
     (set-root-layout?! r #f)
@@ -90,8 +170,18 @@
   (for ([o (in-list (root-overlays r))])
     (define el (overlay-element o))
     (define s (layout-child! el (bc 0 (root-width r) 0 (root-height r))))
-    (place-child! el (max 0 (min (overlay-x o) (- (root-width r) (size-w s))))
-                  (max 0 (min (overlay-y o) (- (root-height r) (size-h s))))))
+    (define-values (x y)
+      (if (overlay-anchor o)
+          (popup-position (overlay-anchor o) (size-w s) (size-h s) (rect 0 0 (root-width r) (root-height r))
+                          #:placement (overlay-placement o) #:direction (property el 'direction))
+          (values (max 0 (min (overlay-x o) (- (root-width r) (size-w s))))
+                  (max 0 (min (overlay-y o) (- (root-height r) (size-h s)))))))
+    (place-child! el x y)
+    (define b (element-bounds el))
+    (unless (equal? b (hash-ref (element-data el) 'placed #f))
+      (hash-set! (element-data el) 'placed b)
+      (set-root-damage! r (cons b (root-damage r)))))
+  (for ([h (in-list (root-frame-hooks r))]) (h r))
   (define window (rect 0 0 (root-width r) (root-height r)))
   (define d (merge-damage (for/list ([b (in-list (root-damage r))]) (rect-intersect b window))))
   (set-root-damage! r '())
@@ -116,9 +206,12 @@
       (call-with-translation g x y
         (lambda ()
           (call-with-theme (element-theme el)
-                           (lambda () ((eclass-paint (element-class el)) el g (rect-w b) (rect-h b))))))
+                           (lambda ()
+                             (define bd (property el 'backdrop))
+                             (when bd (bd el g (rect-w b) (rect-h b)))
+                             ((element-type-paint (element-type el)) el g (rect-w b) (rect-h b))))))
       (cond
-        [(prop-ref el 'clip-children?)
+        [(property el 'clip-children?)
          (define inner (rect-intersect clip (rect x y (rect-w b) (rect-h b))))
          (call-with-clip g (rect-x inner) (rect-y inner) (rect-w inner) (rect-h inner)
                          (lambda () (for ([c (in-list (element-children el))]) (paint-element c g inner x y))))]
@@ -129,8 +222,9 @@
 
 ;; The deepest visible element at (x, y) whose class claims the point; later children are on top.
 (define (root-hit r x y)
-  (or (for/or ([o (in-list (root-overlays r))]) (hit-in (overlay-element o) x y))
-      (and (null? (root-overlays r)) (hit-in (root-element r) x y))))
+  (define modal (filter overlay-modal? (root-overlays r)))
+  (or (for/or ([o (in-list modal)]) (hit-in (overlay-element o) x y))
+      (and (null? modal) (hit-in (root-element r) x y))))
 (define (hit-in top x y)
   (let loop ([el top] [ox 0] [oy 0])
     (define b (element-bounds el))
@@ -139,26 +233,29 @@
          (<= 0 lx) (< lx (rect-w b)) (<= 0 ly) (< ly (rect-h b))
          (or (for/or ([c (in-list (reverse (element-children el)))])
                (loop c (+ ox (rect-x b)) (+ oy (rect-y b))))
-             (and ((eclass-hit (element-class el)) el lx ly) el)))))
+             (and ((element-type-hit (element-type el)) el lx ly) el)))))
 
 ;; ---- routing ----------------------------------------------------------------------------------------
 
-(define (handler-prop type)
-  (case type
-    [(click) 'on-click]
-    [(key-down key-up char) 'on-key]
-    [(focus blur) 'on-focus]
-    [else 'on-pointer]))
+;; A key binding of target's that matches e: a key-down whose key, with its modifiers, is bound.
+(define (binding-for target e)
+  (and (key-event? e) (eq? (key-event-type e) 'key-down)
+       (let ([keys (property target 'keys)] [k (key-event-key e)] [mods (key-event-mods e)])
+         (and (positive? (hash-count keys))
+              (hash-ref keys (if (null? mods) k (append (sort mods symbol<?) (list k)))
+                        (lambda () (and (null? mods) #f)))))))
 
-;; Sends e to el, then up its ancestors, each seeing the pointer in its own coordinates: first the
-;; class's handling, then the element's handler property. #t when something took it.
+;; Sends e to el, then up its ancestors, each seeing the pointer in its own coordinates: first, for
+;; a key, the element's own key bindings (an application's #:keys win over what the element does
+;; with that key by itself), then the element type's input hook (#t when it consumed the event:
+;; element authors only). #t when something took it.
 (define (route! r el e)
   (for/or ([target (in-list (cons el (element-ancestors el)))])
     (define a (element-absolute-bounds target))
-    (define e* (ev-at e (- (ev-x e) (rect-x a)) (- (ev-y e) (rect-y a))))
-    (or (and ((eclass-on-event (element-class target)) target e*) #t)
-        (let ([h (prop-ref target (handler-prop (ev-type e)))])
-          (and h (eq? #t (h target e*)))))))
+    (define e* (event-at e (- (event-x e) (rect-x a)) (- (event-y e) (rect-y a))))
+    (or (let ([action (binding-for target e)])
+          (and action (begin (action) #t)))
+        (and ((element-type-on-event (element-type target)) target e*) #t))))
 
 ;; An element sends itself an event (a button pressed from the keyboard fires 'click).
 (define (fire! el e)
@@ -177,31 +274,36 @@
 ;; type: 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'wheel; x, y in surface coordinates.
 (define (root-pointer! r type x y #:button [button 'left] #:clicks [clicks 1] #:mods [mods '()]
                        #:dx [dx 0] #:dy [dy 0])
-  (define e (make-ev type #:x x #:y y #:button button #:clicks clicks #:mods mods #:dx dx #:dy dy))
+  (define e (if (eq? type 'wheel)
+                (wheel-event x y dx dy mods (current-inexact-milliseconds))
+                (make-pointer-event type #:x x #:y y #:button button #:clicks clicks #:mods mods)))
   (define target (and (not (eq? type 'pointer-leave)) (root-hit r x y)))
   (case type
-    [(pointer-leave) (set-hover! r #f)]
+    [(pointer-leave) (set-hover! r #f) (hide-tooltip! r)]
     [(pointer-move)
      (set-hover! r (and target (element-enabled? target) target))
+     (note-tooltip! r target x y (event-time e))
      (route! r (or (root-capture r) target (root-element r)) e)]
     [(pointer-down)
-     (when (and (not target) (pair? (root-overlays r)))
+     (hide-tooltip! r)
+     (when (and (not target) (pair? (modal-overlays r)))
        (dismiss-top! r))
      (when target
        (define f (findf element-focusable? (cons target (element-ancestors target))))
        (when f (root-focus! r f))
-       (when (element-enabled? target)
+       (when (and (element-enabled? target) (eq? button 'left))
          (set-root-capture! r target)
          (add-state! target 'pressed))
-       (route! r target e))]
+       (route! r target e)
+       (when (eq? button 'right) (context-menu! r target x y e)))]
     [(pointer-up)
      (define cap (root-capture r))
      (set-root-capture! r #f)
      (when cap (remove-state! cap 'pressed))
      (route! r (or cap target (root-element r)) e)
-     ;; a click: released over the element it was pressed on
-     (when (and cap target (or (eq? target cap) (memq cap (element-ancestors target))) (element-enabled? cap))
-       (route! r cap (struct-copy ev e [type 'click])))]
+     ;; a click: the left button released over the element it was pressed on
+     (when (and cap target (eq? button 'left) (or (eq? target cap) (memq cap (element-ancestors target))) (element-enabled? cap))
+       (route! r cap (struct-copy pointer-event e [type 'click])))]
     [(wheel) (when target (route! r target e))])
   (void))
 
@@ -209,26 +311,67 @@
 
 (define (root-focused r) (root-focus r))
 
-;; The focusable elements in tree order.
+;; A roving group's focusable descendants, and the one Tab stops at: the last focused, or the first.
+(define (roving-items g)
+  (filter (lambda (k) (and (element-focusable? k) (element-visible? k))) (element-descendants g)))
+(define (roving-current g)
+  (define its (roving-items g))
+  (define last-one (hash-ref (element-data g) 'roving-current #f))
+  (if (and last-one (memq last-one its)) last-one (and (pair? its) (car its))))
+(define (roving-group el)
+  (for/first ([a (in-list (element-ancestors el))] #:when (property a 'roving)) a))
+
+;; The focusable elements in tree order that Tab stops at: in a roving group, only its current one.
 (define (focus-order r)
-  (define top (if (pair? (root-overlays r)) (overlay-element (car (root-overlays r))) (root-element r)))
-  (filter element-focusable? (cons top (element-descendants top))))
+  (define top (if (pair? (modal-overlays r)) (overlay-element (car (modal-overlays r))) (root-element r)))
+  (filter (lambda (el)
+            (and (element-focusable? el)
+                 (for/and ([a (in-list (element-ancestors el))])
+                   (or (not (property a 'roving)) (eq? el (roving-current a))))))
+          (cons top (element-descendants top))))
+
+;; An arrow key along a roving group's axis, Home or End, moves the focus within the group.
+(define (roving-key! r f key)
+  (define g (and f (roving-group f)))
+  (and g
+       (let* ([v? (eq? (property g 'roving) 'vertical)]
+              [rtl? (eq? (property g 'direction) 'rtl)]
+              [next (if v? 'down (if rtl? 'left 'right))]
+              [prev (if v? 'up (if rtl? 'right 'left))]
+              [its (roving-items g)]
+              [i (or (for/first ([k (in-list its)] [j (in-naturals)] #:when (eq? k f)) j) 0)]
+              [n (length its)])
+         (define j (cond [(zero? n) #f]
+                         [(eq? key next) (modulo (add1 i) n)] [(eq? key prev) (modulo (sub1 i) n)]
+                         [(eq? key 'home) 0] [(eq? key 'end) (sub1 n)] [else #f]))
+         (and j (begin (root-focus! r (list-ref its j)) #t)))))
 
 (define (root-focus! r el)
   (unless (eq? el (root-focus r))
     (define old (root-focus r))
     (set-root-focus! r el)
-    (when old (remove-state! old 'focused) (route! r old (make-ev 'blur)))
-    (when el (add-state! el 'focused) (route! r el (make-ev 'focus)))))
+    (root-accessibility-changed! r)
+    (when old (remove-state! old 'focused) (route! r old (focus-event 'blur)))
+    (when el
+      (for ([a (in-list (element-ancestors el))] #:when (property a 'roving))
+        (hash-set! (element-data a) 'roving-current el))
+      (add-state! el 'focused) (route! r el (focus-event 'focus)))))
 
 ;; type: 'key-down 'key-up 'char. A key nothing takes: Tab and Shift-Tab move the focus.
 (define (root-key! r type key #:mods [mods '()])
-  (define e (make-ev type #:key key #:mods mods))
+  (define e (make-key-event type key #:mods mods))
   (define f (let ([f (root-focus r)]) (and f (element-focusable? f) f)))
+  (when (eq? type 'key-down) (hide-tooltip! r))
   (define taken (route! r (or f (root-element r)) e))
   (cond
     [taken #t]
-    [(and (eq? type 'key-down) (eq? key 'escape) (pair? (root-overlays r))) (dismiss-top! r) #t]
+    [(and (eq? type 'key-down) (eq? key 'escape) (pair? (modal-overlays r))) (dismiss-top! r) #t]
+    [(and (eq? type 'key-down) (or (eq? key 'menu) (and (eq? key 'f10) (equal? mods '(shift)))))
+     ;; the keyboard's context menu: at the focused element's lower left
+     (define el (or f (root-element r)))
+     (define b (element-absolute-bounds el))
+     (context-menu! r el (+ (rect-x b) 4) (rect-bottom b) e)]
+    [(and (eq? type 'key-down) (null? mods) (roving-key! r f key)) #t]
     [(and (eq? type 'key-down) (eq? key 'tab) (null? (remq 'shift mods)))
      (define order (focus-order r))
      (cond
@@ -246,11 +389,14 @@
           (append* (for/list ([o (in-list (root-overlays r))])
                      (cons (overlay-element o) (element-descendants (overlay-element o)))))))
 
-;; Opens el as an overlay at x, y (surface coordinates). focus: an element in it to focus, or #f.
-(define (root-open-overlay! r el x y #:on-dismiss [on-dismiss void] #:focus [focus #f])
+;; Opens el as an overlay at x, y (surface coordinates), or beside anchor (a rect in surface
+;; coordinates) by placement. focus: an element in it to focus, or #f.
+(define (root-open-overlay! r el x y #:on-dismiss [on-dismiss void] #:focus [focus #f]
+                            #:anchor [anchor #f] #:placement [placement 'below] #:modal? [modal? #t])
   (set-element-owner! el (root-owner r))
-  (set-root-overlays! r (cons (overlay el x y on-dismiss (root-focus r)) (root-overlays r)))
-  (for ([e (in-list (cons el (element-descendants el)))]) (invalidate! e '(measure paint style a11y)))
+  (set-root-overlays! r (cons (overlay el (or x 0) (or y 0) anchor placement modal? on-dismiss (root-focus r))
+                              (root-overlays r)))
+  (for ([e (in-list (cons el (element-descendants el)))]) (invalidate! e '(measure paint style accessibility)))
   (set-root-layout?! r #t)
   (set-hover! r #f)
   (when focus (root-focus! r focus))
@@ -265,13 +411,75 @@
     (when (root-capture r) (set-root-capture! r #f))
     (set-hover! r #f)
     (set-element-owner! el #f)
+    (set-root-accessibility-dirty?! r #t)
     (when (let ([f (root-focus r)]) (and f (or (eq? f el) (memq el (element-ancestors f)))))
       (root-focus! r (overlay-return-focus o)))
     ((root-request r))))
 
+(define (modal-overlays r) (filter overlay-modal? (root-overlays r)))
 (define (dismiss-top! r)
-  (define o (car (root-overlays r)))
+  (define o (car (modal-overlays r)))
   (root-close-overlay! r (overlay-element o))
   ((overlay-on-dismiss o)))
 
 (define (root-overlays* r) (map overlay-element (root-overlays r)))
+
+;; ---- context menus -------------------------------------------------------------------------------
+
+;; 'context-menu to el; when nothing takes it, the nearest 'context-menu property builds a menu,
+;; opened at (x, y) in surface coordinates. #t when a menu opened or a handler took it.
+(define (context-menu! r el x y e)
+  (define ce (make-pointer-event 'context-menu #:x x #:y y #:mods (event-mods e)
+                                 #:button (and (pointer-event? e) (pointer-event-button e))))
+  (cond
+    [(route! r el ce) #t]
+    [(for/or ([a (in-list (cons el (element-ancestors el)))])
+       (define make (property a 'context-menu))
+       (and make (element-enabled? a) (cons a make)))
+     => (lambda (found)
+          (define menu ((cdr found)))
+          (cond
+            [menu (root-open-overlay! r menu #f #f #:anchor (rect x y 0 0) #:placement 'pointer #:focus menu)
+                  #t]
+            [else #f]))]
+    [else #f]))
+
+;; ---- tooltips and time --------------------------------------------------------------------------
+
+(define (tooltip-owner el)
+  (and el (for/first ([a (in-list (cons el (element-ancestors el)))]
+                      #:when (let ([t (property a 'tooltip)]) (and (string? t) (not (string=? t "")))))
+            a)))
+(define (note-tooltip! r target x y now)
+  (define owner (and (null? (modal-overlays r)) (tooltip-owner target)))
+  (define pending (root-tip-pending r))
+  (define shown (root-tip r))
+  (cond
+    [(and shown (eq? owner (car shown))) (void)]                 ; still over the one showing
+    [(and pending (eq? owner (vector-ref pending 0)))            ; still waiting on the same one
+     (vector-set! pending 1 x) (vector-set! pending 2 y)]
+    [else
+     (hide-tooltip! r)
+     (set-root-tip-pending! r (and owner (vector owner x y (+ now tooltip-delay))))]))
+(define (hide-tooltip! r)
+  (set-root-tip-pending! r #f)
+  (define shown (root-tip r))
+  (when shown
+    (set-root-tip! r #f)
+    (root-close-overlay! r (cdr shown))))
+
+;; The time, in milliseconds, at which the root wants root-tick! called, or #f.
+(define (root-next-deadline r) (let ([p (root-tip-pending r)]) (and p (vector-ref p 3))))
+(define (root-tick! r now)
+  (define p (root-tip-pending r))
+  (when (and p (>= now (vector-ref p 3)))
+    (set-root-tip-pending! r #f)
+    (define owner (vector-ref p 0))
+    (when (element-root-of? r owner)
+      (define tip (make-tooltip (property owner 'tooltip) (element-theme owner)))
+      (set-root-tip! r (cons owner tip))
+      ;; below the pointer, clear of the cursor
+      (root-open-overlay! r tip #f #f #:anchor (rect (vector-ref p 1) (+ (vector-ref p 2) 20) 0 0)
+                          #:placement 'pointer #:modal? #f))))
+(define (root-tooltip r) (let ([t (root-tip r)]) (and t (cdr t))))
+(define (element-root-of? r el) (eq? (element-root el) (root-element r)))

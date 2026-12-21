@@ -12,18 +12,30 @@
 ;; share leftover space by their `grow`), and grid (pixel, auto and fractional tracks; children name
 ;; their cell with the attached grid-row, grid-column, row-span and column-span). Start and end, not
 ;; left and right: a horizontal stack runs right to left under direction 'rtl.
-(require racket/list racket/math "geom.rkt" "prop.rkt" "element.rkt")
-(provide layout-child! place-child! intrinsic-size
-         stack stack-class stack? grid grid-class grid? fr fr? fr-weight px auto)
+(require racket/contract/base racket/list racket/math "geom.rkt" "property.rkt" "element.rkt")
+(provide row column stack stack-type grid grid-type auto
+         (contract-out
+          [layout-child! (-> element? bc? size?)]
+          [place-child! (-> element? real? real? any)]
+          [intrinsic-size (-> element? size?)]
+          [in-flow-children (-> element? (listof element?))]
+          [row? (-> any/c boolean?)]
+          [column? (-> any/c boolean?)]
+          [stack? (-> any/c boolean?)]
+          [grid? (-> any/c boolean?)]
+          [fr (-> (and/c real? positive?) fr?)]
+          [fr? (-> any/c boolean?)]
+          [fr-weight (-> fr? (and/c real? positive?))]
+          [px (-> (and/c real? (not/c negative?)) real?)]))
 
 ;; The element's own size limits (width, height, min-, max-) applied to the parent's constraints.
 (define (own-constraints el c)
-  (define w (prop-ref el 'width)) (define h (prop-ref el 'height))
+  (define w (property el 'width)) (define h (property el 'height))
   (define (clamp lo hi v) (max lo (min hi v)))
-  (define min-w (clamp (bc-min-w c) (bc-max-w c) (max (prop-ref el 'min-width) (or w 0))))
-  (define max-w (clamp min-w (bc-max-w c) (min (prop-ref el 'max-width) (or w +inf.0))))
-  (define min-h (clamp (bc-min-h c) (bc-max-h c) (max (prop-ref el 'min-height) (or h 0))))
-  (define max-h (clamp min-h (bc-max-h c) (min (prop-ref el 'max-height) (or h +inf.0))))
+  (define min-w (clamp (bc-min-w c) (bc-max-w c) (max (property el 'min-width) (or w 0))))
+  (define max-w (clamp min-w (bc-max-w c) (min (property el 'max-width) (or w +inf.0))))
+  (define min-h (clamp (bc-min-h c) (bc-max-h c) (max (property el 'min-height) (or h 0))))
+  (define max-h (clamp min-h (bc-max-h c) (min (property el 'max-height) (or h +inf.0))))
   (bc min-w max-w min-h max-h))
 
 (define (layout-child! el c)
@@ -32,7 +44,7 @@
     [(and (not (flag? el 'measure)) (equal? (element-last-c el) c)) (element-size el)]
     [else
      (define c* (own-constraints el c))
-     (define s (bc-constrain c* ((eclass-layout (element-class el)) el c*)))
+     (define s (bc-constrain c* ((element-type-layout (element-type el)) el c*)))
      (unless (equal? s (element-size el)) (invalidate! el '(paint)))
      (set-element-size! el s)
      (set-element-last-c! el c)
@@ -41,20 +53,20 @@
 
 (define (place-child! el x y)
   (define s (element-size el))
-  (define b (place-rect x y (size-w s) (size-h s) (prop-ref el 'scale)))
+  (define b (place-rect x y (size-w s) (size-h s) (property el 'scale)))
   (unless (equal? b (element-bounds el))
     (invalidate! el '(paint))             ; where it was
     (set-element-bounds! el b)
-    (invalidate! el '(paint a11y))))       ; and where it is
+    (invalidate! el '(paint accessibility))))       ; and where it is
 
 (define (intrinsic-size el)
   (cond
     [(not (element-visible? el)) (size 0 0)]
     [(and (element-intrinsic el) (not (flag? el 'measure))) (element-intrinsic el)]
     [else
-     (define s ((eclass-intrinsic (element-class el)) el))
-     (define w (prop-ref el 'width)) (define h (prop-ref el 'height))
-     (define s* (size (max (prop-ref el 'min-width) (or w (size-w s))) (max (prop-ref el 'min-height) (or h (size-h s)))))
+     (define s ((element-type-intrinsic (element-type el)) el))
+     (define w (property el 'width)) (define h (property el 'height))
+     (define s* (size (max (property el 'min-width) (or w (size-w s))) (max (property el 'min-height) (or h (size-h s)))))
      (set-element-intrinsic! el s*)
      s*]))
 
@@ -62,13 +74,18 @@
 
 ;; orientation: 'vertical or 'horizontal; gap between children; padding around them;
 ;; align: across the stack, 'stretch (default), 'start, 'center or 'end (a child's align-self wins).
-(define (stack-props el)
-  (values (prop-ref el 'orientation) (prop-ref el 'gap) (prop-ref el 'padding) (prop-ref el 'align)))
-(define (shown el) (filter element-visible? (element-children el)))
+(define (stack-properties el)
+  (values (property el 'orientation) (property el 'gap) (property el 'padding) (property el 'align)))
+;; The children a panel lays out; the others (a popup) are laid out at no size where they are.
+(define (shown el)
+  (for ([k (in-list (element-children el))] #:unless (element-in-flow? k))
+    (layout-child! k (tight 0 0)) (place-child! k 0 0))
+  (filter element-in-flow? (element-children el)))
 
+(define (in-flow-children el) (filter element-in-flow? (element-children el)))
 (define (stack-intrinsic el)
-  (define-values (o gap pad align) (stack-props el))
-  (define kids (shown el))
+  (define-values (o gap pad align) (stack-properties el))
+  (define kids (in-flow-children el))
   (define sizes (map intrinsic-size kids))
   (define main (+ (for/sum ([s (in-list sizes)]) (if (eq? o 'vertical) (size-h s) (size-w s)))
                   (* gap (max 0 (sub1 (length kids))))))
@@ -76,13 +93,13 @@
   (if (eq? o 'vertical) (size (+ cross (* 2 pad)) (+ main (* 2 pad))) (size (+ main (* 2 pad)) (+ cross (* 2 pad)))))
 
 (define (stack-layout el c0)
-  (define-values (o gap pad align) (stack-props el))
+  (define-values (o gap pad align) (stack-properties el))
   (define v? (eq? o 'vertical))
   (define c (bc-deflate c0 (* 2 pad) (* 2 pad)))
   (define kids (shown el))
   (define cross-max (if v? (bc-max-w c) (bc-max-h c)))
   (define main-max (if v? (bc-max-h c) (bc-max-w c)))
-  (define (a-of k) (or (prop-ref k 'align-self) align))
+  (define (a-of k) (or (property k 'align-self) align))
   ;; across: stretched children are given exactly the cross size when it is bounded
   (define (cross-c k)
     (if (and (eq? (a-of k) 'stretch) (< cross-max +inf.0)) (values cross-max cross-max) (values 0 cross-max)))
@@ -92,19 +109,19 @@
   (define (main-of s) (if v? (size-h s) (size-w s)))
   (define (cross-of s) (if v? (size-w s) (size-h s)))
   (define gaps (* gap (max 0 (sub1 (length kids)))))
-  (define growing (filter (lambda (k) (> (prop-ref k 'grow) 0)) kids))
+  (define growing (filter (lambda (k) (> (property k 'grow) 0)) kids))
   ;; first the children that do not grow, at their natural main size
   (define fixed
     (for/hasheq ([k (in-list kids)] #:unless (memq k growing))
       (values k (layout-child! k (child-c k 0 +inf.0)))))
   (define used (+ gaps (for/sum ([s (in-hash-values fixed)]) (main-of s))))
   ;; then the growing ones share what is left, by weight (natural size when nothing bounds the stack)
-  (define total-weight (for/sum ([k (in-list growing)]) (prop-ref k 'grow)))
+  (define total-weight (for/sum ([k (in-list growing)]) (property k 'grow)))
   (define left (if (< main-max +inf.0) (max 0 (- main-max used)) #f))
   (define sizes
     (for/fold ([h fixed]) ([k (in-list growing)])
       (hash-set h k (if left
-                        (let ([m (* left (/ (prop-ref k 'grow) total-weight))]) (layout-child! k (child-c k m m)))
+                        (let ([m (* left (/ (property k 'grow) total-weight))]) (layout-child! k (child-c k m m)))
                         (layout-child! k (child-c k 0 +inf.0))))))
   (define main-total (+ gaps (for/sum ([k (in-list kids)]) (main-of (hash-ref sizes k)))))
   (define cross-total (for/fold ([m (if (< cross-max +inf.0) (if (bc-tight? c) cross-max 0) 0)]) ([k (in-list kids)])
@@ -113,7 +130,7 @@
   (define outer (bc-constrain c0 (if v? (size (+ cross-size (* 2 pad)) (+ main-total (* 2 pad)))
                                      (size (+ main-total (* 2 pad)) (+ cross-size (* 2 pad))))))
   ;; place: along the main axis in order (right to left for a horizontal stack under 'rtl)
-  (define rtl? (and (not v?) (eq? (prop-ref el 'direction) 'rtl)))
+  (define rtl? (and (not v?) (eq? (property el 'direction) 'rtl)))
   (define inner-cross (- (if v? (size-w outer) (size-h outer)) (* 2 pad)))
   (for/fold ([at pad]) ([k (in-list kids)])
     (define s (hash-ref sizes k))
@@ -128,10 +145,25 @@
   outer)
 
 (define-element stack
-  #:props (props [orientation 'vertical measure] [gap 0 measure] [padding 0 measure] [align 'stretch measure])
+  #:properties (properties [orientation 'vertical measure #:contract (or/c 'vertical 'horizontal)] [gap 0 measure #:contract (>=/c 0)] [padding 0 measure #:contract (>=/c 0)] [align 'stretch measure #:contract (or/c 'start 'center 'end 'stretch)])
   #:intrinsic stack-intrinsic
   #:layout stack-layout
   #:role 'group)
+
+;; Rows and columns: the stack element type laid out along one axis. They take a stack's keywords
+;; but #:orientation; `stack` itself is for controls whose axis is a parameter (a toolbar).
+(define (axis-procedure name orientation)
+  (define-values (req all) (procedure-keywords stack))
+  (procedure-rename
+   (procedure-reduce-keyword-arity
+    (make-keyword-procedure
+     (lambda (kws vals . kids) (keyword-apply stack kws vals kids #:orientation orientation)))
+    (arity-at-least 0) '() (remq '#:orientation all))
+   name))
+(define row (axis-procedure 'row 'horizontal))
+(define column (axis-procedure 'column 'vertical))
+(define (row? v) (and (stack? v) (eq? (property v 'orientation) 'horizontal)))
+(define (column? v) (and (stack? v) (eq? (property v 'orientation) 'vertical)))
 
 ;; ---- grid -------------------------------------------------------------------------------------------
 
@@ -141,7 +173,7 @@
 (define (px n) n)
 (define auto 'auto)
 
-(define (place-of k) (values (prop-ref k 'grid-row) (prop-ref k 'grid-column) (prop-ref k 'row-span) (prop-ref k 'column-span)))
+(define (place-of k) (values (property k 'grid-row) (property k 'grid-column) (property k 'row-span) (property k 'column-span)))
 
 ;; The tracks' sizes along one axis: avail is the space for tracks (+inf.0 when unbounded); natural
 ;; gives a child's natural size on this axis; index and span read a child's placement on it.
@@ -168,15 +200,15 @@
   (+ (apply + ss) (* gap (max 0 (sub1 (length ss))))))
 
 (define (grid-tracks el)
-  (values (prop-ref el 'columns) (prop-ref el 'rows) (prop-ref el 'column-gap) (prop-ref el 'row-gap) (prop-ref el 'padding)))
+  (values (property el 'columns) (property el 'rows) (property el 'column-gap) (property el 'row-gap) (property el 'padding)))
 
 (define (grid-intrinsic el)
   (define-values (cols rows cgap rgap pad) (grid-tracks el))
-  (define kids (shown el))
+  (define kids (in-flow-children el))
   (define cs (track-sizes cols kids +inf.0 cgap (lambda (k) (size-w (intrinsic-size k)))
-                          (lambda (k) (prop-ref k 'grid-column)) (lambda (k) (prop-ref k 'column-span))))
+                          (lambda (k) (property k 'grid-column)) (lambda (k) (property k 'column-span))))
   (define rs (track-sizes rows kids +inf.0 rgap (lambda (k) (size-h (intrinsic-size k)))
-                          (lambda (k) (prop-ref k 'grid-row)) (lambda (k) (prop-ref k 'row-span))))
+                          (lambda (k) (property k 'grid-row)) (lambda (k) (property k 'row-span))))
   (size (+ (span-size cs cgap 0 (length cs)) (* 2 pad)) (+ (span-size rs rgap 0 (length rs)) (* 2 pad))))
 
 (define (grid-layout el c0)
@@ -184,14 +216,14 @@
   (define c (bc-deflate c0 (* 2 pad) (* 2 pad)))
   (define kids (shown el))
   (define cs (track-sizes cols kids (bc-max-w c) cgap (lambda (k) (size-w (intrinsic-size k)))
-                          (lambda (k) (prop-ref k 'grid-column)) (lambda (k) (prop-ref k 'column-span))))
+                          (lambda (k) (property k 'grid-column)) (lambda (k) (property k 'column-span))))
   ;; rows: a child's natural height at the width its columns give it
   (define (height-at k)
-    (size-h (layout-child! k (bc 0 (span-size cs cgap (prop-ref k 'grid-column) (prop-ref k 'column-span)) 0 +inf.0))))
+    (size-h (layout-child! k (bc 0 (span-size cs cgap (property k 'grid-column) (property k 'column-span)) 0 +inf.0))))
   (define rs (track-sizes rows kids (bc-max-h c) rgap height-at
-                          (lambda (k) (prop-ref k 'grid-row)) (lambda (k) (prop-ref k 'row-span))))
+                          (lambda (k) (property k 'grid-row)) (lambda (k) (property k 'row-span))))
   (define xs (offsets cs cgap)) (define ys (offsets rs rgap))
-  (define rtl? (eq? (prop-ref el 'direction) 'rtl))
+  (define rtl? (eq? (property el 'direction) 'rtl))
   (define w (span-size cs cgap 0 (length cs)))
   (for ([k (in-list kids)])
     (define-values (r col rspan cspan) (place-of k))
@@ -202,8 +234,8 @@
   (bc-constrain c0 (size (+ w (* 2 pad)) (+ (span-size rs rgap 0 (length rs)) (* 2 pad)))))
 
 (define-element grid
-  #:props (props [columns (list (fr 1)) measure] [rows (list 'auto) measure]
-                 [column-gap 0 measure] [row-gap 0 measure] [padding 0 measure])
+  #:properties (properties [columns (list (fr 1)) measure] [rows (list 'auto) measure]
+                 [column-gap 0 measure] [row-gap 0 measure] [padding 0 measure #:contract (>=/c 0)])
   #:intrinsic grid-intrinsic
   #:layout grid-layout
   #:role 'group)

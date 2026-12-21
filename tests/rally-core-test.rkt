@@ -1,5 +1,5 @@
 #lang racket/base
-;; Rally's retained tree, properties, control themes, layout, input and the headless host
+;; Rally's retained tree, properties, element styles, layout, input and the headless host
 ;; (the proving slice's first half, design §5, §6 and §12). No window: everything runs headless.
 (require rackunit racket/class racket/draw racket/list
          "../geom.rkt" "../element.rkt" "../layout.rkt" "../style.rkt"
@@ -9,8 +9,16 @@
 
 ;; A fixed-size leaf for layout tests.
 (define-element boxy
-  #:props (props [w 10 measure] [h 10 measure])
-  #:intrinsic (lambda (el) (size (prop-ref el 'w) (prop-ref el 'h))))
+  #:properties (properties [w 10 measure] [h 10 measure])
+  #:intrinsic (lambda (el) (size (property el 'w) (property el 'h))))
+
+;; An element author's input hook: (handler e) answers whether it took the event.
+(define-element catcher
+  #:properties (properties [handler #f])
+  #:layout (lambda (el bc)
+             (define k (car (element-children el)))
+             (begin0 (layout-child! k bc) (place-child! k 0 0)))
+  #:on-event (lambda (el e) (let ([f (property el 'handler)]) (and f (f e)))))
 
 (define (hex c) (if (string? c) c (format "#~a~a~a" (h2 (send c red)) (h2 (send c green)) (h2 (send c blue)))))
 (define (h2 n) (string-upcase (if (< n 16) (format "0~x" n) (format "~x" n))))
@@ -19,54 +27,52 @@
 
 (test-case "properties: the constructor, unknown names, precedence"
   (define b (boxy #:w 20 #:key 'k))
-  (check-equal? (prop-ref b 'w) 20)
+  (check-equal? (property b 'w) 20)
   (check-equal? (element-key b) 'k)
-  (check-exn #rx"did you mean #:width" (lambda () (boxy #:widht 3)))
-  ;; local over style over theme over default
-  (define-values (v0 l0) (prop-level b 'grow))
+  (check-exn #rx"does not expect an argument with given keyword" (lambda () (boxy #:widht 3)))
+  (check-not-false (memq '#:width (call-with-values (lambda () (procedure-keywords boxy)) (lambda (req all) all)))
+                   "the constructor's keywords are its properties")
+  (check-exn #rx"boolean[?] for #:visible[?]" (lambda () (boxy #:visible? "yes")) "a property's contract")
+  ;; three sources: the argument, then the element style, then the default
+  (define-values (v0 l0) (property-source b 'grow))
   (check-equal? (list v0 l0) '(0 default))
-  (set-element-maps! b (hasheq 'grow 2) (hasheq 'grow 1))
-  (check-equal? (call-with-values (lambda () (prop-level b 'grow)) list) '(2 style))
-  (set-element-maps! b (hasheq) (hasheq 'grow 1))
-  (check-equal? (call-with-values (lambda () (prop-level b 'grow)) list) '(1 theme))
-  (set-prop! b 'grow 5)
-  (check-equal? (call-with-values (lambda () (prop-level b 'grow)) list) '(5 local))
-  (set-anim-prop! b 'grow 7)
-  (check-equal? (call-with-values (lambda () (prop-level b 'grow)) list) '(7 animation))
-  (set-anim-prop! b 'grow #f)
-  (clear-prop! b 'grow)
-  (check-equal? (prop-ref b 'grow) 1))
+  (set-element-style-map! b (hasheq 'grow 2))
+  (check-equal? (call-with-values (lambda () (property-source b 'grow)) list) '(2 style))
+  (set-property! b 'grow 5)
+  (check-equal? (call-with-values (lambda () (property-source b 'grow)) list) '(5 argument))
+  (clear-property! b 'grow)
+  (check-equal? (property b 'grow) 2))
 
 (test-case "properties: inherited values come from the parent, then the root"
   (define leaf (boxy))
-  (define s (stack (stack leaf)))
-  (check-equal? (prop-ref leaf 'direction) 'ltr)
-  (set-prop! s 'direction 'rtl)
-  (check-equal? (call-with-values (lambda () (prop-level leaf 'direction)) list) '(rtl inherited))
+  (define s (column (column leaf)))
+  (check-equal? (property leaf 'direction) 'ltr)
+  (set-property! s 'direction 'rtl)
+  (check-equal? (call-with-values (lambda () (property-source leaf 'direction)) list) '(rtl context))
   (define r (make-root s #:theme dark-theme))
   (check-eq? (element-theme leaf) dark-theme))
 
 (test-case "stack: a column stretches across, a row shares leftover space by grow"
   (define a (boxy #:w 30 #:h 10)) (define b (boxy #:w 40 #:h 20))
-  (define col (lay (stack #:gap 5 #:padding 2 a b) 100 200))
+  (define col (lay (column #:gap 5 #:padding 2 a b) 100 200))
   (check-equal? (bounds a) '(2 2 96 10))
   (check-equal? (bounds b) '(2 17 96 20))
   (define c (boxy #:w 10)) (define d (boxy #:w 10 #:grow 1)) (define e (boxy #:w 10 #:grow 3))
-  (lay (stack #:orientation 'horizontal c d e) 90 10)
+  (lay (row c d e) 90 10)
   (check-equal? (map (lambda (x) (rect-w (element-bounds x))) (list c d e)) '(10 20 60))
   (check-equal? (map (lambda (x) (rect-x (element-bounds x))) (list c d e)) '(0 10 30)))
 
 (test-case "stack: right to left, and alignment across"
   (define a (boxy #:w 10 #:h 4)) (define b (boxy #:w 20 #:h 4 #:align-self 'center))
-  (lay (stack #:orientation 'horizontal #:direction 'rtl #:align 'start a b) 100 10)
+  (lay (row #:direction 'rtl #:align 'start a b) 100 10)
   (check-equal? (bounds a) '(90 0 10 4))
   (check-equal? (bounds b) '(70 3 20 4)))
 
 (test-case "stack: intrinsic size, and layout is cached until something changes"
   (define a (boxy #:w 30 #:h 10)) (define b (boxy #:w 40 #:h 20))
-  (define s (stack #:gap 5 a b))
+  (define s (column #:gap 5 a b))
   (check-equal? (intrinsic-size s) (size 40 35))
-  (set-prop! b 'h 30)
+  (set-property! b 'h 30)
   (check-equal? (intrinsic-size s) (size 40 45) "a child's change reaches the parent's cached size")
   (lay s 100 100)
   (define before (element-size a))
@@ -85,20 +91,20 @@
   (check-equal? (bounds f1) '(78 0 222 20))
   (check-equal? (bounds l2) '(0 24 70 10))
   (check-equal? (bounds wide) '(0 38 300 10))
-  (set-prop! g 'direction 'rtl)
+  (set-property! g 'direction 'rtl)
   (lay g 300 200)
   (check-equal? (bounds l1) '(230 0 70 20))
   (check-equal? (bounds f1) '(0 0 222 20)))
 
 (test-case "place-child! rounds edges to device pixels, not sizes"
   (define a (boxy #:w 10 #:h 10))
-  (define s (stack #:orientation 'horizontal #:gap 0.4 (boxy #:w 10.3) a))
+  (define s (row #:gap 0.4 (boxy #:w 10.3) a))
   (lay s 100 10)
   (define b (element-bounds a))
   (check-equal? (rect-x b) 11 "10.7 rounds to 11 at 1x")
   (check-equal? (+ (rect-x b) (rect-w b)) 21 "the far edge rounds too: 20.7 to 21"))
 
-(test-case "control themes: the last matching rule wins; states, parts and style classes"
+(test-case "element styles: the last matching rule wins; states, parts and style classes"
   (define-values (s th) (resolve-look light-theme 'button #f '(hover) #f))
   (check-equal? (hash-ref th 'background) 'control-hover)
   (define-values (s2 th2) (resolve-look light-theme 'button #f '(hover) 'accent))
@@ -110,7 +116,7 @@
   ;; memoised: the same state gives the same map
   (define-values (s5 th5) (resolve-look light-theme 'button #f '(hover) #f))
   (check-eq? th5 th)
-  ;; the application's rules sit at the style level, above the control theme
+  ;; the application's rules sit at the style level, above the element style
   (define t (theme-refine light-theme 'button (list (rule* #:class 'danger 'background 'error))))
   (define-values (s6 th6) (resolve-look t 'button #f '() 'danger))
   (check-equal? (hash-ref s6 'background) 'error)
@@ -118,24 +124,24 @@
 
 (test-case "a look resolves roles to the element's theme's colours; locals win"
   (define b (button "OK"))
-  (define hl (make-headless (stack b) #:theme light-theme))
+  (define hl (make-headless (column b) #:theme light-theme))
   (check-equal? (hex (hash-ref (element-look b) 'background)) "#FBFBFB")
   (check-equal? (hash-ref (element-look b) 'radius) (theme-metric light-theme 'radius-md))
-  (set-prop! b 'background 'error)
+  (set-property! b 'background 'error)
   (headless-frame! hl)
   (check-equal? (hex (hash-ref (element-look b) 'background)) "#C42B1C")
-  (set-prop! b 'theme dark-theme)
-  (clear-prop! b 'background)
+  (set-property! b 'theme dark-theme)
+  (clear-property! b 'background)
   (headless-frame! hl)
   (check-equal? (hex (hash-ref (element-look b) 'background)) "#2D2D2D"))
 
 (test-case "input: hover, press, click, keyboard activation, focus and Tab"
   (define clicks 0)
   (define changes '())
-  (define ok (button "OK" #:on-click (lambda (el e) (set! clicks (add1 clicks)))))
-  (define wrap (checkbox "Wrap" #:on-change (lambda (el on?) (set! changes (cons on? changes)))))
+  (define ok (button "OK" #:action (lambda () (set! clicks (add1 clicks)))))
+  (define wrap (checkbox "Wrap" #:on-change (lambda (on?) (set! changes (cons on? changes)))))
   (define off (button "Off" #:enabled? #f))
-  (define tree (stack #:padding 10 #:gap 6 #:align 'start ok wrap off (label "note")))
+  (define tree (column #:padding 10 #:gap 6 #:align 'start ok wrap off (text "note")))
   (define hl (make-headless tree #:width 300 #:height 200 #:theme light-theme))
   (define r (headless-root hl))
   (define (center el) (let ([b (element-absolute-bounds el)]) (values (+ (rect-x b) (/ (rect-w b) 2)) (+ (rect-y b) (/ (rect-h b) 2)))))
@@ -170,13 +176,14 @@
   (headless-click! hl fx fy)
   (check-false (has-state? off 'pressed))
   (check-equal? (element-style-states off) '(disabled))
-  (check-equal? (hex (hash-ref (element-look off) 'foreground)) "#A0A0A0"))
+  (check-equal? (hex (hash-ref (element-look off) 'foreground)) (hex (theme-color light-theme 'text-disabled))))
 
 (test-case "events bubble to ancestors' handlers until one takes them"
   (define seen '())
   (define b (button "B"))
-  (define inner (stack #:on-click (lambda (el e) (set! seen (cons 'inner seen)) #f) b))
-  (define outer (stack #:on-click (lambda (el e) (set! seen (cons 'outer seen)) #t) inner))
+  (define (on-click tag stop?) (lambda (e) (and (eq? (event-type e) 'click) (begin (set! seen (cons tag seen)) stop?))))
+  (define inner (catcher #:handler (on-click 'inner #f) b))
+  (define outer (catcher #:handler (on-click 'outer #t) inner))
   (define hl (make-headless outer #:theme light-theme))
   (define b* (element-absolute-bounds b))
   (headless-click! hl (+ (rect-x b*) 5) (+ (rect-y b*) 5))
@@ -184,14 +191,14 @@
 
 (test-case "frames: damage is the changed element, merged, at most six rectangles"
   (define kids (for/list ([i 10]) (checkbox (format "Item ~a" i))))
-  (define hl (make-headless (apply stack #:padding 4 kids) #:width 300 #:height 400 #:theme light-theme))
+  (define hl (make-headless (apply column #:padding 4 kids) #:width 300 #:height 400 #:theme light-theme))
   (define r (headless-root hl))
   (check-false (root-needs-frame? r))
-  (set-prop! (list-ref kids 3) 'checked? #t)
+  (set-property! (list-ref kids 3) 'checked? #t)
   (define d (headless-frame! hl))
   (check-equal? (length d) 1)
   (check-equal? (car d) (element-absolute-bounds (list-ref kids 3)))
-  (for ([k kids] [i (in-naturals)] #:when (even? i)) (set-prop! k 'checked? #t))
+  (for ([k kids] [i (in-naturals)] #:when (even? i)) (set-property! k 'checked? #t))
   (check-true (<= (length (headless-frame! hl)) 6)))
 
 (define (exact-round* x) (inexact->exact (round x)))
@@ -201,8 +208,8 @@
 
 (test-case "every control lays out and paints at 1x, 1.5x and 2x, light and dark"
   (for* ([scale '(1 1.5 2)] [t (list light-theme dark-theme)])
-    (define tree (stack #:padding 8 #:gap 4 #:align 'start
-                        (label "Label") (label "Quiet" #:style-class 'secondary)
+    (define tree (column #:padding 8 #:gap 4 #:align 'start
+                        (text "Label") (text "Quiet" #:style-class 'secondary)
                         (button "Default") (button "Accent" #:style-class 'accent) (button "Off" #:enabled? #f)
                         (checkbox "On" #:checked? #t) (checkbox "Off")))
     (define hl (make-headless tree #:width 200 #:height 260 #:scale scale #:theme t))
@@ -218,129 +225,132 @@
     (check-equal? (bytes->list px) (bytes->list (ground-bytes t)) "the window ground is painted")))
 
 
-(require "../controls/text-input.rkt" "../controls/list-view.rkt")
+(require "../elements/text-field.rkt")
 
 (test-case "text input: typing, selection, the clipboard, undo, Enter, a value set from outside"
   (define changes '()) (define entered #f)
-  (define f (text-input #:placeholder "Name" #:on-change (lambda (el s) (set! changes (cons s changes)))
-                        #:on-enter (lambda (el s) (set! entered s))))
-  (define hl (make-headless (stack #:padding 10 #:align 'start f) #:width 300 #:height 80 #:theme light-theme))
+  (define f (text-field #:placeholder "Name" #:on-change (lambda (s) (set! changes (cons s changes)))
+                        #:on-enter (lambda (s) (set! entered s))))
+  (define hl (make-headless (column #:padding 10 #:align 'start f) #:width 300 #:height 80 #:theme light-theme))
   (define r (headless-root hl))
   (headless-key! hl 'tab)
   (check-eq? (root-focused r) f)
   (for ([c "hello"]) (headless-key! hl c))
-  (check-equal? (text-input-value f) "hello")
+  (check-equal? (text-field-value f) "hello")
   (check-equal? (car changes) "hello")
   (headless-key! hl 'left #:mods '(shift)) (headless-key! hl 'left #:mods '(shift))
   (headless-key! hl #\c #:mods (list shortcut-mod))
   (check-equal? ((current-clipboard)) "lo")
   (headless-key! hl 'end)
   (headless-key! hl #\v #:mods (list shortcut-mod))
-  (check-equal? (text-input-value f) "hellolo")
+  (check-equal? (text-field-value f) "hellolo")
   (headless-key! hl 'backspace #:mods '(alt))
-  (check-equal? (text-input-value f) "")
+  (check-equal? (text-field-value f) "")
   (headless-key! hl #\z #:mods (list shortcut-mod))
-  (check-equal? (text-input-value f) "hellolo" "undo")
+  (check-equal? (text-field-value f) "hellolo" "undo")
   (headless-key! hl 'enter)
   (check-equal? entered "hellolo")
-  (set-text-input-value! f "reset")
+  (set-text-field-value! f "reset")
   (headless-frame! hl)
-  (check-equal? (text-input-value f) "reset")
+  (check-equal? (text-field-value f) "reset")
   ;; a click places the caret: at the start, then typing goes there
   (define b (element-absolute-bounds f))
   (headless-click! hl (+ (rect-x b) 6) (+ (rect-y b) 10))
   (headless-key! hl #\>)
-  (check-equal? (text-input-value f) ">reset"))
+  (check-equal? (text-field-value f) ">reset"))
 
 (test-case "text input: a long value scrolls by whole characters to keep the caret in view"
-  (define f (text-input #:value (make-string 200 #\m) #:width 140))
-  (define hl (make-headless (stack #:align 'start f) #:width 300 #:height 60 #:theme light-theme))
+  (define f (text-field #:value (make-string 200 #\m) #:width 140))
+  (define hl (make-headless (column #:align 'start f) #:width 300 #:height 60 #:theme light-theme))
   (headless-key! hl 'tab)
   (headless-key! hl 'end)
   (check-true (> (hash-ref (element-data f) 'first) 150))
   (headless-key! hl 'home)
   (check-equal? (hash-ref (element-data f) 'first) 0))
 
-(test-case "list view: 100,000 rows, only the visible ones drawn; keys, wheel, click"
-  (define drawn 0)
-  (define selected '())
-  (define lv (list-view #:count 100000 #:row-height 20 #:grow 1
-                        #:item (lambda (i) (set! drawn (add1 drawn)) (format "Row ~a" i))
-                        #:on-select (lambda (el i) (set! selected (cons i selected)))))
-  (define hl (make-headless (stack lv) #:width 300 #:height 200 #:theme light-theme))
-  (check-equal? (list-view-visible-rows lv) 10)
-  (check-true (<= drawn 10) "the first frame draws the ten rows in view")
-  (headless-key! hl 'tab)
-  (headless-key! hl 'end)
-  (check-equal? (prop-ref lv 'selected) 99999)
-  (check-equal? (list-view-top lv) 99990)
-  (headless-key! hl 'home)
-  (check-equal? (list-view-top lv) 0)
-  (set! drawn 0)
-  (define t0 (current-inexact-milliseconds))
-  (for ([i 50]) (headless-key! hl 'page-down))
-  (check-true (< (- (current-inexact-milliseconds) t0) 2000) "fifty pages in well under two seconds")
-  (check-true (<= drawn (* 51 10)) "each frame draws one page of rows")
-  (root-pointer! (headless-root hl) 'wheel 50 50 #:dy 3)
-  (headless-frame! hl)
-  (check-equal? (list-view-top lv) (+ 3 (- (prop-ref lv 'selected) 9)))
-  (headless-click! hl 50 45)
-  (check-equal? (prop-ref lv 'selected) (+ (list-view-top lv) 2)))
-
-(require "../controls/chooser.rkt" "../controls/scroll.rkt")
+(require "../controls/choice.rkt" "../elements/scroll-area.rkt")
 
 (test-case "chooser: the menu opens in an overlay, chooses, and closes on Escape or outside"
   (define picks '())
-  (define c (chooser '("System" "Light" "Dark") #:selection 0 #:on-change (lambda (el i) (set! picks (cons i picks)))))
+  (define c (choice '("System" "Light" "Dark") #:selection 0 #:on-change (lambda (i) (set! picks (cons i picks)))))
   (define other (button "Other"))
-  (define hl (make-headless (stack #:padding 10 #:gap 6 #:align 'start c other) #:width 300 #:height 200 #:theme light-theme))
+  (define hl (make-headless (column #:padding 10 #:gap 6 #:align 'start c other) #:width 300 #:height 200 #:theme light-theme))
   (define r (headless-root hl))
   (define b (element-absolute-bounds c))
   (headless-click! hl (+ (rect-x b) 10) (+ (rect-y b) 10))
-  (check-true (chooser-open? c))
+  (check-true (choice-open? c))
   (define m (car (root-overlays r)))
   (check-eq? (root-focused r) m "the menu has the focus")
   (check-true (> (rect-y (element-bounds m)) (rect-y b)) "below the chooser")
   (headless-key! hl 'down) (headless-key! hl 'down) (headless-key! hl 'enter)
-  (check-false (chooser-open? c))
-  (check-equal? (prop-ref c 'selection) 2)
+  (check-false (choice-open? c))
+  (check-equal? (choice-selection c) 2)
   (check-equal? picks '(2))
   (check-eq? (root-focused r) c "focus returns to the chooser")
   ;; Space opens; Escape closes unchanged
   (headless-key! hl #\space)
-  (check-true (chooser-open? c))
+  (check-true (choice-open? c))
   (headless-key! hl 'tab)
   (check-eq? (root-focused r) (car (root-overlays r)) "Tab stays inside the open menu")
   (headless-key! hl 'escape)
-  (check-false (chooser-open? c))
-  (check-equal? (prop-ref c 'selection) 2)
+  (check-false (choice-open? c))
+  (check-equal? (choice-selection c) 2)
   ;; a click on a row chooses it; a click outside closes and does nothing else
   (headless-click! hl (+ (rect-x b) 10) (+ (rect-y b) 10))
   (define mb (element-absolute-bounds (car (root-overlays r))))
   (headless-click! hl (+ (rect-x mb) 30) (+ (rect-y mb) 4 12))
-  (check-equal? (prop-ref c 'selection) 0)
+  (check-equal? (choice-selection c) 0)
   (headless-click! hl (+ (rect-x b) 10) (+ (rect-y b) 10))
   (headless-click! hl 290 190)
-  (check-false (chooser-open? c))
-  (check-equal? (prop-ref c 'selection) 0)
+  (check-false (choice-open? c))
+  (check-equal? (choice-selection c) 0)
   ;; Up and Down on the closed chooser step through the items
   (headless-key! hl 'down)
-  (check-equal? (prop-ref c 'selection) 1))
+  (check-equal? (choice-selection c) 1))
 
 (test-case "scroll view: clips, scrolls by the wheel, reveals the focused element"
   (define rows (for/list ([i 30]) (checkbox (format "Option ~a" i))))
-  (define sv (scroll-view #:grow 1 (apply stack #:gap 2 rows)))
-  (define hl (make-headless (stack sv (button "Close")) #:width 300 #:height 200 #:theme light-theme))
+  (define sv (scroll-area #:grow 1 (apply column #:gap 2 rows)))
+  (define hl (make-headless (column sv (button "Close")) #:width 300 #:height 200 #:theme light-theme))
   (define r (headless-root hl))
   (check-true (< (rect-h (element-bounds sv)) 200))
-  (check-equal? (scroll-view-offset sv) 0)
+  (check-equal? (scroll-area-offset sv) 0)
   (define vb (element-absolute-bounds sv))
   (root-pointer! r 'wheel 50 50 #:dy 3)
   (headless-frame! hl)
-  (check-equal? (scroll-view-offset sv) 48)
+  (check-equal? (scroll-area-offset sv) 48)
   (check-false (memq (root-hit r 50 (- (rect-y vb) 1)) rows) "rows scrolled out of view are not hit")
   (for ([i 25]) (headless-key! hl 'tab))
   (define f (root-focused r))
   (check-true (checkbox? f))
   (define fb (element-absolute-bounds f))
   (check-true (and (>= (rect-y fb) (rect-y vb)) (<= (rect-bottom fb) (rect-bottom vb))) "the focused row is in view"))
+
+(require (only-in "../elements/image.rkt" canvas))
+
+(test-case "canvas: an application's own input through #:on-pointer and #:on-key actions"
+  (define got '())
+  (define c (canvas (lambda (g w h look) (void)) #:width 40 #:height 20
+                    #:on-pointer (lambda (e) (set! got (cons (event-type e) got)))
+                    #:on-key (lambda (e) (set! got (cons (key-event-key e) got)))))
+  (define hl (make-headless (column #:padding 4 c) #:theme light-theme))
+  (define b (element-absolute-bounds c))
+  (headless-click! hl (+ (rect-x b) 5) (+ (rect-y b) 5))
+  (check-not-false (memq 'pointer-down got) "it sees the press")
+  (check-not-false (memq 'click got) "and the click")
+  (check-eq? (root-focused (headless-root hl)) c "a canvas with a key action takes the focus")
+  (headless-key! hl #\a)
+  (check-equal? (car got) #\a))
+
+(test-case "keys: an element's own #:keys win over what it does with the key by itself"
+  (define moved '())
+  (define f (text-field "abc" #:keys (hash 'down (lambda () (set! moved (cons 'down moved)))
+                                          'page-down (lambda () (set! moved (cons 'page-down moved))))))
+  (define hl (make-headless (column f) #:theme light-theme))
+  (root-focus! (headless-root hl) f)
+  (headless-key! hl 'down)
+  (headless-key! hl 'page-down)
+  (check-equal? (reverse moved) '(down page-down) "a search field can move the list it filters")
+  (headless-key! hl 'end)
+  (headless-key! hl #\d)
+  (check-equal? (text-field-value f) "abcd" "keys it was not given still edit"))

@@ -6,6 +6,8 @@
 ;;
 ;;   (new rally-surface% [parent p] [tree el] [theme t])   t: a theme, or a thunk that gives one
 ;;   (send s get-root)   (send s run-frame!)
+;;   (send s set-theme t)        switch the theme; (send s theme-changed) when a thunk's answer
+;;                               changed (the system went dark): either restyles the whole tree
 ;;
 ;; A canvas% whose tab focus is off is sent every key, Tab and Return included, so Rally's own
 ;; focus order sees them (control.rkt has the same note).
@@ -56,6 +58,8 @@
                    (= (send bitmap get-backing-scale) s))
         (set! bitmap (make-bitmap (max 1 w) (max 1 h) #f #:backing-scale s))))
     (define/public (get-root) root)
+    (define/public (set-theme t) (root-set-theme! root t) (request!))
+    (define/public (theme-changed) (root-theme-changed! root) (request!))
 
     ;; One frame: style, layout, then paint the damage into the frame bitmap and show it.
     (define/public (run-frame!)
@@ -64,12 +68,24 @@
       (root-resize! root (max 1 w) (max 1 h) s)
       (ensure-bitmap! (max 1 w) (max 1 h) s)
       (define damage (root-frame! root))
+      (schedule-tick!)
       (unless (null? damage)
         (define g (image-gfx bitmap))
         (define ground (theme-color (element-theme (root-element root)) 'window))
         (for ([d (in-list damage)]) (fill-rect! g ground (rect-x d) (rect-y d) (rect-w d) (rect-h d)))
         (root-paint! root g damage)
         (refresh)))
+
+;; The root's next deadline (a tooltip's delay) as a one-shot timer.
+    (define tick-timer #f)
+    (define (schedule-tick!)
+      (define due (root-next-deadline root))
+      (when tick-timer (send tick-timer stop) (set! tick-timer #f))
+      (when due
+        (set! tick-timer
+              (new timer% [notify-callback (lambda () (set! tick-timer #f)
+                                             (root-tick! root (current-inexact-milliseconds)) (request!))]
+                   [interval (max 1 (exact-ceiling (- due (current-inexact-milliseconds))))] [just-once? #t]))))
 
     (define/override (on-size w h) (request!))
     (define/override (on-paint)
@@ -82,6 +98,8 @@
       (case (send e get-event-type)
         [(left-down) (root-pointer! root 'pointer-down x y #:mods mods #:clicks 1)]
         [(left-up) (root-pointer! root 'pointer-up x y #:mods mods)]
+        [(right-down) (root-pointer! root 'pointer-down x y #:mods mods #:button 'right)]
+        [(right-up) (root-pointer! root 'pointer-up x y #:mods mods #:button 'right)]
         [(motion) (root-pointer! root 'pointer-move x y #:mods mods)]
         [(leave) (root-pointer! root 'pointer-leave x y)]
         [else (void)]))

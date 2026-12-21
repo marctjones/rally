@@ -39,8 +39,12 @@ jobs:
           distribution: full
       - name: Install rackmac-text
         run: raco pkg install --scope user --auto --batch "$RACKMAC_TEXT"
+      # rackcheck: property-based tests (test-only; owner approved 2026-12-21)
+      - name: Install test dependencies
+        run: raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
+      # In batches: on Windows the raco launcher refuses a command line over 1024 characters.
       - name: Compile
-        run: raco make -v *.rkt */*.rkt */*/*.rkt
+        run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | xargs -n 15 raco make -v
       - name: Test (macOS, Windows)
         if: runner.os != 'Linux'
         run: raco test tests
@@ -48,4 +52,53 @@ jobs:
         if: runner.os == 'Linux'
         run: xvfb-run -a raco test tests
       - name: Install as a package
-        run: raco pkg install --scope user --auto --batch --copy --name rally . && racket -l rally -e '(void)'
+        run: raco pkg install --scope user --auto --batch --copy --name rally "$PWD"
+      # rally's main module includes the racket/gui host, so loading it on Linux needs a display.
+      - name: Load the installed collection
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then run="xvfb-run -a"; else run=""; fi
+          $run racket -l racket/base -l rally -e '(void)'
+
+  # Idiom checks (issue #28): they report and do not fail the build yet. Their findings are in the
+  # job's summary. Architecture rules (layers, no define-element in controls/) are tests above.
+  idioms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: ${{ env.RACKET_VERSION }}
+          variant: CS
+          distribution: full
+      - name: Install rackmac-text and Rally
+        run: |
+          raco pkg install --scope user --auto --batch "$RACKMAC_TEXT"
+          raco pkg install --scope user --auto --batch --link --name rally "$PWD"
+      - name: Package dependencies (raco setup --check-pkg-deps)
+        run: |
+          { echo '## Package dependencies'; echo '```';
+            xvfb-run -a raco setup --check-pkg-deps --unused-pkg-deps --pkgs rally > deps.txt 2>&1 || true; tail -40 deps.txt;
+            echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Install the checkers
+        run: raco pkg install --scope user --auto --batch resyntax review cover || true
+      - name: raco review (unused bindings, shadowing, bad forms)
+        run: |
+          { echo '## raco review'; echo '```';
+            for f in *.rkt */*.rkt */*/*.rkt; do raco review "$f" >> review.txt 2>&1 || true; done;
+            grep -v '^$' review.txt > review-nonblank.txt || true; head -300 review-nonblank.txt;
+            echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Resyntax (refactoring suggestions)
+        run: |
+          { echo '## Resyntax'; echo '```';
+            xvfb-run -a racket -l- resyntax/cli analyze --package rally > resyntax.txt 2>&1 || true; tail -300 resyntax.txt;
+            echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Coverage (raco cover)
+        run: |
+          { echo '## Coverage'; echo '```';
+            xvfb-run -a raco cover -f text tests > cover.txt 2>&1 || true; tail -80 cover.txt;
+            echo '```'; } >> "$GITHUB_STEP_SUMMARY"

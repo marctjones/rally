@@ -5,25 +5,25 @@
 ;; hidden in it scrolls that element into view. The bar is drawn over the gutter, in the look's
 ;; border colour.
 ;;
-;;   (scroll-view #:grow 1 content)    (scroll-view-offset el)  (scroll-view-scroll-to! el y)
+;;   (scroll-area #:grow 1 content)    (scroll-area-offset el)  (scroll-area-scroll-to! el y)
 (require racket/math racket/list "../geom.rkt" "../gfx.rkt" "../element.rkt" "../layout.rkt"
-         "../root.rkt" "../input.rkt" "base.rkt")
-(provide scroll-view scroll-view-class scroll-view? scroll-view-offset scroll-view-scroll-to!)
+         "../root.rkt" "../input.rkt" "../controls/base.rkt")
+(provide scroll-area scroll-area-type scroll-area? scroll-area-offset scroll-area-scroll-to!)
 
 (define gutter 10)
 (define wheel-step 16)
 
 (define (offset el) (hash-ref (element-data el) 'offset 0))
-(define (scroll-view-offset el) (offset el))
+(define (scroll-area-offset el) (offset el))
 (define (content el) (let ([cs (element-children el)]) (and (pair? cs) (car cs))))
 (define (content-h el) (let ([c (content el)]) (if c (size-h (element-size c)) 0)))
 (define (max-offset el) (max 0 (- (content-h el) (rect-h (element-bounds el)))))
 
-(define (scroll-view-scroll-to! el y)
+(define (scroll-area-scroll-to! el y)
   (define y* (max 0 (min (exact-round y) (max-offset el))))
   (unless (= y* (offset el))
     (hash-set! (element-data el) 'offset y*)
-    (invalidate! el '(measure paint a11y))))
+    (invalidate! el '(measure paint accessibility))))
 
 (define (scroll-layout el c)
   (define kid (content el))
@@ -50,24 +50,24 @@
     (fill-rounded-rect! g (hash-ref (element-look el) 'border) (- w gutter -3) (+ y 2) 4 (- thumb-h 4) 2)))
 
 (define (on-event el e)
-  (case (ev-type e)
-    [(wheel) (scroll-view-scroll-to! el (+ (offset el) (* wheel-step (ev-dy e)))) #t]
+  (case (event-type e)
+    [(wheel) (scroll-area-scroll-to! el (+ (offset el) (* wheel-step (wheel-event-dy e)))) #t]
     [(focus)
      ;; the focused element: reveal it (the event bubbles here from it)
      (define r ((element-owner (element-root el)) 'root))
      (define f (and r (root-focused r)))
      (when (and f (memq el (element-ancestors f)))
        (define fb (element-absolute-bounds f)) (define vb (element-absolute-bounds el))
-       (cond [(< (rect-y fb) (rect-y vb)) (scroll-view-scroll-to! el (- (offset el) (- (rect-y vb) (rect-y fb))))]
+       (cond [(< (rect-y fb) (rect-y vb)) (scroll-area-scroll-to! el (- (offset el) (- (rect-y vb) (rect-y fb))))]
              [(> (rect-bottom fb) (rect-bottom vb))
-              (scroll-view-scroll-to! el (+ (offset el) (- (rect-bottom fb) (rect-bottom vb))))]))
+              (scroll-area-scroll-to! el (+ (offset el) (- (rect-bottom fb) (rect-bottom vb))))]))
      #f]
     [else #f]))
 
-(define-element scroll-view
-  #:props (append look-props (props [clip-children? #t paint]))
+(define-element scroll-area
+  #:properties (append look-properties (properties [clip-children? #t paint]))
   #:intrinsic (lambda (el) (let ([k (content el)]) (if k (size (+ (size-w (intrinsic-size k)) gutter) 60) (size 0 0))))
   #:layout scroll-layout
   #:paint scroll-paint
   #:on-event on-event
-  #:role 'scroll-view)
+  #:role 'scroll-area)

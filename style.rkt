@@ -1,5 +1,5 @@
 #lang racket/base
-;; Control themes (layer 2; design §6, "Themes instead of selectors"). A control theme is an ordered
+;; Element styles (layer 2; design §6, "Themes instead of selectors"). A element style is an ordered
 ;; list of rules for one element class; a rule matches on exactly three things, the element's
 ;; states, a part, and a style class the application assigned, and sets property values. Rules
 ;; apply in order and the last match wins; there is no specificity arithmetic.
@@ -42,14 +42,12 @@
                  (cons (fold-rules app part states style-class) (fold-rules control part states style-class)))))
   (values (car hit) (cdr hit)))
 
-;; An element's maps for its theme, class, states and style class. A class with no rules of its own
-;; uses its nearest ancestor class's.
+;; An element's style map: its element style's rules (the theme's, then the application's from
+;; theme-refine) for its states and style class. The element style is its type's, or the one its
+;; 'style property names. Lookup never walks to another element type.
 (define (apply-style! el t)
-  (define states (element-style-states el))
-  (define sc (prop-ref el 'style-class))
   (define-values (s th)
-    (let loop ([c (element-class el)])
-      (define-values (s th) (resolve-look t (eclass-name c) #f states sc))
-      (if (and (hash-empty? s) (hash-empty? th) (eclass-super c)) (loop (eclass-super c)) (values s th))))
-  (set-element-maps! el s th)
+    (resolve-look t (or (property el 'style) (element-type-name (element-type el))) #f
+                  (element-style-states el) (property el 'style-class)))
+  (set-element-style-map! el (for/fold ([m th]) ([(k v) (in-hash s)]) (hash-set m k v)))
   (clear-flag! el 'style))
