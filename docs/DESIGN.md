@@ -278,7 +278,8 @@ mark things dirty, so no observer sees a half-updated tree. The root also owns f
 focus return), pointer capture, the overlay layer for popups, menus and tooltips, context menus, key hooks (a
 drawn menu bar's shortcuts run before focus), time (`root-tick!`, deadlines) and the caret rectangle for input
 methods. An element that leaves the tree loses the focus, the hover and the pointer capture once the frame's layout
-is done (#157), so no container has to repair them; one that only moves keeps them.
+is done (#157), so no container has to repair them; one that only moves keeps them. An element may be given the focus
+before the frame that adds it (#166): it has the keys from then, and loses them if that frame does not add it.
 
 **Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes, paths, images, clips, translation, text) over
 `racket/draw`; the only module that sends to a `dc<%>`. Native hosts present the frame bitmap; Cairo stays the

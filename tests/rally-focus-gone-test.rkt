@@ -58,6 +58,36 @@
     (check-eq? (root-focused r) f)
     (check-true (has-state? f 'focused)))
 
+  (test-case "an element focused before the frame that adds it (rally #166)"
+    (define a (text-field)) (define b (text-field)) (define c (text-field))
+    (define shown (signal a))
+    (define s (make-headless (column (signal-view shown values)) #:theme light-theme))
+    (define r (headless-root s))
+    (define (typed! ch) (root-key! r 'key-down ch))
+    (root-focus! r a)
+    (signal-set! shown b)
+    (root-focus! r b)
+    (check-false (element-root-of b) "not there yet")
+    (check-eq? (root-focused r) b)
+    (check-false (has-state? a 'focused))
+    (typed! #\x)
+    (headless-frame! s)
+    (check-eq? (root-focused r) b "there now, with the focus")
+    (typed! #\y)
+    (check-equal? (text-field-value b) "xy" "no key was lost")
+    ;; back to one that was shown before, and has left
+    (signal-set! shown a) (root-focus! r a) (headless-frame! s)
+    (check-eq? (root-focused r) a)
+    ;; it has left, the frame has not run, and it is asked for again
+    (signal-set! shown b) (headless-frame! s)
+    (root-focus! r b) (signal-set! shown a) (signal-set! shown b) (root-focus! r b) (headless-frame! s)
+    (check-eq? (root-focused r) b)
+    ;; one the frame does not add is let go
+    (root-focus! r c)
+    (headless-frame! s)
+    (check-false (root-focused r))
+    (check-false (has-state? c 'focused)))
+
   (test-case "the hover and the capture"
     (define clicked 0)
     (define b (button "Go" #:action (lambda _ (set! clicked (add1 clicked)))))
