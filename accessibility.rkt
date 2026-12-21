@@ -48,7 +48,7 @@
          (filter cdr `((level . ,level) (position . ,position) (set-size . ,set-size) (shortcut . ,shortcut)))))
 
 (define (hook el k) (hash-ref (element-type-accessibility (element-type el)) k #f))
-(define (prop-or el name default) (if (type-prop (element-type el) name) (prop-ref el name) default))
+(define (prop-or el name default) (if (type-property (element-type el) name) (property el name) default))
 (define style-states '(focused checked disabled pressed))
 
 ;; A virtual child's id: the same for the same key while el lives.
@@ -57,9 +57,9 @@
   (hash-ref! ids key fresh-element-id))
 
 (define (node-of el)
-  (define role (or (prop-ref el 'role)
+  (define role (or (property el 'role)
                    (let ([f (hook el 'role)]) (if f (f el) (element-type-role (element-type el))))))
-  (define name (or (prop-ref el 'name)
+  (define name (or (property el 'name)
                    (let ([t (prop-or el 'text #f)]) (and (string? t) (not (string=? t "")) t))
                    (let ([f (hook el 'name)]) (and f (f el)))))
   (define value

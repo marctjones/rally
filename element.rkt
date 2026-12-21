@@ -4,8 +4,7 @@
 ;; the descriptor lists its properties and hooks, so tools can enumerate them.
 ;;
 ;;   (define-element name option ...)      defines name-type, name? and the constructor `name`
-;;     #:extends   a class to inherit properties and hooks from (default: base-type)
-;;     #:props     (props [prop-name default affect ... maybe #:inherits] ...)
+;;     #:properties     (properties [property-spec-name default affect ... maybe #:inherits] ...)
 ;;     #:content   the property a first positional argument sets: (button "OK")
 ;;     #:intrinsic (el -> size)         natural size, side-effect free (cached by the layout)
 ;;     #:layout    (el bc -> size)      size under constraints; a panel lays out and places its children
@@ -19,7 +18,8 @@
 ;;
 ;;   (name #:prop value ... child ...)  a new element; an unknown keyword is an error naming the
 ;;                                       closest property; #f children are dropped
-;;   prop-ref  set-prop!  clear-prop!  set-anim-prop!   values by the levels of prop.rkt
+;;   property  property-source                     a value, and which of the three sources gave it
+;;   set-property!  clear-property!                    for element authors: an element's own change
 ;;   element-children  append-child!  remove-child!  element-ancestors  element-root
 ;;   add-state!  remove-state!  has-state?               'hover 'pressed 'focused 'disabled 'checked ...
 ;;   invalidate!                                         flags: 'measure 'arrange 'paint 'accessibility 'style
@@ -27,36 +27,35 @@
 ;; Each element has a process-unique id, also its accessibility node id, and a key for the view
 ;; layer's matching. The tree belongs to the interface thread.
 (require racket/list racket/string racket/contract/base (for-syntax racket/base racket/syntax)
-         "prop.rkt" "geom.rkt" "signal.rkt")
-(provide define-element props (struct-out element-type-struct) base-type
+         "property.rkt" "geom.rkt" "signal.rkt")
+(provide define-element properties (struct-out element-type-struct) base-type
          element? element-id element-type element-key set-element-key! element-parent element-children
          element-size element-bounds set-element-size! set-element-bounds! element-last-c set-element-last-c!
          element-intrinsic set-element-intrinsic! element-flags element-data element-states
-         element-style-map element-theme-map set-element-maps!
+         element-style-map set-element-style-map!
          element-owner set-element-owner!
-         type-is? type-prop type-props element-is?
-         prop-ref set-prop! clear-prop! set-anim-prop! prop-level
+         type-property type-properties element-is?
+         property set-property! clear-property! property-source
          append-child! insert-child! remove-child! set-children! element-ancestors element-root
          element-absolute-bounds element-descendants
          add-state! remove-state! has-state? set-state!
          invalidate! clear-flag! flag?
          element-focusable? element-visible? element-enabled? element-style-states
-         make-element bind-prop! element-binding set-uncontrolled! fresh-element-id
-         size/c handler/c callback/c element-in-flow?)
+         make-element bind-property! element-binding set-uncontrolled! fresh-element-id
+         size/c callback/c element-in-flow?)
 
 ;; ---- classes --------------------------------------------------------------------------------------
 
-(struct element-type (name super props content intrinsic layout paint hit on-event focusable? role states accessibility)
+(struct element-type (name props content intrinsic layout paint hit on-event focusable? role states accessibility)
   #:name element-type-struct #:constructor-name element-type*)
 
-(define (type-is? c target) (let loop ([c c]) (and c (or (eq? c target) (loop (element-type-super c))))))
-(define (type-prop c name) (hash-ref (element-type-props c) name #f))
-(define (type-props c) (hash-values (element-type-props c)))
+(define (type-property c name) (hash-ref (element-type-props c) name #f))
+(define (type-properties c) (hash-values (element-type-props c)))
 
-;; (props [name default affect ... option ...] ...): a list of properties. An affect is measure,
+;; (properties [name default affect ... option ...] ...): a list of properties. An affect is measure,
 ;; arrange, paint, accessibility or style; the options are #:inherits (it inherits) and #:contract c (a flat
 ;; contract on its values, checked by constructors).
-(define-syntax (props stx)
+(define-syntax (properties stx)
   (syntax-case stx ()
     [(_ clause ...)
      #`(list
@@ -66,7 +65,7 @@
                 (let loop ([rest (syntax->list #'(rest ...))] [affects '()] [inherits? #f] [contract #'any/c])
                   (cond
                     [(null? rest)
-                     #`(make-prop 'name default #:inherits? #,inherits?
+                     #`(make-property-spec 'name default #:inherits? #,inherits?
                                   #:affects '#,(if (null? affects) '(paint) (reverse affects))
                                   #:contract #,contract)]
                     [(eq? (syntax-e (car rest)) '#:inherits) (loop (cdr rest) affects #t contract)]
@@ -77,12 +76,11 @@
 
 ;; Contracts the properties share.
 (define size/c (or/c #f (>=/c 0)))
-(define handler/c (or/c #f (procedure-arity-includes/c 1)))
 (define (callback/c n) (or/c #f (procedure-arity-includes/c n)))
 
 ;; Every element's properties.
-(define base-props
-  (props [visible? #t measure paint accessibility #:contract boolean?]
+(define base-properties
+  (properties [visible? #t measure paint accessibility #:contract boolean?]
          [enabled? #t paint accessibility style #:contract boolean?]
          [width #f measure #:contract size/c] [height #f measure #:contract size/c]
          [min-width 0 measure #:contract (>=/c 0)] [min-height 0 measure #:contract (>=/c 0)]
@@ -97,12 +95,13 @@
          [grid-column 0 measure #:contract exact-nonnegative-integer?]
          [row-span 1 measure #:contract exact-positive-integer?]
          [column-span 1 measure #:contract exact-positive-integer?]
-         ;; handlers: (event -> any), #t stops the event; or #f. A click reaches on-pointer as a
-         ;; pointer-event of type 'click
-         [on-key #f #:contract handler/c]
-         [on-pointer #f #:contract handler/c] [on-focus #f #:contract handler/c]
-         ;; a string shown after the pointer rests on the element; (el ev -> menu element or #f)
-         [tooltip #f #:contract (or/c #f string?)] [context-menu #f #:contract (or/c #f (procedure-arity-includes/c 2))]
+         ;; keys: key bindings in this subtree, a hash from a key (a char or a symbol, or a list of
+         ;; modifiers ending in one: '(shift tab)) to an action, a thunk. A key the focused element
+         ;; does not use goes up its ancestors, and the nearest binding runs.
+         [keys (hash) #:contract (hash/c (or/c char? symbol? (listof (or/c char? symbol?))) (procedure-arity-includes/c 0) #:flat? #t)]
+         ;; a string shown after the pointer rests on the element; a thunk that makes the element's
+         ;; context menu (or #f for none)
+         [tooltip #f #:contract (or/c #f string?)] [context-menu #f #:contract (or/c #f (procedure-arity-includes/c 0))]
          [name #f accessibility #:contract (or/c #f string?)]
          ;; control: the element style that styles the element, when not its class's (a button
          ;; that is a button is styled by 'button); look-from: draw with the parent's look, all of it
@@ -127,23 +126,26 @@
   ;; a leaf: its natural size pulled inside the constraints
   (bc-constrain c ((element-type-intrinsic (element-type el)) el)))
 (define base-type
-  (element-type* 'element #f (for/hasheq ([p (in-list base-props)]) (values (prop-name p) p)) #f
+  (element-type* 'element (for/hasheq ([p (in-list base-properties)]) (values (property-spec-name p) p)) #f
           default-intrinsic default-layout (lambda (el g w h) (void)) (lambda (el x y) #t)
           (lambda (el ev) #f) #f 'generic-container (lambda (el) '()) (hasheq)))
 
-(define (make-element-type name #:extends [super base-type] #:props [ps '()] #:content [content #f]
-                     #:intrinsic [intrinsic #f] #:layout [layout #f] #:paint [paint #f] #:hit [hit #f]
-                     #:on-event [on-event #f] #:focusable? [focusable? 'inherit] #:role [role #f]
-                     #:states [states #f] #:accessibility [accessibility #f])
-  (element-type* name super
-          (for/fold ([h (element-type-props super)]) ([p (in-list ps)]) (hash-set h (prop-name p) p))
-          (or content (element-type-content super))
-          (or intrinsic (element-type-intrinsic super)) (or layout (element-type-layout super))
-          (or paint (element-type-paint super)) (or hit (element-type-hit super)) (or on-event (element-type-on-event super))
-          (if (eq? focusable? 'inherit) (element-type-focusable? super) focusable?)
-          (or role (element-type-role super)) (or states (element-type-states super))
-          ;; the class's own accessibility entries over its super's (accessibility.rkt reads them)
-          (for/fold ([h (element-type-accessibility super)]) ([(k v) (in-hash (or accessibility (hasheq)))]) (hash-set h k v))))
+;; An element type: its own properties over the base properties every element has, and its hooks,
+;; each defaulting to the base's. Element types do not inherit from one another: behaviour two types
+;; share is an ordinary function both call.
+(define (make-element-type name #:properties [ps '()] #:content [content #f]
+                           #:intrinsic [intrinsic #f] #:layout [layout #f] #:paint [paint #f] #:hit [hit #f]
+                           #:on-event [on-event #f] #:focusable? [focusable? #f] #:role [role #f]
+                           #:states [states #f] #:accessibility [accessibility #f])
+  (define base base-type)
+  (element-type* name
+                 (for/fold ([h (element-type-props base)]) ([p (in-list ps)]) (hash-set h (property-spec-name p) p))
+                 content
+                 (or intrinsic (element-type-intrinsic base)) (or layout (element-type-layout base))
+                 (or paint (element-type-paint base)) (or hit (element-type-hit base))
+                 (or on-event (element-type-on-event base))
+                 focusable? (or role (element-type-role base)) (or states (element-type-states base))
+                 (or accessibility (hasheq))))
 
 (define-syntax (define-element stx)
   (syntax-case stx ()
@@ -158,12 +160,12 @@
 ;; ---- elements -------------------------------------------------------------------------------------
 
 (struct element (id type [key #:mutable] [parent #:mutable] [children #:mutable]
-                 locals anims [style-map #:mutable] [theme-map #:mutable]
+                 locals [style-map #:mutable]
                  [states #:mutable] [flags #:mutable]
                  [size #:mutable] [bounds #:mutable] [last-c #:mutable] [intrinsic #:mutable]
                  [owner #:mutable] data))
 
-(define (element-is? v c) (and (element? v) (type-is? (element-type v) c)))
+(define (element-is? v c) (and (element? v) (eq? (element-type v) c)))
 
 (define next-id 0)
 ;; A process-unique id, from the same counter as elements' ids: accessibility.rkt gives one to each row of a
@@ -171,12 +173,11 @@
 (define (fresh-element-id) (set! next-id (add1 next-id)) next-id)
 (define (make-element c #:key [key #f])
   (set! next-id (add1 next-id))
-  (element next-id c key #f '() (make-hasheq) (make-hasheq) (hasheq) (hasheq) (seteq*) '(measure paint style accessibility)
+  (element next-id c key #f '() (make-hasheq) (hasheq) (seteq*) '(measure paint style accessibility)
            (size 0 0) (rect 0 0 0 0) #f #f #f (make-hasheq)))
 (define (seteq*) '())
 
-(define (set-element-maps! el style theme)
-  (set-element-style-map! el style) (set-element-theme-map! el theme))
+
 
 ;; The constructor: keywords set properties, positional arguments are children (#f dropped), and a
 ;; non-element first argument sets the class's content property. It accepts exactly the class's
@@ -187,10 +188,10 @@
   (define kws (sort (cons '#:key (for/list ([n (in-hash-keys (element-type-props c))]) (string->keyword (symbol->string n))))
                     keyword<?))
   (define (check! name v)
-    (define p (type-prop c name))
+    (define p (type-property c name))
     (define v* (if (signal? v) (signal-ref v) v))
-    (unless (prop-accepts? p v*)
-      (raise-argument-error (element-type-name c) (format "~a for #:~a" (contract-name (prop-contract p)) name) v*)))
+    (unless (property-accepts? p v*)
+      (raise-argument-error (element-type-name c) (format "~a for #:~a" (contract-name (property-spec-contract p)) name) v*)))
   (define proc
     (make-keyword-procedure
      (lambda (kws vals . args)
@@ -199,15 +200,15 @@
          (define name (string->symbol (keyword->string k)))
          (cond
            [(eq? name 'key) (set-element-key! el v)]
-           [(and (type-prop c name) (signal? v)) (check! name v) (bind-prop! el name v)]
-           [(type-prop c name) (check! name v) (hash-set! (element-locals el) name v)]
+           [(and (type-property c name) (signal? v)) (check! name v) (bind-property! el name v)]
+           [(type-property c name) (check! name v) (hash-set! (element-locals el) name v)]
            [else (raise-arguments-error (element-type-name c) (format "no property ~a" name))]))
        (define rest
          (cond
            [(and (pair? args) (not (element? (car args))) (car args) (element-type-content c))
             (check! (element-type-content c) (car args))
             (if (signal? (car args))
-                (bind-prop! el (element-type-content c) (car args))
+                (bind-property! el (element-type-content c) (car args))
                 (hash-set! (element-locals el) (element-type-content c) (car args)))
             (cdr args)]
            [else args]))
@@ -222,64 +223,58 @@
 ;; through its callback without writing into the signal; the caller decides whether to store it.
 ;; The observer holds the element weakly and drops itself once the element is gone, so a dropped
 ;; element leaves nothing behind on a long-lived signal.
-(define (bind-prop! el name o)
+(define (bind-property! el name o)
   (hash-set! (element-locals el) name (signal-ref o))
   (hash-set! (hash-ref! (element-data el) 'bindings make-hasheq) name o)
   (define wb (make-weak-box el))
   (signal-observe! o (lambda (v)
                     (define e (weak-box-value wb))
-                    (if e (set-prop! e name v) signal-drop))))
+                    (if e (set-property! e name v) signal-drop))))
 (define (element-binding el name) (hash-ref (hash-ref (element-data el) 'bindings (hasheq)) name #f))
 ;; A control's own change to a property (a checkbox's checked?, a field's text): it takes effect when
 ;; the property is not bound to a signal (an uncontrolled control). A bound one shows what the
 ;; signal says, so the change shows once the caller's callback stores it.
 (define (set-uncontrolled! el name v)
-  (unless (element-binding el name) (set-prop! el name v)))
+  (unless (element-binding el name) (set-property! el name v)))
 
 ;; ---- values -----------------------------------------------------------------------------------------
 
-(define (the-prop el name)
-  (or (type-prop (element-type el) name)
-      (raise-arguments-error 'prop-ref (format "~a has no property ~a" (element-type-name (element-type el)) name))))
+(define (the-property el name)
+  (or (type-property (element-type el) name)
+      (raise-arguments-error 'property (format "~a has no property ~a" (element-type-name (element-type el)) name))))
 
 (define none (string->uninterned-symbol "none"))
-;; The value of property `name` and the level it came from.
-(define (prop-level el name)
-  (define p (the-prop el name))
-  (define (try h) (hash-ref h name none))
-  (let*-values ([(v lvl) (values (try (element-anims el)) 'animation)]
-                [(v lvl) (if (eq? v none) (values (try (element-locals el)) 'local) (values v lvl))]
-                [(v lvl) (if (eq? v none) (values (try (element-style-map el)) 'style) (values v lvl))]
-                [(v lvl) (if (eq? v none) (values (try (element-theme-map el)) 'theme) (values v lvl))])
-    (cond
-      [(not (eq? v none)) (values v lvl)]
-      [(and (prop-inherits? p) (element-parent el)) (values (prop-ref (element-parent el) name) 'inherited)]
-      [(and (prop-inherits? p) (element-owner el) (hash-ref ((element-owner el) 'context) name #f))
-       => (lambda (v) (values v 'inherited))]
-      [else (values (prop-default p) 'default)])))
-(define (prop-ref el name) (let-values ([(v lvl) (prop-level el name)]) v))
+;; A property's value comes from the first of three sources: the argument (a constant, a signal's
+;; value, or an element's own change to a property nobody bound), the element style (the theme's
+;; rules for the element's type, states and style class), the default. Theme, direction and scale
+;; are context instead: set on a subtree, read by its descendants.
+(define (property-source el name)
+  (define p (the-property el name))
+  (define v (hash-ref (element-locals el) name none))
+  (cond
+    [(not (eq? v none)) (values v 'argument)]
+    [(not (eq? (hash-ref (element-style-map el) name none) none)) (values (hash-ref (element-style-map el) name) 'style)]
+    [(and (property-spec-inherits? p) (element-parent el)) (values (property (element-parent el) name) 'context)]
+    [(and (property-spec-inherits? p) (element-owner el) (hash-ref ((element-owner el) 'context) name #f))
+     => (lambda (v) (values v 'context))]
+    [else (values (property-spec-default p) 'default)]))
+(define (property el name) (let-values ([(v src) (property-source el name)]) v))
 
 (define (changed! el p)
-  (invalidate! el (prop-affects p))
+  (invalidate! el (property-spec-affects p))
   ;; inherited values, and enabled? and visible?, which hold for a whole subtree, reach the descendants
-  (when (or (prop-inherits? p) (memq (prop-name p) '(enabled? visible?)))
-    (for ([d (in-list (element-descendants el))]) (invalidate! d (prop-affects p)))))
-(define (set-prop! el name v)
-  (define p (the-prop el name))
+  (when (or (property-spec-inherits? p) (memq (property-spec-name p) '(enabled? visible?)))
+    (for ([d (in-list (element-descendants el))]) (invalidate! d (property-spec-affects p)))))
+(define (set-property! el name v)
+  (define p (the-property el name))
   (unless (equal? (hash-ref (element-locals el) name none) v)
     (hash-set! (element-locals el) name v)
     (changed! el p)))
-(define (clear-prop! el name)
-  (define p (the-prop el name))
+(define (clear-property! el name)
+  (define p (the-property el name))
   (when (hash-has-key? (element-locals el) name)
     (hash-remove! (element-locals el) name)
     (changed! el p)))
-;; An animation's value, or #f to end it.
-(define (set-anim-prop! el name v)
-  (define p (the-prop el name))
-  (if v (hash-set! (element-anims el) name v) (hash-remove! (element-anims el) name))
-  (changed! el p))
-
 ;; ---- the tree ---------------------------------------------------------------------------------------
 
 (define (insert-child! parent child i)
@@ -334,13 +329,13 @@
   (define owner (element-owner (element-root el)))
   (when owner (owner 'invalidated el kinds)))
 
-(define (element-visible? el) (and (prop-ref el 'visible?) #t))
+(define (element-visible? el) (and (property el 'visible?) #t))
 ;; Whether a panel lays el out among its children: a popup (its class's 'out-of-flow? entry) is
 ;; laid out at no size and shown above the tree instead.
 (define (element-in-flow? el)
   (and (element-visible? el) (not (hash-ref (element-type-accessibility (element-type el)) 'out-of-flow? #f))))
 (define (element-enabled? el)
-  (and (prop-ref el 'enabled?) (for/and ([a (in-list (element-ancestors el))]) (prop-ref a 'enabled?))))
+  (and (property el 'enabled?) (for/and ([a (in-list (element-ancestors el))]) (property a 'enabled?))))
 (define (element-focusable? el)
   (define f (element-type-focusable? (element-type el)))
   (and (if (procedure? f) (f el) f) (element-enabled? el)

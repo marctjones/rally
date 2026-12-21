@@ -9,8 +9,16 @@
 
 ;; A fixed-size leaf for layout tests.
 (define-element boxy
-  #:props (props [w 10 measure] [h 10 measure])
-  #:intrinsic (lambda (el) (size (prop-ref el 'w) (prop-ref el 'h))))
+  #:properties (properties [w 10 measure] [h 10 measure])
+  #:intrinsic (lambda (el) (size (property el 'w) (property el 'h))))
+
+;; An element author's input hook: (handler e) answers whether it took the event.
+(define-element catcher
+  #:properties (properties [handler #f])
+  #:layout (lambda (el bc)
+             (define k (car (element-children el)))
+             (begin0 (layout-child! k bc) (place-child! k 0 0)))
+  #:on-event (lambda (el e) (let ([f (property el 'handler)]) (and f (f e)))))
 
 (define (hex c) (if (string? c) c (format "#~a~a~a" (h2 (send c red)) (h2 (send c green)) (h2 (send c blue)))))
 (define (h2 n) (string-upcase (if (< n 16) (format "0~x" n) (format "~x" n))))
@@ -19,33 +27,28 @@
 
 (test-case "properties: the constructor, unknown names, precedence"
   (define b (boxy #:w 20 #:key 'k))
-  (check-equal? (prop-ref b 'w) 20)
+  (check-equal? (property b 'w) 20)
   (check-equal? (element-key b) 'k)
   (check-exn #rx"does not expect an argument with given keyword" (lambda () (boxy #:widht 3)))
   (check-not-false (memq '#:width (call-with-values (lambda () (procedure-keywords boxy)) (lambda (req all) all)))
                    "the constructor's keywords are its properties")
   (check-exn #rx"boolean[?] for #:visible[?]" (lambda () (boxy #:visible? "yes")) "a property's contract")
-  ;; local over style over theme over default
-  (define-values (v0 l0) (prop-level b 'grow))
+  ;; three sources: the argument, then the element style, then the default
+  (define-values (v0 l0) (property-source b 'grow))
   (check-equal? (list v0 l0) '(0 default))
-  (set-element-maps! b (hasheq 'grow 2) (hasheq 'grow 1))
-  (check-equal? (call-with-values (lambda () (prop-level b 'grow)) list) '(2 style))
-  (set-element-maps! b (hasheq) (hasheq 'grow 1))
-  (check-equal? (call-with-values (lambda () (prop-level b 'grow)) list) '(1 theme))
-  (set-prop! b 'grow 5)
-  (check-equal? (call-with-values (lambda () (prop-level b 'grow)) list) '(5 local))
-  (set-anim-prop! b 'grow 7)
-  (check-equal? (call-with-values (lambda () (prop-level b 'grow)) list) '(7 animation))
-  (set-anim-prop! b 'grow #f)
-  (clear-prop! b 'grow)
-  (check-equal? (prop-ref b 'grow) 1))
+  (set-element-style-map! b (hasheq 'grow 2))
+  (check-equal? (call-with-values (lambda () (property-source b 'grow)) list) '(2 style))
+  (set-property! b 'grow 5)
+  (check-equal? (call-with-values (lambda () (property-source b 'grow)) list) '(5 argument))
+  (clear-property! b 'grow)
+  (check-equal? (property b 'grow) 2))
 
 (test-case "properties: inherited values come from the parent, then the root"
   (define leaf (boxy))
   (define s (column (column leaf)))
-  (check-equal? (prop-ref leaf 'direction) 'ltr)
-  (set-prop! s 'direction 'rtl)
-  (check-equal? (call-with-values (lambda () (prop-level leaf 'direction)) list) '(rtl inherited))
+  (check-equal? (property leaf 'direction) 'ltr)
+  (set-property! s 'direction 'rtl)
+  (check-equal? (call-with-values (lambda () (property-source leaf 'direction)) list) '(rtl context))
   (define r (make-root s #:theme dark-theme))
   (check-eq? (element-theme leaf) dark-theme))
 
@@ -69,7 +72,7 @@
   (define a (boxy #:w 30 #:h 10)) (define b (boxy #:w 40 #:h 20))
   (define s (column #:gap 5 a b))
   (check-equal? (intrinsic-size s) (size 40 35))
-  (set-prop! b 'h 30)
+  (set-property! b 'h 30)
   (check-equal? (intrinsic-size s) (size 40 45) "a child's change reaches the parent's cached size")
   (lay s 100 100)
   (define before (element-size a))
@@ -88,7 +91,7 @@
   (check-equal? (bounds f1) '(78 0 222 20))
   (check-equal? (bounds l2) '(0 24 70 10))
   (check-equal? (bounds wide) '(0 38 300 10))
-  (set-prop! g 'direction 'rtl)
+  (set-property! g 'direction 'rtl)
   (lay g 300 200)
   (check-equal? (bounds l1) '(230 0 70 20))
   (check-equal? (bounds f1) '(0 0 222 20)))
@@ -124,11 +127,11 @@
   (define hl (make-headless (column b) #:theme light-theme))
   (check-equal? (hex (hash-ref (element-look b) 'background)) "#FBFBFB")
   (check-equal? (hash-ref (element-look b) 'radius) (theme-metric light-theme 'radius-md))
-  (set-prop! b 'background 'error)
+  (set-property! b 'background 'error)
   (headless-frame! hl)
   (check-equal? (hex (hash-ref (element-look b) 'background)) "#C42B1C")
-  (set-prop! b 'theme dark-theme)
-  (clear-prop! b 'background)
+  (set-property! b 'theme dark-theme)
+  (clear-property! b 'background)
   (headless-frame! hl)
   (check-equal? (hex (hash-ref (element-look b) 'background)) "#2D2D2D"))
 
@@ -179,8 +182,8 @@
   (define seen '())
   (define b (button "B"))
   (define (on-click tag stop?) (lambda (e) (and (eq? (event-type e) 'click) (begin (set! seen (cons tag seen)) stop?))))
-  (define inner (column #:on-pointer (on-click 'inner #f) b))
-  (define outer (column #:on-pointer (on-click 'outer #t) inner))
+  (define inner (catcher #:handler (on-click 'inner #f) b))
+  (define outer (catcher #:handler (on-click 'outer #t) inner))
   (define hl (make-headless outer #:theme light-theme))
   (define b* (element-absolute-bounds b))
   (headless-click! hl (+ (rect-x b*) 5) (+ (rect-y b*) 5))
@@ -191,11 +194,11 @@
   (define hl (make-headless (apply column #:padding 4 kids) #:width 300 #:height 400 #:theme light-theme))
   (define r (headless-root hl))
   (check-false (root-needs-frame? r))
-  (set-prop! (list-ref kids 3) 'checked? #t)
+  (set-property! (list-ref kids 3) 'checked? #t)
   (define d (headless-frame! hl))
   (check-equal? (length d) 1)
   (check-equal? (car d) (element-absolute-bounds (list-ref kids 3)))
-  (for ([k kids] [i (in-naturals)] #:when (even? i)) (set-prop! k 'checked? #t))
+  (for ([k kids] [i (in-naturals)] #:when (even? i)) (set-property! k 'checked? #t))
   (check-true (<= (length (headless-frame! hl)) 6)))
 
 (define (exact-round* x) (inexact->exact (round x)))
@@ -322,3 +325,19 @@
   (check-true (checkbox? f))
   (define fb (element-absolute-bounds f))
   (check-true (and (>= (rect-y fb) (rect-y vb)) (<= (rect-bottom fb) (rect-bottom vb))) "the focused row is in view"))
+
+(require (only-in "../elements/image.rkt" canvas))
+
+(test-case "canvas: an application's own input through #:on-pointer and #:on-key actions"
+  (define got '())
+  (define c (canvas (lambda (g w h look) (void)) #:width 40 #:height 20
+                    #:on-pointer (lambda (e) (set! got (cons (event-type e) got)))
+                    #:on-key (lambda (e) (set! got (cons (key-event-key e) got)))))
+  (define hl (make-headless (column #:padding 4 c) #:theme light-theme))
+  (define b (element-absolute-bounds c))
+  (headless-click! hl (+ (rect-x b) 5) (+ (rect-y b) 5))
+  (check-not-false (memq 'pointer-down got) "it sees the press")
+  (check-not-false (memq 'click got) "and the click")
+  (check-eq? (root-focused (headless-root hl)) c "a canvas with a key action takes the focus")
+  (headless-key! hl #\a)
+  (check-equal? (car got) #\a))

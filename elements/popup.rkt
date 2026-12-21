@@ -30,21 +30,21 @@
   ;; the content is never among the popup's children: closed, it is in no tree (so not in the
   ;; accessibility tree either); open, it is an overlay
   (when (and content (memq content (element-children el))) (remove-child! el content))
-  (define want? (and (prop-ref el 'open?) (element-enabled? el) content r #t))
+  (define want? (and (property el 'open?) (element-enabled? el) content r #t))
   (define shown (hash-ref (element-data el) 'shown #f))
   (cond
     [(and want? (not shown))
      (define anchor (let ([p (element-parent el)]) (if p (element-absolute-bounds p) (rect 0 0 0 0))))
-     (define inset (if (prop-ref el 'match-width?) focus-margin 0))
-     (when (prop-ref el 'match-width?) (set-prop! content 'min-width (max 0 (- (rect-w anchor) (* 2 inset)))))
-     (unless (prop-ref content 'theme) (set-prop! content 'theme (element-theme el)))
+     (define inset (if (property el 'match-width?) focus-margin 0))
+     (when (property el 'match-width?) (set-property! content 'min-width (max 0 (- (rect-w anchor) (* 2 inset)))))
+     (unless (property content 'theme) (set-property! content 'theme (element-theme el)))
      (hash-set! (element-data el) 'shown r)
      (root-open-overlay! r content #f #f
                          #:anchor (rect (+ (rect-x anchor) inset) (rect-y anchor) (- (rect-w anchor) (* 2 inset))
                                         (- (rect-h anchor) inset))
-                         #:placement (prop-ref el 'placement)
-                         #:modal? (prop-ref el 'modal?)
-                         #:focus (and (prop-ref el 'modal?) (element-focusable? content) content)
+                         #:placement (property el 'placement)
+                         #:modal? (property el 'modal?)
+                         #:focus (and (property el 'modal?) (element-focusable? content) content)
                          #:on-dismiss (lambda () (dismissed! el)))]
     [(and shown (not want?))
      (hash-remove! (element-data el) 'shown)
@@ -53,11 +53,11 @@
 (define (dismissed! el)
   (hash-remove! (element-data el) 'shown)
   (set-uncontrolled! el 'open? #f)
-  (define f (prop-ref el 'on-dismiss))
+  (define f (property el 'on-dismiss))
   (when f (f)))
 
 (define-element popup
-  #:props (props [open? #f measure #:contract boolean?]
+  #:properties (properties [open? #f measure #:contract boolean?]
                  [on-dismiss #f #:contract (callback/c 0)]
                  [placement 'below measure #:contract (or/c 'below 'right 'pointer)]
                  [modal? #t measure #:contract boolean?]

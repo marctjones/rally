@@ -6,10 +6,12 @@
 ;;   (image 'folder #:size 16)                            an icon, in the look's foreground
 ;;   (icon 'save)                                         the same as (image 'save), by its usual name
 ;;   (canvas (lambda (g w h look) ...) #:width 14 #:height 14 #:look-from 'box)
+;;   (canvas draw #:on-pointer (lambda (e) ...) #:on-key (lambda (e) ...))   a custom element without
+;;                                                                           defining a type
 ;;
 ;; Both are decorative to assistive technology unless named, and take the pointer only when they
-;; have a tooltip.
-(require racket/contract/base racket/class racket/draw racket/math "../geom.rkt" "../gfx.rkt"
+;; have a tooltip (or, a canvas, an on-pointer action).
+(require racket/contract/base racket/class racket/draw racket/math "../geom.rkt" "../gfx.rkt" "../input.rkt"
          "../element.rkt" "../icon.rkt" "../controls/base.rkt")
 (provide image image-type image? icon draw-image*
          canvas canvas-type canvas?)
@@ -24,27 +26,35 @@
     [else (draw-image! g picture x y)]))
 
 (define-element image
-  #:props (append look-props
-                  (props [picture #f paint accessibility #:contract picture/c]
+  #:properties (append look-properties
+                  (properties [picture #f paint accessibility #:contract picture/c]
                          [size 16 measure paint #:contract (>/c 0)]))
   #:content 'picture
-  #:intrinsic (lambda (el) (size (prop-ref el 'size) (prop-ref el 'size)))
+  #:intrinsic (lambda (el) (size (property el 'size) (property el 'size)))
   #:paint (lambda (el g w h)
-            (draw-image* g w h (prop-ref el 'picture) (prop-ref el 'size) (element-look el)
-                         #:direction (prop-ref el 'direction)))
-  #:hit (lambda (el x y) (and (prop-ref el 'tooltip) #t))
+            (draw-image* g w h (property el 'picture) (property el 'size) (element-look el)
+                         #:direction (property el 'direction)))
+  #:hit (lambda (el x y) (and (property el 'tooltip) #t))
   #:role 'image)
 
 ;; An icon is an image of an icon name.
 (define icon image)
 
 (define-element canvas
-  #:props (append look-props
-                  (props [draw #f paint #:contract (or/c #f (procedure-arity-includes/c 4))]))
+  #:properties (append look-properties
+                  (properties [draw #f paint #:contract (or/c #f (procedure-arity-includes/c 4))]
+                              [on-pointer #f #:contract (or/c #f (procedure-arity-includes/c 1))]
+                              [on-key #f #:contract (or/c #f (procedure-arity-includes/c 1))]))
   #:content 'draw
   #:intrinsic (lambda (el) (size 16 16))
   #:paint (lambda (el g w h)
-            (define d (prop-ref el 'draw))
+            (define d (property el 'draw))
             (when d (d g w h (element-look el))))
-  #:hit (lambda (el x y) (and (prop-ref el 'tooltip) #t))
+  ;; a canvas that handles input takes every event of its kind: the action gets the event struct
+  ;; (pointer-event or wheel-event in the canvas's coordinates, or key-event)
+  #:on-event (lambda (el e)
+               (define f (property el (if (key-event? e) 'on-key 'on-pointer)))
+               (and f (not (focus-event? e)) (begin (f e) #t)))
+  #:focusable? (lambda (el) (and (property el 'on-key) #t))
+  #:hit (lambda (el x y) (and (or (property el 'tooltip) (property el 'on-pointer)) #t))
   #:role 'image)

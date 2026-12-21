@@ -12,14 +12,14 @@
 (define pad-x 8) (define pad-y 5)
 (define tooltip-max-width 320)
 
-(define (theme-of el) (let ([t (prop-ref el 'theme)]) (if (procedure? t) (t) (or t (current-theme)))))
+(define (theme-of el) (let ([t (property el 'theme)]) (if (procedure? t) (t) (or t (current-theme)))))
 (define (font-of el) (theme-type (theme-of el) 'caption))
 
 (define-element tooltip
-  #:props (props [text "" measure paint accessibility #:contract string?])
+  #:properties (properties [text "" measure paint accessibility #:contract string?])
   #:content 'text
   #:intrinsic (lambda (el)
-                (define-values (w h) (text-size (measure-gfx) (prop-ref el 'text) (font-of el)))
+                (define-values (w h) (text-size (measure-gfx) (property el 'text) (font-of el)))
                 (size (min tooltip-max-width (+ (exact-ceiling w) (* 2 pad-x))) (+ (exact-ceiling h) (* 2 pad-y))))
   #:paint (lambda (el g w h)
             (define t (theme-of el))
@@ -29,7 +29,7 @@
             (stroke-rounded-rect! g (theme-color t 'stroke-strong) 1 0.5 0.5 (- w 1) (- h 1) r)
             (gfx-set-smoothing! g 'aligned)
             (define font (font-of el))
-            (define shown (fit-text g (prop-ref el 'text) (- w (* 2 pad-x)) font))
+            (define shown (fit-text g (property el 'text) (- w (* 2 pad-x)) font))
             (define-values (tw th) (text-size g shown font))
             (draw-text! g shown pad-x (floor (/ (- h th) 2)) font (theme-color t 'text)))
   #:hit (lambda (el x y) #f)

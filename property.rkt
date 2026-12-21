@@ -3,7 +3,7 @@
 ;; the first of these levels that has one, in this fixed order:
 ;;
 ;;   animation   a running animation's value
-;;   local       set on the element (set-prop!, or the constructor's keyword)
+;;   local       set on the element (set-property!, or the constructor's keyword)
 ;;   style       the application's rules for the element's class (theme-refine)
 ;;   theme       the element style's rules for the class
 ;;   inherited   the parent's value, for a property declared #:inherits? (the theme, the direction)
@@ -14,21 +14,21 @@
 ;; constructor checks each keyword against it and blames the caller). "Attached" properties, such as a grid cell, are
 ;; ordinary properties set on a child and read by its parent.
 (require racket/contract/base)
-(provide (struct-out prop) make-prop levels prop-affects-layout? prop-accepts?)
+(provide (struct-out property-spec) make-property-spec levels property-spec-affects-layout? property-accepts?)
 
-(struct prop (name default inherits? affects contract) #:transparent)
+(struct property-spec (name default inherits? affects contract) #:transparent)
 
 (define levels '(animation local style theme inherited default))
 
-(define (make-prop name default #:inherits? [inherits? #f] #:affects [affects '(paint)] #:contract [c any/c])
-  (unless (symbol? name) (raise-argument-error 'make-prop "symbol?" name))
+(define (make-property-spec name default #:inherits? [inherits? #f] #:affects [affects '(paint)] #:contract [c any/c])
+  (unless (symbol? name) (raise-argument-error 'make-property-spec "symbol?" name))
   (for ([a (in-list affects)])
     (unless (memq a '(measure arrange paint accessibility style))
-      (raise-argument-error 'make-prop "(listof (or/c 'measure 'arrange 'paint 'accessibility 'style))" affects)))
-  (unless (flat-contract? c) (raise-argument-error 'make-prop "flat-contract?" c))
-  (prop name default inherits? affects c))
+      (raise-argument-error 'make-property-spec "(listof (or/c 'measure 'arrange 'paint 'accessibility 'style))" affects)))
+  (unless (flat-contract? c) (raise-argument-error 'make-property-spec "flat-contract?" c))
+  (property-spec name default inherits? affects c))
 
 ;; Whether v meets p's contract.
-(define (prop-accepts? p v) ((flat-contract-predicate (prop-contract p)) v))
+(define (property-accepts? p v) ((flat-contract-predicate (property-spec-contract p)) v))
 
-(define (prop-affects-layout? p) (and (or (memq 'measure (prop-affects p)) (memq 'arrange (prop-affects p))) #t))
+(define (property-spec-affects-layout? p) (and (or (memq 'measure (property-spec-affects p)) (memq 'arrange (property-spec-affects p))) #t))

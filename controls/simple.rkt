@@ -30,11 +30,10 @@
 (define checkbox
   (control-procedure 'checkbox button-type '()
     (lambda (opts pass content)
-      (define box (canvas #f #:width check-size #:height check-size #:look-from 'box))
+      ;; the mark reads its checkbox's state when it draws
+      (define (mark g w h look) (draw-check-mark g w h look #:checked? (property el 'checked?)))
       (define el
         (pass button #:style 'checkbox #:min-width 0 #:role 'checkbox #:toggle? #t #:center? #f
-              box content))
-      ;; the mark reads its checkbox's state when it draws
-      (set-prop! box 'draw (lambda (g w h look) (draw-check-mark g w h look #:checked? (prop-ref el 'checked?))))
+              (canvas mark #:width check-size #:height check-size #:look-from 'box) content))
       el)))
-(define (checkbox? v) (and (button? v) (eq? (prop-ref v 'style) 'checkbox)))
+(define (checkbox? v) (and (button? v) (eq? (property v 'style) 'checkbox)))

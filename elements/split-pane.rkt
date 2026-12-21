@@ -16,15 +16,15 @@
 
 (define grip 6)     ; the divider's width, all of it hit; the line drawn is 1 px in its middle
 
-(define (h? el) (eq? (prop-ref el 'orientation) 'horizontal))
-(define (rtl? el) (and (h? el) (eq? (prop-ref el 'direction) 'rtl)))
+(define (h? el) (eq? (property el 'orientation) 'horizontal))
+(define (rtl? el) (and (h? el) (eq? (property el 'direction) 'rtl)))
 (define (extent el) (let ([b (element-bounds el)]) (if (h? el) (rect-w b) (rect-h b))))
 
 ;; The position, clamped to the limits and to the space there is.
 (define (clamp el p room)
-  (define hi (prop-ref el 'max))
-  (exact-round (max 0 (min room (max (prop-ref el 'min) (if (infinite? hi) p (min hi p)))))))
-(define (split-pane-position el) (clamp el (prop-ref el 'position) (max 0 (- (extent el) grip))))
+  (define hi (property el 'max))
+  (exact-round (max 0 (min room (max (property el 'min) (if (infinite? hi) p (min hi p)))))))
+(define (split-pane-position el) (clamp el (property el 'position) (max 0 (- (extent el) grip))))
 
 (define (set-position! el p)
   (define room (max 0 (- (extent el) grip)))
@@ -32,7 +32,7 @@
   (unless (= p* (split-pane-position el))
     (set-uncontrolled! el 'position p*)
     (invalidate! el '(measure paint accessibility))
-    (define f (prop-ref el 'on-change))
+    (define f (property el 'on-change))
     (when f (f p*))))
 
 ;; The divider's rectangle in the element's coordinates.
@@ -54,7 +54,7 @@
   (define w (if (infinite? (bc-max-w c)) 600 (bc-max-w c)))
   (define h (if (infinite? (bc-max-h c)) 400 (bc-max-h c)))
   (define kids (element-children el))
-  (define p (clamp el (prop-ref el 'position) (max 0 (- (if (h? el) w h) grip))))
+  (define p (clamp el (property el 'position) (max 0 (- (if (h? el) w h) grip))))
   (define rest (max 0 (- (if (h? el) w h) p grip)))
   (when (pair? kids)
     (define a (car kids))
@@ -93,23 +93,23 @@
      (define-values (less more) (if (h? el) (values 'left 'right) (values 'up 'down)))
      (cond [(eq? k less) (set-position! el (- (split-pane-position el) step)) #t]
            [(eq? k more) (set-position! el (+ (split-pane-position el) step)) #t]
-           [(eq? k 'home) (set-position! el (prop-ref el 'min)) #t]
-           [(eq? k 'end) (set-position! el (prop-ref el 'max)) #t]
+           [(eq? k 'home) (set-position! el (property el 'min)) #t]
+           [(eq? k 'end) (set-position! el (property el 'max)) #t]
            [else #f])]
     [else #f]))
 
 (define-element split-pane
-  #:props (append look-props
-                  (props [orientation 'horizontal measure #:contract (or/c 'horizontal 'vertical)] [position 240 measure paint accessibility #:contract (>=/c 0)]
+  #:properties (append look-properties
+                  (properties [orientation 'horizontal measure #:contract (or/c 'horizontal 'vertical)] [position 240 measure paint accessibility #:contract (>=/c 0)]
                          [min 0 measure #:contract (>=/c 0)] [max +inf.0 measure #:contract (>=/c 0)] [on-change #f #:contract (callback/c 1)]))
   #:intrinsic (lambda (el)
                 (define kids (element-children el))
                 (define ss (map intrinsic-size kids))
                 (if (h? el)
-                    (size (+ (prop-ref el 'position) grip (if (> (length ss) 1) (size-w (cadr ss)) 0))
+                    (size (+ (property el 'position) grip (if (> (length ss) 1) (size-w (cadr ss)) 0))
                           (for/fold ([m 0]) ([s (in-list ss)]) (max m (size-h s))))
                     (size (for/fold ([m 0]) ([s (in-list ss)]) (max m (size-w s)))
-                          (+ (prop-ref el 'position) grip (if (> (length ss) 1) (size-h (cadr ss)) 0)))))
+                          (+ (property el 'position) grip (if (> (length ss) 1) (size-h (cadr ss)) 0)))))
   #:layout layout
   #:paint (lambda (el g w h)
             (draw-split-pane* g (divider el) (element-look el)

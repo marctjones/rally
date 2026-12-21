@@ -50,9 +50,9 @@
   (headless-click! hl (+ (rect-x cb) 8) (+ (rect-y cb) 8))
   (check-equal? reported '(#t) "the change is reported")
   (check-false (signal-ref wrap) "and not written back")
-  (check-false (prop-ref c 'checked?) "so the bound checkbox still shows the signal")
+  (check-false (property c 'checked?) "so the bound checkbox still shows the signal")
   (signal-set! wrap #t)
-  (check-true (prop-ref c 'checked?) "once the caller stores it, it shows")
+  (check-true (property c 'checked?) "once the caller stores it, it shows")
   (headless-key! hl 'tab)                       ; the click focused the checkbox; the field is next
   (check-eq? (root-focused (headless-root hl)) f)
   (headless-key! hl 'end) (headless-key! hl #\!)
@@ -67,7 +67,7 @@
   (headless-frame! hl)
   (define cb (element-absolute-bounds c))
   (headless-click! hl (+ (rect-x cb) 8) (+ (rect-y cb) 8))
-  (check-true (prop-ref c 'checked?)))
+  (check-true (property c 'checked?)))
 
 (test-case "derived signals are read-only, and follow their sources through a chain"
   (define n (signal 1))

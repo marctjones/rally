@@ -32,13 +32,13 @@
 
 ;; The element made for the value now, made on first need.
 (define (signal-view-child el)
-  (define v (prop-ref el 'value))
+  (define v (property el 'value))
   (define data (element-data el))
   (cond
     [(and (hash-has-key? data 'child) (equal? (hash-ref data 'shown) v)) (hash-ref data 'child)]
     [else
-     (define keep (and (prop-ref el 'keep?) (hash-ref! data 'kept make-hash)))
-     (define k (if keep (hash-ref! keep v (lambda () ((prop-ref el 'make) v))) ((prop-ref el 'make) v)))
+     (define keep (and (property el 'keep?) (hash-ref! data 'kept make-hash)))
+     (define k (if keep (hash-ref! keep v (lambda () ((property el 'make) v))) ((property el 'make) v)))
      (unless (element? k)
        (raise-result-error 'signal-view "element?" k))
      (hash-set! data 'shown v)
@@ -47,7 +47,7 @@
      k]))
 
 (define-element signal-view
-  #:props (props [value #f measure accessibility]
+  #:properties (properties [value #f measure accessibility]
                  [make (lambda (v) (raise-argument-error 'signal-view "#:make" v)) measure
                        #:contract (procedure-arity-includes/c 1)]
                  [keep? #f #:contract boolean?])

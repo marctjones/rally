@@ -45,17 +45,17 @@
   (define h (if (infinite? (bc-max-h c)) (size-h nat) (max (bc-min-h c) (min (bc-max-h c) (size-h nat)))))
   (define-values (rw rh) (row-size el))
   (define inner (- w (* 2 focus-margin) (* 2 (pad-x el))))
-  (define rtl? (eq? (prop-ref el 'direction) 'rtl))
+  (define rtl? (eq? (property el 'direction) 'rtl))
   ;; room left over goes to the children that grow (a chooser's text), else centres the row
   (define spare (max 0 (- inner rw)))
-  (define growing (filter (lambda (k) (> (prop-ref k 'grow) 0)) (in-row el)))
-  (define weight (for/sum ([k (in-list growing)]) (prop-ref k 'grow)))
+  (define growing (filter (lambda (k) (> (property k 'grow) 0)) (in-row el)))
+  (define weight (for/sum ([k (in-list growing)]) (property k 'grow)))
   (define start (+ focus-margin (pad-x el)
-                   (if (and (null? growing) (prop-ref el 'center?)) (floor (/ spare 2)) 0)))
+                   (if (and (null? growing) (property el 'center?)) (floor (/ spare 2)) 0)))
   (for ([k (in-list (element-children el))] #:unless (element-in-flow? k))   ; a popup
     (layout-child! k (tight 0 0)) (place-child! k 0 0))
   (for/fold ([x start]) ([k (in-list (in-row el))])
-    (define extra (if (memq k growing) (floor (* spare (/ (prop-ref k 'grow) weight))) 0))
+    (define extra (if (memq k growing) (floor (* spare (/ (property k 'grow) weight))) 0))
     (define nat (size-w (intrinsic-size k)))
     (define s (layout-child! k (bc (+ (if (memq k growing) nat 0) extra) (max 0 (- (+ focus-margin (pad-x el) inner) x)) 0 h)))
     (define y (floor (/ (- h (size-h s)) 2)))
@@ -73,14 +73,14 @@
   (when (focused? el) (draw-focus-ring* g focus-margin by (- w (* 2 focus-margin)) bh look)))
 
 (define (toggle! el)
-  (define on? (not (prop-ref el 'checked?)))
+  (define on? (not (property el 'checked?)))
   (set-uncontrolled! el 'checked? on?)
-  (define f (prop-ref el 'on-change))
+  (define f (property el 'on-change))
   (when f (f on?)))
 
 (define (activate! el)
-  (when (prop-ref el 'toggle?) (toggle! el))
-  (define f (prop-ref el 'action))
+  (when (property el 'toggle?) (toggle! el))
+  (define f (property el 'action))
   (when f (f)))
 
 (define (on-event el e)
@@ -89,7 +89,7 @@
     [(key-down)
      ;; Space presses anything; Return presses a button but not a toggle (a checkbox), so Return
      ;; still reaches the dialog's default action, as on every desktop system
-     (cond [(or (eqv? (key-event-key e) #\space) (and (eq? (key-event-key e) 'enter) (not (prop-ref el 'toggle?))))
+     (cond [(or (eqv? (key-event-key e) #\space) (and (eq? (key-event-key e) 'enter) (not (property el 'toggle?))))
             (fire! el (make-pointer-event 'click)) #t]
            [else #f])]
     [else #f]))
@@ -98,14 +98,14 @@
 (define (button-text el)
   (define texts
     (for/list ([d (in-list (element-descendants el))]
-               #:when (and (type-prop (element-type d) 'text) (string? (prop-ref d 'text))
-                           (not (string=? (prop-ref d 'text) ""))))
-      (prop-ref d 'text)))
+               #:when (and (type-property (element-type d) 'text) (string? (property d 'text))
+                           (not (string=? (property d 'text) ""))))
+      (property d 'text)))
   (and (pair? texts) (apply string-append (add-between texts " "))))
 
 (define-element button
-  #:props (append look-props
-                  (props [action #f #:contract (callback/c 0)]
+  #:properties (append look-properties
+                  (properties [action #f #:contract (callback/c 0)]
                          [toggle? #f accessibility #:contract boolean?]
                          [checked? #f style paint accessibility #:contract boolean?]
                          [on-change #f #:contract (callback/c 1)]
@@ -121,17 +121,17 @@
   ;; the button takes the pointer over its children too: a press on a button's label presses it
   #:hit (lambda (el x y) #t)
   #:on-event on-event
-  #:states (lambda (el) (if (and (prop-ref el 'toggle?) (prop-ref el 'checked?)) '(checked) '()))
+  #:states (lambda (el) (if (and (property el 'toggle?) (property el 'checked?)) '(checked) '()))
   #:focusable? #t
   #:role 'button
   #:accessibility (hasheq 'name button-text
                  'presentational-children? #t
-                 'value (lambda (el) (prop-ref el 'value))
-                 'states (lambda (el) (case (prop-ref el 'expanded?) [(#t) '(expanded)] [(#f) '(collapsed)] [else '()]))
+                 'value (lambda (el) (property el 'value))
+                 'states (lambda (el) (case (property el 'expanded?) [(#t) '(expanded)] [(#f) '(collapsed)] [else '()]))
                  'actions (lambda (el)
-                            (for/fold ([h (hasheq (if (prop-ref el 'toggle?) 'toggle 'press)
+                            (for/fold ([h (hasheq (if (property el 'toggle?) 'toggle 'press)
                                                   (lambda (el arg) (fire! el (make-pointer-event 'click))))])
-                                      ([(k f) (in-hash (prop-ref el 'actions))])
+                                      ([(k f) (in-hash (property el 'actions))])
                               (hash-set h k (lambda (el arg) (f arg)))))))
 
 ;; The constructor: strings, and signals of strings, among the content become text in the button's
@@ -145,7 +145,7 @@
          (define (texty? c) (or (string? c) (and (signal? c) (string? (signal-ref c)))))
          (define kids (for/list ([c (in-list content)]) (if (texty? c) (text c #:look-from 'parent) c)))
          (define el (keyword-apply button kws vals kids))
-         (when (and (ormap texty? content) (not (memq '#:min-width kws))) (set-prop! el 'min-width 64))
+         (when (and (ormap texty? content) (not (memq '#:min-width kws))) (set-property! el 'min-width 64))
          el))
       (arity-at-least 0) '() all)
      'button)))

@@ -77,7 +77,7 @@
 ;; The editing state, kept with the element. A 'value set from outside (one the state does not
 ;; already hold) starts a new state; typing keeps 'value in step, so its own changes never do.
 (define (state el)
-  (define v (prop-ref el 'value))
+  (define v (property el 'value))
   (define st (hash-ref (element-data el) 'state #f))
   (cond [(and st (equal? v (field-text st))) st]
         [else (define new (make-field-state v))
@@ -86,7 +86,7 @@
               new]))
 (define (first-of el) (hash-ref (element-data el) 'first 0))
 (define (text-field-value el) (field-text (state el)))
-(define (set-text-field-value! el s) (set-prop! el 'value s))
+(define (set-text-field-value! el s) (set-property! el 'value s))
 
 (define (inner-w el) (max 0 (- (rect-w (element-bounds el)) (* 2 focus-margin) (* 2 box-pad-x))))
 (define (font el) (hash-ref (element-look el) 'font))
@@ -100,7 +100,7 @@
   (invalidate! el '(paint accessibility))
   (unless (string=? (field-text new) (field-text old))
     (set-uncontrolled! el 'value (field-text new))
-    (define f (prop-ref el 'on-change))
+    (define f (property el 'on-change))
     (when f (f (field-text new)))))
 
 (define (position-at el x)
@@ -131,7 +131,7 @@
     [(or (mod? e 'control) (mod? e 'meta)) #f]
     [else
      (case k
-       [(enter) (define f (prop-ref el 'on-enter)) (when f (f (field-text st))) #t]
+       [(enter) (define f (property el 'on-enter)) (when f (f (field-text st))) #t]
        [(backspace) (go! (field-delete st (if alt? 'word-back 'back) #:time (now)))]
        [(delete) (go! (field-delete st (if alt? 'word-forward 'forward) #:time (now)))]
        [(left) (go! (field-move st (if alt? 'word-left 'left) #:extend? shift?))]
@@ -160,8 +160,8 @@
     [else #f]))
 
 (define-element text-field
-  #:props (append look-props
-                  (props [value "" paint accessibility #:contract string?] [placeholder "" paint accessibility #:contract string?] [on-change #f #:contract (callback/c 1)] [on-enter #f #:contract (callback/c 1)]))
+  #:properties (append look-properties
+                  (properties [value "" paint accessibility #:contract string?] [placeholder "" paint accessibility #:contract string?] [on-change #f #:contract (callback/c 1)] [on-enter #f #:contract (callback/c 1)]))
   #:content 'value
   #:intrinsic (lambda (el) (size (+ min-box-width (* 2 box-pad-x) (* 2 focus-margin)) (+ (hash-ref (element-look el) 'control-height) (* 2 focus-margin))))
   #:paint (lambda (el g w h)
@@ -170,7 +170,7 @@
             (define focused? (and (has-state? el 'focused) (element-enabled? el)))
             (draw-text-input* g w h (field-text st) (first-of el) from to (field-caret st)
                               (element-look el) (element-look el 'selection) (element-look el 'placeholder)
-                              #:placeholder (prop-ref el 'placeholder) #:focused? focused?))
+                              #:placeholder (property el 'placeholder) #:focused? focused?))
   #:on-event on-event
   #:focusable? #t
   #:role 'text-input

@@ -65,7 +65,7 @@
     [else #f]))
 
 (define-element scroll-area
-  #:props (append look-props (props [clip-children? #t paint]))
+  #:properties (append look-properties (properties [clip-children? #t paint]))
   #:intrinsic (lambda (el) (let ([k (content el)]) (if k (size (+ (size-w (intrinsic-size k)) gutter) 60) (size 0 0))))
   #:layout scroll-layout
   #:paint scroll-paint

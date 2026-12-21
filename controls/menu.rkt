@@ -39,18 +39,17 @@
                            #:enabled? (lambda (p) (and (command p) (menu-item-enabled? (command p))))
                            #:detail (lambda (p) (and (command p) (menu-item-shortcut (command p))))
                            #:separator? (lambda (p) (eq? (cdr p) menu-separator))))
-  (define el (list-view #:source src #:role 'menu #:style 'menu))
+  (define el
+    (list-view #:source src #:role 'menu #:style 'menu
+               #:on-activate (lambda (p)
+                               (root-close-overlay! ((element-owner (element-root el)) 'root) el)
+                               (when on-close (on-close))
+                               ((menu-item-action (command p))))))
   (hash-set! (element-data el) 'menu-entries entries)
-  (set-prop! el 'on-activate
-             (lambda (p)
-               (define r ((element-owner (element-root el)) 'root))
-               (root-close-overlay! r el)
-               (when on-close (on-close))
-               ((menu-item-action (command p)))))
   el)
 
 (define (menu? v)
   (and (list-view? v) (eq? (list-view-role v) 'menu) (hash-has-key? (element-data v) 'menu-entries)))
 (define (menu-entries m) (hash-ref (element-data m) 'menu-entries))
 ;; The index of the highlighted entry, or #f.
-(define (menu-highlight m) (prop-ref m 'selected))
+(define (menu-highlight m) (property m 'selected))

@@ -100,9 +100,9 @@
   (check-true (accessibility-action! s (element-id ok) 'press))
   (check-equal? (clicks) 1 "press fires the click handler")
   (check-true (accessibility-action! s (element-id wrap) 'toggle))
-  (check-true (prop-ref wrap 'checked?))
+  (check-true (property wrap 'checked?))
   (check-true (accessibility-action! s (element-id name) 'set-value "Grace"))
-  (check-equal? (prop-ref name 'value) "Grace")
+  (check-equal? (property name 'value) "Grace")
   (check-true (accessibility-action! s (element-id mode) 'set-value "Dark"))
   (check-equal? (choice-selection mode) 2)
   (check-true (accessibility-action! s (element-id ok) 'focus))
@@ -119,7 +119,7 @@
   (check-true (accessibility-action! s (row-id "a") 'expand))
   (check-equal? (rows-count (list-view-rows tree)) 4)
   (check-true (accessibility-action! s (row-id "a2") 'select))
-  (check-equal? (prop-ref tree 'selected) 'a2)
+  (check-equal? (property tree 'selected) 'a2)
   ;; the focus on a tree is its selected row
   (accessibility-action! s (element-id tree) 'focus)
   (headless-frame! hl)
@@ -128,7 +128,7 @@
 (test-case "menus: items are nodes with shortcuts; pressing one runs it; the overlay is in the window"
   (define ran #f)
   (define target (button "Target" #:context-menu
-                         (lambda (el e) (menu (list (menu-item "Copy" (lambda () (set! ran 'copy)) #:shortcut "Ctrl+C")
+                         (lambda () (menu (list (menu-item "Copy" (lambda () (set! ran 'copy)) #:shortcut "Ctrl+C")
                                                     menu-separator
                                                     (menu-item "Paste" void #:enabled? #f))))))
   (define hl (make-headless (column target) #:width 300 #:height 200 #:theme light-theme))

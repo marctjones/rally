@@ -6,6 +6,14 @@
          "../controls/base.rkt" "../controls/simple.rkt" "../controls/menu.rkt" "../controls/choice.rkt"
          "../theme/default.rkt" "../host/headless.rkt")
 
+;; An element author's input hook: (handler e) answers whether it took the event.
+(define-element catcher
+  #:properties (properties [handler #f])
+  #:layout (lambda (el bc)
+             (define k (car (element-children el)))
+             (begin0 (layout-child! k bc) (place-child! k 0 0)))
+  #:on-event (lambda (el e) (let ([f (property el 'handler)]) (and f (f e)))))
+
 (define win (rect 0 0 400 300))
 (define (pos anchor w h #:placement [p 'below] #:direction [d 'ltr])
   (call-with-values (lambda () (popup-position anchor w h win #:placement p #:direction d)) list))
@@ -56,7 +64,7 @@
   (define ran '())
   (define (item s #:enabled? [on? #t]) (menu-item s (lambda () (set! ran (cons s ran))) #:enabled? on?))
   (define target
-    (button "Wrap" #:context-menu (lambda (el e) (menu (list (item "Show Definition") menu-separator
+    (button "Wrap" #:context-menu (lambda () (menu (list (item "Show Definition") menu-separator
                                                             (item "Copy Name") (item "Reset" #:enabled? #f)
                                                             (item "Revert"))))))
   (define other (button "Other"))
@@ -108,7 +116,7 @@
 
 (test-case "context menu: Shift-F10 and the Menu key open it for the focused element"
   (define seen 0)
-  (define b (button "Save" #:context-menu (lambda (el e) (set! seen (add1 seen)) (menu (list (menu-item "Save As…" void))))))
+  (define b (button "Save" #:context-menu (lambda () (set! seen (add1 seen)) (menu (list (menu-item "Save As…" void))))))
   (define hl (make-headless (column #:padding 8 b) #:theme light-theme))
   (define r (headless-root hl))
   (root-focus! r b)
@@ -124,8 +132,9 @@
 
 (test-case "context menu: an ancestor's menu serves its descendants; a handler can take the event"
   (define taken #f)
-  (define inner (button "Inner" #:on-pointer (lambda (e) (when (eq? (event-type* e) 'context-menu) (set! taken #t)) #f)))
-  (define panel (column #:padding 8 #:context-menu (lambda (el e) (menu (list (menu-item "Panel" void)))) inner))
+  (define inner (catcher #:handler (lambda (e) (when (eq? (event-type* e) 'context-menu) (set! taken #t)) #f)
+                         (button "Inner")))
+  (define panel (column #:padding 8 #:context-menu (lambda () (menu (list (menu-item "Panel" void)))) inner))
   (define hl (make-headless panel #:theme light-theme))
   (define-values (x y) (centre inner))
   (headless-right-click! hl x y)
@@ -149,7 +158,7 @@
   (headless-tick! hl (+ tooltip-delay 10))
   (define tip (root-tooltip r))
   (check-true (tooltip? tip))
-  (check-equal? (prop-ref tip 'text) "Save the file (Ctrl+S)")
+  (check-equal? (property tip 'text) "Save the file (Ctrl+S)")
   (check-true (> (rect-y (element-bounds tip)) y) "below the pointer")
   (check-eq? (root-hit r x y) b "a tooltip is never hit: the button keeps the pointer")
   (headless-move! hl (+ x 2) y)
@@ -173,12 +182,12 @@
   (define-values (x y) (centre inner))
   (headless-move! hl x y) (headless-tick! hl 1000)
   (define tip (root-tooltip (headless-root hl)))
-  (check-equal? (prop-ref tip 'text) "About this group")
-  (check-eq? (let ([t (prop-ref tip 'theme)]) t) dark-theme))
+  (check-equal? (property tip 'text) "About this group")
+  (check-eq? (let ([t (property tip 'theme)]) t) dark-theme))
 
 (test-case "a label with a menu or a tooltip takes the pointer; a plain one passes it through"
   (define plain (text "Plain"))
-  (define named (text "Wrap lines" #:context-menu (lambda (el e) (menu (list (menu-item "Show Definition" void))))))
+  (define named (text "Wrap lines" #:context-menu (lambda () (menu (list (menu-item "Show Definition" void))))))
   (define hl (make-headless (column #:padding 8 plain named) #:theme light-theme))
   (define r (headless-root hl))
   (define-values (px py) (centre plain)) (define-values (nx ny) (centre named))
@@ -231,4 +240,4 @@
   (check-true (popup-shown? p))
   (headless-click! hl 290 190)
   (check-false (popup-shown? p))
-  (check-false (prop-ref p 'open?)))
+  (check-false (property p 'open?)))

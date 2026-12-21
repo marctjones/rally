@@ -8,24 +8,24 @@
 ;; element's theme's colour, a metric name ('radius-md) to its metric, and a font of #f to the
 ;; theme's font. So a test paints any look it builds by hand, and controls hold no colour literals.
 ;;
-;;   look-props                 the properties below, for a control's #:props
+;;   look-properties                 the properties below, for a control's #:properties
 ;;   (element-look el [part])   the resolved look; with a part, that part's control-theme rules
 ;;   (resolve-look-value t v)   one value resolved against theme t
-(require racket/list racket/draw "../gfx.rkt" (only-in "../look.rkt" text-size fit-text focus-width) "../prop.rkt" "../element.rkt" "../theme.rkt" "../style.rkt" "../root.rkt")
-(provide look-props element-look resolve-look-value look-ref measure-gfx-for
+(require racket/list racket/draw "../gfx.rkt" (only-in "../look.rkt" text-size fit-text focus-width) "../property.rkt" "../element.rkt" "../theme.rkt" "../style.rkt" "../root.rkt")
+(provide look-properties element-look resolve-look-value look-ref measure-gfx-for
          draw-box* draw-focus-ring* draw-text-in focused?)
 
 ;; background, border, foreground: a colour role or a colour; radius: a metric name or a number;
 ;; font: #f for the theme's, 'bold for its bold font, or a type role ('caption 'body 'body-strong
 ;; 'subtitle 'title 'display); focus: the focus ring's colour; border-width in pixels;
 ;; control-height: a box's height (a metric name, so density sets it).
-(define look-props
-  (props [background #f paint] [border #f paint] [foreground 'text paint] [focus 'accent paint]
+(define look-properties
+  (properties [background #f paint] [border #f paint] [foreground 'text paint] [focus 'accent paint]
          [radius 0 paint] [border-width 1 paint] [font #f measure paint]
          [control-height 'control-height measure paint]
          ;; padding-x: the inset of a button's content from its box's sides
          [padding-x 0 measure paint]))
-(define look-names (map prop-name look-props))
+(define look-names (map property-spec-name look-properties))
 
 (define (resolve-look-value t v)
   (cond
@@ -36,26 +36,20 @@
 ;; An element with 'look-from draws with its parent's look (or one part of it).
 (define (element-look el [part #f])
   (define t (element-theme el))
-  (define from (prop-ref el 'look-from))
+  (define from (property el 'look-from))
   (cond
     [(and from (not part) (element-parent el))
      (element-look (element-parent el) (if (eq? from 'parent) #f from))]
     [part
-     ;; a part's rules, for the element's states and style class (the class's own, or its nearest
-     ;; ancestor class's), resolved as the element's own are
-     (define states (element-style-states el))
-     (define sc (prop-ref el 'style-class))
-     (define control (prop-ref el 'style))
-     (define m
-       (let loop ([c (element-type el)])
-         (define-values (s th) (resolve-look t (or control (element-type-name c)) part states sc))
-         (cond [(or (positive? (hash-count s)) (positive? (hash-count th)) (not (element-type-super c)))
-                (for/fold ([m th]) ([(k v) (in-hash s)]) (hash-set m k v))]
-               [else (loop (element-type-super c))])))
+     ;; a part's rules, for the element's states and style class, resolved as the element's own are
+     (define-values (s th)
+       (resolve-look t (or (property el 'style) (element-type-name (element-type el))) part
+                     (element-style-states el) (property el 'style-class)))
+     (define m (for/fold ([m th]) ([(k v) (in-hash s)]) (hash-set m k v)))
      (for/hasheq ([(k v) (in-hash m)]) (values k (resolve-font t k (resolve-look-value t v))))]
     [else
      (for/hasheq ([n (in-list look-names)])
-       (values n (resolve-font t n (resolve-look-value t (prop-ref el n)))))]))
+       (values n (resolve-font t n (resolve-look-value t (property el n)))))]))
 
 ;; A font of #f is the theme's font; 'bold is its bold font; another symbol is a type role.
 (define (resolve-font t k v)
@@ -67,7 +61,7 @@
 ;; text measured at 1x can come out 2 px wider at 2x and be shortened with "…" when drawn.
 (define measure-surfaces (make-hash))
 (define (measure-gfx-for el)
-  (define s (prop-ref el 'scale))
+  (define s (property el 'scale))
   (hash-ref! measure-surfaces s (lambda () (image-gfx (make-bitmap 1 1 #:backing-scale s)))))
 
 ;; ---- the parts controls draw ------------------------------------------------------------------

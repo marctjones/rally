@@ -49,7 +49,7 @@
       el)))
 
 (define (tabs-part el i) (vector-ref (hash-ref (element-data el) 'tabs) i))
-(define (tabs? v) (and (stack? v) (eq? (prop-ref v 'style) 'tabs)))
+(define (tabs? v) (and (stack? v) (eq? (property v 'style) 'tabs)))
 ;; The strip, which has the focus; the chosen index; the page shown.
 (define (tabs-strip el) (tabs-part el 0))
 (define (tabs-selected el) (signal-ref (tabs-part el 2)))

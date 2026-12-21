@@ -81,7 +81,7 @@
 
 ;; The theme an element is drawn and styled with: its own or inherited 'theme, else the root's.
 (define (element-theme el)
-  (define t (prop-ref el 'theme))
+  (define t (property el 'theme))
   (cond [(procedure? t) (t)] [t t] [else (current-theme)]))
 
 (define (note! r el kinds)
@@ -118,9 +118,9 @@
   (define dirty (remove-duplicates (root-style-dirty r) eq?))
   (set-root-style-dirty! r '())
   (for ([el (in-list dirty)])
-    (define s0 (element-style-map el)) (define t0 (element-theme-map el))
+    (define s0 (element-style-map el))
     (apply-style! el (element-theme el))
-    (unless (and (eq? s0 (element-style-map el)) (eq? t0 (element-theme-map el)))
+    (unless (equal? s0 (element-style-map el))
       (invalidate! el '(measure paint))))
   (when (root-layout? r)
     (set-root-layout?! r #f)
@@ -133,7 +133,7 @@
     (define-values (x y)
       (if (overlay-anchor o)
           (popup-position (overlay-anchor o) (size-w s) (size-h s) (rect 0 0 (root-width r) (root-height r))
-                          #:placement (overlay-placement o) #:direction (prop-ref el 'direction))
+                          #:placement (overlay-placement o) #:direction (property el 'direction))
           (values (max 0 (min (overlay-x o) (- (root-width r) (size-w s))))
                   (max 0 (min (overlay-y o) (- (root-height r) (size-h s)))))))
     (place-child! el x y)
@@ -167,11 +167,11 @@
         (lambda ()
           (call-with-theme (element-theme el)
                            (lambda ()
-                             (define bd (prop-ref el 'backdrop))
+                             (define bd (property el 'backdrop))
                              (when bd (bd el g (rect-w b) (rect-h b)))
                              ((element-type-paint (element-type el)) el g (rect-w b) (rect-h b))))))
       (cond
-        [(prop-ref el 'clip-children?)
+        [(property el 'clip-children?)
          (define inner (rect-intersect clip (rect x y (rect-w b) (rect-h b))))
          (call-with-clip g (rect-x inner) (rect-y inner) (rect-w inner) (rect-h inner)
                          (lambda () (for ([c (in-list (element-children el))]) (paint-element c g inner x y))))]
@@ -197,21 +197,24 @@
 
 ;; ---- routing ----------------------------------------------------------------------------------------
 
-(define (handler-prop type)
-  (case type
-    [(key-down key-up char) 'on-key]
-    [(focus blur) 'on-focus]
-    [else 'on-pointer]))
+;; A key binding of target's that matches e: a key-down whose key, with its modifiers, is bound.
+(define (binding-for target e)
+  (and (key-event? e) (eq? (key-event-type e) 'key-down)
+       (let ([keys (property target 'keys)] [k (key-event-key e)] [mods (key-event-mods e)])
+         (and (positive? (hash-count keys))
+              (hash-ref keys (if (null? mods) k (append (sort mods symbol<?) (list k)))
+                        (lambda () (and (null? mods) #f)))))))
 
 ;; Sends e to el, then up its ancestors, each seeing the pointer in its own coordinates: first the
-;; class's handling, then the element's handler property. #t when something took it.
+;; element type's input hook (#t when it consumed the event: element authors only), then, for a
+;; key, the element's key bindings. #t when something took it.
 (define (route! r el e)
   (for/or ([target (in-list (cons el (element-ancestors el)))])
     (define a (element-absolute-bounds target))
     (define e* (event-at e (- (event-x e) (rect-x a)) (- (event-y e) (rect-y a))))
     (or (and ((element-type-on-event (element-type target)) target e*) #t)
-        (let ([h (prop-ref target (handler-prop (event-type e)))])
-          (and h (eq? #t (h e*)))))))
+        (let ([action (binding-for target e)])
+          (and action (begin (action) #t))))))
 
 ;; An element sends itself an event (a button pressed from the keyboard fires 'click).
 (define (fire! el e)
@@ -275,7 +278,7 @@
   (define last-one (hash-ref (element-data g) 'roving-current #f))
   (if (and last-one (memq last-one its)) last-one (and (pair? its) (car its))))
 (define (roving-group el)
-  (for/first ([a (in-list (element-ancestors el))] #:when (prop-ref a 'roving)) a))
+  (for/first ([a (in-list (element-ancestors el))] #:when (property a 'roving)) a))
 
 ;; The focusable elements in tree order that Tab stops at: in a roving group, only its current one.
 (define (focus-order r)
@@ -283,15 +286,15 @@
   (filter (lambda (el)
             (and (element-focusable? el)
                  (for/and ([a (in-list (element-ancestors el))])
-                   (or (not (prop-ref a 'roving)) (eq? el (roving-current a))))))
+                   (or (not (property a 'roving)) (eq? el (roving-current a))))))
           (cons top (element-descendants top))))
 
 ;; An arrow key along a roving group's axis, Home or End, moves the focus within the group.
 (define (roving-key! r f key)
   (define g (and f (roving-group f)))
   (and g
-       (let* ([v? (eq? (prop-ref g 'roving) 'vertical)]
-              [rtl? (eq? (prop-ref g 'direction) 'rtl)]
+       (let* ([v? (eq? (property g 'roving) 'vertical)]
+              [rtl? (eq? (property g 'direction) 'rtl)]
               [next (if v? 'down (if rtl? 'left 'right))]
               [prev (if v? 'up (if rtl? 'right 'left))]
               [its (roving-items g)]
@@ -309,7 +312,7 @@
     (root-accessibility-changed! r)
     (when old (remove-state! old 'focused) (route! r old (focus-event 'blur)))
     (when el
-      (for ([a (in-list (element-ancestors el))] #:when (prop-ref a 'roving))
+      (for ([a (in-list (element-ancestors el))] #:when (property a 'roving))
         (hash-set! (element-data a) 'roving-current el))
       (add-state! el 'focused) (route! r el (focus-event 'focus)))))
 
@@ -390,10 +393,10 @@
   (cond
     [(route! r el ce) #t]
     [(for/or ([a (in-list (cons el (element-ancestors el)))])
-       (define make (prop-ref a 'context-menu))
+       (define make (property a 'context-menu))
        (and make (element-enabled? a) (cons a make)))
      => (lambda (found)
-          (define menu ((cdr found) (car found) ce))
+          (define menu ((cdr found)))
           (cond
             [menu (root-open-overlay! r menu #f #f #:anchor (rect x y 0 0) #:placement 'pointer #:focus menu)
                   #t]
@@ -404,7 +407,7 @@
 
 (define (tooltip-owner el)
   (and el (for/first ([a (in-list (cons el (element-ancestors el)))]
-                      #:when (let ([t (prop-ref a 'tooltip)]) (and (string? t) (not (string=? t "")))))
+                      #:when (let ([t (property a 'tooltip)]) (and (string? t) (not (string=? t "")))))
             a)))
 (define (note-tooltip! r target x y now)
   (define owner (and (null? (modal-overlays r)) (tooltip-owner target)))
@@ -432,7 +435,7 @@
     (set-root-tip-pending! r #f)
     (define owner (vector-ref p 0))
     (when (element-root-of? r owner)
-      (define tip (make-tooltip (prop-ref owner 'tooltip) (element-theme owner)))
+      (define tip (make-tooltip (property owner 'tooltip) (element-theme owner)))
       (set-root-tip! r (cons owner tip))
       ;; below the pointer, clear of the cursor
       (root-open-overlay! r tip #f #f #:anchor (rect (vector-ref p 1) (+ (vector-ref p 2) 20) 0 0)

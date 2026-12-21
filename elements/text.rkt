@@ -15,11 +15,11 @@
 (define (font-of el) (look-ref (element-look el) 'font))
 
 (define-element text
-  #:props (append look-props (props [text "" measure paint accessibility #:contract string?]))
+  #:properties (append look-properties (properties [text "" measure paint accessibility #:contract string?]))
   #:content 'text
   #:intrinsic (lambda (el)
-                (define-values (w h) (text-size (measure-gfx-for el) (prop-ref el 'text) (font-of el)))
+                (define-values (w h) (text-size (measure-gfx-for el) (property el 'text) (font-of el)))
                 (size (max 1 (exact-ceiling w)) (+ (exact-ceiling h) 2)))
-  #:paint (lambda (el g w h) (draw-text* g w h (prop-ref el 'text) (element-look el)))
-  #:hit (lambda (el x y) (and (or (prop-ref el 'context-menu) (prop-ref el 'tooltip)) #t))
+  #:paint (lambda (el g w h) (draw-text* g w h (property el 'text) (element-look el)))
+  #:hit (lambda (el x y) (and (or (property el 'context-menu) (property el 'tooltip)) #t))
   #:role 'label)

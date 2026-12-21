@@ -14,15 +14,15 @@
 (provide icon icon-button icon-button?)
 
 (define icon-button
-  (control-procedure 'icon-button button-type '(#:text)
+  (control-procedure 'icon-button button-type '(#:text #:name #:toggle?)
     (lambda (opts pass name)
       (define caption (hash-ref opts '#:text #f))
-      (define el
-        (pass button #:style 'icon-button #:min-width 0 #:style-class 'subtle
-              (image name #:look-from 'parent)
-              (and caption (text caption #:look-from 'parent))))
-      (when (prop-ref el 'toggle?) (set-prop! el 'role 'toggle-button))
-      (when (and (not (prop-ref el 'tooltip)) (prop-ref el 'name) (not caption))
-        (set-prop! el 'tooltip (prop-ref el 'name)))
-      el)))
-(define (icon-button? v) (and (button? v) (eq? (prop-ref v 'style) 'icon-button)))
+      (define label (hash-ref opts '#:name #f))
+      (define toggle? (hash-ref opts '#:toggle? #f))
+      ;; the name is the tooltip of an icon alone; a caller's #:tooltip wins
+      (pass button #:style 'icon-button #:min-width 0 #:style-class 'subtle
+            #:name label #:toggle? toggle? #:role (if toggle? 'toggle-button 'button)
+            #:tooltip (and label (not caption) label)
+            (image name #:look-from 'parent)
+            (and caption (text caption #:look-from 'parent))))))
+(define (icon-button? v) (and (button? v) (eq? (property v 'style) 'icon-button)))

@@ -20,18 +20,17 @@
   (define bg (look-ref look 'background #f))
   (when bg (fill-rect! g bg 0 0 w h))
   (define line (look-ref look 'border #f))
-  (when line (fill-rect! g line 0 (if (eq? (prop-ref el 'style-class) 'status) 0 (- h 1)) w 1)))
+  (when line (fill-rect! g line 0 (if (eq? (property el 'style-class) 'status) 0 (- h 1)) w 1)))
 
 (define toolbar
-  (control-procedure 'toolbar stack-type '()
+  (control-procedure 'toolbar stack-type '(#:orientation)
     (lambda (opts pass . kids)
-      (define el (apply pass stack #:orientation 'horizontal #:gap 2 #:padding 4 #:align 'center
-                        #:style 'toolbar #:role 'toolbar #:backdrop draw-band
-                        (filter values kids)))
       ;; it roves along its own axis, whichever the caller chose
-      (set-prop! el 'roving (prop-ref el 'orientation))
-      el)))
-(define (toolbar? v) (and (stack? v) (eq? (prop-ref v 'style) 'toolbar)))
+      (define axis (hash-ref opts '#:orientation 'horizontal))
+      (apply pass stack #:orientation axis #:roving axis #:gap 2 #:padding 4 #:align 'center
+             #:style 'toolbar #:role 'toolbar #:backdrop draw-band
+             (filter values kids)))))
+(define (toolbar? v) (and (stack? v) (eq? (property v 'style) 'toolbar)))
 
 ;; A thin divider between groups of a toolbar; decorative.
 (define (toolbar-separator #:orientation [orientation 'vertical])

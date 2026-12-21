@@ -42,18 +42,12 @@
                  (cons (fold-rules app part states style-class) (fold-rules control part states style-class)))))
   (values (car hit) (cdr hit)))
 
-;; An element's maps for its theme, class, states and style class. A class with no rules of its own
-;; uses its nearest ancestor class's.
-;; An element with a 'control property is styled by that control's theme instead of its class's.
+;; An element's style map: its element style's rules (the theme's, then the application's from
+;; theme-refine) for its states and style class. The element style is its type's, or the one its
+;; 'style property names. Lookup never walks to another element type.
 (define (apply-style! el t)
-  (define states (element-style-states el))
-  (define sc (prop-ref el 'style-class))
-  (define control (prop-ref el 'style))
   (define-values (s th)
-    (if control
-        (resolve-look t control #f states sc)
-        (let loop ([c (element-type el)])
-          (define-values (s th) (resolve-look t (element-type-name c) #f states sc))
-          (if (and (hash-empty? s) (hash-empty? th) (element-type-super c)) (loop (element-type-super c)) (values s th)))))
-  (set-element-maps! el s th)
+    (resolve-look t (or (property el 'style) (element-type-name (element-type el))) #f
+                  (element-style-states el) (property el 'style-class)))
+  (set-element-style-map! el (for/fold ([m th]) ([(k v) (in-hash s)]) (hash-set m k v)))
   (clear-flag! el 'style))
