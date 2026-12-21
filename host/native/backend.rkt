@@ -45,6 +45,12 @@
 ;;       button Return presses, or #f; detail and title strings or #f. When it closes the backend
 ;;       posts (host-choice-made window token index), index 0-based, or #f when dismissed
 ;;   (appearance) -> 'light or 'dark     changes come as host-appearance events
+;;   (screens) -> (listof host-screen)   the displays, the main one (with the menu bar) first; each
+;;                                       one's x y w h in points in the desktop's coordinates and its
+;;                                       scale
+;;   (window-set-fullscreen! h screen)   screen: an index into (screens): the window fills that
+;;                                       display (a slide show, a presenter view); #f: it leaves full
+;;                                       screen. The size change comes as a host-resize event
 ;;
 ;; Host events (all transparent structs; window is a handle):
 ;;   (host-pointer window type x y button clicks mods)   type: 'pointer-down 'pointer-up
@@ -77,6 +83,7 @@
 (struct host-accessibility-action (window id action arg) #:transparent)
 (struct host-file-chosen (window token paths) #:transparent)
 (struct host-choice-made (window token index) #:transparent)
+(struct host-screen (x y w h scale) #:transparent)
 
 (define (host-event? v)
   (or (host-pointer? v) (host-wheel? v) (host-key? v) (host-text? v) (host-resize? v) (host-frame? v)
@@ -87,13 +94,15 @@
                  open-window window-present! window-size window-scale window-set-title! window-close!
                  window-request-frame! window-set-input-rect! window-set-input-enabled!
                  window-set-menu-bar! window-attach-accessibility!
-                 clipboard-text set-clipboard-text! appearance choose-file! ask-choice!))
+                 clipboard-text set-clipboard-text! appearance choose-file! ask-choice!
+                 ;; appended (positional): full screen and displays
+                 screens window-set-fullscreen!))
 
 (provide
  (struct-out host-pointer) (struct-out host-wheel) (struct-out host-key) (struct-out host-text)
  (struct-out host-resize) (struct-out host-frame) (struct-out host-close) (struct-out host-focus)
  (struct-out host-appearance) (struct-out host-menu) (struct-out host-accessibility-action)
- (struct-out host-file-chosen) (struct-out host-choice-made)
+ (struct-out host-file-chosen) (struct-out host-choice-made) (struct-out host-screen)
  (contract-out
   [host-event? (-> any/c boolean?)]
   [struct backend
@@ -118,4 +127,6 @@
      [choose-file! (-> any/c (or/c 'open 'save) (or/c #f string?) (or/c #f string?) (or/c #f string?)
                        (listof (list/c string? (listof string?))) boolean? any/c any)]
      [ask-choice! (-> any/c string? (or/c #f string?) (listof string?) (or/c #f exact-nonnegative-integer?)
-                      (or/c #f string?) any/c any)])]))
+                      (or/c #f string?) any/c any)]
+     [screens (-> (listof host-screen?))]
+     [window-set-fullscreen! (-> any/c (or/c #f exact-nonnegative-integer?) any)])]))

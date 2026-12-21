@@ -37,6 +37,10 @@
 ;;       it does not block: (on-done paths) runs later, paths a list of path strings or #f if
 ;;       cancelled. filters: (list (list label (list glob ...)) ...), e.g. '(("Markdown" ("*.md")))
 ;;   (system-appearance) -> 'light or 'dark
+;;   (screens) -> (listof host-screen)   the displays, the main one first: host-screen-x -y -w -h
+;;                                       (points, desktop coordinates) and host-screen-scale
+;;   (window-set-fullscreen! w on? #:screen i)   w fills display i (default: the main one), or leaves
+;;                                       full screen; the window hears of its new size as a resize
 ;;   (ask-choice w message buttons on-done #:title #:detail #:default)
 ;;       the OS's alert over window w (or the oldest open one), not blocking: buttons 1 to 3
 ;;       labels, the affirmative first; #:default the index Return presses. (on-done index) runs
@@ -47,14 +51,19 @@
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
 (require racket/runtime-path racket/contract/base "../menu-bar.rkt" (only-in "../element.rkt" element?)
          (only-in "../root.rkt" root?) "native/driver.rkt" "native/test-backend.rkt"
-         (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-appearance))
+         (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-appearance backend-screens
+                  backend-window-set-fullscreen! host-screen host-screen? host-screen-x host-screen-y
+                  host-screen-w host-screen-h host-screen-scale))
 (define size/c (and/c real? positive?))
 (define mode/c (or/c 'light 'dark))
 (define filters/c (listof (list/c string? (listof string?))))
 (define paths/c (or/c #f (listof string?)))
 (provide
  current-file-choice current-choice-answer
+ host-screen host-screen? host-screen-x host-screen-y host-screen-w host-screen-h host-screen-scale
  (contract-out
+  [screens (-> (listof host-screen?))]
+  [window-set-fullscreen! (->* (any/c boolean?) (#:screen exact-nonnegative-integer?) void?)]
   [current-host (-> (or/c 'cocoa 'gtk 'win32 'headless))]
   [open-window (->* (element?) (#:title string? #:width size/c #:height size/c #:theme any/c
                                 #:follow-appearance (or/c #f (-> mode/c any/c)) #:on-close (-> any))
@@ -192,6 +201,13 @@
   (void))
 (define (oldest-window) (let ([ws (open-windows (backend))]) (and (pair? ws) (car ws))))
 (define (system-appearance) ((backend-appearance (backend))))
+(define (screens) (native-screens (backend)))
+(define (window-set-fullscreen! w on? #:screen [i 0])
+  (define n (length (screens)))
+  (when (and on? (>= i n))
+    (raise-arguments-error 'window-set-fullscreen! "no display has this index" "screen" i "displays" n))
+  ((backend-window-set-fullscreen! (backend)) (native-window-handle w) (and on? i))
+  (void))
 
 (define (ask-choice w message buttons on-done #:title [title #f] #:detail [detail #f] #:default [default #f])
   (define nw (or w (oldest-window)))

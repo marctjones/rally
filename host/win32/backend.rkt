@@ -610,6 +610,57 @@
   (hasheq 'gdi (GetGuiResources p GR_GDIOBJECTS) 'user (GetGuiResources p GR_USEROBJECTS)
           'kernel (or (GetProcessHandleCount p) 0)))
 
+;; ---- displays and full screen -----------------------------------------------------------------------
+
+;; Each monitor's MONITORINFO, the primary one first. Rectangles are in desktop pixels (the process
+;; is per-monitor DPI aware); a screen's points are its pixels over the window scale of the system DPI.
+(define (monitor-infos)
+  (define found '())
+  (call-as-atomic
+   (lambda ()
+     (EnumDisplayMonitors #f #f
+                          (lambda (hmon hdc rect data)
+                            (define mi (make-MONITORINFO (ctype-sizeof _MONITORINFO) (make-RECT 0 0 0 0) (make-RECT 0 0 0 0) 0))
+                            (when (not (zero? (GetMonitorInfoW hmon mi))) (set! found (cons mi found)))
+                            1)
+                          0)))
+  (define all (reverse found))
+  (append (filter primary? all) (filter (lambda (m) (not (primary? m))) all)))
+(define (primary? mi) (not (zero? (bitwise-and (MONITORINFO-dwFlags mi) MONITORINFOF_PRIMARY))))
+
+(define (screens)
+  (define k (/ (GetDpiForSystem) 96.0))
+  (for/list ([mi (in-list (monitor-infos))])
+    (define r (MONITORINFO-rcMonitor mi))
+    (host-screen (/ (RECT-left r) k) (/ (RECT-top r) k) (/ (- (RECT-right r) (RECT-left r)) k)
+                 (/ (- (RECT-bottom r) (RECT-top r)) k) k)))
+
+;; Full screen as Windows programs do it: the window loses its frame and covers the monitor; leaving
+;; gives back its style and place. window -> (cons style RECT), while full screen.
+(define restore (make-weak-hasheq))
+(define (set-fullscreen! w i)
+  (unless (wwin-closed? w)
+    (define hwnd (wwin-hwnd w))
+    (call-as-atomic
+     (lambda ()
+       (cond
+         [i
+          (unless (hash-ref restore w #f)
+            (define r (make-RECT 0 0 0 0))
+            (GetWindowRect hwnd r)
+            (hash-set! restore w (cons (GetWindowLongPtrW hwnd GWL_STYLE) r)))
+          (define m (MONITORINFO-rcMonitor (list-ref (monitor-infos) i)))
+          (SetWindowLongPtrW hwnd GWL_STYLE (bitwise-ior WS_POPUP WS_VISIBLE))
+          (SetWindowPos hwnd HWND_TOP (RECT-left m) (RECT-top m) (- (RECT-right m) (RECT-left m))
+                        (- (RECT-bottom m) (RECT-top m)) SWP_FRAMECHANGED)]
+         [(hash-ref restore w #f)
+          => (lambda (saved)
+               (define r (cdr saved))
+               (hash-remove! restore w)
+               (SetWindowLongPtrW hwnd GWL_STYLE (car saved))
+               (SetWindowPos hwnd HWND_TOP (RECT-left r) (RECT-top r) (- (RECT-right r) (RECT-left r))
+                             (- (RECT-bottom r) (RECT-top r)) (bitwise-ior SWP_FRAMECHANGED SWP_NOZORDER)))])))))
+
 ;; ---- the backend ------------------------------------------------------------------------------------
 (define win32-backend
   (backend 'win32 start!
@@ -627,4 +678,5 @@
            attach-accessibility
            clipboard-text set-clipboard-text!
            (lambda () (start!) mode)
-           choose-file! ask-choice!))
+           choose-file! ask-choice!
+           screens set-fullscreen!))
