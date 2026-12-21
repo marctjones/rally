@@ -103,6 +103,8 @@
       (for ([d (in-list damage)]) (fill-rect! g ground (rect-x d) (rect-y d) (rect-w d) (rect-h d)))
       (root-paint! r g damage)
       ((backend-window-present! b) h (native-window-bitmap nw) damage)
+      ;; where the input method's candidate window goes: the focused element's caret
+      ((backend-window-set-input-rect! b) h (root-caret-rect r))
       (set-native-window-times! nw (take-up-to (cons (- (current-inexact-milliseconds) t0) (native-window-times nw)) 240)))))
 
 (define (take-up-to l n) (if (> (length l) n) (take l n) l))
@@ -145,7 +147,8 @@
          [(host-key? e) (root-key! r (host-key-type e) (host-key-key e) #:mods (host-key-mods e))]
          [(host-text? e) (text-input! r e)]
          [(host-focus? e) (void)]
-         [(host-menu? e) (void)]
+         ;; a menu-bar.rkt command's action (the backend passes it as the id)
+         [(host-menu? e) (let ([a (host-menu-id e)]) (when (procedure? a) (a)))]
          [(host-accessibility-action? e)
           (define s (native-window-session nw))
           (when s (accessibility-action! s (host-accessibility-action-id e) (host-accessibility-action-action e)
@@ -159,12 +162,10 @@
         [(host-menu? e) (host-menu-window e)] [(host-accessibility-action? e) (host-accessibility-action-window e)]
         [else #f]))
 
-;; Committed text goes to the focused element as typed characters. The composition ('compose) is
-;; shown inline once root.rkt takes text events (the macOS thread's root-text-input!).
+;; An input method's composition (drawn inline by the focused text field) or committed text.
 (define (text-input! r e)
-  (case (host-text-type e)
-    [(commit) (for ([c (in-string (host-text-text e))]) (root-key! r 'key-down c))]
-    [else (void)]))
+  (root-text-input! r (host-text-type e) (host-text-text e)
+                    #:start (host-text-start e) #:length (host-text-length e)))
 
 ;; ---- the loop -------------------------------------------------------------------------------
 
