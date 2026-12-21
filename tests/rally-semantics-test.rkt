@@ -6,7 +6,7 @@
          "../accessibility.rkt" "../accessibility-bridge.rkt" "../item-source.rkt" "../grid-source.rkt"
          "../elements/text.rkt" "../elements/image.rkt" "../elements/button.rkt" "../elements/text-field.rkt"
          "../elements/list-view.rkt" "../elements/grid-view.rkt" "../elements/popup.rkt" "../elements/scroll-area.rkt"
-         "../elements/signal-view.rkt" "../elements/split-pane.rkt" "../elements/menu-strip.rkt" "../tooltip.rkt"
+         "../elements/signal-view.rkt" "../elements/split-pane.rkt" "../elements/menu-strip.rkt" "../elements/dock.rkt" "../tooltip.rkt"
          "../theme/default.rkt" "../host/headless.rkt")
 
 (define (nodes-with el #:role [role #f] #:name [name #f])

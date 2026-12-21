@@ -73,7 +73,7 @@
           'label "label" 'image "image" 'list "list" 'list-box "listBox" 'list-item "listItem"
           'tree "tree" 'tree-item "treeItem" 'row "row" 'menu "menu" 'menu-item "menuItem" 'menu-bar "menuBar"
           'menu-item-checkbox "menuItemCheckBox"
-          'tab-list "tabList" 'tab "tab" 'toolbar "toolbar" 'separator "splitter" 'splitter "splitter"
+          'tab-list "tabList" 'tab "tab" 'tab-panel "tabPanel" 'toolbar "toolbar" 'separator "splitter" 'splitter "splitter"
           'scroll-area "scrollView" 'combo-box "comboBox" 'group "group" 'generic-container "genericContainer"
           'window "window" 'slider "slider" 'tooltip "tooltip"
           'grid "grid" 'cell "cell" 'column-header "columnHeader" 'row-header "rowHeader"))
