@@ -68,7 +68,7 @@
 
 ;; Sets an existing command item to show c, touching only what differs.
 (define (update-command! it c tag)
-  (define label (menu-command*-label c))
+  (define label (menu-label-text (menu-command*-label c)))   ; macOS has no mnemonics
   (unless (equal? (tell #:type _NSString it title) label) (tellv it setTitle: #:type _NSString label))
   (define-values (key mask) (key-equivalent (menu-command*-shortcut c)))
   (unless (equal? (tell #:type _NSString it keyEquivalent) key) (tellv it setKeyEquivalent: #:type _NSString key))
@@ -85,7 +85,7 @@
   (cond
     [(menu-separator? c) (tell NSMenuItem separatorItem)]
     [else
-     (define it (tell (tell NSMenuItem alloc) initWithTitle: #:type _NSString (menu-command*-label c)
+     (define it (tell (tell NSMenuItem alloc) initWithTitle: #:type _NSString (menu-label-text (menu-command*-label c))
                       action: #:type _SEL (selector rallyMenuAction:) keyEquivalent: #:type _NSString ""))
      (tellv it setTarget: target)
      (update-command! it c tag)
@@ -119,7 +119,7 @@
     (define menus (menu-bar*-menus mb))
     (hash-clear! actions)
     (for ([m (in-list menus)] [i (in-naturals)])
-      (define label (bar-menu*-label m))
+      (define label (menu-label-text (bar-menu*-label m)))
       (define slot (and (< i (length shown)) (list-ref shown i)))
       (define-values (bar-item sub)
         (cond

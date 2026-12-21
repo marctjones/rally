@@ -50,7 +50,8 @@
 (define roles
   (hasheq 'button "button" 'toggle-button "button" 'checkbox "checkBox" 'text-input "textInput"
           'label "label" 'image "image" 'list "list" 'list-box "listBox" 'list-item "listItem"
-          'tree "tree" 'tree-item "treeItem" 'row "row" 'menu "menu" 'menu-item "menuItem"
+          'tree "tree" 'tree-item "treeItem" 'row "row" 'menu "menu" 'menu-item "menuItem" 'menu-bar "menuBar"
+          'menu-item-checkbox "menuItemCheckBox"
           'tab-list "tabList" 'tab "tab" 'toolbar "toolbar" 'separator "splitter" 'splitter "splitter"
           'scroll-area "scrollView" 'combo-box "comboBox" 'group "group" 'generic-container "genericContainer"
           'window "window" 'slider "slider" 'tooltip "tooltip"))

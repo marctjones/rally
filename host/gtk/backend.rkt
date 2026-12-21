@@ -13,7 +13,9 @@
 ;; or timeouts are ready (racket/gui's GTK pump does the same); signal handlers only translate and
 ;; queue host events. GTK's own accessibility tree is turned off (GTK_A11Y=none): Rally's goes to
 ;; AT-SPI through AccessKit instead (host/gtk/accesskit.rkt).
-;; Menus: a Linux window has no native menu bar here; Rally draws its own (rally #37).
+;; Menus: a Linux window has no native menu bar here; Rally draws its own (rally #37,
+;; elements/menu-strip.rkt, put in place by host/window.rkt), so window-set-menu-bar! does nothing.
+;; Alt alone comes as the key 'alt, for the bar's Alt.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/schedule
          "../native/backend.rkt" "../native/accesskit.rkt" "../../geom.rkt" "ffi.rkt")
@@ -128,7 +130,9 @@
   (hash #xff0d 'enter #xff8d 'enter #xff08 'backspace #xff09 'tab #xfe20 'tab #xff1b 'escape
         #xffff 'delete #xff9f 'delete #xff50 'home #xff57 'end #xff51 'left #xff52 'up #xff53 'right
         #xff54 'down #xff55 'page-up #xff56 'page-down #xff67 'menu #xff63 'insert
-        #xff95 'home #xff9c 'end #xff96 'left #xff97 'up #xff98 'right #xff99 'down))
+        #xff95 'home #xff9c 'end #xff96 'left #xff97 'up #xff98 'right #xff99 'down
+        ;; Alt alone is a key of its own: pressed and released, it enters the drawn menu bar (rally #37)
+        #xffe9 'alt #xffea 'alt))
 ;; A GDK keyval as Rally's key: a named symbol, a character, or #f (a modifier alone).
 (define (keyval->key kv)
   (cond

@@ -11,7 +11,23 @@
 ;;       action: a thunk, run on the host's UI thread. s: #f or a list of modifiers and a key, as
 ;;       an element's #:keys name them: '(meta #\o), '(meta shift #\z); 'meta is Command on macOS.
 ;;   menu-separator
-(require racket/contract/base)
+;;
+;; Labels may mark a mnemonic with "&" before its letter ("&File", "Save &As…"); "&&" is a literal
+;; "&". A drawn bar (Windows, Linux) underlines it and opens the menu on Alt+letter; macOS has no
+;; mnemonics and shows the label without the marks. A label with no mark gets one chosen for it.
+;;   (menu-label-text label) -> the label as shown, marks removed
+;;   (menu-label-mnemonic label) -> the marked letter (lower case) or #f
+;;   (menu-label-mnemonic-index label) -> its index in (menu-label-text label), or #f
+;;   (assign-mnemonics labels) -> one letter (lower case) or #f per label, distinct: the marked
+;;       letter, else the first letter of a word not yet taken, else any other letter not taken
+;;
+;; Shortcuts in Mod terms: 'meta is Mod, Command on macOS and Control elsewhere; 'control is Control
+;; on every system (elsewhere the same key as Mod).
+;;   (shortcut->string s #:os os) -> "Ctrl+Shift+Z" (os 'windows or 'unix), "⇧⌘Z" (os 'macosx)
+;;   (shortcut-matches? s key mods #:os os) -> whether a key-down of key with mods is shortcut s
+(require racket/contract/base racket/list racket/string)
+(define os/c (or/c 'macosx 'windows 'unix))
+(define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (define shortcut/c (or/c #f (and/c pair? (lambda (l) (let ([k (car (reverse l))]) (or (char? k) (symbol? k)))))))
 (provide
  menu-separator
@@ -22,7 +38,13 @@
   [menu-command (->* (string? (-> any)) (#:shortcut shortcut/c #:enabled? any/c #:checked? any/c) menu-command*?)]
   [menu-separator? (-> any/c boolean?)]
   [shortcut-key (-> pair? (or/c char? symbol?))]
-  [shortcut-mods (-> pair? (listof symbol?))]))
+  [shortcut-mods (-> pair? (listof symbol?))]
+  [menu-label-text (-> string? string?)]
+  [menu-label-mnemonic (-> string? (or/c #f char?))]
+  [menu-label-mnemonic-index (-> string? (or/c #f exact-nonnegative-integer?))]
+  [assign-mnemonics (-> (listof string?) (listof (or/c #f char?)))]
+  [shortcut->string (->* (shortcut/c) (#:os os/c) string?)]
+  [shortcut-matches? (->* (shortcut/c (or/c char? symbol?) mods/c) (#:os os/c) boolean?)]))
 
 (struct menu-bar* (menus) #:transparent)
 (struct bar-menu* (label items) #:transparent)
@@ -38,6 +60,88 @@
 (define (shortcut-key s) (car (reverse s)))
 (define (shortcut-mods s) (reverse (cdr (reverse s))))
 
+;; ---- mnemonics ----------------------------------------------------------------------------------
+
+;; The label read once: the text shown and the index of the marked letter in it (or #f).
+(define (parse-label label)
+  (let loop ([cs (string->list label)] [out '()] [n 0] [mark #f])
+    (cond
+      [(null? cs) (values (list->string (reverse out)) mark)]
+      [(and (char=? (car cs) #\&) (pair? (cdr cs)) (char=? (cadr cs) #\&))
+       (loop (cddr cs) (cons #\& out) (add1 n) mark)]
+      [(and (char=? (car cs) #\&) (pair? (cdr cs)) (not mark))
+       (loop (cdr cs) out n n)]
+      [(char=? (car cs) #\&) (loop (cdr cs) out n mark)]
+      [else (loop (cdr cs) (cons (car cs) out) (add1 n) mark)])))
+
+(define (menu-label-text label) (let-values ([(text mark) (parse-label label)]) text))
+(define (menu-label-mnemonic-index label) (let-values ([(text mark) (parse-label label)]) mark))
+(define (menu-label-mnemonic label)
+  (let-values ([(text mark) (parse-label label)])
+    (and mark (char-downcase (string-ref text mark)))))
+
+;; Marked letters first, so a chosen one never takes a letter a later label marked.
+(define (assign-mnemonics labels)
+  (define marked (filter values (map menu-label-mnemonic labels)))
+  (define (word-starts text)
+    (for/list ([c (in-string text)] [i (in-naturals)]
+               #:when (and (char-alphabetic? c) (or (zero? i) (char-whitespace? (string-ref text (sub1 i))))))
+      (char-downcase c)))
+  (define (letters text) (for/list ([c (in-string text)] #:when (or (char-alphabetic? c) (char-numeric? c))) (char-downcase c)))
+  (for/fold ([taken marked] [acc '()] #:result (reverse acc)) ([l (in-list labels)])
+    (define m (menu-label-mnemonic l))
+    (cond
+      [m (values taken (cons m acc))]
+      [else
+       (define text (menu-label-text l))
+       (define pick (for/first ([c (in-list (append (word-starts text) (letters text)))] #:unless (memv c taken)) c))
+       (values (if pick (cons pick taken) taken) (cons pick acc))])))
+
+;; ---- shortcuts in Mod terms ---------------------------------------------------------------------
+
+(define (this-os) (let ([o (system-type 'os)]) (if (memq o '(macosx windows)) o 'unix)))
+
+;; Mod and Control are one key outside macOS.
+(define (os-mods mods os)
+  (remove-duplicates (for/list ([m (in-list mods)]) (if (and (eq? m 'meta) (not (eq? os 'macosx))) 'control m))))
+
+(define key-names
+  (hasheq 'enter "Enter" 'escape "Esc" 'tab "Tab" 'backspace "Backspace" 'delete "Del" 'insert "Ins"
+          'home "Home" 'end "End" 'page-up "PgUp" 'page-down "PgDn" 'left "Left" 'right "Right"
+          'up "Up" 'down "Down" 'space "Space"))
+(define mac-key-names
+  (hasheq 'enter "↩" 'escape "⎋" 'tab "⇥" 'backspace "⌫" 'delete "⌦" 'home "↖" 'end "↘"
+          'page-up "⇞" 'page-down "⇟" 'left "←" 'right "→" 'up "↑" 'down "↓" 'space "Space"))
+(define (key-text k os)
+  (cond
+    [(char? k) (if (char=? k #\space) "Space" (string (char-upcase k)))]
+    [(hash-ref (if (eq? os 'macosx) mac-key-names key-names) k #f)]
+    [(regexp-match? #rx"^f[0-9]+$" (symbol->string k)) (string-upcase (symbol->string k))]
+    [else (string-titlecase (string-replace (symbol->string k) "-" " "))]))
+
+(define (shortcut->string s #:os [os (this-os)])
+  (cond
+    [(not s) ""]
+    [else
+     (define ms (os-mods (shortcut-mods s) os))
+     (define k (key-text (shortcut-key s) os))
+     (if (eq? os 'macosx)
+         (string-append (apply string-append (for/list ([m (in-list '(control alt shift meta))] #:when (memq m ms))
+                                               (case m [(control) "⌃"] [(alt) "⌥"] [(shift) "⇧"] [(meta) "⌘"])))
+                        k)
+         (string-join (append (for/list ([m (in-list '(control alt shift))] #:when (memq m ms))
+                                (case m [(control) "Ctrl"] [(alt) "Alt"] [(shift) "Shift"]))
+                              (list k))
+                      "+"))]))
+
+;; A letter's case comes from Shift, so it is compared without case; the modifiers as a set.
+(define (shortcut-matches? s key mods #:os [os (this-os)])
+  (and s
+       (let ([k (shortcut-key s)])
+         (if (and (char? k) (char? key)) (char-ci=? k key) (equal? k key)))
+       (let ([want (os-mods (shortcut-mods s) os)] [have (os-mods mods os)])
+         (and (= (length want) (length have)) (andmap (lambda (m) (memq m have)) want) #t))))
+
 (module+ test
   (require rackunit)
   (define mb (menu-bar (bar-menu "File" (menu-command "Open…" void #:shortcut '(meta #\o)) menu-separator
@@ -45,4 +149,34 @@
   (check-equal? (length (bar-menu*-items (car (menu-bar*-menus mb)))) 3)
   (check-true (menu-separator? (cadr (bar-menu*-items (car (menu-bar*-menus mb))))))
   (check-equal? (shortcut-key '(meta shift #\z)) #\z)
-  (check-equal? (shortcut-mods '(meta shift #\z)) '(meta shift)))
+  (check-equal? (shortcut-mods '(meta shift #\z)) '(meta shift))
+
+  (test-case "mnemonic marks"
+    (check-equal? (menu-label-text "&File") "File")
+    (check-equal? (menu-label-mnemonic "&File") #\f)
+    (check-equal? (menu-label-mnemonic "Save &As…") #\a)
+    (check-equal? (menu-label-mnemonic-index "Save &As…") 5)
+    (check-equal? (menu-label-text "Fish && &Chips") "Fish & Chips")
+    (check-equal? (menu-label-mnemonic "Fish && &Chips") #\c)
+    (check-false (menu-label-mnemonic "Plain"))
+    (check-false (menu-label-mnemonic "Ends with &")))
+  (test-case "mnemonics are assigned, distinct, marks first"
+    (check-equal? (assign-mnemonics '("File" "Edit" "Format" "View" "Help")) '(#\f #\e #\o #\v #\h))
+    (check-equal? (assign-mnemonics '("File" "&Find")) '(#\i #\f))
+    (check-equal? (assign-mnemonics '("Go To Line" "Go Back")) '(#\g #\b))
+    (check-equal? (assign-mnemonics '("…")) '(#f)))
+  (test-case "shortcuts in Mod terms"
+    (check-equal? (shortcut->string '(meta #\o) #:os 'unix) "Ctrl+O")
+    (check-equal? (shortcut->string '(meta shift #\z) #:os 'windows) "Ctrl+Shift+Z")
+    (check-equal? (shortcut->string '(meta shift #\z) #:os 'macosx) "⇧⌘Z")
+    (check-equal? (shortcut->string '(control meta #\f) #:os 'unix) "Ctrl+F")
+    (check-equal? (shortcut->string '(alt f4) #:os 'windows) "Alt+F4")
+    (check-equal? (shortcut->string '(meta page-down) #:os 'unix) "Ctrl+PgDn")
+    (check-equal? (shortcut->string #f) "")
+    (check-true (shortcut-matches? '(meta #\o) #\o '(control) #:os 'unix))
+    (check-true (shortcut-matches? '(meta shift #\z) #\Z '(shift control) #:os 'windows))
+    (check-false (shortcut-matches? '(meta #\o) #\o '(control shift) #:os 'unix))
+    (check-false (shortcut-matches? '(meta #\o) #\o '(control) #:os 'macosx))
+    (check-true (shortcut-matches? '(meta #\o) #\o '(meta) #:os 'macosx))
+    (check-true (shortcut-matches? '(f5) 'f5 '() #:os 'unix))
+    (check-false (shortcut-matches? #f #\o '()))))

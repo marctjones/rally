@@ -4,8 +4,7 @@
 ;;   cocoa     macOS: AppKit directly, through the native driver (host/native/driver.rkt) and the
 ;;             Cocoa backend (host/cocoa/). The default on macOS.
 ;;   gtk       Linux and other Unix (Wayland or X11): GTK 4 through the driver and host/gtk/. The
-;;             default there. Its menu bar is drawn by Rally (rally #37), so set-menu-bar! does
-;;             nothing there yet.
+;;             default there.
 ;;   headless  no OS: the driver over host/native/test-backend.rkt, for tests of an application.
 ;;             The clipboard is in memory, choose-file answers from current-file-choice
 ;;             (test-backend.rkt: mode title directory name filters multiple? -> paths or #f),
@@ -13,16 +12,28 @@
 ;; Windows has no host yet (rally #54): there, an unset RALLY_HOST is an error.
 ;; Only the chosen host's modules are instantiated.
 ;;
+;; The menu bar: macOS (cocoa) shows set-menu-bar!'s data as the application's native menu bar.
+;; Every other host draws it (rally #37): open-window puts the tree under a menu-bar frame
+;; (elements/menu-strip.rkt) whose strip shows the data, and set-menu-bar! updates that strip in
+;; place. The window's shortcuts, Alt, F10 and mnemonics are the strip's there. So window-root's
+;; root-element is the frame on those hosts and the tree itself on cocoa; window-content is the
+;; tree on every host.
+;;
 ;; Windows are driven while wait-for-windows (or run-host-step!) runs on the thread that opened them.
 ;;
 ;;   (current-host) -> 'cocoa, 'gtk or 'headless
-;;   (open-window tree #:title #:width #:height #:theme #:follow-appearance #:on-close) -> a window
+;;   (open-window tree #:title #:width #:height #:theme #:follow-appearance #:on-close #:menu-bar?) -> a window
 ;;       #:follow-appearance: ('light or 'dark -> theme); the window follows the desktop's mode
 ;;       #:on-close: a thunk run once, on the host's thread, when the person closes the window
 ;;       (close box, Command-W, Quit), before it closes; window-close! does not run it
+;;       #:menu-bar? (default #t): whether the window shows the drawn menu bar where the host draws
+;;       one; #f for a palette or a dialog. On macOS the bar is the application's: ignored there
 ;;   (set-app-name! s)       the application's name in the menu bar and the Dock (macOS); call it
 ;;                           before the first window opens
 ;;   (window-root w)  (window-close! w)  (window-closed? w)  (window-run-frame! w)
+;;   (window-content w)      the tree open-window was given (window-root's element on cocoa; below
+;;                           the drawn menu bar elsewhere)
+;;   (window-menu-strip w)   the drawn menu bar's strip, or #f on cocoa (tests, accessibility)
 ;;   (set-menu-bar! mb)      menu-bar.rkt's data as the menu bar, updated in place
 ;;   (wait-for-windows)      returns when every window is closed
 ;;   (run-host-step! #:timeout s)   one turn of a native host's loop (tests, benchmarks)
@@ -45,8 +56,10 @@
 ;;       command that must have the answer before it returns; safe to call from a handler (it nests)
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
 (require racket/runtime-path racket/contract/base "../menu-bar.rkt" (only-in "../element.rkt" element?)
-         (only-in "../root.rkt" root?) "native/driver.rkt" "native/test-backend.rkt"
-         (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-appearance))
+         (only-in "../root.rkt" root? root-element) "native/driver.rkt" "native/test-backend.rkt"
+         (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-appearance)
+         (only-in "../elements/menu-strip.rkt" menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-content
+                  menu-bar-frame-strip))
 (define size/c (and/c real? positive?))
 (define mode/c (or/c 'light 'dark))
 (define filters/c (listof (list/c string? (listof string?))))
@@ -56,9 +69,12 @@
  (contract-out
   [current-host (-> (or/c 'cocoa 'gtk 'headless))]
   [open-window (->* (element?) (#:title string? #:width size/c #:height size/c #:theme any/c
-                                #:follow-appearance (or/c #f (-> mode/c any/c)) #:on-close (-> any))
+                                #:follow-appearance (or/c #f (-> mode/c any/c)) #:on-close (-> any)
+                                #:menu-bar? boolean?)
                     any/c)]
   [window-root (-> any/c root?)]
+  [window-content (-> any/c element?)]
+  [window-menu-strip (-> any/c (or/c #f element?))]
   [window-close! (-> any/c any)]
   [window-closed? (-> any/c boolean?)]
   [window-run-frame! (-> any/c any)]
@@ -143,22 +159,41 @@
 
 (define current-bar #f)
 
+;; Whether Rally draws the menu bar: on every host that has no native one it keeps
+(define (draws-menu-bar?) (not (eq? host 'cocoa)))
+
+;; window -> its menu-bar frame, on the hosts that draw the bar
+(define frames (make-weak-hasheq))
+
 (define (open-window tree #:title [title ""] #:width [width 480] #:height [height 320] #:theme [theme #f]
-                     #:follow-appearance [follow #f] #:on-close [on-close void])
-  (define w (open-native-window (backend) tree #:title title #:width width #:height height #:theme theme
-                                #:follow-appearance follow #:on-close on-close))
-  (when current-bar (set-bar! w current-bar))
+                     #:follow-appearance [follow #f] #:on-close [on-close void] #:menu-bar? [bar? #t])
+  (define frame (and bar? (draws-menu-bar?) (menu-bar-frame tree #:bar current-bar)))
+  (define w (open-native-window (backend) (or frame tree) #:title title #:width width #:height height
+                                #:theme theme #:follow-appearance follow #:on-close on-close))
+  (cond [frame (hash-set! frames w frame)]
+        [(and current-bar (not (draws-menu-bar?))) (set-bar! w current-bar)])
   w)
 
 (define (window-root w) (native-window-root w))
+(define (window-content w)
+  (define f (hash-ref frames w #f))
+  (if f (menu-bar-frame-content f) (root-element (native-window-root w))))
+(define (window-menu-strip w)
+  (define f (hash-ref frames w #f))
+  (and f (menu-bar-frame-strip f)))
 (define (window-close! w) (native-window-close! w))
 (define (window-closed? w) (not (memq w (open-windows (backend)))))
 (define (window-run-frame! w) (native-window-render! w))
 
-(define (set-bar! w mb) ((backend-window-set-menu-bar! (backend)) (native-window-handle w) mb))
+(define (set-bar! w mb)
+  (define f (hash-ref frames w #f))
+  (if f
+      (menu-bar-frame-set-bar! f mb)
+      ((backend-window-set-menu-bar! (backend)) (native-window-handle w) mb)))
 (define (set-menu-bar! mb)
   (set! current-bar mb)
-  (for ([w (in-list (open-windows (backend)))]) (set-bar! w mb)))
+  (for ([w (in-list (open-windows (backend)))] #:when (or (hash-ref frames w #f) (not (draws-menu-bar?))))
+    (set-bar! w mb)))
 
 (define (wait-for-windows) (native-host-run! (backend)))
 (define (run-host-step! #:timeout [timeout 0]) (native-host-step! (backend) #:timeout timeout))

@@ -34,7 +34,8 @@
 (define roles
   (hasheq 'button "AXButton" 'checkbox "AXCheckBox" 'radio-button "AXRadioButton" 'combo-box "AXPopUpButton"
           'text-input "AXTextField" 'label "AXStaticText" 'image "AXImage" 'list "AXList" 'list-box "AXList"
-          'list-item "AXRow" 'row "AXRow" 'menu "AXMenu" 'menu-item "AXMenuItem" 'tab-list "AXTabGroup"
+          'list-item "AXRow" 'row "AXRow" 'menu "AXMenu" 'menu-item "AXMenuItem" 'menu-bar "AXMenuBar"
+          'menu-item-checkbox "AXMenuItem" 'tab-list "AXTabGroup"
           'tab "AXRadioButton" 'tree "AXOutline" 'tree-item "AXRow" 'scroll-area "AXScrollArea"
           'splitter "AXSplitter" 'toolbar "AXToolbar" 'tooltip "AXHelpTag" 'slider "AXSlider"))
 (define (ax-role-of role) (hash-ref roles role "AXGroup"))

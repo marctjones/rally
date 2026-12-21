@@ -3,7 +3,8 @@
 ;; tests/rally-headless-host-test.rkt: the host services an application uses, with no OS and
 ;; no racket/gui.
 (require rackunit racket/list "../../host/window.rkt" "../../controls/simple.rkt" "../../layout.rkt"
-         "../../theme/default.rkt")
+         "../../theme/default.rkt" "../../menu-bar.rkt" "../../root.rkt" "../../geom.rkt" "../../element.rkt"
+         "../../elements/menu-strip.rkt" "../../host/native/backend.rkt" "../../host/native/driver.rkt")
 
 (check-eq? (current-host) 'headless)
 (define w (open-window (column (text "x")) #:title "headless" #:width 200 #:height 100 #:theme light-theme))
@@ -87,6 +88,40 @@
   (window-close! w4)
   (turns 2)
   (check-equal? closed 1))
+
+(test-case "the menu bar is drawn: set-menu-bar! fills the strip; host keys reach its shortcuts and Alt"
+  (define ran '())
+  (define tree (column (text "doc")))
+  (define w5 (open-window tree #:width 300 #:height 200 #:theme light-theme))
+  (check-eq? (window-content w5) tree)
+  (define strip (window-menu-strip w5))
+  (check-not-false strip "every host but cocoa draws its bar")
+  (set-menu-bar! (menu-bar (bar-menu "&File" (menu-command "Save" (lambda () (set! ran (cons 'save ran)))
+                                                           #:shortcut '(meta #\s)))))
+  (turns 2)
+  (check-true (> (rect-h (element-bounds strip)) 0))
+  (check-true (>= (rect-y (element-absolute-bounds tree)) (rect-h (element-bounds strip))) "the tree is below the bar")
+  ;; keys as the GTK and Win32 backends post them: Mod is Control off macOS
+  (define h (native-window-handle w5))
+  (define mod (if (eq? (system-type 'os) 'macosx) 'meta 'control))
+  ((headless-control) 'post! (host-key h 'key-down #\s (list mod)))
+  (turns 2)
+  (check-equal? ran '(save))
+  ((headless-control) 'post! (host-key h 'key-down 'alt '()))
+  ((headless-control) 'post! (host-key h 'key-up 'alt '(alt)))
+  (turns 2)
+  (check-eqv? (menu-strip-active-index strip) 0 "Alt alone enters the bar")
+  (check-eq? (root-focused (window-root w5)) strip)
+  ((headless-control) 'post! (host-key h 'key-down 'down '()))
+  (turns 2)
+  (check-eqv? (menu-strip-open-index strip) 0)
+  ;; a palette or a dialog has no bar
+  (define tree6 (column (text "palette")))
+  (define w6 (open-window tree6 #:menu-bar? #f))
+  (check-false (window-menu-strip w6))
+  (check-eq? (root-element (window-root w6)) tree6)
+  (window-close! w6)
+  (window-close! w5))
 
 (test-case "racket/gui was never loaded"
   (check-false (module-declared? 'racket/gui/base #f)))
