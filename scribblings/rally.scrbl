@@ -216,13 +216,22 @@ layout or input, is defined with @racket[define-element]; do that when no compos
                             (code:line #:role symbol) (code:line #:semantics (el . -> . semantics))
                             (code:line #:rows (el . -> . vnodes)) (code:line #:active-row (el . -> . key))
                             (code:line #:merge-children? #t) (code:line #:exclude-children? #t)
-                            (code:line #:out-of-flow? #t)])]{
+                            (code:line #:out-of-flow? #t)
+                            (code:line #:relayout-boundary? #t) (code:line #:repaint-boundary? #t)
+                            (code:line #:child-boundaries? #t)])]{
 Defines the constructor @racket[name], the predicate @racketidfont{name?} and the descriptor
 @racketidfont{name-type}. An element that shows text or rows must give @racket[#:semantics].
 
 @racket[#:merge-children?] folds the children into this element for assistive technology, as a
 button's label is part of the button. @racket[#:exclude-children?] leaves them out, as decoration.
-@racket[#:out-of-flow?] gives the element no room in its panel, as for a popup.}
+@racket[#:out-of-flow?] gives the element no room in its panel, as for a popup.
+
+The last three declare a boundary (@secref["boundaries"]). @racket[#:relayout-boundary?] says the
+element's size does not follow its content. @racket[#:repaint-boundary?] says it clips its children to
+its bounds, whatever its @racket[#:clip-children?] says. @racket[#:child-boundaries?] says it clips
+each child to that child's bounds. Most types declare nothing: an element laid out under tight
+constraints is a relayout boundary, and one whose @racket[#:clip-children?] is true is a repaint
+boundary.}
 
 @defform[(properties [name default affect ... option ...] ...)
          #:grammar ([affect measure arrange paint accessibility style]
@@ -258,7 +267,9 @@ the property's contract. A value that fails is reported and the last good one st
 @defproc[(run-callback! [el element?] [name symbol?] [arg any/c] ...) void?]{Calls what a callback
 property holds, if anything, through the @tech{invoker}.}
 @defproc[(invalidate! [el element?] [what (listof (or/c 'measure 'arrange 'paint 'accessibility 'style))]) any]{
-Says what changed; the next frame does that much work.}
+Says what changed; the next frame does that much work. @racket['measure] marks the element's
+ancestors up to the nearest relayout boundary, and @racket['paint] damages the element's bounds as far
+as the repaint boundaries around it show them (@secref["boundaries"]).}
 
 @deftogether[(@defproc[(has-state? [el element?] [state symbol?]) boolean?]
               @defproc[(add-state! [el element?] [state symbol?]) any]
@@ -497,6 +508,25 @@ size), or a share of what is left (@racket[fr]).}
 @defproc[(column? [v any/c]) boolean?]{}
 @defproc[(grid? [v any/c]) boolean?]{}
 
+@subsection[#:tag "boundaries"]{How far a change spreads}
+
+Two kinds of element stop a change from spreading, so that a keystroke in one pane neither lays out nor
+damages anything outside it. An application does not set them; they follow from the layout.
+
+A @deftech{relayout boundary} is an element whose size cannot follow its content: one laid out under
+tight constraints (a pane of a @racket[split-pane] or a @racket[dock], a grid cell, a child that
+stretches across a column and has a @racket[#:grow], the window's content), one given both
+@racket[#:width] and @racket[#:height], or one whose type declares it. When a size changes below a
+boundary, the next frame lays out from the boundary down, and nothing above it. Two cases go on past it:
+a parent that asked for the boundary's natural size (a grid's @racket[auto] track) is laid out again,
+and so is the parent of a declared boundary whose own size did change.
+
+A @deftech{repaint boundary} is an element that clips its children to its bounds: a
+@racket[scroll-area], a pane of a @racket[split-pane] or a @racket[dock], and any element given
+@racket[#:clip-children?]. A paint change inside it damages only what its bounds show, so what is
+scrolled out of view damages nothing. An overlay (a popup, a menu, a tooltip) is a tree of its own and
+damages only itself.
+
 @section{Primitives}
 
 Rally's elements are a small set of primitives; the controls in the next section are functions
@@ -555,7 +585,9 @@ a grid's cell editor): the next state, @racket[#t] when the key was used without
 @subsection{Scrolling}
 @defmodule[rally/elements/scroll-area]
 @defproc[(scroll-area [child element?]) element?]{Shows part of a larger child, scrolled by the
-wheel, the keyboard and its scroll bars.}
+wheel, the keyboard and its scroll bars. It clips the child, so it is a @tech{repaint boundary}, and a
+@tech{relayout boundary} wherever its own size is fixed by what holds it (a pane, a growing child of a
+column).}
 
 @subsection{Split panes}
 @defmodule[rally/elements/split-pane]
@@ -563,7 +595,9 @@ wheel, the keyboard and its scroll bars.}
                      [#:position position (or/c real? signal?) 0.5]
                      [#:on-change on-change (or/c #f (-> real? any)) #f]
                      [first element?] [second element?])
-         element?]{Two panes with a divider a person can drag or move with the arrow keys.}
+         element?]{Two panes with a divider a person can drag or move with the arrow keys. Each pane is
+laid out at exactly its share and clipped to it, so each is a @tech{relayout boundary} and a
+@tech{repaint boundary}: a change in one pane lays out and damages nothing in the other.}
 
 @subsection[#:tag "dock-layouts"]{Dock layouts}
 @defmodule[rally/dock-layout]
@@ -669,7 +703,10 @@ Dragging a tab moves its pane: onto a strip, into the middle of a pane, near a p
 there, or to the dock's edge for a closed or empty side panel the layout has. Escape drops nothing. The
 middle button or the × closes a tab. With the keyboard, Tab stops at each group's selected tab; the
 arrows, Home and End show another pane; Control+Shift with an arrow moves the tab; Return or Down enters
-the pane; Delete closes it. A divider moves with the arrows, by one pixel with Shift.}
+the pane; Delete closes it. A divider moves with the arrows, by one pixel with Shift.
+
+Each pane is laid out at exactly its size and clipped to it, so each is a @tech{relayout boundary} and
+a @tech{repaint boundary}, as is each tab strip.}
 @defproc[(dock-tab [title (or/c string? signal?)] [#:icon icon (or/c #f symbol? signal?) #f]
                    [#:closable? closable? (or/c boolean? signal?) #t])
          dock-tab?]{A pane's tab. Every element's keywords work too, @racket[#:tooltip] and

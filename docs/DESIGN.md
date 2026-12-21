@@ -190,7 +190,8 @@ and `measure` climbs to the root so the next frame lays out the path to it. Ever
 schedules a frame. Building, reordering and keyed reconciling are linear in the number of children (#131):
 appends are constant time and join the child list when it is next read, `set-children!` is one pass in which a
 child that stays keeps its layout wherever it now stands, and a subtree that joins the tree is marked in one walk
-and told to the root once. `tools/engine-bench.rkt` counts the work. There are no relayout boundaries yet (#133).
+and told to the root once. `tools/engine-bench.rkt` counts the work. `measure` climbs only to the nearest
+relayout boundary, and the root lays out from there (#133; section 6, "Containing a change").
 
 Nothing on a frame's path walks to the root for each element (#132). An element caches its context: the
 inherited values set on its path, and whether it and every ancestor are enabled and visible. A cache holds while
@@ -330,12 +331,20 @@ spreading:
 
 - **Relayout boundary.** An element laid out under tight constraints, or with a fixed width and height. A size
   change below it is laid out again from the boundary, and the climb stops there when the boundary's own size does
-  not change. The engine work is #133.
+  not change. Built (#133): `layout-child!` records whether an element was laid out tight; `invalidate!` stops
+  its climb at the first such ancestor and tells the root (`'layout boundary`); the frame lays out the marked
+  boundaries, shallowest first, with `relayout!`. The climb goes on past a boundary whose natural size was
+  asked for since it last changed (a grid's auto track holds its child tight at a size that came from the
+  child), past a declared boundary whose size did change, and to the top of a tree that no root holds.
 - **Repaint boundary.** An element that clips its children to its bounds (scroll areas, split-pane panes, the text
   view, dock panes), or one in the overlay layer (popups, menus, tooltips). A paint change inside it damages only
-  its bounds.
-- An element type may declare itself a boundary in `define-element`. Otherwise the rules above decide.
-  Applications do not set boundaries.
+  its bounds. Built (#147): damage is an element's bounds cut by every clipping ancestor
+  (`element-damage-bounds`), so what is scrolled out of view damages nothing; a split pane clips each pane to
+  its own bounds (`#:child-boundaries?`). Ancestors that lie under the damage still run their painters until
+  display lists replay them (#134).
+- An element type may declare itself a boundary in `define-element` (`#:relayout-boundary?`,
+  `#:repaint-boundary?`, `#:child-boundaries?`). Otherwise the rules above decide. Applications do not set
+  boundaries.
 - Display lists (#134) stay internal. They are how the engine replays a clean subtree, and they are not public
   API. Tests read them through a test-only module.
 
