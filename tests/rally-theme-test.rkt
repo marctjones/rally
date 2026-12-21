@@ -67,7 +67,7 @@
          [combo (in-list (combinations rules))])
     (define scheme (car p)) (define t (cdr p))
     (define-values (part sc states) (apply values combo))
-    (unless (memq 'disabled states)
+    (unless (or (memq 'disabled states) (eq? part 'disabled))
       (define own (resolved t cls #f states sc))
       (define m (if part (resolved t cls part states sc) own))
       (define bg (or (ink t (hash-ref m 'background #f)) (ink t (hash-ref own 'background #f)) (theme-color t 'window)))

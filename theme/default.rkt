@@ -79,6 +79,11 @@
    'choice-menu
    (list (rule* 'background 'surface 'border 'stroke 'foreground 'text 'radius 'radius-md)
          (rule* #:part 'highlight 'background 'accent 'foreground 'on-accent))
+   'menu
+   (list (rule* 'background 'surface 'border 'stroke 'foreground 'text 'radius 'radius-md)
+         (rule* #:part 'highlight 'background 'subtle-hover 'foreground 'text)
+         (rule* #:part 'shortcut 'foreground 'text-2)
+         (rule* #:part 'disabled 'foreground 'text-disabled))
    'scroll-view
    (list (rule* 'border 'stroke-strong))
    'list-view

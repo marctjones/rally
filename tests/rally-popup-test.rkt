@@ -1,0 +1,177 @@
+#lang racket/base
+;; Rally MVP 2 (issue #17): popups that stay inside the window, context menus from the pointer and
+;; the keyboard, and tooltips. Headless.
+(require rackunit racket/list
+         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../tooltip.rkt"
+         "../controls/base.rkt" "../controls/simple.rkt" "../controls/menu.rkt" "../controls/chooser.rkt"
+         "../theme/default.rkt" "../host/headless.rkt")
+
+(define win (rect 0 0 400 300))
+(define (pos anchor w h #:placement [p 'below] #:direction [d 'ltr])
+  (call-with-values (lambda () (popup-position anchor w h win #:placement p #:direction d)) list))
+
+(test-case "placement: below its anchor, flipped above at the bottom edge, shifted in at the right"
+  (check-equal? (pos (rect 10 10 80 24) 120 100) '(10 34))
+  (check-equal? (pos (rect 10 250 80 24) 120 100) '(10 150) "no room below: above the anchor")
+  (check-equal? (pos (rect 340 10 50 24) 120 100) '(280 34) "shifted to end at the window's edge")
+  (check-equal? (pos (rect 200 10 80 24) 120 100 #:direction 'rtl) '(160 34) "right to left: end edges align"))
+
+(test-case "placement: a submenu beside its item, flipped left at the right edge"
+  (check-equal? (pos (rect 100 40 120 28) 150 90 #:placement 'right) '(220 40))
+  (check-equal? (pos (rect 230 40 120 28) 150 90 #:placement 'right) '(80 40))
+  (check-equal? (pos (rect 300 40 80 28) 150 90 #:placement 'right #:direction 'rtl) '(150 40)
+                "right to left: it opens to the left")
+  (check-equal? (pos (rect 100 40 120 28) 150 90 #:placement 'right #:direction 'rtl) '(220 40)
+                "right to left without room on the left: flipped right"))
+
+(test-case "placement: at a point, never outside the window, whatever the point"
+  (check-equal? (pos (rect 50 50 0 0) 100 80 #:placement 'pointer) '(50 50))
+  (check-equal? (pos (rect 390 290 0 0) 100 80 #:placement 'pointer) '(290 210) "flipped up and left")
+  ;; property: for many points and sizes that fit, the popup lies inside the window
+  (define rng (vector->pseudo-random-generator (vector 1 2 3 4 5 6)))
+  (for ([_ (in-range 500)])
+    (define x (random 401 rng)) (define y (random 301 rng))
+    (define w (add1 (random 400 rng))) (define h (add1 (random 300 rng)))
+    (for ([p '(pointer below right)])
+      (define anchor (if (eq? p 'pointer) (rect x y 0 0) (rect (min x 380) (min y 280) 20 20)))
+      (define-values (px py) (popup-position anchor w h win #:placement p))
+      (check-true (and (<= 0 px) (<= (+ px w) 400) (<= 0 py) (<= (+ py h) 300))
+                  (format "~a ~a ~ax~a at ~a,~a" p anchor w h px py)))))
+
+(test-case "placement: the root places a popup that would overflow inside the surface"
+  (define c (chooser '("One" "Two" "Three" "Four" "Five" "Six" "Seven") #:key 'c))
+  (define hl (make-headless (stack #:padding 4 (stack #:grow 1) c) #:width 200 #:height 160 #:theme light-theme))
+  (define b (element-absolute-bounds c))
+  (headless-click! hl (+ (rect-x b) 10) (+ (rect-y b) 10))
+  (define m (car (root-overlays (headless-root hl))))
+  (define mb (element-bounds m))
+  (check-true (<= (rect-bottom mb) 160) "inside the surface")
+  (check-true (>= (rect-y mb) 0)))
+
+;; ---- context menus ------------------------------------------------------------------------------------
+
+(define (centre el) (let ([b (element-absolute-bounds el)]) (values (+ (rect-x b) (quotient (rect-w b) 2)) (+ (rect-y b) (quotient (rect-h b) 2)))))
+
+(define (menu-fixture)
+  (define ran '())
+  (define (item s #:enabled? [on? #t]) (menu-item s (lambda () (set! ran (cons s ran))) #:enabled? on?))
+  (define target
+    (button "Wrap" #:context-menu (lambda (el e) (menu (list (item "Show Definition") menu-separator
+                                                            (item "Copy Name") (item "Reset" #:enabled? #f)
+                                                            (item "Revert"))))))
+  (define other (button "Other"))
+  (define hl (make-headless (stack #:padding 8 #:gap 8 target other) #:width 300 #:height 200 #:theme light-theme))
+  (values hl target other (lambda () ran)))
+
+(test-case "context menu: a right-click opens it at the pointer, focused; Down, Enter runs an item"
+  (define-values (hl target other ran) (menu-fixture))
+  (define r (headless-root hl))
+  (define-values (x y) (centre target))
+  (headless-right-click! hl x y)
+  (define m (car (root-overlays r)))
+  (check-true (menu? m))
+  (check-false (has-state? target 'pressed) "a right press does not press a button")
+  (check-equal? (list (rect-x (element-bounds m)) (rect-y (element-bounds m))) (list x y))
+  (check-eq? (root-focused r) m)
+  (headless-key! hl 'down)                     ; Show Definition
+  (headless-key! hl 'down)                     ; the separator is skipped: Copy Name
+  (headless-key! hl 'down)                     ; Reset is disabled: Revert
+  (check-equal? (menu-item-label (list-ref (prop-ref m 'items) (menu-highlight m))) "Revert")
+  (headless-key! hl 'down)                     ; wraps to the top
+  (check-equal? (menu-highlight m) 0)
+  (headless-key! hl 'enter)
+  (check-equal? (ran) '("Show Definition"))
+  (check-equal? (root-overlays r) '() "running an item closes the menu"))
+
+(test-case "context menu: type-ahead, a click on an item, Escape, and a press outside"
+  (define-values (hl target other ran) (menu-fixture))
+  (define r (headless-root hl))
+  (define-values (x y) (centre target))
+  (headless-right-click! hl x y)
+  (define m (car (root-overlays r)))
+  (headless-key! hl #\r)
+  (check-equal? (menu-item-label (list-ref (prop-ref m 'items) (menu-highlight m))) "Revert" "R skips disabled Reset")
+  (headless-key! hl 'escape)
+  (check-equal? (root-overlays r) '())
+  (check-equal? (ran) '())
+  ;; a click on the first item
+  (headless-right-click! hl x y)
+  (define m2 (car (root-overlays r)))
+  (define mb (element-bounds m2))
+  (headless-click! hl (+ (rect-x mb) 20) (+ (rect-y mb) 10))
+  (check-equal? (ran) '("Show Definition"))
+  ;; a press outside closes it and runs nothing
+  (headless-right-click! hl x y)
+  (headless-click! hl 295 195)
+  (check-equal? (root-overlays r) '())
+  (check-equal? (ran) '("Show Definition")))
+
+(test-case "context menu: Shift-F10 and the Menu key open it for the focused element"
+  (define seen 0)
+  (define b (button "Save" #:context-menu (lambda (el e) (set! seen (add1 seen)) (menu (list (menu-item "Save As…" void))))))
+  (define hl (make-headless (stack #:padding 8 b) #:theme light-theme))
+  (define r (headless-root hl))
+  (root-focus! r b)
+  (headless-key! hl 'f10 #:mods '(shift))
+  (check-equal? seen 1)
+  (define m (car (root-overlays r)))
+  (check-true (>= (rect-y (element-bounds m)) (rect-bottom (element-absolute-bounds b))) "below the element")
+  (headless-key! hl 'escape)
+  (check-eq? (root-focused r) b "the focus comes back")
+  (headless-key! hl 'menu)
+  (check-equal? seen 2)
+  (check-equal? (length (root-overlays r)) 1))
+
+(test-case "context menu: an ancestor's menu serves its descendants; a handler can take the event"
+  (define taken #f)
+  (define inner (button "Inner" #:on-pointer (lambda (el e) (when (eq? (ev-type* e) 'context-menu) (set! taken #t)) #f)))
+  (define panel (stack #:padding 8 #:context-menu (lambda (el e) (menu (list (menu-item "Panel" void)))) inner))
+  (define hl (make-headless panel #:theme light-theme))
+  (define-values (x y) (centre inner))
+  (headless-right-click! hl x y)
+  (check-true taken "the element saw 'context-menu first")
+  (check-true (menu? (car (root-overlays (headless-root hl)))) "and the panel's menu opened"))
+(require (only-in "../input.rkt" [ev-type ev-type*]))
+
+;; ---- tooltips -----------------------------------------------------------------------------------------
+
+(test-case "tooltips: shown after the pointer rests, below it, hidden by a press, a key or leaving"
+  (define b (button "Save" #:tooltip "Save the file (Ctrl+S)"))
+  (define plain (button "Plain"))
+  (define hl (make-headless (stack #:padding 8 #:gap 8 b plain) #:width 300 #:height 200 #:theme light-theme))
+  (define r (headless-root hl))
+  (define-values (x y) (centre b))
+  (headless-move! hl x y)
+  (check-false (root-tooltip r) "not at once")
+  (check-not-false (root-next-deadline r))
+  (headless-tick! hl (- tooltip-delay 100))
+  (check-false (root-tooltip r))
+  (headless-tick! hl (+ tooltip-delay 10))
+  (define tip (root-tooltip r))
+  (check-true (tooltip? tip))
+  (check-equal? (prop-ref tip 'text) "Save the file (Ctrl+S)")
+  (check-true (> (rect-y (element-bounds tip)) y) "below the pointer")
+  (check-eq? (root-hit r x y) b "a tooltip is never hit: the button keeps the pointer")
+  (headless-move! hl (+ x 2) y)
+  (check-eq? (root-tooltip r) tip "moving within the element keeps it")
+  (headless-key! hl 'tab)
+  (check-false (root-tooltip r) "a key hides it")
+  (headless-move! hl (+ x 1) y) (headless-tick! hl 1000)
+  (check-not-false (root-tooltip r))
+  (headless-down! hl x y)
+  (check-false (root-tooltip r) "a press hides it")
+  (headless-up! hl x y)
+  (define-values (px py) (centre plain))
+  (headless-move! hl px py) (headless-tick! hl 1000)
+  (check-false (root-tooltip r) "no tooltip on an element without one")
+  (check-false (root-next-deadline r)))
+
+(test-case "tooltips: a container's tooltip covers its children; the tooltip follows the theme"
+  (define inner (label "Inner"))
+  (define box (stack #:padding 8 #:tooltip "About this group" inner))
+  (define hl (make-headless (stack box) #:theme dark-theme))
+  (define-values (x y) (centre inner))
+  (headless-move! hl x y) (headless-tick! hl 1000)
+  (define tip (root-tooltip (headless-root hl)))
+  (check-equal? (prop-ref tip 'text) "About this group")
+  (check-eq? (let ([t (prop-ref tip 'theme)]) t) dark-theme))

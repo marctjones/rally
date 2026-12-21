@@ -7,13 +7,15 @@
 ;;   (headless-frame! hl)      one frame: style, layout, paint the damage; -> the damage painted
 ;;   (headless-bitmap hl)      the backing bitmap (w*s x h*s pixels)
 ;;   (headless-click! hl x y) (headless-move! hl x y) (headless-key! hl key #:mods m)
+;;   (headless-right-click! hl x y)   a right-button press and release (a context menu)
+;;   (headless-tick! hl ms)    time passes: ms after the last input, the root's deadlines run
 ;;   (headless-resize! hl w h) (headless-root hl)
 ;;
 ;; Each input runs a frame after it, as a window's event loop would.
 (require racket/class racket/draw "../geom.rkt" "../gfx.rkt" "../theme.rkt" "../element.rkt" "../root.rkt")
 (provide make-headless headless? headless-root headless-bitmap headless-frame! headless-paint-all!
          headless-click! headless-move! headless-down! headless-up! headless-key! headless-resize!
-         headless-frames)
+         headless-frames headless-right-click! headless-tick!)
 
 (struct headless (root [bitmap #:mutable] [frames #:mutable]))
 
@@ -53,6 +55,13 @@
 (define (headless-move! hl x y) (root-pointer! (headless-root hl) 'pointer-move x y) (headless-frame! hl))
 (define (headless-down! hl x y) (root-pointer! (headless-root hl) 'pointer-down x y) (headless-frame! hl))
 (define (headless-up! hl x y) (root-pointer! (headless-root hl) 'pointer-up x y) (headless-frame! hl))
+(define (headless-right-click! hl x y)
+  (headless-move! hl x y)
+  (root-pointer! (headless-root hl) 'pointer-down x y #:button 'right) (headless-frame! hl)
+  (root-pointer! (headless-root hl) 'pointer-up x y #:button 'right) (headless-frame! hl))
+(define (headless-tick! hl ms)
+  (root-tick! (headless-root hl) (+ (current-inexact-milliseconds) ms))
+  (headless-frame! hl))
 (define (headless-click! hl x y)
   (headless-move! hl x y) (headless-down! hl x y) (headless-up! hl x y))
 (define (headless-key! hl key #:mods [mods '()])

@@ -49,7 +49,7 @@
       [(windows)
        (define gdi (lib "gdi32"))
        (and gdi
-            (positive? ((get-ffi-obj "AddFontResourceExW" gdi (_fun #:abi 'stdcall _string/utf-16 _uint _pointer -> _int))
+            (positive? ((get-ffi-obj "AddFontResourceExW" gdi (_fun _string/utf-16 _uint _pointer -> _int))
                         (path->string p) #x10 #f)))]     ; FR_PRIVATE
       [else #f])))
 

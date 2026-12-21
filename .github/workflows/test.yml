@@ -48,4 +48,4 @@ jobs:
         if: runner.os == 'Linux'
         run: xvfb-run -a raco test tests
       - name: Install as a package
-        run: raco pkg install --scope user --auto --batch --copy --name rally . && racket -l rally -e '(void)'
+        run: raco pkg install --scope user --auto --batch --copy --name rally "$PWD" && racket -l rally -e '(void)'
