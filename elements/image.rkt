@@ -44,7 +44,7 @@
 
 (define-element canvas
   #:properties (append look-properties
-                  (properties [draw #f paint #:contract (or/c #f (procedure-arity-includes/c 4))]
+                  (properties [draw #f paint #:incomparable #:contract (or/c #f (procedure-arity-includes/c 4))]
                               [on-pointer #f #:contract (or/c #f (procedure-arity-includes/c 1))]
                               [on-key #f #:contract (or/c #f (procedure-arity-includes/c 1))]))
   #:content 'draw
