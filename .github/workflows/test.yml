@@ -97,6 +97,42 @@ jobs:
         run: |
           RALLY_HOST=gtk dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" racket tools/host-frame-bench.rkt
 
+  # The Win32 host (rally #54) on a Windows runner: its checks with AccessKit's UI Automation adapter
+  # built (asked from another process through Windows PowerShell), a handle budget (GDI, USER and
+  # kernel handles come back to where they were after 40 windows and 1000 menu updates), then frame
+  # times. Reports; not yet gating.
+  win32:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: ${{ env.RACKET_VERSION }}
+          variant: CS
+          distribution: full
+      - name: Install rackmac-text
+        run: raco pkg install --scope user --auto --batch "$RACKMAC_TEXT"
+      - name: Build the AccessKit library
+        run: cargo build --release --manifest-path native/rally-accesskit/Cargo.toml
+      - name: Compile
+        run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | grep -v property-test | xargs -n 15 raco make -v
+      - name: Win32 host checks
+        env:
+          RALLY_HOST: win32
+          RALLY_NO_ACTIVATE: '1'
+        run: raco test tests/windows/win32-host-checks.rkt
+      - name: Frame times, Win32 host
+        env:
+          RALLY_HOST: win32
+          RALLY_NO_ACTIVATE: '1'
+        run: racket tools/host-bench.rkt 300
+
   # Idiom checks (issue #28): they report and do not fail the build yet. Their findings are in the
   # job's summary. Architecture rules (layers, no define-element in controls/) are tests above.
   idioms:

@@ -6,16 +6,17 @@
 ;;   gtk       Linux and other Unix (Wayland or X11): GTK 4 through the driver and host/gtk/. The
 ;;             default there. Its menu bar is drawn by Rally (rally #37), so set-menu-bar! does
 ;;             nothing there yet.
+;;   win32     Windows 10 and 11: user32, gdi32 and IMM32 through the driver and host/win32/ (rally
+;;             #54). The default there. Native menu bars, one per window.
 ;;   headless  no OS: the driver over host/native/test-backend.rkt, for tests of an application.
 ;;             The clipboard is in memory, choose-file answers from current-file-choice
 ;;             (test-backend.rkt: mode title directory name filters multiple? -> paths or #f),
 ;;             and nothing runs until run-host-step! (or wait-for-windows) does
-;; Windows has no host yet (rally #54): there, an unset RALLY_HOST is an error.
 ;; Only the chosen host's modules are instantiated.
 ;;
 ;; Windows are driven while wait-for-windows (or run-host-step!) runs on the thread that opened them.
 ;;
-;;   (current-host) -> 'cocoa, 'gtk or 'headless
+;;   (current-host) -> 'cocoa, 'gtk, 'win32 or 'headless
 ;;   (open-window tree #:title #:width #:height #:theme #:follow-appearance #:on-close) -> a window
 ;;       #:follow-appearance: ('light or 'dark -> theme); the window follows the desktop's mode
 ;;       #:on-close: a thunk run once, on the host's thread, when the person closes the window
@@ -54,7 +55,7 @@
 (provide
  current-file-choice current-choice-answer
  (contract-out
-  [current-host (-> (or/c 'cocoa 'gtk 'headless))]
+  [current-host (-> (or/c 'cocoa 'gtk 'win32 'headless))]
   [open-window (->* (element?) (#:title string? #:width size/c #:height size/c #:theme any/c
                                 #:follow-appearance (or/c #f (-> mode/c any/c)) #:on-close (-> any))
                     any/c)]
@@ -86,25 +87,27 @@
 
 (define-runtime-module-path-index cocoa-backend-module "cocoa/backend.rkt")
 (define-runtime-module-path-index gtk-backend-module "gtk/backend.rkt")
+(define-runtime-module-path-index win32-backend-module "win32/backend.rkt")
 (define-runtime-module-path-index cocoa-app-module "cocoa/app.rkt")
 
 (define (default-host)
   (case (system-type 'os)
     [(macosx) 'cocoa]
     [(unix) 'gtk]
-    [else (error 'rally "no native host for ~a yet (rally #54); set RALLY_HOST=headless for tests"
-                 (system-type 'os))]))
+    [(windows) 'win32]
+    [else (error 'rally "no native host for ~a; set RALLY_HOST=headless for tests" (system-type 'os))]))
 (define (choose)
   (define h (getenv "RALLY_HOST"))
   (define (needs os name)
     (unless (eq? (system-type 'os) os)
-      (error 'rally "RALLY_HOST=~a needs ~a" name (if (eq? os 'macosx) "macOS" "Linux or another Unix"))))
+      (error 'rally "RALLY_HOST=~a needs ~a" name (case os [(macosx) "macOS"] [(windows) "Windows"] [else "Linux or another Unix"]))))
   (cond
     [(member h '(#f "")) (default-host)]
     [(equal? h "cocoa") (needs 'macosx "cocoa") 'cocoa]
     [(equal? h "gtk") (needs 'unix "gtk") 'gtk]
+    [(equal? h "win32") (needs 'windows "win32") 'win32]
     [(equal? h "headless") 'headless]
-    [else (error 'rally "unknown RALLY_HOST ~s: cocoa, gtk or headless" h)]))
+    [else (error 'rally "unknown RALLY_HOST ~s: cocoa, gtk, win32 or headless" h)]))
 (define host (choose))
 (define (current-host) host)
 
@@ -115,6 +118,12 @@
     (set! the-backend
           (case host
             [(gtk) (dynamic-require gtk-backend-module 'gtk-backend)]
+            [(win32)
+             ;; one window procedure per process: racket/gui's windows and Rally's would contend
+             ;; for the same message loop
+             (when (module-declared? 'racket/gui/base #f)
+               (error 'rally "the Win32 host cannot run in a process that has loaded racket/gui"))
+             (dynamic-require win32-backend-module 'win32-backend)]
             [(cocoa)
              ;; AppKit has one application per process, and racket/gui's would already be it
              (when (module-declared? 'racket/gui/base #f)

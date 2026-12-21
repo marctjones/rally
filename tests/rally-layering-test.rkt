@@ -34,14 +34,15 @@
         "theme/default.rkt" 5 "theme/fluent-tokens.rkt" 5
         "host/window.rkt" 8 "main.rkt" 9 "info.rkt" 9))
 (define (layer-of rel)
-  ;; a native backend (host/gtk/, host/cocoa/) is OS calls under the driver's interface: layer 3
+  ;; a native backend (host/gtk/, host/cocoa/, host/win32/) is OS calls under the driver's interface: layer 3
   (cond [(hash-ref layers rel #f)] [(string-prefix? rel "host/gui/") 8]
-        [(or (string-prefix? rel "host/gtk/") (string-prefix? rel "host/cocoa/")) 3] [else #f]))
+        [(or (string-prefix? rel "host/gtk/") (string-prefix? rel "host/cocoa/") (string-prefix? rel "host/win32/")) 3]
+        [else #f]))
 
-;; The native hosts own their windows: nothing under host/cocoa/, host/gtk/ or host/native/ loads
+;; The native hosts own their windows: nothing under host/cocoa/, host/gtk/, host/win32/ or host/native/ loads
 ;; racket/gui (on Linux GTK 4 cannot even share a process with it).
 (test-case "the native hosts never require racket/gui"
-  (for* ([d (in-list '("cocoa" "gtk" "native"))]
+  (for* ([d (in-list '("cocoa" "gtk" "win32" "native"))]
          #:when (directory-exists? (build-path rally "host" d))
          [p (in-directory (build-path rally "host" d))]
          #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
