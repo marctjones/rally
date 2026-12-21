@@ -1,14 +1,15 @@
 #lang racket/base
 ;; The single-line text input as a Rally element (layer 4; design §11). Its model is field-model.rkt
-;; (a rally-text editor state, with undo); the element keeps the state and the first visible
-;; character, and draws only whole characters (a clip that cuts a glyph changes its pixels).
+;; (a rally-text editor state, with undo); the element keeps the state, how far the text is scrolled, and the caret's
+;; affinity. The text is laid out as one line (text-layout.rkt), so the caret, the selection and a click are right in
+;; any script: a selection may be two rectangles, and right-to-left text starts at the right.
 ;;
 ;;   (text-field "draft" #:placeholder "Name" #:on-change (lambda (s) ...))
 ;;               #:on-enter (lambda (el s) ...))
 ;;   (text-field-value el)   (set-text-field-value! el s)   (text-field-select-all! el)
 ;;
-;; Keys: typing, Backspace and Delete (with Alt, by word), Left and Right (with Alt, by word; with
-;; Shift, extending), Home and End, the shortcut modifier (Command on macOS, Control elsewhere) with
+;; Keys: typing, Backspace and Delete (with Alt, by word), Left and Right (as drawn or in reading order,
+;; text-layout.rkt's current-caret-order; with Alt, by word; with Shift, extending), Home and End, the shortcut modifier (Command on macOS, Control elsewhere) with
 ;; A, C, X, V, Z and Shift-Z. Enter calls on-enter. The pointer places the caret; a drag selects.
 ;; Labels are separate elements beside it (a grid row), so this has no label of its own.
 ;; Input methods (input.rkt's text-event): a composition is drawn inline at the caret, in place of
@@ -16,14 +17,16 @@
 ;; as one edit) or emptied. The painter keeps the caret's rectangle under 'caret-rect in the
 ;; element's data, where the host finds it for the candidate window (root.rkt's root-caret-rect).
 (require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt"
-         "../field-model.rkt"
-         (only-in "../look.rkt" text-size focus-margin box-pad-x text-pad-y)
+         "../field-model.rkt" "../text-layout.rkt" "../host/pango-text.rkt"
+         (only-in "../text-lib.rkt" grapheme-next grapheme-previous)
+         (only-in "../look.rkt" focus-margin box-pad-x text-pad-y)
          "../controls/base.rkt")
 (provide text-field text-field-type text-field? text-field-value set-text-field-value! text-field-select-all!
          draw-text-input*
-         (contract-out [text-input-first-visible
-                        (-> any/c string? exact-nonnegative-integer? exact-nonnegative-integer? (>=/c 0) any/c
-                            exact-nonnegative-integer?)]
+         (contract-out [text-input-scroll
+                        (->* (string? any/c (or/c #f (>=/c 0)) exact-nonnegative-integer? (>=/c 0)) (affinity/c)
+                             (or/c #f (>=/c 0)))]
+                       [text-input-arrow (-> any/c key-event? string? any/c affinity/c (values any/c affinity/c))]
                        [line-break-symbols (-> string? string?)]
                        [text-input-key (->* (any/c key-event?) (#:line-breaks (or/c 'space 'keep))
                                             any/c)]))
@@ -32,75 +35,105 @@
 
 ;; ---- the painter ----------------------------------------------------------------------------------
 
-(define (span-width g s a b font) (if (>= a b) 0 (text-width g (substring s a b) font)))
+;; s as one line in font, its characters from a to b in ink2. s holds no line break (line-break-symbols).
+(define (lay s font [ink "black"] [a 0] [b 0] [ink2 ink])
+  (define n (string-length s))
+  (define runs (if (and (< a b) (not (equal? ink ink2)))
+                   (for/list ([from (in-list (list 0 a b))] [to (in-list (list a b n))] [i (in-list (list ink ink2 ink))] #:when (< from to))
+                     (styled-run (substring s from to) font i))
+                   (list (styled-run s font ink))))
+  (lay-out-text (current-text-shaper) runs))
 
-;; The end of what fits from first within inner-w: whole characters only.
-(define (visible-end g s first inner-w font)
-  (let loop ([e (+ first (text-index-at g (substring s first) font inner-w))])
-    (if (and (> e first) (> (span-width g s first e font) inner-w)) (loop (sub1 e)) e)))
+;; Where the line's left edge goes in a box inner-w wide. scroll: how much of a line too long for the box is hidden
+;; at its left, or #f to show the line's start, which is at the right in right-to-left text.
+(define (origin l scroll inner-w)
+  (define spare (- inner-w (text-layout-width l)))
+  (cond [(>= spare 0) (if (text-layout-rtl? l) spare 0)]
+        [scroll (- (min scroll (- spare)))]
+        [else (if (text-layout-rtl? l) spare 0)]))
 
-;; The first visible character that keeps the caret in view, scrolling as little as it can.
-(define (first-visible g s first caret inner-w font)
-  (define (smallest-from end)
-    (let loop ([lo 0] [hi end])
-      (if (>= lo hi) lo
-          (let ([mid (quotient (+ lo hi) 2)])
-            (if (<= (span-width g s mid end font) inner-w) (loop lo mid) (loop (add1 mid) hi))))))
-  (max (smallest-from caret) (min (min first caret) (smallest-from (string-length s)))))
-
-;; The first character to draw so the caret shows in inner-w, for any element that draws a line
-;; of text with draw-text-input* (a grid's cell editor).
-(define (text-input-first-visible g s first caret inner-w font) (first-visible g s first caret inner-w font))
+;; The scroll that shows the caret in inner-w, moving as little as it can from scroll; #f when the line fits. For
+;; any element that draws a line of text with draw-text-input* (a grid's cell editor).
+(define (text-input-scroll s font scroll caret inner-w [affinity 'after])
+  (define l (lay s font))
+  (define hidden (- (text-layout-width l) inner-w))
+  (cond
+    [(<= hidden 0) #f]
+    [else
+     (define x (rect-x (text-layout-caret l caret affinity)))
+     (define now (- (origin l scroll inner-w)))
+     (max 0 (min hidden (max (- x inner-w) (min now x))))]))
 
 ;; look: the box and its text; sel-look: the 'selection part; ph-look: the 'placeholder part.
+;; scroll: text-input-scroll's. affinity: the caret's side (text-layout.rkt).
 ;; marked: (cons a b), the characters of s that are an input method's composition, underlined.
 ;; -> the caret's rectangle, in the element's coordinates.
-(define (draw-text-input* g w h s first from to caret look sel-look ph-look
-                          #:placeholder [placeholder ""] #:focused? [focused? #f] #:marked [marked #f])
+(define (draw-text-input* g w h s scroll from to caret look sel-look ph-look
+                          #:placeholder [placeholder ""] #:focused? [focused? #f] #:marked [marked #f] #:affinity [affinity 'after])
   (define box-height (look-ref look 'control-height 22))
-  (define font (look-ref look 'font))
+  (define font (look-ref look 'font)) (define ink (look-ref look 'foreground))
   (define bx focus-margin) (define bw (max 0 (- w (* 2 focus-margin))))
   (define by (floor (/ (- h box-height) 2)))
   (define r (look-ref look 'radius 0))
   (fill-rounded-rect! g (look-ref look 'background) bx by bw box-height r)
   (stroke-rounded-rect! g (look-ref look 'border) 1 (+ bx 0.5) (+ by 0.5) (- bw 1) (- box-height 1) r)
-  (define tx (+ bx box-pad-x)) (define inner-w (max 0 (- bw (* 2 box-pad-x))))
-  (define end (visible-end g s first inner-w font))
-  (define (x-of p) (+ tx (span-width g s first (max first (min p end)) font)))
-  (define-values (_w th) (text-size g "Xg" font))
+  (define inner-x (+ bx box-pad-x)) (define inner-w (max 0 (- bw (* 2 box-pad-x))))
+  (define selected? (and focused? (< from to)))
+  (define l (if selected? (lay s font ink from to (or (look-ref sel-look 'foreground) ink)) (lay s font ink)))
+  (define tx (+ inner-x (origin l scroll inner-w)))
+  ;; the baseline is the font's own, so a character from a taller font does not move the rest
+  (define plain (car (text-layout-lines (lay "Xg" font))))
+  (define th (layout-line-height plain))
   (define ty (floor (+ by (/ (- box-height th) 2))))
-  (when (and focused? (< from to) (< from end) (> to first))
-    (fill-rect! g (look-ref sel-look 'background) (x-of from) (+ by text-pad-y)
-                (- (x-of to) (x-of from)) (- box-height (* 2 text-pad-y))))
-  (cond
-    [(and (string=? s "") (not (string=? placeholder "")))
-     (define shown (substring placeholder 0 (visible-end g placeholder 0 inner-w font)))
-     (draw-text! g shown tx ty font (look-ref ph-look 'foreground))]
-    [(and focused? (< from to) (< from end) (> to first)
-          (look-ref sel-look 'foreground) (not (equal? (look-ref sel-look 'foreground) (look-ref look 'foreground))))
-     ;; the selection has its own text colour (high contrast): three runs, whole characters each
-     (define a (max first from)) (define b (min end to))
-     (draw-text! g (substring s first a) tx ty font (look-ref look 'foreground))
-     (draw-text! g (substring s a b) (x-of a) ty font (look-ref sel-look 'foreground))
-     (draw-text! g (substring s b end) (x-of b) ty font (look-ref look 'foreground))]
-    [else (draw-text! g (substring s first end) tx ty font (look-ref look 'foreground))])
-  (when (and marked (< (car marked) (cdr marked)))
-    (define a (max first (car marked))) (define b (min end (cdr marked)))
-    (when (< a b)
-      (fill-rect! g (look-ref look 'foreground) (x-of a) (+ ty th) (- (x-of b) (x-of a)) 1)))
+  (define (draw-line! l x) (draw-text-layout! g l x (+ ty (- (layout-line-baseline plain) (layout-line-baseline (car (text-layout-lines l)))))))
+  (define (each-span a b proc)
+    (for ([span (in-list (text-layout-selection l a b))]) (proc (+ tx (rect-x span)) (rect-w span))))
+  (call-with-clip g inner-x by inner-w box-height
+    (lambda ()
+      (when selected?
+        (each-span from to (lambda (x sw) (fill-rect! g (look-ref sel-look 'background) x (+ by text-pad-y) sw (- box-height (* 2 text-pad-y))))))
+      (cond
+        [(and (string=? s "") (not (string=? placeholder "")))
+         (define p (lay (line-break-symbols placeholder) font (look-ref ph-look 'foreground)))
+         (draw-line! p (+ inner-x (origin p #f inner-w)))]
+        [else (draw-line! l tx)])
+      (when marked
+        (each-span (car marked) (cdr marked) (lambda (x mw) (fill-rect! g ink x (+ ty th) mw 1))))))
+  (define caret-x (floor (+ tx (rect-x (text-layout-caret l caret affinity)))))
   (when (and focused? (= from to))
-    (fill-rect! g (look-ref look 'foreground) (floor (x-of caret)) (+ by 4) 1 (- box-height 8)))
+    (fill-rect! g ink caret-x (+ by 4) 1 (- box-height 8)))
   (when focused? (draw-focus-ring* g bx by bw box-height look))
-  (rect (floor (x-of caret)) (+ by 4) 1 (- box-height 8)))
+  (rect caret-x (+ by 4) 1 (- box-height 8)))
+
+;; Left or Right without a modifier but Shift, for any element that edits a line of text: the next state and the
+;; caret's affinity, or #f and the old affinity when e is another key. s is the state's text as it is drawn. The
+;; step follows current-caret-order; on a selection, without Shift, the caret goes to the edge on that side.
+(define (text-input-arrow st e s font affinity)
+  (define dir (key-event-key e))
+  (cond
+    [(or (not (memq dir '(left right))) (shortcut? e) (mod? e 'alt) (mod? e 'control) (mod? e 'meta)) (values #f affinity)]
+    [else
+     (define l (lay s font))
+     (define extend? (mod? e 'shift))
+     (define-values (from to) (field-range st))
+     (define-values (p side)
+       (cond
+         [(and (< from to) (not extend?))
+          (define from-left? (<= (rect-x (text-layout-caret l from 'after)) (rect-x (text-layout-caret l to 'before))))
+          (if (eq? from-left? (eq? dir 'left)) (values from 'after) (values to 'before))]
+         [(eq? (current-caret-order) 'visual) (text-layout-move l (field-caret st) affinity dir)]
+         [(eq? (eq? dir 'left) (text-layout-rtl? l)) (values (grapheme-next s (field-caret st)) 'after)]
+         [else (values (grapheme-previous s (field-caret st)) 'after)]))
+     (values (field-place st p #:extend? extend?) side)]))
 
 ;; Line breaks and tabs as symbols, one character for one, so positions in the text are positions in
 ;; what is drawn: how a field that keeps them (#:line-breaks 'keep) and a grid's cells show them.
 (define (line-break-symbols s)
-  (if (regexp-match? #rx"[\r\n\t]" s)
+  (if (regexp-match? #rx"[\r\n\t\u2028\u2029]" s)
       (list->string (for/list ([ch (in-string s)])
-                      (case ch [(#\newline) #\u23CE] [(#\return) #\u21B5] [(#\tab) #\u2192] [else ch])))
+                      (case ch [(#\newline #\u2028 #\u2029) #\u23CE] [(#\return) #\u21B5] [(#\tab) #\u2192] [else ch])))
       s))
-(define (shown-text el s) (if (eq? (property el 'line-breaks) 'keep) (line-break-symbols s) s))
+(define (shown-text s) (line-break-symbols s))
 
 ;; ---- the element ----------------------------------------------------------------------------------
 
@@ -112,9 +145,10 @@
   (cond [(and st (equal? v (field-text st))) st]
         [else (define new (make-field-state v #:line-breaks (property el 'line-breaks)))
               (hash-set! (element-data el) 'state new)
-              (hash-set! (element-data el) 'first 0)
+              (hash-remove! (element-data el) 'scroll)
               new]))
-(define (first-of el) (hash-ref (element-data el) 'first 0))
+(define (scroll-of el) (hash-ref (element-data el) 'scroll #f))
+(define (affinity-of el) (hash-ref (element-data el) 'affinity 'after))
 (define (text-field-value el) (field-text (state el)))
 (define (set-text-field-value! el s) (set-property! el 'value s))
 ;; Selects the whole text, as Tab into a field does on macOS: a program that hands the field the
@@ -124,21 +158,25 @@
 (define (inner-w el) (max 0 (- (rect-w (element-bounds el)) (* 2 focus-margin) (* 2 box-pad-x))))
 (define (font el) (hash-ref (element-look el) 'font))
 
-;; A new state: scroll to the caret, repaint, and report a changed text.
-(define (update! el new)
+;; A new state: scroll to the caret, repaint, and report a changed text. After an edit the caret stays by what was
+;; typed, the character before it.
+(define (update! el new [side 'after])
   (define old (state el))
   (hash-set! (element-data el) 'state new)
-  (hash-set! (element-data el) 'first
-             (first-visible (measure-gfx-for el) (shown-text el (field-text new)) (first-of el) (field-caret new) (inner-w el) (font el)))
+  (define affinity (if (string=? (field-text new) (field-text old)) side 'before))
+  (hash-set! (element-data el) 'affinity affinity)
+  (hash-set! (element-data el) 'scroll
+             (text-input-scroll (shown-text (field-text new)) (font el) (scroll-of el) (field-caret new) (inner-w el) affinity))
   (invalidate! el '(paint accessibility))
   (unless (string=? (field-text new) (field-text old))
     (set-uncontrolled! el 'value (field-text new))
     (run-callback! el 'on-change (field-text new))))
 
-(define (position-at el x)
-  (define s (shown-text el (field-text (state el))))
-  (+ (first-of el) (text-index-at (measure-gfx-for el) (substring s (first-of el)) (font el)
-                                  (- x focus-margin box-pad-x))))
+;; Puts the caret, or with extend? the selection's end, at the character nearest x.
+(define (place-at! el x extend?)
+  (define l (lay (shown-text (field-text (state el))) (font el)))
+  (define-values (pos side) (text-layout-hit l (- x focus-margin box-pad-x (origin l (scroll-of el) (inner-w el))) 0))
+  (update! el (field-place (state el) pos #:extend? extend?) side))
 
 ;; One key on a field state, for any element that edits a line of text (this field, a grid's cell
 ;; editor): the next state, #t when the key was used with no change of state (a copy), or #f when
@@ -181,8 +219,9 @@
     [(and (eq? (key-event-key e) 'enter) (not (shortcut? e)) (not (mod? e 'control)) (not (mod? e 'meta)))
      (run-callback! el 'on-enter (field-text (state el))) #t]
     [else
-     (define r (text-input-key (state el) e #:line-breaks (property el 'line-breaks)))
-     (cond [(eq? r #t) #t] [r (update! el r) #t] [else #f])]))
+     (define-values (moved side) (text-input-arrow (state el) e (shown-text (field-text (state el))) (font el) (affinity-of el)))
+     (define r (or moved (text-input-key (state el) e #:line-breaks (property el 'line-breaks))))
+     (cond [(eq? r #t) #t] [r (update! el r (if moved side 'after)) #t] [else #f])]))
 
 (define (copy! st)
   (define s (field-selected-text st))
@@ -211,12 +250,12 @@
     [(key-down) (and (element-enabled? el) (on-key el e))]
     [(compose commit) (and (element-enabled? el) (on-text el e))]
     [(pointer-down)
-     (update! el (field-place (state el) (position-at el (event-x e)) #:extend? (mod? e 'shift)))
+     (place-at! el (event-x e) (mod? e 'shift))
      #t]
     [(pointer-move)
-     (cond [(has-state? el 'pressed) (update! el (field-place (state el) (position-at el (event-x e)) #:extend? #t)) #t]
+     (cond [(has-state? el 'pressed) (place-at! el (event-x e) #t) #t]
            [else #f])]
-    [(blur) (hash-set! (element-data el) 'first 0) (hash-remove! (element-data el) 'composition)
+    [(blur) (hash-remove! (element-data el) 'scroll) (hash-remove! (element-data el) 'composition)
             (invalidate! el '(paint)) #f]
     [else #f]))
 
@@ -254,17 +293,17 @@
               (cond
                 [c ;; the composition in place of the selection, the caret at its selected part
                  (define-values (t cs) (values (vector-ref c 0) (vector-ref c 1)))
-                 (define s (shown-text el (field-text st)))
-                 (define shown (string-append (substring s 0 from) t (substring s to)))
+                 (define s (shown-text (field-text st)))
+                 (define shown (string-append (substring s 0 from) (line-break-symbols t) (substring s to)))
                  (define caret (+ from (min cs (string-length t))))
-                 (define first (first-visible g shown (first-of el) caret (inner-w el) (font el)))
-                 (draw-text-input* g w h shown first caret caret caret
+                 (define scroll (text-input-scroll shown (font el) (scroll-of el) caret (inner-w el) 'before))
+                 (draw-text-input* g w h shown scroll caret caret caret
                                    (element-look el) (element-look el 'selection) (element-look el 'placeholder)
-                                   #:focused? focused? #:marked (cons from (+ from (string-length t))))]
+                                   #:focused? focused? #:affinity 'before #:marked (cons from (+ from (string-length t))))]
                 [else
-                 (draw-text-input* g w h (shown-text el (field-text st)) (first-of el) from to (field-caret st)
+                 (draw-text-input* g w h (shown-text (field-text st)) (scroll-of el) from to (field-caret st)
                                    (element-look el) (element-look el 'selection) (element-look el 'placeholder)
-                                   #:placeholder (property el 'placeholder) #:focused? focused?)]))
+                                   #:placeholder (property el 'placeholder) #:focused? focused? #:affinity (affinity-of el))]))
             (hash-set! (element-data el) 'caret-rect caret-rect))
   #:on-event on-event
   #:focusable? #t

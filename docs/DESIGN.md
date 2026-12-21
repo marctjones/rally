@@ -111,7 +111,7 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 
 | Layer | What | Modules |
 | --- | --- | --- |
-| 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, themes, the shared look, the text package and the one-line field model | `geom.rkt`, `gfx.rkt`, `color.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `private/style-names.rkt` |
+| 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, themes, the shared look, the text package, the one-line field model and the layout of a paragraph (section 6) | `geom.rkt`, `gfx.rkt`, `color.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `private/style-names.rkt` |
 | 1 Tree | properties, the invoker, signals, actions, semantics, elements | `property.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/view-values.rkt`, `element.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts | `layout.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, function views, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `view.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
@@ -284,6 +284,24 @@ is done (#157), so no container has to repair them; one that only moves keeps th
 `racket/draw`; the only module that sends to a `dc<%>`. Native hosts present the frame bitmap; Cairo stays the
 rasteriser (owner, 2026-12-21: native hosts do not mean Skia). Planned: per-element display lists through a
 recording `gfx`, which also makes the drawing seam a frozen interface a later backend implements (#134).
+
+**Text layout** (`text-layout.rkt`, #149). A paragraph is laid out into lines of grapheme clusters, each with its
+place, width and direction, as immutable data. The caret, a click, a selection's rectangles and a step of the arrow
+keys are pure functions over that data, so they are right in any script and agree with one another.
+
+- What needs a font engine is a `text-shaper` value: a function that gives the clusters of each line, and one that
+  draws them. `host/pango-text.rkt` is the only one, over the Pango that `racket/draw` loads (Marc, 2026-12-20: Pango
+  through the foreign interface). `current-text-shaper` holds it, so another host can bring CoreText or Skia.
+- A layout is drawn by the shaper that measured it, straight onto the image. `racket/draw`'s own text drawing picks
+  other fallback fonts and does not say where its glyphs went. So a layout draws on images only for now (#165), and
+  a recording `gfx` (#134) must record it as an operation of its own.
+- Grapheme boundaries come from `rally-text` everywhere, not from Pango, whose rules differ in Indic scripts: the
+  pure models and the drawn caret stop at the same places. A ligature's width is shared among its characters.
+- A position where two directions meet, or where a line wraps, has two places. The view holds which, its *affinity*;
+  the text model does not.
+- The arrow keys follow what is drawn on macOS and GNOME and the reading order on Windows
+  (`current-caret-order`).
+- The text field and the grid's cell editor use it. Labels, lists and menus still draw by character (#164).
 
 ### Containing a change
 

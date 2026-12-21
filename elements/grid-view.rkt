@@ -58,7 +58,7 @@
          "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../root.rkt" "../input.rkt"
          "../grid-source.rkt" "../field-model.rkt" (only-in "../accessibility.rkt" vnode)
          (only-in "../look.rkt" text-size fit-text box-pad-x focus-margin)
-         "../controls/base.rkt" (only-in "text-field.rkt" draw-text-input* text-input-key text-input-first-visible line-break-symbols))
+         "../controls/base.rkt" (only-in "text-field.rkt" draw-text-input* text-input-key text-input-arrow text-input-scroll line-break-symbols))
 (define index/c exact-nonnegative-integer?)
 (provide grid-view grid-view-type
          (contract-out
@@ -334,6 +334,9 @@
   (define e (edit el))
   (set-edit! el (vector (vector-ref e 0) (vector-ref e 1) st)))
 
+;; the font the cell editor draws in: the 'editor part's, or the grid's
+(define (editor-font el) (or (look-ref (element-look el 'editor) 'font) (look-ref (element-look el) 'font)))
+
 ;; ---- keys ---------------------------------------------------------------------------------------
 
 (define (plain-char? e k)
@@ -352,7 +355,11 @@
     [(eq? k 'enter) (grid-view-commit! el) (move! el (if shift? -1 1) 0) #t]
     [(eq? k 'tab) (grid-view-commit! el) (move! el 0 (if shift? -1 1)) #t]
     [else
-     (define r (text-input-key (vector-ref (edit el) 2) e #:line-breaks 'keep))
+     (define st (vector-ref (edit el) 2))
+     (define-values (moved side)
+       (text-input-arrow st e (display-text (field-text st)) (editor-font el) (hash-ref (data el) 'affinity 'after)))
+     (hash-set! (data el) 'affinity (if moved side 'after))
+     (define r (or moved (text-input-key st e #:line-breaks 'keep)))
      (cond [(eq? r #t) #t]
            [r (update-draft! el r) #t]
            ;; a shortcut the editor does not use: commit, then let the application have it
@@ -626,13 +633,14 @@
   (define shown* (display-text shown))
   (define-values (tw th) (text-size g shown* font))
   (define ew (max 0 (min (max (rect-w cr) (+ (exact-ceiling tw) (* 2 (+ box-pad-x focus-margin)) 2)) (- w (rect-x cr)))))
-  (define first (text-input-first-visible g shown* 0 caret (max 0 (- ew (* 2 (+ box-pad-x focus-margin)))) font))
+  (define affinity (if comp 'before (hash-ref (data el) 'affinity 'after)))
+  (define scroll (text-input-scroll shown* font #f caret (max 0 (- ew (* 2 (+ box-pad-x focus-margin)))) affinity))
   (define caret-rect
     (call-with-translation g (rect-x cr) (rect-y cr)
       (lambda ()
-        (draw-text-input* g ew (rect-h cr) shown* first a b caret
+        (draw-text-input* g ew (rect-h cr) shown* scroll a b caret
                           box (element-look el 'editor-selection) box
-                          #:focused? (focused? el) #:marked marked))))
+                          #:focused? (focused? el) #:marked marked #:affinity affinity))))
   (hash-set! (data el) 'caret-rect
              (rect (+ (rect-x cr) (rect-x caret-rect)) (+ (rect-y cr) (rect-y caret-rect))
                    (rect-w caret-rect) (rect-h caret-rect))))

@@ -10,6 +10,8 @@ cd "$(dirname "$0")/.."
 status=0
 here=$PWD
 python=$(command -v python3.12 || command -v python3)
+# a GTK or GLib critical is a bug in how Rally calls them: fail on one instead of only printing it
+export G_DEBUG=fatal-criticals
 
 /usr/libexec/at-spi-bus-launcher --launch-immediately >/dev/null 2>&1 &
 sleep 1

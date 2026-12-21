@@ -97,6 +97,11 @@
     (unless (eq? ok #t) (error 'gtk-backend "cannot start GTK 4: ~a" ok))
     ;; Rally's accessibility tree is the one AT-SPI should see, not GTK's empty drawing area
     (unless (getenv "GTK_A11Y") (putenv "GTK_A11Y" "none"))
+    ;; A C program's GTK takes its program name from argv; Racket's passes none, and without one GTK
+    ;; writes a truncated entry into the desktop's shared recently-used.xbel after a file dialog
+    (unless (g_get_prgname)
+      (define-values (_dir run-file _must-be-dir?) (split-path (find-system-path 'run-file)))
+      (g_set_prgname (path->string run-file)))
     (unless (gtk_init_check) (error 'gtk-backend "gtk_init_check failed"))
     ;; the name GTK files recent documents under; an application sets its own with RALLY_APP_NAME
     (unless (g_get_application_name)
