@@ -35,23 +35,33 @@
         "host/window.rkt" 8 "main.rkt" 9 "info.rkt" 9))
 (define (layer-of rel)
   ;; a native backend (host/gtk/, host/cocoa/, host/win32/) is OS calls under the driver's interface: layer 3
-  (cond [(hash-ref layers rel #f)] 
+  (cond [(hash-ref layers rel #f)]
         [(or (string-prefix? rel "host/gtk/") (string-prefix? rel "host/cocoa/") (string-prefix? rel "host/win32/")) 3]
         [else #f]))
 
 ;; Rally's hosts own their windows, and on Linux GTK 4 cannot even share a process with racket/gui's GTK 3. The
-;; tests and tools are held to it too. A quoted name in code that asks whether a program loaded racket/gui
-;; ((module-declared? 'racket/gui/base #f), as host/window.rkt does) is not a require.
+;; tests and tools are held to it too. The files are read as code, so a comment or a string may name racket/gui, and
+;; so may the question whether a program loaded it: (module-declared? 'racket/gui/base #f), as host/window.rkt asks.
+(define (names-racket/gui? form)
+  (cond [(symbol? form) (and (memq form '(racket/gui racket/gui/base racket/gui/dynamic mred)) #t)]
+        [(pair? form) (and (not (eq? (car form) 'module-declared?))
+                           (or (names-racket/gui? (car form)) (names-racket/gui? (cdr form))))]
+        [else #f]))
+(define (read-forms p)
+  (parameterize ([read-accept-reader #t] [read-accept-lang #t])
+    (call-with-input-file p (lambda (in) (syntax->datum (read-syntax p in))))))
+
 (test-case "nothing in the repository requires racket/gui"
+  (check-true (names-racket/gui? '(module m racket/base (#%module-begin (require racket/list racket/gui/base)))))
+  (check-false (names-racket/gui? '(module m racket/base (module-declared? 'racket/gui/base #f) "racket/gui")))
   (define files (for/list ([p (in-directory rally (lambda (d) (not (regexp-match? #rx"/(compiled|[.]git)$" (path->string d)))))]
-                           #:when (regexp-match? #rx"[.](rkt|scrbl)$" (path->string p)))
+                           #:when (regexp-match? #rx"[.](rkt|scrbl)$" (path->string p))
+                           ;; this file: its examples above name it
+                           #:unless (equal? (path->string (file-name-from-path p)) "rally-layering-test.rkt"))
                   p))
   (check-true (> (length files) 60) "the listing finds the modules")
   (for ([p (in-list files)])
-    ;; without string literals (a test's name may say racket/gui) and without the question above
-    (define code (regexp-replace* #rx"module-declared[?] 'racket/gui/base" (regexp-replace* #rx"\"[^\"]*\"" (code-of p) "") ""))
-    (check-false (regexp-match? #px"racket/gui|\\bmred\\b" code)
-                 (format "~a requires racket/gui" (find-relative-path rally p))))
+    (check-false (names-racket/gui? (read-forms p)) (format "~a requires racket/gui" (find-relative-path rally p))))
   (check-false (regexp-match? #rx"gui-lib" (code-of (build-path rally "info.rkt"))) "info.rkt depends on gui-lib"))
 
 ;; rally-platform/ is its own package with its own layering test (rally-platform/rally/platform/tests/).
