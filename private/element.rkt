@@ -207,7 +207,7 @@
 
 ;; ---- elements -------------------------------------------------------------------------------------
 
-(struct element (id type [key #:mutable] [parent #:mutable] [children #:mutable]
+(struct element (id type [key #:mutable] [parent #:mutable] [kids #:mutable] [appended #:mutable]
                  locals [style-map #:mutable]
                  [states #:mutable] [flags #:mutable]
                  [size #:mutable] [bounds #:mutable] [last-c #:mutable] [intrinsic #:mutable]
@@ -221,7 +221,7 @@
 (define (fresh-element-id) (set! next-id (add1 next-id)) next-id)
 (define (make-element c #:key [key #f])
   (set! next-id (add1 next-id))
-  (element next-id c key #f '() (make-hasheq) (hasheq) (seteq*) '(measure paint style accessibility)
+  (element next-id c key #f '() '() (make-hasheq) (hasheq) (seteq*) all-kinds
            (size 0 0) (rect 0 0 0 0) #f #f #f (make-hasheq)))
 (define (seteq*) '())
 
@@ -348,24 +348,64 @@
   (void))
 ;; ---- the tree ---------------------------------------------------------------------------------------
 
+;; An element's children are a list, which every reader walks. Children appended since the list was
+;; last read wait, newest first, in `appended`, and join it at the next read: appending is constant
+;; time, and building n children one at a time is linear (rally #131).
+(define (element-children el)
+  (define more (element-appended el))
+  (cond
+    [(null? more) (element-kids el)]
+    [else
+     (define all (append (element-kids el) (reverse more)))
+     (set-element-kids! el all)
+     (set-element-appended! el '())
+     all]))
+(define (set-element-children! el kids) (set-element-kids! el kids) (set-element-appended! el '()))
+
+;; child, with its subtree, is now parent's: every element of the subtree is marked as new, in one
+;; walk that climbs nowhere, and the tree's owner hears of the subtree once.
+(define (adopt! parent child)
+  (set-element-parent! child parent)
+  (let mark! ([el child])
+    (set-element-flags! el all-kinds)
+    (set-element-intrinsic! el #f)
+    (for ([k (in-list (element-children el))]) (mark! k)))
+  (define owner (element-owner (element-root parent)))
+  (when owner (owner 'attached child)))
+(define (orphan! child)
+  (invalidate! child '(paint))        ; where it was
+  (set-element-parent! child #f))
+
 (define (insert-child! parent child i)
   (when (element-parent child) (remove-child! (element-parent child) child))
-  (define cs (element-children parent))
-  (set-element-children! parent (append (take cs i) (list child) (drop cs i)))
-  (set-element-parent! child parent)
-  (for ([d (in-list (cons child (element-descendants child)))]) (invalidate! d '(measure paint style accessibility)))
+  (define-values (before after) (split-at (element-children parent) i))
+  (set-element-children! parent (append before (cons child after)))
+  (adopt! parent child)
   (invalidate! parent '(measure accessibility)))
-(define (append-child! parent child) (insert-child! parent child (length (element-children parent))))
+(define (append-child! parent child)
+  (when (element-parent child) (remove-child! (element-parent child) child))
+  (set-element-appended! parent (cons child (element-appended parent)))
+  (adopt! parent child)
+  (invalidate! parent '(measure accessibility)))
 (define (remove-child! parent child)
-  (invalidate! child '(paint))        ; where it was
+  (orphan! child)
   (set-element-children! parent (remq child (element-children parent)))
-  (set-element-parent! child #f)
   (invalidate! parent '(measure accessibility)))
+;; parent's children become exactly `children`, in one pass: those that leave are let go, those that
+;; arrive are adopted, and those that stay keep everything, wherever they now stand (the parent is
+;; laid out again and places them).
 (define (set-children! parent children)
-  (for ([c (in-list (element-children parent))] #:unless (memq c children)) (remove-child! parent c))
-  (for ([c (in-list children)] [i (in-naturals)])
-    (unless (and (eq? (element-parent c) parent) (eq? (list-ref (element-children parent) i) c))
-      (insert-child! parent c i))))
+  (define old (element-children parent))
+  (unless (and (= (length old) (length children)) (andmap eq? old children))
+    (define staying (for/hasheq ([c (in-list children)]) (values c #t)))
+    (unless (= (hash-count staying) (length children))
+      (raise-arguments-error 'set-children! "an element is given twice" "children" children))
+    (for ([c (in-list old)] #:unless (hash-ref staying c #f)) (orphan! c))
+    (define arriving (filter (lambda (c) (not (eq? (element-parent c) parent))) children))
+    (for ([c (in-list arriving)] #:when (element-parent c)) (remove-child! (element-parent c) c))
+    (set-element-children! parent children)
+    (for ([c (in-list arriving)]) (adopt! parent c))
+    (invalidate! parent '(measure accessibility))))
 
 (define (element-ancestors el) (let loop ([p (element-parent el)]) (if p (cons p (loop (element-parent p))) '())))
 (define (element-root el) (let loop ([e el]) (if (element-parent e) (loop (element-parent e)) e)))
@@ -500,19 +540,27 @@
   (when (has-state? el s) (set-element-states! el (remq s (element-states el))) (invalidate! el '(style paint accessibility))))
 (define (set-state! el s on?) (if on? (add-state! el s) (remove-state! el s)))
 
+(define all-kinds '(measure paint style accessibility))
 (define (flag? el f) (and (memq f (element-flags el)) #t))
 (define (clear-flag! el f) (set-element-flags! el (remq f (element-flags el))))
 ;; Marks el for what changed. 'measure climbs to the root, so the next frame lays out the path to
 ;; it; every mark tells the root's owner, which schedules a frame and records damage for 'paint.
 (define (invalidate! el kinds)
   (for ([k (in-list kinds)])
-    (unless (flag? el k) (set-element-flags! el (cons k (element-flags el))))
-    (when (memq k '(measure arrange))
-      (set-element-intrinsic! el #f)
-      (for ([a (in-list (element-ancestors el))])
-        (set-element-intrinsic! a #f)
-        (unless (flag? a 'measure) (set-element-flags! a (cons 'measure (element-flags a)))))))
-  (define owner (element-owner (element-root el)))
+    (unless (flag? el k) (set-element-flags! el (cons k (element-flags el)))))
+  (define measure? (or (memq 'measure kinds) (memq 'arrange kinds)))
+  (when measure? (set-element-intrinsic! el #f))
+  ;; one climb: it marks the path when the size may have changed, and finds the top
+  (define top
+    (let climb ([e el])
+      (define p (element-parent e))
+      (cond
+        [p (when measure?
+             (set-element-intrinsic! p #f)
+             (unless (flag? p 'measure) (set-element-flags! p (cons 'measure (element-flags p)))))
+           (climb p)]
+        [else e])))
+  (define owner (element-owner top))
   (when owner (owner 'invalidated el kinds)))
 
 (define (element-visible? el) (and (property el 'visible?) #t))
