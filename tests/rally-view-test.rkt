@@ -141,12 +141,14 @@
                          (text-input "Name" "Ada" () ()))))
   (check-equal? (length (remove-duplicates (accessibility-node-ids tree))) 5 "node ids are the elements' ids"))
 
-(test-case "an element a signal-view makes during layout is styled before its first paint"
-  (define s (signal 'label))
-  (define field (text-field "typed"))
-  (define hl (make-headless (column (signal-view s (lambda (v) (if (eq? v 'label) (button "x") field)) #:grow 1))
-                            #:theme light-theme))
-  (headless-frame! hl)
-  (signal-set! s 'field)
-  (headless-frame! hl)   ; made, styled, laid out and painted in this one frame: no colour is missing
-  (check-true (positive? (hash-count (element-style-map field))) "its style is applied"))
+(test-case "a child a signal-view makes while it is laid out is styled before it paints"
+  ;; the signal-view makes its child during layout; the same frame paints it, so its style must be applied
+  ;; by then (a text field drawn unstyled has no background colour and fails to paint)
+  (define page (signal 'a))
+  (define view (signal-view page (lambda (v) (column (text-field (symbol->string v)))) #:keep? #t))
+  (define hl (make-headless (column view) #:theme light-theme))
+  (signal-set! page 'b)
+  (headless-key! hl 'tab)
+  (define field (car (element-children (car (element-children view)))))
+  (check-true (text-field? field))
+  (check-equal? (text-field-value field) "b"))

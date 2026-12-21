@@ -172,10 +172,9 @@
 
 ;; One frame: styles, then layout, then the damage to repaint (surface coordinates), which it clears.
 (define (root-frame! r)
-  ;; Style, then layout, until neither has work: an element made during layout (a signal-view's new child)
-  ;; is styled before it is painted, and laid out again when its style changed its size. Bounded: a layout
-  ;; that made elements every time would otherwise never end.
-  (let loop ([rounds 0])
+  ;; Layout can insert elements (a signal-view makes its child when measured): they are styled and laid
+  ;; out again before anything paints, so no element is ever drawn without its style. A few passes at most.
+  (let pass ([n 0])
     (define dirty (remove-duplicates (root-style-dirty r) eq?))
     (set-root-style-dirty! r '())
     (for ([el (in-list dirty)])
@@ -188,8 +187,8 @@
       (define el (root-element r))
       (layout-child! el (tight (root-width r) (root-height r)))
       (place-child! el 0 0))
-    (when (and (< rounds 3) (or (pair? (root-style-dirty r)) (root-layout? r)))
-      (loop (add1 rounds))))
+    (when (and (< n 3) (or (pair? (root-style-dirty r)) (root-layout? r)))
+      (pass (add1 n))))
   (for ([o (in-list (root-overlays r))])
     (define el (overlay-element o))
     (define s (layout-child! el (bc 0 (root-width r) 0 (root-height r))))
