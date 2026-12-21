@@ -10,7 +10,9 @@
 (test-case "rally/platform requires no GUI and nothing else of Rally"
   (define files (for/list ([p (in-directory platform-dir)]
                            #:when (regexp-match? #rx"[.]rkt$" (path->string p))
-                           #:unless (regexp-match? #rx"/(compiled|tests|scribblings)/" (path->string (simple-form-path p))))
+                           ;; by path elements, so Windows' separators match too
+                           #:unless (for/or ([e (in-list (explode-path (simple-form-path p)))])
+                                      (member (path->string e) '("compiled" "tests" "scribblings"))))
                   p))
   (check-true (> (length files) 5) "the listing finds the modules")
   (for ([f (in-list files)])

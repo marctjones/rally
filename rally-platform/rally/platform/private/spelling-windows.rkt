@@ -131,6 +131,9 @@
 (define ulong-getter (_fun _pointer (v : (_ptr o _uint32)) -> (hr : _int32) -> v))
 
 (define (check text lang)
+  (if (string=? text "") '() (check-nonempty text lang)))   ; Check refuses an empty string (E_INVALIDARG)
+
+(define (check-nonempty text lang)
   (define c (checker-for lang))
   (define index (utf16-index text))
   (define units (sub1 (vector-length index)))
@@ -173,7 +176,19 @@
 (define (learn! word lang)
   (define c (checker-for lang))
   (call-with-wide (plain-apostrophes word)
-    (lambda (w) (check-hr "ISpellChecker::Add" ((method c 6 (_fun _pointer _pointer -> _int32)) c w)))))
+    (lambda (w) (check-hr "ISpellChecker::Add" ((method c 6 (_fun _pointer _pointer -> _int32)) c w))))
+  (await-dictionary word lang #t))
+
+;; Add and Remove reach the checker only when the spelling service has reloaded the user dictionary,
+;; which it signals with SpellCheckerChanged. Until that event is handled here (tech-debt, rally #112),
+;; wait at most two seconds for the checker to agree, yielding to other Racket threads.
+(define (await-dictionary word lang known?)
+  (define deadline (+ (current-inexact-milliseconds) 2000))
+  (let loop ()
+    (define accepted? (null? (check-nonempty word lang)))
+    (unless (or (eq? accepted? known?) (> (current-inexact-milliseconds) deadline))
+      (sleep 0.05)
+      (loop))))
 
 ;; Remove is on ISpellChecker2 (Windows 10 and later), slot 17 after ISpellChecker's fourteen methods.
 (define (forget! word lang)
@@ -185,7 +200,8 @@
                                  (current-continuation-marks))))
   (call-with-wide (plain-apostrophes word)
     (lambda (w) (check-hr "ISpellChecker2::Remove" ((method c2 17 (_fun _pointer _pointer -> _int32)) c2 w))))
-  (release! c2))
+  (release! c2)
+  (await-dictionary word lang #f))
 
 (define (windows-spelling-backend)
   (unless windows?
