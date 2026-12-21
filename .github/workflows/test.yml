@@ -1,6 +1,4 @@
 # Rally's tests on macOS, Linux (GTK under a virtual display) and Windows, started by hand (see `on:` below).
-# Rally needs the rackmac-text package (the text model the field edits, rally/text-lib.rkt); standalone it
-# is installed from Rackmac's repository. As a submodule of Rackmac it is the sibling ../rackmac-text.
 name: test
 
 # Manual only (owner, 2026-12-21): start it from the Actions tab or `gh workflow run`. Each develop commit gets a
@@ -17,7 +15,6 @@ permissions:
 
 env:
   RACKET_VERSION: '9.3'
-  RACKMAC_TEXT: 'https://github.com/marctjones/rackmac.git?path=rackmac-text#main'
 
 jobs:
   test:
@@ -38,8 +35,6 @@ jobs:
           version: ${{ env.RACKET_VERSION }}
           variant: CS
           distribution: full
-      - name: Install rackmac-text
-        run: raco pkg install --scope user --auto --batch "$RACKMAC_TEXT"
       # rackcheck: property-based tests (test-only; owner approved 2026-12-21)
       - name: Install test dependencies
         run: raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
@@ -78,10 +73,10 @@ jobs:
       - name: Test (macOS, Windows)
         if: runner.os != 'Linux'
         timeout-minutes: 15
-        run: raco test tests
+        run: raco test tests rally-text/tests
       - name: Test (Linux, under a virtual display)
         if: runner.os == 'Linux'
-        run: xvfb-run -a raco test tests
+        run: xvfb-run -a raco test tests rally-text/tests
       - name: Native host frame times (macOS; rally #52)
         if: runner.os == 'macOS'
         run: |
@@ -112,8 +107,6 @@ jobs:
           version: ${{ env.RACKET_VERSION }}
           variant: CS
           distribution: full
-      - name: Install rackmac-text
-        run: raco pkg install --scope user --auto --batch "$RACKMAC_TEXT"
       - name: Build the AccessKit library
         run: cargo build --release --manifest-path native/rally-accesskit/Cargo.toml
       - name: Compile
@@ -143,8 +136,6 @@ jobs:
           version: ${{ env.RACKET_VERSION }}
           variant: CS
           distribution: full
-      - name: Install rackmac-text
-        run: raco pkg install --scope user --auto --batch "$RACKMAC_TEXT"
       - name: Build the AccessKit library
         run: cargo build --release --manifest-path native/rally-accesskit/Cargo.toml
       - name: Compile
@@ -178,9 +169,8 @@ jobs:
           version: ${{ env.RACKET_VERSION }}
           variant: CS
           distribution: full
-      - name: Install rackmac-text and Rally
+      - name: Install Rally
         run: |
-          raco pkg install --scope user --auto --batch "$RACKMAC_TEXT"
           raco pkg install --scope user --auto --batch --link --name rally "$PWD"
       - name: Package dependencies (raco setup --check-pkg-deps)
         run: |

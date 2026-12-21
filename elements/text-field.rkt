@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The single-line text input as a Rally element (layer 4; design §11). Its model is field-model.rkt
-;; (a rackmac-text editor state, with undo); the element keeps the state and the first visible
+;; (a rally-text editor state, with undo); the element keeps the state and the first visible
 ;; character, and draws only whole characters (a clip that cuts a glyph changes its pixels).
 ;;
 ;;   (text-field "draft" #:placeholder "Name" #:on-change (lambda (s) ...))

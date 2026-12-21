@@ -8,7 +8,7 @@
 ;;   icon.rkt         Fluent UI System Icons (a subset, icons/fluent.rkt), drawn as paths
 ;;   theme.rkt        a theme: colours, fonts, type ramp, metrics and axes as one immutable value
 ;;   look.rkt         the shared state (cstate), metrics and parts every control draws
-;;   field-model.rkt  the one-line text field's model, on a rackmac-text editor state
+;;   field-model.rkt  the one-line text field's model, on a rally-text editor state
 ;;
 ;; The rest is required by path until the packages are split (rally #1):
 ;;   signal.rkt, action.rkt, semantics.rkt, invoker.rkt   state, what a person can do, what things mean,
