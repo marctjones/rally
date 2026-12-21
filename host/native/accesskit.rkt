@@ -31,7 +31,7 @@
 ;;
 ;; The window node: the root's node becomes AccessKit's window; its bounds are in surface
 ;; coordinates (points), which AccessKit takes as the window's client coordinates.
-(require racket/contract/base racket/list racket/match racket/runtime-path json
+(require (for-syntax racket/base) racket/contract/base racket/list racket/match racket/runtime-path json
          (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/port
          "../../geom.rkt" "../../semantics.rkt" "../../accessibility.rkt" "../../accessibility-bridge.rkt")
 (provide
@@ -48,12 +48,24 @@
   [role->accesskit (-> symbol? string?)]))
 
 ;; ---- the library ------------------------------------------------------------------------------------
-(define-runtime-path lib-dir "../../native/rally-accesskit/target/release")
+;; The library cargo builds, as a runtime path, so raco exe and raco distribute carry it. They copy every
+;; path listed while packaging, and fail on one that is not there, so it is listed then only when it has
+;; been built (it never is for the Cocoa host, which does not use it; rally #169). A running program always
+;; names it: it cannot tell from here where the packaged copy went, and the name is what finds that.
+(define-runtime-path-list lib-files #:runtime?-id running?
+  (let ([file (string-append "../../native/rally-accesskit/target/release/"
+                             ;; cargo names a Windows DLL without the lib prefix
+                             (if (eq? (system-type 'os) 'windows) "" "lib") "rally_accesskit"
+                             (bytes->string/utf-8 (system-type 'so-suffix)))])
+    (define (built?)
+      (define here (variable-reference->module-source (#%variable-reference)))
+      ;; a symbol while this module itself is compiled, when nothing is packaged
+      (and (path? here)
+           (let-values ([(folder name dir?) (split-path here)]) (file-exists? (build-path folder file)))))
+    (if (or running? (built?)) (list file) '())))
 (define lib
   (with-handlers ([exn:fail? (lambda (e) #f)])
-    ;; cargo names a Windows DLL without the lib prefix
-    (ffi-lib (or (getenv "RALLY_ACCESSKIT_LIB")
-                 (build-path lib-dir (if (eq? (system-type 'os) 'windows) "rally_accesskit" "librally_accesskit"))))))
+    (ffi-lib (or (getenv "RALLY_ACCESSKIT_LIB") (car lib-files)))))
 (define (fn name type) (and lib (get-ffi-obj name lib type (lambda () #f))))
 (define ak-new (fn "rally_ak_new" (_fun _string _string f:-> _pointer)))
 (define ak-update (fn "rally_ak_update" (_fun _pointer _string/utf-8 f:-> _int)))
