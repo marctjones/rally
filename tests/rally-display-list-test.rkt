@@ -180,7 +180,7 @@
   (define el (words))
   (define hl (make-headless el #:width 60 #:height 30 #:theme light-theme))
   (headless-frame! hl)
-  (check-equal? (element-kept-display-list el) '((fill-rect "white" 0 0 60 30) (drawn (text-layout "Agj" 4 3) draw)))
+  (check-equal? (element-kept-display-list el) `((fill-rect "white" 0 0 60 30) (drawn (text-layout ((("Agj" ,(let ([f (theme-font light-theme)]) (list 'font (send f get-face) (send f get-size) (send f get-weight))) "black")) #f auto 0) 4 3) draw)))
   (define first-pixels (pixels hl))
   (check-true (for/or ([b (in-bytes first-pixels)]) (< b 100)) "the text was drawn")
   (headless-paint-all! hl)
