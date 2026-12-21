@@ -80,16 +80,18 @@
 ;; The caret's rectangle on the screen (y up), for the candidate window.
 (define (caret-screen-rect view h)
   (define c (holder-caret h))
-  (define-values (x y w ch) (if c (values (vector-ref c 0) (vector-ref c 1) (vector-ref c 2) (vector-ref c 3))
-                                (values 0 0 1 16)))
+  ;; flonums: _double takes no exact number (a caret at x = 12 raised in ptr-set!)
+  (define-values (x y w ch)
+    (apply values (map real->double-flonum
+                       (if c (list (vector-ref c 0) (vector-ref c 1) (vector-ref c 2) (vector-ref c 3)) (list 0 0 1 16)))))
   (define flipped? (tell #:type _BOOL view isFlipped))
   (define vh (NSSize-height (NSRect-size (tell #:type _NSRect view bounds))))
   (define vy (if flipped? (+ y ch) (- vh (+ y ch))))      ; the caret's bottom-left, in the view
   (define in-win (tell #:type _NSPoint view convertPoint: #:type _NSPoint (make-NSPoint x vy) toView: #f))
   (define win (tell view window))
   (if win
-      (tell #:type _NSRect win convertRectToScreen: #:type _NSRect (make-NSRect in-win (make-NSSize (max 1 w) ch)))
-      (make-NSRect in-win (make-NSSize (max 1 w) ch))))
+      (tell #:type _NSRect win convertRectToScreen: #:type _NSRect (make-NSRect in-win (make-NSSize (max 1.0 w) ch)))
+      (make-NSRect in-win (make-NSSize (max 1.0 w) ch))))
 
 (define RackmacInputView #f)
 (define (ensure-class!)
