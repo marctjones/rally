@@ -24,7 +24,7 @@
 ;;
 ;; Each element has a process-unique id, also its accessibility node id, and a key for the view
 ;; layer's matching. The tree belongs to the interface thread.
-(require racket/list racket/string (for-syntax racket/base racket/syntax) "prop.rkt" "geom.rkt")
+(require racket/list racket/string (for-syntax racket/base racket/syntax) "prop.rkt" "geom.rkt" "obs.rkt")
 (provide define-element props (struct-out eclass) base-class
          element? element-id element-class element-key set-element-key! element-parent element-children
          element-size element-bounds set-element-size! set-element-bounds! element-last-c set-element-last-c!
@@ -38,7 +38,7 @@
          add-state! remove-state! has-state? set-state!
          invalidate! clear-flag! flag?
          element-focusable? element-visible? element-enabled? element-style-states
-         make-element)
+         make-element bind-prop! element-binding set-prop/bound!)
 
 ;; ---- classes --------------------------------------------------------------------------------------
 
@@ -141,18 +141,37 @@
        (define name (string->symbol (keyword->string k)))
        (cond
          [(eq? name 'key) (set-element-key! el v)]
+         [(and (class-prop c name) (obs? v)) (bind-prop! el name v)]
          [(class-prop c name) (hash-set! (element-locals el) name v)]
          [else (raise-arguments-error (eclass-name c) (format "no property ~a~a" name (suggest c name)))]))
      (define rest
        (cond
          [(and (pair? args) (not (element? (car args))) (car args) (eclass-content c))
-          (hash-set! (element-locals el) (eclass-content c) (car args))
+          (if (obs? (car args))
+              (bind-prop! el (eclass-content c) (car args))
+              (hash-set! (element-locals el) (eclass-content c) (car args)))
           (cdr args)]
          [else args]))
      (for ([ch (in-list rest)] #:when ch)
        (unless (element? ch) (raise-argument-error (eclass-name c) "element?" ch))
        (append-child! el ch))
      el)))
+
+;; A property that follows an observable: its local value is the observable's, now and after
+;; each change. The observer holds the element weakly, so a dropped element is not kept alive.
+;; Controls that change such a property themselves (a field's text, a checkbox's checked?) write
+;; the new value back through element-binding.
+(define (bind-prop! el name o)
+  (hash-set! (element-locals el) name (obs-peek o))
+  (hash-set! (hash-ref! (element-data el) 'bindings make-hasheq) name o)
+  (define wb (make-weak-box el))
+  (obs-observe! o (lambda (v) (define e (weak-box-value wb)) (when e (set-prop! e name v)))))
+(define (element-binding el name) (hash-ref (hash-ref (element-data el) 'bindings (hasheq)) name #f))
+;; Sets a property from the control itself, and its observable when it has one.
+(define (set-prop/bound! el name v)
+  (set-prop! el name v)
+  (define o (element-binding el name))
+  (when o (:= o v)))
 
 (define (suggest c name)
   (define s (symbol->string name))

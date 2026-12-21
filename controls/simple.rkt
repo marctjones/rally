@@ -74,7 +74,7 @@
   (draw-text-in g s (+ bx button-pad-x) by (- bw (* 2 button-pad-x)) box-height look #:center? #t)
   (when focused? (draw-focus-ring* g bx by bw box-height look)))
 
-(define (activation-key? e) (and (eq? (ev-type e) 'key-down) (memq (ev-key e) '(#\space #\return))))
+(define (activation-key? e) (and (eq? (ev-type e) 'key-down) (member (ev-key e) '(#\space enter))))
 
 (define-element button
   #:props (append look-props (props [text "" measure paint a11y]))
@@ -112,7 +112,7 @@
 
 (define (toggle! el)
   (define on? (not (prop-ref el 'checked?)))
-  (set-prop! el 'checked? on?)
+  (set-prop/bound! el 'checked? on?)
   (define f (prop-ref el 'on-change))
   (when f (f el on?)))
 

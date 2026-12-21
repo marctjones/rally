@@ -1,0 +1,168 @@
+#lang racket/base
+;; The single-line text input as a Rally element (layer 4; design §11). Its model is field-model.rkt
+;; (a rackmac-text editor state, with undo); the element keeps the state and the first visible
+;; character, and draws only whole characters (a clip that cuts a glyph changes its pixels).
+;;
+;;   (text-input #:value "draft" #:placeholder "Name" #:on-change (lambda (el s) ...)
+;;               #:on-enter (lambda (el s) ...))
+;;   (text-input-value el)   (set-text-input-value! el s)
+;;
+;; Keys: typing, Backspace and Delete (with Alt, by word), Left and Right (with Alt, by word; with
+;; Shift, extending), Home and End, the shortcut modifier (Command on macOS, Control elsewhere) with
+;; A, C, X, V, Z and Shift-Z. Enter calls on-enter. The pointer places the caret; a drag selects.
+;; Labels are separate elements beside it (a grid row), so this has no label of its own.
+(require racket/math "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
+         "../field-model.rkt"
+         (only-in "../look.rkt" text-size focus-margin box-height box-pad-x text-pad-y)
+         "base.rkt" (only-in "simple.rkt" draw-focus-ring*))
+(provide text-input text-input-class text-input? text-input-value set-text-input-value!
+         draw-text-input*)
+
+(define min-box-width 120)
+
+;; ---- the painter ----------------------------------------------------------------------------------
+
+(define (span-width g s a b font) (if (>= a b) 0 (text-width g (substring s a b) font)))
+
+;; The end of what fits from first within inner-w: whole characters only.
+(define (visible-end g s first inner-w font)
+  (let loop ([e (+ first (text-index-at g (substring s first) font inner-w))])
+    (if (and (> e first) (> (span-width g s first e font) inner-w)) (loop (sub1 e)) e)))
+
+;; The first visible character that keeps the caret in view, scrolling as little as it can.
+(define (first-visible g s first caret inner-w font)
+  (define (smallest-from end)
+    (let loop ([lo 0] [hi end])
+      (if (>= lo hi) lo
+          (let ([mid (quotient (+ lo hi) 2)])
+            (if (<= (span-width g s mid end font) inner-w) (loop lo mid) (loop (add1 mid) hi))))))
+  (max (smallest-from caret) (min (min first caret) (smallest-from (string-length s)))))
+
+;; look: the box and its text; sel-look: the 'selection part; ph-look: the 'placeholder part.
+(define (draw-text-input* g w h s first from to caret look sel-look ph-look
+                          #:placeholder [placeholder ""] #:focused? [focused? #f])
+  (define font (look-ref look 'font))
+  (define bx focus-margin) (define bw (max 0 (- w (* 2 focus-margin))))
+  (define by (floor (/ (- h box-height) 2)))
+  (define r (look-ref look 'radius 0))
+  (fill-rounded-rect! g (look-ref look 'background) bx by bw box-height r)
+  (stroke-rounded-rect! g (look-ref look 'border) 1 (+ bx 0.5) (+ by 0.5) (- bw 1) (- box-height 1) r)
+  (define tx (+ bx box-pad-x)) (define inner-w (max 0 (- bw (* 2 box-pad-x))))
+  (define end (visible-end g s first inner-w font))
+  (define (x-of p) (+ tx (span-width g s first (max first (min p end)) font)))
+  (define-values (_w th) (text-size g "Xg" font))
+  (define ty (floor (+ by (/ (- box-height th) 2))))
+  (when (and focused? (< from to) (< from end) (> to first))
+    (fill-rect! g (look-ref sel-look 'background) (x-of from) (+ by text-pad-y)
+                (- (x-of to) (x-of from)) (- box-height (* 2 text-pad-y))))
+  (cond
+    [(and (string=? s "") (not (string=? placeholder "")))
+     (define shown (substring placeholder 0 (visible-end g placeholder 0 inner-w font)))
+     (draw-text! g shown tx ty font (look-ref ph-look 'foreground))]
+    [else (draw-text! g (substring s first end) tx ty font (look-ref look 'foreground))])
+  (when (and focused? (= from to))
+    (fill-rect! g (look-ref look 'foreground) (floor (x-of caret)) (+ by 4) 1 (- box-height 8)))
+  (when focused? (draw-focus-ring* g bx by bw box-height look)))
+
+;; ---- the element ----------------------------------------------------------------------------------
+
+;; The editing state, kept with the element. A 'value set from outside (one the state does not
+;; already hold) starts a new state; typing keeps 'value in step, so its own changes never do.
+(define (state el)
+  (define v (prop-ref el 'value))
+  (define st (hash-ref (element-data el) 'state #f))
+  (cond [(and st (equal? v (field-text st))) st]
+        [else (define new (make-field-state v))
+              (hash-set! (element-data el) 'state new)
+              (hash-set! (element-data el) 'first 0)
+              new]))
+(define (first-of el) (hash-ref (element-data el) 'first 0))
+(define (text-input-value el) (field-text (state el)))
+(define (set-text-input-value! el s) (set-prop! el 'value s))
+
+(define (inner-w el) (max 0 (- (rect-w (element-bounds el)) (* 2 focus-margin) (* 2 box-pad-x))))
+(define (font el) (hash-ref (element-look el) 'font))
+
+;; A new state: scroll to the caret, repaint, and report a changed text.
+(define (update! el new)
+  (define old (state el))
+  (hash-set! (element-data el) 'state new)
+  (hash-set! (element-data el) 'first
+             (first-visible (measure-gfx-for el) (field-text new) (first-of el) (field-caret new) (inner-w el) (font el)))
+  (invalidate! el '(paint a11y))
+  (unless (string=? (field-text new) (field-text old))
+    (set-prop/bound! el 'value (field-text new))
+    (define f (prop-ref el 'on-change))
+    (when f (f el (field-text new)))))
+
+(define (position-at el x)
+  (define s (field-text (state el)))
+  (+ (first-of el) (text-index-at (measure-gfx-for el) (substring s (first-of el)) (font el)
+                                  (- x focus-margin box-pad-x))))
+
+(define (on-key el e)
+  (define st (state el))
+  (define k (ev-key e))
+  (define shift? (mod? e 'shift)) (define alt? (mod? e 'alt))
+  (define (now) (ev-time e))
+  (define (go! new) (update! el new) #t)
+  (cond
+    [(shortcut? e)
+     (case (and (char? k) (char-downcase k))
+       [(#\a) (go! (field-select-all st))]
+       [(#\c) (copy! st) #t]
+       [(#\x) (copy! st) (go! (field-delete st 'back))]
+       [(#\v) (define s ((current-clipboard)))
+              (if (and s (positive? (string-length s))) (go! (field-insert st s #:event 'paste)) #t)]
+       [(#\z) (go! (if shift? (field-redo st) (field-undo st)))]
+       [else (case k
+               [(left) (go! (field-move st 'start #:extend? shift?))]
+               [(right) (go! (field-move st 'end #:extend? shift?))]
+               [(backspace) (go! (field-delete st 'to-start #:time (now)))]
+               [else #f])])]
+    [(or (mod? e 'control) (mod? e 'meta)) #f]
+    [else
+     (case k
+       [(enter) (define f (prop-ref el 'on-enter)) (when f (f el (field-text st))) #t]
+       [(backspace) (go! (field-delete st (if alt? 'word-back 'back) #:time (now)))]
+       [(delete) (go! (field-delete st (if alt? 'word-forward 'forward) #:time (now)))]
+       [(left) (go! (field-move st (if alt? 'word-left 'left) #:extend? shift?))]
+       [(right) (go! (field-move st (if alt? 'word-right 'right) #:extend? shift?))]
+       [(home up) (go! (field-move st 'start #:extend? shift?))]
+       [(end down) (go! (field-move st 'end #:extend? shift?))]
+       [else
+        (if (and (char? k) (not (char-iso-control? k)))
+            (go! (field-insert st (string k) #:time (now)))
+            #f)])]))
+
+(define (copy! st)
+  (define s (field-selected-text st))
+  (unless (string=? s "") ((current-clipboard) s)))
+
+(define (on-event el e)
+  (case (ev-type e)
+    [(key-down) (and (element-enabled? el) (on-key el e))]
+    [(pointer-down)
+     (update! el (field-place (state el) (position-at el (ev-x e)) #:extend? (mod? e 'shift)))
+     #t]
+    [(pointer-move)
+     (cond [(has-state? el 'pressed) (update! el (field-place (state el) (position-at el (ev-x e)) #:extend? #t)) #t]
+           [else #f])]
+    [(blur) (hash-set! (element-data el) 'first 0) (invalidate! el '(paint)) #f]
+    [else #f]))
+
+(define-element text-input
+  #:props (append look-props
+                  (props [value "" paint a11y] [placeholder "" paint a11y] [on-change #f] [on-enter #f]))
+  #:content 'value
+  #:intrinsic (lambda (el) (size (+ min-box-width (* 2 box-pad-x) (* 2 focus-margin)) (+ box-height (* 2 focus-margin))))
+  #:paint (lambda (el g w h)
+            (define st (state el))
+            (define-values (from to) (field-range st))
+            (define focused? (and (has-state? el 'focused) (element-enabled? el)))
+            (draw-text-input* g w h (field-text st) (first-of el) from to (field-caret st)
+                              (element-look el) (element-look el 'selection) (element-look el 'placeholder)
+                              #:placeholder (prop-ref el 'placeholder) #:focused? focused?))
+  #:on-event on-event
+  #:focusable? #t
+  #:role 'text-input)

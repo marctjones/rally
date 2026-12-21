@@ -22,3 +22,16 @@
 ;; e with its position moved to (x, y).
 (define (ev-at e x y) (struct-copy ev e [x x] [y y]))
 (define (mod? e m) (and (memq m (ev-mods e)) #t))
+
+;; The platform's shortcut modifier: Command ('meta) on macOS, Control elsewhere.
+(provide shortcut-mod shortcut? current-clipboard)
+(define shortcut-mod (if (eq? (system-type 'os) 'macosx) 'meta 'control))
+(define (shortcut? e) (mod? e shortcut-mod))
+
+;; The clipboard a control copies to and pastes from: a procedure, (clip) gives the text or #f,
+;; (clip s) sets it. A host installs the system's; the default keeps the text in memory, so
+;; headless tests copy and paste.
+(define current-clipboard
+  (make-parameter
+   (let ([text #f])
+     (case-lambda [() text] [(s) (set! text s)]))))

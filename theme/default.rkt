@@ -36,7 +36,19 @@
          (rule* #:part 'box #:states '(checked hover) 'background 'accent-hover 'border 'accent-hover)
          (rule* #:part 'box #:states '(checked pressed) 'background 'accent-pressed 'border 'accent-pressed)
          (rule* #:part 'box #:states '(disabled) 'background 'control-disabled 'border 'stroke)
-         (rule* #:part 'box #:states '(checked disabled) 'background 'text-disabled 'border 'text-disabled))))
+         (rule* #:part 'box #:states '(checked disabled) 'background 'text-disabled 'border 'text-disabled))
+   'text-input
+   (list (rule* 'background 'surface 'border 'stroke 'foreground 'text 'radius 'radius-sm)
+         (rule* #:states '(hover) 'border 'stroke-strong)
+         (rule* #:states '(focused) 'border 'stroke)
+         (rule* #:states '(disabled) 'background 'control-disabled 'foreground 'text-disabled)
+         (rule* #:part 'selection 'background 'selection)
+         (rule* #:part 'placeholder 'foreground 'text-2))
+   'list-view
+   (list (rule* 'background 'surface 'border 'stroke 'foreground 'text)
+         (rule* #:states '(disabled) 'foreground 'text-disabled)
+         (rule* #:part 'selected-row 'background 'line-highlight 'foreground 'text)
+         (rule* #:part 'selected-row #:states '(focused) 'background 'accent 'foreground 'on-accent))))
 
 (define font (make-font #:size 13 #:family 'system))
 
