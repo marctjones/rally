@@ -1,5 +1,5 @@
 #lang racket/base
-;; Rally's windows, on the host chosen at startup (layer 8): the same operations whichever host runs
+;; Rally's windows, on the host chosen when one is first used (layer 8): the same operations whichever host runs
 ;; them. Every host is native; racket/gui is never loaded. RALLY_HOST names one:
 ;;   cocoa     macOS: AppKit directly, through the native driver (host/native/driver.rkt) and the
 ;;             Cocoa backend (host/cocoa/). The default on macOS.
@@ -64,7 +64,7 @@
 ;;       later; the host's loop runs until it does, then v is returned. The modal pattern, for a
 ;;       command that must have the answer before it returns; safe to call from a handler (it nests)
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
-(require racket/runtime-path racket/contract/base "../menu-bar.rkt" (only-in "../element.rkt" element?)
+(require racket/runtime-path racket/contract/base (for-syntax racket/base) "../menu-bar.rkt" (only-in "../element.rkt" element?)
          (only-in "../root.rkt" root? root-element) "native/driver.rkt" "native/test-backend.rkt"
          (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-appearance backend-screens
                   backend-window-set-fullscreen! host-focus host-screen host-screen? host-screen-x host-screen-y
@@ -139,7 +139,15 @@
     [(equal? h "win32") (needs 'windows "win32") 'win32]
     [(equal? h "headless") 'headless]
     [else (error 'rally "unknown RALLY_HOST ~s: cocoa, gtk, win32 or headless" h)]))
-(define host (choose))
+;; Chosen when first needed, not when this module loads: a program (a test's first require, say) sets RALLY_HOST
+;; while its requires are instantiated, and a module that reaches this one can be instantiated before that one.
+(define chosen #f)
+(define (the-host)
+  (unless chosen (set! chosen (choose)))
+  chosen)
+(define-syntax (host stx)
+  (syntax-case stx ()
+    [id (identifier? #'id) #'(the-host)]))
 (define (current-host) host)
 
 (define the-backend #f)
