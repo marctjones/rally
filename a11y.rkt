@@ -13,6 +13,8 @@
 ;;
 ;; A class adds to its node through define-element's #:a11y hash, each entry a procedure:
 ;;   'role     (el -> symbol)         the role when it depends on the element (a list or a tree)
+;;   'name     (el -> string or #f)   the name when it has no 'name or 'text (a button: its labels)
+;;   'presentational-children?  #t: its element children are not nodes (a button's label and icon)
 ;;   'value    (el -> any)            the node's value (a text field's text, a slider's number)
 ;;   'states   (el -> list)           more states: 'selected 'expanded 'collapsed 'checked 'busy ...
 ;;   'actions  (el -> hash)           action -> (el arg -> any): 'press 'toggle 'set-value 'expand
@@ -55,9 +57,11 @@
   (hash-ref! ids key fresh-element-id))
 
 (define (node-of el)
-  (define role (let ([f (hook el 'role)]) (if f (f el) (eclass-role (element-class el)))))
+  (define role (or (prop-ref el 'role)
+                   (let ([f (hook el 'role)]) (if f (f el) (eclass-role (element-class el))))))
   (define name (or (prop-ref el 'name)
-                   (let ([t (prop-or el 'text #f)]) (and (string? t) (not (string=? t "")) t))))
+                   (let ([t (prop-or el 'text #f)]) (and (string? t) (not (string=? t "")) t))
+                   (let ([f (hook el 'name)]) (and f (f el)))))
   (define value
     (cond [(hook el 'value) => (lambda (f) (f el))]
           [(eq? role 'text-input) (prop-or el 'value #f)]
@@ -73,7 +77,7 @@
   (define bounds (element-absolute-bounds el))
   ;; virtual children first: a tab strip's tabs come before the page it shows
   (define kids (append (let ([f (hook el 'children)]) (if f (map (lambda (v) (virtual el bounds v)) (f el)) '()))
-                       (append-map nodes-of (element-children el))))
+                       (if (hook el 'presentational-children?) '() (append-map nodes-of (element-children el)))))
   (a11y-node (element-id el) role name value states bounds
              (if (element-focusable? el) (hash-set actions 'focus #f) actions)
              (filter cdr (list (cons 'shortcut (prop-or el 'shortcut #f))))

@@ -102,6 +102,14 @@
          ;; a string shown after the pointer rests on the element; (el ev -> menu element or #f)
          [tooltip #f #:contract (or/c #f string?)] [context-menu #f #:contract (or/c #f (procedure-arity-includes/c 2))]
          [name #f a11y #:contract (or/c #f string?)]
+         ;; control: the control theme that styles the element, when not its class's (a pressable
+         ;; that is a button is styled by 'button); look-from: draw with the parent's look, all of it
+         ;; ('parent) or one part (a checkbox's mark draws the checkbox's 'box part), so content
+         ;; follows the state of the control it is in
+         [control #f style paint #:contract (or/c #f symbol?)]
+         [look-from #f style paint #:contract (or/c #f symbol?)]
+         ;; role: the accessibility role, when not its class's
+         [role #f a11y #:contract (or/c #f symbol?)]
          ;; a panel that shows part of its children (a scroll view) clips them to its bounds
          [clip-children? #f paint #:contract boolean?]))
 

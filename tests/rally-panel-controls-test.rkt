@@ -50,7 +50,7 @@
   (check-false (has-state? b 'pressed) "released")
   (check-equal? seen '(#t))
   (check-equal? (first (semantic-tree* b)) 'toggle-button)
-  (check-not-false (memq 'pressed (fourth (semantic-tree* b))) "checked reads as pressed")
+  (check-not-false (memq 'checked (fourth (semantic-tree* b))) "checked reads as checked (AccessKit: toggled)")
   (headless-move! hl 90 55)   ; away, so the checked look is not the hover one
   (check-equal? (color->hex (look-ref (element-look b) 'background)) (color->hex (theme-color light-theme 'accent))))
 

@@ -44,7 +44,7 @@
   (define hl (make-headless (stack #:align 'start b c f) #:theme light-theme))
   (:= title "Save all")
   (headless-frame! hl)
-  (check-equal? (prop-ref b 'text) "Save all")
+  (check-equal? (second (semantic-tree b)) "Save all" "the button's label follows the observable")
   (check-true (> (rect-w (element-bounds b)) 0))
   (define cb (element-absolute-bounds c))
   (headless-click! hl (+ (rect-x cb) 8) (+ (rect-y cb) 8))

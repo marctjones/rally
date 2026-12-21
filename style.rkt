@@ -44,12 +44,16 @@
 
 ;; An element's maps for its theme, class, states and style class. A class with no rules of its own
 ;; uses its nearest ancestor class's.
+;; An element with a 'control property is styled by that control's theme instead of its class's.
 (define (apply-style! el t)
   (define states (element-style-states el))
   (define sc (prop-ref el 'style-class))
+  (define control (prop-ref el 'control))
   (define-values (s th)
-    (let loop ([c (element-class el)])
-      (define-values (s th) (resolve-look t (eclass-name c) #f states sc))
-      (if (and (hash-empty? s) (hash-empty? th) (eclass-super c)) (loop (eclass-super c)) (values s th))))
+    (if control
+        (resolve-look t control #f states sc)
+        (let loop ([c (element-class el)])
+          (define-values (s th) (resolve-look t (eclass-name c) #f states sc))
+          (if (and (hash-empty? s) (hash-empty? th) (eclass-super c)) (loop (eclass-super c)) (values s th)))))
   (set-element-maps! el s th)
   (clear-flag! el 'style))

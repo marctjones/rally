@@ -42,7 +42,7 @@
          (rule* #:class 'title 'font 'title)
          (rule* #:states '(disabled) 'foreground 'text-disabled))
    'button
-   (list (rule* 'background 'control 'border 'stroke 'foreground 'text 'radius 'radius-md)
+   (list (rule* 'background 'control 'border 'stroke 'foreground 'text 'radius 'radius-md 'padding-x 14)
          (rule* #:states '(hover) 'background 'control-hover)
          (rule* #:states '(pressed) 'background 'control-pressed 'foreground 'text-2)
          (rule* #:class 'accent 'background 'accent 'border 'accent 'foreground 'on-accent)
@@ -90,7 +90,7 @@
    (list (rule* 'foreground 'text)
          (rule* #:states '(disabled) 'foreground 'text-disabled))
    'icon-button
-   (list (rule* 'background #f 'border #f 'foreground 'text 'radius 'radius-md)
+   (list (rule* 'background #f 'border #f 'foreground 'text 'radius 'radius-md 'padding-x 4)
          (rule* #:states '(hover) 'background 'subtle-hover)
          (rule* #:states '(pressed) 'background 'subtle-pressed 'foreground 'text-2)
          (rule* #:states '(checked) 'background 'accent 'foreground 'on-accent)
