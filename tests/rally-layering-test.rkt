@@ -29,11 +29,14 @@
         "property.rkt" 1 "signal.rkt" 1 "element.rkt" 1
         "layout.rkt" 2 "style.rkt" 2 "input.rkt" 2 "accessibility.rkt" 2 "tooltip.rkt" 2 "item-source.rkt" 2
         "root.rkt" 3 "host/headless.rkt" 3 "view.rkt" 3 "accessibility-bridge.rkt" 3
+        "host/native/backend.rkt" 3 "host/native/driver.rkt" 3 "host/native/test-backend.rkt" 3
         "controls/base.rkt" 4 "controls/simple.rkt" 4 "controls/simple-paint.rkt" 4 "elements/text-field.rkt" 4 "controls/choice.rkt" 4 "elements/scroll-area.rkt" 4 "controls/menu.rkt" 4 "elements/list-view.rkt" 4 "controls/icon-button.rkt" 4 "controls/toolbar.rkt" 4 "controls/tabs.rkt" 4 "elements/split-pane.rkt" 4 "elements/signal-view.rkt" 4 "controls/tree.rkt" 4 "elements/text.rkt" 4 "elements/image.rkt" 4 "elements/button.rkt" 4 "elements/popup.rkt" 4
         "theme/default.rkt" 5 "theme/fluent-tokens.rkt" 5
         "main.rkt" 9 "info.rkt" 9))
 (define (layer-of rel)
-  (cond [(hash-ref layers rel #f)] [(string-prefix? rel "host/gui/") 8] [else #f]))
+  ;; a native backend (host/gtk/, host/cocoa/) is OS calls under the driver's interface: layer 3
+  (cond [(hash-ref layers rel #f)] [(string-prefix? rel "host/gui/") 8]
+        [(or (string-prefix? rel "host/gtk/") (string-prefix? rel "host/cocoa/")) 3] [else #f]))
 
 (test-case "rally modules require only their own layer or lower ones"
   (define files (for*/list ([p (in-directory rally)]

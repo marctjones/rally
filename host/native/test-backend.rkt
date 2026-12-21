@@ -1,0 +1,64 @@
+#lang racket/base
+;; A backend with no OS (layer 3): windows are records, presents are counted, and a test queues
+;; host events as a window system would. It proves the driver on every OS and in CI, and is what
+;; the driver's tests run against; the GTK and Cocoa backends must behave the same way.
+;;
+;;   (make-test-backend #:scale s #:appearance m) -> (values backend control)
+;;   control: (control 'post! event)  queue a host event (a window handle is what open-window gave)
+;;            (control 'windows)      the open handles, oldest first
+;;            (control 'presents h)   (list bitmap damage) of each present to h, newest first
+;;            (control 'resize! h w height [scale])  change a window's size and queue host-resize
+;;            (control 'title h)      (control 'accessibility h) the updates the bridge was handed
+(require racket/contract/base racket/list "backend.rkt")
+(provide (contract-out
+          [make-test-backend (->* () (#:scale (and/c real? positive?) #:appearance (or/c 'light 'dark)
+                                  #:accessibility? boolean?)
+                                  (values backend? procedure?))]))
+
+(struct twin (id [title #:mutable] [w #:mutable] [h #:mutable] [scale #:mutable] [presents #:mutable]
+              [updates #:mutable] [closed? #:mutable]) #:transparent)
+
+(define (make-test-backend #:scale [scale0 1] #:appearance [mode 'light] #:accessibility? [a11y? #t])
+  (define queue '())
+  (define sema (make-semaphore 0))
+  (define wins '())
+  (define clip #f)
+  (define (post! e) (set! queue (append queue (list e))) (semaphore-post sema))
+  (define b
+    (backend 'test void
+             (lambda () (semaphore-peek-evt sema))
+             (lambda ()
+               (define q queue)
+               (set! queue '())
+               (for ([_ (in-list q)]) (semaphore-try-wait? sema))
+               q)
+             (lambda (title w h render-now)
+               (define t (twin (length wins) title w h scale0 '() '() #f))
+               (set! wins (append wins (list t)))
+               t)
+             (lambda (t bm damage) (set-twin-presents! t (cons (list bm damage) (twin-presents t))))
+             (lambda (t) (values (twin-w t) (twin-h t)))
+             twin-scale
+             set-twin-title!
+             (lambda (t) (set-twin-closed?! t #t))
+             (lambda (t) (post! (host-frame t)))
+             void void void
+             (lambda (t full)
+               (and a11y? (lambda (u) (set-twin-updates! t (cons u (twin-updates t))))))
+             (lambda () clip)
+             (lambda (s) (set! clip s))
+             (lambda () mode)))
+  (define (control msg . args)
+    (case msg
+      [(post!) (post! (car args))]
+      [(windows) (filter (lambda (t) (not (twin-closed? t))) wins)]
+      [(presents) (twin-presents (car args))]
+      [(title) (twin-title (car args))]
+      [(accessibility) (twin-updates (car args))]
+      [(appearance!) (set! mode (car args)) (post! (host-appearance mode))]
+      [(resize!)
+       (define t (car args))
+       (set-twin-w! t (cadr args)) (set-twin-h! t (caddr args))
+       (when (pair? (cdddr args)) (set-twin-scale! t (cadddr args)))
+       (post! (host-resize t (twin-w t) (twin-h t) (twin-scale t)))]))
+  (values b control))
