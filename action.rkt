@@ -1,0 +1,100 @@
+#lang racket/base
+;; Actions (layer 1; docs/DESIGN.md §11, rally #121): one value for a command, wherever it shows. A
+;; menu bar, a context menu, a toolbar, a button and a key binding all take an action, so an
+;; application says once what a command is called, which keys run it, whether it can run now and
+;; what it does.
+;;
+;;   (action 'save "Save" #:keys '((meta #\s)) #:enabled? dirty? #:run save!)
+;;       id        a symbol, how views written as data and tests name it
+;;       title     what a person reads; "&" may mark a mnemonic, as in menu-bar.rkt
+;;       keys      its shortcuts, each a key or a list of modifiers ending in one ('meta is Command
+;;                 on macOS and Control elsewhere); a menu shows the first
+;;       enabled?  a boolean, or a signal of one, which menus, buttons and keys follow
+;;       run       a thunk
+;;   (save)        an action is a procedure of no arguments: applying it runs it through the invoker
+;;                 (invoker.rkt), or does nothing while it is not enabled
+;;   (perform f arg ...)   calls f, an action or any procedure, through the invoker exactly once:
+;;                 how Rally runs whatever was given as an #:action, a key binding or a callback
+;;
+;; Two actions are equal? when their fields are, the procedure and an enabled? signal by identity:
+;; giving an element the same action again is no change.
+(require racket/contract/base "invoker.rkt" "signal.rkt")
+(define key/c (or/c char? symbol?))
+(define modifier/c (or/c 'shift 'control 'alt 'meta))
+(define (key-list? v)
+  (and (list? v) (pair? v)
+       (let ([r (reverse v)])
+         (and ((or/c char? symbol?) (car r))
+              (for/and ([m (in-list (cdr r))]) (and (memq m '(shift control alt meta)) #t))))))
+(define shortcut/c (or/c key/c key-list?))
+(provide
+ (contract-out
+  [action (->* (symbol? string? #:run (-> any))
+               (#:keys (listof shortcut/c) #:enabled? (or/c boolean? signal?))
+               action?)]
+  [action? (-> any/c boolean?)]
+  [action-id (-> action? symbol?)]
+  [action-title (-> action? string?)]
+  [action-keys (-> action? (listof key-list?))]
+  [action-enabled? (-> action? (or/c boolean? signal?))]
+  [action-enabled-now? (-> action? boolean?)]
+  [shortcut/c flat-contract?]
+  [perform (->* (procedure?) (#:default any/c) #:rest list? any)]))
+
+(struct action* (id title keys enabled? run)
+  #:transparent
+  #:property prop:object-name (lambda (a) (action*-id a))
+  #:property prop:procedure (lambda (a) (perform a)))
+
+(define (action id title #:keys [keys '()] #:enabled? [enabled? #t] #:run run)
+  (action* id title (for/list ([k (in-list keys)]) (if (list? k) k (list k))) enabled? run))
+(define action? action*?)
+(define action-id action*-id)
+(define action-title action*-title)
+(define action-keys action*-keys)
+(define action-enabled? action*-enabled?)
+
+;; Whether a can run now. Inside a computed signal this follows a's enabled? signal.
+(define (action-enabled-now? a)
+  (define e (action*-enabled? a))
+  (and (if (signal? e) (signal-ref e) e) #t))
+
+(define (perform #:default [default (void)] f . args)
+  (cond
+    [(not (action*? f)) (apply invoke-callback #:default default f args)]
+    [(action-enabled-now? f) (invoke-callback #:default default (action*-run f))]
+    [else default]))
+
+(module+ test
+  (require rackunit)
+  (define on? (signal #t))
+  (define runs 0)
+  (define save (action 'save "Save" #:keys '((meta #\s) f2) #:enabled? on? #:run (lambda () (set! runs (add1 runs)))))
+
+  (test-case "an action is a thunk that runs while it is enabled"
+    (check-true (procedure-arity-includes? save 0))
+    (save)
+    (check-equal? runs 1)
+    (signal-set! on? #f)
+    (save)
+    (check-equal? runs 1 "not enabled, so nothing ran")
+    (signal-set! on? #t))
+
+  (test-case "the invoker sees each run once, applied or performed"
+    (define calls 0)
+    (parameterize ([current-invoker (lambda (thunk default) (set! calls (add1 calls)) (thunk))])
+      (save)
+      (perform save)
+      (perform void 1 2))
+    (check-equal? calls 3))
+
+  (test-case "keys are lists, and the name in a printed value or an error is the id"
+    (check-equal? (action-keys save) '((meta #\s) (f2)))
+    (check-equal? (object-name save) 'save))
+
+  (test-case "equal by its fields, a procedure and a signal by identity"
+    (define run void)
+    (check-equal? (action 'a "A" #:run run) (action 'a "A" #:run run))
+    (check-not-equal? (action 'a "A" #:run (lambda () (random))) (action 'a "A" #:run (lambda () (random))))
+    (check-not-equal? (action 'a "A" #:run run) (action 'a "B" #:run run))
+    (check-not-equal? (action 'a "A" #:enabled? (signal #t) #:run run) (action 'a "A" #:enabled? (signal #t) #:run run))))

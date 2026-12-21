@@ -14,7 +14,7 @@
 ;; (painting that surface into GTK's target) as measured inside it.
 ;; Prints median, 95th percentile and max per scenario, in milliseconds.
 (require racket/list racket/math racket/class racket/format racket/runtime-path
-         "../host/window.rkt" "../root.rkt" "../element.rkt" "../geom.rkt" "../layout.rkt"
+         "../host/window.rkt" "../root.rkt" "../private/element.rkt" "../geom.rkt" "../layout.rkt"
          "../controls/simple.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt" "../item-source.rkt"
          "../theme/default.rkt")
 

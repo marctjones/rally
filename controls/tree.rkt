@@ -9,7 +9,7 @@
 ;; children is (item -> list of items); #:leaf? says which items have none without asking for them.
 ;; #:label, #:icon, #:item-key, #:enabled? and #:detail are the source's; every other keyword is the
 ;; items element's (#:selected, #:expanded, #:on-select, #:on-expand, #:name ...).
-(require racket/contract/base racket/function "../element.rkt" "../item-source.rkt"
+(require racket/contract/base racket/function "../private/element.rkt" "../item-source.rkt"
          "../elements/list-view.rkt" "base.rkt")
 (provide tree (contract-out [tree? (-> any/c boolean?)]))
 

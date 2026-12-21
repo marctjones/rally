@@ -13,7 +13,7 @@
 ;; 1 px; Home and End go to the limits. Its accessibility role is 'splitter with the position as
 ;; its value and a set-value action. Element style 'split: 'background is the divider's line, the 'hover
 ;; and 'pressed states darken it, 'focused draws the ring.
-(require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../input.rkt"
+(require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../layout.rkt" "../root.rkt" "../input.rkt"
          "../controls/base.rkt")
 (provide split-pane split-pane-type split-pane? split-pane-position draw-split-pane*)
 
@@ -43,8 +43,7 @@
   (unless (= p* (split-pane-position el))
     (set-uncontrolled! el 'position p*)
     (invalidate! el '(measure paint accessibility))
-    (define f (property el 'on-change))
-    (when f (f p*))))
+    (run-callback! el 'on-change p*)))
 
 ;; The divider's rectangle in the element's coordinates.
 (define (divider el)
@@ -134,6 +133,8 @@
   #:on-event on-event
   #:focusable? first-shown?
   #:role 'splitter
-  #:accessibility (hasheq 'value (lambda (el) (split-pane-position el))
-                 'states (lambda (el) (if (h? el) '(horizontal) '(vertical)))
-                 'actions (lambda (el) (hasheq 'set-value (lambda (el v) (when (real? v) (set-position! el v)))))))
+  #:semantics (lambda (el)
+                (semantics #:role 'splitter
+                           #:value (split-pane-position el)
+                           #:states (if (h? el) '(horizontal) '(vertical))
+                           #:actions (hasheq 'set-value (lambda (v) (when (real? v) (set-position! el v)))))))

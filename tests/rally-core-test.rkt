@@ -2,7 +2,7 @@
 ;; Rally's retained tree, properties, element styles, layout, input and the headless host
 ;; (the proving slice's first half, design §5, §6 and §12). No window: everything runs headless.
 (require rackunit racket/class racket/draw racket/list
-         "../geom.rkt" "../element.rkt" "../layout.rkt" "../style.rkt"
+         "../geom.rkt" "../private/element.rkt" "../layout.rkt" "../style.rkt"
          "../theme.rkt" "../root.rkt" "../input.rkt"
          "../controls/base.rkt" "../controls/simple.rkt" "../theme/default.rkt"
          "../host/headless.rkt")

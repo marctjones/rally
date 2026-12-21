@@ -54,8 +54,8 @@
 ;; Accessibility: role 'grid with its row and column counts; the rows in view are 'row nodes holding
 ;; 'cell nodes (and 'column-header and 'row-header ones), each with its row and column index, the
 ;; actions 'select and, when editable, 'set-value.
-(require racket/contract/base racket/math racket/string racket/list
-         "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
+(require racket/contract/base racket/match racket/math racket/string racket/list
+         "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../root.rkt" "../input.rkt"
          "../grid-source.rkt" "../field-model.rkt" (only-in "../accessibility.rkt" vnode)
          (only-in "../look.rkt" text-size fit-text box-pad-x focus-margin)
          "../controls/base.rkt" (only-in "text-field.rkt" draw-text-input* text-input-key text-input-first-visible line-break-symbols))
@@ -65,6 +65,7 @@
           [grid-view? (-> any/c boolean?)]
           [grid-view-selection (-> grid-view? (or/c #f grid-selection?))]
           [grid-view-active-cell (-> grid-view? (or/c #f (cons/c index/c index/c)))]
+          [grid-view-select! (-> grid-view? any/c boolean?)]
           [grid-view-editing? (-> grid-view? boolean?)]
           [grid-view-draft (-> grid-view? (or/c #f string?))]
           [grid-view-begin-edit! (->* (grid-view?) ((or/c #f string?)) boolean?)]
@@ -224,8 +225,7 @@
   (unless (equal? s (grid-view-selection el))
     (set-uncontrolled! el 'selection s)
     (invalidate! el '(paint accessibility))
-    (define f (property el 'on-select))
-    (when f (f s)))
+    (run-callback! el 'on-select s))
   (if (eq? at 'end)
       (grid-view-scroll-to! el (grid-selection-end-row s) (grid-selection-end-column s))
       (grid-view-scroll-to! el (grid-selection-row s) (grid-selection-column s))))
@@ -288,8 +288,7 @@
   (invalidate! el '(paint accessibility))
   (define after (grid-view-draft el))
   (unless (equal? before after)
-    (define f (property el 'on-draft))
-    (when f (f after))))
+    (run-callback! el 'on-draft after)))
 
 ;; Starts editing the active cell with text (its own text when #f); #t when it started.
 (define (grid-view-begin-edit! el [text #f])
@@ -328,7 +327,7 @@
     ;; the application has the edit before the draft ends, so on-draft's #f finds the new text
     (when (and f (or all? (not (and (< r (nrows el)) (< c (ncols el))
                                     (string=? text (grid-source-cell (src el) r c))))))
-      (f (cell-edit range text)))
+      (perform f (cell-edit range text)))
     (set-edit! el #f)))
 
 (define (update-draft! el st)
@@ -390,7 +389,7 @@
     [(and (eq? k 'enter) (not cmd?) (not (mod? e 'control)) (not (mod? e 'meta))) (grid-view-begin-edit! el) #t]
     [(and (memq k '(delete backspace)) (not cmd?))
      (define f (property el 'on-clear))
-     (when (and f (property el 'on-edit) (element-enabled? el)) (f (grid-selection-range s)))
+     (when (and f (property el 'on-edit) (element-enabled? el)) (perform f (grid-selection-range s)))
      (and f #t)]
     [(plain-char? e k)
      (and (grid-view-begin-edit! el (string (key-char k))) #t)]
@@ -425,7 +424,7 @@
     (set-uncontrolled! el 'column-widths (hash-set (property el 'column-widths) c w*))
     (invalidate! el '(paint accessibility))
     (define f (property el 'on-column-resize))
-    (when f (f c w*))))
+    (when f (perform f c w*))))
 
 ;; The width that shows the widest text of column c among the rows in view and its heading.
 (define (fit-width el c)
@@ -504,7 +503,7 @@
      (and (element-enabled? el)
           (or (if (grid-view-editing? el) (on-edit-key el e) (on-grid-key el e))
               ;; a key the grid does not use: the application's (its keymap, its menus' shortcuts)
-              (let ([f (property el 'on-key)]) (and f (f e) #t))))]
+              (let ([f (property el 'on-key)]) (and f (perform #:default #f f e) #t))))]
     [(compose commit) (and (element-enabled? el) (on-text el e))]
     [(pointer-down) (on-pointer-down el e)]
     [(pointer-move) (on-pointer-move el e)]
@@ -645,6 +644,21 @@
   (size (+ (gutter-w el) (for/sum ([c (in-range cols)]) (col-w el c)) 1)
         (+ (heading-h el) (* (row-h el) (max 3 (min 10 (nrows el)))) 1)))
 
+;; Selects the cell or row a key names, as a click would, and brings it into view; #f when there is
+;; none. A key is what the cell's or row's node has: '(cell r c) or '(row r).
+(define (grid-view-select! el key)
+  (match key
+    [(list 'cell (? (below nrows el) r) (? (below ncols el) c)) (select! el (cell-selection r c)) #t]
+    [(list 'row (? (below nrows el) r))
+     #:when (positive? (ncols el))
+     (select! el (grid-selection r 0 r (sub1 (ncols el))) #:scroll-to 'active) #t]
+    [_ #f]))
+(define ((below count el) v) (and (exact-nonnegative-integer? v) (< v (count el))))
+
+;; A row's cells as text, a tab between them: how a table's row is copied.
+(define (row-text s r)
+  (string-join (for/list ([c (in-range (grid-source-columns s))]) (grid-source-cell s r c)) "\t"))
+
 ;; ---- accessibility ------------------------------------------------------------------------------
 
 (define (a11y-rows el)
@@ -662,12 +676,13 @@
            #:bounds (rect x y (col-w el c) rh)
            #:states (if (and range (grid-range-contains? range r c)) '(selected) '())
            #:row-index r #:column-index c
+           #:presents (grid-source-presents s r c) #:text (lambda () (grid-source-cell s r c))
            #:actions (let ([a (hasheq 'select (lambda (arg) (when (and (< r (nrows el)) (< c (ncols el))) (select! el (cell-selection r c)))))])
                        (if (editable-at? el r c)
                            (hash-set a 'set-value
                                      (lambda (v)
                                        (define f (property el 'on-edit))
-                                       (when (and f (string? v)) (f (cell-edit (grid-range r c r c) v)))))
+                                       (when (and f (string? v)) (perform f (cell-edit (grid-range r c r c) v)))))
                            a))))
   (append
    (if (headings? el)
@@ -680,6 +695,7 @@
    (for/list ([r (in-list (shown-rows el))])
      (define y (row-y el r))
      (vnode (list 'row r) 'row (grid-source-row-label s r) #:bounds (rect 0 y w rh) #:row-index r
+            #:text (lambda () (row-text s r))
             #:states (if (and range (<= (grid-range-left range) 0) (>= (grid-range-right range) (sub1 (ncols el)))
                               (<= (grid-range-top range) r (grid-range-bottom range)))
                          '(selected) '())
@@ -714,9 +730,13 @@
   #:on-event on-event
   #:focusable? #t
   #:role 'grid
-  #:accessibility (hasheq 'children a11y-rows
-                          'active (lambda (el)
-                                    (define s (grid-view-selection el))
-                                    (and s (list 'cell (grid-selection-row s) (grid-selection-column s))))
-                          'extras (lambda (el) (list (cons 'row-count (nrows el)) (cons 'column-count (ncols el))))
-                          'states (lambda (el) (if (property el 'on-edit) '(multiselectable) '(multiselectable read-only)))))
+  ;; 'select takes a key as the rows' nodes have them: '(cell r c), or '(row r) for the whole row
+  #:semantics (lambda (el)
+                (semantics #:role 'grid
+                           #:states (if (property el 'on-edit) '(multiselectable) '(multiselectable read-only))
+                           #:actions (hasheq 'select (lambda (key) (grid-view-select! el key)))
+                           #:extras (list (cons 'row-count (nrows el)) (cons 'column-count (ncols el)))))
+  #:rows a11y-rows
+  #:active-row (lambda (el)
+                 (define s (grid-view-selection el))
+                 (and s (list 'cell (grid-selection-row s) (grid-selection-column s)))))

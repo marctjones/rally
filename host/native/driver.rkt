@@ -34,7 +34,7 @@
 ;; burst of input costs one frame per vsync. render! is also the render-now a backend may call
 ;; inside an OS callback (live resize).
 (require racket/contract/base racket/list racket/math racket/class racket/draw
-         "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../element.rkt" "../../root.rkt"
+         "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt"
          "../../accessibility-bridge.rkt" "backend.rkt")
 
 (struct native-window (backend handle root [bitmap #:mutable] [pending? #:mutable]

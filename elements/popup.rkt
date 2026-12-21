@@ -14,7 +14,7 @@
 ;; or #:anchor, a rectangle in the parent's coordinates (a menu bar's title); #:placement is 'below
 ;; or 'right; #:match-width? gives the content at least the anchor's width.
 ;; A modal popup (the default: menus, lists) takes the focus and the pointer while open.
-(require racket/contract/base racket/list "../geom.rkt" "../element.rkt" "../root.rkt"
+(require racket/contract/base racket/list "../geom.rkt" "../private/element.rkt" "../root.rkt"
          (only-in "../look.rkt" focus-margin) "../controls/base.rkt")
 (provide popup popup-type
          (contract-out [popup? (-> any/c boolean?)]
@@ -62,8 +62,7 @@
 (define (dismissed! el)
   (hash-remove! (element-data el) 'shown)
   (set-uncontrolled! el 'open? #f)
-  (define f (property el 'on-dismiss))
-  (when f (f)))
+  (run-callback! el 'on-dismiss))
 
 (define-element popup
   #:properties (properties [open? #f measure #:contract boolean?]
@@ -77,4 +76,4 @@
   #:layout (lambda (el c) (sync! el) (size 0 0))
   #:hit (lambda (el x y) #f)
   #:role 'generic-container
-  #:accessibility (hasheq 'out-of-flow? #t))
+  #:out-of-flow? #t)

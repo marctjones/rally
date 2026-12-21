@@ -13,7 +13,7 @@
 ;; column (or a row, with #:orientation 'horizontal) that takes a column's keywords.
 ;;
 ;;   (signal-view files (lambda (f) (file-row f)) #:key file-path #:gap 2)
-(require racket/contract/base "../geom.rkt" "../element.rkt" "../layout.rkt" "../view.rkt")
+(require racket/contract/base "../geom.rkt" "../private/element.rkt" "../layout.rkt" "../view.rkt")
 (provide (rename-out [make-signal-view signal-view]) signal-view-type
          (contract-out [signal-view? (-> any/c boolean?)]
                        [signal-view-child (-> signal-view? (or/c #f element?))]))

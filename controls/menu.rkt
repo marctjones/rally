@@ -22,7 +22,7 @@
 ;; Keys and pointer are the items primitive's menu profile: Up and Down over the enabled items,
 ;; wrapping; Home, End; a letter jumps (or runs the item it marks); Return, Space or a click runs;
 ;; Escape closes (the root's).
-(require racket/contract/base "../element.rkt" "../root.rkt" "../item-source.rkt" (only-in "../menu-bar.rkt" menu-label-text menu-label-mnemonic menu-separator)
+(require racket/contract/base "../private/element.rkt" "../root.rkt" "../item-source.rkt" (only-in "../menu-bar.rkt" menu-label-text menu-label-mnemonic menu-separator)
          "../elements/list-view.rkt")
 (struct menu-item (label action enabled? shortcut check) #:transparent)
 (define entries/c (listof (or/c menu-item? 'separator)))

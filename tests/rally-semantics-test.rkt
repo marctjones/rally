@@ -1,0 +1,140 @@
+#lang racket/base
+;; Semantics (docs/DESIGN.md §7 and §11; rally #120, #145, #150): what elements and rows mean is
+;; declared once and read once. Headless.
+(require rackunit racket/list
+         "../geom.rkt" "../element.rkt" "../signal.rkt" "../layout.rkt" "../root.rkt" "../semantics.rkt" "../action.rkt"
+         "../accessibility.rkt" "../accessibility-bridge.rkt" "../item-source.rkt" "../grid-source.rkt"
+         "../elements/text.rkt" "../elements/image.rkt" "../elements/button.rkt" "../elements/text-field.rkt"
+         "../elements/list-view.rkt" "../elements/grid-view.rkt" "../elements/popup.rkt" "../elements/scroll-area.rkt"
+         "../elements/signal-view.rkt" "../elements/split-pane.rkt" "../elements/menu-strip.rkt" "../tooltip.rkt"
+         "../theme/default.rkt" "../host/headless.rkt")
+
+(define (nodes-with el #:role [role #f] #:name [name #f])
+  (let loop ([ns (list (accessibility-root el))])
+    (append* (for/list ([n (in-list ns)])
+               (define rest (loop (accessibility-node-children n)))
+               (if (and (or (not role) (eq? (accessibility-node-role n) role))
+                        (or (not name) (equal? (accessibility-node-name n) name)))
+                   (cons n rest)
+                   rest)))))
+(define (show el #:width [w 300] #:height [h 200]) (make-headless el #:width w #:height h #:theme light-theme))
+
+;; The rule that keeps accessibility, Copy and Find from being forgotten: a type with text or rows
+;; says what it means. Every element type Rally defines is required above, so all are registered.
+(test-case "every element type that shows text or rows gives semantics"
+  (define types (element-types))
+  (check-true (>= (length types) 14) "the types are registered as define-element runs")
+  (for ([t (in-list types)])
+    (define names (element-type-properties t))
+    (when (or (element-type-has-rows? t) (memq 'text names) (memq 'source names) (memq 'placeholder names))
+      (check-true (element-type-has-semantics? t) (format "~a shows text or rows but has no #:semantics" (element-type-name t))))))
+
+(test-case "a value the element's hook gives wrongly is refused with the field's name"
+  (check-exn exn:fail:contract? (lambda () (semantics #:role "button")))
+  (check-exn exn:fail:contract? (lambda () (semantics #:role 'button #:live 'loud)))
+  (check-exn exn:fail:contract? (lambda () (semantics #:role 'x #:relations (hasheq 'near '())))))
+
+(define-element card
+  #:merge-children? #t
+  #:semantics (lambda (el) (semantics #:role 'group #:actions (list (action 'open "Open" #:run void)))))
+(define-element ornament #:exclude-children? #t)
+
+(test-case "merged children name the element and add their actions; excluded ones are not nodes"
+  (define c (card (text "Ada") (button "Call")))
+  (define top (column c (ornament (text "hidden"))))
+  (show top)
+  (define n (car (nodes-with top #:name "Ada Call")))
+  (check-equal? (accessibility-node-action-names n) '(open press))
+  (check-equal? (accessibility-node-children n) '())
+  (check-equal? (accessibility-node-read-text n) "Ada Call")
+  (check-equal? (nodes-with top #:name "hidden") '()))
+
+(test-case "a label names a field, by its key or itself"
+  (define field (text-field "" #:labelled-by '(name-label) #:described-by '(hint)))
+  (define top (column (text "Full name" #:key 'name-label) (row field) (text "As on your passport" #:key 'hint)))
+  (show top)
+  (define n (car (nodes-with top #:role 'text-input #:name "Full name")))
+  (check-equal? (accessibility-node-id n) (element-id field))
+  (define hint (car (nodes-with top #:name "As on your passport")))
+  (check-equal? (hash-ref (accessibility-node-relations n) 'described-by) (list (accessibility-node-id hint)))
+  ;; two that name each other end, and an own name wins
+  (define a (text-field "" #:labelled-by '(b) #:key 'a)) (define b (text-field "" #:labelled-by '(a) #:key 'b #:name "B"))
+  (define both (column a b))
+  (show both)
+  (check-equal? (length (nodes-with both #:name "B")) 2))
+
+(test-case "a live element's change is announced once, and the first tree announces nothing"
+  (define status (signal "Editing")) (define title (signal "Draft"))
+  (define top (column (text title) (row #:live 'polite (text status))))
+  (define hl (show top))
+  (define updates '())
+  (attach-accessibility! (headless-root hl) (lambda (u) (set! updates (cons u updates))))
+  (check-equal? (accessibility-update-announcements (car updates)) '())
+  (signal-set! status "Saved")
+  (signal-set! title "Final")
+  (headless-frame! hl)
+  (check-equal? (accessibility-update-announcements (car updates)) '((polite . "Saved")))
+  (headless-frame! hl)
+  (check-equal? (length updates) 2))
+
+(test-case "a field's text runs, caret and selection, and setting them"
+  (define field (text-field "Ada Lovelace" #:name "Name"))
+  (define hl (show (column field)))
+  (define s (attach-accessibility! (headless-root hl) void))
+  (define (content) (accessibility-node-content (accessibility-session-node s (element-id field))))
+  (check-true (accessibility-action! s (element-id field) 'set-selection '(0 . 3)))
+  (headless-frame! hl)
+  (check-equal? (text-content-anchor (content)) 0)
+  (check-equal? (text-content-caret (content)) 3)
+  (check-equal? (map text-run-text (text-content-runs (content))) '("Ada Lovelace"))
+  (accessibility-action! s (element-id field) 'replace-selection "Augusta")
+  (headless-frame! hl)
+  (check-equal? (text-field-value field) "Augusta Lovelace")
+  (check-equal? (text-content-caret (content)) 7)
+  (accessibility-action! s (element-id field) 'set-selection '(2 . 9999))
+  (headless-frame! hl)
+  (check-equal? (text-content-caret (content)) 16 "a position past the end is the end"))
+
+(struct note (id title))
+(test-case "10,000 rows: a row in view has its value and text; one out of view is selected by its key"
+  (define notes (for/list ([i (in-range 10000)]) (note i (format "Note ~a" i))))
+  (define reads 0)
+  (define chosen #f)
+  (define lst (list-view #:source (list-source notes #:key note-id #:label note-title
+                                               #:text (lambda (n) (set! reads (add1 reads)) (string-append (note-title n) " body")))
+                         #:name "Notes" #:on-select (lambda (n) (set! chosen n))))
+  (define hl (show lst))
+  (define s (attach-accessibility! (headless-root hl) void))
+  (headless-frame! hl)
+  (check-equal? reads 0 "no frame and no bridge update reads a row's text")
+  (define row (car (nodes-with lst #:name "Note 1")))
+  (check-eq? (accessibility-node-presents row) (cadr notes))
+  (check-equal? (accessibility-node-read-text row) "Note 1 body")
+  (check-equal? (nodes-with lst #:name "Note 9000") '())
+  (check-true (accessibility-action! s (element-id lst) 'select 9000))
+  (headless-frame! hl)
+  (check-equal? (note-id chosen) 9000)
+  (check-equal? (accessibility-node-states (car (nodes-with lst #:name "Note 9000"))) '(selected))
+  (check-false (list-view-select! lst 'no-such-key)))
+
+(test-case "a grid's cell and row are selected by key, and a row's text is its cells"
+  (define g (grid-view #:source (grid-source #:rows (lambda () 1000) #:columns (lambda () 3)
+                                             #:cell (lambda (r c) (format "~a,~a" r c))
+                                             #:presents (lambda (r c) (cons r c)))))
+  (show g)
+  (check-true (grid-view-select! g '(cell 700 2)))
+  (check-equal? (grid-view-active-cell g) '(700 . 2))
+  (define cell (car (nodes-with g #:role 'cell #:name "700,2")))
+  (check-equal? (accessibility-node-presents cell) '(700 . 2))
+  (check-true (grid-view-select! g '(row 3)))
+  (check-equal? (grid-selection-range (grid-view-selection g)) (grid-range 3 0 3 2))
+  (check-equal? (accessibility-node-read-text (car (nodes-with g #:role 'row #:name "4"))) "3,0\t3,1\t3,2")
+  (check-false (grid-view-select! g '(cell 1000 0))))
+
+(test-case "presents is carried as it is, and #:role and #:name win over the type's"
+  (define v (box 'opaque))
+  (define t (text "Ada" #:presents v #:role 'heading #:name "A person"))
+  (check-eq? (semantics-presents (element-semantics t)) v)
+  (check-equal? (semantics-role (element-semantics t)) 'heading)
+  (check-equal? (semantics-name (element-semantics t)) "A person")
+  (check-equal? (semantics-text (element-semantics t)) "Ada"))

@@ -11,7 +11,7 @@
 ;;
 ;; It accepts every keyword of grid-view, plus #:cell-bar? (#t: #f leaves only the grid). The bar
 ;; keeps line breaks (they show as symbols), so editing a cell there never changes text it did not touch.
-(require racket/contract/base "../element.rkt" "../layout.rkt" "../root.rkt" "../input.rkt"
+(require racket/contract/base "../private/element.rkt" "../layout.rkt" "../root.rkt" "../input.rkt"
          "../grid-source.rkt" "../elements/grid-view.rkt" "../elements/text-field.rkt" "../elements/text.rkt"
          "base.rkt")
 (provide data-grid

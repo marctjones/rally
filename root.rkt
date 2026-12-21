@@ -35,7 +35,7 @@
 ;; t is a theme value (theme.rkt) or a thunk giving one (an application's source that follows light
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
-(require racket/contract/base racket/list "geom.rkt" "element.rkt" "layout.rkt" "style.rkt" "input.rkt" "theme.rkt" "tooltip.rkt"
+(require racket/contract/base racket/list "geom.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "theme.rkt" "tooltip.rkt"
          (only-in "gfx.rkt" call-with-clip call-with-translation))
 (define real/c (and/c real? (not/c negative?)))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
@@ -264,8 +264,9 @@
   (and (key-event? e) (eq? (key-event-type e) 'key-down)
        (let ([keys (property target 'keys)] [k (key-event-key e)] [mods (key-event-mods e)])
          (and (positive? (hash-count keys))
-              (hash-ref keys (if (null? mods) k (append (sort mods symbol<?) (list k)))
-                        (lambda () (and (null? mods) #f)))))))
+              (let ([f (hash-ref keys (if (null? mods) k (append (sort mods symbol<?) (list k))) #f)])
+                ;; an action that cannot run now does not take its key
+                (and f (or (not (action? f)) (action-enabled-now? f)) f))))))
 
 ;; Sends e to el, then up its ancestors, each seeing the pointer in its own coordinates: first, for
 ;; a key, the element's own key bindings (an application's #:keys win over what the element does
@@ -276,7 +277,7 @@
     (define a (element-absolute-bounds target))
     (define e* (event-at e (- (event-x e) (rect-x a)) (- (event-y e) (rect-y a))))
     (or (let ([action (binding-for target e)])
-          (and action (begin (action) #t)))
+          (and action (begin (perform action) #t)))
         (and ((element-type-on-event (element-type target)) target e*) #t))))
 
 ;; An element sends itself an event (a button pressed from the keyboard fires 'click).
@@ -455,7 +456,7 @@
 (define (dismiss-top! r)
   (define o (car (modal-overlays r)))
   (root-close-overlay! r (overlay-element o))
-  ((overlay-on-dismiss o)))
+  (perform (overlay-on-dismiss o)))
 
 (define (root-overlays* r) (map overlay-element (root-overlays r)))
 

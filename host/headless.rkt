@@ -12,7 +12,7 @@
 ;;   (headless-resize! hl w h) (headless-root hl)
 ;;
 ;; Each input runs a frame after it, as a window's event loop would.
-(require racket/contract/base racket/class racket/draw "../geom.rkt" "../gfx.rkt" "../theme.rkt" "../element.rkt" "../root.rkt")
+(require racket/contract/base racket/class racket/draw "../geom.rkt" "../gfx.rkt" "../theme.rkt" "../private/element.rkt" "../root.rkt")
 (define size/c (and/c real? (not/c negative?)))
 (define damage/c (listof rect?))
 (define (at/c) (-> headless? real? real? damage/c))

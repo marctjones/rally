@@ -12,7 +12,7 @@
 ;; share leftover space by their `grow`), and grid (pixel, auto and fractional tracks; children name
 ;; their cell with the attached grid-row, grid-column, row-span and column-span). Start and end, not
 ;; left and right: a horizontal stack runs right to left under direction 'rtl.
-(require racket/contract/base racket/list racket/math "geom.rkt" "property.rkt" "element.rkt")
+(require racket/contract/base racket/list racket/math "geom.rkt" "property.rkt" "private/element.rkt")
 (provide row column stack stack-type grid grid-type auto
          (contract-out
           [layout-child! (-> element? bc? size?)]

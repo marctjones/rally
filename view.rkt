@@ -11,7 +11,7 @@
 ;;
 ;; An element's properties bind to signals by being given one (element.rkt), so components are
 ;; ordinary closures: (define (name-row name-sig) (row (text name-sig) ...)).
-(require racket/contract/base racket/list "element.rkt" "signal.rkt" "layout.rkt")
+(require racket/contract/base racket/list "private/element.rkt" "signal.rkt" "layout.rkt")
 (provide (contract-out
           [keyed-children! (->* (element? signal? #:make (-> any/c element?)) (#:key (-> any/c any/c)) any)]))
 
@@ -29,5 +29,10 @@
     (set-children! parent kids))
   (reconcile! (signal-ref items))
   (define wb (make-weak-box parent))
-  (signal-observe! items (lambda (lst) (when (weak-box-value wb) (reconcile! lst))))
+  ;; the closure holds parent only through reconcile!, so it must not be kept by a signal that
+  ;; outlives parent: the observer reaches it through parent's own data
+  (hash-set! (element-data parent) 'reconcile reconcile!)
+  (signal-observe! items (lambda (lst)
+                           (define p (weak-box-value wb))
+                           (if p ((hash-ref (element-data p) 'reconcile) lst) signal-drop)))
   parent)

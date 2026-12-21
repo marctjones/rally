@@ -1,117 +1,375 @@
 #lang racket/base
-;; Signals (layer 1; design §7): Rally's state. A signal is a value that tells what depends on it
-;; when it changes. Views read signals; callbacks set them: data flows one way.
+;; Signals (layer 1; docs/DESIGN.md §5): Rally's state. A signal is a value that tells what depends on
+;; it when it changes. Views read signals; callbacks set them: data flows one way.
 ;;
-;;   (signal v)                  a writable signal holding v (equal? values are no change)
-;;   (signal-ref s)              its value now
+;;   (signal v #:equal? same?)   a writable signal holding v; a value same? as the last is no change
+;;   (signal-ref s)              its value now; inside a computed signal's thunk, a dependency too
+;;   (signal-peek s)             its value now, and no dependency
 ;;   (signal-set! s v)           set a writable signal
 ;;   (signal-update! s f)        set it to (f value)
-;;   (computed thunk)            a read-only signal: the thunk's value, made again when a signal the
-;;                               thunk read (with signal-ref) changes; it reads what it needs each time
+;;   (signal-post! s v)          set it from another thread: queued for the interface thread
+;;   (computed thunk #:equal? same?)   a read-only signal: the thunk's value, made when it is read and
+;;                               again only when a signal the thunk read has changed since
 ;;   (signal-map f s ...)        a read-only signal: (f (signal-ref s) ...), for the common case
 ;;   (signal-observe! s proc)    call (proc value) on each change; gives a procedure that stops it
 ;;   (with-transaction body ...) changes inside run their observers once, after the outermost
-;;                               transaction ends, in the order the signals changed: no observer sees
-;;                               a half-made update (two fields that must agree are set together)
+;;                               transaction ends: writable signals in the order they changed, then
+;;                               computed ones in the order they were made. No observer sees a
+;;                               half-made update (two fields that must agree are set together)
+;;
+;; How a change travels: dirtiness is pushed, values are pulled. Setting a signal marks everything
+;; computed from it stale and computes nothing. Reading a stale signal first brings what it read
+;; last time up to date, in the order it read them, and runs its thunk only when one of those has a
+;; new version. So a computed signal runs at most once per change, never for a value nobody reads,
+;; and never sees one source new and another old. same? cuts a change off: a recomputed value that is
+;; the same keeps its version, and what depends on it does not run.
+;;
+;; Observers are an application's code, so each is called through the one invoker (invoker.rkt):
+;; one that raises is reported, and the others still run.
 ;;
 ;; An element property given a signal follows it (element.rkt's constructor binds it), so a view is
 ;; a function from signals to elements, and the store is whatever signals the application keeps.
-;; Only writable signals can be set: a computed one is replaced at its sources' next change anyway.
-(require racket/contract/base racket/list)
+;;
+;; Threads: the signal graph belongs to the interface thread. Another thread uses signal-post!; the
+;; host runs what was posted (run-posted-signals!) as one transaction at its loop's next turn.
+(require racket/contract/base racket/list "invoker.rkt")
+(define same/c (-> any/c any/c any/c))
 (provide
  with-transaction
  (contract-out
-  [signal (->* (any/c) (#:name (or/c #f symbol? string?)) writable-signal?)]
+  [signal (->* (any/c) (#:name (or/c #f symbol? string?) #:equal? same/c) writable-signal?)]
   [signal? (-> any/c boolean?)]
   [writable-signal? (-> any/c boolean?)]
   [signal-ref (-> signal? any/c)]
+  [signal-peek (-> signal? any/c)]
   [signal-set! (-> writable-signal? any/c any/c)]
   [signal-update! (-> writable-signal? (-> any/c any/c) any/c)]
-  [computed (-> (-> any/c) signal?)]
-  [signal-map (->* ((unconstrained-domain-> any/c) signal?) #:rest (listof signal?) signal?)]
+  [signal-post! (-> writable-signal? any/c void?)]
+  [computed (->* ((-> any/c)) (#:name (or/c #f symbol? string?) #:equal? same/c) signal?)]
+  [signal-map (->* ((unconstrained-domain-> any/c) signal?) (#:equal? same/c) #:rest (listof signal?) signal?)]
   [signal-observe! (-> signal? (-> any/c any/c) (-> void?))]
-  [call-with-transaction (-> (-> any/c) any/c)]
+  [call-with-transaction (-> (-> any) any)]
+  ;; for a host: run what other threads posted, and hear when something is posted
+  [run-posted-signals! (-> void?)]
+  [set-signal-wake! (-> (-> any) void?)]
+  ;; for tests: how many observers and computed signals hang on s
   [signal-observer-count (-> signal? exact-nonnegative-integer?)])
- ;; for weak observers (element.rkt): an observer that returns it is removed
+ ;; for weak observers (element.rkt, view.rkt): an observer that returns it is removed
  signal-drop)
 
-;; sources: #f for a writable signal; for a computed one, the signals it read last time, held so a
-;; chain of computed signals lives as long as its end does.
-(struct sig ([value #:mutable] [observers #:mutable] name [sources #:mutable])
+;; version: a number that moves on when the value changes. observers: observer -> #t, and dependents:
+;; computed signal -> #t, held weakly, so one nobody keeps is collected with its observers; each #f
+;; until first needed. id: signals in the order they were made.
+(struct sig ([value #:mutable] [version #:mutable] [observers #:mutable] [dependents #:mutable] name same? id)
   #:property prop:object-name (struct-field-index name))
+;; reads: the signals the thunk read last time and the version each had, in the order it read them,
+;; or #f before the first run. They are held strongly, so a chain of computed signals lives as long
+;; as its end does. stale?: something it depends on may have changed. failure: #f, or a box of what
+;; the thunk raised, which each reader gets.
+(struct derived sig (thunk [reads #:mutable] [stale? #:mutable] [failure #:mutable] [running? #:mutable]))
+;; seen: the version it was last told, so a change is told once however notifications nest.
+(struct observer (proc id [seen #:mutable] [on? #:mutable]))
+
+(define next-id 0)
+(define (fresh-id!) (set! next-id (add1 next-id)) next-id)
+
 (define (signal? v) (sig? v))
-(define (writable-signal? v) (and (sig? v) (not (sig-sources v))))
-(define (signal v #:name [name #f]) (sig v '() name #f))
+(define (writable-signal? v) (and (sig? v) (not (derived? v))))
+(define (signal v #:name [name #f] #:equal? [same? equal?]) (sig v 0 #f #f name same? (fresh-id!)))
+(define (computed thunk #:name [name #f] #:equal? [same? equal?])
+  (derived (void) 0 #f #f name same? (fresh-id!) thunk #f #t #f #f))
+(define (signal-map f #:equal? [same? equal?] . ss)
+  (computed (lambda () (apply f (map signal-ref ss))) #:equal? same?))
 
 (define signal-drop (string->uninterned-symbol "signal-drop"))
 
-;; While a computed signal's thunk runs, the signals it reads.
+(define (bump! s) (set-sig-version! s (add1 (sig-version s))))
+
+;; ---- reading ----------------------------------------------------------------------------------------
+
+;; While a computed signal's thunk runs, what it has read: signal -> version, and the order.
+(struct tracker (versions [order #:mutable]))
 (define reading (make-parameter #f))
+
 (define (signal-ref s)
-  (define r (reading))
-  (when (and r (not (memq s (unbox r)))) (set-box! r (cons s (unbox r))))
+  (refresh! s)
+  (define t (reading))
+  (when (and t (not (hash-ref (tracker-versions t) s #f)))
+    (hash-set! (tracker-versions t) s (sig-version s))
+    (set-tracker-order! t (cons s (tracker-order t))))
+  (value-of s))
+
+(define (signal-peek s) (refresh! s) (value-of s))
+
+(define (value-of s)
+  (define failure (and (derived? s) (derived-failure s)))
+  (when failure (raise (unbox failure) #t))
   (sig-value s))
 
-;; The pending changes of the transaction in progress: signals in the order they changed.
+;; Brings s up to date. What its thunk raises is kept, not raised here.
+(define (refresh! s)
+  (when (derived? s)
+    (when (derived-running? s)
+      (raise-arguments-error 'signal-ref "a computed signal depends on itself" "signal" s))
+    (when (derived-stale? s)
+      (if (or (not (derived-reads s)) (ormap changed-since? (derived-reads s)))
+          (recompute! s)
+          (set-derived-stale?! s #f)))))
+(define (changed-since? read)
+  (refresh! (car read))
+  (not (= (cdr read) (sig-version (car read)))))
+
+(define (recompute! s)
+  (define t (tracker (make-hasheq) '()))
+  (define done? #f)
+  (define-values (v failure)
+    (dynamic-wind
+     ;; not stale from here, so a change while the thunk runs marks it again
+     (lambda () (set-derived-running?! s #t) (set-derived-stale?! s #f))
+     (lambda ()
+       (begin0
+         (with-handlers ([(lambda (e) (not (exn:break? e))) (lambda (e) (values (void) (box e)))])
+           (values (parameterize ([reading t]) ((derived-thunk s))) #f))
+         (set! done? #t)))
+     ;; a break or a jump out leaves it to be computed again
+     (lambda () (set-derived-running?! s #f) (unless done? (set-derived-stale?! s #t)))))
+  (define first-run? (not (derived-reads s)))
+  (define had-failed? (derived-failure s))
+  (follow! s (for/list ([r (in-list (reverse (tracker-order t)))]) (cons r (hash-ref (tracker-versions t) r))))
+  (set-derived-failure! s failure)
+  (when (or failure first-run? had-failed? (not ((sig-same? s) (sig-value s) v)))
+    (set-sig-value! s v)
+    (bump! s)))
+
+;; s depends on exactly the signals of reads.
+(define (follow! s reads)
+  (define now (for/hasheq ([r (in-list reads)]) (values (car r) #t)))
+  (for ([r (in-list (or (derived-reads s) '()))] #:unless (hash-ref now (car r) #f))
+    (hash-remove! (sig-dependents (car r)) s))
+  (for ([r (in-list reads)])
+    (unless (sig-dependents (car r)) (set-sig-dependents! (car r) (make-weak-hasheq)))
+    (hash-set! (sig-dependents (car r)) s #t))
+  (set-derived-reads! s reads))
+
+;; ---- changing ---------------------------------------------------------------------------------------
+
+;; The transaction in progress: the observed signals that changed, or may have -> the order in which
+;; they did.
 (define pending (make-parameter #f))
 
-(define (notify! s)
-  (define v (sig-value s))
-  (define dropped
-    (for/list ([p (in-list (reverse (sig-observers s)))] #:when (eq? (p v) signal-drop)) p))
-  (unless (null? dropped)
-    (set-sig-observers! s (filter (lambda (p) (not (memq p dropped))) (sig-observers s)))))
-
-(define (signal-set! s v) (set-value! s v))
-(define (set-value! s v)
-  (unless (equal? v (sig-value s))
+(define (signal-set! s v)
+  (unless ((sig-same? s) (sig-value s) v)
     (set-sig-value! s v)
+    (bump! s)
     (define p (pending))
-    (if p
-        (unless (memq s (unbox p)) (set-box! p (cons s (unbox p))))
-        (notify! s)))
+    (cond [p (mark! s p)]
+          [else (let ([p (make-hasheq)]) (mark! s p) (settle! p))]))
   v)
-(define (signal-update! s f) (set-value! s (f (sig-value s))))
+(define (signal-update! s f) (signal-set! s (f (sig-value s))))
+
+;; s changed: everything computed from it is stale, and the observed among them are to be told. A
+;; signal already stale was marked by an earlier change, and so was all that depends on it.
+(define (mark! s p)
+  (when (observed? s) (hash-ref! p s (lambda () (hash-count p))))
+  (when (sig-dependents s)
+    (for ([d (in-list (hash-keys (sig-dependents s)))] #:unless (derived-stale? d))
+      (set-derived-stale?! d #t)
+      (mark! d p))))
+
+;; Tells the observers of what changed. An observer may set signals: that change settles inside it.
+(define (settle! p)
+  (define-values (computeds writables) (partition derived? (hash-keys p)))
+  (for ([s (in-list (append (sort writables < #:key (lambda (s) (hash-ref p s))) (sort computeds < #:key sig-id)))])
+    (notify! s)))
+
+(define (notify! s)
+  (for ([o (in-list (sort (hash-keys (or (sig-observers s) (hasheq))) < #:key observer-id))])
+    ;; brought up to date for each: an observer before this one may have changed it again, and
+    ;; then told this one too
+    (refresh! s)
+    (define failure (and (derived? s) (derived-failure s)))
+    (unless (or (not (observer-on? o)) (= (observer-seen o) (sig-version s)))
+      (set-observer-seen! o (sig-version s))
+      (define answer
+        ;; an observer's own reads are no dependency of a computed signal that set s
+        (parameterize ([reading #f])
+          (if failure
+              (invoke-callback raise (unbox failure))
+              (invoke-callback (observer-proc o) (sig-value s)))))
+      (when (eq? answer signal-drop) (stop! s o)))))
 
 (define (call-with-transaction thunk)
   (cond
     [(pending) (thunk)]
     [else
-     (define p (box '()))
-     (define result (parameterize ([pending p]) (thunk)))
-     ;; observers may change signals again: each round runs outside the transaction
-     (for ([s (in-list (reverse (unbox p)))]) (notify! s))
-     result]))
+     (define p (make-hasheq))
+     ;; a body that raises has still changed what it set before that: the observers hear of it
+     (begin0
+       (with-handlers ([void (lambda (e) (settle! p) (raise e #t))])
+         (parameterize ([pending p]) (thunk)))
+       (settle! p))]))
 (define-syntax-rule (with-transaction body ...) (call-with-transaction (lambda () body ...)))
 
+;; ---- observing --------------------------------------------------------------------------------------
+
+(define (observed? s) (and (sig-observers s) (positive? (hash-count (sig-observers s)))))
+
+;; Reading s first makes a computed signal known to its sources, so their changes reach it. The
+;; procedure returned holds s: whoever keeps either keeps the observation.
 (define (signal-observe! s proc)
-  (set-sig-observers! s (cons proc (sig-observers s)))
-  (lambda () (set-sig-observers! s (remq proc (sig-observers s)))))
+  (signal-peek s)
+  (unless (sig-observers s) (set-sig-observers! s (make-hasheq)))
+  (define o (observer proc (fresh-id!) (sig-version s) #t))
+  (hash-set! (sig-observers s) o #t)
+  (lambda () (stop! s o)))
+(define (stop! s o)
+  (set-observer-on?! o #f)
+  (hash-remove! (sig-observers s) o))
 
-;; A computed signal is held weakly by its sources, so one nobody keeps is dropped with its
-;; observers. Each run of the thunk records what it read; the signal then observes exactly those.
-(define (computed thunk)
-  (define c (sig (void) '() #f '()))
-  (define wb (make-weak-box c))
-  (define (on-change _)
-    (define c (weak-box-value wb))
-    (if c (begin (run! c) (void)) signal-drop))
-  (define (run! c)
-    (define r (box '()))
-    (define v (parameterize ([reading r]) (thunk)))
-    (define now (reverse (unbox r)))
-    (define before (sig-sources c))
-    (for ([s (in-list before)] #:unless (memq s now))
-      (set-sig-observers! s (remq on-change (sig-observers s))))
-    (for ([s (in-list now)] #:unless (memq s before))
-      (set-sig-observers! s (cons on-change (sig-observers s))))
-    (set-sig-sources! c now)
-    (set-value! c v))
-  (parameterize ([reading #f]) (run! c))
-  c)
+(define (signal-observer-count s)
+  (+ (if (sig-observers s) (hash-count (sig-observers s)) 0)
+     (if (sig-dependents s) (length (hash-keys (sig-dependents s))) 0)))
 
-(define (signal-map f . ss)
-  (computed (lambda () (apply f (map signal-ref ss)))))
+;; ---- other threads ----------------------------------------------------------------------------------
 
-;; How many observers s has: for tests that nothing is left behind.
-(define (signal-observer-count s) (length (sig-observers s)))
+;; What other threads posted, newest first, and the host's procedure that wakes its loop. One process
+;; has one interface thread, so there is one queue; a box swapped whole needs no lock.
+(define posted (box '()))
+(define wake void)
+(define (set-signal-wake! f) (set! wake f))
+
+(define (signal-post! s v)
+  (define write (cons s v))
+  (let loop ()
+    (define old (unbox posted))
+    (unless (box-cas! posted old (cons write old)) (loop)))
+  (wake)
+  (void))
+
+(define (run-posted-signals!)
+  (define writes
+    (let loop ()
+      (define old (unbox posted))
+      (if (box-cas! posted old '()) (reverse old) (loop))))
+  (unless (null? writes)
+    (with-transaction (for ([w (in-list writes)]) (signal-set! (car w) (cdr w)))))
+  (void))
+
+(module+ test
+  (require rackunit)
+  ;; Runs body with invoker.rkt's direct invoker, so a check that fails in an observer fails the test.
+  (define-syntax-rule (direct body ...) (parameterize ([current-invoker direct-invoker]) body ...))
+
+  (test-case "a diamond recomputes each signal once, and never sees a mixed state"
+    (define runs 0) (define seen '())
+    (define a (signal 1))
+    (define b (signal-map add1 a))
+    (define c (signal-map (lambda (v) (* 10 v)) a))
+    (define d (computed (lambda ()
+                          (set! runs (add1 runs))
+                          (define-values (x y) (values (signal-ref b) (signal-ref c)))
+                          (set! seen (cons (list x y) seen))
+                          (list x y))))
+    (define told '())
+    (direct
+     (signal-observe! d (lambda (v) (set! told (cons v told))))
+     (signal-set! a 2) (signal-set! a 3))
+    (check-equal? runs 3)
+    (check-equal? seen '((4 30) (3 20) (2 10)))
+    (check-equal? told '((4 30) (3 20))))
+
+  (test-case "a computed signal nobody reads never runs"
+    (define runs 0)
+    (define a (signal 1))
+    (define b (computed (lambda () (set! runs (add1 runs)) (signal-ref a))))
+    (signal-set! a 2) (signal-set! a 3)
+    (check-equal? runs 0)
+    (check-equal? (signal-ref b) 3)
+    (check-equal? (signal-ref b) 3)
+    (check-equal? runs 1))
+
+  (test-case "an equal value stops the change there"
+    (define runs 0)
+    (define n (signal 1))
+    (define odd (signal-map odd? n))
+    (define label (computed (lambda () (set! runs (add1 runs)) (if (signal-ref odd) "odd" "even"))))
+    (check-equal? (signal-ref label) "odd")
+    (signal-set! n 3)
+    (check-equal? (signal-ref label) "odd")
+    (check-equal? runs 1))
+
+  (test-case "#:equal? decides what is a change"
+    (define told 0)
+    (define s (signal (list 1) #:equal? eq?))
+    (signal-observe! s (lambda (_) (set! told (add1 told))))
+    (signal-set! s (list 1))
+    (check-equal? told 1)
+    (signal-set! s (signal-ref s))
+    (check-equal? told 1)
+    (define m (signal-map (lambda (v) (list (length v))) s #:equal? eq?))
+    (signal-observe! m (lambda (_) (set! told (add1 told))))
+    (signal-set! s (list 2))
+    (check-equal? told 3))
+
+  (test-case "signal-peek reads without depending"
+    (define runs 0)
+    (define a (signal 1)) (define b (signal 10))
+    (define c (computed (lambda () (set! runs (add1 runs)) (+ (signal-ref a) (signal-peek b)))))
+    (check-equal? (signal-ref c) 11)
+    (signal-set! b 20)
+    (check-equal? (signal-ref c) 11)
+    (check-equal? runs 1)
+    (signal-set! a 2)
+    (check-equal? (signal-ref c) 22))
+
+  (test-case "an observer that raises does not stop the others"
+    (define told '())
+    (define s (signal 0))
+    (signal-observe! s (lambda (_) (error "the first observer fails")))
+    (signal-observe! s (lambda (v) (set! told (cons v told))))
+    (parameterize ([current-invoker (lambda (thunk default) (with-handlers ([void (lambda (_) default)]) (thunk)))])
+      (signal-set! s 1))
+    (check-equal? told '(1)))
+
+  (test-case "an observer that sets the signal again: each hears each value at most once, the last one last"
+    (define told '())
+    (define s (signal 0))
+    (direct
+     (signal-observe! s (lambda (v) (when (= v 1) (signal-set! s 2))))
+     (signal-observe! s (lambda (v) (set! told (cons v told))))
+     (signal-set! s 1))
+    (check-equal? told '(2)))
+
+  (test-case "a transaction whose body raises still tells what it changed"
+    (define told '())
+    (define s (signal 0))
+    (signal-observe! s (lambda (v) (set! told (cons v told))))
+    (check-exn #rx"half way" (lambda () (with-transaction (signal-set! s 1) (error "half way"))))
+    (check-equal? told '(1))
+    (check-equal? (call-with-values (lambda () (with-transaction (values 1 2))) list) '(1 2)))
+
+  (test-case "what a thunk raises reaches each reader, and a later change recovers"
+    (define a (signal 0))
+    (define inverse (signal-map (lambda (v) (/ 1 v)) a))
+    (define next (signal-map add1 inverse))
+    (check-exn exn:fail:contract:divide-by-zero? (lambda () (signal-ref next)))
+    (check-exn exn:fail:contract:divide-by-zero? (lambda () (signal-ref inverse)))
+    (signal-set! a 2)
+    (check-equal? (signal-ref next) 3/2))
+
+  (test-case "a computed signal that reads itself is an error, not a loop"
+    (define c (computed (lambda () (signal-ref c))))
+    (check-exn #rx"depends on itself" (lambda () (signal-ref c))))
+
+  (test-case "writes from other threads run together, on the thread that runs them"
+    (define woken 0) (define told '())
+    (define a (signal 0)) (define b (signal 0))
+    (define both (signal-map list a b))
+    (signal-observe! both (lambda (v) (set! told (cons v told))))
+    (set-signal-wake! (lambda () (set! woken (add1 woken))))
+    (thread-wait (thread (lambda () (signal-post! a 1) (signal-post! b 2))))
+    (set-signal-wake! void)
+    (check-equal? woken 2)
+    (check-equal? (signal-ref a) 0 "nothing changes until the interface thread runs it")
+    (run-posted-signals!)
+    (check-equal? told '((1 2)))))

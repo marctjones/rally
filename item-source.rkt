@@ -12,6 +12,8 @@
 ;;   #:dimmed? (item -> boolean: drawn in the disabled ink, but still chosen like any row) and
 ;;   #:checked? (item -> #f, 'off or 'on: a check item's state, as a menu's toggles have; #f for
 ;;   an item that is not a check item)
+;;   and what a row means to Copy, Find and commands: #:presents (item -> value, default the item
+;;   itself; opaque to Rally) and #:text (item -> string, default its label), read only when asked
 ;;       children: item -> list, asked only when the item is open (or to see whether it has any,
 ;;       unless #:leaf? answers that without building them)
 ;;
@@ -34,13 +36,15 @@
                     (#:label item-fn/c #:icon item-fn/c #:key item-fn/c
                      #:enabled? item-pred/c #:detail item-fn/c #:separator? (or/c #f item-pred/c)
                      #:cells (-> any/c (listof string?)) #:dimmed? item-pred/c
-                     #:checked? (-> any/c (or/c #f 'off 'on)))
+                     #:checked? (-> any/c (or/c #f 'off 'on))
+                     #:presents item-fn/c #:text (or/c #f (-> any/c string?)))
                     item-source?)]
   [tree-source (->* (list? (-> any/c list?))
                     (#:label item-fn/c #:icon item-fn/c #:key item-fn/c #:leaf? (or/c #f item-pred/c)
                      #:enabled? item-pred/c #:detail item-fn/c #:separator? (or/c #f item-pred/c)
                      #:cells (-> any/c (listof string?)) #:dimmed? item-pred/c
-                     #:checked? (-> any/c (or/c #f 'off 'on)))
+                     #:checked? (-> any/c (or/c #f 'off 'on))
+                     #:presents item-fn/c #:text (or/c #f (-> any/c string?)))
                     item-source?)]
   [item-source? (-> any/c boolean?)]
   [source-tree? (-> item-source? boolean?)]
@@ -49,6 +53,8 @@
   [source-cells (-> item-source? any/c (listof string?))]
   [source-dimmed? (-> item-source? any/c boolean?)]
   [source-checked (-> item-source? any/c (or/c #f 'off 'on))]
+  [source-presents (-> item-source? any/c any/c)]
+  [source-text (-> item-source? any/c string?)]
   [source-separator? (-> item-source? any/c boolean?)]
   [source-has-separators? (-> item-source? boolean?)]
   [source-label (-> item-source? any/c any/c)]
@@ -64,27 +70,31 @@
   [rows-index (-> rows? any/c (or/c #f exact-nonnegative-integer?))]
   [rows-parent-index (-> rows? exact-nonnegative-integer? (or/c #f exact-nonnegative-integer?))]))
 
-(struct item-source (roots children label icon key leaf? tree? enabled? detail separator? cells dimmed? checked))
+(struct item-source (roots children label icon key leaf? tree? enabled? detail separator? cells dimmed? checked presents text))
 (struct source-row (item key depth kind) #:transparent)
 
 (define (list-source items #:label [label ~a] #:icon [icon (const #f)] #:key [key values]
                      #:enabled? [enabled? (const #t)] #:detail [detail (const #f)] #:separator? [sep? #f]
-                     #:cells [cells (const '())] #:dimmed? [dimmed? (const #f)] #:checked? [checked (const #f)])
+                     #:cells [cells (const '())] #:dimmed? [dimmed? (const #f)] #:checked? [checked (const #f)]
+                     #:presents [presents values] #:text [text #f])
   (item-source (if (vector? items) items (list->vector items)) (const '()) label icon key (const #t) #f
-               enabled? detail sep? cells dimmed? checked))
+               enabled? detail sep? cells dimmed? checked presents text))
 
 (define (tree-source roots children #:label [label ~a] #:icon [icon (const #f)] #:key [key values]
                      #:leaf? [leaf? #f]
                      #:enabled? [enabled? (const #t)] #:detail [detail (const #f)] #:separator? [sep? #f]
-                     #:cells [cells (const '())] #:dimmed? [dimmed? (const #f)] #:checked? [checked (const #f)])
+                     #:cells [cells (const '())] #:dimmed? [dimmed? (const #f)] #:checked? [checked (const #f)]
+                     #:presents [presents values] #:text [text #f])
   (item-source (list->vector roots) children label icon key
-               (or leaf? (lambda (it) (null? (children it)))) #t enabled? detail sep? cells dimmed? checked))
+               (or leaf? (lambda (it) (null? (children it)))) #t enabled? detail sep? cells dimmed? checked presents text))
 
 (define (source-enabled? s it) (and ((item-source-enabled? s) it) (not (source-separator? s it))))
 (define (source-detail s it) ((item-source-detail s) it))
 (define (source-cells s it) ((item-source-cells s) it))
 (define (source-dimmed? s it) (and ((item-source-dimmed? s) it) #t))
 (define (source-checked s it) ((item-source-checked s) it))
+(define (source-presents s it) ((item-source-presents s) it))
+(define (source-text s it) ((or (item-source-text s) (item-source-label s)) it))
 (define (source-separator? s it) (let ([f (item-source-separator? s)]) (and f (f it) #t)))
 (define (source-has-separators? s) (and (item-source-separator? s) #t))
 

@@ -1,34 +1,26 @@
 #lang racket/base
-;; The accessibility tree (layer 2; design §9): what an accessibility bridge is handed (AccessKit through
-;; the optional rally-accessibility package, after the MVP), and what snapshot tests compare. This module
-;; is platform-free: it builds nodes, and accessibility.rkt (layer 3) diffs them frame to frame
-;; and runs the actions a bridge asks for.
+;; The accessibility tree (layer 2; docs/DESIGN.md §7 and §11): every element's semantics read in one
+;; place, as a tree of nodes. An accessibility bridge is handed it (accessibility-bridge.rkt, layer 3,
+;; diffs it frame to frame and runs the actions a bridge asks for), Copy and Find read its text, and
+;; tests compare it and find elements in it by role and name. Platform-free.
 ;;
-;; Each visible element is a node: its id (the element's, stable for its life), its class's role, a
-;; name, a value, its states, its bounds in surface coordinates, the actions it supports, a few
-;; extra properties (level, position in set, set size, shortcut) and its children. Plain containers
-;; with no name are flattened into their parent. A virtualized view (a tree, a menu) has no element
-;; per row, so its class gives the rows in view as virtual nodes, each with an id of its own that
-;; stays the same for the same row key.
+;; Each visible element is a node: its id (the element's, stable for its life), role, name, value,
+;; states, bounds in surface coordinates, actions, a few extra properties (level, position in set, set
+;; size, shortcut) and children. Plain containers with no name are flattened into their parent. A
+;; virtualised view (a list, a tree, a grid, a menu) has no element per row, so its type's #:rows hook
+;; gives the rows in view as virtual nodes, each with an id that stays the same for the same row key.
 ;;
-;; A class adds to its node through define-element's #:accessibility hash, each entry a procedure:
-;;   'role     (el -> symbol)         the role when it depends on the element (a list or a tree)
-;;   'name     (el -> string or #f)   the name when it has no 'name or 'text (a button: its labels)
-;;   'presentational-children?  #t: its element children are not nodes (a button's label and icon)
-;;   'value    (el -> any)            the node's value (a text field's text, a slider's number)
-;;   'states   (el -> list)           more states: 'selected 'expanded 'collapsed 'checked 'busy ...
-;;   'actions  (el -> hash)           action -> (el arg -> any): 'press 'toggle 'set-value 'expand
-;;                                    'collapse 'select 'show-menu ...; 'focus is added for anything
-;;                                    focusable, and accessibility.rkt runs it
-;;   'children (el -> list of vnode)  virtual children (below)
-;;   'active   (el -> key or #f)      the virtual child that has the focus when the element has it
-;;   'extras   (el -> alist)          extra properties of the element's own node: a grid's
-;;                                    (row-count . n) and (column-count . n)
+;;   (element-semantics el)   the one reading: the type's #:semantics with the element's own properties
+;;       over it (#:role, #:name, #:labelled-by, #:described-by, #:live, #:presents), its style states
+;;       added ('focused 'checked 'pressed 'disabled), and the names and actions of merged children
+;;       folded in. A name comes from the first of: #:name, the semantics, the labelling elements, the
+;;       merged children.
 ;;
-;;   (vnode key role name #:value #:states #:bounds #:actions #:level #:position #:set-size #:shortcut
-;;          #:row-index #:column-index #:children)
-;;     bounds in the element's coordinates; actions: action -> (arg -> any); children: more vnodes
-;;     (a grid's row holds its cells), each key unique within the element
+;;   (vnode key role name #:value #:states #:bounds #:actions #:presents #:text #:level #:position
+;;          #:set-size #:shortcut #:row-index #:column-index #:children)
+;;     a row: bounds in the element's coordinates; actions: name -> (arg -> any); presents and text as
+;;     semantics have them; children: more vnodes (a grid's row holds its cells), each key unique
+;;     within the element
 ;;
 ;;   (accessibility-tree el)       -> (list role name value states children)   for snapshot tests
 ;;   (accessibility-tree* el)      -> (list role name value states actions extras children), extras an
@@ -37,26 +29,119 @@
 ;;   (accessibility-nodes el)      the accessibility-node structs for el (a list: el flattened is its children)
 ;;   (accessibility-root el)       el's node, kept even when it is a plain container
 ;;   (accessibility-focus-id el)   the node id that has the focus, given the focused element el
-(require racket/list "element.rkt" "geom.rkt")
-(provide (struct-out accessibility-node) vnode (rename-out [virtual-node? vnode?])
-         accessibility-tree accessibility-tree* accessibility-node-ids accessibility-nodes accessibility-root accessibility-focus-id
-         accessibility-node-action-names)
+;;
+;; A node's text and text-content are what the semantics gave, thunks when they gave thunks, so making
+;; the tree reads no text:
+;;   (accessibility-node-read-text n)     n's text now: its own, else its value, else its children's,
+;;                                        a line each, else its name: what Copy of a region gives
+;;   (accessibility-node-read-content n)  its text-content now, or #f
+(require racket/contract/base racket/list racket/string "private/element.rkt" "geom.rkt" "semantics.rkt")
+(define index/c (or/c #f exact-nonnegative-integer?))
+(provide
+ (contract-out
+  [struct accessibility-node
+    ([id exact-positive-integer?] [role symbol?] [name (or/c #f string?)] [value any/c] [states (listof symbol?)]
+     [bounds rect?] [actions any/c] [extras (listof pair?)] [children list?]
+     [relations hash?] [live live/c] [presents any/c] [text semantic-text/c] [content any/c])]
+  [vnode (->* (any/c symbol? (or/c #f string?))
+              (#:value (or/c #f string? real?) #:states (listof symbol?) #:bounds rect?
+               #:actions semantic-actions/c #:presents any/c #:text semantic-text/c
+               #:level index/c #:position index/c #:set-size index/c #:shortcut (or/c #f string?)
+               #:row-index index/c #:column-index index/c #:children (listof vnode?))
+              vnode?)]
+  [vnode? (-> any/c boolean?)]
+  [element-semantics (-> element? semantics?)]
+  [accessibility-tree (-> element? list?)]
+  [accessibility-tree* (-> element? list?)]
+  [accessibility-node-ids (-> element? (listof exact-positive-integer?))]
+  [accessibility-nodes (-> element? (listof accessibility-node?))]
+  [accessibility-root (-> element? accessibility-node?)]
+  [accessibility-focus-id (-> (or/c #f element?) (or/c #f exact-positive-integer?))]
+  [accessibility-node-action-names (-> accessibility-node? (listof symbol?))]
+  [accessibility-node-read-text (-> accessibility-node? string?)]
+  [accessibility-node-read-content (-> accessibility-node? (or/c #f text-content?))]))
 
-(struct accessibility-node (id role name value states bounds actions extras children) #:transparent)
-(struct virtual-node (key role name value states bounds actions extras children))
+(struct accessibility-node (id role name value states bounds actions extras children relations live presents text content)
+  #:transparent)
+(struct virtual-node (key semantics bounds children))
+(define vnode? virtual-node?)
 
 (define (vnode key role name #:value [value #f] #:states [states '()] #:bounds [bounds (rect 0 0 0 0)]
-               #:actions [actions (hasheq)] #:level [level #f] #:position [position #f]
+               #:actions [actions (hasheq)] #:presents [presents #f] #:text [text #f]
+               #:level [level #f] #:position [position #f]
                #:set-size [set-size #f] #:shortcut [shortcut #f]
                #:row-index [row-index #f] #:column-index [column-index #f] #:children [children '()])
-  (virtual-node key role name value states bounds actions
-         (filter cdr `((level . ,level) (position . ,position) (set-size . ,set-size) (shortcut . ,shortcut)
-                       (row-index . ,row-index) (column-index . ,column-index)))
-         children))
+  (virtual-node key
+                (semantics #:role role #:name name #:value value #:states states #:actions actions
+                           #:presents presents #:text text
+                           #:extras (filter cdr `((level . ,level) (position . ,position) (set-size . ,set-size)
+                                                  (shortcut . ,shortcut) (row-index . ,row-index)
+                                                  (column-index . ,column-index))))
+                bounds children))
 
-(define (hook el k) (hash-ref (element-type-accessibility (element-type el)) k #f))
-(define (prop-or el name default) (if (type-property (element-type el) name) (property el name) default))
+;; ---- the one reading ------------------------------------------------------------------------------
+
 (define style-states '(focused checked disabled pressed))
+(define (sorted-states ss) (sort (remove-duplicates ss) symbol<?))
+
+(define (element-semantics el)
+  (define t (element-type el))
+  (define own (let ([f (element-type-semantics t)]) (if f (f el) (semantics #:role (element-type-role t)))))
+  (define merge? (element-type-merge-children? t))
+  (define relations
+    (for/fold ([h (semantics-relations own)])
+              ([(rel name) (in-hash (hasheq 'labelled-by 'labelled-by 'described-by 'described-by))])
+      (define targets (property el name))
+      (if (null? targets) h (hash-set h rel targets))))
+  (define name
+    (or (property el 'name) (semantics-name own)
+        (joined (for*/list ([t (in-list (hash-ref relations 'labelled-by '()))]
+                            [l (in-value (relation-target el t))]
+                            #:when (and l (not (eq? l el))))
+                  (own-name l)))
+        (and merge? (joined (child-names el)))))
+  (semantics #:role (or (property el 'role) (semantics-role own))
+             #:name name
+             #:value (semantics-value own)
+             #:states (sorted-states (append (filter (lambda (s) (memq s style-states)) (element-style-states el))
+                                             (semantics-states own)))
+             #:actions (if merge? (merged-actions el (semantics-actions own)) (semantics-actions own))
+             #:presents (or (property el 'presents) (semantics-presents own))
+             #:text (or (semantics-text-source own) (and merge? name))
+             #:relations relations
+             #:live (or (semantics-live own) (property el 'live))
+             #:text-runs (semantics-text-runs own)
+             #:extras (semantics-extras own)))
+
+(define (joined names)
+  (define ns (filter (lambda (n) (and n (not (string=? n "")))) names))
+  (and (pair? ns) (string-join ns " ")))
+
+;; A labelling element's name, without following its own labels: two that label each other end here.
+(define (own-name el)
+  (define f (element-type-semantics (element-type el)))
+  (or (property el 'name) (and f (semantics-name (f el))) (joined (child-names el))))
+
+;; The names under el: a named child's, or those under it when it has none.
+(define (child-names el)
+  (append* (for/list ([k (in-list (element-children el))] #:when (element-in-flow? k))
+             (define n (and (not (element-type-exclude-children? (element-type el))) (own-name k)))
+             (if n (list n) '()))))
+
+(define (merged-actions el own)
+  (for*/fold ([h own]) ([k (in-list (element-children el))] #:when (element-in-flow? k)
+                        [(name f) (in-hash (semantics-actions (element-semantics k)))])
+    (if (hash-has-key? h name) h (hash-set h name f))))
+
+;; What a relation's target names, from el: an element is itself; a key is the nearest element that
+;; has it, looking under el's parent, then under each ancestor.
+(define (relation-target el t)
+  (if (element? t)
+      t
+      (for/or ([a (in-list (element-ancestors el))])
+        (for/first ([d (in-list (element-descendants a))] #:when (equal? (element-key d) t)) d))))
+
+;; ---- nodes ----------------------------------------------------------------------------------------
 
 ;; A virtual child's id: the same for the same key while el lives.
 (define (virtual-id el key)
@@ -64,40 +149,36 @@
   (hash-ref! ids key fresh-element-id))
 
 (define (node-of el)
-  (define role (or (property el 'role)
-                   (let ([f (hook el 'role)]) (if f (f el) (element-type-role (element-type el))))))
-  (define name (or (property el 'name)
-                   (let ([t (prop-or el 'text #f)]) (and (string? t) (not (string=? t "")) t))
-                   (let ([f (hook el 'name)]) (and f (f el)))))
-  (define value
-    (cond [(hook el 'value) => (lambda (f) (f el))]
-          [(eq? role 'text-input) (prop-or el 'value #f)]
-          [else #f]))
-  (define states
-    (sort (remove-duplicates
-           (append (filter (lambda (s) (memq s style-states)) (element-style-states el))
-                   (let ([f (hook el 'states)]) (if f (f el) '()))))
-          symbol<?))
-  (define actions
-    (let ([own (let ([f (hook el 'actions)]) (if f (f el) (hasheq)))])
-      (for/hasheq ([(k f) (in-hash own)]) (values k (lambda (arg) (f el arg))))))
+  (define t (element-type el))
+  (define s (element-semantics el))
   (define bounds (element-absolute-bounds el))
-  ;; virtual children first: a tab strip's tabs come before the page it shows
-  (define kids (append (let ([f (hook el 'children)]) (if f (map (lambda (v) (virtual el bounds v)) (f el)) '()))
-                       (if (hook el 'presentational-children?) '() (append-map nodes-of (element-children el)))))
-  (accessibility-node (element-id el) role name value states bounds
-             (if (element-focusable? el) (hash-set actions 'focus #f) actions)
-             (append (filter cdr (list (cons 'shortcut (prop-or el 'shortcut #f))))
-                     (let ([f (hook el 'extras)]) (if f (f el) '())))
-             kids))
+  (define rows (let ([f (element-type-rows t)]) (if f (map (lambda (v) (virtual el bounds v)) (f el)) '())))
+  (define kids
+    (if (or (element-type-merge-children? t) (element-type-exclude-children? t))
+        '()
+        (append-map nodes-of (element-children el))))
+  (accessibility-node
+   (element-id el) (semantics-role s) (semantics-name s) (semantics-value s) (semantics-states s) bounds
+   (if (element-focusable? el) (hash-set (semantics-actions s) 'focus #f) (semantics-actions s))
+   (semantics-extras s)
+   (append rows kids)            ; rows first: a tab strip's tabs come before the page it shows
+   (for*/hasheq ([(rel targets) (in-hash (semantics-relations s))]
+                 [ids (in-value (for*/list ([t (in-list targets)] [e (in-value (relation-target el t))] #:when e)
+                                  (element-id e)))]
+                 #:unless (null? ids))
+     (values rel ids))
+   (semantics-live s) (semantics-presents s) (semantics-text-source s) (semantics-text-runs s)))
 
 (define (virtual el origin v)
   (define b (virtual-node-bounds v))
-  (accessibility-node (virtual-id el (virtual-node-key v)) (virtual-node-role v) (virtual-node-name v) (virtual-node-value v)
-             (sort (remove-duplicates (virtual-node-states v)) symbol<?)
-             (rect (+ (rect-x origin) (rect-x b)) (+ (rect-y origin) (rect-y b)) (rect-w b) (rect-h b))
-             (virtual-node-actions v) (virtual-node-extras v)
-             (for/list ([c (in-list (virtual-node-children v))]) (virtual el origin c))))
+  (define s (virtual-node-semantics v))
+  (accessibility-node
+   (virtual-id el (virtual-node-key v)) (semantics-role s) (semantics-name s) (semantics-value s)
+   (sorted-states (semantics-states s))
+   (rect (+ (rect-x origin) (rect-x b)) (+ (rect-y origin) (rect-y b)) (rect-w b) (rect-h b))
+   (semantics-actions s) (semantics-extras s)
+   (for/list ([c (in-list (virtual-node-children v))]) (virtual el origin c))
+   (hasheq) #f (semantics-presents s) (semantics-text-source s) #f))
 
 ;; A node for el, or its children's nodes when el is a plain container with no name.
 (define (nodes-of el)
@@ -112,6 +193,18 @@
 (define (accessibility-nodes el) (nodes-of el))
 (define (accessibility-root el) (node-of el))
 (define (accessibility-node-action-names n) (sort (hash-keys (accessibility-node-actions n)) symbol<?))
+
+(define (accessibility-node-read-text n)
+  (or (read-text (accessibility-node-text n))
+      (let ([v (accessibility-node-value n)]) (and (string? v) v))
+      (let ([lines (filter (lambda (s) (not (string=? s "")))
+                           (map accessibility-node-read-text (accessibility-node-children n)))])
+        (and (pair? lines) (string-join lines "\n")))
+      (accessibility-node-name n)
+      ""))
+(define (accessibility-node-read-content n)
+  (define f (accessibility-node-content n))
+  (and f (f)))
 
 (define (strip n)
   (list (accessibility-node-role n) (accessibility-node-name n) (accessibility-node-value n) (accessibility-node-states n)
@@ -128,5 +221,5 @@
 
 (define (accessibility-focus-id el)
   (and el
-       (let* ([f (hook el 'active)] [k (and f (f el))])
+       (let* ([f (element-type-active-row (element-type el))] [k (and f (f el))])
          (if k (virtual-id el k) (element-id el)))))

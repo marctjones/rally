@@ -13,7 +13,8 @@
 ;;                                                     medium weight), 'row-header (shaded like a header)
 ;;                                                     or 'section (a full-width band)
 ;;                #:align (row col -> 'start, 'center or 'end)
-;;                #:editable? (row col -> boolean))
+;;                #:editable? (row col -> boolean)
+;;                #:presents (row col -> value))       the value a cell stands for, opaque to Rally; default #f
 ;;   (vector-grid-source rows #:header-rows 0)  a source over a vector (or list) of vectors (or lists)
 ;;                                              of strings, for tests, examples and small tables
 ;;
@@ -41,7 +42,7 @@
   [grid-source (->* (#:rows (-> index/c) #:columns (-> index/c) #:cell (-> index/c index/c string?))
                     (#:column-label (-> index/c string?) #:row-label (-> index/c string?)
                      #:cell-kind (-> index/c index/c kind/c) #:align (-> index/c index/c align/c)
-                     #:editable? (-> index/c index/c any/c))
+                     #:editable? (-> index/c index/c any/c) #:presents (-> index/c index/c any/c))
                     grid-source?)]
   [vector-grid-source (->* ((or/c vector? list?)) (#:header-rows index/c) grid-source?)]
   [grid-source? (-> any/c boolean?)]
@@ -53,6 +54,7 @@
   [grid-source-cell-kind (-> grid-source? index/c index/c kind/c)]
   [grid-source-align (-> grid-source? index/c index/c align/c)]
   [grid-source-editable? (-> grid-source? index/c index/c boolean?)]
+  [grid-source-presents (-> grid-source? index/c index/c any/c)]
   [column-letters (-> index/c string?)]
   [cell-selection (-> index/c index/c grid-selection?)]
   [grid-selection-range (-> grid-selection? grid-range?)]
@@ -65,7 +67,7 @@
 
 ;; ---- sources --------------------------------------------------------------------------------------
 
-(struct grid-source (rows* columns* cell* column-label* row-label* kind* align* editable*)
+(struct grid-source (rows* columns* cell* column-label* row-label* kind* align* editable* presents*)
   #:name grid-source-struct #:constructor-name grid-source*)
 
 ;; A, B, ... Z, AA, AB, ... as a spreadsheet names its columns.
@@ -78,8 +80,8 @@
                      #:column-label [column-label column-letters]
                      #:row-label [row-label (lambda (r) (number->string (add1 r)))]
                      #:cell-kind [kind (const 'plain)] #:align [align (const 'start)]
-                     #:editable? [editable? (const #t)])
-  (grid-source* rows columns cell column-label row-label kind align editable?))
+                     #:editable? [editable? (const #t)] #:presents [presents (const #f)])
+  (grid-source* rows columns cell column-label row-label kind align editable? presents))
 
 (define (grid-source-rows s) ((grid-source-rows* s)))
 (define (grid-source-columns s) ((grid-source-columns* s)))
@@ -89,6 +91,7 @@
 (define (grid-source-cell-kind s r c) ((grid-source-kind* s) r c))
 (define (grid-source-align s r c) ((grid-source-align* s) r c))
 (define (grid-source-editable? s r c) (and ((grid-source-editable* s) r c) #t))
+(define (grid-source-presents s r c) ((grid-source-presents* s) r c))
 
 ;; Rows of strings; a short row reads as empty cells, so ragged tables need no padding.
 (define (vector-grid-source rows #:header-rows [header-rows 0])

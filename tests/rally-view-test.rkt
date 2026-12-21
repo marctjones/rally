@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Rally's signal state, bound properties, keyed views and the accessibility tree (design §7, §9).
 (require rackunit racket/list
-         "../signal.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
+         "../signal.rkt" "../element.rkt" "../invoker.rkt" "../action.rkt" "../layout.rkt" "../root.rkt"
          "../view.rkt" "../accessibility.rkt" "../geom.rkt"
          "../controls/simple.rkt" "../elements/text-field.rkt" "../elements/signal-view.rkt" "../theme/default.rkt"
          "../host/headless.rkt")
@@ -118,7 +118,61 @@
   (check-eq? (second (element-children lst)) two)
   (check-eq? (root-focused (headless-root hl)) two "focus stays with the kept element")
   (check-equal? (map element-key (element-children lst)) '(3 2 4))
-  (check-exn #rx"unique" (lambda () (signal-set! items '((1 . "a") (1 . "b"))))))
+  (parameterize ([current-invoker direct-invoker])
+    (check-exn #rx"unique" (lambda () (signal-set! items '((1 . "a") (1 . "b")))))))
+
+(test-case "a keyed view that is gone leaves nothing on a long-lived signal"
+  (define items (signal '(1 2)))
+  (let ([v (signal-view items (lambda (i) (text (number->string i))) #:key values)]) (void v))
+  (check-equal? (signal-observer-count items) 1)
+  (collect-garbage) (collect-garbage)
+  (signal-set! items '(2 3))
+  (check-equal? (signal-observer-count items) 0))
+
+(test-case "a bound property's later values meet its contract; the error names the signal and the old value stays"
+  (define s (signal "one" #:name 'title))
+  (define t (text s))
+  (parameterize ([current-invoker direct-invoker])
+    (check-exn #rx"signal bound to #:text.*string[?].*given: 42" (lambda () (signal-set! s 42))))
+  (check-equal? (property t 'text) "one")
+  (signal-set! s "two")
+  (check-equal? (property t 'text) "two" "the element still follows the signal"))
+
+(test-case "every callback an element makes goes through the invoker once, and a failing one stops nothing"
+  (define calls 0)
+  (define seen '())
+  (define (note v) (set! seen (cons v seen)))
+  (define save (action 'save "Save" #:keys '((meta #\s)) #:run (lambda () (note 'save))))
+  (define b (button "Go" #:action save))
+  (define c (button "Wrap" #:toggle? #t #:on-change (lambda (on?) (note on?))))
+  (define f (text-field "" #:on-change (lambda (t) (error "refused"))))
+  (define top (column #:align 'start #:keys (hash '(meta #\s) save 'f5 (lambda () (note 'f5))) b c f))
+  (define hl (make-headless top #:theme light-theme))
+  (define r (headless-root hl))
+  (parameterize ([current-invoker (lambda (thunk default) (set! calls (add1 calls)) (guarded-invoker thunk default))])
+    (root-focus! r b) (headless-key! hl 'enter)
+    (headless-key! hl #\s #:mods '(meta))
+    (headless-key! hl 'f5)
+    (root-focus! r c) (headless-key! hl #\space)
+    (check-equal? seen '(#t f5 save save))
+    (check-equal? calls 4)
+    (root-focus! r f) (headless-key! hl #\a))
+  (check-equal? calls 5)
+  (check-equal? (text-field-value f) "a" "the field took the key although its callback failed"))
+
+(test-case "a button follows its action: its title, whether it is enabled; a disabled action leaves its key alone"
+  (define can? (signal #f)) (define runs 0)
+  (define save (action 'save "&Save" #:enabled? can? #:run (lambda () (set! runs (add1 runs)))))
+  (define b (button #:action save))
+  (define top (column #:keys (hash 'f2 save) b))
+  (define hl (make-headless top #:theme light-theme))
+  (check-equal? (second (accessibility-tree b)) "Save")
+  (check-false (element-enabled? b))
+  (check-false (headless-key! hl 'f2))
+  (signal-set! can? #t)
+  (check-true (element-enabled? b))
+  (check-true (headless-key! hl 'f2))
+  (check-equal? runs 1))
 
 (test-case "a keyed view with #:orientation 'horizontal is a row"
   (define items (signal '("a" "b")))

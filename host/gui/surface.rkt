@@ -12,7 +12,7 @@
 ;; A canvas% whose tab focus is off is sent every key, Tab and Return included, so Rally's own
 ;; focus order sees them (control.rkt has the same note).
 (require racket/class racket/gui/base racket/math
-         "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../element.rkt" "../../root.rkt"
+         "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt"
          "../../input.rkt")
 (provide rally-surface% gui-key->rally gui-mods)
 

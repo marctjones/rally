@@ -12,7 +12,7 @@
 ;; Both are decorative to assistive technology unless named, and take the pointer only when they
 ;; have a tooltip (or, a canvas, an on-pointer action).
 (require racket/contract/base racket/class racket/draw racket/math "../geom.rkt" "../gfx.rkt" "../input.rkt"
-         "../element.rkt" "../icon.rkt" "../controls/base.rkt")
+         "../private/element.rkt" "../action.rkt" "../icon.rkt" "../controls/base.rkt")
 (provide image image-type image? icon draw-image*
          canvas canvas-type canvas?)
 
@@ -49,12 +49,12 @@
   #:intrinsic (lambda (el) (size 16 16))
   #:paint (lambda (el g w h)
             (define d (property el 'draw))
-            (when d (d g w h (element-look el))))
+            (when d (perform d g w h (element-look el))))
   ;; a canvas that handles input takes every event of its kind: the action gets the event struct
   ;; (pointer-event or wheel-event in the canvas's coordinates, or key-event)
   #:on-event (lambda (el e)
-               (define f (property el (if (key-event? e) 'on-key 'on-pointer)))
-               (and f (not (focus-event? e)) (begin (f e) #t)))
+               (define kind (if (key-event? e) 'on-key 'on-pointer))
+               (and (property el kind) (not (focus-event? e)) (begin (run-callback! el kind e) #t)))
   #:focusable? (lambda (el) (and (property el 'on-key) #t))
   #:hit (lambda (el x y) (and (or (property el 'tooltip) (property el 'on-pointer)) #t))
   #:role 'image)

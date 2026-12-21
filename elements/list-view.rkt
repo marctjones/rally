@@ -22,7 +22,7 @@
 ;;              #:columns '(("Command" #f) ("Category" 120) ("Shortcut" 120)) #:empty "No commands")
 ;;   a plain list with columns: the label is the first, the source's cells the rest; a non-empty
 ;;   heading adds a heading row. #:empty is what the list says when it has no rows.
-;;   (list-view-scroll-to! el key)  (list-view-rows el)  (list-view-expand! el key open?)  (list-view-top el)
+;;   (list-view-select! el key)  (list-view-scroll-to! el key)  (list-view-rows el)  (list-view-expand! el key open?)  (list-view-top el)
 ;;
 ;; A list or tree with no separators has rows of one height and is virtualized: only the rows in
 ;; view are drawn or reported to assistive technology, so 100,000 rows cost what 30 do. A menu, a tab
@@ -35,13 +35,14 @@
 ;; 'hover, 'selected-hover (row backgrounds and text), 'indicator (the selected row's accent mark),
 ;; 'expander (the chevron), 'detail (a shortcut), 'disabled (a disabled row's text).
 (require racket/contract/base racket/math racket/string racket/list
-         "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
+         "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt"
          "../item-source.rkt" "../icon.rkt" (only-in "../accessibility.rkt" vnode)
          (only-in "../look.rkt" text-size fit-text)
          "../controls/base.rkt")
 (provide list-view list-view-type list-view? list-view-scroll-to! list-view-rows list-view-top list-view-expand! list-view-visible-rows
          list-view-role
-         (contract-out [list-view-row-rect (-> list-view? exact-nonnegative-integer? rect?)]))
+         (contract-out [list-view-select! (-> list-view? any/c boolean?)]
+                       [list-view-row-rect (-> list-view? exact-nonnegative-integer? rect?)]))
 
 (define indent 16) (define chevron 12) (define icon-size 16) (define pad-x 8) (define gap 6)
 (define menu-pad 4) (define sep-h 9) (define tab-pad 12)
@@ -164,8 +165,13 @@
       (unless (equal? (source-row-key r) (property el 'selected))
         (set-uncontrolled! el 'selected (source-row-key r))
         (invalidate! el '(paint accessibility))
-        (define f (property el 'on-select))
-        (when f (f (source-row-item r)))))))
+        (run-callback! el 'on-select (source-row-item r))))))
+
+;; Selects the row with key, as a click would, and brings it into view; #f when no showing row has it
+;; (a branch above it is closed, say) or it cannot be selected.
+(define (list-view-select! el key)
+  (define i (rows-index (list-view-rows el) key))
+  (and i (enabled-row? el i) (begin (select-index! el i) #t)))
 
 ;; From row i, |d| enabled rows forward (d > 0) or back: wrapping in a menu and a tab strip,
 ;; stopping at the last enabled row otherwise.
@@ -197,15 +203,14 @@
     (set-uncontrolled! el 'expanded (if open? (hash-set ex key #t) (hash-remove ex key)))
     (invalidate! el '(measure paint accessibility))
     (set-top! el (list-view-top el))
-    (define f (property el 'on-expand))
-    (when (and f i) (f (source-row-item (rows-ref rs i)) open?))))
+    (when i (run-callback! el 'on-expand (source-row-item (rows-ref rs i)) open?))))
 
 (define (descends? rs i ancestor)
   (let loop ([p (rows-parent-index rs i)]) (and p (or (= p ancestor) (loop (rows-parent-index rs p))))))
 
 (define (activate! el i)
-  (define f (property el 'on-activate))
-  (when (and f i (enabled-row? el i)) (f (source-row-item (rows-ref (list-view-rows el) i)))))
+  (when (and i (enabled-row? el i))
+    (run-callback! el 'on-activate (source-row-item (rows-ref (list-view-rows el) i)))))
 
 (define (toggle! el i)
   (define r (rows-ref (list-view-rows el) i))
@@ -507,6 +512,7 @@
                           [(collapsed) (hash-set a 'expand (lambda (arg) (list-view-expand! el key #t)))]
                           [(expanded) (hash-set a 'collapse (lambda (arg) (list-view-expand! el key #f)))]
                           [else a])])
+           #:presents (source-presents s it) #:text (lambda () (source-text s it))
            #:shortcut (source-detail s it)
            #:level (and tree? (add1 (source-row-depth r))) #:position pos #:set-size size)))
 
@@ -528,6 +534,9 @@
   #:on-event on-event
   #:focusable? #t
   #:role 'list
-  #:accessibility (hasheq 'children a11y-rows
-                 'active (lambda (el) (property el 'selected))
-                 'role list-view-role))
+  ;; 'select takes a row's key, so a row that is not in view can be chosen and shown
+  #:semantics (lambda (el)
+                (semantics #:role (list-view-role el)
+                           #:actions (hasheq 'select (lambda (key) (list-view-select! el key)))))
+  #:rows a11y-rows
+  #:active-row (lambda (el) (property el 'selected)))

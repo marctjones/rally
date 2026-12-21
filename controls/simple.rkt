@@ -7,7 +7,7 @@
 ;;
 ;; Each accepts, besides its own keywords, every keyword of a button (#:name, #:enabled?,
 ;; #:tooltip, #:style-class, #:grow ...). The element style 'checkbox styles it.
-(require racket/contract/base "../gfx.rkt" "../element.rkt" "../elements/text.rkt"
+(require racket/contract/base "../gfx.rkt" "../private/element.rkt" "../elements/text.rkt"
          "../elements/button.rkt" "../elements/image.rkt" "base.rkt")
 (provide text text-type text? draw-text*
          button button? checkbox checkbox? draw-check-mark draw-focus-ring* draw-box*)

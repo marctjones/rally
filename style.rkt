@@ -10,7 +10,7 @@
 ;;
 ;; Resolution is a pure function of its arguments, memoised, so elements in the same state share
 ;; one immutable map and a state change is one lookup. Setting 'draw in a rule swaps the painter.
-(require racket/list "theme.rkt" "element.rkt")
+(require racket/list "theme.rkt" "private/element.rkt")
 (provide (struct-out rule) rule* resolve-look apply-style! clear-style-cache!)
 
 ;; states: every one must be among the element's; part: #f matches the element itself;

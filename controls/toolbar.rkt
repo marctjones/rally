@@ -10,7 +10,7 @@
 ;;
 ;; It accepts every keyword of a stack. The element style 'toolbar styles its band (part 'band: the
 ;; background and the line on its edge) and 'toolbar-separator the divider between groups.
-(require racket/contract/base "../geom.rkt" "../gfx.rkt" "../element.rkt" "../layout.rkt"
+(require racket/contract/base "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../layout.rkt"
          "../elements/image.rkt" "base.rkt")
 (provide toolbar
          (contract-out [toolbar? (-> any/c boolean?)]

@@ -15,11 +15,13 @@
 ;; change is reported through on-change and shows when the caller stores it) or, given a plain
 ;; value, its own state. action runs after the toggle, on every activation. Return presses a
 ;; button but not a toggle, so it still reaches a dialog's default action.
-;; Accessibility: the role given (default 'button), named by its 'name or the text of its content,
-;; which is not a node of its own; actions 'press, or 'toggle for a toggle.
-(require racket/contract/base racket/list racket/math "../geom.rkt" "../element.rkt" "../layout.rkt"
+;; Given an action (action.rkt), a button is enabled while the action is, unless #:enabled? says
+;; otherwise, and shows the action's title when it is given no content.
+;; Semantics: the role given (default 'button), its content merged into it, so its text names it;
+;; actions 'press, or 'toggle for a toggle.
+(require racket/contract/base racket/list racket/math "../geom.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../layout.rkt"
          "../root.rkt" "../input.rkt" (only-in "../look.rkt" focus-margin)
-         "../controls/base.rkt" "../signal.rkt" "text.rkt")
+         "../controls/base.rkt" "../signal.rkt" (only-in "../menu-bar.rkt" menu-label-text) "text.rkt")
 (provide (rename-out [make-button button]) button-type button? button-text)
 
 (define gap 6)
@@ -75,13 +77,11 @@
 (define (toggle! el)
   (define on? (not (property el 'checked?)))
   (set-uncontrolled! el 'checked? on?)
-  (define f (property el 'on-change))
-  (when f (f on?)))
+  (run-callback! el 'on-change on?))
 
 (define (activate! el)
   (when (property el 'toggle?) (toggle! el))
-  (define f (property el 'action))
-  (when f (f)))
+  (run-callback! el 'action))
 
 (define (on-event el e)
   (case (event-type e)
@@ -124,24 +124,35 @@
   #:states (lambda (el) (if (and (property el 'toggle?) (property el 'checked?)) '(checked) '()))
   #:focusable? #t
   #:role 'button
-  #:accessibility (hasheq 'name button-text
-                 'presentational-children? #t
-                 'value (lambda (el) (property el 'value))
-                 'states (lambda (el) (case (property el 'expanded?) [(#t) '(expanded)] [(#f) '(collapsed)] [else '()]))
-                 'actions (lambda (el)
-                            (for/fold ([h (hasheq (if (property el 'toggle?) 'toggle 'press)
-                                                  (lambda (el arg) (fire! el (make-pointer-event 'click))))])
-                                      ([(k f) (in-hash (property el 'actions))])
-                              (hash-set h k (lambda (el arg) (f arg)))))))
+  #:semantics (lambda (el)
+                (semantics #:role 'button
+                           #:value (property el 'value)
+                           #:states (case (property el 'expanded?) [(#t) '(expanded)] [(#f) '(collapsed)] [else '()])
+                           #:actions (for/fold ([h (hasheq (if (property el 'toggle?) 'toggle 'press)
+                                                           (lambda (arg) (fire! el (make-pointer-event 'click))))])
+                                               ([(k f) (in-hash (property el 'actions))])
+                                       (hash-set h k (lambda (arg) (perform f arg))))))
+  #:merge-children? #t)
 
 ;; The constructor: strings, and signals of strings, among the content become text in the button's
-;; look; a button with text is at least 64 wide unless #:min-width says otherwise.
+;; look; a button with text is at least 64 wide unless #:min-width says otherwise. An action's title is
+;; the content when none is given, and its enabled? is the button's.
+(define (keyword-value kws vals k) (for/first ([kw (in-list kws)] [v (in-list vals)] #:when (eq? kw k)) v))
+(define (with-keyword kws vals k v)
+  (define pairs (sort (cons (cons k v) (map cons kws vals)) keyword<? #:key car))
+  (values (map car pairs) (map cdr pairs)))
 (define make-button
   (let-values ([(req all) (procedure-keywords button)])
     (procedure-rename
      (procedure-reduce-keyword-arity
       (make-keyword-procedure
-       (lambda (kws vals . content)
+       (lambda (kws0 vals0 . content0)
+         (define act (let ([a (keyword-value kws0 vals0 '#:action)]) (and (action? a) a)))
+         (define content (if (and act (not (ormap values content0))) (list (menu-label-text (action-title act))) content0))
+         (define-values (kws vals)
+           (if (and act (not (memq '#:enabled? kws0)))
+               (with-keyword kws0 vals0 '#:enabled? (action-enabled? act))
+               (values kws0 vals0)))
          (define (texty? c) (or (string? c) (and (signal? c) (string? (signal-ref c)))))
          (define kids (for/list ([c (in-list content)]) (if (texty? c) (text c #:look-from 'parent) c)))
          (define el (keyword-apply button kws vals kids))

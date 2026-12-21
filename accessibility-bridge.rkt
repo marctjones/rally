@@ -12,14 +12,26 @@
 ;;       runs it as input would: a press fires the click, 'focus moves the focus
 ;;   (accessibility-session-node s id)  the node as last sent, or #f
 ;;
-;;   a11y-update: nodes (flat a11y-nodes whose children are ids), removed (ids), focus (an id or
-;;   #f), root (the window node's id). The window node is the root element's node with the open
-;;   overlays (menus, tooltips) after its own children.
-(require racket/list "element.rkt" "accessibility.rkt" "root.rkt")
-(provide attach-accessibility! detach-accessibility! accessibility-action! accessibility-session-node
-         (struct-out accessibility-update) accessibility-session?)
+;;   accessibility-update: nodes (flat accessibility-nodes whose children are ids and whose actions are
+;;   names; content is the text-content itself; text and presents are left out, since a thunk or an
+;;   opaque value says nothing about whether the node changed), removed (ids), focus (an id or #f),
+;;   root (the window node's id), announcements (what live nodes' changes say: (cons 'polite text)
+;;   or (cons 'assertive text), for a platform that speaks them itself). The window node is the root
+;;   element's node with the open overlays (menus, tooltips) after its own children.
+(require racket/contract/base racket/list "private/element.rkt" "accessibility.rkt" "root.rkt")
+(define id/c exact-positive-integer?)
+(provide
+ (contract-out
+  [attach-accessibility! (-> root? (-> accessibility-update? any) accessibility-session?)]
+  [detach-accessibility! (-> accessibility-session? void?)]
+  [accessibility-action! (->* (accessibility-session? id/c symbol?) (any/c) boolean?)]
+  [accessibility-session-node (-> accessibility-session? id/c (or/c #f accessibility-node?))]
+  [accessibility-session? (-> any/c boolean?)]
+  [struct accessibility-update
+    ([nodes (listof accessibility-node?)] [removed (listof id/c)] [focus (or/c #f id/c)] [root id/c]
+     [announcements (listof (cons/c (or/c 'polite 'assertive) string?))])]))
 
-(struct accessibility-update (nodes removed focus root) #:transparent)
+(struct accessibility-update (nodes removed focus root announcements) #:transparent)
 (struct accessibility-session (root adapter [hook #:mutable] [last #:mutable] [focus #:mutable] [procs #:mutable]))
 
 ;; The window's tree: the root element's node with the overlays' nodes after its children.
@@ -37,6 +49,7 @@
     (hash-set! nodes (accessibility-node-id n)
                (struct-copy accessibility-node n
                             [actions (accessibility-node-action-names n)]
+                            [presents #f] [text #f] [content (accessibility-node-read-content n)]
                             [children (map accessibility-node-id (accessibility-node-children n))]))
     (for-each loop (accessibility-node-children n)))
   (values nodes procs))
@@ -51,7 +64,8 @@
   (send-update! s)
   s)
 
-(define (detach-accessibility! s) (root-remove-frame-hook! (accessibility-session-root s) (accessibility-session-hook s)))
+(define (detach-accessibility! s)
+  (root-remove-frame-hook! (accessibility-session-root s) (accessibility-session-hook s)))
 
 (define (send-update! s)
   (define r (accessibility-session-root s))
@@ -62,13 +76,28 @@
   (define changed
     (for/list ([(id n) (in-hash nodes)] #:unless (equal? n (hash-ref old id #f))) n))
   (define removed (for/list ([id (in-hash-keys old)] #:unless (hash-ref nodes id #f)) id))
+  (define ordered (sort changed < #:key accessibility-node-id))
+  ;; the first update is the tree as it stands: nothing in it has just happened
+  (define announcements (if (hash-empty? old) '() (filter-map (lambda (n) (announcement old n)) ordered)))
   (define focus (focus-of r))
   (set-accessibility-session-last! s nodes)
   (set-accessibility-session-procs! s procs)
   (unless (and (null? changed) (null? removed) (equal? focus (accessibility-session-focus s)))
     (set-accessibility-session-focus! s focus)
     ((accessibility-session-adapter s)
-     (accessibility-update (sort changed < #:key accessibility-node-id) (sort removed <) focus (accessibility-node-id top)))))
+     (accessibility-update ordered (sort removed <) focus (accessibility-node-id top) announcements)))
+  (void))
+
+;; What a live node's change says: its new value or name, when that differs from the last one sent.
+(define (announcement old n)
+  (define live (accessibility-node-live n))
+  (define (says n)
+    (define v (accessibility-node-value n))
+    (cond [(string? v) v] [v (format "~a" v)] [else (accessibility-node-name n)]))
+  (define before (hash-ref old (accessibility-node-id n) #f))
+  (define now (and live (says n)))
+  (and now (not (string=? now "")) (not (equal? now (and before (says before))))
+       (cons live now)))
 
 (define (accessibility-session-node s id) (hash-ref (accessibility-session-last s) id #f))
 

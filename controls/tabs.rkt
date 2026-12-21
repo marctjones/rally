@@ -12,7 +12,7 @@
 ;; signal of one: bound, the tabs show the signal and report a choice through on-change;
 ;; given a plain index, they keep their own. Every other keyword is the stack's. The element style
 ;; 'tab-list styles the strip.
-(require racket/contract/base racket/list "../element.rkt" "../signal.rkt" "../layout.rkt" "../item-source.rkt"
+(require racket/contract/base racket/list "../private/element.rkt" "../signal.rkt" "../layout.rkt" "../item-source.rkt"
          "../elements/list-view.rkt" "../elements/signal-view.rkt" "base.rkt")
 (define page/c (or/c element? (-> element?)))
 (provide tabs

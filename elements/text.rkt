@@ -6,7 +6,7 @@
 ;;
 ;; A primitive because nothing else measures and draws text. The pointer goes through a label to
 ;; what is under it, unless the label has a tooltip or a context menu of its own.
-(require racket/contract/base racket/math "../geom.rkt" "../element.rkt"
+(require racket/contract/base racket/math "../geom.rkt" "../private/element.rkt" "../semantics.rkt"
          (only-in "../look.rkt" text-size)
          "../controls/base.rkt")
 (provide text text-type text? draw-text*)
@@ -22,4 +22,7 @@
                 (size (max 1 (exact-ceiling w)) (+ (exact-ceiling h) 2)))
   #:paint (lambda (el g w h) (draw-text* g w h (property el 'text) (element-look el)))
   #:hit (lambda (el x y) (and (or (property el 'context-menu) (property el 'tooltip)) #t))
-  #:role 'label)
+  #:role 'label
+  #:semantics (lambda (el)
+                (define s (property el 'text))
+                (semantics #:role 'label #:name (and (not (string=? s "")) s) #:text s)))

@@ -15,7 +15,7 @@
 ;; the selection and underlined, with the caret at its selected part, until it is committed (inserted
 ;; as one edit) or emptied. The painter keeps the caret's rectangle under 'caret-rect in the
 ;; element's data, where the host finds it for the candidate window (root.rkt's root-caret-rect).
-(require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../element.rkt" "../root.rkt" "../input.rkt"
+(require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt"
          "../field-model.rkt"
          (only-in "../look.rkt" text-size focus-margin box-pad-x text-pad-y)
          "../controls/base.rkt")
@@ -133,8 +133,7 @@
   (invalidate! el '(paint accessibility))
   (unless (string=? (field-text new) (field-text old))
     (set-uncontrolled! el 'value (field-text new))
-    (define f (property el 'on-change))
-    (when f (f (field-text new)))))
+    (run-callback! el 'on-change (field-text new))))
 
 (define (position-at el x)
   (define s (shown-text el (field-text (state el))))
@@ -180,7 +179,7 @@
 (define (on-key el e)
   (cond
     [(and (eq? (key-event-key e) 'enter) (not (shortcut? e)) (not (mod? e 'control)) (not (mod? e 'meta)))
-     (define f (property el 'on-enter)) (when f (f (field-text (state el)))) #t]
+     (run-callback! el 'on-enter (field-text (state el))) #t]
     [else
      (define r (text-input-key (state el) e #:line-breaks (property el 'line-breaks)))
      (cond [(eq? r #t) #t] [r (update! el r) #t] [else #f])]))
@@ -221,6 +220,26 @@
             (invalidate! el '(paint)) #f]
     [else #f]))
 
+;; The field's text is one run, its selection the caret and the other end. set-value replaces the text
+;; and replace-selection the selection, each as one edit, so it can be undone.
+(define (field-semantics el)
+  (define st (state el))
+  (define text (field-text st))
+  (define (insert! st s) (update! el (field-insert st s #:line-breaks (property el 'line-breaks))))
+  (define (inside p) (max 0 (min p (string-length (field-text (state el))))))
+  (semantics
+   #:role 'text-input #:value text #:text text
+   #:text-runs (lambda ()
+                 (define b (element-bounds el))
+                 (text-content (list (text-run 0 text (rect 0 0 (rect-w b) (rect-h b)))) (field-anchor st) (field-caret st)))
+   #:actions
+   (hasheq 'set-value (lambda (s) (insert! (field-select-all (state el)) (if (string? s) s "")))
+           'replace-selection (lambda (s) (when (string? s) (insert! (state el) s)))
+           'set-selection (lambda (p)
+                            (when (and (pair? p) (exact-integer? (car p)) (exact-integer? (cdr p)))
+                              (update! el (field-place (field-place (state el) (inside (car p))) (inside (cdr p))
+                                                       #:extend? #t)))))))
+
 (define-element text-field
   #:properties (append look-properties
                   (properties [value "" paint accessibility #:contract string?] [line-breaks 'space paint #:contract (or/c 'space 'keep)] [placeholder "" paint accessibility #:contract string?] [on-change #f #:contract (callback/c 1)] [on-enter #f #:contract (callback/c 1)]))
@@ -250,8 +269,4 @@
   #:on-event on-event
   #:focusable? #t
   #:role 'text-input
-  ;; set-value replaces the text as one edit, so it can be undone
-  #:accessibility (hasheq 'value (lambda (el) (field-text (state el)))
-                 'actions (lambda (el)
-                            (hasheq 'set-value
-                                    (lambda (el s) (update! el (field-insert (field-select-all (state el)) (or s "") #:line-breaks (property el 'line-breaks))))))))
+  #:semantics field-semantics)

@@ -11,7 +11,7 @@
 ;;   look-properties                 the properties below, for a control's #:properties
 ;;   (element-look el [part])   the resolved look; with a part, that part's control-theme rules
 ;;   (resolve-look-value t v)   one value resolved against theme t
-(require racket/list racket/draw "../gfx.rkt" (only-in "../look.rkt" text-size fit-text focus-width) "../property.rkt" "../element.rkt" "../theme.rkt" "../style.rkt" "../root.rkt")
+(require racket/list racket/draw "../gfx.rkt" (only-in "../look.rkt" text-size fit-text focus-width) "../property.rkt" "../private/element.rkt" "../theme.rkt" "../style.rkt" "../root.rkt")
 (provide look-properties element-look resolve-look-value look-ref measure-gfx-for
          draw-box* draw-focus-ring* draw-text-in focused?)
 

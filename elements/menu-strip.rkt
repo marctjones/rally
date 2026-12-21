@@ -26,7 +26,7 @@
 ;; their menu is open, each with 'press and 'show-menu; the open menu is a 'menu node.
 ;; Element style 'menu-strip: the band's 'background and 'border (its bottom line), parts 'hover
 ;; and 'open for a title's highlight.
-(require racket/contract/base racket/list racket/math "../geom.rkt" "../gfx.rkt" "../element.rkt"
+(require racket/contract/base racket/list racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt"
          "../layout.rkt" "../root.rkt" "../input.rkt" "../accessibility.rkt" "../menu-bar.rkt"
          (only-in "../look.rkt" text-size) "../controls/base.rkt"
          (only-in "../controls/menu.rkt" menu menu-item menu-item? menu-item-enabled? menu-entries menu-set-entries!)
@@ -223,7 +223,7 @@
          [(shortcut-command el key mods)
           => (lambda (c)
                (when (or (data el 'open) (data el 'active)) (close-menu! el) (leave! el))
-               ((menu-command*-action c))
+               (perform (menu-command*-action c))
                #t)]
          [else #f])])))
 
@@ -343,7 +343,7 @@
            #:states (append (if (eqv? i open) '(expanded) '(collapsed)) (if (eqv? i active) '(selected) '()))
            #:bounds (menu-strip-title-rect el i)
            #:actions (hasheq 'press show 'show-menu show)
-           #:position (add1 i) #:set-size n)))
+           #:presents m #:text t #:position (add1 i) #:set-size n)))
 
 (define-element menu-strip
   #:properties (append look-properties
@@ -356,9 +356,9 @@
   ;; a stop for the keyboard only while the bar is in use (Alt, F10), never in the Tab order
   #:focusable? (lambda (el) (and (data el 'active) #t))
   #:role 'menu-bar
-  #:accessibility (hasheq 'name (lambda (el) "Menu bar")
-                          'children a11y-titles
-                          'active (lambda (el) (and (not (data el 'open)) (data el 'active)))))
+  #:semantics (lambda (el) (semantics #:role 'menu-bar #:name "Menu bar"))
+  #:rows a11y-titles
+  #:active-row (lambda (el) (and (not (data el 'open)) (data el 'active))))
 
 ;; ---- the frame --------------------------------------------------------------------------------------
 

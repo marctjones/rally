@@ -16,7 +16,7 @@
 ;; Prints a table of median and 95th-percentile milliseconds, and one line of S-expression per
 ;; scenario for CI to keep.
 (require racket/list racket/format racket/class
-         "../element.rkt" "../layout.rkt" "../root.rkt" "../geom.rkt" "../item-source.rkt"
+         "../private/element.rkt" "../layout.rkt" "../root.rkt" "../geom.rkt" "../item-source.rkt"
          "../controls/simple.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt"
          "../theme/default.rkt" "../host/window.rkt")
 
