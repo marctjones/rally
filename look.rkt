@@ -17,13 +17,13 @@
 ;; - at text sizes like 15 px the ink runs a few pixels below the font's extent, so every box
 ;;   leaves at least `text-pad-y` below its text.
 (require racket/class racket/draw racket/contract/base (for-syntax racket/base) "gfx.rkt" "theme.rkt")
-;; control-font, control-bold-font, the radii and the list metrics are syntax (below), so a contract
+;; control-font, the radii and the list metrics are syntax (below), so a contract
 ;; cannot wrap them; theme.rkt's accessors, which they call, are contracted.
 (define dim/c (and/c real? (not/c negative?)))
 (define surface/c (or/c gfx? (is-a?/c dc<%>)))
 (define font/c (is-a?/c font%))
 (provide
- control-font control-bold-font radius-sm radius-md list-pad list-inset list-indent list-marker
+ control-font radius-sm radius-md list-pad list-inset list-indent list-marker
  (contract-out
   [struct cstate ([hover? any/c] [pressed? any/c] [focused? any/c] [enabled? any/c])]
   [plain-state cstate?]
@@ -34,7 +34,6 @@
   [box-pad-x dim/c]
   [list-row-pad (-> real?)]
   [text-size (->* (surface/c string?) (font/c) (values real? real?))]
-  [text-height (->* () (font/c) real?)]
   [fit-text (->* (surface/c string? real?) (font/c) string?)]
   [draw-box! (->* (surface/c real? real? real? real?)
                   (#:fill (or/c #f symbol?) #:line (or/c #f symbol?) #:radius real?) any)]
@@ -56,7 +55,6 @@
          [(_ . args) #'(expr . args)]
          [_ (identifier? stx) #'expr])))))
 (define-theme-name control-font (theme-font (current-theme)))
-(define-theme-name control-bold-font (theme-bold-font (current-theme)))
 (define-theme-name radius-sm (theme-metric (current-theme) 'radius-sm))
 (define-theme-name radius-md (theme-metric (current-theme) 'radius-md))
 (define-theme-name list-pad (theme-metric (current-theme) 'list-pad))
@@ -77,9 +75,6 @@
 (define (text-size g s [font control-font])
   (define-values (w h d a) (text-extent (->gfx g) s font))
   (values w h))
-(define (text-height [font control-font])
-  (define-values (w h) (text-size (measure-gfx) "Xg" font))
-  h)
 
 ;; s, or the longest prefix of it with "…" that fits in w, never drawn under a clip.
 (define (fit-text g0 s w [font control-font])

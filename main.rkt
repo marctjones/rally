@@ -17,6 +17,5 @@
 ;;   layout.rkt, elements/, controls/, theme/default.rkt, style.rkt, view.rkt   what a window is made of
 ;;   accessibility.rkt, input.rkt, root.rkt, host/headless.rkt   the tree as read, events, frames, tests
 ;;   host/window.rkt  windows, on the operating system's own host
-;; host/gui/main.rkt, the racket/gui controls Rackmac still uses, goes with rally #77.
-(require "gfx.rkt" "color.rkt" "icon.rkt" "theme.rkt" "look.rkt" "field-model.rkt" "host/gui/main.rkt")
-(provide (all-from-out "gfx.rkt" "color.rkt" "icon.rkt" "theme.rkt" "look.rkt" "field-model.rkt" "host/gui/main.rkt"))
+(require "gfx.rkt" "color.rkt" "icon.rkt" "theme.rkt" "look.rkt" "field-model.rkt")
+(provide (all-from-out "gfx.rkt" "color.rkt" "icon.rkt" "theme.rkt" "look.rkt" "field-model.rkt"))

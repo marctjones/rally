@@ -89,15 +89,11 @@ jobs:
           RALLY_HOST=cocoa RALLY_NO_ACTIVATE=1 RALLY_PRESENT=cgimage racket tools/host-bench.rkt 300
       - name: Install as a package
         run: raco pkg install --scope user --auto --batch --copy --name rally "$PWD"
-      # rally's main module includes the racket/gui host, so loading it on Linux needs a display.
-      - name: Load the installed collection
-        run: |
-          if [ "$RUNNER_OS" = Linux ]; then run="xvfb-run -a"; else run=""; fi
-          $run racket -l racket/base -l rally -e '(void)'
+      - name: Load the installed collection (it opens no display)
+        run: racket -l racket/base -l rally -e '(void)'
 
   # The GTK 4 host (rally #53) on X11 (Xvfb) and Wayland (headless Weston at scale 2), with an AT-SPI
-  # bus, a stand-in settings portal and the AccessKit library built; then frame times against the
-  # racket/gui host. Reports; not yet gating.
+  # bus, a stand-in settings portal and the AccessKit library built; then frame times. Reports; not yet gating.
   gtk:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
