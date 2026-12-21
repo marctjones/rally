@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Rally's default theme (layer 5; design §6 and §10): Fluent-inspired tokens on three axes, and one
-;; control theme per class. A theme requires no host and no control module: it names control
+;; element style per class. A theme requires no host and no control module: it names control
 ;; classes and parts by symbol.
 ;;
 ;;   (fluent-theme #:scheme 'light #:accent #f #:density 'compact #:os <this system>
@@ -19,8 +19,8 @@
 ;;               (text-fill-color-primary, control-fill-color-default, ...), and an accent ramp
 ;;               computed from the accent as Avalonia computes it;
 ;;   semantic    Rally's short roles (text, text-2, surface, control, accent, ...), each one a
-;;               palette token, which the control themes and Rackmac name;
-;;   component   the control themes below: rules that pick roles per state, part and style class.
+;;               palette token, which the element styles and Rackmac name;
+;;   component   the element styles below: rules that pick roles per state, part and style class.
 ;; A translucent token is flattened onto the window's ground: Rally draws on one opaque canvas.
 ;; High contrast is Rally's own: every token maps to one of eight system colours, modelled on
 ;; Windows' "High Contrast Black", so a test can hold its text to 7:1.
@@ -28,12 +28,12 @@
 (provide fluent-theme light-theme dark-theme high-contrast-theme default-control-themes
          semantic-roles motion-durations type-sizes)
 
-;; ---- control themes ---------------------------------------------------------------------------------
+;; ---- element styles ---------------------------------------------------------------------------------
 
-;; One control theme per class, in the order the rules apply (the last match wins).
+;; One element style per class, in the order the rules apply (the last match wins).
 (define default-control-themes
   (hasheq
-   'label
+   'text
    (list (rule* 'foreground 'text)
          (rule* #:class 'secondary 'foreground 'text-2)
          (rule* #:class 'heading 'font 'body-strong)
@@ -64,14 +64,14 @@
          (rule* #:part 'box #:states '(checked pressed) 'background 'accent-pressed 'border 'accent-pressed)
          (rule* #:part 'box #:states '(disabled) 'background 'control-disabled 'border 'stroke)
          (rule* #:part 'box #:states '(checked disabled) 'background 'text-disabled 'border 'text-disabled))
-   'text-input
+   'text-field
    (list (rule* 'background 'surface 'border 'stroke-strong 'foreground 'text 'radius 'radius-sm)
          (rule* #:states '(hover) 'border 'text-2)
          (rule* #:states '(focused) 'border 'stroke-strong)
          (rule* #:states '(disabled) 'background 'control-disabled 'border 'stroke 'foreground 'text-disabled)
          (rule* #:part 'selection 'background 'selection 'foreground 'on-selection)
          (rule* #:part 'placeholder 'foreground 'text-2))
-   'chooser
+   'choice
    (list (rule* 'background 'control 'border 'stroke 'foreground 'text 'radius 'radius-sm)
          (rule* #:states '(hover) 'background 'control-hover)
          (rule* #:states '(pressed) 'background 'control-pressed)
@@ -81,7 +81,7 @@
          (rule* #:part 'selected 'background 'subtle-hover 'foreground 'text)
          (rule* #:part 'detail 'foreground 'text-2)
          (rule* #:part 'disabled 'foreground 'text-disabled))
-   'scroll-view
+   'scroll-area
    (list (rule* 'border 'stroke-strong))
    'icon
    (list (rule* 'foreground 'text)
@@ -106,12 +106,12 @@
          (rule* #:part 'hover-tab 'background 'subtle-hover 'foreground 'text)
          (rule* #:part 'selected-tab 'foreground 'text 'font 'body-strong)
          (rule* #:part 'indicator 'background 'accent))
-   'split
+   'split-pane
    (list (rule* 'background 'divider)
          (rule* #:states '(hover) 'background 'stroke-strong)
          (rule* #:states '(pressed) 'background 'accent)
          (rule* #:states '(focused) 'background 'accent))
-   'items
+   'list-view
    (list (rule* 'background #f 'border #f 'foreground 'text 'radius 'radius-sm)
          (rule* #:states '(disabled) 'foreground 'text-disabled)
          (rule* #:part 'hover 'background 'subtle-hover 'foreground 'text)
@@ -122,7 +122,7 @@
          (rule* #:part 'expander #:states '(disabled) 'foreground 'text-disabled)
          (rule* #:part 'detail 'foreground 'text-2)
          (rule* #:part 'disabled 'foreground 'text-disabled))
-   ;; a list in a popup (a chooser's): a surface with a border
+   ;; a list in a popup (a choice's): a surface with a border
    'popup-list
    (list (rule* 'background 'surface 'border 'stroke 'foreground 'text 'radius 'radius-md)
          (rule* #:part 'hover 'background 'subtle-hover 'foreground 'text)

@@ -3,7 +3,7 @@
 ;; the keyboard, and tooltips. Headless.
 (require rackunit racket/list
          "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../tooltip.rkt"
-         "../controls/base.rkt" "../controls/simple.rkt" "../controls/menu.rkt" "../controls/chooser.rkt"
+         "../controls/base.rkt" "../controls/simple.rkt" "../controls/menu.rkt" "../controls/choice.rkt"
          "../theme/default.rkt" "../host/headless.rkt")
 
 (define win (rect 0 0 400 300))
@@ -39,8 +39,8 @@
                   (format "~a ~a ~ax~a at ~a,~a" p anchor w h px py)))))
 
 (test-case "placement: the root places a popup that would overflow inside the surface"
-  (define c (chooser '("One" "Two" "Three" "Four" "Five" "Six" "Seven") #:key 'c))
-  (define hl (make-headless (stack #:padding 4 (stack #:grow 1) c) #:width 200 #:height 160 #:theme light-theme))
+  (define c (choice '("One" "Two" "Three" "Four" "Five" "Six" "Seven") #:key 'c))
+  (define hl (make-headless (column #:padding 4 (column #:grow 1) c) #:width 200 #:height 160 #:theme light-theme))
   (define b (element-absolute-bounds c))
   (headless-click! hl (+ (rect-x b) 10) (+ (rect-y b) 10))
   (define m (car (root-overlays (headless-root hl))))
@@ -60,7 +60,7 @@
                                                             (item "Copy Name") (item "Reset" #:enabled? #f)
                                                             (item "Revert"))))))
   (define other (button "Other"))
-  (define hl (make-headless (stack #:padding 8 #:gap 8 target other) #:width 300 #:height 200 #:theme light-theme))
+  (define hl (make-headless (column #:padding 8 #:gap 8 target other) #:width 300 #:height 200 #:theme light-theme))
   (values hl target other (lambda () ran)))
 
 (test-case "context menu: a right-click opens it at the pointer, focused; Down, Enter runs an item"
@@ -109,7 +109,7 @@
 (test-case "context menu: Shift-F10 and the Menu key open it for the focused element"
   (define seen 0)
   (define b (button "Save" #:context-menu (lambda (el e) (set! seen (add1 seen)) (menu (list (menu-item "Save As…" void))))))
-  (define hl (make-headless (stack #:padding 8 b) #:theme light-theme))
+  (define hl (make-headless (column #:padding 8 b) #:theme light-theme))
   (define r (headless-root hl))
   (root-focus! r b)
   (headless-key! hl 'f10 #:mods '(shift))
@@ -124,21 +124,21 @@
 
 (test-case "context menu: an ancestor's menu serves its descendants; a handler can take the event"
   (define taken #f)
-  (define inner (button "Inner" #:on-pointer (lambda (e) (when (eq? (ev-type* e) 'context-menu) (set! taken #t)) #f)))
-  (define panel (stack #:padding 8 #:context-menu (lambda (el e) (menu (list (menu-item "Panel" void)))) inner))
+  (define inner (button "Inner" #:on-pointer (lambda (e) (when (eq? (event-type* e) 'context-menu) (set! taken #t)) #f)))
+  (define panel (column #:padding 8 #:context-menu (lambda (el e) (menu (list (menu-item "Panel" void)))) inner))
   (define hl (make-headless panel #:theme light-theme))
   (define-values (x y) (centre inner))
   (headless-right-click! hl x y)
   (check-true taken "the element saw 'context-menu first")
   (check-true (menu? (car (root-overlays (headless-root hl)))) "and the panel's menu opened"))
-(require (only-in "../input.rkt" [ev-type ev-type*]))
+(require (only-in "../input.rkt" [event-type event-type*]))
 
 ;; ---- tooltips -----------------------------------------------------------------------------------------
 
 (test-case "tooltips: shown after the pointer rests, below it, hidden by a press, a key or leaving"
   (define b (button "Save" #:tooltip "Save the file (Ctrl+S)"))
   (define plain (button "Plain"))
-  (define hl (make-headless (stack #:padding 8 #:gap 8 b plain) #:width 300 #:height 200 #:theme light-theme))
+  (define hl (make-headless (column #:padding 8 #:gap 8 b plain) #:width 300 #:height 200 #:theme light-theme))
   (define r (headless-root hl))
   (define-values (x y) (centre b))
   (headless-move! hl x y)
@@ -167,9 +167,9 @@
   (check-false (root-next-deadline r)))
 
 (test-case "tooltips: a container's tooltip covers its children; the tooltip follows the theme"
-  (define inner (label "Inner"))
-  (define box (stack #:padding 8 #:tooltip "About this group" inner))
-  (define hl (make-headless (stack box) #:theme dark-theme))
+  (define inner (text "Inner"))
+  (define box (column #:padding 8 #:tooltip "About this group" inner))
+  (define hl (make-headless (column box) #:theme dark-theme))
   (define-values (x y) (centre inner))
   (headless-move! hl x y) (headless-tick! hl 1000)
   (define tip (root-tooltip (headless-root hl)))
@@ -177,9 +177,9 @@
   (check-eq? (let ([t (prop-ref tip 'theme)]) t) dark-theme))
 
 (test-case "a label with a menu or a tooltip takes the pointer; a plain one passes it through"
-  (define plain (label "Plain"))
-  (define named (label "Wrap lines" #:context-menu (lambda (el e) (menu (list (menu-item "Show Definition" void))))))
-  (define hl (make-headless (stack #:padding 8 plain named) #:theme light-theme))
+  (define plain (text "Plain"))
+  (define named (text "Wrap lines" #:context-menu (lambda (el e) (menu (list (menu-item "Show Definition" void))))))
+  (define hl (make-headless (column #:padding 8 plain named) #:theme light-theme))
   (define r (headless-root hl))
   (define-values (px py) (centre plain)) (define-values (nx ny) (centre named))
   (check-not-eq? (root-hit r px py) plain)
@@ -187,7 +187,7 @@
   (headless-right-click! hl nx ny)
   (check-true (menu? (car (root-overlays r)))))
 
-(require "../signal.rkt" "../elements/popup.rkt" "../elements/pressable.rkt" "../elements/text.rkt")
+(require "../signal.rkt" "../elements/popup.rkt" "../elements/button.rkt" "../elements/text.rkt")
 
 (test-case "popup: declarative, one way; takes no room; dismissal reports and keeps its content"
   (define open? (signal #f))
@@ -195,9 +195,9 @@
   (define content (button "Inside"))
   (define p (popup #:open? open? #:on-dismiss (lambda () (set! dismissed (add1 dismissed)) (signal-set! open? #f))
                    content))
-  (define anchor (pressable #:key 'anchor (label "Anchor") p))
-  (define plain (pressable (label "Anchor")))
-  (define hl (make-headless (stack #:padding 10 #:gap 6 #:align 'start anchor plain) #:width 300 #:height 200
+  (define anchor (button #:key 'anchor (text "Anchor") p))
+  (define plain (button (text "Anchor")))
+  (define hl (make-headless (column #:padding 10 #:gap 6 #:align 'start anchor plain) #:width 300 #:height 200
                             #:theme light-theme))
   (define r (headless-root hl))
   (check-equal? (rect-w (element-bounds anchor)) (rect-w (element-bounds plain)) "the popup takes no room")
@@ -225,7 +225,7 @@
 
 (test-case "popup: a plain #t closes itself when dismissed; a press outside dismisses"
   (define p (popup #:open? #t (button "Inside")))
-  (define hl (make-headless (stack #:padding 10 #:align 'start (pressable (label "A") p)) #:width 300 #:height 200
+  (define hl (make-headless (column #:padding 10 #:align 'start (button (text "A") p)) #:width 300 #:height 200
                             #:theme light-theme))
   (headless-frame! hl)
   (check-true (popup-shown? p))

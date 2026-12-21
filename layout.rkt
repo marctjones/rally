@@ -14,7 +14,7 @@
 ;; left and right: a horizontal stack runs right to left under direction 'rtl.
 (require racket/contract/base racket/list racket/math "geom.rkt" "prop.rkt" "element.rkt")
 (provide layout-child! place-child! intrinsic-size in-flow-children
-         stack stack-class stack? grid grid-class grid? fr fr? fr-weight px auto)
+         row column row? column? stack stack-type stack? grid grid-type grid? fr fr? fr-weight px auto)
 
 ;; The element's own size limits (width, height, min-, max-) applied to the parent's constraints.
 (define (own-constraints el c)
@@ -32,7 +32,7 @@
     [(and (not (flag? el 'measure)) (equal? (element-last-c el) c)) (element-size el)]
     [else
      (define c* (own-constraints el c))
-     (define s (bc-constrain c* ((eclass-layout (element-class el)) el c*)))
+     (define s (bc-constrain c* ((element-type-layout (element-type el)) el c*)))
      (unless (equal? s (element-size el)) (invalidate! el '(paint)))
      (set-element-size! el s)
      (set-element-last-c! el c)
@@ -45,14 +45,14 @@
   (unless (equal? b (element-bounds el))
     (invalidate! el '(paint))             ; where it was
     (set-element-bounds! el b)
-    (invalidate! el '(paint a11y))))       ; and where it is
+    (invalidate! el '(paint accessibility))))       ; and where it is
 
 (define (intrinsic-size el)
   (cond
     [(not (element-visible? el)) (size 0 0)]
     [(and (element-intrinsic el) (not (flag? el 'measure))) (element-intrinsic el)]
     [else
-     (define s ((eclass-intrinsic (element-class el)) el))
+     (define s ((element-type-intrinsic (element-type el)) el))
      (define w (prop-ref el 'width)) (define h (prop-ref el 'height))
      (define s* (size (max (prop-ref el 'min-width) (or w (size-w s))) (max (prop-ref el 'min-height) (or h (size-h s)))))
      (set-element-intrinsic! el s*)
@@ -137,6 +137,21 @@
   #:intrinsic stack-intrinsic
   #:layout stack-layout
   #:role 'group)
+
+;; Rows and columns: the stack element type laid out along one axis. They take a stack's keywords
+;; but #:orientation; `stack` itself is for controls whose axis is a parameter (a toolbar).
+(define (axis-procedure name orientation)
+  (define-values (req all) (procedure-keywords stack))
+  (procedure-rename
+   (procedure-reduce-keyword-arity
+    (make-keyword-procedure
+     (lambda (kws vals . kids) (keyword-apply stack kws vals kids #:orientation orientation)))
+    (arity-at-least 0) '() (remq '#:orientation all))
+   name))
+(define row (axis-procedure 'row 'horizontal))
+(define column (axis-procedure 'column 'vertical))
+(define (row? v) (and (stack? v) (eq? (prop-ref v 'orientation) 'horizontal)))
+(define (column? v) (and (stack? v) (eq? (prop-ref v 'orientation) 'vertical)))
 
 ;; ---- grid -------------------------------------------------------------------------------------------
 

@@ -1,5 +1,5 @@
 #lang racket/base
-;; Item sources (layer 2; design §11, "one items view"): the data protocol that a list, a tree and,
+;; Item sources (layer 2; design §11, "one list view"): the data protocol that a list, a tree and,
 ;; later, a grid share. A source says what the items are and how they nest; it holds no view state.
 ;; The view keeps which items are open (`expanded`, keys) and asks for the rows that are showing,
 ;; which for a flat source is free and for a tree is one walk over the open branches.
@@ -25,10 +25,10 @@
          source-enabled? source-detail source-separator? source-has-separators?
          source-label source-icon source-key source-children source-has-children? source-roots
          source-rows rows? rows-count rows-ref rows-index rows-parent-index
-         (struct-out row))
+         (struct-out source-row))
 
 (struct item-source (roots children label icon key leaf? tree? enabled? detail separator?))
-(struct row (item key depth kind) #:transparent)
+(struct source-row (item key depth kind) #:transparent)
 
 (define (list-source items #:label [label ~a] #:icon [icon (const #f)] #:key [key values]
                      #:enabled? [enabled? (const #t)] #:detail [detail (const #f)] #:separator? [sep? #f])
@@ -61,7 +61,7 @@
 (define (rows-parent-index rs i) ((rows-parent-of rs) i))
 (define (rows-index rs key)
   (unless (rows-keys rs)
-    (set-rows-keys! rs (for/hash ([i (in-range (rows-n rs))]) (values (row-key (rows-ref rs i)) i))))
+    (set-rows-keys! rs (for/hash ([i (in-range (rows-n rs))]) (values (source-row-key (rows-ref rs i)) i))))
   (hash-ref (rows-keys rs) key #f))
 
 (define (source-rows s expanded)
@@ -71,7 +71,7 @@
 (define (flat-rows s)
   (define v (item-source-roots s))
   (rows (vector-length v)
-        (lambda (i) (define it (vector-ref v i)) (row it (source-key s it) 0 'leaf))
+        (lambda (i) (define it (vector-ref v i)) (source-row it (source-key s it) 0 'leaf))
         #f
         (lambda (i) #f)))
 
@@ -84,7 +84,7 @@
       (define open? (hash-ref expanded k #f))
       (define kind (cond [(not (source-has-children? s it)) 'leaf] [open? 'expanded] [else 'collapsed]))
       (define me n)
-      (set! acc (cons (row it k depth kind) acc))
+      (set! acc (cons (source-row it k depth kind) acc))
       (set! parents (cons parent parents))
       (set! n (add1 n))
       (when (eq? kind 'expanded) (walk (source-children s it) (add1 depth) me))))

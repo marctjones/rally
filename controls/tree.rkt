@@ -10,14 +10,14 @@
 ;; #:label, #:icon, #:item-key, #:enabled? and #:detail are the source's; every other keyword is the
 ;; items element's (#:selected, #:expanded, #:on-select, #:on-expand, #:name ...).
 (require racket/contract/base racket/function "../element.rkt" "../item-source.rkt"
-         "../elements/items.rkt" "base.rkt")
+         "../elements/list-view.rkt" "base.rkt")
 (provide tree tree?)
 
 (define tree
-  (control-procedure 'tree items-class '(#:label #:icon #:leaf? #:item-key #:enabled? #:detail)
+  (control-procedure 'tree list-view-type '(#:label #:icon #:leaf? #:item-key #:enabled? #:detail)
     (lambda (opts pass roots children)
       (define (opt k d) (hash-ref opts k d))
-      (pass items #:control 'items #:role 'tree
+      (pass list-view #:style 'list-view #:role 'tree
             #:source (tree-source roots children
                                   #:label (opt '#:label (lambda (v) (format "~a" v)))
                                   #:icon (opt '#:icon (const #f))
@@ -25,4 +25,4 @@
                                   #:leaf? (opt '#:leaf? #f)
                                   #:enabled? (opt '#:enabled? (const #t))
                                   #:detail (opt '#:detail (const #f)))))))
-(define (tree? v) (and (items? v) (eq? (items-role v) 'tree)))
+(define (tree? v) (and (list-view? v) (eq? (list-view-role v) 'tree)))

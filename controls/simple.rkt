@@ -1,26 +1,16 @@
 #lang racket/base
-;; Buttons and checkboxes (layer 4): functions over the pressable primitive, with no painter or event
-;; handler of their own. A label is the text primitive (elements/text.rkt), re-exported here.
+;; Checkboxes (layer 4): a function over the button primitive, with no painter or event handler of
+;; its own. The text and button primitives are re-exported here.
 ;;
-;;   (button "Save" #:on-press (lambda () ...) #:style-class 'accent)
-;;   (checkbox "Wrap lines" #:checked? wrap #:on-change (lambda (on?) (:= wrap on?)))
+;;   (button "Save" #:action (lambda () ...) #:style-class 'accent)
+;;   (checkbox "Wrap lines" #:checked? wrap #:on-change (lambda (on?) (signal-set! wrap on?)))
 ;;
-;; Each accepts, besides its own keywords, every keyword of a pressable (#:name, #:enabled?,
-;; #:tooltip, #:style-class, #:grow ...). The control themes 'button and 'checkbox style them.
+;; Each accepts, besides its own keywords, every keyword of a button (#:name, #:enabled?,
+;; #:tooltip, #:style-class, #:grow ...). The element style 'checkbox styles it.
 (require racket/contract/base "../gfx.rkt" "../element.rkt" "../elements/text.rkt"
-         "../elements/pressable.rkt" "../elements/graphic.rkt" "base.rkt")
-(provide label label-class label? draw-label*
+         "../elements/button.rkt" "../elements/image.rkt" "base.rkt")
+(provide text text-type text? draw-text*
          button button? checkbox checkbox? draw-check-mark draw-focus-ring* draw-box*)
-
-;; ---- button ---------------------------------------------------------------------------------------
-
-;; (button text #:on-press thunk ...): text is a string or a signal of one.
-(define button
-  (control-procedure 'button pressable-class '()
-    (lambda (opts pass text)
-      (pass pressable #:control 'button #:role 'button #:min-width 64
-            (label text #:look-from 'parent)))))
-(define (button? v) (and (pressable? v) (eq? (prop-ref v 'control) 'button)))
 
 ;; ---- checkbox -------------------------------------------------------------------------------------
 
@@ -38,13 +28,13 @@
     (gfx-set-smoothing! g 'aligned)))
 
 (define checkbox
-  (control-procedure 'checkbox pressable-class '()
-    (lambda (opts pass text)
-      (define box (graphic #f #:size check-size #:look-from 'box))
+  (control-procedure 'checkbox button-type '()
+    (lambda (opts pass content)
+      (define box (canvas #f #:width check-size #:height check-size #:look-from 'box))
       (define el
-        (pass pressable #:control 'checkbox #:role 'checkbox #:toggle? #t #:center? #f
-              box (label text #:look-from 'parent)))
+        (pass button #:style 'checkbox #:min-width 0 #:role 'checkbox #:toggle? #t #:center? #f
+              box content))
       ;; the mark reads its checkbox's state when it draws
-      (set-prop! box 'picture (lambda (g w h look) (draw-check-mark g w h look #:checked? (prop-ref el 'checked?))))
+      (set-prop! box 'draw (lambda (g w h look) (draw-check-mark g w h look #:checked? (prop-ref el 'checked?))))
       el)))
-(define (checkbox? v) (and (pressable? v) (eq? (prop-ref v 'control) 'checkbox)))
+(define (checkbox? v) (and (button? v) (eq? (prop-ref v 'style) 'checkbox)))

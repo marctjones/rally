@@ -1,5 +1,5 @@
 #lang racket/base
-;; Control themes (layer 2; design §6, "Themes instead of selectors"). A control theme is an ordered
+;; Element styles (layer 2; design §6, "Themes instead of selectors"). A element style is an ordered
 ;; list of rules for one element class; a rule matches on exactly three things, the element's
 ;; states, a part, and a style class the application assigned, and sets property values. Rules
 ;; apply in order and the last match wins; there is no specificity arithmetic.
@@ -48,12 +48,12 @@
 (define (apply-style! el t)
   (define states (element-style-states el))
   (define sc (prop-ref el 'style-class))
-  (define control (prop-ref el 'control))
+  (define control (prop-ref el 'style))
   (define-values (s th)
     (if control
         (resolve-look t control #f states sc)
-        (let loop ([c (element-class el)])
-          (define-values (s th) (resolve-look t (eclass-name c) #f states sc))
-          (if (and (hash-empty? s) (hash-empty? th) (eclass-super c)) (loop (eclass-super c)) (values s th)))))
+        (let loop ([c (element-type el)])
+          (define-values (s th) (resolve-look t (element-type-name c) #f states sc))
+          (if (and (hash-empty? s) (hash-empty? th) (element-type-super c)) (loop (element-type-super c)) (values s th)))))
   (set-element-maps! el s th)
   (clear-flag! el 'style))

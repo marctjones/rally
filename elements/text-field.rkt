@@ -3,9 +3,9 @@
 ;; (a rackmac-text editor state, with undo); the element keeps the state and the first visible
 ;; character, and draws only whole characters (a clip that cuts a glyph changes its pixels).
 ;;
-;;   (text-input #:value "draft" #:placeholder "Name" #:on-change (lambda (el s) ...)
+;;   (text-field #:value "draft" #:placeholder "Name" #:on-change (lambda (el s) ...)
 ;;               #:on-enter (lambda (el s) ...))
-;;   (text-input-value el)   (set-text-input-value! el s)
+;;   (text-field-value el)   (set-text-field-value! el s)
 ;;
 ;; Keys: typing, Backspace and Delete (with Alt, by word), Left and Right (with Alt, by word; with
 ;; Shift, extending), Home and End, the shortcut modifier (Command on macOS, Control elsewhere) with
@@ -15,7 +15,7 @@
          "../field-model.rkt"
          (only-in "../look.rkt" text-size focus-margin box-pad-x text-pad-y)
          "../controls/base.rkt")
-(provide text-input text-input-class text-input? text-input-value set-text-input-value!
+(provide text-field text-field-type text-field? text-field-value set-text-field-value!
          draw-text-input*)
 
 (define min-box-width 120)
@@ -85,8 +85,8 @@
               (hash-set! (element-data el) 'first 0)
               new]))
 (define (first-of el) (hash-ref (element-data el) 'first 0))
-(define (text-input-value el) (field-text (state el)))
-(define (set-text-input-value! el s) (set-prop! el 'value s))
+(define (text-field-value el) (field-text (state el)))
+(define (set-text-field-value! el s) (set-prop! el 'value s))
 
 (define (inner-w el) (max 0 (- (rect-w (element-bounds el)) (* 2 focus-margin) (* 2 box-pad-x))))
 (define (font el) (hash-ref (element-look el) 'font))
@@ -97,7 +97,7 @@
   (hash-set! (element-data el) 'state new)
   (hash-set! (element-data el) 'first
              (first-visible (measure-gfx-for el) (field-text new) (first-of el) (field-caret new) (inner-w el) (font el)))
-  (invalidate! el '(paint a11y))
+  (invalidate! el '(paint accessibility))
   (unless (string=? (field-text new) (field-text old))
     (set-uncontrolled! el 'value (field-text new))
     (define f (prop-ref el 'on-change))
@@ -110,9 +110,9 @@
 
 (define (on-key el e)
   (define st (state el))
-  (define k (ev-key e))
+  (define k (key-event-key e))
   (define shift? (mod? e 'shift)) (define alt? (mod? e 'alt))
-  (define (now) (ev-time e))
+  (define (now) (event-time e))
   (define (go! new) (update! el new) #t)
   (cond
     [(shortcut? e)
@@ -148,20 +148,20 @@
   (unless (string=? s "") ((current-clipboard) s)))
 
 (define (on-event el e)
-  (case (ev-type e)
+  (case (event-type e)
     [(key-down) (and (element-enabled? el) (on-key el e))]
     [(pointer-down)
-     (update! el (field-place (state el) (position-at el (ev-x e)) #:extend? (mod? e 'shift)))
+     (update! el (field-place (state el) (position-at el (event-x e)) #:extend? (mod? e 'shift)))
      #t]
     [(pointer-move)
-     (cond [(has-state? el 'pressed) (update! el (field-place (state el) (position-at el (ev-x e)) #:extend? #t)) #t]
+     (cond [(has-state? el 'pressed) (update! el (field-place (state el) (position-at el (event-x e)) #:extend? #t)) #t]
            [else #f])]
     [(blur) (hash-set! (element-data el) 'first 0) (invalidate! el '(paint)) #f]
     [else #f]))
 
-(define-element text-input
+(define-element text-field
   #:props (append look-props
-                  (props [value "" paint a11y #:contract string?] [placeholder "" paint a11y #:contract string?] [on-change #f #:contract (callback/c 1)] [on-enter #f #:contract (callback/c 1)]))
+                  (props [value "" paint accessibility #:contract string?] [placeholder "" paint accessibility #:contract string?] [on-change #f #:contract (callback/c 1)] [on-enter #f #:contract (callback/c 1)]))
   #:content 'value
   #:intrinsic (lambda (el) (size (+ min-box-width (* 2 box-pad-x) (* 2 focus-margin)) (+ (hash-ref (element-look el) 'control-height) (* 2 focus-margin))))
   #:paint (lambda (el g w h)
@@ -175,7 +175,7 @@
   #:focusable? #t
   #:role 'text-input
   ;; set-value replaces the text as one edit, so it can be undone
-  #:a11y (hasheq 'value (lambda (el) (field-text (state el)))
+  #:accessibility (hasheq 'value (lambda (el) (field-text (state el)))
                  'actions (lambda (el)
                             (hasheq 'set-value
                                     (lambda (el s) (update! el (field-insert (field-select-all (state el)) (or s ""))))))))

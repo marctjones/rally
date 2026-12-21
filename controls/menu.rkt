@@ -14,7 +14,7 @@
 ;; Keys and pointer are the items primitive's menu profile: Up and Down over the enabled items,
 ;; wrapping; Home, End; a letter jumps; Return, Space or a click runs; Escape closes (the root's).
 (require racket/contract/base "../element.rkt" "../root.rkt" "../item-source.rkt"
-         "../elements/items.rkt")
+         "../elements/list-view.rkt")
 (provide (contract-out
           [menu (->* ((listof (or/c menu-item? 'separator))) (#:on-close (or/c #f (-> any))) element?)]
           [rename make-menu-item menu-item
@@ -39,7 +39,7 @@
                            #:enabled? (lambda (p) (and (command p) (menu-item-enabled? (command p))))
                            #:detail (lambda (p) (and (command p) (menu-item-shortcut (command p))))
                            #:separator? (lambda (p) (eq? (cdr p) menu-separator))))
-  (define el (items #:source src #:role 'menu #:control 'menu))
+  (define el (list-view #:source src #:role 'menu #:style 'menu))
   (hash-set! (element-data el) 'menu-entries entries)
   (set-prop! el 'on-activate
              (lambda (p)
@@ -50,7 +50,7 @@
   el)
 
 (define (menu? v)
-  (and (items? v) (eq? (items-role v) 'menu) (hash-has-key? (element-data v) 'menu-entries)))
+  (and (list-view? v) (eq? (list-view-role v) 'menu) (hash-has-key? (element-data v) 'menu-entries)))
 (define (menu-entries m) (hash-ref (element-data m) 'menu-entries))
 ;; The index of the highlighted entry, or #f.
 (define (menu-highlight m) (prop-ref m 'selected))

@@ -1,27 +1,57 @@
 #lang racket/base
-;; Input events (layer 2; design §8): one flat, host-neutral struct. A host turns its platform's
-;; events into these once (wheel units, click counts and key names normalised here, above the
-;; host), and the root routes them: to the element under the pointer or with the focus, then up
-;; through its ancestors (bubbling) until a handler answers #t.
+;; Input events (layer 2; design §8): host-neutral structs. A host turns its platform's events
+;; into these once (wheel units, click counts and key names normalised here, above the host), and
+;; the root routes them: to the element under the pointer or with the focus, then up through its
+;; ancestors (bubbling) until a handler answers #t.
 ;;
-;;   type      'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'wheel 'click
-;;             'key-down 'key-up 'char 'focus 'blur
-;;   x y       pointer position in the receiving element's coordinates (set as the event bubbles)
-;;   button    'left 'right 'middle or #f;  clicks: 1, 2 or 3
-;;   key       a char or a symbol ('tab 'enter 'escape 'left 'right 'up 'down 'home 'end 'backspace
-;;             'delete 'space ...);  mods: a list of 'shift 'control 'alt 'meta
-;;   dx dy     wheel steps
-(provide (struct-out ev) make-ev ev-at mod?)
+;;   (pointer-event type x y button clicks mods time)
+;;       type: 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'click 'context-menu
+;;       x y: the position in the receiving element's coordinates (set as the event bubbles)
+;;       button: 'left 'right 'middle or #f;  clicks: 1, 2 or 3
+;;   (wheel-event x y dx dy mods time)          dx dy: wheel steps
+;;   (key-event type key mods time)
+;;       type: 'key-down 'key-up 'char;  key: a char or a symbol ('tab 'enter 'escape 'left 'right
+;;       'up 'down 'home 'end 'backspace 'delete 'space ...)
+;;   (focus-event type)                          type: 'focus 'blur
+;;   mods: a list of 'shift 'control 'alt 'meta
+;;
+;; event-type, event-mods and event-time read any of them; event-at moves a positioned one.
+(require racket/contract/base)
+(provide (struct-out pointer-event) (struct-out wheel-event) (struct-out key-event) (struct-out focus-event)
+         event? event-type event-mods event-time event-x event-y event-at mod?
+         make-pointer-event make-key-event)
 
-(struct ev (type x y button clicks key mods dx dy time) #:transparent)
+(struct pointer-event (type x y button clicks mods time) #:transparent)
+(struct wheel-event (x y dx dy mods time) #:transparent)
+(struct key-event (type key mods time) #:transparent)
+(struct focus-event (type) #:transparent)
 
-(define (make-ev type #:x [x 0] #:y [y 0] #:button [button #f] #:clicks [clicks 1] #:key [key #f]
-                 #:mods [mods '()] #:dx [dx 0] #:dy [dy 0] #:time [time (current-inexact-milliseconds)])
-  (ev type x y button clicks key mods dx dy time))
+(define (now) (current-inexact-milliseconds))
+(define (make-pointer-event type #:x [x 0] #:y [y 0] #:button [button #f] #:clicks [clicks 1]
+                            #:mods [mods '()] #:time [time (now)])
+  (pointer-event type x y button clicks mods time))
+(define (make-key-event type key #:mods [mods '()] #:time [time (now)])
+  (key-event type key mods time))
 
-;; e with its position moved to (x, y).
-(define (ev-at e x y) (struct-copy ev e [x x] [y y]))
-(define (mod? e m) (and (memq m (ev-mods e)) #t))
+(define (event? v) (or (pointer-event? v) (wheel-event? v) (key-event? v) (focus-event? v)))
+(define (event-type e)
+  (cond [(pointer-event? e) (pointer-event-type e)] [(wheel-event? e) 'wheel]
+        [(key-event? e) (key-event-type e)] [else (focus-event-type e)]))
+(define (event-mods e)
+  (cond [(pointer-event? e) (pointer-event-mods e)] [(wheel-event? e) (wheel-event-mods e)]
+        [(key-event? e) (key-event-mods e)] [else '()]))
+(define (event-time e)
+  (cond [(pointer-event? e) (pointer-event-time e)] [(wheel-event? e) (wheel-event-time e)]
+        [(key-event? e) (key-event-time e)] [else (now)]))
+(define (event-x e) (cond [(pointer-event? e) (pointer-event-x e)] [(wheel-event? e) (wheel-event-x e)] [else 0]))
+(define (event-y e) (cond [(pointer-event? e) (pointer-event-y e)] [(wheel-event? e) (wheel-event-y e)] [else 0]))
+
+;; e with its position moved to (x, y); an event without one is returned as it is.
+(define (event-at e x y)
+  (cond [(pointer-event? e) (struct-copy pointer-event e [x x] [y y])]
+        [(wheel-event? e) (struct-copy wheel-event e [x x] [y y])]
+        [else e]))
+(define (mod? e m) (and (memq m (event-mods e)) #t))
 
 ;; The platform's shortcut modifier: Command ('meta) on macOS, Control elsewhere.
 (provide shortcut-mod shortcut? current-clipboard)

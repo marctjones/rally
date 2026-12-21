@@ -1,9 +1,9 @@
 #lang racket/base
-;; Rally MVP 3 (issue #18): icons, icon buttons, the toolbar, tabs and the splitter. Headless.
+;; Rally MVP 3 (issue #18): icons, icon buttons, the toolbar, tabs and the split pane. Headless.
 (require rackunit racket/list
-         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../a11y.rkt" "../icon.rkt" "../theme.rkt" "../color.rkt"
+         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../icon.rkt" "../theme.rkt" "../color.rkt"
          "../controls/base.rkt" "../controls/simple.rkt" "../controls/icon-button.rkt"
-         "../controls/toolbar.rkt" "../controls/tabs.rkt" "../elements/split.rkt"
+         "../controls/toolbar.rkt" "../controls/tabs.rkt" "../elements/split-pane.rkt"
          "../theme/default.rkt" "../host/headless.rkt")
 
 (define (center el)
@@ -20,16 +20,16 @@
 
 (test-case "icon: drawn in its colour at its size; decorative unless named"
   (define i (icon 'folder #:size 20))
-  (define hl (make-headless (stack #:align 'start i) #:width 40 #:height 40 #:theme light-theme))
+  (define hl (make-headless (column #:align 'start i) #:width 40 #:height 40 #:theme light-theme))
   (headless-paint-all! hl)
   (check-= (size-w (element-size i)) 20 0) (check-= (size-h (element-size i)) 20 0)
   (check-true (for/or ([x (in-range 20)] [y (in-range 20)]) (< (ink-at hl x y) (* 3 200))) "something is drawn")
-  (check-equal? (semantic-tree (icon 'save #:name "Saved")) '(image "Saved" #f () ())))
+  (check-equal? (accessibility-tree (icon 'save #:name "Saved")) '(image "Saved" #f () ())))
 
 (test-case "icon button: square, subtle, its name is its tooltip; Space and Return press it"
   (define pressed 0)
-  (define b (icon-button 'save #:name "Save" #:on-click (lambda (e) (set! pressed (add1 pressed)))))
-  (define hl (make-headless (stack #:align 'start b) #:width 100 #:height 60 #:theme light-theme))
+  (define b (icon-button 'save #:name "Save" #:action (lambda () (set! pressed (add1 pressed)))))
+  (define hl (make-headless (column #:align 'start b) #:width 100 #:height 60 #:theme light-theme))
   (headless-frame! hl)
   (define s (element-size b))
   (check-equal? (size-w s) (size-h s) "square")
@@ -38,26 +38,26 @@
   (click-on! hl b)
   (headless-key! hl #\space) (headless-key! hl 'enter)
   (check-equal? pressed 3)
-  (check-equal? (semantic-tree* b) '(button "Save" #f (focused) (focus press) () ())))
+  (check-equal? (accessibility-tree* b) '(button "Save" #f (focused) (focus press) () ())))
 
 (test-case "toggle icon button: checked shows, toggles on press, and reads as a toggle button"
   (define seen '())
   (define b (icon-button 'text-bold #:name "Bold" #:toggle? #t #:on-change (lambda (on?) (set! seen (cons on? seen)))))
-  (define hl (make-headless (stack #:align 'start b) #:width 100 #:height 60 #:theme light-theme))
+  (define hl (make-headless (column #:align 'start b) #:width 100 #:height 60 #:theme light-theme))
   (headless-frame! hl)
   (click-on! hl b)
   (check-true (prop-ref b 'checked?))
   (check-false (has-state? b 'pressed) "released")
   (check-equal? seen '(#t))
-  (check-equal? (first (semantic-tree* b)) 'toggle-button)
-  (check-not-false (memq 'checked (fourth (semantic-tree* b))) "checked reads as checked (AccessKit: toggled)")
+  (check-equal? (first (accessibility-tree* b)) 'toggle-button)
+  (check-not-false (memq 'checked (fourth (accessibility-tree* b))) "checked reads as checked (AccessKit: toggled)")
   (headless-move! hl 90 55)   ; away, so the checked look is not the hover one
   (check-equal? (color->hex (look-ref (element-look b) 'background)) (color->hex (theme-color light-theme 'accent))))
 
 (test-case "icon button with text: wider, the icon before the text"
   (define a (icon-button 'add #:text "New"))
   (define b (icon-button 'add #:name "New"))
-  (define hl (make-headless (stack #:align 'start a b) #:width 200 #:height 100 #:theme light-theme))
+  (define hl (make-headless (column #:align 'start a b) #:width 200 #:height 100 #:theme light-theme))
   (headless-frame! hl)
   (check-true (> (size-w (element-size a)) (size-w (element-size b))))
   (check-false (prop-ref a 'tooltip) "visible text: no tooltip"))
@@ -67,7 +67,7 @@
   (define c (icon-button 'search #:name "Find"))
   (define before (button "Before")) (define after (button "After"))
   (define tb (toolbar a (toolbar-separator) b c #:name "Main"))
-  (define hl (make-headless (stack before tb after) #:width 300 #:height 200 #:theme light-theme))
+  (define hl (make-headless (column before tb after) #:width 300 #:height 200 #:theme light-theme))
   (headless-frame! hl)
   (define r (headless-root hl))
   (check-equal? (focus-order r) (list before a after) "only the first item is a Tab stop")
@@ -84,12 +84,12 @@
   (check-eq? (root-focused r) after "Tab leaves the toolbar")
   (headless-key! hl 'tab #:mods '(shift))
   (check-eq? (root-focused r) c "and comes back to the item last used")
-  (check-equal? (first (semantic-tree tb)) 'toolbar))
+  (check-equal? (first (accessibility-tree tb)) 'toolbar))
 
 (test-case "toolbar right to left: Left moves forward"
   (define a (icon-button 'save #:name "Save")) (define b (icon-button 'copy #:name "Copy"))
   (define tb (toolbar a b #:direction 'rtl))
-  (define hl (make-headless (stack tb) #:width 200 #:height 60 #:theme light-theme))
+  (define hl (make-headless (column tb) #:width 200 #:height 60 #:theme light-theme))
   (headless-frame! hl)
   (root-focus! (headless-root hl) a)
   (headless-key! hl 'left)
@@ -98,11 +98,11 @@
 
 (test-case "tabs: one page at a time, made when first shown and kept; arrows switch"
   (define made 0)
-  (define lib (label "Library page"))
+  (define lib (text "Library page"))
   (define t (tabs (list (tab "Library" lib #:icon 'folder)
-                        (tab "Outline" (lambda () (set! made (add1 made)) (label "Outline page")))
-                        (tab "Search" (label "Search page")))))
-  (define hl (make-headless (stack t) #:width 400 #:height 200 #:theme light-theme))
+                        (tab "Outline" (lambda () (set! made (add1 made)) (text "Outline page")))
+                        (tab "Search" (text "Search page")))))
+  (define hl (make-headless (column t) #:width 400 #:height 200 #:theme light-theme))
   (headless-frame! hl)
   (check-eq? (tabs-current-page t) lib)
   (check-equal? made 0 "the outline is not made until shown")
@@ -123,11 +123,11 @@
 
 (test-case "tabs: a click on a label chooses it; a page's controls take the pointer below"
   (define clicked #f)
-  (define t (tabs (list (tab "One" (stack (button "Inside" #:on-click (lambda (e) (set! clicked #t)))))
-                        (tab "Two" (label "two")))))
-  (define hl (make-headless (stack t) #:width 400 #:height 200 #:theme light-theme))
+  (define t (tabs (list (tab "One" (column (button "Inside" #:action (lambda () (set! clicked #t)))))
+                        (tab "Two" (text "two")))))
+  (define hl (make-headless (column t) #:width 400 #:height 200 #:theme light-theme))
   (headless-frame! hl)
-  (define tabs-node (semantic-tree* (tabs-strip t)))
+  (define tabs-node (accessibility-tree* (tabs-strip t)))
   (check-equal? (map (lambda (n) (list (first n) (second n) (fourth n))) (take (seventh tabs-node) 2))
                 '((tab "One" (selected)) (tab "Two" ())))
   (define two-x (+ 4 (* 2 12) 30))
@@ -139,10 +139,10 @@
   (click-on! hl inside)
   (check-true clicked))
 
-(test-case "splitter: the panes share the space; drag, keys and limits move the divider"
-  (define a (label "side")) (define b (label "editor"))
+(test-case "split pane: the panes share the space; drag, keys and limits move the divider"
+  (define a (text "side")) (define b (text "editor"))
   (define seen '())
-  (define sp (split a b #:position 120 #:min 80 #:max 300 #:on-change (lambda (p) (set! seen (cons p seen)))))
+  (define sp (split-pane a b #:position 120 #:min 80 #:max 300 #:on-change (lambda (p) (set! seen (cons p seen)))))
   (define hl (make-headless sp #:width 500 #:height 200 #:theme light-theme))
   (headless-frame! hl)
   (check-equal? (rect-w (element-bounds a)) 120)
@@ -154,46 +154,46 @@
   (root-pointer! r 'pointer-move 163 50)
   (root-pointer! r 'pointer-up 163 50)
   (headless-frame! hl)
-  (check-equal? (split-position sp) 160)
+  (check-equal? (split-pane-position sp) 160)
   (check-equal? (rect-w (element-bounds a)) 160)
   (check-eq? (root-focused r) sp "the divider takes the focus")
-  (headless-key! hl 'right) (check-equal? (split-position sp) 170)
-  (headless-key! hl 'left #:mods '(shift)) (check-equal? (split-position sp) 169)
-  (headless-key! hl 'home) (check-equal? (split-position sp) 80)
-  (headless-key! hl 'end) (check-equal? (split-position sp) 300)
+  (headless-key! hl 'right) (check-equal? (split-pane-position sp) 170)
+  (headless-key! hl 'left #:mods '(shift)) (check-equal? (split-pane-position sp) 169)
+  (headless-key! hl 'home) (check-equal? (split-pane-position sp) 80)
+  (headless-key! hl 'end) (check-equal? (split-pane-position sp) 300)
   (root-pointer! r 'pointer-down 303 50)
   (root-pointer! r 'pointer-move 403 50)
   (root-pointer! r 'pointer-up 403 50)
-  (check-equal? (split-position sp) 300 "the maximum holds")
+  (check-equal? (split-pane-position sp) 300 "the maximum holds")
   (check-equal? (car seen) 300)
-  (check-equal? (semantic-tree* sp)
+  (check-equal? (accessibility-tree* sp)
                 '(splitter #f 300 (focused horizontal) (focus set-value) ()
                            ((label "side" #f () () () ()) (label "editor" #f () () () ())))))
 
-(test-case "splitter: vertical, and right to left"
-  (define a (label "top")) (define b (label "bottom"))
-  (define sp (split a b #:orientation 'vertical #:position 50))
+(test-case "split pane: vertical, and right to left"
+  (define a (text "top")) (define b (text "bottom"))
+  (define sp (split-pane a b #:orientation 'vertical #:position 50))
   (define hl (make-headless sp #:width 300 #:height 200 #:theme light-theme))
   (headless-frame! hl)
   (check-equal? (rect-h (element-bounds a)) 50)
   (check-equal? (rect-y (element-bounds b)) 56)
-  (define c (label "first")) (define d (label "second"))
-  (define sp2 (split c d #:position 100 #:direction 'rtl))
+  (define c (text "first")) (define d (text "second"))
+  (define sp2 (split-pane c d #:position 100 #:direction 'rtl))
   (define hl2 (make-headless sp2 #:width 300 #:height 100 #:theme light-theme))
   (headless-frame! hl2)
   (check-equal? (rect-x (element-bounds c)) 200 "the first pane is on the right")
   (root-focus! (headless-root hl2) sp2)
   (headless-key! hl2 'left)
-  (check-equal? (split-position sp2) 110 "Left grows the right-hand pane"))
+  (check-equal? (split-pane-position sp2) 110 "Left grows the right-hand pane"))
 
 (test-case "every theme draws every panel control"
   (for ([th (list light-theme dark-theme high-contrast-theme)])
-    (define t (tabs (list (tab "One" (label "1")) (tab "Two" (label "2")))))
-    (define tree (stack (toolbar (icon-button 'save #:name "Save") (toolbar-separator)
+    (define t (tabs (list (tab "One" (text "1")) (tab "Two" (text "2")))))
+    (define tree (column (toolbar (icon-button 'save #:name "Save") (toolbar-separator)
                                  (icon-button 'text-bold #:name "Bold" #:toggle? #t #:checked? #t))
                         t
-                        (split (label "a") (label "b") #:position 50 #:height 60)
-                        (toolbar #:style-class 'status (label "Ready"))))
+                        (split-pane (text "a") (text "b") #:position 50 #:height 60)
+                        (toolbar #:style-class 'status (text "Ready"))))
     (define hl (make-headless tree #:width 400 #:height 300 #:theme th))
     (headless-move! hl 30 50)
     (headless-paint-all! hl)

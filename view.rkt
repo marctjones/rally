@@ -7,13 +7,12 @@
 ;;       parent's children follow items-signal (a signal list): (key item) names each item's
 ;;       element, (make item) builds the element for an item it has not seen. Kept elements are
 ;;       reordered, not rebuilt.
-;;   (view-list items-signal #:key key #:make make [#:container stack] kw ...)
-;;       a container (a stack by default, given kw ...) whose children follow items-signal
+;;   elements/signal-view.rkt's signal-view, given #:key, is the usual way to use it.
 ;;
 ;; An element's properties bind to signals by being given one (element.rkt), so components are
-;; ordinary closures: (define (name-row name-sig) (stack #:orientation 'horizontal (label name-sig) ...)).
+;; ordinary closures: (define (name-row name-sig) (row (text name-sig) ...)).
 (require racket/list "element.rkt" "signal.rkt" "layout.rkt")
-(provide keyed-children! view-list)
+(provide keyed-children!)
 
 (define (keyed-children! parent items #:key [key values] #:make make)
   (define by-key (make-hash))                  ; key -> element
@@ -31,15 +30,3 @@
   (define wb (make-weak-box parent))
   (signal-observe! items (lambda (lst) (when (weak-box-value wb) (reconcile! lst))))
   parent)
-
-(define view-list
-  (make-keyword-procedure
-   (lambda (kws vals items)
-     (define pairs (map cons kws vals))
-     (define (take-kw k d) (cond [(assq k pairs) => cdr] [else d]))
-     (define key (take-kw '#:key values))
-     (define make (take-kw '#:make #f))
-     (define container (take-kw '#:container stack))
-     (define rest (filter (lambda (p) (not (memq (car p) '(#:key #:make #:container)))) pairs))
-     (define parent (keyword-apply container (map car rest) (map cdr rest) '()))
-     (keyed-children! parent items #:key key #:make make))))

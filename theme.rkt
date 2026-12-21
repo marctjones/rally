@@ -32,7 +32,7 @@
          theme-control-rules theme-refine theme-set-control
          current-theme call-with-theme set-theme-source!)
 
-;; controls: element class name -> its control theme, a list of rules (style.rkt's `rule`), in order;
+;; controls: element class name -> its element style, a list of rules (style.rkt's `rule`), in order;
 ;; app-rules: the same, appended by the application (theme-refine), applied at the style level above.
 (struct theme (colors font bold-font metrics controls app-rules type-ramp axes))
 
@@ -65,13 +65,13 @@
          controls (hasheq) type
          (for/fold ([a default-axes]) ([(k v) (in-hash axes)]) (hash-set a k v))))
 
-;; A control class's rules: the control theme's, then the application's.
+;; A control class's rules: the element style's, then the application's.
 (define (theme-control-rules t class)
   (values (hash-ref (theme-controls t) class '()) (hash-ref (theme-app-rules t) class '())))
 ;; t with rules appended for class at the application's level (restyling without subclassing).
 (define (theme-refine t class rules)
   (struct-copy theme t [app-rules (hash-update (theme-app-rules t) class (lambda (rs) (append rs rules)) '())]))
-;; t with class's whole control theme replaced.
+;; t with class's whole element style replaced.
 (define (theme-set-control t class rules)
   (struct-copy theme t [controls (hash-set (theme-controls t) class rules)]))
 

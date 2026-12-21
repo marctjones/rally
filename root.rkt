@@ -12,7 +12,7 @@
 ;;                         thunk's answer changed (the system went dark): both restyle everything
 ;;   root-open-overlay! r el x y #:anchor a #:placement p #:modal? m   a popup (below)
 ;;   root-tick! r now  root-next-deadline r   time: a host calls root-tick! at the deadline (ms)
-;;   root-add-frame-hook! r h   (h r) at the end of each frame; root-a11y-dirty? (below)
+;;   root-add-frame-hook! r h   (h r) at the end of each frame; root-accessibility-dirty? (below)
 ;;
 ;; Context menus: a right-button press, Shift-F10 or the Menu key sends 'context-menu to the element
 ;; under the pointer or with the focus. When no handler takes it, the nearest element (it or an
@@ -34,14 +34,14 @@
          fire! element-theme root-set-theme! root-theme-changed!
          root-open-overlay! root-close-overlay! (rename-out [root-overlays* root-overlays])
          root-tick! root-next-deadline root-tooltip tooltip-delay
-         root-add-frame-hook! root-remove-frame-hook! root-a11y-dirty? set-root-a11y-dirty?! root-a11y-changed!)
+         root-add-frame-hook! root-remove-frame-hook! root-accessibility-dirty? set-root-accessibility-dirty?! root-accessibility-changed!)
 
 (struct root (element [width #:mutable] [height #:mutable] [scale #:mutable] [theme #:mutable] request
               [damage #:mutable] [focus #:mutable] [hover #:mutable] [capture #:mutable]
               [layout? #:mutable] [style-dirty #:mutable]
               [owner #:mutable] [overlays #:mutable]
               [tip-pending #:mutable] [tip #:mutable]
-              [a11y-dirty? #:mutable] [frame-hooks #:mutable]))   ; (cons element due-ms) or #f; the open tooltip
+              [accessibility-dirty? #:mutable] [frame-hooks #:mutable]))   ; (cons element due-ms) or #f; the open tooltip
 
 ;; An overlay (a pop-up's menu, a context menu, a tooltip): an element tree of its own above the
 ;; main one, painted last. It is placed at x, y in surface coordinates, or beside an anchor
@@ -76,7 +76,7 @@
 (define (root-theme-changed! r)
   (for* ([top (in-list (cons (root-element r) (map overlay-element (root-overlays r))))]
          [el (in-list (cons top (element-descendants top)))])
-    (invalidate! el '(style measure paint a11y)))
+    (invalidate! el '(style measure paint accessibility)))
   (set-root-damage! r (list (rect 0 0 (root-width r) (root-height r)))))
 
 ;; The theme an element is drawn and styled with: its own or inherited 'theme, else the root's.
@@ -85,7 +85,7 @@
   (cond [(procedure? t) (t)] [t t] [else (current-theme)]))
 
 (define (note! r el kinds)
-  (when (or (memq 'a11y kinds) (memq 'measure kinds)) (set-root-a11y-dirty?! r #t))
+  (when (or (memq 'accessibility kinds) (memq 'measure kinds)) (set-root-accessibility-dirty?! r #t))
   (when (memq 'style kinds) (set-root-style-dirty! r (cons el (root-style-dirty r))))
   (when (memq 'measure kinds) (set-root-layout?! r #t))
   (when (memq 'paint kinds)
@@ -95,14 +95,14 @@
 
 (define (root-needs-frame? r)
   (or (root-layout? r) (pair? (root-style-dirty r)) (pair? (root-damage r))
-      (and (root-a11y-dirty? r) (pair? (root-frame-hooks r)))))
+      (and (root-accessibility-dirty? r) (pair? (root-frame-hooks r)))))
 
 ;; Frame hooks: (hook r) runs at the end of each frame, after layout, so it sees final bounds
-;; (accessibility.rkt sends the semantic tree's changes from one). root-a11y-dirty? says whether
-;; anything that the semantic tree shows may have changed since the hook last cleared it.
+;; (accessibility.rkt sends the accessibility tree's changes from one). root-accessibility-dirty? says whether
+;; anything that the accessibility tree shows may have changed since the hook last cleared it.
 (define (root-add-frame-hook! r h) (set-root-frame-hooks! r (append (root-frame-hooks r) (list h))))
 (define (root-remove-frame-hook! r h) (set-root-frame-hooks! r (remq h (root-frame-hooks r))))
-(define (root-a11y-changed! r) (set-root-a11y-dirty?! r #t) ((root-request r)))
+(define (root-accessibility-changed! r) (set-root-accessibility-dirty?! r #t) ((root-request r)))
 
 (define (root-resize! r w h [scale (root-scale r)])
   (unless (and (= w (root-width r)) (= h (root-height r)) (= scale (root-scale r)))
@@ -169,7 +169,7 @@
                            (lambda ()
                              (define bd (prop-ref el 'backdrop))
                              (when bd (bd el g (rect-w b) (rect-h b)))
-                             ((eclass-paint (element-class el)) el g (rect-w b) (rect-h b))))))
+                             ((element-type-paint (element-type el)) el g (rect-w b) (rect-h b))))))
       (cond
         [(prop-ref el 'clip-children?)
          (define inner (rect-intersect clip (rect x y (rect-w b) (rect-h b))))
@@ -193,13 +193,12 @@
          (<= 0 lx) (< lx (rect-w b)) (<= 0 ly) (< ly (rect-h b))
          (or (for/or ([c (in-list (reverse (element-children el)))])
                (loop c (+ ox (rect-x b)) (+ oy (rect-y b))))
-             (and ((eclass-hit (element-class el)) el lx ly) el)))))
+             (and ((element-type-hit (element-type el)) el lx ly) el)))))
 
 ;; ---- routing ----------------------------------------------------------------------------------------
 
 (define (handler-prop type)
   (case type
-    [(click) 'on-click]
     [(key-down key-up char) 'on-key]
     [(focus blur) 'on-focus]
     [else 'on-pointer]))
@@ -209,9 +208,9 @@
 (define (route! r el e)
   (for/or ([target (in-list (cons el (element-ancestors el)))])
     (define a (element-absolute-bounds target))
-    (define e* (ev-at e (- (ev-x e) (rect-x a)) (- (ev-y e) (rect-y a))))
-    (or (and ((eclass-on-event (element-class target)) target e*) #t)
-        (let ([h (prop-ref target (handler-prop (ev-type e)))])
+    (define e* (event-at e (- (event-x e) (rect-x a)) (- (event-y e) (rect-y a))))
+    (or (and ((element-type-on-event (element-type target)) target e*) #t)
+        (let ([h (prop-ref target (handler-prop (event-type e)))])
           (and h (eq? #t (h e*)))))))
 
 ;; An element sends itself an event (a button pressed from the keyboard fires 'click).
@@ -231,13 +230,15 @@
 ;; type: 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'wheel; x, y in surface coordinates.
 (define (root-pointer! r type x y #:button [button 'left] #:clicks [clicks 1] #:mods [mods '()]
                        #:dx [dx 0] #:dy [dy 0])
-  (define e (make-ev type #:x x #:y y #:button button #:clicks clicks #:mods mods #:dx dx #:dy dy))
+  (define e (if (eq? type 'wheel)
+                (wheel-event x y dx dy mods (current-inexact-milliseconds))
+                (make-pointer-event type #:x x #:y y #:button button #:clicks clicks #:mods mods)))
   (define target (and (not (eq? type 'pointer-leave)) (root-hit r x y)))
   (case type
     [(pointer-leave) (set-hover! r #f) (hide-tooltip! r)]
     [(pointer-move)
      (set-hover! r (and target (element-enabled? target) target))
-     (note-tooltip! r target x y (ev-time e))
+     (note-tooltip! r target x y (event-time e))
      (route! r (or (root-capture r) target (root-element r)) e)]
     [(pointer-down)
      (hide-tooltip! r)
@@ -258,7 +259,7 @@
      (route! r (or cap target (root-element r)) e)
      ;; a click: the left button released over the element it was pressed on
      (when (and cap target (eq? button 'left) (or (eq? target cap) (memq cap (element-ancestors target))) (element-enabled? cap))
-       (route! r cap (struct-copy ev e [type 'click])))]
+       (route! r cap (struct-copy pointer-event e [type 'click])))]
     [(wheel) (when target (route! r target e))])
   (void))
 
@@ -305,16 +306,16 @@
   (unless (eq? el (root-focus r))
     (define old (root-focus r))
     (set-root-focus! r el)
-    (root-a11y-changed! r)
-    (when old (remove-state! old 'focused) (route! r old (make-ev 'blur)))
+    (root-accessibility-changed! r)
+    (when old (remove-state! old 'focused) (route! r old (focus-event 'blur)))
     (when el
       (for ([a (in-list (element-ancestors el))] #:when (prop-ref a 'roving))
         (hash-set! (element-data a) 'roving-current el))
-      (add-state! el 'focused) (route! r el (make-ev 'focus)))))
+      (add-state! el 'focused) (route! r el (focus-event 'focus)))))
 
 ;; type: 'key-down 'key-up 'char. A key nothing takes: Tab and Shift-Tab move the focus.
 (define (root-key! r type key #:mods [mods '()])
-  (define e (make-ev type #:key key #:mods mods))
+  (define e (make-key-event type key #:mods mods))
   (define f (let ([f (root-focus r)]) (and f (element-focusable? f) f)))
   (when (eq? type 'key-down) (hide-tooltip! r))
   (define taken (route! r (or f (root-element r)) e))
@@ -351,7 +352,7 @@
   (set-element-owner! el (root-owner r))
   (set-root-overlays! r (cons (overlay el (or x 0) (or y 0) anchor placement modal? on-dismiss (root-focus r))
                               (root-overlays r)))
-  (for ([e (in-list (cons el (element-descendants el)))]) (invalidate! e '(measure paint style a11y)))
+  (for ([e (in-list (cons el (element-descendants el)))]) (invalidate! e '(measure paint style accessibility)))
   (set-root-layout?! r #t)
   (set-hover! r #f)
   (when focus (root-focus! r focus))
@@ -366,7 +367,7 @@
     (when (root-capture r) (set-root-capture! r #f))
     (set-hover! r #f)
     (set-element-owner! el #f)
-    (set-root-a11y-dirty?! r #t)
+    (set-root-accessibility-dirty?! r #t)
     (when (let ([f (root-focus r)]) (and f (or (eq? f el) (memq el (element-ancestors f)))))
       (root-focus! r (overlay-return-focus o)))
     ((root-request r))))
@@ -384,7 +385,8 @@
 ;; 'context-menu to el; when nothing takes it, the nearest 'context-menu property builds a menu,
 ;; opened at (x, y) in surface coordinates. #t when a menu opened or a handler took it.
 (define (context-menu! r el x y e)
-  (define ce (make-ev 'context-menu #:x x #:y y #:mods (ev-mods e) #:button (ev-button e)))
+  (define ce (make-pointer-event 'context-menu #:x x #:y y #:mods (event-mods e)
+                                 #:button (and (pointer-event? e) (pointer-event-button e))))
   (cond
     [(route! r el ce) #t]
     [(for/or ([a (in-list (cons el (element-ancestors el)))])

@@ -1,8 +1,8 @@
 # Rally
 
-A widget toolkit for Racket: a retained element tree with properties, layout (stack, grid), control
-themes, observables and keyed views, a semantic (accessibility) tree, inline input-method composition,
-and controls such as text input, a list for 100,000 rows, a chooser and a scroll view. It draws through
+A widget toolkit for Racket: a retained element tree with properties, layout (row, column, grid),
+element styles, signals and keyed views, an accessibility tree, inline input-method composition, and
+elements such as a text field, a list view for 100,000 rows, a choice and a scroll area. It draws through
 `racket/draw`, with a headless host for tests and a `racket/gui` host for windows. It is developed for
 macOS, Windows and Linux (GNOME) and is the GUI framework of the [Rackmac](https://github.com/marctjones/rackmac)
 editor, but requires nothing of it.

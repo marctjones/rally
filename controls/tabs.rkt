@@ -10,10 +10,10 @@
 ;; A page is an element, or a thunk that makes it the first time its tab is chosen; a made page is
 ;; kept, so its state (scroll, selection) survives switching. #:selected is an index or an
 ;; signal of one: bound, the tabs show the signal and report a choice through on-change;
-;; given a plain index, they keep their own. Every other keyword is the stack's. The control theme
+;; given a plain index, they keep their own. Every other keyword is the stack's. The element style
 ;; 'tab-list styles the strip.
 (require racket/contract/base racket/list "../element.rkt" "../signal.rkt" "../layout.rkt" "../item-source.rkt"
-         "../elements/items.rkt" "../elements/dyn.rkt" "base.rkt")
+         "../elements/list-view.rkt" "../elements/signal-view.rkt" "base.rkt")
 (provide tab tab? tab-label tab-page tab-icon
          tabs tabs? tabs-strip tabs-selected tabs-current-page)
 
@@ -25,7 +25,7 @@
 (define (tab-icon t) (tab-entry-icon t))
 
 (define tabs
-  (control-procedure 'tabs stack-class '(#:selected #:on-change)
+  (control-procedure 'tabs stack-type '(#:selected #:on-change)
     (lambda (opts pass entries)
       (define given (hash-ref opts '#:selected 0))
       (define current (if (signal? given) given (signal given)))
@@ -35,22 +35,22 @@
           (unless (signal? given) (signal-set! current i))
           (when on-change (on-change i))))
       (define strip
-        (items #:source (list-source (range (length entries))
+        (list-view #:source (list-source (range (length entries))
                                      #:label (lambda (i) (tab-label (list-ref entries i)))
                                      #:icon (lambda (i) (tab-icon (list-ref entries i))))
                #:role 'tab-list #:selected current #:on-select choose!))
       (define page
-        (dyn current #:keep? #t #:grow 1
+        (signal-view current #:keep? #t #:grow 1
              (lambda (i)
                (define p (and i (< -1 i (length entries)) (tab-page (list-ref entries i))))
-               (cond [(procedure? p) (p)] [p] [else (stack)]))))
-      (define el (pass stack #:control 'tabs strip page))
+               (cond [(procedure? p) (p)] [p] [else (column)]))))
+      (define el (pass stack #:style 'tabs strip page))
       (hash-set! (element-data el) 'tabs (vector strip page current))
       el)))
 
 (define (tabs-part el i) (vector-ref (hash-ref (element-data el) 'tabs) i))
-(define (tabs? v) (and (stack? v) (eq? (prop-ref v 'control) 'tabs)))
+(define (tabs? v) (and (stack? v) (eq? (prop-ref v 'style) 'tabs)))
 ;; The strip, which has the focus; the chosen index; the page shown.
 (define (tabs-strip el) (tabs-part el 0))
 (define (tabs-selected el) (signal-ref (tabs-part el 2)))
-(define (tabs-current-page el) (dyn-child (tabs-part el 1)))
+(define (tabs-current-page el) (signal-view-child (tabs-part el 1)))

@@ -1,5 +1,5 @@
 #lang racket/base
-;; What every Rally control shares (layer 4; design §6): the look properties a control theme sets,
+;; What every Rally control shares (layer 4; design §6): the look properties a element style sets,
 ;; and the resolved look a painter is handed.
 ;;
 ;; A painter never reads a theme. It is called as (draw-<name> g w h look ...) with `look`, an
@@ -23,7 +23,7 @@
   (props [background #f paint] [border #f paint] [foreground 'text paint] [focus 'accent paint]
          [radius 0 paint] [border-width 1 paint] [font #f measure paint]
          [control-height 'control-height measure paint]
-         ;; padding-x: the inset of a pressable's content from its box's sides
+         ;; padding-x: the inset of a button's content from its box's sides
          [padding-x 0 measure paint]))
 (define look-names (map prop-name look-props))
 
@@ -45,13 +45,13 @@
      ;; ancestor class's), resolved as the element's own are
      (define states (element-style-states el))
      (define sc (prop-ref el 'style-class))
-     (define control (prop-ref el 'control))
+     (define control (prop-ref el 'style))
      (define m
-       (let loop ([c (element-class el)])
-         (define-values (s th) (resolve-look t (or control (eclass-name c)) part states sc))
-         (cond [(or (positive? (hash-count s)) (positive? (hash-count th)) (not (eclass-super c)))
+       (let loop ([c (element-type el)])
+         (define-values (s th) (resolve-look t (or control (element-type-name c)) part states sc))
+         (cond [(or (positive? (hash-count s)) (positive? (hash-count th)) (not (element-type-super c)))
                 (for/fold ([m th]) ([(k v) (in-hash s)]) (hash-set m k v))]
-               [else (loop (eclass-super c))])))
+               [else (loop (element-type-super c))])))
      (for/hasheq ([(k v) (in-hash m)]) (values k (resolve-font t k (resolve-look-value t v))))]
     [else
      (for/hasheq ([n (in-list look-names)])
@@ -106,13 +106,13 @@
 ;; makes a procedure that accepts its own keywords (own, a list) and every keyword the primitive's
 ;; class accepts, so procedure-keywords lists them all. (build opts pass arg ...) gets the own
 ;; keywords' values in opts (a hasheq keyword -> value) and `pass`, which calls a constructor with
-;; the caller's other keywords: (pass pressable #:control 'button child ...). A keyword given to pass
+;; the caller's other keywords: (pass button #:style 'button child ...). A keyword given to pass
 ;; is a default: the caller's own keyword wins.
-(provide control-procedure class-keywords)
-(define (class-keywords c)
-  (cons '#:key (for/list ([n (in-hash-keys (eclass-props c))]) (string->keyword (symbol->string n)))))
+(provide control-procedure type-keywords)
+(define (type-keywords c)
+  (cons '#:key (for/list ([n (in-hash-keys (element-type-props c))]) (string->keyword (symbol->string n)))))
 (define (control-procedure name prim own build)
-  (define kws (sort (remove-duplicates (append own (class-keywords prim))) keyword<?))
+  (define kws (sort (remove-duplicates (append own (type-keywords prim))) keyword<?))
   (define proc
     (make-keyword-procedure
      (lambda (ks vs . args)

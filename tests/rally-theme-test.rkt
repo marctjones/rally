@@ -5,7 +5,7 @@
 (require rackunit racket/class racket/draw racket/list racket/set
          "../color.rkt" "../theme.rkt" "../style.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
          "../fonts.rkt" "../geom.rkt" "../icon.rkt" (only-in "../gfx.rkt" image-gfx)
-         "../controls/base.rkt" "../controls/simple.rkt" "../elements/text-input.rkt"
+         "../controls/base.rkt" "../controls/simple.rkt" "../elements/text-field.rkt"
          "../theme/default.rkt" "../theme/fluent-tokens.rkt" "../host/headless.rkt")
 
 (define (exact-round* x) (inexact->exact (round x)))
@@ -60,7 +60,7 @@
   (for/fold ([m th]) ([(k v) (in-hash style)]) (hash-set m k v)))
 (define (ink t v) (and v (if (symbol? v) (theme-color t v) (parse-color v))))
 
-(test-case "contrast matrix: every control theme, part, style class and state, in every scheme"
+(test-case "contrast matrix: every element style, part, style class and state, in every scheme"
   (define checked 0)
   (for* ([p (in-list schemes)]
          [(cls rules) (in-hash default-control-themes)]
@@ -84,11 +84,11 @@
          (check-true (>= (contrast-ratio fg bg) (text-min scheme))
                      (format "~a: ~a:1" where (/ (round (* 10 (contrast-ratio fg bg))) 10.0)))])
       ;; an input's outline is all that shows where it is
-      (when (and (eq? cls 'text-input) (not part))
+      (when (and (eq? cls 'text-field) (not part))
         (check-true (>= (contrast-ratio (ink t (hash-ref m 'border)) (theme-color t 'window)) 3) where))))
-  (check-true (> checked 100) "the matrix covers the control themes"))
+  (check-true (> checked 100) "the matrix covers the element styles"))
 
-(test-case "contrast: the roles a painter pairs outside the control themes"
+(test-case "contrast: the roles a painter pairs outside the element styles"
   (for ([p (in-list schemes)])
     (define t (cdr p)) (define min (text-min (car p)))
     (for ([pair '((text window) (text surface) (text-2 window) (text-2 surface) (text line-highlight)
@@ -109,9 +109,9 @@
 
 (test-case "theme switch: the whole tree restyles, relayouts and repaints in one frame"
   (define ok (button "OK"))
-  (define name (text-input "x"))
-  (define note (label "Note" #:style-class 'secondary))
-  (define hl (make-headless (stack #:padding 8 #:gap 8 ok name note) #:width 240 #:height 160 #:theme light-theme))
+  (define name (text-field "x"))
+  (define note (text "Note" #:style-class 'secondary))
+  (define hl (make-headless (column #:padding 8 #:gap 8 ok name note) #:width 240 #:height 160 #:theme light-theme))
   (define r (headless-root hl))
   (define (centre el) (let ([b (element-absolute-bounds el)]) (values (+ (rect-x b) 20) (+ (rect-y b) (quotient (rect-h b) 2)))))
   (define-values (bx by) (centre ok))
@@ -141,8 +141,8 @@
 
 (test-case "a subtree carries its own theme: a dark sidebar in a light window"
   (define a (button "A")) (define b (button "B"))
-  (define side (stack #:theme dark-theme b))
-  (make-headless (stack a side) #:theme light-theme)
+  (define side (column #:theme dark-theme b))
+  (make-headless (column a side) #:theme light-theme)
   (check-equal? (hex (hash-ref (element-look a) 'background)) (hex (theme-color light-theme 'control)))
   (check-equal? (hex (hash-ref (element-look b) 'background)) (hex (theme-color dark-theme 'control))))
 
@@ -172,9 +172,9 @@
   (for ([(role px) (in-hash type-sizes)])
     (check-= (send (theme-type light-theme role) get-size) px 0 (format "~a" role)))
   (check-equal? (send (theme-type light-theme 'body-strong) get-weight) 600)
-  (define title (label "Settings" #:style-class 'title))
-  (define body (label "Wrap lines"))
-  (make-headless (stack title body) #:theme light-theme)
+  (define title (text "Settings" #:style-class 'title))
+  (define body (text "Wrap lines"))
+  (make-headless (column title body) #:theme light-theme)
   (check-= (send (hash-ref (element-look title) 'font) get-size) 28 0)
   (check-= (send (hash-ref (element-look body) 'font) get-size) 14 0)
   (check-true (> (rect-h (element-bounds title)) (rect-h (element-bounds body)))))

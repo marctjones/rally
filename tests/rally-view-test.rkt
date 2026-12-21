@@ -1,9 +1,9 @@
 #lang racket/base
-;; Rally's signal state, bound properties, keyed views and the semantic tree (design §7, §9).
+;; Rally's signal state, bound properties, keyed views and the accessibility tree (design §7, §9).
 (require rackunit racket/list
          "../signal.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
-         "../view.rkt" "../a11y.rkt" "../geom.rkt"
-         "../controls/simple.rkt" "../elements/text-input.rkt" "../theme/default.rkt"
+         "../view.rkt" "../accessibility.rkt" "../geom.rkt"
+         "../controls/simple.rkt" "../elements/text-field.rkt" "../elements/signal-view.rkt" "../theme/default.rkt"
          "../host/headless.rkt")
 
 (test-case "signals: set, update, derive, equal values are no change"
@@ -40,11 +40,11 @@
   (define reported '())
   (define b (button title))
   (define c (checkbox "Wrap" #:checked? wrap #:on-change (lambda (on?) (set! reported (cons on? reported)))))
-  (define f (text-input text #:on-change (lambda (s) (signal-set! text s))))
-  (define hl (make-headless (stack #:align 'start b c f) #:theme light-theme))
+  (define f (text-field text #:on-change (lambda (s) (signal-set! text s))))
+  (define hl (make-headless (column #:align 'start b c f) #:theme light-theme))
   (signal-set! title "Save all")
   (headless-frame! hl)
-  (check-equal? (second (semantic-tree b)) "Save all" "the button's label follows the signal")
+  (check-equal? (second (accessibility-tree b)) "Save all" "the button's label follows the signal")
   (check-true (> (rect-w (element-bounds b)) 0))
   (define cb (element-absolute-bounds c))
   (headless-click! hl (+ (rect-x cb) 8) (+ (rect-y cb) 8))
@@ -57,13 +57,13 @@
   (check-eq? (root-focused (headless-root hl)) f)
   (headless-key! hl 'end) (headless-key! hl #\!)
   (check-equal? (signal-ref text) "draft!" "the field's callback stored it")
-  (check-equal? (text-input-value f) "draft!")
+  (check-equal? (text-field-value f) "draft!")
   (signal-set! text "fresh")
-  (check-equal? (text-input-value f) "fresh"))
+  (check-equal? (text-field-value f) "fresh"))
 
 (test-case "an unbound control keeps its own state"
   (define c (checkbox "Wrap"))
-  (define hl (make-headless (stack #:align 'start c) #:theme light-theme))
+  (define hl (make-headless (column #:align 'start c) #:theme light-theme))
   (headless-frame! hl)
   (define cb (element-absolute-bounds c))
   (headless-click! hl (+ (rect-x cb) 8) (+ (rect-y cb) 8))
@@ -98,7 +98,7 @@
 
 (test-case "a dropped element's observer goes away"
   (define o (signal "a"))
-  (let ([l (label o)]) (void l))
+  (let ([l (text o)]) (void l))
   (collect-garbage) (collect-garbage)
   (signal-set! o "b") (signal-set! o "c")
   (check-equal? (signal-observer-count o) 0))
@@ -106,8 +106,7 @@
 (test-case "keyed views keep an element (and its state) while its item stays"
   (define items (signal '((1 . "one") (2 . "two") (3 . "three"))))
   (define made 0)
-  (define lst (view-list items #:key car #:gap 2
-                         #:make (lambda (it) (set! made (add1 made)) (text-input (cdr it)))))
+  (define lst (signal-view items (lambda (it) (set! made (add1 made)) (text-field (cdr it))) #:key car #:gap 2))
   (define hl (make-headless lst #:theme light-theme))
   (check-equal? made 3)
   (define two (second (element-children lst)))
@@ -121,17 +120,17 @@
   (check-equal? (map element-key (element-children lst)) '(3 2 4))
   (check-exn #rx"unique" (lambda () (signal-set! items '((1 . "a") (1 . "b"))))))
 
-(test-case "the semantic tree: roles, names, values, states; plain containers flattened"
-  (define tree (stack (label "Settings")
-                      (stack #:orientation 'horizontal (checkbox "Wrap lines" #:checked? #t)
+(test-case "the accessibility tree: roles, names, values, states; plain containers flattened"
+  (define tree (column (text "Settings")
+                      (row (checkbox "Wrap lines" #:checked? #t)
                              (button "Off" #:enabled? #f))
-                      (text-input "Ada" #:name "Name")))
+                      (text-field "Ada" #:name "Name")))
   (define hl (make-headless tree #:theme light-theme))
   (headless-key! hl 'tab)
-  (check-equal? (semantic-tree tree)
+  (check-equal? (accessibility-tree tree)
                 '(group #f #f ()
                         ((label "Settings" #f () ())
                          (checkbox "Wrap lines" #f (checked focused) ())
                          (button "Off" #f (disabled) ())
                          (text-input "Name" "Ada" () ()))))
-  (check-equal? (length (remove-duplicates (semantic-node-ids tree))) 5 "node ids are the elements' ids"))
+  (check-equal? (length (remove-duplicates (accessibility-node-ids tree))) 5 "node ids are the elements' ids"))

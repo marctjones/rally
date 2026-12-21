@@ -4,9 +4,9 @@
 ;; window: geom.rkt's popup-position), dismissal (a press outside or Escape), and returning the focus
 ;; to where it was. It takes no room among its parent's children.
 ;;
-;;   (pressable #:on-press (lambda () (:= open? #t)) (label "Theme")
+;;   (button #:action (lambda () (:= open? #t)) (text "Theme")
 ;;              (popup #:open? open? #:on-dismiss (lambda () (:= open? #f))
-;;                     (items ...)))
+;;                     (list-view ...)))
 ;;
 ;; open? is a boolean or a signal of one: one way, like every property. Given a signal,
 ;; the popup shows and hides as it changes, and a dismissal calls on-dismiss for the caller to store
@@ -15,7 +15,7 @@
 ;; A modal popup (the default: menus, lists) takes the focus and the pointer while open.
 (require racket/contract/base racket/list "../geom.rkt" "../element.rkt" "../root.rkt"
          (only-in "../look.rkt" focus-margin) "../controls/base.rkt")
-(provide popup popup-class popup? popup-shown? popup-content)
+(provide popup popup-type popup? popup-shown? popup-content)
 
 (define (popup-content el) (let ([ks (element-children el)]) (and (pair? ks) (car ks))))
 (define (root-of el) (let ([o (element-owner (element-root el))]) (and o (o 'root))))
@@ -28,7 +28,7 @@
   (define r (root-of el))
   (define content (hash-ref! (element-data el) 'content (lambda () (popup-content el))))
   ;; the content is never among the popup's children: closed, it is in no tree (so not in the
-  ;; semantic tree either); open, it is an overlay
+  ;; accessibility tree either); open, it is an overlay
   (when (and content (memq content (element-children el))) (remove-child! el content))
   (define want? (and (prop-ref el 'open?) (element-enabled? el) content r #t))
   (define shown (hash-ref (element-data el) 'shown #f))
@@ -67,4 +67,4 @@
   #:layout (lambda (el c) (sync! el) (size 0 0))
   #:hit (lambda (el x y) #f)
   #:role 'generic-container
-  #:a11y (hasheq 'out-of-flow? #t))
+  #:accessibility (hasheq 'out-of-flow? #t))

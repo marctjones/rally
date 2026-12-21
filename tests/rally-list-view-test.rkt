@@ -1,8 +1,8 @@
 #lang racket/base
-;; Rally MVP 3 (issue #18): one items view over a data source, for flat lists and trees. Headless.
+;; Rally MVP 3 (issue #18): one list-view over a data source, for flat lists and trees. Headless.
 (require rackunit racket/list racket/string
-         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../item-source.rkt" "../a11y.rkt"
-         "../controls/base.rkt" "../elements/items.rkt" "../theme/default.rkt" "../host/headless.rkt")
+         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../item-source.rkt" "../accessibility.rkt"
+         "../controls/base.rkt" "../elements/list-view.rkt" "../theme/default.rkt" "../host/headless.rkt")
 
 ;; A file tree: an item is a path (a list of names); a folder is one with children.
 (define fs
@@ -16,16 +16,16 @@
                            #:icon (lambda (p) (if (folder? p) 'folder 'document))))
 
 (define (labels el)
-  (define rs (items-rows el))
+  (define rs (list-view-rows el))
   (for/list ([i (in-range (rows-count rs))])
     (define r (rows-ref rs i))
-    (string-append (make-string (* 2 (row-depth r)) #\space) (last (row-key r))
-                   (case (row-kind r) [(expanded) " -"] [(collapsed) " +"] [else ""]))))
+    (string-append (make-string (* 2 (source-row-depth r)) #\space) (last (source-row-key r))
+                   (case (source-row-kind r) [(expanded) " -"] [(collapsed) " +"] [else ""]))))
 
 (define tree-view
   (make-keyword-procedure
    (lambda (kws vals)
-     (define el (keyword-apply items kws vals '()))
+     (define el (keyword-apply list-view kws vals '()))
      (set-prop! el 'source files)
      el)))
 (define (setup el [w 240] [h 200])
@@ -40,10 +40,10 @@
   (define rs (source-rows big (hash)))
   (check-equal? (rows-count rs) 100000)
   (check-equal? asked 0 "nothing is labelled up front")
-  (check-equal? (row-key (rows-ref rs 99999)) 99999)
+  (check-equal? (source-row-key (rows-ref rs 99999)) 99999)
   (check-equal? (rows-index rs 500) 500)
   (define t (source-rows files (hash '("src") #t)))
-  (check-equal? (map row-key (for/list ([i (in-range (rows-count t))]) (rows-ref t i)))
+  (check-equal? (map source-row-key (for/list ([i (in-range (rows-count t))]) (rows-ref t i)))
                 '(("src") ("src" "main.rkt") ("src" "lib") ("src" "util.rkt") ("docs") ("README.md")))
   (check-equal? (rows-parent-index t 2) 0)
   (check-false (rows-parent-index t 4)))
@@ -74,9 +74,9 @@
 (test-case "closing a branch over the selection moves it to the row that closed"
   (define el (tree-view #:selected '("src" "lib" "b.rkt") #:expanded (hash '("src") #t '("src" "lib") #t)))
   (define hl (setup el))
-  (items-expand! el '("src") #f)
+  (list-view-expand! el '("src") #f)
   (check-equal? (prop-ref el 'selected) '("src"))
-  (items-expand! el '("src") #t)
+  (list-view-expand! el '("src") #t)
   (check-equal? (length (labels el)) 8 "the inner branch stays open")
   (check-equal? (prop-ref el 'selected) '("src")))
 
@@ -115,24 +115,24 @@
   (check-equal? (list-ref (labels el) 5) "  guide.md" "the double click opened docs"))
 
 (test-case "virtualized: 100,000 rows draw and scroll; only the rows in view are reported"
-  (define el (items #:source (list-source (build-vector 100000 values) #:label (lambda (i) (format "Row ~a" i)))))
+  (define el (list-view #:source (list-source (build-vector 100000 values) #:label (lambda (i) (format "Row ~a" i)))))
   (define hl (setup el 200 240))
   (headless-key! hl 'end)
   (check-equal? (prop-ref el 'selected) 99999)
-  (define n (items-visible-rows el))
-  (check-equal? (items-top el) (- 100000 n))
-  (define t (semantic-tree el))
+  (define n (list-view-visible-rows el))
+  (check-equal? (list-view-top el) (- 100000 n))
+  (define t (accessibility-tree el))
   (check-equal? (first t) 'list)
   (check-equal? (length (fifth t)) n)
   (check-equal? (second (last (fifth t))) "Row 99999"))
 
 (test-case "virtualized: paging, the wheel and a click draw only a page of rows at a time"
   (define drawn 0)
-  (define el (items #:row-height 20 #:grow 1
+  (define el (list-view #:row-height 20 #:grow 1
                     #:source (list-source (build-vector 100000 values)
                                           #:label (lambda (i) (set! drawn (add1 drawn)) (format "Row ~a" i)))))
-  (define hl (make-headless (stack el) #:width 300 #:height 200 #:theme light-theme))
-  (check-equal? (items-visible-rows el) 10)
+  (define hl (make-headless (column el) #:width 300 #:height 200 #:theme light-theme))
+  (check-equal? (list-view-visible-rows el) 10)
   (check-true (<= drawn 11) "the first frame draws the ten rows in view and the next, partly shown")
   (root-focus! (headless-root hl) el)
   (set! drawn 0)
@@ -140,12 +140,12 @@
   (for ([i 50]) (headless-key! hl 'page-down))
   (check-true (< (- (current-inexact-milliseconds) t0) 2000) "fifty pages in well under two seconds")
   (check-true (<= drawn (* 51 11)) "each frame draws one page of rows")
-  (define top (items-top el))
+  (define top (list-view-top el))
   (root-pointer! (headless-root hl) 'wheel 50 50 #:dy 3)
   (headless-frame! hl)
-  (check-equal? (items-top el) (+ top 3))
+  (check-equal? (list-view-top el) (+ top 3))
   (headless-click! hl 50 45)
-  (check-equal? (prop-ref el 'selected) (+ (items-top el) 2)))
+  (check-equal? (prop-ref el 'selected) (+ (list-view-top el) 2)))
 
 (test-case "every theme draws it: selection, hover, the chevron, right to left"
   (for ([th (list light-theme dark-theme high-contrast-theme)])
@@ -154,7 +154,7 @@
     (headless-frame! hl)
     (headless-move! hl 100 10)
     (headless-paint-all! hl)
-    (check-true (positive? (rows-count (items-rows el)))))
+    (check-true (positive? (rows-count (list-view-rows el)))))
   (define el (tree-view #:expanded (hash '("src") #t) #:direction 'rtl #:selected '("src")))
   (define hl (setup el))
   (headless-key! hl 'left)

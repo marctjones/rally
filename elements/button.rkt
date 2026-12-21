@@ -1,24 +1,26 @@
 #lang racket/base
-;; pressable (layer 4; primitive): what makes something a button. It owns the hover, pressed and
-;; focused states, activation by a click, Space or Return, an optional on/off state, and a role; it
-;; draws its control theme's box and the focus ring, and lays its children out in a row inside the
-;; box. Buttons, icon buttons, checkboxes, toggle buttons and a chooser's face are pressables with a
-;; control theme, a role and different children (controls/simple.rkt, controls/icon-button.rkt).
+;; button (layer 4; primitive): something a person presses. It owns the hover, pressed and focused
+;; states, activation by a click, Space or Return, an optional on/off state, and a role; it draws its
+;; element style's box and the focus ring, and lays its content out in a row inside the box. Its
+;; content is any elements; a string (or a signal of one) becomes text drawn in the button's look.
+;; Checkboxes, icon buttons, toggle buttons and a choice's face are buttons with another element
+;; style, role and content (controls/simple.rkt, controls/icon-button.rkt, controls/choice.rkt).
 ;;
-;;   (pressable #:control 'button #:role 'button #:on-press (lambda () ...)
-;;              (label "Save" #:look-from 'parent))
-;;   (pressable #:control 'checkbox #:role 'checkbox #:toggle? #t #:checked? on #:on-change (lambda (on?) ...)
-;;              (graphic draw-check-mark #:look-from 'box) (label "Wrap" #:look-from 'parent))
+;;   (button "Save" #:action (lambda () ...) #:style-class 'accent)
+;;   (button (image 'save #:look-from 'parent) "Save" #:action save!)
+;;   (button #:style 'checkbox #:role 'checkbox #:toggle? #t #:checked? on #:on-change (lambda (on?) ...)
+;;           (image draw-check-mark #:look-from 'box) "Wrap lines")
 ;;
-;; A toggle shows 'checked to its rules. Its checked? follows a signal it is given (one way:
-;; the change is reported through on-change and shows when the caller stores it) or, given a plain
-;; value, its own state. on-press runs after the toggle, on every activation.
-;; Accessibility: the role given (default 'button), named by its 'name or the text of its labels,
-;; which are not nodes of their own; actions 'press, or 'toggle for a toggle.
+;; A toggle shows 'checked to its rules. Its checked? follows a signal it is given (one way: the
+;; change is reported through on-change and shows when the caller stores it) or, given a plain
+;; value, its own state. action runs after the toggle, on every activation. Return presses a
+;; button but not a toggle, so it still reaches a dialog's default action.
+;; Accessibility: the role given (default 'button), named by its 'name or the text of its content,
+;; which is not a node of its own; actions 'press, or 'toggle for a toggle.
 (require racket/contract/base racket/list racket/math "../geom.rkt" "../element.rkt" "../layout.rkt"
          "../root.rkt" "../input.rkt" (only-in "../look.rkt" focus-margin)
-         "../controls/base.rkt")
-(provide pressable pressable-class pressable? pressable-text)
+         "../controls/base.rkt" "../signal.rkt" "text.rkt")
+(provide (rename-out [make-button button]) button-type button? button-text)
 
 (define gap 6)
 
@@ -61,7 +63,7 @@
     (+ x (size-w s) gap))
   (size w h))
 
-;; The box: the control theme's background and border at the box height, centred; the focus ring
+;; The box: the element style's background and border at the box height, centred; the focus ring
 ;; around it.
 (define (paint el g w h)
   (define look (element-look el))
@@ -78,56 +80,72 @@
 
 (define (activate! el)
   (when (prop-ref el 'toggle?) (toggle! el))
-  (define f (prop-ref el 'on-press))
+  (define f (prop-ref el 'action))
   (when f (f)))
 
 (define (on-event el e)
-  (case (ev-type e)
+  (case (event-type e)
     [(click) (activate! el) #f]                                ; an on-click handler still sees it
     [(key-down)
      ;; Space presses anything; Return presses a button but not a toggle (a checkbox), so Return
      ;; still reaches the dialog's default action, as on every desktop system
-     (cond [(or (eqv? (ev-key e) #\space) (and (eq? (ev-key e) 'enter) (not (prop-ref el 'toggle?))))
-            (fire! el (make-ev 'click)) #t]
+     (cond [(or (eqv? (key-event-key e) #\space) (and (eq? (key-event-key e) 'enter) (not (prop-ref el 'toggle?))))
+            (fire! el (make-pointer-event 'click)) #t]
            [else #f])]
     [else #f]))
 
-;; The text of a pressable's labels, for its accessible name.
-(define (pressable-text el)
+;; The text of a button's labels, for its accessible name.
+(define (button-text el)
   (define texts
     (for/list ([d (in-list (element-descendants el))]
-               #:when (and (class-prop (element-class d) 'text) (string? (prop-ref d 'text))
+               #:when (and (type-prop (element-type d) 'text) (string? (prop-ref d 'text))
                            (not (string=? (prop-ref d 'text) ""))))
       (prop-ref d 'text)))
   (and (pair? texts) (apply string-append (add-between texts " "))))
 
-(define-element pressable
+(define-element button
   #:props (append look-props
-                  (props [on-press #f #:contract (callback/c 0)]
-                         [toggle? #f a11y #:contract boolean?]
-                         [checked? #f style paint a11y #:contract boolean?]
+                  (props [action #f #:contract (callback/c 0)]
+                         [toggle? #f accessibility #:contract boolean?]
+                         [checked? #f style paint accessibility #:contract boolean?]
                          [on-change #f #:contract (callback/c 1)]
                          [center? #t measure #:contract boolean?]
                          ;; for assistive technology: a value (a chooser's choice), whether it is
                          ;; expanded ('n/a when it opens nothing), and actions beyond its press
-                         [value #f a11y #:contract (or/c #f string?)]
-                         [expanded? 'n/a a11y #:contract (or/c 'n/a boolean?)]
-                         [actions (hasheq) a11y #:contract (hash/c symbol? (procedure-arity-includes/c 1) #:flat? #t)]))
+                         [value #f accessibility #:contract (or/c #f string?)]
+                         [expanded? 'n/a accessibility #:contract (or/c 'n/a boolean?)]
+                         [actions (hasheq) accessibility #:contract (hash/c symbol? (procedure-arity-includes/c 1) #:flat? #t)]))
   #:intrinsic intrinsic
   #:layout layout
   #:paint paint
-  ;; the pressable takes the pointer over its children too: a press on a button's label presses it
+  ;; the button takes the pointer over its children too: a press on a button's label presses it
   #:hit (lambda (el x y) #t)
   #:on-event on-event
   #:states (lambda (el) (if (and (prop-ref el 'toggle?) (prop-ref el 'checked?)) '(checked) '()))
   #:focusable? #t
   #:role 'button
-  #:a11y (hasheq 'name pressable-text
+  #:accessibility (hasheq 'name button-text
                  'presentational-children? #t
                  'value (lambda (el) (prop-ref el 'value))
                  'states (lambda (el) (case (prop-ref el 'expanded?) [(#t) '(expanded)] [(#f) '(collapsed)] [else '()]))
                  'actions (lambda (el)
                             (for/fold ([h (hasheq (if (prop-ref el 'toggle?) 'toggle 'press)
-                                                  (lambda (el arg) (fire! el (make-ev 'click))))])
+                                                  (lambda (el arg) (fire! el (make-pointer-event 'click))))])
                                       ([(k f) (in-hash (prop-ref el 'actions))])
                               (hash-set h k (lambda (el arg) (f arg)))))))
+
+;; The constructor: strings, and signals of strings, among the content become text in the button's
+;; look; a button with text is at least 64 wide unless #:min-width says otherwise.
+(define make-button
+  (let-values ([(req all) (procedure-keywords button)])
+    (procedure-rename
+     (procedure-reduce-keyword-arity
+      (make-keyword-procedure
+       (lambda (kws vals . content)
+         (define (texty? c) (or (string? c) (and (signal? c) (string? (signal-ref c)))))
+         (define kids (for/list ([c (in-list content)]) (if (texty? c) (text c #:look-from 'parent) c)))
+         (define el (keyword-apply button kws vals kids))
+         (when (and (ormap texty? content) (not (memq '#:min-width kws))) (set-prop! el 'min-width 64))
+         el))
+      (arity-at-least 0) '() all)
+     'button)))
