@@ -9,7 +9,8 @@
 ;;           host and the gui host never mix; its menu bar is drawn by Rally (rally #37), so
 ;;           set-menu-bar! does nothing there yet
 ;;   headless  no OS: the driver over host/native/test-backend.rkt, for tests of an application.
-;;           The clipboard is in memory, choose-file answers from current-headless-file-choice,
+;;           The clipboard is in memory, choose-file answers from current-file-choice
+;;           (test-backend.rkt: mode title directory name filters multiple? -> paths or #f),
 ;;           and nothing runs until run-host-step! (or wait-for-windows) does
 ;; The native hosts are spikes until their go/no-go (rally #52, #53), so unset means gui. Only the
 ;; chosen host's modules are instantiated: with cocoa, racket/gui is never loaded.
@@ -42,6 +43,7 @@
 (define filters/c (listof (list/c string? (listof string?))))
 (define paths/c (or/c #f (listof string?)))
 (provide
+ current-file-choice
  (contract-out
   [current-host (-> (or/c 'cocoa 'gtk 'gui 'headless))]
   [open-window (->* (element?) (#:title string? #:width size/c #:height size/c #:theme any/c
@@ -63,8 +65,6 @@
                      #:name (or/c #f string?) #:filters filters/c #:multiple? boolean?)
                     void?)]
   [system-appearance (-> mode/c)]
-  [current-headless-file-choice
-   (parameter/c (-> (or/c 'open 'save) (or/c #f string?) (or/c #f string?) paths/c))]
   [headless-control (-> procedure?)]))
 
 (define-runtime-module-path-index gui-host "gui/window.rkt")
@@ -106,8 +106,7 @@
   (unless (eq? host 'headless) (raise-arguments-error 'headless-control "the host is not headless" "host" host))
   (backend)
   the-control)
-;; mode directory name -> the paths the headless host's choose-file answers; cancels by default
-(define current-headless-file-choice (make-parameter (lambda (mode dir name) #f)))
+
 
 (define current-bar #f)
 
@@ -152,13 +151,14 @@
 (define (choose-file w mode on-done #:title [title #f] #:directory [dir #f] #:name [name #f]
                      #:filters [filters '()] #:multiple? [multiple? #f])
   (define d (and dir (if (path? dir) (path->string dir) dir)))
-  (case host
-    [(headless)
-     (define answer ((current-headless-file-choice) mode d name))
-     (call-soon (lambda () (on-done answer)))]
-    [(cocoa gtk)
-     (native-window-choose-file! w mode on-done #:title (or title "") #:directory d #:name name
-                                 #:filters filters #:multiple? multiple?)]
+  (cond
+    [(native?)
+     ;; a native dialog belongs to a window: w, or else the oldest open one
+     (define nw (or w (let ([ws (open-windows (backend))]) (and (pair? ws) (car ws)))))
+     (if nw
+         (native-window-choose-file! nw mode on-done #:title title #:directory d #:name name
+                                     #:filters filters #:multiple? multiple?)
+         (call-soon (lambda () (on-done #f))))]
     [else ((gui 'choose-file) w mode on-done #:title title #:directory d #:name name
                               #:filters filters #:multiple? multiple?)])
   (void))

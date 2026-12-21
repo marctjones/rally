@@ -45,3 +45,23 @@
 (test-case "the menu bar is updated in place: the same items, new labels and states"
   (define w (open-window (column (text "menus")) #:width 200 #:height 80 #:theme light-theme))
   (dynamic-wind void (lambda () (menus w)) (lambda () (window-close! w))))
+
+(test-case "racket/gui host services: call-soon, call-after and its cancel, clipboard, appearance"
+  (define log '())
+  (define done (make-semaphore 0))
+  (call-soon (lambda () (set! log (cons 'soon log))))
+  (define cancel (call-after 10 (lambda () (set! log (cons 'cancelled log)))))
+  (cancel)
+  (call-after 30 (lambda () (set! log (cons 'after log)) (semaphore-post done)))
+  (check-not-false (yield (semaphore-peek-evt done)))
+  (check-equal? (reverse log) '(soon after))
+  (set-clipboard-text! "rally clipboard")
+  (check-equal? (clipboard-text) "rally clipboard")
+  (check-not-false (memq (system-appearance) '(light dark))))
+
+(test-case "racket/gui host: a window can follow the desktop's appearance"
+  (define asked '())
+  (define w (open-window (column (text "x")) #:width 100 #:height 60
+                         #:follow-appearance (lambda (m) (set! asked (cons m asked)) light-theme)))
+  (check-equal? asked (list (system-appearance)))
+  (window-close! w))

@@ -178,6 +178,47 @@
   (settle)
   (check-equal? ran 1 "a command's action runs on the driver's thread"))
 
+;; ---- host services: the work queue, timers, the clipboard, the appearance, the file panels ----------
+
+(test-case "call-soon and call-after run on the driver's thread; a cancelled timer never runs"
+  (define log '())
+  (call-soon (lambda () (set! log (cons 'soon log))))
+  (define cancel (call-after 10 (lambda () (set! log (cons 'cancelled log)))))
+  (cancel)
+  (call-after 20 (lambda () (set! log (cons 'after log))))
+  (for ([_ (in-range 50)] #:break (memq 'after log)) (run-host-step! #:timeout 0.02))
+  (check-equal? (reverse log) '(soon after)))
+
+(test-case "the clipboard is NSPasteboard's; the appearance is NSApp's"
+  (set-clipboard-text! "rally on cocoa")
+  (check-equal? (clipboard-text) "rally on cocoa")
+  (check-not-false (memq (system-appearance) '(light dark))))
+
+(test-case "a panel's file types come from the filters' *.ext globs"
+  (define-values (exts any?) ((from "panels.rkt" 'filter-extensions) '(("Text" ("*.md" "*.txt")) ("All" ("*.*")))))
+  (check-equal? exts '("md" "txt"))
+  (check-true any?))
+
+(test-case "an open panel is a sheet on the window; cancelling it answers #f"
+  (define got 'none)
+  (choose-file w 'open (lambda (ps) (set! got ps)) #:title "Pick a note" #:filters '(("Markdown" ("*.md"))))
+  (for ([_ (in-range 50)] #:break (tell nswin attachedSheet)) (run-host-step! #:timeout 0.02))
+  (define sheet (tell nswin attachedSheet))
+  (check-not-false sheet "the panel is attached to the window")
+  (when sheet (tellv sheet cancel: #f))
+  (for ([_ (in-range 50)] #:break (not (eq? got 'none))) (run-host-step! #:timeout 0.02))
+  (check-false got)
+  (define saved 'none)
+  (choose-file w 'save (lambda (ps) (set! saved ps)) #:name "note.md")
+  (for ([_ (in-range 50)] #:break (tell nswin attachedSheet)) (run-host-step! #:timeout 0.02))
+  (define save-sheet (tell nswin attachedSheet))
+  (check-not-false save-sheet)
+  (when save-sheet
+    (check-equal? (ns->string (tell save-sheet nameFieldStringValue)) "note.md")
+    (tellv save-sheet cancel: #f))
+  (for ([_ (in-range 50)] #:break (not (eq? saved 'none))) (run-host-step! #:timeout 0.02))
+  (check-false saved))
+
 ;; ---- resize and close ------------------------------------------------------------------------------
 
 (test-case "a resize lays out at the new size; the close box closes"
