@@ -263,10 +263,17 @@
 
 (define (root-focused r) (root-focus r))
 
-;; The focusable elements in tree order.
+;; The focusable elements in tree order that Tab stops at. A container whose class has a 'tab-stop
+;; entry in its #:a11y hash, (container el -> boolean), keeps some of its own out (a toolbar: all
+;; but its current item).
 (define (focus-order r)
   (define top (if (pair? (modal-overlays r)) (overlay-element (car (modal-overlays r))) (root-element r)))
-  (filter element-focusable? (cons top (element-descendants top))))
+  (filter (lambda (el)
+            (and (element-focusable? el)
+                 (for/and ([a (in-list (element-ancestors el))])
+                   (define f (hash-ref (eclass-a11y (element-class a)) 'tab-stop #f))
+                   (or (not f) (f a el)))))
+          (cons top (element-descendants top))))
 
 (define (root-focus! r el)
   (unless (eq? el (root-focus r))

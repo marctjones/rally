@@ -16,7 +16,7 @@
 (provide label label-class label?
          button button-class button?
          checkbox checkbox-class checkbox?
-         draw-label* draw-button* draw-checkbox* draw-focus-ring*)
+         draw-label* draw-button* draw-checkbox* draw-focus-ring* draw-box*)
 
 (define (ceil x) (exact-ceiling x))
 (define (font-of el) (hash-ref (element-look el) 'font))

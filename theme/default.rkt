@@ -86,6 +86,34 @@
          (rule* #:part 'disabled 'foreground 'text-disabled))
    'scroll-view
    (list (rule* 'border 'stroke-strong))
+   'icon
+   (list (rule* 'foreground 'text)
+         (rule* #:states '(disabled) 'foreground 'text-disabled))
+   'icon-button
+   (list (rule* 'background #f 'border #f 'foreground 'text 'radius 'radius-md)
+         (rule* #:states '(hover) 'background 'subtle-hover)
+         (rule* #:states '(pressed) 'background 'subtle-pressed 'foreground 'text-2)
+         (rule* #:states '(checked) 'background 'accent 'foreground 'on-accent)
+         (rule* #:states '(checked hover) 'background 'accent-hover)
+         (rule* #:states '(checked pressed) 'background 'accent-pressed 'foreground 'on-accent)
+         (rule* #:class 'accent 'background 'accent 'border 'accent 'foreground 'on-accent)
+         (rule* #:states '(disabled) 'background #f 'foreground 'text-disabled))
+   'toolbar
+   (list (rule* 'background #f 'border #f)
+         (rule* #:class 'status 'background 'surface 'border 'divider 'foreground 'text-2))
+   'toolbar-separator
+   (list (rule* 'border 'divider 'foreground #f))   ; decorative: WCAG asks no contrast of it
+   'tabs
+   (list (rule* 'background #f 'border 'divider 'foreground 'text-2 'radius 'radius-md)
+         (rule* #:states '(disabled) 'foreground 'text-disabled)
+         (rule* #:part 'hover-tab 'background 'subtle-hover 'foreground 'text)
+         (rule* #:part 'selected-tab 'foreground 'text 'font 'body-strong)
+         (rule* #:part 'indicator 'background 'accent))
+   'splitter
+   (list (rule* 'background 'divider)
+         (rule* #:states '(hover) 'background 'stroke-strong)
+         (rule* #:states '(pressed) 'background 'accent)
+         (rule* #:states '(focused) 'background 'accent))
    'items-view
    (list (rule* 'background #f 'border #f 'foreground 'text 'radius 'radius-sm)
          (rule* #:states '(disabled) 'foreground 'text-disabled)

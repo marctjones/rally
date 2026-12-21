@@ -71,8 +71,9 @@
     (let ([own (let ([f (hook el 'actions)]) (if f (f el) (hasheq)))])
       (for/hasheq ([(k f) (in-hash own)]) (values k (lambda (arg) (f el arg))))))
   (define bounds (element-absolute-bounds el))
-  (define kids (append (append-map nodes-of (element-children el))
-                       (let ([f (hook el 'children)]) (if f (map (lambda (v) (virtual el bounds v)) (f el)) '()))))
+  ;; virtual children first: a tab strip's tabs come before the page it shows
+  (define kids (append (let ([f (hook el 'children)]) (if f (map (lambda (v) (virtual el bounds v)) (f el)) '()))
+                       (append-map nodes-of (element-children el))))
   (a11y-node (element-id el) role name value states bounds
              (if (element-focusable? el) (hash-set actions 'focus #f) actions)
              (filter cdr (list (cons 'shortcut (prop-or el 'shortcut #f))))
