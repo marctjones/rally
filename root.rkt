@@ -114,6 +114,7 @@
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
+                         [(attached) (note-attached! r (car args))]
                          [(context) (hasheq 'theme (root-theme* r) 'scale (root-scale r))]
                          [(fire) (apply route! r args)]
                          [(root) r])))
@@ -147,6 +148,22 @@
   (when (memq 'paint kinds)
     (define b (element-absolute-bounds el))
     (unless (rect-empty? b) (set-root-damage! r (cons b (root-damage r)))))
+  ((root-request r)))
+
+;; A subtree joined the tree at el: each of its elements is styled in the next frame, and where they
+;; were drawn (elements that moved here keep their bounds until they are laid out) is repainted. One
+;; walk, with the offset passed down.
+(define (note-attached! r el)
+  (set-root-accessibility-dirty?! r #t)
+  (define-values (ox oy)
+    (let ([p (element-parent el)])
+      (if p (let ([a (element-absolute-bounds p)]) (values (rect-x a) (rect-y a))) (values 0 0))))
+  (let walk ([e el] [ox ox] [oy oy])
+    (set-root-style-dirty! r (cons e (root-style-dirty r)))
+    (define b (element-bounds e))
+    (define x (+ ox (rect-x b))) (define y (+ oy (rect-y b)))
+    (unless (rect-empty? b) (set-root-damage! r (cons (rect x y (rect-w b) (rect-h b)) (root-damage r))))
+    (for ([k (in-list (element-children e))]) (walk k x y)))
   ((root-request r)))
 
 (define (root-needs-frame? r)

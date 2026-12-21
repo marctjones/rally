@@ -35,7 +35,7 @@
              [else (inputs->element (inputs-with-key v k))])]))
   (define (reconcile-changed! lst)
     (define keys (map key lst))
-    (unless (= (length (remove-duplicates keys)) (length keys))
+    (when (check-duplicates keys)
       (raise-arguments-error 'keyed-children! "keys must be unique" "keys" keys))
     (define kids
       (for/list ([item (in-list lst)] [k (in-list keys)])
@@ -43,7 +43,8 @@
         (hash-set! by-key k el)
         (hash-set! item-of k item)
         el))
-    (for ([k (in-list (hash-keys by-key))] #:unless (member k keys)) (hash-remove! by-key k) (hash-remove! item-of k))
+    (define now (for/hash ([k (in-list keys)]) (values k #t)))
+    (for ([k (in-list (hash-keys by-key))] #:unless (hash-ref now k #f)) (hash-remove! by-key k) (hash-remove! item-of k))
     (set-children! parent kids))
   (reconcile! (signal-ref items))
   (define wb (make-weak-box parent))

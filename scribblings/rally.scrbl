@@ -277,7 +277,11 @@ hash for the element's own state.}
 @deftogether[(@defproc[(append-child! [el element?] [child element?]) any]
               @defproc[(insert-child! [el element?] [child element?] [i exact-nonnegative-integer?]) any]
               @defproc[(remove-child! [el element?] [child element?]) any]
-              @defproc[(set-children! [el element?] [children (listof element?)]) any])]{}
+              @defproc[(set-children! [el element?] [children (listof element?)]) any])]{Change the
+tree. A child that had another parent leaves it. @racket[append-child!] takes constant time, and
+@racket[set-children!] takes one pass over the old and the new children: those that leave are let go, those
+that arrive are marked to be styled, laid out and painted, and those that stay keep their layout wherever
+they now stand, so reordering a long list lays out only its parent. An element given twice is an error.}
 @deftogether[(@defproc[(element-size [el element?]) size?]
               @defproc[(element-bounds [el element?]) rect?]
               @defproc[(element-absolute-bounds [el element?]) rect?])]{After layout, in the parent's
