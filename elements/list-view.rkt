@@ -1,5 +1,5 @@
 #lang racket/base
-;; items (layer 4; primitive): one collection of rows over an item source (item-source.rkt), with a
+;; list-view (layer 4; primitive): one collection of rows over an item source (item-source.rkt), with a
 ;; selection, keyboard navigation, type-ahead and an optional hierarchy. A list, a tree, a menu and a
 ;; tab strip are this element with a different role, which picks the navigation profile:
 ;;
@@ -9,7 +9,7 @@
 ;;   'menu      the selection follows the pointer and wraps; disabled rows and separators are
 ;;              skipped; a click, Return or Space activates; details (shortcuts) at the end
 ;;   'tab-list  horizontal: Left and Right (mirrored right to left) select and wrap, Home, End
-;;   'list-box  the list's keys; a single click activates (a chooser's list of choices)
+;;   'list-box  the list's keys; a single click activates (a choice's list of choices)
 ;;
 ;;   (list-view #:source (tree-source roots children #:label name-of #:key path-of) #:role 'tree
 ;;          #:expanded (hash) #:selected key

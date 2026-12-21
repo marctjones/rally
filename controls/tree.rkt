@@ -11,7 +11,7 @@
 ;; items element's (#:selected, #:expanded, #:on-select, #:on-expand, #:name ...).
 (require racket/contract/base racket/function "../element.rkt" "../item-source.rkt"
          "../elements/list-view.rkt" "base.rkt")
-(provide tree tree?)
+(provide tree (contract-out [tree? (-> any/c boolean?)]))
 
 (define tree
   (control-procedure 'tree list-view-type '(#:label #:icon #:leaf? #:item-key #:enabled? #:detail)

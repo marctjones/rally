@@ -11,8 +11,9 @@
 ;;
 ;; An element's properties bind to signals by being given one (element.rkt), so components are
 ;; ordinary closures: (define (name-row name-sig) (row (text name-sig) ...)).
-(require racket/list "element.rkt" "signal.rkt" "layout.rkt")
-(provide keyed-children!)
+(require racket/contract/base racket/list "element.rkt" "signal.rkt" "layout.rkt")
+(provide (contract-out
+          [keyed-children! (->* (element? signal? #:make (-> any/c element?)) (#:key (-> any/c any/c)) any)]))
 
 (define (keyed-children! parent items #:key [key values] #:make make)
   (define by-key (make-hash))                  ; key -> element

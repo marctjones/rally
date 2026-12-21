@@ -13,7 +13,10 @@
 (require racket/contract/base racket/list "../element.rkt" "../signal.rkt" "../input.rkt"
          "../item-source.rkt" "../elements/text.rkt" "../elements/image.rkt"
          "../elements/button.rkt" "../elements/popup.rkt" "../elements/list-view.rkt" "base.rkt")
-(provide choice choice? choice-open? choice-selection)
+(provide choice
+         (contract-out [choice? (-> any/c boolean?)]
+                       [choice-open? (-> choice? boolean?)]
+                       [choice-selection (-> choice? (or/c #f exact-nonnegative-integer?))]))
 
 (define choice
   (control-procedure 'choice button-type '(#:selection #:on-change)

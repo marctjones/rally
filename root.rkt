@@ -26,15 +26,55 @@
 ;; t is a theme value (theme.rkt) or a thunk giving one (an application's source that follows light
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
-(require racket/list "geom.rkt" "element.rkt" "layout.rkt" "style.rkt" "input.rkt" "theme.rkt" "tooltip.rkt"
+(require racket/contract/base racket/list "geom.rkt" "element.rkt" "layout.rkt" "style.rkt" "input.rkt" "theme.rkt" "tooltip.rkt"
          (only-in "gfx.rkt" call-with-clip call-with-translation))
-(provide make-root root? root-element root-width root-height root-scale
-         root-resize! root-frame! root-paint! root-needs-frame?
-         root-pointer! root-key! root-focus! root-focused root-hovered root-hit focus-order
-         fire! element-theme root-set-theme! root-theme-changed!
-         root-open-overlay! root-close-overlay! (rename-out [root-overlays* root-overlays])
-         root-tick! root-next-deadline root-tooltip tooltip-delay
-         root-add-frame-hook! root-remove-frame-hook! root-accessibility-dirty? set-root-accessibility-dirty?! root-accessibility-changed!)
+(define real/c (and/c real? (not/c negative?)))
+(define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
+(define key/c (or/c char? symbol?))
+(define theme/c any/c)                                   ; a theme, or a thunk giving one
+(provide
+ tooltip-delay
+ (contract-out
+  [make-root (->* (element?) (#:width real/c #:height real/c #:scale (and/c real? positive?)
+                              #:theme theme/c #:request-frame (-> any))
+                  root?)]
+  [root? (-> any/c boolean?)]
+  [root-element (-> root? element?)]
+  [root-width (-> root? real/c)]
+  [root-height (-> root? real/c)]
+  [root-scale (-> root? (and/c real? positive?))]
+  [root-resize! (->* (root? real/c real/c) ((and/c real? positive?)) void?)]
+  [root-frame! (-> root? (listof rect?))]
+  [root-paint! (->* (root? any/c) ((or/c #f (listof rect?))) void?)]
+  [root-needs-frame? (-> root? boolean?)]
+  [root-pointer! (->* (root? (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'wheel) real? real?)
+                      (#:button (or/c 'left 'right 'middle) #:clicks exact-positive-integer? #:mods mods/c
+                       #:dx real? #:dy real?)
+                      any)]
+  [root-key! (->* (root? (or/c 'key-down 'key-up 'char) key/c) (#:mods mods/c) any)]
+  [root-focus! (-> root? (or/c #f element?) any)]
+  [root-focused (-> root? (or/c #f element?))]
+  [root-hovered (-> root? (or/c #f element?))]
+  [root-hit (-> root? real? real? (or/c #f element?))]
+  [focus-order (-> root? (listof element?))]
+  [fire! (-> element? event? any)]
+  [element-theme (-> element? any/c)]
+  [root-set-theme! (-> root? theme/c void?)]
+  [root-theme-changed! (-> root? void?)]
+  [root-open-overlay! (->* (root? element? (or/c #f real?) (or/c #f real?))
+                           (#:on-dismiss (-> any) #:focus (or/c #f element?) #:anchor (or/c #f rect?)
+                            #:placement symbol? #:modal? boolean?)
+                           any)]
+  [root-close-overlay! (-> root? element? any)]
+  [rename root-overlays* root-overlays (-> root? (listof element?))]
+  [root-tick! (-> root? real? any)]
+  [root-next-deadline (-> root? (or/c #f real?))]
+  [root-tooltip (-> root? (or/c #f element?))]
+  [root-add-frame-hook! (-> root? procedure? void?)]
+  [root-remove-frame-hook! (-> root? procedure? void?)]
+  [root-accessibility-dirty? (-> root? boolean?)]
+  [set-root-accessibility-dirty?! (-> root? boolean? void?)]
+  [root-accessibility-changed! (-> root? any)]))
 
 (struct root (element [width #:mutable] [height #:mutable] [scale #:mutable] [theme #:mutable] request
               [damage #:mutable] [focus #:mutable] [hover #:mutable] [capture #:mutable]

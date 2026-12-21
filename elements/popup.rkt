@@ -15,7 +15,10 @@
 ;; A modal popup (the default: menus, lists) takes the focus and the pointer while open.
 (require racket/contract/base racket/list "../geom.rkt" "../element.rkt" "../root.rkt"
          (only-in "../look.rkt" focus-margin) "../controls/base.rkt")
-(provide popup popup-type popup? popup-shown? popup-content)
+(provide popup popup-type
+         (contract-out [popup? (-> any/c boolean?)]
+                       [popup-shown? (-> popup? boolean?)]
+                       [popup-content (-> popup? (or/c #f element?))]))
 
 (define (popup-content el) (let ([ks (element-children el)]) (and (pair? ks) (car ks))))
 (define (root-of el) (let ([o (element-owner (element-root el))]) (and o (o 'root))))

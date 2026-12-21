@@ -17,9 +17,21 @@
 ;;
 ;; event-type, event-mods and event-time read any of them; event-at moves a positioned one.
 (require racket/contract/base)
+(define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (provide (struct-out pointer-event) (struct-out wheel-event) (struct-out key-event) (struct-out focus-event)
-         event? event-type event-mods event-time event-x event-y event-at mod?
-         make-pointer-event make-key-event)
+         (contract-out
+          [event? (-> any/c boolean?)]
+          [event-type (-> event? symbol?)]
+          [event-mods (-> event? (listof symbol?))]
+          [event-time (-> event? real?)]
+          [event-x (-> event? real?)]
+          [event-y (-> event? real?)]
+          [event-at (-> event? real? real? event?)]
+          [mod? (-> event? symbol? boolean?)]
+          [make-pointer-event (->* (symbol?) (#:x real? #:y real? #:button (or/c #f symbol?)
+                                              #:clicks exact-nonnegative-integer? #:mods mods/c #:time real?)
+                                   pointer-event?)]
+          [make-key-event (->* (symbol? (or/c char? symbol?)) (#:mods mods/c #:time real?) key-event?)]))
 
 (struct pointer-event (type x y button clicks mods time) #:transparent)
 (struct wheel-event (x y dx dy mods time) #:transparent)

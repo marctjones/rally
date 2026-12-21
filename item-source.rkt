@@ -20,12 +20,38 @@
 ;;   (source-has-separators? src)
 ;;
 ;; Keys are compared with equal?, so a key may be a path, a string, a number.
-(require racket/function racket/format)
-(provide list-source tree-source item-source? source-tree?
-         source-enabled? source-detail source-separator? source-has-separators?
-         source-label source-icon source-key source-children source-has-children? source-roots
-         source-rows rows? rows-count rows-ref rows-index rows-parent-index
-         (struct-out source-row))
+(require racket/contract/base racket/function racket/format)
+(define item-fn/c (-> any/c any/c))
+(define item-pred/c (-> any/c any/c))
+(provide
+ (struct-out source-row)
+ (contract-out
+  [list-source (->* ((or/c list? vector?))
+                    (#:label item-fn/c #:icon item-fn/c #:key item-fn/c
+                     #:enabled? item-pred/c #:detail item-fn/c #:separator? (or/c #f item-pred/c))
+                    item-source?)]
+  [tree-source (->* (list? (-> any/c list?))
+                    (#:label item-fn/c #:icon item-fn/c #:key item-fn/c #:leaf? (or/c #f item-pred/c)
+                     #:enabled? item-pred/c #:detail item-fn/c #:separator? (or/c #f item-pred/c))
+                    item-source?)]
+  [item-source? (-> any/c boolean?)]
+  [source-tree? (-> item-source? boolean?)]
+  [source-enabled? (-> item-source? any/c boolean?)]
+  [source-detail (-> item-source? any/c (or/c #f string?))]
+  [source-separator? (-> item-source? any/c boolean?)]
+  [source-has-separators? (-> item-source? boolean?)]
+  [source-label (-> item-source? any/c any/c)]
+  [source-icon (-> item-source? any/c any/c)]
+  [source-key (-> item-source? any/c any/c)]
+  [source-children (-> item-source? any/c list?)]
+  [source-has-children? (-> item-source? any/c boolean?)]
+  [source-roots (-> item-source? list?)]
+  [source-rows (-> item-source? (and/c hash? immutable?) rows?)]
+  [rows? (-> any/c boolean?)]
+  [rows-count (-> rows? exact-nonnegative-integer?)]
+  [rows-ref (-> rows? exact-nonnegative-integer? source-row?)]
+  [rows-index (-> rows? any/c (or/c #f exact-nonnegative-integer?))]
+  [rows-parent-index (-> rows? exact-nonnegative-integer? (or/c #f exact-nonnegative-integer?))]))
 
 (struct item-source (roots children label icon key leaf? tree? enabled? detail separator?))
 (struct source-row (item key depth kind) #:transparent)

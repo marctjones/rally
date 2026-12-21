@@ -11,7 +11,7 @@
 ;; a toggle shows 'checked to its rules and reads as a toggle button.
 (require racket/contract/base "../element.rkt" "../elements/text.rkt" "../elements/image.rkt"
          "../elements/button.rkt" "base.rkt")
-(provide icon icon-button icon-button?)
+(provide icon icon-button (contract-out [icon-button? (-> any/c boolean?)]))
 
 (define icon-button
   (control-procedure 'icon-button button-type '(#:text #:name #:toggle?)

@@ -13,8 +13,20 @@
 ;; their cell with the attached grid-row, grid-column, row-span and column-span). Start and end, not
 ;; left and right: a horizontal stack runs right to left under direction 'rtl.
 (require racket/contract/base racket/list racket/math "geom.rkt" "property.rkt" "element.rkt")
-(provide layout-child! place-child! intrinsic-size in-flow-children
-         row column row? column? stack stack-type stack? grid grid-type grid? fr fr? fr-weight px auto)
+(provide row column stack stack-type grid grid-type auto
+         (contract-out
+          [layout-child! (-> element? bc? size?)]
+          [place-child! (-> element? real? real? any)]
+          [intrinsic-size (-> element? size?)]
+          [in-flow-children (-> element? (listof element?))]
+          [row? (-> any/c boolean?)]
+          [column? (-> any/c boolean?)]
+          [stack? (-> any/c boolean?)]
+          [grid? (-> any/c boolean?)]
+          [fr (-> (and/c real? positive?) fr?)]
+          [fr? (-> any/c boolean?)]
+          [fr-weight (-> fr? (and/c real? positive?))]
+          [px (-> (and/c real? (not/c negative?)) real?)]))
 
 ;; The element's own size limits (width, height, min-, max-) applied to the parent's constraints.
 (define (own-constraints el c)

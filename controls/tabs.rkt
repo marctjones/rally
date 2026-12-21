@@ -14,8 +14,18 @@
 ;; 'tab-list styles the strip.
 (require racket/contract/base racket/list "../element.rkt" "../signal.rkt" "../layout.rkt" "../item-source.rkt"
          "../elements/list-view.rkt" "../elements/signal-view.rkt" "base.rkt")
-(provide tab tab? tab-label tab-page tab-icon
-         tabs tabs? tabs-strip tabs-selected tabs-current-page)
+(define page/c (or/c element? (-> element?)))
+(provide tabs
+         (contract-out
+          [tab (->* (string? page/c) (#:icon (or/c #f symbol?)) tab?)]
+          [tab? (-> any/c boolean?)]
+          [tab-label (-> tab? string?)]
+          [tab-page (-> tab? page/c)]
+          [tab-icon (-> tab? (or/c #f symbol?))]
+          [tabs? (-> any/c boolean?)]
+          [tabs-strip (-> tabs? element?)]
+          [tabs-selected (-> tabs? (or/c #f exact-nonnegative-integer?))]
+          [tabs-current-page (-> tabs? (or/c #f element?))]))
 
 (struct tab-entry (label page icon))
 (define (tab label page #:icon [icon #f]) (tab-entry label page icon))

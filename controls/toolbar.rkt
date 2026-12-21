@@ -12,7 +12,9 @@
 ;; background and the line on its edge) and 'toolbar-separator the divider between groups.
 (require racket/contract/base "../geom.rkt" "../gfx.rkt" "../element.rkt" "../layout.rkt"
          "../elements/image.rkt" "base.rkt")
-(provide toolbar toolbar? toolbar-separator)
+(provide toolbar
+         (contract-out [toolbar? (-> any/c boolean?)]
+                       [toolbar-separator (->* () (#:orientation (or/c 'vertical 'horizontal)) element?)]))
 
 ;; The band: a toolbar's line is on its bottom edge, a status bar's on its top.
 (define (draw-band el g w h)

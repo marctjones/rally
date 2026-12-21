@@ -12,10 +12,28 @@
 ;;   (headless-resize! hl w h) (headless-root hl)
 ;;
 ;; Each input runs a frame after it, as a window's event loop would.
-(require racket/class racket/draw "../geom.rkt" "../gfx.rkt" "../theme.rkt" "../element.rkt" "../root.rkt")
-(provide make-headless headless? headless-root headless-bitmap headless-frame! headless-paint-all!
-         headless-click! headless-move! headless-down! headless-up! headless-key! headless-resize!
-         headless-frames headless-right-click! headless-tick!)
+(require racket/contract/base racket/class racket/draw "../geom.rkt" "../gfx.rkt" "../theme.rkt" "../element.rkt" "../root.rkt")
+(define size/c (and/c real? (not/c negative?)))
+(define damage/c (listof rect?))
+(define (at/c) (-> headless? real? real? damage/c))
+(provide
+ (contract-out
+  [make-headless (->* (element?) (#:width size/c #:height size/c #:scale (and/c real? positive?) #:theme any/c)
+                      headless?)]
+  [headless? (-> any/c boolean?)]
+  [headless-root (-> headless? root?)]
+  [headless-bitmap (-> headless? (is-a?/c bitmap%))]
+  [headless-frames (-> headless? exact-nonnegative-integer?)]
+  [headless-frame! (-> headless? damage/c)]
+  [headless-paint-all! (-> headless? void?)]
+  [headless-resize! (->* (headless? size/c size/c) ((and/c real? positive?)) damage/c)]
+  [headless-move! (at/c)]
+  [headless-down! (at/c)]
+  [headless-up! (at/c)]
+  [headless-click! (at/c)]
+  [headless-right-click! (at/c)]
+  [headless-tick! (-> headless? real? damage/c)]
+  [headless-key! (->* (headless? (or/c char? symbol?)) (#:mods (listof symbol?)) any)]))
 
 (struct headless (root [bitmap #:mutable] [frames #:mutable]))
 
