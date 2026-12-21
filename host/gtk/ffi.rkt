@@ -30,6 +30,8 @@
 (define-glib g_free (_fun _pointer -> _void))
 (define-glib g_set_application_name (_fun _string/utf-8 -> _void))
 (define-glib g_get_application_name (_fun -> _string/utf-8))
+(define-glib g_set_prgname (_fun _string/utf-8 -> _void))
+(define-glib g_get_prgname (_fun -> _string/utf-8))
 
 ;; ---- GObject ------------------------------------------------------------------------------------
 (define-gobject g_signal_connect_data (_fun _pointer _string _fpointer _pointer _pointer _int -> _ulong))

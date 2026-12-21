@@ -147,6 +147,29 @@ words, or the empty list when it is sound.}
 (text-chunks (parameterize ([text-chunk-max 16]) (string->text (make-string 20 #\a))))
 (text-invariant-errors t)]
 
+@subsection[#:tag "graphemes"]{Characters as a reader sees them}
+@declare-exporting[rally/rally-text/main]
+
+One character to a reader can be several in a string: an accented letter written as a letter and a mark, or a
+family emoji written as seven code points. Unicode calls the whole a grapheme cluster. A caret stops only between
+two clusters, and Backspace takes a whole one. These functions find the boundaries in a string, such as one line of
+a text. They read only as far back as they need, so they are quick in a long line.
+
+@defproc[(grapheme-floor [s string?] [pos exact-nonnegative-integer?]) exact-nonnegative-integer?]{The start of the
+cluster that @racket[pos] is in, or @racket[pos] itself when it is on a boundary. @racket[pos] is at most the length
+of @racket[s].}
+@defproc[(grapheme-next [s string?] [pos exact-nonnegative-integer?]) exact-nonnegative-integer?]{The end of the
+cluster that @racket[pos] starts or is in. At the end of @racket[s] it is @racket[pos].}
+@defproc[(grapheme-previous [s string?] [pos exact-nonnegative-integer?]) exact-nonnegative-integer?]{The last
+boundary before @racket[pos], or @racket[0] at the start.}
+
+@examples[#:eval ev
+(define accented "e\u0301x")
+(string-length accented)
+(grapheme-next accented 0)
+(grapheme-floor accented 1)
+(grapheme-previous accented 2)]
+
 @section[#:tag "changes"]{Change sets}
 @declare-exporting[rally/rally-text/main]
 

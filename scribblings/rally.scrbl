@@ -6,7 +6,7 @@
                      rally/layout rally/input rally/item-source rally/root
                      rally/host/headless
                      rally/elements/text rally/elements/image rally/elements/button
-                     rally/elements/text-field rally/elements/scroll-area rally/elements/split-pane
+                     rally/elements/text-field rally/text-layout rally/host/pango-text rally/elements/scroll-area rally/elements/split-pane
                      rally/elements/popup rally/elements/list-view rally/elements/signal-view
                      rally/controls/simple rally/controls/choice rally/controls/menu
                      rally/controls/icon-button rally/controls/toolbar rally/controls/tabs
@@ -16,7 +16,7 @@
                      racket/place rally/view-data rally/controls/data-view rally/controls/place-view))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base (only-in racket/list first) rally/signal rally/action rally/invoker rally/element rally/semantics
+@(ev '(require racket/contract/base rally/text-layout rally/host/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/element rally/semantics
                rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/layout
                rally/elements/list-view rally/item-source rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
                rally/controls/simple rally/host/headless rally/theme/default rally/root
@@ -577,10 +577,15 @@ symbol, one character for one, so a position in @racket[s] is a position in what
          any/c]{One key on a field state, for an element that edits a line of text (a text field,
 a grid's cell editor): the next state, @racket[#t] when the key was used without changing the state
 (a copy), or @racket[#f] when it is not an editing key. Enter, Tab and Escape are the element's.}
-@defproc[(text-input-first-visible [g any/c] [s string?] [first exact-nonnegative-integer?]
-                                   [caret exact-nonnegative-integer?] [width (>=/c 0)] [font any/c])
-         exact-nonnegative-integer?]{The first character to draw so that the caret shows in
-@racket[width], scrolling as little as it can from @racket[first].}
+@defproc[(text-input-arrow [state any/c] [e key-event?] [shown string?] [font any/c] [affinity affinity/c])
+         (values any/c affinity/c)]{Left or Right, alone or with Shift, on a field state whose text is drawn as
+@racket[shown]: the next state and the caret's @tech{affinity}, or @racket[#f] and @racket[affinity] for another key.
+Which way it goes in right-to-left text is @racket[current-caret-order]'s to say. Try it before
+@racket[text-input-key].}
+@defproc[(text-input-scroll [shown string?] [font any/c] [scroll (or/c #f (>=/c 0))] [caret exact-nonnegative-integer?]
+                            [width (>=/c 0)] [affinity affinity/c 'after]) (or/c #f (>=/c 0))]{How much of a line too
+long for @racket[width] to hide at its left so that the caret shows, moving as little as it can from @racket[scroll].
+It is @racket[#f] when the whole line fits.}
 
 @subsection{Scrolling}
 @defmodule[rally/elements/scroll-area]
@@ -1273,6 +1278,81 @@ It is drawn at the next frame:
 (void (headless-tick! h2 0))
 (perform (property (signal-view-child remote) 'action))
 (place-channel-get theirs)]
+
+@section[#:tag "text-layout"]{Text layout}
+@defmodule[rally/text-layout]
+
+This section is for authors of elements that draw text a person can point at or edit. An application uses
+@racket[text] and @racket[text-field], which need none of it.
+
+A @deftech{text layout} is one paragraph placed in lines. It says where each character the reader sees is, in any
+script and in either direction, so that a caret, a click and a selection agree with what is drawn. It is a value: to
+show another text, make another layout. The font engine behind it is a @deftech{text shaper}, a value in
+@racket[current-text-shaper].
+
+A position counts characters from the start of the paragraph, in reading order. Where left-to-right and right-to-left
+text meet, and where a line wraps, one position has two places on the screen. The @deftech{affinity} says which:
+@racket['after] is beside the character after the position, @racket['before] beside the one before it. Keep the
+affinity that @racket[text-layout-hit] and @racket[text-layout-move] return together with the caret's position.
+
+@examples[#:eval ev #:label "Two words, the second in Hebrew:"
+(define shalom
+  (lay-out-text (current-text-shaper)
+                (list (styled-run "say \u05E9\u05DC\u05D5\u05DD" (make-font #:size 14) "black"))))
+(text-layout-rtl? shalom)
+(define (caret-x pos) (rect-x (text-layout-caret shalom pos)))
+(code:comment "in the Hebrew word a later position is further left")
+(> (caret-x 5) (caret-x 6) (caret-x 7))
+(code:comment "so Right goes from 6 back to 5")
+(text-layout-move shalom 6 'after 'right)
+(code:comment "y, the space and the first Hebrew letter: two pieces, for that letter is at the right")
+(length (text-layout-selection shalom 2 5))]
+
+@defproc[(lay-out-text [shaper text-shaper?] [runs (non-empty-listof styled-run?)]
+                       [#:width width (or/c #f (>=/c 0)) #f]
+                       [#:direction direction (or/c 'auto 'ltr 'rtl) 'auto]) text-layout?]{
+Lays out the paragraph that @racket[runs] make up together, wrapped to @racket[width], or in one line when it is
+@racket[#f]. With @racket['auto] the first letter with a direction decides the paragraph's.}
+@defstruct*[styled-run ([text string?] [font (is-a?/c font%)] [ink color/c])]{A piece of a paragraph. The text holds
+no line break. Runs that differ only in @racket[ink] are shaped as one, so a colour can change inside a joined word.}
+@defproc[(draw-text-layout! [g gfx?] [layout text-layout?] [x real?] [y real?]) void?]{Draws the layout with its top
+left corner at @racket[x], @racket[y]. The surface must be an image's; every host's is.}
+@deftogether[(@defproc[(text-layout? [v any/c]) boolean?]
+              @defproc[(text-layout-text [layout text-layout?]) string?]
+              @defproc[(text-layout-lines [layout text-layout?]) (listof layout-line?)]
+              @defproc[(text-layout-rtl? [layout text-layout?]) boolean?]
+              @defproc[(text-layout-width [layout text-layout?]) (>=/c 0)]
+              @defproc[(text-layout-height [layout text-layout?]) (>=/c 0)])]{The parts of a layout. The width is that
+of its widest line, and @racket[text-layout-rtl?] says whether the paragraph reads from right to left.}
+@defproc[(text-layout-caret [layout text-layout?] [pos exact-nonnegative-integer?] [affinity affinity/c 'after]) rect?]{
+Where the caret goes: a rectangle of width 0, as tall as its line. A position inside a character is taken to its start.}
+@defproc[(text-layout-hit [layout text-layout?] [x real?] [y real?])
+         (values exact-nonnegative-integer? affinity/c)]{The position nearest a point, and its affinity.}
+@defproc[(text-layout-selection [layout text-layout?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])
+         (listof rect?)]{The rectangles that cover the characters between two positions. In mixed text one line can
+need more than one.}
+@defproc[(text-layout-move [layout text-layout?] [pos exact-nonnegative-integer?] [affinity affinity/c]
+                           [direction (or/c 'left 'right)]) (values exact-nonnegative-integer? affinity/c)]{One step
+past the character drawn on that side of the caret, going on to the next line in reading order. At the paragraph's end
+the position stays.}
+@defthing[affinity/c flat-contract?]{@racket['before] or @racket['after].}
+@defparam[current-caret-order order (or/c 'visual 'logical)]{What the arrow keys follow: what is drawn, as on macOS and
+GNOME, or the reading order, as on Windows. The default is the system's.}
+@defstruct*[layout-line ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [x real?] [top real?]
+                         [height (>=/c 0)] [baseline real?] [clusters vector?])]{One line: the positions it holds, its
+place in the layout, and its @racket[cluster]s from left to right as drawn.}
+@defstruct*[cluster ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [x real?] [w (>=/c 0)]
+                     [rtl? boolean?])]{One character as the reader sees it, which may be several in the string.}
+
+@subsection{Shapers}
+@defmodule[rally/host/pango-text]
+@defparam[current-text-shaper shaper text-shaper?]{The @tech{text shaper} elements use, @racket[pango-shaper] by default.}
+@defthing[pango-shaper text-shaper?]{Shapes and draws with Pango, on every system.}
+@defstruct*[text-shaper ([name symbol?] [shape procedure?] [draw procedure?])
+            #:omit-constructor]{From @racketmodname[rally/text-layout]. @racket[shape] takes the runs, the width or
+@racket[#f] and the direction, and returns three values: whether the paragraph reads from right to left, its lines with
+the font's glyph clusters, and a handle of its own. @racket[draw] takes a surface, that handle and the place of the
+layout's top left corner. @racket[lay-out-text] turns glyph clusters into characters.}
 
 @section{Running an interface}
 

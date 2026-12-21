@@ -8,14 +8,16 @@
 ;;   field-text  field-caret  field-anchor  field-range  field-selected-text
 ;;   field-insert           replace the selection with text (typing, paste)
 ;;   field-delete           'back 'forward 'word-back 'word-forward 'to-start: the selection, or that much
-;;   field-move             'left 'right 'word-left 'word-right 'start 'end, #:extend? for Shift
+;;   field-move             'left 'right 'word-left 'word-right 'start 'end, #:extend? for Shift. In reading order:
+;;                          'left is back. What an arrow key does in right-to-left text needs the text's layout
+;;                          (elements/text-field.rkt's text-input-arrow)
 ;;   field-place            put the caret at a position (a click), #:extend? for Shift-click and drags
 ;;   field-select-all  field-set-text  field-undo  field-redo
 ;;
 ;; One line: a line break or tab in inserted text becomes a space, unless the caller passes
 ;; #:line-breaks 'keep to make-field-state and field-insert (a grid cell, whose text may hold them:
-;; the cell editor draws them as symbols and keeps them, so an edit never changes text it did not touch). Positions are characters (the
-;; grapheme layer of §4.1 is deferred for the engine, and so here). Typing and deleting within
+;; the cell editor draws them as symbols and keeps them, so an edit never changes text it did not touch). Positions are characters, and
+;; the caret stops only between grapheme clusters (an accented letter, a family emoji): a step or a deletion takes a whole one. Typing and deleting within
 ;; 500 ms join one undo step, when the caller passes #:time.
 (require racket/contract/base racket/list racket/string "text-lib.rkt")
 (define pos/c exact-nonnegative-integer?)
@@ -73,7 +75,7 @@
   (replace st from to s event time mode))
 
 ;; ---- words: a run of letters and digits, as both platforms' Option/Ctrl-arrow step ----
-(define (word-char? c) (or (char-alphabetic? c) (char-numeric? c)))
+(define (word-char? c) (or (char-alphabetic? c) (char-numeric? c) (memq (char-general-category c) '(mn mc me))))   ; marks belong to their letter
 (define (field-word-left s pos)
   (let* ([p (let loop ([p pos]) (if (and (> p 0) (not (word-char? (string-ref s (sub1 p))))) (loop (sub1 p)) p))])
     (let loop ([p p]) (if (and (> p 0) (word-char? (string-ref s (sub1 p)))) (loop (sub1 p)) p))))
@@ -85,8 +87,8 @@
 (define (target st where)
   (define s (field-text st)) (define c (field-caret st))
   (case where
-    [(left) (max 0 (sub1 c))]
-    [(right) (min (string-length s) (add1 c))]
+    [(left) (grapheme-previous s c)]
+    [(right) (grapheme-next s c)]
     [(word-left) (field-word-left s c)]
     [(word-right) (field-word-right s c)]
     [(start) 0]
@@ -103,7 +105,8 @@
     [else (let ([p (target st where)]) (select st p p))]))
 
 (define (field-place st pos #:extend? [extend? #f])
-  (define p (max 0 (min pos (string-length (field-text st)))))
+  (define s (field-text st))
+  (define p (grapheme-floor s (max 0 (min pos (string-length s)))))
   (select st (if extend? (field-anchor st) p) p))
 
 (define (field-delete st what #:time [time #f])
@@ -114,8 +117,8 @@
     [else
      (define-values (a b)
        (case what
-         [(back) (values (max 0 (sub1 c)) c)]
-         [(forward) (values c (min (string-length s) (add1 c)))]
+         [(back) (values (grapheme-previous s c) c)]
+         [(forward) (values c (grapheme-next s c))]
          [(word-back) (values (field-word-left s c) c)]
          [(word-forward) (values c (field-word-right s c))]
          [(to-start) (values 0 c)]
