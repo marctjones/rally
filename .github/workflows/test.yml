@@ -39,8 +39,9 @@ jobs:
           distribution: full
       - name: Install rackmac-text
         run: raco pkg install --scope user --auto --batch "$RACKMAC_TEXT"
+      # In batches: on Windows the raco launcher refuses a command line over 1024 characters.
       - name: Compile
-        run: raco make -v *.rkt */*.rkt */*/*.rkt
+        run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | xargs -n 15 raco make -v
       - name: Test (macOS, Windows)
         if: runner.os != 'Linux'
         run: raco test tests
