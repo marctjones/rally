@@ -15,6 +15,7 @@
 ;;   images     make-image  draw-image!
 ;;   clipping   call-with-clip  call-with-translation
 ;;   text       text-extent  text-width  draw-text!  text-x-at  text-index-at
+;;   native     gfx-bitmap-target, for a host's text shaper
 ;;
 ;; Every drawing call is stateless: it names its own color, width and font, so no call depends on
 ;; what an earlier one left behind. The one exception is the smoothing mode, a property of the
@@ -39,6 +40,7 @@
   [measure-gfx (-> gfx?)]
   [gfx-backing-scale (-> gfx? (and/c real? positive?))]
   [gfx-size (-> gfx? (values real? real?))]
+  [gfx-bitmap-target (-> gfx? (values (or/c #f image/c) real? real? (or/c #f (list/c real? real? real? real?))))]
   [gfx-set-smoothing! (-> gfx? (or/c 'aligned 'smoothed 'unsmoothed) void?)]
   [fill-rect! (-> gfx? color/c real? real? real? real? void?)]
   [fill-rounded-rect! (-> gfx? color/c real? real? real? real? real? void?)]
@@ -66,16 +68,18 @@
 
 ;; ---- surfaces ---------------------------------------------------------------------------------
 
-(struct gfx (dc))
+;; clip: the rectangle drawing is held to, as a list x y w h in the surface's own units whatever the origin, or #f.
+;; Kept here because a dc's region cannot say it: the bounding box of an intersection is that of the union.
+(struct gfx (dc [clip #:mutable]))
 
 ;; A surface over a racket/draw dc<%>, or the surface itself. The one place a dc<%> becomes a
 ;; surface: callers that are handed a dc at the edge (a test's bitmap-dc%, a print job) pass it
 ;; straight to a drawing function, which calls this.
-(define (->gfx v) (if (gfx? v) v (gfx v)))
+(define (->gfx v) (if (gfx? v) v (gfx v #f)))
 
 ;; A surface that draws into an image (from make-image or read-bitmap); `image-gfx-done!` is not
 ;; needed: racket/draw flushes on every call.
-(define (image-gfx img) (gfx (new bitmap-dc% [bitmap img])))
+(define (image-gfx img) (gfx (new bitmap-dc% [bitmap img]) #f))
 
 ;; A surface for measuring text outside a paint (layout runs before anything is drawn). Text
 ;; measured here matches text drawn on any surface at the same font.
@@ -92,6 +96,15 @@
 
 ;; The surface's size in logical units, as two values.
 (define (gfx-size g) (send (gfx-dc g) get-size))
+
+;; What a host's text shaper (host/pango-text.rkt) needs to draw on the surface itself: the image, the origin's x
+;; and y in the image's logical units, and the clip as a list x y w h in the same units, or #f for none. The image
+;; is #f when the surface is not one (a printer's). Rally moves the origin and clips to rectangles, and never
+;; scales or rotates (call-with-translation, call-with-clip), so these say all there is.
+(define (gfx-bitmap-target g)
+  (define dc (gfx-dc g))
+  (define-values (ox oy) (send dc get-origin))
+  (values (and (is-a? dc bitmap-dc%) (send dc get-bitmap)) ox oy (gfx-clip g)))
 
 ;; 'aligned: shapes snap to device pixels (crisp 1 px rules and fills); 'smoothed: antialiased
 ;; at fractional positions (curves, rounded corners, icons); 'unsmoothed: neither.
@@ -172,8 +185,17 @@
   (define r (new region% [dc dc]))
   (send r set-rectangle x y (max 0 w) (max 0 h))
   (when old (send r intersect old))
+  (define-values (ox oy) (send dc get-origin))
+  (define outer (gfx-clip g))
+  (define x0 (+ x ox)) (define y0 (+ y oy)) (define x1 (+ x0 (max 0 w))) (define y1 (+ y0 (max 0 h)))
+  (define inner
+    (if outer
+        (let ([left (max x0 (car outer))] [top (max y0 (cadr outer))])
+          (list left top (max 0 (- (min x1 (+ (car outer) (caddr outer))) left)) (max 0 (- (min y1 (+ (cadr outer) (cadddr outer))) top))))
+        (list x0 y0 (- x1 x0) (- y1 y0))))
   (send dc set-clipping-region r)
-  (dynamic-wind void thunk (lambda () (send dc set-clipping-region old))))
+  (set-gfx-clip! g inner)
+  (dynamic-wind void thunk (lambda () (send dc set-clipping-region old) (set-gfx-clip! g outer))))
 
 ;; Runs thunk with the origin moved by (dx, dy), and restores it afterwards.
 (define (call-with-translation g dx dy thunk)
