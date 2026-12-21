@@ -42,11 +42,41 @@ jobs:
       # rackcheck: property-based tests (test-only; owner approved 2026-12-21)
       - name: Install test dependencies
         run: raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
+      # rally-platform (#46): a package of its own in rally-platform/, with no GUI dependency.
+      # Its services' tests run against each OS's real backends, which need these.
+      - name: rally-platform system services (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libenchant-2-2 hunspell-en-us gnome-keyring libsecret-1-0 dbus-x11 locales
+          sudo locale-gen en_US.UTF-8 de_DE.UTF-8
+      - name: rally-platform keychain (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          security create-keychain -p ci rally-ci.keychain
+          security default-keychain -s rally-ci.keychain
+          security unlock-keychain -p ci rally-ci.keychain
+          security set-keychain-settings rally-ci.keychain
+      # The one SQLite with FTS5 that search loads on every OS (#49); before installing, whose docs run it
+      - name: Build the bundled SQLite (FTS5)
+        run: racket rally-platform/rally/platform/tools/build-sqlite.rkt
+      - name: Install rally-platform
+        run: raco pkg install --scope user --auto --batch --link --name rally-platform "$PWD/rally-platform"
+      - name: Test rally-platform (macOS, Windows)
+        if: runner.os != 'Linux'
+        run: raco test rally-platform/rally/platform
+      # credentials need a session bus and an unlocked Secret Service
+      - name: Test rally-platform (Linux)
+        if: runner.os == 'Linux'
+        run: dbus-run-session -- bash -c 'echo -n ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null; raco test rally-platform/rally/platform'
+      - name: rally-platform declares its dependencies (no GUI)
+        run: raco setup --check-pkg-deps --unused-pkg-deps --pkgs rally-platform
       # In batches: on Windows the raco launcher refuses a command line over 1024 characters.
       - name: Compile
         run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | xargs -n 15 raco make -v
       - name: Test (macOS, Windows)
         if: runner.os != 'Linux'
+        timeout-minutes: 15
         run: raco test tests
       - name: Test (Linux, under a virtual display)
         if: runner.os == 'Linux'
@@ -96,6 +126,44 @@ jobs:
       - name: Frame times, GTK 4 host
         run: |
           RALLY_HOST=gtk dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" racket tools/host-frame-bench.rkt
+
+  # The Win32 host (rally #54) on a Windows runner: its checks with AccessKit's UI Automation adapter
+  # built (asked from another process through Windows PowerShell), a handle budget (GDI, USER and
+  # kernel handles come back to where they were after 40 windows and 1000 menu updates), then frame
+  # times. Reports; not yet gating.
+  win32:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: ${{ env.RACKET_VERSION }}
+          variant: CS
+          distribution: full
+      - name: Install rackmac-text
+        run: raco pkg install --scope user --auto --batch "$RACKMAC_TEXT"
+      - name: Build the AccessKit library
+        run: cargo build --release --manifest-path native/rally-accesskit/Cargo.toml
+      - name: Compile
+        run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | grep -v property-test | xargs -n 15 raco make -v
+      - name: Win32 host checks
+        timeout-minutes: 8
+        env:
+          RALLY_HOST: win32
+          RALLY_NO_ACTIVATE: '1'
+        run: raco test tests/windows/win32-host-checks.rkt
+      - name: Frame times, Win32 host
+        timeout-minutes: 8
+        env:
+          RALLY_HOST: win32
+          RALLY_NO_ACTIVATE: '1'
+        run: racket tools/host-bench.rkt 300
 
   # Idiom checks (issue #28): they report and do not fail the build yet. Their findings are in the
   # job's summary. Architecture rules (layers, no define-element in controls/) are tests above.

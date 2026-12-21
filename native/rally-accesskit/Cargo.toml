@@ -3,7 +3,7 @@ name = "rally-accesskit"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "A small C interface over AccessKit's platform adapters for Rally (Racket): tree updates as AccessKit's own JSON"
+description = "A small C interface over AccessKit's platform adapters for Rally (Racket): AT-SPI and UI Automation; tree updates as AccessKit's own JSON"
 publish = false
 
 [lib]
@@ -17,6 +17,9 @@ serde_json = "1"
 [target.'cfg(target_os = "linux")'.dependencies]
 accesskit_unix = "0.24"
 libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+accesskit_windows = "0.35"
 
 [profile.release]
 opt-level = "s"
