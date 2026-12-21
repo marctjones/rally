@@ -218,8 +218,10 @@ button's label is part of the button. @racket[#:exclude-children?] leaves them o
 
 @defform[(properties [name default affect ... option ...] ...)
          #:grammar ([affect measure arrange paint accessibility style]
-                    [option #:inherits (code:line #:contract flat-contract-expr)])]{
-A list of properties, for @racket[#:properties]. The affects say what a change calls for.}
+                    [option #:inherits (code:line #:contract flat-contract-expr) #:incomparable])]{
+A list of properties, for @racket[#:properties]. The affects say what a change calls for.
+@racket[#:incomparable] marks a property whose values cannot be compared, such as a painter: see
+@secref["rebuilding"].}
 
 @examples[#:eval ev
 (define-element meter
@@ -293,6 +295,41 @@ type is registered by its name and the module that defines it.}
               @defproc[(callback/c [arity exact-nonnegative-integer?]) flat-contract?]
               @defthing[key-spec/c flat-contract?])]{Contracts for properties: a size or @racket[#f]; a
 procedure of so many arguments or @racket[#f]; a key.}
+
+@subsection[#:tag "rebuilding"]{Rebuilding without redoing}
+
+A view that runs again mostly asks for what is already there. @deftech{Inputs} are what an element would
+be made from, as a value, so Rally can compare them with the last ones and do no work for an element,
+or anything under it, whose inputs are the same.
+
+@defproc[(inputs [type element-type?] [arg any/c] ...) inputs?]{Takes the keywords, the content and the
+children that @racket[type]'s constructor takes, and checks them the same way, but makes nothing. A
+child is inputs or an element. Two children with one @racket[#:key] are an error.}
+@defproc[(same-inputs? [a inputs?] [b inputs?]) boolean?]{Whether both have the same type and equal keys,
+arguments and children. Signals and procedures are equal only to themselves, so give an @tech{action}
+where a fresh @racket[lambda] would differ each time. An argument for a property marked
+@racket[#:incomparable] is never the same.}
+@defproc[(inputs->element [i inputs?]) element?]{A new element.}
+@defproc[(update-element! [el element?] [i inputs?]) element?]{Gives @racket[el] new inputs and returns it.
+Only the arguments that differ are set; one no longer given goes back to its style or default. A child
+with a key continues the child that had it, and the others continue in order. When the type or key
+differs, or a constructor made @racket[el], the result is a new element for the caller to put in its place.}
+@deftogether[(@defproc[(inputs? [v any/c]) boolean?]
+              @defproc[(inputs-type [i inputs?]) element-type?]
+              @defproc[(inputs-key [i inputs?]) any/c]
+              @defproc[(inputs-arguments [i inputs?]) hash?]
+              @defproc[(inputs-children [i inputs?]) list?]
+              @defproc[(element-inputs [el element?]) (or/c #f inputs?)])]{@racket[element-inputs] is what
+@racket[el] was last given, or @racket[#f] when a constructor made it.}
+
+@examples[#:eval ev
+(define (person name age)
+  (inputs stack-type (inputs text-type name) (inputs text-type (number->string age))))
+(define ada (inputs->element (person "Ada" 36)))
+(define age (cadr (element-children ada)))
+(eq? ada (update-element! ada (person "Ada" 37)))
+(property age 'text)
+(eq? age (cadr (element-children ada)))]
 
 @section{What an element means}
 @defmodule[rally/semantics]
@@ -706,15 +743,17 @@ every cell of @racket[range].}
 
 @subsection{Views of a signal}
 @defmodule[rally/elements/signal-view]
-@defproc[(signal-view [value signal?] [make (-> any/c element?)] [#:keep? keep? boolean? #f]) signal-view?]{
+@defproc[(signal-view [value signal?] [make (-> any/c (or/c element? inputs?))] [#:keep? keep? boolean? #f]) signal-view?]{
 The element that @racket[make] returns for the signal's value, made again when the value changes.
 With @racket[keep?], each element made is kept by its value, so switching back shows the same one,
-with its scrolling and selection. Accepts every common property.}
-@defproc[(keyed-view [items signal?] [make (-> any/c element?)] [#:key key (-> any/c any/c)]
+with its scrolling and selection. When @racket[make] returns @tech{inputs} and @racket[keep?] is
+@racket[#f], the child stays and changes only where they differ. Accepts every common property.}
+@defproc[(keyed-view [items signal?] [make (-> any/c (or/c element? inputs?))] [#:key key (-> any/c any/c)]
                      [#:orientation orientation (or/c 'vertical 'horizontal) 'vertical]) element?]{
 One element for each item of a list a signal holds, in a @racket[column] or a @racket[row], whose
 keywords it accepts. An item whose @racket[key] stays keeps its element and that element's state;
-two items with one key are an error.}
+two items with one key are an error. When @racket[make] returns @tech{inputs}, an item that changed
+under its key updates its element.}
 @defproc[(signal-view? [v any/c]) boolean?]{}
 @defproc[(signal-view-child [v signal-view?]) element?]{The child shown now.}
 
@@ -728,7 +767,7 @@ two items with one key are an error.}
 @subsection{Keyed children}
 @defmodule[rally/view]
 @defproc[(keyed-children! [parent element?] [items signal?] [#:key key (-> any/c any/c) values]
-                          [#:make make (-> any/c element?)]) any]{What @racket[keyed-view] is built on:
+                          [#:make make (-> any/c (or/c element? inputs?))]) any]{What @racket[keyed-view] is built on:
 makes the children of any panel follow @racket[items].}
 
 @section{Controls}

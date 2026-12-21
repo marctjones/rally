@@ -12,8 +12,9 @@
 ;; is set on a subtree and read by every element under it.
 ;;
 ;; A property is plain data: its name, default, whether it inherits, what a change to it invalidates
-;; ('measure, 'arrange, 'paint, 'accessibility, 'style), and the flat contract its values meet (a
-;; constructor checks each keyword against it and blames the caller). An "attached" property, such as
+;; ('measure, 'arrange, 'paint, 'accessibility, 'style), the flat contract its values meet (a
+;; constructor checks each keyword against it and blames the caller), and whether two of its values
+;; can be compared with equal? (a painter cannot: it always counts as changed, rally #146). An "attached" property, such as
 ;; a grid cell, is an ordinary one set on a child and read by its parent.
 (require racket/contract/base)
 (define affect/c (or/c 'measure 'arrange 'paint 'accessibility 'style))
@@ -22,19 +23,25 @@
 (provide
  (struct-out property-spec)
  (contract-out
-  [make-property-spec (->* (symbol? any/c) (#:inherits? boolean? #:affects (listof affect/c) #:contract flat-contract?)
+  [make-property-spec (->* (symbol? any/c) (#:inherits? boolean? #:affects (listof affect/c) #:contract flat-contract?
+                                               #:comparable? boolean?)
                            property-spec?)]
   [property-spec-affects-layout? (-> property-spec? boolean?)]
-  [property-accepts? (-> property-spec? any/c boolean?)]))
+  [property-accepts? (-> property-spec? any/c boolean?)]
+  [property-same? (-> property-spec? any/c any/c boolean?)]))
 
-(struct property-spec (name default inherits? affects contract) #:transparent
-  #:guard (struct-guard/c symbol? any/c boolean? (listof affect/c) flat-contract?))
+(struct property-spec (name default inherits? affects contract comparable?) #:transparent
+  #:guard (struct-guard/c symbol? any/c boolean? (listof affect/c) flat-contract? boolean?))
 
-(define (make-property-spec name default #:inherits? [inherits? #f] #:affects [affects '(paint)] #:contract [c any/c])
-  (property-spec name default inherits? affects c))
+(define (make-property-spec name default #:inherits? [inherits? #f] #:affects [affects '(paint)] #:contract [c any/c]
+                            #:comparable? [comparable? #t])
+  (property-spec name default inherits? affects c comparable?))
 
 ;; Whether v meets p's contract.
 (define (property-accepts? p v) (and ((flat-contract-predicate (property-spec-contract p)) v) #t))
+
+;; Whether giving p the value b where it had a is no change.
+(define (property-same? p a b) (and (property-spec-comparable? p) (equal? a b)))
 
 (define (property-spec-affects-layout? p)
   (and (or (memq 'measure (property-spec-affects p)) (memq 'arrange (property-spec-affects p))) #t))
