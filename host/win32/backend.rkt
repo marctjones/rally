@@ -77,15 +77,15 @@
                          [else (values #f self)]))))
 (define the-message-evt (message-evt))
 
-(define msg (and windows? (malloc _MSG 'raw)))   ; the pump's, for the process
+(define msg (and windows? (let ([p (malloc _MSG 'raw)]) (cpointer-push-tag! p MSG-tag) p)))   ; the pump's
 (define (dispatch-ready!)
-  (start-atomic)
-  (let loop ([n 0])
-    (when (and (< n 1000) (not (zero? (PeekMessageW msg #f 0 0 PM_REMOVE))))
-      (TranslateMessage msg)
-      (DispatchMessageW msg)
-      (loop (add1 n))))
-  (end-atomic))
+  (call-as-atomic
+   (lambda ()
+     (let loop ([n 0])
+       (when (and (< n 1000) (not (zero? (PeekMessageW msg #f 0 0 PM_REMOVE))))
+         (TranslateMessage msg)
+         (DispatchMessageW msg)
+         (loop (add1 n)))))))
 
 ;; ---- starting -------------------------------------------------------------------------------------
 (define started? #f)
