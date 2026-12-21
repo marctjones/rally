@@ -1,0 +1,211 @@
+#lang racket/base
+;; The root (layer 3; design §5, "The frame"): owns one element tree in one surface, runs the
+;; frame, paints damage, and routes input. Handlers only mark things dirty; a frame then runs its
+;; phases in order, each skipped when nothing asked for it: style resolution, layout, damage. No
+;; observer sees a half-updated tree.
+;;
+;;   (make-root el #:width w #:height h #:scale s #:theme t #:request-frame thunk)
+;;   root-resize!  root-frame! (-> damage rects)  root-paint!  root-needs-frame?
+;;   root-pointer!  root-key!  root-focus!  root-focused  root-hovered  root-hit  focus-order
+;;   fire!  (an element sends itself an event, routed as input is)
+;;
+;; t is a theme value (theme.rkt) or a thunk giving one (an application's source that follows light
+;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
+;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
+(require racket/list "geom.rkt" "element.rkt" "layout.rkt" "style.rkt" "input.rkt" "theme.rkt"
+         (only-in "gfx.rkt" call-with-clip call-with-translation))
+(provide make-root root? root-element root-width root-height root-scale
+         root-resize! root-frame! root-paint! root-needs-frame?
+         root-pointer! root-key! root-focus! root-focused root-hovered root-hit focus-order
+         fire! element-theme)
+
+(struct root (element [width #:mutable] [height #:mutable] [scale #:mutable] theme request
+              [damage #:mutable] [focus #:mutable] [hover #:mutable] [capture #:mutable]
+              [layout? #:mutable] [style-dirty #:mutable]))
+
+(define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
+                   #:request-frame [request void])
+  (define r (root el w h scale theme request '() #f #f #f #t '()))
+  (set-element-owner! el (lambda (msg . args)
+                           (case msg
+                             [(invalidated) (apply note! r args)]
+                             [(context) (hasheq 'theme (root-theme* r) 'scale (root-scale r))]
+                             [(fire) (apply route! r args)])))
+  (for ([e (in-list (cons el (element-descendants el)))]) (set-root-style-dirty! r (cons e (root-style-dirty r))))
+  (invalidate! el '(measure paint))
+  r)
+
+(define (root-theme* r)
+  (define t (root-theme r))
+  (cond [(procedure? t) (t)] [t t] [else (current-theme)]))
+;; The theme an element is drawn and styled with: its own or inherited 'theme, else the root's.
+(define (element-theme el)
+  (define t (prop-ref el 'theme))
+  (cond [(procedure? t) (t)] [t t] [else (current-theme)]))
+
+(define (note! r el kinds)
+  (when (memq 'style kinds) (set-root-style-dirty! r (cons el (root-style-dirty r))))
+  (when (memq 'measure kinds) (set-root-layout?! r #t))
+  (when (memq 'paint kinds)
+    (define b (element-absolute-bounds el))
+    (unless (rect-empty? b) (set-root-damage! r (cons b (root-damage r)))))
+  ((root-request r)))
+
+(define (root-needs-frame? r)
+  (or (root-layout? r) (pair? (root-style-dirty r)) (pair? (root-damage r))))
+
+(define (root-resize! r w h [scale (root-scale r)])
+  (unless (and (= w (root-width r)) (= h (root-height r)) (= scale (root-scale r)))
+    (set-root-width! r w) (set-root-height! r h)
+    (when (not (= scale (root-scale r)))
+      (set-root-scale! r scale)
+      (for ([e (in-list (cons (root-element r) (element-descendants (root-element r))))]) (invalidate! e '(measure))))
+    (set-root-layout?! r #t)
+    (set-root-damage! r (list (rect 0 0 w h)))))
+
+;; One frame: styles, then layout, then the damage to repaint (surface coordinates), which it clears.
+(define (root-frame! r)
+  (define dirty (remove-duplicates (root-style-dirty r) eq?))
+  (set-root-style-dirty! r '())
+  (for ([el (in-list dirty)])
+    (define s0 (element-style-map el)) (define t0 (element-theme-map el))
+    (apply-style! el (element-theme el))
+    (unless (and (eq? s0 (element-style-map el)) (eq? t0 (element-theme-map el)))
+      (invalidate! el '(measure paint))))
+  (when (root-layout? r)
+    (set-root-layout?! r #f)
+    (define el (root-element r))
+    (layout-child! el (tight (root-width r) (root-height r)))
+    (place-child! el 0 0))
+  (define window (rect 0 0 (root-width r) (root-height r)))
+  (define d (merge-damage (for/list ([b (in-list (root-damage r))]) (rect-intersect b window))))
+  (set-root-damage! r '())
+  d)
+
+;; Paints the tree into surface g, inside each damage rectangle (all of it when rects is #f). A clip
+;; that cuts no glyph changes no pixel of text (measured on Linux and macOS, design §9), so the
+;; damage clip is safe.
+(define (root-paint! r g [rects #f])
+  (define all (rect 0 0 (root-width r) (root-height r)))
+  (for ([clip (in-list (or rects (list all)))])
+    (call-with-clip g (rect-x clip) (rect-y clip) (rect-w clip) (rect-h clip)
+                    (lambda () (paint-element (root-element r) g clip 0 0)))))
+
+(define (paint-element el g clip ox oy)
+  (when (element-visible? el)
+    (define b (element-bounds el))
+    (define x (+ ox (rect-x b))) (define y (+ oy (rect-y b)))
+    (when (not (rect-empty? (rect-intersect clip (rect x y (rect-w b) (rect-h b)))))
+      (call-with-translation g x y
+        (lambda ()
+          (call-with-theme (element-theme el)
+                           (lambda () ((eclass-paint (element-class el)) el g (rect-w b) (rect-h b))))))
+      (for ([c (in-list (element-children el))]) (paint-element c g clip x y)))
+    (clear-flag! el 'paint)))
+
+;; ---- hit testing ------------------------------------------------------------------------------------
+
+;; The deepest visible element at (x, y) whose class claims the point; later children are on top.
+(define (root-hit r x y)
+  (let loop ([el (root-element r)] [ox 0] [oy 0])
+    (define b (element-bounds el))
+    (define lx (- x ox (rect-x b))) (define ly (- y oy (rect-y b)))
+    (and (element-visible? el)
+         (<= 0 lx) (< lx (rect-w b)) (<= 0 ly) (< ly (rect-h b))
+         (or (for/or ([c (in-list (reverse (element-children el)))])
+               (loop c (+ ox (rect-x b)) (+ oy (rect-y b))))
+             (and ((eclass-hit (element-class el)) el lx ly) el)))))
+
+;; ---- routing ----------------------------------------------------------------------------------------
+
+(define (handler-prop type)
+  (case type
+    [(click) 'on-click]
+    [(key-down key-up char) 'on-key]
+    [(focus blur) 'on-focus]
+    [else 'on-pointer]))
+
+;; Sends e to el, then up its ancestors, each seeing the pointer in its own coordinates: first the
+;; class's handling, then the element's handler property. #t when something took it.
+(define (route! r el e)
+  (for/or ([target (in-list (cons el (element-ancestors el)))])
+    (define a (element-absolute-bounds target))
+    (define e* (ev-at e (- (ev-x e) (rect-x a)) (- (ev-y e) (rect-y a))))
+    (or (and ((eclass-on-event (element-class target)) target e*) #t)
+        (let ([h (prop-ref target (handler-prop (ev-type e)))])
+          (and h (eq? #t (h target e*)))))))
+
+;; An element sends itself an event (a button pressed from the keyboard fires 'click).
+(define (fire! el e)
+  (define owner (element-owner (element-root el)))
+  (and owner (owner 'fire el e)))
+
+;; ---- the pointer ------------------------------------------------------------------------------------
+
+(define (root-hovered r) (root-hover r))
+(define (set-hover! r el)
+  (unless (eq? el (root-hover r))
+    (when (root-hover r) (remove-state! (root-hover r) 'hover))
+    (set-root-hover! r el)
+    (when el (add-state! el 'hover))))
+
+;; type: 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'wheel; x, y in surface coordinates.
+(define (root-pointer! r type x y #:button [button 'left] #:clicks [clicks 1] #:mods [mods '()]
+                       #:dx [dx 0] #:dy [dy 0])
+  (define e (make-ev type #:x x #:y y #:button button #:clicks clicks #:mods mods #:dx dx #:dy dy))
+  (define target (and (not (eq? type 'pointer-leave)) (root-hit r x y)))
+  (case type
+    [(pointer-leave) (set-hover! r #f)]
+    [(pointer-move)
+     (set-hover! r (and target (element-enabled? target) target))
+     (route! r (or (root-capture r) target (root-element r)) e)]
+    [(pointer-down)
+     (when target
+       (define f (findf element-focusable? (cons target (element-ancestors target))))
+       (when f (root-focus! r f))
+       (when (element-enabled? target)
+         (set-root-capture! r target)
+         (add-state! target 'pressed))
+       (route! r target e))]
+    [(pointer-up)
+     (define cap (root-capture r))
+     (set-root-capture! r #f)
+     (when cap (remove-state! cap 'pressed))
+     (route! r (or cap target (root-element r)) e)
+     ;; a click: released over the element it was pressed on
+     (when (and cap target (or (eq? target cap) (memq cap (element-ancestors target))) (element-enabled? cap))
+       (route! r cap (struct-copy ev e [type 'click])))]
+    [(wheel) (when target (route! r target e))])
+  (void))
+
+;; ---- the keyboard and the focus ---------------------------------------------------------------------
+
+(define (root-focused r) (root-focus r))
+
+;; The focusable elements in tree order.
+(define (focus-order r)
+  (filter element-focusable? (cons (root-element r) (element-descendants (root-element r)))))
+
+(define (root-focus! r el)
+  (unless (eq? el (root-focus r))
+    (define old (root-focus r))
+    (set-root-focus! r el)
+    (when old (remove-state! old 'focused) (route! r old (make-ev 'blur)))
+    (when el (add-state! el 'focused) (route! r el (make-ev 'focus)))))
+
+;; type: 'key-down 'key-up 'char. A key nothing takes: Tab and Shift-Tab move the focus.
+(define (root-key! r type key #:mods [mods '()])
+  (define e (make-ev type #:key key #:mods mods))
+  (define f (let ([f (root-focus r)]) (and f (element-focusable? f) f)))
+  (define taken (route! r (or f (root-element r)) e))
+  (cond
+    [taken #t]
+    [(and (eq? type 'key-down) (eq? key 'tab) (null? (remq 'shift mods)))
+     (define order (focus-order r))
+     (cond
+       [(null? order) #f]
+       [else
+        (define i (or (index-of order f eq?) (if (memq 'shift mods) 0 -1)))
+        (root-focus! r (list-ref order (modulo (+ i (if (memq 'shift mods) -1 1)) (length order))))
+        #t])]
+    [else #f]))

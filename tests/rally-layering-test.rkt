@@ -17,3 +17,34 @@
   (for ([p (in-list top)])
     (check-false (regexp-match? #rx"racket/gui|\"host/" (code-of p))
                  (format "~a requires racket/gui or rally/host/gui/" (file-name-from-path p)))))
+
+;; The design's layers (§5): 0 drawing, 1 tree, 2 mechanisms, 3 runtime and the headless host,
+;; 4 controls, 5 the default theme, and the racket/gui host above them all. A module requires only
+;; its own layer or lower ones. A rally module not listed here fails the test, so a new one is placed.
+(define layers
+  (hash "geom.rkt" 0 "gfx.rkt" 0 "theme.rkt" 0 "look.rkt" 0 "text-lib.rkt" 0 "field-model.rkt" 0
+        "prop.rkt" 1 "element.rkt" 1
+        "layout.rkt" 2 "style.rkt" 2 "input.rkt" 2
+        "root.rkt" 3 "host/headless.rkt" 3
+        "controls/base.rkt" 4 "controls/simple.rkt" 4 "controls/simple-paint.rkt" 4
+        "theme/default.rkt" 5
+        "main.rkt" 9 "info.rkt" 9))
+(define (layer-of rel)
+  (cond [(hash-ref layers rel #f)] [(string-prefix? rel "host/gui/") 8] [else #f]))
+
+(test-case "rally modules require only their own layer or lower ones"
+  (define files (for/list ([p (in-directory rally)]
+                           #:when (regexp-match? #rx"[.]rkt$" (path->string p))
+                           #:unless (regexp-match? #rx"/compiled/" (path->string p)))
+                  (path->string (find-relative-path (simple-form-path rally) (simple-form-path p)))))
+  (for ([rel (in-list files)])
+    (define l (layer-of rel))
+    (check-not-false l (format "~a has no layer in this test's table" rel))
+    ;; text-lib.rkt names rackmac-text's main.rkt in a string it builds a require from, not a rally module
+    (when (and l (not (equal? rel "text-lib.rkt")))
+      (define dir (let ([d (path-only rel)]) (if d (path->string d) ".")))
+      (for ([m (in-list (regexp-match* #px"\"((?:\\.\\./|[a-z/-])*[a-z-]+[.]rkt)\"" (code-of (build-path rally rel)) #:match-select cadr))])
+        (define target (path->string (simplify-path (build-path "/r/" dir m) #f)))
+        (define t (and (string-prefix? target "/r/") (layer-of (substring target 3))))
+        (when t
+          (check-true (<= t l) (format "~a (layer ~a) requires ~a (layer ~a)" rel l m t)))))))

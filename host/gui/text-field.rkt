@@ -230,6 +230,6 @@
                           #:composition (vector c0 c1 clause0 clause1))
          (report-caret! shown first* caret)]))
     ;; Where the caret is, for the input method's candidate window.
-    (define (report-caret! s first* caret)
+    (define/private (report-caret! s first* caret)
       (define by (floor (/ (- (get-height) box-height) 2)))
       (input-method-caret! this (+ (box-x) (span-width (measure-gfx) s first* (max first* caret))) by 1 box-height))))

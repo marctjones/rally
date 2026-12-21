@@ -19,9 +19,12 @@
 ;; item), success, error. An app's theme may hold more; a role missing falls back to `text`.
 (require racket/class racket/draw)
 (provide (struct-out theme) make-theme theme-color theme-metric default-theme default-metrics
+         theme-control-rules theme-refine theme-set-control
          current-theme call-with-theme set-theme-source!)
 
-(struct theme (colors font bold-font metrics))
+;; controls: element class name -> its control theme, a list of rules (style.rkt's `rule`), in order;
+;; app-rules: the same, appended by the application (theme-refine), applied at the style level above.
+(struct theme (colors font bold-font metrics controls app-rules))
 
 ;; Metrics a control's layout reads from its theme, with rally's own values.
 (define default-metrics
@@ -38,9 +41,31 @@
              #:size (send f get-size) #:size-in-pixels? (send f get-size-in-pixels) #:weight 'bold))
 
 (define (make-theme #:colors colors #:font [font (make-font #:size 13 #:family 'system)]
-                    #:bold-font [bold #f] #:metrics [metrics default-metrics])
-  (theme colors font (or bold (bold-of font))
-         (for/fold ([m default-metrics]) ([(k v) (in-hash metrics)]) (hash-set m k v))))
+                    #:bold-font [bold #f] #:metrics [metrics default-metrics] #:controls [controls (hasheq)])
+  (theme (for/hasheq ([(k v) (in-hash colors)]) (values k (->color v))) font (or bold (bold-of font))
+         (for/fold ([m default-metrics]) ([(k v) (in-hash metrics)]) (hash-set m k v))
+         controls (hasheq)))
+
+;; A control class's rules: the control theme's, then the application's.
+(define (theme-control-rules t class)
+  (values (hash-ref (theme-controls t) class '()) (hash-ref (theme-app-rules t) class '())))
+;; t with rules appended for class at the application's level (restyling without subclassing).
+(define (theme-refine t class rules)
+  (struct-copy theme t [app-rules (hash-update (theme-app-rules t) class (lambda (rs) (append rs rules)) '())]))
+;; t with class's whole control theme replaced.
+(define (theme-set-control t class rules)
+  (struct-copy theme t [controls (hash-set (theme-controls t) class rules)]))
+
+;; A colour: a color%, a colour name, or "#RRGGBB" / "#RRGGBBAA" (racket/draw's colour names do
+;; not include hex, so hex becomes a color% here).
+(define (->color v)
+  (cond
+    [(and (string? v) (regexp-match #px"^#([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?$" v))
+     => (lambda (m)
+          (define n (string->number (cadr m) 16))
+          (make-object color% (arithmetic-shift n -16) (bitwise-and (arithmetic-shift n -8) 255) (bitwise-and n 255)
+                       (if (caddr m) (/ (string->number (caddr m) 16) 255.0) 1.0)))]
+    [else v]))
 
 (define (theme-color t role)
   (define c (theme-colors t))
