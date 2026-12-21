@@ -10,7 +10,10 @@
 ;;     #:content   the property a first positional argument sets: (button "OK")
 ;;     #:intrinsic (el -> size)         natural size, side-effect free (cached by the layout)
 ;;     #:layout    (el bc -> size)      size under constraints; a panel lays out and places its children
-;;     #:paint     (el g w h -> any)    draws at the element's origin, under its theme
+;;     #:paint     (el g w h -> any)    draws at the element's origin, under its theme. What it drew is kept and
+;;                                      drawn again while the element is unchanged (root.rkt's display
+;;                                      lists): it runs again once the element is marked for paint, its
+;;                                      layout runs, or an ancestor's painter runs
 ;;     #:hit       (el x y -> boolean)  whether a point (element coordinates) is the element's
 ;;     #:on-event  (el ev -> boolean)   the type's own handling of a routed event; #t stops it
 ;;     #:focusable? boolean or (el -> boolean)
@@ -62,6 +65,7 @@
          element-absolute-bounds element-descendants
          add-state! remove-state! has-state? set-state!
          invalidate! invalidate-subtree! clear-flag! flag?
+         element-painted set-element-painted! mark-repaint! damage!
          element-boundary? set-element-boundary?! element-clips? element-damage-bounds element-clip-bounds element-shown?
          element-focusable? element-visible? element-enabled? element-style-states
          make-element bind-property! check-bound-values? element-binding set-uncontrolled! fresh-element-id
@@ -228,7 +232,9 @@
                  [states #:mutable] [flags #:mutable]
                  [size #:mutable] [bounds #:mutable] [last-c #:mutable] [intrinsic #:mutable]
                  [owner #:mutable] data
-                 [context-cache #:mutable] [boundary? #:mutable]))
+                 [context-cache #:mutable] [boundary? #:mutable]
+                 ;; #f, or (cons stamp display-list): what its painter drew when it last ran (root.rkt)
+                 [painted #:mutable]))
 
 (define (element-is? v c) (and (element? v) (eq? (element-type v) c)))
 
@@ -239,7 +245,7 @@
 (define (make-element c #:key [key #f])
   (set! next-id (add1 next-id))
   (element next-id c key #f '() '() (make-hasheq) (hasheq) (seteq*) all-kinds
-           (size 0 0) (rect 0 0 0 0) #f #f #f (make-hasheq) #f #f))
+           (size 0 0) (rect 0 0 0 0) #f #f #f (make-hasheq) #f #f #f))
 (define (seteq*) '())
 
 ;; A value given for property name of type c, or a signal's current value, meets the property's
@@ -626,9 +632,11 @@
 ;; the nearest relayout boundary (docs/DESIGN.md §6, rally #133): an ancestor whose size does not
 ;; follow its content, because it was laid out under tight constraints or its type says so. The climb
 ;; stops there, and the owner is told where ('layout boundary) and lays out from it. It goes on past a
-;; boundary whose natural size someone asked for since it last changed (a grid's auto track holds a
+;; boundary whose natural size someone asked for since it last changed (a grid's auto column holds a
 ;; child tight at a size that came from the child), and to the top in a tree no owner holds, which
-;; nothing would lay out from a boundary.
+;; nothing would lay out from a boundary. element-boundary? is #t for a boundary; layout.rkt's
+;; layout-child! sets it, and gives 'measured to an element whose tight size its parent took from a
+;; loose layout of it (a grid's auto row).
 (define (invalidate! el kinds)
   (for ([k (in-list kinds)])
     (unless (flag? el k) (set-element-flags! el (cons k (element-flags el)))))
@@ -644,11 +652,22 @@
            (define asked? (and (element-intrinsic p) (not (fixed-size? p))))
            (set-element-intrinsic! p #f)
            (unless (flag? p 'measure) (set-element-flags! p (cons 'measure (element-flags p))))
-           (if (and owner (element-boundary? p) (not asked?)) p (climb p))])))
+           (if (and owner (eq? (element-boundary? p) #t) (not asked?)) p (climb p))])))
     (when owner (owner 'layout stop)))
   (when owner (owner 'invalidated el kinds)))
+;; Where el is drawn is to be painted again, and el's painter need not run for it: for an element that
+;; moved. What it draws is the same at its new place, so its kept list serves (root.rkt).
+(define (damage! el)
+  (define owner (element-owner (element-root el)))
+  (when owner (owner 'invalidated el '(paint))))
 ;; Its width and height are both given: its natural size is those, whatever it holds.
 (define (fixed-size? el) (and (property el 'width) (property el 'height) #t))
+
+;; el's painter is to run again when el is next painted, and nothing is damaged and nothing inside el
+;; is drawn again for it: for what changes what the painter may read without changing where anything
+;; is or what el's properties say (its layout ran again).
+(define (mark-repaint! el)
+  (unless (flag? el 'repaint) (set-element-flags! el (cons 'repaint (element-flags el)))))
 
 ;; Whether el clips its children to its bounds: a repaint boundary (docs/DESIGN.md §6, rally #147).
 (define (element-clips? el)

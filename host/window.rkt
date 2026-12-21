@@ -157,6 +157,14 @@
     [id (identifier? #'id) #'(the-host)]))
 (define (current-host) host)
 
+;; Rally never loads racket/gui, but a program that uses Rally may have (DrRacket runs programs in a process
+;; that has): say so, rather than fail later in a way that does not. Asking resolves the module's name, which
+;; raises where the collection is not installed, as in a packaged program: then nothing loaded it (rally #170).
+(define (refuse-racket/gui host-name)
+  (when (with-handlers ([exn:fail:filesystem:missing-module? (lambda (_) #f)])
+          (module-declared? 'racket/gui/base #f))
+    (error 'rally "the ~a host cannot run in a process that has loaded racket/gui" host-name)))
+
 (define the-backend #f)
 (define the-control #f)
 (define (backend)
@@ -167,13 +175,11 @@
             [(win32)
              ;; one window procedure per process: racket/gui's windows and Rally's would contend
              ;; for the same message loop
-             (when (module-declared? 'racket/gui/base #f)
-               (error 'rally "the Win32 host cannot run in a process that has loaded racket/gui"))
+             (refuse-racket/gui "Win32")
              (dynamic-require win32-backend-module 'win32-backend)]
             [(cocoa)
              ;; AppKit has one application per process, and racket/gui's would already be it
-             (when (module-declared? 'racket/gui/base #f)
-               (error 'rally "the Cocoa host cannot run in a process that has loaded racket/gui"))
+             (refuse-racket/gui "Cocoa")
              (dynamic-require cocoa-backend-module 'cocoa-backend)]
             [else (let-values ([(b control) (make-test-backend)])
                     (set! the-control control)

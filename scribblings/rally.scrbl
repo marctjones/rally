@@ -226,6 +226,14 @@ Defines the constructor @racket[name], the predicate @racketidfont{name?} and th
 button's label is part of the button. @racket[#:exclude-children?] leaves them out, as decoration.
 @racket[#:out-of-flow?] gives the element no room in its panel, as for a popup.
 
+Rally keeps what a @racket[#:paint] procedure drew and draws that again for as long as the element is
+unchanged, so the procedure does not run each time the element's part of the window is repainted. It runs
+again after one of the element's properties that affects @racket[paint] is set, after a state or its
+style changes, after its layout runs, after @racket[(invalidate! el '(paint))], and after the painter of
+an element above it runs. A painter may therefore draw from its element's properties, states and style
+and from those of the elements above it. When it draws from anything else (a child's state, a value kept
+outside the tree), the code that changes that must call @racket[invalidate!] on the element.
+
 The last three declare a boundary (@secref["boundaries"]). @racket[#:relayout-boundary?] says the
 element's size does not follow its content. @racket[#:repaint-boundary?] says it clips its children to
 its bounds, whatever its @racket[#:clip-children?] says. @racket[#:child-boundaries?] says it clips
@@ -1380,7 +1388,10 @@ input. A host makes one per window.
 @defproc[(root-frame! [r root?]) (listof rect?)]{Restyles, lays out and finds what changed;
 returns the damaged rectangles.}
 @defproc[(root-focused [r root?]) (or/c #f element?)]{The element with the focus. One that leaves the tree
-loses it, so what this returns is always in the tree.}
+loses it.}
+@defproc[(root-focus! [r root?] [el (or/c #f element?)]) any]{Gives @racket[el] the focus, or takes it from
+every element. @racket[el] may be an element that the next frame adds, such as a view a signal was just
+set to: it gets the keys from now on, and loses the focus if that frame does not add it.}
 @defproc[(root-add-key-hook! [r root?] [hook (-> symbol? (or/c char? symbol?) (listof symbol?) any/c)])
          void?]{@racket[hook] sees every key before the focused element, newest hook first, and
 takes it by answering true: a drawn menu bar's shortcuts and Alt.}

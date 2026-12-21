@@ -46,10 +46,19 @@
     [(and (not (flag? el 'measure)) (equal? (element-last-c el) c)) (element-size el)]
     [else
      (define c* (own-constraints el c))
-     ;; a relayout boundary (design §6): its size cannot follow its content
-     (set-element-boundary?! el (or (element-type-relayout-boundary? (element-type el)) (bc-tight? c*)))
+     ;; a relayout boundary (design §6): its size cannot follow its content. An element its parent
+     ;; first measured under loose constraints and then held tight (a grid's auto row) is none: the
+     ;; tight size came from its content. 'measured says so until the parent's next layout
+     (define tight? (or (element-type-relayout-boundary? (element-type el)) (bc-tight? c*)))
+     (set-element-boundary?! el (cond [(not tight?) 'measured]
+                                      [(eq? (element-boundary? el) 'measured) 'measured]
+                                      [else #t]))
+     (for ([k (in-list (element-children el))])
+       (when (eq? (element-boundary? k) 'measured) (set-element-boundary?! k #f)))
      (define s (bc-constrain c* ((element-type-layout (element-type el)) el c*)))
-     (unless (equal? s (element-size el)) (invalidate! el '(paint)))
+     ;; its painter may draw what its layout decided (a scroll bar's thumb): it runs again when the
+     ;; element is next painted; only a new size is damage
+     (if (equal? s (element-size el)) (mark-repaint! el) (invalidate! el '(paint)))
      (set-element-size! el s)
      (set-element-last-c! el c)
      (clear-flag! el 'measure) (clear-flag! el 'arrange)
@@ -68,9 +77,11 @@
   (define s (element-size el))
   (define b (place-rect x y (size-w s) (size-h s) (property el 'scale)))
   (unless (equal? b (element-bounds el))
-    (invalidate! el '(paint))             ; where it was
+    ;; a move damages where it was and where it is; what it draws is the same, so its painter does not run
+    (damage! el)
     (set-element-bounds! el b)
-    (invalidate! el '(paint accessibility))))       ; and where it is
+    (damage! el)
+    (invalidate! el '(accessibility))))
 
 (define (intrinsic-size el)
   (cond

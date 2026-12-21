@@ -18,7 +18,7 @@
 ;; left-to-right and a right-to-left run meet, and where a line wraps, one position has two places. Its affinity
 ;; says which: 'after is beside the character after the position, 'before beside the one before it.
 (require racket/class racket/contract/base racket/draw racket/list racket/string
-         "color.rkt" "geom.rkt" "gfx.rkt" (only-in "text-lib.rkt" grapheme-floor grapheme-next grapheme-previous))
+         "color.rkt" "geom.rkt" "gfx.rkt" (only-in (submod "gfx.rkt" recording) draw-or-record!) (only-in "text-lib.rkt" grapheme-floor grapheme-next grapheme-previous))
 
 (define affinity/c (or/c 'before 'after))
 (define direction/c (or/c 'auto 'ltr 'rtl))
@@ -82,13 +82,17 @@
                (for/fold ([h 0]) ([ln (in-list cut)]) (max h (+ (layout-line-top ln) (layout-line-height ln))))
                shaper handle))
 
+;; Under a recording surface (a display list), one operation of its own: the shaper draws past the surface's
+;; calls, so there is nothing else to record.
 (define (draw-text-layout! g l x y)
-  (void ((text-shaper-draw (text-layout-shaper l)) g (text-layout-handle l) #f x y)))
+  (draw-or-record! g (list 'text-layout (text-layout-text l) x y)
+                   (lambda (g) ((text-shaper-draw (text-layout-shaper l)) g (text-layout-handle l) #f x y))))
 ;; A shaper draws a line from the left end of its baseline.
 (define (draw-text-layout-line! g l i x y)
   (define ln (list-ref (text-layout-lines l) i))
-  (void ((text-shaper-draw (text-layout-shaper l)) g (text-layout-handle l) i
-         (+ x (layout-line-x ln)) (+ y (- (layout-line-baseline ln) (layout-line-top ln))))))
+  (draw-or-record! g (list 'text-layout-line (text-layout-text l) i x y)
+                   (lambda (g) ((text-shaper-draw (text-layout-shaper l)) g (text-layout-handle l) i
+                                (+ x (layout-line-x ln)) (+ y (- (layout-line-baseline ln) (layout-line-top ln)))))))
 
 ;; A shaper's clusters follow the font: a ligature (ffi) is one cluster of three characters, and an accent the font
 ;; has no joined glyph for is a cluster of its own. The caret follows the reader, so a ligature is shared out among

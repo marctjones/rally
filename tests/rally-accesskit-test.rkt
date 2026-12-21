@@ -40,6 +40,13 @@
                                  '(0))
                 '(0 . 3)))
 
+(test-case "a label's text is its value, where AccessKit reads it from"
+  (define label (text "Saved" #:live 'polite))
+  (define n (node (json-of (column label)) (element-id label)))
+  (check-equal? (hash-ref n 'role) "label")
+  (check-equal? (prop n 'value) "Saved")
+  (check-false (prop n 'label)))
+
 (test-case "a long text is several runs, and a position in a later one comes back whole"
   (define field (text-field (make-string 450 #\a)))
   (define nodes (json-of (column field)))

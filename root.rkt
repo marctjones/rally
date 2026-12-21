@@ -36,7 +36,7 @@
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
 (require racket/contract/base racket/list "geom.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "theme.rkt" "tooltip.rkt"
-         (only-in "gfx.rkt" call-with-clip call-with-translation))
+         (only-in "gfx.rkt" call-with-clip call-with-translation) (submod "gfx.rkt" recording))
 (define real/c (and/c real? (not/c negative?)))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (define key/c (or/c char? symbol?))
@@ -93,7 +93,7 @@
   [set-context-menu-maker! (-> (-> list? element?) void?)]))
 
 (struct root (element [width #:mutable] [height #:mutable] [scale #:mutable] [theme #:mutable] request
-              [damage #:mutable] [focus #:mutable] [hover #:mutable] [capture #:mutable]
+              [damage #:mutable] [focus #:mutable] [focus-awaited? #:mutable] [hover #:mutable] [capture #:mutable]
               [layout? #:mutable] [boundaries #:mutable] [style-dirty #:mutable]
               [owner #:mutable] [overlays #:mutable]
               [tip-pending #:mutable] [tip #:mutable]
@@ -110,7 +110,7 @@
 
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void])
-  (define r (root el w h scale theme request '() #f #f #f #t '() '() #f '() #f #f #t '() '()))
+  (define r (root el w h scale theme request '() #f #f #f #f #t '() '() #f '() #f #f #t '() '()))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
@@ -266,22 +266,78 @@
     (call-with-clip g (rect-x clip) (rect-y clip) (rect-w clip) (rect-h clip)
                     (lambda ()
                       (paint-element (root-element r) g clip 0 0 #f)
-                      (for ([o (in-list (reverse (root-overlays r)))]) (paint-element (overlay-element o) g clip 0 0 #f))))))
+                      (for ([o (in-list (reverse (root-overlays r)))]) (paint-element (overlay-element o) g clip 0 0 #f)))))
+  (define check (current-replay-check))
+  (when check
+    (check-replays (root-element r) g check)
+    (for ([o (in-list (root-overlays r))]) (check-replays (overlay-element o) g check))))
+
+;; Under `current-replay-check`: after a paint, every element on screen whose list is kept, in the damage
+;; or not, is compared with what its painter draws now. One still marked for paint is left out: damage
+;; is on its way for it. One whose layout ran is not: nothing was damaged for it.
+(define (check-replays el g check)
+  (when (element-visible? el)
+    (define was (element-painted el))
+    (when (and was (not (flag? el 'paint)))
+      (call-with-theme (element-theme el) (lambda () (check el (cdr was) (record-element el g)))))
+    (for ([c (in-list (element-children el))]) (check-replays c g check))))
+
+;; What el's painter draws now, measured as g measures; the drawing theme is the caller's to set.
+(define (record-element el g)
+  (define b (element-bounds el))
+  (define recorder (recording-gfx g))
+  (define bd (property el 'backdrop))
+  (when bd (bd el recorder (rect-w b) (rect-h b)))
+  ((element-type-paint (element-type el)) el recorder (rect-w b) (rect-h b))
+  (recorded recorder))
+
+;; Display lists (design §6 "Drawing", rally #134; internal): an element's painter runs into a recording
+;; surface, and what it drew is kept on the element and replayed for as long as the element is clean,
+;; so damage that passes over an element that did not change runs none of its code. A painter runs
+;; again when its element was marked for paint (a property, a state or a style changed, or its layout
+;; ran), or when an ancestor's painter ran after its own did: an element may draw by what is above it
+;; (a label with its button's look). Each run takes the next stamp of `paint-clock`, kept with the list.
+(define paint-clock 0)
+
+;; For tests (private/display-list.rkt): #f, or a procedure given an element that is being replayed, the
+;; list kept for it and what its painter draws now. The two differ when something the painter reads
+;; changed and nothing marked the element for paint.
+(define current-replay-check (make-parameter #f))
+(module+ checking
+  (provide (contract-out [current-replay-check (parameter/c (or/c #f (-> element? list? list? any)))])))
 
 ;; under: the theme the element's parent was painted with (#f at the top): the drawing theme is set
-;; where a subtree's theme differs, and holds for the subtree.
-(define (paint-element el g clip ox oy under)
+;; where a subtree's theme differs, and holds for the subtree. above: the newest stamp among the
+;; ancestors' painters.
+(define (paint-element el g clip ox oy under [above 0])
   (when (element-visible? el)
     (define b (element-bounds el))
     (define x (+ ox (rect-x b))) (define y (+ oy (rect-y b)))
     (when (not (rect-empty? (rect-intersect clip (rect x y (rect-w b) (rect-h b)))))
       (define t (element-theme el))
       (define (paint!)
-        (call-with-translation g x y
-          (lambda ()
-            (define bd (property el 'backdrop))
-            (when bd (bd el g (rect-w b) (rect-h b)))
-            ((element-type-paint (element-type el)) el g (rect-w b) (rect-h b))))
+        (define was (element-painted el))
+        (define (record) (record-element el g))
+        (define ops
+          (cond
+            [(and was (not (flag? el 'paint)) (>= (car was) above))
+             (cond
+               [(flag? el 'repaint)
+                ;; its layout ran and nothing of its own changed: what it draws may differ, what the
+                ;; elements inside it read from it does not, so it keeps its stamp and they replay
+                (define ops (record))
+                (set-element-painted! el (cons (car was) ops))
+                (clear-flag! el 'repaint)
+                ops]
+               [else (cdr was)])]
+            [else
+             (define ops (record))
+             (set! paint-clock (add1 paint-clock))
+             (set-element-painted! el (cons paint-clock ops))
+             (clear-flag! el 'paint) (clear-flag! el 'repaint)
+             ops]))
+        (unless (null? ops) (call-with-translation g x y (lambda () (replay! g ops))))
+        (define below (max above (car (element-painted el))))
         (define kids (element-children el))
         (cond
           [(null? kids) (void)]
@@ -292,14 +348,13 @@
              (define inner (rect-intersect clip (rect (+ x (rect-x cb)) (+ y (rect-y cb)) (rect-w cb) (rect-h cb))))
              (unless (rect-empty? inner)
                (call-with-clip g (rect-x inner) (rect-y inner) (rect-w inner) (rect-h inner)
-                               (lambda () (paint-element c g inner x y t)))))]
+                               (lambda () (paint-element c g inner x y t below)))))]
           [(element-clips? el)
            (define inner (rect-intersect clip (rect x y (rect-w b) (rect-h b))))
            (call-with-clip g (rect-x inner) (rect-y inner) (rect-w inner) (rect-h inner)
-                           (lambda () (for ([c (in-list kids)]) (paint-element c g inner x y t))))]
-          [else (for ([c (in-list kids)]) (paint-element c g clip x y t))]))
-      (if (eq? t under) (paint!) (call-with-theme t paint!)))
-    (clear-flag! el 'paint)))
+                           (lambda () (for ([c (in-list kids)]) (paint-element c g inner x y t below))))]
+          [else (for ([c (in-list kids)]) (paint-element c g clip x y t below))]))
+      (if (eq? t under) (paint!) (call-with-theme t paint!)))))
 
 ;; ---- hit testing ------------------------------------------------------------------------------------
 
@@ -360,8 +415,10 @@
 (define (still-in r el) (and el (eq? (element-root-of el) r) el))
 
 ;; Lets go of what has left the tree, once a frame's layout is done: an element taken out and put back
-;; before then (a pane that moves) keeps the focus. One that lost it hears 'blur.
+;; before then (a pane that moves) keeps the focus. One that lost it hears 'blur. This is also where a
+;; focus given ahead of its element (root-focus!) is settled: the element is there by now, or it is let go.
 (define (let-go-of-gone! r)
+  (set-root-focus-awaited?! r #f)
   (define (gone? el) (and el (not (still-in r el))))
   (define capture (root-capture r))
   (when (gone? capture)
@@ -417,7 +474,8 @@
 
 ;; ---- the keyboard and the focus ---------------------------------------------------------------------
 
-(define (root-focused r) (still-in r (root-focus r)))
+;; The element with the focus: in the tree, or awaited there by the next frame.
+(define (root-focused r) (if (root-focus-awaited? r) (root-focus r) (still-in r (root-focus r))))
 
 ;; A roving group's focusable descendants, and the one Tab stops at: the last focused, or the first.
 (define (roving-items g)
@@ -462,7 +520,10 @@
                          [(eq? key 'home) 0] [(eq? key 'end) (sub1 n)] [else #f]))
          (and j (begin (root-focus! r (list-ref its j)) #t)))))
 
+;; el may be one that the next frame adds (a view a signal was just set to, which its signal-view makes
+;; or places in layout): it has the focus from now, keys included, and keeps it if that frame adds it.
 (define (root-focus! r el)
+  (set-root-focus-awaited?! r (and el (not (still-in r el))))
   (unless (eq? el (root-focus r))
     (define old (root-focus r))
     (set-root-focus! r el)
@@ -506,7 +567,7 @@
   (and (route! r (or f (root-element r)) (text-event type text start len (current-inexact-milliseconds))) #t))
 
 (define (root-caret-rect r)
-  (define f (root-focused r))
+  (define f (still-in r (root-focus r)))
   (define c (and f (hash-ref (element-data f) 'caret-rect #f)))
   (and c (let ([a (element-absolute-bounds f)])
            (rect (+ (rect-x a) (rect-x c)) (+ (rect-y a) (rect-y c)) (rect-w c) (rect-h c)))))
