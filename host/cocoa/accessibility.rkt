@@ -36,7 +36,8 @@
           'text-input "AXTextField" 'label "AXStaticText" 'image "AXImage" 'list "AXList" 'list-box "AXList"
           'list-item "AXRow" 'row "AXRow" 'menu "AXMenu" 'menu-item "AXMenuItem" 'tab-list "AXTabGroup"
           'tab "AXRadioButton" 'tree "AXOutline" 'tree-item "AXRow" 'scroll-area "AXScrollArea"
-          'splitter "AXSplitter" 'toolbar "AXToolbar" 'tooltip "AXHelpTag" 'slider "AXSlider"))
+          'splitter "AXSplitter" 'toolbar "AXToolbar" 'tooltip "AXHelpTag" 'slider "AXSlider"
+          'grid "AXTable" 'cell "AXCell" 'column-header "AXCell" 'row-header "AXCell"))
 (define (ax-role-of role) (hash-ref roles role "AXGroup"))
 
 ;; ---- the bridge -----------------------------------------------------------------------------------

@@ -12,7 +12,9 @@
 ;;   field-place            put the caret at a position (a click), #:extend? for Shift-click and drags
 ;;   field-select-all  field-set-text  field-undo  field-redo
 ;;
-;; One line: a line break or tab in inserted text becomes a space. Positions are characters (the
+;; One line: a line break or tab in inserted text becomes a space, unless the caller passes
+;; #:line-breaks 'keep to make-field-state and field-insert (a grid cell, whose text may hold them:
+;; the cell editor draws them as symbols and keeps them, so an edit never changes text it did not touch). Positions are characters (the
 ;; grapheme layer of §4.1 is deferred for the engine, and so here). Typing and deleting within
 ;; 500 ms join one undo step, when the caller passes #:time.
 (require racket/list racket/string "text-lib.rkt")
@@ -20,11 +22,11 @@
          field-insert field-delete field-move field-place field-select-all field-set-text
          field-undo field-redo field-word-left field-word-right)
 
-(define (make-field-state [s ""])
-  (define t (one-line s))
+(define (make-field-state [s ""] #:line-breaks [mode 'space])
+  (define t (one-line s mode))
   (make-editor-state t #:selection (selection-cursor (string-length t)) #:extensions (list history-field)))
 
-(define (one-line s) (regexp-replace* #rx"[\r\n\t]+" s " "))
+(define (one-line s [mode 'space]) (if (eq? mode 'keep) s (regexp-replace* #rx"[\r\n\t]+" s " ")))
 
 (define (field-text st) (editor-state-string st))
 (define (main st) (selection-main (editor-state-selection st)))
@@ -43,15 +45,15 @@
   (state-dispatch st (make-transaction st #:selection (selection-single anchor head))))
 
 ;; Replaces [from, to) with s, the caret after it.
-(define (replace st from to s event time)
-  (define ins (one-line s))
+(define (replace st from to s event time [mode 'space])
+  (define ins (one-line s mode))
   (state-dispatch st (make-transaction st #:changes (list (list from to ins))
                                        #:selection (selection-cursor (+ from (string-length ins)))
                                        #:annotations (anns event time))))
 
-(define (field-insert st s #:event [event 'typing] #:time [time #f])
+(define (field-insert st s #:event [event 'typing] #:time [time #f] #:line-breaks [mode 'space])
   (define-values (from to) (field-range st))
-  (replace st from to s event time))
+  (replace st from to s event time mode))
 
 ;; ---- words: a run of letters and digits, as both platforms' Option/Ctrl-arrow step ----
 (define (word-char? c) (or (char-alphabetic? c) (char-numeric? c)))

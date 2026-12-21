@@ -66,7 +66,8 @@
           'tree "tree" 'tree-item "treeItem" 'row "row" 'menu "menu" 'menu-item "menuItem"
           'tab-list "tabList" 'tab "tab" 'toolbar "toolbar" 'separator "splitter" 'splitter "splitter"
           'scroll-area "scrollView" 'combo-box "comboBox" 'group "group" 'generic-container "genericContainer"
-          'window "window" 'slider "slider" 'tooltip "tooltip"))
+          'window "window" 'slider "slider" 'tooltip "tooltip"
+          'grid "grid" 'cell "cell" 'column-header "columnHeader" 'row-header "rowHeader"))
 (define (role->accesskit r) (hash-ref roles r "unknown"))
 
 ;; AccessKit's Action enum, in order: an action's bit is 1 << its position.
@@ -106,6 +107,10 @@
                           (cons 'positionInSet (let ([x (assq 'position extras)]) (and x (cdr x))))
                           (cons 'sizeOfSet (let ([x (assq 'set-size extras)]) (and x (cdr x))))
                           (cons 'keyboardShortcut (let ([x (assq 'shortcut extras)]) (and x (cdr x))))
+                          (cons 'rowCount (let ([x (assq 'row-count extras)]) (and x (cdr x))))
+                          (cons 'columnCount (let ([x (assq 'column-count extras)]) (and x (cdr x))))
+                          (cons 'rowIndex (let ([x (assq 'row-index extras)]) (and x (cdr x))))
+                          (cons 'columnIndex (let ([x (assq 'column-index extras)]) (and x (cdr x))))
                           (cons 'bounds (and (not (rect-empty? b))
                                              (hasheq 'x0 (exact->inexact (rect-x b)) 'y0 (exact->inexact (rect-y b))
                                                      'x1 (exact->inexact (+ (rect-x b) (rect-w b)))
