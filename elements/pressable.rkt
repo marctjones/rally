@@ -85,7 +85,10 @@
   (case (ev-type e)
     [(click) (activate! el) #f]                                ; an on-click handler still sees it
     [(key-down)
-     (cond [(member (ev-key e) '(#\space enter)) (fire! el (make-ev 'click)) #t]
+     ;; Space presses anything; Return presses a button but not a toggle (a checkbox), so Return
+     ;; still reaches the dialog's default action, as on every desktop system
+     (cond [(or (eqv? (ev-key e) #\space) (and (eq? (ev-key e) 'enter) (not (prop-ref el 'toggle?))))
+            (fire! el (make-ev 'click)) #t]
            [else #f])]
     [else #f]))
 
