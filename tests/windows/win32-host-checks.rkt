@@ -217,8 +217,9 @@
 (define (answer-dialog-with! f)
   (define id #f)
   (define proc (lambda (hw msg tid t)
+                 ;; GW_ENABLEDPOPUP answers the window itself while no popup is up
                  (define dlg (GetWindow hwnd GW_ENABLEDPOPUP))
-                 (when dlg (KillTimer #f id) (f dlg))))
+                 (when (and dlg (not (ptr-equal? dlg hwnd))) (KillTimer #f id) (f dlg))))
   (set! id (SetTimer #f 0 200 proc))
   proc)   ; kept by the caller while the dialog runs
 
