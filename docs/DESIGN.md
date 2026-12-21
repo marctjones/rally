@@ -111,11 +111,11 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 
 | Layer | What | Modules |
 | --- | --- | --- |
-| 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, themes, the shared look, the text package and the one-line field model | `geom.rkt`, `gfx.rkt`, `color.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `private/style-names.rkt` |
-| 1 Tree | properties, the invoker, signals, actions, semantics, elements | `property.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `element.rkt` |
+| 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, themes, the shared look, the text package, the one-line field model and the layout of a paragraph (section 6) | `geom.rkt`, `gfx.rkt`, `color.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `private/style-names.rkt` |
+| 1 Tree | properties, the invoker, signals, actions, semantics, elements | `property.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/view-values.rkt`, `element.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts | `layout.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, function views, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `view.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
-| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
+| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
 | 8 Windows | the host facade | `host/window.rkt` |
 | 9 Entry | the collection's entry and its info | `main.rkt`, `info.rkt` |
@@ -190,8 +190,17 @@ and `measure` climbs to the root so the next frame lays out the path to it. Ever
 schedules a frame. Building, reordering and keyed reconciling are linear in the number of children (#131):
 appends are constant time and join the child list when it is next read, `set-children!` is one pass in which a
 child that stays keeps its layout wherever it now stands, and a subtree that joins the tree is marked in one walk
-and told to the root once. `tools/engine-bench.rkt` counts the work. Context and enabled are found by walking
-ancestors on each read (#132), and there are no relayout boundaries (#133).
+and told to the root once. `tools/engine-bench.rkt` counts the work. `measure` climbs only to the nearest
+relayout boundary, and the root lays out from there (#133; section 6, "Containing a change").
+
+Nothing on a frame's path walks to the root for each element (#132). An element caches its context: the
+inherited values set on its path, and whether it and every ancestor are enabled and visible. A cache holds while
+a global epoch stands; setting an inherited property, `enabled?` or `visible?` anywhere, or moving a subtree,
+moves the epoch on, and each element then makes its answer again from its parent's the next time it is asked. So
+a read straight after a change is right with no frame between, and a root's thunk theme is still asked on each
+read. A change that reaches a subtree marks it in one walk and tells the root once (`invalidate-subtree!`). Tab
+order is one walk down, routing finds the target's origin once, the drawing theme is set only where a subtree's
+theme differs, and elements in one state share one merged style map.
 
 ## 5. Signals and views
 
@@ -268,12 +277,31 @@ skipped when clean: style, layout, damage (at most six rectangles), then the acc
 mark things dirty, so no observer sees a half-updated tree. The root also owns focus (Tab order, roving groups,
 focus return), pointer capture, the overlay layer for popups, menus and tooltips, context menus, key hooks (a
 drawn menu bar's shortcuts run before focus), time (`root-tick!`, deadlines) and the caret rectangle for input
-methods.
+methods. An element that leaves the tree loses the focus, the hover and the pointer capture once the frame's layout
+is done (#157), so no container has to repair them; one that only moves keeps them.
 
 **Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes, paths, images, clips, translation, text) over
 `racket/draw`; the only module that sends to a `dc<%>`. Native hosts present the frame bitmap; Cairo stays the
 rasteriser (owner, 2026-12-21: native hosts do not mean Skia). Planned: per-element display lists through a
 recording `gfx`, which also makes the drawing seam a frozen interface a later backend implements (#134).
+
+**Text layout** (`text-layout.rkt`, #149). A paragraph is laid out into lines of grapheme clusters, each with its
+place, width and direction, as immutable data. The caret, a click, a selection's rectangles and a step of the arrow
+keys are pure functions over that data, so they are right in any script and agree with one another.
+
+- What needs a font engine is a `text-shaper` value: a function that gives the clusters of each line, and one that
+  draws them. `host/pango-text.rkt` is the only one, over the Pango that `racket/draw` loads (Marc, 2026-12-20: Pango
+  through the foreign interface). `current-text-shaper` holds it, so another host can bring CoreText or Skia.
+- A layout is drawn by the shaper that measured it, straight onto the image. `racket/draw`'s own text drawing picks
+  other fallback fonts and does not say where its glyphs went. So a layout draws on images only for now (#165), and
+  a recording `gfx` (#134) must record it as an operation of its own.
+- Grapheme boundaries come from `rally-text` everywhere, not from Pango, whose rules differ in Indic scripts: the
+  pure models and the drawn caret stop at the same places. A ligature's width is shared among its characters.
+- A position where two directions meet, or where a line wraps, has two places. The view holds which, its *affinity*;
+  the text model does not.
+- The arrow keys follow what is drawn on macOS and GNOME and the reading order on Windows
+  (`current-caret-order`).
+- The text field and the grid's cell editor use it. Labels, lists and menus still draw by character (#164).
 
 ### Containing a change
 
@@ -309,8 +337,9 @@ Built (#146) in `private/element.rkt`:
   a constructor has already done the work, so there is nothing left to skip.
 - An argument the element changed itself, such as the text typed into a field nobody bound, stays until the
   argument given changes.
-- `tools/skip-bench.rkt`, 10,000 rows of two texts (macOS, 2026-12-21): making them takes 700 ms; the check on
-  equal inputs takes 3.7 ms, after 34 ms to make the inputs; a keyed view given an equal list takes 1.3 ms.
+- `tools/skip-bench.rkt`, 10,000 rows of two texts (macOS, 2026-12-21): making them takes about 30 ms (700 ms
+  before #131); the check on equal inputs takes 3 ms, after 30 ms to make the inputs; a keyed view given an equal
+  list takes 1 ms.
 
 This fits one-way state. Signals update properties in place, and most changes never rebuild anything. The skip
 check covers the rebuilds that remain, and it gives views as data a cheap re-render.
@@ -320,12 +349,20 @@ spreading:
 
 - **Relayout boundary.** An element laid out under tight constraints, or with a fixed width and height. A size
   change below it is laid out again from the boundary, and the climb stops there when the boundary's own size does
-  not change. The engine work is #133.
+  not change. Built (#133): `layout-child!` records whether an element was laid out tight; `invalidate!` stops
+  its climb at the first such ancestor and tells the root (`'layout boundary`); the frame lays out the marked
+  boundaries, shallowest first, with `relayout!`. The climb goes on past a boundary whose natural size was
+  asked for since it last changed (a grid's auto track holds its child tight at a size that came from the
+  child), past a declared boundary whose size did change, and to the top of a tree that no root holds.
 - **Repaint boundary.** An element that clips its children to its bounds (scroll areas, split-pane panes, the text
   view, dock panes), or one in the overlay layer (popups, menus, tooltips). A paint change inside it damages only
-  its bounds.
-- An element type may declare itself a boundary in `define-element`. Otherwise the rules above decide.
-  Applications do not set boundaries.
+  its bounds. Built (#147): damage is an element's bounds cut by every clipping ancestor
+  (`element-damage-bounds`), so what is scrolled out of view damages nothing; a split pane clips each pane to
+  its own bounds (`#:child-boundaries?`). Ancestors that lie under the damage still run their painters until
+  display lists replay them (#134).
+- An element type may declare itself a boundary in `define-element` (`#:relayout-boundary?`,
+  `#:repaint-boundary?`, `#:child-boundaries?`). Otherwise the rules above decide. Applications do not set
+  boundaries.
 - Display lists (#134) stay internal. They are how the engine replays a clean subtree, and they are not public
   API. Tests read them through a test-only module.
 
@@ -367,7 +404,8 @@ them. Names follow the glossary adopted 2026-12-20.
 | `tooltip` | `tooltip.rkt` | the root's tooltip box (layer 2, so the root can make one) |
 
 `slider` and `progress` are in the glossary and not built. Controls: checkbox, radio, switch and label
-(`controls/simple.rkt`), icon button, choice, menu and context menu, toolbar, tabs, tree, data grid.
+(`controls/simple.rkt`), icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
+(`controls/data-view.rkt`, `controls/place-view.rkt`; section 11, C3).
 
 Data views read protocols that hold no view state. `item-source.rkt` (`list-source`, `tree-source`) is a struct of
 closures whose rows are strings; `grid-source.rkt` gives cells, labels, kinds and editability, and immutable
@@ -581,6 +619,31 @@ Done. `host/gui/` and `tests/rally-gui-host-test.rkt` are deleted, with what onl
   descriptions (#128).
 - Done when a description renders the same element tree as the equivalent procedure view, checked by a test.
 
+Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to build on it:
+
+- `view-data.rkt` has a constructor for each kind: `row/data`, `column/data`, `text/data`, `button/data`,
+  `field/data`, `list/data`, `table/data`, `form/data`; and the values they hold, `item` (a row of a list or table)
+  and `action-data`. All are prefab. The constructors are written while the module compiles, from the property
+  tables, so a guest place that requires it loads no element and no drawing library.
+- `private/view-kinds.rkt` is the vocabulary: each kind's element type, what it adds and what it leaves out. A
+  callback in the table is a symbol in a description. An `#:incomparable` property is not in descriptions, and
+  neither are the theme and the look properties: a description says what is shown, and `#:style-class` picks among
+  the theme's looks.
+- A field's `#:kind` is `'text`, `'number`, `'check` or `'choice`. A form is a grid of labels and fields. A table is
+  a `list-view` with columns, not a `grid-view`: its rows are items, and editing a cell is not in the vocabulary.
+- `controls/data-view.rkt` draws a description, or a signal of them, through inputs (section 6, #146), matching
+  children by key and then by order. An equal description touches nothing. What happens comes back as
+  `(view-event id key value)`; for a list's actions and keys the value is the selected row's key.
+- **A malformed description changes nothing.** The whole of it is checked first; the error names where it is wrong
+  and goes to the invoker, and the last good view stays.
+- **A late answer does not undo typing.** What a person changes shows at once and is reported. A description that
+  gives back a value already reported is an echo and is not set; any other new value is.
+- `controls/place-view.rkt` shows what another place puts on a place channel, and sends the events back. Neither
+  side waits for the other, and of descriptions that arrive together only the last is drawn. The thread that reads
+  the channel lives as long as the custodian the view was made under, until views have lifetimes of their own (#31).
+- `tools/skip-bench.rkt`, 10,000 rows of two texts (macOS, 2026-12-21): drawing an equal description takes about
+  10 ms, and one with a single row changed 15 ms, both after the description is made.
+
 ### Live redefinition (#151, decided by Marc 2026-12-21; built in M6, constrains C1 and C3)
 
 A running program can reload the code of an element type or a view and see the change at the next frame, with
@@ -612,7 +675,7 @@ production, dispatch and views work exactly as sections 4 and 5 describe.
 Planned, and entered in the layering test's table when each module lands: the text package outside Rally's table
 (its own package, layer 0 to Rally); `semantics` and `action` at layer 1 beside `element.rkt`; the invoker at layer
 1 (signals call it); text layout at layer 2; `dock-apply` and the dock layout values at layer 2; the `text-view`
-and `dock` elements at layer 4; the view-data renderer at layer 4, over the elements it names; the element-type
+and `dock` elements at layer 4; the element-type
 registry for live redefinition at layer 1 beside `element.rkt`, and `rally-reload!` and `reloadable` at layer 3
 beside `view.rkt`.
 

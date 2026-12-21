@@ -1,0 +1,292 @@
+#lang racket/base
+;; data-view (layer 4; docs/DESIGN.md §11, C3; rally #127, #128): draws a view described as data
+;; (view-data.rkt) and reports what happens in it as data.
+;;
+;;   (define described (signal (column/data (button/data "Save" #:action 'save))))
+;;   (data-view described #:on-event (lambda (e) (match e [(view-event 'save _ _) (save!)])))
+;;
+;; Setting the signal to another description changes the elements made for the last one, matched by
+;; key, or by order for those without, so focus, a caret and a scroll position stay. A description, or a part of
+;; one, that is equal? to the last costs a comparison and touches nothing (rally #146).
+;;
+;; A description is checked whole before any of it is drawn. One that is malformed is reported to the
+;; invoker and the last good view stays: its author may be an extension that is trusted with nothing.
+;;
+;; What a person changes in a described field, list or toggle shows at once and is reported. It stays
+;; until the description asks for something else: a value that is neither what it gave last nor one
+;; that was reported and is only now coming back. So the answer to one keystroke, arriving after the
+;; next (from another place), does not undo the next.
+;;
+;; Each element is made from inputs (private/element.rkt) of the type private/view-kinds.rkt names, so it is the
+;; element the constructor would make. Two kinds of field, 'check and 'choice, are controls made of
+;; several elements (checkbox, choice); their constructors make those.
+(require racket/contract/base racket/list
+         "../action.rkt" "../input.rkt" "../item-source.rkt" "../layout.rkt" "../property.rkt" "../signal.rkt"
+         "../private/element.rkt" "../private/view-values.rkt" "../private/view-kinds.rkt"
+         "../elements/button.rkt" "../elements/image.rkt" "../elements/signal-view.rkt"
+         "../elements/text.rkt" "base.rkt" "choice.rkt" "simple.rkt"
+         "menu.rkt")   ; how a list of actions becomes a context menu
+(provide (contract-out [data-view (unconstrained-domain-> signal-view?)]
+                       [render-view (->* (any/c) (#:on-event (-> view-event? any)) element?)]))
+
+;; An element on show: the description it was made from; the arguments its parent added (its place in a
+;; form); the arguments the description's properties became; the children's nodes; what lives as
+;; long as the element; and the signal of a 'choice's selection.
+(struct node (description placed arguments children live selection))
+;; The element, which its callbacks reach through this, and per property the values reported that no
+;; description has given back yet, oldest first.
+(struct live ([element #:mutable] reported))
+(define (node-element n) (live-element (node-live n)))
+
+(define data-view
+  (control-procedure 'data-view signal-view-type '(#:on-event)
+    (lambda (opts pass description)
+      (define on-event (hash-ref opts '#:on-event (lambda () void)))
+      (unless (and (procedure? on-event) (procedure-arity-includes? on-event 1))
+        (raise-argument-error 'data-view "(-> view-event? any)" on-event))
+      (define shown #f)                              ; the last good view's node
+      (define (show! v)
+        (unless (and shown (equal? v (node-description shown)))
+          (set! shown (render shown (check-view v) nowhere on-event))))
+      (pass signal-view (if (signal? description) description (signal description))
+            (lambda (v)
+              (perform show! v)
+              (if shown (node-element shown) (column)))))))
+
+(define (render-view v #:on-event [on-event void])
+  (node-element (render #f (check-view v) nowhere on-event)))
+
+;; ---- reconciling ------------------------------------------------------------------------------------
+
+(define nowhere (hasheq))
+(define (given v name [default #f]) (hash-ref (view-data-properties v) name default))
+(define (join . hs) (for*/fold ([all (hasheq)]) ([h (in-list hs)] [(k v) (in-hash h)]) (hash-set all k v)))
+
+;; Whether b continues the element made for a: the same kind and key, and the same kind of field.
+(define (continues? a b)
+  (and (eq? (view-data-kind a) (view-data-kind b)) (equal? (view-data-key a) (view-data-key b))
+       (or (not (eq? (view-data-kind a) 'field)) (eq? (given a 'kind 'text) (given b 'kind 'text)))))
+
+;; The node for v, given the one now in its place, or #f.
+(define (render old v placed on-event)
+  (define was (and old (continues? (node-description old) v) old))
+  (cond
+    [(and was (equal? v (node-description was)) (equal? placed (node-placed was))) was]
+    [else
+     (define self (if was (node-live was) (live #f (make-hasheq))))
+     (define arguments (join (arguments-of was v self on-event) placed))
+     (if (and (eq? (view-data-kind v) 'field) (memq (given v 'kind 'text) '(check choice)))
+         (render-control was v placed arguments self on-event)
+         (render-element was v placed arguments self on-event))]))
+
+(define (render-element was v placed arguments0 self on-event)
+  (define k (view-data-kind v))
+  (define nodes
+    (render-children (if was (node-children was) '()) (view-data-children v)
+                     (if (eq? k 'form) (lambda (i) (hasheq 'grid-row i 'grid-column 1)) (lambda (i) nowhere))
+                     on-event))
+  (define arguments
+    (case k
+      [(row) (hash-set arguments0 'orientation 'horizontal)]
+      [(column) (hash-set arguments0 'orientation 'vertical)]
+      [(form) (join form-gaps arguments0 (hasheq 'columns form-columns 'rows (map (lambda (_) auto) nodes)))]
+      [else arguments0]))
+  (define children
+    (case k
+      [(form) (append* (for/list ([n (in-list nodes)] [i (in-naturals)]) (form-row (node-description n) i (node-element n))))]
+      [(button) (button-content v)]
+      [else (map node-element nodes)]))
+  (define i (checked-inputs (kind-type k) (view-data-key v) arguments children))
+  (set-live-element! self (if was (update-element! (live-element self) i) (inputs->element i)))
+  (node v placed arguments nodes self #f))
+
+;; The children's nodes: a child with a key continues the old one with that key, and one without the
+;; next old one without. (place i) is what the parent adds to child i.
+(define (render-children old vs place on-event)
+  (define (key-of n) (view-data-key (node-description n)))
+  (define by-key (for/hash ([n (in-list old)] #:when (key-of n)) (values (key-of n) n)))
+  (for/fold ([acc '()] [unkeyed (filter (lambda (n) (not (key-of n))) old)] #:result (reverse acc))
+            ([v (in-list vs)] [i (in-naturals)])
+    (define key (view-data-key v))
+    (define was (if key (hash-ref by-key key #f) (and (pair? unkeyed) (car unkeyed))))
+    (values (cons (render was v (place i) on-event) acc)
+            (if (or key (null? unkeyed)) unkeyed (cdr unkeyed)))))
+
+;; ---- the kinds that are not their element as it stands -------------------------------------------------
+
+;; What (button (image icon #:look-from 'parent) label) holds.
+(define (button-content v)
+  (define icon (given v 'icon)) (define label (given v 'label))
+  (append (if icon (list (inputs image-type icon #:look-from 'parent)) '())
+          (if label (list (inputs text-type label #:look-from 'parent)) '())))
+
+;; A form is a grid: the labels in a column as wide as the widest, the fields in the rest. A check
+;; field carries its own label.
+(define form-columns (list auto (fr 1)))
+(define form-gaps (hasheq 'column-gap 8 'row-gap 6))
+(define (form-row v i field)
+  (define label (given v 'label))
+  (if (and label (not (eq? (given v 'kind) 'check)))
+      (list (inputs text-type label #:grid-row i #:grid-column 0 #:visible? (given v 'visible? #t)) field)
+      (list field)))
+
+;; A 'check or 'choice field: made by its control's constructor, then changed argument by argument.
+;; What the constructor builds in (the label, the choices) makes a new one.
+(define (render-control was v placed arguments0 self on-event)
+  (define choice? (eq? (given v 'kind) 'choice))
+  (define arguments                                  ; those its button has
+    (for/hasheq ([(name x) (in-hash arguments0)]
+                 #:when (type-property button-type name)
+                 #:unless (and choice? (memq name '(value on-change))))
+      (values name x)))
+  (define old (and was (node-description was)))
+  (define keep?
+    (and was
+         (for/and ([n (in-hash-keys (node-arguments was))]) (hash-has-key? arguments n))
+         (for/and ([n (in-list (if choice? '(choices on-change) '(label)))]) (equal? (given old n) (given v n)))))
+  (define choices (given v 'choices '()))
+  (define chosen (index-where choices (lambda (c) (equal? (car c) (given v 'value)))))
+  (define selection (cond [keep? (node-selection was)] [choice? (signal chosen)] [else #f]))
+  (cond
+    [keep?
+     (update-arguments! (live-element self) (node-arguments was) arguments)
+     (when (and choice? (eq? (asks was v self 'value) 'set)) (signal-set! selection chosen))]
+    [else
+     (define report (hash-ref arguments0 'on-change #f))
+     (define el
+       (if choice?
+           (construct choice (view-data-key v) (map cdr choices)
+                      (hash-set* arguments 'selection selection
+                                 'on-change (lambda (i)
+                                              (signal-set! selection i)
+                                              (when report (report (car (list-ref choices i)))))))
+           (construct checkbox (view-data-key v) (given v 'label "") arguments)))
+     (set-live-element! self el)])
+  (node v placed arguments '() self selection))
+
+(define (construct make key content arguments)
+  (define pairs (sort (for/list ([(n x) (in-hash (hash-set arguments 'key key))]) (cons (string->keyword (symbol->string n)) x))
+                      keyword<? #:key car))
+  (keyword-apply make (map car pairs) (map cdr pairs) (list content)))
+
+;; ---- what a person changed ----------------------------------------------------------------------------------
+
+(define most-reported 200)
+(define (reported! self name x)
+  (define all (append (hash-ref (live-reported self) name '()) (list x)))
+  (hash-set! (live-reported self) name (if (> (length all) most-reported) (cdr all) all)))
+
+;; What v asks of a property a person can change too: the 'same as the last description did; an 'echo
+;; of a value reported, which is no request; or to 'set it.
+(define (asks was v self name)
+  (define x (given v name unset))
+  (define waiting (member x (hash-ref (live-reported self) name '())))
+  (cond [(and was (equal? x (given (node-description was) name unset))) 'same]
+        [waiting (hash-set! (live-reported self) name (cdr waiting)) 'echo]
+        [else (hash-remove! (live-reported self) name) 'set]))
+(define unset (string->uninterned-symbol "unset"))
+
+;; ---- from a description's properties to an element's arguments -------------------------------------------
+
+;; name -> value. An argument that is not itself data (a callback, a source) is the one made last time
+;; while the properties it is made from are equal, so the skip check sees it is the same.
+(define (arguments-of was v self on-event)
+  (define k (view-data-kind v)) (define key (view-data-key v))
+  (define now (view-data-properties v))
+  (define before (if was (view-data-properties (node-description was)) (hasheq)))
+  (define (made-from names name make)
+    (define last (and was (hash-ref (node-arguments was) name #f)))
+    (if (and last (for/and ([n (in-list names)]) (equal? (hash-ref now n #f) (hash-ref before n #f)))) last (make)))
+  (define number-field? (and (eq? k 'field) (eq? (given v 'kind) 'number)))
+  (define list? (memq k '(list table)))
+  (define (report id value) (on-event (view-event id key value)))
+  (define (changed id name x) (reported! self name x) (report id x))
+  ;; what an action or a key in a list is about: the selected row
+  (define (report-selection id) (report id (and list? (property (live-element self) 'selected))))
+  (define (callback name id)
+    (case name
+      [(action) (lambda () (report id #f))]
+      [(on-select) (lambda (it) (changed id 'selected (item-key it)))]
+      [(on-activate) (lambda (it) (report id (item-key it)))]
+      [(on-expand) (lambda (it open?)
+                     (reported! self 'expanded (property (live-element self) 'expanded))
+                     (report id (list (item-key it) open?)))]
+      [(on-change) (if number-field?
+                       (lambda (s) (define n (read-number s)) (when n (changed id 'value n)))
+                       (lambda (x) (changed id (if (eq? k 'button) 'checked? 'value) x)))]
+      [(on-enter) (if number-field?
+                      (lambda (s) (define n (read-number s)) (when n (report id n)))
+                      (lambda (s) (report id s)))]))
+  ;; the argument for a property a person can change too
+  (define (shared name argument make)
+    (case (if (and was (hash-has-key? (node-arguments was) argument)) (asks was v self name) 'set)
+      [(same) (hash-ref (node-arguments was) argument)]
+      [(echo) (property (live-element self) argument)]
+      [(set) (make)]))
+
+  (define own
+    (for/fold ([args (hasheq)]) ([p (in-list (kind-properties k))]
+                                 #:when (hash-has-key? now (property-spec-name p)))
+      (define name (property-spec-name p))
+      (define x (hash-ref now name))
+      (cond
+        [(callback-property? p) (if x (hash-set args name (made-from (list name 'kind) name (lambda () (callback name x)))) args)]
+        [else
+         (case name
+           [(items actions keys label icon kind choices) args]
+           [(columns) (hash-set args name (for/list ([c (in-list x)]) (if (string? c) (list c #f) c)))]
+           [(value)
+            (case (given v 'kind)
+              [(choice) args]                      ; its selection, in render-control
+              [(check) (hash-set args 'checked? (shared name 'checked? (lambda () x)))]
+              [else (hash-set args 'value (shared name 'value (lambda () (cond [(not x) ""] [number-field? (number->string x)] [else x]))))])]
+           [(checked? selected expanded) (hash-set args name (shared name name (lambda () x)))]
+           [else (hash-set args name x)])])))
+  (define keys (given v 'keys (hash))) (define actions (given v 'actions '()))
+  (define (menu)
+    (made-from '(actions) 'context-menu
+               (lambda ()
+                 (for/list ([a (in-list actions)])
+                   (action (action-data-id a) (action-data-title a) #:keys (action-data-keys a)
+                           #:enabled? (action-data-enabled? a)
+                           #:run (lambda () (report-selection (action-data-id a))))))))
+  (define extra
+    (case k
+      [(list table)
+       (define source (hasheq 'source (made-from '(items role) 'source (lambda () (items-source (given v 'items '()) (given v 'role))))))
+       (if (null? actions) source (hash-set source 'context-menu (menu)))]
+      ;; as the button constructor does for a button with text
+      [(button) (if (and (given v 'label) (not (hash-has-key? now 'min-width))) (hasheq 'min-width 64) (hasheq))]
+      [(field) (if (and (given v 'label) (not (given v 'name))) (hasheq 'name (given v 'label)) (hasheq))]
+      [else (hasheq)]))
+  (define (bindings)
+    (for/fold ([h (for/hash ([(k id) (in-hash keys)]) (values (binding k) (lambda () (report-selection id))))])
+              ([a (in-list (hash-ref extra 'context-menu '()))])
+      (for/fold ([h h]) ([k (in-list (action-keys a))]) (hash-set h (binding k) a))))
+  (define bound
+    (if (and (hash-empty? keys) (andmap (lambda (a) (null? (action-data-keys a))) actions))
+        (hasheq)
+        (hasheq 'keys (made-from '(keys actions) 'keys bindings))))
+  (join own extra bound))
+
+;; A key as the root looks one up: the modifiers sorted, and 'meta the shortcut key of this system, so
+;; a description means the same key on each.
+(define (binding k)
+  (define ks (if (pair? k) k (list k)))
+  (define-values (mods key) (split-at-right ks 1))
+  (if (null? mods)
+      (car key)
+      (append (sort (for/list ([m (in-list mods)]) (if (eq? m 'meta) shortcut-mod m)) symbol<?) key)))
+
+;; Digits with a sign and a point: what is still being typed ("-", "3e") is not reported.
+(define (read-number s)
+  (and (regexp-match? #px"^\\s*[-+]?([0-9]+[.]?[0-9]*|[.][0-9]+)\\s*$" s)
+       (string->number (regexp-replace* #px"\\s" s "") 10)))
+
+(define (items-source items role)
+  (if (or (eq? role 'tree) (ormap (lambda (i) (pair? (item-children i))) items))
+      (tree-source items item-children #:label item-label #:icon item-icon #:key item-key #:enabled? item-enabled?
+                   #:detail item-detail #:cells item-cells #:presents item-presents #:text item-copy)
+      (list-source items #:label item-label #:icon item-icon #:key item-key #:enabled? item-enabled?
+                   #:detail item-detail #:cells item-cells #:presents item-presents #:text item-copy)))
+(define (item-copy i) (or (item-text i) (item-label i)))
