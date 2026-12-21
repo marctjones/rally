@@ -8,12 +8,14 @@
                      rally/elements/popup rally/elements/list-view rally/elements/signal-view
                      rally/controls/simple rally/controls/choice rally/controls/menu
                      rally/controls/icon-button rally/controls/toolbar rally/controls/tabs
-                     rally/controls/tree rally/grid-source rally/elements/grid-view rally/controls/data-grid))
+                     rally/controls/tree rally/grid-source rally/elements/grid-view rally/controls/data-grid
+                     rally/menu-bar rally/elements/menu-strip))
 
 @(define ev (make-base-eval))
 @(ev '(require rally/signal rally/layout rally/elements/text rally/elements/button
                rally/controls/simple rally/host/headless rally/theme/default rally/root
-               rally/grid-source rally/elements/grid-view rally/controls/data-grid rally/elements/text-field))
+               rally/grid-source rally/elements/grid-view rally/controls/data-grid rally/elements/text-field
+               rally/menu-bar rally/elements/menu-strip))
 
 @title{Rally: a GUI framework for Racket}
 @author{Marc Jones}
@@ -199,9 +201,11 @@ wheel, the keyboard and its scroll bars.}
 @defproc[(popup [#:open? open? (or/c boolean? signal?)]
                 [#:on-dismiss on-dismiss (or/c #f (-> any)) #f]
                 [#:placement placement symbol? 'below]
+                [#:anchor anchor (or/c #f rect?) #f]
                 [#:match-width? match-width? boolean? #f]
                 [content element?])
-         element?]{Shows @racket[content] above the window, beside the popup's parent, while
+         element?]{Shows @racket[content] above the window, beside the popup's parent (or beside
+@racket[anchor], a rectangle in the parent's coordinates, such as a menu bar's title), while
 @racket[open?] is true. It takes no room in its parent. A click outside or Escape calls
 @racket[on-dismiss]; the caller closes it by changing @racket[open?].}
 @defproc[(popup? [v any/c]) boolean?]{}
@@ -229,8 +233,10 @@ An @deftech{item source} says what the items are and how they nest; the view kee
                       [#:key key (-> any/c any/c) values]
                       [#:enabled? enabled? (-> any/c any/c) (const #t)]
                       [#:detail detail (-> any/c any/c) (const #f)]
-                      [#:separator? separator? (or/c #f (-> any/c any/c)) #f])
-         item-source?]{A flat source.}
+                      [#:separator? separator? (or/c #f (-> any/c any/c)) #f]
+                      [#:checked? checked? (-> any/c (or/c #f 'off 'on)) (const #f)])
+         item-source?]{A flat source. @racket[checked?] makes an item a check item: a menu draws
+its mark when @racket['on], and assistive technology hears a checkable menu item.}
 @defproc[(tree-source [roots list?] [children (-> any/c list?)]
                       [#:label label (-> any/c any/c) ~a]
                       [#:icon icon (-> any/c any/c) (const #f)]
@@ -404,13 +410,91 @@ Down on the closed choice step through them.}
 @subsection{Menus}
 @defmodule[rally/controls/menu]
 @defproc[(menu [entries (listof (or/c menu-item? 'separator))]
-               [#:on-close on-close (or/c #f (-> any)) #f])
-         element?]{A menu, for @racket[#:context-menu] or a popup.}
+               [#:on-close on-close (or/c #f (-> any)) #f]
+               [#:keys keys hash? (hash)])
+         element?]{A menu, for @racket[#:context-menu] or a popup. @racket[on-close] runs when an
+item runs, before its action; @racket[keys] are more key bindings, as an element's @racket[#:keys].}
 @defproc[(menu-item [label string?] [action (-> any)]
                     [#:enabled? enabled? boolean? #t]
-                    [#:shortcut shortcut (or/c #f string?) #f])
-         menu-item?]{}
-@defthing[menu-separator 'separator]{A line between groups of a menu.}
+                    [#:shortcut shortcut (or/c #f string?) #f]
+                    [#:check check (or/c #f 'off 'on) #f])
+         menu-item?]{A command. A @litchar{&} in @racket[label] marks its mnemonic: the mark is
+not shown, and the letter alone runs the item while the menu is open. @racket[shortcut] is text
+shown at the right; @racket[check] makes it a check item.}
+@defthing[menu-separator 'separator]{A line between groups of a menu; the same binding as
+@racketmodname[rally/menu-bar]'s.}
+@defproc[(menu-set-entries! [m menu?] [entries (listof (or/c menu-item? 'separator))]) void?]{
+Gives an open menu new entries in place: the same element, the highlight on the same position.}
+@defproc[(menu-activate! [m menu?] [i exact-nonnegative-integer?]) void?]{Runs entry @racket[i]
+as a click does: the menu closes, then @racket[on-close], then the action. A disabled entry does
+nothing.}
+
+@subsection{Menu bars}
+@defmodule[rally/menu-bar]
+A menu bar as plain data: what @racket[set-menu-bar!] (in @racketfont{rally/host/window}) shows,
+natively on macOS and drawn by Rally (@racketmodname[rally/elements/menu-strip]) on Windows and
+Linux.
+@defproc[(menu-bar [menu bar-menu*?] ...) menu-bar*?]{}
+@defproc[(bar-menu [label string?] [item (or/c menu-command*? 'separator)] ...) bar-menu*?]{}
+@defproc[(menu-command [label string?] [action (-> any)]
+                       [#:shortcut shortcut (or/c #f (cons/c symbol? list?)) #f]
+                       [#:enabled? enabled? any/c #t] [#:checked? checked? any/c #f])
+         menu-command*?]{@racket[shortcut] lists modifiers and a key in Mod terms:
+@racket['(meta #\o)] is Command-O on macOS and Control-O elsewhere.}
+@defproc[(menu-label-text [label string?]) string?]{The label as shown: @litchar{&} marks
+removed, @litchar{&&} a literal @litchar{&}.}
+@defproc[(menu-label-mnemonic [label string?]) (or/c #f char?)]{The marked letter, in lower case.}
+@defproc[(assign-mnemonics [labels (listof string?)]) (listof (or/c #f char?))]{One distinct
+letter per label: the marked one, else the first letter of a word not yet taken, else any other.}
+@defproc[(shortcut->string [s (or/c #f pair?)] [#:os os (or/c 'macosx 'windows 'unix) (system-type 'os)])
+         string?]{The shortcut as a menu shows it on @racket[os].}
+@defproc[(shortcut-matches? [s (or/c #f pair?)] [key (or/c char? symbol?)] [mods (listof symbol?)]
+                            [#:os os (or/c 'macosx 'windows 'unix) (system-type 'os)])
+         boolean?]{Whether a key-down of @racket[key] with @racket[mods] is @racket[s].}
+
+@examples[#:eval ev
+(menu-label-text "Save &As…")
+(assign-mnemonics '("File" "Edit" "Format" "&Find"))
+(shortcut->string '(meta shift #\z) #:os 'windows)
+(shortcut->string '(meta shift #\z) #:os 'macosx)
+(shortcut-matches? '(meta #\o) #\o '(control) #:os 'unix)]
+
+@subsection{The drawn menu bar}
+@defmodule[rally/elements/menu-strip]
+On Windows and Linux Rally draws the menu bar: @racketfont{rally/host/window} puts every window's
+tree below a menu-bar frame, and @racket[set-menu-bar!] updates its strip in place. Each title
+opens a @racket[menu] in a @racket[popup]. Alt pressed and released alone, or F10, puts the focus
+on the bar with the mnemonics underlined; Alt+letter opens a menu; Left, Right, Down, Return and
+Escape move, open and leave; in an open menu Left and Right open its neighbours. Commands'
+shortcuts run before the focused element sees the key (@racket[root-add-key-hook!]). To assistive
+technology the strip is a menu bar whose titles are menu items.
+@defproc[(menu-bar-frame [content element?] [#:bar bar (or/c #f menu-bar*?) #f]
+                         [#:os os (or/c 'macosx 'windows 'unix) (system-type 'os)])
+         element?]{The bar above @racket[content]; @racket[os] picks how shortcuts are written.}
+@defproc[(menu-bar-frame-set-bar! [f menu-bar-frame?] [bar (or/c #f menu-bar*?)]) void?]{New data;
+an open menu takes its new entries in place.}
+@defproc[(menu-bar-frame-strip [f menu-bar-frame?]) menu-strip?]{}
+@defproc[(menu-bar-frame-content [f menu-bar-frame?]) element?]{}
+@defproc[(menu-strip-open-index [s menu-strip?]) (or/c #f exact-nonnegative-integer?)]{The title
+whose menu is open.}
+@defproc[(menu-strip-active-index [s menu-strip?]) (or/c #f exact-nonnegative-integer?)]{The title
+the keyboard is on, or @racket[#f] when the bar is not in use.}
+@defproc[(menu-strip-open-menu [s menu-strip?]) (or/c #f element?)]{}
+@defproc[(menu-strip-title-rect [s menu-strip?] [i exact-nonnegative-integer?]) rect?]{}
+
+@examples[#:eval ev
+(define saved 0)
+(define f (menu-bar-frame (column (text "document"))
+                          #:bar (menu-bar (bar-menu "&File" (menu-command "&Save" (lambda () (set! saved (add1 saved)))
+                                                                          #:shortcut '(meta #\s))))
+                          #:os 'unix))
+(define h (make-headless f #:width 300 #:height 120 #:theme light-theme))
+(void (headless-key! h #\s #:mods '(control)))
+saved
+(void (headless-key! h #\f #:mods '(alt)))
+(menu-strip-open-index (menu-bar-frame-strip f))
+(void (headless-key! h #\s))
+saved]
 
 @subsection{Icon buttons}
 @defmodule[rally/controls/icon-button]
@@ -489,6 +573,10 @@ input. A host makes one per window.
 @defproc[(root-frame! [r root?]) (listof rect?)]{Restyles, lays out and finds what changed;
 returns the damaged rectangles.}
 @defproc[(root-focused [r root?]) (or/c #f element?)]{}
+@defproc[(root-add-key-hook! [r root?] [hook (-> symbol? (or/c char? symbol?) (listof symbol?) any/c)])
+         void?]{@racket[hook] sees every key before the focused element, newest hook first, and
+takes it by answering true: a drawn menu bar's shortcuts and Alt.}
+@defproc[(root-remove-key-hook! [r root?] [hook procedure?]) void?]{}
 
 @subsection{The headless host}
 @defmodule[rally/host/headless]

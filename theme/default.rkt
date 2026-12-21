@@ -81,6 +81,11 @@
          (rule* #:part 'selected 'background 'subtle-hover 'foreground 'text)
          (rule* #:part 'detail 'foreground 'text-2)
          (rule* #:part 'disabled 'foreground 'text-disabled))
+   ;; a drawn menu bar (Windows, Linux): the band and its bottom line, a title's highlight
+   'menu-strip
+   (list (rule* 'background #f 'border 'divider 'foreground 'text 'radius 'radius-sm)
+         (rule* #:part 'hover 'background 'subtle-hover 'foreground 'text)
+         (rule* #:part 'open 'background 'subtle-pressed 'foreground 'text))
    'scroll-area
    (list (rule* 'border 'stroke-strong))
    'icon

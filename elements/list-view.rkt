@@ -233,7 +233,10 @@
   (define focused (and (focused? el) (not (menu? el))))
   (define top (list-view-top el))
   (define end (min (rows-count rs) (+ top (rows-in-view el) (if (measured? el) 0 1))))
-  (define icons? (for/or ([i (in-range top end)]) (source-icon s (source-row-item (rows-ref rs i)))))
+  ;; a check item's mark sits in the icon column: a checked menu item shows it, an unchecked one keeps the room
+  (define icons? (for/or ([i (in-range top end)])
+                   (define it (source-row-item (rows-ref rs i)))
+                   (or (source-icon s it) (source-checked s it))))
   (for ([i (in-range top end)])
     (define r (rows-ref rs i)) (define it (source-row-item r))
     (define rr (row-rect el i))
@@ -266,7 +269,7 @@
                          (look-ref rl 'foreground)))
          (define rfont (look-ref rl 'font font))
          (define label (source-label s it))
-         (define ic (source-icon s it))
+         (define ic (or (source-icon s it) (and (eq? (source-checked s it) 'on) 'checkmark)))
          (cond
            [h?
             (define-values (lw lh) (text-size g label rfont))
@@ -443,7 +446,7 @@
          (define-values (lw lh) (text-size g (source-label s it) font))
          (define d (source-detail s it))
          (max m (+ lw (if d (let-values ([(dw dh) (text-size g d font)]) (+ dw 24)) 0)
-                   (if (source-icon s it) (+ icon-size gap) 0)))))
+                   (if (or (source-icon s it) (source-checked s it)) (+ icon-size gap) 0)))))
      (size (max 120 (exact-ceiling (+ widest (* 2 pad-x) 8)))
            (+ (if (menu? el) menu-pad 0)
               (if (zero? (vector-length ex)) 0 (let ([e (vector-ref ex (sub1 (vector-length ex)))]) (+ (car e) (cdr e))))))]
@@ -477,11 +480,15 @@
         [(measured? el) (values (add1 k) n-shown-set)]
         [else (values (add1 i) (rows-count rs))]))
     (define rr (row-rect el i))
-    (vnode (source-row-key r) (hash-ref child-role role 'list-item) (source-label s it)
+    (define check (source-checked s it))
+    (vnode (source-row-key r)
+           (if (and check (eq? role 'menu)) 'menu-item-checkbox (hash-ref child-role role 'list-item))
+           (source-label s it)
            #:bounds (if (and (horizontal? el) (eq? (property el 'direction) 'rtl))
                         (rect (- w (rect-x rr) (rect-w rr)) (rect-y rr) (rect-w rr) (rect-h rr))
                         rr)
            #:states (append (if (eqv? i sel) '(selected) '()) (if on? '() '(disabled))
+                            (case check [(on) '(checked)] [(off) '(checkbox-role)] [else '()])
                             (case (source-row-kind r) [(expanded) '(expanded)] [(collapsed) '(collapsed)] [else '()]))
            #:actions (cond
                        [(not on?) (hasheq)]
