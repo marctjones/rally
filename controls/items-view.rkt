@@ -69,10 +69,10 @@
     (define r (rows-ref (items-view-rows el) i*))
     (scroll-to-index! el i*)
     (unless (equal? (row-key r) (prop-ref el 'selected))
-      (set-prop/bound! el 'selected (row-key r))
+      (set-uncontrolled! el 'selected (row-key r))
       (invalidate! el '(paint a11y))
       (define f (prop-ref el 'on-select))
-      (when f (f el (row-item r))))))
+      (when f (f (row-item r))))))
 
 (define (items-view-expand! el key open?)
   (define ex (prop-ref el 'expanded))
@@ -82,19 +82,19 @@
     ;; closing over the selection moves it to the row that closes
     (define sel (selected-index el))
     (when (and (not open?) i sel (> sel i) (descends? rs sel i))
-      (set-prop/bound! el 'selected key))
-    (set-prop/bound! el 'expanded (if open? (hash-set ex key #t) (hash-remove ex key)))
+      (set-uncontrolled! el 'selected key))
+    (set-uncontrolled! el 'expanded (if open? (hash-set ex key #t) (hash-remove ex key)))
     (invalidate! el '(paint a11y))
     (set-top! el (items-view-top el))
     (define f (prop-ref el 'on-expand))
-    (when (and f i) (f el (row-item (rows-ref rs i)) open?))))
+    (when (and f i) (f (row-item (rows-ref rs i)) open?))))
 
 (define (descends? rs i ancestor)
   (let loop ([p (rows-parent-index rs i)]) (and p (or (= p ancestor) (loop (rows-parent-index rs p))))))
 
 (define (activate! el i)
   (define f (prop-ref el 'on-activate))
-  (when (and f i (< -1 i (n-rows el))) (f el (row-item (rows-ref (items-view-rows el) i)))))
+  (when (and f i (< -1 i (n-rows el))) (f (row-item (rows-ref (items-view-rows el) i)))))
 
 ;; ---- painting -----------------------------------------------------------------------------------
 

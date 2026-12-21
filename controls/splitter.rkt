@@ -30,10 +30,10 @@
   (define room (max 0 (- (extent el) grip)))
   (define p* (clamp el p room))
   (unless (= p* (splitter-position el))
-    (set-prop/bound! el 'position p*)
+    (set-uncontrolled! el 'position p*)
     (invalidate! el '(measure paint a11y))
     (define f (prop-ref el 'on-change))
-    (when f (f el p*))))
+    (when f (f p*))))
 
 ;; The divider's rectangle in the element's coordinates.
 (define (divider el)

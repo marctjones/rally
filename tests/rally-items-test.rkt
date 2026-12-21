@@ -97,7 +97,7 @@
 
 (test-case "the pointer: a press selects, the chevron toggles, a double click opens and activates"
   (define activated '())
-  (define el (tree-view #:on-activate (lambda (el it) (set! activated (cons it activated)))))
+  (define el (tree-view #:on-activate (lambda (it) (set! activated (cons it activated)))))
   (define hl (setup el))
   (define rh (look-ref (element-look el) 'control-height))
   (headless-click! hl 120 (+ rh (quotient rh 2)))

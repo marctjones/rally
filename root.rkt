@@ -209,7 +209,7 @@
     (define e* (ev-at e (- (ev-x e) (rect-x a)) (- (ev-y e) (rect-y a))))
     (or (and ((eclass-on-event (element-class target)) target e*) #t)
         (let ([h (prop-ref target (handler-prop (ev-type e)))])
-          (and h (eq? #t (h target e*)))))))
+          (and h (eq? #t (h e*)))))))
 
 ;; An element sends itself an event (a button pressed from the keyboard fires 'click).
 (define (fire! el e)

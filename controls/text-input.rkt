@@ -99,9 +99,9 @@
              (first-visible (measure-gfx-for el) (field-text new) (first-of el) (field-caret new) (inner-w el) (font el)))
   (invalidate! el '(paint a11y))
   (unless (string=? (field-text new) (field-text old))
-    (set-prop/bound! el 'value (field-text new))
+    (set-uncontrolled! el 'value (field-text new))
     (define f (prop-ref el 'on-change))
-    (when f (f el (field-text new)))))
+    (when f (f (field-text new)))))
 
 (define (position-at el x)
   (define s (field-text (state el)))
@@ -131,7 +131,7 @@
     [(or (mod? e 'control) (mod? e 'meta)) #f]
     [else
      (case k
-       [(enter) (define f (prop-ref el 'on-enter)) (when f (f el (field-text st))) #t]
+       [(enter) (define f (prop-ref el 'on-enter)) (when f (f (field-text st))) #t]
        [(backspace) (go! (field-delete st (if alt? 'word-back 'back) #:time (now)))]
        [(delete) (go! (field-delete st (if alt? 'word-forward 'forward) #:time (now)))]
        [(left) (go! (field-move st (if alt? 'word-left 'left) #:extend? shift?))]

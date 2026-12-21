@@ -51,9 +51,9 @@
 
 (define (toggle! el)
   (define on? (not (prop-ref el 'checked?)))
-  (set-prop/bound! el 'checked? on?)
+  (set-uncontrolled! el 'checked? on?)
   (define f (prop-ref el 'on-change))
-  (when f (f el on?)))
+  (when f (f on?)))
 
 (define-element icon-button
   #:extends button-class

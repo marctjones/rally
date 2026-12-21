@@ -38,9 +38,9 @@
     (define i* (max 0 (min (sub1 n) i)))
     (list-view-scroll-to! el i*)
     (unless (eqv? i* (prop-ref el 'selected))
-      (set-prop/bound! el 'selected i*)
+      (set-uncontrolled! el 'selected i*)
       (define f (prop-ref el 'on-select))
-      (when f (f el i*)))))
+      (when f (f i*)))))
 
 ;; look: the list's box and row text; sel-look: the 'selected-row part.
 (define (draw-list-view* g w h top n row-h item selected look sel-look #:focused? [focused? #f])

@@ -11,7 +11,7 @@
 
 (define (form)
   (define clicks 0)
-  (define ok (button "OK" #:on-click (lambda (el e) (set! clicks (add1 clicks)))))
+  (define ok (button "OK" #:on-click (lambda (e) (set! clicks (add1 clicks)))))
   (define wrap (checkbox "Wrap lines"))
   (define name (text-input "Ada" #:name "Name"))
   (define mode (chooser '("System" "Light" "Dark") #:name "Theme"))

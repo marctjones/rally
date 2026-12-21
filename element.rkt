@@ -40,7 +40,7 @@
          add-state! remove-state! has-state? set-state!
          invalidate! clear-flag! flag?
          element-focusable? element-visible? element-enabled? element-style-states
-         make-element bind-prop! element-binding set-prop/bound! fresh-element-id)
+         make-element bind-prop! element-binding set-uncontrolled! fresh-element-id)
 
 ;; ---- classes --------------------------------------------------------------------------------------
 
@@ -169,20 +169,23 @@
      el)))
 
 ;; A property that follows an observable: its local value is the observable's, now and after
-;; each change. The observer holds the element weakly, so a dropped element is not kept alive.
-;; Controls that change such a property themselves (a field's text, a checkbox's checked?) write
-;; the new value back through element-binding.
+;; each change. Binding is one way, as in gui-easy: data flows down, and a control reports a change
+;; through its callback without writing into the observable; the caller decides whether to store it.
+;; The observer holds the element weakly and drops itself once the element is gone, so a dropped
+;; element leaves nothing behind on a long-lived observable.
 (define (bind-prop! el name o)
   (hash-set! (element-locals el) name (obs-peek o))
   (hash-set! (hash-ref! (element-data el) 'bindings make-hasheq) name o)
   (define wb (make-weak-box el))
-  (obs-observe! o (lambda (v) (define e (weak-box-value wb)) (when e (set-prop! e name v)))))
+  (obs-observe! o (lambda (v)
+                    (define e (weak-box-value wb))
+                    (if e (set-prop! e name v) obs-drop))))
 (define (element-binding el name) (hash-ref (hash-ref (element-data el) 'bindings (hasheq)) name #f))
-;; Sets a property from the control itself, and its observable when it has one.
-(define (set-prop/bound! el name v)
-  (set-prop! el name v)
-  (define o (element-binding el name))
-  (when o (:= o v)))
+;; A control's own change to a property (a checkbox's checked?, a field's text): it takes effect when
+;; the property is not bound to an observable (an uncontrolled control). A bound one shows what the
+;; observable says, so the change shows once the caller's callback stores it.
+(define (set-uncontrolled! el name v)
+  (unless (element-binding el name) (set-prop! el name v)))
 
 (define (suggest c name)
   (define s (symbol->string name))

@@ -28,7 +28,7 @@
 
 (test-case "icon button: square, subtle, its name is its tooltip; Space and Return press it"
   (define pressed 0)
-  (define b (icon-button 'save #:name "Save" #:on-click (lambda (el e) (set! pressed (add1 pressed)))))
+  (define b (icon-button 'save #:name "Save" #:on-click (lambda (e) (set! pressed (add1 pressed)))))
   (define hl (make-headless (stack #:align 'start b) #:width 100 #:height 60 #:theme light-theme))
   (headless-frame! hl)
   (define s (element-size b))
@@ -42,7 +42,7 @@
 
 (test-case "toggle icon button: checked shows, toggles on press, and reads as a toggle button"
   (define seen '())
-  (define b (icon-button 'text-bold #:name "Bold" #:toggle? #t #:on-change (lambda (el on?) (set! seen (cons on? seen)))))
+  (define b (icon-button 'text-bold #:name "Bold" #:toggle? #t #:on-change (lambda (on?) (set! seen (cons on? seen)))))
   (define hl (make-headless (stack #:align 'start b) #:width 100 #:height 60 #:theme light-theme))
   (headless-frame! hl)
   (click-on! hl b)
@@ -123,7 +123,7 @@
 
 (test-case "tabs: a click on a label chooses it; a page's controls take the pointer below"
   (define clicked #f)
-  (define t (tabs (list (tab "One" (stack (button "Inside" #:on-click (lambda (el e) (set! clicked #t)))))
+  (define t (tabs (list (tab "One" (stack (button "Inside" #:on-click (lambda (e) (set! clicked #t)))))
                         (tab "Two" (label "two")))))
   (define hl (make-headless (stack t) #:width 400 #:height 200 #:theme light-theme))
   (headless-frame! hl)
@@ -142,7 +142,7 @@
 (test-case "splitter: the panes share the space; drag, keys and limits move the divider"
   (define a (label "side")) (define b (label "editor"))
   (define seen '())
-  (define sp (splitter a b #:position 120 #:min 80 #:max 300 #:on-change (lambda (el p) (set! seen (cons p seen)))))
+  (define sp (splitter a b #:position 120 #:min 80 #:max 300 #:on-change (lambda (p) (set! seen (cons p seen)))))
   (define hl (make-headless sp #:width 500 #:height 200 #:theme light-theme))
   (headless-frame! hl)
   (check-equal? (rect-w (element-bounds a)) 120)

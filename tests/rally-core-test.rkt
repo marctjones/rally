@@ -132,8 +132,8 @@
 (test-case "input: hover, press, click, keyboard activation, focus and Tab"
   (define clicks 0)
   (define changes '())
-  (define ok (button "OK" #:on-click (lambda (el e) (set! clicks (add1 clicks)))))
-  (define wrap (checkbox "Wrap" #:on-change (lambda (el on?) (set! changes (cons on? changes)))))
+  (define ok (button "OK" #:on-click (lambda (e) (set! clicks (add1 clicks)))))
+  (define wrap (checkbox "Wrap" #:on-change (lambda (on?) (set! changes (cons on? changes)))))
   (define off (button "Off" #:enabled? #f))
   (define tree (stack #:padding 10 #:gap 6 #:align 'start ok wrap off (label "note")))
   (define hl (make-headless tree #:width 300 #:height 200 #:theme light-theme))
@@ -175,8 +175,8 @@
 (test-case "events bubble to ancestors' handlers until one takes them"
   (define seen '())
   (define b (button "B"))
-  (define inner (stack #:on-click (lambda (el e) (set! seen (cons 'inner seen)) #f) b))
-  (define outer (stack #:on-click (lambda (el e) (set! seen (cons 'outer seen)) #t) inner))
+  (define inner (stack #:on-click (lambda (e) (set! seen (cons 'inner seen)) #f) b))
+  (define outer (stack #:on-click (lambda (e) (set! seen (cons 'outer seen)) #t) inner))
   (define hl (make-headless outer #:theme light-theme))
   (define b* (element-absolute-bounds b))
   (headless-click! hl (+ (rect-x b*) 5) (+ (rect-y b*) 5))
@@ -222,8 +222,8 @@
 
 (test-case "text input: typing, selection, the clipboard, undo, Enter, a value set from outside"
   (define changes '()) (define entered #f)
-  (define f (text-input #:placeholder "Name" #:on-change (lambda (el s) (set! changes (cons s changes)))
-                        #:on-enter (lambda (el s) (set! entered s))))
+  (define f (text-input #:placeholder "Name" #:on-change (lambda (s) (set! changes (cons s changes)))
+                        #:on-enter (lambda (s) (set! entered s))))
   (define hl (make-headless (stack #:padding 10 #:align 'start f) #:width 300 #:height 80 #:theme light-theme))
   (define r (headless-root hl))
   (headless-key! hl 'tab)
@@ -266,7 +266,7 @@
   (define selected '())
   (define lv (list-view #:count 100000 #:row-height 20 #:grow 1
                         #:item (lambda (i) (set! drawn (add1 drawn)) (format "Row ~a" i))
-                        #:on-select (lambda (el i) (set! selected (cons i selected)))))
+                        #:on-select (lambda (i) (set! selected (cons i selected)))))
   (define hl (make-headless (stack lv) #:width 300 #:height 200 #:theme light-theme))
   (check-equal? (list-view-visible-rows lv) 10)
   (check-true (<= drawn 10) "the first frame draws the ten rows in view")
@@ -291,7 +291,7 @@
 
 (test-case "chooser: the menu opens in an overlay, chooses, and closes on Escape or outside"
   (define picks '())
-  (define c (chooser '("System" "Light" "Dark") #:selection 0 #:on-change (lambda (el i) (set! picks (cons i picks)))))
+  (define c (chooser '("System" "Light" "Dark") #:selection 0 #:on-change (lambda (i) (set! picks (cons i picks)))))
   (define other (button "Other"))
   (define hl (make-headless (stack #:padding 10 #:gap 6 #:align 'start c other) #:width 300 #:height 200 #:theme light-theme))
   (define r (headless-root hl))

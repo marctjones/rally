@@ -15,11 +15,19 @@
 ;; An element property given an observable follows it (element.rkt's constructor binds it), so a
 ;; view is a function from observables to elements, and the store is whatever observables the
 ;; application keeps (one store: a hash of them, or one obs holding an immutable record).
-(provide obs obs? obs-peek := <~ ~> obs-combine obs-observe! with-transaction call-with-transaction)
+(provide obs obs? obs-peek := <~ ~> obs-combine obs-observe! with-transaction call-with-transaction
+         obs-derived? obs-drop obs-observer-count)
 
-(struct observable ([value #:mutable] [observers #:mutable] name))
+;; derived: #f, or the sources of one made by ~> or obs-combine, held so a chain of derived
+;; observables lives as long as its end does. A derived observable is read-only: := on it is an
+;; error, since its value is replaced at its sources' next change anyway.
+(struct observable ([value #:mutable] [observers #:mutable] name derived))
 (define (obs? v) (observable? v))
-(define (obs v #:name [name #f]) (observable v '() name))
+(define (obs v #:name [name #f]) (observable v '() name #f))
+(define (obs-derived? o) (and (observable-derived o) #t))
+;; An observer that returns obs-drop is removed: one that holds its target weakly returns it once
+;; the target is gone.
+(define obs-drop (string->uninterned-symbol "obs-drop"))
 (define (obs-peek o) (observable-value o))
 
 ;; The pending changes of the transaction in progress: observables in the order they changed.
@@ -27,9 +35,16 @@
 
 (define (notify! o)
   (define v (observable-value o))
-  (for ([p (in-list (reverse (observable-observers o)))]) (p v)))
+  (define dropped
+    (for/list ([p (in-list (reverse (observable-observers o)))] #:when (eq? (p v) obs-drop)) p))
+  (unless (null? dropped)
+    (set-observable-observers! o (filter (lambda (p) (not (memq p dropped))) (observable-observers o)))))
 
 (define (:= o v)
+  (when (observable-derived o)
+    (raise-arguments-error ':= "a derived observable is read-only; change its sources" "observable" o))
+  (set-value! o v))
+(define (set-value! o v)
   (unless (equal? v (observable-value o))
     (set-observable-value! o v)
     (define p (pending))
@@ -54,12 +69,19 @@
   (set-observable-observers! o (cons proc (observable-observers o)))
   (lambda () (set-observable-observers! o (remq proc (observable-observers o)))))
 
+;; A derived observable is held weakly by its sources, so one nobody keeps is dropped with its observer.
 (define (~> o f)
-  (define d (obs (f (observable-value o))))
-  (obs-observe! o (lambda (v) (:= d (f v))))
+  (define d (observable (f (observable-value o)) '() #f (list o)))
+  (define wb (make-weak-box d))
+  (obs-observe! o (lambda (v) (define d (weak-box-value wb)) (if d (set-value! d (f v)) obs-drop)))
   d)
 (define (obs-combine f . os)
   (define (now) (apply f (map observable-value os)))
-  (define d (obs (now)))
-  (for ([o (in-list os)]) (obs-observe! o (lambda (_) (:= d (now)))))
+  (define d (observable (now) '() #f os))
+  (define wb (make-weak-box d))
+  (for ([o (in-list os)])
+    (obs-observe! o (lambda (_) (define d (weak-box-value wb)) (if d (set-value! d (now)) obs-drop))))
   d)
+
+;; How many observers o has: for tests that nothing is left behind.
+(define (obs-observer-count o) (length (observable-observers o)))

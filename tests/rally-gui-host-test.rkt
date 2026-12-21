@@ -8,7 +8,7 @@
 
 (test-case "a surface runs frames and routes racket/gui's mouse and key events"
   (define clicks 0)
-  (define ok (button "OK" #:on-click (lambda (el e) (set! clicks (add1 clicks)))))
+  (define ok (button "OK" #:on-click (lambda (e) (set! clicks (add1 clicks)))))
   (define name (text-input))
   (define f (new frame% [label "rally"] [width 320] [height 200]))
   (define s (new rally-surface% [parent f] [tree (stack #:padding 10 #:gap 6 #:align 'start ok name)]

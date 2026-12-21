@@ -116,9 +116,9 @@
 
 (define (toggle! el)
   (define on? (not (prop-ref el 'checked?)))
-  (set-prop/bound! el 'checked? on?)
+  (set-uncontrolled! el 'checked? on?)
   (define f (prop-ref el 'on-change))
-  (when f (f el on?)))
+  (when f (f on?)))
 
 (define-element checkbox
   #:props (append look-props (props [text "" measure paint a11y] [checked? #f style paint a11y] [on-change #f]))

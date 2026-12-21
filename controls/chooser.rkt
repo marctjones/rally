@@ -64,7 +64,7 @@
   (when (positive? n)
     (hash-set! (element-data el) 'highlight (max 0 (min (sub1 n) i)))
     (invalidate! el '(paint a11y))))
-(define (choose! el i) (define f (prop-ref el 'on-choose)) (when f (f el i)))
+(define (choose! el i) (define f (prop-ref el 'on-choose)) (when f (f i)))
 
 (define-element choice-menu
   #:props (append look-props (props [items '() measure paint a11y] [chosen 0 paint a11y] [on-choose #f]))
@@ -112,9 +112,9 @@
 
 (define (set-selection! el i)
   (unless (eqv? i (prop-ref el 'selection))
-    (set-prop/bound! el 'selection i)
+    (set-uncontrolled! el 'selection i)
     (define f (prop-ref el 'on-change))
-    (when f (f el i))))
+    (when f (f i))))
 
 (define (close-menu! el r)
   (define m (menu-of el))
@@ -127,7 +127,7 @@
   (define m (choice-menu #:items (prop-ref el 'choices) #:chosen (prop-ref el 'selection)
                          #:min-width (- (rect-w b) (* 2 focus-margin))
                          #:theme (element-theme el)))
-  (set-prop! m 'on-choose (lambda (menu i) (close-menu! el r) (set-selection! el i)))
+  (set-prop! m 'on-choose (lambda (i) (close-menu! el r) (set-selection! el i)))
   (hash-set! (element-data el) 'menu m)
   (root-open-overlay! r m (+ (rect-x b) focus-margin) (- (+ (rect-y b) (rect-h b)) focus-margin)
                       #:focus m #:on-dismiss (lambda () (hash-remove! (element-data el) 'menu))))

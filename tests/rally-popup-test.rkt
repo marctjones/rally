@@ -124,7 +124,7 @@
 
 (test-case "context menu: an ancestor's menu serves its descendants; a handler can take the event"
   (define taken #f)
-  (define inner (button "Inner" #:on-pointer (lambda (el e) (when (eq? (ev-type* e) 'context-menu) (set! taken #t)) #f)))
+  (define inner (button "Inner" #:on-pointer (lambda (e) (when (eq? (ev-type* e) 'context-menu) (set! taken #t)) #f)))
   (define panel (stack #:padding 8 #:context-menu (lambda (el e) (menu (list (menu-item "Panel" void)))) inner))
   (define hl (make-headless panel #:theme light-theme))
   (define-values (x y) (centre inner))
