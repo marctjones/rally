@@ -317,8 +317,9 @@ Built (#146) in `private/element.rkt`:
   a constructor has already done the work, so there is nothing left to skip.
 - An argument the element changed itself, such as the text typed into a field nobody bound, stays until the
   argument given changes.
-- `tools/skip-bench.rkt`, 10,000 rows of two texts (macOS, 2026-12-21): making them takes 700 ms; the check on
-  equal inputs takes 3.7 ms, after 34 ms to make the inputs; a keyed view given an equal list takes 1.3 ms.
+- `tools/skip-bench.rkt`, 10,000 rows of two texts (macOS, 2026-12-21): making them takes about 30 ms (700 ms
+  before #131); the check on equal inputs takes 3 ms, after 30 ms to make the inputs; a keyed view given an equal
+  list takes 1 ms.
 
 This fits one-way state. Signals update properties in place, and most changes never rebuild anything. The skip
 check covers the rebuilds that remain, and it gives views as data a cheap re-render.
@@ -613,8 +614,8 @@ Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to bu
 - `controls/place-view.rkt` shows what another place puts on a place channel, and sends the events back. Neither
   side waits for the other, and of descriptions that arrive together only the last is drawn. The thread that reads
   the channel lives as long as the custodian the view was made under, until views have lifetimes of their own (#31).
-- `tools/skip-bench.rkt`, 10,000 rows of two texts (macOS, 2026-12-21): drawing an equal description takes 18 ms,
-  and one with a single row changed 32 ms, both after the description is made.
+- `tools/skip-bench.rkt`, 10,000 rows of two texts (macOS, 2026-12-21): drawing an equal description takes about
+  10 ms, and one with a single row changed 15 ms, both after the description is made.
 
 ### Live redefinition (#151, decided by Marc 2026-12-21; built in M6, constrains C1 and C3)
 
