@@ -1,11 +1,12 @@
-# Rally's tests on macOS, Linux (GTK under a virtual display) and Windows on every push and pull request.
+# Rally's tests on macOS, Linux (GTK under a virtual display) and Windows, started by hand (see `on:` below).
 # Rally needs the rackmac-text package (the text model the field edits, rally/text-lib.rkt); standalone it
 # is installed from Rackmac's repository. As a submodule of Rackmac it is the sibling ../rackmac-text.
 name: test
 
+# Manual only (owner, 2026-12-21): start it from the Actions tab or `gh workflow run`. Each develop commit gets a
+# quick check on the laptop, and the full suites run there daily and before develop moves to main.
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: test-${{ github.workflow }}-${{ github.ref }}
