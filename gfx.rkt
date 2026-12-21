@@ -7,7 +7,7 @@
 ;;
 ;; The interface is kept small on purpose; a new backend implements exactly these:
 ;;
-;;   surfaces   gfx?  ->gfx  canvas-gfx  image-gfx  measure-gfx  gfx-backing-scale  gfx-size
+;;   surfaces   gfx?  ->gfx  image-gfx  measure-gfx  gfx-backing-scale  gfx-size
 ;;   mode       gfx-set-smoothing!   'aligned (snap to device pixels), 'smoothed, 'unsmoothed
 ;;   fills      fill-rect!  fill-path!
 ;;   strokes    stroke-line!  stroke-rect!  stroke-rounded-rect!
@@ -35,7 +35,6 @@
  (contract-out
   [gfx? (-> any/c boolean?)]
   [->gfx (-> (or/c gfx? (is-a?/c dc<%>)) gfx?)]
-  [canvas-gfx (-> object? gfx?)]
   [image-gfx (-> image/c gfx?)]
   [measure-gfx (-> gfx?)]
   [gfx-backing-scale (-> gfx? (and/c real? positive?))]
@@ -73,9 +72,6 @@
 ;; surface: callers that are handed a dc at the edge (a test's bitmap-dc%, a print job) pass it
 ;; straight to a drawing function, which calls this.
 (define (->gfx v) (if (gfx? v) v (gfx v)))
-
-;; A racket/gui canvas's surface, for its on-paint.
-(define (canvas-gfx canvas) (gfx (send canvas get-dc)))
 
 ;; A surface that draws into an image (from make-image or read-bitmap); `image-gfx-done!` is not
 ;; needed: racket/draw flushes on every call.

@@ -115,6 +115,9 @@
     [else #f]))
 
 (define-element split-pane
+  ;; each pane is cut to its own bounds: a repaint boundary (design §6), as it is a relayout
+  ;; boundary by being laid out tight
+  #:child-boundaries? #t
   #:properties (append look-properties
                   (properties [orientation 'horizontal measure #:contract (or/c 'horizontal 'vertical)] [position 240 measure paint accessibility #:contract (>=/c 0)]
                          [min 0 measure #:contract (>=/c 0)] [max +inf.0 measure #:contract (>=/c 0)] [on-change #f #:contract (callback/c 1)]))

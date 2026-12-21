@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The one-line text field's model (docs/TEXT-ENGINE-DESIGN.md §8, "The chrome"): editing on a
-;; rackmac-text editor state (§4), pure, with no GUI. Every function takes a state and gives the
+;; rally-text editor state (§4), pure, with no GUI. Every function takes a state and gives the
 ;; next one; the field (text-field.rkt) keeps the current one and draws it. When Phase 3's engine
 ;; has a single-line view, it replaces the field's drawing; this interface is what it must answer.
 ;;

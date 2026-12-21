@@ -1,7 +1,7 @@
 #lang racket/base
 ;; rally's layers (rally/, the widget toolkit; its design §5): the modules at its top (gfx, theme,
-;; look, field-model, text-lib, main excepted) require racket/draw at most, never racket/gui; only
-;; rally/host/gui/ does. That nothing in rally/ requires rackmac/ is Rackmac's layer lint's rule
+;; look, field-model, text-lib, main excepted) require racket/draw at most, never a host, and nothing
+;; in the repository requires racket/gui. That nothing in rally/ requires rackmac/ is Rackmac's layer lint's rule
 ;; (tools/layers.rkt there). Reads the sources, so it runs on every platform. tests/ is not a layer.
 (require rackunit racket/file racket/path racket/runtime-path racket/string)
 (define-runtime-path rally-dir "..")   ; the repository's root is the rally collection
@@ -10,44 +10,71 @@
 
 (define (code-of p) (regexp-replace* #px"(?m:;[^\n]*$)" (file->string p) ""))
 
-(test-case "rally's drawing-only modules never require racket/gui"
+(test-case "rally's top-level modules never require a host"
   (define top (for/list ([p (in-list (directory-list rally #:build? #t))]
                          #:when (regexp-match? #rx"[.]rkt$" (path->string p))
                          #:unless (member (path->string (file-name-from-path p)) '("main.rkt" "info.rkt")))
                 p))
   (check-true (>= (length top) 4))
   (for ([p (in-list top)])
-    (check-false (regexp-match? #rx"racket/gui|\"host/" (code-of p))
-                 (format "~a requires racket/gui or rally/host/gui/" (file-name-from-path p)))))
+    (check-false (regexp-match? #rx"\"host/" (code-of p))
+                 (format "~a requires a module of host/" (file-name-from-path p)))))
 
 ;; The design's layers (§5): 0 drawing, 1 tree, 2 mechanisms, 3 runtime and the headless host,
-;; 4 controls, 5 the default theme, and the racket/gui host above them all. tests/ and tools/ (the
+;; 4 controls, 5 the default theme, and the windows (host/window.rkt) above them all. tests/ and tools/ (the
 ;; importers, run by hand) are not layers. A module requires only
 ;; its own layer or lower ones. A rally module not listed here fails the test, so a new one is placed.
 (define layers
   (hash "geom.rkt" 0 "gfx.rkt" 0 "color.rkt" 0 "fonts.rkt" 0 "icon.rkt" 0 "icons/fluent.rkt" 0 "theme.rkt" 0 "look.rkt" 0 "text-lib.rkt" 0 "field-model.rkt" 0
-        "property.rkt" 1 "invoker.rkt" 1 "signal.rkt" 1 "action.rkt" 1 "semantics.rkt" 1 "private/element.rkt" 1 "element.rkt" 1 "private/style-names.rkt" 0
+        "property.rkt" 1 "invoker.rkt" 1 "signal.rkt" 1 "action.rkt" 1 "semantics.rkt" 1 "private/element.rkt" 1 "private/view-values.rkt" 1 "element.rkt" 1 "private/style-names.rkt" 0
         "layout.rkt" 2 "style.rkt" 2 "input.rkt" 2 "accessibility.rkt" 2 "tooltip.rkt" 2 "item-source.rkt" 2 "grid-source.rkt" 2
-        "menu-bar.rkt" 2 "root.rkt" 3 "host/headless.rkt" 3 "view.rkt" 3 "accessibility-bridge.rkt" 3
+        "menu-bar.rkt" 2 "dock-layout.rkt" 2 "private/dock-geometry.rkt" 2 "root.rkt" 3 "host/headless.rkt" 3 "view.rkt" 3 "accessibility-bridge.rkt" 3
         "host/native/callback.rkt" 3 "host/native/backend.rkt" 3 "host/native/driver.rkt" 3 "host/native/test-backend.rkt" 3 "host/native/accesskit.rkt" 3
-        "controls/base.rkt" 4 "controls/simple.rkt" 4 "controls/simple-paint.rkt" 4 "elements/text-field.rkt" 4 "controls/choice.rkt" 4 "elements/scroll-area.rkt" 4 "controls/menu.rkt" 4 "elements/list-view.rkt" 4 "controls/icon-button.rkt" 4 "controls/toolbar.rkt" 4 "controls/tabs.rkt" 4 "elements/split-pane.rkt" 4 "elements/signal-view.rkt" 4 "controls/tree.rkt" 4 "elements/text.rkt" 4 "elements/image.rkt" 4 "elements/button.rkt" 4 "elements/popup.rkt" 4 "elements/grid-view.rkt" 4 "controls/data-grid.rkt" 4 "elements/menu-strip.rkt" 4
+        "controls/base.rkt" 4 "controls/simple.rkt" 4 "elements/text-field.rkt" 4 "controls/choice.rkt" 4 "elements/scroll-area.rkt" 4 "controls/menu.rkt" 4 "elements/list-view.rkt" 4 "controls/icon-button.rkt" 4 "controls/toolbar.rkt" 4 "controls/tabs.rkt" 4 "elements/split-pane.rkt" 4 "elements/signal-view.rkt" 4 "controls/tree.rkt" 4 "elements/text.rkt" 4 "elements/image.rkt" 4 "elements/button.rkt" 4 "elements/popup.rkt" 4 "elements/grid-view.rkt" 4 "controls/data-grid.rkt" 4 "private/view-kinds.rkt" 4 "view-data.rkt" 4 "controls/data-view.rkt" 4 "controls/place-view.rkt" 4 "elements/menu-strip.rkt" 4 "elements/dock.rkt" 4
         "theme/default.rkt" 5 "theme/fluent-tokens.rkt" 5
         "host/window.rkt" 8 "main.rkt" 9 "info.rkt" 9))
 (define (layer-of rel)
   ;; a native backend (host/gtk/, host/cocoa/, host/win32/) is OS calls under the driver's interface: layer 3
-  (cond [(hash-ref layers rel #f)] [(string-prefix? rel "host/gui/") 8]
+  (cond [(hash-ref layers rel #f)]
         [(or (string-prefix? rel "host/gtk/") (string-prefix? rel "host/cocoa/") (string-prefix? rel "host/win32/")) 3]
         [else #f]))
 
-;; The native hosts own their windows: nothing under host/cocoa/, host/gtk/, host/win32/ or host/native/ loads
-;; racket/gui (on Linux GTK 4 cannot even share a process with it).
-(test-case "the native hosts never require racket/gui"
-  (for* ([d (in-list '("cocoa" "gtk" "win32" "native"))]
-         #:when (directory-exists? (build-path rally "host" d))
-         [p (in-directory (build-path rally "host" d))]
-         #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
-    (check-false (regexp-match? #rx"racket/gui|\"[.][.]/gui/" (code-of p))
-                 (format "~a requires racket/gui" (file-name-from-path p)))))
+;; Rally's hosts own their windows, and on Linux GTK 4 cannot even share a process with racket/gui's GTK 3. The
+;; tests and tools are held to it too. The files are read as code, so a comment or a string may name racket/gui, and
+;; so may the question whether a program loaded it: (module-declared? 'racket/gui/base #f), as host/window.rkt asks.
+(define (names-racket/gui? form)
+  (cond [(symbol? form) (and (memq form '(racket/gui racket/gui/base racket/gui/dynamic mred)) #t)]
+        [(pair? form) (and (not (eq? (car form) 'module-declared?))
+                           (or (names-racket/gui? (car form)) (names-racket/gui? (cdr form))))]
+        [else #f]))
+(define (read-forms p)
+  (parameterize ([read-accept-reader #t] [read-accept-lang #t])
+    (call-with-input-file p (lambda (in) (syntax->datum (read-syntax p in))))))
+
+(test-case "nothing in the repository requires racket/gui"
+  (check-true (names-racket/gui? '(module m racket/base (#%module-begin (require racket/list racket/gui/base)))))
+  (check-false (names-racket/gui? '(module m racket/base (module-declared? 'racket/gui/base #f) "racket/gui")))
+  (define files (for/list ([p (in-directory rally (lambda (d) (not (regexp-match? #rx"/(compiled|[.]git)$" (path->string d)))))]
+                           #:when (regexp-match? #rx"[.](rkt|scrbl)$" (path->string p))
+                           ;; this file: its examples above name it
+                           #:unless (equal? (path->string (file-name-from-path p)) "rally-layering-test.rkt"))
+                  p))
+  (check-true (> (length files) 60) "the listing finds the modules")
+  (for ([p (in-list files)])
+    (check-false (names-racket/gui? (read-forms p)) (format "~a requires racket/gui" (find-relative-path rally p))))
+  (check-false (regexp-match? #rx"gui-lib" (code-of (build-path rally "info.rkt"))) "info.rkt depends on gui-lib"))
+
+;; rally-text/ is the text model: a package of its own once the repository splits (#1), so nothing outside it, Rally
+;; included, may be required from inside it, and no drawing.
+(test-case "rally-text requires racket/base's libraries and itself only"
+  (define text-dir (build-path rally "rally-text"))
+  (for ([p (in-directory text-dir (lambda (d) (not (regexp-match? #rx"/compiled$" (path->string d)))))]
+        #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
+    (define code (code-of p))
+    (check-false (regexp-match? #px"\\brally/|racket/(?:draw|gui|class)|rackmac" code) (format "~a reaches outside the package" p))
+    (for ([m (in-list (regexp-match* #px"\"((?:\\.\\./)+[a-z/-]*[a-z-]+[.]rkt)\"" code #:match-select cadr))])
+      (define target (simplify-path (build-path (path-only p) m)))
+      (check-true (string-prefix? (path->string target) (path->string text-dir)) (format "~a requires ~a" p m)))))
 
 ;; rally-platform/ is its own package with its own layering test (rally-platform/rally/platform/tests/).
 (test-case "rally modules require only their own layer or lower ones"
@@ -55,14 +82,13 @@
                             #:when (regexp-match? #rx"[.]rkt$" (path->string p))
                             ;; "/"-separated on every platform, as the table names them
                             [rel (in-value (string-join (map path->string (explode-path (find-relative-path rally (simple-form-path p)))) "/"))]
-                            #:unless (regexp-match? #rx"(^|/)(compiled|tests|tools|[.]git)/|^rally-platform/" rel))
+                            #:unless (regexp-match? #rx"(^|/)(compiled|tests|tools|[.]git)/|^rally-(platform|text)/" rel))
                   rel))
   (check-true (> (length files) 20) "the listing finds the modules")
   (for ([rel (in-list files)])
     (define l (layer-of rel))
     (check-not-false l (format "~a has no layer in this test's table" rel))
-    ;; text-lib.rkt names rackmac-text's main.rkt in a string it builds a require from, not a rally module
-    (when (and l (not (equal? rel "text-lib.rkt")))
+    (when l
       (define dir (let ([d (path-only rel)]) (if d (path->string d) ".")))
       (for ([m (in-list (regexp-match* #px"\"((?:\\.\\./|[a-z/-])*[a-z-]+[.]rkt)\"" (code-of (build-path rally rel)) #:match-select cadr))])
         ;; resolved under a made-up root /r, then named from it with "/" (Windows' separators too)

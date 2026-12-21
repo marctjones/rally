@@ -1,0 +1,88 @@
+#lang racket/base
+;; Views as data (layer 4; docs/DESIGN.md §11, C3; rally #127, #128): a view described by a tree of
+;; immutable values, which controls/data-view.rkt draws. Code that must not hold elements or
+;; procedures of the application (a confined extension, one in its own place) shows a view this way.
+;;
+;;   (column/data #:gap 8
+;;     (field/data name #:label "Name" #:key 'name #:on-change 'renamed)
+;;     (list/data (list (item 1 "Inbox") (item 2 "Sent")) #:key 'boxes #:on-select 'chosen)
+;;     (button/data "Save" #:action 'save))
+;;
+;; The vocabulary is closed: row, column, text, button, field, list, table and form. A constructor takes
+;; the keywords of the element of that name whose values are data. Where the element takes a callback the
+;; description gives a symbol, and what happens comes back as a view-event with that id.
+;;
+;; The keywords are read from the elements' property tables (private/view-kinds.rkt) while this module
+;; compiles. When it runs no element module is instantiated, so a place that only describes views
+;; loads no drawing library. Values are checked against the elements' contracts where the view is drawn.
+(require racket/contract/base "action.rkt" "private/view-values.rkt"
+         (for-syntax racket/base racket/syntax "private/view-kinds.rkt" "property.rkt"))
+(provide
+ (contract-out
+  [plain-data? (-> any/c boolean?)]
+  [struct view-data ([kind symbol?] [key plain-data?] [properties (and/c hash? immutable? plain-data?)]
+                     [children (listof view-data?)])
+    #:omit-constructor]
+  [item (->* (plain-data? string?)
+             (#:cells (listof string?) #:detail (or/c #f string?) #:icon (or/c #f symbol?) #:enabled? boolean?
+              #:presents plain-data? #:text (or/c #f string?) #:children (listof item?))
+             item?)]
+  [item? (-> any/c boolean?)]
+  [item-key (-> item? any/c)]
+  [item-label (-> item? any/c)]
+  [item-cells (-> item? any/c)]
+  [item-detail (-> item? any/c)]
+  [item-icon (-> item? any/c)]
+  [item-enabled? (-> item? any/c)]
+  [item-presents (-> item? any/c)]
+  [item-text (-> item? any/c)]
+  [item-children (-> item? any/c)]
+  [action-data (->* (symbol? string?) (#:keys (listof shortcut/c) #:enabled? boolean?) action-data?)]
+  [action-data? (-> any/c boolean?)]
+  [action-data-id (-> action-data? any/c)]
+  [action-data-title (-> action-data? any/c)]
+  [action-data-keys (-> action-data? any/c)]
+  [action-data-enabled? (-> action-data? any/c)]
+  [struct view-event ([id symbol?] [key plain-data?] [value plain-data?])]))
+
+(define (item key label #:cells [cells '()] #:detail [detail #f] #:icon [icon #f] #:enabled? [enabled? #t]
+              #:presents [presents #f] #:text [text #f] #:children [children '()])
+  (item* key label cells detail icon enabled? presents text children))
+(define (action-data id title #:keys [keys '()] #:enabled? [enabled? #t])
+  (action-data* id title keys enabled?))
+
+(define unset (string->uninterned-symbol "unset"))
+(define event-id/c (or/c #f symbol?))
+(define (describe kind key names given children)
+  (view-data kind key
+             (for/hasheq ([n (in-list names)] [v (in-list given)] #:unless (eq? v unset)) (values n v))
+             (filter values children)))
+
+;; One constructor for each kind, named kind/data: a keyword for each of its properties, its content
+;; as an optional first argument, or its children as the rest.
+(define-syntax (define-constructors stx)
+  (define (constructor k)
+    (define content (kind-content k))
+    (define specs (for/list ([p (in-list (kind-properties k))] #:unless (eq? (property-spec-name p) content)) p))
+    (define names (map property-spec-name specs))
+    (with-syntax ([name (format-id stx "~a/data" k)]
+                  [kind k]
+                  [(id ...) (generate-temporaries names)]
+                  [(prop ...) names]
+                  [(kw ...) (for/list ([n (in-list names)]) (string->keyword (symbol->string n)))]
+                  [(value/c ...) (for/list ([p (in-list specs)]) (if (callback-property? p) #'event-id/c #'plain-data?))])
+      (with-syntax ([((arg ...) ...) #'((kw [id unset]) ...)]
+                    [((dom ...) ...) #'((kw value/c) ...)])
+        (cond
+          [content
+           #`(begin
+               (provide (contract-out [name (->* () (plain-data? #:key plain-data? dom ... ...) view-data?)]))
+               (define (name [content unset] #:key [key #f] arg ... ...)
+                 (describe 'kind key '(#,content prop ...) (list content id ...) '())))]
+          [else
+           #`(begin
+               (provide (contract-out [name (->* () (#:key plain-data? dom ... ...) #:rest (listof (or/c #f view-data?)) view-data?)]))
+               (define (name #:key [key #f] arg ... ... . children)
+                 (describe 'kind key '(prop ...) (list id ...) children)))]))))
+  #`(begin #,@(map constructor view-kinds)))
+(define-constructors)

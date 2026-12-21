@@ -6,26 +6,45 @@
 ;;   (keyed-children! parent items-signal #:key key #:make make)
 ;;       parent's children follow items-signal (a signal list): (key item) names each item's
 ;;       element, (make item) builds the element for an item it has not seen. Kept elements are
-;;       reordered, not rebuilt.
+;;       reordered, not rebuilt. When make gives inputs (element.rkt) in place of an element, an item
+;;       that changed under its key updates its element, which stays, in what differs. A list equal?
+;;       to the last one is no work.
 ;;   elements/signal-view.rkt's keyed-view is the usual way to use it.
 ;;
 ;; An element's properties bind to signals by being given one (element.rkt), so components are
 ;; ordinary closures: (define (name-row name-sig) (row (text name-sig) ...)).
 (require racket/contract/base racket/list "private/element.rkt" "signal.rkt" "layout.rkt")
 (provide (contract-out
-          [keyed-children! (->* (element? signal? #:make (-> any/c element?)) (#:key (-> any/c any/c)) any)]))
+          [keyed-children! (->* (element? signal? #:make (-> any/c (or/c element? inputs?))) (#:key (-> any/c any/c)) any)]))
 
 (define (keyed-children! parent items #:key [key values] #:make make)
   (define by-key (make-hash))                  ; key -> element
+  (define item-of (make-hash))                 ; key -> the item its element was last made from
+  (define shown #f)                            ; the last list
   (define (reconcile! lst)
+    (unless (and shown (equal? lst shown)) (reconcile-changed! lst))
+    (set! shown lst))
+  ;; the element for item, whose key is k: the one it has (was), brought up to date, or a new one
+  (define (element-for item k was)
+    (cond
+      [(and was (or (not (element-inputs was)) (equal? item (hash-ref item-of k)))) was]
+      [else
+       (define v (make item))
+       (cond [(element? v) (set-element-key! v k) v]
+             [was (update-element! was (inputs-with-key v k))]
+             [else (inputs->element (inputs-with-key v k))])]))
+  (define (reconcile-changed! lst)
     (define keys (map key lst))
-    (unless (= (length (remove-duplicates keys)) (length keys))
+    (when (check-duplicates keys)
       (raise-arguments-error 'keyed-children! "keys must be unique" "keys" keys))
     (define kids
       (for/list ([item (in-list lst)] [k (in-list keys)])
-        (or (hash-ref by-key k #f)
-            (let ([el (make item)]) (set-element-key! el k) (hash-set! by-key k el) el))))
-    (for ([k (in-list (hash-keys by-key))] #:unless (member k keys)) (hash-remove! by-key k))
+        (define el (element-for item k (hash-ref by-key k #f)))
+        (hash-set! by-key k el)
+        (hash-set! item-of k item)
+        el))
+    (define now (for/hash ([k (in-list keys)]) (values k #t)))
+    (for ([k (in-list (hash-keys by-key))] #:unless (hash-ref now k #f)) (hash-remove! by-key k) (hash-remove! item-of k))
     (set-children! parent kids))
   (reconcile! (signal-ref items))
   (define wb (make-weak-box parent))

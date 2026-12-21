@@ -387,3 +387,139 @@
   (headless-key! hl 'end)
   (headless-key! hl #\d)
   (check-equal? (text-field-value f) "abcd" "keys it was not given still edit"))
+
+;; ---- the child list (rally #131) --------------------------------------------------------------------
+
+(test-case "children: appends join the list in order, however reads and appends interleave"
+  (define p (column))
+  (define ks (for/list ([i 5]) (boxy)))
+  (append-child! p (first ks)) (append-child! p (second ks))
+  (check-equal? (element-children p) (take ks 2))
+  (append-child! p (third ks))
+  (insert-child! p (fifth ks) 1)
+  (append-child! p (fourth ks))
+  (check-equal? (element-children p) (list (first ks) (fifth ks) (second ks) (third ks) (fourth ks)))
+  (remove-child! p (fifth ks))
+  (check-equal? (element-children p) (take ks 4))
+  (check-false (element-parent (fifth ks))))
+
+(test-case "children: appending an element takes it from the parent it had"
+  (define k (boxy))
+  (define a (column k)) (define b (column))
+  (append-child! b k)
+  (check-equal? (element-children a) '())
+  (check-equal? (element-children b) (list k))
+  (check-eq? (element-parent k) b))
+
+(test-case "set-children!: one pass; a child that stays is not laid out again, wherever it stands"
+  (define laid '())
+  (define-element probe
+    #:properties (properties [n 0])
+    #:layout (lambda (el c) (set! laid (cons (property el 'n) laid)) (bc-constrain c (size 10 10))))
+  (define ks (for/list ([i 6]) (probe #:n i)))
+  (define p (apply column ks))
+  (define hl (make-headless p #:theme light-theme))
+  (set! laid '())
+  (define new (probe #:n 9))
+  ;; the first leaves, one arrives, the rest are reversed
+  (set-children! p (cons new (reverse (cdr ks))))
+  (headless-frame! hl)
+  (check-equal? laid '(9) "only the one that arrived is laid out")
+  (check-equal? (map (lambda (k) (rect-y (element-bounds k))) (element-children p)) '(0 10 20 30 40 50)
+                "and all are placed in the new order")
+  (check-false (element-parent (car ks)))
+  (check-eq? (element-parent new) p)
+  (check-not-false (element-style-map new) "the arrival was styled")
+  (check-exn #rx"given twice" (lambda () (set-children! p (list new new)))))
+
+(test-case "set-children!: an element that arrives with a subtree has all of it styled and painted"
+  (define painted '())
+  (define-element dot
+    #:properties (properties [n 0])
+    #:intrinsic (lambda (el) (size 10 10))
+    #:paint (lambda (el g w h) (set! painted (cons (property el 'n) painted))))
+  (define p (column (dot #:n 0)))
+  (define hl (make-headless p #:theme light-theme))
+  (set! painted '())
+  (set-children! p (list (column (dot #:n 1) (row (dot #:n 2)))))
+  (headless-frame! hl)
+  (check-equal? (sort painted <) '(1 2)))
+
+;; ---- context without walking (rally #132) -----------------------------------------------------------
+
+(test-case "context: a read straight after a change sees it, with no frame between and with no root"
+  (define leaf (boxy))
+  (define mid (column leaf))
+  (define top (column mid))
+  (check-equal? (property leaf 'direction) 'ltr)
+  (check-true (element-enabled? leaf))
+  (set-property! top 'direction 'rtl)
+  (check-equal? (property leaf 'direction) 'rtl "an ancestor's value, at once")
+  (let-values ([(v src) (property-source leaf 'direction)]) (check-equal? src 'context))
+  (set-property! mid 'direction 'ltr)
+  (check-equal? (property leaf 'direction) 'ltr "the nearest ancestor that sets it")
+  (clear-property! mid 'direction)
+  (check-equal? (property leaf 'direction) 'rtl)
+  (set-property! top 'enabled? #f)
+  (check-false (element-enabled? leaf))
+  (check-not-false (memq 'disabled (element-style-states leaf)))
+  (set-property! top 'enabled? #t)
+  (check-true (element-enabled? leaf)))
+
+(test-case "context: an element that moves takes the context of where it is"
+  (define leaf (boxy))
+  (define a (column #:direction 'rtl leaf))
+  (define b (column #:enabled? #f))
+  (check-equal? (property leaf 'direction) 'rtl)
+  (append-child! b leaf)
+  (check-equal? (property leaf 'direction) 'ltr)
+  (check-false (element-enabled? leaf))
+  (remove-child! b leaf)
+  (check-true (element-enabled? leaf) "and on its own, its own"))
+
+(test-case "context: the root's theme and scale reach the tree; a thunk theme is asked each time"
+  (define leaf (boxy))
+  (define which light-theme)
+  (define hl (make-headless (column (column leaf)) #:theme (lambda () which) #:scale 2))
+  (check-eq? (element-theme leaf) light-theme)
+  (check-equal? (property leaf 'scale) 2)
+  (set! which dark-theme)
+  (check-eq? (element-theme leaf) dark-theme "no cache holds a thunk's answer")
+  (headless-resize! hl 400 300 3)
+  (check-equal? (property leaf 'scale) 3))
+
+(test-case "context: focusable needs every ancestor visible and enabled; a hidden subtree leaves the Tab order"
+  (define b1 (button "one")) (define b2 (button "two")) (define b3 (button "three"))
+  (define group (column b2))
+  (define hl (make-headless (column b1 group b3) #:theme light-theme))
+  (define r (headless-root hl))
+  (check-equal? (focus-order r) (list b1 b2 b3))
+  (set-property! group 'visible? #f)
+  (check-false (element-focusable? b2))
+  (check-equal? (focus-order r) (list b1 b3))
+  (set-property! group 'visible? #t)
+  (set-property! group 'enabled? #f)
+  (check-equal? (focus-order r) (list b1 b3))
+  (set-property! group 'enabled? #t)
+  (check-equal? (focus-order r) (list b1 b2 b3)))
+
+(test-case "context: a property set on a subtree's top marks the subtree, and the root hears of it once"
+  (define laid 0)
+  (define-element probe
+    #:layout (lambda (el c) (set! laid (add1 laid)) (bc-constrain c (size 10 10))))
+  (define group (column (probe) (column (probe) (probe))))
+  (define hl (make-headless (column group (probe)) #:theme light-theme))
+  (set! laid 0)
+  (set-property! group 'direction 'rtl)       ; measure, inherited
+  (headless-frame! hl)
+  (check-equal? laid 3 "the subtree's three, not the one beside it"))
+
+(test-case "routing: each ancestor sees the pointer in its own coordinates"
+  (define seen '())
+  (define (see name) (lambda (e) (set! seen (cons (list name (event-x e) (event-y e)) seen)) #f))
+  (define inner (catcher #:handler (see 'inner) (boxy #:w 20 #:h 20)))
+  (define outer (catcher #:handler (see 'outer) (column #:padding 10 inner)))
+  (define hl (make-headless (column #:padding 5 outer) #:theme light-theme))
+  (headless-down! hl 20 22)
+  (check-equal? (reverse (filter (lambda (s) (memq (car s) '(inner outer))) seen))
+                '((inner 5 7) (outer 15 17))))

@@ -6,6 +6,7 @@
 ;;
 ;;   (layout-child! el bc) -> size     cached while el is clean and bc is the same
 ;;   (place-child! el x y)             x, y in the parent's coordinates; edges rounded, not sizes
+;;   (relayout! el) -> boolean         a relayout boundary laid out again in place (root.rkt's frame)
 ;;   (intrinsic-size el) -> size       cached until el's size may have changed
 ;;
 ;; The panels: stack (a row or a column, gaps not margins, children stretch across by default and
@@ -17,6 +18,7 @@
          (contract-out
           [layout-child! (-> element? bc? size?)]
           [place-child! (-> element? real? real? any)]
+          [relayout! (-> element? boolean?)]
           [intrinsic-size (-> element? size?)]
           [in-flow-children (-> element? (listof element?))]
           [row? (-> any/c boolean?)]
@@ -40,16 +42,27 @@
 
 (define (layout-child! el c)
   (cond
-    [(not (element-visible? el)) (set-element-size! el (size 0 0)) (size 0 0)]
+    [(not (element-visible? el)) (set-element-size! el (size 0 0)) (set-element-boundary?! el #f) (size 0 0)]
     [(and (not (flag? el 'measure)) (equal? (element-last-c el) c)) (element-size el)]
     [else
      (define c* (own-constraints el c))
+     ;; a relayout boundary (design §6): its size cannot follow its content
+     (set-element-boundary?! el (or (element-type-relayout-boundary? (element-type el)) (bc-tight? c*)))
      (define s (bc-constrain c* ((element-type-layout (element-type el)) el c*)))
      (unless (equal? s (element-size el)) (invalidate! el '(paint)))
      (set-element-size! el s)
      (set-element-last-c! el c)
      (clear-flag! el 'measure) (clear-flag! el 'arrange)
      s]))
+
+;; Lays a relayout boundary out again where it stands, under the constraints it last had: the root
+;; does this for a boundary that something below marked. #t when its size is what it was, so nothing
+;; above it has to know; #f when it changed (a type that declared itself a boundary and grew) or it
+;; was never laid out, and its parent must be laid out after all.
+(define (relayout! el)
+  (define c (element-last-c el))
+  (define before (element-size el))
+  (and c (equal? (layout-child! el c) before)))
 
 (define (place-child! el x y)
   (define s (element-size el))

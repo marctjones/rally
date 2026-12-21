@@ -8,7 +8,7 @@
 ;;   icon.rkt         Fluent UI System Icons (a subset, icons/fluent.rkt), drawn as paths
 ;;   theme.rkt        a theme: colours, fonts, type ramp, metrics and axes as one immutable value
 ;;   look.rkt         the shared state (cstate), metrics and parts every control draws
-;;   field-model.rkt  the one-line text field's model, on a rackmac-text editor state
+;;   field-model.rkt  the one-line text field's model, on a rally-text editor state
 ;;
 ;; The rest is required by path until the packages are split (rally #1):
 ;;   signal.rkt, action.rkt, semantics.rkt, invoker.rkt   state, what a person can do, what things mean,
@@ -17,6 +17,5 @@
 ;;   layout.rkt, elements/, controls/, theme/default.rkt, style.rkt, view.rkt   what a window is made of
 ;;   accessibility.rkt, input.rkt, root.rkt, host/headless.rkt   the tree as read, events, frames, tests
 ;;   host/window.rkt  windows, on the operating system's own host
-;; host/gui/main.rkt, the racket/gui controls Rackmac still uses, goes with rally #77.
-(require "gfx.rkt" "color.rkt" "icon.rkt" "theme.rkt" "look.rkt" "field-model.rkt" "host/gui/main.rkt")
-(provide (all-from-out "gfx.rkt" "color.rkt" "icon.rkt" "theme.rkt" "look.rkt" "field-model.rkt" "host/gui/main.rkt"))
+(require "gfx.rkt" "color.rkt" "icon.rkt" "theme.rkt" "look.rkt" "field-model.rkt")
+(provide (all-from-out "gfx.rkt" "color.rkt" "icon.rkt" "theme.rkt" "look.rkt" "field-model.rkt"))

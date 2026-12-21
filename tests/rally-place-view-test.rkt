@@ -1,0 +1,66 @@
+#lang racket/base
+;; A view described in one place and drawn in another, and its events back (rally #129).
+(require rackunit racket/list racket/match racket/place syntax/location
+         "../controls/place-view.rkt" "../view-data.rkt" "../element.rkt" "../signal.rkt" "../layout.rkt" "../root.rkt" "../geom.rkt"
+         "../invoker.rkt" (only-in "../private/element.rkt" fresh-element-id)
+         "../elements/signal-view.rkt" "../elements/text-field.rkt" "../host/headless.rkt" "../theme/default.rkt")
+
+;; The other place: a to-do list. It sends the view after every event, whether or not it changed.
+(module guest racket/base
+  (require racket/match racket/place "../view-data.rkt")
+  (provide main)
+  (define (view draft items)
+    (column/data #:gap 4
+                 (field/data draft #:key 'draft #:on-change 'typed)
+                 (button/data "Add" #:key 'add #:action 'add)
+                 (list/data (for/list ([i (in-list items)]) (item i i #:presents (list 'todo i))) #:key 'todo #:on-select 'chosen)
+                 (text/data (format "~a to do" (length items)))))
+  (define (main ch)
+    (let loop ([draft ""] [items '("Write")])
+      (place-channel-put ch (view draft items))
+      (match (place-channel-get ch)
+        [(view-event 'typed 'draft s) (loop s items)]
+        [(view-event 'add _ _) (loop "" (append items (list draft)))]
+        [(view-event 'chosen 'todo _) (loop draft items)]
+        ['garbage (place-channel-put ch (vector 'not 'a 'view)) (loop draft items)]))))
+
+;; Runs frames until ready? holds, for at most ten seconds.
+(define (frames-until! hl ready?)
+  (define end (+ (current-inexact-milliseconds) 10000))
+  (let loop ()
+    (headless-frame! hl)
+    (cond [(ready?) #t]
+          [(> (current-inexact-milliseconds) end) #f]
+          [else (sleep 0.01) (loop)])))
+
+(test-case "a view described in one place is drawn in another, and its events come back"
+  (define cust (make-custodian))
+  (parameterize ([current-custodian cust])
+    (define-values (p in out err) (dynamic-place* (quote-module-path guest) 'main #:in #f #:out (current-output-port) #:err (current-error-port)))
+    (define v (place-view p #:grow 1))
+    (define hl (make-headless (column v) #:height 400 #:theme light-theme))
+    (define (kids) (element-children (signal-view-child v)))
+    (define (said) (and (= (length (kids)) 4) (property (fourth (kids)) 'text)))
+    (check-true (frames-until! hl (lambda () (equal? (said) "1 to do"))))
+    (match-define (list field add todo _) (kids))
+    (root-focus! (headless-root hl) field)
+    (for ([c "Rest"]) (headless-key! hl c))
+    (check-equal? (text-field-value field) "Rest" "typing does not wait for the other place")
+    (define b (element-absolute-bounds add))
+    (headless-click! hl (+ (rect-x b) 10) (+ (rect-y b) 10))
+    (check-true (frames-until! hl (lambda () (equal? (said) "2 to do"))))
+    (check-equal? (kids) (list field add todo (fourth (kids))) "the elements stayed")
+    (check-true (frames-until! hl (lambda () (equal? (text-field-value field) ""))))
+    ;; an event whose answer is an equal view: the message is new, and nothing is made
+    (define id (fresh-element-id))
+    (root-focus! (headless-root hl) todo) (headless-key! hl 'down)
+    (sleep 0.2) (headless-frame! hl)
+    (check-equal? (- (fresh-element-id) id) 1)
+    ;; what is not a view is reported, and the view stays
+    (define reports 0)
+    (parameterize ([current-invoker (lambda (thunk default) (with-handlers ([exn:fail? (lambda (e) (set! reports (add1 reports)) default)]) (thunk)))])
+      (place-channel-put p 'garbage)
+      (frames-until! hl (lambda () (positive? reports))))
+    (headless-frame! hl)
+    (check-equal? (said) "2 to do"))
+  (custodian-shutdown-all cust))

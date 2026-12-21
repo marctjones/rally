@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Every procedure a host gives the OS is made by one guarded form (rally #117): the names that make an
 ;; unguarded one appear only in the two modules that define it. Reads the sources, so it runs on every
-;; platform. host/gui/ goes with rally #77.
+;; platform.
 (require rackunit racket/file racket/path racket/runtime-path racket/string)
 (define-runtime-path host-dir "../host")
 (define host (simple-form-path host-dir))
