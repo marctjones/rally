@@ -57,6 +57,10 @@
 (define VK_CONTROL #x11) (define VK_TAB 9) (define VK_RIGHT #x27) (define VK_BACK 8)
 (define GW_ENABLEDPOPUP 6) (define TDM_CLICK_BUTTON (+ #x400 102)) (define IDOK 1) (define IDCANCEL 2)
 
+;; each check names itself first (stderr, unbuffered), so a CI log shows where a hang is
+(define-syntax-rule (check-case name body ...)
+  (begin (eprintf "-- ~a\n" name) (test-case name body ...)))
+
 (define (settle [n 6]) (for ([_ (in-range n)]) (run-host-step! #:timeout 0.02)))
 (define (lparam x y) (bitwise-ior (bitwise-and x #xFFFF) (arithmetic-shift (bitwise-and y #xFFFF) 16)))
 
@@ -86,11 +90,11 @@
 (define (px v) (exact-floor (* scale v)))
 (define (exact-floor v) (inexact->exact (floor v)))
 
-(test-case "no racket/gui in the process"
+(check-case "no racket/gui in the process"
   (check-false (module-declared? 'racket/gui/base #f))
   (check-false (module-declared? 'mred #f)))
 
-(test-case "the window shows Rally's tree: the presented pixels are the headless host's"
+(check-case "the window shows Rally's tree: the presented pixels are the headless host's"
   (check-true (> (rect-w (element-bounds ok)) 0))
   (check-true (pair? (native-window-frame-times w)) "frames ran")
   (define hl (make-headless (tree (button "OK") (text-field #:value "ab")) #:width 320 #:height 160 #:scale scale #:theme light-theme))
@@ -101,7 +105,7 @@
     (send bm get-argb-pixels x y 1 1 p #f #t #:unscaled? #t)
     (check-equal? (presented-argb h x y) (bytes->list p) (format "pixel ~a" pt))))
 
-(test-case "the window's client area is the size asked for, in points at the window's DPI"
+(check-case "the window's client area is the size asked for, in points at the window's DPI"
   (define rc (make-bytes 16 0))
   (GetClientRect hwnd rc)
   (check-equal? (integer-bytes->integer rc #t #f 8 12) (inexact->exact (round (* scale 320))))
@@ -116,7 +120,7 @@
 (define (key! vk) (SendMessageW hwnd WM_KEYDOWN vk 1) (settle))
 (define (char! c) (SendMessageW hwnd WM_CHAR (char->integer c) 1) (settle))
 
-(test-case "a click reaches the button; keys reach the focused field"
+(check-case "a click reaches the button; keys reach the focused field"
   (define b (element-absolute-bounds ok))
   (click! (+ (rect-x b) 8) (+ (rect-y b) 8))
   (check-equal? clicks 1)
@@ -132,28 +136,28 @@
   (with-keys-down (list VK_CONTROL) (lambda () (key! (char->integer #\Z))))
   (check-equal? (text-field-value name) "abc" "Control-Z reaches the field as z with control"))
 
-(test-case "a key posted to the window goes through the message loop: TranslateMessage makes its character"
+(check-case "a key posted to the window goes through the message loop: TranslateMessage makes its character"
   (define before (text-field-value name))
   (define scan (MapVirtualKeyW (char->integer #\D) 0))
   (PostMessageW hwnd WM_KEYDOWN (char->integer #\D) (bitwise-ior 1 (arithmetic-shift scan 16)))
   (settle)
   (check-equal? (text-field-value name) (string-append before "d")))
 
-(test-case "a character outside the BMP comes as two WM_CHARs and arrives as one character"
+(check-case "a character outside the BMP comes as two WM_CHARs and arrives as one character"
   (define before (text-field-value name))
   (SendMessageW hwnd WM_CHAR #xD83D 1)
   (SendMessageW hwnd WM_CHAR #xDE00 1)
   (settle)
   (check-equal? (text-field-value name) (string-append before "\U1F600")))
 
-(test-case "an input method's composition ending with nothing committed clears it"
+(check-case "an input method's composition ending with nothing committed clears it"
   (SendMessageW hwnd WM_IME_ENDCOMPOSITION 0 0)
   (settle)
   (check-false ((from "backend.rkt" 'win32-window-composition) h)))
 
 ;; ---- the menu bar --------------------------------------------------------------------------------
 
-(test-case "the menu bar is native and updated in place: no USER handle after the first"
+(check-case "the menu bar is native and updated in place: no USER handle after the first"
   (define ran 0)
   (define saved 0)
   (define (bar n)
@@ -194,7 +198,7 @@
 
 ;; ---- host services ---------------------------------------------------------------------------------
 
-(test-case "call-soon and call-after run on the driver's thread; a cancelled timer never runs"
+(check-case "call-soon and call-after run on the driver's thread; a cancelled timer never runs"
   (define log '())
   (call-soon (lambda () (set! log (cons 'soon log))))
   (define cancel (call-after 10 (lambda () (set! log (cons 'cancelled log)))))
@@ -203,7 +207,7 @@
   (for ([_ (in-range 50)] #:break (memq 'after log)) (run-host-step! #:timeout 0.02))
   (check-equal? (reverse log) '(soon after)))
 
-(test-case "the clipboard is Windows' (CF_UNICODETEXT, CRLF lines); the appearance is the setting's"
+(check-case "the clipboard is Windows' (CF_UNICODETEXT, CRLF lines); the appearance is the setting's"
   (set-clipboard-text! "rally on win32\nsecond line \U1F600")
   (check-equal? (clipboard-text) "rally on win32\nsecond line \U1F600")
   (check-not-false (memq (system-appearance) '(light dark))))
@@ -218,7 +222,7 @@
   (set! id (SetTimer #f 0 200 proc))
   proc)   ; kept by the caller while the dialog runs
 
-(test-case "an alert is a task dialog with the buttons' own labels; the answer is the button's index"
+(check-case "an alert is a task dialog with the buttons' own labels; the answer is the button's index"
   (define keep (answer-dialog-with! (lambda (dlg) (SendMessageW dlg TDM_CLICK_BUTTON 101 0))))
   (define answer (wait-for-answer
                   (lambda (done) (ask-choice w "Save changes?" '("Save" "Don't Save" "Cancel") done
@@ -227,12 +231,12 @@
   (check-equal? answer 1 "the second button")
   (void keep))
 
-(test-case "Escape (IDCANCEL) dismisses an alert: #f"
+(check-case "Escape (IDCANCEL) dismisses an alert: #f"
   (define keep (answer-dialog-with! (lambda (dlg) (PostMessageW dlg WM_COMMAND IDCANCEL 0))))
   (check-false (wait-for-answer (lambda (done) (ask-choice w "Really?" '("OK") done))))
   (void keep))
 
-(test-case "an open dialog cancelled answers #f; a save dialog answers the folder and name given"
+(check-case "an open dialog cancelled answers #f; a save dialog answers the folder and name given"
   (define keep (answer-dialog-with! (lambda (dlg) (PostMessageW dlg WM_COMMAND IDCANCEL 0))))
   (check-false (wait-for-answer (lambda (done) (choose-file w 'open done #:title "Pick a note"
                                                             #:filters '(("Markdown" ("*.md")) ("All files" ("*.*")))))))
@@ -260,7 +264,7 @@ if ($ok) { $ok.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Patt
 PS
   )
 
-(test-case "UI Automation reads the tree AccessKit serves and presses the button (when librally_accesskit is built)"
+(check-case "UI Automation reads the tree AccessKit serves and presses the button (when librally_accesskit is built)"
   (cond
     [(not (file-exists? ak-lib)) (printf "win32 host: AccessKit library not built; UI Automation not checked\n")]
     [else
@@ -293,7 +297,7 @@ PS
 
 ;; ---- resize, close, handles ----------------------------------------------------------------------------
 
-(test-case "a resize lays out at the new size"
+(check-case "a resize lays out at the new size"
   (define wr (make-bytes 16 0))
   (GetWindowRect hwnd wr)
   (define (at i) (integer-bytes->integer wr #t #f (* 4 i) (* 4 (add1 i))))
@@ -302,7 +306,7 @@ PS
   (check-= (root-width r) 400 1)
   (check-= (root-height r) 200 1))
 
-(test-case "many windows opened, drawn, given menu bars and closed leave no GDI, USER or kernel handle behind"
+(check-case "many windows opened, drawn, given menu bars and closed leave no GDI, USER or kernel handle behind"
   (define bar (menu-bar (bar-menu "File" (menu-command "Close" void #:shortcut '(control #\w))) (bar-menu "Help" (menu-command "About" void))))
   (define (cycle!)
     (define w2 (open-window (column #:padding 8 (button "One") (text-field #:value "two")) #:title "cycle" #:width 300 #:height 200
@@ -325,7 +329,7 @@ PS
   ;; kernel handles: Racket's own (threads, timers) may vary a little; a leak would be 40 or more
   (check-true (<= (hash-ref after 'kernel) (+ (hash-ref before 'kernel) 8)) "kernel handles"))
 
-(test-case "the close box closes, after the program hears it"
+(check-case "the close box closes, after the program hears it"
   (SendMessageW hwnd WM_CLOSE 0 0)
   (settle)
   (check-true (window-closed? w))

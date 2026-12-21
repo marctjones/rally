@@ -47,6 +47,7 @@ jobs:
         run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | xargs -n 15 raco make -v
       - name: Test (macOS, Windows)
         if: runner.os != 'Linux'
+        timeout-minutes: 15
         run: raco test tests
       - name: Test (Linux, under a virtual display)
         if: runner.os == 'Linux'
@@ -123,11 +124,13 @@ jobs:
       - name: Compile
         run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | grep -v property-test | xargs -n 15 raco make -v
       - name: Win32 host checks
+        timeout-minutes: 8
         env:
           RALLY_HOST: win32
           RALLY_NO_ACTIVATE: '1'
         run: raco test tests/windows/win32-host-checks.rkt
       - name: Frame times, Win32 host
+        timeout-minutes: 8
         env:
           RALLY_HOST: win32
           RALLY_NO_ACTIVATE: '1'
