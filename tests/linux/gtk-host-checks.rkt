@@ -61,6 +61,21 @@
       (test-case "a resize reaches the root"
         (sh "xdotool windowsize ~a 400 260" wid) (run 600)
         (check-equal? (list (root-width r) (root-height r)) '(400 260)))
+      (test-case "the clipboard round-trips, and file dialogs answer a save and a cancel"
+        (native-set-clipboard-text! gtk-backend "from Rally ✓") (run 100)
+        (check-equal? (native-clipboard-text gtk-backend) "from Rally ✓")
+        (define dir (make-temporary-directory))
+        (define got 'none)
+        (native-window-choose-file! nw 'save (lambda (p) (set! got p)) #:title "Save notes" #:directory dir
+                                    #:name "out.md" #:filters '(("Markdown" ("*.md"))))
+        (run 2000)
+        (sh "xdotool search --name 'Save notes' windowfocus key Return") (run 1500)
+        (check-equal? got (list (path->string (build-path dir "out.md"))))
+        (native-window-choose-file! nw 'open (lambda (p) (set! got p)) #:title "Open notes" #:directory dir)
+        (run 2000)
+        (sh "xdotool search --name 'Open notes' windowfocus key Escape") (run 1000)
+        (check-false got "cancelled")
+        (delete-directory/files dir))
       (test-case "context menus opened and closed 300 times leave nothing behind"
         (define-values (mx my) (centre target))
         (define (cycle n) (for ([i n]) (sh "xdotool mousemove --window ~a ~a ~a click 3" wid mx my) (run 15)

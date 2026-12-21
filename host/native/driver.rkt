@@ -10,6 +10,12 @@
 ;;   (native-window-root w)  (native-window-close! w)  (native-window-render! w)
 ;;   (native-host-run! b)    runs the loop on this thread until b's last window closes
 ;;   (native-host-step! b #:timeout s)  one turn of it;  (open-windows b)
+;;   (native-host-queue! b thunk)   run thunk on the host's thread at the loop's next turn
+;;   (native-host-after! b ms thunk) -> cancel   run thunk once, ms from now (cancel: a thunk)
+;;   (native-clipboard-text b)  (native-set-clipboard-text! b s)   the system clipboard, plain text
+;;   (native-window-choose-file! w mode on-done #:title #:directory #:name #:filters #:multiple?)
+;;       an open ('open) or save ('save) dialog over w; on-done gets a list of path strings, or #f
+;;       when cancelled, on the host's thread
 ;;   (native-window-frame-times w)  milliseconds of the last frames (style, layout, paint, present),
 ;;                                  newest first, for the frame-time comparison
 ;;
@@ -38,7 +44,16 @@
   [native-window-frame-times (-> native-window? (listof real?))]
   [native-host-run! (->* (backend?) (#:until (-> boolean?)) void?)]
   [native-host-step! (->* (backend?) (#:timeout (or/c #f (>=/c 0))) void?)]
-  [open-windows (-> backend? (listof native-window?))]))
+  [open-windows (-> backend? (listof native-window?))]
+  [native-host-queue! (-> backend? (-> any) void?)]
+  [native-host-after! (-> backend? (>=/c 0) (-> any) (-> void?))]
+  [native-clipboard-text (-> backend? (or/c #f string?))]
+  [native-set-clipboard-text! (-> backend? string? void?)]
+  [native-window-choose-file! (->* (native-window? (or/c 'open 'save) (-> (or/c #f (listof string?)) any))
+                                   (#:title (or/c #f string?) #:directory (or/c #f path-string?)
+                                    #:name (or/c #f string?) #:filters (listof (list/c string? (listof string?)))
+                                    #:multiple? boolean?)
+                                   void?)]))
 
 ;; handle -> native-window, for the windows open in this process
 (define windows (make-hasheq))
@@ -135,6 +150,11 @@
 
 (define (dispatch! e)
   (cond
+    ;; even when the window closed meanwhile, the caller hears how its dialog ended
+    [(host-file-chosen? e)
+     (define k (hash-ref choosers (host-file-chosen-token e) #f))
+     (hash-remove! choosers (host-file-chosen-token e))
+     (when k (k (host-file-chosen-paths e)))]
     [(host-appearance? e)
      (for ([nw (in-hash-values windows)] #:when (native-window-follow nw))
        (root-set-theme! (native-window-root nw) ((native-window-follow nw) (host-appearance-mode e))))]
@@ -158,6 +178,7 @@
          [(host-focus? e) (void)]
          ;; a menu-bar.rkt command's action (the backend passes it as the id)
          [(host-menu? e) (let ([a (host-menu-id e)]) (when (procedure? a) (a)))]
+
          [(host-accessibility-action? e)
           (define s (native-window-session nw))
           ;; AccessKit's click is press, toggle or select, whichever the node has
@@ -172,12 +193,70 @@
         [(host-resize? e) (host-resize-window e)] [(host-frame? e) (host-frame-window e)]
         [(host-close? e) (host-close-window e)] [(host-focus? e) (host-focus-window e)]
         [(host-menu? e) (host-menu-window e)] [(host-accessibility-action? e) (host-accessibility-action-window e)]
+        [(host-file-chosen? e) (host-file-chosen-window e)]
         [else #f]))
 
 ;; An input method's composition and committed text go to the focused element, which draws the
 ;; composition inline.
 (define (text-input! r e)
   (root-text-input! r (host-text-type e) (host-text-text e) #:start (host-text-start e) #:length (host-text-length e)))
+
+;; ---- work for the host's thread: queued thunks, timers, file dialogs ---------------------------
+
+;; per backend: thunks to run at the next turn, and timers (due-ms . thunk), with a semaphore that
+;; wakes the loop when either is added from another thread
+(struct work ([queue #:mutable] [timers #:mutable] wake lock))
+(define works (make-hasheq))
+(define works-lock (make-semaphore 1))
+(define (work-of b)
+  (call-with-semaphore works-lock (lambda () (hash-ref! works b (lambda () (work '() '() (make-semaphore 0) (make-semaphore 1)))))))
+(define (locked w f) (call-with-semaphore (work-lock w) f))
+
+(define (native-host-queue! b thunk)
+  (define w (work-of b))
+  (locked w (lambda () (set-work-queue! w (append (work-queue w) (list thunk)))))
+  (semaphore-post (work-wake w)))
+
+(define (native-host-after! b ms thunk)
+  (define w (work-of b))
+  (define t (mcons (+ (current-inexact-milliseconds) ms) thunk))
+  (locked w (lambda () (set-work-timers! w (cons t (work-timers w)))))
+  (semaphore-post (work-wake w))
+  (lambda () (locked w (lambda () (set-work-timers! w (remq t (work-timers w))))) (void)))
+
+(define (run-work! b)
+  (define w (work-of b))
+  (let drain () (when (semaphore-try-wait? (work-wake w)) (drain)))
+  (let loop ()
+    (define q (locked w (lambda () (begin0 (work-queue w) (set-work-queue! w '())))))
+    (unless (null? q)
+      (for-each (lambda (f) (f)) q)
+      (loop)))
+  (define now (current-inexact-milliseconds))
+  (define-values (due later)
+    (locked w (lambda ()
+                (define-values (due later) (partition (lambda (t) (<= (mcar t) now)) (work-timers w)))
+                (set-work-timers! w later)
+                (values due later))))
+  (for ([t (in-list (sort due < #:key mcar))]) ((mcdr t))))
+
+(define (next-timer b)
+  (for/fold ([d #f]) ([t (in-list (let ([w (work-of b)]) (locked w (lambda () (work-timers w)))))])
+    (if (or (not d) (< (mcar t) d)) (mcar t) d)))
+
+(define (native-clipboard-text b) ((backend-clipboard-text b)))
+(define (native-set-clipboard-text! b s) ((backend-set-clipboard-text! b) s) (void))
+
+;; token -> on-done, for the file dialogs that are open
+(define choosers (make-hasheq))
+(define (native-window-choose-file! nw mode on-done #:title [title #f] #:directory [dir #f] #:name [name #f]
+                                    #:filters [filters '()] #:multiple? [multiple? #f])
+  (define token (gensym 'choose))
+  (hash-set! choosers token on-done)
+  ((backend-choose-file! (native-window-backend nw)) (native-window-handle nw) mode title
+                                                     (and dir (path->string (path->complete-path dir))) name filters
+                                                     (and multiple? (eq? mode 'open)) token)
+  (void))
 
 ;; ---- the loop -------------------------------------------------------------------------------
 
@@ -188,11 +267,14 @@
 
 ;; One turn: wait for the backend or the earliest deadline (or timeout seconds), then run both.
 (define (native-host-step! b #:timeout [timeout #f])
-  (define d (next-deadline b))
-  (sync/timeout timeout
+  (define d (let ([a (next-deadline b)] [t (next-timer b)]) (if (and a t) (min a t) (or a t))))
+  (define w (work-of b))
+  (sync/timeout (if (pair? (work-queue w)) 0 timeout)
                 ((backend-event-evt b))
+                (semaphore-peek-evt (work-wake w))
                 (if d (alarm-evt d) never-evt))
   (for-each dispatch! ((backend-pump! b)))
+  (run-work! b)
   (define now (current-inexact-milliseconds))
   (for ([nw (in-list (open-windows b))])
     (define x (root-next-deadline (native-window-root nw)))

@@ -34,6 +34,11 @@
 ;; Process-wide.
 ;;   (start!)  (event-evt) -> evt  (pump!) -> (listof host-event)
 ;;   (clipboard-text) -> string or #f    (set-clipboard-text! s)
+;;   (choose-file! h mode title directory name filters multiple? token)
+;;       an open or save dialog that does not block: mode 'open or 'save; title, directory, name
+;;       strings or #f; filters (listof (list label (listof glob))), e.g. '(("Markdown" ("*.md")));
+;;       when it closes the backend posts (host-file-chosen window token paths), paths a list of
+;;       path strings, or #f when cancelled
 ;;   (appearance) -> 'light or 'dark     changes come as host-appearance events
 ;;
 ;; Host events (all transparent structs; window is a handle):
@@ -47,6 +52,7 @@
 ;;   (host-resize window w h scale)  (host-frame window)  (host-close window)
 ;;   (host-focus window in?)  (host-appearance mode)  (host-menu window id)
 ;;   (host-accessibility-action window id action arg)    an assistive technology asks for an action
+;;   (host-file-chosen window token paths)               a file dialog closed (choose-file!)
 (require racket/contract/base "../../geom.rkt")
 
 (define point/c real?)
@@ -63,21 +69,24 @@
 (struct host-appearance (mode) #:transparent)
 (struct host-menu (window id) #:transparent)
 (struct host-accessibility-action (window id action arg) #:transparent)
+(struct host-file-chosen (window token paths) #:transparent)
 
 (define (host-event? v)
   (or (host-pointer? v) (host-wheel? v) (host-key? v) (host-text? v) (host-resize? v) (host-frame? v)
-      (host-close? v) (host-focus? v) (host-appearance? v) (host-menu? v) (host-accessibility-action? v)))
+      (host-close? v) (host-focus? v) (host-appearance? v) (host-menu? v) (host-accessibility-action? v)
+      (host-file-chosen? v)))
 
 (struct backend (name start! event-evt pump!
                  open-window window-present! window-size window-scale window-set-title! window-close!
                  window-request-frame! window-set-input-rect! window-set-input-enabled!
                  window-set-menu-bar! window-attach-accessibility!
-                 clipboard-text set-clipboard-text! appearance))
+                 clipboard-text set-clipboard-text! appearance choose-file!))
 
 (provide
  (struct-out host-pointer) (struct-out host-wheel) (struct-out host-key) (struct-out host-text)
  (struct-out host-resize) (struct-out host-frame) (struct-out host-close) (struct-out host-focus)
  (struct-out host-appearance) (struct-out host-menu) (struct-out host-accessibility-action)
+ (struct-out host-file-chosen)
  (contract-out
   [host-event? (-> any/c boolean?)]
   [struct backend
@@ -98,4 +107,6 @@
      [window-attach-accessibility! (-> any/c (-> any/c) (or/c #f (-> any/c any)))]
      [clipboard-text (-> (or/c #f string?))]
      [set-clipboard-text! (-> string? any)]
-     [appearance (-> (or/c 'light 'dark))])]))
+     [appearance (-> (or/c 'light 'dark))]
+     [choose-file! (-> any/c (or/c 'open 'save) (or/c #f string?) (or/c #f string?) (or/c #f string?)
+                       (listof (list/c string? (listof string?))) boolean? any/c any)])]))
