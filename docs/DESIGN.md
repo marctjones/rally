@@ -38,7 +38,7 @@ Three facts bound everything else:
    kernel has values, transactions and `gen:presentable`; Rally has none of them and requires none of them.
    Rally offers hooks that carry an application's values opaquely, and Rackmac fills them.
 2. **No racket/gui.** Windows open only on the native hosts (owner decision, 2026-12-21: no racket/gui
-   anywhere, no fallback). `host/gui/` remains only until Rackmac stops using its pieces, and then goes (#77).
+   anywhere, no fallback). The old `host/gui/` is deleted (#77), and the layering test holds the whole repository to it.
 3. **One process, one interface thread.** Layout, paint and input run on the thread that opened the windows.
    Other threads post work to it. No part of the toolkit runs in a second process.
 
@@ -90,7 +90,7 @@ a contract cannot wrap; and the drawing, geometry, colour and theme modules have
 
 | Package | Where | What it holds | May require |
 | --- | --- | --- | --- |
-| `rally` | the repository root (collection `rally`) | the toolkit | `base`, `draw-lib`, the text package; `gui-lib` only for `host/gui/` until #77 |
+| `rally` | the repository root (collection `rally`) | the toolkit | `base`, `draw-lib`, the text package |
 | `rally-platform` | `rally-platform/` (collection `rally/platform`) | services with no GUI: files and watching, trash, processes, search over SQLite, paths, paper, credentials, spelling | `racket/base` and the foreign interface |
 | the text package | today `rackmac-text` in Rackmac's repository; moves here (#122) | rope, changes, history, markers, decorations, range sets | `racket/base` libraries only |
 | `rally-accesskit` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built per OS | Rust and AccessKit |
@@ -114,19 +114,16 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 | 1 Tree | properties, the invoker, signals, actions, semantics, elements | `property.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `element.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data | `layout.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt` |
 | 3 Runtime | the root, function views, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `view.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
-| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/simple-paint.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt` |
+| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt` |
 | 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
-| 8 Windows | the host facade, and the racket/gui pieces until #77 | `host/window.rkt`, everything under `host/gui/` |
+| 8 Windows | the host facade | `host/window.rkt` |
 | 9 Entry | the collection's entry and its info | `main.rkt`, `info.rkt` |
 
 Layers 6 and 7 are unused. The test checks three more rules: the top-level modules (all but `main.rkt` and
-`info.rkt`) never require racket/gui or `host/`; nothing under `host/cocoa/`, `host/gtk/`, `host/win32/` or
-`host/native/` requires racket/gui (GTK 4 cannot share a process with racket/gui's GTK 3); and `controls/`
-defines no element type.
+`info.rkt`) never require `host/`; nothing in the repository, tests and tools included, requires racket/gui (GTK 4
+cannot share a process with racket/gui's GTK 3); and `controls/` defines no element type.
 
-Known gap: `main.rkt` re-exports `host/gui/main.rkt`, so requiring `rally` still loads racket/gui, and its header
-lists an older module set. Both go with #77, after which the layering test asserts that no module requires
-racket/gui. The modules the redesign adds get their layers in section 11.
+The modules the redesign adds get their layers in section 11.
 
 ## 4. Elements and properties
 
@@ -533,8 +530,9 @@ events back to that shape. Moved as it is, it would break rule 7.
 
 ### C2. Delete host/gui (#77)
 
-Once Rackmac no longer requires `host/gui/`, it is deleted with `tests/rally-gui-host-test.rkt`, `main.rkt` stops
-re-exporting it, `gui-lib` leaves `info.rkt`, and the layering test asserts no racket/gui for the whole repository.
+Done. `host/gui/` and `tests/rally-gui-host-test.rkt` are deleted, with what only they used
+(`controls/simple-paint.rkt`, `canvas-gfx`). `main.rkt` no longer re-exports it, `gui-lib` left `info.rkt`, requiring
+`rally` opens no display, and the layering test asserts no racket/gui for the whole repository.
 
 ### C3. Views as data (#127, #128, #129, as amended)
 
