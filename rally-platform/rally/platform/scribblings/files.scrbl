@@ -92,7 +92,7 @@ added, and anything then removed is removed.
                       (file-change 'removed (string->path "/n/b") 'file)
                       (file-change 'added (string->path "/n/b") 'file)))]}
 
-@section{Backends}
+@section[#:tag "files-backends"]{Backends}
 
 @defproc[(files-backend? [v any/c]) boolean?]{Recognizes a backend.}
 

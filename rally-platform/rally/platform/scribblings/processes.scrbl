@@ -64,7 +64,7 @@ had no limit, or when it exited with code 0. On Windows the job reports the limi
 macOS the watchdog knows; on Linux the system does not tell, so a limited worker that failed answers
 @racket['unknown].}
 
-@section{Backends}
+@section[#:tag "processes-backends"]{Backends}
 
 @defproc[(processes-backend? [v any/c]) boolean?]{Recognizes a backend.}
 
