@@ -1,6 +1,6 @@
 #lang scribble/manual
 @(require scribble/example
-          (for-label racket/base racket/contract/base racket/draw
+          (for-label racket/base racket/contract/base (only-in racket/list first) racket/draw
                      rally/signal rally/action rally/invoker rally/element rally/semantics
                      rally/accessibility rally/style rally/theme rally/theme/default rally/geom rally/gfx rally/view
                      rally/layout rally/input rally/item-source rally/root
@@ -11,15 +11,17 @@
                      rally/controls/simple rally/controls/choice rally/controls/menu
                      rally/controls/icon-button rally/controls/toolbar rally/controls/tabs
                      rally/controls/tree rally/grid-source rally/elements/grid-view rally/controls/data-grid
-                     rally/menu-bar rally/elements/menu-strip))
+                     rally/menu-bar rally/elements/menu-strip
+                     rally/dock-layout rally/elements/dock))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/signal rally/action rally/invoker rally/element rally/semantics
+@(ev '(require racket/contract/base (only-in racket/list first) rally/signal rally/action rally/invoker rally/element rally/semantics
                rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/layout
                rally/elements/list-view rally/item-source rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
                rally/controls/simple rally/host/headless rally/theme/default rally/root
                rally/grid-source rally/elements/grid-view rally/controls/data-grid rally/elements/text-field
-               rally/menu-bar rally/elements/menu-strip))
+               rally/menu-bar rally/elements/menu-strip
+                     rally/dock-layout rally/elements/dock))
 
 @title{Rally: a GUI framework for Racket}
 @author{Marc Jones}
@@ -556,6 +558,135 @@ wheel, the keyboard and its scroll bars.}
                      [#:on-change on-change (or/c #f (-> real? any)) #f]
                      [first element?] [second element?])
          element?]{Two panes with a divider a person can drag or move with the arrow keys.}
+
+@subsection[#:tag "dock-layouts"]{Dock layouts}
+@defmodule[rally/dock-layout]
+How a window's panes are arranged, as one immutable value, and each change a person can make to it, as
+another. Nothing here draws: @racketmodname[rally/elements/dock] draws a layout and reports edits, the
+application keeps the layout wherever it keeps its state, and @racket[dock-apply] makes the next one.
+
+A @deftech{pane id} is any value but @racket[#f], compared with @racket[equal?], and is in a layout once.
+A @deftech{dock path} names a node: the part it is in, then the index of a child at each split on the way
+down. @racket['(center)] is the middle's node, @racket['(center 1 0)] the first child of its second child
+and @racket['(start)] the start side's node. Sides and edges are start and end, not left and right, so a
+dock under direction @racket['rtl] mirrors its layout.
+
+@defproc[(dock-layout [center dock-node?] [side dock-side?] ...) dock-layout?]{The middle, and at most one
+side panel for each side.}
+@defproc[(dock-tabs [panes (listof any/c)] [selected any/c (and (pair? panes) (car panes))]) dock-tabs?]{A
+tab group: its @tech{pane ids}, and the one that shows (@racket[#f] in an empty group).}
+@defproc[(dock-split [axis (or/c 'horizontal 'vertical)] [children (listof dock-node?)]
+                     [weights (listof (and/c rational? positive?)) (map (lambda (c) 1) children)])
+         dock-split?]{Two or more nodes in a row (@racket['horizontal]) or a column, sharing the room by weight.}
+@defproc[(dock-side [side (or/c 'start 'end 'bottom)] [content dock-node?]
+                    [#:size size (and/c rational? positive?) 240] [#:open? open? boolean? #t])
+         dock-side?]{A side panel, @racket[size] pixels wide, or high at the bottom. A closed one keeps its
+content and size.}
+@defproc[(dock-node? [v any/c]) boolean?]{A @racket[dock-tabs] or a @racket[dock-split].}
+@defthing[dock-path/c contract?]{A @tech{dock path}.}
+@deftogether[(@defproc[(dock-layout? [v any/c]) boolean?]
+              @defproc[(dock-layout-center [l dock-layout?]) dock-node?]
+              @defproc[(dock-layout-sides [l dock-layout?]) (listof dock-side?)]
+              @defproc[(dock-tabs? [v any/c]) boolean?]
+              @defproc[(dock-tabs-panes [g dock-tabs?]) list?]
+              @defproc[(dock-tabs-selected [g dock-tabs?]) any/c]
+              @defproc[(dock-split? [v any/c]) boolean?]
+              @defproc[(dock-split-axis [s dock-split?]) (or/c 'horizontal 'vertical)]
+              @defproc[(dock-split-children [s dock-split?]) (listof dock-node?)]
+              @defproc[(dock-split-weights [s dock-split?]) (listof (and/c rational? positive?))]
+              @defproc[(dock-side? [v any/c]) boolean?]
+              @defproc[(dock-side-side [s dock-side?]) (or/c 'start 'end 'bottom)]
+              @defproc[(dock-side-content [s dock-side?]) dock-node?]
+              @defproc[(dock-side-size [s dock-side?]) (and/c rational? positive?)]
+              @defproc[(dock-side-open? [s dock-side?]) boolean?])]{The parts of a layout.}
+
+@defproc[(dock-panes [v (or/c dock-layout? dock-node?)]) list?]{Every pane id: the middle's, then the sides'.}
+@defproc[(dock-find [l dock-layout?] [pane any/c]) (or/c #f dock-path/c)]{The path of the tab group
+@racket[pane] is in.}
+@defproc[(dock-node-at [l dock-layout?] [path dock-path/c]) (or/c #f dock-node?)]{}
+@defproc[(dock-first-group [l dock-layout?] [part (or/c 'center 'start 'end 'bottom)]) (or/c #f dock-path/c)]{The
+path of a part's first tab group.}
+@defproc[(dock-side-of [l dock-layout?] [side (or/c 'start 'end 'bottom)]) (or/c #f dock-side?)]{}
+@defproc[(dock-selected? [l dock-layout?] [pane any/c]) boolean?]{Whether @racket[pane] is its group's
+selected one.}
+
+@defproc[(dock-apply [l dock-layout?] [edit dock-edit?]) dock-layout?]{The layout after @racket[edit], whose
+paths are read in @racket[l]. An edit that names a pane or a node @racket[l] does not have changes nothing, so
+a stale edit is harmless. After a move, a split or a close the layout is tidied: a tab group left empty
+goes (the middle's last one, and a side panel's, stay, empty), a split left with one child becomes that
+child, and a split directly inside another of its axis joins it.}
+@defproc[(dock-edit? [v any/c]) boolean?]{One of these:}
+@defstruct*[move-tab-edit ([pane any/c] [path dock-path/c] [index exact-nonnegative-integer?])
+            #:transparent]{The pane into the tab group at @racket[path], before that group's
+@racket[index]-th other tab.}
+@defstruct*[split-edit ([pane any/c] [path dock-path/c] [edge (or/c 'start 'end 'top 'bottom)])
+            #:transparent]{The pane into a new tab group at an edge of the node at @racket[path].}
+@defstruct*[resize-edit ([path dock-path/c] [weights (listof (and/c rational? positive?))])
+            #:transparent]{New weights for the split at @racket[path].}
+@defstruct*[resize-side-edit ([side (or/c 'start 'end 'bottom)] [size (and/c rational? positive?)])
+            #:transparent]{A new size for a side panel.}
+@defstruct*[close-edit ([pane any/c]) #:transparent]{}
+@defstruct*[select-edit ([pane any/c]) #:transparent]{Shows the pane, opening its side panel if that is closed.}
+
+@defproc[(dock-insert [l dock-layout?] [pane any/c] [path dock-path/c (dock-first-group l 'center)]
+                      [#:index index (or/c #f exact-nonnegative-integer?) #f])
+         dock-layout?]{A pane the application opens, selected, in the tab group at @racket[path]; last when
+@racket[index] is @racket[#f]. One already in the layout is selected where it is.}
+@defproc[(dock-set-side-open [l dock-layout?] [side (or/c 'start 'end 'bottom)] [open? boolean?])
+         dock-layout?]{}
+
+@examples[#:eval ev
+(define l (dock-layout (dock-tabs '(notes plan)) (dock-side 'start (dock-tabs '(files)))))
+(define beside (dock-apply l (split-edit 'plan '(center) 'end)))
+(dock-layout-center beside)
+(dock-find beside 'plan)
+(code:comment "closing the pane leaves one group, so the split goes")
+(dock-layout-center (dock-apply beside (close-edit 'plan)))
+(equal? (dock-apply l (close-edit 'no-such-pane)) l)]
+
+@subsection[#:tag "dock"]{The dock}
+@defmodule[rally/elements/dock]
+@defproc[(dock [#:layout layout (or/c dock-layout? signal?)]
+               [#:pane pane (-> any/c (or/c element? inputs?))]
+               [#:tab tab (-> any/c dock-tab?) (lambda (id) (dock-tab (format "~a" id)))]
+               [#:on-edit on-edit (or/c #f (-> dock-edit? any)) #f])
+         element?]{Panes in splits, tab groups and side panels, as @racket[layout] says. The dock keeps no
+layout: what a person does is reported to @racket[on-edit], and shows once the application stores the
+layout @racket[dock-apply] makes of it. An application with undo can record the edits instead; dragging a
+divider reports an edit for each step, so it will want to join those of one drag.
+
+@racket[pane] makes a pane's element from its @tech{pane id} the first time the pane shows, and
+@racket[tab] its tab. Both are kept while the id is in the layout, wherever it moves, so a pane keeps its
+scroll position, caret and focus.
+
+Dragging a tab moves its pane: onto a strip, into the middle of a pane, near a pane's edge for a new group
+there, or to the dock's edge for a closed or empty side panel the layout has. Escape drops nothing. The
+middle button or the × closes a tab. With the keyboard, Tab stops at each group's selected tab; the
+arrows, Home and End show another pane; Control+Shift with an arrow moves the tab; Return or Down enters
+the pane; Delete closes it. A divider moves with the arrows, by one pixel with Shift.}
+@defproc[(dock-tab [title (or/c string? signal?)] [#:icon icon (or/c #f symbol? signal?) #f]
+                   [#:closable? closable? (or/c boolean? signal?) #t])
+         dock-tab?]{A pane's tab. Every element's keywords work too, @racket[#:tooltip] and
+@racket[#:context-menu] among them.}
+@defproc[(dock? [v any/c]) boolean?]{}
+@defproc[(dock-tab? [v any/c]) boolean?]{}
+@defproc[(dock-pane-element [d dock?] [pane any/c]) (or/c #f element?)]{What @racket[pane] shows, once it
+has been made. For tests and tools, as are the next two.}
+@defproc[(dock-tab-element [d dock?] [pane any/c]) (or/c #f dock-tab?)]{}
+@defproc[(dock-dividers [d dock?]) (listof element?)]{In reading order.}
+@deftogether[(@defthing[dock-type element-type?] @defthing[dock-tab-type element-type?])]{The element types,
+for @racket[inputs].}
+
+@examples[#:eval ev
+(define layout (signal (dock-layout (dock-tabs '(notes plan)) (dock-side 'start (dock-tabs '(files)) #:size 200))))
+(define d (dock #:layout layout
+                #:pane (lambda (id) (text (format "the ~a pane" id)))
+                #:on-edit (lambda (e) (signal-update! layout (lambda (l) (dock-apply l e))))))
+(define h (make-headless d #:width 800 #:height 500 #:theme light-theme))
+(code:comment "the divider's arrow key makes the side panel wider")
+(void (root-focus! (headless-root h) (first (dock-dividers d))))
+(void (headless-key! h 'right))
+(dock-side-size (dock-side-of (signal-peek layout) 'start))]
 
 @subsection{Popups}
 @defmodule[rally/elements/popup]
