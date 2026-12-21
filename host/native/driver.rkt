@@ -79,11 +79,12 @@
   (define adapter ((backend-window-attach-accessibility! (native-window-backend nw)) (native-window-handle nw) full))
   (when adapter (set-native-window-session! nw (attach-accessibility! r adapter))))
 
+;; w and h are points, which a backend may give as flonums (AppKit's are): the bitmap's are whole.
 (define (ensure-bitmap! nw w h s)
+  (define bw (max 1 (inexact->exact (ceiling w)))) (define bh (max 1 (inexact->exact (ceiling h))))
   (define bm (native-window-bitmap nw))
-  (unless (and bm (= (send bm get-width) (max 1 (ceiling w))) (= (send bm get-height) (max 1 (ceiling h)))
-               (= (send bm get-backing-scale) s))
-    (set-native-window-bitmap! nw (make-bitmap (max 1 (ceiling w)) (max 1 (ceiling h)) #f #:backing-scale s))))
+  (unless (and bm (= (send bm get-width) bw) (= (send bm get-height) bh) (= (send bm get-backing-scale) s))
+    (set-native-window-bitmap! nw (make-bitmap bw bh #f #:backing-scale s))))
 
 ;; One frame: style, layout, paint the damage into the frame bitmap, present it.
 (define (render! nw)

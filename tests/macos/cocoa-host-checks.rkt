@@ -1,0 +1,188 @@
+#lang racket/base
+;; The Cocoa host's checks (macOS, RALLY_HOST=cocoa, a process of its own: tests/rally-cocoa-host-test.rkt
+;; runs this). Input is synthesized as NSEvents sent to the window and its view, as AppKit sends them;
+;; the input method and VoiceOver are driven through the very methods they call on the view. What a
+;; person must still check by hand (2x on a Retina display, a live resize, VoiceOver speaking,
+;; typing Japanese with the system's input method) is listed in the findings for rally #52.
+(require rackunit racket/class racket/draw ffi/unsafe ffi/unsafe/objc
+         "../../geom.rkt" "../../element.rkt" "../../layout.rkt" "../../root.rkt" "../../menu-bar.rkt"
+         "../../controls/simple.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt"
+         "../../host/headless.rkt" "../../host/window.rkt"
+         (only-in "../../host/native/driver.rkt" native-window-handle native-window-frame-times open-windows))
+
+(define cocoa (build-path (let-values ([(d n _) (split-path (variable-reference->module-source (#%variable-reference)))]) d)
+                          'up 'up "host" "cocoa"))
+(define (from file name) (dynamic-require (build-path cocoa file) name))
+
+(check-eq? (current-host) 'cocoa "RALLY_HOST=cocoa selects the Cocoa host")
+
+(define _NSPoint (from "ffi.rkt" '_NSPoint))
+(define make-NSPoint (from "ffi.rkt" 'make-NSPoint))
+(define NSPoint-x (from "ffi.rkt" 'NSPoint-x)) (define NSPoint-y (from "ffi.rkt" 'NSPoint-y))
+(define _NSRect (from "ffi.rkt" '_NSRect)) (define _NSRange (from "ffi.rkt" '_NSRange))
+(define make-NSRange (from "ffi.rkt" 'make-NSRange))
+(define NSRect-origin (from "ffi.rkt" 'NSRect-origin)) (define NSRect-size (from "ffi.rkt" 'NSRect-size))
+(define NSSize-width (from "ffi.rkt" 'NSSize-width))
+(define _NSString (from "ffi.rkt" '_NSString))
+(define ns->string (from "ffi.rkt" 'ns->string))
+(define view-of (from "backend.rkt" 'window-ns-view))
+(define nswin-of (from "backend.rkt" 'window-ns-window))
+(define presented-argb (from "backend.rkt" 'window-presented-argb))
+(define present-path (from "backend.rkt" 'window-present-path))
+(define composition-of (from "backend.rkt" 'window-composition))
+(define menu-bar-items (from "menu.rkt" 'menu-bar-items))
+(define menu-item-state (from "menu.rkt" 'menu-item-state))
+(define perform-menu-command! (from "menu.rkt" 'perform-menu-command!))
+(define NSEvent (objc_lookUpClass "NSEvent"))
+(define _NSUInteger _ulong) (define _NSInteger _long)
+
+(define (settle [n 6]) (for ([_ (in-range n)]) (run-host-step! #:timeout 0.02)))
+
+;; ---- the window ------------------------------------------------------------------------------------
+
+(define clicks 0)
+(define ok (button "OK" #:action (lambda () (set! clicks (add1 clicks)))))
+(define name (text-field #:value "ab"))
+(define (tree) (column #:padding 10 #:gap 6 #:align 'start ok name))
+(define w (open-window (tree) #:title "Rally on Cocoa" #:width 320 #:height 160 #:theme light-theme))
+(define h (native-window-handle w))
+(define view (view-of h))
+(define nswin (nswin-of h))
+(tellv nswin makeKeyWindow)
+(settle)
+(define r (window-root w))
+(define scale (tell #:type _double nswin backingScaleFactor))
+(printf "cocoa host: backing scale ~a, presenting through ~a\n" scale (present-path h))
+
+(test-case "no racket/gui in the process"
+  (check-false (module-declared? 'racket/gui/base #f))
+  (check-false (module-declared? 'mred #f)))
+
+(test-case "the window shows Rally's tree: the presented pixels are the headless host's"
+  (check-true (> (rect-w (element-bounds ok)) 0))
+  (check-true (pair? (native-window-frame-times w)) "frames ran")
+  (define hl (make-headless (tree) #:width 320 #:height 160 #:scale scale #:theme light-theme))
+  (define bm (headless-bitmap hl))
+  (define px (make-bytes 4))
+  (for ([p (in-list (list (list 3 3) (list 40 20) (list 60 52) (list 300 150)))])
+    (define-values (x y) (values (inexact->exact (floor (* scale (car p)))) (inexact->exact (floor (* scale (cadr p))))))
+    (send bm get-argb-pixels x y 1 1 px #f #t #:unscaled? #t)
+    (check-equal? (presented-argb h x y) (bytes->list px) (format "pixel ~a" p))))
+
+;; ---- input -------------------------------------------------------------------------------------------
+
+;; a point in the view (y down) as the window's (y up)
+(define (window-point x y)
+  (tell #:type _NSPoint view convertPoint: #:type _NSPoint (make-NSPoint (exact->inexact x) (exact->inexact y)) toView: #f))
+(define (mouse-event type x y)
+  (tell NSEvent mouseEventWithType: #:type _NSUInteger type location: #:type _NSPoint (window-point x y)
+        modifierFlags: #:type _NSUInteger 0 timestamp: #:type _double 0.0
+        windowNumber: #:type _NSInteger (tell #:type _NSInteger nswin windowNumber) context: #f
+        eventNumber: #:type _NSInteger 0 clickCount: #:type _NSInteger 1 pressure: #:type _float 1.0))
+(define (click! x y)
+  (tellv nswin sendEvent: (mouse-event 1 x y))   ; NSEventTypeLeftMouseDown
+  (tellv nswin sendEvent: (mouse-event 2 x y))   ; NSEventTypeLeftMouseUp
+  (settle))
+(define (key-event chars code #:flags [flags 0])
+  (tell NSEvent keyEventWithType: #:type _NSUInteger 10 location: #:type _NSPoint (make-NSPoint 0.0 0.0)
+        modifierFlags: #:type _NSUInteger flags timestamp: #:type _double 0.0
+        windowNumber: #:type _NSInteger (tell #:type _NSInteger nswin windowNumber) context: #f
+        characters: #:type _NSString chars charactersIgnoringModifiers: #:type _NSString chars
+        isARepeat: #:type _BOOL #f keyCode: #:type _ushort code))
+(define (type! chars code #:flags [flags 0]) (tellv view keyDown: (key-event chars code #:flags flags)) (settle))
+
+(test-case "a click reaches the button; keys reach the focused field"
+  (define b (element-absolute-bounds ok))
+  (click! (+ (rect-x b) 8) (+ (rect-y b) 8))
+  (check-equal? clicks 1)
+  (type! "\t" 48)                                   ; Tab: the field
+  (check-eq? (root-focused r) name)
+  (type! "\uF703" 124)                              ; Right arrow: to the end
+  (type! "c" 8)
+  (check-equal? (text-field-value name) "abc" "a typing key comes through the input method as text")
+  (type! "\u7F" 51)                                 ; Backspace
+  (check-equal? (text-field-value name) "ab")
+  (type! "z" 6 #:flags (arithmetic-shift 1 20))     ; Command-Z
+  (check-equal? (text-field-value name) "abc" "a Command shortcut reaches the field"))
+
+;; ---- the input method ---------------------------------------------------------------------------------
+
+(test-case "inline composition through the view's own NSTextInputClient, no class swapping"
+  (check-true (tell #:type _BOOL view conformsToProtocol: (objc_getProtocol "NSTextInputClient")))
+  (define base (text-field-value name))
+  (tellv view setMarkedText: #:type _NSString "にほ" selectedRange: #:type _NSRange (make-NSRange 2 0)
+         replacementRange: #:type _NSRange (make-NSRange (sub1 (arithmetic-shift 1 63)) 0))
+  (settle)
+  (check-true (tell #:type _BOOL view hasMarkedText))
+  (check-equal? (composition-of h) (vector "にほ" 2 0))
+  (check-equal? (text-field-value name) base "a composition is shown, not inserted")
+  ;; the candidate window goes at the caret, on screen, inside the window
+  (define fr (tell #:type _NSRect view firstRectForCharacterRange: #:type _NSRange (make-NSRange 0 2) actualRange: #f))
+  (define wf (tell #:type _NSRect nswin frame))
+  (check-true (< (NSPoint-x (NSRect-origin wf)) (NSPoint-x (NSRect-origin fr)) (+ (NSPoint-x (NSRect-origin wf)) (NSSize-width (NSRect-size wf))))
+              "the caret rectangle is inside the window, on screen")
+  (tellv view insertText: #:type _NSString "日本" replacementRange: #:type _NSRange (make-NSRange (sub1 (arithmetic-shift 1 63)) 0))
+  (settle)
+  (check-false (tell #:type _BOOL view hasMarkedText))
+  (check-equal? (text-field-value name) (string-append base "日本")))
+
+;; ---- accessibility --------------------------------------------------------------------------------
+
+(define (children o) (let ([a (tell o accessibilityChildren)])
+                       (for/list ([i (in-range (tell #:type _NSUInteger a count))]) (tell a objectAtIndex: #:type _NSUInteger i))))
+(define (role o) (tell #:type _NSString o accessibilityRole))
+(define (ax-label o) (tell #:type _NSString o accessibilityLabel))
+(define (ax-walk o) (cons o (apply append (map ax-walk (children o)))))
+
+(test-case "VoiceOver's questions are answered by the view: roles, names, values, focus, press"
+  (define all (apply append (map ax-walk (children view))))
+  (check-true (pair? all) "the view has accessibility children")
+  (define ok-proxy (for/first ([o (in-list all)] #:when (and (equal? (role o) "AXButton") (equal? (ax-label o) "OK"))) o))
+  (check-not-false ok-proxy "the OK button is an AXButton named OK")
+  (define field (for/first ([o (in-list all)] #:when (equal? (role o) "AXTextField")) o))
+  (check-not-false field)
+  (check-equal? (ns->string (tell field accessibilityValue)) (text-field-value name))
+  (check-true (ptr-equal? (tell view accessibilityFocusedUIElement) field) "the focus is the field")
+  (check-true (ptr-equal? (tell field accessibilityParent) view))
+  ;; the same proxy for the same node, frame after frame
+  (check-true (ptr-equal? ok-proxy (for/first ([o (in-list (apply append (map ax-walk (children view))))]
+                                               #:when (equal? (ax-label o) "OK")) o)))
+  (define before clicks)
+  (check-true (tell #:type _BOOL ok-proxy accessibilityPerformPress))
+  (settle)
+  (check-equal? clicks (add1 before) "press runs the button's action")
+  (define f (tell #:type _NSRect ok-proxy accessibilityFrame))
+  (check-true (> (NSSize-width (NSRect-size f)) 0) "a frame on screen"))
+
+;; ---- the menu bar --------------------------------------------------------------------------------
+
+(test-case "the menu bar is updated in place: no item is allocated after the first"
+  (define ran 0)
+  (define (bar n)
+    (menu-bar (bar-menu "File" (menu-command (format "Open ~a" n) (lambda () (set! ran (add1 ran))) #:shortcut '(meta #\o))
+                        menu-separator
+                        (menu-command "Save" void #:enabled? (even? n) #:checked? (odd? n) #:shortcut '(meta #\s)))
+              (bar-menu "Edit" (menu-command "Undo" void #:shortcut '(meta #\z)))))
+  (set-menu-bar! (bar 0))
+  (define before (menu-bar-items))
+  (for ([n (in-range 1 1001)]) (set-menu-bar! (bar n)))
+  (define after (menu-bar-items))
+  (check-equal? (length after) (length before))
+  (check-true (andmap ptr-equal? before after) "1,000 updates, the same NSMenuItems")
+  (check-equal? (menu-item-state "Save") (list #t #f "s") "the last update's state: enabled, unchecked")
+  (perform-menu-command! "Open 1000")
+  (settle)
+  (check-equal? ran 1 "a command's action runs on the driver's thread"))
+
+;; ---- resize and close ------------------------------------------------------------------------------
+
+(test-case "a resize lays out at the new size; the close box closes"
+  (tellv nswin setContentSize: #:type (from "ffi.rkt" '_NSSize) ((from "ffi.rkt" 'make-NSSize) 400.0 200.0))
+  (settle)
+  (check-equal? (root-width r) 400)
+  (check-equal? (root-height r) 200)
+  (tellv nswin performClose: #f)
+  (settle)
+  (check-true (window-closed? w))
+  (printf "cocoa host: ~a frames, median ~a ms\n" (length (native-window-frame-times w))
+          (let ([l (sort (native-window-frame-times w) <)]) (if (null? l) 0 (list-ref l (quotient (length l) 2))))))
