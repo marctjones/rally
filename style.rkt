@@ -99,22 +99,28 @@
 
 (define cache (make-weak-hasheq))       ; theme -> (hash key -> (cons style theme))
 (define (clear-style-cache!) (hash-clear! cache))
-(define (resolve-look t type-name part states style-class)
+;; A cached look: the application's rules folded, the theme's, and the two as one map (the
+;; application's over the theme's), which every element in that state shares.
+(struct look (app own merged))
+(define (cached-look t type-name part states style-class)
   (define key (list type-name part (sort states symbol<?) style-class))
   (define per-theme (hash-ref! cache t make-hash))
-  (define hit
-    (hash-ref! per-theme key
-               (lambda ()
-                 (define-values (own app) (theme-control-rules t type-name))
-                 (cons (fold-rules app part states style-class) (fold-rules own part states style-class)))))
-  (values (car hit) (cdr hit)))
+  (hash-ref! per-theme key
+             (lambda ()
+               (define-values (own app) (theme-control-rules t type-name))
+               (define from-app (fold-rules app part states style-class))
+               (define from-theme (fold-rules own part states style-class))
+               (look from-app from-theme
+                     (for/fold ([m from-theme]) ([(k v) (in-hash from-app)]) (hash-set m k v))))))
+(define (resolve-look t type-name part states style-class)
+  (define l (cached-look t type-name part states style-class))
+  (values (look-app l) (look-own l)))
 
 ;; An element's style map: its element style's rules (the theme's, then the application's from
 ;; theme-refine) for its states and style class. The element style is its type's, or the one its
 ;; 'style property names. Lookup never walks to another element type.
 (define (apply-style! el t)
-  (define-values (s th)
-    (resolve-look t (or (property el 'style) (element-type-name (element-type el))) #f
-                  (element-style-states el) (property el 'style-class)))
-  (set-element-style-map! el (for/fold ([m th]) ([(k v) (in-hash s)]) (hash-set m k v)))
+  (define l (cached-look t (or (property el 'style) (element-type-name (element-type el))) #f
+                         (element-style-states el) (property el 'style-class)))
+  (set-element-style-map! el (look-merged l))
   (clear-flag! el 'style))

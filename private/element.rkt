@@ -48,14 +48,14 @@
          element? element-id element-type element-key set-element-key! element-parent element-children
          element-size element-bounds set-element-size! set-element-bounds! element-last-c set-element-last-c!
          element-intrinsic set-element-intrinsic! element-flags element-data element-states
-         element-style-map set-element-style-map!
+         element-style-map (rename-out [set-style-map! set-element-style-map!])
          element-owner set-element-owner!
          type-property type-properties element-is?
          property set-property! clear-property! property-source
          append-child! insert-child! remove-child! set-children! element-ancestors element-root
          element-absolute-bounds element-descendants
          add-state! remove-state! has-state? set-state!
-         invalidate! clear-flag! flag?
+         invalidate! invalidate-subtree! clear-flag! flag?
          element-focusable? element-visible? element-enabled? element-style-states
          make-element bind-property! check-bound-values? element-binding set-uncontrolled! fresh-element-id
          size/c callback/c key-spec/c element-in-flow?
@@ -158,6 +158,11 @@
          ;; its focusable descendants, wrapping (the WAI-ARIA roving tab index)
          [roving #f #:contract (or/c #f 'horizontal 'vertical)]))
 
+;; The inherited properties, which every element has, and all the names an element's context holds.
+(define inherited-names
+  (for/list ([p (in-list base-properties)] #:when (property-spec-inherits? p)) (property-spec-name p)))
+(define context-names (append '(enabled? visible?) inherited-names))
+
 (define (default-intrinsic el) (size 0 0))
 (define (default-layout el c)
   ;; a leaf: its natural size pulled inside the constraints
@@ -211,7 +216,8 @@
                  locals [style-map #:mutable]
                  [states #:mutable] [flags #:mutable]
                  [size #:mutable] [bounds #:mutable] [last-c #:mutable] [intrinsic #:mutable]
-                 [owner #:mutable] data))
+                 [owner #:mutable] data
+                 [context-cache #:mutable]))
 
 (define (element-is? v c) (and (element? v) (eq? (element-type v) c)))
 
@@ -222,7 +228,7 @@
 (define (make-element c #:key [key #f])
   (set! next-id (add1 next-id))
   (element next-id c key #f '() '() (make-hasheq) (hasheq) (seteq*) all-kinds
-           (size 0 0) (rect 0 0 0 0) #f #f #f (make-hasheq)))
+           (size 0 0) (rect 0 0 0 0) #f #f #f (make-hasheq) #f))
 (define (seteq*) '())
 
 ;; A value given for property name of type c, or a signal's current value, meets the property's
@@ -318,17 +324,74 @@
   (cond
     [(not (eq? v none)) (values v 'argument)]
     [(not (eq? (hash-ref (element-style-map el) name none) none)) (values (hash-ref (element-style-map el) name) 'style)]
-    [(and (property-spec-inherits? p) (element-parent el)) (values (property (element-parent el) name) 'context)]
-    [(and (property-spec-inherits? p) (element-owner el) (hash-ref ((element-owner el) 'context) name #f))
-     => (lambda (v) (values v 'context))]
+    [(property-spec-inherits? p)
+     (define c (element-context el))
+     (define from-above (hash-ref (context-inherited c) name none))
+     (cond
+       [(not (eq? from-above none)) (values from-above 'context)]
+       [(let ([owner (element-owner (context-top c))]) (and owner (hash-ref (owner 'context) name #f)))
+        => (lambda (v) (values v 'context))]
+       [else (values (property-spec-default p) 'default)])]
     [else (values (property-spec-default p) 'default)]))
 (define (property el name) (let-values ([(v src) (property-source el name)]) v))
 
+;; ---- context: what a subtree is under (rally #132) -------------------------------------------------
+;;
+;; The inherited properties (theme, direction, scale, live) and whether an element and all its
+;; ancestors are enabled and visible depend on the path to the top. Each element caches the answer for
+;; its path: what the elements from the top down to it set of the inherited properties, and the two
+;; conjunctions. A cache is good while `epoch` is the one it was made in; anything that can change an
+;; answer (an inherited property, enabled? or visible? set anywhere, by argument or by style; a
+;; subtree moved) moves the epoch on, and each element's answer is then made again from its parent's
+;; when it is next asked for. So a read is one comparison, and a frame after such a change does one
+;; step per element it reads, not one walk to the top.
+(struct context (epoch top enabled? visible? inherited))
+(define epoch 0)
+(define (context-changed!) (set! epoch (add1 epoch)))
+(define (context-name? name) (or (memq name inherited-names) (memq name '(enabled? visible?))))
+
+;; What el itself gives for name, by argument or by its style, or none.
+(define (own-value el name)
+  (define v (hash-ref (element-locals el) name none))
+  (if (eq? v none) (hash-ref (element-style-map el) name none) v))
+(define (own-flag el name)
+  (define v (own-value el name))
+  (and (if (eq? v none) (property-spec-default (hash-ref (element-type-props base-type) name)) v) #t))
+
+(define (element-context el)
+  (define c (element-context-cache el))
+  (cond
+    [(and c (eqv? (context-epoch c) epoch)) c]
+    [else
+     (define parent (element-parent el))
+     (define above (and parent (element-context parent)))
+     (define new
+       (context epoch
+                (if above (context-top above) el)
+                (and (own-flag el 'enabled?) (or (not above) (context-enabled? above)))
+                (and (own-flag el 'visible?) (or (not above) (context-visible? above)))
+                (for/fold ([h (if above (context-inherited above) (hasheq))]) ([name (in-list inherited-names)])
+                  (define v (own-value el name))
+                  (if (eq? v none) h (hash-set h name v)))))
+     (set-element-context-cache! el new)
+     new]))
+
+;; An element's style map, set by style.rkt: a style may give context too.
+(define (set-style-map! el m)
+  (define old (element-style-map el))
+  (unless (eq? old m)
+    (set-element-style-map! el m)
+    (unless (for/and ([name (in-list context-names)])
+              (equal? (hash-ref old name none) (hash-ref m name none)))
+      (context-changed!))))
+
 (define (changed! el p)
-  (invalidate! el (property-spec-affects p))
   ;; inherited values, and enabled? and visible?, which hold for a whole subtree, reach the descendants
-  (when (or (property-spec-inherits? p) (memq (property-spec-name p) '(enabled? visible?)))
-    (for ([d (in-list (element-descendants el))]) (invalidate! d (property-spec-affects p)))))
+  (cond
+    [(context-name? (property-spec-name p))
+     (context-changed!)
+     (invalidate-subtree! el (property-spec-affects p))]
+    [else (invalidate! el (property-spec-affects p))]))
 (define (set-property! el name v)
   (define p (the-property el name))
   (unless (equal? (hash-ref (element-locals el) name none) v)
@@ -366,15 +429,14 @@
 ;; walk that climbs nowhere, and the tree's owner hears of the subtree once.
 (define (adopt! parent child)
   (set-element-parent! child parent)
-  (let mark! ([el child])
-    (set-element-flags! el all-kinds)
-    (set-element-intrinsic! el #f)
-    (for ([k (in-list (element-children el))]) (mark! k)))
+  (context-changed!)
+  (mark-subtree! child all-kinds)
   (define owner (element-owner (element-root parent)))
-  (when owner (owner 'attached child)))
+  (when owner (owner 'subtree child all-kinds)))
 (define (orphan! child)
   (invalidate! child '(paint))        ; where it was
-  (set-element-parent! child #f))
+  (set-element-parent! child #f)
+  (context-changed!))
 
 (define (insert-child! parent child i)
   (when (element-parent child) (remove-child! (element-parent child) child))
@@ -409,12 +471,17 @@
 
 (define (element-ancestors el) (let loop ([p (element-parent el)]) (if p (cons p (loop (element-parent p))) '())))
 (define (element-root el) (let loop ([e el]) (if (element-parent e) (loop (element-parent e)) e)))
+;; In tree order, without el; one cons per element.
 (define (element-descendants el)
-  (append* (for/list ([c (in-list (element-children el))]) (cons c (element-descendants c)))))
+  (let walk ([kids (element-children el)] [after '()])
+    (for/foldr ([acc after]) ([k (in-list kids)])
+      (cons k (walk (element-children k) acc)))))
 (define (element-absolute-bounds el)
   (define b (element-bounds el))
-  (for/fold ([r b]) ([a (in-list (element-ancestors el))])
-    (rect-translate r (rect-x (element-bounds a)) (rect-y (element-bounds a)))))
+  (let climb ([a (element-parent el)] [x (rect-x b)] [y (rect-y b)])
+    (if a
+        (let ([ab (element-bounds a)]) (climb (element-parent a) (+ x (rect-x ab)) (+ y (rect-y ab))))
+        (rect x y (rect-w b) (rect-h b)))))
 
 ;; ---- inputs: rebuilding without redoing ----------------------------------------------------------
 ;;
@@ -563,17 +630,35 @@
   (define owner (element-owner top))
   (when owner (owner 'invalidated el kinds)))
 
+;; Marks every element of el's subtree, el too, in one walk that climbs nowhere.
+(define (mark-subtree! el kinds)
+  (define measure? (memq 'measure kinds))
+  (let mark! ([e el])
+    (define flags (element-flags e))
+    (set-element-flags! e (if (eq? kinds all-kinds)
+                              all-kinds
+                              (for/fold ([fs flags]) ([k (in-list kinds)]) (if (memq k fs) fs (cons k fs)))))
+    (when measure? (set-element-intrinsic! e #f))
+    (for ([k (in-list (element-children e))]) (mark! k))))
+;; invalidate! for el and all its descendants: one walk down, one climb, and the owner hears of el
+;; and then once of the subtree ('subtree el kinds), not once of each element.
+(define (invalidate-subtree! el kinds)
+  (mark-subtree! el kinds)
+  (invalidate! el kinds)
+  (define owner (element-owner (element-root el)))
+  (when owner (owner 'subtree el kinds)))
+
 (define (element-visible? el) (and (property el 'visible?) #t))
 ;; Whether a panel lays el out among its children: a popup (an #:out-of-flow? type) is
 ;; laid out at no size and shown above the tree instead.
 (define (element-in-flow? el)
   (and (element-visible? el) (not (element-type-out-of-flow? (element-type el)))))
-(define (element-enabled? el)
-  (and (property el 'enabled?) (for/and ([a (in-list (element-ancestors el))]) (property a 'enabled?))))
+;; Enabled, and visible, with every ancestor: from the element's context, so neither walks.
+(define (element-enabled? el) (context-enabled? (element-context el)))
 (define (element-focusable? el)
   (define f (element-type-focusable? (element-type el)))
-  (and (if (procedure? f) (f el) f) (element-enabled? el)
-       (element-visible? el) (for/and ([a (in-list (element-ancestors el))]) (element-visible? a))))
+  (and (if (procedure? f) (f el) f)
+       (let ([c (element-context el)]) (and (context-enabled? c) (context-visible? c)))))
 
 ;; The states a element style's rules see: the element's own (hover, pressed, focused, ...), the
 ;; type's (a checkbox adds checked), and disabled when it or an ancestor is not enabled.
