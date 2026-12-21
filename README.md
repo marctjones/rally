@@ -17,10 +17,7 @@ Early work: the API is not stable. The design, as built and as it is changing, i
 
 ## Install
 
-Rally needs `rackmac-text`, the text model its text field edits, which lives in Rackmac's repository:
-
 ```sh
-raco pkg install --auto "https://github.com/marctjones/rackmac.git?path=rackmac-text#main"
 raco pkg install --auto https://github.com/marctjones/rally.git
 ```
 
@@ -29,8 +26,7 @@ raco pkg install --auto https://github.com/marctjones/rally.git
 ```sh
 git clone https://github.com/marctjones/rally.git
 cd rally
-raco pkg install --auto "https://github.com/marctjones/rackmac.git?path=rackmac-text#main"
-raco test tests
+raco test tests rally-text/tests
 ```
 
 ## License

@@ -64,20 +64,31 @@
     (check-false (names-racket/gui? (read-forms p)) (format "~a requires racket/gui" (find-relative-path rally p))))
   (check-false (regexp-match? #rx"gui-lib" (code-of (build-path rally "info.rkt"))) "info.rkt depends on gui-lib"))
 
+;; rally-text/ is the text model: a package of its own once the repository splits (#1), so nothing outside it, Rally
+;; included, may be required from inside it, and no drawing.
+(test-case "rally-text requires racket/base's libraries and itself only"
+  (define text-dir (build-path rally "rally-text"))
+  (for ([p (in-directory text-dir (lambda (d) (not (regexp-match? #rx"/compiled$" (path->string d)))))]
+        #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
+    (define code (code-of p))
+    (check-false (regexp-match? #px"\\brally/|racket/(?:draw|gui|class)|rackmac" code) (format "~a reaches outside the package" p))
+    (for ([m (in-list (regexp-match* #px"\"((?:\\.\\./)+[a-z/-]*[a-z-]+[.]rkt)\"" code #:match-select cadr))])
+      (define target (simplify-path (build-path (path-only p) m)))
+      (check-true (string-prefix? (path->string target) (path->string text-dir)) (format "~a requires ~a" p m)))))
+
 ;; rally-platform/ is its own package with its own layering test (rally-platform/rally/platform/tests/).
 (test-case "rally modules require only their own layer or lower ones"
   (define files (for*/list ([p (in-directory rally)]
                             #:when (regexp-match? #rx"[.]rkt$" (path->string p))
                             ;; "/"-separated on every platform, as the table names them
                             [rel (in-value (string-join (map path->string (explode-path (find-relative-path rally (simple-form-path p)))) "/"))]
-                            #:unless (regexp-match? #rx"(^|/)(compiled|tests|tools|[.]git)/|^rally-platform/" rel))
+                            #:unless (regexp-match? #rx"(^|/)(compiled|tests|tools|[.]git)/|^rally-(platform|text)/" rel))
                   rel))
   (check-true (> (length files) 20) "the listing finds the modules")
   (for ([rel (in-list files)])
     (define l (layer-of rel))
     (check-not-false l (format "~a has no layer in this test's table" rel))
-    ;; text-lib.rkt names rackmac-text's main.rkt in a string it builds a require from, not a rally module
-    (when (and l (not (equal? rel "text-lib.rkt")))
+    (when l
       (define dir (let ([d (path-only rel)]) (if d (path->string d) ".")))
       (for ([m (in-list (regexp-match* #px"\"((?:\\.\\./|[a-z/-])*[a-z-]+[.]rkt)\"" (code-of (build-path rally rel)) #:match-select cadr))])
         ;; resolved under a made-up root /r, then named from it with "/" (Windows' separators too)

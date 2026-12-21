@@ -1,0 +1,1006 @@
+#lang scribble/manual
+@(require scribble/example
+          (for-label racket/base racket/contract/base
+                     rally/rally-text/main rally/rally-text/edits))
+
+@(define ev (make-base-eval))
+@(ev '(require rally/rally-text/main rally/rally-text/edits))
+
+@title{rally-text: a text model for editors}
+@author{Marc Jones}
+
+@racketmodname[rally/rally-text/main] is a text model for editors, written in plain Racket. It has no
+GUI and uses only the libraries of @racketmodname[racket/base]'s distribution. Everything in it is an
+immutable value: an edit gives a new value and leaves the old one as it was, so a snapshot of the
+text, of the selection or of a whole editor is just the value you already hold.
+
+The package is built in layers. Each layer uses only the ones before it.
+@itemlist[
+ @item{Text storage: a balanced tree of chunks of UTF-8 (@secref["text"]).}
+ @item{Change sets, which say what an edit does to a whole document, with markers, selections and an
+       undo tree that are carried through them (@secref["changes"], @secref["markers"],
+       @secref["history"]).}
+ @item{Text properties, which belong to the text, and decorations, which belong to a view of it, both
+       stored in an interval tree (@secref["properties"], @secref["decorations"],
+       @secref["rangesets"]).}
+ @item{Editor states and transactions, which tie the rest together and let extensions take part
+       (@secref["states"]), and several selections edited as one step (@secref["multi"]).}]
+
+Positions are offsets in characters (code points) from the start of the text, so @racket[0] is before
+the first character. Lines are numbered from 1. A range @racket[from] to @racket[to] holds the
+characters from @racket[from] up to, but not including, @racket[to].
+
+The package ships inside the @tt{rally} package for now, so its modules are required as
+@racketmodname[rally/rally-text/main] and @racketmodname[rally/rally-text/edits]. These module paths
+may change when the repository splits into packages.
+
+@section{A short tour}
+@defmodule[rally/rally-text/main]
+
+An @tech{editor state} holds a text, a selection and whatever the extensions it was made with keep.
+Nothing changes a state: you describe a change as a @tech{transaction} and dispatch it, which gives
+the next state. The undo history is one such extension.
+
+@examples[#:eval ev
+(define s0 (make-editor-state "Hello world" #:extensions (list (history-extension))))
+(editor-state-string s0)
+(define tr (make-transaction s0 #:changes '((5 5 ",")) #:selection (selection-cursor 6)))
+(define s1 (state-dispatch s0 tr))
+(editor-state-string s1)
+(define s2 (state-dispatch s1 (undo-transaction s1)))
+(editor-state-string s2)
+(editor-state-string s1)
+(define s3 (state-dispatch s2 (redo-transaction s2)))
+(editor-state-string s3)]
+
+The rest of this manual goes layer by layer. The module @racketmodname[rally/rally-text/edits] is
+separate and is covered last (@secref["edits"]).
+
+@section[#:tag "text"]{Text}
+@declare-exporting[rally/rally-text/main]
+
+A @deftech{text} is a balanced tree of immutable chunks of UTF-8. Every node remembers its length in
+characters, its number of line breaks and its length in bytes, so finding an offset or a line takes
+time proportional to the logarithm of the size of the text. An edit builds a new tree that shares every
+untouched node with the old one, so any thread may read a text while another makes an edit.
+
+A line break is a newline character. A @racket["\r\n"] counts as one break, and the end of the line it
+closes is before the @racket["\r"]. A lone @racket["\r"] is not a break.
+
+@defproc[(text? [v any/c]) boolean?]{Whether @racket[v] is a text.}
+@defthing[empty-text text?]{The text with no characters.}
+@defproc[(string->text [s string?]) text?]{A text holding @racket[s].}
+@defproc[(bytes->text [bs bytes?] [#:invalid invalid (or/c 'replace 'error) 'replace]) text?]{
+A text from the bytes of a file, built in one pass without making a string of the whole file. Bytes
+that are not UTF-8 are replaced with U+FFFD when @racket[invalid] is @racket['replace]. With
+@racket['error] they raise @racket[exn:fail], naming roughly where the bad bytes are.}
+
+@defproc[(text-length [t text?]) exact-nonnegative-integer?]{The number of characters of @racket[t].}
+@defproc[(text-byte-length [t text?]) exact-nonnegative-integer?]{The length of @racket[t] in UTF-8
+bytes.}
+@defproc[(text-line-count [t text?]) exact-positive-integer?]{The number of lines of @racket[t]. A text
+with no line break has one line, and so does the empty text.}
+@defproc[(text->string [t text?]) string?]{All of @racket[t] as a string.}
+@defproc[(text->bytes [t text?]) bytes?]{All of @racket[t] as UTF-8 bytes.}
+@defproc[(text-ref-string [t text?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])
+         string?]{The characters of @racket[t] from @racket[from] to @racket[to]. Raises
+@racket[exn:fail:contract] unless @racket[from] is at most @racket[to] and @racket[to] is at most
+@racket[(text-length t)].}
+@defproc[(text-char-ref [t text?] [pos exact-nonnegative-integer?]) char?]{The character at
+@racket[pos], which must be before the end of @racket[t].}
+@defproc[(text-chunks [t text?]) (listof bytes?)]{The chunks of @racket[t] in order, as fresh byte
+strings, for a writer or a renderer that wants them.}
+
+@defproc[(text-replace [t text?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?]
+                       [str string?]) text?]{
+A new text with the characters from @racket[from] to @racket[to] replaced by @racket[str]. The text
+@racket[t] is unchanged. The chunks at the edges of the edit are re-chunked, so a run of edits does
+not leave small chunks behind.}
+@defproc[(text-insert [t text?] [pos exact-nonnegative-integer?] [str string?]) text?]{
+@racket[(text-replace t pos pos str)].}
+@defproc[(text-delete [t text?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])
+         text?]{@racket[(text-replace t from to "")].}
+@defproc[(text-append [a text?] [b text?]) text?]{The text @racket[a] followed by the text
+@racket[b].}
+
+@defproc[(text-offset->line [t text?] [off exact-nonnegative-integer?]) exact-positive-integer?]{
+The line, counted from 1, that the offset @racket[off] is on.}
+@defproc[(text-line->offset [t text?] [line exact-positive-integer?]) exact-nonnegative-integer?]{
+The offset where @racket[line] starts. Raises @racket[exn:fail:contract] when there is no such line.}
+@defproc[(text-line-end [t text?] [line exact-positive-integer?]) exact-nonnegative-integer?]{
+The offset where @racket[line] ends: before its line break, or at the end of the text on the last
+line.}
+@defproc[(text-line-string [t text?] [line exact-positive-integer?]) string?]{The characters of
+@racket[line], without its line break.}
+@defproc[(text-offset->byte [t text?] [off exact-nonnegative-integer?]) exact-nonnegative-integer?]{
+The index in the UTF-8 bytes of @racket[t] of the character at @racket[off].}
+
+@defthing[text-chunk-max (parameter/c (and/c exact-integer? (>=/c 16)))]{
+The largest chunk, in bytes, 1024 by default. It applies to texts built or edited while it is in
+force. A test can set it small to reach every split and merge of the tree with short strings.}
+@defproc[(text-chunk-min) exact-positive-integer?]{The smallest chunk a text of more than one chunk
+holds, in bytes, which follows from @racket[(text-chunk-max)].}
+
+The next three look at the tree itself, for tests and benchmarks.
+@defproc[(text-depth [t text?]) exact-nonnegative-integer?]{The height of the tree of @racket[t].}
+@defproc[(text-leaf-count [t text?]) exact-nonnegative-integer?]{The number of chunks of
+@racket[t].}
+@defproc[(text-invariant-errors [t text?]) (listof string?)]{Every broken invariant of the tree, in
+words, or the empty list when it is sound.}
+
+@examples[#:eval ev
+(define t (string->text "one\ntwo\nthree"))
+(code:line (text-length t) (code:comment "13 characters"))
+(text-line-count t)
+(text-line-string t 2)
+(text-offset->line t 5)
+(text-line->offset t 3)
+(define t2 (text-insert t 3 "!"))
+(text->string t2)
+(code:line (text->string t) (code:comment "the old text is unchanged"))
+(text-line-end (string->text "a\r\nb") 1)
+(define accented (string->text "h\u00e9llo"))
+(text-byte-length accented)
+(text-offset->byte accented 3)
+(text->string (bytes->text #"ab\377"))
+(eval:error (bytes->text #"ab\377" #:invalid 'error))
+(text-chunks (parameterize ([text-chunk-max 16]) (string->text (make-string 20 #\a))))
+(text-invariant-errors t)]
+
+@section[#:tag "changes"]{Change sets}
+@declare-exporting[rally/rally-text/main]
+
+A @deftech{change set} says, for a whole document, which ranges are kept and which are replaced with
+what text. It can be applied to a text, inverted against the text it was applied to, composed with the
+next change set, and used to map a position through the edit.
+
+A change set is stored as a list of sections over the old document: a kept run, which is a positive
+length, or a @racket[rep], which deletes some characters and inserts a string. The form is canonical.
+There is no empty section, and two kept runs or two replacements side by side merge, so two change sets
+that keep the same characters and insert the same text are @racket[equal?].
+
+Mapping a position through a change set takes a side. A position before a replacement stays, and one
+after it moves by the difference in length. A position at either edge of a replacement or inside it
+goes to the start of the new text with the side @racket['before], and to its end with @racket['after]:
+it is a deletion followed by an insertion at the same place. A pure insertion keeps a
+@racket['before] position before it and moves an @racket['after] one past it.
+
+Composing is exact for the text, so for undo. For positions it is exact only outside the replaced
+ranges, because touching replacements merge. Anything that lives through edits, such as markers,
+selections, properties and decorations, is mapped through each change in turn.
+
+@defproc[(changes? [v any/c]) boolean?]{Whether @racket[v] is a change set.}
+@defproc[(changes [len exact-nonnegative-integer?]
+                  [specs (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))])
+         changes?]{
+A change set for a document of @racket[len] characters. Each spec is @racket[(list from to string)], in
+the coordinates of the old document, and replaces the characters from @racket[from] to @racket[to]
+with @racket[string]. The specs may be in any order but must not overlap, and must lie inside the
+document. Two may touch. Several insertions at one place keep their order, and an insertion at the
+start of a replaced range must come before that replacement in the list. Otherwise this raises
+@racket[exn:fail:contract].}
+@defproc[(changes-single [len exact-nonnegative-integer?] [from exact-nonnegative-integer?]
+                         [to exact-nonnegative-integer?] [ins string?]) changes?]{
+A change set with one replacement: @racket[(changes len (list (list from to ins)))].}
+@defproc[(changes-empty [len exact-nonnegative-integer?]) changes?]{The change set that keeps all of a
+document of @racket[len] characters.}
+@defproc[(changes-length [c changes?]) exact-nonnegative-integer?]{The length of the document
+@racket[c] is for.}
+@defproc[(changes-new-length [c changes?]) exact-nonnegative-integer?]{The length of the document
+@racket[c] gives.}
+@defproc[(changes-empty? [c changes?]) boolean?]{Whether @racket[c] changes nothing.}
+@defproc[(changes-apply [c changes?] [t text?]) text?]{The text @racket[c] gives from @racket[t].
+@racket[(text-length t)] must be @racket[(changes-length c)].}
+@defproc[(changes-invert [c changes?] [t text?]) changes?]{The change set that undoes @racket[c], given
+the text @racket[t] that @racket[c] was applied to.}
+@defproc[(changes-compose [a changes?] [b changes?]) changes?]{The change set that does @racket[a] and
+then @racket[b]. @racket[(changes-new-length a)] must be @racket[(changes-length b)].}
+@defproc[(changes-compose* [len exact-nonnegative-integer?] [cs (listof changes?)]) changes?]{
+The composition of @racket[cs] in order, starting from a document of @racket[len] characters. With no
+change sets it is @racket[(changes-empty len)].}
+@defproc[(changes-map-pos [c changes?] [pos exact-nonnegative-integer?]
+                          [#:side side (or/c 'before 'after) 'before]) exact-nonnegative-integer?]{
+Where the position @racket[pos] of the old document is in the new one. @racket[pos] must be at most
+@racket[(changes-length c)].}
+@defproc[(changes-touches? [c changes?] [pos exact-nonnegative-integer?]) boolean?]{Whether
+@racket[pos] is inside, or at an edge of, a range @racket[c] replaces.}
+@defproc[(changes-replacements [c changes?])
+         (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))]{
+The replacements of @racket[c] as @racket[(list from to string)], in the coordinates of the old
+document.}
+@defproc[(changes-sections [c changes?]) (listof (or/c exact-positive-integer? rep?))]{The sections of
+@racket[c] in order.}
+@defstruct*[rep ([del exact-nonnegative-integer?] [ins string?] [ilen exact-nonnegative-integer?])
+            #:transparent]{
+A replacement section: it deletes @racket[del] characters of the old document and inserts the string
+@racket[ins], whose length is @racket[ilen].}
+
+@examples[#:eval ev
+(define doc (string->text "Hello world"))
+(define c (changes 11 '((0 5 "Howdy") (6 11 "there"))))
+(list (changes-length c) (changes-new-length c))
+(text->string (changes-apply c doc))
+(changes-replacements c)
+(changes-sections c)
+(define undo (changes-invert c doc))
+(text->string (changes-apply undo (changes-apply c doc)))
+(define ins (changes-single 5 2 2 "XY"))
+(code:line (changes-map-pos ins 2) (code:comment "stays before the insertion"))
+(code:line (changes-map-pos ins 2 #:side 'after) (code:comment "moves past it"))
+(define a (changes-single 3 1 1 "ab"))
+(define b (changes-single 5 0 0 ">"))
+(text->string (changes-apply (changes-compose a b) (string->text "xyz")))
+(equal? (changes-compose* 3 (list a b)) (changes-compose a b))
+(list (changes-touches? c 5) (changes-touches? c 12) (changes-empty? (changes-empty 4)))]
+
+@section[#:tag "markers"]{Markers and selections}
+@declare-exporting[rally/rally-text/main]
+
+A @deftech{marker} is a position that moves with the text. It has a side. A marker with the side
+@racket['before] stays before text inserted exactly at it, and one with @racket['after] moves past it.
+A deletion around a marker moves it to where the deletion was. A @deftech{marker set} is an immutable
+table from any key to a marker, and mapping it costs one step per marker per change.
+
+A @deftech{selection} is one or more ranges and which of them is the main one. A range has an anchor and
+a head, and is a caret when they are equal. Ranges are kept sorted and merged: two that overlap merge,
+and so do a caret and a range it touches.
+
+Mapping a selection through a change set works as it does in CodeMirror. A caret moves past text
+inserted at it, because that is where the typing goes. A range does not grow when text is inserted at
+either edge. A range whose text is all deleted becomes a caret.
+
+@defstruct*[marker ([pos exact-nonnegative-integer?] [side (or/c 'before 'after)]) #:transparent]{
+A position and its side.}
+@defproc[(marker-map [m marker?] [c changes?]) marker?]{The marker @racket[m] after the edit
+@racket[c].}
+
+@defproc[(marker-set? [v any/c]) boolean?]{Whether @racket[v] is a marker set.}
+@defthing[empty-marker-set marker-set?]{A marker set with no markers.}
+@defproc[(marker-set-add [ms marker-set?] [key any/c] [pos exact-nonnegative-integer?]
+                         [#:side side (or/c 'before 'after) 'before]) marker-set?]{
+@racket[ms] with the marker for @racket[key] set to @racket[pos] and @racket[side], replacing any it
+had.}
+@defproc[(marker-set-remove [ms marker-set?] [key any/c]) marker-set?]{@racket[ms] without
+@racket[key].}
+@defproc[(marker-set-ref [ms marker-set?] [key any/c]) (or/c marker? #f)]{The marker for
+@racket[key], or @racket[#f].}
+@defproc[(marker-set-position [ms marker-set?] [key any/c]) (or/c exact-nonnegative-integer? #f)]{The
+position of the marker for @racket[key], or @racket[#f].}
+@defproc[(marker-set-count [ms marker-set?]) exact-nonnegative-integer?]{The number of markers.}
+@defproc[(marker-set->list [ms marker-set?]) (listof (cons/c any/c marker?))]{The keys and markers, in
+no particular order.}
+@defproc[(marker-set-map [ms marker-set?] [c changes?]) marker-set?]{Every marker of @racket[ms]
+mapped through @racket[c]. A change set that changes nothing gives @racket[ms] itself.}
+
+@defstruct*[sel-range ([anchor exact-nonnegative-integer?] [head exact-nonnegative-integer?])
+            #:transparent]{
+One range of a selection. The head is the end that moves when the range is extended, so
+@racket[head] may be before @racket[anchor].}
+@defproc[(sel-range-from [r sel-range?]) exact-nonnegative-integer?]{The lesser of the anchor and the
+head.}
+@defproc[(sel-range-to [r sel-range?]) exact-nonnegative-integer?]{The greater of the anchor and the
+head.}
+@defproc[(sel-range-empty? [r sel-range?]) boolean?]{Whether @racket[r] is a caret.}
+@defproc[(caret [pos exact-nonnegative-integer?]) sel-range?]{The empty range at @racket[pos].}
+
+@defproc[(selection? [v any/c]) boolean?]{Whether @racket[v] is a selection.}
+@defproc[(make-selection [ranges (non-empty-listof sel-range?)] [main exact-nonnegative-integer? 0])
+         selection?]{
+A selection of @racket[ranges], sorted and merged. The main range is the one that the range at index
+@racket[main] of @racket[ranges] ends up in. A range that merges with another takes the direction of
+the later one. An empty list, or an index that is not one of @racket[ranges], raises an exception.}
+@defproc[(selection-ranges [s selection?]) (non-empty-listof sel-range?)]{The ranges of @racket[s],
+sorted by their start.}
+@defproc[(selection-main-index [s selection?]) exact-nonnegative-integer?]{The index in
+@racket[(selection-ranges s)] of the main range.}
+@defproc[(selection-main [s selection?]) sel-range?]{The main range.}
+@defproc[(selection-cursor [pos exact-nonnegative-integer?]) selection?]{A selection of one caret at
+@racket[pos].}
+@defproc[(selection-single [anchor exact-nonnegative-integer?]
+                           [head exact-nonnegative-integer? anchor]) selection?]{
+A selection of one range.}
+@defproc[(selection-add [s selection?] [r sel-range?]) selection?]{@racket[s] with another range, which
+becomes the main one.}
+@defproc[(selection-map [s selection?] [c changes?]) selection?]{@racket[s] after the edit @racket[c],
+as described above, merged again.}
+@defproc[(selection-length-ok? [s selection?] [len exact-nonnegative-integer?]) boolean?]{Whether every
+range of @racket[s] is inside a document of @racket[len] characters.}
+
+@examples[#:eval ev
+(define ms (marker-set-add (marker-set-add empty-marker-set 'a 3) 'b 3 #:side 'after))
+(define typed (changes-single 6 3 3 "XX"))
+(define ms2 (marker-set-map ms typed))
+(list (marker-set-position ms2 'a) (marker-set-position ms2 'b))
+(marker-set-map ms (changes-single 6 2 5 ""))
+(define s (make-selection (list (sel-range 4 6) (sel-range 0 2)) 1))
+(selection-ranges s)
+(selection-main-index s)
+(selection-ranges (make-selection (list (sel-range 0 3) (sel-range 2 5))))
+(selection-ranges (selection-map (selection-cursor 3) typed))
+(selection-ranges (selection-map (selection-single 1 3) (changes-single 6 3 3 "XX")))
+(selection-ranges (selection-map (selection-single 1 3) (changes-single 6 0 6 "")))
+(selection-length-ok? s 6)]
+
+@section[#:tag "states"]{Transactions and states}
+@declare-exporting[rally/rally-text/main]
+
+An @deftech{editor state} is an immutable value: a text, its properties, a selection, and the values
+of the fields that extensions keep. A @deftech{transaction} is a description of one change: a change
+set, an optional new selection, effects and annotations. Applying a transaction to the state it was
+made for gives the next state.
+
+Extensions take part in four typed ways, and a state is made with the list of them it is to have. The
+list may be nested, and is flattened.
+@itemlist[
+ @item{A @deftech{state field} holds a value in the state. It has an initial value and a pure update
+       that gets the old value, the transaction and the new state.}
+ @item{A @deftech{decoration provider} gives a decoration set for a state, usually by reading a
+       field.}
+ @item{A @deftech{transaction filter} may change a transaction before it is applied, or refuse it by
+       answering @racket[#f].}
+ @item{A @deftech{transaction listener} is called after a transaction has been applied. It is the
+       only place for side effects.}]
+Fields update in the order they were given, each seeing the new state with the fields before it
+already updated. A state carries its configuration, so a state is complete on its own and two
+documents can have different extensions. @racket[state-reconfigure] gives a state another set.
+
+An @deftech{effect} is a typed message that travels with a transaction, such as a request to fold a
+range. An @deftech{annotation} is a typed note about the transaction as a whole, such as what the
+person did. Annotation types and effect types are compared with @racket[eq?].
+
+@subsection{States}
+
+@defproc[(editor-state? [v any/c]) boolean?]{Whether @racket[v] is an editor state.}
+@defproc[(make-editor-state [doc (or/c text? string? bytes?) ""]
+                            [#:selection selection (or/c selection? #f) #f]
+                            [#:properties properties property-set? empty-property-set]
+                            [#:extensions extensions list? '()]) editor-state?]{
+A state holding @racket[doc]. Bytes are read as UTF-8 as @racket[bytes->text] does. With no
+@racket[selection] there is a caret at the start. A selection that is not inside the document, or an
+item of @racket[extensions] that is not a state field, decoration provider, transaction filter or
+transaction listener, raises @racket[exn:fail:contract]. A field whose initial value is a procedure
+gets that procedure applied to the new state.}
+@deftogether[(@defproc[(editor-state-text [s editor-state?]) text?]
+              @defproc[(editor-state-selection [s editor-state?]) selection?]
+              @defproc[(editor-state-properties [s editor-state?]) property-set?]
+              @defproc[(editor-state-length [s editor-state?]) exact-nonnegative-integer?]
+              @defproc[(editor-state-string [s editor-state?]) string?])]{
+The parts of a state: its text, its selection and its text properties, and the length and string of
+its text.}
+@defproc[(state-reconfigure [s editor-state?] [extensions list?]) editor-state?]{
+@racket[s] with another set of extensions. A field that stays keeps its value, a new one starts from
+its initial value, and a removed one is gone. This is how unloading an extension removes it.}
+
+@subsection{Extensions}
+
+@defproc[(state-field [name any/c] [#:init init any/c] [#:update update (-> any/c transaction? editor-state? any/c)])
+         state-field?]{
+A state field. Its value starts as @racket[init], or, when @racket[init] is a procedure, as the result
+of applying it to the new state. After each transaction it is @racket[(update old-value transaction
+new-state)]. A field is looked up by the value itself, so keep it in a variable.}
+@defproc[(state-field? [v any/c]) boolean?]{Whether @racket[v] is a state field.}
+@defproc[(state-field-name [f state-field?]) any/c]{The name @racket[f] was made with.}
+@defproc[(state-field-ref [s editor-state?] [f state-field?]) any/c]{The value of the field @racket[f] in
+@racket[s]. Raises @racket[exn:fail:contract] when @racket[s] has no such field.}
+
+@defproc[(decoration-provider [name any/c] [proc (-> editor-state? decoration-set?)])
+         decoration-provider?]{A decoration provider.}
+@defproc[(decoration-provider? [v any/c]) boolean?]{Whether @racket[v] is a decoration provider.}
+@defproc[(state-decorations [s editor-state?]) (listof (cons/c any/c decoration-set?))]{The decoration
+set of each provider of @racket[s] with the name of the provider, in the order the providers were
+given.}
+@defproc[(state-decorations-in [s editor-state?] [from exact-nonnegative-integer?]
+                               [to exact-nonnegative-integer?]) (listof decoration?)]{The decorations of
+every provider that meet @racket[from] to @racket[to], as @racket[decorations-in] finds them.}
+
+@defproc[(transaction-filter [name any/c]
+                             [proc (-> editor-state? transaction? (or/c transaction? #f))])
+         transaction-filter?]{
+A transaction filter. @racket[proc] is given the state and the transaction and answers the same
+transaction, another one for the same state, or @racket[#f] to refuse it. Any other answer raises an
+exception.}
+@defproc[(transaction-filter? [v any/c]) boolean?]{Whether @racket[v] is a transaction filter.}
+@defproc[(transaction-listener [name any/c] [proc (-> editor-state? editor-state? transaction? any)])
+         transaction-listener?]{
+A transaction listener. @racket[proc] is given the old state, the new state and the transaction that
+was applied. A listener that raises does not undo the change: the error is logged and the other
+listeners still run.}
+@defproc[(transaction-listener? [v any/c]) boolean?]{Whether @racket[v] is a transaction listener.}
+
+@subsection{Effects and annotations}
+
+@defproc[(effect-type [name any/c]
+                      [#:map map (or/c #f (-> any/c changes? any/c)) #f]) effect-type?]{
+A type of effect. @racket[map], when given, says how to carry an effect's value through a change set:
+it gets the value and the change set and answers the new value, or @racket[#f] to drop the effect. It
+is for a filter that moves an effect into a transaction for another document.}
+@defproc[(effect-type? [v any/c]) boolean?]{Whether @racket[v] is an effect type.}
+@defproc[(effect [type effect-type?] [value any/c]) effect?]{An effect of @racket[type] carrying
+@racket[value].}
+@defproc[(effect? [v any/c]) boolean?]{Whether @racket[v] is an effect.}
+@defproc[(effect-value [e effect?]) any/c]{The value @racket[e] carries.}
+@defproc[(effect-of? [e effect?] [type effect-type?]) boolean?]{Whether @racket[e] is of @racket[type].}
+@defproc[(effect-map [e effect?] [c changes?]) (or/c effect? #f)]{@racket[e] with its value mapped through
+@racket[c] by the map of its type, or @racket[#f] if that map drops it. With no map, @racket[e]
+itself.}
+@defthing[set-property-effect effect-type?]{Sets a text property when the transaction is applied. The
+value is @racket[(list from to key value)] in the coordinates of the new document.}
+@defthing[remove-property-effect effect-type?]{Removes a text property. The value is
+@racket[(list from to key)] in the coordinates of the new document.}
+
+@defproc[(annotation-type [name any/c]) annotation-type?]{A new type of annotation. Each call makes a
+type of its own, and types are compared with @racket[eq?].}
+@defproc[(annotation-type? [v any/c]) boolean?]{Whether @racket[v] is an annotation type.}
+@defthing[user-event-annotation annotation-type?]{What the person did: @racket['typing],
+@racket['delete], @racket['paste], @racket['undo], @racket['redo], or the name of a command.}
+@defthing[add-to-history-annotation annotation-type?]{Whether the undo history is to record the
+transaction. With the value @racket[#f] the history extension does not record it. Because the steps
+recorded so far are then for another document, it forgets them as well.}
+@defthing[time-annotation annotation-type?]{A time in milliseconds. The history extension uses it to
+join typing into one undo step. Without it no step joins the one before.}
+
+@subsection{Transactions}
+
+@defproc[(make-transaction [s editor-state?]
+                           [#:changes changes (or/c changes? (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))) '()]
+                           [#:selection selection (or/c selection? #f) #f]
+                           [#:effects effects (listof effect?) '()]
+                           [#:annotations annotations (listof (cons/c annotation-type? any/c)) '()])
+         transaction?]{
+A transaction for the state @racket[s]. @racket[changes] is a change set for the document of
+@racket[s], or a list of @racket[(list from to string)] ranges in it, which @racket[changes] turns
+into one. @racket[selection] is the selection after, or @racket[#f] to map the old one through the
+change. It must be inside the new document. Raises @racket[exn:fail:contract] when the change set is
+for a document of another length.}
+@defproc[(transaction? [v any/c]) boolean?]{Whether @racket[v] is a transaction.}
+@deftogether[(@defproc[(transaction-start [tr transaction?]) editor-state?]
+              @defproc[(transaction-changes [tr transaction?]) changes?]
+              @defproc[(transaction-selection [tr transaction?]) (or/c selection? #f)]
+              @defproc[(transaction-effects [tr transaction?]) (listof effect?)])]{
+The state the transaction was made for, its change set, the selection it sets (or @racket[#f]), and its
+effects.}
+@defproc[(transaction-annotation [tr transaction?] [type annotation-type?] [default any/c #f]) any/c]{
+The value of the annotation of @racket[type], or @racket[default] when there is none.}
+@defproc[(transaction-doc-changed? [tr transaction?]) boolean?]{Whether the change set changes the text.}
+@defproc[(transaction-new-selection [tr transaction?]) selection?]{The selection after the transaction:
+the one it sets, or else the old selection mapped through its change set.}
+@defproc[(transaction-with-selection [tr transaction?] [sel selection?]) transaction?]{@racket[tr] with
+another selection after it and all else kept, for a filter that moves the caret.}
+
+@defproc[(apply-transaction [s editor-state?] [tr transaction?]) editor-state?]{
+The state that @racket[tr] gives from @racket[s]. No filter or listener runs. The text, the properties,
+the selection and then each field are updated. Raises @racket[exn:fail:contract] when the change set
+is for a document of another length.}
+@defproc[(state-filter [s editor-state?] [tr transaction?]) (or/c transaction? #f)]{Runs the filters of
+@racket[s] in order and answers the transaction they leave, or @racket[#f] if one refused it.}
+@defproc[(state-dispatch [s editor-state?] [tr transaction?]) (or/c editor-state? #f)]{
+Runs the filters, applies the transaction they leave and then calls the listeners. The new state, or
+@racket[#f] when a filter refused the transaction.}
+@defproc[(state-dispatch/filtered [s editor-state?] [tr transaction?])
+         (values (or/c editor-state? #f) (or/c transaction? #f))]{
+As @racket[state-dispatch], and also the transaction that was applied, as the filters left it. A
+filter may have rewritten it, and views and watchers are to be told this one, not the one asked for.
+Both values are @racket[#f] when a filter refused the transaction.}
+
+@examples[#:eval ev
+(define edit-count
+  (state-field 'edit-count #:init 0
+               #:update (lambda (old tr new-state) (if (transaction-doc-changed? tr) (add1 old) old))))
+(define read-only
+  (transaction-filter 'read-only (lambda (s tr) (and (not (transaction-doc-changed? tr)) tr))))
+(define announce
+  (transaction-listener 'announce (lambda (old new tr) (printf "changed to ~s\n" (editor-state-string new)))))
+(define s (make-editor-state "abc" #:extensions (list edit-count announce)))
+(define s* (state-dispatch s (make-transaction s #:changes '((3 3 "d")))))
+(state-field-ref s* edit-count)
+(define locked (state-reconfigure s* (list read-only)))
+(code:line (state-dispatch locked (make-transaction locked #:changes '((0 0 "x")))) (code:comment "refused"))
+(editor-state-string (state-dispatch locked (make-transaction locked)))
+(define fold (effect-type 'fold #:map (lambda (v c) (cons (changes-map-pos c (car v) #:side 'after)
+                                                          (changes-map-pos c (cdr v) #:side 'before)))))
+(effect-value (effect-map (effect fold (cons 2 4)) (changes-single 6 0 0 "ab")))
+(define tr (make-transaction s #:changes '((0 0 "x"))
+                             #:annotations (list (cons user-event-annotation 'typing))))
+(transaction-annotation tr user-event-annotation)
+(selection-ranges (transaction-new-selection (make-transaction s* #:changes '((0 0 "x")))))
+(define plain (make-editor-state "abc"))
+(define marked
+  (state-dispatch plain (make-transaction plain #:effects (list (effect set-property-effect (list 0 2 'bold #t))))))
+(property-set->list (editor-state-properties marked))]
+
+@section[#:tag "history"]{History}
+@declare-exporting[rally/rally-text/main]
+
+The undo tree works on change sets. Undo applies the inverse of the last change, and an edit made after
+an undo starts a new branch instead of discarding the undone one. A @deftech{history} is an immutable
+value: a table of nodes by number, and the current node. Node 0 is the document as it was opened. Every
+other node holds the change from its parent's document to its own, the inverse, the selections before
+and after (any values), and a time. Each node remembers the child it was last left by, so redo after an
+undo goes back down the same branch, and a caller may name another child to take a different branch.
+
+Grouping, which makes consecutive typing one step, composes the new change into the current node. It is
+refused once the node has children, so a branch is never rewritten.
+
+@subsection{The tree}
+
+@defproc[(history? [v any/c]) boolean?]{Whether @racket[v] is a history.}
+@defthing[empty-history history?]{A history with only the root.}
+@defproc[(history-record [h history?] [c changes?] [inv changes?]
+                         [#:selection-before selection-before any/c #f]
+                         [#:selection-after selection-after any/c #f]
+                         [#:time time real? 0]
+                         [#:group? group? any/c #f]) history?]{
+@racket[h] with the change @racket[c] and its inverse @racket[inv] made at the current node, as a new
+current node. With a true @racket[group?], and when the current node is not the root and has no
+children, @racket[c] is added to that node's step instead. A change set that changes nothing is not
+recorded.}
+@defproc[(history-undo [h history?])
+         (values (or/c history? #f) (or/c changes? #f) any/c)]{
+The history one step up, the change to apply to undo the step, and the selection to restore. All three
+are @racket[#f] at the root.}
+@defproc[(history-redo [h history?] [child (or/c exact-nonnegative-integer? #f) #f])
+         (values (or/c history? #f) (or/c changes? #f) any/c)]{
+The history one step down, the change to apply, and the selection to restore. The step is to the
+@racket[child] node, or, when it is @racket[#f], to the child the current node was last left by. All
+three are @racket[#f] when there is nothing to redo. Raises @racket[exn:fail:contract] when
+@racket[child] is not a child of the current node.}
+@defproc[(history-can-undo? [h history?]) boolean?]{Whether the current node is not the root.}
+@defproc[(history-can-redo? [h history?]) boolean?]{Whether the current node has children.}
+@defproc[(history-current [h history?]) exact-nonnegative-integer?]{The number of the current node.}
+@defproc[(history-children [h history?] [id exact-nonnegative-integer? (history-current h)])
+         (listof exact-nonnegative-integer?)]{The children of node @racket[id], oldest first.}
+@defproc[(history-node-time [h history?] [id exact-nonnegative-integer? (history-current h)]) real?]{The
+time recorded for node @racket[id].}
+@defproc[(history-node-count [h history?]) exact-positive-integer?]{The number of nodes, the root
+included.}
+
+@examples[#:eval ev
+(define c1 (changes-single 0 0 0 "a"))
+(define c2 (changes-single 1 1 1 "b"))
+(define h1 (history-record empty-history c1 (changes-invert c1 empty-text)))
+(define h2 (history-record h1 c2 (changes-invert c2 (string->text "a"))))
+(list (history-current h2) (history-can-undo? h2) (history-can-redo? h2))
+(define-values (h-up undo-change sel) (history-undo h2))
+(list (history-current h-up) (history-can-redo? h-up))
+(define-values (h-down redo-change sel2) (history-redo h-up))
+(history-current h-down)
+(define c3 (changes-single 1 1 1 "c"))
+(define h3 (history-record h-up c3 (changes-invert c3 (string->text "a"))))
+(history-children h-up)
+(history-node-count h3)]
+
+@subsection{Undo as an extension}
+
+Undo is an ordinary extension of an editor state. It is a state field that holds the undo tree, and
+two functions that build transactions like any command's.
+
+The history field joins typing into one step when a transaction has the user event
+@racket['typing] or @racket['delete] and a @racket[time-annotation], and the previous recorded step
+was the same kind of event within the group time. With no time annotation no step joins the last one,
+which keeps the update pure.
+
+@defproc[(history-extension [#:group-ms group-ms real? 500]) state-field?]{
+The undo extension, which joins typing or deleting that comes within @racket[group-ms] milliseconds of
+the last into one step. For the default of 500 it is @racket[history-field].}
+@defthing[history-field state-field?]{The undo extension with the default grouping time.}
+@defproc[(state-history [s editor-state?]) history?]{The undo tree of @racket[s]. Raises
+@racket[exn:fail:contract] when @racket[s] has no history extension.}
+@defproc[(undo-transaction [s editor-state?]) (or/c transaction? #f)]{
+A transaction that undoes the last step, with the selection that step had before it, or @racket[#f]
+when there is nothing to undo. Its user event is @racket['undo].}
+@defproc[(redo-transaction [s editor-state?] [child (or/c exact-nonnegative-integer? #f) #f])
+         (or/c transaction? #f)]{
+A transaction that redoes the step last undone, or the step to the node @racket[child] to take another
+branch, or @racket[#f] when there is nothing to redo. Its user event is @racket['redo].}
+@defproc[(history-boundary-transaction [s editor-state?]) transaction?]{
+A transaction that changes nothing but ends the step that may still take typing, so that the next edit
+is a step of its own however soon it comes.}
+
+@examples[#:eval ev
+(define (type s str pos time)
+  (state-dispatch s (make-transaction s #:changes (list (list pos pos str))
+                                      #:annotations (list (cons user-event-annotation 'typing)
+                                                          (cons time-annotation time)))))
+(define e0 (make-editor-state "" #:extensions (list (history-extension))))
+(define e1 (type (type (type e0 "a" 0 100) "b" 1 200) "c" 2 300))
+(code:line (editor-state-string e1) (code:comment "three transactions"))
+(history-node-count (state-history e1))
+(define e2 (state-dispatch e1 (undo-transaction e1)))
+(code:line (editor-state-string e2) (code:comment "one undo takes back all of them"))
+(undo-transaction e2)
+(define e3 (type (state-dispatch e2 (history-boundary-transaction e2)) "x" 0 400))
+(history-children (state-history e3) 0)]
+
+@section[#:tag "properties"]{Text properties}
+@declare-exporting[rally/rally-text/main]
+
+Text properties belong to the text. They are kept with it, copied and pasted with it, and saved where a
+format can hold them: this range was pasted from another program, this is a link to that note. A
+@deftech{property set} is an interval tree of key and value ranges, mapped through each change. It is
+kept beside the text in the editor state, not inside the tree of chunks, so a document with no
+properties pays nothing.
+
+Setting a key over a range replaces the value of that key there, as @tt{put-text-property} does in
+Emacs, and keeps the parts of older ranges of the same key outside it. When the property set is mapped
+through an edit, a range's start maps to the @racket['after] side and its end to the @racket['before]
+side. Text typed at the edge of a link is not part of the link, and text typed inside it is. A range
+whose text is all deleted is dropped.
+
+@defproc[(property-set? [v any/c]) boolean?]{Whether @racket[v] is a property set.}
+@defthing[empty-property-set property-set?]{A property set with no ranges.}
+@defproc[(property-set-put [ps property-set?] [from exact-nonnegative-integer?]
+                           [to exact-nonnegative-integer?] [key any/c] [value any/c]) property-set?]{
+@racket[ps] with @racket[key] set to @racket[value] from @racket[from] to @racket[to]. An empty range
+changes nothing. Raises @racket[exn:fail:contract] unless @racket[from] is at most @racket[to].}
+@defproc[(property-set-remove [ps property-set?] [from exact-nonnegative-integer?]
+                              [to exact-nonnegative-integer?] [key any/c]) property-set?]{
+@racket[ps] with @racket[key] removed from @racket[from] to @racket[to], keeping the parts of its ranges
+outside that range.}
+@defproc[(property-set-at [ps property-set?] [pos exact-nonnegative-integer?]) (and/c hash? immutable?)]{
+The properties of the character at @racket[pos], as an immutable hash from key to value.}
+@defproc[(property-set-in [ps property-set?] [from exact-nonnegative-integer?]
+                          [to exact-nonnegative-integer?])
+         (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? any/c any/c))]{
+The ranges of @racket[ps] that overlap @racket[from] to @racket[to], as
+@racket[(list from to key value)]. A range that only touches it at an edge is not included.}
+@defproc[(property-set->list [ps property-set?])
+         (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? any/c any/c))]{
+Every range of @racket[ps], in order of their starts.}
+@defproc[(property-set-count [ps property-set?]) exact-nonnegative-integer?]{The number of ranges.}
+@defproc[(property-set-map [ps property-set?] [c changes?]) property-set?]{@racket[ps] after the edit
+@racket[c].}
+@defproc[(property-set-slice [ps property-set?] [from exact-nonnegative-integer?]
+                             [to exact-nonnegative-integer?])
+         (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? any/c any/c))]{
+For copying: the properties of @racket[from] to @racket[to], clipped to it and counted from its start.}
+@defproc[(property-set-paste [ps property-set?] [at exact-nonnegative-integer?]
+                             [slice (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? any/c any/c))])
+         property-set?]{
+For pasting: the properties of a slice put at offset @racket[at], after the text itself was inserted
+there.}
+
+@examples[#:eval ev
+(define ps (property-set-put (property-set-put empty-property-set 0 5 'link "note-1") 2 4 'bold #t))
+(property-set->list ps)
+(property-set-at ps 3)
+(property-set-in ps 4 5)
+(property-set->list (property-set-put ps 3 8 'link "note-2"))
+(property-set->list (property-set-remove ps 1 3 'link))
+(property-set->list (property-set-map ps (changes-single 10 5 5 "!")))
+(property-set->list (property-set-map ps (changes-single 10 3 3 "!")))
+(define slice (property-set-slice ps 1 4))
+slice
+(property-set->list (property-set-paste empty-property-set 10 slice))]
+
+@section[#:tag "decorations"]{Decorations}
+@declare-exporting[rally/rally-text/main]
+
+Decorations belong to a view of the text. An extension supplies them. They are never saved, never copied
+and never in undo. A @deftech{decoration set} is a sorted interval tree mapped through each change.
+There are four kinds:
+@itemlist[
+ @item{@racket['mark] styles a range. The spec is whatever the renderer will define: a color, an
+       underline, a background.}
+ @item{@racket['replace] shows a range as something else, or as nothing, without touching the text. A
+       fold is one.}
+ @item{@racket['widget] is something at a position that takes no text, such as an image preview.}
+ @item{@racket['line] styles a whole line or marks it in a margin.}]
+
+They map differently. For a mark or a replace, the start maps to the @racket['after] side and the end
+to the @racket['before] side. Text typed at either edge is outside the range and text typed inside it is
+inside, so a fold survives an edit to what it hides. A range whose text is all deleted is dropped. A
+widget maps its position with its own side, @racket['before] unless given, so text typed where it is
+goes after it. It is dropped when the text on both sides of it is deleted. A line decoration is kept at
+a position, mapped @racket['before], and drawn on the line that position is on. Typing at the start of
+the line leaves it there, and deleting the line break before it moves it to the line the two became. It
+is dropped like a widget.
+
+@defstruct*[decoration ([kind (or/c 'mark 'replace 'widget 'line)] [from exact-nonnegative-integer?]
+                        [to exact-nonnegative-integer?] [spec any/c] [side (or/c 'before 'after #f)])
+            #:transparent]{
+One decoration. For a widget or a line, @racket[from] and @racket[to] are the same position. The
+@racket[side] is used by widgets only. Use the constructors below, which check their arguments, in
+place of making one directly.}
+@defproc[(decoration-mark [from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [spec any/c])
+         decoration?]{A mark decoration. Raises @racket[exn:fail:contract] unless @racket[from] is less than
+@racket[to].}
+@defproc[(decoration-replace [from exact-nonnegative-integer?] [to exact-nonnegative-integer?]
+                             [spec any/c #f]) decoration?]{A replace decoration, with the same
+requirement on the range.}
+@defproc[(decoration-widget [pos exact-nonnegative-integer?] [spec any/c]
+                            [#:side side (or/c 'before 'after) 'before]) decoration?]{A widget at
+@racket[pos].}
+@defproc[(decoration-line [pos exact-nonnegative-integer?] [spec any/c]) decoration?]{A line decoration
+at @racket[pos], for the line @racket[pos] is on.}
+
+@defproc[(decoration-set? [v any/c]) boolean?]{Whether @racket[v] is a decoration set.}
+@defthing[empty-decoration-set decoration-set?]{A decoration set with no decorations.}
+@defproc[(decoration-set [ds (listof decoration?) '()]) decoration-set?]{A decoration set of @racket[ds].}
+@defproc[(decoration-set-add [s decoration-set?] [d decoration?] ...) decoration-set?]{@racket[s] with
+the decorations @racket[d] added.}
+@defproc[(decoration-set->list [s decoration-set?]) (listof decoration?)]{The decorations of @racket[s]
+in order of their starts. Ones with the same start are in the order they were added.}
+@defproc[(decoration-set-count [s decoration-set?]) exact-nonnegative-integer?]{The number of
+decorations.}
+@defproc[(decoration-set-map [s decoration-set?] [c changes?]) decoration-set?]{@racket[s] after the
+edit @racket[c], as described above.}
+@defproc[(decoration-set-filter [s decoration-set?] [keep? (-> decoration? any/c)]) decoration-set?]{
+The decorations for which @racket[keep?] answers true. It takes time proportional to the size of
+@racket[s].}
+@defproc[(decoration-set-remove-starting [s decoration-set?] [from exact-nonnegative-integer?]
+                                         [to exact-nonnegative-integer?])
+         (values decoration-set? (listof decoration?))]{
+Takes out the decorations that start from @racket[from] up to, but not including, @racket[to]. The
+values are the set that is left and the decorations taken out, in order. It takes time proportional to
+the logarithm of the size of @racket[s] and the number taken out, which is what a code colorer needs
+when it replaces the marks of one window of a large file.}
+@defproc[(decorations-in [s decoration-set?] [from exact-nonnegative-integer?]
+                         [to exact-nonnegative-integer?]) (listof decoration?)]{
+The decorations that meet @racket[from] to @racket[to]: ranges that overlap it, and widgets and line
+decorations at positions from @racket[from] to @racket[to] inclusive. A range that only touches it at an
+edge is not included.}
+@defproc[(decorations-on-line [s decoration-set?] [t text?] [line exact-positive-integer?])
+         (listof decoration?)]{The line decorations drawn on @racket[line] of the text @racket[t].}
+@defproc[(decoration-set-invariant-errors [s decoration-set?]) (listof string?)]{Every broken invariant
+of the tree, in words, or the empty list when it is sound.}
+@defproc[(decoration-set-depth [s decoration-set?]) exact-nonnegative-integer?]{The height of the tree.}
+
+@examples[#:eval ev
+(define dt (string->text "one\ntwo\nthree"))
+(define ds (decoration-set (list (decoration-mark 0 3 'keyword)
+                                 (decoration-replace 4 7 "...")
+                                 (decoration-widget 3 'preview)
+                                 (decoration-line 8 'current-line))))
+(map decoration-kind (decoration-set->list ds))
+(map decoration-kind (decorations-in ds 0 3))
+(decorations-on-line ds dt 3)
+(define typed-at-edge (decoration-set-map ds (changes-single 13 0 0 "XX")))
+(map (lambda (d) (list (decoration-kind d) (decoration-from d) (decoration-to d)))
+     (decoration-set->list typed-at-edge))
+(decoration-set-count (decoration-set-map ds (changes-single 13 4 7 "")))
+(define-values (rest taken) (decoration-set-remove-starting ds 0 4))
+(list (decoration-set-count rest) (length taken))
+(decoration-set-invariant-errors ds)
+(eval:error (decoration-mark 2 2 'empty))]
+
+@section[#:tag "rangesets"]{Range sets}
+@declare-exporting[rally/rally-text/main]
+
+A @deftech{range set} is a persistent interval tree, the structure under property sets and decoration
+sets. It is an AVL tree ordered by the start of each range, in which every node caches the largest end
+in its subtree and carries a shift that applies to its whole subtree. Mapping through an edit therefore
+touches only what the edit touches. Ranges wholly after it move by adding to one shift, ranges wholly
+before it are shared, and only the ranges that meet it are mapped one by one.
+
+A range is an @racket[ent]: a start, an end and a value. Ranges with equal starts keep the order they
+were added in. These bindings are for a client's own sets of ranges, such as the runs of text style an
+engine keeps.
+
+@defstruct*[ent ([from exact-nonnegative-integer?] [to exact-integer?] [value any/c]) #:transparent]{
+One range with its value. @racket[rangeset-insert] requires @racket[from] to be at most @racket[to].}
+@defproc[(rangeset? [v any/c]) boolean?]{Whether @racket[v] is a range set.}
+@defthing[empty-rangeset rangeset?]{A range set with no ranges.}
+@defproc[(list->rangeset [es (listof ent?)]) rangeset?]{A range set of @racket[es], inserted one at a
+time, in any order.}
+@defproc[(sorted-list->rangeset [es (listof ent?)]) rangeset?]{A range set of @racket[es], which must
+be in order of their starts, built balanced in one pass instead of by inserting each. Raises
+@racket[exn:fail:contract] if they are not in order.}
+@defproc[(rangeset-insert [s rangeset?] [e ent?]) rangeset?]{@racket[s] with the range @racket[e]. Raises
+@racket[exn:fail:contract] unless @racket[e] has a start that is an exact non-negative integer and an
+end that is not before it.}
+@defproc[(rangeset->list [s rangeset?]) (listof ent?)]{The ranges of @racket[s] in order of their
+starts, with their true positions.}
+@defproc[(rangeset-overlapping [s rangeset?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])
+         (listof ent?)]{
+The ranges that meet @racket[from] to @racket[to]: those that start at or before @racket[to] and end at
+or after @racket[from]. Both ends are inclusive, so the caller decides about ranges that only touch it
+and about empty ranges at an edge.}
+@defproc[(rangeset-remove-starting [s rangeset?] [from exact-nonnegative-integer?]
+                                   [to exact-nonnegative-integer?])
+         (values rangeset? (listof ent?))]{
+Takes out the ranges that start from @racket[from] up to, but not including, @racket[to]. The values are
+what is left and the ranges taken out, in order.}
+@defproc[(rangeset-at [s rangeset?] [pos exact-nonnegative-integer?])
+         (values (or/c ent? #f) (or/c exact-nonnegative-integer? #f))]{
+For sets of ranges that do not overlap, such as runs of text style. The first value is the range with
+@racket[from] at most @racket[pos] and @racket[pos] less than @racket[to], or @racket[#f]. The second
+is the least start after @racket[pos], or @racket[#f]. It takes time proportional to the logarithm of
+the size of @racket[s].}
+@defproc[(rangeset-map [s rangeset?] [c changes?]
+                       [mapper (-> ent? (-> exact-nonnegative-integer? (or/c 'before 'after) exact-nonnegative-integer?)
+                                   (-> exact-nonnegative-integer? boolean?) (or/c ent? #f))])
+         rangeset?]{
+Maps every range of @racket[s] through @racket[c]. For each range that meets a replaced range,
+@racket[mapper] is called with the range, a function @racket[map-pos] and a predicate
+@racket[inside?], and answers the new range or @racket[#f] to drop it. @racket[map-pos] takes a
+position and a side and gives the position after that one replacement, and @racket[inside?] says
+whether a position is strictly inside the text that replacement deletes. Ranges the edit does not meet
+are shifted or shared without calling @racket[mapper].}
+
+@examples[#:eval ev
+(define runs (sorted-list->rangeset (list (ent 0 4 'plain) (ent 4 9 'bold) (ent 9 12 'plain))))
+(map (lambda (e) (list (ent-from e) (ent-to e) (ent-value e))) (rangeset->list runs))
+(let-values ([(hit next) (rangeset-at runs 5)]) (list (ent-value hit) next))
+(let-values ([(hit next) (rangeset-at runs 12)]) (list hit next))
+(map ent-value (rangeset-overlapping runs 4 4))
+(define (keep-run e map-pos inside?)
+  (define from (map-pos (ent-from e) 'after))
+  (define to (map-pos (ent-to e) 'before))
+  (and (< from to) (ent from to (ent-value e))))
+(map (lambda (e) (list (ent-from e) (ent-to e)))
+     (rangeset->list (rangeset-map runs (changes-single 12 2 2 "XYZ") keep-run)))
+(let-values ([(left taken) (rangeset-remove-starting runs 3 9)])
+  (list (length (rangeset->list left)) (map ent-value taken)))
+(rangeset? (rangeset-insert runs (ent 2 3 'extra)))]
+
+@section[#:tag "multi"]{Several selections}
+@declare-exporting[rally/rally-text/main]
+
+A selection already holds several ranges, kept sorted and merged (@secref["markers"]). Mapping one
+through an edit merges ranges that the edit brought together. A transaction takes a change set that
+replaces many ranges, and an explicit selection. An undo step stores the selection before and after,
+so undoing restores every range. This section adds what was missing: dropping a range, finding the one
+at a position, choosing the main one, mapping every range through a function (a motion), and reading
+every range's text. It also makes one edit per range as one change set, one transaction and so one undo
+step, and it selects every match of a string.
+
+@subsection{Working with the ranges}
+
+@defproc[(selection-count [s selection?]) exact-positive-integer?]{The number of ranges.}
+@defproc[(selection-drop [s selection?] [i exact-nonnegative-integer?]) selection?]{
+@racket[s] without the range at index @racket[i]. The main range stays the main one. When @racket[i]
+is the main range, the range before it, or the first, becomes main. Raises @racket[exn:fail:contract]
+when @racket[i] is not an index of a range, or when @racket[s] has only one range, since a selection is
+never empty.}
+@defproc[(selection-range-at [s selection?] [pos exact-nonnegative-integer?])
+         (or/c exact-nonnegative-integer? #f)]{
+The index of the first range that contains @racket[pos] or has an edge there, so a click on a caret or on
+a selection's edge finds it, or @racket[#f].}
+@defproc[(selection-set-main [s selection?] [i exact-nonnegative-integer?]) selection?]{@racket[s] with
+the range at index @racket[i] as the main one.}
+@defproc[(selection-update [s selection?] [f (-> sel-range? exact-nonnegative-integer? sel-range?)])
+         selection?]{
+Every range through @racket[(f range index)], then sorted and merged: a motion, for every caret at
+once. The main range is the one the old main range becomes.}
+@defproc[(selection-strings [t text?] [s selection?]) (listof string?)]{The text of every range of
+@racket[s] in @racket[t], in order.}
+
+@subsection{One edit per range}
+
+@defproc[(range-edit [from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [ins string?]
+                     [#:select select (or/c 'end 'start 'select) 'end]) range-edit?]{
+What one range does: replace the characters from @racket[from] to @racket[to] of the old document with
+@racket[ins]. @racket[select] says where the selection is after it. With @racket['end] there is a caret
+after the inserted text, as after typing or deleting. With @racket['start] there is a caret before it,
+and with @racket['select] the inserted text itself is selected, as a format command that keeps what it
+formatted selected would have it. Raises @racket[exn:fail:contract] unless @racket[from] is at most
+@racket[to].}
+@defproc[(range-edit? [v any/c]) boolean?]{Whether @racket[v] is a range edit.}
+@deftogether[(@defproc[(range-edit-from [e range-edit?]) exact-nonnegative-integer?]
+              @defproc[(range-edit-to [e range-edit?]) exact-nonnegative-integer?]
+              @defproc[(range-edit-ins [e range-edit?]) string?]
+              @defproc[(range-edit-select [e range-edit?]) (or/c 'end 'start 'select)])]{
+The fields of a range edit.}
+@defproc[(multi-edit [len exact-nonnegative-integer?] [sel selection?]
+                     [edits (listof (or/c range-edit? (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?) #f))])
+         (values changes? selection?)]{
+One change set and the selection after it, for a document of @racket[len] characters, from one edit per
+range of @racket[sel], in the order of @racket[(selection-ranges sel)]. An edit that is @racket[#f]
+leaves its range to move with the text. A list of three is a @racket[range-edit] with the select
+@racket['end]. Raises @racket[exn:fail:contract] unless there is one edit per range.
+
+Edits that overlap, such as a backspace from each of two near carets, are coalesced into one
+replacement of their union, with the inserted texts joined in order. Edits that only touch stay apart.
+The selection puts each replacement's caret, or selected text, at its place in the new document. A
+range with no edit is mapped through the change set. The result is sorted and merged, so carets the
+edit has brought together are one. The main range stays the main one wherever it ends up.}
+@defproc[(multi-transaction [s editor-state?]
+                            [f (-> sel-range? exact-nonnegative-integer? (or/c range-edit? (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?) #f))]
+                            [#:effects effects (listof effect?) '()]
+                            [#:annotations annotations (listof (cons/c annotation-type? any/c)) '()])
+         transaction?]{
+A transaction that makes one edit per range of the selection of @racket[s], as one change set, so one
+undo step, and undo restores every range as it was. @racket[(f range index)] gives the edit of one
+range, as for @racket[multi-edit]. The annotations are the given ones: add a user event, and a time for
+grouping typing.}
+@defproc[(multi-insert-transaction [s editor-state?] [what (or/c string? (listof string?))]
+                                   [#:annotations annotations (or/c (listof (cons/c annotation-type? any/c)) #f) #f])
+         transaction?]{
+Typing: every range replaced by @racket[what], or, when @racket[what] is a list with one string per
+range, by its own string, as when pasting as many pieces as there are carets. Raises
+@racket[exn:fail:contract] for any other list. When @racket[annotations] is @racket[#f] the only
+annotation is the user event @racket['typing]. When it is a list it replaces that annotation, so it
+should include a user event if one is wanted.}
+
+@subsection{Every match}
+
+@defproc[(text-find-all [t text?] [query string?]
+                        [#:case-sensitive? case-sensitive? any/c #t]
+                        [#:whole-word? whole-word? any/c #f]
+                        [#:within within (or/c (cons/c exact-nonnegative-integer? exact-nonnegative-integer?) #f) #f])
+         (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]{
+The matches of @racket[query] in @racket[t], from left to right and not overlapping, as @racket[(cons from
+to)] in the offsets of the text. With a false @racket[case-sensitive?] it compares character by
+character after @racket[char-foldcase], so offsets stay exact. With @racket[whole-word?] a match needs
+a character that is not a letter, digit or underscore, or an edge of the text, on each side.
+@racket[within] is a pair of offsets, and a match must lie inside it. An empty query has no matches.
+Raises @racket[exn:fail:contract] when @racket[within] is not inside the text.}
+@defproc[(selection-select-matches [t text?] [query string?]
+                                   [#:near near exact-nonnegative-integer? 0]
+                                   [#:case-sensitive? case-sensitive? any/c #t]
+                                   [#:whole-word? whole-word? any/c #f]
+                                   [#:within within (or/c (cons/c exact-nonnegative-integer? exact-nonnegative-integer?) #f) #f])
+         (or/c selection? #f)]{
+A selection with a range on every match of @racket[query], or @racket[#f] when there is none, as for
+Select All Matches in a find bar. The main range is the first match at or after @racket[near], or the
+first one when there is none. The other arguments are those of @racket[text-find-all].}
+
+@examples[#:eval ev
+(define mt (string->text "foo bar foo\nfoo"))
+(text-find-all mt "foo")
+(text-find-all mt "FOO" #:case-sensitive? #f #:within (cons 4 15))
+(text-find-all (string->text "a cat, concat") "cat" #:whole-word? #t)
+(define sel (selection-select-matches mt "foo" #:near 5))
+(selection-main-index sel)
+(selection-strings mt sel)
+(define-values (cs sel2)
+  (multi-edit (text-length mt) sel
+              (for/list ([r (selection-ranges sel)]) (range-edit (sel-range-from r) (sel-range-to r) "qux"))))
+(text->string (changes-apply cs mt))
+(selection-ranges sel2)
+(selection-ranges (selection-update sel (lambda (r i) (caret (sel-range-to r)))))
+(selection-count (selection-drop sel 0))
+(selection-range-at sel 12)
+(define ms0 (make-editor-state mt #:selection sel #:extensions (list (history-extension))))
+(define ms1 (state-dispatch ms0 (multi-insert-transaction ms0 "-")))
+(editor-state-string ms1)
+(editor-state-string (state-dispatch ms1 (undo-transaction ms1)))
+(define-values (cs3 sel3)
+  (multi-edit 6 (make-selection (list (caret 3) (caret 4))) (list (list 1 3 "") (list 2 4 ""))))
+(list (changes-replacements cs3) (selection-ranges sel3))]
+
+@section[#:tag "edits"]{Edits and patches}
+@defmodule[rally/rally-text/edits]
+
+An @deftech{edit} replaces the characters from @racket[start] to @racket[end] of an old text with
+@racket[text]. A @deftech{patch} is a list of edits, sorted and without overlaps. Nothing here knows a
+format: a format's library can return a patch from its editing operations, and an editor applies it as
+one undo step. These edits work on strings and need no text from @racketmodname[rally/rally-text/main].
+
+This module is separate from @racketmodname[rally/rally-text/main] on purpose.
+@racket[map-position] is a common name that other libraries use for something else, so a module that
+required both a library with that name and all of the main module would see two bindings. Require this
+module by its path.
+
+@defstruct*[edit ([start exact-nonnegative-integer?] [end exact-nonnegative-integer?] [text string?])
+            #:transparent]{
+An edit of the characters from @racket[start] to @racket[end] of the old text, which are replaced by
+@racket[text]. An insertion has @racket[start] equal to @racket[end].}
+@defproc[(normalize-edits [text string?] [edits (listof edit?)]) (listof edit?)]{
+A patch from @racket[edits], which may be in any order. It sorts them by start and then by end, keeping
+the order of edits that begin and end at the same place. It merges insertions at one point into a
+single insertion with their texts joined in that order, and drops an edit that changes nothing, which is
+one whose old characters in @racket[text] are already the new text. Raises an exception when two edits
+overlap.}
+@defproc[(apply-edits [text string?] [edits (listof edit?)]) string?]{
+The new string. @racket[edits] must be a patch: sorted, without overlap, with offsets into
+@racket[text]. This is not checked, so give it a result of @racket[normalize-edits].}
+@defproc[(map-position [edits (listof edit?)] [pos exact-nonnegative-integer?]
+                       [bias (or/c 'after 'before) 'after]) exact-nonnegative-integer?]{
+Where the position @racket[pos] of the old text lands in the new one, for a patch @racket[edits]. A
+position before an edit stays, one after it moves by the difference in length. An insertion exactly at
+@racket[pos] puts it after the new text with the bias @racket['after] and before it with
+@racket['before]. A position inside a replaced range, or at its start, goes after the new text with
+@racket['after] and to its start with @racket['before]. A position at the end of a replaced range
+always goes after the new text, whatever the bias. This differs from @racket[changes-map-pos], which
+sends it to the start of the new text with the side @racket['before].}
+
+@examples[#:eval ev
+(define old "Hello world")
+(define patch (normalize-edits old (list (edit 6 11 "there") (edit 0 0 ">") (edit 0 0 ">") (edit 2 3 "l"))))
+patch
+(apply-edits old patch)
+(list (map-position patch 3) (map-position patch 0) (map-position patch 0 'before) (map-position patch 8))
+(map-position (list (edit 2 4 "xyz")) 2 'before)
+(map-position (list (edit 2 4 "xyz")) 4 'before)
+(eval:error (normalize-edits old (list (edit 0 5 "a") (edit 3 8 "b"))))]
