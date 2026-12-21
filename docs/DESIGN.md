@@ -527,12 +527,40 @@ re-exporting it, `gui-lib` leaves `info.rkt`, and the layering test asserts no r
   descriptions (#128).
 - Done when a description renders the same element tree as the equivalent procedure view, checked by a test.
 
+### Live redefinition (#151, decided by Marc 2026-12-21; built in M6, constrains C1 and C3)
+
+A running program can reload the code of an element type or a view and see the change at the next frame, with
+its state kept. This is what Emacs gives by late binding and what Flutter and Compose give by stateful hot reload;
+Rackmac's extension authors need it to change a panel without a restart. It is a development facility: in
+production, dispatch and views work exactly as sections 4 and 5 describe.
+
+- **Element types late-bound by name in development.** Each element type is registered by name when
+  `define-element` runs, with a version. While the parameter `current-live-redefinition?` is true, an element
+  reads its type's current descriptor from that registry once per frame; re-running `define-element` replaces the
+  descriptor, and every element of that type restyles, measures again and repaints at the next frame. When the
+  parameter is false, dispatch stays a field reference. C1's changes to `define-element` (#34, #118, the
+  `#:semantics` hook) keep the type's name and registration so this can be added without a second rewrite.
+- **Reload boundaries for views.** `(reloadable id thunk)` marks a subtree that is rebuilt when a module its view
+  came from is reloaded. State that must survive the rebuild lives outside the subtree, in the application's
+  signals, or in keyed view state that the boundary keeps across rebuilds (`(view-state key init)`, matched by key
+  and element type, as Compose keeps the state of groups whose code did not change). A rebuild lays out and
+  repaints nothing outside its boundary (#147).
+- **Views as data reload by re-rendering.** A description is rendered again and the skip check (#146) keeps every
+  element whose inputs are unchanged. C3's renderer is built so that this holds.
+- **One entry point.** `rally-reload!` reloads the changed modules through `dynamic-rerequire`, rebuilds the
+  boundaries and types they affect, and returns what it rebuilt. Rackmac's "reload this extension" command and
+  its Explain service call it. A failure while reloading goes to the one invoker and leaves the old code running.
+- Done when a headless test changes a painter in a `define-element` and the body of a view function, reloads, and
+  sees the new paint and the new structure with a text field's content and caret kept.
+
 ### Layers of the new modules
 
-Planned, and entered in the layering test's table when each module lands: the text package outside Rally's
-table (its own package, layer 0 to Rally); `semantics` and `action` at layer 1 beside `element.rkt`; the invoker
-at layer 1 (signals call it); text layout at layer 2; `dock-apply` and the dock layout values at layer 2; the
-`text-view` and `dock` elements at layer 4; the view-data renderer at layer 4, over the elements it names.
+Planned, and entered in the layering test's table when each module lands: the text package outside Rally's table
+(its own package, layer 0 to Rally); `semantics` and `action` at layer 1 beside `element.rkt`; the invoker at layer
+1 (signals call it); text layout at layer 2; `dock-apply` and the dock layout values at layer 2; the `text-view`
+and `dock` elements at layer 4; the view-data renderer at layer 4, over the elements it names; the element-type
+registry for live redefinition at layer 1 beside `element.rkt`, and `rally-reload!` and `reloadable` at layer 3
+beside `view.rkt`.
 
 ## 12. Open
 
