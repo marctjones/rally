@@ -7,11 +7,13 @@
 ;;   appearance       python3 with Gio, to stand in for the desktop settings portal
 ;; A missing GTK 4 or display skips everything.
 (require rackunit racket/list racket/string racket/system racket/port racket/file racket/math racket/runtime-path
+         (only-in xml read-xml) racket/logging
          (only-in racket/os getpid)
          "../../host/native/driver.rkt" "../../host/native/accesskit.rkt" "../../host/gtk/backend.rkt"
-         "../../root.rkt" "../../element.rkt" "../../geom.rkt" "../../layout.rkt"
-         "../host-contract.rkt" "../../controls/simple.rkt" "../../controls/menu.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt")
+         "../../accessibility.rkt" "../../semantics.rkt" "../../root.rkt" "../../element.rkt" "../../geom.rkt" "../../layout.rkt"
+         "../host-contract.rkt" "../../controls/simple.rkt" "../../controls/menu.rkt" "../../elements/scroll-area.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt")
 (define-runtime-path atspi-check "atspi-check.py")
+(define-runtime-path atspi-text-check "atspi-text-check.py")
 (define-runtime-path fake-portal "fake-settings-portal.py")
 
 (define (skip why) (printf "skipped: ~a\n" why))
@@ -26,6 +28,9 @@
 (define (centre el) (define a (element-absolute-bounds el)) (values (exact-round (+ (rect-x a) (/ (rect-w a) 2))) (exact-round (+ (rect-y a) (/ (rect-h a) 2)))))
 
 (define ok? (gtk-available?))
+;; GTK records the files its dialogs choose: keep them out of the user's own list, and start from none
+(define data-home (make-temporary-directory))
+(putenv "XDG_DATA_HOME" (path->string data-home))
 (cond
   [(not (eq? ok? #t)) (skip ok?)]
   [else
@@ -34,7 +39,9 @@
    (define ok (button "OK" #:action (lambda () (set! presses (add1 presses)))))
    (define field (text-field ""))
    (define target (button "Menu" #:context-menu (lambda () (menu (list (menu-item "Copy" void) menu-separator (menu-item "Paste" void))))))
-   (define nw (open-native-window gtk-backend (column #:padding 8 #:gap 8 ok field target)
+   (define wheeled (scroll-area #:grow 1 (apply column (for/list ([i 30]) (text (format "row ~a" i))))))
+   (define (scroll-y) (scroll-area-offset wheeled))
+   (define nw (open-native-window gtk-backend (column #:padding 8 #:gap 8 ok field target wheeled)
                                   #:title "Rally GTK checks" #:width 320 #:height 220 #:theme light-theme
                                   #:follow-appearance (lambda (m) (if (eq? m 'dark) dark-theme light-theme))))
    (define r (native-window-root nw))
@@ -59,6 +66,19 @@
         (sh "xdotool type --window ~a --delay 20 'hello'" wid) (run 500)
         (sh "xdotool key BackSpace") (run 300)
         (check-equal? (text-field-value field) "hell"))
+      (test-case "the input method composes and commits: Control+Shift+U, a code point, space"
+        (set-text-field-value! field "")
+        (run 200)
+        (sh "xdotool key --window ~a ctrl+shift+u" wid) (run 300)
+        (sh "xdotool type --window ~a --delay 20 'e9'" wid) (run 300)
+        (check-not-false (hash-ref (element-data field) 'composition #f) "the composition reached the field")
+        (check-equal? (text-field-value field) "" "nothing is committed yet")
+        (sh "xdotool key --window ~a space" wid) (run 300)
+        (check-equal? (text-field-value field) "é"))
+      (test-case "the wheel reaches the element under the pointer"
+        (define-values (tx ty) (centre wheeled))
+        (sh "xdotool mousemove --window ~a ~a ~a click 5" wid tx ty) (run 300)
+        (check-true (positive? (scroll-y)) "scrolled down"))
       (test-case "a resize reaches the root"
         (sh "xdotool windowsize ~a 400 260" wid) (run 600)
         (check-equal? (list (root-width r) (root-height r)) '(400 260)))
@@ -76,7 +96,21 @@
         (run 2000)
         (sh "xdotool search --name 'Open notes' windowfocus key Escape") (run 1000)
         (check-false got "cancelled")
+        (set! got 'none)
+        (native-window-choose-file! nw 'folder (lambda (p) (set! got p)) #:title "Pick a folder" #:directory dir)
+        (run 2000)
+        (sh "xdotool search --name 'Pick a folder' windowfocus key Escape") (run 1000)
+        (check-false got "folder dialog cancelled")
+        (set! got 'none)
+        (native-window-choose-file! nw 'open (lambda (p) (set! got p)) #:title "Open several" #:directory dir #:multiple? #t)
+        (run 2000)
+        (sh "xdotool search --name 'Open several' windowfocus key Escape") (run 1000)
+        (check-false got "multiple-file dialog cancelled")
         (delete-directory/files dir))
+      (test-case "a file dialog leaves the desktop's list of recent files well formed"
+        (define recent (build-path data-home "recently-used.xbel"))
+        (check-true (file-exists? recent))
+        (check-not-exn (lambda () (call-with-input-file recent read-xml))))
       (test-case "an alert answers with the default button, and Escape dismisses it, inside a nested wait"
         ;; GtkAlertDialog has no title: the alert is the visible window that isn't the Rally window.
         (define (alert-key key)
@@ -123,7 +157,52 @@
         (check-regexp-match #rx"frame 'Rally GTK checks'" tree)
         (check-regexp-match #rx"push button 'OK'" tree)
         (check-regexp-match #rx"entry" tree)
-        (check-equal? presses (add1 before)))])
+        (check-equal? presses (add1 before)))
+      (test-case "AT-SPI gets static text, the field's text and selection, its label, and announcements"
+        ;; é is two UTF-8 bytes and 𝄞 four: the offsets AT-SPI gives must still count characters
+        (define title (text "Search notes"))
+        (define query (text-field "né 𝄞 text" #:labelled-by (list title)))
+        (define status (text "No results" #:live 'polite))
+        (define long (text-field (make-string 450 #\a) #:name "Long"))   ; several text runs
+        (define refused '())
+        (define w (open-native-window gtk-backend (column #:padding 8 #:gap 8 title query status long)
+                                      #:title "Rally GTK text checks" #:width 320 #:height 200 #:theme light-theme))
+        (define wr (native-window-root w))
+        (run 500)
+        (root-focus! wr query)
+        (run 500)
+        (with-intercepted-logging
+          (lambda (v) (set! refused (cons (vector-ref v 1) refused)))
+          (lambda ()
+            (define-values (p out in err)
+              (subprocess #f #f (current-error-port) python (path->string atspi-text-check) (number->string (getpid))))
+            (define seen (open-output-string))
+            (define reader (thread (lambda () (for ([l (in-lines out)]) (displayln l seen)))))
+            (let loop ([n 0])
+              (when (and (< n 400) (not (regexp-match? #rx"listening" (get-output-string seen))))
+                (run 50) (loop (add1 n))))
+            (run 300)
+            (set-property! status 'text "3 results")
+            (run 500)
+            (write-string "go\n" in) (flush-output in)
+            (let loop () (when (eq? (subprocess-status p) 'running) (run 50) (loop)))
+            (thread-wait reader)
+            (close-output-port in)
+            (close-input-port out)
+            (define s (get-output-string seen))
+            (display s)
+            (check-regexp-match #rx"label 'Search notes'" s "static text has a name")
+            (check-regexp-match #rx"entry 'Search notes'" s "the field is named by its label")
+            (check-regexp-match #rx"text 'né 𝄞 text' characters 9 caret 9" s)
+            (check-regexp-match #rx"characters 450 " s "a long text's runs add up")
+            (define selection (accessibility-node-read-content (accessibility-root query)))
+            (check-equal? (list (text-content-anchor selection) (text-content-caret selection)) '(0 2)
+                          "a selection asked for over AT-SPI")
+            (check-regexp-match #rx"announced \\['3 results'\\]" s))
+          #:logger (current-logger) 'error)
+        (check-equal? refused '() "AccessKit took every update")
+        (native-window-close! w)
+        (run 200))])
 
    (cond
      [(not (python-has? "Gio")) (skip "appearance: python3 with gi's Gio is not installed")]
@@ -137,4 +216,5 @@
         (check-eq? (theme) light-theme "SettingChanged to light"))])
 
    (native-window-close! nw)
-   (run 100)])
+   (run 100)
+   (delete-directory/files data-home)])
