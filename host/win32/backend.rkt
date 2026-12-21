@@ -510,7 +510,8 @@
 (define (set-input-rect! w r)
   (unless (equal? r (wwin-input-rect w))
     (set-wwin-input-rect! w r)
-    (when (wwin-input? w) (call-as-atomic (lambda () (place-input-method! w))))))
+    (when (wwin-input? w) (call-as-atomic (lambda () (place-input-method! w)))))
+  (void))
 
 (define (set-input-enabled! w on?)
   (unless (eq? on? (wwin-input? w))
@@ -519,7 +520,8 @@
      (lambda ()
        (cond [on? (ImmAssociateContextEx (wwin-hwnd w) #f IACE_DEFAULT) (place-input-method! w)]
              [else (ImmAssociateContext (wwin-hwnd w) #f)
-                   (when (wwin-composition w) (set-wwin-composition! w #f) (post! (host-text w 'compose "" 0 0)))])))))
+                   (when (wwin-composition w) (set-wwin-composition! w #f) (post! (host-text w 'compose "" 0 0)))]))))
+  (void))
 
 ;; ---- the clipboard ------------------------------------------------------------------------------------
 ;; another program may hold it for a moment: a few tries
