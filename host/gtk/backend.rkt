@@ -95,6 +95,9 @@
     ;; Rally's accessibility tree is the one AT-SPI should see, not GTK's empty drawing area
     (unless (getenv "GTK_A11Y") (putenv "GTK_A11Y" "none"))
     (unless (gtk_init_check) (error 'gtk-backend "gtk_init_check failed"))
+    ;; the name GTK files recent documents under; an application sets its own with RALLY_APP_NAME
+    (unless (g_get_application_name)
+      (g_set_application_name (or (getenv "RALLY_APP_NAME") "Rally")))
     (start-appearance!)
     (set! started? #t)))
 
@@ -351,6 +354,56 @@
   read-text)
 (define (set-clipboard-text! s) (call-as-atomic (lambda () (gdk_clipboard_set_text (clipboard) s))))
 
+;; ---- file dialogs: GtkFileDialog (through the FileChooser portal where GTK uses portals) -----
+;; One callback for every dialog; its user data is the dialog's number in `dialogs`.
+(define dialogs (make-hasheqv))   ; n -> (list gw mode multiple? token dialog)
+(define dialog-count 0)
+(define (g-file->path f)
+  (define p (g_file_get_path f))
+  (begin0 (and p (cast p _pointer _path)) (when p (g_free p))))
+(define dialog-done
+  (cb (lambda (src res n)
+        (define d (hash-ref dialogs n #f))
+        (hash-remove! dialogs n)
+        (when d
+          (define-values (gw mode multiple? token dialog) (apply values d))
+          (define paths
+            (cond
+              [multiple?
+               (define m (gtk_file_dialog_open_multiple_finish src res #f))
+               (and m (begin0 (for/list ([i (in-range (g_list_model_get_n_items m))])
+                                (define f (g_list_model_get_item m i))
+                                (begin0 (path->string (g-file->path f)) (g_object_unref f)))
+                              (g_object_unref m)))]
+              [else
+               (define f ((if (eq? mode 'save) gtk_file_dialog_save_finish gtk_file_dialog_open_finish) src res #f))
+               (and f (begin0 (list (path->string (g-file->path f))) (g_object_unref f)))]))
+          (g_object_unref dialog)
+          (post! (host-file-chosen gw token paths))))
+      (_fun _pointer _pointer _intptr -> _void)))
+
+(define (choose-file! gw mode title dir name filters multiple? token)
+  (call-as-atomic
+   (lambda ()
+     (define d (gtk_file_dialog_new))
+     (when title (gtk_file_dialog_set_title d title))
+     (when dir (let ([f (g_file_new_for_path dir)]) (gtk_file_dialog_set_initial_folder d f) (g_object_unref f)))
+     (when name (gtk_file_dialog_set_initial_name d name))
+     (unless (null? filters)
+       (define store (g_list_store_new (gtk_file_filter_get_type)))
+       (for ([f (in-list filters)])
+         (define ff (gtk_file_filter_new))
+         (gtk_file_filter_set_name ff (car f))
+         (for ([g (in-list (cadr f))]) (gtk_file_filter_add_pattern ff g))
+         (g_list_store_append store ff)
+         (g_object_unref ff))
+       (gtk_file_dialog_set_filters d store)
+       (g_object_unref store))
+     (set! dialog-count (add1 dialog-count))
+     (hash-set! dialogs dialog-count (list gw mode multiple? token d))
+     ((case mode [(save) gtk_file_dialog_save] [else (if multiple? gtk_file_dialog_open_multiple gtk_file_dialog_open)])
+      d (gwin-window gw) #f dialog-done dialog-count))))
+
 ;; ---- light and dark: the desktop settings portal ------------------------------------------------
 (define mode 'light)
 (define (scheme->mode v) (if (= v 1) 'dark 'light))   ; 0 no preference, 1 prefer dark, 2 prefer light
@@ -412,4 +465,5 @@
            (lambda (gw menus) (void))
            attach-accessibility
            clipboard-text set-clipboard-text!
-           (lambda () mode)))
+           (lambda () mode)
+           choose-file!))

@@ -9,8 +9,12 @@
 ;;            (control 'presents h)   (list bitmap damage) of the last 64 presents to h, newest first
 ;;            (control 'resize! h w height [scale])  change a window's size and queue host-resize
 ;;            (control 'title h)      (control 'accessibility h) the updates the bridge was handed
+;;   current-file-choice: what a file dialog answers, a procedure
+;;       (mode title directory name filters multiple? -> (listof path-string) or #f); default: cancelled
 (require racket/contract/base racket/list "backend.rkt")
-(provide (contract-out
+(define current-file-choice (make-parameter (lambda (mode title dir name filters multiple?) #f)))
+(provide current-file-choice
+         (contract-out
           [make-test-backend (->* () (#:scale (and/c real? positive?) #:appearance (or/c 'light 'dark)
                                   #:accessibility? boolean?)
                                   (values backend? procedure?))]))
@@ -50,7 +54,10 @@
                (and a11y? (lambda (u) (set-twin-updates! t (keep-recent (cons u (twin-updates t)))))))
              (lambda () clip)
              (lambda (s) (set! clip s))
-             (lambda () mode)))
+             (lambda () mode)
+             (lambda (t mode title dir name filters multiple? token)
+               (define paths ((current-file-choice) mode title dir name filters multiple?))
+               (post! (host-file-chosen t token (and paths (map (lambda (p) (if (path? p) (path->string p) p)) paths)))))))
   (define (control msg . args)
     (case msg
       [(post!) (post! (car args))]

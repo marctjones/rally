@@ -28,6 +28,8 @@
 (define-glib g_main_context_iteration (_fun _pointer _gboolean -> _gboolean))
 (define-glib g_main_context_query (_fun _pointer _int _pointer _pointer _int -> _int))
 (define-glib g_free (_fun _pointer -> _void))
+(define-glib g_set_application_name (_fun _string/utf-8 -> _void))
+(define-glib g_get_application_name (_fun -> _string/utf-8))
 
 ;; ---- GObject ------------------------------------------------------------------------------------
 (define-gobject g_signal_connect_data (_fun _pointer _string _fpointer _pointer _pointer _int -> _ulong))
@@ -81,6 +83,29 @@
   (_fun _pointer (s : (_ptr o _pointer)) (attrs : (_ptr o _pointer)) (cursor : (_ptr o _int))
         -> _void -> (values s attrs cursor)))
 (define-gtk gtk_settings_get_default (_fun -> _pointer))
+
+;; ---- file dialogs (GTK 4.10 and later) ----------------------------------------------------------
+(define-gtk gtk_file_dialog_new (_fun -> _pointer))
+(define-gtk gtk_file_dialog_set_title (_fun _pointer _string/utf-8 -> _void))
+(define-gtk gtk_file_dialog_set_initial_folder (_fun _pointer _pointer -> _void))
+(define-gtk gtk_file_dialog_set_initial_name (_fun _pointer _string/utf-8 -> _void))
+(define-gtk gtk_file_dialog_set_filters (_fun _pointer _pointer -> _void))
+(define-gtk gtk_file_dialog_open (_fun _pointer _pointer _pointer _fpointer _intptr -> _void))
+(define-gtk gtk_file_dialog_open_finish (_fun _pointer _pointer (_ptr io _pointer) -> _pointer))
+(define-gtk gtk_file_dialog_open_multiple (_fun _pointer _pointer _pointer _fpointer _intptr -> _void))
+(define-gtk gtk_file_dialog_open_multiple_finish (_fun _pointer _pointer (_ptr io _pointer) -> _pointer))
+(define-gtk gtk_file_dialog_save (_fun _pointer _pointer _pointer _fpointer _intptr -> _void))
+(define-gtk gtk_file_dialog_save_finish (_fun _pointer _pointer (_ptr io _pointer) -> _pointer))
+(define-gtk gtk_file_filter_new (_fun -> _pointer))
+(define-gtk gtk_file_filter_set_name (_fun _pointer _string/utf-8 -> _void))
+(define-gtk gtk_file_filter_add_pattern (_fun _pointer _string -> _void))
+(define-gtk gtk_file_filter_get_type (_fun -> _size))
+(define-gio g_list_store_new (_fun _size -> _pointer))
+(define-gio g_list_store_append (_fun _pointer _pointer -> _void))
+(define-gio g_list_model_get_n_items (_fun _pointer -> _uint))
+(define-gio g_list_model_get_item (_fun _pointer _uint -> _pointer))
+(define-gio g_file_new_for_path (_fun _path -> _pointer))
+(define-gio g_file_get_path (_fun _pointer -> _pointer))
 
 ;; ---- GDK ------------------------------------------------------------------------------------------
 (define-gtk gdk_surface_get_scale (_fun _pointer -> _double))    ; GTK 4.12 and later
