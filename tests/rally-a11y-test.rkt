@@ -3,10 +3,10 @@
 ;; role, name, value, states, bounds and actions; a session sends a bridge the tree, then only what
 ;; changed; a bridge's actions run as input would. Headless.
 (require rackunit racket/list
-         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../items.rkt" "../a11y.rkt"
+         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../item-source.rkt" "../a11y.rkt"
          "../accessibility.rkt"
          "../controls/base.rkt" "../controls/simple.rkt" "../controls/text-input.rkt"
-         "../controls/chooser.rkt" "../controls/menu.rkt" "../controls/items-view.rkt"
+         "../controls/chooser.rkt" "../controls/menu.rkt" "../elements/items.rkt"
          "../theme/default.rkt" "../host/headless.rkt")
 
 (define (form)
@@ -15,7 +15,7 @@
   (define wrap (checkbox "Wrap lines"))
   (define name (text-input "Ada" #:name "Name"))
   (define mode (chooser '("System" "Light" "Dark") #:name "Theme"))
-  (define tree (items-view #:name "Files"
+  (define tree (items #:name "Files"
                            #:source (tree-source '(a b) (lambda (x) (if (eq? x 'a) '(a1 a2) '())))))
   (define top (stack #:gap 4 (label "Settings") wrap name mode tree ok))
   (values top ok wrap name mode tree (lambda () clicks)))
@@ -76,18 +76,18 @@
                  (a11y-node-value n)))
   (check-equal? (car vals) "Ada!")
   ;; opening a branch: two new rows, the tree item's state
-  (items-view-expand! tree 'a #t)
+  (items-expand! tree 'a #t)
   (headless-frame! hl)
   (define u2 (car updates))
   (check-equal? (sort (map a11y-node-name (filter (lambda (n) (eq? (a11y-node-role n) 'tree-item)) (a11y-update-nodes u2))) string<?)
                 '("a" "a1" "a2" "b") "b moved down: its bounds changed")
   ;; closing it: the rows go away
-  (items-view-expand! tree 'a #f)
+  (items-expand! tree 'a #f)
   (headless-frame! hl)
   (check-equal? (length (a11y-update-removed (car updates))) 2)
   (detach-accessibility! s)
   (define n (length updates))
-  (items-view-expand! tree 'a #t)
+  (items-expand! tree 'a #t)
   (headless-frame! hl)
   (check-equal? (length updates) n "detached: nothing more"))
 
@@ -117,7 +117,7 @@
                                #:when (let ([nd (accessibility-node s id)]) (and nd (equal? (a11y-node-name nd) label))))
                      id)))
   (check-true (accessibility-action! s (row-id "a") 'expand))
-  (check-equal? (rows-count (items-view-rows tree)) 4)
+  (check-equal? (rows-count (items-rows tree)) 4)
   (check-true (accessibility-action! s (row-id "a2") 'select))
   (check-equal? (prop-ref tree 'selected) 'a2)
   ;; the focus on a tree is its selected row
@@ -139,7 +139,7 @@
   (headless-right-click! hl 20 10)
   (define items (filter (lambda (n) (eq? (a11y-node-role n) 'menu-item)) (a11y-update-nodes (car updates))))
   (check-equal? (map (lambda (n) (list (a11y-node-name n) (a11y-node-states n) (a11y-node-actions n) (a11y-node-extras n))) items)
-                '(("Copy" () (press) ((position . 1) (set-size . 2) (shortcut . "Ctrl+C")))
+                '(("Copy" () (press select) ((position . 1) (set-size . 2) (shortcut . "Ctrl+C")))
                   ("Paste" (disabled) () ((position . 2) (set-size . 2)))))
   (check-true (accessibility-action! s (a11y-node-id (first items)) 'press))
   (check-equal? ran 'copy)

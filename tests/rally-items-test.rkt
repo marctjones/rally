@@ -1,8 +1,8 @@
 #lang racket/base
 ;; Rally MVP 3 (issue #18): one items view over a data source, for flat lists and trees. Headless.
 (require rackunit racket/list racket/string
-         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../items.rkt" "../a11y.rkt"
-         "../controls/base.rkt" "../controls/items-view.rkt" "../theme/default.rkt" "../host/headless.rkt")
+         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../item-source.rkt" "../a11y.rkt"
+         "../controls/base.rkt" "../elements/items.rkt" "../theme/default.rkt" "../host/headless.rkt")
 
 ;; A file tree: an item is a path (a list of names); a folder is one with children.
 (define fs
@@ -16,7 +16,7 @@
                            #:icon (lambda (p) (if (folder? p) 'folder 'document))))
 
 (define (labels el)
-  (define rs (items-view-rows el))
+  (define rs (items-rows el))
   (for/list ([i (in-range (rows-count rs))])
     (define r (rows-ref rs i))
     (string-append (make-string (* 2 (row-depth r)) #\space) (last (row-key r))
@@ -25,7 +25,7 @@
 (define tree-view
   (make-keyword-procedure
    (lambda (kws vals)
-     (define el (keyword-apply items-view kws vals '()))
+     (define el (keyword-apply items kws vals '()))
      (set-prop! el 'source files)
      el)))
 (define (setup el [w 240] [h 200])
@@ -74,9 +74,9 @@
 (test-case "closing a branch over the selection moves it to the row that closed"
   (define el (tree-view #:selected '("src" "lib" "b.rkt") #:expanded (hash '("src") #t '("src" "lib") #t)))
   (define hl (setup el))
-  (items-view-expand! el '("src") #f)
+  (items-expand! el '("src") #f)
   (check-equal? (prop-ref el 'selected) '("src"))
-  (items-view-expand! el '("src") #t)
+  (items-expand! el '("src") #t)
   (check-equal? (length (labels el)) 8 "the inner branch stays open")
   (check-equal? (prop-ref el 'selected) '("src")))
 
@@ -115,12 +115,12 @@
   (check-equal? (list-ref (labels el) 5) "  guide.md" "the double click opened docs"))
 
 (test-case "virtualized: 100,000 rows draw and scroll; only the rows in view are reported"
-  (define el (items-view #:source (list-source (build-vector 100000 values) #:label (lambda (i) (format "Row ~a" i)))))
+  (define el (items #:source (list-source (build-vector 100000 values) #:label (lambda (i) (format "Row ~a" i)))))
   (define hl (setup el 200 240))
   (headless-key! hl 'end)
   (check-equal? (prop-ref el 'selected) 99999)
-  (define n (items-view-visible-rows el))
-  (check-equal? (items-view-top el) (- 100000 n))
+  (define n (items-visible-rows el))
+  (check-equal? (items-top el) (- 100000 n))
   (define t (semantic-tree el))
   (check-equal? (first t) 'list)
   (check-equal? (length (fifth t)) n)
@@ -133,7 +133,7 @@
     (headless-frame! hl)
     (headless-move! hl 100 10)
     (headless-paint-all! hl)
-    (check-true (positive? (rows-count (items-view-rows el)))))
+    (check-true (positive? (rows-count (items-rows el)))))
   (define el (tree-view #:expanded (hash '("src") #t) #:direction 'rtl #:selected '("src")))
   (define hl (setup el))
   (headless-key! hl 'left)

@@ -6,6 +6,8 @@
 ;;
 ;;   (list-source items #:label ~a #:icon (const #f) #:key values)    items: a list or a vector
 ;;   (tree-source roots children #:label ~a #:icon (const #f) #:key values #:leaf? #f)
+;;   both also take #:enabled? (item -> boolean), #:detail (item -> string or #f: a menu item's
+;;   shortcut) and #:separator? (item -> boolean: a line between groups, never selected)
 ;;       children: item -> list, asked only when the item is open (or to see whether it has any,
 ;;       unless #:leaf? answers that without building them)
 ;;
@@ -14,24 +16,35 @@
 ;;   (rows-parent-index rs i) -> index of row i's parent, or #f at the top level
 ;;   row: item key depth kind, kind 'leaf, 'collapsed or 'expanded
 ;;   (source-label src item)  (source-icon src item)  (source-key src item)  (source-tree? src)
+;;   (source-enabled? src item)  (source-detail src item)  (source-separator? src item)
+;;   (source-has-separators? src)
 ;;
 ;; Keys are compared with equal?, so a key may be a path, a string, a number.
 (require racket/function racket/format)
 (provide list-source tree-source item-source? source-tree?
+         source-enabled? source-detail source-separator? source-has-separators?
          source-label source-icon source-key source-children source-has-children? source-roots
          source-rows rows? rows-count rows-ref rows-index rows-parent-index
          (struct-out row))
 
-(struct item-source (roots children label icon key leaf? tree?))
+(struct item-source (roots children label icon key leaf? tree? enabled? detail separator?))
 (struct row (item key depth kind) #:transparent)
 
-(define (list-source items #:label [label ~a] #:icon [icon (const #f)] #:key [key values])
-  (item-source (if (vector? items) items (list->vector items)) (const '()) label icon key (const #t) #f))
+(define (list-source items #:label [label ~a] #:icon [icon (const #f)] #:key [key values]
+                     #:enabled? [enabled? (const #t)] #:detail [detail (const #f)] #:separator? [sep? #f])
+  (item-source (if (vector? items) items (list->vector items)) (const '()) label icon key (const #t) #f
+               enabled? detail sep?))
 
 (define (tree-source roots children #:label [label ~a] #:icon [icon (const #f)] #:key [key values]
-                     #:leaf? [leaf? #f])
+                     #:leaf? [leaf? #f]
+                     #:enabled? [enabled? (const #t)] #:detail [detail (const #f)] #:separator? [sep? #f])
   (item-source (list->vector roots) children label icon key
-               (or leaf? (lambda (it) (null? (children it)))) #t))
+               (or leaf? (lambda (it) (null? (children it)))) #t enabled? detail sep?))
+
+(define (source-enabled? s it) (and ((item-source-enabled? s) it) (not (source-separator? s it))))
+(define (source-detail s it) ((item-source-detail s) it))
+(define (source-separator? s it) (let ([f (item-source-separator? s)]) (and f (f it) #t)))
+(define (source-has-separators? s) (and (item-source-separator? s) #t))
 
 (define (source-tree? s) (item-source-tree? s))
 (define (source-roots s) (vector->list (item-source-roots s)))

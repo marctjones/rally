@@ -76,7 +76,7 @@
   (headless-key! hl 'down)                     ; Show Definition
   (headless-key! hl 'down)                     ; the separator is skipped: Copy Name
   (headless-key! hl 'down)                     ; Reset is disabled: Revert
-  (check-equal? (menu-item-label (list-ref (prop-ref m 'items) (menu-highlight m))) "Revert")
+  (check-equal? (menu-item-label (list-ref (menu-entries m) (menu-highlight m))) "Revert")
   (headless-key! hl 'down)                     ; wraps to the top
   (check-equal? (menu-highlight m) 0)
   (headless-key! hl 'enter)
@@ -90,7 +90,7 @@
   (headless-right-click! hl x y)
   (define m (car (root-overlays r)))
   (headless-key! hl #\r)
-  (check-equal? (menu-item-label (list-ref (prop-ref m 'items) (menu-highlight m))) "Revert" "R skips disabled Reset")
+  (check-equal? (menu-item-label (list-ref (menu-entries m) (menu-highlight m))) "Revert" "R skips disabled Reset")
   (headless-key! hl 'escape)
   (check-equal? (root-overlays r) '())
   (check-equal? (ran) '())

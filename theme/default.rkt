@@ -81,8 +81,8 @@
          (rule* #:part 'highlight 'background 'accent 'foreground 'on-accent))
    'menu
    (list (rule* 'background 'surface 'border 'stroke 'foreground 'text 'radius 'radius-md)
-         (rule* #:part 'highlight 'background 'subtle-hover 'foreground 'text)
-         (rule* #:part 'shortcut 'foreground 'text-2)
+         (rule* #:part 'selected 'background 'subtle-hover 'foreground 'text)
+         (rule* #:part 'detail 'foreground 'text-2)
          (rule* #:part 'disabled 'foreground 'text-disabled))
    'scroll-view
    (list (rule* 'border 'stroke-strong))
@@ -114,15 +114,33 @@
          (rule* #:states '(hover) 'background 'stroke-strong)
          (rule* #:states '(pressed) 'background 'accent)
          (rule* #:states '(focused) 'background 'accent))
-   'items-view
+   'items
    (list (rule* 'background #f 'border #f 'foreground 'text 'radius 'radius-sm)
          (rule* #:states '(disabled) 'foreground 'text-disabled)
-         (rule* #:part 'hover-row 'background 'subtle-hover 'foreground 'text)
-         (rule* #:part 'selected-row 'background 'subtle-hover 'foreground 'text)
-         (rule* #:part 'selected-hover-row 'background 'subtle-pressed 'foreground 'text)
+         (rule* #:part 'hover 'background 'subtle-hover 'foreground 'text)
+         (rule* #:part 'selected 'background 'subtle-hover 'foreground 'text)
+         (rule* #:part 'selected-hover 'background 'subtle-pressed 'foreground 'text)
          (rule* #:part 'indicator 'background 'accent)
          (rule* #:part 'expander 'foreground 'text-2)
-         (rule* #:part 'expander #:states '(disabled) 'foreground 'text-disabled))
+         (rule* #:part 'expander #:states '(disabled) 'foreground 'text-disabled)
+         (rule* #:part 'detail 'foreground 'text-2)
+         (rule* #:part 'disabled 'foreground 'text-disabled))
+   ;; a list in a popup (a chooser's): a surface with a border
+   'popup-list
+   (list (rule* 'background 'surface 'border 'stroke 'foreground 'text 'radius 'radius-md)
+         (rule* #:part 'hover 'background 'subtle-hover 'foreground 'text)
+         (rule* #:part 'selected 'background 'subtle-hover 'foreground 'text)
+         (rule* #:part 'selected-hover 'background 'subtle-pressed 'foreground 'text)
+         (rule* #:part 'indicator 'background 'accent)
+         (rule* #:part 'disabled 'foreground 'text-disabled))
+   'tab-list
+   (list (rule* 'background #f 'border 'divider 'foreground 'text-2 'radius 'radius-md)
+         (rule* #:states '(disabled) 'foreground 'text-disabled)
+         (rule* #:part 'hover 'background 'subtle-hover 'foreground 'text)
+         (rule* #:part 'selected 'foreground 'text 'font 'body-strong)
+         (rule* #:part 'selected-hover 'background 'subtle-hover 'foreground 'text 'font 'body-strong)
+         (rule* #:part 'indicator 'background 'accent)
+         (rule* #:part 'disabled 'foreground 'text-disabled))
    'list-view
    (list (rule* 'background 'surface 'border 'stroke 'foreground 'text)
          (rule* #:states '(disabled) 'foreground 'text-disabled)
