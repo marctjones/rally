@@ -8,6 +8,8 @@
 ;; names     exceptions, first match wins: (module name-or-regexp facade ... status) or (... internal);
 ;;           the module "*" is every module.
 ;; renames   (module name new-name): the name the public modules give it.
+;; gone      names a public module no longer has, and what to write instead: (facade name instead). A program that uses
+;;           one gets that as its error, until the entry is taken out here.
 ;; shadows-racket-base   public names that racket/base also has, each allowed here on purpose.
 ((facades
   (rally "main.rkt" "an application: signals, actions, layout, controls and views, menus, data, windows, themes")
@@ -60,6 +62,9 @@
   ;; drawing
   ("gfx.rkt" rally/draw settled)
   ("color.rkt" rally/draw settled)
+  ("font.rkt" rally/draw settled)
+  ("path.rkt" rally/draw settled)
+  ("picture.rkt" rally/draw may-change)    ; its exact shape is still open (#364)
   ("paint.rkt" rally/draw may-change)      ; gradients and shadows (#21, #260): new
   ("icon.rkt" rally/draw settled)
   ("geom.rkt" rally/draw rally/element settled)
@@ -115,6 +120,11 @@
   ("layout.rkt" "^(grid|stack)-type$" rally rally/element may-change)
   ("layout.rkt" "^(natural-size|layouts-run)$" internal)
   ("theme.rkt" "^same-theme[?]$" internal)
+  ("font.rkt" "^(weight|slant)/c$" internal)
+  ("color.rkt" "^color-string[?]$" internal)
+  ;; surfaces over racket/draw's objects: Rally's own
+  ("gfx.rkt" "^(->gfx|image-gfx|make-image|gfx-bitmap-target)$" internal)
+  ("gfx.rkt" "^(render|read|write)-picture$" rally/draw may-change)
   ("inspector.rkt" "^(inspect-on-key!|make-window-inspector|window-inspector.*)$" internal)
   ("menu-bar.rkt" "[*]" internal)
   ;; windows: what only a test uses
@@ -166,5 +176,19 @@
   ("text-lib.rkt" "^(search-|text-search)" rally/editor may-change))
 
  (renames)
+
+ (gone
+  (rally/draw make-path "path, given all its steps: (path '((move 0 0) (line 10 0) (close)))")
+  (rally/draw path-move-to! "path, with the step (move x y)")
+  (rally/draw path-line-to! "path, with the step (line x y)")
+  (rally/draw path-curve-to! "path, with the step (curve x1 y1 x2 y2 x y)")
+  (rally/draw path-close! "path, with the step (close)")
+  (rally/draw path-scale! "path-scale, which returns another path")
+  (rally/draw gfx-path? "drawing-path?")
+  (rally/draw make-image "render-picture, which draws and returns a picture")
+  (rally/draw image-gfx "render-picture, which draws and returns a picture")
+  (rally/draw ->gfx "render-picture for a surface to draw on; the package rally-racket-draw will draw on racket/draw's (#353)")
+  (rally/draw gfx-bitmap-target "the drawing calls of rally/draw: a surface no longer shows what is behind it")
+  (rally/editor inline-image-bitmap "inline-image-picture"))
 
  (shadows-racket-base))

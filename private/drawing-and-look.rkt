@@ -1,10 +1,12 @@
 #lang racket/base
-;; Rally: the GUI framework for Racket, with no dependency on Rackmac. Drawn through gfx.rkt over
-;; racket/draw, so it runs on Cairo today and on any backend racket/draw gains.
+;; Rally: the GUI framework for Racket, with no dependency on Rackmac. Drawn through gfx.rkt.
 ;;
 ;;   gfx.rkt          the drawing layer: stateless fills, strokes, paths, images, clips, text
 ;;   paint.rkt        gradients and shadows, as values
-;;   color.rkt        colours as numbers: "#AARRGGBB", compositing, accent shades, WCAG contrast
+;;   font.rkt         fonts, as values
+;;   path.rkt         outlines, as values
+;;   picture.rkt      pixels and their size, as a value
+;;   color.rkt        colours, as values: "#AARRGGBB", compositing, accent shades, WCAG contrast
 ;;   fonts.rkt        the bundled Inter, registered for this process
 ;;   icon.rkt         Fluent UI System Icons (a subset, icons/fluent.rkt), drawn as paths
 ;;   theme.rkt        a theme: colours, fonts, type ramp, metrics and axes as one immutable value
@@ -19,5 +21,5 @@
 ;;   layout.rkt, elements/, controls/, theme/default.rkt, style.rkt, view.rkt   what a window is made of
 ;;   accessibility.rkt, input.rkt, root.rkt, host/headless.rkt   the tree as read, events, frames, tests
 ;;   host/window.rkt  windows, on the operating system's own host
-(require "../gfx.rkt" "../color.rkt" "../paint.rkt" "../icon.rkt" "../theme.rkt" "../look.rkt" "../field-model.rkt")
-(provide (all-from-out "../gfx.rkt" "../color.rkt" "../paint.rkt" "../icon.rkt" "../theme.rkt" "../look.rkt" "../field-model.rkt"))
+(require "../gfx.rkt" "../color.rkt" "../font.rkt" "../path.rkt" "../picture.rkt" "../paint.rkt" "../icon.rkt" "../theme.rkt" "../look.rkt" "../field-model.rkt")
+(provide (all-from-out "../gfx.rkt" "../color.rkt" "../font.rkt" "../path.rkt" "../picture.rkt" "../paint.rkt" "../icon.rkt" "../theme.rkt" "../look.rkt" "../field-model.rkt"))

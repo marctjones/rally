@@ -14,7 +14,7 @@
 ;;   (mixable? a b)  (interpolate a b t)   numbers; colours and gradients (paint.rkt); shadows, one or a list. #f is no
 ;;       colour and no shadow, so either comes out of nothing. What cannot be mixed (a font, two gradients that run
 ;;       different ways) is b at once
-(require racket/class racket/draw racket/list racket/math racket/contract/base "color.rkt" "paint.rkt")
+(require racket/list racket/math racket/contract/base "color.rkt" "paint.rkt")
 (define fraction/c (real-in 0 1))
 (provide
  (contract-out
@@ -65,8 +65,7 @@
 ;; ---- between two values -----------------------------------------------------------------------------
 
 (define (colour? v)
-  (or (is-a? v color%)
-      (and (string? v) (or (regexp-match? #px"^#([0-9A-Fa-f]{2})?[0-9A-Fa-f]{6}$" v) (send the-color-database find-color v)) #t)))
+  (or (rgba? v) (color-string? v)))
 (define (paint? v) (or (colour? v) (and (gradient? v) (paint/c v))))
 (define (shadows? v) (or (and (shadow? v) (shadows/c (list v))) (shadows/c v)))
 (define (mixable? a b)
@@ -91,15 +90,15 @@
 ;; Mixed as they show: a colour counts by its alpha, so one that fades keeps its hue.
 (define (mix-colours a b t)
   (define ca (parse-color (or a b))) (define cb (parse-color (or b a)))
-  (define aa (if a (send ca alpha) 0.0)) (define ab (if b (send cb alpha) 0.0))
+  (define aa (if a (rgba-alpha ca) 0.0)) (define ab (if b (rgba-alpha cb) 0.0))
   (define (unit x) (max 0.0 (min 1.0 (exact->inexact x))))
   (define alpha (unit (mix aa ab t)))
   (define (channel x y)
     (if (zero? alpha)
         x
         (max 0 (min 255 (exact-round (/ (+ (* (- 1 t) aa x) (* t ab y)) alpha))))))
-  (make-color (channel (send ca red) (send cb red)) (channel (send ca green) (send cb green))
-              (channel (send ca blue) (send cb blue)) alpha))
+  (rgba (channel (rgba-red ca) (rgba-red cb)) (channel (rgba-green ca) (rgba-green cb))
+        (channel (rgba-blue ca) (rgba-blue cb)) alpha))
 
 ;; Whether two gradients run alike, so that one can turn into the other colour by colour.
 (define (same-course? a b)

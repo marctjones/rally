@@ -47,8 +47,10 @@
   (define path (build-path rally-root (string-append module ".rkt")))
   (dynamic-require path (void))
   (define-values (vars stxs) (module->exports path))
+  (define gone (gone-names (read-table) (if (equal? module "main") 'rally (string->symbol (string-append "rally/" module)))))
   (for*/list ([phase (in-list (append vars stxs))] [name+origins (in-list (cdr phase))]
               [name (in-value (symbol->string (car name+origins)))]
+              #:unless (memq (car name+origins) gone)
               #:unless (entry? (regexp-replace #rx"^struct:" name "")))
     (car name+origins)))
 

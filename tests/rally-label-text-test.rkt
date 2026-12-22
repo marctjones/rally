@@ -2,8 +2,8 @@
 ;; One text path (rally #164): labels, list rows, menus and menu titles are text layouts, as a text field's
 ;; text is, so Arabic is joined and an emoji is one character in every control. What a control draws is read
 ;; from its display list; pixels are read once, to show that what is drawn is as wide as the layout says.
-(require rackunit racket/class racket/draw racket/list racket/string
-         "../geom.rkt" "../gfx.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../look.rkt" "../controls/base.rkt" "../text-layout.rkt" "../pango-text.rkt"
+(require rackunit racket/class racket/list racket/string
+         (rename-in "../font.rkt" [font new-font]) "../geom.rkt" "../gfx.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../look.rkt" "../controls/base.rkt" "../text-layout.rkt" "../pango-text.rkt"
          "../private/display-list.rkt" "../item-source.rkt" "../menu-bar.rkt" "../theme.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../elements/list-view.rkt" "../elements/menu-strip.rkt"
          "../elements/text-field.rkt" "../theme/default.rkt" "../host/headless.rkt"
@@ -129,8 +129,7 @@
   (text-size s font)
   (fit-text s 1000 font)
   (draw-label! (image-gfx (make-image 10 10)) s 0 0 font (ink 'text))
-  (define alike (make-font #:size (send font get-size #t) #:size-in-pixels? #t #:face (send font get-face) #:family (send font get-family)
-                           #:weight (send font get-weight) #:style (send font get-style)))
+  (define alike (new-font #:family (font-families font) #:size (font-size font) #:weight (font-weight font)))
   (text-size s alike)
   (check-equal? (- (label-layouts-made) before) 1 "it is drawn with the layout it was measured with")
   (draw-label! (image-gfx (make-image 10 10)) s 0 0 font "red")

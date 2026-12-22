@@ -30,7 +30,7 @@
                      (only-in rally/root root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots set-context-menu-maker! root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/keys rally/words rally/edit-menu rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/progress rally/elements/reveal rally/motion rally/moving rally/controls/base
+@(ev '(require racket/contract/base rally/keys rally/words rally/edit-menu rally/text-layout rally/pango-text rally/font rally/path rally/picture (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/progress rally/elements/reveal rally/motion rally/moving rally/controls/base
                rally/element rally/subscribe rally/controls/task-view rally/semantics
                rally/accessibility rally/style rally/system-look rally/theme rally/geom rally/gfx rally/paint rally/layout
                rally/elements/list-view rally/item-source rally/items rally/arriving rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
@@ -68,8 +68,7 @@
 @title{Rally: a GUI framework for Racket}
 @author{Marc Jones}
 
-Rally draws a retained tree of elements through @racketmodname[racket/draw], so it runs wherever
-@racketmodname[racket/draw] does. An application builds its interface once, from functions; the
+Rally draws a retained tree of elements, in windows of its own on macOS, Linux and Windows. An application builds its interface once, from functions; the
 interface changes because the @tech{signals} it reads change. Rally requires nothing of Rackmac.
 
 A program requires one of six modules, and never a file of Rally's by path: @racketmodname[rally] for an application,
@@ -336,10 +335,10 @@ that say what they are for, their @italic{roles}: @racket['surface], @racket['te
 @defthing[theme/c contract? #:value (or/c theme? (-> theme?))]{What a window and a @tech{root} take: a theme, or a procedure
 that gives one. When what the procedure gives has changed, call @racket[root-set-theme!] again.}
 @defproc[(make-theme [#:colors colors (hash/c symbol? color/c)]
-                     [#:font font (is-a?/c font%) (make-font #:size 13 #:family 'system)]
-                     [#:bold-font bold-font (or/c #f (is-a?/c font%)) #f]
+                     [#:font font font? (font #:size 13)]
+                     [#:bold-font bold-font (or/c #f font?) #f]
                      [#:metrics metrics (hash/c symbol? real?) (hasheq)]
-                     [#:type type (hash/c symbol? (is-a?/c font%)) (hasheq)]
+                     [#:type type (hash/c symbol? font?) (hasheq)]
                      [#:axes axes (hash/c symbol? any/c) (hasheq)]
                      [#:controls controls (hash/c symbol? list?) (hasheq)]
                      [#:text-styles text-styles (hash/c symbol? text-style?) (hasheq)]
@@ -354,9 +353,9 @@ change one of @racketmodname[rally]'s with @racket[theme-refine].}
               @defproc[(theme-set-control [t theme?] [type-name symbol?] [rules list?]) theme?])]{@racket[t] with more rules for
 one element type, which win over its own, or with others in place of its own.}
 @deftogether[(@defproc[(theme-color [t theme?] [role symbol?]) color/c]
-              @defproc[(theme-font [t theme?]) (is-a?/c font%)]
-              @defproc[(theme-bold-font [t theme?]) (is-a?/c font%)]
-              @defproc[(theme-type [t theme?] [role symbol?]) (is-a?/c font%)]
+              @defproc[(theme-font [t theme?]) font?]
+              @defproc[(theme-bold-font [t theme?]) font?]
+              @defproc[(theme-type [t theme?] [role symbol?]) font?]
               @defproc[(theme-metric [t theme?] [name symbol?]) real?]
               @defproc[(theme-axis [t theme?] [name symbol?]) any/c]
               @defproc[(theme-text-style [t theme?] [name symbol?]) text-style?])]{What a theme says. A role that it lacks has
@@ -507,7 +506,7 @@ starts at the left, or at the right when the direction is @racket['rtl].}
 @subsection{Images and drawing}
 @declare-exporting[rally]
 
-@constructor-entry[(rally/elements/image image) #:content (picture) ([picture (or/c icon-name? (is-a?/c bitmap%) signal?)])
+@constructor-entry[(rally/elements/image image) #:content (picture) ([picture (or/c icon-name? picture? signal?)])
                    element?]{An
 icon by name, or a bitmap. Decorative to assistive technology unless it has a @racket[#:name].}
 @constructor-entry[(rally/elements/image canvas) #:content (draw) ([draw (or/c #f (-> gfx? real? real? hash? any))])
@@ -523,7 +522,7 @@ when the drawing shows that itself. Without a @racket[#:width] and @racket[#:hei
 @subsubsection[#:style 'unnumbered]{Images and drawing, from @racketmodname[rally/element]}
 @declare-exporting[rally/element]
 
-@defproc[(draw-picture! [g gfx?] [w real?] [h real?] [picture (or/c #f icon-name? (is-a?/c bitmap%))] [size real?]
+@defproc[(draw-picture! [g gfx?] [w real?] [h real?] [picture (or/c #f icon-name? picture?)] [size real?]
                       [look (and/c hash? immutable?)] [#:direction direction (or/c 'ltr 'rtl) 'ltr]) any]{An image's painter: the
 picture in the middle of a box, an icon in the look's foreground.}
 
@@ -1592,7 +1591,7 @@ is spliced in.}
 @subsection{Icon buttons}
 @declare-exporting[rally]
 
-@constructor-entry[(rally/controls/icon-button icon-button) ([icon (or/c symbol? (is-a?/c bitmap%))])
+@constructor-entry[(rally/controls/icon-button icon-button) ([icon (or/c symbol? picture?)])
                    element?]{A subtle button showing an icon. An icon alone must have a name, which
 assistive technology reads and which is its tooltip; given an @tech{action}, its title is the name.}
 @defproc[(icon-button? [v any/c]) boolean?]{}
@@ -1823,9 +1822,9 @@ What @racket[work] opened is closed when it returns, so its result should be a p
 after a failure, make the attempt part of the input: @racket[(signal-map list path attempt)].}
 
 @examples[#:eval ev
-(define path (signal "notes.txt"))
+(define chosen (signal "notes.txt"))
 (define summary
-  (task-view path (lambda (p) (sleep 0.02) (string-length p))
+  (task-view chosen (lambda (p) (sleep 0.02) (string-length p))
              #:pending (lambda () (text "Counting..."))
              #:done (lambda (n) (text (format "~a letters" n)))
              #:failed (lambda (e) (text "Could not be read"))))
@@ -2479,11 +2478,11 @@ image or an element, in a range's place. The caret passes it in one step.}
 @defproc[(virtual-text [pos exact-nonnegative-integer?] [content (or/c string? inline-image? inline-view?)] [#:style style (or/c #f symbol? text-style?) #f]
                        [#:joins joins (or/c 'before 'after) 'before]) decoration?]{Shows something that is not in the
 document. @racket[joins] says which neighbour it stays with when something is typed at @racket[pos].}
-@deftogether[(@defproc[(inline-image [bitmap (is-a?/c bitmap%)] [#:width width (or/c #f (>/c 0)) #f]
+@deftogether[(@defproc[(inline-image [picture picture?] [#:width width (or/c #f (>/c 0)) #f]
                                      [#:height height (or/c #f (>/c 0)) #f]
                                      [#:description description (or/c #f string?) #f]) inline-image?]
               @defproc[(inline-image? [v any/c]) boolean?]
-              @defproc[(inline-image-bitmap [i inline-image?]) (is-a?/c bitmap%)]
+              @defproc[(inline-image-picture [i inline-image?]) picture?]
               @defproc[(inline-image-width [i inline-image?]) (>/c 0)]
               @defproc[(inline-image-height [i inline-image?]) (>/c 0)]
               @defproc[(inline-image-description [i inline-image?]) (or/c #f string?)])]{A picture in a line of text, standing on the
@@ -2496,8 +2495,7 @@ asked. The element is made when its row first comes into view and is a child of 
 away, it is kept with its state, up to some hundreds of them. Keys go to it while it has the focus, and Tab reaches it.
 
 @examples[#:eval ev #:label "A picture in place of a range, and a field in the text:"
-(define dot (make-image 24 24))
-(fill-rounded-rect! (image-gfx dot) "teal" 0 0 24 24 12)
+(define dot (render-picture 24 24 (lambda (g) (fill-rounded-rect! g "teal" 0 0 24 24 12))))
 (define letter
   (text-view (text-document "A [dot] and your name: .")
              #:decorations (decoration-set
@@ -2568,7 +2566,7 @@ style leaves one as it is.}
 @defthing[plain-text-style text-style?]{The style that changes nothing.}
 @defproc[(merge-text-styles [under text-style?] [over text-style?]) text-style?]{@racket[over]'s attributes, and
 @racket[under]'s where it has none.}
-@defproc[(text-style-font [base (is-a?/c font%)] [style text-style?]) (is-a?/c font%)]{The font a style makes of another.}
+@defproc[(text-style-font [base font?] [style text-style?]) font?]{The font a style makes of another.}
 
 @subsection{Keys and commands of a text view}
 @declare-exporting[rally/editor]
@@ -2735,7 +2733,7 @@ CSS: @racket[spread] makes it larger than what throws it, and @racket[blur] is t
               @defproc[(shadow-blur [s shadow?]) (>=/c 0)]
               @defproc[(shadow-spread [s shadow?]) rational?]
               @defproc[(shadow-color [s shadow?]) (or/c symbol? color/c)])]{What a value is, and what it was made from. A
-colour that is not a role comes back as a @racket[color%].}
+colour that is not a role comes back as an @racket[rgba].}
 @deftogether[(@defthing[paint/c flat-contract?] @defthing[shadows/c flat-contract?])]{What a drawing surface takes: a colour or
 a gradient, and a list of shadows, whose colours are colours and not roles.}
 @defproc[(resolve-roles [v (or/c gradient? shadow? (listof shadow?))] [role->color (-> symbol? color/c)])
@@ -2756,19 +2754,15 @@ Every call names its colour and its line's width, so none depends on what an ear
 gradient too, laid over the shape's box. Text is drawn by
 @racket[draw-text-layout!].
 @deftogether[(@defproc[(gfx? [v any/c]) boolean?]
-              @defproc[(image-gfx [image (is-a?/c bitmap%)]) gfx?]
-              @defproc[(->gfx [v (or/c gfx? (is-a?/c dc<%>))]) gfx?]
-              @defproc[(measure-gfx) gfx?])]{A surface: one that draws into an image, one over a @racket[dc<%>], and one for
-measuring, on which nothing is drawn.}
-@deftogether[(@defproc[(make-image [w exact-positive-integer?] [h exact-positive-integer?]
-                                   [#:scale scale (and/c real? positive?) 1.0] [#:opaque? opaque? any/c #f]) (is-a?/c bitmap%)]
-              @defproc[(draw-image! [g gfx?] [image (is-a?/c bitmap%)] [x real?] [y real?]
-                                    [#:part part (or/c #f (list/c real? real? (>=/c 0) (>=/c 0))) #f]
-                                    [#:size size (or/c #f (cons/c (>=/c 0) (>=/c 0))) #f]) any])]{An empty image, transparent
-unless @racket[opaque?], and drawing one with its top left corner at @racket[x], @racket[y]. @racket[part] is the piece of
-it to draw, as left, top, width and height, and @racket[size] is the width and height to scale to.}
-@defproc[(draw-image-scaled! [g gfx?] [image (is-a?/c bitmap%)] [x real?] [y real?] [w (>=/c 0)] [h (>=/c 0)]) any]{The
-whole image in a box of that size, smoothed as it is scaled.}
+              @defproc[(measure-gfx) gfx?])]{A surface, and one for measuring, on which nothing is drawn. A painter is given
+its surface; @racket[render-picture] makes one to draw a picture on.}
+@defproc[(draw-image! [g gfx?] [picture picture?] [x real?] [y real?]
+                      [#:part part (or/c #f (list/c real? real? (>=/c 0) (>=/c 0))) #f]
+                      [#:size size (or/c #f (cons/c (>=/c 0) (>=/c 0))) #f]) void?]{Draws a @tech{picture} with its top
+left corner at @racket[x], @racket[y]. @racket[part] is the piece of it to draw, as left, top, width and height, and
+@racket[size] is the width and height to scale to.}
+@defproc[(draw-image-scaled! [g gfx?] [picture picture?] [x real?] [y real?] [w (>=/c 0)] [h (>=/c 0)]) void?]{The
+whole picture in a box of that size, smoothed as it is scaled.}
 @deftogether[(@defproc[(fill-rect! [g gfx?] [paint paint/c] [x real?] [y real?] [w real?] [h real?]) void?]
               @defproc[(clear-rect! [g gfx?] [x real?] [y real?] [w real?] [h real?]) void?]
               @defproc[(fill-rounded-rect! [g gfx?] [paint paint/c] [x real?] [y real?] [w real?] [h real?] [radius real?]) void?]
@@ -2777,15 +2771,9 @@ whole image in a box of that size, smoothed as it is scaled.}
                                              [radius real?]) void?]
               @defproc[(stroke-line! [g gfx?] [color color/c] [width (>=/c 0)] [x0 real?] [y0 real?] [x1 real?] [y1 real?])
                        void?])]{Filled shapes, and outlines and a line @racket[width] wide. An outline is centred on the
-shape's edge. @racket[clear-rect!] makes a rectangle of an image transparent again.}
-@deftogether[(@defproc[(gfx-path? [v any/c]) boolean?] @defproc[(make-path) gfx-path?]
-              @defproc[(path-move-to! [p gfx-path?] [x real?] [y real?]) void?]
-              @defproc[(path-line-to! [p gfx-path?] [x real?] [y real?]) void?]
-              @defproc[(path-curve-to! [p gfx-path?] [x1 real?] [y1 real?] [x2 real?] [y2 real?] [x3 real?] [y3 real?]) void?]
-              @defproc[(path-close! [p gfx-path?]) void?]
-              @defproc[(path-scale! [p gfx-path?] [sx real?] [sy real?]) void?]
-              @defproc[(fill-path! [g gfx?] [paint paint/c] [p gfx-path?] [dx real?] [dy real?]) void?])]{Any other shape. It is
-filled moved by @racket[dx] and @racket[dy].}
+shape's edge. @racket[clear-rect!] makes a rectangle transparent again, and is not for an element's painter.}
+@defproc[(fill-path! [g gfx?] [paint paint/c] [p drawing-path?] [dx real?] [dy real?]) void?]{Any other shape: a
+@tech{path}, filled moved by @racket[dx] and @racket[dy].}
 @deftogether[(@defproc[(call-with-clip [g gfx?] [x real?] [y real?] [w real?] [h real?] [draw (-> any)]) any]
               @defproc[(call-with-translation [g gfx?] [dx real?] [dy real?] [draw (-> any)]) any])]{What @racket[draw] draws
 is cut at a rectangle, inside any that is in force, or moved.}
@@ -2796,42 +2784,114 @@ repainted where it shows.}
 @racket[draw] draws in that box, laid on the surface as one picture at @racket[alpha], so shapes in it that overlap do not show
 through one another. It is drawn on an image of its own first: keep the box small.}
 @defproc[(gfx-set-smoothing! [g gfx?] [mode (or/c 'aligned 'smoothed 'unsmoothed)]) void?]{Whether edges go to whole device
-pixels, as lines and boxes should, or are smoothed between them, as curves should. An image's surface starts
+pixels, as lines and boxes should, or are smoothed between them, as curves should. A surface starts
 @racket['aligned]. A mode lasts until it is set again, or until the @racket[call-with-clip] or
 @racket[call-with-translation] it was set in ends.}
 @deftogether[(@defproc[(gfx-size [g gfx?]) (values real? real?)]
               @defproc[(gfx-backing-scale [g gfx?]) (and/c real? positive?)])]{A surface's size in logical pixels, and how
 many device pixels each is.}
-@defproc[(gfx-bitmap-target [g gfx?]) (values (or/c #f (is-a?/c bitmap%)) real? real? (or/c #f (list/c real? real? real? real?)))]{
-For a text shaper that draws by itself: the image under the surface, or @racket[#f] when there is none, where the
-surface's origin is in it, and the clip in force as left, top, width and height.}
 
 @examples[#:eval ev #:label "A badge:"
-(define badge (make-image 60 24))
-(define g (image-gfx badge))
-(gfx-set-smoothing! g 'smoothed)
-(fill-rounded-rect! g "steelblue" 0 0 60 24 12)
-(stroke-line! g "white" 2 16 12 44 12)
-badge]
+(render-picture 60 24
+  (lambda (g)
+    (gfx-set-smoothing! g 'smoothed)
+    (fill-rounded-rect! g "steelblue" 0 0 60 24 12)
+    (stroke-line! g "white" 2 16 12 44 12)))]
 
 @examples[#:eval ev #:label "A card with a gradient, and its shadow:"
-(define card (make-image 100 60))
-(define on-card (image-gfx card))
-(draw-shadow! on-card (list (shadow #:y 4 #:blur 8 #:color "#60000000")) 12 8 76 40 6)
-(fill-rounded-rect! on-card (linear-gradient '((0 . "white") (1 . "lightsteelblue"))) 12 8 76 40 6)
-card]
+(render-picture 100 60
+  (lambda (g)
+    (draw-shadow! g (list (shadow #:y 4 #:blur 8 #:color "#60000000")) 12 8 76 40 6)
+    (fill-rounded-rect! g (linear-gradient '((0 . "white") (1 . "lightsteelblue"))) 12 8 76 40 6)))]
+
+@subsection{Paths}
+@declare-exporting[rally/draw]
+
+@defproc[(path [steps list?]) drawing-path?]{A @deftech{path}: an outline to fill, as a value. Each step is a list:
+@itemlist[
+ @item{@racket['(move x y)] starts a part of the outline. Every part starts with one.}
+ @item{@racket['(line x y)] is a straight line.}
+ @item{@racket['(curve x1 y1 x2 y2 x y)] is a cubic curve that ends at @racket[x], @racket[y].}
+ @item{@racket['(close)] is a line back to where the part started.}]
+What two parts both go round, in the same direction, is filled.}
+@deftogether[(@defproc[(drawing-path? [v any/c]) boolean?]
+              @defproc[(path-steps [p drawing-path?]) list?])]{Whether @racket[v] is one (@racket[path?] is about files), and
+the steps it was made of.}
+@defproc[(path-scale [p drawing-path?] [sx rational?] [sy rational?]) drawing-path?]{The path with each x and y multiplied.}
+
+@examples[#:eval ev #:label "A flag:"
+(define flag (path '((move 6 3) (line 12 6) (line 6 9) (close))))
+(render-picture 36 36 (lambda (g) (gfx-set-smoothing! g 'smoothed) (fill-path! g "crimson" (path-scale flag 3 3) 0 0)))]
+
+@subsection{Pictures}
+@declare-exporting[rally/draw]
+@margin-note{Everything here may still change before the first stable release.}
+
+A @deftech{picture} is pixels and their size: a photograph, a thumbnail, something pasted. It cannot change, and two with the
+same pixels are @racket[equal?]. An icon is not a picture: a program names it, and it is sharp at every size.
+@deftogether[(@defproc[(picture? [v any/c]) boolean?]
+              @defproc[(picture-size [p picture?]) (values (>/c 0) (>/c 0))]
+              @defproc[(picture-scale [p picture?]) (>/c 0)])]{Its width and height in logical pixels, and how many of its
+own pixels go to one of those.}
+@defproc[(read-picture [from (or/c path-string? input-port? bytes?)] [#:scale scale (and/c real? positive?) 1])
+         (or/c #f picture?)]{The picture in a file, a port or bytes, in PNG, JPEG, GIF or BMP, or @racket[#f] when it is
+none of these.}
+@defproc[(write-picture [p picture?] [format (or/c 'png 'jpeg) 'png]) bytes?]{What a file of the picture holds.}
+@defproc[(render-picture [w exact-positive-integer?] [h exact-positive-integer?] [draw (-> gfx? any)]
+                         [#:scale scale (and/c real? positive?) 1]) picture?]{What @racket[draw] draws on a surface
+of that size, transparent to begin with.}
+@deftogether[(@defproc[(pixels->picture [w exact-positive-integer?] [h exact-positive-integer?] [pixels bytes?]
+                                        [#:scale scale (>/c 0) 1]) picture?]
+              @defproc[(picture-pixels [p picture?]) (values exact-positive-integer? exact-positive-integer? bytes?)])]{From
+and to pixels: how many there are in a row, how many rows, and red, green, blue and alpha for each, a byte apiece. A colour that
+is partly transparent may come back a little different.}
+
+@subsection{Fonts}
+@declare-exporting[rally/draw]
+
+@defproc[(font [#:family family (or/c string? symbol? (listof (or/c string? symbol?))) 'system] [#:size size (>/c 0) 14]
+               [#:weight weight (or/c (integer-in 100 1000) symbol?) 'normal] [#:slant slant (or/c 'normal 'slant 'italic) 'normal]
+               [#:features features (hash/c string? exact-nonnegative-integer? #:immutable #t) (hash)]) font?]{What text asks for,
+as a value: two that say the same are @racket[equal?].
+
+A family is a name, or @racket['system], @racket['monospace], @racket['serif] or @racket['sans-serif]. Of a list, the first that the
+system has is taken, and a character it lacks is looked for in the others or in the system's fonts. The size is in logical pixels.
+A weight is a number or @racket['thin], @racket['ultralight], @racket['light], @racket['semilight], @racket['book],
+@racket['normal], @racket['medium], @racket['semibold], @racket['bold], @racket['ultrabold], @racket['heavy] or
+@racket['ultraheavy]. @racket[features] are OpenType's, by their tags; they are passed over on macOS for now.}
+@defproc[(font-with [f font?] [#:family family (or/c string? symbol? (listof (or/c string? symbol?))) (font-families f)]
+                    [#:size size (>/c 0) (font-size f)] [#:weight weight (or/c (integer-in 100 1000) symbol?) (font-weight f)]
+                    [#:slant slant (or/c 'normal 'slant 'italic) (font-slant f)]
+                    [#:features features hash? (font-features f)]) font?]{The font, but for what is given.}
+@deftogether[(@defproc[(font? [v any/c]) boolean?]
+              @defproc[(font-families [f font?]) (listof (or/c string? symbol?))]
+              @defproc[(font-size [f font?]) (>/c 0)]
+              @defproc[(font-weight [f font?]) (integer-in 100 1000)]
+              @defproc[(font-slant [f font?]) (or/c 'normal 'slant 'italic)]
+              @defproc[(font-features [f font?]) hash?])]{What it says. A weight given by name comes back as its number.}
+
+@examples[#:eval ev
+(font-with (theme-font light-theme) #:weight 'bold)
+(font #:family '("JetBrains Mono" monospace) #:size 13)]
 
 @subsection{Colours}
 @declare-exporting[rally/draw]
 
-@defthing[color/c flat-contract? #:value (or/c string? (is-a?/c color%))]{A colour: @racket["#RRGGBB"],
-@racket["#AARRGGBB"] with the opacity first, a name that @racketmodname[racket/draw] knows, or a @racket[color%].}
-@deftogether[(@defproc[(parse-color [c color/c]) (is-a?/c color%)]
-              @defproc[(color->hex [c color/c]) string?])]{A colour as a @racket[color%], and as a string. A string that names
+@defproc[(rgba [red byte?] [green byte?] [blue byte?] [alpha (real-in 0 1) 1.0]) rgba?]{A colour, as a value. With an
+@racket[alpha] below 1 it lets what is behind it through.}
+@deftogether[(@defproc[(rgba? [v any/c]) boolean?] @defproc[(rgba-red [c rgba?]) byte?] @defproc[(rgba-green [c rgba?]) byte?]
+              @defproc[(rgba-blue [c rgba?]) byte?] @defproc[(rgba-alpha [c rgba?]) (real-in 0 1)])]{Its parts.}
+@defthing[color/c flat-contract? #:value (or/c string? rgba?)]{A colour as every call takes it: @racket["#RRGGBB"],
+@racket["#AARRGGBB"] with the opacity first, a name, or an @racket[rgba]. The names are those of
+@racketmodname[racket/draw], in any case and with or without spaces.}
+@deftogether[(@defproc[(parse-color [c color/c]) rgba?]
+              @defproc[(color->hex [c color/c]) string?])]{A colour as an @racket[rgba], and as a string. A string that names
 no colour is an error.}
-@deftogether[(@defproc[(color-over [fg color/c] [bg color/c]) (is-a?/c color%)]
-              @defproc[(color-shade [c color/c] [change real?]) (is-a?/c color%)])]{A translucent colour as it looks on another,
-and a colour made lighter or, by a negative change, darker. The change is between @racket[-1] and @racket[1].}
+@deftogether[(@defproc[(color-over [fg color/c] [bg color/c]) rgba?]
+              @defproc[(color-shade [c color/c] [change real?]) rgba?]
+              @defproc[(color-with-alpha [c color/c] [alpha (real-in 0 1)]) rgba?])]{A translucent colour as it looks on another,
+a colour made lighter or, by a negative change between @racket[-1] and @racket[1], darker, and a colour that covers as much as
+@racket[alpha] says.}
 @deftogether[(@defproc[(relative-luminance [c color/c]) (real-in 0 1)]
               @defproc[(contrast-ratio [a color/c] [b color/c]) (>=/c 1)])]{WCAG's measures. Text needs a contrast of at least
 4.5 with what is behind it, and large text 3.}
@@ -2848,7 +2908,7 @@ Rally carries a subset of Microsoft's Fluent UI System Icons, as outlines, so th
 @deftogether[(@defproc[(icon-names) (listof symbol?)]
               @defproc[(icon-name? [v any/c]) boolean?])]{The icons there are, in alphabetical order, and whether @racket[v]
 names one.}
-@defproc[(draw-icon! [g (or/c gfx? (is-a?/c dc<%>))] [name icon-name?] [x real?] [y real?] [size (and/c real? positive?)]
+@defproc[(draw-icon! [g gfx?] [name icon-name?] [x real?] [y real?] [size (and/c real? positive?)]
                      [color color/c] [#:direction direction (or/c 'ltr 'rtl) 'ltr]) any]{Draws an icon in a square. To show
 one in a view, use @racket[image].}
 @defproc[(icon-mirrors? [name icon-name?]) boolean?]{Whether the icon points along the text, as an arrow back does, and so
@@ -2856,10 +2916,7 @@ is mirrored when the direction is @racket['rtl].}
 
 @examples[#:eval ev
 (length (icon-names))
-(define picture (make-image 48 24))
-(draw-icon! (image-gfx picture) 'search 2 2 20 "steelblue")
-(draw-icon! (image-gfx picture) 'add 26 2 20 "steelblue")
-picture]
+(render-picture 48 24 (lambda (g) (draw-icon! g 'search 2 2 20 "steelblue") (draw-icon! g 'add 26 2 20 "steelblue")))]
 
 @subsection[#:tag "text-layout"]{Text layout}
 @declare-exporting[rally/draw]
@@ -2882,7 +2939,7 @@ affinity that @racket[text-layout-hit] and @racket[text-layout-move] return toge
 @examples[#:eval ev #:label "Two words, the second in Hebrew:"
 (define shalom
   (lay-out-text (current-text-shaper)
-                (list (styled-run "say \u05E9\u05DC\u05D5\u05DD" (make-font #:size 14) "black"))))
+                (list (styled-run "say \u05E9\u05DC\u05D5\u05DD" (font #:size 14) "black"))))
 (text-layout-rtl? shalom)
 (define (caret-x pos) (rect-x (text-layout-caret shalom pos)))
 (code:comment "in the Hebrew word a later position is further left")
@@ -2899,9 +2956,12 @@ affinity that @racket[text-layout-hit] and @racket[text-layout-move] return toge
 Lays out the paragraph that @racket[runs] make up together, wrapped to @racket[width], or in one line when it is
 @racket[#f]. With @racket['auto] the first letter with a direction decides the paragraph's. The first
 line is set in by @racket[indent], or the others are when it is negative.}
-@defstruct*[styled-run ([text string?] [font (is-a?/c font%)] [ink color/c])]{A piece of a paragraph. The text holds
+@deftogether[(@defproc[(styled-run [text string?] [font font?] [ink color/c] [#:underline? underline? boolean? #f]) styled-run?]
+              @defproc[(styled-run? [v any/c]) boolean?] @defproc[(styled-run-text [r styled-run?]) string?]
+              @defproc[(styled-run-font [r styled-run?]) font?] @defproc[(styled-run-ink [r styled-run?]) color/c]
+              @defproc[(styled-run-underline? [r styled-run?]) boolean?])]{A piece of a paragraph. The text holds
 no line break. Runs that differ only in @racket[ink] are shaped as one, so a colour can change inside a joined word.}
-@deftogether[(@defproc[(make-box-run [font (is-a?/c font%)] [ink color/c] [width (>=/c 0)] [ascent real?] [descent real?]) box-run?]
+@deftogether[(@defproc[(make-box-run [font font?] [ink color/c] [width (>=/c 0)] [ascent real?] [descent real?]) box-run?]
               @defproc[(box-run? [v any/c]) boolean?] @defproc[(box-run-width [r box-run?]) (>=/c 0)]
               @defproc[(box-run-ascent [r box-run?]) real?] @defproc[(box-run-descent [r box-run?]) real?])]{A
 @racket[styled-run] that is only room, for something that the caller draws there. It is one character of the text, U+FFFC,
@@ -2917,7 +2977,7 @@ images, so the text in the PDF cannot be selected or searched.
 (define pdf (new pdf-dc% [interactive #f] [use-paper-bbox #f] [width 200] [height 60] [output out]))
 (send* pdf (start-doc "note") (start-page))
 (draw-text-layout! (->gfx pdf)
-                   (lay-out-text pango-shaper (list (styled-run "A note" (make-font #:size 12) "black")))
+                   (lay-out-text pango-shaper (list (styled-run "A note" (font #:size 12) "black")))
                    10 10)
 (send* pdf (end-page) (end-doc))
 (subbytes (get-output-bytes out) 0 4)]}
@@ -2948,7 +3008,7 @@ where the caret was when none is.}
 @defthing[affinity/c flat-contract?]{@racket['before] or @racket['after].}
 @defparam[current-caret-order order (or/c 'visual 'logical)]{What the arrow keys follow: what is drawn, as on macOS and
 GNOME, or the reading order, as on Windows. The default is the system's.}
-@defproc[(text-layout-ink [layout text-layout?]) (or/c #f (is-a?/c color%))]{The colour all its runs have, or @racket[#f]
+@defproc[(text-layout-ink [layout text-layout?]) (or/c #f rgba?)]{The colour all its runs have, or @racket[#f]
 when they differ.}
 @defproc[(text-layout-in-ink [layout (and/c text-layout? text-layout-ink)] [ink color/c]) text-layout?]{The same layout
 drawn in another colour. Nothing is laid out again. All the runs of @racket[layout] must have one ink.}
@@ -2973,16 +3033,16 @@ never pays for them.}
 @defstruct*[text-shaper ([name symbol?] [shape procedure?] [draw procedure?])]{A @tech{text shaper}. @racket[shape] takes the runs, the width or
 @racket[#f], the direction, the indent and whether all runs have one ink, and returns three values: whether the paragraph reads from right to left, its lines with
 the font's glyph clusters, and a handle of its own. @racket[draw] takes a surface, that handle, @racket[#f] and the
-place of the layout's top left corner, or a line's number and the left end of its baseline, and then the runs' one ink, a @racket[color%], or @racket[#f]. A handle
+place of the layout's top left corner, or a line's number and the left end of its baseline, and then the runs' one ink, an @racket[rgba], or @racket[#f]. A handle
 need not hold an ink that all runs share. @racket[lay-out-text] turns glyph clusters into characters.}
 
 @subsection{The shared look: the public part}
 @declare-exporting[rally/draw]
 @margin-note{Everything here may still change before the first stable release.}
 
-@deftogether[(@defproc[(text-size [s string?] [font (is-a?/c font%) (theme-font (current-theme))]) (values real? real?)]
-              @defproc[(fit-text [s string?] [width real?] [font (is-a?/c font%) (theme-font (current-theme))]) string?]
-              @defproc[(draw-label! [g (or/c gfx? (is-a?/c dc<%>))] [s string?] [x real?] [y real?] [font (is-a?/c font%)]
+@deftogether[(@defproc[(text-size [s string?] [font font? (theme-font (current-theme))]) (values real? real?)]
+              @defproc[(fit-text [s string?] [width real?] [font font? (theme-font (current-theme))]) string?]
+              @defproc[(draw-label! [g gfx?] [s string?] [x real?] [y real?] [font font?]
                                     [color color/c]) void?])]{One line of text: its width and the height of a line, as much
 of it as fits in @racket[width] with an ellipsis where it is cut, and drawing it with its top left corner at @racket[x],
 @racket[y]. The text is shaped as in a text field, whatever its script.}
@@ -4562,10 +4622,10 @@ whether it could. Do it before any text is laid out in them.}
 @defmodule[rally/look]
 
 What the painters of Rally's elements have in common, for a drawing that should look like them. These functions draw with
-@racket[current-theme], on a @racket[gfx?] or a @racket[dc<%>]. A painter that is given a look uses the functions of
+@racket[current-theme], on a @racket[gfx?]. A painter that is given a look uses the functions of
 @racketmodname[rally/element] instead, which draw with that.
 
-@deftogether[(@defproc[(label-layout [s string?] [font (is-a?/c font%)] [color color/c]) text-layout?]
+@deftogether[(@defproc[(label-layout [s string?] [font font?] [color color/c]) text-layout?]
               @defproc[(label-layouts-made) exact-nonnegative-integer?])]{The @racket[text-layout?] that @racket[draw-label!]
 draws, which is kept and used again, and how many have been made, for a benchmark to count.}
 
@@ -4577,12 +4637,12 @@ outside a box that ring reaches. The window's edge cuts it, so give a container 
 @examples[#:eval ev
 (define-values (w h) (text-size "Quarterly report"))
 (fit-text "Quarterly report" (* 2/3 w))
-(define sample (make-image 120 34))
 (call-with-theme light-theme
   (lambda ()
-    (fill-rect! (image-gfx sample) (ink 'window) 0 0 120 34)
-    (draw-label! (image-gfx sample) "Focused" 14 8 (theme-font (current-theme)) (ink 'text))))
-sample]
+    (render-picture 120 34
+      (lambda (g)
+        (fill-rect! g (ink 'window) 0 0 120 34)
+        (draw-label! g "Focused" 14 8 (theme-font (current-theme)) (ink 'text))))))]
 
 @subsection{The model of a text field}
 @defmodule[rally/field-model]
@@ -4642,14 +4702,14 @@ its decorations and a width, and answers where things are. It lays out only the 
 @examples[#:eval ev #:label "Rows of a text 80 wide:"
 (define flow
   (make-text-flow (string->rope "some words that wrap\nand a line")
-                  #:shaper (current-text-shaper) #:theme light-theme #:font (make-font #:size 12) #:ink "black"
+                  #:shaper (current-text-shaper) #:theme light-theme #:font (font #:size 12) #:ink "black"
                   #:width 80))
 (let loop ([row (flow-row-at flow 0)])
   (if row
       (cons (cons (flow-row-start row) (flow-row-end row)) (loop (flow-row-after flow row)))
       '()))]
 
-@defproc[(make-text-flow [text rope?] [#:shaper shaper text-shaper?] [#:theme theme theme?] [#:font font (is-a?/c font%)]
+@defproc[(make-text-flow [text rope?] [#:shaper shaper text-shaper?] [#:theme theme theme?] [#:font font font?]
                          [#:ink ink color/c] [#:width width (or/c #f (>=/c 0)) #f]
                          [#:sources sources (listof decoration-source/c) '()] [#:spacing spacing (>=/c 1) 1.25]
                          [#:cache cache flow-cache? (make-flow-cache)]
@@ -4693,7 +4753,7 @@ is passed over, and what is replaced is one step.}
 @defproc[(flow-hidden-range [flow text-flow?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])
          (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]{The first range in reach that is
 hidden or replaced, whole.}
-@deftogether[(@defproc[(flow-style-font [flow text-flow?] [style (or/c #f symbol? text-style?)]) (is-a?/c font%)]
+@deftogether[(@defproc[(flow-style-font [flow text-flow?] [style (or/c #f symbol? text-style?)]) font?]
               @defproc[(flow-style-ink [flow text-flow?] [style (or/c #f symbol? text-style?)]) color/c]
               @defproc[(flow-color [flow text-flow?] [color (or/c symbol? color/c)]) color/c])]{What a style and a
 colour's role are in this flow's theme.}

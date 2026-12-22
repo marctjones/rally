@@ -14,7 +14,7 @@
 ;;   (resolve-roles v role->colour)   a gradient, a shadow or a list of shadows with its roles as colours
 ;;   (shadow-reach shadows)           -> how far they show left of, above, right of and below the shape
 ;; What is between two of them is motion.rkt's interpolate.
-(require racket/class racket/draw racket/list racket/math racket/contract/base "color.rkt")
+(require racket/list racket/math racket/contract/base "color.rkt")
 (define side/c (or/c 'top 'bottom 'left 'right 'top-left 'top-right 'bottom-left 'bottom-right))
 (define unit/c (real-in 0 1))
 (define ink/c (or/c symbol? color/c))
@@ -47,7 +47,7 @@
   [resolve-roles (-> (or/c gradient? shadow? (listof shadow?)) (-> symbol? color/c) (or/c gradient? shadow? (listof shadow?)))]
   [shadow-reach (-> (listof shadow?) (values dim/c dim/c dim/c dim/c))]))
 
-;; A colour that is not a role is a color% from the start, so two values that say the same are equal.
+;; A colour that is not a role is an rgba from the start, so two values that say the same are equal.
 (define (settled c) (if (symbol? c) c (parse-color c)))
 
 (struct gradient (stops) #:transparent)
