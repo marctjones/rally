@@ -430,7 +430,8 @@
 ;; signal says, so the change shows once the caller's callback stores it.
 (define (set-uncontrolled! el name v)
   (unless (element-binding el name)
-    (hash-set! (hash-ref! (element-data el) 'touched make-hasheq) name #t)   ; the person's, for carry-state!
+    ;; the person's, for carry-state!: with what the element was given before
+    (hash-ref! (hash-ref! (element-data el) 'touched make-hasheq) name (lambda () (hash-ref (element-locals el) name none)))
     (set-property! el name v)))
 
 ;; ---- values -----------------------------------------------------------------------------------------
@@ -719,10 +720,13 @@
 ;;
 ;; A view that is run again from changed code makes new elements. What the person did to the old ones goes to those
 ;; made in their place: the properties a control changed itself (set-uncontrolled!), the signals it keeps
-;; for a caller who gave none (own-signal!), and what its type #:keeps. Children are matched where their parents are, by key,
+;; for a caller who gave none (own-signal!), and what its type #:keeps. A property or a signal goes only where the new
+;; element was given the value that the old one was: other data, or another default in the code, wins (rally #308). Children are matched where their parents are, by key,
 ;; or as the next of their type without one; then what found no match there, since a view may put a field in a
 ;; new row, by key and type anywhere in it, in the order of the tree. paired is told of each two.
-(define (own-signal! el name s) (hash-set! (hash-ref! (element-data el) 'own-signals make-hasheq) name s))
+;; s holds what el was given, which is kept beside it.
+(define (own-signal! el name s)
+  (hash-set! (hash-ref! (element-data el) 'own-signals make-hasheq) name (cons s (signal-peek s))))
 (define (carry-state! old new [paired void]) (carry-children! (list old) (list new) paired))
 (define (carry-children! olds news paired)
   (define-values (left-old left-new) (carry-in-place! olds news paired))
@@ -753,13 +757,15 @@
   (define was (or (element-data* old) (hasheq)))
   (for ([k (in-list (element-type-keeps (type-of new)))] #:when (hash-has-key? was k))
     (hash-set! (element-data new) k (hash-ref was k)))
-  (for ([name (in-hash-keys (hash-ref was 'touched (hasheq)))])
+  (for ([(name given) (in-hash (hash-ref was 'touched (hasheq)))])
     (define v (hash-ref (element-locals old) name none))
-    (when (and (type-property (type-of new) name) (not (eq? v none))) (set-uncontrolled! new name v)))
+    (define p (type-property (type-of new) name))
+    (when (and p (not (eq? v none)) (equal? given (hash-ref (element-locals new) name none)))
+      (set-uncontrolled! new name v)))
   (define mine (element-datum new 'own-signals (hasheq)))
   (for ([(name s) (in-hash (hash-ref was 'own-signals (hasheq)))])
     (define to (hash-ref mine name #f))
-    (when to (signal-set! to (signal-ref s))))
+    (when (and to (equal? (cdr s) (cdr to))) (signal-set! (car to) (signal-peek (car s)))))
   ;; children that it makes only when it is laid out are matched then (set-children!)
   (when (and (null? (element-children new)) (pair? (element-children old)))
     (hash-set! (element-data new) 'carry-from (cons (element-children old) paired)))

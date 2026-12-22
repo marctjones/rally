@@ -237,7 +237,7 @@
       [moved (undo-state moved (hash))]
       [(change-empty? change) old]
       ;; A change kept out of undo: Undo takes back the steps before it and leaves it in the text.
-      [(eq? (transaction-annotation tr add-to-history-annotation #t) #f) (undo-state (history-map h change) runs)]
+      [(eq? (transaction-annotation tr add-to-history-annotation #t) #f) (undo-state (history-map h change (state-document (transaction-start tr))) runs)]
       [else
        (define source (transaction-annotation tr source-annotation 'person))
        (define ev (transaction-annotation tr user-event-annotation))

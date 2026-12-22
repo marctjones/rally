@@ -1025,11 +1025,11 @@
 ;;
 ;; With #:row, each row in view is an element, a child of the list, that (row item selected?) made. It is kept
 ;; under its row's key while the row is in view, its item is the same (equal?) and it is selected or not as it
-;; was; otherwise the function is asked again. What it gives then replaces the element, unless it gives
-;; inputs (element.rkt), which bring the element made before up to date in what differs: the element stays,
-;; with its focus and what was typed in it. A row that leaves the view lets its element go. The list still draws
-;; the row's background, the selection's mark and a tree's chevron, and gives the element the room after them. With
-;; #:row-height 'content that is the width; the height is the element's.
+;; was; otherwise the function is asked again. What it gives then replaces the element, and takes over what the person
+;; was doing in it: the focus, the caret, what is typed (carry-state!, rally #308). When it gives inputs (element.rkt)
+;; the element made before stays, and is brought up to date in what differs. A row that leaves the view lets its element go. The list still draws
+;; the row's background, the selection's mark and a tree's chevron, and gives the element the room after them.
+;; With #:row-height 'content that is the width; the height is the element's.
 ;; 'row-views in the element's data: key -> (vector item selected? element).
 
 (define (row-view-of el key)
@@ -1070,6 +1070,13 @@
   (define kept (hash-ref (element-data el) 'row-views #f))
   (define tree? (eq? (list-view-role el) 'tree))
   (define rtl? (eq? (property el 'direction) 'rtl))
+  (define r (element-root-of el))
+  (define focused (and r (root-focused r)))
+  (define heir #f)   ; the element made in place of the one that has the focus
+  (define (replace! old new)
+    (unless (eq? old new)
+      (carry-state! old new (lambda (from to) (when (eq? from focused) (set! heir to)))))
+    new)
   ;; the rows to ask for again whatever was kept: #t (all: another function), or indices (their items changed inside)
   (define stale (if (eq? (hash-ref (element-data el) 'row-views-by #f) make) (hash-ref (element-data el) 'row-views-stale '()) #t))
   (hash-set! (element-data el) 'row-views-by make)
@@ -1090,7 +1097,7 @@
       [else
        (define made (make it sel?))
        (vector it sel?
-               (cond [(element? made) made]
+               (cond [(element? made) (if old (replace! (vector-ref old 2) made) made)]
                      ;; inputs: the element made before is brought up to date in what differs, and stays
                      [(inputs? made) (if (and old (element-inputs (vector-ref old 2)))
                                          (update-element! (vector-ref old 2) made)
@@ -1120,16 +1127,15 @@
     (max 1 (exact-ceiling (size-h (layout-child! view (bc width width 0 +inf.0))))))
   (define placed (if (content-height? el) (settle-content! el h content-height) (rows-shown el h)))
   (define shown (filter-not (lambda (p) (sep? el (placed-row-index p))) placed))
-  ;; the focus in a row that leaves the view, or whose element was replaced, comes to the list
-  (define r (element-root-of el))
-  (define focused (and r (root-focused r)))
+  ;; the focus in a row that leaves the view, or whose new element has nothing in its place, comes to the list
   (define held? (and focused (not (eq? focused el)) (memq el (element-ancestors focused))))
   (set-children! el (for/list ([p (in-list shown)]) (view-of (placed-row-index p))))
   (hash-set! (element-data el) 'row-views
              (for/hash ([p (in-list shown)])
                (define i (placed-row-index p))
                (values (source-row-key (rows-ref rs i)) (entry! i))))
-  (when (and held? (not (memq el (element-ancestors focused)))) (root-focus! r el))
+  (when (and held? (not (memq el (element-ancestors focused))))
+    (root-focus! r (if (and heir (memq el (element-ancestors heir))) heir el)))
   (for ([p (in-list shown)])
     (define i (placed-row-index p)) (define width (width-of i)) (define x (x-of i))
     (unless (content-height? el) (layout-child! (view-of i) (tight width (placed-row-height p))))

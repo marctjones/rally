@@ -37,8 +37,12 @@
 ;;       #:icon: a bitmap% or #f, on Windows; macOS and GNOME show the program's icon
 ;;       #:follow-appearance: (system-look -> theme); the window follows what the desktop says of looks. With neither
 ;;       this nor #:theme, it does so with system-theme, or has the app's theme source (theme.rkt)
-;;       #:can-close?: a thunk asked when the person closes the window (close box, Command-W, Quit). On
-;;       #f, or when it raises, the window stays; the program may ask (ask-choice) and window-close! it
+;;       #:title: a string, or a signal of one that the window follows. #:edited?, a boolean or a signal: whether there is
+;;       something to save, shown by the dot in the close box on macOS and by a dot before the title elsewhere.
+;;       #:file: the path of what it shows, #f, or a signal: macOS shows its icon beside the title
+;;       #:can-close?: asked when the person closes the window (close box, Command-W, Quit), or the program does with
+;;       window-request-close!. A thunk: on #f, or when it raises, the window stays. A procedure of one argument: the
+;;       window stays until that argument, a thunk, is called, as from the answer to ask-choice
 ;;       #:on-close: a thunk run once, on the host's thread, when the person closes the window
 ;;       (close box, Command-W, Quit), before it closes; window-close! does not run it
 ;;       #:on-activate: (on? -> any), on the host's thread: #t when the window becomes the key window
@@ -47,6 +51,8 @@
 ;;       one; #f for a palette or a dialog. On macOS the bar is the application's: ignored there
 ;;   (set-app-name! s)       the application's name in the menu bar and the Dock (macOS); call it
 ;;                           before the first window opens
+;;   (window-request-close! w)    closes it as the person does, for a program's own Close command
+;;   (window-resize! w width height)   its content's size from now on; #f for one is what the content takes by itself
 ;;   (window-root w)  (window-close! w)  (window-closed? w)  (window-run-frame! w)
 ;;   (window-placement w)             where w is, for #:placement; in a file with placement->datum and
 ;;                                    datum->placement (native/placement.rkt). Ask in #:on-close to open it there again
@@ -84,7 +90,7 @@
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
 (require racket/runtime-path racket/contract/base (for-syntax racket/base) "../menu-bar.rkt" (only-in "../element.rkt" element?)
          "../signal.rkt"
-         (only-in "../theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../system-look.rkt" system-look?) (only-in "../root.rkt" root? root-element root-edits root-add-frame-hook!) "native/driver.rkt" "native/test-backend.rkt"
+         (only-in "../theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../system-look.rkt" system-look?) (only-in "../root.rkt" root? root-element root-edits root-add-key-hook! root-add-frame-hook! root-perform!) "native/driver.rkt" "native/test-backend.rkt"
          (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-screens
                   backend-window-set-fullscreen! host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
                   host-screen-w host-screen-h host-screen-scale host-screen-work frame/c)
@@ -102,8 +108,9 @@
   [screens (-> (listof host-screen?))]
   [window-set-fullscreen! (->* (any/c boolean?) (#:screen exact-nonnegative-integer?) void?)]
   [current-host (-> (or/c 'cocoa 'gtk 'win32 'headless))]
-  [open-window (->* (element?) (#:title string? #:width size/c #:height size/c #:theme (or/c #f theme/c)
-                                #:follow-appearance (or/c #f (-> system-look? (or/c #f theme/c))) #:can-close? (-> any/c) #:on-close (-> any)
+  [open-window (->* (element?) (#:title (or/c string? signal?) #:edited? (or/c boolean? signal?) #:file (or/c #f path-string? signal?)
+                                #:width size/c #:height size/c #:theme (or/c #f theme/c)
+                                #:follow-appearance (or/c #f (-> system-look? (or/c #f theme/c))) #:can-close? can-close/c #:on-close (-> any)
                                 #:on-activate (-> boolean? any) #:menu-bar? boolean?
                                 #:x (or/c #f rational?) #:y (or/c #f rational?) #:screen (or/c #f exact-nonnegative-integer?)
                                 #:placement (or/c #f placement?) #:min-width (>=/c 0) #:min-height (>=/c 0) #:resizable? boolean?
@@ -115,6 +122,8 @@
   [window-content (-> any/c element?)]
   [window-menu-strip (-> any/c (or/c #f element?))]
   [window-close! (-> any/c any)]
+  [window-request-close! (-> any/c void?)]
+  [window-resize! (-> any/c (or/c #f size/c) (or/c #f size/c) void?)]
   [set-window-title! (-> any/c string? void?)]
   [window-closed? (-> any/c boolean?)]
   [window-run-frame! (-> any/c any)]
@@ -248,7 +257,7 @@
 ;; window -> its menu-bar frame, on the hosts that draw the bar
 (define frames (make-weak-hasheq))
 
-(define (open-window tree #:title [title ""] #:width [width 480] #:height [height 320] #:theme [theme #f]
+(define (open-window tree #:title [title ""] #:edited? [edited? #f] #:file [file #f] #:width [width 480] #:height [height 320] #:theme [theme #f]
                      #:follow-appearance [follow #f] #:can-close? [can-close? (lambda () #t)]
                      #:on-close [on-close void] #:on-activate [on-activate void]
                      #:menu-bar? [bar? #t]
@@ -256,13 +265,16 @@
                      #:min-width [min-width 0] #:min-height [min-height 0] #:resizable? [resizable? #t]
                      #:owner [owner #f] #:modal? [modal? #f] #:icon [icon #f])
   (define frame (and bar? (draws-menu-bar?) (menu-bar-frame tree #:bar current-bar)))
-  (define w (open-native-window (backend) (or frame tree) #:title title #:width width #:height height
+  (define w (open-native-window (backend) (or frame tree) #:title title #:edited? edited? #:file file #:width width #:height height
                                 #:theme theme #:follow-appearance (or follow (and (not theme) (not (has-theme-source?)) system-theme))
                                 #:can-close? can-close? #:on-close on-close
                                 #:x x #:y y #:screen screen #:placement placement #:min-width min-width #:min-height min-height
                                 #:resizable? resizable? #:owner owner #:modal? modal? #:icon icon
                                 #:on-activate (lambda (in?) (when in? (set! front w) (note-edits! w)) (on-activate in?))))
-  (unless (draws-menu-bar?) (root-add-frame-hook! (native-window-root w) (lambda (r) (note-edits! w))))
+  (unless (draws-menu-bar?)
+    (define r (native-window-root w))
+    (root-add-frame-hook! r (lambda (r) (note-edits! w)))
+    (root-add-key-hook! r (lambda (type key mods) (and (eq? type 'key-down) (run-hidden-shortcut! r key mods)))))
   (cond [frame (hash-set! frames w frame)]
         [(and current-bar (not (draws-menu-bar?))) (set-bar! w current-bar)])
   w)
@@ -275,11 +287,19 @@
   (define f (hash-ref frames w #f))
   (and f (menu-bar-frame-strip f)))
 (define (window-close! w) (native-window-close! w))
+(define (window-request-close! w) (native-window-request-close! w))
+(define (window-resize! w width height) (native-window-resize! w width height))
 (define (set-window-title! w s) (native-window-set-title! w s))
 (define (window-closed? w) (not (memq w (open-windows (backend)))))
 (define (window-run-frame! w) (native-window-render! w))
 (define (window-placement w) (native-window-placement w))
 (define (window-to-front! w) (native-window-to-front! w))
+
+;; The system's own menu bar hears the one key a command shows. Its others come to the window as any key does, and are heard
+;; before the focused element, as the shown one is (#296).
+(define (run-hidden-shortcut! r key mods)
+  (define c (and current-bar (menu-bar-command-for current-bar key mods #:hidden? #t)))
+  (and c (begin (root-perform! r (menu-command*-action c)) #t)))
 
 ;; A bar that is the application's shows what the editing commands can do in the window at the front (root-edits).
 ;; Looked at after each of its frames, which every change of focus or selection asks for, and shown at the loop's

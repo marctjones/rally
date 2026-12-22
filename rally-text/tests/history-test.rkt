@@ -2,7 +2,7 @@
 ;; Undo by source (history.rkt, change.rkt, document-changes.rkt; rally #203): queues, undo past other sources'
 ;; steps, redo, groups, the limit, kinds of change other than text, and text properties. The tree itself, and changes
 ;; in the background, are in markers-test.rkt and state-test.rkt.
-(require rackunit racket/list "../main.rkt" "gen.rkt")
+(require rackunit racket/list "../main.rkt" (submod "../history.rkt" private) "gen.rkt")
 
 (define mine person-queue)
 (define helper (undo-queue 'helper (lambda (source) (eq? source 'helper))))
@@ -208,7 +208,7 @@
   (define-values (h3 c3 sel3) (history-undo h2 'one))
   (check-equal? (swap-new c3) 'none)
   ;; and what no queue wants may be in the way too
-  (check-equal? (history-obstacle (history-map (history-record empty-history (swap 'one) 'none) (swap 'x))) 'background))
+  (check-equal? (history-obstacle (history-map (history-record empty-history (swap 'one) 'none) (swap 'x) 'one)) 'background))
 
 ;; Without change-compose, steps of one group stay apart.
 (struct add (n)
@@ -227,6 +227,45 @@
   (check-equal? (history-obstacle h) 2 "two steps cannot be taken back as one"))
 
 ;; ---- editor states: sources, groups, labels and text properties --------------------------------------
+
+;; #329: a program that edits all day, in one place or in many, leaves little to pass.
+(test-case "few changes wait for the next undo, however many a program made"
+  (define (program n edit-at)     ; -> the document after the person typed "me" and the program made n edits
+    (for/fold ([d (edit (start (make-string 5000 #\a) #:queues (list mine)) 'person 0 0 "me")]) ([i (in-range n)])
+      (define-values (from to new) (edit-at i))
+      (edit d 'program from to new)))
+  (for ([edit-at (list (lambda (i) (values (+ 10 i) (+ 10 i) "x")) (lambda (i) (define p (+ 10 (* 3 i))) (values p p "x"))
+                       (lambda (i) (values 10 11 "")) (lambda (i) (define p (+ 10 (* 3 i))) (values p (add1 p) "bc")))]
+        [most '(11 11 11 200)])
+    (define d (program 1000 edit-at))
+    (check-true (<= 1 (waiting (doc-h d)) most) (format "~a wait" (waiting (doc-h d))))
+    (define u (undo d))
+    (check-equal? (str u) (substring (str d) 2))
+    (check-equal? (str (redo u)) (str d))))
+
+;; #223: a menu bar asks after every frame, while others' steps come. rebases: how many were asked of the kind.
+(define rebases 0)
+(struct counted (n)
+  #:methods gen:change
+  [(define (change-apply c v) (values (+ v (counted-n c)) (counted (- (counted-n c)))))
+   (define (change-rebase a b [back #f]) (set! rebases (add1 rebases)) (values a b))
+   (define (change-empty? c) (zero? (counted-n c)))])
+
+(test-case "whether there is something to undo is brought up to date by a step, and not worked out again"
+  (define first (history-record (make-history #:queues (list mine helper)) (counted 1) 0))
+  (check-true (history-can-undo? first))
+  (for ([source '(helper nobody)])     ; steps, and changes in the background
+    (set! rebases 0)
+    (define last
+      (for/fold ([h first]) ([i (in-range 200)])
+        (define h2 (history-record h (counted 1) (add1 i) #:source source))
+        (check-true (history-can-undo? h2))
+        h2))
+    (check-equal? rebases 200 (format "one for each change of ~a" source))
+    (define-values (h c _s) (history-undo last 201))
+    (check-equal? (counted-n c) -1)
+    (check-false (history-can-undo? h))
+    (check-true (history-can-redo? h))))
 
 (define (state str . exts) (make-editor-state str #:extensions (if (null? exts) (list (history-extension #:queues (list mine helper))) exts)))
 (define (change-state s specs #:effects [effects '()] . annotations)
@@ -300,20 +339,21 @@
   (define none (change-state (undo-state removed) '() #:effects (list (effect remove-property-effect (list 0 3 'link)))))
   (check-equal? (properties (redo-state none)) '((10 12 link "a.md"))))
 
+(define (random-effects rng len)
+  (for/list ([_ (in-range (random 3 rng))])
+    (define-values (a b) (values (random-pos rng len) (random-pos rng len)))
+    (define key (if (zero? (random 2 rng)) 'link 'bold))
+    (if (zero? (random 3 rng))
+        (effect remove-property-effect (list (min a b) (max a b) key))
+        (effect set-property-effect (list (min a b) (max a b) key (random 3 rng))))))
+;; each character's properties, for ranges that meet may be split otherwise than they were
+(define (look s) (list (editor-state-string s) (for/list ([i (in-range (editor-state-length s))]) (property-set-at (editor-state-properties s) i))))
+
 (test-case "random edits of text and properties, undone and redone"
   (run-property "properties" #:runs 300
     (lambda (rng run)
       (define s0 (random-text-string rng 20))
-      (define (random-effects len)
-        (for/list ([_ (in-range (random 3 rng))])
-          (define-values (a b) (values (random-pos rng len) (random-pos rng len)))
-          (define key (if (zero? (random 2 rng)) 'link 'bold))
-          (if (zero? (random 3 rng))
-              (effect remove-property-effect (list (min a b) (max a b) key))
-              (effect set-property-effect (list (min a b) (max a b) key (random 3 rng))))))
-      ;; each character's properties, for ranges that meet may be split otherwise than they were
-      (define (look s) (list (editor-state-string s) (for/list ([i (in-range (editor-state-length s))]) (property-set-at (editor-state-properties s) i))))
-      (define start (change-state (make-editor-state s0) '() #:effects (random-effects (string-length s0))))
+      (define start (change-state (make-editor-state s0) '() #:effects (random-effects rng (string-length s0))))
       (define first (make-editor-state (editor-state-text start) #:properties (editor-state-properties start)
                                        #:extensions (list (history-extension #:queues (list mine helper everyone)))))
       (define one-source? (zero? (random 2 rng)))
@@ -321,7 +361,7 @@
         (for/fold ([s first] [looks '()]) ([step (in-range 10)])
           (define specs (random-specs rng (editor-state-length s)))
           (define len (changes-new-length (changes (editor-state-length s) specs)))
-          (define s2 (change-state s specs #:effects (random-effects len)
+          (define s2 (change-state s specs #:effects (random-effects rng len)
                                    (cons source-annotation (if (or one-source? (zero? (random 2 rng))) 'person 'helper))))
           (values s2 (if (equal? (history-current (state-history s2)) (history-current (state-history s))) looks (cons (look s) looks)))))
       (when one-source?
@@ -334,6 +374,29 @@
                     ;; at the end through the queue of both: when each set the same, neither has anything to undo alone
                     (define tr (or (undo-transaction s) (undo-transaction s #:queue helper) (undo-transaction s #:queue everyone))) (if tr (loop (apply-transaction s tr)) s)))
       (check-equal? (look all) (look first) (format "run ~a: the start" run)))))
+
+;; #224: a change in the background is passed as exactly as a step.
+(test-case "text properties come back the same whether a program's changes are steps or are in the background"
+  (run-property "properties, background" #:runs 600 #:seed 4
+    (lambda (rng run)
+      (define s0 (random-text-string rng 20))
+      (define (with-queues qs)
+        (change-state (make-editor-state s0 #:extensions (list (history-extension #:queues qs))) '()))
+      (define-values (recorded background)
+        (for/fold ([a (with-queues (list mine helper))] [b (with-queues (list mine))]) ([step (in-range 6)])
+          (define specs (random-specs rng (editor-state-length a)))
+          (define effects (random-effects rng (changes-new-length (changes (editor-state-length a) specs))))
+          (define source (cons source-annotation (if (zero? (random 2 rng)) 'person 'helper)))
+          (values (change-state a specs #:effects effects source) (change-state b specs #:effects effects source))))
+      (check-equal? (look background) (look recorded))
+      ;; the next undo is the same, and Redo gives back what was there. (The one after it need not be: recorded steps are
+      ;; then passed by both undos at once, and the background was taken past the first already.)
+      (define-values (ta tb) (values (undo-transaction recorded) (undo-transaction background)))
+      (check-equal? (and tb #t) (and ta #t) (format "run ~a" run))
+      (when (and ta tb)
+        (define back (apply-transaction background tb))
+        (check-equal? (look back) (look (apply-transaction recorded ta)) (format "run ~a: undone" run))
+        (check-equal? (look (redo-state back)) (look background) (format "run ~a: redone" run))))))
 
 ;; ---- random steps of random sources, against an oracle -----------------------------------------------
 
@@ -412,6 +475,15 @@
              [else d])]
           [else d]))
       (check! d2 where)
+      ;; a plan carried past a step does what one worked out from the start does
+      (for ([q (in-list queues)])
+        (define known (doc-h d2)) (define fresh (without-plans known))
+        (check-equal? (history-can-undo? known #:queue q) (history-can-undo? fresh #:queue q) where)
+        (check-equal? (history-undo-step known #:queue q) (history-undo-step fresh #:queue q) where)
+        (check-equal? (history-can-redo? known #:queue q) (history-can-redo? fresh #:queue q) where)
+        (check-equal? (history-redo-step known #:queue q) (history-redo-step fresh #:queue q) where)
+        (check-equal? (str (undo d2 q)) (str (undo (doc fresh (doc-t d2)) q)) where)
+        (check-equal? (str (redo d2 q)) (str (redo (doc fresh (doc-t d2)) q)) where))
       d2))
   ;; undoing everything, whoever's turn it is, gives the start (but for the background)
   (define left (let loop ([d final]) (define u (or (undo d (list-ref queues (random 3 rng))) (undo d everyone))) (if u (loop u) d)))

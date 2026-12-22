@@ -29,7 +29,7 @@
 ;; decorations) is mapped through each change in turn, and composition is used for text and undo.
 (require racket/list "rope.rkt" "change.rkt")
 (provide changes? changes changes-single changes-empty
-         changes-between changes-length changes-new-length changes-empty?
+         changes-between changes-alike? changes-length changes-new-length changes-empty?
          changes-apply changes-invert changes-compose changes-compose* changes-compose-undo changes-rebase
          changes-map-pos changes-touches? changes-replacements changes-sections
          prop:mapped (struct-out rep))
@@ -38,7 +38,9 @@
 (define-values (prop:mapped mapped? mapped-ref) (make-struct-type-property 'mapped-by-changes))
 
 (struct rep (del ins ilen) #:transparent)
-(struct changes (secs len new-len placed)
+;; ends: where each section ends in the old document and in the new, two vectors, once a position was asked for
+;; (section-ends); no part of equal? either.
+(struct changes (secs len new-len placed [ends #:mutable])
   #:methods gen:equal+hash
   [(define (equal-proc a b rec) (rec (changes-secs a) (changes-secs b)))
    (define (hash-proc a rec) (rec (changes-secs a)))
@@ -56,11 +58,17 @@
    (define (change-rebase a b [back #f]) (if (changes? b) (changes-rebase a b) (values #f #f)))
    (define (change-compose a b [undone #f])
      (and (changes? b) (if undone (changes-compose-undo a b undone) (changes-compose a b))))
+   (define (change-joins? a b) (and (changes? b) (changes-alike? a b)))
    (define (change-empty? c) (changes-empty? c))
    (define (change-map-selection c sel) (if (mapped? sel) ((mapped-ref sel) sel c) sel))])
 
 (define (changes-length c) (changes-len c))
 (define (changes-new-length c) (changes-new-len c))
+;; Whether both only insert or both only delete. Then their composition maps a position as the two do.
+(define (changes-alike? a b)
+  (define (only? c none?) (for/and ([s (in-vector (changes-secs c))]) (or (not (rep? s)) (none? s))))
+  (for/or ([none? (in-list (list (lambda (s) (zero? (rep-del s))) (lambda (s) (zero? (rep-ilen s)))))])
+    (and (only? a none?) (only? b none?))))
 (define (changes-empty? c) (for/and ([s (in-vector (changes-secs c))]) (not (rep? s))))
 
 ;; ---- building, with the canonical merging ---------------------------------------------------------
@@ -82,7 +90,7 @@
   (make-changes v
                 (for/sum ([s (in-vector v)]) (if (rep? s) (rep-del s) s))
                 (for/sum ([s (in-vector v)]) (if (rep? s) (rep-ilen s) s))
-                placed))
+                placed #f))
 
 ;; ---- parts: the sections with each replacement's insertions and deletions in their order --------------
 
@@ -396,22 +404,31 @@
     (raise-arguments-error 'changes-map-pos "the position is not inside the document" "position" pos
                            "length" (changes-len c)))
   (unless (memq side '(before after)) (raise-argument-error 'changes-map-pos "(or/c 'before 'after)" side))
-  (define v (changes-sections-vec c))
+  (define ends (section-ends c))
   (define before? (eq? side 'before))
-  (let loop ([i 0] [o 0] [n 0])
-    (cond
-      [(= i (vector-length v)) n]
-      [else
-       (define s (vector-ref v i))
-       (cond
-         [(rep? s)
-          (define end (+ o (rep-del s)))
-          (cond [(and before? (<= pos end)) n]
-                [(and (not before?) (< pos end)) (+ n (rep-ilen s))]
-                [else (loop (add1 i) end (+ n (rep-ilen s)))])]
-         [else
-          (define end (+ o s))
-          (if (if before? (<= pos end) (< pos end)) (+ n (- pos o)) (loop (add1 i) end (+ n s)))])])))
+  ;; the first section that ends at pos or after it; for 'after, only after it
+  (define i
+    (let loop ([low 0] [high (vector-length (car ends))])
+      (cond [(= low high) low]
+            [else (define mid (quotient (+ low high) 2))
+                  (define end (vector-ref (car ends) mid))
+                  (if (if before? (<= pos end) (< pos end)) (loop low mid) (loop (add1 mid) high))])))
+  (define (start v) (if (zero? i) 0 (vector-ref v (sub1 i))))
+  (define s (and (< i (vector-length (changes-secs c))) (vector-ref (changes-secs c) i)))
+  (cond [(not s) (changes-new-len c)]
+        [(not (rep? s)) (+ (start (cdr ends)) (- pos (start (car ends))))]
+        [before? (start (cdr ends))]
+        [else (vector-ref (cdr ends) i)]))
+(define (section-ends c)
+  (or (changes-ends c)
+      (let* ([secs (changes-secs c)] [olds (make-vector (vector-length secs))] [news (make-vector (vector-length secs))])
+        (for/fold ([o 0] [n 0] #:result (void)) ([s (in-vector secs)] [i (in-naturals)])
+          (define-values (o* n*) (if (rep? s) (values (+ o (rep-del s)) (+ n (rep-ilen s))) (values (+ o s) (+ n s))))
+          (vector-set! olds i o*) (vector-set! news i n*)
+          (values o* n*))
+        (define ends (cons olds news))
+        (set-changes-ends! c ends)
+        ends)))
 
 ;; Whether pos is inside, or at an edge of, a range c replaces.
 (define (changes-touches? c pos)

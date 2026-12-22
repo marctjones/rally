@@ -176,7 +176,8 @@ signal compared by identity.}
 @defproc[(action? [v any/c]) boolean?]{}
 @defproc[(action-id [a action?]) symbol?]{}
 @defproc[(action-title [a action?]) string?]{}
-@defproc[(action-keys [a action?]) (listof list?)]{Each shortcut as a list of modifiers, then the key.}
+@defproc[(action-keys [a action?]) (listof list?)]{Each shortcut as a list of modifiers, then the key. A menu shows
+the first, and each runs the action.}
 @defproc[(action-enabled? [a action?]) (or/c boolean? signal?)]{As it was given.}
 @defproc[(action-enabled-now? [a action?]) boolean?]{}
 @defproc[(action-checked? [a action?]) (or/c 'none boolean? signal?)]{As it was given.}
@@ -2032,9 +2033,11 @@ Without @racket[row] a row is the source's label, icon and cells, drawn by the l
 whatever @racket[(row item selected?)] gives: any element, which the list makes its child and places in
 the row, after a tree's chevron. The function is asked when
 a row comes into view, and again when the row's item changes or it becomes selected or not; a row that
-scrolls out of view lets its element go, so 100,000 rows still cost a page of them. When it gives
-@racket[inputs] the element made before is brought up to date in what differs and stays, with its focus and
-what was typed in it; an element it gives replaces the one before. The list still draws the row's
+scrolls out of view lets its element go, so 100,000 rows still cost a page of them. An element
+that it gives takes the place of the one before, and takes over what the person was doing there: the focus, the caret, what
+is typed. Its parts continue those before by @racket[#:key], or as the next of their kind, and a part that is given another
+value than before shows that value. When the function gives @racket[inputs], the element made before stays and is brought up to date in
+what differs, which is quicker for a row of many parts. The list still draws the row's
 background and the selection. A press on a row's plain content selects the row; a control in a row (a button, a
 field: whatever takes the focus) takes its own presses, which neither select nor activate the row. When an item
 changes (@racket[items-set!], @racket[items-touch!]) only its row is asked for again. The source's label stays the row's name for assistive technology, type-ahead and Find, and
@@ -2768,21 +2771,29 @@ is now, for a host. Read inside a @racket[computed] signal, it follows the actio
 @racket[enabled?] signals.}
 @defproc[(action->command [a action?]) menu-command*?]{}
 @defproc[(menu-command [label string?] [action (-> any)]
-                       [#:shortcut shortcut (or/c #f (cons/c symbol? list?)) #f]
+                       [#:shortcut shortcut (or/c #f pair? (listof pair?)) #f]
                        [#:enabled? enabled? any/c #t] [#:checked? checked? any/c #f]
                        [#:checkable? checkable? any/c #f] [#:icon icon (or/c #f icon-name?) #f])
          menu-command*?]{@racket[shortcut] lists modifiers and a key in Mod terms:
-@racket['(meta #\o)] is Command-O on macOS and Control-O elsewhere. A command that is on or off is
+@racket['(meta #\o)] is Command-O on macOS and Control-O elsewhere. A list of these, as
+@racket['((meta #\+) (meta #\=))], gives the command several keys: a menu shows the first, and each runs it. A command that is on or off is
 @racket[checkable?], so that it is a check item while it is off too; a checked one is checkable. Every menu
 shows @racket[icon], also the system's own menu bars on macOS and Windows.}
 @deftogether[(@defproc[(menu-command-ready? [c menu-command*?] [edits edits/c]) boolean?]
               @defproc[(menu-bar-ready [bar menu-bar*?] [edits edits/c]) menu-bar*?])]{Whether a command has anything to
 do where the elements take @racket[edits], and a bar of commands with each enabled when it has.}
+@defproc[(menu-command-shortcut [c menu-command*?]) (or/c #f pair?)]{The shortcut a menu shows: the first.}
+@defproc[(menu-bar-command-for [bar menu-bar*?] [key (or/c char? symbol?)] [mods (listof symbol?)]
+                               [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)] [#:hidden? hidden? any/c #f])
+         (or/c #f menu-command*?)]{The enabled command that a key-down of @racket[key] with @racket[mods] runs. A key that one
+command shows is that command's, also where another has it among its further keys. With @racket[hidden?], only a command
+whose menu does not show the key, for a host whose own menu bar hears the keys it shows. A character without a modifier is
+text, and runs nothing.}
 @defproc[(menu-command-check [c menu-command*?]) (or/c #f 'off 'on)]{@racket[#f] for a plain command.}
 @defthing[menu-separator 'separator]{A line between groups of a menu.}
 @deftogether[(@defstruct*[menu-bar* ([menus (listof bar-menu*?)]) #:transparent]
               @defstruct*[bar-menu* ([label string?] [items (listof bar-item?)]) #:transparent]
-              @defstruct*[menu-command* ([label string?] [action (-> any)] [shortcut (or/c #f (cons/c symbol? list?))]
+              @defstruct*[menu-command* ([label string?] [action (-> any)] [shortcuts (listof pair?)]
                                          [enabled? boolean?] [checked? boolean?] [checkable? boolean?]
                                          [icon (or/c #f icon-name?)]) #:transparent]
               @defstruct*[bar-submenu* ([label string?] [items list?] [enabled? boolean?]) #:transparent])]{What
@@ -3468,12 +3479,14 @@ timer or an answer, runs on that thread. One that raises is reported on the erro
 (wait-for-windows)]
 
 @defproc[(open-window [tree element?]
-                      [#:title title string? ""]
+                      [#:title title (or/c string? signal?) ""]
+                      [#:edited? edited? (or/c boolean? signal?) #f]
+                      [#:file file (or/c #f path-string? signal?) #f]
                       [#:width width (and/c real? positive?) 480]
                       [#:height height (and/c real? positive?) 320]
                       [#:theme theme (or/c #f theme/c) #f]
                       [#:follow-appearance follow (or/c #f (-> system-look? (or/c #f theme/c))) #f]
-                      [#:can-close? can-close? (-> any/c) (lambda () #t)]
+                      [#:can-close? can-close? (or/c (-> any/c) (-> (-> any) any)) (lambda () #t)]
                       [#:on-close on-close (-> any) void]
                       [#:on-activate on-activate (-> boolean? any) void]
                       [#:menu-bar? menu-bar? boolean? #t]
@@ -3493,10 +3506,26 @@ accent colour, contrast, font and text size (@racket[system-theme]). If the prog
 first, it has that theme. With @racket[follow], the window's theme is instead what @racket[follow] gives for the
 desktop's @racket[system-look], now and whenever that changes.
 
-When the person closes the window with its close box, a key or Quit, @racket[can-close?] is asked first. If it gives
-@racket[#f] or raises, the window stays. A program with unsaved work gives @racket[#f], asks with
-@racket[ask-choice], and calls @racket[window-close!] once it has an answer. Otherwise @racket[on-close] runs, and the
-window closes. @racket[window-close!] calls neither.
+@racket[title] is the title bar's text. @racket[edited?] says whether there is something to save: macOS shows a dot in the close
+box, and elsewhere one comes before the title. @racket[file] is the file that the window shows, whose icon macOS puts beside the
+title. Each may be a @tech{signal}, which the window follows while it is open.
+
+When the person closes the window with its close box, a key or Quit, or the program calls @racket[window-request-close!],
+@racket[can-close?] is asked first. If a procedure of no arguments gives @racket[#f] or raises, the window stays; otherwise
+@racket[on-close] runs, and the window closes. A procedure of one argument is for a program that has to ask the person: it is
+given a procedure that closes the window so, and the window stays until that is called, as from the answer to
+@racket[ask-choice]. @racket[window-close!] calls neither @racket[can-close?] nor @racket[on-close].
+
+@racketblock[
+(define window
+  (open-window tree #:title name #:edited? unsaved?
+               #:can-close? (lambda (close!)
+                              (if (signal-peek unsaved?)
+                                  (ask-choice window "Save the changes?" '("Save" "Don't Save" "Cancel")
+                                              (lambda (answer)
+                                                (case answer [(0) (save!) (close!)] [(1) (close!)] [else (void)])))
+                                  (close!)))))
+(define close (action 'close "&Close" #:keys '((meta #\w)) #:run (lambda () (window-request-close! window))))]
 
 @racket[on-activate] gets @racket[#t] when the keyboard starts going to the window, and @racket[#f] when it stops.
 @racket[menu-bar?] says whether the window shows the menu bar on hosts where Rally draws it; a palette or a dialog
@@ -3541,8 +3570,20 @@ usual place.}
 @defproc[(window-to-front! [window any/c]) void?]{Brings the window in front of the program's others and gives it the
 keyboard. The desktop may refuse when another program is in use.}
 @defproc[(window-close! [window any/c]) any]{Closes the window. One that is closed stays so.}
+@defproc[(window-request-close! [window any/c]) void?]{Closes the window as its close box does, for a program's own Close command:
+@racket[open-window]'s @racket[can-close?] is asked, and its @racket[on-close] runs.}
+@defproc[(window-resize! [window any/c] [width (or/c #f (and/c real? positive?))] [height (or/c #f (and/c real? positive?))])
+         void?]{Gives the window's content another size, also when the person may not resize the window. With @racket[#f] for one, it is
+what the content takes by itself: @racket[(window-resize! window #f #f)] fits a window to what it holds, and
+@racket[(window-resize! window 400 #f)] fits its height at that width.
+
+The size is held between the smallest the window was opened with and what is free of its display. The window's corner stays, unless
+the window would leave the display; on GNOME nothing can move a window, and on Wayland the size is a request that the desktop may
+answer otherwise, as when it tiles windows. A window that is maximized or fills the display stays so, and has the new size when it
+goes back.}
 @defproc[(window-closed? [window any/c]) boolean?]{}
-@defproc[(set-window-title! [window any/c] [title string?]) void?]{}
+@defproc[(set-window-title! [window any/c] [title string?]) void?]{Changes the title of a window that was not given a signal for
+one, which would change it again.}
 @defproc[(window-content [window any/c]) element?]{The tree the window was opened with.}
 @defproc[(window-root [window any/c]) root?]{The window's @tech{root}, for @racket[root-focus!] and
 @racket[root-set-theme!]. Where Rally draws the menu bar, the root's element holds the bar and the content.}
@@ -3997,6 +4038,8 @@ What a host calls. Coordinates are logical pixels in the window. An application 
 headless host's.
 @deftogether[(@defproc[(root-element [r root?]) element?] @defproc[(root-width [r root?]) (>=/c 0)]
               @defproc[(root-height [r root?]) (>=/c 0)])]{The tree and the size it is shown at.}
+@defproc[(root-natural-size [r root?] [width (or/c #f (>=/c 0)) #f]) (values real? real?)]{The size the tree takes when nothing
+holds it: its natural width, or @racket[width], and its height at that width, so text that wraps counts with all its lines.}
 @defproc[(root-resize! [r root?] [width (>=/c 0)] [height (>=/c 0)] [scale (and/c real? positive?) (root-scale r)]) void?]{}
 @deftogether[(@defproc[(root-needs-frame? [r root?]) boolean?]
               @defproc[(root-paint! [r root?] [g any/c] [damage (or/c #f (listof rect?)) #f]) void?])]{Whether anything waits for
@@ -4338,7 +4381,10 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                      [window-to-front! (-> any/c any)]
                      [window-begin-drag! (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f frame/c) boolean?)]
                      [window-answer-drag! (-> any/c (or/c #f drop-action/c) any)]
-                     [popups (or/c #f popup-surfaces?)])]{
+                     [popups (or/c #f popup-surfaces?)]
+                     [window-set-edited! (or/c #f (-> any/c boolean? any))]
+                     [window-set-file! (or/c #f (-> any/c (or/c #f string?) any))]
+                     [window-resize! (-> any/c (and/c rational? positive?) (and/c rational? positive?) any)])]{
 The fields, in order:
 @itemlist[
 @item{@racket[start!] connects to the system; @racket[event-evt] is ready when there may be events; @racket[pump!] runs what the
@@ -4369,7 +4415,10 @@ what may be done with it, and a picture to go with the pointer, or @racket[#f]. 
 and the drag stays in the window. Otherwise one @racket[host-drag-ended] says when it is over.}
 @item{@racket[window-answer-drag!] says what a drop would do now, after each @racket[host-drag-over]. Systems ask that inside the
 call that tells of the drag, so a backend may answer them with what it was last told.}
-@item{@racket[popups] shows menus and tooltips past a window's edge, or is @racket[#f] where they stay inside.}]}
+@item{@racket[popups] shows menus and tooltips past a window's edge, or is @racket[#f] where they stay inside.}
+@item{@racket[window-set-edited!] shows the system's own mark for unsaved changes, and is @racket[#f] where there is none: the
+driver then puts a dot before the title. @racket[window-set-file!] shows the icon of a window's file, or is @racket[#f].}
+@item{@racket[window-resize!] gives the content of a window that is neither maximized nor full screen another size.}]}
 
 @defstruct*[popup-surfaces ([room (-> any/c (values real? real?))]
                             [open! (-> any/c rect? real? real? (or/c 'below 'right 'pointer) (or/c 'ltr 'rtl) any/c)]
@@ -4462,10 +4511,12 @@ rectangles is @racket[p]'s: the same one, or else the first.}
 @subsection{The driver}
 @defmodule[rally/host/native/driver]
 Everything here runs on the thread that runs the loop, except @racket[native-host-queue!], which any thread may call.
-@defproc[(open-native-window [b backend?] [el element?] [#:title title string? "Rally"] [#:width width real? 640]
+@defproc[(open-native-window [b backend?] [el element?] [#:title title (or/c string? signal?) "Rally"]
+                             [#:edited? edited? (or/c boolean? signal?) #f] [#:file file (or/c #f path-string? signal?) #f]
+                             [#:width width real? 640]
                              [#:height height real? 480] [#:theme theme (or/c #f theme/c) #f]
                              [#:follow-appearance follow (or/c #f (-> system-look? (or/c #f theme/c))) #f]
-                             [#:can-close? can-close? (-> any/c) (lambda () #t)] [#:on-close on-close (-> any) void]
+                             [#:can-close? can-close? can-close/c (lambda () #t)] [#:on-close on-close (-> any) void]
                              [#:on-activate on-activate (-> boolean? any) void]
                              [#:x x (or/c #f rational?) #f] [#:y y (or/c #f rational?) #f]
                              [#:screen screen (or/c #f exact-nonnegative-integer?) #f]
@@ -4480,6 +4531,10 @@ those of @racket[open-window] in @racketmodname[rally/host/window].}
               @defproc[(native-window-handle [w native-window?]) any/c]
               @defproc[(open-windows [b backend?]) (listof native-window?)])]{A window's root, what the backend knows it by, and the
 windows of a backend that are open.}
+@defthing[can-close/c contract?]{A procedure of no arguments, or of one: @racket[open-window]'s @racket[can-close?].}
+@defproc[(native-window-request-close! [w native-window?]) void?]{As @racket[window-request-close!].}
+@defproc[(native-window-resize! [w native-window?] [width (or/c #f (and/c rational? positive?))]
+                                [height (or/c #f (and/c rational? positive?))]) void?]{As @racket[window-resize!].}
 @deftogether[(@defproc[(native-window-close! [w native-window?]) void?]
               @defproc[(native-window-set-title! [w native-window?] [title string?]) void?]
               @defproc[(native-window-render! [w native-window?]) void?])]{Closes a window, without asking @racket[can-close?] or
@@ -4560,7 +4615,8 @@ the part of the system. This module also provides @racket[current-file-choice] a
 @defproc[(make-test-backend [#:scale scale (and/c real? positive?) 1] [#:appearance appearance system-look? (make-system-look)]
                             [#:accessibility? accessibility? boolean? #t]
                             [#:screens screens (listof host-screen?) (list (host-screen 0 0 1440 900 scale (rect 0 0 1440 900)))]
-                            [#:popups? popups? boolean? #f])
+                            [#:popups? popups? boolean? #f]
+                            [#:edited-mark? edited-mark? boolean? #f])
          (values backend? procedure?)]{A backend, and a procedure @racket[_control] for the test, which takes one of these, with a
 @racket[_window] as the backend knows it:
 @itemlist[
@@ -4573,6 +4629,8 @@ the part of the system. This module also provides @racket[current-file-choice] a
 person does so.}
 @item{@racket['front]: the window opened or brought to the front last.}
 @item{@racket['options] and a window: the @racket[window-options] it was opened with.}
+@item{@racket['edited?] or @racket['file], and a window: whether it shows that it has unsaved changes, when
+@racket[edited-mark?] is true; and its file.}
 @item{@racket['popups] and a window: its open popups, the oldest first, when @racket[popups?] is true. @racket['popup-place] and one
 of them: its x, y, width and height, in the window's points. @racket['presents] takes a popup too.}
 @item{@racket['title], @racket['cursor], @racket['presents], @racket['accessibility] or @racket['fullscreen], and a window: its

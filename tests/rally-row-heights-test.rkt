@@ -163,3 +163,16 @@
   (check-equal? (list (list-view-top el) (y-of el 19) (rect-h (list-view-row-rect el 19))) (list top y 60))
   (headless-key! hl 'end)
   (check-equal? (rect-bottom (list-view-row-rect el 5019)) 200))
+
+(test-case "a row that is made again, higher, keeps the focus in it (rally #308)"
+  (define data (mutable-items '((1 30) (2 30) (3 30))))
+  (define el (list-view #:grow 1 #:row-height 'content #:source (list-source data #:key car)
+                        #:row (lambda (it sel?) (column (button "Go" #:key 'go #:height (cadr it))))))
+  (define hl (shown el))
+  (define (go i) (car (element-children (list-ref (element-children el) i))))
+  (define before (go 1))
+  (root-focus! (headless-root hl) before)
+  (items-set! data 1 '(2 70)) (settle! hl)
+  (check-false (eq? (go 1) before) "made again")
+  (check-eq? (root-focused (headless-root hl)) (go 1))
+  (check-equal? (map (lambda (i) (y-of el i)) '(1 2)) '(30 100)))

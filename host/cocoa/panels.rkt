@@ -5,80 +5,65 @@
 ;; hands them to `done`, which must queue them and return.
 ;;
 ;;   (begin-file-panel! ns-window mode title directory name filters multiple? done)
-;;       mode: 'open, 'save or 'folder (an open panel that chooses one folder); directory, name: strings or #f
-;;       filters: (listof (list label (listof glob))); only "*.ext" globs restrict the panel,
-;;                and "*" or "*.*" in any filter allows every type
+;;       what to ask is file-panel.rkt's make-panel-request's
 ;;       done: called once with a list of path strings, or #f when the panel was cancelled
 ;;   (begin-alert! ns-window message detail buttons default done)
 ;;       NSAlert as a sheet on ns-window, or in a window of its own when it is #f: buttons 1 to 3 labels, the
 ;;       first rightmost; default the index of the button Return presses (or #f for none); done is
 ;;       called once with the chosen index (or #f, which a sheet ended without a button gives)
-;;   (filter-extensions filters) -> (values extensions any-allowed?)   (pure; tested on every OS)
-(require ffi/unsafe racket/list racket/string "ffi.rkt" (only-in "app.rkt" show! show-panel!))
-(provide begin-file-panel! begin-alert! filter-extensions)
+;;   (use-stand-in-panel! show!)   file panels are show!'s from now on: it takes file-panel.rkt's panel-request, the
+;;       window and done. For checks: AppKit has another process make the real ones, full of the person's own files,
+;;       and RALLY_HIDDEN is not known to hide them (#309)
+(require ffi/unsafe racket/string "ffi.rkt" "file-panel.rkt" (only-in "app.rkt" show! show-panel!))
+(provide begin-file-panel! use-stand-in-panel! begin-alert!)
 
 (import-class NSObject NSOpenPanel NSSavePanel NSURL NSArray NSAlert)
 ;; opened for its class, which is macOS 11's and later
 (void (ffi-lib "/System/Library/Frameworks/UniformTypeIdentifiers.framework/UniformTypeIdentifiers" #:fail (lambda () #f)))
 (define UTType (objc_lookUpClass "UTType"))
 
-(define (filter-extensions filters)
-  (define globs (append* (map cadr filters)))
-  (values (remove-duplicates
-           (for*/list ([g (in-list globs)]
-                       [m (in-value (regexp-match #rx"^[*][.]([^.*?]+)$" g))]
-                       #:when m)
-             (cadr m)))
-          (and (for/or ([g (in-list globs)]) (member g '("*" "*.*"))) #t)))
-
 (define (ns-array type vs)
   (tell NSArray arrayWithObjects: #:type (_list i type) vs count: #:type _NSUInteger (length vs)))
-(define (url->path-string url) (ns->string (tell url path)))
 
 (define (begin-file-panel! ns-window mode title directory name filters multiple? done)
+  ((or stand-in show-file-panel!) (make-panel-request mode title directory name filters multiple?) ns-window done))
+(define stand-in #f)
+(define (use-stand-in-panel! show!) (set! stand-in show!))
+
+(define (show-file-panel! req ns-window done)
   (with-autorelease
-    (define panel (if (eq? mode 'save) (tell NSSavePanel savePanel) (tell NSOpenPanel openPanel)))
+    (define panel (if (panel-request-save? req) (tell NSSavePanel savePanel) (tell NSOpenPanel openPanel)))
     (retain panel)
-    (define-values (exts any?) (filter-extensions filters))
-    (unless (null? exts)
+    (define types (panel-request-types req))
+    (unless (null? types)
       (cond
         [UTType
-         (define types (filter values (for/list ([e (in-list exts)])
-                                        (tell UTType typeWithFilenameExtension: #:type _NSString e))))
-         (tellv panel setAllowedContentTypes: (ns-array _id types))]
-        [else (tellv panel setAllowedFileTypes: (ns-array _NSString exts))])   ; macOS 10.15 and before
-      (tellv panel setAllowsOtherFileTypes: #:type _BOOL any?))
-    (case mode
-      [(open)
-       (tellv panel setCanChooseFiles: #:type _BOOL #t)
-       (tellv panel setAllowsMultipleSelection: #:type _BOOL multiple?)]
-      [(folder)
-       (tellv panel setCanChooseFiles: #:type _BOOL #f)
-       (tellv panel setCanChooseDirectories: #:type _BOOL #t)
-       (tellv panel setAllowsMultipleSelection: #:type _BOOL #f)]
-      [else (void)])
+         (tellv panel setAllowedContentTypes:
+                (ns-array _id (filter values (for/list ([e (in-list types)])
+                                               (tell UTType typeWithFilenameExtension: #:type _NSString e)))))]
+        [else (tellv panel setAllowedFileTypes: (ns-array _NSString types))])   ; macOS 10.15 and before
+      (tellv panel setAllowsOtherFileTypes: #:type _BOOL (panel-request-any-type? req)))
+    (unless (panel-request-save? req)
+      (tellv panel setCanChooseFiles: #:type _BOOL (panel-request-files? req))
+      (tellv panel setCanChooseDirectories: #:type _BOOL (panel-request-folders? req))
+      (tellv panel setAllowsMultipleSelection: #:type _BOOL (panel-request-multiple? req)))
     (tellv panel setCanCreateDirectories: #:type _BOOL #t)
-    (when (and title (not (string=? title "")))
-      (tellv panel setMessage: #:type _NSString title))
-    (when directory
-      (tellv panel setDirectoryURL: (tell NSURL fileURLWithPath: #:type _NSString directory
+    (when (panel-request-message req) (tellv panel setMessage: #:type _NSString (panel-request-message req)))
+    (when (panel-request-directory req)
+      (tellv panel setDirectoryURL: (tell NSURL fileURLWithPath: #:type _NSString (panel-request-directory req)
                                           isDirectory: #:type _BOOL #t)))
-    (when (and name (eq? mode 'save))
-      (tellv panel setNameFieldStringValue: #:type _NSString name))
+    (when (panel-request-name req) (tellv panel setNameFieldStringValue: #:type _NSString (panel-request-name req)))
+    (define (path-of url) (and url (ns->string (tell url path))))
+    (define (named)
+      (cond [(panel-request-save? req) (list (path-of (tell panel URL)))]
+            [else (define urls (tell panel URLs))
+                  (for/list ([i (in-range (tell #:type _NSUInteger urls count))])
+                    (path-of (tell urls objectAtIndex: #:type _NSUInteger i)))]))
     ;; whatever goes wrong in reading the answer, done hears one: the caller may be waiting on it
-    (define (finished result)
-      (define paths
-        (guarded #f
-          (and (= result 1) ; NSModalResponseOK
-               (if (memq mode '(open folder))
-                   (let ([urls (tell panel URLs)])
-                     (for*/list ([i (in-range (tell #:type _NSUInteger urls count))]
-                                 [p (in-value (url->path-string (tell urls objectAtIndex: #:type _NSUInteger i)))]
-                                 #:when p)
-                       p))
-                   (let ([p (url->path-string (tell panel URL))]) (and p (list p)))))))
+    (define (finished response)
+      (define paths (guarded #f (panel-answer response named)))
       (release panel)
-      (done (and (pair? paths) paths)))
+      (done paths))
     (show-panel! panel panel ns-window (completion-block finished))))
 
 (define NSAlertFirstButtonReturn 1000)

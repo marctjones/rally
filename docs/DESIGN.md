@@ -612,8 +612,10 @@ the items, and the list follows as for any change.
 grid. A grid stays positional (a cell is a row and a column, the selection stays at its indexes), so a source has no
 keys and no finer change than a revision; a record's identity is the list view's (#110). A list's `#:row (item selected?)` gives a row's element (#137): the
 list makes the rows in view its children in its layout, keeps each under its row's key while the row shows, the item
-is `equal?` and the selection is as it was, and asks again otherwise; `inputs` update the element in place, so a
-field in a row keeps its focus. The list draws the row's background, selection and chevron; events climb from the
+is `equal?` and the selection is as it was, and asks again otherwise. A new element takes over the person's state from the one
+before by `carry-state!`, as in live redefinition, and the focus (#308): so a row is written with ordinary controls, and
+ticking its checkbox leaves the keyboard there. A value the new element is given wins over the person's when it is not the one
+the old element was given. `inputs` update the element in place, which saves making it. The list draws the row's background, selection and chevron; events climb from the
 row's element to the list, so a press on plain content selects. A row is one node for assistive technology, named by
 the source, with what can be acted on in its element under it (`vnode`'s `#:element`). Decided with #137: the row's
 node stays the virtual one. Its id comes from the row's key, so it is the same node when the row scrolls away and
@@ -661,8 +663,13 @@ is open follow from them, so choices that arrive late open it by themselves.
 `host/window.rkt` is the facade every application uses. `RALLY_HOST` picks `cocoa`, `gtk`, `win32` or `headless`;
 the default is the native host of the OS. Only the chosen host's modules are instantiated.
 
-- `open-window tree #:title #:width #:height #:theme #:follow-appearance #:can-close? #:on-close #:on-activate #:menu-bar?`,
-  `window-root`, `window-content`, `window-close!`, `window-run-frame!`, `set-window-title!`, `set-app-name!`.
+- `open-window tree #:title #:edited? #:file #:width #:height #:theme #:follow-appearance #:can-close? #:on-close #:on-activate #:menu-bar?`,
+  `window-root`, `window-content`, `window-close!`, `window-request-close!`, `window-run-frame!`, `set-window-title!`, `set-app-name!`.
+- What a window says of its document (`#:title`, `#:edited?`, `#:file`) is a value or a signal, which the driver follows until it
+  closes (#281). Closing has one entry, `window-request-close!`, which the close box and a program's own Close command share; a
+  `#:can-close?` that has to ask the person is given what closes the window, and calls it with the answer (#282).
+- `window-resize!` gives a window another size, or its content's natural one (`root-natural-size`). The driver keeps a size asked for
+  while the window is maximized or full screen until it goes back, so no host has to (#300).
 - The loop: `wait-for-windows`, `run-host-step!`, `call-soon`, `call-after` (returns a cancel thunk),
   `set-event-wrapper!` (an application wraps every event, timer and tick: Rackmac runs them as commands).
 - The clipboard elements copy to (`current-clipboard`, `input.rkt`) is the backend's once the driver has started it, and
@@ -691,8 +698,10 @@ On a Mac whatever opens a window (the Cocoa checks, the packaged program, the be
 asks for it (`tests/on-screen.rkt`), so `raco test tests` opens none (#309). `RALLY_ON_SCREEN=1` runs it all as it is.
 `RALLY_HIDDEN=1` runs it, or a demo, with nothing to see: windows, popups, sheets and alerts are on their display with all that
 gives them (a display link, a scale, a work area), but transparent and open to the pointer beneath. It includes
-`RALLY_NO_ACTIVATE=1`, which only leaves the keyboard alone. Two things would show all the same: a native menu, whose check is in
-`tests/macos/native-menu-checks.rkt` and needs `RALLY_ON_SCREEN=1`, and a window made full screen, which no check does.
+`RALLY_NO_ACTIVATE=1`, which only leaves the keyboard alone. What may show all the same is in
+`tests/macos/visible-checks.rkt`, which needs `RALLY_ON_SCREEN=1`: a native menu, and one real open panel, on a folder of its own.
+Everywhere else a stand-in answers for the file panels, and what is asked of them is a value (`host/cocoa/file-panel.rkt`), tested
+on every OS. A window made full screen would show too; no check makes one.
 
 `backend.rkt` is a contract: it states each procedure, event and value a host gives, and that a frame is a
 `racket/draw` bitmap (the drawing seam, #134). `tests/host-contract.rkt` checks any backend's behaviour against it;
@@ -1000,7 +1009,10 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   without a window.
 - Each step carries its source, any value compared with `equal?`. A queue is a name and a test on the source, and
   holds no state: a step undone through one queue is undone in all. A history is made with the queues it keeps. A
-  change none of them wants is in the background (`history-map`), in every step's value and never undone.
+  change none of them wants is in the background (`history-map`), in every step's value and never undone. It is held with
+  its reverse, as a step is, so an undo passes it as exactly (#224). Two of like size become one where that loses nothing,
+  so a few wait however many there were (#329); when 200 wait that cannot, the older half become one in any case and is
+  then passed by estimate.
 - Undoing the last step moves up the tree. Undoing a step with others after it is recorded as a step itself, which
   names the edits it undid; Redo undoes that. Nothing recorded is rewritten.
 - **An undo is worked out as one goal**, the value without the edits that are undone, in one pass from the oldest of
@@ -1023,8 +1035,13 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   comes back with its links. Where two sources set one property on the same text, the later setting stands until it
   is undone too.
 - At most 10,000 steps are kept by default; the oldest then becomes part of the start.
-- **Cost** (macOS, 2026-12-22, a text of a million characters): recording a typed character takes 0.03 ms. Undoing a step
-  with 100, 1,000 and 10,000 later steps of others takes 0.1, 1.2 and 13 ms.
+- The history remembers what Undo and Redo of each queue would do, once asked, and rebases it past a step of another
+  source as that is recorded (#223), so a menu bar can ask after every frame. It is a cache: histories do not differ by it.
+- **Cost** (macOS, 2026-12-22, a text of a million characters): recording a typed character takes 0.03 ms, and 0.07 ms in a
+  text with 1,000 links. Whether there is something to undo takes less than 0.001 ms with 10,000 later steps of others, and
+  the undo itself 3 to 4 ms. After that undo the next is worked out from the start, once, in 2 ms.
+  A program's change in the background takes 0.03 to 0.05 ms, also in 3,000 separate places; the undo past those takes 17 ms,
+  and 48 ms with 1,000 links.
 - After the first stable release: any older step, with the steps that build on it (#204; a history list shows them, then
   undoes them together); lists, keyed values, whole values and dock layouts (#205); the history list element (#206).
 
