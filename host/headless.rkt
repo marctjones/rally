@@ -9,6 +9,7 @@
 ;;   (headless-picture hl)     what the window would show, a picture (w*s x h*s pixels)
 ;;   (headless-click! hl x y) (headless-move! hl x y) (headless-key! hl key #:mods m)
 ;;   (headless-right-click! hl x y)   a right-button press and release (a context menu)
+;;       each of these, and headless-down! and headless-up!, takes #:mods, the keys held meanwhile: '(meta) for Command
 ;;   (headless-tick! hl ms)    time passes: ms after the last input, the root's deadlines run
 ;;   (headless-resize! hl w h) (headless-root hl)
 ;;
@@ -17,7 +18,7 @@
          (only-in "../signal.rkt" run-posted-signals!) (only-in "../keys.rkt" key/c))
 (define size/c (and/c real? (not/c negative?)))
 (define damage/c (listof rect?))
-(define (at/c) (-> headless? real? real? damage/c))
+(define at/c (->* (headless? real? real?) (#:mods (listof (or/c 'shift 'control 'alt 'meta))) damage/c))
 (provide
  (contract-out
   [make-headless (->* (element?) (#:width size/c #:height size/c #:scale (and/c real? positive?) #:theme (or/c #f theme/c)
@@ -30,11 +31,11 @@
   [headless-frame! (-> headless? damage/c)]
   [headless-paint-all! (-> headless? void?)]
   [headless-resize! (->* (headless? size/c size/c) ((and/c real? positive?)) damage/c)]
-  [headless-move! (at/c)]
-  [headless-down! (at/c)]
-  [headless-up! (at/c)]
-  [headless-click! (at/c)]
-  [headless-right-click! (at/c)]
+  [headless-move! at/c]
+  [headless-down! at/c]
+  [headless-up! at/c]
+  [headless-click! at/c]
+  [headless-right-click! at/c]
   [headless-tick! (-> headless? real? damage/c)]
   [headless-key! (->* (headless? key/c) (#:mods (listof symbol?)) any)]))
 
@@ -77,18 +78,19 @@
   (set-headless-frame! hl (backing w h scale))
   (headless-frame! hl))
 
-(define (headless-move! hl x y) (root-pointer! (headless-root hl) 'pointer-move x y) (headless-frame! hl))
-(define (headless-down! hl x y) (root-pointer! (headless-root hl) 'pointer-down x y) (headless-frame! hl))
-(define (headless-up! hl x y) (root-pointer! (headless-root hl) 'pointer-up x y) (headless-frame! hl))
-(define (headless-right-click! hl x y)
-  (headless-move! hl x y)
-  (root-pointer! (headless-root hl) 'pointer-down x y #:button 'right) (headless-frame! hl)
-  (root-pointer! (headless-root hl) 'pointer-up x y #:button 'right) (headless-frame! hl))
+(define (pointer! hl type x y mods [button 'left])
+  (root-pointer! (headless-root hl) type x y #:button button #:mods mods)
+  (headless-frame! hl))
+(define (headless-move! hl x y #:mods [mods '()]) (pointer! hl 'pointer-move x y mods))
+(define (headless-down! hl x y #:mods [mods '()]) (pointer! hl 'pointer-down x y mods))
+(define (headless-up! hl x y #:mods [mods '()]) (pointer! hl 'pointer-up x y mods))
+(define (click! hl x y mods button)
+  (pointer! hl 'pointer-move x y mods) (pointer! hl 'pointer-down x y mods button) (pointer! hl 'pointer-up x y mods button))
+(define (headless-right-click! hl x y #:mods [mods '()]) (click! hl x y mods 'right))
 (define (headless-tick! hl ms)
   (root-tick! (headless-root hl) (+ (current-inexact-milliseconds) ms))
   (headless-frame! hl))
-(define (headless-click! hl x y)
-  (headless-move! hl x y) (headless-down! hl x y) (headless-up! hl x y))
+(define (headless-click! hl x y #:mods [mods '()]) (click! hl x y mods 'left))
 (define (headless-key! hl key #:mods [mods '()])
   (begin0 (root-key! (headless-root hl) 'key-down key #:mods mods)
           (root-key! (headless-root hl) 'key-up key #:mods mods)

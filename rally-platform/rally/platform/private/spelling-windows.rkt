@@ -2,7 +2,8 @@
 ;; The spelling backend for Windows: the Spell Checking API (ISpellCheckerFactory, ISpellChecker;
 ;; Windows 8 and later), the checker Windows' own text controls use, with the user's added words.
 ;; COM through raw vtables. It counts in UTF-16 units; ranges are converted to string positions
-;; here. A repeated word ("the the"), which it reports as a word to delete, is not a misspelling.
+;; here. It is given the text's words alone, so that they are split as on every system (check-words). What it reports as a
+;; word to delete, a repeated one, is left out: spelling.rkt finds those, the same on every system.
 (require (rename-in racket/contract/base [-> c->])
          ffi/unsafe
          "../spelling.rkt" "spelling-words.rkt" "utf16.rkt")
@@ -131,7 +132,8 @@
 (define ulong-getter (_fun _pointer (v : (_ptr o _uint32)) -> (hr : _int32) -> v))
 
 (define (check text lang)
-  (if (string=? text "") '() (check-nonempty text lang)))   ; Check refuses an empty string (E_INVALIDARG)
+  (for/list ([m (in-list (check-words text (lambda (words) (check-nonempty words lang))))]) (apply misspelling m)))
+;; -> a list of (list start end suggestions). Check refuses an empty string (E_INVALIDARG).
 
 (define (check-nonempty text lang)
   (define c (checker-for lang))
@@ -156,11 +158,11 @@
              (define word (substring text (vector-ref index start) (vector-ref index end)))
              (define m
                (case action
-                 [(1) (misspelling (vector-ref index start) (vector-ref index end) (suggest c word))]   ; get suggestions
+                 [(1) (list (vector-ref index start) (vector-ref index end) (suggest c word))]   ; get suggestions
                  [(2) (define-values (rhr r)                                                       ; replace
                         ((method err 6 (_fun _pointer (r : (_ptr o _pointer)) -> (hr : _int32) -> (values hr r))) err))
-                      (misspelling (vector-ref index start) (vector-ref index end)
-                                   (if (and (>= rhr 0) r) (list (take-wide! r)) '()))]
+                      (list (vector-ref index start) (vector-ref index end)
+                            (if (and (>= rhr 0) r) (list (take-wide! r)) '()))]
                  [else #f]))                                                                       ; delete: a repeated word
              (release! err)
              (loop (if m (cons m acc) acc))]))

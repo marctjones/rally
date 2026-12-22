@@ -20,6 +20,8 @@
 ;;                       either way, and copied as HTML and RTF beside the text. The person styles it too: the commands
 ;;                       'bold, 'italic and 'paste-plain are in its menu, and what is typed goes on in the style of the text
 ;;                       it follows (#343)
+;;       #:change        the transaction that led to the document given with it, from the application (rally #391): the
+;;                       view's places move by its edits, and its selection, if it has one, becomes the view's
 ;;       #:on-selection  (lambda (from to) ...) after the selection changes: the ends of its main range. Also when a command
 ;;                       switched a style for what is typed next
 ;;       #:on-scroll     (lambda (position) ...) after another row is the top one: where in the text it starts
@@ -55,7 +57,8 @@
 ;;   (text-view-position-at el x y)    the position nearest a point of the view, or #f before it is laid out
 ;;
 ;; Give the same signal of a document to two views and set it in on-change, and they edit one text, each with its own
-;; caret, selection and scroll: a view that is given a document it did not make moves its places by what changed.
+;; caret, selection and scroll: a view that is given a document it did not make moves its places by what changed. It works
+;; that out from the two texts, as one edit; an application that knows better says so with #:change.
 ;; Decorations the application has not made anew after an edit move with the text meanwhile.
 ;; An element in the text (inline-view in text-decoration.rkt) is a child of the view while its row is in view, or while
 ;; it has the focus. It is made from its inputs when its row first shows, and kept, with its state, when it scrolls away.
@@ -108,18 +111,61 @@
 (define (ref el key [default #f]) (hash-ref (element-data el) key default))
 (define (put! el key v) (hash-set! (element-data el) key v))
 
-;; The document shown. When the property holds one this view did not make, the view's places move by what changed.
+;; The document shown. When the property holds one this view did not make, the view's places move by what changed: what
+;; #:change says, when it leads from the text held to the one given, and else what the two texts show.
 (define (text-view-document el)
+  (unless (ref el 'watching?)
+    (put! el 'watching? #t)
+    (watch-properties! el '(document change) (lambda () (take-change! el))))
   (define given (property el 'document))
   (define held (ref el 'document))
   (cond
     [(eq? given held) held]
+    [(not held)
+     (put! el 'document given)
+     (put! el 'taken (property el 'change))   ; it led to the first document: there is nothing to move
+     given]
+    [(change-between el held given)
+     => (lambda (tr)
+          (put! el 'document given)
+          (put! el 'taken tr)
+          (moved! el (transaction-changes tr))
+          (define sel (transaction-selection tr))
+          (when sel
+            (put! el 'view (view-selecting (view el) sel 'before))
+            (put! el 'unsettled? 'reveal))
+          given)]
     [else
      (put! el 'document given)
-     (when held
-       (define a (editor-state-text held)) (define b (editor-state-text given))
-       (unless (eq? a b) (moved! el (changes-between a b))))
+     (define a (editor-state-text held)) (define b (editor-state-text given))
+     (unless (eq? a b) (moved! el (changes-between a b)))
      given]))
+;; The property's transaction when it leads from held to given, else #f. 'taken, in the element's data, is the last one
+;; that did: it is used once.
+(define (change-between el held given)
+  (define tr (property el 'change))
+  (and tr (not (eq? tr (ref el 'taken)))
+       (same-text? (editor-state-text (transaction-start tr)) (editor-state-text held))
+       (same-text? (changes-apply (transaction-changes tr) (editor-state-text held)) (editor-state-text given))
+       tr))
+;; After the document or the change was set. The two arrive one after the other, so this does nothing until they fit
+;; together; and several changes in one turn are each taken as they come, before the view is next laid out.
+(define (take-change! el)
+  (define held (ref el 'document)) (define given (property el 'document))
+  (define tr (and held (not (eq? given held)) (change-between el held given)))
+  (when tr
+    (define before (view el))
+    (text-view-document el)
+    (when (transaction-selection tr)
+      (define after (view el))
+      (put! el 'view (struct-copy text-view-state before
+                                  [selection (selection-within (text-view-state-selection before) (editor-state-length given))]))
+      (set-view! el after)
+      ;; again once it is laid out, since decorations that are still to arrive may move the rows
+      (put! el 'unsettled? 'reveal))))
+;; The state with sel selected, and nothing being composed.
+(define (view-selecting s sel affinity)
+  (struct-copy text-view-state (view-ranges s (selection-ranges sel) (selection-main-index sel) affinity) [preedit #f]))
 (define (moved! el c)
   (put! el 'view (view-map (view el) c))
   (define g (ref el 'dragged))
@@ -252,6 +298,7 @@
 ;; Before the view had a size: a caret to show ('reveal), or a place to scroll to, held to a row's start and to the
 ;; text's end. Done now that it has one.
 (define (settle-scroll! el)
+  (text-view-document el)   ; a change that comes with it may have a caret to show
   (define what (ref el 'unsettled?))
   (when what
     (put! el 'unsettled? #f)
@@ -279,9 +326,7 @@
       ;; view's caret and scroll with their characters: the document's own selection is not where this view's is.
       (define sel (transaction-selection tr*))
       (define s (if sel
-                    (struct-copy text-view-state (view-ranges (view el) (selection-ranges sel) (selection-main-index sel)
-                                                              (if (transaction-doc-changed? tr*) 'before 'after))
-                                 [preedit #f])
+                    (view-selecting (view el) sel (if (transaction-doc-changed? tr*) 'before 'after))
                     (view el)))
       (put! el 'view s)
       ;; the application hears of it before the caret is revealed, since new decorations may move the rows
@@ -1155,6 +1200,7 @@
                             [gutter '() arrange paint #:contract (listof (cons/c symbol? (>/c 0)))]
                             [wrap? #t arrange paint #:contract boolean?] [lines #f measure #:contract (or/c #f exact-positive-integer?)] [measure #f arrange paint #:contract (or/c #f (>/c 0))]
                             [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [read-only? #f accessibility #:contract boolean?] [styled? #f #:contract boolean?]
+                            [change #f #:contract (or/c #f transaction?)]
                             [on-change #f #:contract (or/c #f (takes/c (-> editor-state? transaction? any)))]
                             [on-selection #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? exact-nonnegative-integer? any)))]
                             [on-scroll #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? any)))]
