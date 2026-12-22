@@ -2,10 +2,10 @@
 ;; The Cocoa host's checks (macOS, RALLY_HOST=cocoa, a process of its own: tests/rally-cocoa-host-test.rkt
 ;; runs this). Input is synthesized as NSEvents sent to the window and its view, as AppKit sends them;
 ;; the input method and VoiceOver are driven through the very methods they call on the view. What a
-;; person must still check by hand (2x on a Retina display, a live resize, VoiceOver speaking,
+;; person must still check by hand (2x on a Retina display, VoiceOver speaking,
 ;; typing Japanese with the system's input method) is listed in the findings for rally #52.
-(require rackunit racket/class racket/draw ffi/unsafe ffi/unsafe/objc
-         "../../geom.rkt" "../../element.rkt" "../../layout.rkt" "../../root.rkt" "../../action.rkt" "../../menu-bar.rkt"
+(require rackunit racket/class racket/draw racket/list ffi/unsafe ffi/unsafe/objc
+         "../../geom.rkt" "../../element.rkt" "../../signal.rkt" "../../layout.rkt" "../../root.rkt" "../../action.rkt" "../../menu-bar.rkt"
          "../../controls/simple.rkt" "../../controls/toolbar.rkt" "../../elements/text-field.rkt" "../../elements/slider.rkt" "../../elements/progress.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-ask-choice! native-window-handle native-window-frame-times open-windows)
@@ -425,6 +425,74 @@
   (check-true (window-closed? w))
   (printf "cocoa host: ~a frames, median ~a ms\n" (length (native-window-frame-times w))
           (let ([l (sort (native-window-frame-times w) <)]) (if (null? l) 0 (list-ref l (quotient (length l) 2))))))
+
+(define in-atomic-mode? (dynamic-require 'ffi/unsafe/atomic 'in-atomic-mode?))
+;; Mouse events in a window's own coordinates, put in AppKit's queue as the window server puts them, so the loop
+;; AppKit runs while the button is down takes the later ones
+(define (post-mouse! win type x y)
+  (tellv (tell (objc_lookUpClass "NSApplication") sharedApplication) postEvent:
+         (tell NSEvent mouseEventWithType: #:type _NSUInteger type location: #:type _NSPoint (make-NSPoint (exact->inexact x) (exact->inexact y))
+               modifierFlags: #:type _NSUInteger 0 timestamp: #:type _double (/ (current-inexact-monotonic-milliseconds) 1000.0)
+               windowNumber: #:type _NSInteger (tell #:type _NSInteger win windowNumber) context: #f
+               eventNumber: #:type _NSInteger 0 clickCount: #:type _NSInteger 1 pressure: #:type _float 1.0)
+         atStart: #:type _BOOL #f))
+;; Turns the loop until done?, for at most ms
+(define (step-until done? ms)
+  (define limit (+ (current-inexact-monotonic-milliseconds) ms))
+  (let loop () (unless (or (done?) (> (current-inexact-monotonic-milliseconds) limit)) (run-host-step! #:timeout 0.02) (loop))))
+
+;; Before #155 this never ended: the loop's timers post the events that end the drag.
+(test-case "while a window's edge is dragged, timers and threads run, and the content is drawn at each size (#155)"
+  (define painted '())   ; whether each paint of it was in atomic mode
+  (define seen (signal 0))
+  (define words (text (computed (lambda () (set! painted (cons (in-atomic-mode?) painted)) (format "~a" (signal-ref seen))))))
+  (define w2 (open-window (column #:grow 1 words) #:title "Rally live resize" #:width 300 #:height 200 #:theme light-theme))
+  (define win2 (nswin-of (native-window-handle w2)))
+  (settle)
+  (define (live?) (tell #:type _BOOL win2 inLiveResize))
+  (define-values (ticks turns widths over?) (values 0 0 '() #f))
+  (define other (thread (lambda () (let loop () (sleep 0.01) (when (live?) (set! turns (add1 turns))) (loop)))))
+  (define (tick!)
+    (when (live?)
+      (set! ticks (add1 ticks))
+      (signal-set! seen ticks)
+      (set! widths (cons (root-width (window-root w2)) widths)))
+    (unless over? (call-after 10 tick!)))
+  (set! painted '())
+  (tick!)
+  (post-mouse! win2 1 299 1)
+  (for ([i (in-range 20)]) (call-after (+ 60 (* 15 i)) (lambda () (post-mouse! win2 6 (+ 299 (* 3 i)) 1))))
+  (call-after 500 (lambda () (post-mouse! win2 2 356 1) (set! over? #t)))
+  (step-until (lambda () (and over? (not (live?)))) 5000)
+  (kill-thread other)
+  (settle)
+  (check-true (> ticks 10) (format "~a timers during the drag" ticks))
+  (check-true (> turns 10) (format "~a turns of another thread" turns))
+  (check-true (> (length (remove-duplicates widths)) 5) (format "the content followed: ~a" (reverse (remove-duplicates widths))))
+  (check-= (root-width (window-root w2)) 357 1)
+  (check-true (and (pair? painted) (not (ormap values painted))) "no signal was computed in atomic mode")
+  (window-close! w2) (settle))
+
+(test-case "while a native menu is open, timers and threads run (#155)"
+  (define w2 (open-window (column #:grow 1 (text "menu")) #:title "Rally menu" #:width 200 #:height 120 #:theme light-theme))
+  (define v2 (view-of (native-window-handle w2))) (define win2 (nswin-of (native-window-handle w2)))
+  (settle)
+  (define frame ((from "ffi.rkt" 'make-NSRect) (make-NSPoint 20.0 60.0) ((from "ffi.rkt" 'make-NSSize) 120.0 26.0)))
+  (define pop (tell (tell (objc_lookUpClass "NSPopUpButton") alloc) initWithFrame: #:type _NSRect frame pullsDown: #:type _BOOL #f))
+  (for ([s '("One" "Two")]) (tellv pop addItemWithTitle: #:type _NSString s))
+  (tellv v2 addSubview: pop)
+  (define at (tell #:type _NSPoint v2 convertPoint: #:type _NSPoint (make-NSPoint 40.0 72.0) toView: #f))
+  (define (tracking?)
+    (equal? (ns->string (tell (tell (objc_lookUpClass "NSRunLoop") currentRunLoop) currentMode)) "NSEventTrackingRunLoopMode"))
+  (define-values (ticks over?) (values 0 #f))
+  (define (tick!) (when (tracking?) (set! ticks (add1 ticks))) (unless over? (call-after 10 tick!)))
+  (tick!)
+  (post-mouse! win2 1 (NSPoint-x at) (NSPoint-y at))
+  (call-after 400 (lambda () (set! over? #t) (tellv (tell pop menu) cancelTracking)))
+  (step-until (lambda () over?) 5000)
+  (settle)
+  (check-true (> ticks 10) (format "~a timers while the menu was open" ticks))
+  (window-close! w2) (settle))
 
 ;; ---- the text view (#123) ----------------------------------------------------------------------------
 

@@ -12,7 +12,7 @@
          "../action.rkt" "../element.rkt" "../item-source.rkt" "../layout.rkt" "../menu-bar.rkt" "../root.rkt" "../signal.rkt" "../theme.rkt"
          "../theme/default.rkt" "../controls/choice.rkt" "../controls/simple.rkt" "../controls/tabs.rkt" "../elements/list-view.rkt" "../elements/signal-view.rkt"
          "../host/headless.rkt"
-         "gallery/page.rkt" "gallery/data.rkt" "gallery/forms.rkt" "gallery/values.rkt" "gallery/parts.rkt" "gallery/looks.rkt" "gallery/menus.rkt" "gallery/panels.rkt" "gallery/text.rkt" "gallery/described.rkt")
+         "gallery/page.rkt" "gallery/data.rkt" "gallery/forms.rkt" "gallery/values.rkt" "gallery/parts.rkt" "gallery/looks.rkt" "gallery/menus.rkt" "gallery/panels.rkt" "gallery/text.rkt" "gallery/undo.rkt" "gallery/described.rkt")
 (provide
  (contract-out
   [gallery-pages (listof page?)]
@@ -33,7 +33,7 @@
   [gallery-status (-> gallery? string?)]
   [report (->* ((listof page?)) (output-port?) boolean?)]))
 
-(define gallery-pages (append data-pages form-pages value-pages part-pages menu-pages panel-pages text-pages look-pages described-pages))
+(define gallery-pages (append data-pages form-pages value-pages part-pages menu-pages panel-pages text-pages undo-pages look-pages described-pages))
 
 ;; What is missing that belongs to no one page. tools/gallery-gaps.rkt compares these and the pages' with the issues.
 (define general-gaps

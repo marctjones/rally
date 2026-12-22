@@ -1,9 +1,9 @@
 #lang racket/base
 ;; The Win32 calls the Windows backend makes (layer 3), through Racket's FFI: user32 (windows,
 ;; messages, menus, the clipboard), gdi32 (the window's pixels), imm32 (input methods), comdlg32
-;; (file dialogs), comctl32's task dialog (alerts), dwmapi (the dark title bar), advapi32 (the
-;; light/dark setting) and kernel32. 64-bit Windows only (x64 and ARM64): handles are pointers,
-;; WPARAM and LPARAM pointer-sized integers.
+;; (file dialogs), comctl32's task dialog (alerts), ole32 and shell32 (the folder dialog), dwmapi (the
+;; dark title bar, the compositor's refresh), advapi32 (the light/dark setting) and kernel32. 64-bit
+;; Windows only (x64 and ARM64): handles are pointers, WPARAM and LPARAM pointer-sized integers.
 ;;
 ;; On another OS the libraries are absent and every binding raises when called, so the module
 ;; still loads (the layering test and `raco make` read it everywhere).
@@ -17,6 +17,8 @@
 (define kernel32 (lib "kernel32"))
 (define imm32 (lib "imm32"))
 (define comdlg32 (lib "comdlg32"))
+(define ole32 (lib "ole32"))
+(define shell32 (lib "shell32"))
 (define dwmapi (lib "dwmapi"))
 (define advapi32 (lib "advapi32"))
 (define-ffi-definer define-user32 user32 #:default-make-fail make-not-available)
@@ -24,12 +26,16 @@
 (define-ffi-definer define-kernel32 kernel32 #:default-make-fail make-not-available)
 (define-ffi-definer define-imm32 imm32 #:default-make-fail make-not-available)
 (define-ffi-definer define-comdlg32 comdlg32 #:default-make-fail make-not-available)
+(define-ffi-definer define-ole32 ole32 #:default-make-fail make-not-available)
+(define-ffi-definer define-shell32 shell32 #:default-make-fail make-not-available)
 (define-ffi-definer define-dwmapi dwmapi #:default-make-fail make-not-available)
 (define-ffi-definer define-advapi32 advapi32 #:default-make-fail make-not-available)
 
 ;; Structures are allocated where the collector never moves them ('atomic-interior): a call that
 ;; sends a message runs the window procedure, which may collect, while Windows holds the pointer.
 ;; For the same reason, strings handed to such calls are wide-string's, not _string/utf-16.
+;; A call that waits (a dialog, a refresh) is made on an OS thread of its own (dialogs.rkt, backend.rkt) and
+;; is #:blocking?, so the collector does not wait for it.
 
 ;; ---- types ------------------------------------------------------------------------------------------
 ;; 64-bit Windows has one calling convention; Chez rejects __stdcall there
@@ -100,6 +106,7 @@
 (define WM_RBUTTONDOWN #x0204) (define WM_RBUTTONUP #x0205) (define WM_MBUTTONDOWN #x0207)
 (define WM_MBUTTONUP #x0208) (define WM_MOUSEWHEEL #x020A) (define WM_MOUSEHWHEEL #x020E)
 (define WM_ENTERSIZEMOVE #x0231) (define WM_EXITSIZEMOVE #x0232)
+(define WM_ENTERMENULOOP #x0211) (define WM_EXITMENULOOP #x0212)
 (define WM_IME_SETCONTEXT #x0281) (define WM_MOUSELEAVE #x02A3) (define WM_DPICHANGED #x02E0)
 (define WM_APP #x8000)
 (define WS_OVERLAPPEDWINDOW #x00CF0000) (define WS_EX_APPWINDOW #x00040000)
@@ -176,6 +183,9 @@
 (define-user32 GetQueueStatus (_wfun _UINT -> _DWORD))
 (define-user32 PostMessageW (_wfun _HWND _UINT _WPARAM _LPARAM -> _BOOL))
 (define-user32 SendMessageW (_wfun _HWND _UINT _WPARAM _LPARAM -> _LRESULT))
+;; no callback: the timer's WM_TIMER comes to the window
+(define-user32 SetTimer (_wfun _HWND _uintptr _UINT _pointer -> _uintptr))
+(define-user32 KillTimer (_wfun _HWND _uintptr -> _BOOL))
 (define-user32 GetKeyState (_wfun _int -> _int16))
 (define-user32 MapVirtualKeyW (_wfun _UINT _UINT -> _UINT))
 (define-user32 SetCapture (_wfun _HWND -> _HWND))
@@ -206,12 +216,12 @@
 (define-user32 EmptyClipboard (_wfun -> _BOOL))
 (define-user32 GetClipboardData (_wfun _UINT -> _HANDLE))
 (define-user32 SetClipboardData (_wfun _UINT _HANDLE -> _HANDLE))
-(define-user32 MessageBoxW (_wfun _HWND _pointer _pointer _UINT -> _int))
+(define-user32 MessageBoxW (_wfun #:blocking? #t _HWND _pointer _pointer _UINT -> _int))
 
 ;; ---- gdi32 ------------------------------------------------------------------------------------------
 (define-gdi32 CreateCompatibleDC (_wfun _HDC -> _HDC))
 (define-gdi32 DeleteDC (_wfun _HDC -> _BOOL))
-(define-gdi32 CreateDIBSection (_wfun _HDC _BITMAPINFOHEADER-pointer _UINT (bits : (_ptr o _pointer)) _HANDLE _DWORD
+(define-gdi32 CreateDIBSection (_wfun _HDC _BITMAPINFOHEADER-pointer _UINT (bits : (_ptr o _pointer atomic-interior)) _HANDLE _DWORD
                                      -> (bm : _HBITMAP) -> (values bm bits)))
 (define-gdi32 SelectObject (_wfun _HDC _HGDIOBJ -> _HGDIOBJ))
 (define-gdi32 DeleteObject (_wfun _HGDIOBJ -> _BOOL))
@@ -222,13 +232,13 @@
 ;; ---- kernel32 ---------------------------------------------------------------------------------------
 (define-kernel32 GetModuleHandleW (_wfun _pointer -> _HINSTANCE))
 (define-kernel32 GetCurrentProcess (_wfun -> _HANDLE))
-(define-kernel32 GetProcessHandleCount (_wfun _HANDLE (n : (_ptr o _DWORD)) -> (ok : _BOOL) -> (and (not (zero? ok)) n)))
+(define-kernel32 GetProcessHandleCount (_wfun _HANDLE (n : (_ptr o _DWORD atomic-interior)) -> (ok : _BOOL) -> (and (not (zero? ok)) n)))
 (define-kernel32 GlobalAlloc (_wfun _UINT _size -> _HGLOBAL))
 (define-kernel32 GlobalFree (_wfun _HGLOBAL -> _HGLOBAL))
 (define-kernel32 GlobalLock (_wfun _HGLOBAL -> _pointer))
 (define-kernel32 GlobalUnlock (_wfun _HGLOBAL -> _BOOL))
 (define-kernel32 CreateActCtxW (_fun #:save-errno 'windows _ACTCTXW-pointer -> _HANDLE))
-(define-kernel32 ActivateActCtx (_wfun _HANDLE (cookie : (_ptr o _uintptr)) -> (ok : _BOOL) -> (and (not (zero? ok)) cookie)))
+(define-kernel32 ActivateActCtx (_wfun _HANDLE (cookie : (_ptr o _uintptr atomic-interior)) -> (ok : _BOOL) -> (and (not (zero? ok)) cookie)))
 (define-kernel32 DeactivateActCtx (_wfun _DWORD _uintptr -> _BOOL))
 (define-kernel32 LoadLibraryW (_wfun _LPCWSTR -> _pointer))
 (define-kernel32 GetProcAddress (_wfun _pointer _string/utf-8 -> _pointer))
@@ -245,9 +255,21 @@
 (define-imm32 ImmNotifyIME (_wfun _HIMC _DWORD _DWORD _DWORD -> _BOOL))
 
 ;; ---- comdlg32, dwmapi, advapi32 ---------------------------------------------------------------------
-(define-comdlg32 GetOpenFileNameW (_wfun _OPENFILENAMEW-pointer -> _BOOL))
-(define-comdlg32 GetSaveFileNameW (_wfun _OPENFILENAMEW-pointer -> _BOOL))
+(define-comdlg32 GetOpenFileNameW (_wfun #:blocking? #t _OPENFILENAMEW-pointer -> _BOOL))
+(define-comdlg32 GetSaveFileNameW (_wfun #:blocking? #t _OPENFILENAMEW-pointer -> _BOOL))
 (define-comdlg32 CommDlgExtendedError (_wfun -> _DWORD))
+;; returns when the compositor has shown its next frame
+(define-dwmapi DwmFlush (_wfun #:blocking? #t -> _HRESULT))
+(define-kernel32 Sleep (_wfun #:blocking? #t _DWORD -> _void))
+(define-ole32 CoInitializeEx (_wfun _pointer _DWORD -> _HRESULT))
+(define-ole32 CoUninitialize (_wfun -> _void))
+(define COINIT_APARTMENTTHREADED 2)
+;; class, outer object, context, interface, where the object goes ('raw)
+(define-ole32 CoCreateInstance (_wfun #:blocking? #t _pointer _pointer _DWORD _pointer _pointer -> _HRESULT))
+(define-ole32 CoTaskMemFree (_wfun _pointer -> _void))
+(define CLSCTX_INPROC_SERVER 1)
+;; path (backslashes), binding context, interface, where the item goes ('raw)
+(define-shell32 SHCreateItemFromParsingName (_wfun #:blocking? #t _pointer _pointer _pointer _pointer -> _HRESULT))
 (define-dwmapi DwmSetWindowAttribute (_wfun _HWND _DWORD _pointer _DWORD -> _HRESULT))
 (define-advapi32 RegGetValueW (_wfun _intptr _LPCWSTR _LPCWSTR _DWORD _pointer _pointer _pointer -> _LONG))
 
