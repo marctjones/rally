@@ -17,12 +17,22 @@
 ;;       #:read-only?    the caret and the selection work and edits do nothing
 ;;       #:on-selection  (lambda (from to) ...) after either changes
 ;;       #:on-scroll     (lambda (position) ...) after another row is the top one: where in the text it starts
+;;       #:overlay       (lambda (g where) ...) draws over the text and what is in it, each time the view is painted, and
+;;                       so as it scrolls and as the text changes (#351). (where position) is text-view-position-rect of
+;;                       this view and (where from to) its text-view-range-rects. It is cut at the text's column, takes no
+;;                       part in layout and gets no input. What it draws may depend on the text and on nothing else:
+;;                       to draw something else, give another procedure
 ;;
 ;;   (text-view-document el)  (text-view-selection el) -> anchor, caret  (text-view-select! el anchor caret)
 ;;   (text-view-scroll-to! el position)   shows the row that holds position at the top, or as near it as the text's end
 ;;                                     allows; before the view is first laid out too
 ;;   (text-view-run! el 'undo)         runs a command, as its key would
 ;;   (text-view-dispatch! el tr)       applies a transaction made from text-view-document, as an edit of this view's
+;;   (text-view-position-rect el position [affinity])   where the caret would be drawn at a position, in the view's own
+;;                                     coordinates, one pixel wide and as high as its row; #f when the position is inside
+;;                                     a fold, in a row that is not in view, or the view has not been laid out
+;;   (text-view-range-rects el from to)   a rectangle for each piece of each row in view that shows [from, to)
+;;   (text-view-position-at el x y)    the position nearest a point of the view, or #f before it is laid out
 ;;
 ;; Give the same signal of a document to two views and set it in on-change, and they edit one text, each with its own
 ;; caret, selection and scroll: a view that is given a document it did not make moves its places by what changed.
@@ -49,7 +59,10 @@
           [text-view-select! (-> text-view? position/c position/c any)]
           [text-view-scroll-to! (-> text-view? position/c any)]
           [text-view-dispatch! (-> text-view? transaction? any)]
-          [text-view-run! (-> text-view? (or/c symbol? procedure?) boolean?)]))
+          [text-view-run! (-> text-view? (or/c symbol? procedure?) boolean?)]
+          [text-view-position-rect (->* (text-view? position/c) (affinity/c) (or/c #f rect?))]
+          [text-view-range-rects (-> text-view? position/c position/c (listof rect?))]
+          [text-view-position-at (-> text-view? real? real? (or/c #f position/c))]))
 
 (define pad 4)
 ;; A view with a border is a box to type in, with the box and the text at the same places as a text field's.
@@ -709,6 +722,65 @@
     (draw-scroll-thumb! g el (if (bar-left? el) 2 (- w bar-width -2)) (+ (car place) 2) 4 (- (cdr place) 4)
                         (look-ref (element-look el) 'foreground))))
 
+;; ---- where a position is on screen (#351) -------------------------------------------------------------
+
+;; The flow that is drawn has an input method's composition in place of the selection, so what follows it has moved.
+;; A position of the document, as that flow counts; and back, where all of the composition is the selection's start.
+(define (document->shown el pos)
+  (define s (view el)) (define p (text-view-state-preedit s))
+  (define from (view-selection-from s)) (define to (view-selection-to s))
+  (cond [(or (not p) (<= pos from)) pos]
+        [(< pos to) from]
+        [else (+ pos (- (string-length (preedit-text p)) (- to from)))]))
+(define (shown->document el pos)
+  (define s (view el)) (define p (text-view-state-preedit s))
+  (define from (view-selection-from s)) (define to (view-selection-to s))
+  (define n (if p (string-length (preedit-text p)) 0))
+  (cond [(or (not p) (<= pos from)) pos]
+        [(< pos (+ from n)) from]
+        [else (+ (- pos n) (- to from))]))
+;; Whether pos is inside what a fold hides or something else is shown for, where no caret can stand.
+(define (inside-unit? f pos)
+  (define u (flow-hidden-range f pos pos))
+  (and u (< (car u) pos (cdr u))))
+
+(define (text-view-position-rect el pos [affinity 'after])
+  (text-view-document el)
+  (cond
+    [(not (laid-out? el)) #f]
+    [else
+     (define-values (f drawn) (shown el))
+     (define at (document->shown el pos))
+     (cond
+       [(or (> at (rope-length (text-flow-text f))) (inside-unit? f at)) #f]
+       [else
+        (define row (flow-row-at f at affinity))
+        (define r+y (assq row (rows-in-view el f)))
+        (define-values (tx _w) (text-column el))
+        (define x (- tx (text-view-state-scroll-x (or drawn (view el)))))
+        (and r+y (rect (floor (+ x (flow-caret-x f row at affinity))) (cdr r+y) 1 (flow-row-height row)))])]))
+(define (text-view-range-rects el from to)
+  (text-view-document el)
+  (define n (editor-state-length (text-view-document el)))
+  (define a (min from to n)) (define b (min (max from to) n))
+  (if (and (laid-out? el) (< a b)) (range-bounds el (document->shown el a) (document->shown el b)) '()))
+(define (text-view-position-at el x y)
+  (text-view-document el)
+  (and (laid-out? el)
+       (let-values ([(p _side) (position-at el x y)])
+         (min (shown->document el p) (editor-state-length (text-view-document el))))))
+
+;; What the application draws over the text, above the elements in it and inside the text's column.
+(define (paint-overlay el g w h)
+  (define over (property el 'overlay))
+  (when over
+    (define-values (tx tw) (text-column el))
+    (define edge (if (boxed? el) 1 0))
+    (call-with-clip g (- tx 2) edge (+ tw 4) (max 0 (- h edge edge))
+      (lambda ()
+        (over g (case-lambda [(pos) (text-view-position-rect el pos)]
+                             [(from to) (text-view-range-rects el from to)]))))))
+
 ;; ---- what it means --------------------------------------------------------------------------------
 
 ;; Where [from, to) of the text is drawn, a rectangle for each piece of a row in view; for from = to, the caret's place.
@@ -781,11 +853,13 @@
                             [on-change #f #:contract (or/c #f (takes/c (-> editor-state? transaction? any)))]
                             [on-selection #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? exact-nonnegative-integer? any)))]
                             [on-scroll #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? any)))]
-                            [on-gutter #f #:contract (or/c #f (takes/c (-> symbol? exact-positive-integer? any)))]))
+                            [on-gutter #f #:contract (or/c #f (takes/c (-> symbol? exact-positive-integer? any)))]
+                            [overlay #f paint #:contract (or/c #f (takes/c (-> gfx? procedure? any)))]))
   #:content 'document
   #:intrinsic natural-size
   #:layout lay-out
   #:paint paint
+  #:paint-over paint-overlay
   #:on-event on-event
   #:edits edits-of
   #:drag drag-of

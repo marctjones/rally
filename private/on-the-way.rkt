@@ -5,6 +5,7 @@
 ;;
 ;;   (track-toward was theme target now)   the track to keep: target is a hash from names to values, with its own
 ;;       'transition; was, the track of last time or #f. A first showing and a new theme are there at once
+;;   (track-from theme target)   a track that has been at target for as long as it is there
 ;;   (track-now t now)    -> target with what is between, and the names that are not there yet
 ;;   (run-toward was old new theme spec name now)   one value's: the run under way, or #f when it is there
 ;;   (run-now r now)      what it is now
@@ -15,6 +16,7 @@
  (contract-out
   [track? (-> any/c boolean?)]
   [track-toward (-> (or/c #f track?) theme? values/c real? track?)]
+  [track-from (-> theme? values/c track?)]
   [track-now (-> track? real? (values values/c (listof symbol?)))]
   [run? (-> any/c boolean?)]
   [run-toward (-> (or/c #f run?) any/c any/c theme? transition-value/c symbol? real? (or/c #f run?))]
@@ -44,7 +46,7 @@
     [(equal? old new) (and was (not (run-over? was now)) was)]
     [else
      (define t (transition-for spec name))
-     (define ms (if t (duration-in theme t) 0))
+     (define ms (if t (* (duration-in theme t) (easing-span (transition-easing t))) 0))
      (define from (if was (run-now was now) old))
      (and (> ms 0) (mixable? from new) (run from new now ms (transition-easing t)))]))
 
@@ -57,6 +59,7 @@
           (if r (hash-set runs name r) runs))
         still))
   (track theme target runs))
+(define (track-from theme target) (track theme target still))
 (define (track-now t now)
   (for/fold ([shown (track-target t)] [names '()]) ([(name r) (in-hash (track-runs t))])
     (values (hash-set shown name (run-now r now)) (cons name names))))

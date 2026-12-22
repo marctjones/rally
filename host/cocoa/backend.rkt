@@ -14,7 +14,7 @@
 ;;
 ;; Instantiating this module opens AppKit, so only host/window.rkt loads it, on macOS.
 (require ffi/unsafe (only-in "../../private/drawing-backend.rkt" frame-wide frame-high frame-scale)
-         "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt" "drag.rkt"
+         "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt" "drag.rkt" "pasteboard.rkt"
          "../../geom.rkt" "../../system-look.rkt" "../../drag.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "../native/backend.rkt" "../native/placement.rkt" "../native/turns.rkt" "../native/frame-clock.rkt"
          (only-in ffi/unsafe/custodian register-custodian-shutdown) "secure-input.rkt")
 (provide cocoa-backend use-private-pasteboard! window-ns-view window-ns-window window-composition window-presented-argb
@@ -623,19 +623,6 @@
   (when first (update! first))
   update!)
 
-(define-appkit NSPasteboardTypeString _id)
-;; The system's pasteboard; the host checks use one of their own, so they neither touch the person's nor meet another
-;; run of themselves there.
-(define private-pasteboard #f)
-(define (use-private-pasteboard!) (set! private-pasteboard (with-autorelease (tell (tell NSPasteboard pasteboardWithUniqueName) retain))))
-(define (pasteboard) (or private-pasteboard (tell NSPasteboard generalPasteboard)))
-(define (clipboard-text)
-  (with-autorelease (tell #:type _NSString (pasteboard) stringForType: NSPasteboardTypeString)))
-(define (set-clipboard-text! s)
-  (with-autorelease
-    (define pb (pasteboard))
-    (tellv pb clearContents)
-    (void (tell #:type _BOOL pb setString: #:type _NSString s forType: NSPasteboardTypeString))))
 
 ;; What the Mac says of looks (system-look.rkt). It has no setting for the text of all applications, and its interface
 ;; font, San Francisco, has no name that Racket's Pango finds.
@@ -800,10 +787,8 @@
            (lambda (w r) (set-window-caret! w r))
            (lambda (w on?) (void)) ; every typing key goes through the input method already
            set-menu-bar-for! attach-accessibility!
-           set-clipboard-text! appearance choose-file! ask-choice!
+           appearance choose-file! ask-choice!
            screens set-fullscreen! set-cursor!
-           ;; the system answers at once
-           (lambda (on-text) (on-text (clipboard-text)))
            window-place to-front! begin-drag! set-window-answer!
            (popup-surfaces popup-room popup-open! popup-place! (lambda (p) (values (popup-x p) (popup-y p)))
                            popup-present! popup-close!)
@@ -813,4 +798,4 @@
              (with-autorelease
                (tellv (window-ns-window w) setRepresentedURL: (and path (tell NSURL fileURLWithPath: #:type _NSString path)))))
            resize! set-secure-input!
-           '()))
+           (list cocoa-clipboard)))
