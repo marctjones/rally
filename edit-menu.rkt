@@ -1,13 +1,15 @@
 #lang racket/base
-;; The menu of the standard editing commands (layer 2; rally #254), in Rally's words (words.rkt): what a text field and a
-;; text view show at a right press unless they are given a #:context-menu of their own.
+;; The standard editing commands (layer 2; rally #254, #286), in Rally's words (words.rkt), as a list that a menu of a
+;; menu bar, a toolbar and a #:context-menu take: what a text field and a text view show at a right press unless they are
+;; given a menu of their own, and an application's Edit menu.
 ;;
 ;;   (edit-menu)                                   Undo, Redo | Cut, Copy, Paste | Select All
 ;;   (edit-menu #:commands '(paste select-all))    those of them, in the same order
 ;;   (append suggestions (list menu-separator) (edit-menu))       a menu that has more
+;;   (bar-menu "&Edit" (edit-menu) menu-separator find)           the Edit menu
 ;;
-;; Each entry is an action with an #:edit, so the element the menu opens at does it, and it shows whether that element
-;; has something for it to do now.
+;; Each entry is an action with an #:edit, so the element with the focus does it, or the one a context menu opens at, and
+;; it shows whether that element has something for it to do now.
 (require racket/contract/base racket/list "action.rkt" "keys.rkt" "words.rkt" (only-in "menu-bar.rkt" menu-separator))
 (provide (contract-out
           [edit-commands (listof edit/c)]
@@ -31,7 +33,7 @@
     (for*/list ([g (in-list groups)] [these (in-value (filter (lambda (c) (memq c commands)) g))] #:unless (null? these))
       (for/list ([c (in-list these)])
         (define key (key-for c keymap))
-        (action c (word c) #:edit c #:keys (if key (list key) '()) #:enabled? #f #:run void))))
+        (action c (word c) #:edit c #:keys (if key (list key) '())))))
   (append* (add-between shown (list menu-separator))))
 
 (module+ test
