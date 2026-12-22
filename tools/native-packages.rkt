@@ -20,7 +20,8 @@
 ;; Skia is linked by the system's own compiler, since the Skia that cargo fetches is made with the system's C++ library: on Linux for
 ;; the machine's own kind of processor, where it needs the glibc of the building machine or later, and the desktop's libstdc++,
 ;; Fontconfig and FreeType (to build it: libfontconfig-dev, libfreetype-dev); on Windows for both kinds. The one for Windows
-;; needs Microsoft's Visual C++ runtime on the machine that uses it.
+;; has Microsoft's C++ runtime linked in, since a PC may be without it (rally #398). No Skia is published that way, so cargo compiles
+;; Skia itself, which takes Visual Studio 2022 with its ARM64 compiler, LLVM, ninja, Python and git, and a short path for TMP.
 (require racket/contract/base racket/cmdline racket/file racket/list racket/path racket/port racket/pretty racket/runtime-path
          racket/string racket/system file/sha1 json pkg/lib
          "../rally-platform/rally/platform/tools/build-sqlite.rkt" (only-in "../rally-platform/rally/platform/private/sqlite-ffi.rkt" sqlite-library-file-name))
@@ -67,7 +68,11 @@
 
 (define (build-skia p work)
   (define out (build-path work "cargo-skia"))
-  (parameterize ([current-directory skia])
+  (define env (environment-variables-copy (current-environment-variables)))
+  (when (eq? (platform-os p) 'windows)
+    (environment-variables-set! env (string->bytes/utf-8 (format "CARGO_TARGET_~a_RUSTFLAGS" (string-upcase (string-replace (platform-skia p) "-" "_"))))
+                                #"-C target-feature=+crt-static"))
+  (parameterize ([current-directory skia] [current-environment-variables env])
     (run! (program "cargo") "build" "--release" "--locked" "--target-dir" out "--target" (platform-skia p)))
   (build-path out (platform-skia p) "release"
               (case (platform-os p) [(windows) "rally_skia.dll"] [(macosx) "librally_skia.dylib"] [else "librally_skia.so"])))

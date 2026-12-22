@@ -38,8 +38,9 @@ The words of a run, a line and a cluster are at the top of `src/text.rs`; those 
 `tools/native-packages.rkt` makes `rally-skia-<platform>` for macOS, Linux and Windows, on two kinds of processor each, with the texts in `licenses/`: those of Skia,
 rust-skia and the C libraries inside this version of Skia, at the revisions its `DEPS` file names. A new version of Skia needs them again.
 
-On Linux the library uses the desktop's libstdc++, Fontconfig and FreeType, and the glibc of Ubuntu 22.04 (2.35) or later. On Windows it
-needs Microsoft's Visual C++ runtime; on a PC without it Rally does not start (#398).
+On Linux the library uses the desktop's libstdc++, Fontconfig and FreeType, and the glibc of Ubuntu 22.04 (2.35) or later. On Windows the
+package's library has Microsoft's C++ runtime linked in and needs nothing that Windows 10 does not have; for that the tool has cargo
+compile Skia, since none is published that way (rust-skia #616). One that `cargo build` makes needs the runtime, which Visual Studio brings.
 
 ## What a caller has to know
 

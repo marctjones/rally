@@ -88,10 +88,12 @@ jobs:
         include:
           - { name: x86_64-linux, os: ubuntu-22.04, arch: x64, targets: x86_64-unknown-linux-gnu, platforms: x86_64-linux }
           - { name: aarch64-linux, os: ubuntu-22.04-arm, arch: arm64, targets: aarch64-unknown-linux-gnu, platforms: aarch64-linux }
-          - { name: windows, os: windows-latest, arch: x64, targets: x86_64-pc-windows-msvc aarch64-pc-windows-msvc, platforms: win32-x86_64 win32-arm64 }
+          # these compile Skia itself, with the Visual Studio that rust-skia looks for
+          - { name: win32-x86_64, os: windows-2022, arch: x64, targets: x86_64-pc-windows-msvc, platforms: win32-x86_64 }
+          - { name: win32-arm64, os: windows-2022, arch: x64, targets: aarch64-pc-windows-msvc, platforms: win32-arm64 }
     name: skia (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 120
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
@@ -110,6 +112,12 @@ jobs:
         run: |
           rustup component add rust-docs
           rustup target add ${{ matrix.targets }}
+      - name: A short path to compile in, on the drive of cargo's sources
+        if: runner.os == 'Windows'
+        run: |
+          mkdir /c/t
+          echo 'TMP=C:\t' >> "$GITHUB_ENV"
+          echo 'TEMP=C:\t' >> "$GITHUB_ENV"
       - name: Build the packages
         run: racket tools/native-packages.rkt --dest packages --only skia ${{ matrix.platforms }}
       - uses: actions/upload-artifact@v7
