@@ -541,7 +541,9 @@ read as it is at last, so a translator asks `items-index-after` where a changed 
 (`list-source`, `tree-source`) says what a row tells of an item, as closures; its data is any items, read where it
 is. The list view brings a flat list's rows up to date by what changed: the row at the top stays there and the
 selected row is found where it went, at the cost of a page of rows. A tree's rows are walked again. When the data
-says "read it all again" the list looks for the row that was at its top by its key and stays at it.
+says "read it all again" the list finds the reader's place from the rows that were in view: the first that is
+still there stays where it was when they kept their order (a search, a tree), and when they did not (a sort) the
+selected row stays where it was if it was in view, and otherwise the list stays as far down as it was.
 
 Sorting by a heading (#219) is the same division: `#:on-sort` tells a click on a heading with the direction it
 asks for, `#:sorted` says what the rows are sorted by and draws the mark, and the sorting is `items-sort` under

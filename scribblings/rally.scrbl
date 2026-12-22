@@ -1802,6 +1802,12 @@ from what it hears, and sorts with @racket[items-sort] under the source, its ord
 each heading is told to assistive technology as a @racket['column-header] that can be pressed, the sorted one with the
 state @racket['sorted-ascending] or @racket['sorted-descending].
 
+When its data changes by more than it can tell (a search over many rows, another order, any change under a tree), the
+list finds the reader's place again from the rows that were in view. When those still there are in the order they
+had, the order was kept, and the first of them stays where it was on screen. In another order, as after a sort, the
+selected row stays where it was on screen if it was in view; otherwise the list stays as far down as it was. A list
+at its start stays at its start.
+
 @examples[#:eval ev
 (define fruit-order (signal #f))
 (define fruit-less?
@@ -2060,9 +2066,8 @@ sorted or added to. Nothing is computed until something reads the result, and th
 @racket[keep?] says yes to. An insert asks @racket[keep?] of the new items only, and one that keeps none is no change;
 an update that makes an item kept is an insert, and one that drops it a remove. @racket[keep?] may be a signal of a
 procedure (the text of a search field, mapped): when it changes every item is asked once, and what left and what came
-is told as removes and inserts, or, past 128 of them, as "read it all again". A list view then looks for the row that
-was at its top by its key, so a search leaves the reader where they were when that row is still there; the selection,
-a key, is kept in either case. A @racket[keep?] that raises leaves the result to be made again at the next read.
+is told as removes and inserts, or, past 128 of them, as "read it all again". A list view then finds the reader's place
+again from the rows that were in view: see @racket[list-view]. The selection, a key, is kept in either case. A @racket[keep?] that raises leaves the result to be made again at the next read.
 
 @examples[#:eval ev
 (define numbers (mutable-items '(1 2 3 4)))

@@ -4,7 +4,7 @@
 (require racket/contract/base racket/list racket/string
          "page.rkt" "../../element.rkt" "../../geom.rkt" "../../signal.rkt" "../../layout.rkt" "../../item-source.rkt" "../../items.rkt" "../../elements/button.rkt" "../../elements/text.rkt" "../../grid-source.rkt" "../../root.rkt"
          "../../controls/simple.rkt" "../../controls/tree.rkt" "../../controls/data-grid.rkt"
-         "../../elements/list-view.rkt" "../../drag.rkt" (only-in "../../accessibility.rkt" accessibility-tree) "../../elements/grid-view.rkt" "../../elements/text-field.rkt" "../../host/headless.rkt")
+         "../../elements/list-view.rkt" "../../drag.rkt" "../../elements/grid-view.rkt" "../../elements/text-field.rkt" "../../host/headless.rkt")
 (provide (contract-out [data-pages (listof page?)]))
 
 (define (count-text n) (regexp-replaces (number->string n) '([#px"(\\d)(\\d{3})$" "\\1,\\2"] [#px"(\\d)(\\d{3}),(\\d{3})$" "\\1,\\2,\\3"])))
@@ -90,7 +90,7 @@
                 (lambda (hl el)
                   (define l (part el 'list))
                   (define b (element-absolute-bounds l))
-                  (define (first-name) (second (first (filter (lambda (n) (eq? (first n) 'list-item)) (fifth (accessibility-tree l))))))
+                  (define (first-name) (person-name (source-row-item (rows-ref (list-view-rows l) 0))))
                   (headless-click! hl (+ (rect-x b) 20) (+ (rect-y b) 30))
                   (define chosen (said el 'chosen))
                   (headless-click! hl (+ (rect-x b) 30) (+ (rect-y b) 8))

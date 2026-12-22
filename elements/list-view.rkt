@@ -81,12 +81,26 @@
      (define changes (rows-changes! rs))
      (cond [(null? changes) rs]
            [(eq? changes 'reset)
-            ;; too much changed to tell: the row that was at the top is looked for by its key, so that a search
-            ;; or another sort order leaves the reader at the row they were at when it is still there
-            (define top-key (hash-ref (element-data el) 'top-key #f))
+            ;; Too much changed to tell, so where the reader was is found again from the rows that were in view
+            ;; (remembered when painted). Those that are still there, in the order they had: the order was kept
+            ;; (a search, a tree that changed), and the first of them stays where it was on screen. In another
+            ;; order (a sort) a place means nothing: the selected row stays where it was if it was in view, and
+            ;; otherwise the list stays as far down as it was.
+            (define was (hash-ref (element-data el) 'in-view #f))
             (define new (make!))
-            (define at (and top-key (positive? (list-view-top el)) (rows-index new (car top-key))))
-            (set-top! el (or at (list-view-top el)))
+            (define top (list-view-top el))
+            (define (again key) (rows-index new key))
+            (define survivors
+              (if was
+                  (for*/list ([(key offset) (in-parallel (in-list (car was)) (in-naturals))] [i (in-value (again key))] #:when i)
+                    (cons offset i))
+                  '()))
+            (define order-kept? (and (pair? survivors) (apply < -1 (map cdr survivors))))
+            (define selected (and was (cdr was) (again (cadr was))))
+            (set-top! el (cond
+                           [order-kept? (if (positive? top) (max 0 (- (cdar survivors) (caar survivors))) 0)]
+                           [selected (max 0 (- selected (cddr was)))]
+                           [else top]))
             new]
            [else (changed! el changes) rs])]
     [else (make!)]))
@@ -198,6 +212,7 @@
 ;;   #:sorted  #f or (cons column direction): what the rows are sorted by now, 'ascending or 'descending
 ;;   #:on-sort (column direction -> any): a click on a heading. The sorted column's asks for the other
 ;;       direction, another's for 'ascending.
+(struct heading-key (column) #:transparent)     ; a heading's node key: no row of an application's has it
 (define (heading-at el x y)
   (and (property el 'on-sort) (< -1 y (header-h el))
        (let* ([w (rect-w (element-bounds el))] [sx (if (eq? (property el 'direction) 'rtl) (- w x) x)])
@@ -215,7 +230,7 @@
      (define rtl? (eq? (property el 'direction) 'rtl))
      (for/list ([span (in-list (column-spans el w))] [c (in-list (columns el))] [i (in-naturals)]
                 #:when (positive? (string-length (car c))))
-       (vnode (list 'column i) 'column-header (car c)
+       (vnode (heading-key i) 'column-header (car c)
               #:bounds (rect (if rtl? (- w (car span) (cdr span)) (car span)) 0 (cdr span) (header-h el))
               #:states (cond [(not (and now (eqv? (car now) i))) '()]
                              [(eq? (cdr now) 'ascending) '(sorted-ascending)]
@@ -397,15 +412,14 @@
   (define focused (and (focused? el) (not (menu? el))))
   (define top (list-view-top el))
   ;; remembered for when the data changes by more than it can tell (list-view-rows)
-  (if (< top (rows-count rs))
-      (hash-set! (element-data el) 'top-key (list (source-row-key (rows-ref rs top))))
-      (hash-remove! (element-data el) 'top-key))
   (define end (min (rows-count rs) (+ top (rows-in-view el) (if (measured? el) 0 1))))
+  ;; (keys of the first rows in view . (selected key . its offset) or #f): see list-view-rows
   ;; a check item's mark sits in the icon column: a checked menu item shows it, an unchecked one keeps the room
   (define icons? (for/or ([i (in-range top end)])
                    (define it (source-row-item (rows-ref rs i)))
                    (or (source-icon s it) (source-checked s it))))
-  (for ([i (in-range top end)])
+  (define keys-in-view     ; of the first rows painted, read here where each row is read anyway
+   (for/list ([i (in-range top end)])
     (define r (rows-ref rs i)) (define it (source-row-item r))
     (define rr (row-rect el i))
     (define-values (rx ry rw rh)
@@ -487,7 +501,12 @@
          (when (and sel? focused)
            (if h?
                (draw-focus-ring* g (+ rx 1) 5 (- rw 2) (- rh 10) look)
-               (draw-focus-ring* g 5 (+ ry 3) (- w 10) (- rh 6) look)))])))
+               (draw-focus-ring* g 5 (+ ry 3) (- w 10) (- rh 6) look)))]))
+    (if (< (- i top) 6) (list (source-row-key r)) '())))
+  ;; (keys of the first rows in view . (selected key . its offset) or #f): see list-view-rows
+  (hash-set! (element-data el) 'in-view
+             (cons (append* keys-in-view)
+                   (and sel (<= top sel) (< sel end) (cons (property el 'selected) (- sel top)))))
   (paint-drop-mark! el g w looks)
   (when (positive? (header-h el))
     (define hl (hash-ref looks 'detail))
