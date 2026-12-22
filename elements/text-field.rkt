@@ -17,6 +17,7 @@
 ;; as one edit) or emptied. The painter keeps the caret's rectangle under 'caret-rect in the
 ;; element's data, where the host finds it for the candidate window (root.rkt's root-caret-rect).
 (require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt" "../private/paste.rkt"
+         (only-in "../keys.rkt" default-text-keymap keymap-lookup)
          "../field-model.rkt" "../text-layout.rkt" "../pango-text.rkt"
          (only-in "../text-lib.rkt" grapheme-next grapheme-previous)
          (only-in "../action.rkt" edit/c) (only-in "../look.rkt" focus-margin box-pad-x text-pad-y)
@@ -194,34 +195,24 @@
 
 (define (text-input-key st e)
   (define k (key-event-key e))
-  (define shift? (mod? e 'shift)) (define alt? (mod? e 'alt))
-  (define (now) (event-time e))
-  (cond
-    [(shortcut? e)
-     (case (and (char? k) (char-downcase k))
-       [(#\a) (text-input-edit st 'select-all)]
-       [(#\c) (text-input-edit st 'copy)]
-       [(#\x) (text-input-edit st 'cut)]
-       [(#\v) (text-input-edit st 'paste)]
-       [(#\z) (text-input-edit st (if shift? 'redo 'undo))]
-       [else (case k
-               [(left) (field-move st 'start #:extend? shift?)]
-               [(right) (field-move st 'end #:extend? shift?)]
-               [(backspace) (field-delete st 'to-start #:time (now))]
-               [else #f])])]
-    [(or (mod? e 'control) (mod? e 'meta)) #f]
-    [else
-     (case k
-       [(backspace) (field-delete st (if alt? 'word-back 'back) #:time (now))]
-       [(delete) (field-delete st (if alt? 'word-forward 'forward) #:time (now))]
-       [(left) (field-move st (if alt? 'word-left 'left) #:extend? shift?)]
-       [(right) (field-move st (if alt? 'word-right 'right) #:extend? shift?)]
-       [(home up) (field-move st 'start #:extend? shift?)]
-       [(end down) (field-move st 'end #:extend? shift?)]
-       [(space) (field-insert st " " #:time (now))]
-       [else
-        (and (char? k) (not (char-iso-control? k))
-             (field-insert st (string k) #:time (now)))])]))
+  (define-values (command shift?) (keymap-lookup (default-text-keymap) k (key-event-mods e)))
+  (define (move where) (field-move st where #:extend? shift?))
+  (define (delete what) (field-delete st what #:time (event-time e)))
+  (define (insert s) (field-insert st s #:time (event-time e)))
+  (case command
+    [(left right) (move command)]
+    [(word-back) (move 'word-left)] [(word-forward) (move 'word-right)]
+    ;; there is one line, so Up goes to its start and Down to its end
+    [(up row-start text-start) (move 'start)] [(down row-end text-end) (move 'end)]
+    [(delete-back) (delete 'back)] [(delete-forward) (delete 'forward)]
+    [(delete-word-back) (delete 'word-back)] [(delete-word-forward) (delete 'word-forward)]
+    [(delete-to-row-start) (delete 'to-start)]
+    [(select-all copy cut paste undo redo) (text-input-edit st command)]
+    [(#f) (cond [(or (mod? e 'control) (mod? e 'meta)) #f]
+                [(eq? k 'space) (insert " ")]
+                [(and (char? k) (not (char-iso-control? k))) (insert (string k))]
+                [else #f])]
+    [else #f]))
 
 (define (on-key el e)
   (cond

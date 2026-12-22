@@ -40,7 +40,7 @@
 ;; t is a theme value (theme.rkt) or a thunk giving one (an application's source that follows light
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
-(require racket/contract/base racket/list "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" (only-in "keys.rkt" current-key-os key-chord pressed-chord) "theme.rkt" "tooltip.rkt"
+(require racket/contract/base racket/list "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" (only-in "keys.rkt" key-lookup) "theme.rkt" "tooltip.rkt"
          (only-in "gfx.rkt" call-with-clip call-with-translation fill-rect!) (submod "gfx.rkt" recording) "private/display-difference.rkt")
 (define real/c (and/c real? (not/c negative?)))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
@@ -311,7 +311,7 @@
                   (max 0 (min (overlay-y o) (- (root-height r) (size-h s)))))))
     (place-child! el x y)
     (define b (element-bounds el))
-    (unless (equal? b (hash-ref (element-data el) 'placed #f))
+    (unless (equal? b (element-datum el 'placed #f))
       (hash-set! (element-data el) 'placed b)
       (set-root-damage! r (cons b (root-damage r)))))
   (settle! r)            ; what the overlays' layout left
@@ -457,26 +457,9 @@
   (and (key-event? e) (eq? (key-event-type e) 'key-down)
        (let ([keys (property target 'keys)])
          (and (positive? (hash-count keys))
-              (let ([f (hash-ref (bindings-by-chord target keys) (pressed-chord (key-event-key e) (key-event-mods e)) #f)])
+              (let ([f (key-lookup keys (key-event-key e) (key-event-mods e))])
                 ;; an action that cannot run now does not take its key
                 (and f (or (not (action? f)) (action-enabled-now? f)) f))))))
-;; An element's #:keys by the chord each key stands for on this system (keys.rkt), so that a key may be written
-;; with 'meta and with its modifiers in any order. Made once for each table an element is given. Where two keys
-;; as written are one chord ('meta and 'control outside macOS), the one written without 'meta is the one meant.
-(define (bindings-by-chord target keys)
-  (define os (current-key-os))
-  (define kept (hash-ref (element-data target) chords-key #f))
-  (cond
-    [(and kept (eq? (vector-ref kept 0) keys) (eq? (vector-ref kept 1) os)) (vector-ref kept 2)]
-    [else
-     (define (mod-free? spec) (not (and (pair? spec) (memq 'meta spec))))
-     (define by-chord
-       (for/fold ([h (hash)]) ([(spec f) (in-hash keys)])
-         (define chord (key-chord spec #:os os))
-         (if (and (hash-has-key? h chord) (not (mod-free? spec))) h (hash-set h chord f))))
-     (hash-set! (element-data target) chords-key (vector keys os by-chord))
-     by-chord]))
-(define chords-key (string->uninterned-symbol "keys-by-chord"))
 
 ;; Sends e to el, then up its ancestors, each seeing the pointer in its own coordinates: first, for
 ;; a key, the element's own key bindings (an application's #:keys win over what the element does
@@ -618,7 +601,7 @@
   (filter (lambda (k) (and (element-focusable? k) (element-visible? k))) (element-descendants g)))
 (define (roving-current g)
   (define its (roving-items g))
-  (define last-one (hash-ref (element-data g) 'roving-current #f))
+  (define last-one (element-datum g 'roving-current #f))
   (if (and last-one (memq last-one its)) last-one (and (pair? its) (car its))))
 (define (roving-group el)
   (for/first ([a (in-list (element-ancestors el))] #:when (property a 'roving)) a))
@@ -704,7 +687,7 @@
 
 (define (root-caret-rect r)
   (define f (still-in r (root-focus r)))
-  (define c (and f (hash-ref (element-data f) 'caret-rect #f)))
+  (define c (and f (element-datum f 'caret-rect #f)))
   (and c (let ([a (element-absolute-bounds f)])
            (rect (+ (rect-x a) (rect-x c)) (+ (rect-y a) (rect-y c)) (rect-w c) (rect-h c)))))
 

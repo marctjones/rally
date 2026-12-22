@@ -32,10 +32,12 @@
         "host/native/callback.rkt" 3 "host/native/backend.rkt" 3 "host/native/driver.rkt" 3 "host/native/test-backend.rkt" 3 "host/native/accesskit.rkt" 3
         "controls/base.rkt" 4 "controls/simple.rkt" 4 "elements/text-field.rkt" 4 "elements/text-view.rkt" 4 "controls/choice.rkt" 4 "elements/scroll-area.rkt" 4 "controls/menu.rkt" 4 "elements/list-view.rkt" 4 "controls/icon-button.rkt" 4 "controls/toolbar.rkt" 4 "controls/tabs.rkt" 4 "elements/split-pane.rkt" 4 "elements/signal-view.rkt" 4 "controls/tree.rkt" 4 "elements/text.rkt" 4 "elements/image.rkt" 4 "elements/button.rkt" 4 "elements/popup.rkt" 4 "elements/grid-view.rkt" 4 "controls/data-grid.rkt" 4 "private/scroll-bar.rkt" 4 "private/view-kinds.rkt" 4 "view-data.rkt" 4 "controls/data-view.rkt" 4 "controls/place-view.rkt" 4 "controls/task-view.rkt" 4 "elements/menu-strip.rkt" 4 "elements/dock.rkt" 4 "private/paste.rkt" 4
         "theme/default.rkt" 5 "theme/fluent-tokens.rkt" 5
-        "host/window.rkt" 8 "demo/editor.rkt" 9 "main.rkt" 9 "info.rkt" 9))
+        "host/window.rkt" 8 "demo/editor.rkt" 9 "demo/gallery.rkt" 9 "main.rkt" 9 "info.rkt" 9))
 (define (layer-of rel)
   ;; a native backend (host/gtk/, host/cocoa/, host/win32/) is OS calls under the driver's interface: layer 3
+  ;; and the gallery's pages (demo/gallery/) are part of an application: layer 9
   (cond [(hash-ref layers rel #f)]
+        [(string-prefix? rel "demo/gallery/") 9]
         [(or (string-prefix? rel "host/gtk/") (string-prefix? rel "host/cocoa/") (string-prefix? rel "host/win32/")) 3]
         [else #f]))
 

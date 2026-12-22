@@ -16,7 +16,7 @@
 (define tree
   (control-procedure 'tree list-view-type '(#:label #:icon #:leaf? #:item-key #:enabled? #:detail)
     (lambda (opts pass roots children)
-      (define (opt k d) (hash-ref opts k d))
+      (define (opt k d) (hash-ref opts k (lambda () d)))   ; d may be a procedure, which hash-ref would call
       (pass list-view #:style 'list-view #:role 'tree
             #:source (tree-source roots children
                                   #:label (opt '#:label (lambda (v) (format "~a" v)))

@@ -3,7 +3,7 @@
 (require rackunit racket/list
          "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../icon.rkt" "../theme.rkt" "../color.rkt"
          "../controls/base.rkt" "../controls/simple.rkt" "../controls/icon-button.rkt"
-         "../controls/toolbar.rkt" "../controls/tabs.rkt" "../elements/split-pane.rkt"
+         "../controls/toolbar.rkt" "../controls/tabs.rkt" "../elements/split-pane.rkt" "../controls/tree.rkt" "../elements/list-view.rkt" "../semantics.rkt" "../item-source.rkt"
          "../theme/default.rkt" "../host/headless.rkt" "../signal.rkt")
 
 (define (center el)
@@ -219,3 +219,12 @@
     (headless-move! hl 30 50)
     (headless-paint-all! hl)
     (check-true #t)))
+
+(test-case "tabs: the strip, which has the focus, has the name given to the tabs"
+  (define t (tabs #:name "Views" (list (tab "One" (lambda () (column))))))
+  (make-headless t #:width 200 #:height 100 #:theme light-theme)
+  (check-equal? (semantics-name (element-semantics (tabs-strip t))) "Views"))
+(test-case "a tree needs only its roots and their children"
+  (define t (tree '("a" "b") (lambda (n) '())))
+  (make-headless t #:width 200 #:height 100 #:theme light-theme)
+  (check-equal? (rows-count (list-view-rows t)) 2))

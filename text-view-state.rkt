@@ -17,9 +17,9 @@
 ;;   (view-context document state flow page extend? time)
 ;;   (key->command keymap key mods)   -> (values command extend?), or #f and #f
 ;;
-;; A keymap's command is a name from text-commands or a procedure. Shift with a key that has no binding of its own
-;; runs the key's command with extend?, so a movement is bound once.
-(require racket/contract/base "input.rkt" "text-lib.rkt" "text-flow.rkt" "text-layout.rkt")
+;; A keymap's command is a name from text-commands or a procedure. Its keys, and each system's own keymap, are
+;; keys.rkt's.
+(require racket/contract/base "input.rkt" (only-in "keys.rkt" keymap-lookup) "text-lib.rkt" "text-flow.rkt" "text-layout.rkt")
 (define position/c exact-nonnegative-integer?)
 (define command/c (procedure-arity-includes/c 1))
 (define keymap/c (hash/c (or/c char? symbol? (listof (or/c char? symbol?))) (or/c symbol? (procedure-arity-includes/c 1)) #:immutable #t #:flat? #t))
@@ -42,7 +42,6 @@
   [view-scroll-to-fraction (-> text-view-state? text-flow? (real-in 0 1) (or/c #f (>/c 0)) (>/c 0) (>=/c 0) text-view-state?)]
   [view-reveal (-> text-view-state? text-flow? (>=/c 0) (or/c #f (>=/c 0)) text-view-state?)]
   [text-commands (hash/c symbol? command/c #:immutable #t #:flat? #t)]
-  [default-text-keymap keymap/c]
   [text-keymap/c contract?]
   [key->command (-> keymap/c (or/c char? symbol?) (listof symbol?) (values (or/c #f procedure?) boolean?))]
   [word-range (-> text? position/c (values position/c position/c))]))
@@ -287,31 +286,7 @@
 
 ;; ---- keys -----------------------------------------------------------------------------------------
 
-;; Modifiers in alphabetical order before the key, as an element's #:keys are.
-(define (sort-key k) (if (pair? k) (let ([r (reverse k)]) (append (sort (cdr r) symbol<?) (list (car r)))) k))
-(define mac? (eq? shortcut-mod 'meta))
-(define default-text-keymap
-  (let ([word (if mac? 'alt 'control)])
-    (for/fold ([m (hash 'left 'left 'right 'right 'up 'up 'down 'down 'home (if mac? 'text-start 'row-start) 'end (if mac? 'text-end 'row-end)
-                        'page-up 'page-up 'page-down 'page-down 'backspace 'delete-back 'delete 'delete-forward 'enter 'new-line
-                        (list word 'left) 'word-back (list word 'right) 'word-forward
-                        (list word 'backspace) 'delete-word-back (list word 'delete) 'delete-word-forward
-                        (list shortcut-mod #\a) 'select-all (list shortcut-mod #\c) 'copy (list shortcut-mod #\x) 'cut
-                        (list shortcut-mod #\v) 'paste (list shortcut-mod #\z) 'undo
-                        (sort-key (list shortcut-mod 'shift #\z)) 'redo)])
-              ([b (in-list (if mac?
-                               '(((meta left) row-start) ((meta right) row-end) ((meta up) text-start) ((meta down) text-end)
-                                 ((meta backspace) delete-to-row-start)
-                                 ((control #\a) row-start) ((control #\e) row-end) ((control #\b) left) ((control #\f) right)
-                                 ((control #\p) up) ((control #\n) down) ((control #\d) delete-forward) ((control #\h) delete-back))
-                               '(((control home) text-start) ((control end) text-end) ((control #\y) redo))))])
-      (hash-set m (car b) (cadr b)))))
 (define (key->command keymap key mods)
-  (define k (if (char? key) (char-downcase key) key))
-  (define (find mods)
-    (define v (hash-ref keymap (if (null? mods) k (sort-key (append mods (list k)))) #f))
-    (if (symbol? v) (hash-ref text-commands v #f) v))
-  (cond
-    [(find mods) => (lambda (c) (values c #f))]
-    [(and (memq 'shift mods) (find (remq 'shift mods))) => (lambda (c) (values c #t))]
-    [else (values #f #f)]))
+  (define-values (v extend?) (keymap-lookup keymap key mods))
+  (define command (if (symbol? v) (hash-ref text-commands v #f) v))
+  (values command (and command extend?)))

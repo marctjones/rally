@@ -271,7 +271,7 @@
   (define h (car (ctl 'windows)))
   (define (press! el key)
     (root-focus! (native-window-root nw) el)
-    (ctl 'post! (host-key h 'key-down key (list shortcut-mod))) (drain! b))
+    (ctl 'post! (host-key h 'key-down key (list (shortcut-mod)))) (drain! b))
   (drain! b)
   (press! field #\a) (press! field #\c)
   (check-equal? (native-clipboard-text b) "from a field")

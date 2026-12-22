@@ -20,12 +20,12 @@
 
 ;; the library racket/draw itself loaded, by the name it uses; a runtime path, so raco exe carries it
 (define-runtime-path-list pango-files
-
   (case (system-type)
-    [(macosx) (list '(so "libpango-1.0.0.dylib"))]
-    [(windows) (list '(so "libpango-1.0-0.dll"))]
+    [(macosx) (list '(so "libpango-1.0.0.dylib") '(so "libpangocairo-1.0.0.dylib"))]
+    [(windows) (list '(so "libpango-1.0-0.dll") '(so "libpangocairo-1.0-0.dll"))]
     [else '()]))
-(define pango-lib (if (null? pango-files) (ffi-lib "libpango-1.0" '("0" "")) (ffi-lib (car pango-files))))
+(define pango-lib (if (null? pango-files) (ffi-lib "libpango-1.0" '("0" "")) (ffi-lib (first pango-files))))
+(define pangocairo-lib (if (null? pango-files) (ffi-lib "libpangocairo-1.0" '("0" "")) (ffi-lib (second pango-files))))
 (define-syntax-rule (define-pango id type) (define id (get-ffi-obj 'id pango-lib type)))
 ;; Pango is not safe across places: the lock racket/draw takes for its own calls
 (define-syntax-rule (_locked part ...) (_fun #:lock-name "cairo-lock" part ...))
@@ -53,6 +53,13 @@
 (define new-foreground (get-ffi-obj 'pango_attr_foreground_new pango-lib (_locked _uint16 _uint16 _uint16 -> _pointer)))
 (define new-alpha (get-ffi-obj 'pango_attr_foreground_alpha_new pango-lib (_locked _uint16 -> _pointer)))
 (define new-underline (get-ffi-obj 'pango_attr_underline_new pango-lib (_locked _int -> _pointer)))
+
+;; for drawing in outlines
+(define-pango pango_layout_iter_get_run_extents (_locked _pointer _pointer _pointer -> _void))
+(define-pango pango_glyph_string_extents (_locked _pointer _pointer _pointer _pointer -> _void))
+(define-pango pango_font_metrics_get_underline_position (_locked _pointer -> _int))
+(define-pango pango_font_metrics_get_underline_thickness (_locked _pointer -> _int))
+(define glyph-string-path (get-ffi-obj 'pango_cairo_glyph_string_path pangocairo-lib (_locked _pointer _pointer _pointer -> _void)))
 
 ;; the place a character takes in the stead of its glyph; Pango copies the two rectangles, of ink and of place
 (define new-shape (get-ffi-obj 'pango_attr_shape_new pango-lib (_locked _pointer _pointer -> _pointer)))
@@ -126,7 +133,7 @@
     (define p (cast a _pointer _attribute-pointer))
     (set-attribute-start! p from) (set-attribute-end! p to)
     (insert-attribute! all a))
-  (define ends (let loop ([at 0] [ts texts]) (if (null? ts) '() (let ([end (+ at (string-utf-8-length (car ts)))]) (cons end (loop end (cdr ts)))))))
+  (define ends (byte-ends texts))
   (define starts (cons 0 ends))
   ;; runs that differ in colour only share one font attribute: a new one would start a new item, and break a joined word
   (define groups (group-by-neighbour runs))
@@ -161,6 +168,14 @@
 (define emoji-family (and (eq? (system-type) 'macosx) "Apple Color Emoji"))
 (define emoji-rx #rx".\uFE0F\u20E3?")
 
+;; The shaper's handle: Pango's layout, and the runs it was made of with the byte each ends at, for drawing in outlines.
+(struct shaped (layout runs ends))
+(define (byte-ends texts)
+  (define-values (end ends) (for/fold ([at 0] [ends '()]) ([t (in-list texts)]) (let ([end (+ at (string-utf-8-length t))]) (values end (cons end ends)))))
+  (reverse ends))
+;; the styled run that holds the byte at i
+(define (run-at s i) (for/first ([r (in-list (shaped-runs s))] [end (in-list (shaped-ends s))] #:when (< i end)) r))
+
 (define (shape runs width direction indent one-ink?)
   (define texts (map (lambda (r) (clean (styled-run-text r))) runs))
   (define text (apply string-append texts))
@@ -179,7 +194,7 @@
   (when attrs (pango_layout_set_attributes layout attrs))
   (define at (byte->char text (bytes-length bs)))
   (define-values (rtl? lines) (read-lines layout at))
-  (values rtl? lines layout))
+  (values rtl? lines (shaped layout runs (byte-ends texts))))
 
 ;; Whether the paragraph is right to left, and every line. The clusters of all lines are read together, when those of
 ;; one are first asked for.
@@ -240,17 +255,22 @@
 
 ;; ---- drawing --------------------------------------------------------------------------------------
 
-;; On an image, straight onto its Cairo surface, at the origin and in the clip the surface has. The text's place is
+;; On an image, straight onto its Cairo surface; on any other surface, a printer's or a PDF's, whose Cairo context
+;; racket/draw keeps to itself, in outlines (rally #165).
+;; ink: the colour of runs that share one, which the layout does not hold.
+(define (draw g s line x y ink)
+  (define-values (image ox oy clip) (gfx-bitmap-target g))
+  (if image
+      (draw-on-image image ox oy clip (shaped-layout s) line x y ink)
+      (draw-in-outlines g s line x y ink)))
+
+;; At the origin and in the clip the surface has. The text's place is
 ;; rounded to a device pixel, so a line drawn again after a scroll has the same pixels.
 ;; Cairo is never given a line that is cut. It holds such a line to the extents its font reports, and on macOS at scale 1
 ;; those leave out the faint pixels at the letters' edges, so the line would lose them all along, and Rally repaints
 ;; through clips that cut lines (rally #188). A line that the clip cuts is drawn whole on a scratch image that starts as
 ;; what is under it, and the clip's pixels are copied back.
-;; ink: the colour of runs that share one, which the layout does not hold.
-(define (draw g layout line x y ink)
-  (define-values (image ox oy clip) (gfx-bitmap-target g))
-  (unless image
-    (raise-arguments-error 'draw-text-layout! "text layouts draw on an image only" "surface" g))
+(define (draw-on-image image ox oy clip layout line x y ink)
   (define scale (send image get-backing-scale))
   (define (pixels v) (inexact->exact (round (* v scale))))
   (define px (pixels (+ x ox))) (define py (pixels (+ y oy)))
@@ -297,16 +317,109 @@
 (define (copy-pixels! to from w h)
   (for ([i (in-range h)])
     (memcpy (ptr-add (car to) (* i (cdr to))) (ptr-add (car from) (* i (cdr from))) (* 4 w))))
+(define (set-ink! cr ink)
+  (define (part v) (/ v 255.0))
+  (cairo_set_source_rgba cr (part (send ink red)) (part (send ink green)) (part (send ink blue)) (exact->inexact (send ink alpha))))
 (define (show surface layout line px py scale ink)
   (define cr (cairo_create surface))
   (cairo_translate cr (exact->inexact px) (exact->inexact py))
   (cairo_scale cr (exact->inexact scale) (exact->inexact scale))
   (cairo_move_to cr 0.0 0.0)
-  (when ink
-    (define (part v) (/ v 255.0))
-    (cairo_set_source_rgba cr (part (send ink red)) (part (send ink green)) (part (send ink blue)) (exact->inexact (send ink alpha))))
+  (when ink (set-ink! cr ink))
   (if line (pango_cairo_show_layout_line cr line) (pango_cairo_show_layout cr layout))
   (cairo_destroy cr))
+
+;; In outlines: each of Pango's runs, the glyphs of one font in one colour, as a path the surface fills. The glyphs and
+;; their places are the layout's own, so what is printed is what was on the screen. A run in colour glyphs has no
+;; outlines to fill, and is drawn as an image.
+(define (draw-in-outlines g s line x y ink)
+  (define iter (pango_layout_get_iter (shaped-layout s)))
+  (define box (make-PangoRectangle 0 0 0 0))
+  ;; a whole layout is drawn from its top left corner, a line from the left end of its baseline
+  (when line (for ([_ (in-range line)]) (pango_layout_iter_next_line iter)))
+  (define the-line (pango_layout_iter_get_line_readonly iter))
+  (define-values (dx dy)
+    (cond [line (pango_layout_iter_get_line_extents iter #f box)
+                (values (- (points (PangoRectangle-x box))) (- (points (pango_layout_iter_get_baseline iter))))]
+          [else (values 0 0)]))
+  (define (draw-run)
+    (define item (pango_layout_iter_get_run_readonly iter))
+    (define run (and item (run-at s (PangoItem-offset (PangoGlyphItem-item item)))))
+    (when (and run (not (box-run? run)))
+      (pango_layout_iter_get_run_extents iter #f box)
+      (define left (+ dx (points (PangoRectangle-x box))))
+      (define baseline (+ dy (points (pango_layout_iter_get_baseline iter))))
+      (define font (PangoItem-font (PangoGlyphItem-item item)))
+      (define glyphs (PangoGlyphItem-glyphs item))
+      (define color (or ink (parse-color (styled-run-ink run))))
+      (if (colour-glyphs? font glyphs)
+          (let-values ([(image il it) (picture font glyphs color picture-scale)])
+            (when image (draw-image! g image (+ left il) (+ baseline it))))
+          (fill-path! g color (outlines font glyphs) left baseline))
+      (when (send (styled-run-font run) get-underlined)
+        (define metrics (pango_font_get_metrics font #f))
+        (fill-rect! g color left (- baseline (points (pango_font_metrics_get_underline_position metrics)))
+                    (points (PangoRectangle-width box)) (points (pango_font_metrics_get_underline_thickness metrics))))))
+  (call-with-translation g x y
+    (lambda ()
+      (gfx-set-smoothing! g 'smoothed)   ; until the translation ends; 'aligned would move the outlines' points
+      (let loop ()
+        (draw-run)
+        (when (and (pango_layout_iter_next_run iter)
+                   (or (not line) (ptr-equal? the-line (pango_layout_iter_get_line_readonly iter))))
+          (loop)))))
+  (pango_layout_iter_free iter))
+
+;; Glyphs as a path, from the left end of their baseline. Cairo keeps a path in 256ths of a device pixel; at this scale
+;; that is finer than any printer.
+(define path-scale 16.0)
+(define (outlines font glyphs)
+  (define cr (cairo_create (cairo_image_surface_create CAIRO_FORMAT_ARGB32 1 1)))
+  (cairo_scale cr path-scale path-scale)
+  (cairo_move_to cr 0.0 0.0)
+  (glyph-string-path cr font glyphs)
+  (define path (make-path))
+  (for ([step (in-list (cairo-path->list (cairo_copy_path cr)))])
+    (case (car step)
+      [(move) (path-move-to! path (second step) (third step))]
+      [(line) (path-line-to! path (second step) (third step))]
+      [(curve) (apply path-curve-to! path (cdr step))]
+      [(close) (path-close! path)]))
+  (cairo_destroy cr)
+  path)
+
+;; Glyphs as an image, in an ink, and where its left and top go from the left end of their baseline; #f when they show
+;; nothing.
+(define picture-scale 4)   ; 288 dots to the inch on paper, where a unit is a point
+(define (picture font glyphs ink scale #:at-most [widest +inf.0])
+  (define box (make-PangoRectangle 0 0 0 0))
+  (pango_glyph_string_extents glyphs font box #f)
+  (define left (- (exact-floor* (points (PangoRectangle-x box))) 1))
+  (define top (- (exact-floor* (points (PangoRectangle-y box))) 1))
+  (define wide (+ 2 (- (exact-floor* (points (+ (PangoRectangle-x box) (PangoRectangle-width box)))) left)))
+  (define high (+ 2 (- (exact-floor* (points (+ (PangoRectangle-y box) (PangoRectangle-height box)))) top)))
+  (cond
+    [(or (zero? (PangoRectangle-width box)) (zero? (PangoRectangle-height box))) (values #f 0 0)]
+    [else
+     (define image (make-image (inexact->exact (min wide widest)) high #:scale scale))
+     (define surface (send image get-handle))
+     (define cr (cairo_create surface))
+     (cairo_scale cr (exact->inexact scale) (exact->inexact scale))
+     (cairo_move_to cr (exact->inexact (- left)) (exact->inexact (- top)))
+     (set-ink! cr ink)
+     (pango_cairo_show_glyph_string cr font glyphs)
+     (cairo_destroy cr)
+     (cairo_surface_flush surface)
+     (values image left top)]))
+;; Whether glyphs bring colours of their own: drawn in black, they are not all black. Cairo gives an outline for these
+;; too, traced round their picture, so the outline does not tell. All the glyphs are of one font; the first are enough.
+(define (colour-glyphs? font glyphs)
+  (define-values (image left top) (picture font glyphs (make-color 0 0 0) 1 #:at-most 200))
+  (and image
+       (let* ([w (send image get-width)] [h (send image get-height)] [bs (make-bytes (* 4 w h))])
+         (send image get-argb-pixels 0 0 w h bs)
+         (for*/or ([p (in-range 0 (bytes-length bs) 4)] [part (in-range 1 4)])
+           (and (positive? (bytes-ref bs p)) (positive? (bytes-ref bs (+ p part))))))))
 
 (define pango-shaper (text-shaper 'pango shape draw))
 (define current-text-shaper (make-parameter pango-shaper))

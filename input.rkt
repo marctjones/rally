@@ -23,7 +23,7 @@
 ;;   mods: a list of 'shift 'control 'alt 'meta
 ;;
 ;; event-type, event-mods and event-time read any of them; event-at moves a positioned one.
-(require racket/contract/base)
+(require racket/contract/base (only-in "keys.rkt" current-key-os key-mods-on))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (provide (struct-out pointer-event) (struct-out wheel-event) (struct-out key-event) (struct-out focus-event)
          (struct-out text-event) (struct-out edit-event)
@@ -77,14 +77,15 @@
         [else e]))
 (define (mod? e m) (and (memq m (event-mods e)) #t))
 
-;; The platform's shortcut modifier: Command ('meta) on macOS, Control elsewhere.
+;; The modifier that is Mod on the system whose conventions hold (keys.rkt), as a host sends it: Command ('meta) on
+;; macOS, Control elsewhere. A key binding is written with 'meta, which is Mod everywhere.
 (provide shortcut-mod shortcut? current-clipboard
          (contract-out [set-system-clipboard! (->* ((case-> (-> (or/c #f string?)) (-> string? any)))
                                                    ((-> (-> (or/c #f string?) any) any))
                                                    void?)]
                        [call-with-clipboard-text (-> (-> (or/c #f string?) any) any)]))
-(define shortcut-mod (if (eq? (system-type 'os) 'macosx) 'meta 'control))
-(define (shortcut? e) (mod? e shortcut-mod))
+(define (shortcut-mod) (car (key-mods-on '(meta) (current-key-os))))
+(define (shortcut? e) (mod? e (shortcut-mod)))
 
 ;; The clipboard an element copies to and pastes from: a procedure, (clip) gives the text or #f, (clip s)
 ;; sets it. A program or a test may set its own. The one it has at first goes to the system's clipboard

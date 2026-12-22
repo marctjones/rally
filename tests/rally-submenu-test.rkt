@@ -442,3 +442,44 @@
   (check-equal? (menu-highlight m3) 0)
   (headless-tick! hl3 1000)
   (check-equal? (menu-highlight m3) 0))
+
+;; ---- assistive technology (#196) ------------------------------------------------------------------------------
+
+(define (row-states m i) (list-ref (list-ref (list-ref (accessibility-tree m) 4) i) 3))
+(test-case "a submenu's row says it opens a menu, and whether that menu is open; a plain command does not"
+  (define-values (hl r m) (context))
+  ;; rows: New, Open Recent, Empty (a submenu that is off), Close (separators are not rows)
+  (check-equal? (row-states m 0) '())
+  (check-equal? (row-states m 1) '(collapsed has-popup))
+  (check-equal? (row-states m 2) '(disabled) "a submenu that cannot open offers no popup")
+  (key! hl 'down) (key! hl 'down)
+  (check-equal? (row-states m 1) '(expanded has-popup selected))
+  (key! hl 'right) (key! hl 'left)
+  (check-equal? (row-states m 1) '(collapsed has-popup selected))
+  ;; the 'expand action goes in, as a press does
+  (define actions (list-ref (list-ref (list-ref (accessibility-tree* m) 6) 1) 4))
+  (check-not-false (memq 'expand actions))
+  (check-false (memq 'expand (list-ref (list-ref (list-ref (accessibility-tree* m) 6) 0) 4))))
+
+(test-case "a toolbar's menu button and a menu bar's titles say the same"
+  (define bar (toolbar (list (bar-submenu "View" (menu-command "Zoom" void)))))
+  (define hl (make-headless (column bar) #:width 400 #:height 300 #:theme light-theme))
+  (define r (headless-root hl))
+  (headless-frame! hl)
+  (define view (car (element-children bar)))
+  (check-equal? (list-ref (accessibility-tree view) 3) '(collapsed has-popup))
+  (define vb (element-absolute-bounds view))
+  (headless-click! hl (+ (rect-x vb) 5) (+ (rect-y vb) 5)) (headless-frame! hl)
+  (check-not-false (memq 'expanded (list-ref (accessibility-tree view) 3)))
+  (key! hl 'escape)
+  (check-not-false (memq 'collapsed (list-ref (accessibility-tree view) 3)) "dismissed: closed again")
+  (headless-click! hl (+ (rect-x vb) 5) (+ (rect-y vb) 5)) (headless-frame! hl)
+  (key! hl 'down) (key! hl 'enter)
+  (check-not-false (memq 'collapsed (list-ref (accessibility-tree view) 3)) "a command ran: closed again")
+  ;; the bar's titles
+  (define-values (hl2 r2 frame s field) (window))
+  (define (title-states i) (list-ref (list-ref (list-ref (accessibility-tree s) 4) i) 3))
+  (check-equal? (title-states 0) '(collapsed has-popup))
+  (key! hl2 #\f #:mods '(alt))
+  (check-not-false (memq 'expanded (title-states 0)))
+  (check-not-false (memq 'has-popup (title-states 1))))

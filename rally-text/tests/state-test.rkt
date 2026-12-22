@@ -118,11 +118,32 @@
   (check-equal? (length (history-children (state-history back))) 2)
   (check-equal? (editor-state-string (apply-transaction back (redo-transaction back (car (history-children (state-history back)))))) "abcdPASTE"))
 
-(test-case "a change kept out of undo clears the steps recorded against the old document"
-  (define s0 (make-editor-state "abc" #:extensions (list history-field)))
-  (define s1 (apply-transaction s0 (make-transaction s0 #:changes '((3 3 "d")))))
-  (define s2 (apply-transaction s1 (make-transaction s1 #:changes '((0 0 "x")) #:annotations (list (cons add-to-history-annotation #f)))))
-  (check-false (undo-transaction s2)))
+(test-case "a change kept out of undo stays, and undo takes back the person's own steps (#161)"
+  (define (undo s) (apply-transaction s (undo-transaction s)))
+  (define (redo s) (apply-transaction s (redo-transaction s)))
+  (define (program s . specs) (apply-transaction s (make-transaction s #:changes specs #:annotations (list (cons add-to-history-annotation #f)))))
+  (define (type s at str time) (apply-transaction s (typing s at str time)))
+  (define s0 (make-editor-state "one two" #:selection (selection-cursor 7) #:extensions (list history-field)))
+  (define s1 (type s0 7 " three" 0))
+  ;; before what was typed, inside it, and over a part of it
+  (define s2 (program s1 '(0 3 "ONE!") '(10 10 "<>") ))
+  (check-equal? (editor-state-string s2) "ONE! two th<>ree")
+  (check-equal? (editor-state-string (undo s2)) "ONE! two<>")
+  (check-equal? (selection-main (editor-state-selection (undo s2))) (caret 10)
+                "the caret goes back to where it was, past what the program put there")
+  (check-equal? (editor-state-string (redo (undo s2))) "ONE! two th<>ree")
+  (check-equal? (editor-state-string (undo (program s1 '(5 9 "")))) "one t")
+  ;; a program that deletes all that was typed leaves no step to undo, and the one before is next
+  (define s3 (program (type s1 13 "!" 5000) '(13 14 "")))
+  (check-equal? (editor-state-string (undo s3)) "one two")
+  (check-false (undo-transaction (program s1 '(7 13 ""))))
+  ;; typing goes on as one step around a program's change
+  (define s4 (type (program (type s0 7 "a" 0) '(0 0 "> ")) 10 "b" 100))
+  (check-equal? (editor-state-string s4) "> one twoab")
+  (check-equal? (editor-state-string (undo s4)) "> one two")
+  (check-false (undo-transaction (undo s4)))
+  ;; what was undone can still be redone
+  (check-equal? (editor-state-string (redo (program (undo s1) '(0 4 "")))) "two three"))
 
 (test-case "random transactions with undo, redo, markers and decorations agree with the oracles"
   (run-property "state" #:runs 120

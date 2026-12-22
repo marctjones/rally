@@ -77,7 +77,7 @@
 (struct annotation-type (name))
 ;; What the person did: 'typing, 'delete, 'paste, 'undo, 'redo, a command's name...
 (define user-event-annotation (annotation-type 'user-event))
-;; #f keeps a transaction out of undo.
+;; #f keeps a transaction out of undo: it is no step, and the person's own steps are carried through it.
 (define add-to-history-annotation (annotation-type 'add-to-history))
 ;; Milliseconds, for grouping typing into one undo step (without it, no step joins the last).
 (define time-annotation (annotation-type 'time))
@@ -215,15 +215,14 @@
     (cond
       [moved (cons moved #f)]
       [(not (transaction-doc-changed? tr)) old]
-      ;; A change kept out of undo leaves the recorded steps for another document: they are dropped
-      ;; (mapping the history through it, as CodeMirror does, is deferred, §8).
-      [(eq? (transaction-annotation tr add-to-history-annotation #t) #f) (cons empty-history #f)]
+      ;; A change kept out of undo: Undo takes back the steps before it and leaves it in the text.
+      [(eq? (transaction-annotation tr add-to-history-annotation #t) #f) (cons (history-map h (transaction-changes tr)) (cdr old))]
       [else
        (define last (cdr old))
        (define group? (and last time (cdr last) (memq ev group-events) (eq? ev (car last)) (<= (- time (cdr last)) group-ms)))
        (define cs (transaction-changes tr))
        (define start (transaction-start tr))
-       (cons (history-record h cs (changes-invert cs (editor-state-text start))
+       (cons (history-record h cs (editor-state-text start)
                              #:selection-before (editor-state-selection start)
                              #:selection-after (editor-state-selection new-state)
                              #:time (or time 0) #:group? (and group? #t))
@@ -243,7 +242,7 @@
 (define (history-of who s) (car (state-field-ref s (find-history-field who s))))
 
 (define (move-transaction who s step event)
-  (define-values (h2 cs sel) (step (history-of who s)))
+  (define-values (h2 cs sel) (step (history-of who s) (editor-state-text s)))
   (and h2 (make-transaction s #:changes cs #:selection sel
                             #:effects (list (effect history-move-effect h2))
                             #:annotations (list (cons user-event-annotation event)))))
@@ -256,5 +255,5 @@
 ;; A transaction that undoes the last step, or #f when there is none.
 (define (undo-transaction s) (move-transaction 'undo-transaction s history-undo 'undo))
 ;; A transaction that redoes the step last undone (or child, another branch), or #f.
-(define (redo-transaction s [child #f]) (move-transaction 'redo-transaction s (lambda (h) (history-redo h child)) 'redo))
+(define (redo-transaction s [child #f]) (move-transaction 'redo-transaction s (lambda (h t) (history-redo h t child)) 'redo))
 

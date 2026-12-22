@@ -144,7 +144,9 @@
 (define (string-or-false? v) (or (not v) (string? v)))
 (define (action-ok? a)
   (and (action-data? a) (symbol? (action-data-id a)) (string? (action-data-title a))
-       (list? (action-data-keys a)) (andmap shortcut? (action-data-keys a)) (boolean? (action-data-enabled? a))))
+       (list? (action-data-keys a)) (andmap shortcut? (action-data-keys a)) (boolean? (action-data-enabled? a))
+       (let ([c (action-data-checked? a)]) (or (eq? c 'none) (boolean? c)))
+       (let ([i (action-data-icon a)]) (or (not i) (icon-name? i)))))
 (define (item-keys items)
   (for/fold ([acc '()]) ([i (in-list items)]) (cons (item-key i) (append (item-keys (item-children i)) acc))))
 

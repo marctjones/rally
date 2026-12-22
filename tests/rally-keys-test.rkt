@@ -4,7 +4,7 @@
 ;; current-key-os. Headless.
 (require rackunit
          "../keys.rkt" "../signal.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../action.rkt" "../controls/simple.rkt"
-         "../controls/data-view.rkt" "../theme/default.rkt" "../host/headless.rkt")
+         "../controls/data-view.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" (only-in "../text-lib.rkt" editor-state-string) "../theme/default.rkt" "../host/headless.rkt")
 
 ;; the modifier a person holds for a shortcut on os
 (define (mod-on os) (if (eq? os 'macosx) 'meta 'control))
@@ -60,6 +60,52 @@
       (signal-set! on? #t)
       (headless-key! hl #\s #:mods (list (mod-on os)))
       (check-equal? ran '(inner outer)))))
+
+(test-case "each system's own keys move by word and by line, the same in a text field and in a text view (#40)"
+  (define text "one two three")
+  ;; a key after which the caret, at 9 in "th|ree", and the text are these
+  (define (try os key mods)
+    (parameterize ([current-key-os os])
+      (define field (text-field text)) (define view (text-view (text-document text) #:height 60))
+      (define hl (make-headless (column field view) #:width 300 #:height 200 #:theme light-theme))
+      (headless-frame! hl)
+      (define (after el place! read)
+        (root-focus! (headless-root hl) el)
+        (place!)
+        (headless-key! hl key #:mods mods)
+        (headless-key! hl #\|)                ; where the caret is now, in place of what is selected
+        (read))
+      (define in-field (after field
+                              (lambda () (headless-key! hl 'end) (for ([_ 3]) (headless-key! hl 'left)))
+                              (lambda () (text-field-value field))))
+      (define in-view (after view (lambda () (text-view-select! view 10 10)) (lambda () (editor-state-string (text-view-document view)))))
+      (check-equal? in-field in-view (format "~a ~a ~a" os mods key))
+      in-view))
+  (define word-left "one two |three") (define word-right "one two three|") (define start "|one two three")
+  (define stays "one two th|ree")
+  (for ([os '(macosx windows unix)] #:when #t
+        [row (if (eq? os 'macosx)
+                 `((left (alt) ,word-left) (right (alt) ,word-right) (left (alt shift) "one two |ree")
+                   (left (meta) ,start) (right (meta) ,word-right) (home () ,start) (end () ,word-right)
+                   (backspace (alt) "one two |ree") (delete (alt) "one two th|") (backspace (meta) "|ree")
+                   (#\a (control) ,start) (#\e (control) ,word-right) (left (control) ,stays))
+                 `((left (control) ,word-left) (right (control) ,word-right) (left (control shift) "one two |ree")
+                   (home () ,start) (end () ,word-right) (home (shift) "|ree") (home (control) ,start)
+                   (backspace (control) "one two |ree") (delete (control) "one two th|")
+                   (left (alt) ,stays) (#\e (control) ,stays) (#\a (control) "|")))])
+    (check-equal? (try os (car row) (cadr row)) (caddr row) (format "~a ~a" os row))))
+
+(test-case "Mod with Y is Redo where Control is Mod, and not on a Mac (#40)"
+  (for ([os '(macosx windows unix)] [redone '("a" "ab" "ab")])
+    (parameterize ([current-key-os os])
+      (define field (text-field "a"))
+      (define hl (make-headless field #:width 300 #:height 60 #:theme light-theme))
+      (headless-frame! hl) (root-focus! (headless-root hl) field)
+      (headless-key! hl 'end) (headless-key! hl #\b)
+      (headless-key! hl #\z #:mods (list (mod-on os)))
+      (check-equal? (text-field-value field) "a")
+      (headless-key! hl #\y #:mods (list (mod-on os)))
+      (check-equal? (text-field-value field) redone (format "~a" os)))))
 
 (test-case "outside macOS a key written with 'control and one with 'meta are one key: the one written with 'control is meant"
   (parameterize ([current-key-os 'unix])

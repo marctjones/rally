@@ -14,7 +14,8 @@
 ;;   paths      make-path  path-move-to!  path-line-to!  path-curve-to!  path-close!  path-scale!
 ;;   images     make-image  draw-image!
 ;;   clipping   call-with-clip  call-with-translation
-;;   text       none here: a text shaper draws it (text-layout.rkt), onto what gfx-bitmap-target names
+;;   text       none here: a text shaper draws it (text-layout.rkt), onto the image gfx-bitmap-target names, or in
+;;              paths and images where there is none (a printer, a PDF)
 ;;
 ;; Every drawing call is stateless: it names its own color, width and font, so no call depends on
 ;; what an earlier one left behind. The one exception is the smoothing mode. An image's surface starts
