@@ -716,10 +716,12 @@ element, and its type. The @racket[text?] of @racketmodname[rally/rally-text/mai
 icon by name, or a bitmap. Decorative to assistive technology unless it has a @racket[#:name].}
 @defproc[(canvas [draw (or/c #f (-> any/c real? real? hash? any))]
                  [#:on-pointer on-pointer (or/c #f (-> event? any)) #f]
-                 [#:on-key on-key (or/c #f (-> key-event? any)) #f])
+                 [#:on-key on-key (or/c #f (-> key-event? any)) #f]
+                 [#:focus-ring? focus-ring? boolean? #t])
          element?]{Runs @racket[(draw g w h look)] to paint its box. With @racket[on-pointer], it
 takes the pointer events over it, in its own coordinates; with @racket[on-key], it can take the
-focus and receives its keys.}
+focus and receives its keys. A ring just inside the box shows that it has the focus; give @racket[#:focus-ring? #f]
+when the drawing shows that itself.}
 
 @subsection{Buttons}
 @defmodule[rally/elements/button]
@@ -1237,7 +1239,8 @@ for @racket[inputs].}
          element?]{Shows @racket[content] above the window, beside the popup's parent (or beside
 @racket[anchor], a rectangle in the parent's coordinates, such as a menu bar's title), while
 @racket[open?] is true. It takes no room in its parent. A click outside or Escape calls
-@racket[on-dismiss]; the caller closes it by changing @racket[open?].}
+@racket[on-dismiss]; the caller closes it by changing @racket[open?]. When it opens, the focus goes to @racket[content], or
+to the first element in it that can take it, and back when it closes.}
 @defproc[(popup? [v any/c]) boolean?]{}
 @defproc[(popup-shown? [p popup?]) boolean?]{Whether the popup is on screen now.}
 @defproc[(popup-content [p popup?]) (or/c #f element?)]{}

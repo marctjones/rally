@@ -125,6 +125,30 @@
   (headless-frame! hl)
   (check-equal? (accessibility-focus-id tree) (row-id "a2")))
 
+(test-case "a disabled element offers no actions, nor do its rows, and offers them again once enabled (#68)"
+  (define presses 0)
+  (define b (button "Go" #:action (lambda () (set! presses (add1 presses)))))
+  (define-values (top ok wrap name mode tree clicks) (form))
+  (define box (column b top))
+  (define hl (make-headless box #:width 300 #:height 400 #:theme light-theme))
+  (headless-frame! hl)
+  (define s (attach-accessibility! (headless-root hl) void))
+  (define (actions el) (accessibility-node-actions (accessibility-session-node s (element-id el))))
+  (define (row-actions)
+    (for/list ([id (in-list (accessibility-node-children (accessibility-session-node s (element-id tree))))])
+      (accessibility-node-actions (accessibility-session-node s id))))
+  (check-false (andmap null? (row-actions)))
+  (set-property! box 'enabled? #f)            ; an ancestor's counts too
+  (headless-frame! hl)
+  (check-equal? (actions b) '())
+  (check-true (andmap null? (row-actions)))
+  (check-false (accessibility-action! s (element-id b) 'press))
+  (check-equal? presses 0)
+  (set-property! box 'enabled? #t)
+  (headless-frame! hl)
+  (check-true (accessibility-action! s (element-id b) 'press))
+  (check-equal? presses 1))
+
 (test-case "menus: items are nodes with shortcuts; pressing one runs it; the overlay is in the window"
   (define ran #f)
   (define target (button "Target" #:context-menu

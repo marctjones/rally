@@ -113,7 +113,10 @@
              #:value (semantics-value own)
              #:states (sorted-states (append (filter (lambda (s) (memq s style-states)) (element-style-states el))
                                              (semantics-states own)))
-             #:actions (if merge? (merged-actions el (semantics-actions own)) (semantics-actions own))
+             ;; nothing runs on a disabled element, whoever asks (#68)
+             #:actions (cond [(not (element-enabled? el)) (hasheq)]
+                             [merge? (merged-actions el (semantics-actions own))]
+                             [else (semantics-actions own)])
              #:presents (or (property el 'presents) (semantics-presents own))
              #:text (or (semantics-text-source own) (and merge? name))
              #:relations relations
@@ -163,7 +166,7 @@
   (define t (element-type el))
   (define s (element-semantics el))
   (define bounds (element-absolute-bounds el))
-  (define rows (let ([f (element-type-rows t)]) (if f (map (lambda (v) (virtual el bounds v)) (f el)) '())))
+  (define rows (let ([f (element-type-rows t)]) (if f (let ([on? (element-enabled? el)]) (map (lambda (v) (virtual el bounds v on?)) (f el))) '())))
   (define kids
     (if (or (element-type-merge-children? t) (element-type-exclude-children? t))
         '()
@@ -182,15 +185,15 @@
    (let ([f (semantics-text-bounds s)])
      (and f (lambda (from to) (for/list ([b (in-list (f from to))]) (rect-translate b (rect-x bounds) (rect-y bounds))))))))
 
-(define (virtual el origin v)
+(define (virtual el origin v on?)
   (define b (virtual-node-bounds v))
   (define s (virtual-node-semantics v))
   (accessibility-node
    (virtual-id el (virtual-node-key v)) (semantics-role s) (semantics-name s) (semantics-value s)
    (sorted-states (semantics-states s))
    (rect (+ (rect-x origin) (rect-x b)) (+ (rect-y origin) (rect-y b)) (rect-w b) (rect-h b))
-   (semantics-actions s) (semantics-extras s)
-   (for/list ([c (in-list (virtual-node-children v))]) (virtual el origin c))
+   (if on? (semantics-actions s) (hasheq)) (semantics-extras s)
+   (for/list ([c (in-list (virtual-node-children v))]) (virtual el origin c on?))
    (hasheq) #f (semantics-presents s) (semantics-text-source s) #f #f))
 
 ;; A node for el, or its children's nodes when el is a plain container with no name.

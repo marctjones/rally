@@ -388,6 +388,24 @@
   (headless-key! hl #\d)
   (check-equal? (text-field-value f) "abcd" "keys it was not given still edit"))
 
+(test-case "canvas: one that takes keys shows a focus ring, unless told not to (#35)"
+  (define (ringed? . kws)
+    (define c (if (null? kws) (canvas (lambda (g w h look) (void)) #:width 40 #:height 20 #:on-key void)
+                  (canvas (lambda (g w h look) (void)) #:width 40 #:height 20 #:on-key void #:focus-ring? #f)))
+    (define hl (make-headless (column #:padding 4 #:align 'start c) #:width 60 #:height 40 #:theme light-theme))
+    (define (shot)
+      (headless-frame! hl)
+      (define bm (headless-bitmap hl))
+      (define w (send bm get-width)) (define h (send bm get-height))
+      (define px (make-bytes (* 4 w h)))
+      (send bm get-argb-pixels 0 0 w h px)
+      px)
+    (define before (shot))
+    (root-focus! (headless-root hl) c)
+    (not (equal? before (shot))))
+  (check-true (ringed?))
+  (check-false (ringed? 'off)))
+
 ;; ---- the child list (rally #131) --------------------------------------------------------------------
 
 (test-case "children: appends join the list in order, however reads and appends interleave"
