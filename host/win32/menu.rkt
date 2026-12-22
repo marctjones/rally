@@ -53,6 +53,9 @@
   (if (menu-separator? item)
       'separator
       (vector (item-text item) (menu-command*-enabled? item) (menu-command*-checked? item))))
+;; A submenu's items are shown in its place, between separators: this host has no popup inside a popup yet
+;; (rally #194).
+(define (items-of m) (bar-items-flat (bar-menu*-items m)))
 (define (kind-of shown) (if (eq? shown 'separator) 'separator 'command))
 (define (command-id i j) (+ 1 (* i 512) j))
 
@@ -94,7 +97,7 @@
      (define kept
        (for/list ([m (in-list menus)] [i (in-naturals)])
          (define label (menu-label (bar-menu*-label m)))
-         (define shown (map shown-of (bar-menu*-items m)))
+         (define shown (map shown-of (items-of m)))
          (cond
            [(< i (length old))
             (define slot (list-ref old i))
@@ -117,7 +120,7 @@
      (set-menu-state-labels! st (for/list ([m (in-list menus)]) (menu-label (bar-menu*-label m))))
      (define-values (actions keys)
        (for*/fold ([actions (hasheqv)] [keys (hash)])
-                  ([(m i) (in-indexed menus)] [(c j) (in-indexed (bar-menu*-items m))] #:unless (menu-separator? c))
+                  ([(m i) (in-indexed menus)] [(c j) (in-indexed (items-of m))] #:unless (menu-separator? c))
          (define s (menu-command*-shortcut c))
          (values (hash-set actions (command-id i j) (menu-command*-action c))
                  (if (and s (menu-command*-enabled? c))

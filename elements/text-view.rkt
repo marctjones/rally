@@ -239,6 +239,24 @@
      #t]
     [else #f]))
 
+;; Those, each with whether there is anything for it to do now.
+(define (edits-of el)
+  (define d (text-view-document el)) (define s (view el))
+  (define selected? (not (= (text-view-state-anchor s) (text-view-state-caret s))))
+  (define writable? (not (property el 'read-only?)))
+  (define h (with-handlers ([exn:fail:contract? (lambda (e) #f)]) (state-history d)))   ; a document may keep none
+  (define ready (hasheq 'copy selected? 'cut (and selected? writable?) 'paste writable? 'select-all (positive? (editor-state-length d))
+                        'undo (and h writable? (history-can-undo? h)) 'redo (and h writable? (history-can-redo? h))))
+  (if (and (element-enabled? el) (not (focus-inside? el)))
+      (for/hasheq ([c (in-hash-values (property el 'keymap))] #:when (hash-has-key? ready c)) (values c (hash-ref ready c)))
+      (hasheq)))
+;; An editing command from a menu is the view's when its keymap has that command: an application that keeps, say,
+;; an undo of its own takes 'undo out of the keymap, and its menu's Undo is then its own too.
+(define (on-edit el command)
+  (and (for/or ([c (in-hash-values (property el 'keymap))]) (eq? c command))
+       (text-view-run! el command)
+       #t))
+
 (define (on-text el e)
   (define t (text-event-text e))
   (define s (view el))
@@ -370,10 +388,12 @@
 
 (define (on-event el e)
   ;; a key that an element in the text did not take is not for the text
-  (define on? (and (element-enabled? el) (not (and (memq (event-type e) '(key-down compose commit)) (focus-inside? el)))))
+  (define on? (and (element-enabled? el)
+                   (not (and (memq (event-type e) '(key-down compose commit copy cut paste select-all undo redo)) (focus-inside? el)))))
   (case (event-type e)
     [(key-down) (and on? (on-key el e))]
     [(compose commit) (and on? (on-text el e))]
+    [(copy cut paste select-all undo redo) (and on? (on-edit el (event-type e)))]
     [(pointer-down) (when on? (on-pointer-down el e)) on?]
     [(pointer-move)
      (cond [(not (and on? (has-state? el 'pressed))) #f]
@@ -640,6 +660,7 @@
   #:layout lay-out
   #:paint paint
   #:on-event on-event
+  #:edits edits-of
   #:focusable? #t
   #:relayout-boundary? #t
   #:repaint-boundary? #t

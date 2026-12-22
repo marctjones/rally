@@ -5,7 +5,7 @@
 ;; person must still check by hand (2x on a Retina display, a live resize, VoiceOver speaking,
 ;; typing Japanese with the system's input method) is listed in the findings for rally #52.
 (require rackunit racket/class racket/draw ffi/unsafe ffi/unsafe/objc
-         "../../geom.rkt" "../../element.rkt" "../../layout.rkt" "../../root.rkt" "../../menu-bar.rkt"
+         "../../geom.rkt" "../../element.rkt" "../../layout.rkt" "../../root.rkt" "../../action.rkt" "../../menu-bar.rkt"
          "../../controls/simple.rkt" "../../elements/text-field.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-ask-choice! native-window-handle native-window-frame-times open-windows)
@@ -202,6 +202,72 @@
   (perform-menu-command! "Open 1000")
   (settle)
   (check-equal? ran 1 "a command's action runs on the driver's thread"))
+
+(test-case "submenus: nested to any depth, updated in place, commands inside run; one that is off disables its commands"
+  (define ran '())
+  (define (did what) (lambda () (set! ran (cons what ran))))
+  (define (bar n)
+    (menu-bar (bar-menu "File"
+                        (menu-command "New Thing" (did 'new))
+                        (bar-submenu "Open Recent"
+                                     (menu-command (format "recent ~a" n) (did 'recent) #:shortcut '(meta #\1))
+                                     (bar-submenu "Older" (menu-command "oldest" (did 'oldest)))
+                                     menu-separator
+                                     (menu-command "Clear Recent" (did 'clear) #:enabled? (even? n)))
+                        (bar-submenu "Off" #:enabled? #f (menu-command "inside off" (did 'off) #:shortcut '(meta #\9))))
+              (bar-menu "Edit" (menu-command "Undo" (did 'undo) #:shortcut '(meta #\z)))))
+  (set-menu-bar! (bar 0))
+  (define before (menu-bar-items))
+  ;; File, New, Open Recent (recent, Older (oldest), separator, Clear), Off (inside off), Edit, Undo
+  (check-equal? (length before) 12)
+  (for ([n (in-range 1 201)]) (set-menu-bar! (bar n)))
+  (define after (menu-bar-items))
+  (check-true (and (= (length before) (length after)) (andmap ptr-equal? before after)) "200 updates, the same NSMenuItems")
+  (check-equal? (menu-item-state "recent 200") (list #t #f "1"))
+  (check-equal? (menu-item-state "Clear Recent") (list #t #f ""))
+  (check-equal? (car (menu-item-state "inside off")) #f "disabled with its submenu, so its key equivalent does not run")
+  (perform-menu-command! "oldest") (perform-menu-command! "recent 200") (perform-menu-command! "Undo")
+  (settle)
+  (check-equal? ran '(undo recent oldest) "each command its own, at every depth")
+  ;; a position that changes kind: the submenu becomes a command, and back
+  (set-menu-bar! (menu-bar (bar-menu "File" (menu-command "New Thing" (did 'new)) (menu-command "Open Recent" (did 'flat)))
+                           (bar-menu "Edit" (menu-command "Undo" (did 'undo)))))
+  (check-equal? (length (menu-bar-items)) 5)
+  (perform-menu-command! "Open Recent") (settle)
+  (check-equal? (car ran) 'flat)
+  (set-menu-bar! (bar 2))
+  (check-equal? (length (menu-bar-items)) 12)
+  (perform-menu-command! "Clear Recent") (settle)
+  (check-equal? (car ran) 'clear))
+
+(test-case "a menu command edits the front window's focused field, and works after the window the bar was set for closed (#83)"
+  (define ran '())
+  (define edit (for/list ([id '(select-all cut)] [key '(#\a #\x)])
+                 (action id (symbol->string id) #:keys `((meta ,key)) #:edit id #:enabled? #f #:run (lambda () (set! ran (cons id ran))))))
+  (define plain (action 'plain "Plain" #:run (lambda () (set! ran (cons 'plain ran)))))
+  (define kept (clipboard-text))
+  (set-menu-bar! (menu-bar (bar-menu "Edit" edit plain)))
+  (define other (text-field "second"))
+  (define w3 (open-window (column other) #:width 200 #:height 80 #:theme light-theme))
+  (root-focus! (window-root w3) other) (settle)
+  (define (state t open?) (car (menu-item-state t #:open? open?)))
+  (check-true (state "cut" #f) "its key is taken, though the application's own is not enabled")
+  (check-false (state "cut" #t) "with nothing selected it is grey in the open menu (#193)")
+  (check-true (state "select-all" #t))
+  (text-field-select-all! other) (settle)
+  (check-true (state "cut" #t))
+  (root-focus! (window-root w3) #f) (settle)
+  (check-false (state "cut" #t) "no element takes it")
+  (check-true (state "Plain" #t))
+  (root-focus! (window-root w3) other) (settle)
+  (define before (text-field-value name))
+  (perform-menu-command! "select-all") (perform-menu-command! "cut") (settle)
+  (check-equal? (list (text-field-value other) (text-field-value name) ran) (list "" before '()))
+  (check-equal? (clipboard-text) "second")
+  (window-close! w3) (settle)
+  (perform-menu-command! "Plain") (settle)
+  (check-equal? ran '(plain))
+  (set-clipboard-text! (or kept "")))
 
 ;; ---- host services: the work queue, timers, the clipboard, the appearance, the file panels ----------
 

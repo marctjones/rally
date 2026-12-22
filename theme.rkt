@@ -19,6 +19,7 @@
 ;;   (call-with-theme t thunk)             draw with t: a control's own theme, for one paint
 ;;   (set-theme-source! thunk)             the app's theme when no drawing names one: a thunk, asked
 ;;                                         each time, so it can follow light and dark itself
+;;   (has-theme-source?)                   whether the app has set one
 ;;
 ;; Which theme a drawing uses: the one call-with-theme names for its dynamic extent (a control with
 ;; a theme of its own paints under it), else the app's source, else rally's own light theme. A
@@ -62,7 +63,8 @@
   [theme-set-control (-> theme? symbol? list? theme?)]
   [current-theme (-> theme?)]
   [call-with-theme (-> (or/c #f theme?) (-> any) any)]
-  [set-theme-source! (-> (or/c #f (-> theme?)) void?)]))
+  [set-theme-source! (-> (or/c #f (-> theme?)) void?)]
+  [has-theme-source? (-> boolean?)]))
 
 ;; controls: element type name -> its element style, a list of rules (style.rkt's `rule`), in order;
 ;; app-rules: the same, appended by the application (theme-refine), applied after them.
@@ -138,6 +140,7 @@
 
 (define theme-source #f)
 (define (set-theme-source! thunk) (set! theme-source thunk))
+(define (has-theme-source?) (and theme-source #t))
 
 (define drawing-theme (make-parameter #f))
 (define (current-theme) (or (drawing-theme) (and theme-source (theme-source)) default-theme))

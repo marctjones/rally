@@ -17,13 +17,16 @@
 ;;       type 'compose: the composition so far (Japanese before conversion, a dead key's accent),
 ;;       drawn inline at the caret; "" ends it. start, length: its selected part, in characters.
 ;;       type 'commit: text to insert (the composition's result); start and length are 0.
+;;   (edit-event type time)                      an editing command chosen from a menu, for the element with the
+;;       focus: 'copy 'cut 'paste 'select-all 'undo 'redo. An element that edits text answers #t; when none
+;;       does, the application's own command runs (root.rkt's root-perform!)
 ;;   mods: a list of 'shift 'control 'alt 'meta
 ;;
 ;; event-type, event-mods and event-time read any of them; event-at moves a positioned one.
 (require racket/contract/base)
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (provide (struct-out pointer-event) (struct-out wheel-event) (struct-out key-event) (struct-out focus-event)
-         (struct-out text-event)
+         (struct-out text-event) (struct-out edit-event)
          (contract-out
           [event? (-> any/c boolean?)]
           [event-type (-> event? symbol?)]
@@ -43,6 +46,7 @@
 (struct key-event (type key mods time) #:transparent)
 (struct focus-event (type) #:transparent)
 (struct text-event (type text start length time) #:transparent)
+(struct edit-event (type time) #:transparent)
 
 (define (now) (current-inexact-milliseconds))
 (define (make-pointer-event type #:x [x 0] #:y [y 0] #:button [button #f] #:clicks [clicks 1]
@@ -51,16 +55,18 @@
 (define (make-key-event type key #:mods [mods '()] #:time [time (now)])
   (key-event type key mods time))
 
-(define (event? v) (or (pointer-event? v) (wheel-event? v) (key-event? v) (focus-event? v) (text-event? v)))
+(define (event? v) (or (pointer-event? v) (wheel-event? v) (key-event? v) (focus-event? v) (text-event? v) (edit-event? v)))
 (define (event-type e)
   (cond [(pointer-event? e) (pointer-event-type e)] [(wheel-event? e) 'wheel]
-        [(key-event? e) (key-event-type e)] [(text-event? e) (text-event-type e)] [else (focus-event-type e)]))
+        [(key-event? e) (key-event-type e)] [(text-event? e) (text-event-type e)]
+        [(edit-event? e) (edit-event-type e)] [else (focus-event-type e)]))
 (define (event-mods e)
   (cond [(pointer-event? e) (pointer-event-mods e)] [(wheel-event? e) (wheel-event-mods e)]
         [(key-event? e) (key-event-mods e)] [else '()]))
 (define (event-time e)
   (cond [(pointer-event? e) (pointer-event-time e)] [(wheel-event? e) (wheel-event-time e)]
-        [(key-event? e) (key-event-time e)] [(text-event? e) (text-event-time e)] [else (now)]))
+        [(key-event? e) (key-event-time e)] [(text-event? e) (text-event-time e)]
+        [(edit-event? e) (edit-event-time e)] [else (now)]))
 (define (event-x e) (cond [(pointer-event? e) (pointer-event-x e)] [(wheel-event? e) (wheel-event-x e)] [else 0]))
 (define (event-y e) (cond [(pointer-event? e) (pointer-event-y e)] [(wheel-event? e) (wheel-event-y e)] [else 0]))
 

@@ -180,8 +180,7 @@ property after construction; they change the signal they passed.
 
 A property given a signal follows it: `bind-property!` observes the signal and sets the local value on each
 change. Later values are checked against the property's contract too: one that fails is reported through the
-invoker and the last good value stays (`check-bound-values?` turns this off). One gap: the observer is held through
-a weak box and removed at the first change after the garbage collector clears it (#31).
+invoker and the last good value stays (`check-bound-values?` turns this off). An element in no root follows nothing (section 5, "Lifetimes").
 
 ### The tree and invalidation
 
@@ -243,11 +242,22 @@ properties given signals follow them. There is no view value and no general reco
 
 ### Lifetimes
 
-Today an observer, `keyed-children!`'s among them, stops at the first change after the garbage collector clears its
-weak box.
-The target (#31, #140): an element subscribes its bound properties when it is attached to a root and unsubscribes
-when detached; the same moment lazily creates and shuts a custodian for the element's tasks and subscriptions
-(`task-view`, `subscribe!`), whose results arrive through `signal-post!`.
+An element is attached while a root holds its tree, as the window's tree or as an overlay (#31).
+
+- **What Rally follows for it**, a bound property's signal and a keyed view's list, is observed only while it is
+  attached. That starts and stops inside the change to the tree, and an element that joins catches up with its signals
+  before it is laid out. A pane behind another tab or a closed popup's content therefore costs a signal nothing, and an
+  element that is gone leaves nothing on one. The other side of it: a property of an element in no root is what it was.
+- **What an application ties to it** goes through `while-attached!`: a procedure that runs each time the element joins
+  a root, under a custodian that is shut down when it leaves, and that may give a procedure to call first. Both run
+  once the frame's layout is done, through the invoker, so a move within a frame neither stops nor starts anything and
+  application code never runs inside a layout. `place-view`'s thread and an open popup's overlay are tied this way.
+- A host calls `root-close!` when its window has closed. For a root dropped without it, Rally's own observers still hold
+  their elements weakly.
+- An element is in one container, and an error names both when a second is to take it (#63). In a view's new inputs an
+  element may stand elsewhere than before, and moves.
+
+Still to come: `task-view` and `subscribe!` over `while-attached!`, with results through `signal-post!` (#140).
 
 ## 6. Layout, styles, input and the frame
 
@@ -267,10 +277,12 @@ tokens imported from a pinned Avalonia release by `tools/import-fluent-tokens.rk
 unchecked. Gap: a theme's axes and roles have no schema (#33).
 
 **Input** (`input.rkt`): host-neutral transparent structs: `pointer-event`, `wheel-event`, `key-event`,
-`focus-event`, `text-event` (an input method's composition or commit). Hosts normalise once; the root routes to
+`focus-event`, `text-event` (an input method's composition or commit), `edit-event` (Copy, Paste, Undo and the like,
+chosen from a menu, #83). Hosts normalise once; the root routes to
 the target and bubbles through ancestors until a handler answers `#t`. That protocol is for element authors.
 Applications pass actions, bind keys with `#:keys` (a key to an action or a thunk), and give `#:context-menu` a
-list of actions.
+list of actions. An action that is a standard editing command says so (`#:edit 'copy`): a menu offers it to the
+element with the focus first (`root-perform!`), and runs the application's own procedure when no element takes it.
 
 **The root and the frame** (`root.rkt`): one root per window holds the tree and runs a frame in phases, each
 skipped when clean: style, layout, damage (at most six rectangles), then the accessibility update. Handlers only
@@ -598,6 +610,11 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
   `(el arg)`, `#:keys` thunks, context-menu thunks) become actions and value callbacks.
 - A key is written with its modifiers in any order, and `'meta` is the system's shortcut key; `keys.rkt` turns a
   key as written and a key as pressed into one chord, for `#:keys`, the menu bar and described views alike (#163).
+- A submenu (#79) is data too: `(bar-submenu label item ...)`, to any depth, an item wherever an action or a
+  command is one. In a drawn menu its row shows a menu of its own, an overlay beside the row, while it is
+  highlighted; Right, Return or a click goes in, Left or Escape comes out one level, and a command at any depth
+  closes the chain, each menu telling its opener. The macOS menu bar keeps a nested `NSMenu` per submenu and
+  updates it in place; a toolbar shows a button that opens the menu. Windows shows the commands flat (#194).
 - `#:keys` maps keys to actions; a context menu is a list of actions; the menu bar data in `menu-bar.rkt` is
   built from actions. Done when the menu bar, a toolbar and a context menu in one test come from one list of
   actions on every host.
@@ -766,8 +783,8 @@ Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to bu
 - **A late answer does not undo typing.** What a person changes shows at once and is reported. A description that
   gives back a value already reported is an echo and is not set; any other new value is.
 - `controls/place-view.rkt` shows what another place puts on a place channel, and sends the events back. Neither
-  side waits for the other, and of descriptions that arrive together only the last is drawn. The thread that reads
-  the channel lives as long as the custodian the view was made under, until views have lifetimes of their own (#31).
+  side waits for the other, and of descriptions that arrive together only the last is drawn. A thread reads
+  the channel while the view is in a root; out of one, descriptions wait on the channel.
 - `tools/skip-bench.rkt`, 10,000 rows of two texts (macOS, 2026-12-21): drawing an equal description takes about
   10 ms, and one with a single row changed 15 ms, both after the description is made.
 

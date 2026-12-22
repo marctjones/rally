@@ -23,7 +23,7 @@
          text-length text-byte-length text-line-count
          text->string text->bytes text-ref-string text-char-ref
          text-replace text-insert text-delete text-append
-         text-offset->line text-line->offset text-line-end text-line-string
+         text-offset->line text-line->offset text-line-end text-line-string text-lines-in
          text-offset->byte text-chunks text-shared-ends
          text-chunk-max text-chunk-min
          ;; for tests and benchmarks
@@ -359,6 +359,28 @@
      (define nl (sub1 (text-line->offset t (add1 line))))
      ;; a "\r" before the "\n" is on this line: the character there would be a "\n" were the line empty
      (if (and (> nl 0) (char=? (text-char-ref t (sub1 nl)) #\return)) (sub1 nl) nl)]))
+
+;; The lines that meet [from, to], as (vector line start end): what text-offset->line, text-line->offset and
+;; text-line-end say of each, for one reading of the stretch (not of the first line's start, which may be far back).
+(define (text-lines-in t from to)
+  (check-range 'text-lines-in t from to)
+  (define first-line (text-offset->line t from))
+  (define first-start (text-line->offset t first-line))
+  ;; the lines whose break is in the stretch, the last one first, and the line and start of the one after them
+  (define at from) (define line first-line) (define start first-start)
+  (define return? (and (> from first-start) (char=? (text-char-ref t (sub1 from)) #\return)))
+  (define broken '())
+  (for-each-slice t from to
+                  (lambda (bs a b)
+                    (for ([i (in-range a b)])
+                      (define c (unsafe-bytes-ref bs i))
+                      (when (unsafe-fx= c 10)
+                        (set! broken (cons (vector line start (if return? (sub1 at) at)) broken))
+                        (set! line (add1 line))
+                        (set! start (add1 at)))
+                      (set! return? (unsafe-fx= c 13))
+                      (unless (unsafe-fx= (unsafe-fxand c #xC0) #x80) (set! at (unsafe-fx+ at 1))))))
+  (reverse (cons (vector line start (text-line-end t line)) broken)))
 
 (define (text-line-string t line)
   (text-ref-string t (text-line->offset t line) (text-line-end t line)))

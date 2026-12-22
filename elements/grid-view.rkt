@@ -58,7 +58,7 @@
          "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../root.rkt" "../input.rkt" "../private/paste.rkt"
          "../grid-source.rkt" "../field-model.rkt" (only-in "../accessibility.rkt" vnode) "../private/scroll-bar.rkt"
          (only-in "../look.rkt" text-size fit-text draw-label! box-pad-x focus-margin)
-         "../controls/base.rkt" (only-in "text-field.rkt" draw-text-input* text-input-key text-input-arrow text-input-scroll line-break-symbols))
+         "../controls/base.rkt" (only-in "text-field.rkt" draw-text-input* text-input-edit text-input-key text-input-arrow text-input-scroll line-break-symbols))
 (define index/c exact-nonnegative-integer?)
 (provide grid-view grid-view-type
          (contract-out
@@ -447,6 +447,22 @@
            ;; a shortcut the editor does not use: commit, then let the application have it
            [else (when (or (shortcut? e) (mod? e 'control) (mod? e 'meta)) (grid-view-commit! el)) #f])]))
 
+;; An editing command from a menu: all of it for the cell being edited; else Select All, and the rest is the
+;; application's, whose data it is.
+(define (on-edit-command el e)
+  (define edit* (event-type e))
+  (cond
+    [(grid-view-editing? el)
+     (define r (text-input-edit (vector-ref (edit el) 2) edit*))
+     (cond [(eq? r 'paste) (paste-draft! el)]
+           [(not (eq? r #t)) (update-draft! el r)])
+     #t]
+    [(eq? edit* 'select-all) (and (current el) (select-all! el))]
+    [else #f]))
+(define (select-all! el)
+  (select! el (grid-selection 0 0 (sub1 (nrows el)) (sub1 (ncols el))) #:scroll-to 'active)
+  #t)
+
 (define (on-grid-key el e)
   (define k (key-event-key e))
   (define shift? (mod? e 'shift)) (define cmd? (shortcut? e))
@@ -454,7 +470,7 @@
   (define (go! dr dc) (move! el dr dc #:extend? shift? #:edge? cmd?) #t)
   (cond
     [(not s) #f]
-    [(and cmd? (eqv? k #\a)) (select! el (grid-selection 0 0 (sub1 (nrows el)) (sub1 (ncols el))) #:scroll-to 'active) #t]
+    [(and cmd? (eqv? k #\a)) (select-all! el)]
     [(eq? k 'up) (go! -1 0)]
     [(eq? k 'down) (go! 1 0)]
     [(eq? k 'left) (go! 0 -1)]
@@ -601,6 +617,7 @@
               ;; a key the grid does not use: the application's (its keymap, its menus' shortcuts)
               (let ([f (property el 'on-key)]) (and f (perform #:default #f f e) #t))))]
     [(compose commit) (and (element-enabled? el) (on-text el e))]
+    [(copy cut paste select-all undo redo) (and (element-enabled? el) (on-edit-command el e))]
     [(pointer-down) (on-pointer-down el e)]
     [(pointer-move) (on-pointer-move el e)]
     [(pointer-up) (hash-remove! (data el) 'drag) (when (scroll-bar-release! el) (invalidate! el '(paint))) #t]
@@ -842,6 +859,11 @@
   #:intrinsic intrinsic
   #:paint paint
   #:on-event on-event
+  #:edits (lambda (el)
+            (cond [(not (element-enabled? el)) (hasheq)]
+                  [(grid-view-editing? el) (field-edits (vector-ref (edit el) 2))]
+                  [(current el) (hasheq 'select-all #t)]
+                  [else (hasheq)]))
   #:focusable? #t
   #:role 'grid
   ;; 'select takes a key as the rows' nodes have them: '(cell r c), or '(row r) for the whole row

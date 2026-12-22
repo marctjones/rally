@@ -183,6 +183,7 @@
     (set-native-window-closed?! nw #t)
     (define s (native-window-session nw))
     (when s (detach-accessibility! s))
+    (root-close! (native-window-root nw))
     ((backend-window-close! (native-window-backend nw)) (native-window-handle nw))
     (hash-remove! windows (native-window-handle nw)))
   (void))
@@ -202,6 +203,12 @@
      (define k (hash-ref choosers (host-choice-made-token e) #f))
      (hash-remove! choosers (host-choice-made-token e))
      (when k (perform k (host-choice-made-index e)))]
+    ;; a menu-bar.rkt command's action (the backend passes it as the id). The bar may be the application's, so
+    ;; the action runs even when its window has closed
+    [(host-menu? e)
+     (define a (host-menu-id e))
+     (define nw (window-of (host-menu-window e)))
+     (when (procedure? a) (if nw (root-perform! (native-window-root nw) a) (perform a)))]
     [(host-appearance? e)
      (for ([nw (in-hash-values windows)] #:when (native-window-follow nw))
        (define t (perform #:default #f (native-window-follow nw) (host-appearance-mode e)))
@@ -230,8 +237,6 @@
          [(host-key? e) (root-key! r (host-key-type e) (host-key-key e) #:mods (host-key-mods e))]
          [(host-text? e) (text-input! r e)]
          [(host-focus? e) (perform (native-window-on-activate nw) (host-focus-in? e))]
-         ;; a menu-bar.rkt command's action (the backend passes it as the id)
-         [(host-menu? e) (let ([a (host-menu-id e)]) (when (procedure? a) (perform a)))]
          [(host-accessibility-action? e)
           (define s (native-window-session nw))
           ;; AccessKit's click is press, toggle or select, whichever the node has
@@ -245,7 +250,7 @@
         [(host-key? e) (host-key-window e)] [(host-text? e) (host-text-window e)]
         [(host-resize? e) (host-resize-window e)] [(host-frame? e) (host-frame-window e)]
         [(host-close? e) (host-close-window e)] [(host-focus? e) (host-focus-window e)]
-        [(host-menu? e) (host-menu-window e)] [(host-accessibility-action? e) (host-accessibility-action-window e)]
+        [(host-accessibility-action? e) (host-accessibility-action-window e)]
         [(host-file-chosen? e) (host-file-chosen-window e)]
         [(host-choice-made? e) (host-choice-made-window e)]
         [else #f]))

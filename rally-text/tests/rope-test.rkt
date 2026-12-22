@@ -25,6 +25,16 @@
   (check-equal? (text-line-string t 3) "three")
   (check-equal? (text->string t) "one\r\ntwo\rstill two\nthree"))
 
+(test-case "the lines of every stretch, with either line break"
+  (define t (string->text "one\r\n\r\ntw\ro\n\n\u00e9nd"))
+  (for* ([a (in-range (add1 (text-length t)))] [b (in-range a (add1 (text-length t)))])
+    (check-equal? (text-lines-in t a b)
+                  (for/list ([line (in-range (text-offset->line t a) (add1 (text-offset->line t b)))])
+                    (vector line (text-line->offset t line) (text-line-end t line)))
+                  (format "~a to ~a" a b)))
+  (check-equal? (text-lines-in empty-text 0 0) (list (vector 1 0 0)))
+  (check-exn exn:fail:contract? (lambda () (text-lines-in t 0 100))))
+
 (test-case "a snapshot is the old value"
   (define t (string->text "hello world"))
   (define t2 (text-replace t 0 5 "goodbye"))
@@ -50,6 +60,10 @@
   (unless (string=? s "")
     (define a (random (string-length s)))
     (define b (+ a (random (add1 (- (string-length s) a)))))
+    (check-equal? (text-lines-in t a b)
+                  (for/list ([line (in-range (text-offset->line t a) (add1 (text-offset->line t b)))])
+                    (vector line (line-start s line) (line-end s line)))
+                  where)
     (check-equal? (text-ref-string t a b) (substring s a b) where)
     (check-equal? (text-char-ref t a) (string-ref s a) where)))
 

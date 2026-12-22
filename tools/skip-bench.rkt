@@ -12,7 +12,7 @@
 ;;   described    a data-view (rally #127) given an equal description of the rows, and of one changed
 ;; and once, making the elements, for scale. No frame is laid out or painted: a skip needs none.
 (require racket/list racket/format
-         "../element.rkt" "../layout.rkt" "../signal.rkt" "../elements/text.rkt" "../elements/signal-view.rkt"
+         "../element.rkt" "../root.rkt" "../layout.rkt" "../signal.rkt" "../elements/text.rkt" "../elements/signal-view.rkt"
          "../view-data.rkt" "../controls/data-view.rkt")
 
 (define n (let ([v (current-command-line-arguments)]) (if (zero? (vector-length v)) 10000 (string->number (vector-ref v 0)))))
@@ -39,12 +39,14 @@
 (report "one row" (median-ms (lambda () (set! turn (add1 turn)) (view (items turn))) (lambda (i) (update-element! el i))))
 (define list-signal (signal (items) #:equal? eq?))
 (define small (keyed-view list-signal row-inputs #:key car))
+(void (make-root small))      ; a view follows its signal while it is in a root
 (report "keyed list" (median-ms items (lambda (its) (signal-set! list-signal its))))
 
 (define (describe its)
   (apply column/data (for/list ([it (in-list its)]) (row/data #:key (car it) (text/data (cdr it)) (text/data "detail")))))
 (define described (signal (describe (items)) #:equal? eq?))
 (define shown (data-view described))
+(void (make-root shown))
 (void (signal-view-child shown))
 (define (redraw d) (signal-set! described d) (signal-view-child shown))
 (report "described" (median-ms (lambda () (describe (items))) redraw))

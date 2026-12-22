@@ -29,7 +29,8 @@
 (require racket/contract/base racket/list racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt"
          "../layout.rkt" "../root.rkt" "../input.rkt" "../accessibility.rkt" "../menu-bar.rkt"
          (only-in "../look.rkt" text-size draw-label! label-layout) (only-in "../text-layout.rkt" text-layout-selection) "../controls/base.rkt"
-         (only-in "../controls/menu.rkt" menu menu-item menu-item? menu-item-enabled? menu-entries menu-set-entries!)
+         (only-in "../controls/menu.rkt" menu menu-item menu-item? menu-item-enabled? menu-entries menu-set-entries!
+                  menu-close-submenu!)
          "popup.rkt")
 (define os/c (or/c 'macosx 'windows 'unix))
 (provide menu-strip-type menu-bar-frame-type
@@ -59,18 +60,29 @@
 (define (titles el) (map (lambda (m) (menu-label-text (bar-menu*-label m))) (menus el)))
 (define (mnemonics el) (assign-mnemonics (map bar-menu*-label (menus el))))
 
+;; What the element that had the focus before the bar took it does with the editing commands now. Kept while a
+;; menu is open, when the focus is the menu's.
+(define (edits-now el)
+  (define r (root-of el))
+  (or (data el 'edits)
+      (if r (root-edits r #:from (data el 'return-focus)) (hasheq))))
+
 ;; The menu's entries for controls/menu.rkt: labels keep their marks (the menu shows them without),
 ;; shortcuts become text in the system's terms.
 (define (entries-of el i)
+  (define edits (edits-now el))
   (define os (property el 'os))
-  (for/list ([c (in-list (bar-menu*-items (list-ref (menus el) i)))])
-    (if (menu-separator? c)
-        'separator
-        (menu-item (menu-command*-label c) (menu-command*-action c)
-                   #:enabled? (menu-command*-enabled? c)
-                   #:shortcut (let ([s (menu-command*-shortcut c)]) (and s (shortcut->string s #:os os)))
-                   #:check (menu-command-check c)
-                   #:icon (menu-command*-icon c)))))
+  (let entries ([items (bar-menu*-items (list-ref (menus el) i))])
+    (for/list ([c (in-list items)])
+      (cond
+        [(menu-separator? c) 'separator]
+        [(bar-submenu*? c) (struct-copy bar-submenu* c [items (entries (bar-submenu*-items c))])]
+        [else
+         (menu-item (menu-command*-label c) (menu-command*-action c)
+                    #:enabled? (menu-command-ready? c edits)
+                    #:shortcut (let ([s (menu-command*-shortcut c)]) (and s (shortcut->string s #:os os)))
+                    #:check (menu-command-check c)
+                    #:icon (menu-command*-icon c))]))))
 
 ;; ---- geometry ---------------------------------------------------------------------------------------
 
@@ -111,6 +123,8 @@
 (define (close-menu! el)
   (define p (data el 'popup)) (define m (data el 'menu)) (define r (root-of el))
   (data! el 'open #f) (data! el 'popup #f) (data! el 'menu #f)
+  (when m (menu-close-submenu! m))
+  (data! el 'edits #f)
   (when (and r m (memq m (root-overlays r))) (root-close-overlay! r m))
   (when (and p (memq p (element-children el))) (remove-child! el p))
   (changed! el))
@@ -118,6 +132,7 @@
 (define (open-menu! el i #:keyboard? keyboard?)
   (close-menu! el)
   (define n (length (menus el)))
+  (define edits (edits-now el))
   (define m (menu (entries-of el i)
                   #:on-close (lambda () (ran! el))
                   #:keys (hash 'left (lambda () (step! el -1)) 'right (lambda () (step! el 1)))))
@@ -129,6 +144,7 @@
     (set-property! m 'selected first-on))
   (define p (popup #:open? #t #:anchor (menu-strip-title-rect el i) #:placement 'below m))
   (set-property! p 'on-dismiss (lambda () (dismissed! el p)))
+  (data! el 'edits edits)
   (data! el 'open i) (data! el 'popup p) (data! el 'menu m)
   (when (data el 'active) (data! el 'active i))
   (append-child! el p)
@@ -191,10 +207,10 @@
 ;; character is never taken: it is text.
 (define (shortcut-command el key mods)
   (and (not (and (null? mods) (char? key)))
+       ;; the commands inside submenus too
        (for*/first ([m (in-list (menus el))]
-                    [c (in-list (bar-menu*-items m))]
-                    #:when (and (menu-command*? c)
-                                (shortcut-matches? (menu-command*-shortcut c) key mods #:os (property el 'os))))
+                    [c (in-list (bar-items-commands (bar-menu*-items m)))]
+                    #:when (shortcut-matches? (menu-command*-shortcut c) key mods #:os (property el 'os)))
          (and (menu-command*-enabled? c) c))))
 
 (define (key-hook el)
@@ -224,7 +240,7 @@
          [(shortcut-command el key mods)
           => (lambda (c)
                (when (or (data el 'open) (data el 'active)) (close-menu! el) (leave! el))
-               (perform (menu-command*-action c))
+               (root-perform! (root-of el) (menu-command*-action c))
                #t)]
          [else #f])])))
 

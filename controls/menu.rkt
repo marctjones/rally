@@ -16,6 +16,12 @@
 ;;   an action (action.rkt) is an entry too: its title, its first shortcut in the system's terms, its
 ;;       icon, and whether it is enabled and checked when the menu opens. A list of entries is all an element's #:context-menu
 ;;       needs: (button "Copy" #:context-menu (list copy paste menu-separator select-all))
+;;   (menu-submenu label entry ... #:enabled? #t)           a submenu: a row that
+;;       shows a menu of its own beside it while it is highlighted. menu-bar.rkt's bar-submenu is one too
+;;       (the same value, holding actions and commands), and a bar's menu-command is an entry, so a menu
+;;       bar's list serves a context menu. Right, Return, Space or a click goes into
+;;       that menu, and Left or Escape comes back out, one level; a command chosen anywhere closes them
+;;       all, as does a press outside. Its entries are what a menu's are, so submenus nest.
 ;;   menu-separator                                         a line between groups
 ;;   (menu entries #:on-close thunk #:keys hash)            the element; (menu-entries m) gives them
 ;;       back. on-close runs when an item runs, before its action. keys: more key bindings, as an
@@ -27,11 +33,21 @@
 ;; wrapping; Home, End; a letter jumps (or runs the item it marks); Return, Space or a click runs;
 ;; Escape closes (the root's).
 (require racket/contract/base "../private/element.rkt" "../action.rkt" "../root.rkt" "../item-source.rkt" (only-in "../icon.rkt" icon-name?)
-         (only-in "../menu-bar.rkt" menu-label-text menu-label-mnemonic menu-separator shortcut->string)
+         (only-in "../menu-bar.rkt" menu-label-text menu-label-mnemonic menu-separator shortcut->string
+                  bar-submenu* bar-submenu*? bar-submenu*-label bar-submenu*-items bar-submenu*-enabled?
+                  menu-command*? menu-command*-label menu-command*-action menu-command*-enabled?
+                  menu-command*-shortcut menu-command*-icon menu-command-check)
+         (only-in racket/list flatten)
+         "../geom.rkt"
          "../elements/list-view.rkt")
 (struct menu-item (label action enabled? shortcut check icon) #:transparent)
-(define entries/c (listof (or/c menu-item? 'separator)))
-(define given/c (listof (or/c menu-item? action? 'separator)))
+;; What a menu takes: its own items, actions, a bar's commands, separators, and submenus of these.
+(define (menu-entry? v)
+  (or (menu-item? v) (action? v) (eq? v 'separator) (menu-command*? v)
+      (and (bar-submenu*? v) (andmap menu-entry? (bar-submenu*-items v)))))
+(define entry/c menu-entry?)
+(define entries/c (listof (or/c menu-item? 'separator bar-submenu*?)))
+(define given/c (listof menu-entry?))
 (define keys/c (hash/c (or/c char? symbol? (listof (or/c char? symbol?))) (procedure-arity-includes/c 0)
                        #:flat? #t))
 (provide (contract-out
@@ -40,21 +56,32 @@
                   (->* (string? (-> any)) (#:enabled? boolean? #:shortcut (or/c #f string?)
                                            #:check (or/c #f 'off 'on) #:icon (or/c #f icon-name?))
                        menu-item?)]
+          [menu-submenu (->* (string?) (#:enabled? any/c) #:rest (listof (or/c entry/c (listof entry/c))) bar-submenu*?)]
           [menu? (-> any/c boolean?)]
+          [menu-entry? (-> any/c boolean?)]
           [menu-entries (-> menu? entries/c)]
           [menu-set-entries! (-> menu? given/c void?)]
           [menu-highlight (-> menu? (or/c #f exact-nonnegative-integer?))]
+          [menu-open-submenu (-> menu? (or/c #f menu?))]
+          [menu-close-submenu! (-> menu? void?)]
           [menu-activate! (-> menu? exact-nonnegative-integer? void?)])
          menu-separator menu-item? menu-item-label menu-item-enabled? menu-item-shortcut menu-item-action
          menu-item-check menu-item-icon)
 
 (define (make-menu-item label action #:enabled? [enabled? #t] #:shortcut [shortcut #f] #:check [check #f] #:icon [icon #f])
   (menu-item label action enabled? shortcut check icon))
+(define (menu-submenu label #:enabled? [enabled? #t] . entries) (bar-submenu* label (flatten entries) (and enabled? #t)))
 (define (as-item e)
   (cond [(action? e)
          (define keys (action-keys e))
-         (menu-item (action-title e) e (action-enabled-now? e) (and (pair? keys) (shortcut->string (car keys)))
+         (menu-item (action-title e) e (action-offered? e) (and (pair? keys) (shortcut->string (car keys)))
                     (action-check-now e) (action-icon e))]
+        [(menu-command*? e)
+         (define s (menu-command*-shortcut e))
+         (menu-item (menu-command*-label e) (menu-command*-action e) (menu-command*-enabled? e)
+                    (and s (shortcut->string s)) (menu-command-check e) (menu-command*-icon e))]
+        ;; a submenu's entries are items too, so that new entries are compared as what they show
+        [(bar-submenu*? e) (bar-submenu* (bar-submenu*-label e) (map as-item (bar-submenu*-items e)) (bar-submenu*-enabled? e))]
         [else e]))
 ;; menu-separator is menu-bar.rkt's, the same binding, so both modules can be required together
 
@@ -62,43 +89,150 @@
 ;; new entries keeps its highlight where it was
 (define (entries-source entries)
   (define (command p) (and (menu-item? (cdr p)) (cdr p)))
+  (define (submenu p) (and (bar-submenu*? (cdr p)) (cdr p)))
   (list-source (for/list ([e (in-list entries)] [i (in-naturals)]) (cons i e))
                #:key car
                #:presents cdr
-               #:label (lambda (p) (if (command p) (menu-label-text (menu-item-label (command p))) ""))
-               #:enabled? (lambda (p) (and (command p) (menu-item-enabled? (command p))))
-               #:detail (lambda (p) (and (command p) (menu-item-shortcut (command p))))
+               #:label (lambda (p) (cond [(command p) (menu-label-text (menu-item-label (command p)))]
+                                         [(submenu p) (menu-label-text (bar-submenu*-label (submenu p)))]
+                                         [else ""]))
+               #:enabled? (lambda (p) (cond [(command p) (menu-item-enabled? (command p))]
+                                            [(submenu p) (bar-submenu*-enabled? (submenu p))]
+                                            [else #f]))
+               ;; a submenu's row points to where its menu opens
+               #:detail (lambda (p) (cond [(command p) (menu-item-shortcut (command p))] [(submenu p) "\u25B8"] [else #f]))
                #:checked? (lambda (p) (and (command p) (menu-item-check (command p))))
                ;; the mark of a check item is in the icon's place
                #:icon (lambda (p) (and (command p) (not (menu-item-check (command p))) (menu-item-icon (command p))))
                #:separator? (lambda (p) (eq? (cdr p) menu-separator))))
 
-;; Runs entry i, as a click on it does: the menu closes, then on-close, then the action.
+;; ---- submenus ---------------------------------------------------------------------------------------
+;; A menu's submenu is a menu of its own in an overlay beside the row. element-data: 'menu-sub, the open
+;; one as (cons index menu); 'menu-parent on that menu.
+
+(define (root-of el) (let ([o (element-owner (element-root el))]) (and o (o 'root))))
+(define (open-sub el) (hash-ref (element-data el) 'menu-sub #f))
+(define (menu-open-submenu el) (let ([s (open-sub el)]) (and s (cdr s))))
+(define (submenu-at el i)
+  (define entries (menu-entries el))
+  (define e (and i (< i (length entries)) (list-ref entries i)))
+  (and (bar-submenu*? e) (bar-submenu*-enabled? e) e))
+
+;; Closes el's open submenu, and that one's, without a word to anyone.
+(define (menu-close-submenu! el)
+  (define s (open-sub el))
+  (when s
+    (hash-remove! (element-data el) 'menu-sub)
+    (menu-close-submenu! (cdr s))
+    (define r (root-of el))
+    (when (and r (memq (cdr s) (root-overlays r))) (root-close-overlay! r (cdr s))))
+  (void))
+
+;; el and all above it are done with: a command ran in a menu below, or the pointer was pressed outside.
+;; Each closes and says so (on-close), up to the first menu, whose on-close is its opener's.
+(define (close-up! el)
+  (menu-close-submenu! el)
+  (define r (root-of el))
+  (when (and r (memq el (root-overlays r))) (root-close-overlay! r el))
+  (define on-close (hash-ref (element-data el) 'menu-on-close #f))
+  (when on-close (perform on-close))
+  (void))
+
+;; Shows entry i's submenu beside its row, the keys still el's; -> the submenu, or #f when i is not one.
+(define (show-submenu! el i)
+  (define sub (submenu-at el i))
+  (define now (open-sub el))
+  (define r (root-of el))
+  (cond
+    [(not (and sub r)) (menu-close-submenu! el) #f]
+    [(and now (= (car now) i)) (cdr now)]
+    [else
+     (menu-close-submenu! el)
+     (define given (hash-ref (element-data el) 'menu-keys (hash)))
+     (define child
+       (menu (bar-submenu*-items sub)
+             #:on-close (lambda () (hash-remove! (element-data el) 'menu-sub) (close-up! el))
+             ;; Left and Escape come back out, one level; what else the opener bound (a bar's Right) holds
+             ;; here too
+             #:keys (let ([back (lambda () (menu-close-submenu! el))])
+                      (hash-set (hash-set given 'left back) 'escape back))))
+     (hash-set! (element-data child) 'menu-parent el)
+     (hash-set! (element-data el) 'menu-sub (cons i child))
+     (define b (element-absolute-bounds el)) (define row (list-view-row-rect el i))
+     (root-open-overlay! r child #f #f
+                         #:anchor (rect (+ (rect-x b) (rect-x row)) (+ (rect-y b) (rect-y row)) (rect-w row) (rect-h row))
+                         #:placement 'right #:modal? #t
+                         ;; a press outside: the whole chain goes
+                         #:on-dismiss (lambda () (hash-remove! (element-data el) 'menu-sub) (close-up! el)))
+     child]))
+
+;; Goes into entry i's submenu: the keys are its own, on its first command.
+(define (enter-submenu! el i)
+  (define child (show-submenu! el i))
+  (define r (root-of el))
+  (when (and child r)
+    (unless (menu-highlight child)
+      (set-property! child 'selected
+                     (for/first ([e (in-list (menu-entries child))] [j (in-naturals)]
+                                 #:when (or (and (menu-item? e) (menu-item-enabled? e)) (submenu-at child j)))
+                       j)))
+    (root-focus! r child))
+  (void))
+
+;; The highlight moved to entry i: its submenu shows, and any other goes. A menu the pointer has come into
+;; takes the keys.
+(define (highlighted! el i)
+  (show-submenu! el i)
+  (define r (root-of el))
+  (when (and r (hash-ref (element-data el) 'menu-parent #f) (not (eq? (root-focused r) el)))
+    (root-focus! r el)))
+
+;; Runs entry i, as a click on it does: a submenu is gone into; for a command the menus close, each with its
+;; on-close, and then the action runs.
 (define (menu-activate! el i)
   (define entries (menu-entries el))
   (define e (and (< i (length entries)) (list-ref entries i)))
-  (when (and (menu-item? e) (menu-item-enabled? e))
-    (define owner (element-owner (element-root el)))
-    (when owner (root-close-overlay! (owner 'root) el))
-    (define on-close (hash-ref (element-data el) 'menu-on-close #f))
-    (when on-close (perform on-close))
-    (perform (menu-item-action e)))
+  (cond
+    [(submenu-at el i) (enter-submenu! el i)]
+    [(and (menu-item? e) (menu-item-enabled? e))
+     (define r (root-of el))
+     ;; what the first menu of the chain was opened at (a context menu's element)
+     (define from (let up ([m el])
+                    (define parent (hash-ref (element-data m) 'menu-parent #f))
+                    (if parent (up parent) (hash-ref (element-data m) 'opened-at #f))))
+     (close-up! el)
+     ;; an editing command goes to the element with the focus, or to what the menu opened at
+     (if r
+         (root-perform! r (menu-item-action e) #:from from)
+         (perform (menu-item-action e)))]
+    [else (void)])
   (void))
 
-;; The letters the entries mark, each bound to run its entry; extra bindings (a bar's) are kept.
+;; The letters the entries mark, each bound to run its entry; extra bindings (a bar's) are kept. Right goes
+;; into the highlighted submenu, else does what the opener bound it to.
 (define (bind-keys! el)
   (define entries (menu-entries el))
+  (define given (hash-ref (element-data el) 'menu-keys (hash)))
   (define marks
     (for/fold ([h (hash)]) ([e (in-list entries)] [i (in-naturals)])
-      (define m (and (menu-item? e) (menu-label-mnemonic (menu-item-label e))))
+      (define label (cond [(menu-item? e) (menu-item-label e)] [(bar-submenu*? e) (bar-submenu*-label e)] [else #f]))
+      (define m (and label (menu-label-mnemonic label)))
       (if m (hash-set h m (lambda () (menu-activate! el i))) h)))
-  (set-property! el 'keys (for/fold ([h (hash-ref (element-data el) 'menu-keys (hash))]) ([(k v) (in-hash marks)])
-                            (hash-set h k v))))
+  (define with-right
+    (if (ormap bar-submenu*? entries)
+        (hash-set given 'right
+                  (lambda ()
+                    (define i (menu-highlight el))
+                    (cond [(submenu-at el i) (enter-submenu! el i)]
+                          [(hash-ref given 'right #f) => perform])))
+        given))
+  (set-property! el 'keys (for/fold ([h with-right]) ([(k v) (in-hash marks)]) (hash-set h k v))))
 
 (define (menu given #:on-close [on-close #f] #:keys [keys (hash)])
   (define entries (map as-item given))
   (define el
     (list-view #:source (entries-source entries) #:role 'menu #:style 'menu
+               #:on-select (lambda (p) (highlighted! el (car p)))
                #:on-activate (lambda (p) (menu-activate! el (car p)))))
   (hash-set! (element-data el) 'menu-entries entries)
   (hash-set! (element-data el) 'menu-on-close on-close)
@@ -112,8 +246,13 @@
     (define sel (menu-highlight el))
     (hash-set! (element-data el) 'menu-entries entries)
     (set-property! el 'source (entries-source entries))
-    (set-property! el 'selected (and sel (< sel (length entries)) (menu-item? (list-ref entries sel)) sel))
-    (bind-keys! el))
+    (set-property! el 'selected (and sel (< sel (length entries)) (not (eq? (list-ref entries sel) menu-separator)) sel))
+    (bind-keys! el)
+    ;; an open submenu whose row is still one takes its new entries in place; else it goes
+    (define open (open-sub el))
+    (when open
+      (define still (submenu-at el (car open)))
+      (if still (menu-set-entries! (cdr open) (bar-submenu*-items still)) (menu-close-submenu! el))))
   (void))
 
 (define (menu? v)
@@ -123,4 +262,16 @@
 (define (menu-highlight m) (property m 'selected))
 
 ;; An element's #:context-menu given as a list is built here.
-(set-context-menu-maker! menu)
+;; One that comes made has its editing
+;; commands shown as the element it opens at can do them now.
+(set-context-menu-maker!
+ (lambda (given edits)
+   ;; the editing commands inside submenus too
+   (define (ready e)
+     (define a (and (menu-item? e) (menu-item-action e)))
+     (cond [(and (action? a) (action-edit a)) (struct-copy menu-item e [enabled? (action-ready? a edits)])]
+           [(bar-submenu*? e) (bar-submenu* (bar-submenu*-label e) (map ready (bar-submenu*-items e)) (bar-submenu*-enabled? e))]
+           [else e]))
+   (define el (if (list? given) (menu given) given))
+   (when (menu? el) (menu-set-entries! el (map ready (menu-entries el))))
+   el))

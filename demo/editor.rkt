@@ -126,10 +126,10 @@
     (#px"\\((define|lambda|let|if|cond|for|require|provide|struct)\\b" . keyword) (#px"\\*\\*[^*\n]+\\*\\*" . strong) (#px"`[^`\n]+`" . code)))
 (define longest 4000)   ; of a line's start, so that a line of megabytes costs no more than another
 (define (syntax-source t from to)
-  (for*/list ([line (in-range (text-offset->line t from) (add1 (text-offset->line t to)))]
-              [start (in-value (text-line->offset t line))]
+  (for*/list ([line (in-list (text-lines-in t from to))]
+              [start (in-value (vector-ref line 1))]
               #:when (<= from (+ start longest))
-              [s (in-value (text-ref-string t start (min (text-line-end t line) (+ start longest))))]
+              [s (in-value (text-ref-string t start (min (vector-ref line 2) (+ start longest))))]
               [rule (in-list rules)]
               [m (in-list (regexp-match-positions* (car rule) s))])
     (style-range (+ start (car m)) (+ start (cdr m)) (cdr rule))))
@@ -158,10 +158,10 @@
 (define (make-actions e)
   (define any-open? (signal-map (lambda (l) (pair? (dock-panes l))) (editor-layout e)))
   ;; run: called with the active view and its document
-  (define (on-view id title keys run)
-    (action id title #:keys keys #:enabled? any-open?
+  (define (on-view id title keys run #:edit [edit #f])
+    (action id title #:keys keys #:enabled? any-open? #:edit edit
             #:run (lambda () (define v (editor-text-view e)) (when v (run v (doc-of e (active-pane e)))))))
-  (define (command id title keys) (on-view id title keys (lambda (v d) (text-view-run! v id))))
+  (define (command id title keys) (on-view id title keys (lambda (v d) (text-view-run! v id)) #:edit id))
   (define (save-as d)
     ((editor-choose-path e) 'save "Untitled.txt" (lambda (path) (when path (signal-set! (doc-path d) (simple-form-path path)) (write! d)))))
   (define (write! d)

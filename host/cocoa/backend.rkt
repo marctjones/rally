@@ -287,10 +287,13 @@
   (for ([e (in-list es)] #:when (host-frame? e)) (set-window-frame-queued?! (host-frame-window e) #f))
   es)
 
-;; The menu bar is the application's; an action comes back as a host-menu event for the window that
-;; set it, whose id is the action itself.
+;; The menu bar is the application's, whichever window it was set for: an action comes back as a host-menu event
+;; for the window that has the keyboard, or is in front, now. Its id is the action itself.
 (define (set-menu-bar-for! w mb)
-  (when mb (set-menu-bar! mb (lambda (action) (queue-event! (host-menu w action))))))
+  (when mb (set-menu-bar! mb (lambda (action) (queue-event! (host-menu (or (keyboard-window) w) action))))))
+(define (keyboard-window)
+  (define ns (or (tell app keyWindow) (frontmost-window)))
+  (and ns (findf (lambda (w) (ptr-equal? (window-ns-window w) ns)) windows)))
 
 (define (attach-accessibility! w full)
   (define b (make-ax-bridge (window-ns-view w)

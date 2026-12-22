@@ -12,6 +12,9 @@
 ;;       enabled?  a boolean, or a signal of one, which menus, buttons and keys follow
 ;;       checked?  for a command that is on or off (Show Toolbar): a boolean or a signal of one, which a
 ;;                 menu's check mark and a toolbar's toggle follow. 'none, the default: not a check item
+;;       edit      #f, or which standard editing command it is: 'copy 'cut 'paste 'select-all 'undo 'redo. Chosen
+;;                 from a menu or by its shortcut there, it goes first to the element with the focus, so Copy
+;;                 copies from the text field the person is in; run is for when that has no use for it
 ;;       icon      #f or an icon's name (icon.rkt), shown by a toolbar and in drawn menus
 ;;       run       a thunk
 ;;   (save)        an action is a procedure of no arguments: applying it runs it through the invoker
@@ -30,11 +33,14 @@
          (and ((or/c char? symbol?) (car r))
               (for/and ([m (in-list (cdr r))]) (and (memq m '(shift control alt meta)) #t))))))
 (define shortcut/c (or/c key/c key-list?))
+(define edit/c (or/c 'copy 'cut 'paste 'select-all 'undo 'redo))
+(define edits/c (hash/c edit/c boolean? #:immutable #t #:flat? #t))
 (provide
  (contract-out
   [action (->* (symbol? string? #:run (-> any))
                (#:keys (listof shortcut/c) #:enabled? (or/c boolean? signal?)
-                #:checked? (or/c 'none boolean? signal?) #:icon (or/c #f icon-name?))
+                #:checked? (or/c 'none boolean? signal?) #:icon (or/c #f icon-name?)
+                #:edit (or/c #f edit/c))
                action?)]
   [action? (-> any/c boolean?)]
   [action-id (-> action? symbol?)]
@@ -45,17 +51,22 @@
   [action-checked? (-> action? (or/c 'none boolean? signal?))]
   [action-check-now (-> action? (or/c #f 'off 'on))]
   [action-icon (-> action? (or/c #f icon-name?))]
+  [action-edit (-> action? (or/c #f edit/c))]
+  [action-offered? (-> action? boolean?)]
+  [action-ready? (-> action? edits/c boolean?)]
+  [edits/c flat-contract?]
+  [edit/c flat-contract?]
   [shortcut/c flat-contract?]
   [perform (->* (procedure?) (#:default any/c) #:rest list? any)]))
 
-(struct action* (id title keys enabled? run checked? icon)
+(struct action* (id title keys enabled? run checked? icon edit)
   #:transparent
   #:property prop:object-name (lambda (a) (action*-id a))
   #:property prop:procedure (lambda (a) (perform a)))
 
 (define (action id title #:keys [keys '()] #:enabled? [enabled? #t] #:run run
-                #:checked? [checked? 'none] #:icon [icon #f])
-  (action* id title (for/list ([k (in-list keys)]) (if (list? k) k (list k))) enabled? run checked? icon))
+                #:checked? [checked? 'none] #:icon [icon #f] #:edit [edit #f])
+  (action* id title (for/list ([k (in-list keys)]) (if (list? k) k (list k))) enabled? run checked? icon edit))
 (define action? action*?)
 (define action-id action*-id)
 (define action-title action*-title)
@@ -63,11 +74,21 @@
 (define action-enabled? action*-enabled?)
 (define action-checked? action*-checked?)
 (define action-icon action*-icon)
+(define action-edit action*-edit)
 
 ;; Whether a can run now. Inside a computed signal this follows a's enabled? signal.
 (define (action-enabled-now? a)
   (define e (action*-enabled? a))
   (and (if (signal? e) (signal-ref e) e) #t))
+
+;; Whether a's shortcut in a menu bar, or its button, may run it now. An editing command always: the element with the
+;; focus may take it when the application's own command cannot run.
+(define (action-offered? a) (or (and (action-edit a) #t) (action-enabled-now? a)))
+
+;; Whether a would do anything now, as a menu shows it, where the element that hears editing commands takes edits
+;; (root.rkt's root-edits). One that no element takes is the application's.
+(define (action-ready? a edits)
+  (hash-ref edits (action-edit a) (lambda () (action-enabled-now? a))))
 
 ;; a's check as a menu shows one: #f when it is not a check item, else 'off or 'on. Inside a computed signal
 ;; this follows a's checked? signal.

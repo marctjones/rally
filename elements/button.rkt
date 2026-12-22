@@ -17,6 +17,8 @@
 ;; button but not a toggle, so it still reaches a dialog's default action.
 ;; Given an action (action.rkt), a button is enabled while the action is, unless #:enabled? says
 ;; otherwise, and shows the action's title when it is given no content.
+;; A standard editing command (#:edit) goes first to the element with the focus, which a press on the button takes
+;; from it unless #:focus-on-press? is #f, as in a toolbar.
 ;; Semantics: the role given (default 'button), its content merged into it, so its text names it;
 ;; actions 'press, or 'toggle for a toggle.
 (require racket/contract/base racket/list racket/math "../geom.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../layout.rkt"
@@ -82,7 +84,9 @@
 
 (define (activate! el)
   (when (property el 'toggle?) (toggle! el))
-  (run-callback! el 'action))
+  (define a (property el 'action))
+  (define r (and (action? a) (action-edit a) (element-root-of el)))
+  (if r (root-perform! r a) (run-callback! el 'action)))
 
 (define (on-event el e)
   (case (event-type e)
@@ -110,6 +114,7 @@
                          [toggle? #f accessibility #:contract boolean?]
                          [checked? #f style paint accessibility #:contract boolean?]
                          [on-change #f #:contract (callback/c 1)]
+                         [focus-on-press? #t #:contract boolean?]
                          [center? #t measure #:contract boolean?]
                          ;; for assistive technology: a value (a chooser's choice), whether it is
                          ;; expanded ('n/a when it opens nothing), and actions beyond its press
@@ -152,7 +157,7 @@
          (define content (if (and act (not (ormap values content0))) (list (menu-label-text (action-title act))) content0))
          (define-values (kws vals)
            (if (and act (not (memq '#:enabled? kws0)))
-               (with-keyword kws0 vals0 '#:enabled? (action-enabled? act))
+               (with-keyword kws0 vals0 '#:enabled? (or (and (action-edit act) #t) (action-enabled? act)))
                (values kws0 vals0)))
          (define (texty? c) (or (string? c) (and (signal? c) (string? (signal-ref c)))))
          (define kids (for/list ([c (in-list content)]) (if (texty? c) (text c #:look-from 'parent) c)))
