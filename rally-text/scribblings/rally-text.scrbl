@@ -112,6 +112,10 @@ The offset where @racket[line] ends: before its line break, or at the end of the
 line.}
 @defproc[(text-line-string [t text?] [line exact-positive-integer?]) string?]{The characters of
 @racket[line], without its line break.}
+@defproc[(text-lines-in [t text?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])
+         (listof (vector/c exact-positive-integer? exact-nonnegative-integer? exact-nonnegative-integer?))]{
+The lines that meet the range, in order, each as its number, where it starts and where it ends. It reads the range once,
+so it costs less than asking about each line by itself.}
 @defproc[(text-shared-ends [a text?] [b text?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]{How many
 characters at the start and at the end two texts hold in the same chunks, without reading them. Texts made from one
 another by edits share all but the chunks that changed.}
@@ -138,6 +142,7 @@ words, or the empty list when it is sound.}
 (text-line-string t 2)
 (text-offset->line t 5)
 (text-line->offset t 3)
+(text-lines-in t 2 6)
 (define t2 (text-insert t 3 "!"))
 (text->string t2)
 (code:line (text->string t) (code:comment "the old text is unchanged"))

@@ -2,7 +2,8 @@
 ;; A text laid out in rows (text-flow.rkt): wrapping in pieces, folds, replaced and virtual text, merged styles,
 ;; prefixes, and the caret over all of them (#123, #148). Expected places are orders, never pixel numbers.
 (require rackunit racket/class racket/draw racket/list racket/string "../text-lib.rkt" "../text-flow.rkt" "../text-layout.rkt"
-         "../text-style.rkt" "../text-decoration.rkt" "../theme/default.rkt" "../pango-text.rkt" "../host/headless.rkt")
+         "../text-style.rkt" "../text-decoration.rkt" "../theme/default.rkt" "../pango-text.rkt" "../host/headless.rkt"
+         "../geom.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording))
 
 (define font (make-font #:size 14 #:family 'swiss #:size-in-pixels? #t))
 (define (flow s #:width [w #f] . ds)
@@ -158,3 +159,29 @@
     ;; in one line, the arrows end at its edges
     (unless (regexp-match? #rx"\n" s)
       (for ([dir '(left right)]) (check-true (list? (walk f (random (add1 n)) 'after dir)) (say dir))))))
+
+(test-case "a background or a line that goes on under other styles is drawn as one rectangle"
+  (define marked (text-style #:background "yellow" #:underline 'line))
+  (define (fills . ds)
+    (define f (apply flow "keyword and string" ds))
+    (define g (recording-gfx (measure-gfx)))
+    (draw-flow-row! g f (flow-row-at f 0) 0 0)
+    (for/list ([op (in-list (recorded g))] #:when (eq? (vector-ref op 0) 'fill-rect)) op))
+  (define plain (fills (style-range 2 16 marked)))
+  (check-equal? (length plain) 2 "its background and its underline")
+  (define over (fills (style-range 2 16 marked) (style-range 0 7 (text-style #:strike 'line)) (style-range 12 18 (text-style #:strike 'line))))
+  (check-equal? (filter (lambda (op) (member op plain)) over) plain)
+  (check-equal? (length over) 4 "two lines through it")
+  (check-equal? (length (fills (style-range 2 8 marked) (style-range 9 16 marked))) 4 "a gap is left"))
+
+(test-case "a stretch of a left-to-right line, found by halving, is what looking at every letter finds"
+  (define l (lay-out-text pango-shaper (list (styled-run "office waffle \u00e9 e\u0301 end of it" font "black")) #:width 90))
+  (define n (string-length (text-layout-text l)))
+  (for* ([a (in-range n)] [b (in-range (add1 a) (add1 n))])
+    (check-equal? (text-layout-selection l a b)
+                  (append* (for/list ([ln (in-list (text-layout-lines l))])
+                             (define met (for/list ([c (in-vector (layout-line-clusters ln))] #:when (and (< (cluster-from c) b) (> (cluster-to c) a))) c))
+                             (if (null? met) '()
+                                 (let ([x (cluster-x (first met))] [end (+ (cluster-x (last met)) (cluster-w (last met)))])
+                                   (list (rect x (layout-line-top ln) (- end x) (layout-line-height ln)))))))
+                  (format "~a to ~a" a b))))
