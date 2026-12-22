@@ -23,7 +23,7 @@
 (define _NSRect (from "ffi.rkt" '_NSRect)) (define _NSRange (from "ffi.rkt" '_NSRange))
 (define make-NSRange (from "ffi.rkt" 'make-NSRange))
 (define NSRect-origin (from "ffi.rkt" 'NSRect-origin)) (define NSRect-size (from "ffi.rkt" 'NSRect-size))
-(define NSSize-width (from "ffi.rkt" 'NSSize-width))
+(define NSSize-width (from "ffi.rkt" 'NSSize-width)) (define _NSSize (from "ffi.rkt" '_NSSize))
 (define _NSString (from "ffi.rkt" '_NSString))
 (define ns->string (from "ffi.rkt" 'ns->string))
 (define view-of (from "backend.rkt" 'window-ns-view))
@@ -33,14 +33,16 @@
 (define composition-of (from "backend.rkt" 'window-composition))
 (define menu-bar-items (from "menu.rkt" 'menu-bar-items))
 (define menu-item-state (from "menu.rkt" 'menu-item-state))
+(define menu-item-icon (from "menu.rkt" 'menu-item-icon))
 (define perform-menu-command! (from "menu.rkt" 'perform-menu-command!))
 (define NSEvent (objc_lookUpClass "NSEvent"))
 (define _NSUInteger _ulong) (define _NSInteger _long)
 
+((from "backend.rkt" 'use-private-pasteboard!))   ; the person's clipboard is left alone
 (define (settle [n 6]) (for ([_ (in-range n)]) (run-host-step! #:timeout 0.02)))
 
-;; the backend meets the host contract; the clipboard is the person's, so it is left alone here
-(check-host-contract (from "backend.rkt" 'cocoa-backend))
+;; the backend meets the host contract, with a clipboard of the checks' own
+(check-host-contract (from "backend.rkt" 'cocoa-backend) #:clipboard? #t)
 
 ;; ---- the window ------------------------------------------------------------------------------------
 
@@ -226,6 +228,23 @@
   (settle)
   (check-equal? ran 1 "a command's action runs on the driver's thread"))
 
+(test-case "a command's icon is in the menu bar, one image for each name, and goes when the command has none (#189)"
+  (define (bar . icons)
+    (menu-bar (bar-menu "File" (for/list ([i icons] [n (in-naturals)]) (menu-command (format "Item ~a" n) void #:icon i)))))
+  (define (item n) (list-ref (menu-bar-items) (add1 n)))
+  (define (width) (NSSize-width (tell #:type _NSSize (tell (item 0) menu) size)))
+  (set-menu-bar! (bar #f #f #f))
+  (define plain-width (width))
+  (set-menu-bar! (bar 'search 'add 'search))
+  (check-equal? (map menu-item-icon '("Item 0" "Item 1" "Item 2")) '(search add search))
+  (define image (tell (item 0) image))
+  (check-true (ptr-equal? image (tell (item 2) image)))
+  (check-true (tell #:type _BOOL image isTemplate) "drawn in the menu's colours")
+  (check-equal? (NSSize-width (tell #:type _NSSize image size)) 16.0)
+  (check-true (> (width) plain-width) "the menu makes room for it")
+  (set-menu-bar! (bar #f 'search 'add))
+  (check-equal? (map menu-item-icon '("Item 0" "Item 1" "Item 2")) '(#f search add)))
+
 (test-case "submenus: nested to any depth, updated in place, commands inside run; one that is off disables its commands"
   (define ran '())
   (define (did what) (lambda () (set! ran (cons what ran))))
@@ -268,7 +287,6 @@
   (define edit (for/list ([id '(select-all cut)] [key '(#\a #\x)])
                  (action id (symbol->string id) #:keys `((meta ,key)) #:edit id #:enabled? #f #:run (lambda () (set! ran (cons id ran))))))
   (define plain (action 'plain "Plain" #:run (lambda () (set! ran (cons 'plain ran)))))
-  (define kept (clipboard-text))
   (set-menu-bar! (menu-bar (bar-menu "Edit" edit plain)))
   (define other (text-field "second"))
   (define w3 (open-window (column other) #:width 200 #:height 80 #:theme light-theme))
@@ -289,8 +307,7 @@
   (check-equal? (clipboard-text) "second")
   (window-close! w3) (settle)
   (perform-menu-command! "Plain") (settle)
-  (check-equal? ran '(plain))
-  (set-clipboard-text! (or kept "")))
+  (check-equal? ran '(plain)))
 
 (test-case "the pointer's shape reaches the view, which has a cursor rectangle of it (#64)"
   (define shape (from "backend.rkt" 'window-cursor))
@@ -315,7 +332,6 @@
   (check-equal? (reverse log) '(soon after)))
 
 (test-case "the clipboard is NSPasteboard's; the appearance is NSApp's"
-  (define before (clipboard-text))   ; the person's: what is text of it is put back
   (set-clipboard-text! "rally on cocoa")
   (check-equal? (clipboard-text) "rally on cocoa")
   ;; and it is what a field copies to and pastes from (#184)
@@ -327,7 +343,6 @@
   (type! "!" 18) (command! "a" 0) (command! "c" 8)
   (check-equal? (clipboard-text) "rally on cocoa!")
   (set-text-field-value! name held)
-  (when before (set-clipboard-text! before))
   (check-not-false (memq (system-appearance) '(light dark))))
 
 (test-case "a panel's file types come from the filters' *.ext globs"
@@ -537,10 +552,11 @@
   (define hi (ffi-lib "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices"))
   (define-syntax-rule (define-ax id name type) (define id (get-ffi-obj name hi type)))
   (define-ax trusted? "AXIsProcessTrusted" (_fun -> _stdbool))
+  ;; These calls run the views' accessibility methods, where a collection may happen: what they write to must not move (#207).
   (define-ax app-of "AXUIElementCreateApplication" (_fun _int -> _pointer))
-  (define-ax value-of "AXUIElementCopyAttributeValue" (_fun _pointer _NSString (v : (_ptr o _id)) -> (e : _int) -> (and (zero? e) v)))
-  (define-ax answer-of "AXUIElementCopyParameterizedAttributeValue" (_fun _pointer _NSString _id (v : (_ptr o _id)) -> (e : _int) -> (and (zero? e) v)))
-  (define-ax questions-of "AXUIElementCopyParameterizedAttributeNames" (_fun _pointer (v : (_ptr o _id)) -> (e : _int) -> (and (zero? e) v)))
+  (define-ax value-of "AXUIElementCopyAttributeValue" (_fun _pointer _NSString (v : (_ptr o _id atomic-interior)) -> (e : _int) -> (and (zero? e) v)))
+  (define-ax answer-of "AXUIElementCopyParameterizedAttributeValue" (_fun _pointer _NSString _id (v : (_ptr o _id atomic-interior)) -> (e : _int) -> (and (zero? e) v)))
+  (define-ax questions-of "AXUIElementCopyParameterizedAttributeNames" (_fun _pointer (v : (_ptr o _id atomic-interior)) -> (e : _int) -> (and (zero? e) v)))
   (define (items a) (if a (for/list ([i (in-range (tell #:type _NSUInteger a count))]) (tell a objectAtIndex: #:type _NSUInteger i)) '()))
   (define tv (text-view (text-document "one\ntwo words\nthree") #:grow 1 #:name "Text"))
   (define w2 (open-window (column #:grow 1 tv (button "Go")) #:title "Rally AX" #:width 260 #:height 160 #:theme light-theme))

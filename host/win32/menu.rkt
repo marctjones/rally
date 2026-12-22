@@ -8,6 +8,9 @@
 ;; and the popup menus a bar holds are destroyed with it (racket/gui leaked one per rebuild:
 ;; rackmac #704, #725).
 ;;
+;; Icons: a bitmap with alpha for each name, greyed for a command that is off, in the menu's text colour. Each is made
+;; once and kept, so there are at most two for an icon however often menus change.
+;;
 ;; Shortcuts: Windows shows a command's shortcut as text after a tab; the backend matches keys
 ;; against (menu-shortcut-action st mods key) before they reach Rally, as AppKit matches key
 ;; equivalents.
@@ -18,14 +21,17 @@
 ;;   (menu-shortcut-action st mods key) -> thunk or #f
 ;;   (destroy-window-menu-bar! hwnd st)    before the window is destroyed
 ;;   (menu-state-handles st) -> (listof HMENU)  the bar and its popups (tests)
+;;   (menu-item-icon st i j) -> the icon's name of menu i's item j, or #f (tests)
 ;;   (menu-item-text st i j) -> string     the text Windows shows for menu i's item j (tests)
-(require racket/list racket/string ffi/unsafe "ffi.rkt" "../../menu-bar.rkt")
+(require racket/list racket/string ffi/unsafe "ffi.rkt" "../../menu-bar.rkt"
+         (only-in "../../icon.rkt" draw-icon!) (only-in "../../gfx.rkt" make-image image-gfx) (only-in racket/draw make-color)
+         (only-in racket/class send))
 (provide make-menu-state set-window-menu-bar! menu-command-action menu-shortcut-action
          destroy-window-menu-bar! menu-state-handles menu-item-text menu-label shortcut-text
-         canonical-mods)
+         canonical-mods menu-item-icon)
 
 ;; bar: the HMENU or #f; menus: a vector-like list of (mcons popup items-shown) per menu, where
-;; items-shown is a list of 'separator or (vector text enabled? checked?); labels: the bar's labels
+;; items-shown is a list of 'separator or (vector text enabled? checked? icon); labels: the bar's labels
 (struct menu-state ([bar #:mutable] [menus #:mutable] [labels #:mutable] [actions #:mutable] [keys #:mutable]))
 (define (make-menu-state) (menu-state #f '() '() (hasheqv) (hash)))
 
@@ -52,7 +58,7 @@
 (define (shown-of item)
   (if (menu-separator? item)
       'separator
-      (vector (item-text item) (menu-command*-enabled? item) (menu-command*-checked? item))))
+      (vector (item-text item) (menu-command*-enabled? item) (menu-command*-checked? item) (menu-command*-icon item))))
 ;; A submenu's items are shown in its place, between separators: this host has no popup inside a popup yet
 ;; (rally #194).
 (define (items-of m) (bar-items-flat (bar-menu*-items m)))
@@ -60,25 +66,49 @@
 (define (command-id i j) (+ 1 (* i 512) j))
 
 ;; ---- Win32 ------------------------------------------------------------------------------------------
-(define (set-item-info! menu pos mask #:text [text #f] #:state [state 0])
+;; The icon as a 32-bit bitmap, its pixels blue, green, red and alpha with the alpha multiplied in, as Windows has them.
+(define icon-bitmaps (make-hash))    ; (cons name enabled?) -> HBITMAP
+(define (icon-bitmap name enabled?)
+  (hash-ref! icon-bitmaps (cons name enabled?)
+             (lambda ()
+               (define size (max 1 (GetSystemMetrics 49)))                    ; SM_CXSMICON
+               (define rgb (GetSysColor (if enabled? 7 17)))                  ; COLOR_MENUTEXT, COLOR_GRAYTEXT: 0x00bbggrr
+               (define (byte-at n) (bitwise-and #xFF (arithmetic-shift rgb (- n))))
+               (define picture (make-image size size))
+               (draw-icon! (image-gfx picture) name 0 0 size (make-color (byte-at 0) (byte-at 8) (byte-at 16)))
+               (define argb (make-bytes (* 4 size size)))
+               (send picture get-argb-pixels 0 0 size size argb #f #t)
+               (define hdr (make-BITMAPINFOHEADER (ctype-sizeof _BITMAPINFOHEADER) size (- size) 1 32 BI_RGB 0 0 0 0 0))
+               (define-values (dib bits) (CreateDIBSection #f hdr DIB_RGB_COLORS #f 0))
+               (unless dib (error 'set-window-menu-bar! "CreateDIBSection failed: ~a" (GetLastError)))
+               (for* ([i (in-range 0 (bytes-length argb) 4)] [k (in-range 4)])
+                 (ptr-set! bits _uint8 (+ i k) (bytes-ref argb (+ i (- 3 k)))))
+               dib)))
+(define (shown-bitmap shown) (and (vector-ref shown 3) (icon-bitmap (vector-ref shown 3) (vector-ref shown 1))))
+
+(define (set-item-info! menu pos mask #:text [text #f] #:state [state 0] #:bitmap [bitmap #f])
   (define p (and text (wide-string text)))
-  (define info (make-MENUITEMINFOW (ctype-sizeof _MENUITEMINFOW) mask MFT_STRING state 0 #f #f #f 0 p 0 #f))
+  (define info (make-MENUITEMINFOW (ctype-sizeof _MENUITEMINFOW) mask MFT_STRING state 0 #f #f #f 0 p 0 bitmap))
   (SetMenuItemInfoW menu pos 1 info)
   (when p (free p)))
 (define (state-bits shown) (bitwise-ior (if (vector-ref shown 1) 0 MFS_GRAYED) (if (vector-ref shown 2) MFS_CHECKED 0)))
 
 (define (append-item! popup shown id)
-  (if (eq? shown 'separator)
-      (AppendMenuW popup MF_SEPARATOR 0 #f)
-      (AppendMenuW popup (bitwise-ior MF_STRING (if (vector-ref shown 1) 0 MF_GRAYED) (if (vector-ref shown 2) MF_CHECKED 0))
-                   id (vector-ref shown 0))))
+  (cond
+    [(eq? shown 'separator) (AppendMenuW popup MF_SEPARATOR 0 #f)]
+    [else
+     (AppendMenuW popup (bitwise-ior MF_STRING (if (vector-ref shown 1) 0 MF_GRAYED) (if (vector-ref shown 2) MF_CHECKED 0))
+                  id (vector-ref shown 0))
+     (when (vector-ref shown 3)
+       (set-item-info! popup (sub1 (GetMenuItemCount popup)) MIIM_BITMAP #:bitmap (shown-bitmap shown)))]))
 
 ;; popup's items as `new`, given they now show `old`
 (define (update-items! popup i old new)
   (cond
     [(equal? (map kind-of old) (map kind-of new))
      (for ([o (in-list old)] [n (in-list new)] [j (in-naturals)] #:unless (equal? o n))
-       (set-item-info! popup j (bitwise-ior MIIM_STRING MIIM_STATE) #:text (vector-ref n 0) #:state (state-bits n)))]
+       (set-item-info! popup j (bitwise-ior MIIM_STRING MIIM_STATE MIIM_BITMAP)
+                       #:text (vector-ref n 0) #:state (state-bits n) #:bitmap (shown-bitmap n)))]
     [else
      ;; command items hold no submenus, so deleting them frees nothing else
      (for ([_ (in-range (GetMenuItemCount popup))]) (DeleteMenu popup 0 MF_BYPOSITION))
@@ -149,6 +179,9 @@
 (define (menu-shortcut-action st mods key) (hash-ref (menu-state-keys st) (shortcut-id mods key) #f))
 (define (menu-state-handles st)
   (if (menu-state-bar st) (cons (menu-state-bar st) (map mcar (menu-state-menus st))) '()))
+(define (menu-item-icon st i j)
+  (define shown (list-ref (mcdr (list-ref (menu-state-menus st) i)) j))
+  (and (vector? shown) (vector-ref shown 3)))
 (define (menu-item-text st i j)
   (define shown (list-ref (mcdr (list-ref (menu-state-menus st) i)) j))
   (if (eq? shown 'separator) 'separator (vector-ref shown 0)))

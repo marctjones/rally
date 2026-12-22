@@ -13,7 +13,7 @@
 ;;       an element's #:keys name them: '(meta #\o), '(meta shift #\z); 'meta is Command on macOS.
 ;;       A command that is on or off is checkable, and is one whether or not it is checked now, so that
 ;;       assistive technology reads an unchecked toggle as a toggle (rally #85); a checked one is checkable.
-;;       i: #f or an icon's name, shown in a drawn menu.
+;;       i: #f or an icon's name, shown before the label.
 ;;   (menu-command-check c)                    #f for a plain command, else 'off or 'on
 ;;   (bar-submenu label item ... #:enabled? e)  a menu inside a menu (File > Open Recent), to any depth: its
 ;;       items are what a menu's are. One that is not enabled shows and does not open.

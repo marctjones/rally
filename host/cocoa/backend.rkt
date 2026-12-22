@@ -14,7 +14,7 @@
 (require ffi/unsafe racket/class racket/draw
          "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt"
          "../../geom.rkt" "../native/backend.rkt")
-(provide cocoa-backend window-ns-view window-ns-window window-composition window-presented-argb
+(provide cocoa-backend use-private-pasteboard! window-ns-view window-ns-window window-composition window-presented-argb
          window-present-path window-accessibility window-closed? window-cursor)
 
 (import-class NSObject NSView NSWindow NSArray NSTrackingArea NSPasteboard NSEvent NSScreen NSCursor)
@@ -309,11 +309,16 @@
   (lambda (u) (ax-update! b u)))
 
 (define-appkit NSPasteboardTypeString _id)
+;; The system's pasteboard; the host checks use one of their own, so they neither touch the person's nor meet another
+;; run of themselves there.
+(define private-pasteboard #f)
+(define (use-private-pasteboard!) (set! private-pasteboard (with-autorelease (tell (tell NSPasteboard pasteboardWithUniqueName) retain))))
+(define (pasteboard) (or private-pasteboard (tell NSPasteboard generalPasteboard)))
 (define (clipboard-text)
-  (with-autorelease (tell #:type _NSString (tell NSPasteboard generalPasteboard) stringForType: NSPasteboardTypeString)))
+  (with-autorelease (tell #:type _NSString (pasteboard) stringForType: NSPasteboardTypeString)))
 (define (set-clipboard-text! s)
   (with-autorelease
-    (define pb (tell NSPasteboard generalPasteboard))
+    (define pb (pasteboard))
     (tellv pb clearContents)
     (void (tell #:type _BOOL pb setString: #:type _NSString s forType: NSPasteboardTypeString))))
 
