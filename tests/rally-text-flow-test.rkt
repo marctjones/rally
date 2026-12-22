@@ -111,7 +111,8 @@
                             #:sources (list (lambda (t from to) (set! asked (cons from asked)) ((line-number-source) t from to)))))
   (define r (flow-row-at f 10000))
   (check-equal? (map mark-text (row-look-gutter (flow-row-look r))) '("2001"))
-  (check-true (andmap (lambda (a) (<= 9990 a 10010)) asked)))
+  (check-true (andmap (lambda (a) (<= 9000 a 10010)) asked) "from no further than a block of text away")
+  (check-equal? asked (remove-duplicates asked) "once"))
 
 (test-case "a line that reads from the right starts at the right edge when it wraps"
   (define f (flow "\u05E9\u05DC\u05D5\u05DD x" #:width 300))
