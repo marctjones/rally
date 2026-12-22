@@ -75,7 +75,12 @@
     (ask-choice w "Save changes?" '("Save" "Don't Save" "Cancel") (lambda (i) (set! got i)) #:default 0))
   (check-eq? got 'none)
   (turns 2)
-  (check-equal? got 1))
+  (check-equal? got 1)
+  ;; over a window that has closed, too: another open one takes it
+  (define gone (open-window (column (text "gone"))))
+  (window-close! gone)
+  (parameterize ([current-choice-answer (lambda (message buttons) 0)])
+    (check-equal? (wait-for-answer (lambda (done) (ask-choice gone "Still?" '("Yes") done))) 0)))
 
 (test-case "wait-for-answer runs the loop until the answer, and nests inside a handler"
   (define order '())

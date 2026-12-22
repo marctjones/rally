@@ -2010,7 +2010,7 @@ needs around everything the host calls.}
                       [#:multiple? multiple? boolean? #f])
          void?]{
 Shows the system's dialog for files to open, a file to save or a folder, over @racket[window], or over the oldest
-window for @racket[#f]. It returns at once. @racket[on-done] later gets the paths chosen, or @racket[#f] when the person
+window for @racket[#f]. With no window open it stands alone. It returns at once. @racket[on-done] later gets the paths chosen, or @racket[#f] when the person
 cancels. @racket[directory] and @racket[name] are where the dialog starts. Each filter is a label and its patterns, as
 in @racket['(("Markdown" ("*.md" "*.markdown")))].}
 @defproc[(ask-choice [window (or/c #f any/c)] [message string?] [buttons (listof string?)]
@@ -2019,9 +2019,10 @@ in @racket['(("Markdown" ("*.md" "*.markdown")))].}
                      [#:detail detail (or/c #f string?) #f]
                      [#:default default (or/c #f exact-nonnegative-integer?) #f])
          void?]{
-Asks a question in the system's alert, with one to three @racket[buttons], the one that says yes first. It returns at
+Asks a question in the system's alert, over a window as @racket[choose-file] is, with one to three @racket[buttons], the one that says yes first. It returns at
 once. @racket[on-done] later gets the index of the button pressed, or @racket[#f] when the alert is dismissed.
-@racket[default] is the index of the button that Return presses.}
+@racket[default] is the index of the button that Return presses. Before the first window is open, ask with
+@racket[wait-for-answer]: @racket[wait-for-windows] returns when no window is open, whether or not an alert is.}
 @defproc[(wait-for-answer [start (-> (-> any/c void?) any)]) any/c]{For code that must have an answer before it goes
 on. Calls @racket[start] with a procedure, and runs the loop until that procedure is called; what it was given is the
 result. @racket[(wait-for-answer (lambda (done) (ask-choice w "Save?" '("Save" "Cancel") done)))] gives the index of the

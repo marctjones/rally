@@ -8,7 +8,7 @@
          "../../geom.rkt" "../../element.rkt" "../../layout.rkt" "../../root.rkt" "../../menu-bar.rkt"
          "../../controls/simple.rkt" "../../elements/text-field.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
-         (only-in "../../host/native/driver.rkt" native-window-handle native-window-frame-times open-windows)
+         (only-in "../../host/native/driver.rkt" native-window-ask-choice! native-window-handle native-window-frame-times open-windows)
          "../host-contract.rkt")
 
 (define cocoa (build-path (let-values ([(d n _) (split-path (variable-reference->module-source (#%variable-reference)))]) d)
@@ -245,12 +245,13 @@
   (for ([_ (in-range 50)] #:break (not (eq? got 'none))) (run-host-step! #:timeout 0.02))
   (check-false got)
   (define saved 'none)
-  (choose-file w 'save (lambda (ps) (set! saved ps)) #:name "note.md")
+  (choose-file w 'save (lambda (ps) (set! saved ps)) #:name "note.md" #:filters '(("Markdown" ("*.md"))))
   (for ([_ (in-range 50)] #:break (tell nswin attachedSheet)) (run-host-step! #:timeout 0.02))
   (define save-sheet (tell nswin attachedSheet))
   (check-not-false save-sheet)
   (when save-sheet
     (check-equal? (ns->string (tell save-sheet nameFieldStringValue)) "note.md")
+    (check-equal? (tell #:type _long (tell save-sheet allowedContentTypes) count) 1 "the filter's type, as content types (#76)")
     (tellv save-sheet cancel: #f))
   (for ([_ (in-range 50)] #:break (not (eq? saved 'none))) (run-host-step! #:timeout 0.02))
   (check-false saved))
@@ -264,6 +265,38 @@
                  (lambda (done) (ask-choice w "Save changes?" '("Save" "Don't Save" "Cancel") done
                                             #:detail "Your changes will be lost." #:default 0)))
                 1))
+
+(import-class NSButton NSApplication)
+(define (press-alert-button! alert-window title)
+  (let look ([v (tell alert-window contentView)])
+    (define kids (tell v subviews))
+    (for/or ([i (in-range (tell #:type _long kids count))])
+      (define k (tell kids objectAtIndex: #:type _long i))
+      (cond [(and (tell #:type _bool k isKindOfClass: (tell NSButton class)) (equal? (ns->string (tell k title)) title))
+             (tellv k performClick: #f) #t]
+            [else (look k)]))))
+(define (windows-on-screen)
+  (define ws (tell (tell NSApplication sharedApplication) windows))
+  (for*/list ([i (in-range (tell #:type _long ws count))] [x (in-value (tell ws objectAtIndex: #:type _long i))]
+              #:when (tell #:type _bool x isVisible))
+    x))
+
+(test-case "an alert over no window stands alone, and the loop goes on meanwhile (#75)"
+  (define got 'none)
+  (define ticks 0)
+  (define before (windows-on-screen))
+  (native-window-ask-choice! (from "backend.rkt" 'cocoa-backend) "Cannot open the file" '("Try Again" "Cancel")
+                             (lambda (i) (set! got i)) #:detail "It is not there." #:default 0)
+  (define (alone) (for/first ([x (in-list (windows-on-screen))] #:unless (member x before)) x))
+  (call-after 20 (lambda () (set! ticks (add1 ticks))))
+  (for ([_ (in-range 50)] #:break (and (alone) (= ticks 1))) (run-host-step! #:timeout 0.02))
+  (check-equal? ticks 1 "a timer runs while the alert is up")
+  (check-eq? got 'none)
+  (define a (alone))
+  (check-true (and a (press-alert-button! a "Cancel")))
+  (for ([_ (in-range 50)] #:break (not (eq? got 'none))) (run-host-step! #:timeout 0.02))
+  (check-equal? got 1)
+  (check-false (alone) "it is gone once answered"))
 
 ;; ---- resize and close ------------------------------------------------------------------------------
 
