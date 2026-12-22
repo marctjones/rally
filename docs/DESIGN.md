@@ -98,7 +98,7 @@ modules it covers (#154, #62).
 | Package | Where | What it holds | May require |
 | --- | --- | --- | --- |
 | `rally` | the repository root (collection `rally`) | the toolkit | `base`, `draw-lib`, the text package |
-| `rally-platform` | `rally-platform/` (collection `rally/platform`) | services with no GUI: files and watching, trash, processes, search over SQLite, paths, paper, credentials, spelling | `racket/base` and the foreign interface |
+| `rally-platform` | `rally-platform/` (collection `rally/platform`) | services with no GUI: files and watching, trash, processes, search over SQLite, paths, paper, credentials, spelling, numbers, dates and plurals | `racket/base` and the foreign interface |
 | `rally-text` | `rally-text/` | the text model: rope, changes, markers, decorations, range sets, several selections; and undo by source, for any kind of data | `racket/base` libraries only |
 | `rally-accesskit-<platform>` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built for one platform, with the licences of what is linked into it | Rust and AccessKit |
 | `rally-platform-sqlite-<platform>` | `rally-platform/rally/platform/tools/build-sqlite.rkt` | SQLite with FTS5, built for one platform | SQLite's source |

@@ -49,7 +49,7 @@
 (require racket/contract/base racket/list racket/math racket/class racket/draw
          "../../action.rkt" "../../invoker.rkt" "../../signal.rkt" "../../system-look.rkt" "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt" "../../drag.rkt"
          (only-in "../../keys.rkt" current-key-os)
-         "../../accessibility-bridge.rkt" (only-in "../../accessibility.rkt" element-semantics) (only-in "../../semantics.rkt" semantics-states) (only-in "../../input.rkt" set-system-clipboard! clipboard) "../../private/surface-bitmap.rkt" "backend.rkt" "placement.rkt")
+         "../../accessibility-bridge.rkt" (only-in "../../accessibility.rkt" element-semantics) (only-in "../../semantics.rkt" semantics-states) (only-in "../../input.rkt" set-system-clipboard! clipboard) "../../private/surface-bitmap.rkt" "backend.rkt" "placement.rkt" "watchdog.rkt")
 
 (struct native-window (backend handle root [bitmap #:mutable] [pending? #:mutable]
                        [closed? #:mutable] [times #:mutable] [session #:mutable] follow can-close? on-close on-activate
@@ -60,8 +60,14 @@
                        [following #:mutable]    ; what stops following its signals: thunks
                        least                    ; the smallest content it was opened with, a pair
                        [wanted #:mutable]      ; the size to get once it is neither maximized nor full screen, a pair, or #f
+                       gone                    ; a semaphore, posted when it has closed
                        [secure #:auto #:mutable])   ; (cons focused secure?) as the backend was last told, or #f: not secure
-  #:auto-value #f)
+  #:auto-value #f
+  ;; what a program holds as its window (host/window.rkt's window?): opaque, and it prints as one
+  ;; as an event it is ready once it has closed, for any number of threads, and gives itself
+  #:property prop:evt (lambda (nw) (wrap-evt (semaphore-peek-evt (native-window-gone nw)) (lambda (_) nw)))
+  #:property prop:custom-write
+  (lambda (nw out mode) (fprintf out "#<window: ~s~a>" (native-window-title nw) (if (native-window-closed? nw) " closed" ""))))
 ;; A popup of the backend's: its handle, what it was last placed by, its size and its frame bitmap.
 (struct shown (handle [asked #:mutable] [bitmap #:mutable]))
 
@@ -81,6 +87,7 @@
   [native-window-placement (-> native-window? placement?)]
   [native-window-to-front! (-> native-window? void?)]
   [native-window? (-> any/c boolean?)]
+  [native-window-closed? (-> native-window? boolean?)]
   [set-event-wrapper! (-> (-> (-> any) any) void?)]
   [native-window-root (-> native-window? root?)]
   [native-window-title (-> native-window? string?)]
@@ -185,7 +192,7 @@
   (define-values (cw ch) ((backend-window-size b) handle))
   (define scale ((backend-window-scale b) handle))
   (root-resize! r (points cw) (points ch) scale)
-  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate owner modal? 'default (hasheq) (now title) (now edited?) '() (cons least-w least-h) #f))
+  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate owner modal? 'default (hasheq) (now title) (now edited?) '() (cons least-w least-h) #f (make-semaphore 0)))
   (set-box! nw-box nw)
   (when (backend-popups b) (root-set-popup-host! r (popup-host-of nw (backend-popups b))))
   (hash-set! windows handle nw)
@@ -417,7 +424,8 @@
     (when s (detach-accessibility! s))
     (root-close! (native-window-root nw))
     ((backend-window-close! (native-window-backend nw)) (native-window-handle nw))
-    (hash-remove! windows (native-window-handle nw)))
+    (hash-remove! windows (native-window-handle nw))
+    (semaphore-post (native-window-gone nw)))
   (void))
 
 ;; As the person closes it (close box, Command-W, Quit). It stays when the program says no, or fails to say; else the
@@ -587,11 +595,12 @@
 ;; Each box is swapped whole. A lock would be left held by a thread that is killed inside it, as a
 ;; view's threads are when it leaves its window (rally #140), and the loop would wait for it for ever.
 ;; ready: the thunks a turn took and had no time for, oldest first. Only the host's thread has to do with it.
-(struct work (queue timers wake [ready #:mutable]))
+;; watchdog: told when that thread works and when it waits.
+(struct work (queue timers wake [ready #:mutable] watchdog))
 (define works (box (hasheq)))
 (define (work-of b)
   (or (hash-ref (unbox works) b #f)
-      (begin (swap! works (lambda (h) (if (hash-ref h b #f) h (hash-set h b (work (box '()) (box '()) (make-semaphore 0) '())))))
+      (begin (swap! works (lambda (h) (if (hash-ref h b #f) h (hash-set h b (work (box '()) (box '()) (make-semaphore 0) '() (make-watchdog))))))
              (work-of b))))
 ;; Puts (f v) in place of v, and gives v.
 (define (swap! bx f)
@@ -704,10 +713,17 @@
 (define (native-host-step! b #:timeout [timeout #f])
   (define d (let ([a (next-deadline b)] [t (next-timer b)]) (if (and a t) (min a t) (or a t))))
   (define w (work-of b))
+  (define dog (work-watchdog w))
+  (define within? (watchdog-rest! dog))   ; whether this turn is inside another's work (native-host-wait)
   (sync/timeout (if (work-waits? w) 0 timeout)
                 ((backend-event-evt b))
                 (semaphore-peek-evt (work-wake w))
                 (if d (alarm-evt d) never-evt))
+  (dynamic-wind
+   (lambda () (watchdog-work! dog))
+   (lambda () (take-turn! b w))
+   (lambda () (if within? (watchdog-work! dog) (watchdog-rest! dog)))))
+(define (take-turn! b w)
   (for ([e (in-list ((backend-pump! b)))]) (event-wrapper (lambda () (dispatch! b e))))
   (run-work! b)
   (define now (current-inexact-milliseconds))

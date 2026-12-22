@@ -9,7 +9,7 @@
          "../elements/image.rkt" "../elements/split-pane.rkt"
          (only-in "../input.rkt" shortcut-mod current-clipboard memory-clipboard) (only-in "../rally-text/state.rkt" editor-state-string)
          "../theme/default.rkt" "../system-look.rkt" (only-in "../theme.rkt" theme-metric theme-axis)
-         "../host/native/backend.rkt" "../host/native/driver.rkt" "../host/native/placement.rkt" "../host/native/test-backend.rkt")
+         "../host/native/backend.rkt" "../host/native/driver.rkt" "../host/native/placement.rkt" "../host/native/test-backend.rkt" (only-in "../host/native/watchdog.rkt" current-watchdog-limit))
 
 (define (fixture #:scale [scale 1] #:follow? [follow? #f])
   (define-values (b ctl) (make-test-backend #:scale scale))
@@ -628,3 +628,25 @@
   (check-equal? (now-size) '(410 310))
   (native-window-close! nw)
   (native-window-resize! nw 100 100))
+
+;; ---- the watchdog (rally #368) ------------------------------------------------------------------------
+
+(define (stuck-reports body)
+  (define r (make-log-receiver (current-logger) 'error 'rally))
+  (parameterize ([current-watchdog-limit 40]) (body))
+  (let loop ([n 0]) (if (sync/timeout 0.05 r) (loop (add1 n)) n)))
+(test-case "work on the loop's thread that lasts too long is reported, and waiting is not"
+  (define-values (b ctl nw ok field pressed) (fixture))
+  (drain! b)
+  (check-equal? (stuck-reports (lambda () (native-host-queue! b (lambda () (sleep 0.15))) (drain! b))) 1)
+  (check-equal? (stuck-reports (lambda () (native-host-step! b #:timeout 0.15) (sleep 0.1))) 0 "nor is the program's own work between turns")
+  (check-equal? (stuck-reports
+                 (lambda ()
+                   (native-host-queue! b (lambda () (native-host-wait b (lambda (done) (native-host-after! b 150 (lambda () (done #t)))))))
+                   (drain! b)))
+                0 "a loop inside work goes on turning")
+  (check-equal? (stuck-reports
+                 (lambda ()
+                   (native-host-queue! b (lambda () (native-host-wait b (lambda (done) (native-host-after! b 5 (lambda () (done #t))))) (sleep 0.15)))
+                   (drain! b)))
+                1 "work after such a loop is watched again"))

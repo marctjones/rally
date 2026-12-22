@@ -92,6 +92,7 @@
   ("main.rkt" internal)                 ; replaced by the facade
   ("rally-text/" internal)              ; the text package: reached through rally/editor, and a package of its own later
   ("host/native/" internal)
+  ("host/native/watchdog.rkt" rally may-change)   ; a report of a stuck interface thread (#368): new
   ("host/cocoa/" internal)
   ("host/gtk/" internal)
   ("host/win32/" internal)
@@ -128,6 +129,7 @@
   ("inspector.rkt" "^(inspect-on-key!|make-window-inspector|window-inspector.*)$" internal)
   ("menu-bar.rkt" "[*]" internal)
   ;; windows: what only a test uses
+  ("host/native/watchdog.rkt" "watchdog(\\?|-.*!)$|^make-" internal)
   ("host/window.rkt" "^headless-" rally/test settled)
   ("host/window.rkt" "^current-(choice-answer|file-choice)$" rally/test settled)
   ("host/window.rkt" "^(run-host-step!|window-run-frame!|wait-for-answer)$" rally/test settled)
