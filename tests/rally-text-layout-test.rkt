@@ -2,12 +2,12 @@
 ;; Text layout (text-layout.rkt, pango-text.rkt) and what the text field makes of it: the caret, a click and a
 ;; selection in right-to-left text, joined letters, emoji and accents (#149). The expected places are orders and
 ;; joins, never pixel numbers, which follow the machine's fonts.
-(require rackunit racket/class racket/draw racket/list racket/promise racket/string "../color.rkt" "../geom.rkt" "../gfx.rkt" "../text-layout.rkt" "../pango-text.rkt"
+(require rackunit racket/class racket/draw racket/list racket/promise racket/string "../color.rkt" "../font.rkt" "../geom.rkt" "../gfx.rkt" "../text-layout.rkt" "../pango-text.rkt"
          "../text-lib.rkt" "../field-model.rkt" "../elements/text-field.rkt" "../private/element.rkt" "../root.rkt" "../input.rkt"
          "../host/headless.rkt" "../theme/default.rkt" "../fonts.rkt" "../layout.rkt" (only-in "../elements/text.rkt" text))
 
-(define font (make-font #:size 16 #:family 'swiss #:size-in-pixels? #t))
-(define (lay s #:width [w #f] #:direction [d 'auto]) (lay-out-text pango-shaper (list (styled-run s font "black")) #:width w #:direction d))
+(define plain (font #:size 16 #:family 'sans-serif))
+(define (lay s #:width [w #f] #:direction [d 'auto]) (lay-out-text pango-shaper (list (styled-run s plain "black")) #:width w #:direction d))
 (define (caret-x l p [side 'after]) (rect-x (text-layout-caret l p side)))
 ;; the positions a caret passes, stepping one way from p until it stays
 (define (walk l p side dir)
@@ -70,7 +70,7 @@
   (define xs (for/list ([p 5]) (caret-x l p (if (= p 4) 'before 'after))))
   (check-true (apply > xs) (format "no two stops in one place: ~a" xs))
   ;; a selection's colour does not break the join: the word is as wide in two colours as in one
-  (define two (lay-out-text pango-shaper (list (styled-run (substring salaam 0 2) font "black") (styled-run (substring salaam 2) font "red"))))
+  (define two (lay-out-text pango-shaper (list (styled-run (substring salaam 0 2) plain "black") (styled-run (substring salaam 2) plain "red"))))
   (check-= (text-layout-width two) (text-layout-width l) 0.01))
 
 (test-case "a family emoji and an accented letter are one step each"
@@ -216,7 +216,7 @@
 (test-case "a line's width is that of its characters, and reading them is not needed to measure or draw"
   (for* ([s (list "" "plain" "ffi office" "say \u05E9\u05DC\u05D5\u05DD now" "\u0633\u0644\u0627\u0645 abc" "\u2764\uFE0F e\u0301 a\tb" "one two  three   four five ")]
          [wrap '(#f 60 25)] [direction '(auto ltr rtl)])
-    (define l (lay-out-text (current-text-shaper) (list (styled-run s font "black")) #:width wrap #:direction direction))
+    (define l (lay-out-text (current-text-shaper) (list (styled-run s plain "black")) #:width wrap #:direction direction))
     (for ([ln (in-list (text-layout-lines l))])
       (define cs (layout-line-clusters ln))
       (define right (for/fold ([m (layout-line-x ln)]) ([c (in-vector cs)]) (max m (+ (cluster-x c) (cluster-w c)))))
@@ -225,7 +225,7 @@
                             (lambda (runs width direction indent one-ink?)
                               (values #f (list (make-layout-line 0 2 0 0 20 10 8 (delay (error "read")))) 'handle))
                             (lambda (g handle line x y ink) (void))))
-  (define l (lay-out-text lazy (list (styled-run "ab" font "black"))))
+  (define l (lay-out-text lazy (list (styled-run "ab" plain "black"))))
   (check-equal? (text-layout-width l) 20)
   (draw-text-layout! (image-gfx (make-image 10 10)) l 0 0)
   (check-exn #rx"read" (lambda () (text-layout-hit l 1 1))))
@@ -239,22 +239,21 @@
     (define bs (make-bytes (* 4 160 30)))
     (send im get-argb-pixels 0 0 160 30 bs)
     bs)
-  (define underlined (make-font #:size 14 #:underlined? #t))
-  (for* ([f (list font underlined)] [ink (list "#C02040" "#80204060" "white")])
-    (define (lay ink) (lay-out-text (current-text-shaper) (list (styled-run "Ag \u2764\uFE0F \u05E9\u05DC" f ink))))
+  (for* ([underline? '(#f #t)] [ink (list "#C02040" "#80204060" "white")])
+    (define (lay ink) (lay-out-text (current-text-shaper) (list (styled-run "Ag \u2764\uFE0F \u05E9\u05DC" plain ink #:underline? underline?))))
     (check-equal? (shot (text-layout-in-ink (lay "black") ink)) (shot (lay ink)))
     (check-not-equal? (shot (lay "black")) (shot (lay ink)))
     ;; two runs that share the ink but for a hair carry it as attributes (each has an underline of its own, which
     ;; meet on a blended pixel, so not compared)
     (define c (parse-color ink))
-    (define near (make-color (send c red) (send c green) (if (= 0 (send c blue)) 1 (sub1 (send c blue))) (send c alpha)))
-    (define two (lay-out-text (current-text-shaper) (list (styled-run "Ag \u2764\uFE0F \u05E9" f ink) (styled-run "\u05DC" f near))))
-    (unless (eq? f underlined) (check-true (<= (for/fold ([m 0]) ([a (in-bytes (shot two))] [b (in-bytes (shot (lay ink)))]) (max m (abs (- a b)))) 2) (format "~a" ink)))))
+    (define near (rgba (rgba-red c) (rgba-green c) (if (= 0 (rgba-blue c)) 1 (sub1 (rgba-blue c))) (rgba-alpha c)))
+    (define two (lay-out-text (current-text-shaper) (list (styled-run "Ag \u2764\uFE0F \u05E9" plain ink #:underline? underline?) (styled-run "\u05DC" plain near #:underline? underline?))))
+    (unless underline? (check-true (<= (for/fold ([m 0]) ([a (in-bytes (shot two))] [b (in-bytes (shot (lay ink)))]) (max m (abs (- a b)))) 2) (format "~a" ink)))))
 
 (test-case "a box in a line takes its width and height, is one step of the caret, and draws nothing"
-  (define (run s) (styled-run s font "black"))
-  (define box (make-box-run font "black" 40 30 10))
-  (define plain (lay-out-text pango-shaper (list (run "ab"))))
+  (define (run s) (styled-run s plain "black"))
+  (define box (make-box-run plain "black" 40 30 10))
+  (define unboxed (lay-out-text pango-shaper (list (run "ab"))))
   (define l (lay-out-text pango-shaper (list (run "a") box (run "b"))))
   (check-equal? (text-layout-text l) "a\uFFFCb")
   (check-= (text-layout-width l) (+ 40 (text-layout-width (lay "a")) (text-layout-width (lay "b"))) 0.1)
@@ -268,7 +267,7 @@
   (define (dark l) (define im (make-image 120 60 #:opaque? #t)) (define g (image-gfx im)) (fill-rect! g "white" 0 0 120 60) (draw-text-layout! g l 0 0)
     (define bs (make-bytes (* 4 120 60))) (send im get-argb-pixels 0 0 120 60 bs) (for/sum ([b (in-bytes bs)]) (- 255 b)))
   (check-equal? (dark (lay-out-text pango-shaper (list box))) (dark (lay "")))
-  (check-not-equal? (text-layout-width l) (text-layout-width plain))
+  (check-not-equal? (text-layout-width l) (text-layout-width unboxed))
   (check-equal? (text-layout-width (text-layout-in-ink l "red")) (text-layout-width l)))
 
 ;; On a surface that is not an image, a printer's or a PDF's, a layout is drawn in outlines (#165). record-dc% is such a
@@ -305,8 +304,7 @@
 (define alike 0.2)
 
 (test-case "a layout drawn in outlines looks as it does on an image: Arabic, an emoji, colours, an underline, lines"
-  (define underlined (make-font #:size 16 #:underlined? #t #:size-in-pixels? #t))
-  (define several (list (styled-run "ab" font "#C02040") (make-box-run font "black" 10 8 2) (styled-run salaam underlined "#2040C0") (styled-run "cd \u2764\uFE0F" font "#80204060")))
+  (define several (list (styled-run "ab" plain "#C02040") (make-box-run plain "black" 10 8 2) (styled-run salaam plain "#2040C0" #:underline? #t) (styled-run "cd \u2764\uFE0F" plain "#80204060")))
   (for ([l (list (lay "Ag") (lay salaam) (lay "\u2764\uFE0F") (lay arabic-and-emoji) (lay-out-text pango-shaper several)
                  (lay "one two three four five six" #:width 60) (lay (string-append salaam " " salaam) #:width 60 #:direction 'rtl))]
         [i (in-naturals)])

@@ -29,6 +29,7 @@
   [surface (-> table? (values (listof public?) (listof string?)))]
   [facade-file (-> table? symbol? string?)]
   [facade-names (-> table? (listof symbol?))]
+  [gone-names (-> table? symbol? (listof symbol?))]
   [facade-source (-> table? (listof public?) symbol? string?)]
   [apply-moves! (-> table? (listof (cons/c string? string?)))]
   [write-facades! (-> table? void?)]
@@ -75,13 +76,13 @@
 ;; ---- the table -------------------------------------------------------------------------------------------------
 
 ;; modules: (key . rule), a key that ends in / is a folder; names: (module pattern . rule), in order
-(struct table (facades moves modules names renames base-ok) #:transparent)
+(struct table (facades moves modules names renames gone base-ok) #:transparent)
 (define (read-table)
   (define data (call-with-input-file (build-path rally-root "tools" "surface.rktd") read))
   (define (section key) (cdr (or (assq key data) (list key))))
   (table (section 'facades) (section 'moves) (section 'modules) (section 'names)
          (for/hash ([r (in-list (section 'renames))]) (values (cons (car r) (cadr r)) (caddr r)))
-         (section 'shadows-racket-base)))
+         (section 'gone) (section 'shadows-racket-base)))
 
 ;; The table with one more rename: for the test that a clash is seen.
 (define (table-with-rename t module name new) (struct-copy table t [renames (hash-set (table-renames t) (cons module name) new)]))
@@ -92,6 +93,8 @@
     (and (file-exists? p) (generated? p))))
 (define (facade-names t) (map car (table-facades t)))
 (define (facade-file t facade) (cadr (assq facade (table-facades t))))
+(define (gone-in t facade) (sort (for/list ([g (in-list (table-gone t))] #:when (eq? (car g) facade)) (cdr g)) symbol<? #:key car))
+(define (gone-names t facade) (map car (gone-in t facade)))
 (define statuses '(settled may-change))
 
 ;; A file that gave up its path to a facade is still ruled by its old path.
@@ -150,6 +153,11 @@
     (problem! "the table's exception ~a ~s matches no name" (car e) (cadr e)))
   (for ([k (in-hash-keys (table-renames t))] #:unless (set-member? used-renames k))
     (problem! "the table renames ~a of ~a, which is no public name" (cdr k) (car k)))
+  (for ([g (in-list (table-gone t))])
+    (match g
+      [(list (? (lambda (f) (memq f facades))) (? symbol? name) (? string?))
+       (when (for/or ([p (in-list publics)]) (eq? (public-name p) name)) (problem! "~a is gone by the table, and yet a public name" name))]
+      [_ (problem! "the table's gone name ~s is not (facade name what-to-write-instead)" g)]))
   ;; one name, one meaning, over all the public modules: a program requires several of them
   (define by-name (make-hasheq))
   (for ([p (in-list publics)]) (hash-update! by-name (public-name p) (lambda (l) (cons p l)) '()))
@@ -230,9 +238,15 @@
         (define old (export-name (public-export p)))
         (if (eq? old (public-name p)) (printf " ~a" old) (printf " [~a ~a]" old (public-name p))))
       (printf ")"))
+    (define gone (gone-in t facade))
+    (unless (null? gone) (printf "\n ~s" (as-require-string dir (build-path rally-root "private" "gone.rkt"))))
     (printf ")\n(provide")
     (for ([p (in-list (sort mine symbol<? #:key public-name))]) (printf "\n ~a" (public-name p)))
-    (printf ")\n"))
+    (printf ")\n")
+    (unless (null? gone)
+      (printf ";; no longer here: using one is an error that says what to write instead\n(provide-gone")
+      (for ([g (in-list gone)]) (printf "\n [~a ~s]" (car g) (cadr g)))
+      (printf ")\n")))
   (get-output-string out))
 
 (define (write-facades! t)

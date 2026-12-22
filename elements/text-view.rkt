@@ -34,7 +34,7 @@
 ;; dropped on the view goes in where the pointer is, as one edit; a text that is only read gives copies and takes none.
 ;; #:drag and #:drop come first.
 ;; Tab is not used, so the focus can leave; a program editor binds it in its keymap.
-(require racket/class racket/contract/base (only-in racket/draw make-color) racket/list racket/math racket/string
+(require racket/contract/base racket/list racket/math racket/string
          "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) (only-in "../edit-menu.rkt" edit-menu edit-commands) "../text-lib.rkt"
          "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../pango-text.rkt"
          "../controls/base.rkt" "../private/scroll-bar.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt")
@@ -667,7 +667,7 @@
         ;; an image covers what is under it, so a selected one is tinted
         (when (and sel (< from to))
           (define covered (flow-spans f r from to))
-          (define tint (let ([c (parse-color sel)]) (make-color (send c red) (send c green) (send c blue) 0.5)))
+          (define tint (color-with-alpha sel 0.5))
           (for ([b (in-list (flow-row-shown r))] #:when (inline-image? (flow-shown-content b)))
             (define at (flow-shown-bounds b))
             (when (for/or ([sp (in-list covered)]) (<= (car sp) (+ (rect-x at) 0.5) (+ (car sp) (cdr sp))))

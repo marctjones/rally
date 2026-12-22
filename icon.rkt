@@ -7,14 +7,13 @@
 ;;   (icon-name? v)
 ;;   (draw-icon! g name x y size color #:direction 'ltr)   fills the icon in a size x size square
 ;;   (icon-mirrors? name)               whether it flips in a right-to-left context
-(require racket/list racket/contract/base (only-in racket/class is-a?/c) (only-in racket/draw dc<%>)
-         "gfx.rkt" (only-in "color.rkt" color/c) "icons/fluent.rkt")
+(require racket/list racket/contract/base "gfx.rkt" "path.rkt" (only-in "color.rkt" color/c) "icons/fluent.rkt")
 (provide
  (contract-out
   [icon-names (-> (listof symbol?))]
   [icon-name? (-> any/c boolean?)]
   [icon-mirrors? (-> icon-name? boolean?)]
-  [draw-icon! (->* ((or/c gfx? (is-a?/c dc<%>)) icon-name? real? real? (and/c real? positive?) color/c)
+  [draw-icon! (->* (gfx? icon-name? real? real? (and/c real? positive?) color/c)
                    (#:direction (or/c 'ltr 'rtl)) any)]))
 
 (define (icon-names) (sort (hash-keys fluent-icons) symbol<?))
@@ -24,24 +23,22 @@
   (or (hash-ref fluent-icons name #f)
       (raise-argument-error 'draw-icon! (format "an icon name, one of ~a" (icon-names)) name)))
 
-;; A path per (name, size, mirrored?), built once: the path is scaled in place, so each size is its own.
+;; A path per (name, size, mirrored?), built once.
 (define paths (make-hash))
 (define (icon-path name size mirror?)
   (hash-ref! paths (list name size mirror?)
              (lambda ()
-               (define p (make-path))
                (define (fx v) (if mirror? (- 20 v) v))
-               (for ([c (in-list (cadr (entry name)))])
-                 (case (car c)
-                   [(M) (path-move-to! p (fx (cadr c)) (caddr c))]
-                   [(L) (path-line-to! p (fx (cadr c)) (caddr c))]
-                   [(C) (apply (lambda (x1 y1 x2 y2 x y) (path-curve-to! p (fx x1) y1 (fx x2) y2 (fx x) y)) (cdr c))]
-                   [(Z) (path-close! p)]))
-               (path-scale! p (/ size 20) (/ size 20))
-               p)))
+               (path-scale
+                (path (for/list ([c (in-list (cadr (entry name)))])
+                        (case (car c)
+                          [(M) (list 'move (fx (cadr c)) (caddr c))]
+                          [(L) (list 'line (fx (cadr c)) (caddr c))]
+                          [(C) (apply (lambda (x1 y1 x2 y2 x y) (list 'curve (fx x1) y1 (fx x2) y2 (fx x) y)) (cdr c))]
+                          [(Z) '(close)])))
+                (/ size 20) (/ size 20)))))
 
-(define (draw-icon! g0 name x y size color #:direction [direction 'ltr])
-  (define g (->gfx g0))
+(define (draw-icon! g name x y size color #:direction [direction 'ltr])
   (define mirror? (and (eq? direction 'rtl) (icon-mirrors? name)))
   (gfx-set-smoothing! g 'smoothed)
   (fill-path! g color (icon-path name size mirror?) x y)

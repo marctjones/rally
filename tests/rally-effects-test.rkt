@@ -7,7 +7,7 @@
          (only-in "../controls/base.rkt" element-look) "../elements/button.rkt" "../elements/scroll-area.rkt" "../elements/text.rkt" "../elements/popup.rkt" "../elements/text-field.rkt" "../controls/text-area.rkt" "../theme/default.rkt" "../host/headless.rkt")
 
 (define black (parse-color "black"))
-(define (alpha-of c) (send c alpha))
+(define (alpha-of c) (rgba-alpha c))
 
 ;; ---- values -----------------------------------------------------------------------------------------
 
@@ -17,7 +17,7 @@
   (check-equal? (interpolate "black" "white" 1) "white")
   (check-equal? (color->hex (interpolate "#000000" "#FFFFFF" 1/5)) "#333333")
   (define red-out (interpolate "#FF0000" #f 1/2))
-  (check-equal? (list (send red-out red) (send red-out green) (alpha-of red-out)) '(255 0 0.5) "to nothing keeps the hue")
+  (check-equal? (list (rgba-red red-out) (rgba-green red-out) (alpha-of red-out)) '(255 0 0.5) "to nothing keeps the hue")
   (define g (linear-gradient (list (cons 0 "black") (cons 1 "white")) #:from 'left))
   (define h (linear-gradient (list (cons 0 "white") (cons 1 "white")) #:from 'left))
   (check-equal? (gradient-stops (interpolate g h 1/5)) (list (cons 0 (parse-color "#333333")) (cons 1 (parse-color "white"))))
@@ -337,7 +337,7 @@
   (define bm (headless-bitmap hl)) (define px (make-bytes 4))
   (send bm get-argb-pixels (inexact->exact (floor x)) (inexact->exact (floor y)) 1 1 px)
   (define ring (parse-color (theme-value light-theme (hash-ref (element-look (root-focused (headless-root hl))) 'focus))))
-  (equal? (subbytes px 1) (bytes (send ring red) (send ring green) (send ring blue))))
+  (equal? (subbytes px 1) (bytes (rgba-red ring) (rgba-green ring) (rgba-blue ring))))
 (define (middle el) (define b (element-absolute-bounds el)) (values b (+ (rect-x b) (/ (rect-w b) 2)) (+ (rect-y b) (/ (rect-h b) 2))))
 
 (test-case "a control at the edge of a scroll area shows its whole ring, and what is scrolled away none"

@@ -1375,8 +1375,9 @@ under `private/` are never promised.
 
 ### 13.3 Drawing: a replaceable backend
 
-Today Cairo is fixed in practice: text is drawn by Pango straight onto a Cairo surface, windows receive a Cairo-backed
-bitmap, and public names carry `racket/draw`'s colour, font and bitmap objects.
+Today Cairo is fixed in practice: text is drawn by Pango straight onto a Cairo surface, and windows receive a Cairo-backed
+bitmap. The values a program gives are Rally's own (step 2, done); `private/draw-objects.rkt` turns them into `racket/draw`'s.
+What still shows one is the headless host's `headless-bitmap`, a window's icon and the frame a window backend is given (#364).
 
 A backend is one immutable struct of functions, chosen once before the first window (`current-drawing-backend`).
 
@@ -1390,15 +1391,16 @@ A backend is one immutable struct of functions, chosen once before the first win
   pixels. No screenshots are compared.
 
 Rally's own values replace `racket/draw`'s in every public name. All are immutable, compare with `equal?` and print
-readably: `rgba` (colour strings are still accepted), `font` (families in order of preference, size, weight, slant,
-features), `path`, `picture` (opaque pixels with a size; its exact shape is open) and `paragraph` (text with styled
+readably: `rgba` (colour strings are still accepted), `font` (families in order of preference, size in logical pixels,
+weight, slant, features), `path` (`drawing-path?`, because `path?` is about files) and `picture` (opaque pixels with a size).
+A name that went gives an error that says what to write instead (the `gone` part of `tools/surface.rktd`). To come: `paragraph` (text with styled
 runs, alignment, direction and inline boxes). Pictures from `racket/draw`, `pict` and `plot` come in through a separate
 package, `rally-racket-draw` (#353). Icons stay names that Rally draws as outlines.
 
 | Step | What changes | Release |
 | --- | --- | --- |
 | 1 | Skia trial: size, speed at 4K, a Windows build. It ends with go or stop | 0.2 |
-| 2 | Rally's own values replace `racket/draw` objects | 0.2 |
+| 2 | Rally's own values replace `racket/draw` objects (done) | 0.2 |
 | 3 | Text as data | 0.2 |
 | 4 | The backend interface; Cairo moves behind it | 0.2 |
 | 5 | The Skia backend, through `rally-skia`, a small Rust library with a C interface Rally defines, built for each system so users build nothing | 0.3 |

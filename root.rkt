@@ -51,7 +51,7 @@
 ;; t is a theme value (theme.rkt) or a thunk giving one (an application's source that follows light
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
-(require racket/class racket/contract/base racket/list "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "drag.rkt" (only-in "keys.rkt" key-lookup key/c) "theme.rkt" "tooltip.rkt" "paint.rkt" "private/on-the-way.rkt"
+(require racket/class racket/contract/base racket/list (only-in "color.rkt" rgba-alpha) "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "drag.rkt" (only-in "keys.rkt" key-lookup key/c) "theme.rkt" "tooltip.rkt" "paint.rkt" "private/on-the-way.rkt"
          (only-in "gfx.rkt" call-with-clip call-with-translation clear-rect! call-with-opacity draw-shadow! fill-rect! gfx?) (submod "gfx.rkt" recording) "private/display-difference.rkt")
 (define real/c (and/c real? (not/c negative?)))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
@@ -315,7 +315,7 @@
     [given
      (define t (element-theme el))
      (define v (theme-value t given))
-     (define shadows (filter (lambda (s) (positive? (send (shadow-color s) alpha))) (cond [(shadow? v) (list v)] [(list? v) v] [else '()])))
+     (define shadows (filter (lambda (s) (positive? (rgba-alpha (shadow-color s)))) (cond [(shadow? v) (list v)] [(list? v) v] [else '()])))
      (define radius (theme-value t (or (property el 'shadow-radius) (and (type-property (element-type el) 'radius) (property el 'radius)) 0)))
      (if (null? shadows) (effect '() 0 overflow opacity) (effect shadows (if (real? radius) radius 0) overflow opacity))]
     [(and (eqv? opacity 1) (zero? overflow)) no-effect]

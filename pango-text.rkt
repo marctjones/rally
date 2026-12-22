@@ -10,9 +10,9 @@
 ;; racket/draw's own drawing is not used for this text. It lays characters out one at a time, or, combined, chooses
 ;; other substitute fonts than Pango does and does not say where the glyphs went; a caret placed by one and glyphs
 ;; drawn by the other would not meet. Widths here do not follow the screen's scale (no hinting of metrics).
-(require (for-syntax racket/base) ffi/unsafe racket/class (only-in racket/contract/base contract-out parameter/c) racket/draw racket/list racket/promise racket/runtime-path
+(require (for-syntax racket/base) ffi/unsafe racket/class (only-in racket/contract/base contract-out parameter/c) racket/draw racket/list racket/promise racket/runtime-path racket/string
          racket/draw/unsafe/cairo racket/draw/unsafe/pango
-         "color.rkt" "gfx.rkt" "text-layout.rkt")
+         "color.rkt" "font.rkt" "gfx.rkt" "path.rkt" "private/draw-objects.rkt" "text-layout.rkt")
 (provide (contract-out [pango-shaper text-shaper?]
                        [current-text-shaper (parameter/c text-shaper?)]))
 
@@ -56,6 +56,7 @@
 (define insert-attribute! (get-ffi-obj 'pango_attr_list_insert pango-lib (_locked _pointer _pointer -> _void)))
 (define new-foreground (get-ffi-obj 'pango_attr_foreground_new pango-lib (_locked _uint16 _uint16 _uint16 -> _pointer)))
 (define new-alpha (get-ffi-obj 'pango_attr_foreground_alpha_new pango-lib (_locked _uint16 -> _pointer)))
+(define new-features (get-ffi-obj 'pango_attr_font_features_new pango-lib (_locked _string -> _pointer)))
 (define new-underline (get-ffi-obj 'pango_attr_underline_new pango-lib (_locked _int -> _pointer)))
 
 ;; for drawing in outlines
@@ -79,23 +80,34 @@
 
 ;; ---- fonts ----------------------------------------------------------------------------------------
 
-(define weights (hasheq 'thin 100 'ultralight 200 'light 300 'semilight 350 'book 380 'normal 400 'medium 500 'semibold 600
-                        'bold 700 'ultrabold 800 'heavy 900 'ultraheavy 1000))
-;; A font% as Pango names it, by its public fields, as racket/draw does.
-(define descriptions (make-weak-hasheq))
+;; A font as Pango names it, by those of its families that this system has. A character the first has not is looked for in
+;; the next and then in the system's fonts; on macOS, where Pango takes a list for the name of one family, in the system's
+;; at once.
+(define (family-of font)
+  (define names (font-family-names font))
+  (cond
+    [(null? (cdr names)) (car names)]
+    [else
+     (define faces (for/hash ([face (in-list (get-face-list))]) (values (string-foldcase face) #t)))
+     (define here (filter (lambda (name) (hash-ref faces (string-foldcase name) #f)) names))
+     (cond [(null? here) (car names)]
+           [(eq? (system-type) 'macosx) (car here)]
+           [else (string-join here ",")])]))
+(define descriptions (make-weak-hash))
 (define (description-of font)
   (or (hash-ref descriptions font #f)
-      (let ()
-        (define weight (send font get-weight)) (define style (send font get-style))
-        (define name (send the-font-name-directory get-screen-name (send font get-font-id) weight style))
-        (define d (if (regexp-match? #rx"," name)
-                      (pango_font_description_from_string name)
-                      (let ([d (pango_font_description_new)]) (pango_font_description_set_family d name) d)))
-        (pango_font_description_set_style d (case style [(slant) 1] [(italic) 2] [else 0]))
-        (pango_font_description_set_weight d (if (symbol? weight) (hash-ref weights weight 400) weight))
-        (pango_font_description_set_absolute_size d (* units (exact->inexact (send font get-size #t))))
+      (let ([d (pango_font_description_new)])
+        (pango_font_description_set_family d (family-of font))
+        (pango_font_description_set_style d (case (font-slant font) [(slant) 1] [(italic) 2] [else 0]))
+        (pango_font_description_set_weight d (font-weight font))
+        (pango_font_description_set_absolute_size d (* units (font-size font)))
         (hash-set! descriptions font d)
         d)))
+;; A font's OpenType features as Pango reads them, or #f when it asks for none.
+(define (features-of font)
+  (define features (font-features font))
+  (and (positive? (hash-count features))
+       (string-join (for/list ([tag (in-list (sort (hash-keys features) string<?))]) (format "~a=~a" tag (hash-ref features tag))) ", ")))
 
 ;; ---- shaping --------------------------------------------------------------------------------------
 
@@ -151,14 +163,16 @@
   (for ([r (in-list runs)] [s (in-list texts)] [at (in-list starts)] [end (in-list ends)] #:when (< at end))
     (unless one-ink?
       (define ink (parse-color (styled-run-ink r)))
-      (add! (new-foreground (* 257 (send ink red)) (* 257 (send ink green)) (* 257 (send ink blue))) at end)
-      (define alpha (inexact->exact (round (* 65535 (send ink alpha)))))
+      (add! (new-foreground (* 257 (rgba-red ink)) (* 257 (rgba-green ink)) (* 257 (rgba-blue ink))) at end)
+      (define alpha (inexact->exact (round (* 65535 (rgba-alpha ink)))))
       (when (< alpha 65535) (add! (new-alpha (max 1 alpha)) at end)))
     (when (box-run? r)
       (define (whole v) (inexact->exact (round (* units v))))
       (define place (make-PangoRectangle 0 (- (whole (box-run-ascent r))) (whole (box-run-width r)) (whole (+ (box-run-ascent r) (box-run-descent r)))))
       (add! (new-shape place place) at end))
-    (when (send (styled-run-font r) get-underlined) (add! (new-underline 1) at end))
+    (define features (features-of (styled-run-font r)))
+    (when features (add! (new-features features) at end))
+    (when (styled-run-underline? r) (add! (new-underline 1) at end))
     (when (and emoji-family (for/or ([c (in-string s)]) (char=? c #\uFE0F)))
       (for ([m (in-list (regexp-match-positions* emoji-rx s))])
         (define from (+ at (string-utf-8-length s 0 (car m))))
@@ -167,7 +181,7 @@
 ;; runs in lists of neighbours with one font
 (define (group-by-neighbour runs)
   (for/foldr ([out '()]) ([r (in-list runs)])
-    (if (and (pair? out) (eq? (styled-run-font r) (styled-run-font (caar out)))) (cons (cons r (car out)) (cdr out)) (cons (list r) out))))
+    (if (and (pair? out) (equal? (styled-run-font r) (styled-run-font (caar out)))) (cons (cons r (car out)) (cdr out)) (cons (list r) out))))
 ;; A character followed by U+FE0F asks for its colour form. On macOS Pango's choice of font does not follow it (a red
 ;; heart came out as a small outline), so the colour font is named.
 (define emoji-family (and (eq? (system-type) 'macosx) "Apple Color Emoji"))
@@ -324,7 +338,7 @@
     (memcpy (ptr-add (car to) (* i (cdr to))) (ptr-add (car from) (* i (cdr from))) (* 4 w))))
 (define (set-ink! cr ink)
   (define (part v) (/ v 255.0))
-  (cairo_set_source_rgba cr (part (send ink red)) (part (send ink green)) (part (send ink blue)) (exact->inexact (send ink alpha))))
+  (cairo_set_source_rgba cr (part (rgba-red ink)) (part (rgba-green ink)) (part (rgba-blue ink)) (exact->inexact (rgba-alpha ink))))
 (define (show surface layout line px py scale ink)
   (define cr (cairo_create surface))
   (cairo_translate cr (exact->inexact px) (exact->inexact py))
@@ -359,9 +373,9 @@
       (define color (or ink (parse-color (styled-run-ink run))))
       (if (colour-glyphs? font glyphs)
           (let-values ([(image il it) (picture font glyphs color picture-scale)])
-            (when image (draw-image! g image (+ left il) (+ baseline it))))
+            (when image (draw-image! g (bitmap->picture image) (+ left il) (+ baseline it))))
           (fill-path! g color (outlines font glyphs) left baseline))
-      (when (send (styled-run-font run) get-underlined)
+      (when (styled-run-underline? run)
         (define metrics (pango_font_get_metrics font #f))
         (fill-rect! g color left (- baseline (points (pango_font_metrics_get_underline_position metrics)))
                     (points (PangoRectangle-width box)) (points (pango_font_metrics_get_underline_thickness metrics))))))
@@ -383,15 +397,9 @@
   (cairo_scale cr path-scale path-scale)
   (cairo_move_to cr 0.0 0.0)
   (glyph-string-path cr font glyphs)
-  (define path (make-path))
-  (for ([step (in-list (cairo-path->list (cairo_copy_path cr)))])
-    (case (car step)
-      [(move) (path-move-to! path (second step) (third step))]
-      [(line) (path-line-to! path (second step) (third step))]
-      [(curve) (apply path-curve-to! path (cdr step))]
-      [(close) (path-close! path)]))
+  (define steps (cairo-path->list (cairo_copy_path cr)))
   (cairo_destroy cr)
-  path)
+  (path steps))
 
 ;; Glyphs as an image, in an ink, and where its left and top go from the left end of their baseline; #f when they show
 ;; nothing.
@@ -419,7 +427,7 @@
 ;; Whether glyphs bring colours of their own: drawn in black, they are not all black. Cairo gives an outline for these
 ;; too, traced round their picture, so the outline does not tell. All the glyphs are of one font; the first are enough.
 (define (colour-glyphs? font glyphs)
-  (define-values (image left top) (picture font glyphs (make-color 0 0 0) 1 #:at-most 200))
+  (define-values (image left top) (picture font glyphs (rgba 0 0 0) 1 #:at-most 200))
   (and image
        (let* ([w (send image get-width)] [h (send image get-height)] [bs (make-bytes (* 4 w h))])
          (send image get-argb-pixels 0 0 w h bs)

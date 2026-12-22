@@ -2,12 +2,12 @@
 ;; A text laid out in rows (text-flow.rkt): wrapping in pieces, folds, replaced and virtual text, merged styles,
 ;; prefixes, and the caret over all of them (#123, #148). Expected places are orders, never pixel numbers.
 (require rackunit racket/class racket/draw racket/list racket/string "../text-lib.rkt" "../text-flow.rkt" "../text-layout.rkt"
-         "../text-style.rkt" "../text-decoration.rkt" "../theme/default.rkt" "../pango-text.rkt" "../host/headless.rkt"
+         "../text-style.rkt" "../font.rkt" "../text-decoration.rkt" "../theme/default.rkt" "../pango-text.rkt" "../host/headless.rkt"
          "../geom.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording))
 
-(define font (make-font #:size 14 #:family 'swiss #:size-in-pixels? #t))
+(define plain (font #:size 14 #:family 'sans-serif))
 (define (flow s #:width [w #f] . ds)
-  (make-text-flow (if (string? s) (string->rope s) s) #:shaper pango-shaper #:theme light-theme #:font font #:ink "black" #:width w
+  (make-text-flow (if (string? s) (string->rope s) s) #:shaper pango-shaper #:theme light-theme #:font plain #:ink "black" #:width w
                   #:sources (list (decoration-set ds))))
 (define (rows f) (let loop ([r (flow-top-row f 0)]) (if r (cons r (loop (flow-row-after f r))) '())))
 (define (row-list f) (for/list ([r (rows f)]) (cons (flow-row-start r) (flow-row-end r))))
@@ -29,7 +29,7 @@
 (define prose (string-join (for/list ([i 900]) (list-ref '("lorem" "ipsum" "dolor" "sit" "amet," "consectetur" "a") (modulo (* i i 7) 7))) " "))
 (test-case "a long line wraps in pieces as it does whole, forwards and backwards"
   (define f (flow prose #:width 300))
-  (define whole (lay-out-text pango-shaper (list (styled-run prose font "black")) #:width 300))
+  (define whole (lay-out-text pango-shaper (list (styled-run prose plain "black")) #:width 300))
   (check-equal? (map flow-row-start (rows f)) (map layout-line-from (text-layout-lines whole)))
   (check-equal? (map flow-row-start (backwards f)) (map flow-row-start (rows f)))
   (for ([p (in-range 0 (string-length prose) 97)])
@@ -108,7 +108,7 @@
 (test-case "a source is asked about what is laid out only"
   (define asked '())
   (define t (string->rope (string-join (for/list ([i 5000]) "line") "\n")))
-  (define f (make-text-flow t #:shaper pango-shaper #:theme light-theme #:font font #:ink "black"
+  (define f (make-text-flow t #:shaper pango-shaper #:theme light-theme #:font plain #:ink "black"
                             #:sources (list (lambda (t from to) (set! asked (cons from asked)) ((line-number-source) t from to)))))
   (define r (flow-row-at f 10000))
   (check-equal? (map gutter-mark-text (row-look-gutter (flow-row-look r))) '("2001"))
@@ -175,7 +175,7 @@
   (check-equal? (length (fills (style-range 2 8 marked) (style-range 9 16 marked))) 4 "a gap is left"))
 
 (test-case "a stretch of a left-to-right line, found by halving, is what looking at every letter finds"
-  (define l (lay-out-text pango-shaper (list (styled-run "office waffle \u00e9 e\u0301 end of it" font "black")) #:width 90))
+  (define l (lay-out-text pango-shaper (list (styled-run "office waffle \u00e9 e\u0301 end of it" plain "black")) #:width 90))
   (define n (string-length (text-layout-text l)))
   (for* ([a (in-range n)] [b (in-range (add1 a) (add1 n))])
     (check-equal? (text-layout-selection l a b)

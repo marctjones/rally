@@ -10,11 +10,11 @@
 ;; The blur is three box blurs, whose sum is a Gaussian's shape to within a few percent and costs the same at any size. An
 ;; image depends on the box's size only where the box is smaller than its two blurred corners, so a menu that grows a row has
 ;; the image it had. They are kept, by what they are made from.
-(require racket/class racket/draw racket/flonum racket/math racket/contract/base)
+(require racket/class racket/draw racket/flonum racket/math racket/contract/base "../color.rkt")
 (define px/c exact-nonnegative-integer?)
 (provide
  (contract-out
-  [shadow-tile (-> (is-a?/c color%) px/c px/c exact-positive-integer? exact-positive-integer? tile?)]
+  [shadow-tile (-> rgba? px/c px/c exact-positive-integer? exact-positive-integer? tile?)]
   [rename tile-image shadow-tile-image (-> tile? (is-a?/c bitmap%))]
   [rename tile-columns shadow-tile-columns (-> tile? (listof (list/c px/c px/c exact-integer? px/c)))]
   [rename tile-rows shadow-tile-rows (-> tile? (listof (list/c px/c px/c exact-integer? px/c)))]
@@ -43,9 +43,8 @@
              (list (+ end 1) 1 edge (- n (* 2 edge)))
              (list (+ end plain) end (- n edge) end))]))
   (define shape (list half corner (fit w) (fit h)))
-  (define ink (list (send color red) (send color green) (send color blue) (send color alpha)))
-  (define image
-    (kept images (cons ink shape)
+    (define image
+    (kept images (cons color shape)
           (lambda () (inked color (kept covers shape (lambda () (apply blurred-box shape))) (+ (fit w) (* 2 out))))))
   (tile image (pieces w) (pieces h)))
 
@@ -71,8 +70,8 @@
 (define (inked color cover wide)
   (define size (bytes-length cover))
   (define argb (make-bytes (* 4 size)))
-  (define alpha (send color alpha))
-  (define r (send color red)) (define g (send color green)) (define b (send color blue))
+  (define alpha (rgba-alpha color))
+  (define r (rgba-red color)) (define g (rgba-green color)) (define b (rgba-blue color))
   (define strengths (apply bytes (for/list ([v (in-range 256)]) (exact-round (* alpha v)))))
   (for ([v (in-bytes cover)] [i (in-range 0 (* 4 size) 4)])
     (bytes-set! argb i (bytes-ref strengths v))

@@ -6,12 +6,12 @@
 ;;
 ;;   (text-style #:color 'accent #:weight 'bold)
 ;;   (merge-text-styles under over)      over's attributes, and under's where over has none
-;;   (text-style-font base style)        the font% that style makes of base; the same font% for the same two
+;;   (text-style-font base style)        the font that style makes of base
 ;;
 ;; A colour is a theme role (a symbol) or a colour value. A size is a factor of the text's own size.
-(require racket/class racket/contract/base racket/draw "color.rkt")
-(define weight/c (or/c #f (integer-in 100 1000) 'thin 'ultralight 'light 'semilight 'book 'normal 'medium 'semibold 'bold 'ultrabold 'heavy 'ultraheavy))
-(define slant/c (or/c #f 'normal 'slant 'italic))
+(require racket/contract/base "color.rkt" (rename-in "font.rkt" [weight/c font-weight/c] [slant/c font-slant/c]))
+(define weight/c (or/c #f font-weight/c))
+(define slant/c (or/c #f font-slant/c))
 (define ink/c (or/c #f symbol? color/c))
 (define underline/c (or/c #f 'none 'line 'wavy))
 (provide
@@ -30,7 +30,7 @@
   [text-style-size (-> text-style? (or/c #f (>/c 0)))]
   [plain-text-style text-style?]
   [merge-text-styles (-> text-style? text-style? text-style?)]
-  [text-style-font (-> (is-a?/c font%) text-style? (is-a?/c font%))]))
+  [text-style-font (-> font? text-style? font?)]))
 
 (struct style (color background weight slant underline strike family size) #:transparent #:reflection-name 'text-style)
 (define (text-style #:color [color #f] #:background [background #f] #:weight [weight #f] #:slant [slant #f]
@@ -56,30 +56,23 @@
      (style (pick style-color) (pick style-background) (pick style-weight) (pick style-slant)
             (pick style-underline) (pick style-strike) (pick style-family) (pick style-size))]))
 
-;; font% -> (font attributes -> font%): text is measured per font% object, so equal styles share one.
-(define fonts (make-weak-hasheq))
 (define (text-style-font base s)
-  (define key (list (style-weight s) (style-slant s) (style-family s) (style-size s)))
-  (if (equal? key '(#f #f #f #f))
-      base
-      (hash-ref! (hash-ref! fonts base make-hash) key
-                 (lambda ()
-                   (define family (style-family s))
-                   (make-font #:size (* (send base get-size) (or (style-size s) 1))
-                              #:size-in-pixels? (send base get-size-in-pixels)
-                              #:face (cond [(string? family) family] [family #f] [else (send base get-face)])
-                              #:family (if (eq? family 'code) 'modern (send base get-family))
-                              #:weight (or (style-weight s) (send base get-weight))
-                              #:style (or (style-slant s) (send base get-style))
-                              #:smoothing (send base get-smoothing) #:hinting (send base get-hinting))))))
+  (define family (style-family s))
+  (if (or (style-weight s) (style-slant s) family (style-size s))
+      (font-with base
+                 #:family (cond [(eq? family 'code) 'monospace] [else (or family (font-families base))])
+                 #:size (* (font-size base) (or (style-size s) 1))
+                 #:weight (or (style-weight s) (font-weight base))
+                 #:slant (or (style-slant s) (font-slant base)))
+      base))
 
 (module+ test
   (require rackunit)
   (test-case "a later style wins where it says something"
     (define s (merge-text-styles (text-style #:color 'accent #:weight 'bold) (text-style #:color "red" #:underline 'line)))
     (check-equal? s (text-style #:color "red" #:weight 'bold #:underline 'line)))
-  (test-case "equal styles give the same font, and a style with no font attribute the base itself"
-    (define base (make-font #:size 12))
+  (test-case "a style changes what it says of a font, and one with no font attribute nothing"
+    (define base (font #:family "Inter" #:size 12))
     (check-eq? (text-style-font base (text-style #:color "red")) base)
-    (check-eq? (text-style-font base (text-style #:weight 'bold)) (text-style-font base (text-style #:weight 'bold #:color "red")))
-    (check-equal? (send (text-style-font base (text-style #:size 1.5)) get-size) 18.0)))
+    (check-equal? (text-style-font base (text-style #:weight 'bold #:color "red")) (font #:family "Inter" #:size 12 #:weight 700))
+    (check-equal? (text-style-font base (text-style #:family 'code #:size 1.5)) (font #:family 'monospace #:size 18))))

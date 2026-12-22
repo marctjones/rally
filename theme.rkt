@@ -1,11 +1,11 @@
 #lang racket/base
 ;; A theme: the colours, fonts and metrics rally's controls are drawn with, as one immutable value.
-;; Pure, racket/draw only.
+;; Pure.
 ;;
 ;;   (make-theme #:colors h #:font f #:bold-font b #:metrics m #:type t #:axes a #:controls c
-;;                                         h: role -> a color%, a colour name, "#RRGGBB" or "#AARRGGBB";
+;;                                         h: role -> an rgba, a colour name, "#RRGGBB" or "#AARRGGBB";
 ;;                                         m: metric name -> number (see default-metrics);
-;;                                         t: type role ('caption 'body ...) -> font%;
+;;                                         t: type role ('caption 'body ...) -> a font;
 ;;                                         a: the axes the theme was made for (below)
 ;;               #:effects e)               e: name -> a colour, a role, a gradient, a shadow or a list of shadows
 ;;                                         (paint.rkt), which may name roles: what an element style may name where
@@ -34,10 +34,9 @@
 ;; stroke (outlines and rules), line-highlight (a sunk fill), selection, accent (focus, the chosen
 ;; item), match (behind what a search found), success, error, shadow (what a shadow is made of). An app's theme may hold
 ;; more; a role missing falls back to `text`, and a theme with no shadow role draws no shadow.
-(require racket/class racket/draw racket/contract/base "color.rkt" "paint.rkt" "text-style.rkt")
+(require racket/contract/base "color.rkt" "font.rkt" "paint.rkt" "text-style.rkt")
 ;; What is built is checked in full, once. What is read is not: every control reads its theme on every
 ;; frame, and walking the palette on each read doubled the frame's time.
-(define font/c (is-a?/c font%))
 (define role->rules/c (hash/c symbol? list? #:immutable #t #:flat? #t))
 (define metrics/c (hash/c symbol? real? #:immutable #t #:flat? #t))
 (define axes/c (hash/c symbol? any/c #:immutable #t #:flat? #t))
@@ -47,20 +46,20 @@
   [theme? (-> any/c boolean?)]
   [theme/c contract?]
   [theme-colors (-> theme? hash?)]
-  [theme-font (-> theme? font/c)]
-  [theme-bold-font (-> theme? font/c)]
+  [theme-font (-> theme? font?)]
+  [theme-bold-font (-> theme? font?)]
   [theme-metrics (-> theme? hash?)]
   [theme-axes (-> theme? hash?)]
   [make-theme (->* (#:colors (hash/c symbol? color/c #:flat? #t))
-                   (#:font font/c #:bold-font (or/c #f font/c) #:metrics metrics/c #:controls role->rules/c
-                    #:type (hash/c symbol? font/c #:flat? #t) #:axes axes/c
+                   (#:font font? #:bold-font (or/c #f font?) #:metrics metrics/c #:controls role->rules/c
+                    #:type (hash/c symbol? font? #:flat? #t) #:axes axes/c
                     #:text-styles (hash/c symbol? text-style? #:flat? #t) #:effects effects/c)
                    theme?)]
   [theme-effects (-> theme? hash?)]
   [theme-value (-> theme? any/c any/c)]
-  [theme-color (-> theme? symbol? (or/c string? (is-a?/c color%)))]
+  [theme-color (-> theme? symbol? (or/c string? rgba?))]
   [theme-metric (-> theme? symbol? real?)]
-  [theme-type (-> theme? symbol? font/c)]
+  [theme-type (-> theme? symbol? font?)]
   [theme-axis (-> theme? symbol? any/c)]
   [theme-text-style (-> theme? symbol? text-style?)]
   [default-text-styles (and/c hash? immutable?)]
@@ -117,11 +116,9 @@
           'match (text-style #:background 'match) 'error (text-style #:underline 'wavy #:color 'error)
           'composition (text-style #:underline 'line)))
 
-(define (bold-of f)
-  (make-font #:face (send f get-face) #:family (send f get-family)
-             #:size (send f get-size) #:size-in-pixels? (send f get-size-in-pixels) #:weight 'bold))
+(define (bold-of f) (font-with f #:weight 'bold))
 
-(define (make-theme #:colors colors #:font [font (make-font #:size 13 #:family 'system)]
+(define (make-theme #:colors colors #:font [font (font #:family 'system #:size 13)]
                     #:bold-font [bold #f] #:metrics [metrics default-metrics] #:controls [controls (hasheq)]
                     #:type [type (hasheq)] #:axes [axes (hasheq)] #:text-styles [text-styles (hasheq)]
                     #:effects [effects (hasheq)])

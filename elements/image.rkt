@@ -1,5 +1,5 @@
 #lang racket/base
-;; image and canvas (layer 4; primitives): pictures. An image shows a Fluent icon by name or a bitmap
+;; image and canvas (layer 4; primitives): pictures. An image shows a Fluent icon by name or a picture
 ;; in a square of its size; a canvas runs a procedure (g w h look) that draws with gfx.rkt in the
 ;; element's look, over its whole box.
 ;;
@@ -11,10 +11,10 @@
 ;;
 ;; Both are decorative to assistive technology unless named, and take the pointer only when they
 ;; have a tooltip (or, a canvas, an on-pointer action).
-(require racket/contract/base racket/class racket/draw racket/math "../geom.rkt" "../gfx.rkt" "../input.rkt"
-         "../private/element.rkt" "../action.rkt" "../icon.rkt"
+(require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../input.rkt"
+         "../private/element.rkt" "../action.rkt" "../icon.rkt" "../picture.rkt"
          (only-in "../look.rkt" focus-margin) "../controls/base.rkt")
-(define picture/c (or/c #f icon-name? (is-a?/c bitmap%)))
+(define picture/c (or/c #f icon-name? picture?))
 (provide image image-type icon canvas canvas-type
          (contract-out
           [image? (-> any/c boolean?)]

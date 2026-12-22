@@ -24,7 +24,7 @@
 ;;   (menu-item-icon st i j) -> the icon's name of menu i's item j, or #f (tests)
 ;;   (menu-item-text st i j) -> string     the text Windows shows for menu i's item j (tests)
 (require racket/list racket/string ffi/unsafe "ffi.rkt" "../../menu-bar.rkt" (only-in "../../keys.rkt" sign?)
-         (only-in "../../icon.rkt" draw-icon!) (only-in "../../gfx.rkt" make-image image-gfx) (only-in racket/draw make-color)
+         (only-in "../../icon.rkt" draw-icon!) (only-in "../../gfx.rkt" make-image image-gfx) (only-in "../../color.rkt" rgba)
          (only-in racket/class send))
 (provide make-menu-state set-window-menu-bar! menu-command-action menu-shortcut-action
          destroy-window-menu-bar! menu-state-handles menu-item-text menu-label shortcut-text
@@ -77,7 +77,7 @@
                (define rgb (GetSysColor (if enabled? 7 17)))                  ; COLOR_MENUTEXT, COLOR_GRAYTEXT: 0x00bbggrr
                (define (byte-at n) (bitwise-and #xFF (arithmetic-shift rgb (- n))))
                (define picture (make-image size size))
-               (draw-icon! (image-gfx picture) name 0 0 size (make-color (byte-at 0) (byte-at 8) (byte-at 16)))
+               (draw-icon! (image-gfx picture) name 0 0 size (rgba (byte-at 0) (byte-at 8) (byte-at 16)))
                (define argb (make-bytes (* 4 size size)))
                (send picture get-argb-pixels 0 0 size size argb #f #t)
                (define hdr (make-BITMAPINFOHEADER (ctype-sizeof _BITMAPINFOHEADER) size (- size) 1 32 BI_RGB 0 0 0 0 0))
