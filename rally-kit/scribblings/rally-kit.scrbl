@@ -290,6 +290,26 @@ change; a line stands where it would only put text back.}
 @defproc[(mark-places [places (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]) (-> gfx? procedure? any)]{An
 @racket[#:overlay] that marks these places, as @racket[change-places] gives them.}
 
+@constructor-entry[(rally/rally-kit/history-slider history-slider) ([current (or/c editor-state? (cons/c history? any/c) signal?)])
+                   element?]{A slider back through the changes, from the start at its left end to the present at its right, with who
+made the change it is at and what it was. A recorded undo is a change like another here.
+
+@racket[#:on-show] is called with the @racket[moment] to show, or @racket[#f] for the present. Its @racket[moment-value] is an
+earlier editor state, or an earlier value for other data, and is to look at: the slider changes nothing. While the past is shown
+others may go on editing. The slider then stays at its change, unless an undo takes that away, which brings back the present.
+@racket[#:who] and @racket[#:when] are as for @racket[history-list].
+
+@racketblock[
+(define then (signal #f))
+(column (history-slider document #:on-show (lambda (m) (signal-set! then m)))
+        (text-view (signal-map (lambda (d m) (if m (moment-value m) d)) document then)
+                   #:read-only? (signal-map moment? then)
+                   #:overlay (signal-map (lambda (m)
+                                           (and m (moment-back m)
+                                                (mark-places (change-places (moment-back m)))))
+                                         then)
+                   #:on-change (lambda (d tr) (signal-set! document d))))]}
+
 @section{The kit's words}
 
 @defparam[current-kit-words words kit-words/c]{The words to say in place of the English ones, as @racket[current-words] is for

@@ -17,6 +17,8 @@
 ;; loads no drawing library. Values are checked against the elements' contracts where the view is drawn.
 (require racket/contract/base (only-in racket/list flatten) "action.rkt" (only-in "icon.rkt" icon-name?) "private/view-values.rkt"
          (for-syntax racket/base racket/syntax "private/view-kinds.rkt" "property.rkt"))
+(define event-id/c (or/c #f symbol?))
+(define actions/c (non-empty-listof (or/c 'move 'copy)))
 (provide
  (contract-out
   [plain-data? (-> any/c boolean?)]
@@ -47,6 +49,18 @@
   [action-data-enabled? (-> action-data? any/c)]
   [action-data-checked? (-> action-data? any/c)]
   [action-data-icon (-> action-data? any/c)]
+  [drag-description (->* () (#:text (or/c #f string?) #:html (or/c #f string?) #:files (listof path-string?) #:value plain-data?
+                             #:actions actions/c #:on-end event-id/c)
+                         drag-description?)]
+  [drag-description? (-> any/c boolean?)]
+  [row-drag-description (->* (symbol?) (#:actions actions/c #:on-end event-id/c) row-drag-description?)]
+  [row-drag-description? (-> any/c boolean?)]
+  [drop-description (->* (symbol? (non-empty-listof (or/c 'text 'html 'rtf 'files 'value (list/c 'value symbol?))))
+                         (#:actions actions/c #:places (non-empty-listof (or/c 'before 'on 'after)))
+                         drop-description?)]
+  [drop-description? (-> any/c boolean?)]
+  [struct dropped ([form (or/c 'text 'html 'rtf 'files 'value)] [value plain-data?] [action (or/c 'move 'copy)]
+                   [row plain-data?] [place (or/c #f 'before 'on 'after)])]
   [struct view-event ([id symbol?] [key plain-data?] [value plain-data?])]))
 
 (define (item key label #:cells [cells '()] #:detail [detail #f] #:icon [icon #f] #:enabled? [enabled? #t]
@@ -56,7 +70,13 @@
   (action-data* id title keys enabled? checked? icon))
 
 (define unset (string->uninterned-symbol "unset"))
-(define event-id/c (or/c #f symbol?))
+(define (drag-description #:text [text #f] #:html [html #f] #:files [files '()] #:value [value #f]
+                          #:actions [actions '(move copy)] #:on-end [on-end #f])
+  (drag-description* text html files value actions on-end))
+(define (row-drag-description tag #:actions [actions '(move copy)] #:on-end [on-end #f])
+  (row-drag-description* tag actions on-end))
+(define (drop-description id takes #:actions [actions '(move copy)] #:places [places '(before after)])
+  (drop-description* id takes actions places))
 (define (describe kind key names given children)
   (description kind key
              (for/hasheq ([n (in-list names)] [v (in-list given)] #:unless (eq? v unset)) (values n v))

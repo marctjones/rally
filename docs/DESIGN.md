@@ -778,6 +778,13 @@ or after a row, the list trying the likeliest place first and the others when th
 serves a list that is put in order (no drop on a row) and a tree of folders (only on a row). The list draws the
 line or the frame and opens a closed branch a drag rests on. It moves no data itself: the drop handler changes
 the items, and the list follows as for any change.
+
+A grid (#278) has the same division with two properties of its own, since its rows are positions and not items: `row-drop` is
+not reused. `#:drag-cells` is asked what a drag takes with it, `#:drop-cells` (a `grid-drop`) where one may go. A press
+that moves in a grid selects, so a drag begins on the selected range's edge, or on the heading of rows or columns that are
+selected whole. Such a press is held until it moves; let go, it is the click it would have been. A place is `(cell r c)`,
+`(before-row r)` or `(before-column c)`; one number for each gap, up to one past the last. `grid-source` has no part in it.
+
 `grid-source.rkt` gives cells, labels, kinds and editability, and immutable
 `grid-selection` and `cell-edit` values the view reports. A source says when its data changed as items do: its
 `#:revision` is a signal a grid follows while it is in a window, and `items-grid-source` puts any items under a
@@ -1282,6 +1289,14 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   so the focus and the input method stay with the text; the view passes it Up, Down, Page Up and Page Down, takes Return
   and Tab as accepting, and the root's Escape dismisses it. Accepting is one transaction with the event `'complete`.
   The chosen entry is the view's active row, which is what a screen reader follows.
+- **Several selections** (#355). A view's state holds the text package's selection value: sorted ranges that never overlap,
+  one of them the main one. `text-view-state-anchor` and `-caret` are the main range's, so code that knows one caret goes
+  on working. A movement is written for one caret and made one for all by `at-each-caret`; an edit goes through
+  `multi-transaction`, one change set and so one step of undo. Where each other caret is drawn and which x it keeps to
+  is in the state's `others`. A screen reader has the main range as the text's selection and a polite live node with the
+  number of them; the hosts' own ways to tell several selections are not used. Alt-click, Alt-drag, Alt-Shift-drag and
+  Alt-Mod-Up and -Down are bound by default; the two commands that select matches are not, since applications
+  use Mod-D and Mod-Shift-L for other things.
 
 ### C2. Undo by source (#203)
 
@@ -1338,7 +1353,8 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   A dock layout is a whole value, and `dock-drag` gives the edits of one drag their group.
 - **Looking back**: `change-places` of an `undo-plan-change` says where a step's text is now, so nothing is stored for it.
   `history-past` is a lazy stream of the values on the way to the current one, each worked out from the one after it.
-  In `rally-kit`: `history-list` with its Undo button and `history-marks` for the text (#206).
+  In `rally-kit`: `history-list` with its Undo button and `history-marks` for the text (#206), and `history-slider` over
+  `history-past` (#362).
 
 ### C2. The dock (#124, as amended)
 
@@ -1409,6 +1425,11 @@ Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to bu
 - **Sorting and choosing several rows** (#291) divide the work as `list-view` does. A press on a table's heading is an
   event whose value is `(column . direction)`, what `#:sorted` takes; the description's author sorts the items and
   describes the table again. `#:selected-keys` is a list, since a set is not plain data, and is compared as a set.
+- **Drag and drop** (#249) is declared, since a drag cannot wait for an answer from another place. `#:drag` is a
+  `drag-description`, `#:drop` a `drop-description`: the forms taken, the actions, and the event. A list's or table's
+  rows have `#:drag-row` and `#:drop-row`; rows drag `(tag key ...)`, and `(value tag)` in what a drop takes picks out
+  such lists. A drop's event has a `dropped`: form, value, action, row and place. What only the author can judge, as a
+  folder dropped in itself, is an event the author ignores.
 - **A malformed description changes nothing.** The whole of it is checked first; the error names where it is wrong
   and goes to the invoker, and the last good view stays.
 - **A late answer does not undo typing.** What a person changes shows at once and is reported. A description that

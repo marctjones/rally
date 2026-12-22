@@ -25,7 +25,7 @@
  (only-in "elements/button.rkt" button-style-names button-text button-type)
  (only-in "elements/dialog.rkt" dialog dialog-layer-style-names dialog-shown? dialog?)
  (only-in "elements/dock.rkt" dock dock-dividers dock-drag dock-focus-pane! dock-pane-element dock-tab dock-tab-element dock-tab-style-names dock-tab-type dock-tab? dock-type dock?)
- (only-in "elements/grid-view.rkt" grid-view grid-view-active-cell grid-view-begin-edit! grid-view-cancel-edit! grid-view-cell-rect grid-view-column-width grid-view-commit! grid-view-draft grid-view-editing? grid-view-left grid-view-scroll-to! grid-view-select! grid-view-selection grid-view-set-draft! grid-view-style-names grid-view-top grid-view-type grid-view-visible-rows grid-view?)
+ (only-in "elements/grid-view.rkt" grid-drop grid-drop? grid-place/c grid-view grid-view-active-cell grid-view-begin-edit! grid-view-cancel-edit! grid-view-cell-rect grid-view-column-width grid-view-commit! grid-view-draft grid-view-editing? grid-view-left grid-view-scroll-to! grid-view-select! grid-view-selection grid-view-set-draft! grid-view-style-names grid-view-top grid-view-type grid-view-visible-rows grid-view?)
  (only-in "elements/image.rkt" canvas canvas-type canvas? image image-type image?)
  (only-in "elements/list-view.rkt" column/c list-view list-view-expand! list-view-row-at list-view-row-rect list-view-rows list-view-scroll-to! list-view-select! list-view-style-names list-view-top list-view-type list-view-visible-rows list-view? popup-list-style-names row-drop row-drop? tab-list-style-names)
  (only-in "elements/menu-strip.rkt" menu-strip-style-names)
@@ -305,6 +305,9 @@
  gen:items
  global-key!
  grid
+ grid-drop
+ grid-drop?
+ grid-place/c
  grid-range
  grid-range-bottom
  grid-range-cells
