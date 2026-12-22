@@ -51,7 +51,7 @@
 ;; it, not where the offset, a whole number of pixels, would put it.
 (define (bar-of el)
   (define (view-h) (rect-h (element-bounds el)))
-  (scroll-bar view-h
+  (scroll-bar 'vertical view-h
               (lambda ()
                 (and (hash-ref (element-data el) 'bar? #f)
                      (scroll-thumb (view-h) (view-h) (content-h el)
