@@ -706,6 +706,11 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   direction `'rtl` all three put the bar for up and down on the left, and a scroll area counts its sideways offset, and
   the bottom bar's track, from the right (#182); the grid's columns run from the left either way. A held
   page stops when a page moves nothing, so no clock runs at an end.
+- **An overlay** is a tree of its own under the window, so it would read as the window does, not as the part of
+  the window it belongs to. `root-open-overlay!` takes `#:from`, the element it opens for, and gives the overlay that
+  element's theme and direction unless it was given its own (#195): a context menu, a popup, a toolbar's menu, a
+  submenu and a tooltip all pass it. Right to left, a submenu opens to the left, the arrows that go in and out
+  swap, as do the bar's arrows between menus, and a text wider than its string starts at the right (#200).
 - **Held past the edge**, a selection goes on every 50 ms, faster further out. The clock is the root's
   (`element-wake!`), so nothing runs unless an element asked for it.
 - **Shown and written.** A piece keeps which characters shown stand for which in the text. The caret passes a replaced

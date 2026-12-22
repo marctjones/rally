@@ -88,7 +88,8 @@
 ;; entries are keyed by position, so two items with the same label stay distinct, and a menu given
 ;; new entries keeps its highlight where it was
 ;; open-index: the position of the submenu that is open now, or #f
-(define (entries-source entries [open-index (lambda () #f)])
+;; rtl?: whether the menu reads right to left now
+(define (entries-source entries [open-index (lambda () #f)] [rtl? (lambda () #f)])
   (define (command p) (and (menu-item? (cdr p)) (cdr p)))
   (define (submenu p) (and (bar-submenu*? (cdr p)) (cdr p)))
   (list-source (for/list ([e (in-list entries)] [i (in-naturals)]) (cons i e))
@@ -101,7 +102,7 @@
                                             [(submenu p) (bar-submenu*-enabled? (submenu p))]
                                             [else #f]))
                ;; a submenu's row points to where its menu opens
-               #:detail (lambda (p) (cond [(command p) (menu-item-shortcut (command p))] [(submenu p) "\u25B8"] [else #f]))
+               #:detail (lambda (p) (cond [(command p) (menu-item-shortcut (command p))] [(submenu p) (if (rtl?) "\u25C2" "\u25B8")] [else #f]))
                #:checked? (lambda (p) (and (command p) (menu-item-check (command p))))
                ;; a submenu that can open says so to assistive technology, and whether it is open
                #:popup (lambda (p) (and (submenu p) (bar-submenu*-enabled? (submenu p))
@@ -156,19 +157,19 @@
      (menu-close-submenu! el)
      (define given (hash-ref (element-data el) 'menu-keys (hash)))
      (define child
-       (menu (bar-submenu*-items sub)
-             #:on-close (lambda () (hash-remove! (element-data el) 'menu-sub) (close-up! el))
-             ;; Left and Escape come back out, one level; what else the opener bound (a bar's Right) holds
-             ;; here too
-             #:keys (let ([back (lambda () (menu-close-submenu! el))])
-                      (hash-set (hash-set given 'left back) 'escape back))))
+       (make-menu (bar-submenu*-items sub)
+                  #:on-close (lambda () (hash-remove! (element-data el) 'menu-sub) (close-up! el))
+                  ;; Escape and the arrow that points back come out, one level; what else the opener bound (a
+                  ;; bar's arrow to the next menu) holds here too
+                  #:keys given
+                  #:back (lambda () (menu-close-submenu! el))))
      (hash-set! (element-data child) 'menu-parent el)
      (hash-set! (element-data el) 'menu-sub (cons i child))
      (invalidate! el '(accessibility))
      (define b (element-absolute-bounds el)) (define row (list-view-row-rect el i))
      (root-open-overlay! r child #f #f
                          #:anchor (rect (+ (rect-x b) (rect-x row)) (+ (rect-y b) (rect-y row)) (rect-w row) (rect-h row))
-                         #:placement 'right #:modal? #t
+                         #:placement 'right #:modal? #t #:from el   ; right to left, it opens to the left
                          ;; a press outside: the whole chain goes
                          #:on-dismiss (lambda () (hash-remove! (element-data el) 'menu-sub) (close-up! el)))
      child]))
@@ -246,7 +247,11 @@
      #t]
     ;; the pointer has not moved: what was held stays held
     [(and last (= x (car last)) (= y (cdr last))) (and (hash-ref (element-data el) 'menu-aim-row #f) #t)]
-    [else (aim-clear! el) #f]))
+    [else
+     (aim-clear! el)
+     ;; over the highlighted row of a submenu that a key closed: the pointer shows it again
+     (when (and i (not open) (eqv? i (menu-highlight el))) (show-submenu! el i))
+     #f]))
 
 ;; Runs entry i, as a click on it does: a submenu is gone into; for a command the menus close, each with its
 ;; on-close, and then the action runs.
@@ -269,35 +274,48 @@
     [else (void)])
   (void))
 
-;; The letters the entries mark, each bound to run its entry; extra bindings (a bar's) are kept. Right goes
-;; into the highlighted submenu, else does what the opener bound it to.
+;; The letters the entries mark, each bound to run its entry; extra bindings (a bar's) are kept. The arrow
+;; that points to where submenus open (Right; Left where the direction is right to left) goes into the
+;; highlighted submenu, else does what the opener bound it to. The other arrow, and Escape, come back out of a
+;; submenu (back), and in a first menu do what the opener bound.
 (define (bind-keys! el)
   (define entries (menu-entries el))
   (define given (hash-ref (element-data el) 'menu-keys (hash)))
+  (define back (hash-ref (element-data el) 'menu-back #f))
   (define marks
     (for/fold ([h (hash)]) ([e (in-list entries)] [i (in-naturals)])
       (define label (cond [(menu-item? e) (menu-item-label e)] [(bar-submenu*? e) (bar-submenu*-label e)] [else #f]))
       (define m (and label (menu-label-mnemonic label)))
       (if m (hash-set h m (lambda () (menu-activate! el i))) h)))
-  (define with-right
-    (if (ormap bar-submenu*? entries)
-        (hash-set given 'right
-                  (lambda ()
-                    (define i (menu-highlight el))
-                    (cond [(submenu-at el i) (enter-submenu! el i)]
-                          [(hash-ref given 'right #f) => perform])))
-        given))
-  (set-property! el 'keys (for/fold ([h with-right]) ([(k v) (in-hash marks)]) (hash-set h k v))))
+  (define (opener k) (let ([f (hash-ref given k #f)]) (when f (perform f))))
+  (define (arrow k)
+    (lambda ()
+      (define in (if (eq? (property el 'direction) 'rtl) 'left 'right))
+      (define i (menu-highlight el))
+      (cond [(and (eq? k in) (submenu-at el i)) (enter-submenu! el i)]
+            [(eq? k in) (opener k)]
+            [back (back)]
+            [else (opener k)])))
+  (define arrows? (or back (ormap bar-submenu*? entries)))
+  (define with-arrows
+    (for/fold ([h (if back (hash-set given 'escape back) given)]) ([k (in-list '(left right))])
+      (if (or arrows? (hash-ref given k #f)) (hash-set h k (arrow k)) h)))
+  (set-property! el 'keys (for/fold ([h with-arrows]) ([(k v) (in-hash marks)]) (hash-set h k v))))
 
 (define (menu given #:on-close [on-close #f] #:keys [keys (hash)])
+  (make-menu given #:on-close on-close #:keys keys #:back #f))
+;; back: for a submenu, what takes the keys back to the menu it opened from
+(define (make-menu given #:on-close on-close #:keys keys #:back back)
   (define entries (map as-item given))
   (define el
-    (list-view #:source (entries-source entries (lambda () (open-index el))) #:role 'menu #:style 'menu
+    (list-view #:source (entries-source entries (lambda () (open-index el)) (lambda () (eq? (property el 'direction) 'rtl)))
+               #:role 'menu #:style 'menu
                #:on-select (lambda (p) (highlighted! el (car p)))
                #:on-activate (lambda (p) (menu-activate! el (car p)))))
   (hash-set! (element-data el) 'menu-entries entries)
   (hash-set! (element-data el) 'menu-on-close on-close)
   (hash-set! (element-data el) 'menu-keys keys)
+  (hash-set! (element-data el) 'menu-back back)
   (hash-set! (element-data el) 'select-hold (lambda (i x y) (aim-hold? el i x y)))
   (bind-keys! el)
   el)
@@ -307,7 +325,7 @@
   (unless (equal? entries (menu-entries el))
     (define sel (menu-highlight el))
     (hash-set! (element-data el) 'menu-entries entries)
-    (set-property! el 'source (entries-source entries (lambda () (open-index el))))
+    (set-property! el 'source (entries-source entries (lambda () (open-index el)) (lambda () (eq? (property el 'direction) 'rtl))))
     (set-property! el 'selected (and sel (< sel (length entries)) (not (eq? (list-ref entries sel) menu-separator)) sel))
     (bind-keys! el)
     ;; an open submenu whose row is still one takes its new entries in place; else it goes

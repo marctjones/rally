@@ -836,7 +836,8 @@ that compose them.
 @subsection{Text}
 @defmodule[rally/elements/text]
 @defproc[(text [content (or/c string? signal?)]) element?]{A line or paragraph of text, in the
-element style's font and colour. Accepts every common property.}
+element style's font and colour. Accepts every common property. Given more width than its text needs, it draws at the
+start edge: the left, or the right where its @racket[#:direction] is @racket['rtl].}
 @deftogether[(@defproc[(text? [v any/c]) boolean?] @defthing[text-type element-type?])]{Whether @racket[v] is such an
 element, and its type. The @racket[text?] of @racketmodname[rally/rally-text/main] is another: an editor's text.}
 
@@ -1675,7 +1676,8 @@ bar's @racket[menu-command], @racket['separator], or a submenu whose entries are
                        [#:enabled? enabled? any/c #t])
          bar-submenu*?]{A submenu: a row that shows a menu of its own beside it while it is highlighted. Right,
 Return, Space, its mnemonic or a click goes into that menu; Left or Escape comes back out, one level. A command
-chosen at any depth closes every menu, as does a press outside them. A pointer that moves from the row toward
+chosen at any depth closes every menu, as does a press outside them. Where the direction is right to left the submenu opens to the left, Left goes in and Right comes out. A
+menu takes the direction and the theme of the element it opens for. A pointer that moves from the row toward
 the submenu keeps it open while it crosses the rows below; a row it stops on is taken up after 300 milliseconds.
 Submenus nest. One that is not
 @racket[enabled?] shows and does not open. @racket[bar-submenu], from @racketmodname[rally/menu-bar], makes the
