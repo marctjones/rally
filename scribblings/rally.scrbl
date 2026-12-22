@@ -2878,6 +2878,9 @@ since a frame hook last said that it has not; and marking it changed, with a fra
               @defproc[(root-hovered [r root?]) (or/c #f element?)]
               @defproc[(focus-order [r root?]) (listof element?)])]{The element that a press at a point would go to, the one under
 the pointer, and those that Tab stops at, in order.}
+@defproc[(root-cursor [r root?]) cursor/c]{The shape the pointer has now: what the element under it asks for, or the nearest
+around that which asks, and the arrow when none does or the element is
+disabled. While a button is held it is the pressed element's.}
 
 @subsubsection{Overlays}
 An overlay is a tree of its own above the window's. @racket[popup], context menus and tooltips are made of them; an application
@@ -2981,7 +2984,8 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                      [ask-choice! (-> any/c string? (or/c #f string?) (listof string?) (or/c #f exact-nonnegative-integer?)
                                       (or/c #f string?) any/c any)]
                      [screens (-> (listof host-screen?))]
-                     [window-set-fullscreen! (-> any/c (or/c #f exact-nonnegative-integer?) any)])]{
+                     [window-set-fullscreen! (-> any/c (or/c #f exact-nonnegative-integer?) any)]
+                     [window-set-cursor! (-> any/c cursor/c any)])]{
 The fields, in order:
 @itemlist[
 @item{@racket[start!] connects to the system; @racket[event-evt] is ready when there may be events; @racket[pump!] runs what the
@@ -3002,7 +3006,9 @@ once. The answer is a @racket[host-file-chosen] or a @racket[host-choice-made] e
 first takes a mode, a title, a folder, a file name, filters and whether several files may be chosen; the second a message, a
 detail, the buttons' labels, the index of the default one and a title.}
 @item{@racket[screens] gives the displays, the main one first, and @racket[window-set-fullscreen!] fills the one with that index,
-or leaves full screen for @racket[#f].}]}
+or leaves full screen for @racket[#f].}
+@item{@racket[window-set-cursor!] gives the pointer its shape over the window's content. It is called only when the shape
+changes.}]}
 
 @defthing[frame/c contract?]{What a frame is drawn in: a @racket[bitmap%] of @racketmodname[racket/draw].}
 @defstruct*[host-screen ([x real?] [y real?] [w real?] [h real?] [scale (and/c real? positive?)]) #:transparent]{A display, in the
@@ -3094,7 +3100,8 @@ the part of the system. This module also provides @racket[current-file-choice] a
 @item{@racket['resize!], a window, a width, a height and perhaps a scale: the person resizes it.}
 @item{@racket['close!] and a window: the person closes it.}
 @item{@racket['appearance!] and @racket['light] or @racket['dark]: the desktop changes.}
-@item{@racket['title], @racket['presents], @racket['accessibility] or @racket['fullscreen], and a window: its title; the last
+@item{@racket['title], @racket['cursor], @racket['presents], @racket['accessibility] or @racket['fullscreen], and a window: its
+title; the pointer's shape over it; the last
 frames shown, each a list of the bitmap and the rectangles that changed, the newest first; the last accessibility updates; and the
 index of the display it fills, or @racket[#f].}]}
 

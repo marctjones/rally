@@ -23,14 +23,19 @@
   (check-equal? (filter ours? (undefined-tags (list rally-manual rally-text-manual))) '()))
 
 ;; Every public name of every module the manual documents has an entry (rally #62, #154): a definition form that starts
-;; with it, or the structure it belongs to. A module is documented when the manual has a defmodule for it.
+;; with it, or a structure's that has it as a field. A module is documented when the manual has a defmodule for it.
 (define-runtime-path rally-root "..")
 (define src (file->string rally-manual))
 (define documented (regexp-match* #rx"@defmodule[[]rally/([^]]+)[]]" src #:match-select cadr))
-(define structures (regexp-match* #rx"@defstruct[*][[]([^ ]+)" src #:match-select cadr))
+(define (read-at i) (with-handlers ([exn:fail:read? (lambda (e) #f)]) (read (open-input-string (substring src i)))))
+(define structure-names ; what the entry of a structure stands for: its name, predicate and accessors
+  (for*/hash ([at (in-list (regexp-match-positions* #rx"@defstruct[*](?=[[])" src))]
+              [entry (in-value (read-at (cdr at)))] #:when (and entry (symbol? (car entry)))
+              [suffix (in-list (list* "" "?" (for/list ([f (in-list (cadr entry))]) (format "-~a" (car f)))))])
+    (values (format "~a~a" (car entry) suffix) #t)))
 (define (entry? name)
   (or (regexp-match? (regexp (string-append "@def(proc|param|thing|form|idform)[[][(]?" (regexp-quote name) "[]) \n]")) src)
-      (for/or ([s (in-list structures)]) (regexp-match? (string-append "^" (regexp-quote s) "([?]$|-|$)") name))))
+      (hash-has-key? structure-names name)))
 (define (undocumented module)
   (define path (build-path rally-root (string-append module ".rkt")))
   (dynamic-require path (void))
@@ -59,8 +64,7 @@
 ;; takes every common property, which the manual says once, so only what it does not take counts there.
 (define entry-keywords ; name -> the keywords of its entry
   (for*/hasheq ([at (in-list (regexp-match-positions* #rx"@defproc(?=[[])" src))]
-                [entry (in-value (with-handlers ([exn:fail:read? (lambda (e) #f)])
-                                   (read (open-input-string (substring src (cdr at))))))]
+                [entry (in-value (read-at (cdr at)))]
                 #:when (and entry (pair? (car entry)) (symbol? (caar entry))))
     (values (caar entry) (sort (filter keyword? (map (lambda (a) (if (pair? a) (car a) a)) (cdar entry))) keyword<?))))
 
