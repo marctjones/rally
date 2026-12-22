@@ -13,7 +13,7 @@
 ;; Instantiating this module opens AppKit, so only host/window.rkt loads it, on macOS.
 (require ffi/unsafe racket/class racket/draw
          "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt"
-         "../../geom.rkt" "../native/backend.rkt" "../native/turns.rkt")
+         "../../geom.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "../native/backend.rkt" "../native/turns.rkt")
 (provide cocoa-backend use-private-pasteboard! window-ns-view window-ns-window window-composition window-presented-argb
          window-present-path window-accessibility window-closed? window-cursor)
 
@@ -60,9 +60,9 @@
   (define w (owner-of view))
   (when w
     (define-values (x y) (event-point view e))
-    ;; Rally's wheel steps: a notch is 3 (as racket/gui gives), a trackpad's precise deltas are points
+    ;; a wheel's deltas are notches; a trackpad's (and a Magic Mouse's), the precise ones, are points
     (define precise? (tell #:type _BOOL e hasPreciseScrollingDeltas))
-    (define (steps v) (- (if precise? (/ v 4.0) (* 3.0 v))))
+    (define (steps v) (- (if precise? (/ v wheel-step) (* v wheel-notch))))
     (define dx (steps (tell #:type _CGFloat e scrollingDeltaX)))
     (define dy (steps (tell #:type _CGFloat e scrollingDeltaY)))
     (unless (and (zero? dx) (zero? dy))

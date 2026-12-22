@@ -1780,8 +1780,9 @@ row was in a branch that closes, the branch is selected.}
 @deftogether[(@defproc[(list-view-scroll-to! [l list-view?] [key any/c]) any]
               @defproc[(list-view-top [l list-view?]) exact-nonnegative-integer?]
               @defproc[(list-view-visible-rows [l list-view?]) exact-nonnegative-integer?]
-              @defproc[(list-view-row-rect [l list-view?] [i exact-nonnegative-integer?]) rect?])]{Scrolls until a row shows; and the first row
-in view, how many fit, and where row @racket[i] is in the view's coordinates.}
+              @defproc[(list-view-row-rect [l list-view?] [i exact-nonnegative-integer?]) rect?])]{Scrolls until a row shows whole; and the first
+row in view, how many fit whole, and where row @racket[i] is in the view's coordinates. A list scrolls by pixels, so the first
+row in view may show in part: it then starts above the view.}
 @defproc[(list-view-rows [l list-view?]) rows?]{The rows there are, on screen or not, those of open branches included.}
 @defproc[(list-view-role [l list-view?]) symbol?]{Its role: when none was given, @racket['tree] over a @racket[tree-source] and
 @racket['list] over another.}
@@ -1957,7 +1958,8 @@ so a million rows cost what thirty do. Column letters run across the top and row
 side; @racket[frozen-rows] rows stay at the top. Dragging a heading's right edge resizes a column;
 a double click there fits it. When the rows or the columns do not all fit there is a scroll bar down the right (the
 left when the @racket[#:direction] is @racket['rtl]) or along the bottom, in a strip of its own beside the cells: drag its thumb to any row or column of a long table, or
-press beside the thumb to go a view at a time. The grid scrolls by whole rows and columns.
+press beside the thumb to go a view at a time. The grid scrolls by pixels, so the first row and column in
+view may show in part; the keys bring the active cell fully into view.
 
 The selection is a rectangle with an active cell. Arrows move and Shift-arrows extend; the
 shortcut modifier with an arrow goes to the edge of the data; Home, End, Page Up, Page Down, Tab
@@ -2003,8 +2005,8 @@ reports it, to the cell it began in or, with @racket[all?], to every selected ce
 @defproc[(grid-view-scroll-to! [g grid-view?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) void?]{}
 @defproc[(grid-view-select! [g grid-view?] [key any/c]) boolean?]{Selects the cell or row a key
 names, @racket['(cell row column)] or @racket['(row row)], and scrolls to it; @racket[#f] when there is none.}
-@defproc[(grid-view-top [g grid-view?]) exact-nonnegative-integer?]{The first scrolling row in view.}
-@defproc[(grid-view-left [g grid-view?]) exact-nonnegative-integer?]{The first column in view.}
+@defproc[(grid-view-top [g grid-view?]) exact-nonnegative-integer?]{The first scrolling row in view, whole or in part.}
+@defproc[(grid-view-left [g grid-view?]) exact-nonnegative-integer?]{The first column in view, whole or in part.}
 @defproc[(grid-view-visible-rows [g grid-view?]) exact-positive-integer?]{}
 @defproc[(grid-view-column-width [g grid-view?] [column exact-nonnegative-integer?]) (>/c 0)]{}
 @defproc[(grid-view-cell-rect [g grid-view?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?])
@@ -3017,7 +3019,15 @@ A canvas's actions receive events as structs.
                            [clicks exact-nonnegative-integer?] [mods (listof symbol?)]
                            [time real?])]{}
 @defstruct*[wheel-event ([x real?] [y real?] [dx real?] [dy real?] [mods (listof symbol?)]
-                         [time real?])]{}
+                         [time real?])]{A wheel turned, or fingers moved over a trackpad. The amounts are in steps of
+@racket[wheel-step] pixels, and may be parts of one: scroll by @racket[(* wheel-step (wheel-event-dy e))].}
+@deftogether[(@defthing[wheel-step (and/c real? positive?)]
+              @defthing[wheel-notch (and/c real? positive?)])]{How many pixels a step of the wheel scrolls, and how many steps a
+notch of a wheel is. A host turns what its system reports into steps with these: notches times @racket[wheel-notch], a
+trackpad's pixels over @racket[wheel-step].
+@examples[#:eval ev
+(require rally/input)
+(* wheel-notch wheel-step)]}
 @defstruct*[key-event ([type symbol?] [key (or/c char? symbol?)] [mods (listof symbol?)]
                        [time real?])]{}
 @defstruct*[edit-event ([type edit/c] [time real?])]{An editing command chosen from a menu (@racket[action]'s
@@ -3288,7 +3298,8 @@ desktop's coordinates.}
               @defstruct*[host-key ([window any/c] [type (or/c 'key-down 'key-up)] [key (or/c char? symbol?)] [mods (listof (or/c 'shift 'control 'alt 'meta))])
                           #:transparent]
               @defstruct*[host-text ([window any/c] [type (or/c 'compose 'commit)] [text string?] [start exact-nonnegative-integer?] [length exact-nonnegative-integer?])
-                          #:transparent])]{Input. The amounts of a wheel are in its steps, and a @racket[host-text] is as
+                          #:transparent])]{Input. The amounts of a wheel are in steps, as
+@racket[wheel-event]'s, and a @racket[host-text] is as
 @racket[text-event].}
 @deftogether[(@defstruct*[host-resize ([window any/c] [w real?] [h real?] [scale (and/c real? positive?)]) #:transparent]
               @defstruct*[host-frame ([window any/c]) #:transparent]

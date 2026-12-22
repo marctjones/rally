@@ -3,7 +3,7 @@
 ;; and goes on while it is held. The behaviour is private/scroll-bar.rkt's, which the text view shares
 ;; (tests/rally-text-view-test.rkt drives it there). Headless.
 (require rackunit racket/list
-         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../controls/simple.rkt" "../elements/scroll-area.rkt"
+         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" "../controls/simple.rkt" "../elements/scroll-area.rkt"
          "../elements/text-field.rkt" "../private/display-list.rkt" (only-in "../private/element.rkt" element-damage-bounds) "../theme/default.rkt" "../host/headless.rkt")
 
 ;; A view 300 by 200 over n buttons, set in from the window's corner by pad, so that the area's own
@@ -99,7 +99,11 @@
   (headless-click! hl (+ pad 40) (+ pad 10))
   (check-equal? (clicked) '(0))
   (root-pointer! (headless-root hl) 'wheel (+ pad 40) (+ pad 40) #:dy 3) (headless-frame! hl)
-  (check-equal? (scroll-area-offset area) 48))
+  (check-equal? (scroll-area-offset area) 48)
+  ;; a trackpad moved slowly: a quarter of a pixel at a time
+  (for ([i 40]) (root-pointer! (headless-root hl) 'wheel (+ pad 40) (+ pad 40) #:dy (/ 1/4 wheel-step)))
+  (headless-frame! hl)
+  (check-equal? (scroll-area-offset area) 58))
 
 (test-case "content a few pixels too tall: the thumb follows each step of the pointer, and what is on screen is what is drawn"
   ;; 5 px more than the view: the thumb has 20 px to travel, so most steps of the pointer move no content

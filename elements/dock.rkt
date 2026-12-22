@@ -254,7 +254,7 @@
        (max (- (+ from (list-ref widths i)) w) (min from (data s 'offset 0)))]))
   (define offset (max 0 (min spare wanted)))
   (data! s 'shown now) (data! s 'offset offset) (data! s 'spare spare)
-  (for/fold ([x (- offset)]) ([t (in-list tabs)] [tw (in-list widths)])
+  (for/fold ([x (- (exact-round offset))]) ([t (in-list tabs)] [tw (in-list widths)])
     (layout-child! t (tight tw h))
     (place-child! t (if (rtl? s) (- w x tw) x) 0)
     (+ x tw))
@@ -270,7 +270,7 @@
   #:on-event (lambda (s e)
                (and (wheel-event? e) (positive? (data s 'spare 0))
                     (let ([steps (if (zero? (wheel-event-dx e)) (wheel-event-dy e) (wheel-event-dx e))])
-                      (data! s 'offset (max 0 (min (data s 'spare) (+ (data s 'offset 0) (* 16 steps)))))
+                      (data! s 'offset (max 0 (min (data s 'spare) (+ (data s 'offset 0) (* wheel-step steps)))))
                       (invalidate! s '(measure paint))
                       #t)))
   #:role 'tab-list
