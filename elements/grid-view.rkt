@@ -475,9 +475,8 @@
 ;; ---- keys ---------------------------------------------------------------------------------------
 
 (define (plain-char? e k)
-  (and (or (and (char? k) (not (char-iso-control? k))) (eq? k 'space))
+  (and (char? k) (not (char-iso-control? k))
        (not (mod? e 'control)) (not (mod? e 'meta))))
-(define (key-char k) (if (eq? k 'space) #\space k))
 
 (define (on-edit-key el e)
   (define k (key-event-key e))
@@ -536,11 +535,11 @@
          (go-to! el (sub1 (nrows el)) (sub1 (ncols el)) #:extend? shift?)
          (go-to! el (grid-selection-end-row s) (sub1 (ncols el)) #:extend? shift?))
      #t]
-    [(memq k '(page-down next))
+    [(eq? k 'page-down)
      (define n (grid-view-visible-rows el))
      (scroll-rows! el n)
      (move! el n 0 #:extend? shift?) #t]
-    [(memq k '(page-up prior))
+    [(eq? k 'page-up)
      (define n (grid-view-visible-rows el))
      (scroll-rows! el (- n))
      (move! el (- n) 0 #:extend? shift?) #t]
@@ -551,7 +550,7 @@
      (when (and f (property el 'on-edit) (element-enabled? el)) (perform f (grid-selection-range s)))
      (and f #t)]
     [(plain-char? e k)
-     (and (grid-view-begin-edit! el (string (key-char k))) #t)]
+     (and (grid-view-begin-edit! el (string k)) #t)]
     [else #f]))
 
 ;; Input methods: a composition starts an edit (replacing the cell's text, as typing does) and is

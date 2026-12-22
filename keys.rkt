@@ -3,7 +3,8 @@
 ;; as it arrives from a host, so an element's #:keys, a menu bar's shortcuts and a described view's keys all
 ;; mean the same key.
 ;;
-;; A key is written as a character or a symbol ('enter, 'f5), or as a list of modifiers ending in one:
+;; A key is written as a character (#\s, and #\space) or the name of a key that types none ('enter, 'f5: named-keys, which
+;; are what the hosts send, so another name is refused where it is written, rally #324), or as a list of modifiers ending in one:
 ;; '(meta #\s), '(shift meta #\z). The modifiers may come in any order. 'meta is Mod: Command on macOS, and
 ;; the Control key elsewhere, where '(meta #\s) and '(control #\s) are one key. A letter's case comes from
 ;; Shift, so letters are compared without it. A sign is what Shift made already: + is #\+ whether or not the keyboard
@@ -12,6 +13,8 @@
 ;;
 ;;   (current-key-os)                 the system whose conventions hold: 'macosx 'windows 'unix. A parameter,
 ;;                                    so a test can try each.
+;;   named-keys                       the names of the keys that are no character
+;;   key/c                            a key without modifiers, as a host sends it
 ;;   key-spec/c                       a key as an application may write it
 ;;   (sign? key)                      whether a key is a character that is neither a letter nor a space
 ;;   (key-chord spec [#:os os])       the key as written -> the chord it stands for
@@ -27,20 +30,44 @@
 ;;
 ;; Two chords are the same key when they are equal?. A chord is the key alone when there are no modifiers,
 ;; else the modifiers, in a fixed order, then the key.
-(require racket/contract/base racket/list racket/match)
+(require racket/contract/base racket/contract/combinator racket/list racket/match (only-in racket/string string-join))
 (define os/c (or/c 'macosx 'windows 'unix))
-(define key/c (or/c char? symbol?))
-(define mod/c (or/c 'shift 'control 'alt 'meta))
+;; 'alt is Alt pressed alone, which Windows and Linux send for a drawn menu bar. The names a person reads when a key is
+;; refused have F1 to F24 as one.
+(define function-keys (for/list ([n (in-range 1 25)]) (string->symbol (format "f~a" n))))
+(define other-named-keys
+  '(enter escape tab backspace delete insert left right up down home end page-up page-down menu help alt))
+(define named-keys (append other-named-keys function-keys))
+(define names-told (format "~a, f1 to f24" (string-join (map symbol->string other-named-keys) ", ")))
+(define modifiers '(shift control alt meta))
 (define (sign? key) (and (char? key) (not (char-alphabetic? key)) (not (char-whitespace? key))))
-;; The name is what a person reads when a key is refused.
-(define shift-not-with-a-sign
-  (flat-named-contract 'shift-not-with-a-sign
-                       (match-lambda [(list _ ... 'shift _ ... (? sign?)) #f] [_ #t])))
-(define key-spec/c (and/c (or/c key/c (*list/c mod/c key/c)) shift-not-with-a-sign))
+(define (key? v) (or (char? v) (and (memq v named-keys) #t)))
+;; why-not: a value -> #f, or what was expected in its place. The contract says it in one sentence.
+(define (explained name why-not)
+  (flat-contract-with-explanation
+   (lambda (v)
+     (define why (why-not v))
+     (or (not why) (lambda (blame) (raise-blame-error blame v '(expected: "~a" given: "~e") why v))))
+   #:name name))
+(define key/c
+  (explained '|key/c (one of named-keys, or a character)|
+             (lambda (v) (and (not (key? v)) (format "a character, or the name of a key: ~a" names-told)))))
+(define key-spec/c
+  (explained '|key-spec/c (one of named-keys or a character, or modifiers and one; a sign without shift)|
+             (match-lambda
+               [(? key?) #f]
+               [(list (or 'shift 'control 'alt 'meta) ... (? key? k))
+                #:when (not (sign? k)) #f]
+               [(list (and mods (or 'shift 'control 'alt 'meta)) ... (? sign?))
+                (and (memq 'shift mods) "the sign without shift, since Shift is what types it on some keyboards")]
+               [_ (format "a character, the name of a key, or a list of modifiers (~a) that ends in one; the names: ~a"
+                          (string-join (map symbol->string modifiers) ", ") names-told)])))
 (define key-table/c (and/c hash? immutable?))
 (provide
  (contract-out
   [os/c contract?]
+  [named-keys (listof symbol?)]
+  [key/c flat-contract?]
   [key-spec/c flat-contract?]
   [sign? (-> any/c boolean?)]
   [current-key-os (parameter/c os/c)]
@@ -149,4 +176,9 @@
     (check-false (ok? '(shift #\+)))
     (for ([k (in-list '(#\+ (meta #\+) (shift #\a) (shift #\space) (shift meta f5) enter))]) (check-true (ok? k) (format "~s" k)))
     (for ([k (in-list '(() (#\s meta) (cmd #\s)))]) (check-false (ok? k) (format "~s" k))))
+  (test-case "a name that is no key's is refused, and the message has those there are"
+    (define ok? (flat-contract-predicate key-spec/c))
+    (for ([k (in-list '(return space (meta esc) f25 pageup))]) (check-false (ok? k) (format "~s" k)))
+    (for ([k (in-list named-keys)]) (check-true (ok? k)) (check-true (ok? (list 'meta k))))
+    (check-exn #rx"the names: enter, escape, .*f1 to f24.*given: 'return" (lambda () (invariant-assertion key-spec/c 'return))))
   (check-equal? (parameterize ([current-key-os 'windows]) (key-chord '(meta #\o))) '(control #\o)))

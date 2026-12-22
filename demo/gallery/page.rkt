@@ -12,7 +12,7 @@
 ;; It fails by raising, as expect does. An error in one of the page's own callbacks fails it too.
 (require racket/class racket/contract/base racket/list racket/math
          "../../element.rkt" "../../geom.rkt" "../../invoker.rkt" "../../root.rkt" "../../semantics.rkt" "../../accessibility.rkt"
-         "../../theme.rkt" "../../theme/default.rkt" "../../layout.rkt" "../../controls/simple.rkt" "../../controls/menu.rkt" "../../input.rkt" "../../host/headless.rkt")
+         "../../theme.rkt" "../../theme/default.rkt" "../../layout.rkt" "../../controls/simple.rkt" "../../controls/menu.rkt" "../../input.rkt" (only-in "../../keys.rkt" key/c) "../../host/headless.rkt")
 (provide
  (contract-out
   [page? (-> any/c boolean?)]
@@ -47,7 +47,7 @@
   [click! (-> headless? element? any)]
   [focus! (-> headless? element? any)]
   [type! (-> headless? string? any)]
-  [press! (->* (root? (or/c char? symbol?)) (#:mods (listof symbol?)) any)]
+  [press! (->* (root? key/c) (#:mods (listof symbol?)) any)]
   [wheel! (-> root? element? real? any)]
   [said (-> element? any/c string?)]
   [choose-at! (-> headless? element? string? any)]

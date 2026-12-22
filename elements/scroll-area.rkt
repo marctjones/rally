@@ -130,8 +130,8 @@
 (define (on-key el e)
   (and (null? (event-mods e))
        (case (key-event-key e)
-         [(page-down next) (scroll-area-scroll-to! el (+ (offset el) (page-of (view-h el))))]
-         [(page-up prior) (scroll-area-scroll-to! el (- (offset el) (page-of (view-h el))))]
+         [(page-down) (scroll-area-scroll-to! el (+ (offset el) (page-of (view-h el))))]
+         [(page-up) (scroll-area-scroll-to! el (- (offset el) (page-of (view-h el))))]
          [(home) (scroll-area-scroll-to! el 0)]
          [(end) (scroll-area-scroll-to! el (max-offset el))]
          [else #f])))

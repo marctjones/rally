@@ -595,7 +595,7 @@
   (check-equal? (rings) '(#f #t) "Tab shows where it went")
   (press! b)
   (check-equal? (rings) '(#f #f) "and a press on it hides the ring")
-  (headless-key! hl 'space)
+  (headless-key! hl #\space)
   (check-equal? (rings) '(#f #t) "the next key shows it"))
 
 (test-case "marks are as big as the theme says, and a list's text stands clear of its mark (#270, #271)"

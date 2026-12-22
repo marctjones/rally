@@ -12,7 +12,7 @@
   (root-focus! (headless-root hl) el) (headless-frame! hl) hl)
 (define (doc-string el) (editor-state-string (text-view-document el)))
 (define (selection el) (call-with-values (lambda () (text-view-selection el)) cons))
-(define (type! hl s) (for ([c (in-string s)]) (headless-key! hl (case c [(#\newline) 'enter] [(#\space) 'space] [else c]))))
+(define (type! hl s) (for ([c (in-string s)]) (headless-key! hl (case c [(#\newline) 'enter] [else c]))))
 (define (key! hl k . mods) (headless-key! hl k #:mods mods))
 (define word-mod (if (eq? (shortcut-mod) 'meta) 'alt 'control))
 (define (text-send! hl type s [start 0] [n 0]) (root-text-input! (headless-root hl) type s #:start start #:length n))

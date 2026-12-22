@@ -19,10 +19,10 @@
 ;;
 ;; A keymap's command is a name from text-commands or a procedure. Its keys, and each system's own keymap, are
 ;; keys.rkt's.
-(require racket/contract/base "input.rkt" (only-in "keys.rkt" keymap-lookup) "text-lib.rkt" "text-flow.rkt" "text-layout.rkt")
+(require racket/contract/base "input.rkt" (only-in "keys.rkt" keymap-lookup key/c key-spec/c) "text-lib.rkt" "text-flow.rkt" "text-layout.rkt")
 (define position/c exact-nonnegative-integer?)
 (define command/c (procedure-arity-includes/c 1))
-(define keymap/c (hash/c (or/c char? symbol? (listof (or/c char? symbol?))) (or/c symbol? (procedure-arity-includes/c 1)) #:immutable #t #:flat? #t))
+(define keymap/c (hash/c key-spec/c (or/c symbol? (procedure-arity-includes/c 1)) #:immutable #t #:flat? #t))
 (provide
  (contract-out
   [struct text-view-state ([top position/c] [offset (>=/c 0)] [scroll-x (>=/c 0)] [anchor position/c] [caret position/c]
@@ -44,7 +44,7 @@
   [view-reveal (-> text-view-state? text-flow? (>=/c 0) (or/c #f (>=/c 0)) text-view-state?)]
   [text-commands (hash/c symbol? command/c #:immutable #t #:flat? #t)]
   [text-keymap/c contract?]
-  [key->command (-> keymap/c (or/c char? symbol?) (listof symbol?) (values (or/c #f procedure?) boolean?))]
+  [key->command (-> keymap/c key/c (listof symbol?) (values (or/c #f procedure?) boolean?))]
   [word-range (-> text? position/c (values position/c position/c))]))
 (define text-keymap/c keymap/c)
 

@@ -80,7 +80,7 @@
         (place row #:keys (hasheq 'down open-all! 'up open-all!)
                field
                (and (hash-ref opts '#:button?)
-                    (button #:style 'icon-button #:style-class 'subtle #:min-width 0 #:tab-stop? #f #:name (word 'show-choices) #:expanded? open?
+                    (button #:style 'icon-button #:min-width 0 #:tab-stop? #f #:name (word 'show-choices) #:expanded? open?
                             #:action (lambda ()
                                        (define r (element-root-of field))
                                        (when r (root-focus! r field))

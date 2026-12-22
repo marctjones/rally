@@ -328,3 +328,20 @@
 (test-case "a quiet button has no box while it is disabled either"
   (define-values (_style th) (resolve-look light-theme 'button #f '(disabled) 'subtle))
   (check-equal? (map (lambda (k) (hash-ref th k)) '(background border foreground)) '(#f #f text-disabled)))
+
+(test-case "a style or a class that the theme does not have is said once, with the names there are, and the control is drawn"
+  (define (said theme . els)
+    (define r (make-log-receiver (current-logger) 'error 'rally))
+    (define hl (make-headless (apply column els) #:width 300 #:height 200 #:theme theme))
+    (headless-frame! hl)
+    (let loop () (define v (sync/timeout 0 r)) (if v (cons (vector-ref v 1) (loop)) '())))
+  (define wrong-style (said (theme-refine light-theme 'text '()) (button "Save" #:style 'primary) (button "Again" #:style 'primary)))
+  (check-equal? (length wrong-style) 1)
+  (check-regexp-match #rx"button: the theme has no element style for #:style 'primary; it has: .*button.*For #:style-class, 'button has: accent, subtle"
+                      (first wrong-style))
+  (define wrong-class (said (theme-refine light-theme 'text '()) (button "Go" #:style-class 'acent)))
+  (check-equal? (length wrong-class) 1)
+  (check-regexp-match #rx"'button has no rule for #:style-class 'acent; it has: accent, subtle" (first wrong-class))
+  (check-equal? (said (theme-refine light-theme 'button (element-style [#:class danger background 'error])) (button "Delete" #:style-class 'danger)) '()
+                "a class the application's own rules name")
+  (check-equal? (said default-theme (button "Go" #:style-class 'accent #:style 'mine)) '() "a theme that styles nothing"))

@@ -309,7 +309,7 @@
   (define k (key-event-key e))
   (cond
     [(not (and (property el 'suggestions) (null? (event-mods e)))) #f]
-    [(and s (memq k '(up down page-up prior page-down next))) (fire! s e) #t]
+    [(and s (memq k '(up down page-up page-down))) (fire! s e) #t]
     [(and s (eq? k 'enter)) (and (property s 'selected) (begin (fire! s e) #t))]
     [else (and (memq k '(up down)) 'leave)]))
 
@@ -461,7 +461,6 @@
     [(delete-to-row-start) (delete 'to-start)]
     [(select-all copy cut paste undo redo) (text-input-edit st command #:obscured? obscured?)]
     [(#f) (cond [(or (mod? e 'control) (mod? e 'meta)) #f]
-                [(eq? k 'space) (insert " ")]
                 [(and (char? k) (not (char-iso-control? k))) (insert (string k))]
                 [else #f])]
     [else #f]))
@@ -469,7 +468,7 @@
 ;; The keys that step a field with #:on-step: by one, or by ten.
 (define (key-step e)
   (and (null? (event-mods e))
-       (case (key-event-key e) [(up) 1] [(down) -1] [(page-up prior) 10] [(page-down next) -10] [else #f])))
+       (case (key-event-key e) [(up) 1] [(down) -1] [(page-up) 10] [(page-down) -10] [else #f])))
 (define (on-key el e)
   (cond
     [(suggestions-key! el e) => (lambda (whose) (eq? whose #t))]
@@ -639,7 +638,7 @@
             (when at
               (define l (lay (shown-text el (field-text st)) (font el)))
               (define x (+ box-pad-x (origin l (scroll-of el) (inner-w el)) (rect-x (text-layout-caret l (min (car at) (string-length (field-text st))) (cdr at)))))
-              (fill-rect! g (look-ref (element-look el) 'foreground) (floor (max (+ box-pad-x) (min x (+ box-pad-x (inner-w el)))))
+              (fill-rect! g (look-ref (element-look el) 'foreground) (floor (max box-pad-x (min x (+ box-pad-x (inner-w el)))))
                           (rect-y caret-rect) 1 (rect-h caret-rect)))
             (hash-set! (element-data el) 'caret-rect caret-rect))
   #:on-event on-event

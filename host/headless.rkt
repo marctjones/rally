@@ -14,7 +14,7 @@
 ;;
 ;; Each input runs a frame after it, as a window's event loop would.
 (require racket/contract/base racket/class racket/draw "../geom.rkt" "../gfx.rkt" "../theme.rkt" "../private/element.rkt" "../root.rkt"
-         (only-in "../signal.rkt" run-posted-signals!))
+         (only-in "../signal.rkt" run-posted-signals!) (only-in "../keys.rkt" key/c))
 (define size/c (and/c real? (not/c negative?)))
 (define damage/c (listof rect?))
 (define (at/c) (-> headless? real? real? damage/c))
@@ -36,7 +36,7 @@
   [headless-click! (at/c)]
   [headless-right-click! (at/c)]
   [headless-tick! (-> headless? real? damage/c)]
-  [headless-key! (->* (headless? (or/c char? symbol?)) (#:mods (listof symbol?)) any)]))
+  [headless-key! (->* (headless? key/c) (#:mods (listof symbol?)) any)]))
 
 (struct headless (root [bitmap #:mutable] [frames #:mutable]))
 

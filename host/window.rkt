@@ -94,7 +94,7 @@
          (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-screens
                   backend-window-set-fullscreen! host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
                   host-screen-w host-screen-h host-screen-scale host-screen-work frame/c)
-         "native/placement.rkt"
+         "native/placement.rkt" (only-in "../keys.rkt" key/c)
          (only-in "../elements/menu-strip.rkt" menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-content
                   menu-bar-frame-strip))
 (define size/c (and/c real? positive?))
@@ -149,7 +149,7 @@
   [headless-close-box! (-> any/c void?)]
   [headless-activate! (-> any/c boolean? void?)]
   [set-event-wrapper! (-> (-> (-> any) any) void?)]
-  [headless-window-key! (->* (any/c (or/c char? symbol?)) (#:mods (listof (or/c 'shift 'control 'alt 'meta))) void?)]
+  [headless-window-key! (->* (any/c key/c) (#:mods (listof (or/c 'shift 'control 'alt 'meta))) void?)]
   [headless-window-type! (-> any/c string? void?)]
   [set-app-name! (-> string? void?)]))
 
