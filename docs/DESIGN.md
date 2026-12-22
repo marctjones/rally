@@ -462,7 +462,7 @@ change events and a row view function, so a row can hold any element (#137); row
 `host/window.rkt` is the facade every application uses. `RALLY_HOST` picks `cocoa`, `gtk`, `win32` or `headless`;
 the default is the native host of the OS. Only the chosen host's modules are instantiated.
 
-- `open-window tree #:title #:width #:height #:theme #:follow-appearance #:on-close #:on-activate #:menu-bar?`,
+- `open-window tree #:title #:width #:height #:theme #:follow-appearance #:can-close? #:on-close #:on-activate #:menu-bar?`,
   `window-root`, `window-content`, `window-close!`, `window-run-frame!`, `set-window-title!`, `set-app-name!`.
 - The loop: `wait-for-windows`, `run-host-step!`, `call-soon`, `call-after` (returns a cancel thunk),
   `set-event-wrapper!` (an application wraps every event, timer and tick: Rackmac runs them as commands).

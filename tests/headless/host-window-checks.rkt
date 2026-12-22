@@ -93,6 +93,32 @@
   (check-equal? outer 'outer)
   (check-equal? (reverse order) '(inner 0)))
 
+(test-case "a window stays while #:can-close? says no or raises, and the program can still close it (#187)"
+  (define answer (lambda () #f))
+  (define closed 0)
+  (define w (open-window (column (text "unsaved")) #:can-close? (lambda () (answer))
+                         #:on-close (lambda () (set! closed (add1 closed)))))
+  (headless-close-box! w) (turns 2)
+  (check-false (window-closed? w))
+  (set! answer (lambda () (error "no answer")))
+  (define out (open-output-string))
+  (parameterize ([current-error-port out]) (headless-close-box! w) (turns 2))
+  (check-false (window-closed? w) "a question that fails keeps the window")
+  (check-equal? closed 0 "and on-close waits for the close")
+  (set! answer (lambda () #t))
+  (headless-close-box! w) (turns 2)
+  (check-true (window-closed? w))
+  (check-equal? closed 1)
+  ;; a question answered later, as an alert is
+  (define w2 (open-window (column (text "unsaved")) #:can-close? (lambda () (call-soon (lambda () (window-close! w2))) #f)))
+  (headless-close-box! w2) (turns 3)
+  (check-true (window-closed? w2))
+  ;; a question that closes the window itself, then says yes
+  (define w3 (open-window (column (text "z")) #:can-close? (lambda () (window-close! w3) #t)
+                          #:on-close (lambda () (set! closed (add1 closed)))))
+  (headless-close-box! w3) (turns 2)
+  (check-equal? closed 1 "closed by the program, so on-close does not run"))
+
 (test-case "#:on-close runs when the person closes a window, not when the program does"
   (define closed 0)
   (define w3 (open-window (column (text "z")) #:on-close (lambda () (set! closed (add1 closed)))))
