@@ -27,6 +27,7 @@
 ;;            (control 'popup-place p) (list x y w h), in the window's points
 ;;   #:popups?: whether it has popups of its own, placed in the work area of the window's display; default #f, so that a
 ;;   program's tests see menus in the window
+;;   #:secure-input!: what the window-set-secure-input! of the backend is, or #f (the default)
 ;;   #:screens: the displays (screens answers them); default one 1440 x 900 display
 ;;   current-file-choice: what a file dialog answers, a procedure
 ;;       (mode title directory name filters multiple? -> (listof path-string) or #f); default: cancelled
@@ -37,7 +38,8 @@
 (provide current-file-choice current-choice-answer
          (contract-out
           [make-test-backend (->* () (#:scale (and/c real? positive?) #:appearance system-look?
-                                  #:accessibility? boolean? #:screens (listof host-screen?) #:popups? boolean? #:edited-mark? boolean?)
+                                  #:accessibility? boolean? #:screens (listof host-screen?) #:popups? boolean? #:edited-mark? boolean?
+                                  #:secure-input! (or/c #f (-> any/c boolean? any)))
                                   (values backend? procedure?))]))
 
 (struct twin (id [title #:mutable] [w #:mutable] [h #:mutable] [scale #:mutable] [presents #:mutable]
@@ -53,7 +55,7 @@
 
 (define (make-test-backend #:scale [scale0 1] #:appearance [look (make-system-look)] #:accessibility? [a11y? #t]
                            #:screens [screens (list (host-screen 0 0 1440 900 scale0 (rect 0 0 1440 900)))]
-                           #:popups? [popups? #f] #:edited-mark? [mark? #f])
+                           #:popups? [popups? #f] #:edited-mark? [mark? #f] #:secure-input! [secure-input! #f])
   (define pops '())   ; the open popups, oldest first
   (define queue '())
   (define sema (make-semaphore 0))
@@ -159,7 +161,8 @@
                  (fit-window (twin-x t) (twin-y t) w h (host-screen-work (list-ref screens (twin-screen t)))
                              #:min-width (window-options-min-width o) #:min-height (window-options-min-height o)))
                (set-twin-x! t x) (set-twin-y! t y) (set-twin-w! t w1) (set-twin-h! t h1)
-               (post! (host-resize t w1 h1 (twin-scale t))))))
+               (post! (host-resize t w1 h1 (twin-scale t))))
+             secure-input!))
 
   (define (control msg . args)
     (case msg

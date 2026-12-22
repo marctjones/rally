@@ -16,6 +16,16 @@
 @title[#:tag "search"]{Full-Text Search}
 @defmodule[rally/platform/search]
 
+@bold{Search needs a SQLite library that the package does not bring.} Build it once on each machine, after installing the
+package. This downloads SQLite's source from @tt{sqlite.org}, checks it and compiles it, which takes a C compiler: on macOS
+@tt{xcode-select --install} installs one.
+
+@commandline{racket -l- rally/platform/tools/build-sqlite}
+
+A program that is given to others brings the library file along and names it with @racket[current-sqlite-library]. Without
+the library this module still loads, and opening a connection raises an error that says how to get it. The other
+services of this package do not need it. @secref["build-sqlite"] has the details.
+
 One SQLite, with FTS5, on every operating system, so ranking, prefixes and diacritics behave the
 same everywhere and a program keeps one schema and one query path. The library is built from the
 official SQLite amalgamation by @racketmodname[rally/platform/tools/build-sqlite] and loaded by
@@ -155,11 +165,11 @@ and rank with @tt{bm25}:
   (query-rows c "SELECT title, snippet(fts, 1, '[', ']', '…', 6) FROM fts WHERE fts MATCH ? ORDER BY bm25(fts)"
               (fts-query "cafe ru"))]}
 
-@section{Building the Library}
+@section[#:tag "build-sqlite"]{Building the Library}
 @defmodule[rally/platform/tools/build-sqlite]
 
 Builds the bundled SQLite: the official amalgamation, checked against a pinned SHA-256, compiled
-with FTS5 into the package's @tt{native/} folder. Run it once after installing the package:
+with FTS5 into the package's @tt{native/} folder:
 
 @commandline{racket -l- rally/platform/tools/build-sqlite}
 

@@ -25,6 +25,7 @@
 ;;   (promote-to-gui!)   a regular application: a Dock icon, the menu bar, in front
 ;;   (show! w)  (show-child! w parent)  (show-panel! asker w parent handler)   the only ways a window comes on the screen
 ;;   app  no-activate?  (add-quit-hook! thunk)   Quit (Command-Q) runs the hooks
+;;   (add-active-hook! h)   (h on?) now, and at once, in atomic mode, when the application becomes the active one or stops being it
 (require ffi/unsafe ffi/unsafe/schedule ffi/unsafe/atomic "ffi.rkt" "../native/callback.rkt" "../native/turns.rkt")
 (provide set-app-name! app start! event-evt pump! queue-event! call-on-pump! promote-to-gui! post-dummy-event no-activate? frontmost-window
          show! show-child! show-panel!)
@@ -102,10 +103,17 @@
       (guarded 0
         (for ([h (in-list quit-hooks)]) (h))
         0)] ; NSTerminateCancel: the program ends when its windows are closed
+  [-a _void (applicationDidBecomeActive: [_id n]) (guarded (void) (for ([h (in-list active-hooks)]) (h #t)))]
+  [-a _void (applicationDidResignActive: [_id n]) (guarded (void) (for ([h (in-list active-hooks)]) (h #f)))]
   [-a _BOOL (applicationShouldHandleReopen: [_id a] hasVisibleWindows: [_BOOL visible?]) visible?])
 (define quit-hooks '())
 (provide add-quit-hook!)
 (define (add-quit-hook! h) (set! quit-hooks (cons h quit-hooks)))
+(define active-hooks '())
+(provide add-active-hook!)
+(define (add-active-hook! h)
+  (set! active-hooks (cons h active-hooks))
+  (h (tell #:type _BOOL app isActive)))
 
 (tellv app setDelegate: (tell (tell RallyAppDelegate alloc) init))
 (tellv app setActivationPolicy: #:type _NSInteger NSApplicationActivationPolicyAccessory)

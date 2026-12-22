@@ -39,6 +39,9 @@
 ;;   (window-set-input-rect! h r)        the caret, in points, so the input method's candidate
 ;;                                       window sits beside it; r a geom rect or #f
 ;;   (window-set-input-enabled! h on?)   a text field has the focus: route keys through the input method
+;;   (window-set-secure-input! h on?)    a password field has the focus: while the window has the keyboard, no other program
+;;                                       may see the keys. Told only when it changes; the backend lets go by itself when the
+;;                                       window loses the keyboard. The field is #f where a system has no such thing
 ;;   (window-set-menu-bar! h menus)      menus: rally/menu-bar data, or #f; replaced in place
 ;;   (window-set-cursor! h shape)        the pointer's shape while it is over the window's content, a
 ;;                                       cursor.rkt name; asked for only when it changes
@@ -189,7 +192,8 @@
                  window-placement window-to-front!
                  window-begin-drag! window-answer-drag!
                  popups   ; a popup-surfaces, or #f
-                 window-set-edited! window-set-file! window-resize!))
+                 window-set-edited! window-set-file! window-resize!
+                 window-set-secure-input!))
 
 (provide
  (contract-out
@@ -271,4 +275,5 @@
      [popups (or/c #f popup-surfaces?)]
      [window-set-edited! (or/c #f (-> any/c boolean? any))]
      [window-set-file! (or/c #f (-> any/c (or/c #f string?) any))]
-     [window-resize! (-> any/c extent/c extent/c any)])]))
+     [window-resize! (-> any/c extent/c extent/c any)]
+     [window-set-secure-input! (or/c #f (-> any/c boolean? any))])]))
