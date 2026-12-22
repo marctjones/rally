@@ -6,7 +6,7 @@
 ;;   (bc min-w max-w min-h max-h)                      box constraints; a max may be +inf.0
 ;;   tight  loose  unbounded  bc-constrain  bc-deflate  bc-with-max  bc-tight?
 ;;   rect-contains?  rect-intersect  rect-union  rect-translate  rect-empty?
-;;   merge-damage                                       at most `max-damage` rectangles, touching ones joined
+;;   merge-damage                                       at most `max-damage` rectangles, near ones joined
 ;;   round-edge  place-rect                             edges, not sizes, rounded to device pixels
 ;;   (popup-position anchor w h win #:placement p #:direction d)  -> (values x y): where a popup of
 ;;       w x h goes beside the anchor rectangle, inside the window rectangle win. p: 'below (a
@@ -92,8 +92,9 @@
   (define x0 (min (rect-x a) (rect-x b))) (define y0 (min (rect-y a) (rect-y b)))
   (rect x0 y0 (- (max (rect-right a) (rect-right b)) x0) (- (max (rect-bottom a) (rect-bottom b)) y0)))
 
-;; Damage as at most max-damage rectangles: empty ones dropped, any that touch or overlap joined,
-;; then, while there are too many, the pair whose union adds the least area joined.
+;; Damage as at most max-damage rectangles: empty ones dropped, any that touch or overlap joined when what
+;; both cover is not much more than they do (a scroll bar's strip and a row that ends at it stay two: painting a
+;; little twice costs less than painting all that lies between), then, while there are too many, the pair whose union adds the least area joined.
 (define max-damage 6)
 (define (touch? a b)
   (and (<= (rect-x a) (rect-right b)) (<= (rect-x b) (rect-right a))
@@ -103,7 +104,7 @@
   (define joined
     (for/fold ([acc '()]) ([r (in-list rs)] #:unless (rect-empty? r))
       (let loop ([r r] [acc acc])
-        (define hit (findf (lambda (q) (touch? q r)) acc))
+        (define hit (findf (lambda (q) (and (touch? q r) (<= (area (rect-union q r)) (* 5/4 (+ (area q) (area r)))))) acc))
         (if hit (loop (rect-union hit r) (remq hit acc)) (cons r acc)))))
   (let shrink ([acc joined])
     (if (<= (length acc) max-damage)

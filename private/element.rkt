@@ -33,6 +33,9 @@
 ;;     #:repaint-boundary?  #t: it clips its children to its bounds, whatever clip-children? says,
 ;;                                      so a paint change inside it damages nothing outside them
 ;;     #:child-boundaries?  #t: it clips each child to that child's bounds (a split pane's panes)
+;;     #:damage-differences? #t: marked for paint, it is repainted only where what it draws differs from
+;;                                      what it drew last (docs/DESIGN.md §6 "Drawing"): for a painter that
+;;                                      draws many parts, each in a clip of its own (a text's rows)
 ;;
 ;; define-element also registers the type under its name and the module that defines it, replacing
 ;; an earlier definition: element-types lists them, and live redefinition (rally #151) will look a
@@ -79,7 +82,7 @@
 
 (struct element-type (name source props content intrinsic layout paint hit on-event focusable? states
                       role semantics merge-children? exclude-children? rows active-row out-of-flow?
-                      relayout-boundary? repaint-boundary? child-boundaries?)
+                      relayout-boundary? repaint-boundary? child-boundaries? damage-differences?)
   #:name element-type-struct #:constructor-name element-type*)
 
 (define (type-property c name) (hash-ref (element-type-props c) name #f))
@@ -119,8 +122,11 @@
 ;; Contracts the properties share.
 (define size/c (or/c #f (>=/c 0)))
 (define (callback/c n) (or/c #f (procedure-arity-includes/c n)))
-;; A key binding's key: a char or a symbol, or a list of modifiers ending in one.
-(define key-spec/c (or/c char? symbol? (listof (or/c char? symbol?))))
+;; A key binding's key: a char or a symbol, or a list of modifiers, in any order, ending in one (keys.rkt says
+;; which key each stands for). A key that is not last, or a modifier that is none of the four, is refused here,
+;; where it is written, not left never to match (rally #163).
+(define key-spec/c
+  (or/c char? symbol? (*list/c (or/c 'shift 'control 'alt 'meta) (or/c char? symbol?))))
 
 ;; Every element's properties.
 (define base-properties
@@ -184,7 +190,7 @@
 (define base-type
   (element-type* 'element #f (for/hasheq ([p (in-list base-properties)]) (values (property-spec-name p) p)) #f
           default-intrinsic default-layout (lambda (el g w h) (void)) (lambda (el x y) #t)
-          (lambda (el ev) #f) #f (lambda (el) '()) 'generic-container #f #f #f #f #f #f #f #f #f))
+          (lambda (el ev) #f) #f (lambda (el) '()) 'generic-container #f #f #f #f #f #f #f #f #f #f))
 
 ;; An element type: its own properties over the base properties every element has, and its hooks,
 ;; each defaulting to the base's. Element types do not inherit from one another: behaviour two types
@@ -196,7 +202,7 @@
                            #:merge-children? [merge? #f] #:exclude-children? [exclude? #f]
                            #:rows [rows #f] #:active-row [active-row #f] #:out-of-flow? [out-of-flow? #f]
                            #:relayout-boundary? [relayout-boundary? #f] #:repaint-boundary? [repaint-boundary? #f]
-                           #:child-boundaries? [child-boundaries? #f])
+                           #:child-boundaries? [child-boundaries? #f] #:damage-differences? [damage-differences? #f])
   (define (hook who v arity)
     (unless (or (not v) (procedure-arity-includes? v arity))
       (raise-argument-error name (format "a procedure of ~a argument~a for ~a" arity (if (= arity 1) "" "s") who) v)))
@@ -213,7 +219,7 @@
                  (or on-event (element-type-on-event base))
                  focusable? (or states (element-type-states base))
                  (or role (element-type-role base)) semantics merge? exclude? rows active-row out-of-flow?
-                 (and relayout-boundary? #t) (and repaint-boundary? #t) (and child-boundaries? #t)))
+                 (and relayout-boundary? #t) (and repaint-boundary? #t) (and child-boundaries? #t) (and damage-differences? #t)))
 
 (define-syntax (define-element stx)
   (syntax-case stx ()
@@ -785,7 +791,7 @@
 ;; moved. What it draws is the same at its new place, so its kept list serves (root.rkt).
 (define (damage! el)
   (define owner (element-owner (element-root el)))
-  (when owner (owner 'invalidated el '(paint))))
+  (when owner (owner 'damaged el)))
 ;; Its width and height are both given: its natural size is those, whatever it holds.
 (define (fixed-size? el) (and (property el 'width) (property el 'height) #t))
 

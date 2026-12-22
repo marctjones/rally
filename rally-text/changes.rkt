@@ -69,19 +69,21 @@
   (finish (add-keep '() len)))
 
 ;; specs: a list of (list from to string) in the document's coordinates, in any order, none
-;; overlapping another (two may touch; several insertions at one place keep their order).
+;; overlapping another (two may touch; several insertions at one place keep their order, and come before
+;; a replacement that starts there).
 (define (changes len specs)
   (unless (exact-nonnegative-integer? len) (raise-argument-error 'changes "exact-nonnegative-integer?" len))
-  (define sorted (sort specs < #:key car))
+  (for ([s (in-list specs)])
+    (unless (and (list? s) (= (length s) 3) (exact-nonnegative-integer? (car s))
+                 (exact-nonnegative-integer? (cadr s)) (string? (caddr s)))
+      (raise-argument-error 'changes "a list of (list from to string)" specs)))
+  (define sorted
+    (sort specs (lambda (a b) (or (< (car a) (car b)) (and (= (car a) (car b)) (< (cadr a) (cadr b)))))))
   (let loop ([specs sorted] [at 0] [acc '()])
     (cond
       [(null? specs) (when (> at len) (bad len sorted)) (finish (add-keep acc (- len at)))]
       [else
-       (define s (car specs))
-       (unless (and (list? s) (= (length s) 3) (exact-nonnegative-integer? (car s))
-                    (exact-nonnegative-integer? (cadr s)) (string? (caddr s)))
-         (raise-argument-error 'changes "a list of (list from to string)" specs))
-       (define-values (from to ins) (apply values s))
+       (define-values (from to ins) (apply values (car specs)))
        (unless (and (<= at from) (<= from to) (<= to len)) (bad len sorted))
        (loop (cdr specs) to (add-rep (add-keep acc (- from at)) (- to from) ins))])))
 (define (bad len specs)
@@ -185,6 +187,7 @@
   (unless (and (exact-nonnegative-integer? pos) (<= pos (changes-len c)))
     (raise-arguments-error 'changes-map-pos "the position is not inside the document" "position" pos
                            "length" (changes-len c)))
+  (unless (memq side '(before after)) (raise-argument-error 'changes-map-pos "(or/c 'before 'after)" side))
   (define v (changes-sections-vec c))
   (define before? (eq? side 'before))
   (let loop ([i 0] [o 0] [n 0])

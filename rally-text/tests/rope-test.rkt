@@ -90,3 +90,9 @@
     (check-equal? (text->string typed) (string-append s "typed at the end of the text"))
     (check-equal? (text-invariant-errors typed) '())
     (check-equal? (text-line-string typed 2001) "typed at the end of the text")))
+
+(test-case "an edit outside the text names the function that was called (#161)"
+  (define t (string->text "abc"))
+  (check-exn #rx"^text-replace:" (lambda () (text-replace t 2 4 "x")))
+  (check-exn #rx"^text-insert:" (lambda () (text-insert t 4 "x")))
+  (check-exn #rx"^text-delete:" (lambda () (text-delete t 2 4))))

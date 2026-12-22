@@ -32,7 +32,9 @@
     (raise-arguments-error who "a mark or replace decoration needs a range that is not empty" "from" from "to" to)))
 (define (decoration-mark from to spec) (check-range 'decoration-mark from to) (decoration 'mark from to spec #f))
 (define (decoration-replace from to [spec #f]) (check-range 'decoration-replace from to) (decoration 'replace from to spec #f))
-(define (decoration-widget pos spec #:side [side 'before]) (decoration 'widget pos pos spec side))
+(define (decoration-widget pos spec #:side [side 'before])
+  (unless (memq side '(before after)) (raise-argument-error 'decoration-widget "(or/c 'before 'after)" side))
+  (decoration 'widget pos pos spec side))
 (define (decoration-line pos spec) (decoration 'line pos pos spec 'before))
 
 (struct decoration-set (rs) #:constructor-name make-decoration-set #:omit-define-syntaxes)

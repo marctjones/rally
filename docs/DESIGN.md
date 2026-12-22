@@ -305,7 +305,21 @@ above it (a label takes its button's look). So a painter may read its element's 
 style, and its ancestors' properties, states and style; when anything else it reads changes (an ancestor's data,
 a model, a box), the element must be marked for paint. A layout
 that ran re-records its own element without making the elements inside it draw again. A text layout's drawing,
-which goes past `gfx` straight onto the image, is one operation of the list. `tests/rally-replay-check-test.rkt`
+which goes past `gfx` straight onto the image, is one operation of the list.
+
+An element that draws many parts that change apart may ask to be damaged by difference (`#:damage-differences?`,
+#183). Marked for paint, it damages nothing at once. When the frame's layout is done the root runs its painter,
+compares the list with the kept one, which is what is on screen, and damages where the two differ
+(`private/display-difference.rkt`). Two clips that are alike are compared by what is in them, and an operation that
+does not say where it draws counts as all of its clip, so the painter gives each part a clip of its own; a replay
+passes over the clips that lie outside the damage. The text view draws its rows so: a key repaints its row, a moved
+caret two slivers. The rows are not elements, so the element tree, hit testing and accessibility do not see them.
+An element that is hidden keeps no list, since something else is then on screen in its place. A move is still damage
+where the element was and where it is. Damaged rectangles that touch are joined only when that adds little: a scroll
+thumb's strip beside a row stays apart.
+
+`tests/rally-damage-difference-test.rkt` compares the window with one painted whole after each kind of change, and
+`tests/rally-replay-check-test.rkt`
 runs the other headless suites and, after every paint, compares each list kept in the window with what its painter
 draws at that moment, so a control that changes what it draws and marks nothing fails there. The recorder
 is the second implementation of the `gfx` interface (`(submod "gfx.rkt" recording)`: `recording-gfx`, `recorded`,
@@ -322,6 +336,8 @@ keys are pure functions over that data, so they are right in any script and agre
 - A layout is drawn by the shaper that measured it, straight onto the image. `racket/draw`'s own text drawing picks
   other fallback fonts and does not say where its glyphs went. So a layout draws on images only for now (#165), and
   a recording `gfx` (#134) must record it as an operation of its own.
+- A flow asks a decoration source that is a procedure about blocks of 1,024 characters, once each, and answers the
+  smaller ranges it needs from them: a source may read a whole line to answer, and a long line is asked about often.
 - Grapheme boundaries come from `rally-text` everywhere, not from Pango, whose rules differ in Indic scripts: the
   pure models and the drawn caret stop at the same places. A ligature's width is shared among its characters.
 - A position where two directions meet, or where a line wraps, has two places. The view holds which, its *affinity*;
@@ -582,6 +598,8 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
   signal), and the procedure to run. It has `prop:procedure`, so applying it runs it through the invoker, and it
   fits every `#:action` that takes a thunk today. The five callback shapes (thunks, `#:on-change`, hashes of
   `(el arg)`, `#:keys` thunks, context-menu thunks) become actions and value callbacks.
+- A key is written with its modifiers in any order, and `'meta` is the system's shortcut key; `keys.rkt` turns a
+  key as written and a key as pressed into one chord, for `#:keys`, the menu bar and described views alike (#163).
 - `#:keys` maps keys to actions; a context menu is a list of actions; the menu bar data in `menu-bar.rkt` is
   built from actions. Done when the menu bar, a toolbar and a context menu in one test come from one list of
   actions on every host.
@@ -589,7 +607,10 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
 - Built with thunks still accepted wherever an action is, so an application can change over one command at a time.
 - Two actions are `equal?` when their fields are, the procedure and an `enabled?` signal by identity. That is the
   skip rule of #146 for an action: one made again with a new closure counts as changed.
-- An action has no icon and no checked state yet (#156).
+- An action may be a check item (`#:checked?`, a boolean or a signal; `'none` is a plain command) and may have an
+  icon (#156). A menu bar, a context menu and a toolbar made from one list agree: a check item in the menus,
+  off or on (an unchecked toggle is a check item too, #85), a toggle in the toolbar whose state is the action's
+  signal and never the button's own, and the icon in drawn menus and on the toolbar's button.
 
 ### C1. One callback invoker (#117)
 

@@ -15,8 +15,11 @@
 ;;       #:measure       the widest a row may be, in digits, or #f; the text is then centred
 ;;       #:read-only?    the caret and the selection work and edits do nothing
 ;;       #:on-selection  (lambda (from to) ...) after either changes
+;;       #:on-scroll     (lambda (position) ...) after another row is the top one: where in the text it starts
 ;;
 ;;   (text-view-document el)  (text-view-selection el) -> anchor, caret  (text-view-select! el anchor caret)
+;;   (text-view-scroll-to! el position)   shows the row that holds position at the top, or as near it as the text's end
+;;                                     allows; before the view is first laid out too
 ;;   (text-view-run! el 'undo)         runs a command, as its key would
 ;;   (text-view-dispatch! el tr)       applies a transaction made from text-view-document, as an edit of this view's
 ;;
@@ -39,6 +42,7 @@
           [text-view-state-of (-> text-view? text-view-state?)]
           [text-view-selection (-> text-view? (values position/c position/c))]
           [text-view-select! (-> text-view? position/c position/c any)]
+          [text-view-scroll-to! (-> text-view? position/c any)]
           [text-view-dispatch! (-> text-view? transaction? any)]
           [text-view-run! (-> text-view? (or/c symbol? procedure?) boolean?)]))
 
@@ -149,10 +153,32 @@
   (define old (view el))
   (put! el 'view s)
   (put! el 'revealed? reveal?)
+  (put! el 'unsettled? #f)
   (when reveal? (reveal! el))
   (invalidate! el '(arrange paint accessibility))
   (unless (and (= (text-view-state-anchor old) (text-view-state-anchor s)) (= (text-view-state-caret old) (text-view-state-caret s)))
-    (run-callback! el 'on-selection (view-selection-from s) (view-selection-to s))))
+    (run-callback! el 'on-selection (view-selection-from s) (view-selection-to s)))
+  (report-scroll! el))
+
+;; Tells the application where the top row starts, when that is not what it was last told. Before the first layout the
+;; view has no rows to speak of, and what it said would replace the place about to be restored.
+(define (laid-out? el) (not (rect-empty? (element-bounds el))))
+(define (report-scroll! el)
+  (define top (text-view-state-top (view el)))
+  (when (and (laid-out? el) (not (= top (ref el 'reported 0))))
+    (put! el 'reported top)
+    (run-callback! el 'on-scroll top)))
+(define (text-view-scroll-to! el position)
+  (define top (min position (editor-state-length (text-view-document el))))
+  (define s (struct-copy text-view-state (view el) [top top] [offset 0]))
+  (cond
+    [(laid-out? el) (set-view! el #:reveal? #f (view-scroll s (flow-of el) 0 (view-height el)))]
+    [else (put! el 'view s) (put! el 'reported top) (put! el 'revealed? #f) (put! el 'unsettled? #t)]))
+;; A place given before the view had a size, held to a row's start and to the text's end now that it has one.
+(define (settle-scroll! el)
+  (when (ref el 'unsettled?)
+    (put! el 'unsettled? #f)
+    (put! el 'view (view-scroll (view el) (flow-of el) 0 (view-height el)))))
 
 (define (reveal! el)
   (define s (view el))
@@ -440,7 +466,8 @@
           (again (add1 n))]
          [else
           (define left (- tx 2))
-          (layout-child! layer (bc 0 (+ tw 4 pad-x) 0 (full-height el)))
+          ;; no further than where a press is on the scroll bar
+          (layout-child! layer (bc 0 (max 0 (min (+ tw 4 pad-x) (- (view-width el) scroll-bar-reach left))) 0 (full-height el)))
           (place-child! layer left 0)
           (for ([s (in-list now)] [e (in-list kids)])
             (define at (flow-shown-bounds s))
@@ -460,7 +487,7 @@
 (define natural-size (size 200 100))
 (define (lay-out el c)
   (define s (bc-constrain c natural-size))
-  (dynamic-wind (lambda () (put! el 'laying s)) (lambda () (lay-inlines! el)) (lambda () (put! el 'laying #f)))
+  (dynamic-wind (lambda () (put! el 'laying s)) (lambda () (settle-scroll! el) (lay-inlines! el)) (lambda () (put! el 'laying #f)))
   s)
 
 ;; ---- painting -------------------------------------------------------------------------------------
@@ -485,37 +512,42 @@
   (define from (view-selection-from s)) (define to (view-selection-to s))
   (define sel (look-ref (element-look el 'selection) 'background))
   (define caret-row (flow-row-at f (text-view-state-caret s) (text-view-state-affinity s)))
-  (define gutter? (pair? (property el 'gutter)))
   (hash-remove! (element-data el) 'caret-rect)
+  (define (paint-row r y)
+    (define rh (flow-row-height r))
+    (define line-ground (text-style-background (row-look-style (flow-row-look r))))
+    (when line-ground (fill-rect! g (flow-color f line-ground) 0 y w rh))
+    (when (pair? (property el 'gutter)) (paint-gutter el g f r y))
+    (call-with-clip g (- tx 2) 0 (+ tw 4 pad-x) h
+      (lambda ()
+        (draw-flow-row! g f r x y
+          #:under (lambda ()
+                    (when (< from to)
+                      (for ([sp (in-list (flow-spans f r from to))]) (fill-rect! g sel (+ x (car sp)) y (cdr sp) rh))
+                      ;; a line break that is selected shows as a little more than the line
+                      (when (and (flow-row-last? r) (<= from (flow-row-end r)) (> to (flow-row-end r)))
+                        (fill-rect! g sel (+ x (if (flow-row-rtl? r) -6 (flow-row-width r))) y 6 rh)))))
+        ;; an image covers what is under it, so a selected one is tinted
+        (when (< from to)
+          (define covered (flow-spans f r from to))
+          (define tint (let ([c (parse-color sel)]) (make-color (send c red) (send c green) (send c blue) 0.5)))
+          (for ([b (in-list (flow-row-shown r))] #:when (inline-image? (flow-shown-content b)))
+            (define at (flow-shown-bounds b))
+            (when (for/or ([sp (in-list covered)]) (<= (car sp) (+ (rect-x at) 0.5) (+ (car sp) (cdr sp))))
+              (fill-rect! g tint (+ x (rect-x at)) (+ y (rect-y at)) (rect-w at) (rect-h at)))))
+        (when (eq? r caret-row)
+          (define cx (floor (+ x (flow-caret-x f r (text-view-state-caret s) (text-view-state-affinity s)))))
+          (put! el 'caret-rect (rect cx y 1 rh))
+          (when (and focused? (= from to)) (fill-rect! g (look-ref look 'foreground) cx (+ y 1) 1 (- rh 2)))))))
   (call-with-clip g 0 0 w h
     (lambda ()
       (when (look-ref look 'background) (fill-rect! g (look-ref look 'background) 0 0 w h))
+      ;; each row in a clip of its own, so that a key repaints the rows it changed (#:damage-differences?). The clip
+      ;; leaves room for letters that reach out of their row, as stacked accents do
       (for ([r+y (in-list rows)])
         (define r (car r+y)) (define y (cdr r+y)) (define rh (flow-row-height r))
-        (define line-ground (text-style-background (row-look-style (flow-row-look r))))
-        (when line-ground (fill-rect! g (flow-color f line-ground) 0 y w rh))
-        (when gutter? (paint-gutter el g f r y))
-        (call-with-clip g (- tx 2) 0 (+ tw 4 pad-x) h
-          (lambda ()
-            (draw-flow-row! g f r x y
-              #:under (lambda ()
-                        (when (< from to)
-                          (for ([sp (in-list (flow-spans f r from to))]) (fill-rect! g sel (+ x (car sp)) y (cdr sp) rh))
-                          ;; a line break that is selected shows as a little more than the line
-                          (when (and (flow-row-last? r) (<= from (flow-row-end r)) (> to (flow-row-end r)))
-                            (fill-rect! g sel (+ x (if (flow-row-rtl? r) -6 (flow-row-width r))) y 6 rh)))))
-            ;; an image covers what is under it, so a selected one is tinted
-            (when (< from to)
-              (define covered (flow-spans f r from to))
-              (define tint (let ([c (parse-color sel)]) (make-color (send c red) (send c green) (send c blue) 0.5)))
-              (for ([b (in-list (flow-row-shown r))] #:when (inline-image? (flow-shown-content b)))
-                (define at (flow-shown-bounds b))
-                (when (for/or ([sp (in-list covered)]) (<= (car sp) (+ (rect-x at) 0.5) (+ (car sp) (cdr sp))))
-                  (fill-rect! g tint (+ x (rect-x at)) (+ y (rect-y at)) (rect-w at) (rect-h at)))))
-            (when (eq? r caret-row)
-              (define cx (floor (+ x (flow-caret-x f r (text-view-state-caret s) (text-view-state-affinity s)))))
-              (put! el 'caret-rect (rect cx y 1 rh))
-              (when (and focused? (= from to)) (fill-rect! g (look-ref look 'foreground) cx (+ y 1) 1 (- rh 2)))))))
+        (define spill (ceiling (/ rh 2)))
+        (call-with-clip g 0 (floor (- y spill)) w (ceiling (+ rh spill spill 1)) (lambda () (paint-row r y))))
       (paint-bar el g f rows w h))))
 
 (define (paint-gutter el g f r y)
@@ -598,7 +630,7 @@
                             [gutter '() arrange paint #:contract (listof (cons/c symbol? (>/c 0)))]
                             [wrap? #t arrange paint #:contract boolean?] [measure #f arrange paint #:contract (or/c #f (>/c 0))]
                             [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [read-only? #f accessibility #:contract boolean?]
-                            [on-change #f #:contract (callback/c 2)] [on-selection #f #:contract (callback/c 2)]
+                            [on-change #f #:contract (callback/c 2)] [on-selection #f #:contract (callback/c 2)] [on-scroll #f #:contract (callback/c 1)]
                             [on-gutter #f #:contract (callback/c 2)]))
   #:content 'document
   #:intrinsic (lambda (el) natural-size)
@@ -608,6 +640,7 @@
   #:focusable? #t
   #:relayout-boundary? #t
   #:repaint-boundary? #t
+  #:damage-differences? #t
   #:role 'text-input
   #:semantics text-view-semantics
   #:rows shown-nodes)
