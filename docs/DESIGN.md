@@ -1388,6 +1388,13 @@ They are in section 3's table.
   `dock-split-edit`, `color-over`, `gutter-mark`, `style-rule`. A menu bar, a drawn menu, a toolbar and a submenu take the
   same entries: actions, `menu-separator` and `submenu`. The old and new names are listed on #341.
 
+### The macOS application bundle (#349, built; unsigned)
+
+`rally-bundle/` is a command beside Rally, `raco rally-bundle description.rktd`, that nothing in Rally requires. The
+description is data: program, name, identifier, version, icon and file types. It runs `raco exe --gui`, assembles the
+distribution as `raco distribute` does, rewrites the Info.plist and makes a disk image with `hdiutil`. It signs nothing
+and takes no identity; the manual says how to. Windows and Linux installers and updates are not made.
+
 ## 12. Open
 
 - From #120, proposed and not decided: views opened under an owner with a custodian (beyond #31's lifetimes), and
