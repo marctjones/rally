@@ -8,14 +8,16 @@
 ;;
 ;;   cocoa-backend          the backend value; host/native/driver.rkt drives it
 ;;   (window-ns-view h) (window-ns-window h) (window-composition h) (window-presented-argb h x y)
-;;   (window-present-path h) (window-accessibility h) (window-cursor h)   for tests
+;;   (window-present-path h) (window-accessibility h) (window-cursor h) (start-session! h event data actions picture)
+;;   (session?)   for tests
 ;;
 ;; Instantiating this module opens AppKit, so only host/window.rkt loads it, on macOS.
 (require ffi/unsafe racket/class racket/draw
-         "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt"
-         "../../geom.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "../native/backend.rkt" "../native/placement.rkt" "../native/turns.rkt" "../native/frame-clock.rkt")
+         "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt" "drag.rkt"
+         "../../geom.rkt" "../../drag.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "../native/backend.rkt" "../native/placement.rkt" "../native/turns.rkt" "../native/frame-clock.rkt")
 (provide cocoa-backend use-private-pasteboard! window-ns-view window-ns-window window-composition window-presented-argb
-         window-present-path window-accessibility window-closed? window-cursor window-refresh)
+         window-present-path window-accessibility window-closed? window-cursor window-refresh
+         start-session! session?)
 
 (import-class NSObject NSView NSWindow NSArray NSTrackingArea NSPasteboard NSEvent NSScreen NSCursor NSRunLoop)
 
@@ -30,7 +32,9 @@
                 [closed? #:mutable]
                 [cursor #:mutable]         ; the pointer's shape over the view, a cursor.rkt name
                 [normal #:mutable]         ; the frame to go back to, while it is zoomed or in full screen, or #f
-                [sent? #:mutable]))        ; whether set-fullscreen! moved it to the display it fills
+                [sent? #:mutable]          ; whether set-fullscreen! moved it to the display it fills
+                [drag-in #:mutable]        ; what the drag over it carries: a drag-data, 'own, or #f
+                [answer #:mutable]))       ; what the driver last answered it, or 'asked
 
 (define windows '())
 
@@ -46,6 +50,9 @@
 
 (define (owner-of view) (let ([w (get-ivar view owner)]) (and w (not (window-closed? w)) w)))
 
+;; The same for a view whose window may have closed since: the driver knows what to do with an event for that.
+(define (window-of-view view) (or (owner-of view) view))
+
 (define (event-point view e)
   (define p (tell #:type _NSPoint view convertPoint: #:type _NSPoint (tell #:type _NSPoint e locationInWindow)
                   fromView: #f))
@@ -58,6 +65,76 @@
     (define-values (x y) (event-point view e))
     (define clicks (if (memq type '(pointer-down pointer-up)) (max 1 (tell #:type _NSInteger e clickCount)) 1))
     (queue-event! (host-pointer w type x y button clicks (event-mods e)))))
+
+;; ---- drag and drop (drag.rkt; rally #16) ---------------------------------------------------------------
+
+;; The last press or move with the left button down: a dragging session begins from the event itself.
+(define held-event #f)
+(define (hold-event! e) (retain e) (release held-event) (set! held-event e))
+
+;; What the session under way allows, while there is one: a list of actions, or #f.
+(define session #f)
+(define (session?) (and session #t))
+
+;; The driver hands over a drag that has left window w. It must go to AppKit while the button is held.
+(define (begin-drag! w data actions picture)
+  (cond
+    [(or session (window-closed? w) (not held-event) (not (odd? (tell #:type _NSUInteger NSEvent pressedMouseButtons)))) #f]
+    [else (start-session! w held-event data actions picture) #t]))
+(define (start-session! w event data actions picture)
+  (set! session actions)
+  (retain event)
+  (call-on-pump!
+   (lambda ()
+     (guarded (end-session! w 0)
+       (define-values (x y) (event-point (window-ns-view w) event))
+       (begin-session! (window-ns-view w) event data picture (+ x 12) (+ y 12)))
+     (release event))
+   #:while (lambda () session)))
+(define (end-session! w operation)
+  (set! session #f)
+  (tell-now! (host-drag-ended w (let ([done (mask->actions operation)]) (and (pair? done) (car done))))))
+
+;; A drag is over the view: what a drop there would do, as an NSDragOperation. AppKit wants it now. The driver is given
+;; time to say when AppKit was called by the pump, as in a session of this process; otherwise this is what it said
+;; last, and AppKit asks again many times a second.
+(define slowest-answer 50)   ; ms
+;; AppKit may tell of a drag inside the wait for events, which queueing alone does not end.
+(define (tell-now! e) (queue-event! e) (post-dummy-event))
+(define (drag-over view info entered?)
+  (define w (owner-of view))
+  (cond
+    [(not w) 0]
+    [else
+     (define source (tell info draggingSource))
+     (when entered?
+       (set-window-answer! w #f)
+       (set-window-drag-in! w (if (and source (for/or ([o (in-list windows)]) (ptr-equal? (window-ns-view o) source)))
+                                  'own
+                                  (pasteboard-data (tell info draggingPasteboard)))))
+     (define actions (mask->actions (tell #:type _NSUInteger info draggingSourceOperationMask)))
+     (cond
+       [(and (window-drag-in w) (pair? actions))
+        (define last-answer (window-answer w))
+        (set-window-answer! w 'asked)
+        (tell-now! (drag-event host-drag-over w view info actions))
+        (give-turns #:until (lambda () (or (window-closed? w) (not (eq? (window-answer w) 'asked)))) #:most slowest-answer)
+        (when (eq? (window-answer w) 'asked) (set-window-answer! w last-answer))
+        (action->operation (window-answer w))]
+       [else (set-window-answer! w #f) 0])]))
+(define (drag-event make w view info actions)
+  (define p (tell #:type _NSPoint view convertPoint: #:type _NSPoint (tell #:type _NSPoint info draggingLocation) fromView: #f))
+  (make w (NSPoint-x p) (NSPoint-y p) (window-drag-in w) actions (mods-of (tell #:type _NSUInteger NSEvent modifierFlags))))
+(define (drag-left view)
+  (define w (owner-of view))
+  (when w (set-window-drag-in! w #f) (set-window-answer! w #f) (tell-now! (host-drag-leave w))))
+(define (dropped view info)
+  (define w (owner-of view))
+  (define actions (mask->actions (tell #:type _NSUInteger info draggingSourceOperationMask)))
+  (define taken? (and w (window-drag-in w) (window-answer w) (pair? actions)))
+  (cond [taken? (tell-now! (drag-event host-drop w view info actions)) (set-window-drag-in! w #f) (set-window-answer! w #f)]
+        [else (drag-left view)])
+  (and taken? #t))
 
 (define (wheel view e)
   (define w (owner-of view))
@@ -144,9 +221,9 @@
   [-a _BOOL (acceptsFirstMouse: [_id e]) #t]
   [-a _BOOL (wantsUpdateLayer) #t]
   [-a _void (updateLayer) (guarded (void) (let ([w (owner-of self)]) (when w (refresh-layer! (window-presenter w)))))]
-  [-a _void (mouseDown: [_id e]) (guarded (void) (mouse self e 'pointer-down 'left))]
+  [-a _void (mouseDown: [_id e]) (guarded (void) (hold-event! e) (mouse self e 'pointer-down 'left))]
   [-a _void (mouseUp: [_id e]) (guarded (void) (mouse self e 'pointer-up 'left))]
-  [-a _void (mouseDragged: [_id e]) (guarded (void) (mouse self e 'pointer-move 'left))]
+  [-a _void (mouseDragged: [_id e]) (guarded (void) (hold-event! e) (mouse self e 'pointer-move 'left))]
   [-a _void (mouseMoved: [_id e]) (guarded (void) (mouse self e 'pointer-move #f))]
   [-a _void (mouseExited: [_id e]) (guarded (void) (mouse self e 'pointer-leave #f))]
   [-a _void (rightMouseDown: [_id e]) (guarded (void) (mouse self e 'pointer-down 'right))]
@@ -161,6 +238,16 @@
   [-a _void (scrollWheel: [_id e]) (guarded (void) (wheel self e))]
   [-a _void (keyDown: [_id e]) (guarded (void) (key-down self e))]
   [-a _void (keyUp: [_id e]) (guarded (void) (key self e 'key-up))]
+  ;; NSDraggingDestination: a drag from another application comes while Racket waits for events
+  [-a #:while-waiting _NSUInteger (draggingEntered: [_id info]) (guarded 0 (drag-over self info #t))]
+  [-a #:while-waiting _NSUInteger (draggingUpdated: [_id info]) (guarded 0 (drag-over self info #f))]
+  [-a #:while-waiting _void (draggingExited: [_id info]) (guarded (void) (drag-left self))]
+  [-a #:while-waiting _BOOL (performDragOperation: [_id info]) (guarded #f (dropped self info))]
+  ;; NSDraggingSource
+  [-a #:while-waiting _NSUInteger (draggingSession: [_id s] sourceOperationMaskForDraggingContext: [_NSInteger context])
+      (guarded 0 (actions->mask (or session '())))]
+  [-a #:while-waiting _void (draggingSession: [_id s] endedAtPoint: [_NSPoint p] operation: [_NSUInteger operation])
+      (guarded (void) (when session (end-session! (window-of-view self) operation)))]
   [-a #:while-waiting _void (rallyFrame: [_id link])
       (guarded (void)
         (tellv link setPaused: #:type _BOOL #t)     ; the clock starts it again when a frame was wanted
@@ -293,7 +380,8 @@
     (define clock (make-frame-clock (lambda () (when link (tellv link setPaused: #:type _BOOL #f)))
                                     (lambda (w) (queue-event! (host-frame w)))
                                     #:at-latest (if link 100 16)))
-    (define w (window nswin view (make-presenter view) #f #f #f #f clock link #f 'default #f #f))
+    (define w (window nswin view (make-presenter view) #f #f #f #f clock link #f 'default #f #f #f #f))
+    (accept-drags! view)
     (set-ivar! view owner w)
     (set-ivar! nswin owner w)
     (set! windows (cons w windows))
@@ -558,4 +646,4 @@
            screens set-fullscreen! set-cursor!
            ;; the system answers at once
            (lambda (on-text) (on-text (clipboard-text)))
-           window-place to-front!))
+           window-place to-front! begin-drag! set-window-answer!))

@@ -1019,7 +1019,9 @@ With no theme given it is the one from @racket[set-theme-source!], or else @rack
 @deftogether[(@defthing[default-theme theme?] @defthing[default-metrics hash?] @defthing[default-axes hash?]
               @defthing[default-text-styles hash?])]{What
 @racket[make-theme] starts from. The axes are what a theme was made
-for, such as @racket['scheme] and @racket['density].}
+for, such as @racket['scheme] and @racket['density]. Among the metrics are @racket['control-height], a button's or a field's;
+@racket['mark-size], how high a check box, a radio button, a switch and a slider's thumb are; and @racket['list-inset], how far a
+list's or a menu's text is from its sides.}
 @defproc[(set-theme-source! [source (or/c #f (-> theme?))]) void?]{Sets the theme of every window and drawing that is
 given none. @racket[source] is asked each time the theme is read; @racket[#f] takes it away.}
 @defproc[(has-theme-source?) boolean?]{Whether the program has set one.}
@@ -1233,7 +1235,8 @@ icon by name, or a bitmap. Decorative to assistive technology unless it has a @r
                    element?]{Runs @racket[(draw g w h look)] to paint its box. With @racket[on-pointer], it
 takes the pointer events over it, in its own coordinates; with @racket[on-key], it can take the
 focus and receives its keys. A ring just inside the box shows that it has the focus; give @racket[#:focus-ring? #f]
-when the drawing shows that itself.}
+when the drawing shows that itself. Without a @racket[#:width] and @racket[#:height] it is 16 by 16 or, with
+@racket[#:aspect], as high as its element style's @racket[control-height] and that many times as wide, so that a theme sizes it.}
 @constructor-entry[(rally/elements/image icon) #:content (picture) ([name (or/c icon-name? signal?)])
                    element?]{The same as @racket[image].}
 @deftogether[(@defproc[(image? [v any/c]) boolean?] @defproc[(canvas? [v any/c]) boolean?]
@@ -2978,7 +2981,10 @@ what is no name of the theme's is returned as it is.}
                                      [look (and/c hash? immutable?)] [#:center? center? any/c #f] [#:end? end? any/c #f]) any])]{Draws a box,
 the ring outside one, and a line of text in one, cut with an ellipsis when it is too long. The text is at the left, in the
 middle, or with @racket[end?] at the right, where a right-to-left text starts.}
-@defproc[(focused? [el element?]) boolean?]{Whether to draw @racket[el]'s focus ring: it has the focus and is enabled.}
+@defproc[(focused? [el element?]) boolean?]{Whether to draw @racket[el]'s focus ring: it has the focus, the
+person last used the keyboard and not the pointer, and it is enabled. A press gives the focus without a ring, and the next
+key shows it. What marks where typing goes, such as a caret or a field's edge, goes by the state @racket['focused] instead, which
+an element with the focus has either way.}
 
 @examples[#:eval ev
 (define-element tag
@@ -3752,6 +3758,12 @@ element has moved a few pixels, with the place of the press, and answers with a 
 @racket['drop-target], which an @tech{element style} can show. Escape ends a drag, and so does letting go where nothing takes it.
 A list or another view that scrolls does so while a drag is held near its edge.
 
+A drag may leave the window, for another window of the program or for another application, and a target may be given text or files from
+one. Neither needs code of its own. Other applications see a drag's text and files; its @racket[value] goes only to the program's
+own windows. What comes from another application is offered as a copy, and as a move only when the person holds the key for that,
+Command on macOS and Shift elsewhere, so that a drop never takes something away from where it was by accident.
+@bold{So far this works on macOS}; on Linux and Windows a drag stays in its window (@hyperlink["https://github.com/marctjones/rally/issues/16"]{rally #16}).
+
 Dragging is hard or impossible for some people, and a screen reader's user cannot do it. Give what it does as a command or a key too.
 
 @examples[#:eval drag-ev
@@ -3887,6 +3899,10 @@ it; and what is being dragged. The first two give what a drop there would do, or
               @defproc[(root-drag-ended! [r root?] [action (or/c #f drop-action/c)]) void?])]{@racket[take] is offered a drag that began in
 the window as the pointer leaves it. When it returns a true value the system has the drag, and the host calls
 @racket[root-drag-ended!] when it is over.}
+@deftogether[(@defproc[(root-drag-preview [r root?]) (or/c #f element?)]
+              @defproc[(root-paint-element! [r root?] [el element?] [g any/c]) void?])]{The preview that goes with a drag now, or
+@racket[#f]; and painting one element, with what is in it, at the top left of a surface. A host makes the system's picture of a drag with
+the two.}
 @deftogether[(@defproc[(root-next-deadline [r root?]) (or/c #f real?)]
               @defproc[(root-tick! [r root?] [now real?]) any])]{When the root next has something to do that no input brings, such
 as a tooltip, in the milliseconds of @racket[current-inexact-milliseconds], and doing what is due.}
@@ -3947,7 +3963,8 @@ entries given as @racket[#:context-menu] becomes a menu. @racketmodname[rally/co
 @defmodule[rally/behavior]
 Element types do not inherit from each other. What many of them do with an event is a procedure that a type's
 @racket[#:on-event] calls. Each one takes the element and the event, and answers whether it used the event. It draws nothing;
-a painter reads the element's states @racket['hover], @racket['pressed] and @racket['focused]. The children of a panel need none
+a painter reads the element's states @racket['hover], @racket['pressed], @racket['focused] and
+@racket['focus-visible] (@racket[focused?]). The children of a panel need none
 of these for the arrow keys: give the panel @racket[#:roving].
 
 @defproc[(press-behavior [el element?] [e event?] [press! (-> any)] [#:return? return? any/c #t]) boolean?]{A click, Space or
@@ -4176,7 +4193,9 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                      [window-set-cursor! (-> any/c cursor/c any)]
                      [request-clipboard-text! (-> (-> (or/c #f string?) any) any)]
                      [window-placement (-> any/c placement?)]
-                     [window-to-front! (-> any/c any)])]{
+                     [window-to-front! (-> any/c any)]
+                     [window-begin-drag! (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f frame/c) boolean?)]
+                     [window-answer-drag! (-> any/c (or/c #f drop-action/c) any)])]{
 The fields, in order:
 @itemlist[
 @item{@racket[start!] connects to the system; @racket[event-evt] is ready when there may be events; @racket[pump!] runs what the
@@ -4201,7 +4220,12 @@ changes.}
 @item{@racket[request-clipboard-text!] asks for the clipboard's text without waiting for it: it calls its argument once, with
 the text or @racket[#f], at once or later from the host's loop. A paste uses it.}
 @item{@racket[window-placement] says where a window is, so that @racket[open-window] puts another there, and
-@racket[window-to-front!] brings one forward, with the keyboard.}]}
+@racket[window-to-front!] brings one forward, with the keyboard.}
+@item{@racket[window-begin-drag!] hands a drag that has left the window to the system, while the button is held: what is dragged,
+what may be done with it, and a picture to go with the pointer, or @racket[#f]. It gives @racket[#f] when the system does not take it,
+and the drag stays in the window. Otherwise one @racket[host-drag-ended] says when it is over.}
+@item{@racket[window-answer-drag!] says what a drop would do now, after each @racket[host-drag-over]. Systems ask that inside the
+call that tells of the drag, so a backend may answer them with what it was last told.}]}
 
 @defproc[(make-window-options [title string?] [width (and/c rational? positive?)] [height (and/c rational? positive?)]
                               [#:x x (or/c #f rational?) #f] [#:y y (or/c #f rational?) #f]
@@ -4246,6 +4270,14 @@ or no longer does; and the desktop turned light or dark.}
               @defstruct*[host-file-chosen ([window any/c] [token any/c] [paths (or/c #f (listof string?))]) #:transparent]
               @defstruct*[host-choice-made ([window any/c] [token any/c] [index (or/c #f exact-nonnegative-integer?)]) #:transparent])]{A menu item was
 chosen; assistive technology asks an element for an action; and a dialog closed, with @racket[#f] when nothing was chosen.}
+@deftogether[(@defstruct*[host-drag-over ([window any/c] [x real?] [y real?] [data (or/c drag-data? 'own)] [actions (non-empty-listof drop-action/c)]
+                                          [mods (listof (or/c 'shift 'control 'alt 'meta))]) #:transparent]
+              @defstruct*[host-drag-leave ([window any/c]) #:transparent]
+              @defstruct*[host-drop ([window any/c] [x real?] [y real?] [data (or/c drag-data? 'own)] [actions (non-empty-listof drop-action/c)]
+                                     [mods (listof (or/c 'shift 'control 'alt 'meta))]) #:transparent]
+              @defstruct*[host-drag-ended ([window any/c] [action (or/c #f drop-action/c)]) #:transparent])]{A drag the system carries is
+over the window, has left it, or was dropped there; and the drag this window handed out is over, with what was done with it. The
+@racket[data] is @racket['own] for a drag that a window of this program handed out, whatever window it is over now.}
 
 @subsection{Where a window opens}
 @defmodule[rally/host/native/placement]
@@ -4349,7 +4381,9 @@ person does so.}
 @item{@racket['title], @racket['cursor], @racket['presents], @racket['accessibility] or @racket['fullscreen], and a window: its
 title; the pointer's shape over it; the last
 frames shown, each a list of the bitmap and the rectangles that changed, the newest first; the last accessibility updates; and the
-index of the display it fills, or @racket[#f].}]}
+index of the display it fills, or @racket[#f].}
+@item{@racket['dragged-out]: the last drag handed to the system, a list of the window, the data, the actions and the picture, or
+@racket[#f]; and @racket['drag-answer] and a window: what a drop over it would do.}]}
 
 @examples[#:eval host-ev
 (define-values (b control) (make-test-backend))

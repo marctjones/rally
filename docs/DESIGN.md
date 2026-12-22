@@ -314,7 +314,7 @@ code, as when the dock moves the focus, waits until layout is done (`element-aft
 an element while it is being laid out would be lost with its flags. The root also finds the pointer's shape (`root-cursor`, #64): the element under the pointer says it, by its
 `#:cursor` or its type's, or its nearest container that does, and what is pressed keeps its own; the driver hands
 each change to the backend. The root also owns focus (Tab order, roving groups,
-focus return), pointer capture, the overlay layer for popups, menus and tooltips, context menus, key hooks (a
+focus return, and whether it shows its ring: `'focus-visible` while the person uses the keyboard, not after a press, #269), pointer capture, the overlay layer for popups, menus and tooltips, context menus, key hooks (a
 drawn menu bar's shortcuts run before focus), time (`root-tick!`, deadlines) and the caret rectangle for input
 methods. An element that leaves the tree loses the focus, the hover and the pointer capture once the frame's layout
 is done (#157), so no container has to repair them; one that only moves keeps them. An element may be given the focus
@@ -327,7 +327,10 @@ what it takes (`#:drop`). A press becomes a drag once it has moved 5 pixels, unl
 (`claim-press!`: a text's selection, a divider, a scroll bar). The press ends then, with no click. The target is the nearest element
 under the pointer that takes the data; the state `drop-target` is on it. A drag that leaves the window is offered to the
 host, and one from outside comes in by the same procedures (`root-drag-over!`, `root-drop!`), so a target cannot tell them apart
-and needs no code of its own for either. The dock's tabs are dragged this way; where a pane would go stays the dock's geometry.
+and needs no code of its own for either. The driver hands a drag that leaves to the backend (`window-begin-drag!`) and answers each
+`host-drag-over` with what the target says (`window-answer-drag!`). The OS wants that answer inside its own callback, where no
+application code may run: a backend waits a moment for it where turns can be given (`turns.rkt`), and otherwise gives the last
+one, which the next move corrects. Over a window of the same process the drag is the original one, value and all. The dock's tabs are dragged this way; where a pane would go stays the dock's geometry.
 
 **Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes, paths, images, clips, translation, text) over
 `racket/draw`; the only module that sends to a `dc<%>`. Native hosts present the frame bitmap; Cairo stays the
@@ -679,6 +682,9 @@ pump is a Racket thread that does nothing but dispatch, the OS is asked to call 
 on Cocoa, a window timer on Windows), and that callback leaves atomic mode and lets the other threads run. Only the pump waits on top of native
 frames, so they unwind in order. A resize callback queues the new size and gives turns until the driver has presented a
 frame of it, at most 100 ms. No callback runs a frame or application code (#155).
+
+AppKit runs a drag of this process from inside its wait for the next event, for as long as the button is held. A wait of the
+scheduler's can give no turns, so while there is such a drag the pump does the waiting itself (`call-on-pump!`, #16).
 
 This depends on Racket CS beyond its documentation, which says that a callback runs in atomic mode and that `start-atomic` and
 `end-atomic` nest, not that a callback may end the atomic mode it was entered in. `tests/rally-turns-test.rkt` holds each Racket
