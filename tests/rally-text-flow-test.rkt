@@ -185,3 +185,12 @@
                                  (let ([x (cluster-x (first met))] [end (+ (cluster-x (last met)) (cluster-w (last met)))])
                                    (list (rect x (layout-line-top ln) (- end x) (layout-line-height ln)))))))
                   (format "~a to ~a" a b))))
+
+(test-case "a search's matches in view, a match that starts before what is asked about included, and little read of a long line"
+  (define (marked s str from to)
+    (sort (map (lambda (d) (cons (decoration-from d) (decoration-to d))) ((search-source s) (string->text str) from to)) < #:key car))
+  (check-equal? (marked (text-search "ab") "ab x ab\nab" 1 6) '((0 . 2) (5 . 7)))
+  (check-equal? (marked (text-search "b\nc") "ab\ncd" 3 5) '((1 . 4)))
+  (check-equal? (marked (text-search "^a+" #:regexp? #t) "aaaa a" 3 6) '((0 . 4)))
+  (check-equal? (marked (text-search "(" #:regexp? #t) "((" 0 2) '())
+  (check-equal? (marked (text-search "ab") (string-append (make-string 1000000 #\x) "ab" (make-string 1000000 #\x)) 999999 1000001) '((1000000 . 1000002))))
