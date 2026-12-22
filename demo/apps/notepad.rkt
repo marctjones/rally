@@ -158,7 +158,7 @@
   (set-menu-bar!
    (menu-bar (bar-menu "&File" (files-new files) (files-open files) menu-separator (files-save files) (files-save-as files) menu-separator
                        (files-close files))
-             (bar-menu "&Edit" (edit-menu) menu-separator
+             (bar-menu "&Edit" (edit-menu #:run (lambda (command) (text-view-run! editor command))) menu-separator
                        find next previous menu-separator time-and-date)
              (bar-menu "&View" word-wrap fixed-width menu-separator zoom-in zoom-out actual-size menu-separator status-bar)))
   (if path (files-open-path! files path) (focus! editor))

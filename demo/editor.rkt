@@ -198,7 +198,7 @@
 (define (editor-menu-bar e)
   (define (a id) (editor-action e id))
   (menu-bar (bar-menu "&File" (a 'new) (a 'open) menu-separator (a 'save) (a 'save-as))
-            (bar-menu "&Edit" (edit-menu) menu-separator (a 'find) (a 'find-next))
+            (bar-menu "&Edit" (edit-menu #:run (lambda (command) (define v (editor-text-view e)) (when v (text-view-run! v command)))) menu-separator (a 'find) (a 'find-next))
             (bar-menu "&View" (a 'split) menu-separator (a 'fold) (a 'unfold) menu-separator (a 'zoom-in) (a 'zoom-out) (a 'actual-size))))
 
 (module+ main

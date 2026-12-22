@@ -193,7 +193,7 @@
   (check-equal? (send (font-of t) get-size) (* 2 (send (theme-font light-theme) get-size)))
   (check-equal? (send (font-of t) get-face) (send (theme-font light-theme) get-face))
   (check-true (> (rect-h (element-bounds t)) (* 1.7 h)))
-  (check-equal? (send (font-of b) get-weight) 700)
+  (check-equal? (send (font-of b) get-weight) 'bold)
   (check-exn #rx"font" (lambda () (text "x" #:font (text-style #:color 'accent))) "what a font has no part in is refused")
   (check-exn #rx"font" (lambda () (text "x" #:font 14))))
 
