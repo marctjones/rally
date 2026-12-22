@@ -417,15 +417,13 @@
 ;; that is gone (rally #157).
 (define (still-in r el) (and el (eq? (element-root-of el) r) el))
 
-;; A press ends without its release: the pressed element left the tree, or a popup closed under the
-;; pointer. The element is pressed no more, and if it is still there it hears 'pointer-cancel, as do
-;; its ancestors: what was begun on the press (a drag, a held scroll bar) is given up, not finished.
+;; A press ends without its release, because the pressed element is gone: it left the tree, or the popup
+;; it was in closed. It is pressed no more, and the pointer is no one's until the next press.
 (define (release-capture! r)
   (define cap (root-capture r))
   (when cap
     (set-root-capture! r #f)
-    (remove-state! cap 'pressed)
-    (when (still-in r cap) (route! r cap (make-pointer-event 'pointer-cancel)))))
+    (remove-state! cap 'pressed)))
 
 ;; Lets go of what has left the tree, once a frame's layout is done: an element taken out and put back
 ;; before then (a pane that moves) keeps the focus. One that lost it hears 'blur. This is also where a
@@ -608,7 +606,9 @@
     (define b (element-bounds el))
     (set-root-overlays! r (remq o (root-overlays r)))
     (set-root-damage! r (cons b (root-damage r)))
-    (release-capture! r)
+    ;; a press inside the popup ends with it; one elsewhere (a thumb held while a tooltip goes) goes on
+    (let ([cap (root-capture r)])
+      (when (and cap (or (eq? cap el) (memq el (element-ancestors cap)))) (release-capture! r)))
     (set-hover! r #f)
     (set-element-owner! el #f)
     (set-root-accessibility-dirty?! r #t)

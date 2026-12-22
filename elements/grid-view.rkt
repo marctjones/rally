@@ -513,7 +513,7 @@
     [(compose commit) (and (element-enabled? el) (on-text el e))]
     [(pointer-down) (on-pointer-down el e)]
     [(pointer-move) (on-pointer-move el e)]
-    [(pointer-up pointer-cancel) (hash-remove! (data el) 'drag) #t]
+    [(pointer-up) (hash-remove! (data el) 'drag) #t]
     [(click) (on-click el e)]
     [(wheel)
      (set-top! el (+ (grid-view-top el) (exact-round (wheel-event-dy e))))

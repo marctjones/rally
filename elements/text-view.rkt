@@ -342,7 +342,7 @@
            [(scroll-bar-move! el (bar-of el) (event-y e)) #t]
            [(ref el 'drag) (drag-at! el (event-x e) (event-y e)) #t]
            [else #f])]
-    [(pointer-up pointer-cancel) (when (scroll-bar-dragged el) (invalidate! el '(paint))) (drop! el) #f]
+    [(pointer-up) (when (scroll-bar-dragged el) (invalidate! el '(paint))) (drop! el) #f]
     [(wheel)
      (define s (text-view-state-of el))
      (define moved (view-scroll s (flow-of el) (* wheel-step (wheel-event-dy e)) (view-height el)))
