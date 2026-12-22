@@ -11,7 +11,7 @@
                      (except-in rally/rally-text/main text?) rally/text-layout rally/pango-text rally/elements/scroll-area rally/elements/split-pane rally/elements/slider rally/elements/progress rally/elements/reveal rally/motion rally/moving
                      rally/elements/popup rally/elements/list-view rally/elements/signal-view
                      rally/controls/simple rally/controls/choice rally/controls/menu
-                     rally/controls/icon-button rally/controls/toolbar rally/controls/tabs rally/controls/record-form rally/controls/number-field rally/controls/combo-box rally/elements/stepper rally/behavior
+                     rally/controls/icon-button rally/controls/toolbar rally/controls/tabs rally/controls/record-form rally/controls/number-field rally/controls/combo-box rally/controls/text-area rally/elements/stepper rally/behavior
                      rally/controls/tree rally/grid-source rally/elements/grid-view rally/controls/data-grid
                      rally/menu-bar rally/elements/menu-strip
                      rally/dock-layout rally/elements/dock
@@ -25,7 +25,7 @@
                rally/element rally/subscribe rally/controls/task-view rally/semantics
                rally/accessibility rally/style rally/system-look rally/theme rally/geom rally/gfx rally/layout
                rally/elements/list-view rally/item-source rally/items rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
-               rally/controls/simple rally/controls/record-form rally/controls/number-field rally/controls/combo-box rally/behavior rally/host/headless rally/theme/default rally/root
+               rally/controls/simple rally/controls/record-form rally/controls/number-field rally/controls/combo-box rally/controls/text-area rally/behavior rally/host/headless rally/theme/default rally/root
                rally/grid-source rally/elements/grid-view rally/controls/data-grid rally/elements/text-field
                rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow (except-in rally/text-lib text?)
                rally/menu-bar rally/elements/menu-strip
@@ -147,7 +147,7 @@ An @deftech{action} is one command, wherever it shows. A button, a toolbar, a me
 menu and a key binding all take the same value, so its title, its keys and whether it can run now are
 said once.
 
-@defproc[(action [id symbol?] [title string?] [#:run run (-> any)]
+@defproc[(action [id symbol?] [title string?] [#:run run (-> any) #f]
                  [#:keys keys (listof shortcut/c) '()]
                  [#:enabled? enabled? (or/c boolean? signal?) #t]
                  [#:checked? checked? (or/c 'none boolean? signal?) 'none]
@@ -166,7 +166,8 @@ with the title as the button's name, and before the title in a menu.
 
 A standard editing command says which one it is with @racket[edit]. Chosen from a menu, or by its shortcut in the
 menu bar, it goes first to the element with the focus: Copy copies from the text field the person is in, and
-@racket[run] is for when no element there takes it. In a context menu the element is the one the menu opened at.
+@racket[run] is for when no element there takes it, and may be left out: the command is then not enabled there. Any other
+action needs a @racket[run]. @racket[edit-menu] makes the usual ones. In a context menu the element is the one the menu opened at.
 A menu shows such a command as enabled while that element has something for it to do, so Copy is grey until something is
 selected. @racket[enabled?] says so only when no element takes the command.
 
@@ -1018,7 +1019,9 @@ With no theme given it is the one from @racket[set-theme-source!], or else @rack
 @deftogether[(@defthing[default-theme theme?] @defthing[default-metrics hash?] @defthing[default-axes hash?]
               @defthing[default-text-styles hash?])]{What
 @racket[make-theme] starts from. The axes are what a theme was made
-for, such as @racket['scheme] and @racket['density].}
+for, such as @racket['scheme] and @racket['density]. Among the metrics are @racket['control-height], a button's or a field's;
+@racket['mark-size], how high a check box, a radio button, a switch and a slider's thumb are; and @racket['list-inset], how far a
+list's or a menu's text is from its sides.}
 @defproc[(set-theme-source! [source (or/c #f (-> theme?))]) void?]{Sets the theme of every window and drawing that is
 given none. @racket[source] is asked each time the theme is read; @racket[#f] takes it away.}
 @defproc[(has-theme-source?) boolean?]{Whether the program has set one.}
@@ -1260,7 +1263,8 @@ icon by name, or a bitmap. Decorative to assistive technology unless it has a @r
                    element?]{Runs @racket[(draw g w h look)] to paint its box. With @racket[on-pointer], it
 takes the pointer events over it, in its own coordinates; with @racket[on-key], it can take the
 focus and receives its keys. A ring just inside the box shows that it has the focus; give @racket[#:focus-ring? #f]
-when the drawing shows that itself.}
+when the drawing shows that itself. Without a @racket[#:width] and @racket[#:height] it is 16 by 16 or, with
+@racket[#:aspect], as high as its element style's @racket[control-height] and that many times as wide, so that a theme sizes it.}
 @constructor-entry[(rally/elements/image icon) #:content (picture) ([name (or/c icon-name? signal?)])
                    element?]{The same as @racket[image].}
 @deftogether[(@defproc[(image? [v any/c]) boolean?] @defproc[(canvas? [v any/c]) boolean?]
@@ -1327,6 +1331,9 @@ puts a value's text in as if it were typed: it is checked and reported, and undo
 @deftogether[(@defproc[(text-field-problem [f text-field?]) (or/c #f string?)]
               @defproc[(text-field-check! [f text-field?]) (or/c #f string?)])]{What the field shows to be wrong, and the same
 after checking what is typed now, for a dialog's OK button.}
+@defproc[(text-field-pending? [f text-field?]) signal?]{A read-only signal: whether what is typed is no value, and so is in the
+field and nowhere else. It is @racket[#t] before the field shows a problem, while a person is still typing, and asking changes
+nothing. A program that asks before unsaved work is lost counts it as unsaved.}
 @defstruct*[invalid ([message string?]) #:transparent]{What a @racket[#:parse] answers for a text that is no value.}
 @defproc[(parse-with [proc (-> string? any/c)] [message string?]) (-> string? any/c)]{A @racket[#:parse] from a procedure
 that answers @racket[#f] for a text it cannot read.}
@@ -1453,7 +1460,7 @@ moves its places by what changed.
 shown in every view of it. Decorations that the application has not made anew after an edit move with the text
 meanwhile. @racket[gutter] lists the columns at the left, each a name and a width in digits, and @racket[on-gutter]
 is called with the column and the line, counted from 1, when one is clicked. @racket[measure] is the widest a row may be,
-in digits; the text is centred then. Without @racket[wrap?] the view scrolls sideways. In a @racket[read-only?] view the
+in digits; the text is centred then. @racket[lines] is the height it asks for, in lines of its font. Without @racket[wrap?] the view scrolls sideways. In a @racket[read-only?] view the
 caret and the selection work, and edits do nothing.}
 @defproc[(text-document [text string? ""] [#:extensions extensions list? '()]) editor-state?]{A document with undo. A
 program's own edits are kept out of undo with @tt{add-to-history-annotation} (@tt{rally-text}): Undo then takes back what the
@@ -1561,6 +1568,17 @@ style, whose background fills the row.}
               @defproc[(gutter-mark? [v any/c]) boolean?])]{What a line shows in one column of the gutter.}
 @defproc[(line-number-source [#:column column symbol? 'numbers] [#:style style (or/c symbol? text-style?) 'line-number])
          decoration-source/c]{Numbers the lines in a column of the gutter.}
+@defproc[(search-source [search text-search?] [#:style style (or/c symbol? text-style?) 'match] [#:priority priority real? 1])
+         decoration-source/c]{Marks every match of a @racket[text-search] that is in view. The searching itself, with
+@racket[search-next], @racket[search-count] and @racket[search-replacements], is in the text package.}
+@examples[#:eval ev
+(define fish (text-document "one fish, two fish"))
+(define a-search (text-search "fish"))
+(define found (text-view fish #:decorations (search-source a-search)))
+(define next (search-next a-search (editor-state-text fish) 5))
+(text-view-select! found (car next) (cdr next))
+(define found-window (make-headless found #:width 200 #:height 40 #:theme light-theme))
+(headless-bitmap found-window)]
 @defthing[decoration-source/c contract?]{A @racket[decoration-set?] or a procedure of a text and two positions that
 returns a list of decorations.}
 @deftogether[(@defstruct*[styled ([style (or/c symbol? text-style?)] [priority real?])]
@@ -2052,7 +2070,10 @@ tells the press and shows the mark. @racket[#:on-sort] is called with the column
 now, and puts a mark after that heading. The list keeps no order of its own: the application sets @racket[#:sorted]
 from what it hears, and sorts with @racket[items-sort] under the source, its order a signal. With @racket[#:on-sort]
 each heading is told to assistive technology as a @racket['column-header] that can be pressed, the sorted one with the
-state @racket['sorted-ascending] or @racket['sorted-descending].
+state @racket['sorted-ascending] or @racket['sorted-descending]. The keyboard reaches the headings too (rally #292): Up from the
+first row, or with no row chosen, goes to the sorted column's heading, or else the first; there Left and Right move among the headings, Space
+or Return presses one, and Down or Escape goes back to the rows. The selection stays as it is meanwhile, the heading has
+the focus ring, and assistive technology is told the heading as the focused node.
 
 When its data changes by more than it can tell (a search over many rows, another order, any change under a tree), the
 list finds the reader's place again from the rows that were in view. When those still there are in the order they
@@ -2378,7 +2399,9 @@ selected cell, Alt-Return breaks the line and Escape cancels. Delete reports the
 @racket[on-clear].
 
 The grid changes no data: an edit is a @racket[cell-edit] handed to @racket[on-edit], which
-updates the application's model and gives the grid a new @racket[revision]. With no
+updates the application's model and changes the source's @racket[#:revision] signal, which the grid
+follows while it is in a window. An edit whose cell went from under it, because the rows changed, ends
+without writing anything. With no
 @racket[on-edit] the grid is read-only. A key the grid does not use goes to @racket[on-key] (an
 application's keymap), which answers whether it used it.
 
@@ -2425,7 +2448,14 @@ names, @racket['(cell row column)] or @racket['(row row)], and scrolls to it; @r
 @subsection{Grid sources}
 @defmodule[rally/grid-source]
 A @deftech{grid source} says what the cells are, reading the application's data as it is; the view
-keeps the scroll, the selection and the column widths.
+keeps the scroll, the selection and the column widths. A source whose data changes says so as items do
+(@racket[items-revision]): its @racket[#:revision] is a signal whose value changes when the data did, and
+every grid over the source reads the cells in view again (rally #110). The value is a number that goes up,
+after an undo too, so that a later version can tell a view what changed since the number it saw.
+
+A grid is positional: a cell is a row and a column, and a selection stays at its indexes when rows come
+and go, as in a spreadsheet. So a grid source has no keys. Rows that are records, with a selection that
+follows its record, are a @racket[list-view]'s with @racket[#:columns].
 @defproc[(grid-source [#:rows rows (-> exact-nonnegative-integer?)]
                       [#:columns columns (-> exact-nonnegative-integer?)]
                       [#:cell cell (-> exact-nonnegative-integer? exact-nonnegative-integer? string?)]
@@ -2434,9 +2464,43 @@ keeps the scroll, the selection and the column widths.
                       [#:cell-kind cell-kind (-> exact-nonnegative-integer? exact-nonnegative-integer? kind/c) (const 'plain)]
                       [#:align align (-> exact-nonnegative-integer? exact-nonnegative-integer? align/c) (const 'start)]
                       [#:editable? editable? (-> exact-nonnegative-integer? exact-nonnegative-integer? any/c) (const #t)]
-                      [#:presents presents (-> exact-nonnegative-integer? exact-nonnegative-integer? any/c) (const #f)])
+                      [#:presents presents (-> exact-nonnegative-integer? exact-nonnegative-integer? any/c) (const #f)]
+                      [#:revision revision (or/c #f signal?) #f])
          grid-source?]{A cell's kind is @racket['plain], @racket['header] (drawn in a medium weight),
-@racket['row-header] (shaded) or @racket['section] (a band).}
+@racket['row-header] (shaded) or @racket['section] (a band). @racket[revision] is @racket[#f] for data
+that never changes.
+@examples[#:eval ev
+(define sales (make-hash '(((0 . 0) . "12"))))
+(define sales-changed (signal 0))
+(define sales-source
+  (grid-source #:rows (lambda () 3) #:columns (lambda () 2)
+               #:cell (lambda (r c) (hash-ref sales (cons r c) ""))
+               #:revision sales-changed))
+(hash-set! sales '(1 . 0) "30")
+(signal-update! sales-changed add1)
+(grid-source-cell sales-source 1 0)]}
+@defproc[(items-grid-source [items items?]
+                            [#:columns columns (or/c exact-nonnegative-integer? (-> exact-nonnegative-integer?))]
+                            [#:cell cell (-> any/c exact-nonnegative-integer? string?)]
+                            [#:column-label column-label (-> exact-nonnegative-integer? string?) column-letters]
+                            [#:row-label row-label (-> exact-nonnegative-integer? string?) (lambda (r) (number->string (add1 r)))]
+                            [#:cell-kind cell-kind (-> any/c exact-nonnegative-integer? kind/c) (const 'plain)]
+                            [#:align align (-> any/c exact-nonnegative-integer? align/c) (const 'start)]
+                            [#:editable? editable? (-> any/c exact-nonnegative-integer? any/c) (const #t)]
+                            [#:presents presents (-> any/c exact-nonnegative-integer? any/c) (const #f)])
+         grid-source?]{A source whose rows are @racket[items]: a @racket[mutable-items], an
+@racket[items-filter], an @racket[items-sort] or any other. Its revision is the items', so a grid over it
+follows them. @racket[cell] and the other procedures of a cell take the row's item and the column. The
+selection stays at its indexes when the items are sorted or filtered, as in any grid.
+@examples[#:eval ev
+(define people (mutable-items (list (vector "Grace" "85") (vector "Ada" "36"))))
+(define by-name (items-sort (lambda (a b) (string<? (vector-ref a 0) (vector-ref b 0))) people))
+(define people-source (items-grid-source by-name #:columns 2 #:cell vector-ref))
+(grid-source-cell people-source 0 0)
+(items-append! people (vector "Alan" "41"))
+(list (grid-source-rows people-source) (grid-source-cell people-source 0 0))]}
+@defproc[(grid-source-revision [s grid-source?]) (or/c #f signal?)]{The signal that changes when the
+source's data did, or @racket[#f].}
 @defproc[(vector-grid-source [rows (or/c vector? list?)] [#:header-rows header-rows exact-nonnegative-integer? 0])
          grid-source?]{A source over rows of strings; a short row reads as empty cells.
 @examples[#:eval ev
@@ -2458,7 +2522,10 @@ keeps the scroll, the selection and the column widths.
 @examples[#:eval ev (map column-letters '(0 25 26 701 702))]}
 @defstruct*[grid-range ([top exact-nonnegative-integer?] [left exact-nonnegative-integer?]
                         [bottom exact-nonnegative-integer?] [right exact-nonnegative-integer?])]{Cells
-from @racket[top] to @racket[bottom] and @racket[left] to @racket[right], inclusive.}
+from @racket[top] to @racket[bottom] and @racket[left] to @racket[right], inclusive. A range whose top
+is past its bottom, or its left past its right, is refused where it is made; so is a selection or a range
+with an index that is not a natural number, and an edit whose text is not a string.
+@examples[#:eval ev (eval:error (grid-range 3 0 1 0))]}
 @defstruct*[grid-selection ([row exact-nonnegative-integer?] [column exact-nonnegative-integer?]
                             [end-row exact-nonnegative-integer?] [end-column exact-nonnegative-integer?])]{The
 active cell (@racket[row], @racket[column]), which typing edits and Shift-arrows keep, and the
@@ -2819,6 +2886,25 @@ no other, use @racket[choice].}
 (signal-ref city)
 (has-the-words? "yo ne" "New York")]
 
+@subsection{A field of several lines}
+@defmodule[rally/controls/text-area]
+@constructor-entry[(rally/controls/text-area text-area) ([value (or/c string? signal?) ""]) element?]{A @racket[text-view] over a
+string, with the look of a text field. Return starts a line, long lines wrap, and the height is that of @racket[#:lines] lines
+unless one is given. It takes a string or a signal of one, and gives @racket[#:on-change] each new string. A caller that stores
+what it is given changes nothing in the field, which keeps its caret and its undo; another string starts a new text, with
+nothing to undo.}
+@defproc[(text-area-text [area text-view?]) string?]{What is typed in it now.}
+
+@examples[#:eval ev
+(define note (signal "Tea"))
+(define area (text-area note #:name "Note" #:lines 3 #:on-change (lambda (s) (signal-set! note s))))
+(define h (make-headless (column area) #:width 240 #:height 120 #:theme light-theme))
+(root-focus! (headless-root h) area)
+(headless-key! h 'end)
+(headless-key! h 'enter)
+(for ([c "on Sundays"]) (headless-key! h c))
+(signal-ref note)]
+
 @subsection{Forms over a record}
 @defmodule[rally/controls/record-form]
 A settings dialog is a list of fields over one immutable value. Each field is a label and a control for a part of the record.
@@ -2834,21 +2920,28 @@ shows below it, when @racket[text-field] says so.}
 @defproc[(form-field? [v any/c]) boolean?]{}
 @deftogether[(@defproc[(text-entry [#:format format (-> any/c string?)] [#:parse parse (-> string? any/c)]
                                    [#:validate validate (-> any/c (or/c #f string?))] [#:placeholder placeholder string? ""]) form-entry?]
+              @defproc[(text-area-entry [#:lines lines exact-positive-integer? 4]) form-entry?]
               @defproc[(number-entry [#:min min real? -inf.0] [#:max max real? +inf.0] [#:step step (and/c rational? positive?) 1]
                                      [#:decimals decimals exact-nonnegative-integer? 0]) form-entry?]
               @defproc[(check-entry) form-entry?]
               @defproc[(choice-entry [options (listof any/c)] [#:label label (-> any/c string?) (lambda (v) (format "~a" v))])
-                       form-entry?])]{The controls for a field: a @racket[text-field], a @racket[number-field], a
+                       form-entry?])]{The controls for a field: a @racket[text-field], a
+@racket[text-area] for a string of several lines, a @racket[number-field], a
 @racket[checkbox], or a @racket[choice] of @racket[options], where the field's value is one of them.}
-@defstruct*[form-entry ([make (-> signal? string? (-> any/c any) (-> (or/c #f string?) any) element?)] [labels-itself? boolean?])]{An
+@defstruct*[form-entry ([make (-> signal? string? (-> any/c any) (-> (or/c #f string?) any) element?)] [label (or/c 'beside 'top 'itself)])]{An
 entry of an application's own. @racket[make] gets a signal of the field's value, the label, a procedure to report a new value
-with, and one to say what is wrong. When it @racket[labels-itself?], as a checkbox does, the form shows no label beside it.}
+with, and one to say what is wrong. @racket[label] is where the form shows the label: beside the middle of the control, beside
+its first line (@racket['top]), or nowhere, when the control shows it itself, as a checkbox does.}
 @defproc[(record-form? [v any/c]) boolean?]{}
 @defproc[(record-form-control [form record-form?] [key any/c]) (or/c #f element?)]{The control of the field with that key.}
 @defproc[(record-form-check! [form record-form?]) (listof (cons/c string? string?))]{Shows what is wrong with each field and
 gives the first wrong one the focus. The result has each one's label and message; it is empty when the form is right.}
 @defproc[(record-form-reset! [form record-form?]) any]{Puts back the text of the value each field has, for a Cancel or Clear
-button, since a wrong text is in no record.}
+button, since a wrong text is in no record. Call it too when the form is given another record: a form cannot tell that from a
+change of the one it has, and a wrong text stays while the field's value is the same.}
+@defproc[(record-form-pending [form record-form?]) signal?]{A read-only signal of the labels of the fields where what is typed
+is no value (@racket[text-field-pending?]), and so is not in the record. It is empty when the record has all that was typed.
+Unlike @racket[record-form-check!] it shows nothing, so a title or a question on closing can follow it.}
 
 @examples[#:eval ev
 (struct server (name port secure?) #:transparent)
@@ -2864,6 +2957,7 @@ button, since a wrong text is in no record.}
 (for ([c "80"]) (headless-key! h c))
 (signal-ref current)
 (headless-key! h #\x)
+(signal-ref (record-form-pending form))
 (record-form-check! form)]
 
 @subsection{Data grids}
@@ -2874,8 +2968,8 @@ button, since a wrong text is in no record.}
 cell's name and its whole text, editable. Typing in the bar edits the cell, which shows the text as
 it is typed; Return commits and gives the focus back to the grid, the shortcut modifier with Return
 commits to every selected cell, Escape puts the cell's text back. The bar keeps line breaks. It follows
-the grid: to say that the data changed, after an edit or an undo, give the grid a new @racket[#:revision],
-such as a signal's next value. The keywords that place an element among others, such as @racket[#:grow], @racket[#:width],
+the grid's source and selection, and the source's data: to say that the data changed, after an edit or an undo,
+change the source's @racket[#:revision] signal. The keywords that place an element among others, such as @racket[#:grow], @racket[#:width],
 @racket[#:key] and @racket[#:visible?], and those for a whole subtree, such as @racket[#:enabled?] and @racket[#:theme],
 are the data grid's own; the rest are its @racket[grid-view]'s.
 @examples[#:eval ev
@@ -2934,7 +3028,10 @@ what is no name of the theme's is returned as it is.}
                                      [look (and/c hash? immutable?)] [#:center? center? any/c #f] [#:end? end? any/c #f]) any])]{Draws a box,
 the ring outside one, and a line of text in one, cut with an ellipsis when it is too long. The text is at the left, in the
 middle, or with @racket[end?] at the right, where a right-to-left text starts.}
-@defproc[(focused? [el element?]) boolean?]{Whether to draw @racket[el]'s focus ring: it has the focus and is enabled.}
+@defproc[(focused? [el element?]) boolean?]{Whether to draw @racket[el]'s focus ring: it has the focus, the
+person last used the keyboard and not the pointer, and it is enabled. A press gives the focus without a ring, and the next
+key shows it. What marks where typing goes, such as a caret or a field's edge, goes by the state @racket['focused] instead, which
+an element with the focus has either way.}
 
 @examples[#:eval ev
 (define-element tag
@@ -3603,22 +3700,25 @@ is the key itself, extending.}
 (keymap-lookup (default-text-keymap #:os 'macosx) 'left '(alt shift) #:os 'macosx)
 (keymap-lookup (default-text-keymap #:os 'windows) 'left '(control) #:os 'windows)]
 
-@subsection{The menu of a text}
+@subsection{The editing commands}
 @defmodule[rally/edit-menu]
-A text field and a text view open this menu at a right press, at the Menu key and at Shift-F10.
+The usual commands of an Edit menu, made once: a list for a menu of a menu bar, a @racket[toolbar] or a
+@racket[#:context-menu]. A text field and a text view open it at a right press, at the Menu key and at Shift-F10.
 
 @defproc[(edit-menu [#:commands commands (listof edit/c) edit-commands]
                     [#:keymap keymap (and/c hash? immutable?) (default-text-keymap)]) (listof (or/c action? 'separator))]{The
-standard editing commands as a list of @tech{actions} for a @racket[#:context-menu]: those in @racket[commands], in the
-usual order whatever theirs is, in Rally's words (@racket[word]), each with the key @racket[keymap] has for it. The element that
-the menu opens at runs them, and a command is grey when that element has nothing for it to do. Put more before it or after it
+standard editing commands as a list of @tech{actions} and separators: those in @racket[commands], in the
+usual order whatever theirs is, in Rally's words (@racket[word]), each with the key @racket[keymap] has for it. The element with
+the focus runs them, or the one that a context menu opens at, and a command is grey when that element has nothing for it to do. Put more before it or after it
 for a menu that has both.}
 @defthing[edit-commands (listof edit/c)]{All of them, in the order of the menu.}
 
 @examples[#:eval ev
 (define spelling (list (action 'fix "receive" #:run void) menu-separator))
 (define note (text-field "recieve" #:context-menu (lambda () (append spelling (edit-menu #:commands '(cut copy paste))))))
-(map (lambda (entry) (if (action? entry) (action-title entry) entry)) (edit-menu))]
+(map (lambda (entry) (if (action? entry) (action-title entry) entry)) (edit-menu))
+(define find (action 'find "&Find" #:keys '((meta #\f)) #:run void))
+(define bar (menu-bar (bar-menu "&Edit" (edit-menu) menu-separator find)))]
 
 @subsection{Rally's own words}
 @defmodule[rally/words]
@@ -3706,6 +3806,12 @@ element has moved a few pixels, with the place of the press, and answers with a 
 @racket[drop-target]. The nearest element under the pointer that takes the drag is its target; it has the state
 @racket['drop-target], which an @tech{element style} can show. Escape ends a drag, and so does letting go where nothing takes it.
 A list or another view that scrolls does so while a drag is held near its edge.
+
+A drag may leave the window, for another window of the program or for another application, and a target may be given text or files from
+one. Neither needs code of its own. Other applications see a drag's text and files; its @racket[value] goes only to the program's
+own windows. What comes from another application is offered as a copy, and as a move only when the person holds the key for that,
+Command on macOS and Shift elsewhere, so that a drop never takes something away from where it was by accident.
+@bold{So far this works on macOS}; on Linux and Windows a drag stays in its window (@hyperlink["https://github.com/marctjones/rally/issues/16"]{rally #16}).
 
 Dragging is hard or impossible for some people, and a screen reader's user cannot do it. Give what it does as a command or a key too.
 
@@ -3842,6 +3948,10 @@ it; and what is being dragged. The first two give what a drop there would do, or
               @defproc[(root-drag-ended! [r root?] [action (or/c #f drop-action/c)]) void?])]{@racket[take] is offered a drag that began in
 the window as the pointer leaves it. When it returns a true value the system has the drag, and the host calls
 @racket[root-drag-ended!] when it is over.}
+@deftogether[(@defproc[(root-drag-preview [r root?]) (or/c #f element?)]
+              @defproc[(root-paint-element! [r root?] [el element?] [g any/c]) void?])]{The preview that goes with a drag now, or
+@racket[#f]; and painting one element, with what is in it, at the top left of a surface. A host makes the system's picture of a drag with
+the two.}
 @deftogether[(@defproc[(root-next-deadline [r root?]) (or/c #f real?)]
               @defproc[(root-tick! [r root?] [now real?]) any])]{When the root next has something to do that no input brings, such
 as a tooltip, in the milliseconds of @racket[current-inexact-milliseconds], and doing what is due.}
@@ -3902,7 +4012,8 @@ entries given as @racket[#:context-menu] becomes a menu. @racketmodname[rally/co
 @defmodule[rally/behavior]
 Element types do not inherit from each other. What many of them do with an event is a procedure that a type's
 @racket[#:on-event] calls. Each one takes the element and the event, and answers whether it used the event. It draws nothing;
-a painter reads the element's states @racket['hover], @racket['pressed] and @racket['focused]. The children of a panel need none
+a painter reads the element's states @racket['hover], @racket['pressed], @racket['focused] and
+@racket['focus-visible] (@racket[focused?]). The children of a panel need none
 of these for the arrow keys: give the panel @racket[#:roving].
 
 @defproc[(press-behavior [el element?] [e event?] [press! (-> any)] [#:return? return? any/c #t]) boolean?]{A click, Space or
@@ -4131,7 +4242,9 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                      [window-set-cursor! (-> any/c cursor/c any)]
                      [request-clipboard-text! (-> (-> (or/c #f string?) any) any)]
                      [window-placement (-> any/c placement?)]
-                     [window-to-front! (-> any/c any)])]{
+                     [window-to-front! (-> any/c any)]
+                     [window-begin-drag! (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f frame/c) boolean?)]
+                     [window-answer-drag! (-> any/c (or/c #f drop-action/c) any)])]{
 The fields, in order:
 @itemlist[
 @item{@racket[start!] connects to the system; @racket[event-evt] is ready when there may be events; @racket[pump!] runs what the
@@ -4156,7 +4269,12 @@ changes.}
 @item{@racket[request-clipboard-text!] asks for the clipboard's text without waiting for it: it calls its argument once, with
 the text or @racket[#f], at once or later from the host's loop. A paste uses it.}
 @item{@racket[window-placement] says where a window is, so that @racket[open-window] puts another there, and
-@racket[window-to-front!] brings one forward, with the keyboard.}]}
+@racket[window-to-front!] brings one forward, with the keyboard.}
+@item{@racket[window-begin-drag!] hands a drag that has left the window to the system, while the button is held: what is dragged,
+what may be done with it, and a picture to go with the pointer, or @racket[#f]. It gives @racket[#f] when the system does not take it,
+and the drag stays in the window. Otherwise one @racket[host-drag-ended] says when it is over.}
+@item{@racket[window-answer-drag!] says what a drop would do now, after each @racket[host-drag-over]. Systems ask that inside the
+call that tells of the drag, so a backend may answer them with what it was last told.}]}
 
 @defproc[(make-window-options [title string?] [width (and/c rational? positive?)] [height (and/c rational? positive?)]
                               [#:x x (or/c #f rational?) #f] [#:y y (or/c #f rational?) #f]
@@ -4201,6 +4319,14 @@ or no longer does; and what the desktop says of looks changed, in any part.}
               @defstruct*[host-file-chosen ([window any/c] [token any/c] [paths (or/c #f (listof string?))]) #:transparent]
               @defstruct*[host-choice-made ([window any/c] [token any/c] [index (or/c #f exact-nonnegative-integer?)]) #:transparent])]{A menu item was
 chosen; assistive technology asks an element for an action; and a dialog closed, with @racket[#f] when nothing was chosen.}
+@deftogether[(@defstruct*[host-drag-over ([window any/c] [x real?] [y real?] [data (or/c drag-data? 'own)] [actions (non-empty-listof drop-action/c)]
+                                          [mods (listof (or/c 'shift 'control 'alt 'meta))]) #:transparent]
+              @defstruct*[host-drag-leave ([window any/c]) #:transparent]
+              @defstruct*[host-drop ([window any/c] [x real?] [y real?] [data (or/c drag-data? 'own)] [actions (non-empty-listof drop-action/c)]
+                                     [mods (listof (or/c 'shift 'control 'alt 'meta))]) #:transparent]
+              @defstruct*[host-drag-ended ([window any/c] [action (or/c #f drop-action/c)]) #:transparent])]{A drag the system carries is
+over the window, has left it, or was dropped there; and the drag this window handed out is over, with what was done with it. The
+@racket[data] is @racket['own] for a drag that a window of this program handed out, whatever window it is over now.}
 
 @subsection{Where a window opens}
 @defmodule[rally/host/native/placement]
@@ -4283,6 +4409,38 @@ or over none when a backend is given. @racket[on-done] gets the answer, or @rack
 clipboard's text without waiting for it: @racket[on-text] is called once with the text, or @racket[#f] when the clipboard
 holds none, at once or later from the host's loop. A paste uses it.}
 
+@subsection[#:tag "three-backends"]{The backends for macOS, Linux and Windows}
+What each system's backend is made with, what it needs, and where it does less than another. Its modules load only on its
+own system, when the host is chosen, so they have no entries here: a program gets them through
+@racketmodname[rally/host/window], and its @racket[current-host] says which one it has.
+
+@tabular[#:style 'boxed #:sep @hspace[2] #:row-properties '(bottom-border ())
+(list (list @bold{} @bold{macOS} @bold{Linux} @bold{Windows})
+      (list "Host" @racket['cocoa] @racket['gtk] @racket['win32])
+      (list "Made with" "AppKit" "GTK 4, on Wayland or X11" "user32 and gdi32")
+      (list "Menu bar" "the system's own" "drawn by Rally" "drawn by Rally")
+      (list "File dialogs and alerts" "sheets on the window" "GTK's" "Windows' own")
+      (list "Input methods" "in the text" "in the text" "in the text")
+      (list "Accessibility" "VoiceOver, by Rally's own bridge" "AT-SPI, by AccessKit" "UI Automation, by AccessKit"))]
+
+@bold{macOS.} It needs nothing that is not part of the system.
+
+@bold{Linux.} It needs GTK 4.10 or later. Scales such as 125% are exact from GTK 4.12; before that, the desktop scales a picture
+drawn at a whole number. The desktop decides where a window goes: Rally can ask for no position and is told none. GTK does not
+say what panels cover, so the @racket[work] area of a @racket[host-screen] is the whole display. Light and dark come from the desktop's
+settings portal, and without one the mode is light. GTK 4 cannot share a process with GTK 3, which
+@tt{racket/gui} uses.
+
+@bold{Windows.} It is for Windows 10 and 11. A window's scale follows the display it is on.
+A window has an icon of its own there, given as @racket[#:icon].
+
+On Linux and Windows a screen reader needs the library in @filepath{native/rally-accesskit}, which
+@exec{cargo build --release} makes in that folder. Without it the program runs as usual, and @racket[accesskit-available?] says
+what is missing.
+
+With @envvar{RALLY_NO_ACTIVATE} set to @tt{1}, a program on macOS or Windows opens its windows without taking the keyboard from the
+one in front. It is for tests.
+
 @subsection{The test backend}
 @defmodule[rally/host/native/test-backend]
 A backend whose windows are only records. It shows that the driver needs nothing more than the interface, and lets a test play
@@ -4306,7 +4464,9 @@ person does so.}
 @item{@racket['title], @racket['cursor], @racket['presents], @racket['accessibility] or @racket['fullscreen], and a window: its
 title; the pointer's shape over it; the last
 frames shown, each a list of the bitmap and the rectangles that changed, the newest first; the last accessibility updates; and the
-index of the display it fills, or @racket[#f].}]}
+index of the display it fills, or @racket[#f].}
+@item{@racket['dragged-out]: the last drag handed to the system, a list of the window, the data, the actions and the picture, or
+@racket[#f]; and @racket['drag-answer] and a window: what a drop over it would do.}]}
 
 @examples[#:eval host-ev
 (define-values (b control) (make-test-backend))

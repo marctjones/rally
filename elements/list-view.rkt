@@ -59,7 +59,7 @@
 (define place/c (or/c 'before 'on 'after))
 ;; an immutable set that compares with equal?: checked without a walk of its members, which may be every row
 (define keys/c (flat-named-contract 'immutable-set-of-keys (lambda (v) (and (set? v) (set-equal? v) (not (set-mutable? v)) (not (set-weak? v))))))
-(define indent 16) (define chevron 12) (define icon-size 16) (define pad-x 8) (define gap 6)
+(define indent 16) (define chevron 12) (define icon-size 16) (define gap 6)
 (define menu-pad 4) (define sep-h 9) (define tab-pad 12)
 
 ;; ---- rows and geometry --------------------------------------------------------------------------
@@ -213,12 +213,14 @@
 (define (header-h el)
   (define cs (columns el))
   (if (and cs (for/or ([c (in-list cs)]) (positive? (string-length (car c))))) (row-h el) 0))
+(define (inset-of el) (look-ref (element-look el) 'padding-x))   ; a row's text from the list's sides
 (define (column-spans el w)
+  (define inset (inset-of el))
   (define cs (columns el))
   (define fixed (for/sum ([c (in-list cs)]) (or (cadr c) 0)))
   (define flex (max 1 (for/sum ([c (in-list cs)]) (if (cadr c) 0 1))))
-  (define avail (max 0 (- w (* 2 pad-x) fixed)))
-  (for/fold ([x pad-x] [acc '()] #:result (reverse acc)) ([c (in-list cs)])
+  (define avail (max 0 (- w (* 2 inset) fixed)))
+  (for/fold ([x inset] [acc '()] #:result (reverse acc)) ([c (in-list cs)])
     (define cw (or (cadr c) (/ avail flex)))
     (values (+ x cw) (cons (cons x cw) acc))))
 ;; ---- sorting by a heading (rally #219) -------------------------------------------------------------------
@@ -251,6 +253,37 @@
                              [else '(sorted-descending)])
               #:actions (hasheq 'press (lambda (arg) (sort-by! el i)))))]
     [else '()]))
+
+;; The keyboard's way to a heading (rally #292): Up from the first row goes to the headings, where Left and Right
+;; move, Space or Return presses, and Down or Escape goes back. 'heading in the element's data: the column the
+;; keyboard is on, while it is on one. The selection stays as it is meanwhile.
+(define (heading-on el)
+  (define i (hash-ref (element-data el) 'heading #f))
+  (and i (property el 'on-sort) (positive? (header-h el)) (member i (titled-columns el)) i))
+(define (titled-columns el)
+  (for/list ([c (in-list (or (columns el) '()))] [i (in-naturals)] #:when (positive? (string-length (car c)))) i))
+(define (set-heading! el i)
+  (unless (eqv? i (hash-ref (element-data el) 'heading #f))
+    (if i (hash-set! (element-data el) 'heading i) (hash-remove! (element-data el) 'heading))
+    (invalidate! el '(paint accessibility))))
+;; A key while the keyboard is on a heading: #t when it was the headings'. k has Left and Right as the list reads.
+(define (heading-key! el k mods)
+  (define on (heading-on el))
+  (define titled (titled-columns el))
+  (define (step d)
+    (define at (+ (index-of titled on) d))
+    (when (< -1 at (length titled)) (set-heading! el (list-ref titled at))))
+  (cond
+    [(not (null? mods)) (set-heading! el #f) #f]
+    [(eq? k 'left) (step -1) #t]
+    [(eq? k 'right) (step 1) #t]
+    [(memv k '(#\space space enter)) (sort-by! el on) #t]
+    [(memq k '(down escape))
+     (set-heading! el #f)
+     (let ([sel (selected-index el)]) (when sel (scroll-to-index! el sel)))     ; back to a row that shows
+     #t]
+    [(eq? k 'up) #t]
+    [else (set-heading! el #f) #f]))
 
 (define (sep? el i) (source-separator? (src el) (source-row-item (rows-ref (list-view-rows el) i))))
 (define (enabled-row? el i)
@@ -477,6 +510,7 @@
   (define looks (looks-of el))
   (define look (hash-ref looks 'look))
   (define font (look-ref look 'font))
+  (define inset (look-ref look 'padding-x))
   (define rs (list-view-rows el))
   (define s (src el))
   (define bg (look-ref look 'background))
@@ -538,7 +572,7 @@
             (draw-label! g label lx (floor (/ (- rh lh) 2)) rfont ink)]
            [else
             (define (x-of x width) (if rtl? (- w x width) x))
-            (define x0 (+ (if (menu? el) (+ pad-x 4) pad-x) (* indent (source-row-depth r))))
+            (define x0 (+ inset (* indent (source-row-depth r))))
             (define x1
               (cond
                 [tree?
@@ -559,7 +593,7 @@
             (define spans (and (columns el) (column-spans el w)))
             (define detail (and (not spans) (source-detail s it)))
             (define dw (if detail (let-values ([(dw dh) (text-size detail rfont)]) (+ (exact-ceiling dw) 24)) 0))
-            (define label-end (if spans (+ (car (car spans)) (cdr (car spans)) (- gap)) (- w pad-x dw)))
+            (define label-end (if spans (+ (car (car spans)) (cdr (car spans)) (- gap)) (- w inset dw)))
             (define shown (fit-text label (max 0 (- label-end x2)) rfont))
             (define-values (tw th) (text-size shown rfont))
             (draw-label! g shown (x-of x2 tw) (+ ry (floor (/ (- rh th) 2))) rfont ink)
@@ -571,14 +605,16 @@
                 (draw-label! g cs (x-of (car span) cw) (+ ry (floor (/ (- rh ch) 2))) rfont cell-ink)))
             (when detail
               (define-values (sw sh) (text-size detail rfont))
-              (draw-label! g detail (x-of (- w pad-x 4 sw) sw) (+ ry (floor (/ (- rh sh) 2))) rfont
+              (draw-label! g detail (x-of (- w inset sw) sw) (+ ry (floor (/ (- rh sh) 2))) rfont
                           (if on? (look-ref (hash-ref looks 'detail) 'foreground ink) ink)))])])
-         (when (and current? focused)
+         (when (and current? focused (not (heading-on el)))
            (if h?
                (draw-focus-ring* g (+ rx 1) 5 (- rw 2) (- rh 10) look)
                (draw-focus-ring* g 5 (+ ry 3) (- w 10) (- rh 6) look)))]))
     (when (< (- i top) (vector-length first-keys)) (vector-set! first-keys (- i top) (source-row-key r))))
-  (define (paint-rows) (for ([i (in-range top end)]) (paint-row i)))
+  (define (paint-rows)
+    (for ([i (in-range top end)]) (paint-row i))
+    (paint-drop-mark! el g w looks))
   ;; a first row that shows in part is cut at the headings (the list's own bounds cut the last)
   (if (positive? (header-h el))
       (call-with-clip g 0 (header-h el) w (max 0 (- h (header-h el))) paint-rows)
@@ -587,7 +623,6 @@
   (hash-set! (element-data el) 'in-view
              (cons (vector->list first-keys)
                    (and sel (<= top sel) (< sel end) (cons (property el 'selected) (- sel top)))))
-  (paint-drop-mark! el g w looks)
   (when (positive? (header-h el))
     (define hl (hash-ref looks 'detail))
     (define hh (header-h el))
@@ -601,13 +636,15 @@
       (define-values (cw ch) (text-size t font))
       (draw-label! g t (x-of (car span) cw) (floor (/ (- hh ch) 2)) font ink)
       (when mark
-        (draw-icon! g mark (x-of (+ (car span) cw 4) chevron) (floor (/ (- hh chevron) 2)) chevron ink)))
+        (draw-icon! g mark (x-of (+ (car span) cw 4) chevron) (floor (/ (- hh chevron) 2)) chevron ink))
+      (when (and focused (eqv? i (heading-on el)))
+        (draw-focus-ring* g (- (x-of (car span) (cdr span)) 4) 4 (- (cdr span) 2) (- hh 8) look)))
     (define line (look-ref look 'border #f))
     (when line (fill-rect! g line 0 (- hh 1) w 1)))
   (when (and (zero? (rows-count rs)) (property el 'empty))
-    (define t (fit-text (property el 'empty) (max 0 (- w (* 2 pad-x))) font))
+    (define t (fit-text (property el 'empty) (max 0 (- w (* 2 inset))) font))
     (define-values (ew eh) (text-size t font))
-    (draw-label! g t (if rtl? (- w pad-x ew) pad-x) (+ (header-h el) (floor (/ (- (row-h el) eh) 2))) font
+    (draw-label! g t (if rtl? (- w inset ew) inset) (+ (header-h el) (floor (/ (- (row-h el) eh) 2))) font
                 (look-ref (hash-ref looks 'detail) 'foreground (look-ref look 'foreground))))
   (when (and (look-ref look 'border) (not h?))
     (if (> radius 0)
@@ -619,8 +656,9 @@
 ;; ---- events -------------------------------------------------------------------------------------
 
 (define (on-chevron? el i x)
+  (define inset (inset-of el))
   (define r (rows-ref (list-view-rows el) i))
-  (define x0 (+ pad-x (* indent (source-row-depth r))))
+  (define x0 (+ inset (* indent (source-row-depth r))))
   (define w (rect-w (element-bounds el)))
   (define sx (if (eq? (property el 'direction) 'rtl) (- w x) x))
   (and (eq? (list-view-role el) 'tree) (not (eq? (source-row-kind r) 'leaf))
@@ -637,7 +675,15 @@
   (define mods (key-event-mods e))
   ;; Shift with a key that moves chooses from the anchor, in a list of several
   (define (go! i) (select-index! el i #:choose (if (equal? mods '(shift)) 'to 'only)))
+  (define first-row (for/first ([i (in-range n)] #:when (enabled? i)) i))
   (cond
+    [(and (heading-on el) (heading-key! el k mods)) #t]
+    ;; Up from the first row goes to the headings, when they can be pressed: the sorted one, or the first
+    [(and (eq? k 'up) (null? mods) (property el 'on-sort) (pair? (titled-columns el)) (positive? (header-h el))
+          (or (not sel) (eqv? sel first-row)))
+     (define now (property el 'sorted))
+     (set-heading! el (if (and now (memv (car now) (titled-columns el))) (car now) (car (titled-columns el))))
+     #t]
     ;; several rows: Shift with a key that moves chooses from the anchor; the shortcut modifier with A, all; Space
     ;; adds or takes away the current row
     [(and (many? el) (equal? mods '(shift))
@@ -724,7 +770,7 @@
       [else
        (define w (rect-w (element-bounds el)))
        (define sx (if (eq? (property el 'direction) 'rtl) (- w x) x))
-       (define asked (max 0 (quotient (exact-floor (max 0 (- sx pad-x))) indent)))
+       (define asked (max 0 (quotient (exact-floor (max 0 (- sx (inset-of el)))) indent)))
        (define level (max (or below 0) (min (depth j) asked)))
        (define row (for/fold ([r j]) ([_ (in-range (- (depth j) level))]) (or (rows-parent-index rs r) r)))
        (list row 'after j)]))
@@ -803,7 +849,7 @@
      (define x (if (eq? (property el 'direction) 'rtl) 4 x0))
      (case (cadr at)
        [(on) (stroke-rounded-rect! g color 2 x (+ (rect-y rr) 1) line-w (- (rect-h rr) 2) 4)]
-       [(before) (fill-rect! g color x (max 0 (- (rect-y rr) 1)) line-w 2)]
+       [(before) (fill-rect! g color x (max (header-h el) (- (rect-y rr) 1)) line-w 2)]
        [else (fill-rect! g color x (- (+ (rect-y rr) (rect-h rr)) 1) line-w 2)])]
     [else (void)]))
 
@@ -816,6 +862,9 @@
        (on-own-event el e)))
 
 (define (on-own-event el e)
+  (when (memq (event-type e) '(pointer-down blur)) (set-heading! el #f))
+  ;; a press that became a drag had no click to end it: what it kept (see pointer-down) is kept no longer
+  (when (eq? (event-type e) 'pointer-down) (hash-remove! (element-data el) 'kept-press))
   (case (event-type e)
     [(key-down) (on-key el e)]
     [(select-all) (and (many? el) (begin (choose-all! el) #t))]     ; the Edit menu's, by way of #:edits
@@ -913,6 +962,7 @@
   s)
 
 (define (place-row-views! el make w h)
+  (define inset (inset-of el))
   (define rs (list-view-rows el))
   (define rh (row-h el))
   ;; the rows in view as they will be at this size
@@ -955,7 +1005,7 @@
         (raise-arguments-error 'list-view "two rows have the same key" "key" key))
       (hash-set! now key entry)
       (define view (vector-ref entry 2))
-      (define x (+ pad-x (* indent (source-row-depth r)) (if tree? (+ chevron gap) 0)))
+      (define x (+ inset (* indent (source-row-depth r)) (if tree? (+ chevron gap) 0)))
       (list view x (+ (header-h el) (- (* i rh) offset)))))
   (hash-set! (element-data el) 'row-views now)
   ;; the focus in a row that leaves the view, or whose element was replaced, comes to the list
@@ -965,7 +1015,7 @@
   (set-children! el (map car placed))
   (when (and held? (not (memq el (element-ancestors focused)))) (root-focus! r el))
   (for ([p (in-list placed)])
-    (define width (max 0 (- w (cadr p) pad-x)))
+    (define width (max 0 (- w (cadr p) inset)))
     (layout-child! (car p) (tight width rh))
     (place-child! (car p) (if rtl? (- w (cadr p) width) (cadr p)) (caddr p))))
 
@@ -987,7 +1037,7 @@
          (define d (source-detail s it))
          (max m (+ lw (if d (let-values ([(dw dh) (text-size d font)]) (+ dw 24)) 0)))))
      (define icons (if (icon-column? el 0 (rows-count rs)) (+ icon-size gap) 0))
-     (size (max 120 (exact-ceiling (+ widest icons (* 2 pad-x) 8)))
+     (size (max 120 (exact-ceiling (+ widest icons (* 2 (inset-of el)))))
            (+ (if (menu? el) menu-pad 0)
               (if (zero? (vector-length ex)) 0 (let ([e (vector-ref ex (sub1 (vector-length ex)))]) (+ (car e) (cdr e))))))]
     [else (size 200 (* 8 (row-h el)))]))
@@ -1092,4 +1142,6 @@
   ;; a list of several takes Select All from a menu, as it takes the shortcut
   #:edits (lambda (el) (if (and (many? el) (element-enabled? el)) (hasheq 'select-all (positive? (n-rows el))) (hasheq)))
   #:rows a11y-rows
-  #:active-row (lambda (el) (property el 'selected)))
+  #:active-row (lambda (el)
+                 (define on (heading-on el))
+                 (if on (heading-key on) (property el 'selected))))

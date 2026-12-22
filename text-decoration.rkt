@@ -12,7 +12,8 @@
 ;;   (gutter-mark 'numbers "12")                    what a line shows in one column of the gutter
 ;;
 ;; A view takes them in decoration sets, or as a source: a procedure (text from to) -> decorations, asked only about
-;; the lines in view, for what follows from the text itself (line-number-source).
+;; the lines in view, for what follows from the text itself (line-number-source, and search-source, which marks what a
+;; search finds).
 (require racket/class racket/contract/base (only-in racket/draw bitmap%) "private/element.rkt" "text-lib.rkt" "text-style.rkt")
 (define shown/c (flat-named-contract 'text-without-line-breaks
                                      (lambda (s) (and (string? s) (not (regexp-match? #rx"[\r\n\u2028\u2029]" s))))))
@@ -44,6 +45,7 @@
                                       #:gutter (listof mark?) #:style (or/c #f style/c))
                         decoration?)]
   [line-number-source (->* () (#:column symbol? #:style style/c) source/c)]
+  [search-source (->* (text-search?) (#:style style/c #:priority real?) source/c)]
   [decoration-source/c contract?]))
 (define decoration-source/c source/c)
 
@@ -76,3 +78,15 @@
 (define ((line-number-source #:column [column 'numbers] #:style [style 'line-number]) t from to)
   (for/list ([line (in-list (text-lines-in t from to))])
     (line-decoration (vector-ref line 1) #:gutter (list (gutter-mark column (number->string (vector-ref line 0)) #:style style)))))
+
+;; The matches that meet [from, to]. They are told apart from the start of the line, as search-matches does it from the
+;; start of the text, unless that is further back than a view should read.
+(define far 10000)
+(define ((search-source s #:style [style 'match] #:priority [priority 1]) t from to)
+  (define n (string-length (text-search-query s)))
+  (define line-start (text-line->offset t (text-offset->line t from)))
+  (define line-end (text-line-end t (text-offset->line t to)))
+  (define start (max 0 (- (max line-start (- from far)) n)))
+  (define end (min (text-length t) (max (+ to n) (min line-end (+ to far)))))
+  (for/list ([m (in-list (search-matches s t #:from start #:to end))] #:when (and (<= (car m) to) (>= (cdr m) from)))
+    (style-range (car m) (cdr m) style #:priority priority)))

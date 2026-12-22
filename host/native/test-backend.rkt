@@ -12,6 +12,8 @@
 ;;            (control 'title h)      (control 'accessibility h) the updates the bridge was handed
 ;;            (control 'fullscreen h) the index of the screen h fills, or #f
 ;;            (control 'cursor h)     the pointer's shape over h
+;;            (control 'dragged-out)  (list h data actions picture), the last drag handed out, or #f
+;;            (control 'drag-answer h)   what a drop over h would do, as the driver last answered
 ;;            (control 'appearance! look)  the desktop's look (system-look.rkt) becomes this one
 ;;            (control 'options h)    the window-options it was opened with
 ;;            (control 'move! h x y [screen])  the person moves it: its corner in a display, the one it is in by default
@@ -34,7 +36,7 @@
 
 (struct twin (id [title #:mutable] [w #:mutable] [h #:mutable] [scale #:mutable] [presents #:mutable]
               [updates #:mutable] [closed? #:mutable] [fullscreen #:mutable] [restore #:mutable] [cursor #:mutable]
-              options [x #:mutable] [y #:mutable] [screen #:mutable] [maximized? #:mutable]) #:transparent)
+              options [x #:mutable] [y #:mutable] [screen #:mutable] [maximized? #:mutable] [drag-answer #:mutable]) #:transparent)
 
 ;; The newest records only, so a long test holds no growing history.
 (define (keep-recent l) (if (> (length l) 64) (take l 64) l))
@@ -45,6 +47,7 @@
   (define sema (make-semaphore 0))
   (define wins '())
   (define clip #f)
+  (define dragged #f)
   (define order '())   ; the windows, the one in front first
   (define (fitted o)
     (define-values (w h) (values (window-options-width o) (window-options-height o)))
@@ -79,7 +82,7 @@
              (lambda (o)
                (define-values (x y w h) (fitted o))
                (define t (twin (length wins) (window-options-title o) w h scale0 '() '() #f #f #f 'default
-                               o x y (or (window-options-screen o) 0) #f))
+                               o x y (or (window-options-screen o) 0) #f #f))
                (set! wins (append wins (list t)))
                (set! order (cons t order))
                (when (window-options-maximized? o) (maximize! t #t))
@@ -116,7 +119,10 @@
                (placement (rect (host-screen-x s) (host-screen-y s) (host-screen-w s) (host-screen-h s))
                           (twin-x t) (twin-y t) (car size) (cdr size)
                           (cond [(twin-fullscreen t) 'fullscreen] [(twin-maximized? t) 'maximized] [else 'normal])))
-             (lambda (t) (set! order (cons t (remq t order))) (post! (host-focus t #t)))))
+             (lambda (t) (set! order (cons t (remq t order))) (post! (host-focus t #t)))
+             (lambda (t data actions picture) (set! dragged (list t data actions picture)) #t)
+             set-twin-drag-answer!))
+
   (define (control msg . args)
     (case msg
       [(post!) (post! (car args))]
@@ -126,6 +132,8 @@
       [(title) (twin-title (car args))]
       [(fullscreen) (twin-fullscreen (car args))]
       [(cursor) (twin-cursor (car args))]
+      [(dragged-out) dragged]
+      [(drag-answer) (twin-drag-answer (car args))]
       [(options) (twin-options (car args))]
       [(front) (for/first ([t (in-list order)] #:unless (twin-closed? t)) t)]
       [(maximize!) (maximize! (car args) (cadr args))]

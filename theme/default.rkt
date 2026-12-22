@@ -63,7 +63,7 @@
    (element-style [foreground 'text]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part box background 'control border 'stroke-strong foreground 'on-accent
-                   radius 'radius-sm focus 'accent]
+                   radius 'radius-sm focus 'accent control-height 'mark-size]
                   [#:part box #:states (hover) background 'control-hover]
                   [#:part box #:states (pressed) background 'control-pressed]
                   [#:part box #:states (checked) background 'accent border 'accent]
@@ -74,7 +74,7 @@
    'switch
    (element-style [foreground 'text]
                   [#:states (disabled) foreground 'text-disabled]
-                  [#:part box background 'control border 'stroke-strong foreground 'stroke-strong transition (transition 'motion-fast)]
+                  [#:part box background 'control border 'stroke-strong foreground 'stroke-strong control-height 'mark-size transition (transition 'motion-fast)]
                   [#:part box #:states (hover) background 'control-hover]
                   [#:part box #:states (pressed) background 'control-pressed]
                   [#:part box #:states (checked) background 'accent border 'accent foreground 'on-accent]
@@ -85,7 +85,7 @@
    'radio-button
    (element-style [foreground 'text]
                   [#:states (disabled) foreground 'text-disabled]
-                  [#:part box background 'control border 'stroke-strong foreground 'on-accent]
+                  [#:part box background 'control border 'stroke-strong foreground 'on-accent control-height 'mark-size]
                   [#:part box #:states (hover) background 'control-hover]
                   [#:part box #:states (pressed) background 'control-pressed]
                   [#:part box #:states (checked) background 'accent border 'accent]
@@ -96,7 +96,7 @@
    'slider
    (element-style [#:part track background 'stroke-strong]
                   [#:part fill background 'accent]
-                  [#:part thumb background 'surface border 'stroke-strong foreground 'accent]
+                  [#:part thumb background 'surface border 'stroke-strong foreground 'accent control-height 'mark-size]
                   [#:part thumb #:states (hover) foreground 'accent-hover]
                   [#:part thumb #:states (pressed) foreground 'accent-pressed]
                   [#:part track #:states (disabled) background 'stroke]
@@ -126,6 +126,10 @@
    'text-view
    (element-style [background 'surface foreground 'text]
                   [#:states (disabled) foreground 'text-disabled]
+                  [#:class field border 'stroke-strong radius 'radius-sm]
+                  [#:class field #:states (hover) border 'text-2]
+                  [#:class field #:states (focused) border 'stroke-strong]
+                  [#:class field #:states (disabled) background 'control-disabled border 'stroke]
                   [#:part selection background 'selection foreground 'on-selection]
                   [#:part scroll-bar background 'stroke-strong])
    'choice
@@ -134,7 +138,7 @@
                   [#:states (pressed) background 'control-pressed]
                   [#:states (disabled) background 'control-disabled foreground 'text-disabled])
    'menu
-   (element-style [background 'surface border 'stroke foreground 'text radius 'radius-md]
+   (element-style [background 'surface border 'stroke foreground 'text radius 'radius-md padding-x 'list-inset]
                   [#:part selected background 'subtle-hover foreground 'text]
                   [#:part detail foreground 'text-2]
                   [#:part disabled foreground 'text-disabled])
@@ -192,7 +196,7 @@
    'dock-hint
    (element-style [border 'accent])
    'list-view
-   (element-style [background #f border #f foreground 'text radius 'radius-sm]
+   (element-style [background #f border #f foreground 'text radius 'radius-sm padding-x 'list-inset]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part hover background 'subtle-hover foreground 'text]
                   [#:part selected background 'subtle-hover foreground 'text]
@@ -218,7 +222,7 @@
                   [#:part editor-selection background 'selection foreground 'on-selection])
    ;; a list in a popup (a choice's): a surface with a border
    'popup-list
-   (element-style [background 'surface border 'stroke foreground 'text radius 'radius-md]
+   (element-style [background 'surface border 'stroke foreground 'text radius 'radius-md padding-x 'list-inset]
                   [#:part hover background 'subtle-hover foreground 'text]
                   [#:part selected background 'subtle-hover foreground 'text]
                   [#:part selected-hover background 'subtle-pressed foreground 'text]
@@ -351,9 +355,9 @@
 ;; ---- metrics, type and motion ---------------------------------------------------------------------------
 
 (define density-metrics
-  (hasheq 'compact (hasheq 'control-height 24 'list-row-pad 2 'list-pad 4)
-          'normal  (hasheq 'control-height 32 'list-row-pad 6 'list-pad 4)
-          'touch   (hasheq 'control-height 40 'list-row-pad 10 'list-pad 6)))
+  (hasheq 'compact (hasheq 'control-height 24 'mark-size 16 'list-row-pad 2 'list-pad 4)
+          'normal  (hasheq 'control-height 32 'mark-size 20 'list-row-pad 6 'list-pad 4)
+          'touch   (hasheq 'control-height 40 'mark-size 24 'list-row-pad 10 'list-pad 6)))
 ;; macOS draws slightly rounder corners (design §10, per-platform adaptation).
 (define (radii os) (if (eq? os 'macos) (hasheq 'radius-sm 5 'radius-md 6 'radius-lg 10) (hasheq 'radius-sm 4 'radius-md 4 'radius-lg 8)))
 

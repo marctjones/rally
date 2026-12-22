@@ -116,10 +116,10 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 | 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, and what a text's decorations say (section 11, C2) | `property.rkt`, `drag.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
-| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
+| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `controls/text-area.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
 | 8 Windows | the host facade | `host/window.rkt` |
-| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `live.rkt`, which runs an application while it is written, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/` |
+| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `live.rkt`, which runs an application while it is written, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/` and `demo/apps/` |
 
 Layers 6 and 7 are unused. The test checks three more rules: the top-level modules (all but `main.rkt`,
 `info.rkt`, `test.rkt` and `live.rkt`) never require `host/`; nothing in the repository, tests and tools included, requires racket/gui (GTK 4
@@ -314,7 +314,7 @@ code, as when the dock moves the focus, waits until layout is done (`element-aft
 an element while it is being laid out would be lost with its flags. The root also finds the pointer's shape (`root-cursor`, #64): the element under the pointer says it, by its
 `#:cursor` or its type's, or its nearest container that does, and what is pressed keeps its own; the driver hands
 each change to the backend. The root also owns focus (Tab order, roving groups,
-focus return), pointer capture, the overlay layer for popups, menus and tooltips, context menus, key hooks (a
+focus return, and whether it shows its ring: `'focus-visible` while the person uses the keyboard, not after a press, #269), pointer capture, the overlay layer for popups, menus and tooltips, context menus, key hooks (a
 drawn menu bar's shortcuts run before focus), time (`root-tick!`, deadlines) and the caret rectangle for input
 methods. An element that leaves the tree loses the focus, the hover and the pointer capture once the frame's layout
 is done (#157), so no container has to repair them; one that only moves keeps them. An element may be given the focus
@@ -327,7 +327,10 @@ what it takes (`#:drop`). A press becomes a drag once it has moved 5 pixels, unl
 (`claim-press!`: a text's selection, a divider, a scroll bar). The press ends then, with no click. The target is the nearest element
 under the pointer that takes the data; the state `drop-target` is on it. A drag that leaves the window is offered to the
 host, and one from outside comes in by the same procedures (`root-drag-over!`, `root-drop!`), so a target cannot tell them apart
-and needs no code of its own for either. The dock's tabs are dragged this way; where a pane would go stays the dock's geometry.
+and needs no code of its own for either. The driver hands a drag that leaves to the backend (`window-begin-drag!`) and answers each
+`host-drag-over` with what the target says (`window-answer-drag!`). The OS wants that answer inside its own callback, where no
+application code may run: a backend waits a moment for it where turns can be given (`turns.rkt`), and otherwise gives the last
+one, which the next move corrects. Over a window of the same process the drag is the original one, value and all. The dock's tabs are dragged this way; where a pane would go stays the dock's geometry.
 
 **Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes, paths, images, clips, translation, text) over
 `racket/draw`; the only module that sends to a `dc<%>`. Native hosts present the frame bitmap; Cairo stays the
@@ -554,9 +557,9 @@ them. Names follow the glossary adopted 2026-12-20.
 | `tooltip` | `tooltip.rkt` | the root's tooltip box (layer 2, so the root can make one) |
 
 Not built, each with an issue: a dialog inside the window (#215), a wrapping panel (#216),
-wrapping labels (#217), choosing several rows and sorting by a heading in a list (#218, #219), and a link (#220).
+choosing several rows and sorting by a heading in a list (#218, #219), and a link (#220).
 Controls: checkbox, switch and radio group
-(`controls/simple.rkt`), number field, combo box, record form, icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
+(`controls/simple.rkt`), number field, combo box, text area, record form, icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
 (`controls/data-view.rkt`, `controls/place-view.rkt`; section 11, C3).
 
 Data views read protocols that hold no view state. The data is `items.rkt`'s `gen:items` (#137), a `racket/generic`
@@ -586,7 +589,8 @@ row. "Selected", for a row's look, its `#:row` element and assistive technology,
 
 Sorting by a heading (#219) is the same division: `#:on-sort` tells a click on a heading with the direction it
 asks for, `#:sorted` says what the rows are sorted by and draws the mark, and the sorting is `items-sort` under
-the source with its order a signal. The list holds no order of its own.
+the source with its order a signal. The list holds no order of its own. The keyboard reaches a
+heading by Up from the first row (#292), and the heading is then the list's active node for assistive technology.
 
 Dragging rows (#247) is the application's to decide and the list's to locate. `#:drag-row` is asked what the
 row a press began on drags; `#:drop-row` is a `row-drop` whose `over` is asked whether a drop may go before, on
@@ -595,7 +599,10 @@ serves a list that is put in order (no drop on a row) and a tree of folders (onl
 line or the frame and opens a closed branch a drag rests on. It moves no data itself: the drop handler changes
 the items, and the list follows as for any change.
 `grid-source.rkt` gives cells, labels, kinds and editability, and immutable
-`grid-selection` and `cell-edit` values the view reports; it is to move to the same items (#110). A list's `#:row (item selected?)` gives a row's element (#137): the
+`grid-selection` and `cell-edit` values the view reports. A source says when its data changed as items do: its
+`#:revision` is a signal a grid follows while it is in a window, and `items-grid-source` puts any items under a
+grid. A grid stays positional (a cell is a row and a column, the selection stays at its indexes), so a source has no
+keys and no finer change than a revision; a record's identity is the list view's (#110). A list's `#:row (item selected?)` gives a row's element (#137): the
 list makes the rows in view its children in its layout, keeps each under its row's key while the row shows, the item
 is `equal?` and the selection is as it was, and asks again otherwise; `inputs` update the element in place, so a
 field in a row keeps its focus. The list draws the row's background, selection and chevron; events climb from the
@@ -670,7 +677,9 @@ the window's scale, frame pacing, input routing, the accessibility session), ove
 backend from its own loop, often in atomic mode; the driver's thread syncs on the backend's event and pumps it. New
 backend fields are appended last because the struct is positional. `host/native/test-backend.rkt` is the headless
 OS. `host/headless.rkt` is the older offscreen host for tests of one tree. Host checks that need a real desktop run
-in child processes from `tests/macos/`, `tests/linux/`, `tests/windows/` and `tests/headless/`.
+in child processes from `tests/macos/`, `tests/linux/`, `tests/windows/` and `tests/headless/`. On a Mac whatever opens a
+window (the Cocoa checks, the packaged program, the benches) is skipped, and says so, unless `RALLY_ON_SCREEN=1` asks for it
+(`tests/on-screen.rkt`), so `raco test tests` opens none (#309).
 
 `backend.rkt` is a contract: it states each procedure, event and value a host gives, and that a frame is a
 `racket/draw` bitmap (the drawing seam, #134). `tests/host-contract.rkt` checks any backend's behaviour against it;
@@ -685,6 +694,9 @@ pump is a Racket thread that does nothing but dispatch, the OS is asked to call 
 on Cocoa, a window timer on Windows), and that callback leaves atomic mode and lets the other threads run. Only the pump waits on top of native
 frames, so they unwind in order. A resize callback queues the new size and gives turns until the driver has presented a
 frame of it, at most 100 ms. No callback runs a frame or application code (#155).
+
+AppKit runs a drag of this process from inside its wait for the next event, for as long as the button is held. A wait of the
+scheduler's can give no turns, so while there is such a drag the pump does the waiting itself (`call-on-pump!`, #16).
 
 This depends on Racket CS beyond its documentation, which says that a callback runs in atomic mode and that `start-atomic` and
 `end-atomic` nest, not that a callback may end the atomic mode it was entered in. `tests/rally-turns-test.rkt` holds each Racket
@@ -828,7 +840,8 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
   built from actions. Done when the menu bar, a toolbar and a context menu in one test come from one list of
   actions on every host.
 - A text field and a text view have a context menu of their own (#254, `edit-menu.rkt`): the standard editing commands,
-  which the element it opens at runs. While it is open that element has the state `menu`, so its selection goes on showing.
+  which the element it opens at runs. The same list is an application's Edit menu (#286): its actions have an `#:edit` and no
+  `#:run`, so the element with the focus does them and where none does they are grey. While it is open that element has the state `menu`, so its selection goes on showing.
 - Every word Rally itself shows or tells a screen reader is in `words.rkt`, and `current-words` replaces any of them
   (#254). A test holds that no element or control has a name or a label in words of its own.
 - An action's procedure is called only by the one invoker.
@@ -923,6 +936,9 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   the others' changes, and scrolls to the place ("Undo by source", below).
 - **Repainting.** The view is a relayout and a repaint boundary. Its painter reads its own properties and state only
   (#147).
+- Finding and replacing (#285): a search is a value of the text package (`rally-text/search.rkt`), asked of any text, with a
+  bad pattern a search that finds nothing and says why; `search-source` marks its matches in view, and Replace All is one
+  transaction. The find bar is the application's.
 - What it does not know: grammar, document structure, Markdown styles and link opening. Those reach it as decorations
   and commands.
 - **Cost** of a keystroke with its frame, headless, 900 by 800 at scale 2 on the owner's Mac: 2 ms in a text of 60,000
