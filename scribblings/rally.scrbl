@@ -2225,11 +2225,16 @@ are the data grid's own; the rest are its @racket[grid-view]'s.
 A control of an application's own is a function that returns elements, and needs nothing from here. These are for one that
 should take every keyword of the element it is built on, and for painters.
 
-@defproc[(control-procedure [name symbol?] [type element-type?] [own (listof keyword?)] [build procedure?]) procedure?]{A
+@defproc[(control-procedure [name symbol?] [type element-type?] [own (listof keyword?)] [build procedure?]
+                            [#:wraps? wraps? boolean? #f]) procedure?]{A
 constructor that takes the keywords @racket[own], those of @racket[type], and any positional arguments. It calls
 @racket[(build options pass argument ...)]. @racket[options] is a hash from the keywords in @racket[own] that were given to
 their values. @racket[pass] is called as @racket[(pass constructor argument ...)], and calls the constructor with the caller's
-other keywords as well; a keyword given to @racket[pass] is a default, so the caller's own wins.}
+other keywords as well; a keyword given to @racket[pass] is a default, so the caller's own wins.
+
+With @racket[wraps?], for a control that is a panel around the element, it calls @racket[(build options pass place argument ...)].
+@racket[place] is a second procedure like @racket[pass], for the panel. It hands on the caller's keywords that place the control
+among its siblings or hold for all that is in it, such as @racket[#:grow] and @racket[#:visible?], and @racket[pass] the others.}
 @defproc[(type-keywords [type element-type?]) (listof keyword?)]{The keywords that a type's constructor takes.}
 
 @examples[#:eval ev #:label "A button that asks to be pressed twice:"
