@@ -37,7 +37,7 @@
 ;; 'expander (the chevron), 'detail (a shortcut), 'disabled (a disabled row's text).
 (require racket/contract/base racket/math racket/string racket/list racket/set (only-in "../keys.rkt" current-key-os)
          "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt" "../behavior.rkt"
-         "../item-source.rkt" "../items.rkt" (only-in "../signal.rkt" signal-observe!) "../drag.rkt" (only-in "../invoker.rkt" invoke-callback) "../icon.rkt" (only-in "../accessibility.rkt" vnode)
+         "../item-source.rkt" "../items.rkt" (only-in "../signal.rkt" signal-observe-weakly! signal-drop) "../drag.rkt" (only-in "../invoker.rkt" invoke-callback) "../icon.rkt" (only-in "../accessibility.rkt" vnode)
          (only-in "../look.rkt" text-size fit-text draw-label!)
          "../controls/base.rkt")
 (provide list-view list-view-type list-view?
@@ -118,8 +118,12 @@
     (hash-set! (element-data el) 'follows? (pair? signals))
     (link! el 'rows
            (lambda ()
-             (define (heard _) (invalidate! el (if (measured? el) '(measure paint accessibility) (shown-changed el))))
-             (define stops (for/list ([s (in-list signals)]) (signal-observe! s heard)))
+             ;; el is held weakly, as a bound property's observer holds it (private/element.rkt)
+             (define wb (make-weak-box el))
+             (define (heard _)
+               (define el (weak-box-value wb))
+               (if el (invalidate! el (if (measured? el) '(measure paint accessibility) (shown-changed el))) signal-drop))
+             (define stops (for/list ([s (in-list signals)]) (signal-observe-weakly! s heard)))
              (lambda () (for-each (lambda (stop) (stop)) stops))))))
 
 ;; Whether the list is scrolled to its start.
