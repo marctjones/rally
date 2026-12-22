@@ -8,7 +8,9 @@
 ;;   (dock #:layout layout
 ;;         #:pane (lambda (id) (pane-view id))              the element (or inputs) a pane shows
 ;;         #:tab (lambda (id) (dock-tab "Notes" #:icon 'document))   its tab; the id by default
-;;         #:on-edit (lambda (e) (signal-update! layout (lambda (l) (dock-apply l e)))))
+;;         #:on-edit (lambda (e) (signal-update! layout (lambda (l) (dock-apply l e))))
+;;         #:on-focus-pane (lambda (id) (signal-set! current id)))   the focus came into a pane
+;;   (dock-focus-pane! d id)       puts the focus in a pane: what had it there last, or the first that can
 ;;
 ;;   (dock-tab title #:icon name #:closable? #t)   title, icon and closable? may be signals; a tab takes
 ;;       every element's keywords too, such as #:tooltip and #:context-menu
@@ -37,6 +39,7 @@
          (contract-out
           [dock? (-> any/c boolean?)]
           [dock-tab? (-> any/c boolean?)]
+          [dock-focus-pane! (-> dock? any/c boolean?)]
           [dock-pane-element (-> dock? any/c (or/c #f element?))]
           [dock-tab-element (-> dock? any/c (or/c #f dock-tab?))]
           [dock-dividers (-> dock? (listof element?))]))
@@ -276,20 +279,28 @@
 ;; ---- panes ------------------------------------------------------------------------------------------
 
 ;; Around a pane's element: clips it, names it by its tab, and remembers which of its elements had the
-;; focus.
+;; focus. The dock's 'here is the pane with the focus in it, so moving about inside one reports nothing.
 (define (pane-layout p c)
   (define s (size (bc-max-w c) (bc-max-h c)))
   (for ([k (in-list (element-children p))])
     (layout-child! k (tight (size-w s) (size-h s))) (place-child! k 0 0))
   s)
+(define (pane-event p e)
+  (define d (dock-of p)) (define r (element-root-of p))
+  (define f (and r (root-focused r)))       ; at a blur, already the element the focus goes to
+  (case (and d (event-type e))
+    [(focus)
+     (data! p 'focused f)
+     (unless (eq? (data d 'here) p)
+       (data! d 'here p)
+       (run-callback! d 'on-focus-pane (pane-id p)))]
+    [(blur) (unless (and f (memq p (element-ancestors f))) (data! d 'here #f))])
+  #f)
+(define (pane-id p) (pane-of (data p 'tab)))
 (define-element dock-pane
   #:properties (properties [clip-children? #t paint #:contract boolean?])
   #:layout pane-layout
-  #:on-event (lambda (p e)
-               (when (eq? (event-type e) 'focus)
-                 (define r (element-root-of p))
-                 (when r (data! p 'focused (root-focused r))))
-               #f)
+  #:on-event pane-event
   #:role 'tab-panel
   #:semantics (lambda (p)
                 (define t (data p 'tab))
@@ -304,6 +315,17 @@
   (define p (hash-ref (data d 'panes) pane #f))
   (define f (and p (element-parent p) (pane-focus-target p)))
   (and f (begin (focus! f) #t)))
+
+;; For the application: into pane now, or, when the layout has just been given it, once it is laid out.
+;; #f, and nothing happens, when the layout does not show the pane.
+(define (dock-focus-pane! d pane)
+  (define l (layout-of d))
+  (define path (and (dock-selected? l pane) (dock-find l pane)))
+  (define shown? (and path (or (eq? (car path) 'center) (dock-side-open? (dock-side-of l (car path))))))
+  (when shown?
+    (cond [(eq? l (data d 'drawn)) (enter-pane! d pane)]
+          [else (data! d 'enter pane) (invalidate! d '(measure))]))
+  (and shown? #t))
 
 ;; ---- dividers ---------------------------------------------------------------------------------------
 
@@ -432,7 +454,11 @@
     (layout-child! (car p) (tight (rect-w r) (rect-h r)))
     (place-child! (car p) (rect-x r) (rect-y r)))
   (data! d 'spots spots)
-  (settle-focus! d was)
+  (let ([p (data d 'here)]) (when (and p (not (element-parent p))) (data! d 'here #f)))
+  (define before (data d 'drawn))
+  (data! d 'drawn l)
+  ;; the focus moves once layout is done: the application hears of it, and may change the layout then
+  (when (or was (data d 'enter)) (element-after-layout! d (lambda () (settle-focus! d was before l))))
   (size w h))
 
 ;; Where the focus is in the dock before its children change: 'pane or 'tab, whose, and the element
@@ -444,16 +470,13 @@
   (define kind (cond [(findf dock-pane? up) 'pane] [(findf dock-tab? up) 'tab] [else #f]))
   (define part (and kind (findf (if (eq? kind 'pane) dock-pane? dock-tab?) up)))
   (and part (eq? (dock-of part) d)
-       (list kind (if (eq? kind 'pane) (pane-of (data part 'tab)) (pane-of part)) f)))
+       (list kind (if (eq? kind 'pane) (pane-id part) (pane-of part)) f)))
 
 ;; After the change: a click's pane takes the focus; else, when what had the focus is gone from view, the
-;; pane or tab that took its place does. Done last, when the elements have their bounds.
-(define (settle-focus! d was)
-  (define l (layout-of d))
-  (define before (data d 'drawn))
+;; pane or tab that took its place does. before: the layout drawn last time; l: the one drawn now.
+(define (settle-focus! d was before l)
   (define enter (data d 'enter))
   (data! d 'enter #f)
-  (data! d 'drawn l)
   (cond
     [(and enter (dock-selected? l enter)) (enter-pane! d enter)]
     [was
@@ -473,7 +496,8 @@
                                    [pane (lambda (id) (raise-arguments-error 'dock "needs #:pane, what makes a pane's element"))
                                          #:contract (procedure-arity-includes/c 1)]
                                    [tab (lambda (id) (dock-tab (format "~a" id))) #:contract (procedure-arity-includes/c 1)]
-                                   [on-edit #f #:contract (callback/c 1)]))
+                                   [on-edit #f #:contract (callback/c 1)]
+                                   [on-focus-pane #f #:contract (callback/c 1)]))
   #:intrinsic (lambda (d) (size 600 400))
   #:layout dock-layout!
   #:hit (lambda (d x y) #f)
