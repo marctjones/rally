@@ -57,7 +57,7 @@
 
 (define roles
   (hasheq 'button "AXButton" 'checkbox "AXCheckBox" 'radio-button "AXRadioButton" 'combo-box "AXPopUpButton"
-          'text-input "AXTextField" 'spin-button "AXTextField" 'label "AXStaticText" 'image "AXImage" 'list "AXList" 'list-box "AXList"
+          'text-input "AXTextField" 'spin-button "AXTextField" 'editable-combo-box "AXComboBox" 'label "AXStaticText" 'image "AXImage" 'list "AXList" 'list-box "AXList"
           'list-item "AXRow" 'row "AXRow" 'menu "AXMenu" 'menu-item "AXMenuItem" 'menu-bar "AXMenuBar"
           'menu-item-checkbox "AXMenuItem" 'tab-list "AXTabGroup"
           'tab "AXRadioButton" 'tree "AXOutline" 'tree-item "AXRow" 'scroll-area "AXScrollArea"

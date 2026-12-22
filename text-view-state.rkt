@@ -257,7 +257,7 @@
   (define s (view-context-state c))
   (text-ref-string (text-of c) (view-selection-from s) (view-selection-to s)))
 (define (copy c)
-  (when (selected? (view-context-state c)) ((current-clipboard) (selected-text c)))
+  (when (selected? (view-context-state c)) (copy-to-clipboard! (selected-text c)))
   #t)
 (define (cut c)
   (copy c)

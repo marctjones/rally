@@ -190,10 +190,10 @@
     (check-equal? (send (theme-font light-theme) get-face) "Inter")))
 
 (test-case "motion tokens, all zero under reduced motion"
-  (check-equal? (theme-metric light-theme 'motion-fast) 167)
-  (check-equal? (theme-metric light-theme 'motion-slow) 500)
+  (check-equal? (theme-metric light-theme 'motion-fast) 150)
+  (check-equal? (theme-metric light-theme 'motion-loop) 2000)
   (define calm (fluent-theme #:reduced-motion? #t))
-  (for ([k '(motion-faster motion-fast motion-normal motion-slow)]) (check-equal? (theme-metric calm k) 0))
+  (for ([k '(motion-fast motion-normal motion-loop)]) (check-equal? (theme-metric calm k) 0))
   (check-true (theme-axis calm 'reduced-motion?)))
 
 (test-case "icons: the imported subset draws, and directional ones mirror right to left"
@@ -225,7 +225,7 @@
 
 (test-case "the names element-style knows are the ones a theme and a look have"
   (define (same a b) (check-equal? (list->set a) (list->set b)))
-  (same (hash-keys style-properties) (map property-spec-name look-properties))
+  (same (hash-keys style-properties) (cons 'transition (map property-spec-name look-properties)))   ; a rule's own
   (same (hash-ref style-properties 'background) semantic-roles)
   (same (hash-ref style-properties 'radius) (hash-keys default-metrics))
   (same (remq 'bold (hash-ref style-properties 'font)) (map car (hash->list type-sizes))))

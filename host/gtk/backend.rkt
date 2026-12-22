@@ -18,7 +18,7 @@
 ;; Alt alone comes as the key 'alt, for the bar's Alt.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/schedule
-         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt" "ffi.rkt")
+         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "ffi.rkt")
 (provide (contract-out [gtk-backend backend?]
                        [gtk-available? (c:-> (or/c #t string?))]
                        [gtk-window-widget (c:-> any/c any/c)]
@@ -248,8 +248,11 @@
   (connect! motion "motion" xy-type (lambda (c x y data) (set-box! last-xy (cons x y))))
   (connect! scroll "scroll" scroll-type
             (lambda (c dx dy data)
-              ;; three lines a notch, as the racket/gui host gives
-              (post! (host-wheel gw (car (unbox last-xy)) (cdr (unbox last-xy)) (* 3 dx) (* 3 dy)
+              ;; a wheel's deltas are notches, a touchpad's are pixels (GTK 4.8 and later say which)
+              (define pixels? (and gtk_event_controller_scroll_get_unit
+                                   (= (gtk_event_controller_scroll_get_unit c) GDK_SCROLL_UNIT_SURFACE)))
+              (define (steps v) (if pixels? (/ v wheel-step) (* v wheel-notch)))
+              (post! (host-wheel gw (car (unbox last-xy)) (cdr (unbox last-xy)) (steps dx) (steps dy)
                                  (mods-of (gtk_event_controller_get_current_event_state c))))
               #t))
   (gtk_widget_add_controller area scroll)
@@ -411,14 +414,6 @@
 ;; inside a GLib iteration, so it only files the answer.
 ;; A GAsyncReadyCallback whose user data is a number: which request it answers.
 (define async-type (callback-type (_fun _pointer _pointer _intptr -> _void) (void)))
-;; Each read has a number. One that took too long answers later, to a number no longer waited for, so
-;; its text never passes for a later read's.
-(define reading 0)
-(define read-done #f) (define read-text #f)
-(define read-cb (cb (lambda (src res n)
-                      (define text (finish-read src res))
-                      (when (= n reading) (set! read-text text) (set! read-done #t)))
-                    async-type))
 (define (finish-read source result)
   (define p (gdk_clipboard_read_text_finish source result #f))
   (and p (begin0 (cast p _pointer _string/utf-8) (g_free p))))
@@ -448,20 +443,6 @@
     (semaphore-try-wait? answers-sema)
     ((car a) (cdr a))))
 
-;; Reading for a program's own call has to return the text, so it runs GLib until the answer comes, a
-;; second at the most. A paste uses request-clipboard-text! instead.
-(define (clipboard-text)
-  (set! reading (add1 reading))
-  (set! read-done #f) (set! read-text #f)
-  (call-as-atomic (lambda () (gdk_clipboard_read_text_async (clipboard) #f read-cb reading)))
-  (define until (+ (current-inexact-milliseconds) 1000))
-  (let loop ()
-    (unless (or read-done (> (current-inexact-milliseconds) until))
-      (call-as-atomic (lambda () (g_main_context_iteration (g_main_context_default) #f)))
-      (sync/timeout 0.005 the-glib-evt)
-      (loop)))
-  (unless read-done (log-warning "rally gtk: the clipboard's owner did not answer within a second"))
-  (begin0 read-text (set! read-text #f)))
 (define (set-clipboard-text! s) (call-as-atomic (lambda () (gdk_clipboard_set_text (clipboard) s))))
 
 ;; ---- file dialogs: GtkFileDialog (through the FileChooser portal where GTK uses portals) -----
@@ -654,7 +635,7 @@
            close! request-frame! set-input-rect! set-input-enabled!
            (lambda (gw menus) (void))
            attach-accessibility
-           clipboard-text set-clipboard-text!
+           set-clipboard-text!
            (lambda () mode)
            choose-file!
            ask-choice!

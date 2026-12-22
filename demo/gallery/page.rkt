@@ -180,8 +180,7 @@
   (headless-frame! hl))
 ;; So that a check does not touch what the person has copied.
 (define (call-with-own-clipboard proc)
-  (define held "")
-  (parameterize ([current-clipboard (case-lambda [() held] [(s) (set! held s)])]) (proc)))
+  (parameterize ([current-clipboard (memory-clipboard "")]) (proc)))
 (define (focus! hl el) (root-focus! (headless-root hl) el) (headless-frame! hl))
 (define (type! hl s) (for ([c (in-string s)]) (headless-key! hl c)))
 (define (press! r key #:mods [mods '()])
