@@ -110,7 +110,7 @@
                #:completions word-completions     ; the words of the text itself, in a list at the caret
                ;; more carets, as other code editors have them; the view binds the rest of its keys itself
                #:keymap (hash-set* (default-text-keymap) '(meta #\d) 'select-next-match '(meta shift #\l) 'select-all-matches)
-               #:font (signal-map (lambda (z) (text-style #:size z)) (editor-zoom e))
+               #:font (signal-map (lambda (z) (text-style #:size z)) (editor-zoom e)) #:on-zoom (lambda (by) (zoom-by! e by))
                #:decorations (signal-map (lambda (marks query) (list marks (doc-colors d) (search-source (text-search query)) (line-number-source)))
                                          (doc-marks d) (editor-query e))
                #:on-change (lambda (state tr)
@@ -180,8 +180,9 @@
 
 ;; ---- actions ----------------------------------------------------------------------------------------
 
+(define (zoom-by! e by) (signal-update! (editor-zoom e) (lambda (z) (max 1/2 (min 4 (* z by))))))
 (define (make-actions e)
-  (define (zoom-by f) (lambda () (signal-update! (editor-zoom e) (lambda (z) (max 1/2 (min 4 (* z f)))))))
+  (define (zoom-by f) (lambda () (zoom-by! e f)))
   (define any-open? (signal-map (lambda (l) (pair? (dock-panes l))) (editor-layout e)))
   ;; run: called with the active view and its document
   (define (on-view id title keys run)

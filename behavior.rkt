@@ -16,6 +16,7 @@
 ;;   hold-behavior        a press runs it at once, and again and again while it is held
 ;;   roving-behavior      the arrow keys, Home, End and the paging keys go from one item to another in one element
 ;;   type-ahead-behavior  letters go to the item whose label starts with them
+;;   zoom-behavior        a pinch, and the wheel with Command (Control on Windows and Linux), say how much to zoom by
 ;;   roving-step          where so many steps from an item lead, for a program that has its own keys
 ;;
 ;; Elements that are children of a panel need none for the arrow keys: give the panel the property #:roving.
@@ -31,6 +32,7 @@
   [type-ahead-behavior (->* (element? event? #:count index/c #:label (-> index/c string?) #:current (or/c #f index/c) #:select! (-> index/c any))
                             (#:enabled? (-> index/c any/c))
                             boolean?)]
+  [zoom-behavior (-> element? event? (-> (and/c real? positive?) any) boolean?)]
   [roving-step (->* (index/c (or/c #f index/c) exact-integer?) (#:enabled? (-> index/c any/c) #:wrap? any/c) (or/c #f index/c))]))
 
 (define (any-item i) #t)
@@ -126,3 +128,18 @@
          j))
      (when hit (select! hit))
      #t]))
+;; zoom! gets what to multiply the scale by, which the program keeps and holds to its limits. A pinch tells of each small
+;; move of the fingers, so the scale follows them as it is and needs no motion of its own. What a scroll with the key held
+;; leaves running on zooms no further.
+(define zoom-notch 1.1)   ; a notch of a wheel, towards the person: that much smaller
+(define (zoom-behavior el e zoom!)
+  (match e
+    [(struct* gesture-event ([type 'pinch] [scale by]))
+     #:when (element-enabled? el)
+     (unless (= by 1) (zoom! by))
+     #t]
+    [(struct* wheel-event ([dy dy] [mods mods] [phase phase]))
+     #:when (and (equal? mods (list (shortcut-mod))) (element-enabled? el))
+     (unless (or (zero? dy) (memq phase '(momentum momentum-ended))) (zoom! (expt zoom-notch (- (/ dy wheel-notch)))))
+     #t]
+    [_ #f]))

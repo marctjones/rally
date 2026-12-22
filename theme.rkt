@@ -20,7 +20,7 @@
 ;; high-contrast, high-contrast-light), 'density (compact, normal, touch), 'os (macos, windows, linux), 'reduced-motion?,
 ;; 'reduced-transparency?, ;; and what follows from the OS: 'primary-modifier (cmd or ctrl), 'dialog-buttons (the order of
 ;; affirmative and cancel: '(cancel ok) on macOS and GNOME, '(ok cancel) on Windows),
-;; 'overlay-scrollbars?. A theme made without them answers the defaults in default-axes.
+;; 'overlay-scrollbars?, 'springy-scrolling? (what fingers scroll gives way past its end). A theme made without them answers the defaults in default-axes.
 ;;   theme/c                               what a root and a window take: a theme, or a thunk giving one
 ;;   (current-theme)                       the theme a drawing uses now (below)
 ;;   (call-with-theme t thunk)             draw with t: a control's own theme, for one paint
@@ -110,7 +110,7 @@
   (hasheq 'scheme 'light 'density 'compact 'os (case (system-type 'os) [(macosx) 'macos] [(windows) 'windows] [else 'linux])
           'reduced-motion? #f 'reduced-transparency? #f 'primary-modifier (if (eq? (system-type 'os) 'macosx) 'cmd 'ctrl)
           'dialog-buttons (if (eq? (system-type 'os) 'windows) '(ok cancel) '(cancel ok))
-          'overlay-scrollbars? (eq? (system-type 'os) 'macosx)))
+          'overlay-scrollbars? (eq? (system-type 'os) 'macosx) 'springy-scrolling? (eq? (system-type 'os) 'macosx)))
 
 ;; The named text styles (text-style.rkt) every theme has; #:text-styles replaces some or adds more.
 (define default-text-styles

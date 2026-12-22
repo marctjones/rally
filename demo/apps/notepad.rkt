@@ -6,7 +6,7 @@
 ;;
 ;; The state is a handful of signals, made in open-notepad. What can be worked out from them, such as the title and
 ;; whether there is something to save, is computed, never stored. The views show signals, and the actions change them.
-(require racket/contract/base racket/date racket/file racket/list racket/string
+(require racket/contract/base racket/date racket/file racket/list racket/math racket/string
          "../../main.rkt" "../../editor.rkt")
 (provide (contract-out [open-notepad (->* () ((or/c #f path-string?) #:keep (or/c #f string?) #:recover (or/c #f recovery?)) any/c)]))
 
@@ -49,7 +49,7 @@
   (define selection (signal '(0 . 0)))
   (define wrap? (signal #t))
   (define fixed? (signal #f))
-  (define zoom (signal 100))
+  (define zoom (signal 100))                                           ; percent; a pinch leaves it between two whole ones
   (define status? (signal #t))
   (define finding? (signal #f))
   (define query (signal ""))
@@ -66,6 +66,7 @@
   ;; ---- the text
   (define editor
     (text-view edited #:name "Text" #:grow 1 #:wrap? wrap? #:font font
+               #:on-zoom (lambda (by) (signal-update! zoom (lambda (now) (max (first zooms) (min (last zooms) (* now by))))))
                #:decorations (signal-map (lambda (on? s) (if on? (search-source s) '())) finding? search)
                #:on-change (lambda (new _) (signal-set! edited new))
                #:on-selection (lambda (from to) (signal-set! selection (cons from to)))))
@@ -155,7 +156,7 @@
     (toolbar #:name "Status" #:style-class 'status #:visible? status?
              (text (signal-map place-text edited selection) #:grow 1)
              (text "Windows line ends" #:visible? (signal-map form-crlf? as))
-             (text (signal-map (lambda (percent) (format "~a%" percent)) zoom))))
+             (text (signal-map (lambda (percent) (format "~a%" (exact-round percent))) zoom))))
 
   ;; the menus are those of the window at the front
   (define menus
