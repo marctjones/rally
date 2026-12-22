@@ -2,13 +2,13 @@
 ;; The drawing backend (private/drawing-backend.rkt) that is Cairo and Pango, as racket/draw loads them (layer 0). Every
 ;; module of Rally's that requires racket/draw is in this folder.
 ;;
-;;   cairo-backend
-(require racket/class (only-in racket/contract/base contract-out) racket/draw racket/draw/unsafe/cairo racket/draw/unsafe/cairo-lib
+;;   (open-cairo)   -> the backend. A procedure, so that racket/draw is loaded only when Cairo is asked for
+(require racket/class (only-in racket/contract/base contract-out [-> -->]) racket/draw racket/draw/unsafe/cairo racket/draw/unsafe/cairo-lib
          (only-in ffi/unsafe get-ffi-obj _fun -> _pointer _double _int _string/utf-8 _void)
          (only-in racket/draw/private/local in-cairo-context)
          "../geom.rkt" "../picture.rkt" (submod "../picture.rkt" stored) "../private/drawing-backend.rkt"
          "bitmap.rkt" "fonts.rkt" "objects.rkt" "paint.rkt" "text.rkt")
-(provide (contract-out [cairo-backend drawing-backend?]))
+(provide (contract-out [open-cairo (--> drawing-backend?)]))
 
 ;; A frame's own is its bitmap%.
 (define (make-cairo-frame wide high scale transparent? kinds)
@@ -68,3 +68,4 @@
                    (lambda () (get-face-list))
                    (lambda (path family) (register-font-file! path))
                    shape read-picture write-picture make-cairo-frame paint pixel-frame->picture write-pdf))
+(define (open-cairo) cairo-backend)
