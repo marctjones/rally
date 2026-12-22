@@ -25,7 +25,7 @@
 ;;   (promote-to-gui!)   a regular application: a Dock icon, the menu bar, in front
 ;;   (show! w)  (show-child! w parent)  (show-panel! asker w parent handler)   the only ways a window comes on the screen
 ;;   (application-events-evt) -> evt  (take-application-events!)   what the desktop asks of the application and of no window,
-;;       oldest first: (list 'open paths links), 'reopen, 'launched when the files it was started with have come, or (list
+;;       oldest first: (list 'open paths links), 'reopen, 'quit, 'launched when the files it was started with have come, or (list
 ;;       'command c), a command of its menu. They wait here from the start, so none is lost before the first window
 ;;   (note-recent-document! path)
 ;;   app  no-activate?  (add-quit-hook! thunk)   Quit (Command-Q) runs the hooks
@@ -107,6 +107,7 @@
       ;; Quit from the menu: close the windows the ordinary way, and let the program end
       (guarded 0
         (for ([h (in-list quit-hooks)]) (h))
+        (post-application-event! 'quit)
         0)] ; NSTerminateCancel: the program ends when its windows are closed
   [-a _void (applicationDidBecomeActive: [_id n]) (guarded (void) (for ([h (in-list active-hooks)]) (h #t)))]
   [-a _void (applicationDidResignActive: [_id n]) (guarded (void) (for ([h (in-list active-hooks)]) (h #f)))]

@@ -15,9 +15,9 @@
 ;; changes it is made of, its stages, and applying it takes the properties through them one by one. Its steps are then
 ;; only an estimate, used where the stages cannot be followed (past a change whose reverse is not known), and it counts
 ;; as empty only when no stage sets a property. The changes that change-apply gives have no stages.
-(require racket/list "rope.rkt" "changes.rkt" "change.rkt" "markers.rkt" "properties.rkt")
+(require racket/list racket/match "rope.rkt" "changes.rkt" "change.rkt" "markers.rkt" "properties.rkt")
 (provide (struct-out document) document-change document-change-text document-change-properties document-change?
-         (struct-out pstep))
+         (struct-out pstep) change-places)
 
 (struct document (text properties))
 ;; from..to gets value for key, or, when put? is #f, no value.
@@ -53,6 +53,24 @@
     (append (for/list ([r (in-list ranges)]) (here (car r) (cdr r)))
             (for/list ([r (in-list (changes-replacements cs))]) (here (car r) (cadr r)))
             (for/list ([s (in-list (dchange-steps s))]) (cons (pstep-from s) (pstep-to s))))))
+;; Where in a text the change c does something to it, first to last, each as (cons from to): what it takes out or sets
+;; a property on, and an empty range where it only puts something in. For what undo would do (undo-plan-change), that is
+;; where the step's text is now.
+(define (change-places c)
+  (unless (or (changes? c) (dchange? c)) (raise-argument-error 'change-places "a change of a text" c))
+  (define text (if (dchange? c) (dchange-text c) c))
+  (define steps (if (dchange? c) (dchange-steps c) '()))
+  ;; only its places are used, so what it would put back does not matter
+  (define back (and (pair? steps) (changes-invert/slice text (lambda (from to) (make-string (- to from) #\space)))))
+  (define ranges
+    (append (for/list ([r (in-list (changes-replacements text))]) (cons (first r) (second r)))
+            (for/list ([s (in-list steps)])
+              (cons (changes-map-pos back (pstep-from s) #:side 'before) (changes-map-pos back (pstep-to s) #:side 'after)))))
+  ;; those that meet are one
+  (for/fold ([places '()] #:result (reverse places)) ([r (in-list (sort ranges < #:key car))])
+    (match places
+      [(cons (cons from to) before) #:when (<= (car r) to) (cons (cons from (max to (cdr r))) before)]
+      [_ (cons r places)])))
 (define (document-change? v) (dchange? v))
 (define (document-change-text c) (dchange-text c))
 (define (document-change-properties c) (dchange-steps c))

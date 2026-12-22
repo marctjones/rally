@@ -45,7 +45,7 @@
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math racket/string
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/os-thread ffi/unsafe/schedule (only-in "../../private/drawing-backend.rkt" frame-wide frame-high frame-scale frame-pointer frame-stride)
          "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../keys.rkt" sign?) (only-in "../../input.rkt" wheel-notch) (only-in "../../clipboard.rkt" text-clipboard)
-         "ffi.rkt" "menu.rkt" "dialogs.rkt" "print.rkt" "ime.rkt" "icon.rkt" (only-in "../../private/interface-thread.rkt" host-custodian))
+         "ffi.rkt" "menu.rkt" "dialogs.rkt" "print.rkt" "ime.rkt" "icon.rkt" (only-in "global-keys.rkt" win32-global-keys) (only-in "../../private/interface-thread.rkt" host-custodian))
 (provide (contract-out [win32-backend backend?]
                        [win32-available? (c:-> (or/c #t string?))]
                        [win32-handle-counts (c:-> (hash/c symbol? exact-nonnegative-integer?))]
@@ -909,4 +909,5 @@
            #f #f #f resize! set-secure-input!
            ;; plain text only, and the system answers at once; the other forms: rally #43's follow-up for Windows
            (list (text-clipboard set-clipboard-text! (lambda (on-text) (on-text (clipboard-text))))
+                 (win32-global-keys post!)
                  (win32-print-service show-dialog! owner))))

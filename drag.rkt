@@ -5,28 +5,47 @@
 ;;   #:drag, every element's: (x y -> drag or #f), asked when a left press at (x, y) in it begins to move
 ;;       (drag data #:actions '(move copy) #:preview el #:on-end proc #:within-window? #t)
 ;;   (drag-data #:text s #:files paths #:value v)
-;;       value is any Racket value and never leaves the process; other applications see the text and the files
+;;   (drag-data #:clip c #:value v)       c: a clip, the same content in any of the clipboard's forms (clipboard.rkt)
+;;       value is any Racket value and never leaves the process; other applications see the text, the files or the clip
 ;;   #:drop, every element's: a drop-target
 ;;       (drop-target #:over (e -> 'move, 'copy or #f) #:on-drop (e action -> any) #:on-leave thunk)
 ;;       e: a drop-event, its x and y in the element
 ;;   (drop-event-action e)   the action to answer when a target takes either: what the modifiers ask for
 ;;
+;; What a target may know. drag-data-forms are the forms, known at once, which is what #:over needs. drag-data-text and
+;; drag-data-files are at hand. Anything else is asked for in #:on-drop, as of the clipboard, and may come later:
+;;   (request-drag-data d '(html text) (lambda (form value) ...))     form #f: none of them could be had
+;;       #:folder dir     where files go that the other application has only promised, and writes once they are dropped
+;;                        (Mail's attachments, Photos; rally #293); a new temporary folder without one. Such a drag has
+;;                        the form 'files, and none in drag-data-files
+;; It is asked for in #:on-drop or not at all: once that returns the system lets go of what was dropped.
+;;
 ;; #:on-end hears, after the target's on-drop, the action done, or #f when nothing took it: a source takes away what was
 ;; moved there, and nowhere else.
-(require racket/contract/base "keys.rkt")
+(require racket/contract/base "keys.rkt" "clipboard.rkt" (only-in "host/service.rkt" host-callback))
 (define action/c (or/c 'move 'copy))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (provide
  (contract-out
   [rename action/c drop-action/c flat-contract?]
   [rename make-drag-data drag-data
-          (->i () (#:text [text (or/c #f string?)] #:files [files (listof path-string?)] #:value [value any/c])
-               #:pre/name (text files value) "something to drag"
-               (or (string? text) (pair? files) (not (unsupplied-arg? value)))
+          (->i () (#:text [text (or/c #f string?)] #:files [files (listof path-string?)] #:clip [c (or/c #f clip?)] #:value [value any/c])
+               #:pre/name (text files c value) "something to drag"
+               (or (string? text) (pair? files) (clip? c) (not (unsupplied-arg? value)))
+               #:pre/name (text files c) "a clip, or text and files: a clip can have both"
+               (not (and (clip? c) (or (string? text) (pair? files))))
                [_ drag-data?])]
+  [arriving-drag-data (-> #:text (or/c #f string?) #:files (listof path-string?) #:forms (listof clip-form/c)
+                          #:read (-> (listof clip-form/c) (or/c #f path-string?) (-> (or/c #f clip-form/c) any/c any) any)
+                          drag-data?)]
+  [drag-data-clip (-> drag-data? clip?)]
+  [drag-data-forms (-> drag-data? (listof clip-form/c))]
+  [request-drag-data (->* (drag-data? (listof clip-form/c) (-> (or/c #f clip-form/c) any/c any))
+                          (#:folder (or/c #f (and/c path-string? complete-path?)))
+                          any)]
   [drag-data? (-> any/c boolean?)]
   [drag-data-text (-> drag-data? (or/c #f string?))]
-  [drag-data-files (-> drag-data? (listof path-string?))]
+  [drag-data-files (-> drag-data? (listof string?))]
   [drag-data-value (-> drag-data? any/c)]
   [rename make-drag drag
           (->* (drag-data?) (#:actions (non-empty-listof action/c) #:preview any/c #:on-end (-> (or/c #f action/c) any)
@@ -48,8 +67,27 @@
   [drop-target-on-drop (-> drop-target? procedure?)]
   [drop-target-on-leave (-> drop-target? procedure?)]))
 
-(struct drag-data (text files value) #:transparent)
-(define (make-drag-data #:text [text #f] #:files [files '()] #:value [value #f]) (drag-data text files value))
+;; clip: what is at hand. away: for a drag of another application's, what it has besides and how to get it, or #f
+(struct drag-data (clip value away))
+(struct away (forms read))
+(define (clip-of text files)
+  (apply clip (append (if text (list (as-text text)) '())
+                      (if (pair? files) (list (as-files (map path->complete-path files))) '()))))
+(define (make-drag-data #:text [text #f] #:files [files '()] #:clip [c #f] #:value [value #f])
+  (drag-data (or c (clip-of text files)) value #f))
+;; For a host: text and files are what it has read already, forms all the drag has, and (read wanted folder on-answer) gets
+;; the first of wanted that can be had, as request-drag-data says, at once or later.
+(define (arriving-drag-data #:text text #:files files #:forms forms #:read read)
+  (drag-data (clip-of text files) #f (away forms read)))
+
+(define (drag-data-text d) (clip-ref (drag-data-clip d) 'text))
+(define (drag-data-files d) (or (clip-ref (drag-data-clip d) 'files) '()))
+(define (drag-data-forms d) (if (drag-data-away d) (away-forms (drag-data-away d)) (clip-forms (drag-data-clip d))))
+(define (request-drag-data d wanted on-answer #:folder [folder #f])
+  (define from (drag-data-away d))
+  (if from
+      ((away-read from) wanted folder (host-callback on-answer))
+      (call-with-values (lambda () (clip-first (drag-data-clip d) wanted)) on-answer)))
 
 (struct drag (dragged actions preview on-end within-window?))
 (define (make-drag data #:actions [actions '(move copy)] #:preview [preview #f] #:on-end [on-end void] #:within-window? [within? #f])
