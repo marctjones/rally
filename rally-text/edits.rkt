@@ -11,8 +11,8 @@
 ;;   apply-edits      the new string
 ;;   map-position     where a position of the old text lands in the new one
 (require racket/contract/base)
-(provide (struct-out edit)
-         (contract-out
+(provide (contract-out
+          [struct edit ([start exact-nonnegative-integer?] [end exact-nonnegative-integer?] [text string?])]
           [apply-edits (-> string? (listof edit?) string?)]
           [normalize-edits (-> string? (listof edit?) (listof edit?))]
           [map-position (->* ((listof edit?) exact-nonnegative-integer?) ((or/c 'after 'before))
@@ -21,8 +21,11 @@
 (struct edit (start end text) #:transparent)
 
 ;; Sorted by (start, end) (stable, so insertions at one point keep their order and merge),
-;; with no-ops dropped. Overlap would be a bug in whoever made the edits: it raises.
+;; with no-ops dropped. Edits that overlap or are not inside the text are the caller's mistake: they raise.
 (define (normalize-edits text es)
+  (for ([e (in-list es)])
+    (unless (<= (edit-start e) (edit-end e) (string-length text))
+      (raise-arguments-error 'normalize-edits "an edit is not inside the text" "edit" e "length" (string-length text))))
   (define sorted
     (sort (filter (lambda (e) (not (equal? (substring text (edit-start e) (edit-end e)) (edit-text e)))) es)
           (lambda (a b) (or (< (edit-start a) (edit-start b))
@@ -40,7 +43,7 @@
         [else (loop (cdr es) (cons (car es) acc))])))
   (for ([a (in-list merged)] [b (in-list (if (null? merged) '() (cdr merged)))])
     (when (> (edit-end a) (edit-start b))
-      (error 'normalize-edits "internal error: overlapping edits ~a ~a" a b)))
+      (raise-arguments-error 'normalize-edits "two edits overlap" "edit" a "edit" b)))
   merged)
 
 ;; The new text: `edits` sorted and non-overlapping, offsets into `text`.
@@ -56,17 +59,25 @@
        (loop (edit-end e) (cdr es))]))
   (get-output-string out))
 
-;; Where position `pos` of the old text lands in the new one. An insertion exactly at `pos`, or
-;; a replacement of a range holding `pos`, puts it after the new text with bias 'after and
-;; before it with 'before.
+;; Where position `pos` of the old text lands in the new one: the same place changes-map-pos (changes.rkt)
+;; gives for the same edits. An insertion exactly at `pos`, or a replacement of a range that holds `pos` or has
+;; it at an edge, puts it after the new text with bias 'after and before it with 'before. Edits that touch
+;; count as one, as they do in a change set.
 (define (map-position edits pos [bias 'after])
   (let loop ([es edits] [delta 0])
     (cond
-      [(null? es) (+ pos delta)]
+      [(or (null? es) (< pos (edit-start (car es)))) (+ pos delta)]
       [else
-       (define e (car es))
-       (define s (edit-start e)) (define en (edit-end e)) (define n (string-length (edit-text e)))
-       (cond
-         [(< pos s) (+ pos delta)]
-         [(or (> pos en) (and (= pos en) (< s en))) (loop (cdr es) (+ delta (- n (- en s))))]
-         [else (+ s delta (if (eq? bias 'after) n 0))])])))
+       (define start (edit-start (car es)))
+       (define-values (end added rest) (touching-run es))
+       (if (<= pos end)
+           (+ start delta (if (eq? bias 'after) added 0))
+           (loop rest (+ delta (- added (- end start)))))])))
+
+;; The first of `edits` and those after it that touch one another: where they end in the old text, how
+;; many characters they put in, and the edits after them.
+(define (touching-run edits)
+  (let loop ([es (cdr edits)] [end (edit-end (car edits))] [added (string-length (edit-text (car edits)))])
+    (if (and (pair? es) (= (edit-start (car es)) end))
+        (loop (cdr es) (edit-end (car es)) (+ added (string-length (edit-text (car es)))))
+        (values end added es))))
