@@ -2722,6 +2722,7 @@ scrolled into sight. When it sets none, as an edit by a program should not, the 
 characters they were at, and so they do when that edit is undone.}
 
 @include-section["text-overlay.scrbl"]
+@include-section["text-completion.scrbl"]
 
 @subsection[#:tag "text-decorations"]{Decorating a text}
 @declare-exporting[rally/editor]
@@ -2871,9 +2872,10 @@ its own.
 @racket['up], @racket['down], @racket['page-up], @racket['page-down], @racket['word-back], @racket['word-forward],
 @racket['row-start], @racket['row-end], @racket['text-start], @racket['text-end], @racket['select-all],
 @racket['delete-back], @racket['delete-forward], @racket['delete-word-back], @racket['delete-word-forward],
-@racket['delete-to-row-start], @racket['new-line], @racket['undo], @racket['redo], @racket['copy], @racket['cut] and
-@racket['paste]. The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
-when @racket[call-with-clipboard-text] gives it.}
+@racket['delete-to-row-start], @racket['new-line], @racket['undo], @racket['redo], @racket['copy], @racket['cut],
+@racket['paste] and @racket['complete]. The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
+when @racket[call-with-clipboard-text] gives it. The @racket['complete] command returns @racket['complete]: the view then asks
+its @racket[#:completions] (@secref["text-completion"]). No key is bound to it.}
 @defstruct*[view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
                           [extend? boolean?] [time real?])]{What a command is given: the document, the view's state, the
 text as laid out, the rows in a page, whether to extend the selection, and the event's time. A command returns a

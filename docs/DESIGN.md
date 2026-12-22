@@ -1223,6 +1223,12 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   `text-view-position-at` answer from the rows in view, in the view's coordinates, with document positions even while an
   input method composes; a position in a fold or out of view has no rectangle. `#:overlay` is a painter the view runs as
   its type's `#:paint-over`, so it is recorded with the view's own painting and is drawn again whenever that is.
+- **A list of choices at the caret** (#352). `#:completions` is a function of the document and the caret, run on a thread
+  and under a custodian of its own, as `task-view` runs its work; a new question or a caret that moves cancels the one
+  that is out, and an answer for another text or caret is dropped. The list is an overlay of the kind `'suggestions`,
+  so the focus and the input method stay with the text; the view passes it Up, Down, Page Up and Page Down, takes Return
+  and Tab as accepting, and the root's Escape dismisses it. Accepting is one transaction with the event `'complete`.
+  The chosen entry is the view's active row, which is what a screen reader follows.
 
 ### C2. Undo by source (#203)
 
