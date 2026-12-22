@@ -73,6 +73,9 @@
 ;;                                    a signal was set just now that shows it, w is the window that is about to
 ;;   (window-placement w)             where w is, for #:placement; in a file with placement->datum and
 ;;                                    datum->placement (native/placement.rkt). Ask in #:on-close to open it there again
+;;   (window-width w)  (window-height w)   its content's size now, in whole points
+;;   (window-active? w)               whether it has the keyboard. These four are what the window says of itself: a computed
+;;                                    that asks one follows it, and only the person, the system and the operations change it
 ;;   (window-to-front! w)             in front of the program's others, with the keyboard
 ;;   (set-window-title! w s)          the title bar's text, e.g. the document now shown
 ;;   (window-content w)      the tree open-window was given (window-root's element on cocoa; below
@@ -142,6 +145,9 @@
                                 #:owner (or/c #f open/c) #:modal? boolean? #:icon (or/c #f frame/c))
                     native-window?)]
   [window-placement (-> open/c placement?)]
+  [window-width (-> open/c exact-positive-integer?)]
+  [window-height (-> open/c exact-positive-integer?)]
+  [window-active? (-> open/c boolean?)]
   [window-to-front! (-> open/c void?)]
   [window-root (-> open/c root?)]
   [focus! (->* (element?) ((or/c #f open/c)) any)]
@@ -347,6 +353,9 @@
   (check-interface-thread 'window-run-frame!)
   (native-window-render! w))
 (define (window-placement w) (native-window-placement w))
+(define (window-width w) (let-values ([(width _h) (native-window-size w)]) width))
+(define (window-height w) (let-values ([(_w height) (native-window-size w)]) height))
+(define (window-active? w) (native-window-active? w))
 (define (window-to-front! w)
   (check-interface-thread 'window-to-front!)
   (native-window-to-front! w))

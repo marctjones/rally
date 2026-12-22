@@ -20,6 +20,8 @@ What a program that uses Rally has to change. One line for each change; the manu
 - A callback may run before `open-window` has returned to another thread. When it uses the window itself, open it with `call-now`.
 - What a callback raises past the invoker is reported, and no longer ends `wait-for-windows`.
 - `run-host-step!` raises on a native host, unless `current-host-loop` was `'stepped` before the host was first used.
+- `window-width`, `window-height`, `window-active?` and `window-placement` may be asked inside `computed`, which then follows them.
+  A program that kept them in signals of its own, from `#:on-activate` say, no longer has to.
 - A window closes when the custodian it was opened under is shut down.
 - A parameter that is set by calling it after a window has opened changes nothing for that window's callbacks.
 - `set-event-wrapper!` is gone. `current-event-wrapper` is a parameter: set it before the first window opens, or around

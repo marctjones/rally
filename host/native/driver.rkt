@@ -70,6 +70,7 @@
                        [wanted #:mutable]      ; the size to get once it is neither maximized nor full screen, a pair, or #f
                        settings                ; the parameters it was opened with, which its callbacks run in
                        gone                    ; a semaphore, posted when it has closed
+                       place extent active     ; signals: its placement, its content's size (a pair), whether it has the keyboard
                        [kept #:auto #:mutable]      ; what its custodian knows it by
                        [secure #:auto #:mutable])   ; (cons focused secure?) as the backend was last told, or #f: not secure
   #:auto-value #f
@@ -95,6 +96,8 @@
                             #:resizable? boolean? #:owner (or/c #f native-window?) #:modal? boolean? #:icon (or/c #f frame/c))
                            native-window?)]
   [native-window-placement (-> native-window? placement?)]
+  [native-window-size (-> native-window? (values exact-positive-integer? exact-positive-integer?))]
+  [native-window-active? (-> native-window? boolean?)]
   [native-window-to-front! (-> native-window? void?)]
   [native-window? (-> any/c boolean?)]
   [native-window-closed? (-> native-window? boolean?)]
@@ -204,7 +207,9 @@
   (define-values (cw ch) ((backend-window-size b) handle))
   (define scale ((backend-window-scale b) handle))
   (root-resize! r (points cw) (points ch) scale)
-  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate owner modal? 'default (hasheq) (now title) (now edited?) '() (cons least-w least-h) #f (settings-now) (make-semaphore 0)))
+  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate owner modal? 'default (hasheq) (now title) (now edited?) '() (cons least-w least-h) #f (settings-now) (make-semaphore 0)
+                            (signal ((backend-window-placement b) handle) #:name 'window-placement)
+                            (signal (cons (points cw) (points ch)) #:name 'window-size) (signal #f #:name 'window-active)))
   (set-box! nw-box nw)
   (when (backend-popups b) (root-set-popup-host! r (popup-host-of nw (backend-popups b))))
   (set! windows (hash-set windows handle nw))
@@ -296,8 +301,28 @@
 (define (screen-of p displays)
   (placement-screen-index p (for/list ([s (in-list displays)])
                               (rect (host-screen-x s) (host-screen-y s) (host-screen-w s) (host-screen-h s)))))
+
+;; ---- where a window is, how large, and whether it has the keyboard ------------------------------------------
+
+;; Its place and size are the system's: each is asked for when it is read, so it is right at once after a change that the
+;; program made. The signal beside it is what a computed that reads it depends on, set when the system tells of a change.
 (define (native-window-placement nw)
   (when (native-window-closed? nw) (raise-arguments-error 'window-placement "the window is closed" "window" nw))
+  (void (signal-ref (native-window-place nw)))
+  (place-now nw))
+(define (native-window-size nw)
+  (void (signal-ref (native-window-extent nw)))
+  (define size (extent-now nw))
+  (values (car size) (cdr size)))
+(define (native-window-active? nw) (signal-ref (native-window-active nw)))
+(define (note-place! nw)
+  (with-transaction
+    (signal-set! (native-window-place nw) (place-now nw))
+    (signal-set! (native-window-extent nw) (extent-now nw))))
+(define (extent-now nw)
+  (define-values (w h) ((backend-window-size (native-window-backend nw)) (native-window-handle nw)))
+  (cons (points w) (points h)))
+(define (place-now nw)
   (define p ((backend-window-placement (native-window-backend nw)) (native-window-handle nw)))
   (define size (native-window-wanted nw))   ; what it goes back to is that by now
   (if size (struct-copy placement p [width (car size)] [height (cdr size)]) p))
@@ -502,7 +527,8 @@
        (cond
          [(and waits-for (or (asks-for-window? e) (input? e))) (when (asks-for-window? e) (native-window-to-front! waits-for))]
          [(host-frame? e) (render! nw)]
-         [(host-resize? e) (give-wanted-size! nw) (request! nw)]
+         [(host-resize? e) (give-wanted-size! nw) (note-place! nw) (request! nw)]
+         [(host-move? e) (note-place! nw)]
          [(host-popup-moved? e) (request! nw)]
          [(host-popups-dismissed? e) (root-dismiss-overlays! r)]
          [(host-close? e) (native-window-request-close! nw)]
@@ -537,6 +563,7 @@
          [(host-focus? e)
           (when (and waits-for (host-focus-in? e)) (native-window-to-front! waits-for))
           (unless (host-focus-in? e) (root-dismiss-overlays! r))   ; the person turned to another window
+          (signal-set! (native-window-active nw) (host-focus-in? e))
           (perform (native-window-on-activate nw) (host-focus-in? e))]
          [(host-accessibility-action? e)
           (define s (native-window-session nw))
@@ -556,7 +583,7 @@
 (define (event-window e)
   (cond [(host-pointer? e) (host-pointer-window e)] [(host-wheel? e) (host-wheel-window e)]
         [(host-key? e) (host-key-window e)] [(host-text? e) (host-text-window e)]
-        [(host-resize? e) (host-resize-window e)] [(host-frame? e) (host-frame-window e)]
+        [(host-resize? e) (host-resize-window e)] [(host-move? e) (host-move-window e)] [(host-frame? e) (host-frame-window e)]
         [(host-close? e) (host-close-window e)] [(host-focus? e) (host-focus-window e)]
         [(host-accessibility-action? e) (host-accessibility-action-window e)]
         [(host-file-chosen? e) (host-file-chosen-window e)]

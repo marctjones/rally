@@ -795,6 +795,10 @@ for an open one (`open/c`), but for closing and `window-closed?`, so a call on a
 event, ready once it has closed. It is registered with the custodian it was opened under, whose shutdown closes it; Racket says so in atomic mode on
 any thread, so that only queues the close.
 
+Its size (`window-width`, `window-height`), its `window-placement` and `window-active?` are read-only signals, asked as `system-appearance` is: a
+function reads the signal, so a `computed` that calls it follows it. The first three answer what the system says at that moment, so they
+are right directly after `window-resize!`; the signal is set when the backend tells of a change, by `host-resize`, `host-move` or `host-focus`.
+
 **One interface thread** (#365). `private/interface-thread.rkt` names it. There is none until a window opens or a loop turns; until then a
 program builds what it likes on any thread. From then on what changes what shows checks it and raises on another thread, naming
 `call-soon`, `call-now` and `signal-post!`: `signal-set!`, a property or the children of an element that is in a root, and the operations on windows. Looking is
@@ -1425,7 +1429,6 @@ Rally takes the knowledge and not the dependency: its backend does not go throug
 `host/native/turns.rkt` stays. The window as a value, Rally's own loop, the thread check, custodians and parameters are built
 and described in section 9. What is left:
 
-- A window's size, placement and whether it is active are read-only signals.
 - A window's menu bar is its own option, with the application's as the default, and a dialog given no window stands
   alone.
 - A setting never opens turns, as the fallback.

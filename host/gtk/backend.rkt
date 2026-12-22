@@ -248,6 +248,9 @@
             (lambda (a nw nh data)
               (set-gwin-w! gw nw) (set-gwin-h! gw nh)
               (post! (host-resize gw nw nh (scale-of gw)))))
+  ;; the state may change after the size it brings, or without another size. GTK tells of no place
+  (for ([state '("notify::maximized" "notify::fullscreened")])
+    (connect! win state notify-type (lambda (o p data) (post! (host-move gw)))))
   (connect! win "close-request" close-type (lambda (wn data) (post! (host-close gw)) #t))
 
   ;; the pointer
