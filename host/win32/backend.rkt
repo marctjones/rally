@@ -45,7 +45,7 @@
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math racket/string
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/os-thread ffi/unsafe/schedule (only-in "../../private/drawing-backend.rkt" frame-wide frame-high frame-scale frame-pointer frame-stride)
          "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../keys.rkt" sign?) (only-in "../../input.rkt" wheel-notch) (only-in "../../clipboard.rkt" clipboard) "clip.rkt"
-         "ffi.rkt" "menu.rkt" "dialogs.rkt" "print.rkt" "ime.rkt" "icon.rkt" (only-in "global-keys.rkt" win32-global-keys) (only-in "notifications.rkt" win32-notifications) (only-in "../../private/interface-thread.rkt" host-custodian))
+         "ffi.rkt" "menu.rkt" "dialogs.rkt" "print.rkt" "ime.rkt" "icon.rkt" (only-in "global-keys.rkt" win32-global-keys) (only-in "notifications.rkt" win32-notifications) (only-in "tray.rkt" win32-tray) (only-in "app-progress.rkt" win32-app-progress) (only-in "../../private/interface-thread.rkt" host-custodian))
 (provide (contract-out [win32-backend backend?]
                        [win32-available? (c:-> (or/c #t string?))]
                        [win32-handle-counts (c:-> (hash/c symbol? exact-nonnegative-integer?))]
@@ -898,5 +898,5 @@
            (lambda (w data actions picture) #f) void
            #f #f #f resize! set-secure-input!
            (list system-clipboard
-                 (win32-global-keys post!) (win32-notifications post!)
+                 (win32-global-keys post!) (win32-notifications post!) (win32-tray post!) (win32-app-progress (lambda () (map wwin-hwnd (hash-values windows))))
                  (win32-print-service show-dialog! owner))))
