@@ -7,25 +7,37 @@
 ;;                  names. A module with many sections has a page for each of them too (rally-actions.md)
 ;;     names.txt    every public name, its module, and whether it is settled, a line each
 ;;
-;; Everything comes from scribblings/rally.scrbl, the text model's own manual, whose names rally/editor provides, and
+;; Everything comes from scribblings/rally.scrbl, the manuals of the packages that come with Rally (package-manuals), and
 ;; tools/surface.rktd; nothing here is written by hand. Loading the
 ;; manual runs its examples, and one that raises stops this, so the pages show only examples that work. It needs the
 ;; rally collection, as building the manual does.
 (require racket/contract/base racket/file racket/list racket/string
-         (only-in scribble/core part part-parts part-tags part-title-content content->string)
+         (only-in scribble/core part part? part-parts part-tag-prefix part-tags part-title-content content->string)
          scribble/render
+         (only-in scribble/tag module-path-prefix->string)
          (prefix-in markdown: scribble/markdown-render)
          "surface.rkt")
-(provide (contract-out [write-plain-manual! (-> path-string? void?)]))
+(provide (contract-out [write-plain-manual! (-> path-string? void?)]
+                       [manual-of (-> string? part?)]
+                       [package-manuals (listof (list/c string? string? string?))]))
+
+;; The manuals beside Rally's own: a name for its pages, what the index says of it, and its source
+(define package-manuals
+  '(("rally-text" "the text model, whose names `rally/editor` provides" "rally-text/scribblings/rally-text.scrbl")
+    ("rally-kit" "controls made of Rally's parts" "rally-kit/scribblings/rally-kit.scrbl")
+    ("rally-racket-draw" "picts, plots and coloured code in Rally" "rally-racket-draw/scribblings/rally-racket-draw.scrbl")
+    ("rally-platform" "services that need no window: files, search, processes, credentials, spelling, numbers and dates"
+                      "rally-platform/rally/platform/scribblings/platform.scrbl")))
 
 ;; A page: its file's name without .md, its title, the public modules it is about, the part of the manual it shows, and
 ;; the pages of the part's own sections, when they are not in it.
 (struct page (name title modules part sections))
 
 (define (write-plain-manual! dest)
-  (define pages (manual-pages (manual-of "scribblings" "rally.scrbl")))
-  (define text-model (manual-page "text-model" (manual-of "rally-text" "scribblings" "rally-text.scrbl")))
-  (define all (append-map (lambda (p) (cons p (page-sections p))) (append pages (list text-model))))
+  (define pages (manual-pages (manual-of "scribblings/rally.scrbl")))
+  (define packages
+    (for/list ([m (in-list package-manuals)]) (manual-page (string-append "package-" (car m)) (manual-of (caddr m)))))
+  (define all (append-map (lambda (p) (cons p (page-sections p))) (append pages packages)))
   (define twice (check-duplicates (map page-name all)))
   (when twice (error 'plain-manual "two pages would be called ~a.md" twice))
   (define-values (publics _problems) (surface (read-table)))
@@ -37,12 +49,20 @@
     (display-to-file (string-append title (string-append* (for/list ([m (in-list (page-modules p))]) (module-names m publics)))
                                     body (contents p))
                      file #:exists 'truncate))
-  (display-to-file (index pages text-model) (build-path dest "llms.txt") #:exists 'truncate)
+  (display-to-file (index pages packages) (build-path dest "llms.txt") #:exists 'truncate)
   (display-lines-to-file
    (for/list ([p (in-list publics)]) (format "~a\t~a\t~a" (public-name p) (public-facade p) (public-status p)))
    (build-path dest "names.txt") #:exists 'truncate))
 
-(define (manual-of . file) (dynamic-require (apply build-path rally-root file) 'doc))
+;; A manual as a part, whose tags are its own: two manuals may both have a section "search". The prefix is the one that raco
+;; setup gives it, so a link from one manual to another finds it.
+(define (manual-of file)
+  (define module (if (string-prefix? file "rally-platform/") (substring file (string-length "rally-platform/")) (string-append "rally/" file)))
+  (struct-copy part (dynamic-require (build-path rally-root file) 'doc) [tag-prefix (module-path-prefix->string (list 'lib module))]))
+
+;; A part's sections, which are still of the same manual when each is a page
+(define (sections-of p)
+  (for/list ([q (in-list (part-parts p))]) (struct-copy part q [tag-prefix (part-tag-prefix p)])))
 
 (define (page-file p) (string-append (page-name p) ".md"))
 
@@ -58,7 +78,7 @@
 ;; What the manual says before its first section is a page too.
 (define (manual-pages manual)
   (cons (page "overview" "Overview" '() (without-parts manual) '())
-        (for/list ([p (in-list (part-parts manual))])
+        (for/list ([p (in-list (sections-of manual))])
           (define module (part-module p))
           (define name (slug (if module (symbol->string module) (title-of p))))
           (define modules (filter values (cons module (map part-module (part-parts p)))))
@@ -70,7 +90,7 @@
 ;; A page for what is said before a part's first section, and one for each of its sections
 (define (manual-page name p [modules '()])
   (page name (title-of p) modules (without-parts p)
-        (for/list ([q (in-list (part-parts p))]) (page (string-append name "-" (slug (title-of q))) (title-of q) '() q '()))))
+        (for/list ([q (in-list (sections-of p))]) (page (string-append name "-" (slug (title-of q))) (title-of q) '() q '()))))
 (define (without-parts p) (struct-copy part p [parts '()]))
 (define (title-of p) (content->string (or (part-title-content p) '())))
 
@@ -101,10 +121,9 @@
   (if (null? (page-sections p)) "" (string-append* "\n## Sections\n\n" (for/list ([s (in-list (page-sections p))]) (format "- ~a\n" (link s))))))
 
 ;; In the form of llmstxt.org
-(define (index pages text-model)
-  (define (line p)
-    (string-append* (format "- ~a~a\n" (link p)
-                            (if (null? (page-modules p)) "" (string-append ": " (string-join (map require-line (page-modules p)) "; "))))
+(define (index pages packages)
+  (define (line p [what (string-join (map require-line (page-modules p)) "; ")])
+    (string-append* (format "- ~a~a\n" (link p) (if (string=? what "") "" (string-append ": " what)))
                     (for/list ([s (in-list (page-sections p))]) (format "  - ~a\n" (link s)))))
   (define (require-line m) (format "`(require ~a)`, for ~a" m (what-for m)))
   (define-values (others modules) (partition (lambda (p) (null? (page-modules p))) pages))
@@ -113,9 +132,10 @@
    "> A GUI toolkit for Racket, with its own windows on macOS, Linux (GTK 4) and Windows. It draws its own controls and\n"
    "> does not use racket/gui, which cannot be loaded in the same process.\n\n"
    "A program requires only the public modules below, never another file of Rally's.\n\n"
-   "## Learning\n\n" (string-append* (map line others))
-   "\n## Reference, by public module\n\n" (string-append* (map line modules))
-   "\n## The text model, whose names `rally/editor` provides\n\n" (line text-model)
+   "## Learning\n\n" (string-append* (map (lambda (p) (line p)) others))
+   "\n## Reference, by public module\n\n" (string-append* (map (lambda (p) (line p)) modules))
+   "\n## Packages that come with Rally\n\n"
+   (string-append* (for/list ([p (in-list packages)] [m (in-list package-manuals)]) (line p (cadr m))))
    "\n## Names\n\n- [names.txt](names.txt): every public name, its module, and whether it is settled\n"))
 
 (module+ main

@@ -1637,6 +1637,12 @@ Windows is built and checked on GitHub's build service, started from a tag (#371
 release. Nothing runs on a push. What a build service cannot show (a real mouse, touch, a screen reader read aloud,
 an input method used by a person) stays not verified until before 1.0.
 
+**The published manual** (#387). `tools/manual-site.rkt` makes everything that is published as one folder: the HTML manuals of
+Rally, rally-text, rally-kit, rally-racket-draw and rally-platform, linked to each other and to docs.racket-lang.org, and the
+same as Markdown with `llms.txt`. The folder is to be replaced as a whole on GitHub Pages by a release tag (`v*`) and by nothing
+else, so the address shows the last release and never `develop`. It runs the manuals' examples; one that raises stops the
+release's step.
+
 There is no phone work; input events, frames and host services are shaped so that it stays possible.
 
 ### 13.2 When each part of the API becomes a promise
