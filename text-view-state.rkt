@@ -13,13 +13,19 @@
 ;;
 ;;   a command: view-context -> a text-view-state (the caret moved), a transaction (the text changed),
 ;;              'paste (ask for the clipboard's text and insert it),
+;;              'complete (ask the view's #:completions what could be typed here, and show it),
 ;;              #t (done, with nothing to change), or #f (not for this command: the key goes on)
 ;;   (view-context document state flow page extend? time)
 ;;   (key->command keymap key mods)   -> (values command extend?), or #f and #f
 ;;
+;;   (completions from choices)       what a view's #:completions answers (rally #352): the text from `from` to the caret
+;;                                    is what a choice would replace. A choice is a string, or (completion label text)
+;;                                    where what the list shows is not what goes into the text
+;;   (word-completions document position)   the words of the text that start as the word before position does
+;;
 ;; A keymap's command is a name from text-commands or a procedure. Its keys, and each system's own keymap, are
 ;; keys.rkt's.
-(require racket/contract/base "input.rkt" (only-in "keys.rkt" keymap-lookup key/c key-spec/c) "text-lib.rkt" "text-flow.rkt" "text-layout.rkt")
+(require racket/contract/base racket/list "input.rkt" (only-in "keys.rkt" keymap-lookup key/c key-spec/c) "text-lib.rkt" "text-flow.rkt" "text-layout.rkt")
 (define position/c exact-nonnegative-integer?)
 (define command/c (procedure-arity-includes/c 1))
 (define keymap/c (hash/c key-spec/c (or/c symbol? (procedure-arity-includes/c 1)) #:immutable #t #:flat? #t))
@@ -45,7 +51,10 @@
   [text-commands (hash/c symbol? command/c #:immutable #t #:flat? #t)]
   [text-keymap/c contract?]
   [key->command (-> keymap/c key/c (listof symbol?) (values (or/c #f procedure?) boolean?))]
-  [word-range (-> rope? position/c (values position/c position/c))]))
+  [word-range (-> rope? position/c (values position/c position/c))]
+  [struct completions ([from position/c] [choices (listof (or/c string? completion?))])]
+  [struct completion ([label string?] [text string?])]
+  [word-completions (->* (editor-state? position/c) (#:least exact-positive-integer? #:most exact-positive-integer?) (or/c #f completions?))]))
 (define text-keymap/c keymap/c)
 
 (struct preedit (text start length) #:transparent)
@@ -184,6 +193,27 @@
      (values (let loop ([p at]) (if (and (> p 0) (eq? k (kind (ch (sub1 p))))) (loop (sub1 p)) p))
              (let loop ([p at]) (if (and (< p n) (eq? k (kind (ch p)))) (loop (add1 p)) p)))]))
 
+;; ---- completions (#352) ---------------------------------------------------------------------------
+
+(struct completions (from choices) #:transparent)
+(struct completion (label text) #:transparent)
+
+;; The words of d's text that go on from the word that ends at pos, in order, at most `most` of them; #f when that word
+;; has fewer than `least` characters, goes on after pos, or nothing in the text goes on from it.
+(define (word-completions d pos #:least [least 2] #:most [most 50])
+  (define t (editor-state-text d))
+  (define n (rope-length t))
+  (define at (min pos n))
+  (define from (let loop ([p at]) (if (and (> p 0) (word-char? (rope-char-ref t (sub1 p)))) (loop (sub1 p)) p)))
+  (cond
+    [(or (< (- at from) least) (and (< at n) (word-char? (rope-char-ref t at)))) #f]
+    [else
+     (define start (rope-ref-string t from at))
+     (define found
+       (regexp-match* (pregexp (string-append "(?<![\\p{L}\\p{N}_'])" (regexp-quote start) "[\\p{L}\\p{N}_']+")) (rope->string t)))
+     (define words (sort (remove-duplicates found) string<?))
+     (and (pair? words) (completions from (if (> (length words) most) (take words most) words)))]))
+
 ;; ---- commands: moving -----------------------------------------------------------------------------
 
 (define (text-of c) (editor-state-text (view-context-document c)))
@@ -275,6 +305,8 @@
   (if (selected? (view-context-state c)) (view-replace c "" #:event 'cut) #t))
 ;; the view asks for the clipboard's text, which the system may give only later (rally #61)
 (define (paste c) 'paste)
+;; the view asks its #:completions, which answers on a thread of its own (rally #352)
+(define (complete c) 'complete)
 
 (define text-commands
   (hasheq
@@ -293,7 +325,7 @@
    'delete-to-row-start (delete-to (lambda (c p) (flow-row-start (row-now c))) 'delete-word)
    'new-line (lambda (c) (view-replace c "\n" #:event 'new-line))
    'undo (move-history undo-transaction) 'redo (move-history redo-transaction)
-   'copy copy 'cut cut 'paste paste))
+   'copy copy 'cut cut 'paste paste 'complete complete))
 
 ;; ---- keys -----------------------------------------------------------------------------------------
 

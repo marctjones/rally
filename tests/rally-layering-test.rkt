@@ -30,6 +30,8 @@
    "private/current-backend.rkt" 0
    "private/metal.rkt" 0
    "geom.rkt" 0
+   "private/door-wire.rkt" 0
+   "door-link.rkt" 0
    "private/renamed.rkt" 0
    "private/interface-thread.rkt" 0
    "cursor.rkt" 0
@@ -39,6 +41,7 @@
    "color.rkt" 0
    "font.rkt" 0
    "path.rkt" 0
+   "print-page.rkt" 0
    "picture.rkt" 0
    "private/shaped-text.rkt" 0
    "private/gone.rkt" 0
@@ -71,6 +74,7 @@
    "keys.rkt" 1
    "drag.rkt" 1
    "host/service.rkt" 1
+   "host/print-service.rkt" 1
    "clipboard.rkt" 1
    "semantics.rkt" 1
    "private/constructor.rkt" 1
@@ -158,10 +162,12 @@
    "elements/dock.rkt" 4
    "private/paste.rkt" 4
    "theme/default.rkt" 5
+   "pages.rkt" 5
    "theme/fluent-tokens.rkt" 5
    "host/window.rkt" 8
+   "host/door.rkt" 8
    "host/documents.rkt" 8
-   "private/door-wire.rkt" 0 "door-link.rkt" 0 "host/door.rkt" 8
+   "host/print.rkt" 8
    "host/application.rkt" 8
    "demo/editor.rkt" 9
    "demo/gallery.rkt" 9

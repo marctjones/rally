@@ -42,6 +42,7 @@
  (only-in "host/application.rkt" application-id application-name application? current-application forget-recent-files! note-recent-file! recent-files recent-files-menu run-application)
  (only-in "host/documents.rkt" document document-action document-check! document-close! document-kept document-leave! document-menu document-new! document-open! document-path document-recover! document-save! document-save-as! document-title document-unsaved document? leave-documents! offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!)
  (only-in "host/native/watchdog.rkt" current-watchdog-limit)
+ (only-in "host/print.rkt" print-pages!)
  (only-in "host/window.rkt" ask-choice call-after call-now call-soon choose-file datum->placement focus! host-screen host-screen-h host-screen-scale host-screen-w host-screen-work host-screen-x host-screen-y host-screen? open-window placement placement->datum placement-height placement-screen placement-state placement-width placement-x placement-y placement? request-clipboard-text screens set-app-name! set-clipboard-text! set-menu-bar! set-window-title! system-appearance wait-for-windows window-active? window-close! window-closed? window-content window-height window-placement window-request-close! window-resize! window-root window-set-fullscreen! window-to-front! window-width window?)
  (only-in "inspector.rkt" current-source-opener open-inspector)
  (only-in "item-source.rkt" item-source? list-source rows? tree-source)
@@ -51,7 +52,9 @@
  (only-in "live.rkt" run-live)
  (only-in "menu-bar.rkt" bar-menu menu-bar menu-separator? shortcut->string)
  (only-in "motion.rkt" cubic-bezier cubic-bezier? easing/c spring transition transition?)
+ (only-in "pages.rkt" paginate)
  (only-in "platform-lib.rkt" current-format-locale date-style? first-day-of-week format-date format-number locale-tag? parse-number plural)
+ (only-in "print-page.rkt" pages->pdf print-page print-page-draw print-page-height print-page-width print-page?)
  (only-in "private/element-author.rkt" append-child! element-children element? inputs insert-child! invalidate! property remove-child! set-children! set-property! while-attached!)
  (only-in "reload.rkt" current-live-redefinition? define-once element-sources live-require rally-reload! reloadable reloaded reloaded-files reloaded-problems reloaded-types reloaded-views reloaded? view-state)
  (only-in "root.rkt" element-root-of root-focused root?)
@@ -446,6 +449,8 @@
  open-document-window
  open-inspector
  open-window
+ pages->pdf
+ paginate
  parse-number
  parse-with
  placement
@@ -464,6 +469,12 @@
  popup-shown?
  popup-type
  popup?
+ print-page
+ print-page-draw
+ print-page-height
+ print-page-width
+ print-page?
+ print-pages!
  progress
  progress-style-names
  progress-type

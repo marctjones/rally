@@ -14,7 +14,7 @@
 ;;
 ;; Instantiating this module opens AppKit, so only host/window.rkt loads it, on macOS.
 (require ffi/unsafe (only-in "../../private/drawing-backend.rkt" frame-wide frame-high frame-scale)
-         "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt" "drag.rkt" "pasteboard.rkt"
+         "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt" "print.rkt" "drag.rkt" "pasteboard.rkt"
          "../../geom.rkt" "../../system-look.rkt" "../../drag.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "../native/backend.rkt" "../native/placement.rkt" "../native/turns.rkt" "../native/frame-clock.rkt"
          (only-in ffi/unsafe/custodian register-custodian-shutdown) "secure-input.rkt")
 (provide cocoa-backend use-private-pasteboard! window-ns-view window-ns-window window-composition window-presented-argb
@@ -167,8 +167,49 @@
     (define (steps v) (- (if precise? (/ v wheel-step) (* v wheel-notch))))
     (define dx (steps (tell #:type _CGFloat e scrollingDeltaX)))
     (define dy (steps (tell #:type _CGFloat e scrollingDeltaY)))
-    (unless (and (zero? dx) (zero? dy))
-      (queue-event! (make-host-wheel w x y #:dx dx #:dy dy #:mods (event-mods e))))))
+    (define phase (scroll-phase e))
+    ;; what begins and ends a scroll is told though nothing moved
+    (unless (and (zero? dx) (zero? dy) (memq phase '(#f changed momentum)))
+      (queue-event! (make-host-wheel w x y #:dx dx #:dy dy #:mods (event-mods e) #:phase phase)))))
+
+;; NSEventPhase's bits. Fingers that only rest are PhaseMayBegin (32), which is no part of a scroll.
+(define PhaseBegan 1) (define PhaseStationary 2) (define PhaseChanged 4) (define PhaseEnded 8) (define PhaseCancelled 16)
+(define (any-bit? n . bits) (not (zero? (bitwise-and n (apply bitwise-ior bits)))))
+;; Where e is in a gesture, or #f: one that is given up ends too.
+(define (phase-of e)
+  (define p (tell #:type _NSUInteger e phase))
+  (cond [(any-bit? p PhaseEnded PhaseCancelled) 'ended]
+        [(any-bit? p PhaseBegan) 'began]
+        [(any-bit? p PhaseChanged PhaseStationary) 'changed]
+        [else #f]))
+;; Where e is in a scroll, input.rkt's wheel-phase/c. Fingers that rested and were lifted are given up without having
+;; begun, and that is no end of anything: scrolling? tells the two apart.
+(define scrolling? #f)
+(define (scroll-phase e)
+  (define after (tell #:type _NSUInteger e momentumPhase))
+  (cond [(any-bit? after PhaseEnded PhaseCancelled) 'momentum-ended]
+        [(not (zero? after)) 'momentum]
+        [else (define phase (phase-of e))
+              (define was? scrolling?)
+              (when phase (set! scrolling? (not (eq? phase 'ended))))
+              (and (or was? (not (eq? phase 'ended))) phase)]))
+
+;; AppKit says how much each event changes: a part to add to the scale, and degrees, counterclockwise.
+(define (gesture view e type #:phase [phase #f] #:scale [scale 1] #:angle [angle 0] #:direction [direction #f])
+  (define w (owner-of view))
+  (when w
+    (define-values (x y) (event-point view e))
+    (queue-event! (make-host-gesture w type x y #:phase phase #:scale scale #:angle angle #:direction direction
+                                     #:mods (event-mods e)))))
+(define least-scale 0.01)   ; a scale is never 0 or less
+(define (pinched view e)
+  (gesture view e 'pinch #:phase (phase-of e) #:scale (max least-scale (+ 1.0 (tell #:type _CGFloat e magnification)))))
+(define (rotated view e) (gesture view e 'rotate #:phase (phase-of e) #:angle (- (tell #:type _float e rotation))))
+(define (swiped view e)
+  (define dx (tell #:type _CGFloat e deltaX))
+  (define dy (tell #:type _CGFloat e deltaY))
+  (define direction (cond [(positive? dx) 'left] [(negative? dx) 'right] [(positive? dy) 'up] [(negative? dy) 'down] [else #f]))
+  (when direction (gesture view e 'swipe #:direction direction)))
 
 ;; ---- keys and the input method ----------------------------------------------------------------------
 ;; A key that types (no Command or Control, not a named key), and every key while a composition is
@@ -260,6 +301,9 @@
         (define w (owner-of self))
         (when w (tellv self addCursorRect: #:type _NSRect (tell #:type _NSRect self visibleRect) cursor: (ns-cursor (window-cursor w)))))]
   [-a _void (scrollWheel: [_id e]) (guarded (void) (wheel self e))]
+  [-a _void (magnifyWithEvent: [_id e]) (guarded (void) (pinched self e))]
+  [-a _void (rotateWithEvent: [_id e]) (guarded (void) (rotated self e))]
+  [-a _void (swipeWithEvent: [_id e]) (guarded (void) (swiped self e))]
   [-a _void (keyDown: [_id e]) (guarded (void) (key-down self e))]
   [-a _void (keyUp: [_id e]) (guarded (void) (key self e 'key-up))]
   ;; NSDraggingDestination: a drag from another application comes while Racket waits for events
@@ -799,4 +843,5 @@
              (with-autorelease
                (tellv (window-ns-window w) setRepresentedURL: (and path (tell NSURL fileURLWithPath: #:type _NSString path)))))
            resize! set-secure-input!
-           (list cocoa-clipboard)))
+           (list cocoa-clipboard
+                 (cocoa-print-service queue-event! (lambda (w) (and (not (window-closed? w)) (window-ns-window w)))))))

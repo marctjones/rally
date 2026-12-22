@@ -12,6 +12,8 @@
 ;;   (open-dialog! d closed!)    shows d over hwnd (#f: over no window) and returns at once. closed! is
 ;;       called on another OS thread when the person has closed it, so it may only make foreign calls
 ;;   (dialog-answer! d)          after closed!, on Racket's OS thread, once: the answer; frees d's memory
+;;   (make-dialog show! read owned)   another dialog: show! runs on its OS thread and makes foreign calls only; read makes
+;;       the answer of what it returned; owned is raw memory, freed after
 ;;   (task-dialog-available?) -> boolean
 ;;
 ;; Windows' dialogs are modal: the call returns when the person closes the dialog. So each gets an OS
@@ -29,6 +31,7 @@
 (define-runtime-path manifest "comctl6.manifest")
 (provide (contract-out
           [dialog? (c:-> any/c boolean?)]
+          [make-dialog (c:-> procedure? (c:-> any/c any/c) (listof any/c) dialog?)]   ; print.rkt's; show! is flat, as below
           [file-dialog (c:-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
                              (listof (list/c string? (listof string?))) boolean? dialog?)]
           [alert-dialog (c:-> any/c string? (or/c #f string?) (and/c (listof string?) pair?)
