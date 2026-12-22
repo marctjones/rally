@@ -1404,6 +1404,11 @@ Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to bu
 - **Sorting and choosing several rows** (#291) divide the work as `list-view` does. A press on a table's heading is an
   event whose value is `(column . direction)`, what `#:sorted` takes; the description's author sorts the items and
   describes the table again. `#:selected-keys` is a list, since a set is not plain data, and is compared as a set.
+- **Drag and drop** (#249) is declared, since a drag cannot wait for an answer from another place. `#:drag` is a
+  `drag-description`, `#:drop` a `drop-description`: the forms taken, the actions, and the event. A list's or table's
+  rows have `#:drag-row` and `#:drop-row`; rows drag `(tag key ...)`, and `(value tag)` in what a drop takes picks out
+  such lists. A drop's event has a `dropped`: form, value, action, row and place. What only the author can judge, as a
+  folder dropped in itself, is an event the author ignores.
 - **A malformed description changes nothing.** The whole of it is checked first; the error names where it is wrong
   and goes to the invoker, and the last good view stays.
 - **A late answer does not undo typing.** What a person changes shows at once and is reported. A description that

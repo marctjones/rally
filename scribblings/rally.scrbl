@@ -4821,6 +4821,44 @@ description changes it. @racket[icon] is shown before its title.}
               @defproc[(action-data-checked? [a action-data?]) any/c]
               @defproc[(action-data-icon [a action-data?]) any/c])]{What the action was given.}
 
+@defproc[(drag-description [#:text text (or/c #f string?) #f] [#:html html (or/c #f string?) #f]
+                           [#:files files (listof path-string?) '()] [#:value value plain-data? #f]
+                           [#:actions actions (non-empty-listof (or/c 'move 'copy)) '(move copy)]
+                           [#:on-end on-end (or/c #f symbol?) #f])
+         drag-description?]{What a part of a described view drags: the value of its @racket[#:drag], which every kind has.
+Another application can take the text, the HTML and the files; @racket[value] is for a part of this application. At least one of the
+four is given. With @racket[on-end], the end of the drag is an event whose value is the action done, or @racket[#f] when nothing took it.}
+@defproc[(row-drag-description [tag symbol?] [#:actions actions (non-empty-listof (or/c 'move 'copy)) '(move copy)]
+                               [#:on-end on-end (or/c #f symbol?) #f])
+         row-drag-description?]{What the rows of a described list or table drag: the value of its @racket[#:drag-row]. It is the row
+pressed, or every chosen row when that is one of them. The value dragged is a list of @racket[tag] and the rows' keys, and another
+application gets the rows' text, one below the other. @racket[on-end] is as for @racket[drag-description].}
+@defproc[(drop-description [id symbol?]
+                           [takes (non-empty-listof (or/c 'text 'html 'rtf 'files 'value (list/c 'value symbol?)))]
+                           [#:actions actions (non-empty-listof (or/c 'move 'copy)) '(move copy)]
+                           [#:places places (non-empty-listof (or/c 'before 'on 'after)) '(before after)])
+         drop-description?]{What may be dropped on a part of a described view: the value of its @racket[#:drop], which every kind has,
+or among the rows of a list or table, the value of its @racket[#:drop-row]. @racket[takes] says the forms it takes, the one it would
+rather have first; @racket['value] is any @tech{plain data} dragged in this application, and @racket[(list 'value _tag)] only a list
+that begins with @racket[_tag]. A drop is an event @racket[id] whose value is a @racket[dropped].
+
+@racket[places] is for @racket[#:drop-row]: before or after a row, or on it. The description is not asked while the drag goes on,
+so a drop that makes no sense, such as a folder in itself, arrives too, and its author ignores it.
+
+@racketblock[
+(list/data (list (item 1 "Milk") (item 2 "Bread")) #:key 'shopping
+           #:drag-row (row-drag-description 'thing #:actions '(move))
+           #:drop-row (drop-description 'moved '((value thing)) #:actions '(move)))
+(code:comment "Milk dropped after Bread:")
+(view-event 'moved 'shopping (dropped 'value '(thing 1) 'move 2 'after))]}
+@deftogether[(@defproc[(drag-description? [v any/c]) boolean?]
+              @defproc[(row-drag-description? [v any/c]) boolean?]
+              @defproc[(drop-description? [v any/c]) boolean?])]{Whether @racket[v] is one of these.}
+@defstruct*[dropped ([form (or/c 'text 'html 'rtf 'files 'value)] [value plain-data?] [action (or/c 'move 'copy)]
+                     [row plain-data?] [place (or/c #f 'before 'on 'after)]) #:prefab]{What was dropped, and as what: a string, a
+list of complete paths for @racket['files], or the value dragged. @racket[row] is the key of the row it was dropped at and
+@racket[place] where; in an empty list they are @racket[#f] and @racket['on], and outside a list both are @racket[#f].}
+
 @defstruct*[view-event ([id symbol?] [key plain-data?] [value plain-data?]) #:prefab]{Something happened in a
 described view: @racket[id] is the symbol the description gave, @racket[key] the key of the part it
 happened in, and @racket[value] what is new, or @racket[#f].}
