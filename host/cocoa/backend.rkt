@@ -539,4 +539,4 @@
            screens set-fullscreen! set-cursor!
            ;; the system answers at once
            (lambda (on-text) (on-text (clipboard-text)))
-           window-place to-front!))
+           window-place to-front! #f))

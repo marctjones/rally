@@ -9,7 +9,7 @@
 ;;
 ;;   surfaces   gfx?  ->gfx  image-gfx  measure-gfx  gfx-backing-scale  gfx-size
 ;;   mode       gfx-set-smoothing!   'aligned (snap to device pixels), 'smoothed, 'unsmoothed
-;;   fills      fill-rect!  fill-path!
+;;   fills      fill-rect!  fill-path!  clear-rect! (to transparent, on an image)
 ;;   strokes    stroke-line!  stroke-rect!  stroke-rounded-rect!
 ;;   paths      make-path  path-move-to!  path-line-to!  path-curve-to!  path-close!  path-scale!
 ;;   images     make-image  draw-image!
@@ -44,6 +44,7 @@
   [gfx-bitmap-target (-> gfx? (values (or/c #f image/c) real? real? (or/c #f (list/c real? real? real? real?))))]
   [gfx-set-smoothing! (-> gfx? (or/c 'aligned 'smoothed 'unsmoothed) void?)]
   [fill-rect! (-> gfx? color/c real? real? real? real? void?)]
+  [clear-rect! (-> gfx? real? real? real? real? void?)]
   [fill-rounded-rect! (-> gfx? color/c real? real? real? real? real? void?)]
   [fill-path! (-> gfx? color/c gfx-path? real? real? void?)]
   [stroke-line! (-> gfx? color/c dim/c real? real? real? real? void?)]
@@ -130,6 +131,12 @@
      (send dc set-pen no-pen)
      (send dc set-brush color 'solid)
      (send dc draw-rectangle x y w h)]))
+
+;; Makes the rectangle transparent: what a popup's own surface has for ground. Not for a painter: a surface that records
+;; does not take it.
+(define (clear-rect! g x y w h)
+  (when (gfx-ops g) (raise-argument-error 'clear-rect! "a surface that draws" g))
+  (call-with-clip g x y w h (lambda () (send (gfx-dc g) erase))))
 
 (define (stroke-line! g color width x0 y0 x1 y1)
   (cond

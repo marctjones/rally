@@ -52,24 +52,26 @@
       (set-property! content 'theme t)))
   (cond
     [(and want? (not shown))
-     (define anchor
-       (let ([p (element-parent el)] [a (property el 'anchor)])
-         (cond [(and p a) (let ([pb (element-absolute-bounds p)])
-                            (rect (+ (rect-x pb) (rect-x a)) (+ (rect-y pb) (rect-y a)) (rect-w a) (rect-h a)))]
-               [p (element-absolute-bounds p)]
-               [else (rect 0 0 0 0)])))
-     (define inset (if (property el 'match-width?) focus-margin 0))
-     (when (property el 'match-width?) (set-property! content 'min-width (max 0 (- (rect-w anchor) (* 2 inset)))))
      (hash-set! (element-data el) 'shown r)
      (root-open-overlay! r content #f #f
-                         #:anchor (rect (+ (rect-x anchor) inset) (rect-y anchor) (- (rect-w anchor) (* 2 inset))
-                                        (- (rect-h anchor) inset))
+                         ;; asked in each frame, after the window's layout, since what it is beside may move or grow
+                         #:anchor (lambda ()
+                                    (define a (anchor-of el))
+                                    (when (property el 'match-width?)
+                                      (set-property! content 'min-width (max 0 (rect-w a))))
+                                    a)
                          #:placement (property el 'placement)
                          #:modal? (property el 'modal?) #:from el
                          #:focus (and (property el 'modal?)
                                       (findf element-focusable? (cons content (element-descendants content))))
                          #:on-dismiss (lambda () (dismissed! el)))]
     [(and shown (not want?)) (hide! el)]))
+(define (anchor-of el)
+  (define p (element-parent el)) (define a (property el 'anchor))
+  (define inset (if (property el 'match-width?) focus-margin 0))
+  (define b (if p (element-absolute-bounds p) (rect 0 0 0 0)))
+  (define r (if (and p a) (rect-translate a (rect-x b) (rect-y b)) b))
+  (rect (+ (rect-x r) inset) (rect-y r) (max 0 (- (rect-w r) (* 2 inset))) (max 0 (- (rect-h r) inset))))
 (define (hide! el)
   (define shown (hash-ref (element-data el) 'shown #f))
   (when shown

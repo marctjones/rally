@@ -47,7 +47,7 @@
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
 (require racket/contract/base racket/list "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "drag.rkt" (only-in "keys.rkt" key-lookup) "theme.rkt" "tooltip.rkt"
-         (only-in "gfx.rkt" call-with-clip call-with-translation fill-rect!) (submod "gfx.rkt" recording) "private/display-difference.rkt")
+         (only-in "gfx.rkt" call-with-clip call-with-translation clear-rect! fill-rect! gfx?) (submod "gfx.rkt" recording) "private/display-difference.rkt")
 (define real/c (and/c real? (not/c negative?)))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (define key/c (or/c char? symbol?))
@@ -67,6 +67,13 @@
   [root-frame! (-> root? (listof rect?))]
   [root-paint! (->* (root? any/c) ((or/c #f (listof rect?))) void?)]
   [root-needs-frame? (-> root? boolean?)]
+  [struct popup-host ([room (-> (values real? real?))]
+                      [place! (-> element? rect? real? real? symbol? (or/c 'ltr 'rtl) (values real? real?))]
+                      [close! (-> element? any)])]
+  [rename set-root-popups! root-set-popup-host! (-> root? (or/c #f popup-host?) void?)]
+  [root-popup-damage (-> root? (listof (cons/c element? (listof rect?))))]
+  [root-paint-popup! (-> root? element? gfx? (listof rect?) void?)]
+  [root-dismiss-overlays! (-> root? void?)]
   [root-pointer! (->* (root? (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'wheel) real? real?)
                       (#:button (or/c 'left 'right 'middle) #:clicks exact-positive-integer? #:mods mods/c
                        #:dx real? #:dy real?)
@@ -95,7 +102,7 @@
   [root-set-theme! (-> root? (or/c #f theme/c) void?)]
   [root-theme-changed! (-> root? void?)]
   [root-open-overlay! (->* (root? element? (or/c #f real?) (or/c #f real?))
-                           (#:on-dismiss (-> any) #:focus (or/c #f element?) #:anchor (or/c #f rect?)
+                           (#:on-dismiss (-> any) #:focus (or/c #f element?) #:anchor (or/c #f rect? (-> rect?))
                             #:placement symbol? #:modal? boolean? #:from (or/c #f element?))
                            any)]
   [root-close-overlay! (-> root? element? any)]
@@ -125,12 +132,24 @@
               [settling #:mutable]    ; thunks to run once layout is done, newest first
               [press #:mutable]      ; a left press that may become a drag: (vector el x y), or #f
               [dragging #:mutable]   ; the drag there is, or #f
-              [drag-out #:mutable]))  ; the host's: (drag -> whether the system has taken it over)
+              [drag-out #:mutable]    ; the host's: (drag -> whether the system has taken it over)
+              [popups #:mutable]      ; the host's popup-host, or #f
+              [surfaced #:mutable]    ; the overlays' elements that have a popup of the host's
+              [popup-damage #:mutable]))  ; the last frame's: (cons element rects) for each of those with any
+
+;; Popups that may reach past the window's edge, for a host that has them (native windows of their own). One stays an
+;; overlay of this root, and its place stays in surface coordinates, only that it may lie outside the surface; so
+;; hits, focus, themes and accessibility need nothing for it. The host says where it goes, since on Wayland only
+;; the compositor knows, and shows it.
+;;   (room) -> (values w h)                            the largest a popup may be
+;;   (place! el anchor w h placement direction) -> (values x y)   in every frame while el has one: opens it at first
+;;   (close! el)
+(struct popup-host (room place! close!))
 
 ;; An overlay (a pop-up's menu, a context menu, a tooltip): an element tree of its own above the
 ;; main one, painted last. It is placed at x, y in surface coordinates, or beside an anchor
-;; rectangle by geom.rkt's popup-position ('below, 'right or 'pointer), flipping and shifting to
-;; stay inside the surface. A modal overlay (a menu) is hit and keeps the focus while it is open; a
+;; rectangle (or a thunk that gives one, asked in each frame, for what may move) by geom.rkt's popup-position ('below, 'right or 'pointer), flipping and shifting to
+;; stay inside the surface, or, where the host has popups of its own, on one of those (popup-host, above). A modal overlay (a menu) is hit and keeps the focus while it is open; a
 ;; press outside it, or Escape that nothing takes, closes the topmost and calls its on-dismiss. A
 ;; non-modal one (a tooltip) is never hit and takes no focus.
 (struct overlay (element x y anchor placement modal? on-dismiss return-focus))
@@ -139,7 +158,7 @@
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void])
   (check-free! 'make-root el)
-  (define r (root el w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f)))
+  (define r (root el w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) #f '() '()))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
@@ -166,7 +185,9 @@
 (define (root-theme-changed! r)
   (for ([top (in-list (cons (root-element r) (map overlay-element (root-overlays r))))])
     (invalidate-subtree! top '(style measure paint accessibility)))
-  (set-root-damage! r (list (rect 0 0 (root-width r) (root-height r)))))
+  (damage-everything! r))
+(define (damage-everything! r)
+  (set-root-damage! r (cons (rect 0 0 (root-width r) (root-height r)) (map element-bounds (root-surfaced r)))))
 
 ;; The theme an element is drawn and styled with: its own or inherited 'theme, else the root's.
 (define (element-theme el)
@@ -274,9 +295,10 @@
     (set-root-width! r w) (set-root-height! r h)
     (when (not (= scale (root-scale r)))
       (set-root-scale! r scale)
-      (invalidate-subtree! (root-element r) '(measure)))
+      (for ([top (in-list (cons (root-element r) (map overlay-element (root-overlays r))))])
+        (invalidate-subtree! top '(measure))))
     (set-root-layout?! r #t)
-    (set-root-damage! r (list (rect 0 0 w h)))))
+    (damage-everything! r)))
 
 ;; What layout put off (element-after-layout!), in the order it came up. It may mark the tree dirty again.
 (define (settle! r)
@@ -292,6 +314,7 @@
 (define (root-close! r)
   (for ([el (in-list (cons (root-element r) (map overlay-element (root-overlays r))))]) (set-element-owner! el #f))
   (end-drag! r #f)
+  (for ([el (in-list (root-surfaced r))]) (leave-surface! r el))
   (set-root-overlays! r '())
   (set-root-wakes! r (hasheq))
   (settle! r))
@@ -317,28 +340,60 @@
     (settle! r)
     (when (and (< n 3) (or (pair? (root-style-dirty r)) (root-layout? r) (pair? (root-boundaries r))))
       (pass (add1 n))))
-  (for ([o (in-list (root-overlays r))])
-    (define el (overlay-element o))
-    (define s (layout-child! el (bc 0 (root-width r) 0 (root-height r))))
-    (define-values (x y)
-      (if (overlay-anchor o)
-          (popup-position (overlay-anchor o) (size-w s) (size-h s) (rect 0 0 (root-width r) (root-height r))
-                          #:placement (overlay-placement o) #:direction (property el 'direction))
-          (values (max 0 (min (overlay-x o) (- (root-width r) (size-w s))))
-                  (max 0 (min (overlay-y o) (- (root-height r) (size-h s)))))))
-    (place-child! el x y)
-    (define b (element-bounds el))
-    (unless (equal? b (element-datum el 'placed #f))
-      (hash-set! (element-data el) 'placed b)
-      (set-root-damage! r (cons b (root-damage r)))))
+  (place-overlays! r)
   (settle! r)            ; what the overlays' layout left
   (let-go-of-gone! r)
   (for ([h (in-list (root-frame-hooks r))]) (h r))
   (damage-differences! r)
   (define window (rect 0 0 (root-width r) (root-height r)))
-  (define d (merge-damage (for/list ([b (in-list (root-damage r))]) (rect-intersect b window))))
+  (define (within b) (merge-damage (for/list ([d (in-list (root-damage r))]) (rect-intersect d b))))
+  (define d (within window))
+  (set-root-popup-damage! r (for*/list ([el (in-list (root-surfaced r))] [d (in-value (within (element-bounds el)))] #:unless (null? d))
+                              (cons el d)))
   (set-root-damage! r '())
   d)
+
+;; Lays out and places the overlays, the lowest first. One beside an anchor goes to a popup of the host's, where there
+;; are any, when its own side of the anchor has no room for it in the window, or when one below it has such a popup, which
+;; would cover it. It keeps the popup until it closes.
+(define (place-overlays! r)
+  (define window (rect 0 0 (root-width r) (root-height r)))
+  (define host (root-popups r))
+  (define-values (room-w room-h)
+    (if (and host (ormap overlay-anchor (root-overlays r))) ((popup-host-room host)) (values 0 0)))
+  (for/fold ([on-surface? #f]) ([o (in-list (reverse (root-overlays r)))])
+    (define el (overlay-element o))
+    (define anchor (let ([a (overlay-anchor o)]) (if (procedure? a) (a) a)))
+    (define free? (and host anchor #t))
+    (define-values (most-w most-h)
+      (if free? (values (max room-w (root-width r)) (max room-h (root-height r))) (values (root-width r) (root-height r))))
+    ;; as wide as its content wants to be: one that takes all the width it is offered would be as wide as the display
+    (define s (layout-child! el (bc 0 (if anchor (min most-w (size-w (intrinsic-size el))) most-w) 0 most-h)))
+    (define-values (w h) (values (size-w s) (size-h s)))
+    (define direction (property el 'direction))
+    (define (beside where) (popup-position anchor w h where #:placement (overlay-placement o) #:direction direction))
+    (define (fits?) (let-values ([(x y) (beside everywhere)]) (equal? (rect-intersect (rect x y w h) window) (rect x y w h))))
+    (define surface? (and free? (or on-surface? (and (memq el (root-surfaced r)) #t) (not (fits?)))))
+    (when (and surface? (not (memq el (root-surfaced r))))
+      (set-root-surfaced! r (cons el (root-surfaced r)))
+      (add-damage! r (element-bounds el)))   ; it leaves the window
+    (define-values (x y)
+      (cond [surface? ((popup-host-place! host) el anchor w h (overlay-placement o) direction)]
+            [anchor (beside window)]
+            [else (values (max 0 (min (overlay-x o) (- (root-width r) w))) (max 0 (min (overlay-y o) (- (root-height r) h))))]))
+    (place-child! el x y)
+    (define b (element-bounds el))
+    (unless (equal? b (element-datum el 'placed #f))
+      (hash-set! (element-data el) 'placed b)
+      (set-root-damage! r (cons b (root-damage r))))
+    (or on-surface? surface?))
+  (void))
+(define everywhere (rect -1e9 -1e9 2e9 2e9))
+(define (leave-surface! r el)
+  (when (memq el (root-surfaced r))
+    (set-root-surfaced! r (remq el (root-surfaced r)))
+    (set-root-popup-damage! r (filter (lambda (d) (not (eq? (car d) el))) (root-popup-damage r)))
+    ((popup-host-close! (root-popups r)) el)))
 
 ;; Paints the tree into surface g, inside each damage rectangle (all of it when rects is #f), over the
 ;; theme's window colour. The ground of a rectangle is laid as it is painted and not before: two may
@@ -352,11 +407,23 @@
                     (lambda ()
                       (fill-rect! g ground (rect-x clip) (rect-y clip) (rect-w clip) (rect-h clip))
                       (paint-element (root-element r) g clip 0 0 #f)
-                      (for ([o (in-list (reverse (root-overlays r)))]) (paint-element (overlay-element o) g clip 0 0 #f)))))
+                      (for ([o (in-list (reverse (root-overlays r)))] #:unless (memq (overlay-element o) (root-surfaced r)))
+                        (paint-element (overlay-element o) g clip 0 0 #f)))))
   (define check (current-replay-check))
   (when check
     (check-replays (root-element r) g check)
     (for ([o (in-list (root-overlays r))]) (check-replays (overlay-element o) g check))))
+
+;; Paints an overlay that has a popup of the host's into g, whose top left corner is the overlay's, inside each of rects,
+;; which are in surface coordinates, as root-popup-damage gives them. Its corners may be round, so the ground is clear.
+(define (root-paint-popup! r el g rects)
+  (define b (element-bounds el))
+  (call-with-translation g (- (rect-x b)) (- (rect-y b))
+    (lambda ()
+      (for ([c (in-list rects)])
+        (clear-rect! g (rect-x c) (rect-y c) (rect-w c) (rect-h c))
+        (call-with-clip g (rect-x c) (rect-y c) (rect-w c) (rect-h c) (lambda () (paint-element el g c 0 0 #f))))))
+  (void))
 
 ;; Under `current-replay-check`: after a paint, every element on screen whose list is kept, in the damage
 ;; or not, is compared with what its painter draws now. One still marked for paint is left out: damage
@@ -960,6 +1027,7 @@
   (define o (findf (lambda (o) (eq? (overlay-element o) el)) (root-overlays r)))
   (when o
     (define b (element-bounds el))
+    (leave-surface! r el)
     (set-root-overlays! r (remq o (root-overlays r)))
     (set-root-damage! r (cons b (root-damage r)))
     ;; a press inside the popup ends with it; one elsewhere (a thumb held while a tooltip goes) goes on
@@ -977,6 +1045,12 @@
   (define o (car (modal-overlays r)))
   (root-close-overlay! r (overlay-element o))
   (perform (overlay-on-dismiss o)))
+
+;; What a person's turning to something else does, as a press on the title bar or in another program: menus close, as for a
+;; press outside them, and so does a tooltip.
+(define (root-dismiss-overlays! r)
+  (hide-tooltip! r)
+  (for ([_ (in-list (modal-overlays r))] #:when (pair? (modal-overlays r))) (dismiss-top! r)))
 
 (define (root-overlays* r) (map overlay-element (root-overlays r)))
 

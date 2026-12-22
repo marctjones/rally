@@ -664,4 +664,4 @@
              (unless (gwin-closed? gw)
                (call-as-atomic (lambda () (gtk_widget_set_cursor_from_name (gwin-area gw) (symbol->string shape))))))
            request-clipboard-text!
-           window-place to-front!))
+           window-place to-front! #f))
