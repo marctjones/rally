@@ -16,7 +16,8 @@
 ;;   #:cells (item -> list of strings: the second and later columns of a list with columns) and
 ;;   #:dimmed? (item -> boolean: drawn in the disabled ink, but still chosen like any row) and
 ;;   #:checked? (item -> #f, 'off or 'on: a check item's state, as a menu's toggles have; #f for
-;;   an item that is not a check item)
+;;   an item that is not a check item) and #:mnemonic (item -> the place in its label of the letter that runs it, or #f:
+;;   a view with show-mnemonics underlines it)
 ;;   and what a row means to Copy, Find and commands: #:presents (item -> value, default the item
 ;;   itself; opaque to Rally) and #:text (item -> string, default its label), read only when asked
 ;;       children: item -> list, asked only when the item is open (or to see whether it has any,
@@ -47,7 +48,7 @@
                      #:enabled? item-pred/c #:detail item-fn/c #:separator? (or/c #f item-pred/c)
                      #:cells (-> any/c (listof string?)) #:dimmed? item-pred/c
                      #:checked? (-> any/c (or/c #f 'off 'on))
-                     #:popup (-> any/c (or/c #f 'closed 'open))
+                     #:popup (-> any/c (or/c #f 'closed 'open)) #:mnemonic (-> any/c (or/c #f exact-nonnegative-integer?))
                      #:presents item-fn/c #:text (or/c #f (-> any/c string?)))
                     item-source?)]
   [tree-source (->* ((or/c list? items?) (-> any/c (or/c list? items?)))
@@ -55,7 +56,7 @@
                      #:enabled? item-pred/c #:detail item-fn/c #:separator? (or/c #f item-pred/c)
                      #:cells (-> any/c (listof string?)) #:dimmed? item-pred/c
                      #:checked? (-> any/c (or/c #f 'off 'on))
-                     #:popup (-> any/c (or/c #f 'closed 'open))
+                     #:popup (-> any/c (or/c #f 'closed 'open)) #:mnemonic (-> any/c (or/c #f exact-nonnegative-integer?))
                      #:presents item-fn/c #:text (or/c #f (-> any/c string?)))
                     item-source?)]
   [item-source? (-> any/c boolean?)]
@@ -66,6 +67,7 @@
   [source-dimmed? (-> item-source? any/c boolean?)]
   [source-checked (-> item-source? any/c (or/c #f 'off 'on))]
   [source-popup (-> item-source? any/c (or/c #f 'closed 'open))]
+  [source-mnemonic (-> item-source? any/c (or/c #f exact-nonnegative-integer?))]
   [source-presents (-> item-source? any/c any/c)]
   [source-text (-> item-source? any/c string?)]
   [source-separator? (-> item-source? any/c boolean?)]
@@ -87,23 +89,25 @@
   [rows-parent-index (-> rows? exact-nonnegative-integer? (or/c #f exact-nonnegative-integer?))]))
 
 ;; leaf?: #f for a tree whose items are leaves when they have no children just now
-(struct item-source (roots children label icon key leaf? tree? enabled? detail separator? cells dimmed? checked presents text popup))
+(struct item-source (roots children label icon key leaf? tree? enabled? detail separator? cells dimmed? checked presents text popup mnemonic))
 (struct source-row (item key depth kind) #:transparent)
 
 (define (list-source items #:label [label ~a] #:icon [icon (const #f)] #:key [key values]
                      #:enabled? [enabled? (const #t)] #:detail [detail (const #f)] #:separator? [sep? #f]
                      #:cells [cells (const '())] #:dimmed? [dimmed? (const #f)] #:checked? [checked (const #f)] #:popup [popup (const #f)]
+                     #:mnemonic [mnemonic (const #f)]
                      #:presents [presents values] #:text [text #f])
   (item-source (as-items items) (const '()) label icon key (const #t) #f
-               enabled? detail sep? cells dimmed? checked presents text popup))
+               enabled? detail sep? cells dimmed? checked presents text popup mnemonic))
 
 (define (tree-source roots children #:label [label ~a] #:icon [icon (const #f)] #:key [key values]
                      #:leaf? [leaf? #f]
                      #:enabled? [enabled? (const #t)] #:detail [detail (const #f)] #:separator? [sep? #f]
                      #:cells [cells (const '())] #:dimmed? [dimmed? (const #f)] #:checked? [checked (const #f)] #:popup [popup (const #f)]
+                     #:mnemonic [mnemonic (const #f)]
                      #:presents [presents values] #:text [text #f])
   (item-source (as-items roots) children label icon key
-               leaf? #t enabled? detail sep? cells dimmed? checked presents text popup))
+               leaf? #t enabled? detail sep? cells dimmed? checked presents text popup mnemonic))
 
 ;; A list is copied into a vector once, so reading by position is fast; anything else is read where it is.
 (define (as-items xs) (if (list? xs) (list->vector xs) xs))
@@ -114,6 +118,7 @@
 (define (source-dimmed? s it) (and ((item-source-dimmed? s) it) #t))
 (define (source-checked s it) ((item-source-checked s) it))
 (define (source-popup s it) ((item-source-popup s) it))
+(define (source-mnemonic s it) ((item-source-mnemonic s) it))
 (define (source-presents s it) ((item-source-presents s) it))
 (define (source-text s it) ((or (item-source-text s) (item-source-label s)) it))
 (define (source-separator? s it) (let ([f (item-source-separator? s)]) (and f (f it) #t)))

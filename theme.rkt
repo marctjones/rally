@@ -104,10 +104,12 @@
           'list-marker 2       ; the selected row's accent marker
           'mark-size 16        ; a check box, a radio button, a switch's height (it is twice as wide), a slider's thumb
           'control-height 22   ; a button's, a field's and a pop-up's box (density sets it in a Fluent theme)
+          ;; a drawn menu bar: how high it and a title in it are, a title's text from its sides, its highlight's corners
+          'menu-bar-height 28 'menu-title-height 22 'menu-title-padding 10 'menu-title-radius 3
           'motion-fast 150 'motion-normal 250 'motion-loop 2000)) ; how long a change takes, and once round, in ms
 
 (define default-axes
-  (hasheq 'scheme 'light 'density 'compact 'os (case (system-type 'os) [(macosx) 'macos] [(windows) 'windows] [else 'linux])
+  (hasheq 'scheme 'light 'density 'compact 'os (case (system-type 'os) [(macosx) 'macos] [(windows) 'windows] [else 'linux]) 'desktop #f
           'reduced-motion? #f 'reduced-transparency? #f 'primary-modifier (if (eq? (system-type 'os) 'macosx) 'cmd 'ctrl)
           'dialog-buttons (if (eq? (system-type 'os) 'windows) '(ok cancel) '(cancel ok))
           'overlay-scrollbars? (eq? (system-type 'os) 'macosx) 'springy-scrolling? (eq? (system-type 'os) 'macosx)))

@@ -27,7 +27,7 @@
 ;; A translucent token is flattened onto the window's ground, but for smoke, which dims what is under it.
 ;; High contrast is Rally's own: every token maps to one of eight system colours, modelled on
 ;; Windows' "High Contrast Black" and "High Contrast White", so a test can hold its text to 7:1.
-(require "../theme.rkt" "../font.rkt" "../style.rkt" "../motion.rkt" "../color.rkt" "../paint.rkt" (only-in "../effect.rkt" blur-filter) "../material.rkt" "../fonts.rkt" "../system-look.rkt" "fluent-tokens.rkt"
+(require (only-in racket/string string-split) "../theme.rkt" "../font.rkt" "../style.rkt" "../motion.rkt" "../color.rkt" "../paint.rkt" (only-in "../effect.rkt" blur-filter) "../material.rkt" "../fonts.rkt" "../system-look.rkt" "fluent-tokens.rkt"
          (only-in "../elements/slider.rkt" slider-style-names) (only-in "../elements/progress.rkt" progress-style-names)
          (only-in "../elements/text-field.rkt" text-field-style-names) (only-in "../elements/stepper.rkt" stepper-style-names)
          (only-in "../elements/text-view.rkt" text-view-style-names) (only-in "../elements/menu-strip.rkt" menu-strip-style-names)
@@ -164,7 +164,8 @@
    ;; a drawn menu bar (Windows, Linux): the band and its bottom line, a title's highlight
    'menu-strip
    (element-style #:for menu-strip
-                  [background #f border 'divider foreground 'text radius 'radius-sm]
+                  [background #f border 'divider foreground 'text radius 'menu-title-radius control-height 'menu-bar-height]
+                  [#:part title control-height 'menu-title-height padding-x 'menu-title-padding]
                   [#:part hover background 'subtle-hover foreground 'text]
                   [#:part open background 'subtle-pressed foreground 'text])
    'scroll-area
@@ -416,6 +417,19 @@
 ;; macOS draws slightly rounder corners (design §10, per-platform adaptation).
 (define (radii os) (if (eq? os 'macos) (hasheq 'radius-sm 5 'radius-md 6 'radius-lg 10) (hasheq 'radius-sm 4 'radius-md 4 'radius-lg 8)))
 
+;; A drawn menu bar, as each desktop has its own (#87). Windows 11: WinUI's MenuBar_themeresources.xaml (a bar of 40 with
+;; titles of 32, 4 around each, text 10 from the sides). GNOME: libadwaita's _menus.scss (a line of text with 4 above and
+;; below and 8 beside it, over a line of 1; corners as a button's). KDE: Breeze's breezemetrics.h (6 above and below, 10
+;; beside; frames' corners of 5). A title is never lower than the density's controls, so that a finger can hit it.
+(define (menu-bar-metrics os desktop control scale)
+  (define (over-text pad) (max control (+ (round (* 20 scale)) (* 2 pad))))   ; 20: a line of either's text
+  (define-values (title around padding radius)
+    (cond [(eq? os 'windows) (values control 8 10 4)]
+          [(eq? os 'macos) (values control 6 10 5)]   ; never shown: macOS has a bar of its own
+          [(eq? desktop 'kde) (values (over-text 6) 1 10 5)]
+          [else (values (over-text 4) 1 8 9)]))
+  (hasheq 'menu-title-height title 'menu-bar-height (+ title around) 'menu-title-padding padding 'menu-title-radius radius))
+
 ;; Type ramp (design §10): pixel sizes; body-strong is body in semibold.
 (define type-sizes (hasheq 'caption 12 'body 14 'body-strong 14 'subtitle 20 'title 28 'display 40))
 ;; Motion (design §10): durations in milliseconds (loop: once round, for what goes on), all zero under reduced motion.
@@ -426,13 +440,16 @@
     (values role (font #:family (or face 'system) #:size (* px scale) #:weight (if (memq role '(body-strong subtitle title display)) 'semibold 'normal)))))
 
 (define this-os (case (system-type 'os) [(macosx) 'macos] [(windows) 'windows] [else 'linux]))
+;; Which of Linux's desktops: XDG_CURRENT_DESKTOP is a list, as "ubuntu:GNOME". One that is neither is taken for GNOME.
+(define this-desktop (if (member "KDE" (string-split (or (getenv "XDG_CURRENT_DESKTOP") "") ":")) 'kde 'gnome))
 
 (define (fluent-theme #:scheme [scheme 'light] #:accent [accent #f] #:density [density 'compact]
-                      #:os [os this-os] #:reduced-motion? [reduced-motion? #f] #:reduced-transparency? [reduced-transparency? #f] #:font-face [face #f] #:text-scale [text-scale 1])
+                      #:os [os this-os] #:desktop [desktop this-desktop] #:reduced-motion? [reduced-motion? #f] #:reduced-transparency? [reduced-transparency? #f] #:font-face [face #f] #:text-scale [text-scale 1])
   (unless (memq scheme '(light dark high-contrast high-contrast-light))
     (raise-argument-error 'fluent-theme "(or/c 'light 'dark 'high-contrast 'high-contrast-light)" scheme))
   (unless (hash-ref density-metrics density #f)
     (raise-argument-error 'fluent-theme "(or/c 'compact 'normal 'touch)" density))
+  (unless (memq desktop '(gnome kde)) (raise-argument-error 'fluent-theme "(or/c 'gnome 'kde)" desktop))
   (define ramp (type-ramp (or face (ensure-inter!)) text-scale))
   (define density-set (hash-update (hash-ref density-metrics density) 'control-height (lambda (h) (round (* h text-scale)))))
   (make-theme
@@ -441,10 +458,10 @@
    #:type ramp
    #:controls default-control-themes
    #:effects (effects-of scheme)
-   #:metrics (hash-union (hash-union density-set (radii os))
+   #:metrics (hash-union (hash-union density-set (radii os)) (menu-bar-metrics os desktop (hash-ref density-set 'control-height) text-scale)
                          (for/hasheq ([(k v) (in-hash motion-durations)])
                            (values (string->symbol (format "motion-~a" k)) (if reduced-motion? 0 v))))
-   #:axes (hasheq 'scheme scheme 'density density 'os os 'reduced-motion? reduced-motion? 'reduced-transparency? reduced-transparency?
+   #:axes (hasheq 'scheme scheme 'density density 'os os 'desktop (and (eq? os 'linux) desktop) 'reduced-motion? reduced-motion? 'reduced-transparency? reduced-transparency?
                   'primary-modifier (if (eq? os 'macos) 'cmd 'ctrl)
                   'dialog-buttons (if (eq? os 'windows) '(ok cancel) '(cancel ok))
                   'overlay-scrollbars? (eq? os 'macos) 'springy-scrolling? (and (eq? os 'macos) (not reduced-motion?)))

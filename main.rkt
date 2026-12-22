@@ -10,7 +10,7 @@
  (only-in "controls/combo-box.rkt" combo-box combo-box-open? combo-box-text-field combo-box? has-the-words?)
  (only-in "controls/data-grid.rkt" data-grid data-grid-cell-bar data-grid-view data-grid?)
  (only-in "controls/icon-button.rkt" icon icon-button icon-button-style-names icon-button?)
- (only-in "controls/menu.rkt" menu menu-entry? menu-separator menu-set-entries! menu-style-names menu? submenu)
+ (only-in "controls/menu.rkt" menu menu-entry? menu-separator menu-set-entries! menu-show-mnemonics! menu-style-names menu? submenu)
  (only-in "controls/number-field.rkt" number->text number-field number-field-text-field number-field? step-number text->number)
  (only-in "controls/record-form.rkt" check-entry choice-entry form-entry form-entry-label form-entry-make form-entry? form-field form-field? number-entry record-field record-form record-form-check! record-form-control record-form-pending record-form-reset! record-form? text-area-entry text-entry)
  (only-in "controls/simple.rkt" button button? checkbox checkbox-style-names checkbox? radio-button-style-names radio-group radio-group-selection radio-group? switch switch-style-names switch? text text-type text?)
@@ -54,7 +54,7 @@
  (only-in "item-source.rkt" item-source? list-source rows? tree-source)
  (only-in "items.rkt" gen:items items->list items-append! items-arriving items-change items-change-at items-change-count items-change-kind items-change-to items-change? items-changes-since items-count items-filter items-index-after items-insert! items-map items-move! items-ref items-remove! items-reset! items-revision items-set! items-sort items-touch! items? mutable-items mutable-items-treelist mutable-items?)
  (only-in "keys.rkt" current-key-os default-text-keymap key-spec/c)
- (only-in "layout.rkt" auto column column? fr fr-weight fr? grid grid-type grid? px row row? stack stack-type stack? wrap-row wrap-row-type wrap-row?)
+ (only-in "layout.rkt" auto column column? fr fr-weight fr? grid grid-type grid? overflowing-elements px row row? stack stack-type stack? wrap-row wrap-row-type wrap-row?)
  (only-in "live.rkt" run-live)
  (only-in "menu-bar.rkt" bar-menu menu-bar menu-separator? shortcut->string)
  (only-in "motion.rkt" cubic-bezier cubic-bezier? easing/c spring transition transition?)
@@ -450,6 +450,7 @@
  menu-separator
  menu-separator?
  menu-set-entries!
+ menu-show-mnemonics!
  menu-strip-style-names
  menu-style-names
  menu?
@@ -476,6 +477,7 @@
  open-document-window
  open-inspector
  open-window
+ overflowing-elements
  pages->pdf
  paginate
  parse-number
