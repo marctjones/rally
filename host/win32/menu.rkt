@@ -11,7 +11,7 @@
 ;; Icons: a bitmap with alpha for each name, greyed for a command that is off, in the menu's text colour. Each is made
 ;; once and kept, so there are at most two for an icon however often menus change.
 ;;
-;; Shortcuts: Windows shows a command's shortcut as text after a tab; the backend matches keys
+;; Shortcuts: Windows shows a command's first shortcut as text after a tab; the backend matches keys
 ;; against (menu-shortcut-action st mods key) before they reach Rally, as AppKit matches key
 ;; equivalents.
 ;;
@@ -55,7 +55,7 @@
                                    [else (string-upcase (symbol->string k))])))
                "+"))
 (define (item-text c)
-  (define s (menu-command*-shortcut c))
+  (define s (menu-command-shortcut c))
   (string-append (menu-label (menu-command*-label c)) (if s (string-append "\t" (shortcut-text s)) "")))
 (define (shown-of item)
   (if (menu-separator? item)
@@ -150,14 +150,16 @@
        (set! labels-changed? #t))
      (set-menu-state-menus! st kept)
      (set-menu-state-labels! st (for/list ([m (in-list menus)]) (menu-label (bar-menu*-label m))))
-     (define-values (actions keys)
-       (for*/fold ([actions (hasheqv)] [keys (hash)])
-                  ([(m i) (in-indexed menus)] [(c j) (in-indexed (items-of m))] #:unless (menu-separator? c))
-         (define s (menu-command*-shortcut c))
-         (values (hash-set actions (command-id i j) (menu-command*-action c))
-                 (if (and s (menu-command*-enabled? c))
-                     (hash-set keys (shortcut-id (shortcut-mods s) (shortcut-key s)) (menu-command*-action c))
-                     keys))))
+     (define actions
+       (for*/hasheqv ([(m i) (in-indexed menus)] [(c j) (in-indexed (items-of m))] #:unless (menu-separator? c))
+         (values (command-id i j) (menu-command*-action c))))
+     ;; the keys that menus show after the others, so that one is its command's whatever else has it
+     (define (keys-of pick)
+       (for*/list ([m (in-list menus)] [c (in-list (items-of m))] #:when (and (menu-command*? c) (menu-command*-enabled? c))
+                   [s (in-list (pick c))])
+         (cons (shortcut-id (shortcut-mods s) (shortcut-key s)) (menu-command*-action c))))
+     (define (shown c) (let ([s (menu-command-shortcut c)]) (if s (list s) '())))
+     (define keys (make-immutable-hash (append (keys-of menu-command*-shortcuts) (keys-of shown))))
      (set-menu-state-actions! st actions)
      (set-menu-state-keys! st keys)
      (cond [new? (SetMenu hwnd bar)]

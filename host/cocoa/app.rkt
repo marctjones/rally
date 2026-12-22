@@ -65,7 +65,7 @@
 (define no-activate? (or (equal? (getenv "RALLY_NO_ACTIVATE") "1") (equal? (getenv "RALLY_HIDDEN") "1")))
 ;; RALLY_HIDDEN=1 (the same, and more): nothing shows. Each window is where it would be, on its display, so it has
 ;; that display's link, scale and work area; but it is as good as transparent, lets the pointer through, and is left
-;; out of Mission Control. A native menu shows all the same: AppKit makes its window. So does a window made full
+;; out of Mission Control. A native menu shows all the same: AppKit makes its window. A file panel may: another process makes it. So does a window made full
 ;; screen, for which the display changes to another space (#309).
 (define hidden? (equal? (getenv "RALLY_HIDDEN") "1"))
 

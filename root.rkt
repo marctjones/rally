@@ -74,6 +74,7 @@
   [root-scale (-> root? (and/c real? positive?))]
   [root-resize! (->* (root? real/c real/c) ((and/c real? positive?)) void?)]
   [root-frame! (-> root? (listof rect?))]
+  [root-natural-size (->* (root?) ((or/c #f (>=/c 0))) (values real? real?))]
   [root-paint! (->* (root? any/c) ((or/c #f (listof rect?))) void?)]
   [root-needs-frame? (-> root? boolean?)]
   [struct popup-host ([room (-> (values real? real?))]
@@ -379,17 +380,32 @@
 
 ;; One frame: styles, then layout, then the damage to repaint (surface coordinates), which it clears.
 (define (root-frame! r) (begin-frame! r) (in-frame r (lambda () (make-frame! r))))
+(define (restyle! r)
+  (define dirty (remove-duplicates (root-style-dirty r) eq?))
+  (set-root-style-dirty! r '())
+  (for ([el (in-list dirty)])
+    (define s0 (element-style-map el))
+    (apply-style! el (element-theme el))
+    (unless (equal? s0 (element-style-map el))
+      (invalidate! el '(measure paint)))))
+;; The size the tree takes when nothing holds it: its natural width, or w, and the height it has at that width with no
+;; end to it, so text that wraps counts with all its lines. The next frame lays the tree out in the surface again.
+(define (root-natural-size r [w #f])
+  (define el (root-element r))
+  (define s
+    (let pass ([n 0])
+      (restyle! r)
+      (define width (or w (size-w (intrinsic-size el))))
+      (define s (layout-child! el (bc width width 0 +inf.0)))
+      (if (and (< n 3) (pair? (root-style-dirty r))) (pass (add1 n)) s)))   ; layout made elements, not styled yet
+  (set-root-layout?! r #t)
+  ((root-request r))
+  (values (size-w s) (size-h s)))
 (define (make-frame! r)
   ;; Layout can insert elements (a signal-view makes its child when measured): they are styled and laid
   ;; out again before anything paints, so no element is ever drawn without its style. A few passes at most.
   (let pass ([n 0])
-    (define dirty (remove-duplicates (root-style-dirty r) eq?))
-    (set-root-style-dirty! r '())
-    (for ([el (in-list dirty)])
-      (define s0 (element-style-map el))
-      (apply-style! el (element-theme el))
-      (unless (equal? s0 (element-style-map el))
-        (invalidate! el '(measure paint))))
+    (restyle! r)
     (when (root-layout? r)
       (set-root-layout?! r #f)
       (define el (root-element r))

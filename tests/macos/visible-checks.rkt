@@ -1,10 +1,11 @@
 #lang racket/base
-;; What needs a native menu open. It shows on the screen, whatever RALLY_HIDDEN says, because AppKit makes a menu's
-;; window (#309); so it is apart from cocoa-host-checks.rkt, and needs RALLY_ON_SCREEN=1.
-(require rackunit ffi/unsafe ffi/unsafe/objc
+;; What shows on the screen whatever RALLY_HIDDEN says, apart from cocoa-host-checks.rkt, and run only with
+;; RALLY_ON_SCREEN=1: a native menu, whose window AppKit makes, and one open panel, which another process of the
+;; system's makes (#309). The panel is in a new folder with one file, so it shows none of the person's.
+(require rackunit racket/file ffi/unsafe ffi/unsafe/objc
          "../../layout.rkt" "../../elements/text.rkt" "../../theme/default.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-handle) "../on-screen.rkt" "support.rkt")
-(unless (on-screen? "the check of an open native menu" #:hidden? #f) (exit 0))
+(unless (on-screen? "the check of a native menu and an open panel" #:hidden? #f) (exit 0))
 (define _NSPoint (from "ffi.rkt" '_NSPoint))
 (define make-NSPoint (from "ffi.rkt" 'make-NSPoint))
 (define NSPoint-x (from "ffi.rkt" 'NSPoint-x))
@@ -51,3 +52,27 @@
   (check-not-false (sync/timeout 5 other) "a sleeping thread woke while the menu was open")
   (settle)
   (window-close! w2) (settle))
+
+(test-case "an open panel is a sheet on the window, in the folder asked for; cancelling it answers #f"
+  (define dir (make-temporary-directory "rally-panel-~a"))
+  (dynamic-wind
+   void
+   (lambda ()
+     (display-to-file "a note" (build-path dir "note.md"))
+     (define w2 (open-window (column #:grow 1 (text "panel")) #:title "Rally panel" #:width 640 #:height 420 #:theme light-theme))
+     (define win2 (nswin-of (native-window-handle w2)))
+     (settle)
+     (define got 'none)
+     (choose-file w2 'open (lambda (paths) (set! got paths)) #:title "Rally's check: it closes by itself" #:directory dir
+                  #:filters '(("Markdown" ("*.md"))))
+     (step-until (lambda () (tell win2 attachedSheet)) 5000)
+     (define sheet (tell win2 attachedSheet))
+     (check-not-false sheet)
+     (when sheet
+       (check-equal? (file-or-directory-identity (ns->string (tell (tell sheet directoryURL) path))) (file-or-directory-identity dir))
+       (check-equal? (tell #:type _long (tell sheet allowedContentTypes) count) 1 "the filter's type, as content types (#76)")
+       (tellv sheet cancel: #f)
+       (step-until (lambda () (not (eq? got 'none))) 5000)
+       (check-false got))
+     (window-close! w2) (settle))
+   (lambda () (delete-directory/files dir))))

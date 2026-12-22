@@ -8,7 +8,7 @@
 ;;       id        a symbol, how views written as data and tests name it
 ;;       title     what a person reads; "&" may mark a mnemonic, as in menu-bar.rkt
 ;;       keys      its shortcuts, each a key or a list of modifiers ending in one ('meta is Command
-;;                 on macOS and Control elsewhere); a menu shows the first
+;;                 on macOS and Control elsewhere); a menu shows the first, and each runs it
 ;;       enabled?  a boolean, or a signal of one, which menus, buttons and keys follow
 ;;       checked?  for a command that is on or off (Show Toolbar): a boolean or a signal of one, which a
 ;;                 menu's check mark and a toolbar's toggle follow. 'none, the default: not a check item

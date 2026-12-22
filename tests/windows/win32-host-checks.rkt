@@ -171,7 +171,7 @@
   (define ran 0)
   (define saved 0)
   (define (bar n)
-    (menu-bar (bar-menu "File" (menu-command (format "Open ~a" n) (lambda () (set! ran (add1 ran))) #:shortcut '(control #\o))
+    (menu-bar (bar-menu "File" (menu-command (format "Open ~a" n) (lambda () (set! ran (add1 ran))) #:shortcut '((control #\o) (control #\j)))
                         menu-separator
                         (menu-command "Save" (lambda () (set! saved (add1 saved))) #:enabled? (even? n) #:checked? (odd? n)
                                       #:shortcut '(control #\s)))
@@ -202,6 +202,8 @@
   (define text-before (text-field-value name))
   (with-keys-down (list VK_CONTROL) (lambda () (key! (char->integer #\O))))
   (check-equal? ran 2 "a shortcut runs its command")
+  (with-keys-down (list VK_CONTROL) (lambda () (key! (char->integer #\J))))
+  (check-equal? ran 3 "so does its second, which the menu does not show (#296)")
   (check-equal? (text-field-value name) text-before)
   ;; Save is disabled at n = 1000? No: even, so enabled
   (with-keys-down (list VK_CONTROL) (lambda () (key! (char->integer #\S))))

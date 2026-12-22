@@ -218,8 +218,8 @@
                                  form
                                  (text "Choose a card, or make a new one." #:visible? (signal-map not chosen?))))
              status)
-     #:width 760 #:height 480 #:can-close? (files-can-close? files)))
-  (files-attach! files)
+     #:title (files-name files) #:edited? unsaved? #:file (files-path files)
+     #:width 760 #:height 480 #:can-close? (files-leave! files)))
   (set-menu-bar!
    (menu-bar (bar-menu "&File" (files-new files) (files-open files) menu-separator (files-save files) (files-save-as files) menu-separator
                        (files-close files))
