@@ -138,7 +138,7 @@
        (define b (element-absolute-bounds (tool title)))
        (headless-click! hl (+ (rect-x b) 10) (+ (rect-y b) 10)))
      (press! "Select All") (press! "Cut")
-     (check-equal? (list (text-field-value f) ((current-clipboard))) '("" "one two"))
+     (check-equal? (list (text-field-value f) (clip)) '("" "one two"))
      (headless-key! hl #\z #:mods '(control))
      (check-equal? (text-field-value f) "one two")
      (root-focus! r elsewhere) (headless-frame! hl)
