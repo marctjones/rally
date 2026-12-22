@@ -34,6 +34,7 @@
 (define-runtime-module-path-index cocoa-app "cocoa/app.rkt")
 (define-runtime-module-path-index cocoa-menu "cocoa/menu.rkt")
 (define-runtime-module-path-index gtk-shell "gtk/shell.rkt")
+(define-runtime-module-path-index gtk-backend "gtk/backend.rkt")
 (define-runtime-module-path-index win32-shell "win32/shell.rkt")
 
 (struct application (id name) #:transparent)
@@ -60,6 +61,10 @@
 
 (define launch-wait 300)           ; ms for macOS to say with which files it started the program; a packaged one hears at once
 
+;; What lets the running copy come to the front on Linux, or #f. The second start never shows a window, so it has no use for it.
+(define (activation-token)
+  (and (eq? (current-host) 'gtk) (or (getenv "XDG_ACTIVATION_TOKEN") (getenv "DESKTOP_STARTUP_ID"))))
+
 (define (full p) (path->complete-path (if (string? p) (string->path p) p)))
 
 (define (run-application open #:id id #:name name #:files [files '()] #:links [links '()] #:on-link [on-link void] #:one-copy? [one-copy? #t] #:stay? [stay? #f]
@@ -67,7 +72,7 @@
   (when running (raise-arguments-error 'run-application "an application runs already" "application" (application-name running)))
   (define given (map full files))
   (when (and one-copy? (eq? (current-host) 'win32)) ((dynamic-require win32-shell 'let-another-copy-forward!)))
-  (define claim (and one-copy? (claim-copy! id (list (map path->bytes given) links))))
+  (define claim (and one-copy? (claim-copy! id (list (map path->bytes given) links (activation-token)))))
   (cond
     [(and one-copy? (not claim)) #f]
     [else
@@ -108,14 +113,15 @@
       [(and (pair? e) (eq? (car e) 'open)) (hand-over! (cadr e) (caddr e))]
       ;; a second start; without files it is for the program itself
       [(and (pair? e) (eq? (car e) 'copy))
-       (define-values (files links) (values (cadr e) (caddr e)))
+       (define-values (files links token) (values (cadr e) (caddr e) (cadddr e)))
+       (when token ((dynamic-require gtk-backend 'gtk-set-activation-token!) token))
        (if (and (null? files) (null? links)) (unless (front-window) (open '())) (hand-over! files links))
        (define w (front-window))
        (when w (window-to-front! w))]))
   (set! deliver! (lambda (e) (call-soon (lambda () (event! e)))))
   (parameterize ([current-custodian helpers])
     (when claim
-      (receive-messages! claim (lambda (message) (deliver! (list 'copy (map bytes->path (car message)) (cadr message))))))
+      (receive-messages! claim (lambda (message) (deliver! (list 'copy (map bytes->path (car message)) (cadr message) (caddr message))))))
     (when (eq? (current-host) 'cocoa)
       (define events-evt ((dynamic-require cocoa-app 'application-events-evt)))
       (define take! (dynamic-require cocoa-app 'take-application-events!))

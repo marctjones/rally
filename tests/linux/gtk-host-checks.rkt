@@ -8,7 +8,7 @@
 ;;   accessibility    librally_accesskit built, an AT-SPI bus and python3 with Atspi
 ;;   appearance       python3 with Gio, to stand in for the desktop settings portal
 ;; A missing GTK 4 or display skips everything.
-(require rackunit racket/list racket/string racket/system racket/port racket/file racket/math racket/runtime-path
+(require "../temp.rkt" rackunit racket/list racket/string racket/system racket/port racket/file racket/math racket/runtime-path
          (only-in ffi/unsafe _fun _void _pointer _string/utf-8 _int get-ffi-obj) (only-in "../../host/gtk/ffi.rkt" gtk_settings_get_default gobject-lib gtk-setting)
          (only-in xml read-xml) racket/logging
          (only-in racket/os getpid) compiler/find-exe "../../drag.rkt"

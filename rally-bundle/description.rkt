@@ -6,6 +6,7 @@
 ;;    (name       "Tasks")
 ;;    (identifier "org.example.tasks")
 ;;    (version    "1.0")
+;;    (summary    "Keep a list of what to do")        ; optional: one line, which Linux shows under the name
 ;;    (icon       "tasks.icns" "tasks.ico" "tasks.svg")   ; optional: macOS's, Windows' and Linux's, those there are
 ;;    (file-type  "Task list" "tasks")     ; optional, and as often as there are types
 ;;    (file-type  "Plain text" "text/plain" "txt")        ; with a MIME type, for a type that others have too
@@ -15,13 +16,13 @@
  (contract-out
   [struct file-type ([title string?] [mime (or/c #f string?)] [extensions (non-empty-listof string?)])]
   [struct app ([program path?] [name app-name?] [identifier string?] [version string?] [icons (listof path?)]
-               [file-types (listof file-type?)] [flatpak-options (listof string?)])]
+               [file-types (listof file-type?)] [flatpak-options (listof string?)] [summary (or/c #f string?)])]
   [app-icon (-> app? string? (or/c #f path?))]
   [read-app-description (-> path-string? app?)]
   [datum->app (-> any/c (and/c path? complete-path?) app?)]))
 
 (struct file-type (title mime extensions) #:transparent)
-(struct app (program name identifier version icons file-types flatpak-options) #:transparent)
+(struct app (program name identifier version icons file-types flatpak-options summary) #:transparent)
 
 ;; The icon file with this extension, or #f
 (define (app-icon a extension)
@@ -38,7 +39,7 @@
   (unless (and (list? datum) (andmap (lambda (c) (and (pair? c) (symbol? (car c)) (list? c))) datum))
     (fail "expected a list of clauses, each a list that starts with its name, got ~e" datum))
   (for ([clause (in-list datum)])
-    (unless (memq (car clause) '(program name identifier version icon file-type flatpak))
+    (unless (memq (car clause) '(program name identifier version summary icon file-type flatpak))
       (fail "unknown clause ~e" clause)))
   (define (all key) (filter (lambda (c) (eq? (car c) key)) datum))
   (define (one key ok? what)
@@ -68,8 +69,10 @@
        (for*/list ([clause (in-list (all 'flatpak))] [option (in-list (cdr clause))])
          (unless (and (string? option) (regexp-match? #rx"^--" option))
            (fail "expected an option of flatpak build-finish, such as \"--share=network\", got ~e" option))
-         option)))
+         option)
+       (and (pair? (all 'summary)) (one 'summary one-line? "\"one line\""))))
 
+(define (one-line? v) (and (string? v) (regexp-match? #px"^[^\r\n]+$" v)))
 ;; Reverse domain name, in the characters macOS takes in a bundle identifier.
 (define (identifier? v) (and (string? v) (regexp-match? #px"^[A-Za-z0-9-]+([.][A-Za-z0-9-]+)+$" v)))
 (define (version-number? v) (and (string? v) (regexp-match? #px"^[0-9]+([.][0-9]+){0,2}$" v)))
