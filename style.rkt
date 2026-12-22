@@ -18,11 +18,12 @@
 ;;   (rule* #:states '(hover) #:part #f #:class #f 'prop value ...)
 ;;       one rule, unchecked: for styles that are not known until the program runs
 ;;   (resolve-look theme type-name part states style-class)   -> (values style-map theme-map)
-;;   (apply-style! el theme)                                  sets the element's resolved style
+;;   (apply-style! el theme)                                  sets the element's resolved style, and reports a style or a
+;;       class that the theme does not have
 ;;
 ;; Resolution is a pure function of its arguments, memoised, so elements in the same state share
 ;; one immutable map and a state change is one lookup.
-(require racket/list racket/contract/base "theme.rkt" "private/element.rkt"
+(require racket/list racket/contract/base (only-in racket/string string-join) "theme.rkt" "private/element.rkt"
          (for-syntax racket/base racket/list syntax/parse "private/style-names.rkt"))
 (provide
  element-style define-element-style
@@ -117,11 +118,39 @@
   (define l (cached-look t type-name part states style-class))
   (values (look-app l) (look-own l)))
 
+;; A style or a class that an application gave and the theme has no rules for is almost surely misspelt, and would only
+;; show as a control that looks wrong (rally #321). It is said once for each theme and not raised: a frame is being drawn,
+;; and a theme set later may never have heard of an extension's style. A theme without any element styles styles nothing.
+(define-logger rally)
+(define checked (make-weak-hasheq))     ; theme -> (hash (list type-name style style-class) -> #t)
+(define (check-style-names! t type-name style style-class)
+  (define per-theme (hash-ref! checked t make-hash))
+  (define key (list type-name style style-class))
+  (unless (hash-ref per-theme key #f)
+    (hash-set! per-theme key #t)
+    (define styles (theme-style-names t))
+    (define name (or style type-name))
+    (define (classes-of name)
+      (define-values (own app) (theme-control-rules t name))
+      (sort (remove-duplicates (filter-map rule-class (append own app))) symbol<?))
+    (define (listed names) (if (null? names) "none" (string-join (map symbol->string names) ", ")))
+    (cond
+      [(null? styles) (void)]
+      [(and style (not (memq style styles)))
+       (define classes (classes-of type-name))
+       (log-rally-error "~a: the theme has no element style for #:style '~a; it has: ~a~a" type-name style (listed styles)
+                        (if (null? classes) "" (format ". For #:style-class, '~a has: ~a" type-name (listed classes))))]
+      [(and style-class (not (memq style-class (classes-of name))))
+       (log-rally-error "~a: the theme's element style '~a has no rule for #:style-class '~a; it has: ~a"
+                        type-name name style-class (listed (classes-of name)))])))
+
 ;; An element's style map: its element style's rules (the theme's, then the application's from
 ;; theme-refine) for its states and style class. The element style is its type's, or the one its
 ;; 'style property names. Lookup never walks to another element type.
 (define (apply-style! el t)
-  (define l (cached-look t (or (property el 'style) (element-type-name (element-type el))) #f
-                         (element-style-states el) (property el 'style-class)))
+  (define style (property el 'style))
+  (define class (property el 'style-class))
+  (when (or style class) (check-style-names! t (element-type-name (element-type el)) style class))
+  (define l (cached-look t (or style (element-type-name (element-type el))) #f (element-style-states el) class))
   (set-element-style-map! el (look-merged l))
   (clear-flag! el 'style))

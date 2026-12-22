@@ -2,9 +2,9 @@
 ;; Items that change (rally #137): a list view follows its data's changes by what changed, so that a
 ;; change in a long list costs a page of rows, and the rows in view and the selection stay where they are.
 (require rackunit (rename-in rackcheck [property property*]) racket/list
-         (only-in "../element.rkt" [property el-property])
-         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../items.rkt" "../item-source.rkt" "../signal.rkt"
-         "../accessibility.rkt" "../elements/list-view.rkt" "../elements/text.rkt" "../elements/button.rkt" "../theme/default.rkt" "../host/headless.rkt")
+         (only-in "../private/element-author.rkt" [property el-property])
+         "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../items.rkt" "../item-source.rkt" "../signal.rkt"
+         "../accessibility.rkt" "../elements/list-view.rkt" "../elements/text.rkt"  "../elements/button.rkt" "../elements/text-field.rkt" "../controls/choice.rkt" (only-in "../controls/simple.rkt" checkbox) "../theme/default.rkt" "../host/headless.rkt")
 
 (define (shown el w h)
   (define hl (make-headless (column el) #:width w #:height h #:theme light-theme))
@@ -266,6 +266,60 @@
   ((hash-ref (accessibility-node-actions under-c) 'press) #f)
   (check-equal? pressed '(c) "the button under a row is pressed through the accessibility tree"))
 
+(test-case "#:row: a row made again from its item keeps the focus, the caret and what is typed; what the item says wins"
+  (struct job (id title done? size) #:transparent)
+  (define data (mutable-items (list (job 1 "a" #f 0) (job 2 "b" #f 0))))
+  (define (change! i j) (items-set! data i j))
+  (define (job-row j selected?)
+    (define i (sub1 (job-id j)))
+    (row (checkbox (job-title j) #:checked? (job-done? j) #:on-change (lambda (on?) (change! i (struct-copy job j [done? on?]))))
+         (choice '("S" "M" "L") #:selection (job-size j) #:on-change (lambda (n) (change! i (struct-copy job j [size n]))))
+         (text-field "" #:grow 1 #:name "Note")))
+  (define el (list-view #:row-height 30 #:grow 1 #:source (list-source data #:key job-id #:label job-title) #:row job-row))
+  (define hl (shown el 400 200))
+  (define r (headless-root hl))
+  (define (at i n) (list-ref (element-children (list-ref (element-children el) i)) n))
+  (define (key! . ks) (for ([k (in-list ks)]) (headless-key! hl k) (headless-frame! hl)))
+  (define (update! i j) (change! i j) (headless-frame! hl))
+  ;; a checkbox: Space, and Space again
+  (define before (at 0 0))
+  (root-focus! r before)
+  (key! #\space)
+  (check-true (job-done? (items-ref data 0)))
+  (check-not-eq? (at 0 0) before "the row is made of new elements")
+  (check-eq? (root-focused r) (at 0 0))
+  (key! #\space)
+  (check-false (job-done? (items-ref data 0)))
+  (check-false (el-property (at 0 0) 'checked?))
+  ;; the data changes what the person set
+  (key! #\space)
+  (update! 0 (job 1 "a" #f 0))
+  (check-false (el-property (at 0 0) 'checked?) "ticked by the person, unticked by the data")
+  (root-focus! r (at 0 1))
+  (key! 'down)
+  (check-equal? (job-size (items-ref data 0)) 1)
+  (check-eq? (root-focused r) (at 0 1))
+  (update! 0 (job 1 "a" #f 2))
+  (check-equal? (choice-selection (at 0 1)) 2 "a control's own signal too")
+  ;; what is typed and in no data, with the caret where it was
+  (root-focus! r (at 0 2))
+  (key! #\x #\z 'left)
+  (update! 0 (job 1 "renamed" #f 2))
+  (check-eq? (root-focused r) (at 0 2))
+  (key! #\y)
+  (check-equal? (text-field-text (at 0 2)) "xyz")
+  (check-equal? (text-field-text (at 1 2)) "" "and no other row's"))
+
+(test-case "#:row: the focus comes to the list when a row's new element has nothing in its place"
+  (define data (mutable-items '((1 . #t))))
+  (define el (list-view #:row-height 30 #:grow 1 #:source (list-source data #:key car)
+                        #:row (lambda (item selected?) (row (if (cdr item) (button "Go") (text "Gone"))))))
+  (define hl (shown el 200 100))
+  (root-focus! (headless-root hl) (first (element-children (first (element-children el)))))
+  (items-set! data 0 '(1 . #f))
+  (headless-frame! hl)
+  (check-eq? (root-focused (headless-root hl)) el))
+
 (test-case "#:row: another function makes the rows again; an update asks only for its rows"
   (define made '())
   (define data (mutable-items '(a b c d)))
@@ -313,7 +367,7 @@
 (test-case "#:row: a function that gives no element, and a menu, are refused with the reason"
   (check-exn #rx"did not give an element or inputs"
              (lambda () (shown (list-view #:grow 1 #:source (list-source '(a)) #:row (lambda (item selected?) "a")) 200 200)))
-  (check-exn #rx"one height"
+  (check-exn #rx"no menu"
              (lambda () (shown (list-view #:role 'menu #:source (list-source '(a)) #:row (lambda (item selected?) (text "a"))) 200 200)))
   (check-exn #rx"#:columns"
              (lambda () (shown (list-view #:grow 1 #:columns '(("A" #f)) #:source (list-source '(a)) #:row (lambda (item selected?) (text "a"))) 200 200))))

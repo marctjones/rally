@@ -2,7 +2,7 @@
 ;; Minesweeper (demo/apps/minesweeper.rkt) in a window of the headless host: the field by mouse and by keyboard, the
 ;; clock, and the sizes. The rules of the game are tested in the module itself.
 (void (putenv "RALLY_HOST" "headless"))
-(require rackunit racket/set "../demo/apps/minesweeper.rkt" "../host/window.rkt" "../test.rkt" "../accessibility.rkt")
+(require rackunit racket/set "../demo/apps/minesweeper.rkt" "../host/window.rkt" "../private/test-kit.rkt" "../accessibility.rkt")
 
 ;; mines at the two ends of the top row:  * 1 0 1 *
 ;;                                        1 1 0 1 1
@@ -38,7 +38,7 @@
   (with-game (w small)
     (press! w 'left) (press! w 'up) (type! w "f")
     (check-true (shows? w 1 1 "flag"))
-    (press! w 'right) (press! w 'right) (press! w 'space)
+    (press! w 'right) (press! w 'right) (press! w #\space)
     (check-true (shows? w 1 3 "empty"))
     (press! w 'right) (press! w 'right) (press! w 'right) (press! w 'enter)
     (check-true (shows? w 1 5 "mine"))
@@ -81,3 +81,14 @@
     (click! (find w #:role 'menu-item #:name "Game"))
     (define (marked? name) (pair? (find-all w #:name name #:states '(checked))))
     (check-equal? (map marked? '("Beginner" "Intermediate" "Expert")) '(#f #f #t))))
+
+(test-case "the window is as large as the field, and gets larger and smaller with it"
+  (with-game (w (new-field 9 9 10))
+    (define (extent) (run-host-step!) (list (placement-width (window-placement w)) (placement-height (window-placement w))))
+    (define beginner (extent))
+    (choose! w "Expert")
+    (define expert (extent))
+    (check-true (> (car expert) (* 28 30)))
+    (check-= (- (cadr expert) (cadr beginner)) (* 28 7) 0)
+    (choose! w "Beginner")
+    (check-equal? (extent) beginner)))

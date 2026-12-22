@@ -3,7 +3,7 @@
 ;; data, its menus in popups, the keyboard (Alt, F10, mnemonics, arrows), shortcuts in Mod terms,
 ;; updates in place, and its accessibility nodes. Headless.
 (require rackunit racket/list
-         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt"
+         "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt"
          "../menu-bar.rkt" "../controls/simple.rkt" "../controls/menu.rkt" "../elements/text-field.rkt"
          "../elements/menu-strip.rkt" "../theme/default.rkt" "../host/headless.rkt")
 
@@ -175,6 +175,18 @@
   (key! hl #\s #:mods '(control))
   (check-equal? log '(save))
   (check-false (menu-strip-open-index s)))
+
+(test-case "a command's second key runs it from the drawn bar, and its menu shows the first (#296)"
+  (define ran 0)
+  (define field (text-field "abc"))
+  (define frame (menu-bar-frame field #:os 'unix #:bar (menu-bar (bar-menu "View" (menu-command "Zoom In" (lambda () (set! ran (add1 ran)))
+                                                                                    #:shortcut '((meta #\+) (meta #\=)))))))
+  (define hl (make-headless frame #:width 400 #:height 200 #:theme light-theme))
+  (key! hl #\= #:mods '(control))
+  (key! hl #\+ #:mods '(control shift))
+  (check-equal? ran 2)
+  (key! hl #\v #:mods '(alt))
+  (check-equal? (menu-item-shortcut (car (menu-entries (menu-strip-open-menu (menu-bar-frame-strip frame))))) "Ctrl++"))
 
 (test-case "a disabled command's shortcut is not taken, and its item does not run"
   (define-values (hl r frame s field) (setup #:bar (bar #:save-on? #f)))

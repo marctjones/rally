@@ -4,11 +4,11 @@
 ;; follows the window's (fractional) scale, the accessibility bridge gets the tree and its actions
 ;; run, and the theme follows the desktop's appearance. No window system needed.
 (require rackunit racket/list racket/class racket/draw
-         "../action.rkt" "../signal.rkt" "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../accessibility-bridge.rkt"
+         "../action.rkt" "../signal.rkt" "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../accessibility-bridge.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt"
          "../elements/image.rkt" "../elements/split-pane.rkt"
          (only-in "../input.rkt" shortcut-mod current-clipboard memory-clipboard) (only-in "../rally-text/state.rkt" editor-state-string)
-         "../theme/default.rkt"
+         "../theme/default.rkt" "../system-look.rkt" (only-in "../theme.rkt" theme-metric theme-axis)
          "../host/native/backend.rkt" "../host/native/driver.rkt" "../host/native/placement.rkt" "../host/native/test-backend.rkt")
 
 (define (fixture #:scale [scale 1] #:follow? [follow? #f])
@@ -18,7 +18,7 @@
   (define field (text-field ""))
   (define nw (open-native-window b (column #:padding 8 #:gap 8 ok field) #:title "Test" #:width 300 #:height 200
                                  #:theme (if follow? #f light-theme)
-                                 #:follow-appearance (and follow? (lambda (m) (if (eq? m 'dark) dark-theme light-theme)))))
+                                 #:follow-appearance (and follow? (lambda (look) (if (eq? (system-look-scheme look) 'dark) dark-theme light-theme)))))
   (values b ctl nw ok field (lambda () pressed)))
 
 (define (drain! b) (native-host-step! b #:timeout 0) (native-host-step! b #:timeout 0))
@@ -92,10 +92,34 @@
   (drain! b)
   (define r (native-window-root nw))
   (check-eq? (element-theme (root-element r)) light-theme)
-  (ctl 'appearance! 'dark)
+  (ctl 'appearance! (make-system-look #:scheme 'dark))
   (drain! b)
   (check-eq? (element-theme (root-element r)) dark-theme)
   (check-equal? (cadr (car (ctl 'presents h))) (list (rect 0 0 300 200)) "the whole window is repainted"))
+
+(test-case "the desktop's look is a signal: what is computed from it follows it, before a window and after"
+  (define-values (b ctl) (make-test-backend #:appearance (make-system-look #:accent "#112233")))
+  (define accent (computed (lambda () (system-look-accent (native-system-look b)))))
+  (define label (text accent))
+  (check-equal? (property label 'text) "#112233")
+  (define nw (open-native-window b (column label) #:width 100 #:height 60 #:follow-appearance system-theme))
+  (define-values (b2 ctl2) (make-test-backend))
+  (define other (open-native-window b2 (column) #:width 100 #:height 60 #:follow-appearance system-theme))
+  (define (window-theme w) (element-theme (root-element (native-window-root w))))
+  (define others (window-theme other))
+  (drain! b)
+  (define height (rect-h (element-bounds label)))
+  (ctl 'appearance! (make-system-look #:accent "#445566" #:text-scale 2 #:reduced-motion? #t))
+  (drain! b)
+  (check-equal? (property label 'text) "#445566")
+  (check-equal? (theme-metric (window-theme nw) 'control-height) 48)
+  (check-true (theme-axis (window-theme nw) 'reduced-motion?))
+  (check-= (rect-h (element-bounds label)) (* 2 height) 2 "laid out again, twice as tall")
+  (define styled (window-theme nw))
+  (ctl 'appearance! (make-system-look #:accent "#445566" #:text-scale 2 #:reduced-motion? #t))
+  (drain! b)
+  (check-eq? (window-theme nw) styled "the same look again restyles nothing")
+  (check-eq? (window-theme other) others "another backend's windows do not hear of it"))
 
 (test-case "a context menu opened and closed 500 times leaves no overlay, element or frame behind"
   (define-values (b ctl) (make-test-backend))
@@ -262,6 +286,61 @@
   (thread (lambda () (sleep 0.05) (native-host-queue! b (lambda () (note! 'from-thread)))))
   (native-host-step! b #:timeout 2)
   (check-equal? ran '(from-thread)))
+
+(define (busy! ms) (define until (+ (current-inexact-milliseconds) ms)) (let loop () (when (< (current-inexact-milliseconds) until) (loop))))
+
+(test-case "queued work that takes long is spread over turns, in order, and no turn sleeps before it is done (#320)"
+  (define-values (b ctl nw ok field pressed) (fixture))
+  (drain! b)
+  (define ran '())
+  (for ([i 6]) (native-host-queue! b (lambda () (busy! 9) (set! ran (cons i ran)))))   ; each is more than a turn's share
+  (native-host-step! b #:timeout 0)
+  (check-equal? ran '(0))
+  (native-host-queue! b (lambda () (set! ran (cons 'later ran))))
+  (define t0 (current-inexact-milliseconds))
+  (let loop () (unless (memq 'later ran) (native-host-step! b #:timeout 20) (loop)))
+  (check-equal? (reverse ran) '(0 1 2 3 4 5 later))
+  (check-true (< (- (current-inexact-milliseconds) t0) 15000)))
+
+(test-case "a loop inside a queued thunk goes on with what was queued after it"
+  (define-values (b ctl nw ok field pressed) (fixture))
+  (define ran '())
+  (define done void)
+  (native-host-queue! b (lambda () (native-host-wait b (lambda (answer) (set! done answer))) (set! ran (cons 'first ran))))
+  (native-host-queue! b (lambda () (set! ran (cons 'second ran)) (done #t)))
+  (native-host-after! b 3000 (lambda () (done #f)))                  ; a loop that never gets there fails, and does not hang
+  (native-host-step! b #:timeout 0)
+  (check-equal? (reverse ran) '(second first)))
+
+;; make-flood: given work!, which keeps the window's thread busy, what a thread does again and again without a pause. Both
+;; end after a while, so that a loop that is held up fails the test and does not hang it.
+(define (check-lives-through b ctl nw ok pressed make-flood)
+  (drain! b)
+  (define over? #f)
+  (define give-up (+ (current-inexact-milliseconds) 5000))
+  (define flood (make-flood (lambda () (when (< (current-inexact-milliseconds) give-up) (busy! 2)))))
+  (define t (thread (lambda () (let loop () (unless (or over? (> (current-inexact-milliseconds) give-up)) (flood) (loop))))))
+  (for ([_ 5]) (native-host-step! b #:timeout 0))
+  (define h (car (ctl 'windows)))
+  (define painted (length (ctl 'presents h)))
+  (define-values (x y) (centre ok))
+  (ctl 'post! (host-pointer h 'pointer-down x y 'left 1 '())) (ctl 'post! (host-pointer h 'pointer-up x y 'left 1 '()))
+  (for ([_ 5]) (native-host-step! b #:timeout 0))
+  (check-equal? (pressed) 1 "the click is heard")
+  (check-true (> (length (ctl 'presents h)) painted) "the window paints")
+  (check-true (thread-running? t) "while the thread goes on")
+  (set! over? #t)
+  (thread-wait t))
+
+(test-case "a window hears a click and paints while a thread posts or queues without a pause (#320)"
+  (let-values ([(b ctl nw ok field pressed) (fixture)])
+    (check-lives-through b ctl nw ok pressed
+                         (lambda (work!)
+                           (define s (signal 0)) (define n 0)
+                           (signal-observe! s (lambda (_) (work!)))
+                           (lambda () (set! n (add1 n)) (signal-post! s n)))))
+  (let-values ([(b ctl nw ok field pressed) (fixture)])
+    (check-lives-through b ctl nw ok pressed (lambda (work!) (lambda () (native-host-queue! b work!))))))
 
 ;; the test backend answers at once
 (define (clipboard-of b) (define got 'none) (native-request-clipboard-text b (lambda (s) (set! got s))) got)
@@ -446,3 +525,80 @@
   (check-false (memq inner (open-windows b)))
   (click!)
   (check-equal? (pressed) 1 "and then the owner is itself again"))
+
+(test-case "a window's title, its unsaved changes and its file follow signals, until it closes (#281)"
+  (define-values (name unsaved? file) (values (signal "a.txt") (signal #f) (signal #f)))
+  (define (open mark?)
+    (define-values (b ctl) (make-test-backend #:edited-mark? mark?))
+    (define nw (open-native-window b (column (text "x")) #:title name #:edited? unsaved? #:file file))
+    (values nw (lambda (what) (ctl what (native-window-handle nw)))))
+  (define-values (plain plain-says) (open #f))
+  (define-values (marked marked-says) (open #t))
+  (check-equal? (plain-says 'title) "a.txt")
+  (signal-set! unsaved? #t)
+  (check-equal? (plain-says 'title) "\u2022 a.txt" "with no mark of the system's, the title has one")
+  (check-equal? (list (marked-says 'title) (marked-says 'edited?)) '("a.txt" #t))
+  (signal-set! name "b.txt")
+  (check-equal? (list (plain-says 'title) (marked-says 'title)) '("\u2022 b.txt" "b.txt"))
+  (signal-set! file "b.txt")
+  (check-equal? (marked-says 'file) (path->string (path->complete-path "b.txt")))
+  (signal-set! file #f)
+  (check-false (marked-says 'file))
+  ;; one that opens with changes shows them at once
+  (define-values (late late-says) (open #t))
+  (check-true (late-says 'edited?))
+  (for-each native-window-close! (list plain marked late))
+  (check-equal? (map signal-observer-count (list name unsaved? file)) '(0 0 0))
+  (define-values (b ctl) (make-test-backend))
+  (define fixed (open-native-window b (column (text "x")) #:title "One" #:edited? #t))
+  (native-window-set-title! fixed "Two")
+  (check-equal? (ctl 'title (native-window-handle fixed)) "\u2022 Two")
+  (native-window-close! fixed))
+
+(test-case "a program gives an open window another size, or its content's (#300)"
+  (define-values (b ctl) (make-test-backend #:screens (list (host-screen 0 0 1000 800 1 (rect 0 0 1000 760)))))
+  (define more? (signal #f))
+  (define tree (column #:padding 10 #:align 'start
+                       (column #:width 200 #:height 50) (column #:width 300 #:height 100 #:visible? more?)
+                       (text "a line that wraps when there is little room for it" #:wrap? #t)))
+  (define nw (open-native-window b tree #:width 400 #:height 300 #:x 500 #:y 100 #:min-width 120 #:min-height 60
+                                 #:resizable? #f #:theme light-theme))
+  (define h (native-window-handle nw))
+  (define r (native-window-root nw))
+    (define (now-size) (drain! b) (list (root-width r) (root-height r)))
+  (define (corner) (define p (native-window-placement nw)) (list (placement-x p) (placement-y p)))
+  (drain! b)
+  (native-window-resize! nw 450 320)
+  (check-equal? (now-size) '(450 320))
+  (check-equal? (corner) '(500 100))
+  (native-window-resize! nw 700 320)
+  (check-equal? (now-size) '(700 320))
+  (check-equal? (corner) '(300 100) "it stays on the display")
+  (native-window-resize! nw 10 5000)
+  (check-equal? (now-size) '(120 760) "between its smallest and the display")
+  ;; as large as what it holds
+  (native-window-resize! nw #f #f)
+  (define small (now-size))
+  (check-true (< 220 (car small) 700))
+  (check-true (< 70 (cadr small) 120))
+  (signal-set! more? #t)
+  (native-window-resize! nw #f #f)
+  (define large (now-size))
+  (check-equal? (- (cadr large) (cadr small)) 100)
+  (check-true (>= (car large) 320))
+  (native-window-resize! nw 340 #f)
+  (define at-340 (cadr (now-size)))
+  (native-window-resize! nw 220 #f)
+  (check-true (> (cadr (now-size)) at-340) "the text has more lines")
+  (check-= (size-w (element-size tree)) 220 0)
+  (check-= (size-h (element-size tree)) (root-height r) 0)
+  ;; one that is maximized has it when it goes back
+  (ctl 'maximize! h #t)
+  (check-equal? (now-size) '(1000 760))
+  (native-window-resize! nw 410 310)
+  (check-equal? (now-size) '(1000 760))
+  (check-equal? (let ([p (native-window-placement nw)]) (list (placement-width p) (placement-height p))) '(410 310))
+  (ctl 'maximize! h #f)
+  (check-equal? (now-size) '(410 310))
+  (native-window-close! nw)
+  (native-window-resize! nw 100 100))

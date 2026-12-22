@@ -15,7 +15,7 @@
 ;; With #:keep-last? the last result stays until the next one is there, in place of the pending view:
 ;; for a preview that follows typing.
 (require racket/contract/base
-         "../element.rkt" "../signal.rkt" "../invoker.rkt" "../elements/signal-view.rkt" "base.rkt")
+         "../private/element-author.rkt" (only-in "../private/element.rkt" own-signal!) "../signal.rkt" "../invoker.rkt" "../elements/signal-view.rkt" "base.rkt")
 (provide task-view)
 
 ;; kind: 'pending, 'done (value: what the work gave) or 'failed (value: what it raised)
@@ -44,20 +44,24 @@
         (signal-map (lambda (last i)
                       (if (or (current? last i) (and keep-last? (eq? (outcome-kind (cdr last)) 'done))) (cdr last) waiting))
                     finished input))
-      (while-attached!
+      (define ran #f)   ; the last run of this view's own that finished, as finished is
+      (define el
        (pass signal-view shown
              (lambda (o)
                (case (outcome-kind o)
                  [(pending) (pending)]
                  [(done) (done (outcome-value o))]
-                 [else (failed (outcome-value o))])))
+                 [else (failed (outcome-value o))]))))
+      ;; made again from changed code, it shows what the one before did until its own run, of the new work, is there
+      (own-signal! el 'finished finished)
+      (while-attached! el
        (lambda ()
          (define cancel! void)
          (define (run! i)
            (cancel!)
            (set! cancel! void)
-           (unless (current? (signal-peek finished) i)
-             (set! cancel! (start-run work i (lambda (o) (signal-set! finished (cons i o)))))))
+           (unless (and ran (current? ran i))
+             (set! cancel! (start-run work i (lambda (o) (set! ran (cons i o)) (signal-set! finished ran))))))
          (define stop (signal-observe! input run!))
          (invoke-callback (lambda () (run! (signal-peek input))))     ; an input that fails is reported
          (lambda () (stop) (cancel!)))))))

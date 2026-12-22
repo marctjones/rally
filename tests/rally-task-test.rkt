@@ -1,8 +1,8 @@
 #lang racket/base
 ;; Slow work and events tied to a view (rally #140): subscribe! and task-view.
 (require rackunit racket/list
-         "../element.rkt" "../signal.rkt" "../invoker.rkt" "../subscribe.rkt" "../layout.rkt" "../root.rkt" "../elements/signal-view.rkt" "../elements/text.rkt"
-         "../controls/task-view.rkt" "../host/headless.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt" "../theme/default.rkt" (only-in "../test.rkt" wait-until))
+         "../private/element-author.rkt" (only-in "../private/element.rkt" carry-state!) "../signal.rkt" "../invoker.rkt" "../subscribe.rkt" "../layout.rkt" "../root.rkt" "../elements/signal-view.rkt" "../elements/text.rkt"
+         "../controls/task-view.rkt" "../host/headless.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt" "../theme/default.rkt" (only-in "../private/test-kit.rkt" wait-until))
 
 (define (show . kids) (make-headless (apply column kids) #:theme light-theme))
 (define (top hl) (root-element (headless-root hl)))
@@ -207,3 +207,18 @@
     (define t (thread (lambda () (let loop () (native-host-queue! b void) ((native-host-after! b 60000 void)) (loop)))))
     (sleep 0) (kill-thread t))
   (check-not-false (sync/timeout 5 (thread (lambda () (native-host-queue! b void) ((native-host-after! b 1 void)))))))
+
+(test-case "one made again (rally #151) shows what the one before did until its own run is there"
+  (define input (signal 3)) (define go (make-semaphore))
+  (define (view work)
+    (task-view input work #:pending (lambda () (text "wait")) #:done (lambda (v) (text (format "~a" v))) #:failed (lambda (e) (text "failed"))))
+  (define (said v) (property (signal-view-child v) 'text))
+  (define old (view add1)) (define hl (show old))
+  (check-comes hl (lambda () (equal? (said old) "4")))
+  (define new (view (lambda (n) (semaphore-wait go) (* n 10))))
+  (carry-state! old new)
+  (define hl2 (show new))
+  (frames-for hl2 20)
+  (check-equal? (said new) "4")
+  (semaphore-post go)
+  (check-comes hl2 (lambda () (equal? (said new) "30"))))

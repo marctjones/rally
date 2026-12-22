@@ -4,13 +4,15 @@
 ;; Nothing is written, and Racket's own manuals are not loaded, so references to Racket's bindings are not judged.
 ;; Loading a manual runs its examples; one that fails without eval:error fails here as well.
 (require rackunit racket/list racket/class racket/file racket/runtime-path scribble/base-render scribble/html-render
-         (only-in "../element.rkt" constructor?))
+         (only-in "../private/element-author.rkt" constructor?))
 (define-runtime-path rally-manual "../scribblings/rally.scrbl")
 (define-runtime-path rally-text-manual "../rally-text/scribblings/rally-text.scrbl")
 
-;; Whether a tag is one these two manuals have to define.
+;; Whether a tag is one these two manuals have to define. A section of another manual is named with that manual, as the
+;; Guide's on #lang is, to which a program that is shown whole links.
 (define (ours? tag)
-  (or (memq (car tag) '(part tech))
+  (or (eq? (car tag) 'tech)
+      (and (eq? (car tag) 'part) (not (regexp-match? #rx"^[(]part [(]\"[(]lib (?!rally/)" (format "~s" tag))))
       (regexp-match? #rx"\"rally(/|\")" (format "~s" tag))))
 
 (define (undefined-tags manuals)

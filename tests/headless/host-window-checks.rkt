@@ -3,7 +3,7 @@
 ;; tests/rally-headless-host-test.rkt: the host services an application uses, with no OS and
 ;; no racket/gui.
 (require rackunit racket/list "../../host/window.rkt" "../../controls/simple.rkt" "../../layout.rkt"
-         "../../theme/default.rkt" (only-in "../../test.rkt" wait-until) (only-in "../../theme.rkt" set-theme-source!) (only-in "../../controls/base.rkt" element-look look-ref) "../../menu-bar.rkt" "../../root.rkt" "../../geom.rkt" "../../element.rkt"
+         "../../theme/default.rkt" "../../system-look.rkt" (only-in "../../private/test-kit.rkt" wait-until) (only-in "../../theme.rkt" set-theme-source! theme-axis) (only-in "../../controls/base.rkt" element-look look-ref) "../../menu-bar.rkt" "../../root.rkt" "../../geom.rkt" "../../private/element-author.rkt"
          "../../elements/menu-strip.rkt" "../../host/native/backend.rkt" (except-in "../../host/native/driver.rkt" set-event-wrapper!)
          (only-in "../../elements/text-field.rkt" text-field text-field-value))
 
@@ -60,30 +60,34 @@
   (check-equal? got '("folder:/tmp:#f")))
 
 (test-case "system-appearance is the backend's, and a following window gets a theme for it"
-  (check-eq? (system-appearance) 'light)
+  (check-equal? (system-appearance) (make-system-look))
   (define asked '())
   (define w2 (open-window (column (text "y")) #:follow-appearance (lambda (m) (set! asked (cons m asked)) light-theme)))
-  (check-equal? asked '(light))
-  ((headless-control) 'appearance! 'dark)
+  (check-equal? (map system-look-scheme asked) '(light))
+  ((headless-control) 'appearance! (make-system-look #:scheme 'dark))
   (turns 2)
-  (check-equal? asked '(dark light))
+  (check-equal? (map system-look-scheme asked) '(dark light))
   (window-close! w2))
 
-(test-case "a window given no theme has Rally's own look, light or dark as the desktop is; a program's theme source wins (#192)"
+(test-case "a window given no theme has Rally's own look, as the desktop asks for it; a program's theme source wins (#192)"
   (define (theme-now w) (element-theme (window-content w)))
-  ((headless-control) 'appearance! 'light) (turns 2)
+  ((headless-control) 'appearance! (make-system-look)) (turns 2)
+  (define (scheme w) (theme-axis (theme-now w) 'scheme))
   (define ok (button "OK"))
   (define w2 (open-window (column ok)))
-  (check-eq? (theme-now w2) light-theme)
+  (check-eq? (scheme w2) 'light)
   (turns 2)
   (check-not-false (look-ref (element-look ok) 'background) "a button has its box")
-  ((headless-control) 'appearance! 'dark) (turns 2)
-  (check-eq? (theme-now w2) dark-theme)
+  (for ([look (list (make-system-look #:scheme 'dark) (make-system-look #:high-contrast? #t) (make-system-look #:accent "#A550A7"))]
+        [expected '(dark high-contrast-light light)])
+    ((headless-control) 'appearance! look) (turns 2)
+    (check-equal? (system-appearance) look)
+    (check-eq? (scheme w2) expected))
   (window-close! w2)
   (set-theme-source! (lambda () high-contrast-theme))
   (define w3 (open-window (column (text "y"))))
   (check-eq? (theme-now w3) high-contrast-theme)
-  ((headless-control) 'appearance! 'light) (turns 2)
+  ((headless-control) 'appearance! (make-system-look)) (turns 2)
   (check-eq? (theme-now w3) high-contrast-theme)
   (set-theme-source! #f)
   (window-close! w3))
@@ -142,6 +146,27 @@
                           #:on-close (lambda () (set! closed (add1 closed)))))
   (headless-close-box! w3) (turns 2)
   (check-equal? closed 1 "closed by the program, so on-close does not run"))
+
+(test-case "a program's own Close asks as the close box does, and an answer may come later (#282)"
+  (define asked 0) (define closed 0) (define go! #f)
+  (define w (open-window (column (text "unsaved")) #:can-close? (lambda (close!) (set! asked (add1 asked)) (set! go! close!))
+                         #:on-close (lambda () (set! closed (add1 closed)))))
+  (window-request-close! w) (turns 2)
+  (check-equal? (list asked closed (window-closed? w)) '(1 0 #f))
+  (headless-close-box! w) (turns 2)
+  (check-equal? (list asked closed (window-closed? w)) '(2 0 #f) "the person said Cancel, and tries again")
+  (go!) (go!)
+  (check-equal? (list asked closed (window-closed? w)) '(2 1 #t) "closed once")
+  (window-request-close! w)
+  (check-equal? (list asked closed) '(2 1) "a closed window asks nothing")
+  (define w2 (open-window (column (text "z")) #:on-close (lambda () (set! closed (add1 closed)))))
+  (window-request-close! w2)
+  (check-equal? (list closed (window-closed? w2)) '(2 #t))
+  (define owner (open-window (column (text "owner"))))
+  (define ask (open-window (column (text "ask")) #:owner owner #:modal? #t))
+  (window-request-close! owner)
+  (check-false (window-closed? owner) "it waits for its modal window")
+  (window-close! ask) (window-close! owner))
 
 (test-case "#:on-close runs when the person closes a window, not when the program does"
   (define closed 0)

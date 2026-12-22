@@ -2,7 +2,7 @@
 ;; Property-based tests (rackcheck, a test-only dependency): layout invariants of row and column,
 ;; and popup placement. Each property runs on generated sizes; a failure shrinks to a small case.
 (require rackunit rackcheck racket/list
-         "../geom.rkt" (only-in "../element.rkt" element-bounds) "../layout.rkt" "../elements/image.rkt")
+         "../geom.rkt" (only-in "../private/element-author.rkt" element-bounds) "../layout.rkt" "../elements/image.rkt")
 
 (define (lay el w h) (layout-child! el (tight w h)) (place-child! el 0 0) el)
 (define (box w h #:grow [grow 0]) (canvas #f #:width w #:height h #:grow grow))

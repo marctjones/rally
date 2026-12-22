@@ -10,10 +10,8 @@
 ;; The state is a few signals and the views read them. Checks run on new copies of a page, off screen. A speed is
 ;; measured on the page shown, by the input its exercise gives, so it is what the window takes.
 (require racket/contract/base racket/list racket/string
-         "../action.rkt" "../element.rkt" "../item-source.rkt" "../layout.rkt" "../menu-bar.rkt" "../reload.rkt" "../root.rkt" "../signal.rkt" "../theme.rkt"
-         "../theme/default.rkt" "../controls/choice.rkt" "../controls/simple.rkt" "../controls/tabs.rkt" "../elements/list-view.rkt" "../elements/signal-view.rkt"
-         "../host/headless.rkt"
-         "gallery/page.rkt" "gallery/data.rkt" "gallery/forms.rkt" "gallery/values.rkt" "gallery/parts.rkt" "gallery/looks.rkt" "gallery/menus.rkt" "gallery/motion.rkt" "gallery/panels.rkt" "gallery/text.rkt" "gallery/undo.rkt" "gallery/dragging.rkt" "gallery/described.rkt")
+         (only-in "../main.rkt" action action-id action? button checkbox choice column dark-theme high-contrast-theme light-theme list-source list-view make-system-look reloadable root-focus! root-focused root? row signal signal-map signal-peek signal-set! signal-update! signal-view signal-view-child system-look? system-theme tab tabs text theme? with-transaction) (only-in "../test.rkt" dark-theme headless-frame! headless-root high-contrast-theme light-theme root-close! root-focus! root-focused root-set-theme! root? system-theme) "../element.rkt" "../menu-bar.rkt"
+         "gallery/page.rkt" "gallery/data.rkt" "gallery/forms.rkt" "gallery/live.rkt" "gallery/values.rkt" "gallery/parts.rkt" "gallery/looks.rkt" "gallery/menus.rkt" "gallery/motion.rkt" "gallery/panels.rkt" "gallery/text.rkt" "gallery/undo.rkt" "gallery/dragging.rkt" "gallery/described.rkt")
 (provide
  (contract-out
   [gallery-pages (listof page?)]
@@ -24,8 +22,8 @@
   [gallery-view (-> gallery? element?)]
   [gallery-menu-bar (-> gallery? menu-bar*?)]
   [gallery-action (-> gallery? symbol? action?)]
-  [gallery-attach! (->* (gallery? root? #:frame! (-> any) #:soon (-> (-> any) any)) (#:appearance (-> (or/c 'light 'dark))) void?)]
-  [gallery-theme (-> gallery? (or/c 'light 'dark) theme?)]
+  [gallery-attach! (->* (gallery? root? #:frame! (-> any) #:soon (-> (-> any) any)) (#:appearance (-> system-look?)) void?)]
+  [gallery-theme (-> gallery? system-look? theme?)]
   [gallery-show! (-> gallery? symbol? void?)]
   [gallery-current (-> gallery? symbol?)]
   [gallery-page-element (-> gallery? element?)]
@@ -34,12 +32,11 @@
   [gallery-status (-> gallery? string?)]
   [report (->* ((listof page?)) (output-port?) boolean?)]))
 
-(define gallery-pages (append data-pages form-pages value-pages part-pages menu-pages panel-pages text-pages undo-pages drag-pages look-pages motion-pages described-pages))
+(define gallery-pages (append data-pages form-pages value-pages part-pages menu-pages panel-pages text-pages undo-pages drag-pages look-pages motion-pages described-pages live-pages))
 
 ;; What is missing that belongs to no one page. tools/gallery-gaps.rkt compares these and the pages' with the issues.
 (define general-gaps
-  (list (gap 21 "Shadows")
-        (gap 39 "The system's accent colour, followed as it changes") (gap 41 "The system's own fonts and text size")
+  (list (gap 39 "The system's accent colour, followed as it changes") (gap 41 "The system's own fonts and text size")
         (gap 64 "The pointer's shape on Linux, still to be tried") (gap 60 "Details of keys and pointers on Linux")
         (gap 58 "Sharp text on Linux at scales such as 125%") (gap 15 "An inspector, and themes that reload as they are edited")))
 ;; The general ones and the pages', each issue once.
@@ -61,7 +58,7 @@
   (set-gallery-view! g (whole-view g))
   g)
 
-(define (gallery-attach! g root #:frame! frame! #:soon soon #:appearance [appearance (lambda () 'light)])
+(define (gallery-attach! g root #:frame! frame! #:soon soon #:appearance [appearance make-system-look])
   (set-box! (gallery-place* g) (place root frame! soon appearance)))
 (define (here g)
   (or (unbox (gallery-place* g)) (raise-arguments-error 'gallery "it is in no window yet: call gallery-attach!")))
@@ -74,10 +71,10 @@
 (define (page-of g id) (findf (lambda (p) (eq? (page-id p) id)) (gallery-pages-of g)))
 (define (gallery-page-element g) (signal-view-child (unbox (gallery-shown g))))
 
-(define (gallery-theme g mode)
+(define (gallery-theme g look)
   (case (signal-peek (gallery-look g))
     [(light) light-theme] [(dark) dark-theme] [(high-contrast) high-contrast-theme]
-    [else (if (eq? mode 'dark) dark-theme light-theme)]))
+    [else (system-theme look)]))
 (define (look! g look)
   (signal-set! (gallery-look g) look)
   (define h (here g))
@@ -286,7 +283,7 @@
      (define g (make-gallery))
      (set-app-name! "Rally Gallery")
      (define w (open-window (gallery-view g) #:title "Rally Gallery" #:width 1040 #:height 760
-                            #:follow-appearance (lambda (mode) (gallery-theme g mode))))
+                            #:follow-appearance (lambda (look) (gallery-theme g look))))
      (gallery-attach! g (window-root w) #:frame! (lambda () (window-run-frame! w)) #:soon call-soon #:appearance system-appearance)
      (set-menu-bar! (gallery-menu-bar g))
      (wait-for-windows)]))

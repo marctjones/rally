@@ -3,7 +3,7 @@
 ;; and text as runs with a caret (rally #150). The property names are AccessKit 0.25's; that its own
 ;; parser takes them is checked where the library is built (tests/linux/, tests/windows/).
 (require rackunit racket/list
-         "../element.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt"
+         "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt"
          "../elements/text.rkt" "../elements/text-view.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt" "../item-source.rkt"
          "../theme/default.rkt" "../host/headless.rkt" "../host/native/accesskit.rkt")
 
@@ -24,7 +24,7 @@
   (define f (node nodes (element-id field)))
   (check-equal? (prop f 'labelledBy) (list (element-id label)))
   (check-equal? (prop f 'label) "Name")
-  (check-equal? (prop (node nodes (element-id status)) 'live) "polite")
+  (check-false (prop (node nodes (element-id status)) 'live) "live nodes are announced by the bridge, one way (#168)")
   (define run-id (last (prop f 'children)))
   (define run (node nodes run-id))
   (check-equal? (hash-ref run 'role) "textRun")
@@ -75,3 +75,27 @@
   (define l (node nodes (element-id lst)))
   (check-equal? (bitwise-and 1 (hash-ref l 'actions)) 0)
   (check-equal? (bitwise-and 1 (hash-ref (node nodes (first (prop l 'children))) 'actions)) 1))
+
+(test-case "what a live node now says is spoken by a node of the window, by another one each time (#168)"
+  (define status (text-field "one" #:name "Status" #:live 'polite))
+  (define hl (make-headless (column status) #:theme light-theme))
+  (define got #f)
+  (define s (attach-accessibility! (headless-root hl) (lambda (u) (set! got u))))
+  (define (say words slot)
+    (set-text-field-value! status words)
+    (headless-frame! hl)
+    (for/list ([n (in-list (hash-ref (update->json got #:announcer slot) 'nodes))]
+               #:when (hash-ref (hash-ref (cadr n) 'properties) 'live #f))
+      (list (car n) (prop (cadr n) 'value) (prop (cadr n) 'live))))
+  (define first-said (say "two" 0))
+  (define second-said (say "three" 1))
+  (detach-accessibility! s)
+  (check-equal? (map cdr first-said) '(("two" "polite")))
+  (check-equal? (map cdr second-said) '(("three" "polite")))
+  (check-not-equal? (map car first-said) (map car second-said)))
+
+(test-case "a description comes from what describes, and a sorted heading says which way (#167, #287)"
+  (define hint (text "At least eight characters" #:key 'h))
+  (define field (text-field "" #:name "Password" #:described-by '(h)))
+  (define nodes (json-of (column hint field)))
+  (check-equal? (prop (node nodes (element-id field)) 'description) "At least eight characters"))

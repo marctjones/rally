@@ -47,6 +47,12 @@
 ;;     #:damage-differences? #t: marked for paint, it is repainted only where what it draws differs from
 ;;                                      what it drew last (docs/DESIGN.md §6 "Drawing"): for a painter that
 ;;                                      draws many parts, each in a clip of its own (a text's rows)
+;;     #:paint-over (el g w h)         what it draws above its children, where #:paint is below them: a mark of where a
+;;                                      drop would go, a ring. It runs when #:paint does
+;;     #:outline   (el w h -> rect)     the box its look draws, inside its w x h bounds, which its shadow follows;
+;;                                      without it, all of them. A button taller than its box gives the box
+;;     #:overflow  (el -> px)           how far outside its bounds its painter draws, on every side, by its properties,
+;;                                      states and style: damage and clips take that in, layout and hits do not
 ;;
 ;;     #:keeps (key ...)    what of the person's own, kept in element-data under these keys (a caret, how far it is
 ;;                          scrolled), goes along when a view is made again from changed code (carry-state!)
@@ -73,7 +79,7 @@
 ;; Each element has a process-unique id, also its accessibility node id, and a key for the view
 ;; layer's matching. The tree belongs to the interface thread.
 (require racket/list racket/string racket/contract/base (for-syntax racket/base racket/syntax)
-         "../property.rkt" "../geom.rkt" "../cursor.rkt" (only-in "../drag.rkt" drag? drop-target?) (only-in "../theme.rkt" theme?) "../signal.rkt" "../invoker.rkt" "../action.rkt" (only-in "../keys.rkt" key-spec/c) "../semantics.rkt" "constructor.rkt")
+         "../property.rkt" "../geom.rkt" "../cursor.rkt" (only-in "../drag.rkt" drag? drop-target?) (only-in "../theme.rkt" theme?) (only-in "../paint.rkt" shadow?) "../signal.rkt" "../invoker.rkt" "../action.rkt" (only-in "../keys.rkt" key-spec/c) "../semantics.rkt" "constructor.rkt")
 (provide define-element properties (struct-out element-type-struct) base-type element-types run-callback!
          current-live-redefinition? element-type-replaced? refresh-type! set-element-made-hook! carry-state! own-signal!
          element? element-id (rename-out [type-of element-type]) element-key set-element-key! element-parent element-children
@@ -84,12 +90,12 @@
          while-attached! settle-life! link!
          type-property type-properties element-is?
          property set-property! clear-property! property-source watch-properties!
-         append-child! insert-child! remove-child! set-children! element-ancestors element-root
+         append-child! insert-child! remove-child! set-children! replace-children! element-ancestors element-root
          element-absolute-bounds element-descendants
          add-state! remove-state! has-state? set-state! claim-press!
          invalidate! invalidate-subtree! clear-flag! flag?
-         element-painted set-element-painted! mark-repaint! damage!
-         element-boundary? set-element-boundary?! element-clips? element-clip-rect set-element-clip-rect! element-damage-bounds element-clip-bounds element-shown?
+         element-painted set-element-painted! (struct-out painted) painted-ops mark-repaint! damage!
+         element-boundary? set-element-boundary?! element-clips? element-clip-rect set-element-clip-rect! element-damage-bounds element-clip-bounds cut-by-ancestors element-shown?
          element-focusable? element-visible? element-enabled? element-style-states (struct-out focus-in)
          make-element bind-property! check-bound-values? element-binding set-uncontrolled! fresh-element-id
          size/c takes/c element-constructor-of element-in-flow?
@@ -100,12 +106,17 @@
 
 (struct element-type (name source props content intrinsic layout paint hit on-event focusable? states
                       role semantics merge-children? exclude-children? rows active-row out-of-flow?
-                      relayout-boundary? repaint-boundary? child-boundaries? damage-differences? edits cursor drag drop min-content keeps
+                      relayout-boundary? repaint-boundary? child-boundaries? damage-differences? edits cursor drag drop min-content paint-over outline overflow keeps
                       [next #:auto #:mutable])   ; the type that replaced this one, or #f
   #:auto-value #f
   #:name element-type-struct #:constructor-name element-type*)
 
 (struct focus-in (element))
+
+;; What an element drew last, as the root keeps it (root.rkt, "Display lists"): the stamp of the run, and the operations
+;; below its children and above them.
+(struct painted (stamp under over))
+(define (painted-ops p) (append (painted-under p) (painted-over p)))
 
 (define (type-property c name) (hash-ref (element-type-props c) name #f))
 (define (type-properties c) (hash-values (element-type-props c)))
@@ -204,6 +215,12 @@
          [role #f accessibility #:contract (or/c #f symbol?)]
          ;; a panel that shows part of its children (a scroll view) clips them to its bounds
          [clip-children? #f paint #:contract boolean?]
+         ;; opacity: of the element and all in it, as one picture. shadow: what the element throws on what is behind
+         ;; it, outside its bounds too: a shadow, a list of them, the name of one in the theme, or #f. It follows the
+         ;; type's outline, with corners of shadow-radius, a number or a metric's name; #f: the element's own radius
+         [opacity 1 paint #:contract (real-in 0 1)]
+         [shadow #f paint #:contract (or/c #f symbol? shadow? (listof shadow?))]
+         [shadow-radius #f paint #:contract (or/c #f symbol? (>=/c 0))]
          ;; backdrop: (el g w h -> any), drawn under the element's own paint and its children (a
          ;; toolbar's band, drawn from its element style by a control function)
          [backdrop #f paint #:incomparable #:contract (or/c #f (takes/c (-> element? gfx? real? real? any)))]
@@ -225,7 +242,7 @@
   (element-type* 'element #f (for/hasheq ([p (in-list base-properties)]) (values (property-spec-name p) p)) #f
           default-intrinsic default-layout (lambda (el g w h) (void)) (lambda (el x y) #t)
           (lambda (el ev) #f) #f (lambda (el) '()) 'generic-container #f #f #f #f #f #f #f #f #f #f (lambda (el) (hasheq)) (lambda (el x y) #f)
-          (lambda (el x y) #f) (lambda (el) #f) (lambda (el) #f) '()))
+          (lambda (el x y) #f) (lambda (el) #f) (lambda (el) #f) #f (lambda (el w h) (rect 0 0 w h)) (lambda (el) 0) '()))
 
 ;; An element type: its own properties over the base properties every element has, and its hooks,
 ;; each defaulting to the base's. Element types do not inherit from one another: behaviour two types
@@ -239,13 +256,13 @@
                            #:relayout-boundary? [relayout-boundary? #f] #:repaint-boundary? [repaint-boundary? #f]
                            #:child-boundaries? [child-boundaries? #f] #:damage-differences? [damage-differences? #f]
                            #:edits [edits #f] #:cursor [cursor #f] #:drag [drag #f] #:drop [drop #f]
-                           #:min-content [min-content #f] #:keeps [keeps '()])
+                           #:min-content [min-content #f] #:paint-over [paint-over #f] #:outline [outline #f] #:overflow [overflow #f] #:keeps [keeps '()])
   (define (hook who v arity)
     (unless (or (not v) (procedure-arity-includes? v arity))
       (raise-argument-error name (format "a procedure of ~a argument~a for ~a" arity (if (= arity 1) "" "s") who) v)))
   (hook '#:intrinsic intrinsic 1) (hook '#:layout layout 2) (hook '#:paint paint 4) (hook '#:hit hit 3)
   (hook '#:on-event on-event 2) (hook '#:states states 1) (hook '#:semantics semantics 1)
-  (hook '#:min-content min-content 1) (hook '#:edits edits 1) (hook '#:cursor cursor 3) (hook '#:drag drag 3) (hook '#:drop drop 1) (hook '#:rows rows 1) (hook '#:active-row active-row 1)
+  (hook '#:min-content min-content 1) (hook '#:edits edits 1) (hook '#:paint-over paint-over 4) (hook '#:outline outline 3) (hook '#:overflow overflow 1) (hook '#:cursor cursor 3) (hook '#:drag drag 3) (hook '#:drop drop 1) (hook '#:rows rows 1) (hook '#:active-row active-row 1)
   (when (procedure? focusable?) (hook '#:focusable? focusable? 1))
   (define base base-type)
   (element-type* name source
@@ -259,7 +276,7 @@
                  (and relayout-boundary? #t) (and repaint-boundary? #t) (and child-boundaries? #t) (and damage-differences? #t)
                  (or edits (element-type-edits base)) (or cursor (element-type-cursor base))
                  (or drag (element-type-drag base)) (or drop (element-type-drop base))
-                 (or min-content (element-type-min-content base)) keeps))
+                 (or min-content (element-type-min-content base)) paint-over (or outline (element-type-outline base)) (or overflow (element-type-overflow base)) keeps))
 
 (define-syntax (define-element stx)
   (syntax-case stx ()
@@ -430,7 +447,8 @@
 ;; signal says, so the change shows once the caller's callback stores it.
 (define (set-uncontrolled! el name v)
   (unless (element-binding el name)
-    (hash-set! (hash-ref! (element-data el) 'touched make-hasheq) name #t)   ; the person's, for carry-state!
+    ;; the person's, for carry-state!: with what the element was given before
+    (hash-ref! (hash-ref! (element-data el) 'touched make-hasheq) name (lambda () (hash-ref (element-locals el) name none)))
     (set-property! el name v)))
 
 ;; ---- values -----------------------------------------------------------------------------------------
@@ -582,7 +600,7 @@
     (owner 'subtree child all-kinds)
     (join! child owner)))
 (define (orphan! child)
-  (invalidate! child '(paint))        ; where it was
+  (damage! child)                     ; where it was
   (define owner (element-owner (element-root child)))
   (set-element-parent! child #f)
   (context-changed!)
@@ -610,6 +628,15 @@
 ;; arrive are adopted, and those that stay keep everything, wherever they now stand (the parent is
 ;; laid out again and places them).
 (define (set-children! parent children)
+  (replace-children! parent children)
+  ;; children that are made only when they are laid out, of an element that carry-state! found without any
+  (define from (and (pair? children) (element-datum parent 'carry-from #f)))
+  (when from
+    (hash-remove! (element-data parent) 'carry-from)
+    (carry-children! (car from) children (cdr from))))
+;; The same for a layout that is still gathering its children, since it has to have them to know which it wants: what
+;; carry-state! has for them waits until it has them all, and says so with set-children!.
+(define (replace-children! parent children)
   (define old (element-children parent))
   (unless (and (= (length old) (length children)) (andmap eq? old children))
     (define staying (for/hasheq ([c (in-list children)]) (values c #t)))
@@ -620,12 +647,7 @@
     (for ([c (in-list old)] #:unless (hash-ref staying c #f)) (orphan! c))
     (set-element-children! parent children)
     (for ([c (in-list arriving)]) (adopt! parent c))
-    (invalidate! parent '(measure accessibility))
-    ;; children that are made only when they are laid out, of an element that carry-state! found without any
-    (define from (element-datum parent 'carry-from #f))
-    (when (and from (pair? children))
-      (hash-remove! (element-data parent) 'carry-from)
-      (carry-children! (car from) children (cdr from)))))
+    (invalidate! parent '(measure accessibility))))
 
 (define (element-ancestors el) (let loop ([p (element-parent el)]) (if p (cons p (loop (element-parent p))) '())))
 (define (element-root el) (let loop ([e el]) (if (element-parent e) (loop (element-parent e)) e)))
@@ -715,10 +737,13 @@
 ;;
 ;; A view that is run again from changed code makes new elements. What the person did to the old ones goes to those
 ;; made in their place: the properties a control changed itself (set-uncontrolled!), the signals it keeps
-;; for a caller who gave none (own-signal!), and what its type #:keeps. Children are matched where their parents are, by key,
+;; for a caller who gave none (own-signal!), and what its type #:keeps. A property or a signal goes only where the new
+;; element was given the value that the old one was: other data, or another default in the code, wins (rally #308). Children are matched where their parents are, by key,
 ;; or as the next of their type without one; then what found no match there, since a view may put a field in a
 ;; new row, by key and type anywhere in it, in the order of the tree. paired is told of each two.
-(define (own-signal! el name s) (hash-set! (hash-ref! (element-data el) 'own-signals make-hasheq) name s))
+;; s holds what el was given, which is kept beside it.
+(define (own-signal! el name s)
+  (hash-set! (hash-ref! (element-data el) 'own-signals make-hasheq) name (cons s (signal-peek s))))
 (define (carry-state! old new [paired void]) (carry-children! (list old) (list new) paired))
 (define (carry-children! olds news paired)
   (define-values (left-old left-new) (carry-in-place! olds news paired))
@@ -749,13 +774,15 @@
   (define was (or (element-data* old) (hasheq)))
   (for ([k (in-list (element-type-keeps (type-of new)))] #:when (hash-has-key? was k))
     (hash-set! (element-data new) k (hash-ref was k)))
-  (for ([name (in-hash-keys (hash-ref was 'touched (hasheq)))])
+  (for ([(name given) (in-hash (hash-ref was 'touched (hasheq)))])
     (define v (hash-ref (element-locals old) name none))
-    (when (and (type-property (type-of new) name) (not (eq? v none))) (set-uncontrolled! new name v)))
+    (define p (type-property (type-of new) name))
+    (when (and p (not (eq? v none)) (equal? given (hash-ref (element-locals new) name none)))
+      (set-uncontrolled! new name v)))
   (define mine (element-datum new 'own-signals (hasheq)))
   (for ([(name s) (in-hash (hash-ref was 'own-signals (hasheq)))])
     (define to (hash-ref mine name #f))
-    (when to (signal-set! to (signal-ref s))))
+    (when (and to (equal? (cdr s) (cdr to))) (signal-set! (car to) (signal-peek (car s)))))
   ;; children that it makes only when it is laid out are matched then (set-children!)
   (when (and (null? (element-children new)) (pair? (element-children old)))
     (hash-set! (element-data new) 'carry-from (cons (element-children old) paired)))
@@ -944,8 +971,8 @@
            (if (and owner (eq? (element-boundary? p) #t) (not asked?)) p (climb p))])))
     (when owner (owner 'layout stop)))
   (when owner (owner 'invalidated el kinds)))
-;; Where el is drawn is to be painted again, and el's painter need not run for it: for an element that
-;; moved. What it draws is the same at its new place, so its kept list serves (root.rkt).
+;; Where el is drawn, with the shadows on it, is to be painted again, and el's painter need not run for it: for an
+;; element that moved or goes. What it draws is the same at its new place, so its kept list serves (root.rkt).
 (define (damage! el)
   (define owner (element-owner (element-root el)))
   (when owner (owner 'damaged el)))
@@ -973,7 +1000,7 @@
   (if r (hash-set! (element-data el) clip-key r) (hash-remove! (element-data el) clip-key)))
 (define clip-key (string->uninterned-symbol "clip-rect"))
 ;; What a paint change of el can show of: its bounds in the top's coordinates, cut by every ancestor
-;; that clips. One climb.
+;; that clips. One climb. cut-by-ancestors: the same for a rectangle in the coordinates of el's parent.
 (define (element-damage-bounds el) (cut-by-ancestors el (element-bounds el)))
 ;; All that el's subtree can show of, in the top's coordinates: what the ancestors that clip leave.
 (define (element-clip-bounds el) (cut-by-ancestors el everywhere))

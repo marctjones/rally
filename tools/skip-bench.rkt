@@ -12,7 +12,7 @@
 ;;   described    a data-view (rally #127) given an equal description of the rows, and of one changed
 ;; and once, making the elements, for scale. No frame is laid out or painted: a skip needs none.
 (require racket/list racket/format
-         "../element.rkt" "../root.rkt" "../layout.rkt" "../signal.rkt" "../elements/text.rkt" "../elements/signal-view.rkt"
+         "../private/element-author.rkt" "../root.rkt" "../layout.rkt" "../signal.rkt" "../elements/text.rkt" "../elements/signal-view.rkt"
          "../view-data.rkt" "../controls/data-view.rkt")
 
 (define n (let ([v (current-command-line-arguments)]) (if (zero? (vector-length v)) 10000 (string->number (vector-ref v 0)))))

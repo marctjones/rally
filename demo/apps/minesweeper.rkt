@@ -7,9 +7,7 @@
 ;;
 ;; The first square opened is never a mine, nor next to one. Opening a number that has its flags opens the rest around it.
 (require racket/contract/base racket/list racket/match racket/set
-         "../../action.rkt" "../../accessibility.rkt" "../../element.rkt" "../../geom.rkt" "../../gfx.rkt" "../../host/window.rkt"
-         "../../icon.rkt" "../../input.rkt" "../../layout.rkt" "../../look.rkt" "../../menu-bar.rkt" "../../root.rkt"
-         "../../semantics.rkt" "../../signal.rkt" "../../theme.rkt" (only-in "../../controls/base.rkt" focused?) "../../controls/simple.rkt")
+         "../../main.rkt" "../../draw.rkt" "../../element.rkt")
 (define square/c exact-nonnegative-integer?)
 (provide (contract-out
           [new-field (->* (exact-positive-integer? exact-positive-integer? exact-nonnegative-integer?)
@@ -128,7 +126,7 @@
        ['right (go! (if (= (add1 column) (field-columns f)) at (add1 at)))]
        ['up (go! (if (zero? row) at (- at (field-columns f))))]
        ['down (go! (if (= (add1 row) (field-rows f)) at (+ at (field-columns f))))]
-       [(or #\space 'space 'enter) (act! 'on-open at)]
+       [(or #\space 'enter) (act! 'on-open at)]
        [#\f (act! 'on-flag at)]
        [_ #f])]
     [_ #f]))
@@ -227,10 +225,12 @@
       (stop-clock!)
       (when (eq? is 'playing) (start-clock!))))
   (define (new-game! f)
+    (define fits? (= (squares f) (squares (signal-peek game))))
     (stop-clock!)
     (signal-set! seconds 0)
     (set-property! board 'at 0)
-    (signal-set! game f))
+    (signal-set! game f)
+    (unless fits? (window-resize! window #f #f)))   ; as large as the new field
 
   (define new-game
     (action 'new-game "&New Game" #:keys '((meta #\n))
@@ -247,7 +247,7 @@
   (define board
     (minefield #:game game #:grow 1 #:on-open (lambda (i) (play! field-open i)) #:on-flag (lambda (i) (play! field-flag i))))
   (define window
-    (open-window #:title "Minesweeper" #:width 760 #:height 520 #:min-width 560 #:min-height 400
+    (open-window #:title "Minesweeper" #:width 560 #:height 420 #:min-width 360 #:min-height 300
       (column #:padding 12 #:gap 10
               (row #:align 'center
                    (text (signal-map mines-text game) #:grow 1 #:font 'subtitle)
@@ -259,6 +259,7 @@
   (while-attached! board (lambda () (lambda () (stop-clock!))))
   (set-menu-bar! (menu-bar (bar-menu "&Game" new-game menu-separator size-actions)))
   (root-focus! (window-root window) board)
+  (window-resize! window #f #f)
   window)
 
 (define (mines-text f)

@@ -10,20 +10,26 @@
 ;;                                             separators, or lists of them
 ;;   (menu-command label action #:shortcut s #:enabled? e #:checked? c #:checkable? k #:icon i)
 ;;       action: a thunk, run on the host's UI thread. s: #f or a list of modifiers and a key, as
-;;       an element's #:keys name them: '(meta #\o), '(meta shift #\z); 'meta is Command on macOS.
+;;       an element's #:keys name them: '(meta #\o), '(meta shift #\z); 'meta is Command on macOS. Or a list of
+;;       these, '((meta #\+) (meta #\=)): each runs the command, and a menu shows the first.
 ;;       A command that is on or off is checkable, and is one whether or not it is checked now, so that
 ;;       assistive technology reads an unchecked toggle as a toggle (rally #85); a checked one is checkable.
 ;;       i: #f or an icon's name, shown before the label.
+;;   (menu-command-shortcut c)                 the one a menu shows, or #f
+;;   (menu-bar-command-for mb key mods #:os os #:hidden? #f)
+;;                                             the enabled command that a key-down of key with mods runs, or #f. A key
+;;       that one command shows is not another's, whatever keys that one has besides. hidden?: only by a key that no
+;;       menu shows, for a host whose own menu bar hears the others. A character without a modifier is text, never a shortcut
 ;;   (menu-command-check c)                    #f for a plain command, else 'off or 'on
 ;;   (bar-submenu label item ... #:enabled? e)  a menu inside a menu (File > Open Recent), to any depth: its
 ;;       items are what a menu's are. One that is not enabled shows and does not open.
 ;;   menu-separator
 ;;   (menu-bar-commands mb)                    mb with each action as the command it is now: its title,
-;;       its first shortcut, whether it is enabled, its check and its icon. Hosts and the drawn bar show this; inside a computed
+;;       its shortcuts, whether it is enabled, its check and its icon. Hosts and the drawn bar show this; inside a computed
 ;;       signal it follows the actions' enabled? signals (host/window.rkt keeps a shown bar current so)
 ;;   (action->command a)                       one action as a command
 ;;   (bar-items-commands items)                every command among items, those inside submenus too, in order:
-;;       how a host finds the command a shortcut runs
+;;       those of a submenu that is off are left out
 ;;   (bar-items-flat items)                    items with each submenu's own items in its place, between
 ;;       separators: for a host that cannot yet show a submenu
 ;;   (menu-command-ready? c edits)             whether it would do anything now, where the element that hears
@@ -46,9 +52,10 @@
 (require racket/contract/base racket/list racket/string
          (only-in "action.rkt" action action? action-title action-keys action-offered? action-ready? action-edit edits/c action-check-now action-icon)
          (only-in "icon.rkt" icon-name?) (only-in "words.rkt" word)
-         (only-in "keys.rkt" os/c current-key-os key-spec/c key-chord pressed-chord key-mods-on))
+         (only-in "keys.rkt" os/c current-key-os key/c key-spec/c key-chord pressed-chord key-mods-on))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (define shortcut/c (or/c #f (and/c pair? key-spec/c)))
+(define shortcuts/c (or/c shortcut/c (listof (and/c pair? key-spec/c))))
 (provide
  menu-separator
  (struct-out menu-bar*) (struct-out bar-menu*) (struct-out menu-command*) (struct-out bar-submenu*)
@@ -64,22 +71,24 @@
   [menu-bar-ready (-> menu-bar*? edits/c menu-bar*?)]
   [action->command (-> action? menu-command*?)]
   [menu-command (->* (string? (-> any))
-                     (#:shortcut shortcut/c #:enabled? any/c #:checked? any/c #:checkable? any/c #:icon (or/c #f icon-name?))
+                     (#:shortcut shortcuts/c #:enabled? any/c #:checked? any/c #:checkable? any/c #:icon (or/c #f icon-name?))
                      menu-command*?)]
+  [menu-command-shortcut (-> menu-command*? shortcut/c)]
+  [menu-bar-command-for (->* (menu-bar*? (or/c char? symbol?) mods/c) (#:os os/c #:hidden? any/c) (or/c #f menu-command*?))]
   [menu-command-check (-> menu-command*? (or/c #f 'off 'on))]
   [menu-separator? (-> any/c boolean?)]
-  [shortcut-key (-> pair? (or/c char? symbol?))]
+  [shortcut-key (-> pair? key/c)]
   [shortcut-mods (-> pair? (listof symbol?))]
   [menu-label-text (-> string? string?)]
   [menu-label-mnemonic (-> string? (or/c #f char?))]
   [menu-label-mnemonic-index (-> string? (or/c #f exact-nonnegative-integer?))]
   [assign-mnemonics (-> (listof string?) (listof (or/c #f char?)))]
   [shortcut->string (->* (shortcut/c) (#:os os/c) string?)]
-  [shortcut-matches? (->* (shortcut/c (or/c char? symbol?) mods/c) (#:os os/c) boolean?)]))
+  [shortcut-matches? (->* (shortcut/c key/c mods/c) (#:os os/c) boolean?)]))
 
 (struct menu-bar* (menus) #:transparent)
 (struct bar-menu* (label items) #:transparent)
-(struct menu-command* (label action shortcut enabled? checked? checkable? icon) #:transparent)
+(struct menu-command* (label action shortcuts enabled? checked? checkable? icon) #:transparent)
 (struct bar-submenu* (label items enabled?) #:transparent)
 (define menu-separator 'separator)
 (define (menu-separator? v) (eq? v menu-separator))
@@ -94,14 +103,17 @@
       (and (bar-submenu*? v) (andmap bar-item? (bar-submenu*-items v)))))
 (define (menu-command label action #:shortcut [shortcut #f] #:enabled? [enabled? #t] #:checked? [checked? #f]
                       #:checkable? [checkable? #f] #:icon [icon #f])
-  (menu-command* label action shortcut (and enabled? #t) (and checked? #t) (and (or checkable? checked?) #t) icon))
+  (define shortcuts (cond [(not shortcut) '()] [(and (pair? shortcut) (not (pair? (car shortcut)))) (list shortcut)] [else shortcut]))
+  (menu-command* label action shortcuts (and enabled? #t) (and checked? #t) (and (or checkable? checked?) #t) icon))
+(define (menu-command-shortcut c)
+  (define all (menu-command*-shortcuts c))
+  (and (pair? all) (car all)))
 (define (menu-command-check c)
   (cond [(menu-command*-checked? c) 'on] [(menu-command*-checkable? c) 'off] [else #f]))
 
 (define (action->command a)
-  (define keys (action-keys a))
   (define check (action-check-now a))
-  (menu-command (action-title a) a #:shortcut (and (pair? keys) (car keys)) #:enabled? (action-offered? a)
+  (menu-command (action-title a) a #:shortcut (action-keys a) #:enabled? (action-offered? a)
                 #:checked? (eq? check 'on) #:checkable? (and check #t) #:icon (action-icon a)))
 (define (menu-command-ready? c edits)
   (define a (menu-command*-action c))
@@ -134,6 +146,12 @@
                    [(action? i) (list (action->command i))]
                    [(bar-submenu*? i) (if (bar-submenu*-enabled? i) (bar-items-commands (bar-submenu*-items i)) '())]
                    [else '()]))))
+(define (menu-bar-command-for mb key mods #:os [os (this-os)] #:hidden? [hidden? #f])
+  (define commands (append-map (lambda (m) (bar-items-commands (bar-menu*-items m))) (menu-bar*-menus mb)))
+  (define (hit? s) (shortcut-matches? s key mods #:os os))
+  (define shown (findf (lambda (c) (hit? (menu-command-shortcut c))) commands))
+  (define c (if shown (and (not hidden?) shown) (findf (lambda (c) (ormap hit? (menu-command*-shortcuts c))) commands)))
+  (and c (menu-command*-enabled? c) (not (and (null? mods) (char? key))) c))
 (define (bar-items-flat items)
   (define flat
     (append* (for/list ([i (in-list items)])
@@ -239,7 +257,7 @@
     (define save (action 'save "&Save" #:keys '((meta #\s) f2) #:enabled? #f #:run void))
     (define bar (menu-bar (bar-menu "File" (list save menu-separator) (menu-command "Quit" void))))
     (define items (bar-menu*-items (car (menu-bar*-menus (menu-bar-commands bar)))))
-    (check-equal? (car items) (menu-command "&Save" save #:shortcut '(meta #\s) #:enabled? #f))
+    (check-equal? (car items) (menu-command "&Save" save #:shortcut '((meta #\s) (f2)) #:enabled? #f))
     (check-equal? (length items) 3)
     (check-eq? (menu-bar-commands mb) mb "a bar with no action is itself"))
 
@@ -274,6 +292,27 @@
     (check-equal? (assign-mnemonics '("File" "&Find")) '(#\i #\f))
     (check-equal? (assign-mnemonics '("Go To Line" "Go Back")) '(#\g #\b))
     (check-equal? (assign-mnemonics '("…")) '(#f)))
+  (test-case "a command answers to each of its keys; a key that a menu shows is that command's (#296)"
+    (define zoom (menu-command "Zoom In" void #:shortcut '((meta #\+) (meta #\=) (f8))))
+    (define same (menu-command "Same" void #:shortcut '(meta #\=)))
+    (define off (menu-command "Off" void #:shortcut '((meta #\k) (meta #\j)) #:enabled? #f))
+    (define plain (menu-command "Plain" void #:shortcut '((meta #\p) (#\x))))
+    (check-equal? (menu-command-shortcut zoom) '(meta #\+))
+    (check-false (menu-command-shortcut (menu-command "None" void)))
+    (check-equal? (menu-command*-shortcuts same) '((meta #\=)))
+    (check-equal? (menu-command*-shortcuts (action->command (action 'r "R" #:keys '((meta #\r) f5) #:run void))) '((meta #\r) (f5)))
+    (define (run-by bar key mods #:hidden? [hidden? #f])
+      (define c (menu-bar-command-for bar key mods #:os 'unix #:hidden? hidden?))
+      (and c (menu-command*-label c)))
+    (define one (menu-bar (bar-menu "View" (bar-submenu "Zoom" zoom) off plain)))
+    (check-equal? (for/list ([k '(#\+ #\= f8 #\j #\k #\-)]) (run-by one k (if (char? k) '(control) '())))
+                  '("Zoom In" "Zoom In" "Zoom In" #f #f #f))
+    (check-equal? (run-by one #\+ '(control shift)) "Zoom In" "Shift made the sign")
+    (check-false (run-by one #\x '()) "a plain character is text")
+    (check-equal? (for/list ([k '(#\+ #\=)]) (run-by one k '(control) #:hidden? #t)) '(#f "Zoom In"))
+    (define two (menu-bar (bar-menu "View" zoom same)))
+    (check-equal? (run-by two #\= '(control)) "Same" "the later one shows it")
+    (check-false (run-by two #\= '(control) #:hidden? #t)))
   (test-case "shortcuts in Mod terms"
     (check-equal? (shortcut->string '(meta #\o) #:os 'unix) "Ctrl+O")
     (check-equal? (shortcut->string '(meta shift #\z) #:os 'windows) "Ctrl+Shift+Z")

@@ -2,10 +2,11 @@
 ;; Keys as written and as pressed (rally #163): an element's #:keys may name 'meta, the system's shortcut key,
 ;; and give the modifiers in any order, on a plain element as in a menu bar. Each system is tried through
 ;; current-key-os. Headless.
-(require rackunit
-         "../keys.rkt" "../signal.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../action.rkt" "../controls/simple.rkt"
+(require rackunit racket/list racket/match racket/runtime-path
+         "../keys.rkt" "../signal.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../action.rkt" "../controls/simple.rkt"
          "../controls/data-view.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" (only-in "../text-lib.rkt" editor-state-string) "../theme/default.rkt" "../host/headless.rkt")
 
+(define-runtime-path here ".")
 ;; the modifier a person holds for a shortcut on os
 (define (mod-on os) (if (eq? os 'macosx) 'meta 'control))
 
@@ -137,7 +138,7 @@
   (check-exn #rx"keys" (lambda () (column #:keys (hash '(#\s meta) void))))
   (check-exn #rx"keys" (lambda () (column #:keys (hash '(cmd #\s) void))))
   (check-exn #rx"keys" (lambda () (column #:keys (hash '() void))))
-  (check-exn #rx"shift-not-with-a-sign" (lambda () (column #:keys (hash '(meta shift #\=) void)))))
+  (check-exn #rx"named-keys.*a sign without shift" (lambda () (column #:keys (hash '(meta shift #\=) void)))))
 
 (test-case "a sign is heard whether or not the keyboard needs Shift for it; one key each time (#288)"
   (define ran '())
@@ -151,3 +152,15 @@
   (check-equal? ran '(plus plus))
   (headless-key! hl #\+ #:mods (list (mod-on (current-key-os)) 'shift))
   (check-equal? ran '(zoom plus plus)))
+
+;; Each host's own table is read from its source, since a host's module loads on its own system only.
+(test-case "every key that a host names is one of named-keys"
+  (for ([file (in-list '("../host/cocoa/ffi.rkt" "../host/gtk/backend.rkt" "../host/win32/backend.rkt"))])
+    (define table
+      (call-with-input-file (build-path here file)
+        (lambda (in)
+          (read-line in)
+          (for/first ([form (in-port read in)] #:when (match form [`(define ,(or 'named-keys 'special-keys) . ,_) #t] [_ #f])) form))))
+    (define names (for/list ([v (in-list (rest (third table)))] #:when (match v [`(quote ,_) #t] [_ #f])) (second v)))
+    (check-true (> (length names) 10) file)
+    (for ([n (in-list names)]) (check-not-false (memq n named-keys) (format "~a in ~a" n file)))))

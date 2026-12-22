@@ -87,8 +87,8 @@
            [(up) (and (not (eq? axis 'horizontal)) -1)]
            [(right) (and (not (eq? axis 'vertical)) (if rtl? -1 1))]
            [(left) (and (not (eq? axis 'vertical)) (if rtl? 1 -1))]
-           [(page-down next) (and page (max 1 page))]
-           [(page-up prior) (and page (- (max 1 page)))]
+           [(page-down) (and page (max 1 page))]
+           [(page-up) (and page (- (max 1 page)))]
            [(home) 'first]
            [(end) 'last]
            [else #f])))

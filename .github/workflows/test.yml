@@ -1,8 +1,8 @@
 # Rally's tests on macOS, Linux (GTK under a virtual display) and Windows, started by hand (see `on:` below).
 name: test
 
-# Manual only (owner, 2026-12-21): start it from the Actions tab or `gh workflow run`. Each develop commit gets a
-# quick check on the laptop, and the full suites run there daily and before develop moves to main.
+# Manual only (owner, 2026-12-21): start it from the Actions tab or `gh workflow run`. Nothing runs it
+# automatically; tests run on Marc's Mac, only for what changed, and in full only when he asks.
 on:
   workflow_dispatch:
 
@@ -73,6 +73,8 @@ jobs:
       - name: Test (macOS, Windows)
         if: runner.os != 'Linux'
         timeout-minutes: 15
+        env:
+          RALLY_ON_SCREEN: '1'   # nobody is at a runner's screen
         run: raco test tests rally-text/tests
       - name: Test (Linux, under a virtual display)
         if: runner.os == 'Linux'
@@ -80,8 +82,8 @@ jobs:
       - name: Native host frame times (macOS; rally #52)
         if: runner.os == 'macOS'
         run: |
-          RALLY_HOST=cocoa RALLY_NO_ACTIVATE=1 racket tools/host-bench.rkt 300
-          RALLY_HOST=cocoa RALLY_NO_ACTIVATE=1 RALLY_PRESENT=cgimage racket tools/host-bench.rkt 300
+          RALLY_ON_SCREEN=1 RALLY_HOST=cocoa RALLY_NO_ACTIVATE=1 racket tools/host-bench.rkt 300
+          RALLY_ON_SCREEN=1 RALLY_HOST=cocoa RALLY_NO_ACTIVATE=1 RALLY_PRESENT=cgimage racket tools/host-bench.rkt 300
       - name: Install as a package
         run: raco pkg install --scope user --auto --batch --copy --name rally "$PWD"
       - name: Load the installed collection (it opens no display)

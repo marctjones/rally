@@ -11,12 +11,14 @@
 (define gobject-lib (lib "libgobject-2.0" '("0" "")))
 (define gio-lib (lib "libgio-2.0" '("0" "")))
 (define cairo-lib (lib "libcairo" '("2" "")))
+(define pango-lib (lib "libpango-1.0" '("0" "")))
 
 (define-ffi-definer define-gtk gtk-lib #:default-make-fail make-not-available)
 (define-ffi-definer define-glib glib-lib #:default-make-fail make-not-available)
 (define-ffi-definer define-gobject gobject-lib #:default-make-fail make-not-available)
 (define-ffi-definer define-gio gio-lib #:default-make-fail make-not-available)
 (define-ffi-definer define-cairo cairo-lib #:default-make-fail make-not-available)
+(define-ffi-definer define-pango pango-lib #:default-make-fail make-not-available)
 
 (define _gboolean (make-ctype _int (lambda (v) (if v 1 0)) (lambda (v) (not (zero? v)))))
 (define _GObject _pointer)
@@ -51,6 +53,7 @@
 (define-gtk gtk_window_get_default_size (_fun _pointer (w : (_ptr o _int atomic-interior)) (h : (_ptr o _int atomic-interior))
                                               -> _void -> (values w h)))
 (define-gtk gtk_window_set_resizable (_fun _pointer _gboolean -> _void))
+(define-gtk gtk_window_get_resizable (_fun _pointer -> _gboolean))
 (define-gtk gtk_window_set_transient_for (_fun _pointer _pointer -> _void))
 (define-gtk gtk_window_set_modal (_fun _pointer _gboolean -> _void))
 (define-gtk gtk_window_has_group (_fun _pointer -> _gboolean))
@@ -105,6 +108,53 @@
   (_fun _pointer (s : (_ptr o _pointer atomic-interior)) (attrs : (_ptr o _pointer atomic-interior)) (cursor : (_ptr o _int atomic-interior))
         -> _void -> (values s attrs cursor)))
 (define-gtk gtk_settings_get_default (_fun -> _pointer))
+;; One of the settings, of the C type type. A string is the caller's to free (g_free), so it is asked for as a _pointer.
+(define (gtk-setting settings name type)
+  ((get-ffi-obj "g_object_get" gobject-lib
+                (_fun #:varargs-after 2 _pointer _string/utf-8 (v : (_ptr o type atomic-interior)) (_pointer = #f) -> _void -> v))
+   settings name))
+(define-pango pango_font_description_from_string (_fun _pointer -> _pointer))
+(define-pango pango_font_description_get_family (_fun _pointer -> _string/utf-8))
+(define-pango pango_font_description_get_size (_fun _pointer -> _int))
+(define-pango pango_font_description_get_size_is_absolute (_fun _pointer -> _gboolean))
+(define-pango pango_font_description_free (_fun _pointer -> _void))
+
+;; ---- popovers: a popup's native surface -----------------------------------------------------------
+(define-gtk gtk_popover_new (_fun -> _pointer))
+(define-gtk gtk_popover_set_child (_fun _pointer _pointer -> _void))
+(define-gtk gtk_popover_set_autohide (_fun _pointer _gboolean -> _void))
+(define-gtk gtk_popover_set_has_arrow (_fun _pointer _gboolean -> _void))
+(define-gtk gtk_popover_set_pointing_to (_fun _pointer _GdkRectangle-pointer -> _void))
+(define-gtk gtk_popover_set_position (_fun _pointer _int -> _void))
+(define GTK_POS_LEFT 0) (define GTK_POS_RIGHT 1) (define GTK_POS_BOTTOM 3)
+(define-gtk gtk_popover_popup (_fun _pointer -> _void))
+(define-gtk gtk_popover_popdown (_fun _pointer -> _void))
+(define-gtk gtk_popover_present (_fun _pointer -> _void))
+(define-gtk gtk_widget_set_parent (_fun _pointer _pointer -> _void))
+(define-gtk gtk_widget_unparent (_fun _pointer -> _void))
+(define-gtk gtk_widget_set_halign (_fun _pointer _int -> _void))
+(define-gtk gtk_widget_set_valign (_fun _pointer _int -> _void))
+(define GTK_ALIGN_START 1) (define GTK_ALIGN_END 2)
+(define-gtk gtk_widget_add_css_class (_fun _pointer _string -> _void))
+(define-gtk gtk_css_provider_new (_fun -> _pointer))
+(define-gtk gtk_css_provider_load_from_data (_fun _pointer (s : _bytes) (_long = (bytes-length s)) -> _void))
+(define-gtk gtk_style_context_add_provider_for_display (_fun _pointer _pointer _uint -> _void))
+(define GTK_STYLE_PROVIDER_PRIORITY_USER 800)
+;; the popup's corner in its parent's surface, once GDK has placed it
+(define-gtk gdk_popup_get_position_x (_fun _pointer -> _int))
+(define-gtk gdk_popup_get_position_y (_fun _pointer -> _int))
+;; where a native widget's own corner is in its surface, which has the shadow round it too
+(define-gtk gtk_native_get_surface_transform
+  (_fun _pointer (x : (_ptr o _double atomic-interior)) (y : (_ptr o _double atomic-interior)) -> _void -> (values x y)))
+(define-cstruct _graphene_point ([x _float] [y _float]) #:malloc-mode 'atomic-interior)
+;; a widget's corner in another's coordinates, or 0 0 when they share no ancestor
+(define-gtk gtk_widget_compute_point
+  (_fun _pointer _pointer (_graphene_point-pointer = (make-graphene_point 0.0 0.0)) (to : _graphene_point-pointer = (make-graphene_point 0.0 0.0))
+        -> _gboolean -> (values (graphene_point-x to) (graphene_point-y to))))
+(define-gtk gtk_event_controller_set_propagation_phase (_fun _pointer _int -> _void))
+(define GTK_PHASE_CAPTURE 1)
+(define-gtk gtk_event_controller_get_current_event (_fun _pointer -> _pointer))
+(define-gtk gdk_event_get_surface (_fun _pointer -> _pointer))
 
 ;; ---- file dialogs (GTK 4.10 and later) ----------------------------------------------------------
 (define-gtk gtk_file_dialog_new (_fun -> _pointer))
@@ -203,8 +253,10 @@
 
 ;; ---- GIO: the desktop settings portal ------------------------------------------------------------
 (define-gio g_bus_get_sync (_fun _int _pointer (_ptr io _pointer atomic-interior) -> _pointer))
+;; -> the reply or #f, and the GError or #f, which is the caller's to free (g_error_free)
 (define-gio g_dbus_connection_call_sync
-  (_fun _pointer _string _string _string _string _pointer _pointer _int _int _pointer (_ptr io _pointer atomic-interior) -> _pointer))
+  (_fun _pointer _string _string _string _string _pointer _pointer _int _int _pointer
+        (e : (_ptr io _pointer atomic-interior) = #f) -> (reply : _pointer) -> (values reply e)))
 (define-gio g_dbus_connection_signal_subscribe
   (_fun _pointer _string _string _string _string _string _int _fpointer _pointer _pointer -> _uint))
 (define-glib g_variant_new_parsed (_fun _string -> _pointer))
@@ -213,6 +265,9 @@
 (define-glib g_variant_is_of_type (_fun _pointer _pointer -> _gboolean))
 (define-glib g_variant_get_type_string (_fun _pointer -> _string))
 (define-glib g_variant_get_uint32 (_fun _pointer -> _uint32))
+(define-glib g_variant_get_double (_fun _pointer -> _double))
+(define-glib g_error_free (_fun _pointer -> _void))
+(define-gio g_dbus_error_get_remote_error (_fun _pointer -> _pointer))   ; a string of the caller's
 (define-glib g_variant_get_string (_fun _pointer _pointer -> _string/utf-8))
 (define-glib g_variant_unref (_fun _pointer -> _void))
 (define-glib g_variant_ref_sink (_fun _pointer -> _pointer))
@@ -241,7 +296,7 @@
 (define-cairo cairo_get_target (_fun _pointer -> _pointer))
 (define-cairo cairo_pattern_set_filter (_fun _pointer _int -> _void))
 (define-cairo cairo_get_source (_fun _pointer -> _pointer))
-(define CAIRO_FORMAT_RGB24 1)
+(define CAIRO_FORMAT_ARGB32 0) (define CAIRO_FORMAT_RGB24 1)
 (define CAIRO_OPERATOR_SOURCE 1)
 (define CAIRO_FILTER_NEAREST 3)
 

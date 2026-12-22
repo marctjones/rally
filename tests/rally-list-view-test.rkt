@@ -1,8 +1,8 @@
 #lang racket/base
 ;; Rally MVP 3 (issue #18): one list-view over a data source, for flat lists and trees. Headless.
-(require rackunit racket/list racket/string
-         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" "../item-source.rkt" "../accessibility.rkt" (only-in "../private/display-list.rkt" call-with-replay-check)
-         "../controls/base.rkt" "../elements/list-view.rkt" "../theme/default.rkt" "../host/headless.rkt")
+(require rackunit (only-in racket/class send) (only-in racket/math exact-floor) racket/list racket/string
+         "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" "../item-source.rkt" "../accessibility.rkt" (only-in "../private/display-list.rkt" call-with-replay-check)
+         "../controls/base.rkt" "../elements/list-view.rkt" (only-in "../theme.rkt" theme-metric) "../theme/default.rkt" "../host/headless.rkt")
 
 ;; A file tree: an item is a path (a list of names); a folder is one with children.
 (define fs
@@ -42,6 +42,12 @@
   (check-equal? asked 0 "nothing is labelled up front")
   (check-equal? (source-row-key (rows-ref rs 99999)) 99999)
   (check-equal? (rows-index rs 500) 500)
+  ;; long keys that differ in a few characters, many of which have one hash code (rally #313)
+  (define (file i) (format "/a/folder/with/quite/a/long/name/file-number-~a.txt" i))
+  (define names (source-rows (list-source (build-vector 2000 file)) (hash)))
+  (check-equal? (for/list ([i (in-list '(0 777 1999))]) (rows-index names (file i))) '(0 777 1999))
+  (check-false (rows-index names (file 2000)))
+  (check-false (rows-index (source-rows (list-source '()) (hash)) "a"))
   (define t (source-rows files (hash '("src") #t)))
   (check-equal? (map source-row-key (for/list ([i (in-range (rows-count t))]) (rows-ref t i)))
                 '(("src") ("src" "main.rkt") ("src" "lib") ("src" "util.rkt") ("docs") ("README.md")))
@@ -241,6 +247,29 @@
   (headless-click! hl (+ (rect-x b) 20) (+ (rect-y b) (rect-y r1) (/ rh 2)))
   (headless-key! hl 'enter)
   (check-equal? picked "Undo" "a dimmed row is chosen like any other"))
+
+(test-case "columns: each at its start, its middle or its end, the heading over it too; the start follows the direction (#304)"
+  ;; for the heading and for the row: the middle of the ink in the second column, as a part of its width
+  (define (inks align direction #:sorted [sorted #f])
+    (define lv (list-view #:source (list-source '(x) #:label (lambda (_) "") #:cells (lambda (_) '("i"))) #:row-height 30
+                          #:columns `(("" #f) ("i" 100 ,align)) #:sorted sorted #:direction direction))
+    (define hl (make-headless (column #:padding 0 lv) #:width 300 #:height 60 #:theme light-theme))
+    (define bm (headless-bitmap hl))
+    (define w (send bm get-width))
+    (define scale (/ w 300))
+    (define inset (theme-metric light-theme 'list-inset))
+    (define from (if (eq? direction 'ltr) (- 300 100 inset) inset))
+    (for/list ([band '((8 22) (38 52))])
+      (define columns
+        (for*/list ([x (in-range (* scale (- from 2)) (* scale (+ from 100)))]
+                    #:when (let ([px (lambda (y) (let ([b (make-bytes 4)]) (send bm get-argb-pixels (exact-floor x) y 1 1 b) b))])
+                             (define paper (px (exact-floor (* scale (car band)))))
+                             (for/or ([y (in-range (exact-floor (* scale (car band))) (exact-floor (* scale (cadr band))))]) (not (equal? (px y) paper)))))
+          (/ x scale)))
+      (define at (- (/ (+ (apply min columns) (apply max columns)) 2) from))
+      (cond [(< at 12) 'left] [(< 38 at 58) 'middle] [(> at 85) 'right] [else at])))
+  (check-equal? (for/list ([a '(start center end)]) (inks a 'ltr)) '((left left) (middle middle) (right right)))
+  (check-equal? (for/list ([a '(start center end)]) (inks a 'rtl)) '((right right) (middle middle) (left left))))
 
 (test-case "empty: a list with no rows says so"
   (define lv (list-view #:source (list-source '()) #:empty "Nothing matches"))

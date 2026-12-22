@@ -2,7 +2,7 @@
 ;; What the root holds of an element that leaves its tree (rally #157): the focus, the hover and the
 ;; pointer capture are let go, whichever container took the element out.
 (module+ test
-  (require rackunit "../element.rkt" "../layout.rkt" "../signal.rkt" "../root.rkt" "../host/headless.rkt"
+  (require rackunit "../private/element-author.rkt" "../layout.rkt" "../signal.rkt" "../root.rkt" "../host/headless.rkt"
            "../elements/text-field.rkt" "../elements/button.rkt" "../elements/signal-view.rkt"
            "../view-data.rkt" "../controls/data-view.rkt" "../theme/default.rkt")
 

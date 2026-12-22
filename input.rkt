@@ -11,8 +11,8 @@
 ;;   (wheel-event x y dx dy mods time)          dx dy: wheel steps, each wheel-step pixels to scroll, and
 ;;       parts of one: a wheel's notch is wheel-notch steps, and a trackpad's pixels are divided by wheel-step
 ;;   (key-event type key mods time)
-;;       type: 'key-down 'key-up 'char;  key: a char or a symbol ('tab 'enter 'escape 'left 'right
-;;       'up 'down 'home 'end 'backspace 'delete 'space ...)
+;;       type: 'key-down 'key-up 'char;  key: a character (the space bar's is #\space) or one of
+;;       keys.rkt's named-keys ('tab 'enter 'escape 'left ...)
 ;;   (focus-event type)                          type: 'focus 'blur
 ;;   (text-event type text start length time)    text from an input method, not a key:
 ;;       type 'compose: the composition so far (Japanese before conversion, a dead key's accent),
@@ -24,7 +24,7 @@
 ;;   mods: a list of 'shift 'control 'alt 'meta
 ;;
 ;; event-type, event-mods and event-time read any of them; event-at moves a positioned one.
-(require racket/contract/base (only-in "keys.rkt" current-key-os key-mods-on))
+(require racket/contract/base (only-in "keys.rkt" current-key-os key-mods-on key/c))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (provide (struct-out pointer-event) (struct-out wheel-event) (struct-out key-event) (struct-out focus-event)
          (struct-out text-event) (struct-out edit-event)
@@ -42,7 +42,7 @@
           [make-pointer-event (->* (symbol?) (#:x real? #:y real? #:button (or/c #f symbol?)
                                               #:clicks exact-nonnegative-integer? #:mods mods/c #:time real?)
                                    pointer-event?)]
-          [make-key-event (->* (symbol? (or/c char? symbol?)) (#:mods mods/c #:time real?) key-event?)]))
+          [make-key-event (->* (symbol? key/c) (#:mods mods/c #:time real?) key-event?)]))
 
 (struct pointer-event (type x y button clicks mods time) #:transparent)
 (struct wheel-event (x y dx dy mods time) #:transparent)

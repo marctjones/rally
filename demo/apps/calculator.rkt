@@ -6,8 +6,7 @@
 ;;
 ;; Numbers are exact, so 0.1 + 0.2 is 0.3; only a square root is rounded, to what a machine number holds.
 (require racket/contract/base racket/match racket/math racket/string
-         "../../action.rkt" "../../host/window.rkt" "../../layout.rkt" "../../menu-bar.rkt" "../../signal.rkt"
-         "../../controls/simple.rkt")
+         "../../main.rkt")
 (define op/c (or/c '+ '- '* '/))
 (define key/c (or/c (integer-in 0 9) op/c 'point 'equals 'percent 'root 'reciprocal 'negate 'back 'clear-entry 'clear
                     'memory-clear 'memory-recall 'memory-store 'memory-add))

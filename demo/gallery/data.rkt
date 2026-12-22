@@ -1,10 +1,8 @@
 #lang racket/base
 ;; The gallery's pages of data: lists, trees and the data grid. Each shows far more rows than fit, since only those in
 ;; view are made.
-(require racket/contract/base racket/list racket/string racket/set (only-in "../../keys.rkt" current-key-os)
-         "page.rkt" "../../element.rkt" "../../geom.rkt" "../../signal.rkt" "../../layout.rkt" "../../item-source.rkt" "../../items.rkt" "../../elements/button.rkt" "../../elements/text.rkt" "../../grid-source.rkt" "../../root.rkt"
-         "../../controls/simple.rkt" "../../controls/tree.rkt" "../../controls/data-grid.rkt"
-         "../../elements/list-view.rkt" "../../drag.rkt" "../../elements/grid-view.rkt" "../../elements/text-field.rkt" "../../host/headless.rkt")
+(require racket/contract/base racket/list racket/string racket/set "../../main.rkt" "../../element.rkt" (only-in "../../test.rkt" headless-click! headless-down! headless-frame! headless-key! headless-move! headless-resize! headless-root headless-up! root-focus! root-focused)
+         "page.rkt" "../../element.rkt")
 (provide (contract-out [data-pages (listof page?)]))
 
 (define (count-text n) (regexp-replaces (number->string n) '([#px"(\\d)(\\d{3})$" "\\1,\\2"] [#px"(\\d)(\\d{3}),(\\d{3})$" "\\1,\\2,\\3"])))
@@ -62,7 +60,7 @@
                      #:key 'chosen)
                (text (signal-map (lambda (ks) (if (> (set-count ks) 1) (format "~a chosen" (count-text (set-count ks))) "")) several)
                      #:key 'several #:style-class 'secondary))
-          (list-view #:key 'list #:grow 1 #:name "People" #:source source #:columns '(("Name" #f) ("City" 160) ("Number" 90))
+          (list-view #:key 'list #:grow 1 #:name "People" #:source source #:columns '(("Name" #f) ("City" 160) ("Number" 90 end))
                      #:empty "No one has that name"
                      #:selection 'many #:selected-keys several #:on-select-keys (lambda (ks) (signal-set! several ks))
                      #:sorted sorted #:on-sort (lambda (column direction) (signal-set! sorted (cons column direction)))
@@ -80,6 +78,14 @@
                 (lambda (hl el)
                   (expect "all of them are there" (rows-count (list-view-rows (part el 'list))) person-count)
                   (expect "few are in view" (< 5 (list-view-visible-rows (part el 'list)) 40) #t)))
+         (check "the scroll bar's thumb, dragged down, reaches the last person"
+                (lambda (hl el)
+                  (define l (part el 'list))
+                  (define b (element-absolute-bounds l))
+                  (define x (- (rect-right b) 4))
+                  (headless-down! hl x (+ (rect-y b) (rect-y (list-view-row-rect l 0)) 6))
+                  (headless-move! hl x (+ (rect-bottom b) 20)) (headless-up! hl x (+ (rect-bottom b) 20))
+                  (expect "at the end" (rect-bottom (list-view-row-rect l (sub1 person-count))) (rect-h b))))
          (check "a click chooses a row, and Down the next"
                 (lambda (hl el)
                   (define l (part el 'list))
@@ -104,6 +110,13 @@
                   (expect "the other way" (property l 'sorted) (cons 0 'descending))
                   (expect "no A first" (string-prefix? (first-name) "A") #f)
                   (expect "still chosen" (said el 'chosen) chosen)))
+         (check "the keyboard sorts too: Up from the first row, Right to the next heading, Space"
+                (lambda (hl el)
+                  (define l (part el 'list))
+                  (focus! hl l) (headless-key! hl 'home) (headless-key! hl 'up)
+                  (headless-key! hl 'left) (headless-key! hl 'left) (headless-key! hl 'right)
+                  (headless-key! hl #\space)
+                  (expect "sorted by city" (car (property l 'sorted)) 1)))
          (check "Shift with Down chooses a second row, and the shortcut with A all of them"
                 (lambda (hl el)
                   (define l (part el 'list))
@@ -133,7 +146,7 @@
                   (expect "a match" (string-suffix? (person-name (source-row-item (rows-ref rows 0))) "Turing") #t)
                   (type! hl "zz")
                   (expect "none" (said el 'count) "0 rows"))))
-        #:gaps (list (gap 218 "Several rows chosen at once") (gap 219 "Sorting by a press on a heading") (gap 138 "Rows of different heights") (gap 153 "Rows that arrive over time"))))
+        #:gaps (list (gap 153 "Rows that arrive over time"))))
 
 ;; ---- trees ------------------------------------------------------------------------------------------
 
@@ -198,20 +211,21 @@
                     [else (number->string (modulo (* r (+ c 7)) 9973))]))))
 
 (define (grid-page-view)
-  ;; what a person has changed: (row . column) -> text. The grid is told by its #:revision.
+  ;; what a person has changed: (row . column) -> text. The source's #:revision is that signal: the grid follows it.
   (define edits (signal (hash)))
   (define source
     (grid-source #:rows (lambda () grid-rows) #:columns (lambda () grid-columns)
                  #:cell (lambda (r c) (cell-at (signal-peek edits) r c))
                  #:cell-kind (lambda (r c) (cond [(zero? r) 'header] [(zero? c) 'row-header] [else 'plain]))
                  #:align (lambda (r c) (if (or (zero? r) (zero? c)) 'start 'end))
-                 #:editable? (lambda (r c) (positive? r))))
+                 #:editable? (lambda (r c) (positive? r))
+                 #:revision edits))
   (define (put! range s)
     (signal-update! edits (lambda (h) (for/fold ([h h]) ([rc (in-list (grid-range-cells range))]) (hash-set h rc s)))))
   (column #:gap 8 #:grow 1
           (text (signal-map (lambda (h) (format "~a cells, ~a changed" (count-text (* grid-rows grid-columns)) (hash-count h))) edits)
                 #:key 'count #:style-class 'secondary)
-          (data-grid #:grow 1 #:name "Sales" #:source source #:revision edits #:frozen-rows 1
+          (data-grid #:grow 1 #:name "Sales" #:source source #:frozen-rows 1
                      #:on-edit (lambda (e) (put! (cell-edit-range e) (cell-edit-text e)))
                      #:on-clear (lambda (range) (put! range "")))))
 (define (the-grid el) (findf grid-view? (element-descendants el)))
@@ -259,26 +273,27 @@
 
 (struct task (number title done?) #:transparent)
 
+;; A row of inputs cannot hold a control yet (rally #308), so a row's checkbox is a button with a checkbox's mark.
+(define (draw-done g w h look) (draw-check-mark g w h look #:checked? #t))
+(define (draw-open g w h look) (draw-check-mark g w h look #:checked? #f))
 (define (rows-view)
   (define next 4)
-  (define tasks (mutable-items (list (task 1 "Write the report" #t) (task 2 "Send it to Ada" #f) (task 3 "Book the room" #f))))
+  (define tasks (mutable-items (list (task 1 "Write the report" #t) (task 2 "Send it to Ada" #f) (task 3 "Book the room, and ask whether the projector in it works: the last time it did not, and we drew on the window" #f))))
   (define count (signal-map (lambda (_) (items-count tasks)) (items-revision tasks)))
   (define (where t) (for/first ([i (in-range (items-count tasks))] #:when (equal? (task-number (items-ref tasks i)) (task-number t))) i))
   (define (task-row t selected?)
-    (inputs stack-type #:orientation 'horizontal #:gap 8 #:align 'center
-            (inputs button-type #:key 'done #:toggle? #t #:checked? (task-done? t) #:style 'checkbox #:role 'checkbox #:min-width 0
-                    #:name (string-append "Done: " (task-title t))
-                    #:on-change (lambda (on?) (items-set! tasks (where t) (struct-copy task t [done? on?]))))
-            (inputs text-type (task-title t) #:grow 1 #:style-class (if (task-done? t) 'secondary #f))
-            (inputs button-type #:key 'remove (inputs text-type "Remove")
-                    #:name (string-append "Remove: " (task-title t))
-                    #:action (lambda () (items-remove! tasks (where t))))))
+    (row #:gap 8 #:align 'center
+         (checkbox "" #:key 'done #:checked? (task-done? t) #:name (string-append "Done: " (task-title t))
+                   #:on-change (lambda (on?) (items-set! tasks (where t) (struct-copy task t [done? on?]))))
+         (text (task-title t) #:grow 1 #:wrap? #t #:style-class (if (task-done? t) 'secondary #f))
+         (button "Remove" #:key 'remove #:name (string-append "Remove: " (task-title t))
+                 #:action (lambda () (items-remove! tasks (where t))))))
   (column #:gap 8 #:grow 1
           (row #:gap 8 #:align 'center
                (button "Add a task" #:key 'add
                        #:action (lambda () (items-append! tasks (task next (format "Task ~a" next) #f)) (set! next (add1 next))))
                (text (signal-map (lambda (n) (string-append (count-text n) " tasks")) count) #:key 'count #:style-class 'secondary))
-          (list-view #:key 'tasks #:grow 1 #:name "Tasks" #:row-height 36
+          (list-view #:key 'tasks #:grow 1 #:name "Tasks" #:row-height 'content
                      #:source (list-source tasks #:key task-number #:label task-title)
                      #:row task-row
                      ;; a task is put in another place by dragging it: the list says which row the drop is at
@@ -292,7 +307,7 @@
 
 (define rows-page
   (page 'rows "Rows as views" #:icon 'navigation
-        #:about "A row can hold any elements: here a checkbox, a text and a button. The list follows its data as tasks come and go. Drag a task to put it elsewhere."
+        #:about "A row can hold any elements: here a checkbox, a text and a button. Each is as high as what it holds: make the window narrow, and a long task takes more lines. The list follows its data as tasks come and go. Drag a task to put it elsewhere."
         #:view rows-view
         #:checks
         (list
@@ -313,17 +328,28 @@
                   (define (titles) (for/list ([r (in-list (element-children l))]) (property (second (element-children r)) 'text)))
                   (define first-title (first (titles)))
                   (define b (element-absolute-bounds l))
+                  (define r0 (list-view-row-rect l 0)) (define r1 (list-view-row-rect l 1))
                   (define x (+ (rect-x b) 120))
-                  (headless-down! hl x (+ (rect-y b) 18)) (headless-move! hl (+ x 10) (+ (rect-y b) 18))
-                  (headless-move! hl x (+ (rect-y b) 36 30)) (headless-up! hl x (+ (rect-y b) 36 30))
+                  (define from (+ (rect-y b) (rect-y r0) (/ (rect-h r0) 2))) (define to (+ (rect-y b) (rect-bottom r1) -4))
+                  (headless-down! hl x from) (headless-move! hl (+ x 10) from)
+                  (headless-move! hl x to) (headless-up! hl x to)
                   (expect "second now" (second (titles)) first-title)))
-         (check "a row's checkbox changes its task, and the row's element stays"
+         (check "a task whose text takes more lines has a higher row"
                 (lambda (hl el)
                   (define l (part el 'tasks))
-                  (define second-row (second (element-children l)))
-                  (define-values (x y) (middle (part second-row 'done)))
-                  (headless-click! hl x y)
-                  (expect "the same element" (eq? (second (element-children l)) second-row) #t)
-                  (expect "checked" (property (part second-row 'done) 'checked?) #t))))))
+                  (define (height i) (rect-h (list-view-row-rect l i)))
+                  (define-values (short long) (values (height 0) (height 2)))
+                  (headless-resize! hl 420 600) (headless-frame! hl)
+                  (expect "the short one stays, the long one grows" (list (= (height 0) short) (> (height 2) long)) '(#t #t))))
+         (check "a row's checkbox changes its task, and keeps the focus: Space ticks it and Space again unticks it"
+                (lambda (hl el)
+                  (define (done) (part (second (element-children (part el 'tasks))) 'done))
+                  (define was (property (done) 'checked?))
+                  (root-focus! (headless-root hl) (done))
+                  (headless-key! hl #\space) (headless-frame! hl)
+                  (expect "ticked" (property (done) 'checked?) (not was))
+                  (expect "the focus" (eq? (root-focused (headless-root hl)) (done)) #t)
+                  (headless-key! hl #\space) (headless-frame! hl)
+                  (expect "unticked" (property (done) 'checked?) was))))))
 
 (define data-pages (list lists rows-page trees grid-page))

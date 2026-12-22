@@ -3,7 +3,7 @@
 ;; and goes on while it is held. The behaviour is private/scroll-bar.rkt's, which the text view shares
 ;; (tests/rally-text-view-test.rkt drives it there). Headless.
 (require rackunit racket/list
-         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" "../controls/simple.rkt" "../elements/scroll-area.rkt"
+         "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" "../controls/simple.rkt" "../elements/scroll-area.rkt"
          "../elements/text-field.rkt" "../private/display-list.rkt" (only-in "../private/element.rkt" element-damage-bounds) "../theme/default.rkt" "../host/headless.rkt")
 
 ;; A view 300 by 200 over n buttons, set in from the window's corner by pad, so that the area's own
@@ -147,7 +147,7 @@
   (key! hl 'page-down)
   (define one (scroll-area-offset area))
   (check-true (< 100 one 200))
-  (key! hl 'next)
+  (key! hl 'page-down)
   (check-equal? (scroll-area-offset area) (* 2 one))
   (key! hl 'page-up)
   (check-equal? (scroll-area-offset area) one)

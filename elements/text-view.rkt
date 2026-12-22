@@ -13,6 +13,7 @@
 ;;                       the text package counts them
 ;;       #:wrap?         #f: rows are as long as their lines, and the view scrolls sideways
 ;;       #:measure       the widest a row may be, in digits, or #f; the text is then centred
+;;       #:lines         how many lines of its font it asks room for, where its height is not given; #f: 100 pixels
 ;;       #:read-only?    the caret and the selection work and edits do nothing
 ;;       #:on-selection  (lambda (from to) ...) after either changes
 ;;       #:on-scroll     (lambda (position) ...) after another row is the top one: where in the text it starts
@@ -28,11 +29,15 @@
 ;; Decorations the application has not made anew after an edit move with the text meanwhile.
 ;; An element in the text (inline-view in text-decoration.rkt) is a child of the view while its row is in view, or while
 ;; it has the focus. It is made from its inputs when its row first shows, and kept, with its state, when it scrolls away.
+;; With a border in its look, as the style class 'field gives it, it is drawn as a box to type in: controls/text-area.rkt.
+;; A press on the selection drags its text once it moves (rally #248), and puts the caret there if it does not. Text
+;; dropped on the view goes in where the pointer is, as one edit; a text that is only read gives copies and takes none.
+;; #:drag and #:drop come first.
 ;; Tab is not used, so the focus can leave; a program editor binds it in its keymap.
 (require racket/class racket/contract/base (only-in racket/draw make-color) racket/list racket/math racket/string
          "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) (only-in "../edit-menu.rkt" edit-menu edit-commands) "../text-lib.rkt"
          "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../pango-text.rkt"
-         "../controls/base.rkt" "../private/scroll-bar.rkt" "../private/paste.rkt")
+         "../controls/base.rkt" "../private/scroll-bar.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt")
 (define position/c exact-nonnegative-integer?)
 (provide text-view text-view-type
          (contract-out
@@ -46,7 +51,12 @@
           [text-view-dispatch! (-> text-view? transaction? any)]
           [text-view-run! (-> text-view? (or/c symbol? procedure?) boolean?)]))
 
-(define pad-x 8) (define pad-y 4)
+(define pad 4)
+;; A view with a border has it inside a margin for the focus ring, as every box to type in has.
+(define (boxed? el) (and (look-ref (element-look el) 'border #f) #t))
+(define (margin el) (if (boxed? el) focus-margin 0))
+(define (pad-x el) (+ (margin el) (if (boxed? el) box-pad-x 8)))
+(define (pad-y el) (+ (margin el) pad))
 (define column-gap 8)
 (define bar-width 8)
 (define hold-step scroll-hold-step)   ; ms between the steps of a selection held past the edge, as a held bar's
@@ -73,6 +83,10 @@
      given]))
 (define (moved! el c)
   (put! el 'view (view-map (view el) c))
+  (define g (ref el 'dragged))
+  (when g
+    (define (to p side) (changes-map-pos c p #:side side))
+    (put! el 'dragged (struct-copy dragged g [from (to (dragged-from g) 'after)] [to (to (dragged-to g) 'before)])))
   (define s (ref el 'sources))
   (when s (put! el 'sources (cons (car s) (map-sources (cdr s) c)))))
 (define (map-sources sources c) (for/list ([s (in-list sources)]) (if (decoration-set? s) (decoration-set-map s c) s)))
@@ -96,14 +110,14 @@
   (for/sum ([c (in-list (property el 'gutter))]) (+ (ceiling (* (cdr c) (digit el))) column-gap)))
 (define (view-width el) (let ([s (ref el 'laying)]) (if s (size-w s) (rect-w (element-bounds el)))))
 (define (full-height el) (let ([s (ref el 'laying)]) (if s (size-h s) (rect-h (element-bounds el)))))
-(define (view-height el) (max 1 (- (full-height el) (* 2 pad-y))))
+(define (view-height el) (max 1 (- (full-height el) (* 2 (pad-y el)))))
 ;; The scroll bar is down the right side, or under direction 'rtl the left, where the gutter starts after it.
 (define (bar-left? el) (eq? (property el 'direction) 'rtl))
-(define (gutter-left el) (+ pad-x (if (bar-left? el) bar-width 0)))
+(define (gutter-left el) (+ (pad-x el) (if (bar-left? el) bar-width 0)))
 ;; (values x width): where the text's column starts, and how wide it is
 (define (text-column el)
   (define left (+ (gutter-left el) (gutter-width el)))
-  (define room (max 20 (- (view-width el) left pad-x (if (bar-left? el) 0 bar-width))))
+  (define room (max 20 (- (view-width el) left (pad-x el) (if (bar-left? el) 0 bar-width))))
   (define most (and (property el 'measure) (* (property el 'measure) (digit el))))
   (if (and most (< most room)) (values (+ left (floor (/ (- room most) 2))) most) (values left room)))
 
@@ -228,7 +242,8 @@
         [(eq? r 'paste) (paste-clipboard! el (lambda (s) (dispatch! el (paste-transaction (context el) s)))) #t]
         [else (and r #t)]))
 (define (paste-transaction c s)
-  (view-replace c (regexp-replace* #rx"\r\n?" s "\n") #:event 'paste))
+  (view-replace c (line-breaks-of s) #:event 'paste))
+(define (line-breaks-of s) (regexp-replace* #rx"\r\n?" s "\n"))
 (define (text-view-run! el command)
   (define proc (if (symbol? command)
                    (hash-ref text-commands command (lambda () (raise-argument-error 'text-view-run! "the name of a text command" command)))
@@ -249,7 +264,7 @@
 (define (on-key el e)
   (define key (key-event-key e)) (define mods (key-event-mods e))
   (define-values (command extend?) (key->command (keymap-of el) key mods))
-  (define ch (cond [(eq? key 'space) #\space] [(char? key) key] [else #f]))
+  (define ch (and (char? key) key))
   (cond
     [(and command (perform! el (command (context el #:extend? extend? #:time (event-time e))))) #t]
     [(and ch (not (char-iso-control? ch)) (not (memq 'control mods)) (not (memq 'meta mods)))
@@ -290,7 +305,7 @@
 ;; The row at y in the element, the last one when y is below it, and its top.
 (define (row-at-y el f y)
   (define s (view el))
-  (let loop ([r (flow-top-row f (text-view-state-top s))] [top (- pad-y (exact-round (text-view-state-offset s)))])
+  (let loop ([r (flow-top-row f (text-view-state-top s))] [top (- (pad-y el) (exact-round (text-view-state-offset s)))])
     (define bottom (+ top (flow-row-height r)))
     (cond [(< y bottom) r]
           [(flow-row-after f r) => (lambda (n) (loop n bottom))]
@@ -312,8 +327,12 @@
 (define (on-bar? el x)
   (and (if (bar-left? el) (< x scroll-bar-reach) (>= x (- (view-width el) scroll-bar-reach))) (bar-place el) #t))
 (define (on-pointer-down el e)
-  (claim-press! el)
-  (cond [(and (eq? (pointer-event-button e) 'left) (on-bar? el (event-x e)))
+  (define drags? (and (eq? (pointer-event-button e) 'left) (= (pointer-event-clicks e) 1) (not (mod? e 'shift))
+                      (drags-at? el (event-x e) (event-y e))))
+  (put! el 'pressed-on drags?)
+  (unless drags? (claim-press! el))
+  (cond [drags? (void)]
+        [(and (eq? (pointer-event-button e) 'left) (on-bar? el (event-x e)))
          (scroll-bar-press! el (bar-of el) (event-y e))]
         [else (text-down! el e)]))
 (define (text-down! el e)
@@ -366,7 +385,72 @@
     (drag-to! el p side)
     (put! el 'holding? #t)
     (element-wake! el hold-step (lambda (now) (hold! el now)) #:from now)))
-(define (drop! el) (for ([k '(drag held holding?)]) (put! el k #f)) (scroll-bar-release! el) (element-wake! el 0 #f))
+(define (let-go! el) (for ([k '(drag held holding? pressed-on)]) (put! el k #f)) (scroll-bar-release! el) (element-wake! el 0 #f))
+
+;; ---- dragging text ----------------------------------------------------------------------------------
+;; 'pressed-on, in the element's data: the button went down on the selection, and has not moved yet nor been let go.
+;; 'drop-at: where what is over the view would go, (cons position side).
+
+;; 'dragged: what is being dragged out, and where it is in the document; edits meanwhile move it (moved!).
+(struct dragged (data from to))
+
+(define (drags-at? el x y)
+  (define s (view el))
+  (and (element-enabled? el) (not (text-view-state-preedit s)) (< (view-selection-from s) (view-selection-to s))
+       (not (on-bar? el x)) (not (gutter-column el x))
+       (for/or ([r (in-list (range-bounds el (view-selection-from s) (view-selection-to s)))])
+         (and (<= (rect-x r) x (rect-right r)) (<= (rect-y r) y) (< y (rect-bottom r))))))
+(define (drag-of el x y)
+  (and (ref el 'pressed-on)
+       (let* ([s (view el)] [from (view-selection-from s)] [to (view-selection-to s)]
+              [data (drag-data #:text (text-ref-string (editor-state-text (text-view-document el)) from to))])
+         (put! el 'pressed-on #f)
+         (put! el 'dragged (dragged data from to))
+         (text-drag data #:actions (if (accepts? el (view-replace (context el) "" #:event 'drop)) '(move copy) '(copy))
+                    #:on-end (lambda (action) (dragged-away! el action))))))
+;; Whether the document would take tr: a text that is only read takes none, and its filters may refuse one.
+(define (accepts? el tr) (and (not (property el 'read-only?)) (state-filter (transaction-start tr) tr) #t))
+;; Elsewhere took it: what was moved goes, if it is still there as it was.
+(define (dragged-away! el action)
+  (define d (text-view-document el))   ; first, since it brings the range up to date
+  (define g (ref el 'dragged))
+  (put! el 'dragged #f)
+  (when (and g (eq? action 'move) (<= (dragged-from g) (dragged-to g))
+             (string=? (drag-data-text (dragged-data g)) (text-ref-string (editor-state-text d) (dragged-from g) (dragged-to g))))
+    (dispatch! el (view-replace (context el) "" #:from (dragged-from g) #:to (dragged-to g) #:event 'drop))))
+
+(define (set-drop-at! el at)
+  (unless (equal? at (ref el 'drop-at)) (put! el 'drop-at at) (invalidate! el '(paint))))
+;; What e's drop would do: (values action position side transaction). The transaction is #f when the drop leaves the text
+;; as it is, on the very text that is dragged. The action is #f when the view does not take it. That is known before the
+;; drop, since what a source is told was moved it deletes.
+(define (drop-of-event el e)
+  (define s (dropped-text (drop-event-data e)))
+  (define action (and s (not (text-view-state-preedit (view el))) (drop-event-action e)))
+  (cond
+    [(not action) (values #f #f #f #f)]
+    [else
+     (define-values (p side) (position-at el (drop-event-x e) (drop-event-y e)))
+     (define g (ref el 'dragged))
+     (define own (and g (eq? (dragged-data g) (drop-event-data e)) (cons (dragged-from g) (dragged-to g))))
+     (define moved (and own (eq? action 'move) own))
+     (define idle? (and own (if moved (<= (car own) p (cdr own)) (< (car own) p (cdr own)))))
+     (define tr (and (not idle?) (view-drop (context el) (line-breaks-of s) p #:moved moved)))
+     (if (if tr (accepts? el tr) (not (property el 'read-only?))) (values action p side tr) (values #f #f #f #f))]))
+(define (drop-of el)
+  (drop-target
+   #:over (lambda (e)
+            (define-values (action p side tr) (drop-of-event el e))
+            (set-drop-at! el (and tr (cons p side)))
+            action)
+   #:on-leave (lambda () (set-drop-at! el #f))
+   #:on-drop (lambda (e _action)
+               (define r (element-root-of el))
+               (when r (root-focus! r el))
+               (define-values (_a _p _s tr) (drop-of-event el e))
+               (define g (ref el 'dragged))
+               (when (and g (eq? (dragged-data g) (drop-event-data e))) (put! el 'dragged #f))   ; nothing is left for dragged-away!
+               (when tr (dispatch! el tr)))))
 
 ;; ---- the scroll bar -------------------------------------------------------------------------------
 
@@ -419,9 +503,14 @@
     [(pointer-move)
      (cond [(not (and on? (has-state? el 'pressed))) #f]
            [(scroll-bar-move! el (bar-of el) (event-y e)) #t]
+           [(ref el 'pressed-on) #t]
            [(ref el 'drag) (drag-at! el (event-x e) (event-y e)) #t]
            [else #f])]
-    [(pointer-up) (when (scroll-bar-dragged el) (invalidate! el '(paint))) (drop! el) #f]
+    [(pointer-up) (when (scroll-bar-dragged el) (invalidate! el '(paint))) 
+     (when (ref el 'pressed-on)
+       (define-values (p side) (position-at el (event-x e) (event-y e)))
+       (set-view! el (view-move (view el) p side)))
+     (let-go! el) #f]
     [(wheel)
      (define s (text-view-state-of el))
      (define moved (view-scroll s (flow-of el) (* wheel-step (wheel-event-dy e)) (view-height el)))
@@ -431,7 +520,7 @@
      #t]
     [(focus) (invalidate! el '(paint)) #f]
     [(blur)
-     (drop! el)
+     (let-go! el)
      (put! el 'view (struct-copy text-view-state (view el) [preedit #f]))
      (invalidate! el '(arrange paint)) #f]
     [else #f]))
@@ -511,7 +600,7 @@
          [else
           (define left (- tx 2))
           ;; no further than where a press is on the scroll bar
-          (layout-child! layer (bc 0 (max 0 (min (+ tw 4 pad-x) (- (view-width el) (if (bar-left? el) 0 scroll-bar-reach) left))) 0 (full-height el)))
+          (layout-child! layer (bc 0 (max 0 (min (+ tw 4 (pad-x el)) (- (view-width el) (if (bar-left? el) 0 scroll-bar-reach) left))) 0 (full-height el)))
           (place-child! layer left 0)
           (for ([s (in-list now)] [e (in-list kids)])
             (define at (flow-shown-bounds s))
@@ -528,9 +617,12 @@
   (define f (and r (root-focused r)))
   (and f (or (eq? f k) (memq k (element-ancestors f))) #t))
 
-(define natural-size (size 200 100))
+(define (natural-size el)
+  (define lines (property el 'lines))
+  (define-values (_w line) (text-size "0" (font el)))
+  (size 200 (if lines (+ (* 2 (pad-y el)) (* lines (ceiling (* line (property el 'line-spacing))))) 100)))
 (define (lay-out el c)
-  (define s (bc-constrain c natural-size))
+  (define s (bc-constrain c (natural-size el)))
   (dynamic-wind (lambda () (put! el 'laying s)) (lambda () (settle-scroll! el) (lay-inlines! el)) (lambda () (put! el 'laying #f)))
   s)
 
@@ -540,7 +632,7 @@
 (define (rows-in-view el f)
   (define s (view el))
   (define h (full-height el))
-  (let loop ([r (flow-top-row f (min (text-view-state-top s) (text-length (text-flow-text f))))] [y (- pad-y (exact-round (text-view-state-offset s)))])
+  (let loop ([r (flow-top-row f (min (text-view-state-top s) (text-length (text-flow-text f))))] [y (- (pad-y el) (exact-round (text-view-state-offset s)))])
     (cond [(not (and r (< y h))) '()]
           [(<= (+ y (flow-row-height r)) 0) (loop (flow-row-after f r) (+ y (flow-row-height r)))]
           [else (cons (cons r y) (loop (flow-row-after f r) (+ y (flow-row-height r))))])))
@@ -557,35 +649,45 @@
   (define sel (look-ref (element-look el 'selection) 'background))
   (define caret-row (flow-row-at f (text-view-state-caret s) (text-view-state-affinity s)))
   (hash-remove! (element-data el) 'caret-rect)
+  (define drop-at (let ([at (ref el 'drop-at)]) (and at (<= (car at) (text-length (text-flow-text f))) at)))
+  (define drop-row (and drop-at (flow-row-at f (car drop-at) (cdr drop-at))))
   (define (paint-row r y)
     (define rh (flow-row-height r))
     (define line-ground (text-style-background (row-look-style (flow-row-look r))))
     (when line-ground (fill-rect! g (flow-color f line-ground) 0 y w rh))
     (when (pair? (property el 'gutter)) (paint-gutter el g f r y))
-    (call-with-clip g (- tx 2) 0 (+ tw 4 pad-x) h
+    (call-with-clip g (- tx 2) 0 (+ tw 4 (pad-x el)) h
       (lambda ()
         (draw-flow-row! g f r x y
           #:under (lambda ()
-                    (when (< from to)
+                    (when (and sel (< from to))
                       (for ([sp (in-list (flow-spans f r from to))]) (fill-rect! g sel (+ x (car sp)) y (cdr sp) rh))
                       ;; a line break that is selected shows as a little more than the line
                       (when (and (flow-row-last? r) (<= from (flow-row-end r)) (> to (flow-row-end r)))
                         (fill-rect! g sel (+ x (if (flow-row-rtl? r) -6 (flow-row-width r))) y 6 rh)))))
         ;; an image covers what is under it, so a selected one is tinted
-        (when (< from to)
+        (when (and sel (< from to))
           (define covered (flow-spans f r from to))
           (define tint (let ([c (parse-color sel)]) (make-color (send c red) (send c green) (send c blue) 0.5)))
           (for ([b (in-list (flow-row-shown r))] #:when (inline-image? (flow-shown-content b)))
             (define at (flow-shown-bounds b))
             (when (for/or ([sp (in-list covered)]) (<= (car sp) (+ (rect-x at) 0.5) (+ (car sp) (cdr sp))))
               (fill-rect! g tint (+ x (rect-x at)) (+ y (rect-y at)) (rect-w at) (rect-h at)))))
+        (when (eq? r drop-row)
+          (fill-rect! g (look-ref look 'foreground) (floor (+ x (flow-caret-x f r (car drop-at) (cdr drop-at)))) (+ y 1) 1 (- rh 2)))
         (when (eq? r caret-row)
           (define cx (floor (+ x (flow-caret-x f r (text-view-state-caret s) (text-view-state-affinity s)))))
           (put! el 'caret-rect (rect cx y 1 rh))
           (when (and focused? (= from to)) (fill-rect! g (look-ref look 'foreground) cx (+ y 1) 1 (- rh 2)))))))
-  (call-with-clip g 0 0 w h
+  (define m (margin el))
+  (define edge (if (boxed? el) (add1 m) 0))
+  (when (boxed? el)
+    (define-values (bw bh) (values (max 0 (- w m m)) (max 0 (- h m m))))
+    (draw-box* g m m bw bh look)
+    (when focused? (draw-focus-ring* g m m bw bh look)))
+  (call-with-clip g edge edge (max 0 (- w edge edge)) (max 0 (- h edge edge))
     (lambda ()
-      (when (look-ref look 'background) (fill-rect! g (look-ref look 'background) 0 0 w h))
+      (when (and (look-ref look 'background) (not (boxed? el))) (fill-rect! g (look-ref look 'background) 0 0 w h))
       ;; each row in a clip of its own, so that a key repaints the rows it changed (#:damage-differences?). The clip
       ;; leaves room for letters that reach out of their row, as stacked accents do
       (for ([r+y (in-list rows)])
@@ -606,7 +708,8 @@
 (define (paint-bar el g f rows w h)
   (define place (bar-place el f rows))
   (when place
-    (fill-rounded-rect! g (look-ref (element-look el 'scroll-bar) 'background) (if (bar-left? el) 2 (- w bar-width -2)) (+ (car place) 2) 4 (- (cdr place) 4) 2)))
+    (define ink (look-ref (element-look el 'scroll-bar) 'background (look-ref (element-look el) 'foreground)))
+    (fill-rounded-rect! g ink (if (bar-left? el) (+ (margin el) 2) (- w (margin el) bar-width -2)) (+ (car place) 2) 4 (- (cdr place) 4) 2)))
 
 ;; ---- what it means --------------------------------------------------------------------------------
 
@@ -674,21 +777,23 @@
                             [keymap #f #:contract (or/c #f text-keymap/c)]
                             [context-menu own-menu #:contract (or/c #f list? (takes/c (-> (or/c #f list? element?))) (takes/c (-> element? (or/c #f list? element?))))]
                             [gutter '() arrange paint #:contract (listof (cons/c symbol? (>/c 0)))]
-                            [wrap? #t arrange paint #:contract boolean?] [measure #f arrange paint #:contract (or/c #f (>/c 0))]
+                            [wrap? #t arrange paint #:contract boolean?] [lines #f measure #:contract (or/c #f exact-positive-integer?)] [measure #f arrange paint #:contract (or/c #f (>/c 0))]
                             [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [read-only? #f accessibility #:contract boolean?]
                             [on-change #f #:contract (or/c #f (takes/c (-> editor-state? transaction? any)))]
                             [on-selection #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? exact-nonnegative-integer? any)))]
                             [on-scroll #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? any)))]
                             [on-gutter #f #:contract (or/c #f (takes/c (-> symbol? exact-positive-integer? any)))]))
   #:content 'document
-  #:intrinsic (lambda (el) natural-size)
+  #:intrinsic natural-size
   #:layout lay-out
   #:paint paint
   #:on-event on-event
   #:edits edits-of
+  #:drag drag-of
+  #:drop drop-of
   #:cursor (lambda (el x y)
              (cond [(ref el 'drag) 'text]            ; a selection being dragged, wherever it has got to
-                   [(or (scroll-bar-dragged el) (on-bar? el x) (gutter-column el x)) 'default]
+                   [(or (scroll-bar-dragged el) (on-bar? el x) (gutter-column el x) (drags-at? el x y)) 'default]
                    [else 'text]))
   #:focusable? #t
   #:relayout-boundary? #t

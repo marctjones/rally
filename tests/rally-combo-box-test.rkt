@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Suggestions: a popup that leaves the focus in the field (rally #214), and the combo box made of it.
-(require rackunit racket/list "../main.rkt" "../host/headless.rkt" "../theme/default.rkt" "../root.rkt" "../private/element.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt"
+(require rackunit racket/list "../private/drawing-and-look.rkt" "../host/headless.rkt" "../theme/default.rkt" "../root.rkt" "../private/element.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt"
          "../elements/button.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt" "../elements/popup.rkt" "../controls/combo-box.rkt" "../signal.rkt" "../layout.rkt" "../geom.rkt")
 
 (define places '("Lisbon" "London" "Lyon" "New York" "Oslo"))

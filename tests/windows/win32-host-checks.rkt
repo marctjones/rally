@@ -11,8 +11,8 @@
 ;; change between monitors, Narrator speaking. They are listed in rally #54.
 (require rackunit racket/class racket/draw racket/list racket/file racket/port racket/system racket/string
          ffi/unsafe
-         "../../geom.rkt" "../../element.rkt" "../../layout.rkt" "../../root.rkt" "../../menu-bar.rkt"
-         "../host-contract.rkt" "../../controls/simple.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt"
+         "../../geom.rkt" "../../private/element-author.rkt" "../../layout.rkt" "../../root.rkt" "../../menu-bar.rkt"
+         "../host-contract.rkt" "../../controls/simple.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt" "../../system-look.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-handle native-window-frame-times open-windows))
 
@@ -171,7 +171,7 @@
   (define ran 0)
   (define saved 0)
   (define (bar n)
-    (menu-bar (bar-menu "File" (menu-command (format "Open ~a" n) (lambda () (set! ran (add1 ran))) #:shortcut '(control #\o))
+    (menu-bar (bar-menu "File" (menu-command (format "Open ~a" n) (lambda () (set! ran (add1 ran))) #:shortcut '((control #\o) (control #\j)))
                         menu-separator
                         (menu-command "Save" (lambda () (set! saved (add1 saved))) #:enabled? (even? n) #:checked? (odd? n)
                                       #:shortcut '(control #\s)))
@@ -202,6 +202,8 @@
   (define text-before (text-field-value name))
   (with-keys-down (list VK_CONTROL) (lambda () (key! (char->integer #\O))))
   (check-equal? ran 2 "a shortcut runs its command")
+  (with-keys-down (list VK_CONTROL) (lambda () (key! (char->integer #\J))))
+  (check-equal? ran 3 "so does its second, which the menu does not show (#296)")
   (check-equal? (text-field-value name) text-before)
   ;; Save is disabled at n = 1000? No: even, so enabled
   (with-keys-down (list VK_CONTROL) (lambda () (key! (char->integer #\S))))
@@ -221,7 +223,7 @@
 (check-case "the clipboard is Windows' (CF_UNICODETEXT, CRLF lines); the appearance is the setting's"
   (set-clipboard-text! "rally on win32\nsecond line \U1F600")
   (check-equal? (wait-for-answer request-clipboard-text) "rally on win32\nsecond line \U1F600")
-  (check-not-false (memq (system-appearance) '(light dark))))
+  (check-pred system-look? (system-appearance)))
 
 ;; ---- loops Windows runs itself, and dialogs ------------------------------------------------------------
 ;; A Racket thread plays the person: it finds the dialog and answers it, which it can only do if

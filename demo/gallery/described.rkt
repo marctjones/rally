@@ -2,9 +2,7 @@
 ;; The gallery's page of views as data: a view described by values and drawn from them, and one that a program in
 ;; another place describes, which can neither slow this window nor reach into it.
 (require racket/contract/base racket/list racket/match racket/place racket/runtime-path racket/string
-         "page.rkt" "../../element.rkt" "../../signal.rkt" "../../layout.rkt" "../../root.rkt" "../../view-data.rkt"
-         "../../controls/simple.rkt" "../../controls/data-view.rkt" "../../controls/place-view.rkt" "../../elements/signal-view.rkt" "../../elements/text-field.rkt"
-         "../../elements/list-view.rkt" "../../host/headless.rkt"
+         "page.rkt" "../../element.rkt" "../../main.rkt" "../../description.rkt" (only-in "../../test.rkt" headless-key! headless-root root-focus! root-focused)
          (for-syntax racket/base))
 (provide (contract-out [described-pages (listof page?)]))
 

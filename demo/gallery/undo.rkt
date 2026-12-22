@@ -1,9 +1,7 @@
 #lang racket/base
 ;; The gallery's page of undo by source: one text that a person and a program both edit, each with an Undo and a Redo.
 (require racket/contract/base racket/list racket/string
-         "page.rkt" "../../element.rkt" "../../input.rkt" "../../layout.rkt" "../../root.rkt" "../../signal.rkt"
-         (except-in "../../text-lib.rkt" text?)
-         "../../controls/simple.rkt" "../../elements/text-view.rkt" "../../host/headless.rkt")
+         "page.rkt" "../../element.rkt" "../../editor.rkt" "../../main.rkt" (only-in "../../test.rkt" headless-key! root-focus! shortcut-mod))
 (provide (contract-out [undo-pages (listof page?)]))
 
 (define sample "Dear Ada,\n\nWe recieve your letter, and teh parcel came to the right adress.\nPlease write when teh next one is sent.\n")
@@ -19,7 +17,7 @@
   (define s (string-of d))
   (for/list ([m (in-list (regexp-match-positions* #px"\\b(?:recieve|teh|adress)\\b" s))])
     (list (car m) (cdr m) (hash-ref spellings (substring s (car m) (cdr m))))))
-(define (string-of d) (define t (editor-state-text d)) (text-ref-string t 0 (text-length t)))
+(define (string-of d) (define t (editor-state-text d)) (rope-ref-string t 0 (rope-length t)))
 ;; An edit of the helper's: signed with its source, and named for its Undo.
 (define (helper-edit d label changes)
   (make-transaction d #:changes changes #:annotations (list (cons source-annotation 'helper) (cons label-annotation label))))

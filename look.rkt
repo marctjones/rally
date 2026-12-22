@@ -4,7 +4,7 @@
 ;; on a gfx surface (or a dc<%>) it is handed, through gfx.rkt only, so tests render any state to a
 ;; bitmap. racket/draw only.
 ;;
-;; The rules: square by default, radius-sm on inputs, radius-md on buttons, 1 px rules, no shadows,
+;; The rules: square by default, radius-sm on inputs, radius-md on buttons, 1 px rules,
 ;; one accent, and keyboard focus a 2 px accent ring -- a change of shape, not only of color.
 ;; Colors, the fonts and the radii and list metrics come from the theme (theme.rkt) when a control
 ;; is drawn, so light and dark follow the app's theme with no restyling step. `control-font`, the
@@ -66,8 +66,8 @@
 (define (list-row-pad) (theme-metric (current-theme) 'list-row-pad))
 (define focus-width 2)              ; the keyboard focus ring, lists and segments alike
 
-;; Room around a control's box for its focus ring: the ring is `focus-width` (2 px) wide, one
-;; pixel outside the box, so a control's canvas is its box plus this much on every side.
+;; How far a control's focus ring reaches outside its box: the ring is `focus-width` (2 px) wide, one pixel outside it.
+;; A control's size is its box's, and it says this as its #:overflow while the ring shows (controls/base.rkt, #272).
 (define focus-margin (+ focus-width 1))
 (define box-height 22)              ; a push button's, a field's and a pop-up's box: macOS's regular size
 (define text-pad-y 3)               ; the least space below text inside a box (the ink runs below the extent)

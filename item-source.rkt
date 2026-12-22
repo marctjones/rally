@@ -34,7 +34,7 @@
 ;;   (source-has-separators? src)
 ;;
 ;; Keys are compared with equal?, so a key may be a path, a string, a number.
-(require racket/contract/base racket/function racket/format "items.rkt" (only-in "signal.rkt" signal? signal-peek))
+(require racket/contract/base racket/function racket/format racket/fixnum "items.rkt" (only-in "signal.rkt" signal? signal-peek))
 (define item-fn/c (-> any/c any/c))
 (define item-pred/c (-> any/c any/c))
 (provide
@@ -78,6 +78,7 @@
   [rows? (-> any/c boolean?)]
   [rows-changes! (-> rows? (or/c 'reset (listof items-change?)))]
   [rows-watch (-> rows? (listof signal?))]
+  [rows-arriving? (-> rows? boolean?)]
   [rows-count (-> rows? exact-nonnegative-integer?)]
   [rows-ref (-> rows? exact-nonnegative-integer? source-row?)]
   [rows-index (-> rows? any/c (or/c #f exact-nonnegative-integer?))]
@@ -126,16 +127,27 @@
 ;; The rows showing: how many, the row at an index, a key's index and a row's parent, made lazily.
 ;; n: a thunk, since a flat source's rows are read from the data as it is now. revs: the data's revision
 ;; signals with the revision each had when rs was made or last caught up, (mcons signal revision).
-;; data: a flat source's items, whose changes can be told; #f for a tree.
-(struct rows (n at [keys #:mutable] parent-of revs data))
+;; data: a flat source's items, whose changes can be told; #f for a tree. arriving: signals of whether more may come.
+;; codes: each row's key's hash code, once a key has been looked for.
+(struct rows (n at [codes #:mutable] parent-of revs data arriving))
 (define (rows-count rs) ((rows-n rs)))
 (define (rows-ref rs i) ((rows-at rs) i))
 (define (rows-parent-index rs i) ((rows-parent-of rs) i))
 (define (rows-index rs key)
-  (unless (rows-keys rs)
-    (set-rows-keys! rs (for/hash ([i (in-range (rows-count rs))]) (values (source-row-key (rows-ref rs i)) i))))
-  (hash-ref (rows-keys rs) key #f))
-(define (rows-watch rs) (map mcar (rows-revs rs)))
+  (define codes (or (rows-codes rs) (let ([made (key-codes rs)]) (set-rows-codes! rs made) made)))
+  (define code (equal-hash-code key))
+  (for/first ([i (in-range (sub1 (fxvector-length codes)) -1 -1)]
+              #:when (and (fx= (fxvector-ref codes i) code) (equal? key (source-row-key (rows-ref rs i)))))
+    i))
+;; Not a hash table of the keys (rally #313). Racket hashes only a part of a long string, so the paths of 20,000 files
+;; in one folder have a few hundred codes between them, and a table spends 100 ms comparing them as it is filled. To
+;; compute the codes takes 5 ms, and to look along them for the few keys a list asks for is quicker than a frame.
+(define (key-codes rs)
+  (define n (rows-count rs))
+  (for/fxvector #:length n ([i (in-range n)]) (equal-hash-code (source-row-key (rows-ref rs i)))))
+(define (rows-watch rs) (append (map mcar (rows-revs rs)) (rows-arriving rs)))
+(define (rows-arriving? rs) (and (ormap signal-peek (rows-arriving rs)) #t))
+(define (arriving xs) (let ([a (items-arriving xs)]) (if a (list a) '())))
 (define (watching xs) (let ([rev (items-revision xs)]) (if rev (list (mcons rev (signal-peek rev))) '())))
 
 (define (rows-changes! rs)
@@ -147,7 +159,7 @@
      (define w (car behind))
      (define changes (items-changes-since (rows-data rs) (mcdr w)))
      (set-mcdr! w (signal-peek (mcar w)))
-     (set-rows-keys! rs #f)
+     (set-rows-codes! rs #f)
      (or changes 'reset)]))
 
 (define (source-rows s expanded)
@@ -161,14 +173,17 @@
         #f
         (lambda (i) #f)
         (watching v)
-        v))
+        v
+        (arriving v)))
 
 ;; A tree: one depth-first walk over the open branches, into a vector of rows and their parents.
 (define (tree-rows s expanded)
   (define acc '()) (define parents '()) (define n 0)
+  (define more '())
   (define watch '())   ; the roots and each open branch, where they say how they change
   (let walk ([xs (item-source-roots s)] [depth 0] [parent #f])
     (set! watch (append (watching xs) watch))
+    (set! more (append (arriving xs) more))
     (for ([it (in-list (items->list xs))])
       (define k (source-key s it))
       (define open? (hash-ref expanded k #f))
@@ -180,4 +195,4 @@
       (when (eq? kind 'expanded) (walk ((item-source-children s) it) (add1 depth) me))))
   (define rv (list->vector (reverse acc)))
   (define pv (list->vector (reverse parents)))
-  (rows (lambda () n) (lambda (i) (vector-ref rv i)) #f (lambda (i) (vector-ref pv i)) watch #f))
+  (rows (lambda () n) (lambda (i) (vector-ref rv i)) #f (lambda (i) (vector-ref pv i)) watch #f more))

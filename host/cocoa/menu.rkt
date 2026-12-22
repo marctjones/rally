@@ -9,7 +9,7 @@
 ;; depth. One that is not enabled is greyed, and its commands are disabled with it, so that their key
 ;; equivalents do not run.
 ;; A chosen command's action is handed to on-action (the backend queues it for the driver). Its
-;; shortcut is the item's key equivalent, which AppKit matches before the key reaches the window.
+;; shortcut is the item's key equivalent, which AppKit matches before the key reaches the window; it has room for one, so host/window.rkt hears a command's others.
 ;;
 ;;   (set-menu-bar! mb on-action)    on-action: (thunk -> any), called in atomic mode
 ;;   (menu-bar-items)            every NSMenuItem the bar holds, in order (tests: identity, count)
@@ -127,7 +127,7 @@
   (if grey? (hash-set! grey tag #t) (hash-remove! grey tag))
   (define label (menu-label-text (menu-command*-label c)))   ; macOS has no mnemonics
   (unless (equal? (tell #:type _NSString it title) label) (tellv it setTitle: #:type _NSString label))
-  (define-values (key mask) (key-equivalent (menu-command*-shortcut c)))
+  (define-values (key mask) (key-equivalent (menu-command-shortcut c)))
   (unless (equal? (tell #:type _NSString it keyEquivalent) key) (tellv it setKeyEquivalent: #:type _NSString key))
   (unless (= (tell #:type _NSUInteger it keyEquivalentModifierMask) mask)
     (tellv it setKeyEquivalentModifierMask: #:type _NSUInteger mask))

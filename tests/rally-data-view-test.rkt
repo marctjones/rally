@@ -5,7 +5,7 @@
 (require rackunit racket/list racket/match
          "../view-data.rkt" "../controls/data-view.rkt" "../private/view-kinds.rkt" "../property.rkt" (only-in "../controls/menu.rkt" menu menu-entries menu-item-check menu-item-icon)
          (only-in "../private/view-values.rkt" [view-data forged])
-         "../element.rkt" (only-in "../private/element.rkt" fresh-element-id set-element-owner! element-type-props) "../geom.rkt"
+         "../private/element-author.rkt" (only-in "../private/element.rkt" fresh-element-id set-element-owner! element-type-props) "../geom.rkt"
          "../signal.rkt" "../action.rkt" "../invoker.rkt" "../layout.rkt" "../root.rkt" "../item-source.rkt" "../accessibility.rkt" "../semantics.rkt"
          "../controls/simple.rkt" "../controls/choice.rkt" "../elements/image.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt"
          "../elements/signal-view.rkt" "../theme/default.rkt" "../host/headless.rkt" "../input.rkt")

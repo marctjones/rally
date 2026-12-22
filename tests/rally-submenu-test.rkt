@@ -3,7 +3,7 @@
 ;; submenu row shows its menu beside it; Right, Return, Space or a click goes in, Left comes out; a command
 ;; anywhere closes the chain, as does a press outside; Escape closes one level. Headless.
 (require rackunit racket/list
-         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../action.rkt" "../menu-bar.rkt" "../signal.rkt"
+         "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../action.rkt" "../menu-bar.rkt" "../signal.rkt"
          "../accessibility.rkt" "../controls/simple.rkt" "../controls/menu.rkt" "../elements/list-view.rkt"
          "../elements/text-field.rkt" "../elements/menu-strip.rkt" "../elements/button.rkt" "../controls/toolbar.rkt" "../theme/default.rkt" "../host/headless.rkt")
 

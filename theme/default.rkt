@@ -4,13 +4,16 @@
 ;; types and parts by symbol.
 ;;
 ;;   (fluent-theme #:scheme 'light #:accent #f #:density 'compact #:os <this system>
-;;                 #:reduced-motion? #f #:font-face #f)
-;;       scheme: light, dark or high-contrast; accent: the system's accent colour, or #f for the
+;;                 #:reduced-motion? #f #:font-face #f #:text-scale 1)
+;;       scheme: light, dark, high-contrast or high-contrast-light; accent: the system's accent colour, or #f for the
 ;;       default; density: compact (24 px controls), normal (32) or touch (40); font-face: #f for
-;;       Inter (bundled, fonts.rkt) or the system font where Inter cannot be registered
+;;       Inter (bundled, fonts.rkt) or the system font where Inter cannot be registered;
+;;       text-scale: all text, and the controls that hold it, so many times as large
+;;   (system-theme look #:density 'compact)           that theme as the desktop asks for it (system-look.rkt)
 ;;   light-theme  dark-theme  high-contrast-theme     the default accent, compact, this system
 ;;   default-control-themes                           type name -> rules
 ;;   semantic-roles                                   the role names every theme defines
+;;   effect-names                                     the outline and the shadows every theme defines (below)
 ;;   motion-durations  type-sizes                     the motion and type tokens
 ;;
 ;; Colours, three layers (design §10, "Tokens"):
@@ -23,10 +26,10 @@
 ;;   component   the element styles below: rules that pick roles per state, part and style class.
 ;; A translucent token is flattened onto the window's ground: Rally draws on one opaque canvas.
 ;; High contrast is Rally's own: every token maps to one of eight system colours, modelled on
-;; Windows' "High Contrast Black", so a test can hold its text to 7:1.
-(require racket/class racket/draw "../theme.rkt" "../style.rkt" "../motion.rkt" "../color.rkt" "../fonts.rkt" "fluent-tokens.rkt")
-(provide fluent-theme light-theme dark-theme high-contrast-theme default-control-themes
-         semantic-roles motion-durations type-sizes)
+;; Windows' "High Contrast Black" and "High Contrast White", so a test can hold its text to 7:1.
+(require racket/class racket/draw "../theme.rkt" "../style.rkt" "../motion.rkt" "../color.rkt" "../paint.rkt" "../fonts.rkt" "../system-look.rkt" "fluent-tokens.rkt")
+(provide fluent-theme system-theme light-theme dark-theme high-contrast-theme default-control-themes
+         semantic-roles effect-names motion-durations type-sizes)
 
 ;; ---- element styles ---------------------------------------------------------------------------------
 
@@ -46,9 +49,9 @@
                   [#:class error foreground 'error]
                   [#:states (disabled) foreground 'text-disabled])
    'button
-   (element-style [background 'control border 'stroke foreground 'text radius 'radius-md padding-x 14]
+   (element-style [background 'control border 'control-line foreground 'text radius 'radius-md padding-x 14]
                   [#:states (hover) background 'control-hover]
-                  [#:states (pressed) background 'control-pressed foreground 'text-2]
+                  [#:states (pressed) background 'control-pressed border 'stroke foreground 'text-2]
                   [#:class accent background 'accent border 'accent foreground 'on-accent]
                   [#:class accent #:states (hover) background 'accent-hover border 'accent-hover]
                   [#:class accent #:states (pressed) background 'accent-pressed border 'accent-pressed]
@@ -124,15 +127,19 @@
    'text-view
    (element-style [background 'surface foreground 'text]
                   [#:states (disabled) foreground 'text-disabled]
+                  [#:class field border 'stroke-strong radius 'radius-sm]
+                  [#:class field #:states (hover) border 'text-2]
+                  [#:class field #:states (focused) border 'stroke-strong]
+                  [#:class field #:states (disabled) background 'control-disabled border 'stroke]
                   [#:part selection background 'selection foreground 'on-selection]
                   [#:part scroll-bar background 'stroke-strong])
    'choice
-   (element-style [background 'control border 'stroke foreground 'text radius 'radius-sm padding-x 10]
+   (element-style [background 'control border 'control-line foreground 'text radius 'radius-sm padding-x 10]
                   [#:states (hover) background 'control-hover]
-                  [#:states (pressed) background 'control-pressed]
-                  [#:states (disabled) background 'control-disabled foreground 'text-disabled])
+                  [#:states (pressed) background 'control-pressed border 'stroke]
+                  [#:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled])
    'menu
-   (element-style [background 'surface border 'stroke foreground 'text radius 'radius-md padding-x 'list-inset]
+   (element-style [background 'surface border 'stroke foreground 'text radius 'radius-md padding-x 'list-inset shadow 'shadow-flyout]
                   [#:part selected background 'subtle-hover foreground 'text]
                   [#:part detail foreground 'text-2]
                   [#:part disabled foreground 'text-disabled])
@@ -196,6 +203,7 @@
                   [#:part selected background 'subtle-hover foreground 'text]
                   [#:part selected-hover background 'subtle-pressed foreground 'text]
                   [#:part indicator background 'accent]
+                  [#:part scroll-bar background 'stroke-strong]
                   [#:part expander foreground 'text-2]
                   [#:part expander #:states (disabled) foreground 'text-disabled]
                   [#:part detail foreground 'text-2]
@@ -214,13 +222,17 @@
                   [#:part active border 'text-2]
                   [#:part editor background 'surface border 'accent foreground 'text radius 0]
                   [#:part editor-selection background 'selection foreground 'on-selection])
+   ;; its painter has its own colours (tooltip.rkt); this is its shadow
+   'tooltip
+   (element-style [shadow 'shadow-card shadow-radius 'radius-md])
    ;; a list in a popup (a choice's): a surface with a border
    'popup-list
-   (element-style [background 'surface border 'stroke foreground 'text radius 'radius-md padding-x 'list-inset]
+   (element-style [background 'surface border 'stroke foreground 'text radius 'radius-md padding-x 'list-inset shadow 'shadow-flyout]
                   [#:part hover background 'subtle-hover foreground 'text]
                   [#:part selected background 'subtle-hover foreground 'text]
                   [#:part selected-hover background 'subtle-pressed foreground 'text]
                   [#:part indicator background 'accent]
+                  [#:part scroll-bar background 'stroke-strong]
                   [#:part disabled foreground 'text-disabled])
    'tab-list
    (element-style [background #f border 'divider foreground 'text-2 radius 'radius-md]
@@ -291,18 +303,30 @@
   (define roles
     (for/hasheq ([r (in-list semantic)]) (values (car r) (hash-ref tokens (cadr r)))))
   (for/fold ([h (hash-union tokens roles)])
-            ([(k v) (in-hash (hasheq 'selection (over (hash-ref shades (if (eq? scheme 'light) 'light3 'dark2)) ground)
+            ([(k v) (in-hash (hasheq 'selection (shade-until (over (hash-ref shades (if (eq? scheme 'light) 'light3 'dark2)) ground)
+                                                             (if (eq? scheme 'light) 0.02 -0.02)
+                                                             (lambda (c) (readable? (hash-ref tokens 'text-fill-color-primary) c)))
                                      'on-selection (hash-ref tokens 'text-fill-color-primary)
                                      'shadow (make-object color% 0 0 0 (if (eq? scheme 'light) 0.14 0.26))))])
     (hash-set h k v)))
 
+;; c, made lighter or darker by dl at a time until ok? is true of it; c as it is when it never is.
+(define (shade-until c dl ok?)
+  (or (for/first ([i (in-range 51)] #:do [(define s (if (zero? i) c (shade c (* i dl))))] #:when (ok? s)) s) c))
+(define (readable? text ground) (>= (contrast-ratio text ground) 4.5))
+
 (define (hash-union a b) (for/fold ([a a]) ([(k v) (in-hash b)]) (hash-set a k v)))
 
-;; High contrast: eight system colours, modelled on Windows' "High Contrast Black".
-(define hc
-  (hasheq 'window "#000000" 'window-text "#FFFFFF" 'highlight "#1AEBFF" 'highlight-text "#000000"
+;; High contrast: eight system colours, and the fills under the pointer and pressed, which are greys.
+(define hc-black
+  (hasheq 'hover "#1A1A1A" 'pressed "#333333"
+           'window "#000000" 'window-text "#FFFFFF" 'highlight "#1AEBFF" 'highlight-text "#000000"
           'gray-text "#3FF23F" 'button-face "#000000" 'button-text "#FFFFFF" 'hotlight "#FFFF00"))
-(define (hc-token name)
+(define hc-white
+  (hasheq 'hover "#E6E6E6" 'pressed "#CCCCCC"
+          'window "#FFFFFF" 'window-text "#000000" 'highlight "#37006E" 'highlight-text "#FFFFFF"
+          'gray-text "#600000" 'button-face "#FFFFFF" 'button-text "#000000" 'hotlight "#00009F"))
+(define (hc-token hc name)
   (define s (symbol->string name))
   (define (has? rx) (regexp-match? rx s))
   (hash-ref hc
@@ -320,20 +344,34 @@
               [(has? #rx"^control-strong-fill") 'button-text]
               [(has? #rx"^(control|subtle|control-alt)-fill") 'button-face]
               [else 'window])))
-(define (high-contrast-colors)
-  (define tokens (for/hasheq ([k (in-hash-keys (hash-ref fluent-palette 'light))]) (values k (parse-color (hc-token k)))))
+(define (high-contrast-colors hc)
+  (define (of name) (parse-color (hash-ref hc name)))
+  (define tokens (for/hasheq ([k (in-hash-keys (hash-ref fluent-palette 'light))]) (values k (parse-color (hc-token hc k)))))
   (define all (for/fold ([h tokens]) ([k (in-hash-keys (hash-ref fluent-accent-tokens 'light))])
-                (hash-set h k (parse-color (hc-token k)))))
+                (hash-set h k (parse-color (hc-token hc k)))))
   (define roles (for/hasheq ([r (in-list semantic)]) (values (car r) (hash-ref all (cadr r)))))
   (hash-union (hash-union all roles)
-              (hasheq 'selection (parse-color (hash-ref hc 'highlight))
-                      'on-selection (parse-color (hash-ref hc 'highlight-text))
-                      ;; hover and pressed fills are hues, not greys, in high contrast: a visible change
-                      'control-hover (parse-color "#1A1A1A") 'control-pressed (parse-color "#333333")
-                      'subtle-hover (parse-color "#1A1A1A") 'subtle-pressed (parse-color "#333333")
-                      'line-highlight (parse-color "#1A1A1A") 'match (parse-color "#333333")
-                      'accent-hover (parse-color (hash-ref hc 'hotlight)) 'accent-pressed (parse-color (hash-ref hc 'hotlight))
+              (hasheq 'selection (of 'highlight) 'on-selection (of 'highlight-text)
+                      'control-hover (of 'hover) 'control-pressed (of 'pressed)
+                      'subtle-hover (of 'hover) 'subtle-pressed (of 'pressed)
+                      'line-highlight (of 'hover) 'match (of 'pressed)
+                      'accent-hover (of 'hotlight) 'accent-pressed (of 'hotlight)
                       'shadow (make-object color% 0 0 0 0.0))))
+
+;; ---- effects --------------------------------------------------------------------------------------------
+
+;; What an element style names where one colour is not enough (docs/DESIGN.md §6 "Paints, shadows and opacity"): the
+;; outline of a button, a little stronger along the edge away from the light, and two shadows, for what lies on the window
+;; and for what is above it. High contrast has a plain outline, and nothing throws a shadow.
+(define (effects-of scheme)
+  (define (token name) (hash-ref (hash-ref fluent-palette scheme) name))
+  (if (memq scheme '(high-contrast high-contrast-light))
+      (hasheq 'control-line 'stroke 'shadow-card '() 'shadow-flyout '())
+      (hasheq 'control-line (linear-gradient #:from (if (eq? scheme 'light) 'bottom 'top) #:length 3
+                                             (list (cons 0 (token 'control-stroke-color-secondary)) (cons 1 (token 'control-stroke-color-default))))
+              'shadow-card (list (shadow #:y 2 #:blur 4) (shadow #:blur 2))
+              'shadow-flyout (list (shadow #:y 8 #:blur 16) (shadow #:blur 2)))))
+(define effect-names (hash-keys (effects-of 'high-contrast)))
 
 ;; ---- metrics, type and motion ---------------------------------------------------------------------------
 
@@ -349,8 +387,9 @@
 ;; Motion (design §10): durations in milliseconds (loop: once round, for what goes on), all zero under reduced motion.
 (define motion-durations (hasheq 'fast 150 'normal 250 'loop 2000))
 
-(define (type-ramp face)
-  (define (font px weight)
+(define (type-ramp face scale)
+  (define (font px0 weight)
+    (define px (* px0 scale))
     (if face
         (make-font #:face face #:size px #:size-in-pixels? #t #:weight weight)
         (make-font #:family 'system #:size px #:size-in-pixels? #t #:weight weight)))
@@ -360,25 +399,48 @@
 (define this-os (case (system-type 'os) [(macosx) 'macos] [(windows) 'windows] [else 'linux]))
 
 (define (fluent-theme #:scheme [scheme 'light] #:accent [accent #f] #:density [density 'compact]
-                      #:os [os this-os] #:reduced-motion? [reduced-motion? #f] #:font-face [face #f])
-  (unless (memq scheme '(light dark high-contrast))
-    (raise-argument-error 'fluent-theme "(or/c 'light 'dark 'high-contrast)" scheme))
+                      #:os [os this-os] #:reduced-motion? [reduced-motion? #f] #:font-face [face #f] #:text-scale [text-scale 1])
+  (unless (memq scheme '(light dark high-contrast high-contrast-light))
+    (raise-argument-error 'fluent-theme "(or/c 'light 'dark 'high-contrast 'high-contrast-light)" scheme))
   (unless (hash-ref density-metrics density #f)
     (raise-argument-error 'fluent-theme "(or/c 'compact 'normal 'touch)" density))
-  (define ramp (type-ramp (or face (ensure-inter!))))
+  (define ramp (type-ramp (or face (ensure-inter!)) text-scale))
+  (define density-set (hash-update (hash-ref density-metrics density) 'control-height (lambda (h) (round (* h text-scale)))))
   (make-theme
    #:font (hash-ref ramp 'body)
    #:bold-font (hash-ref ramp 'body-strong)
    #:type ramp
    #:controls default-control-themes
-   #:metrics (hash-union (hash-union (hash-ref density-metrics density) (radii os))
+   #:effects (effects-of scheme)
+   #:metrics (hash-union (hash-union density-set (radii os))
                          (for/hasheq ([(k v) (in-hash motion-durations)])
                            (values (string->symbol (format "motion-~a" k)) (if reduced-motion? 0 v))))
    #:axes (hasheq 'scheme scheme 'density density 'os os 'reduced-motion? reduced-motion?
                   'primary-modifier (if (eq? os 'macos) 'cmd 'ctrl)
                   'dialog-buttons (if (eq? os 'windows) '(ok cancel) '(cancel ok))
                   'overlay-scrollbars? (eq? os 'macos))
-   #:colors (if (eq? scheme 'high-contrast) (high-contrast-colors) (fluent-colors scheme accent))))
+   #:colors (case scheme
+              [(high-contrast) (high-contrast-colors hc-black)]
+              [(high-contrast-light) (high-contrast-colors hc-white)]
+              [else (fluent-colors scheme accent)])))
+
+;; The theme the desktop asks for. An accent is any colour, yellow for one: it is taken darker (lighter in a dark scheme)
+;; until text on it, and text of it, can be read.
+(define (system-theme look #:density [density 'compact])
+  (define scheme (system-look-scheme look))
+  (define contrast? (system-look-high-contrast? look))
+  (fluent-theme #:scheme (cond [(not contrast?) scheme] [(eq? scheme 'light) 'high-contrast-light] [else 'high-contrast])
+                #:accent (and (not contrast?) (system-look-accent look) (legible-accent scheme (system-look-accent look)))
+                #:density density #:reduced-motion? (system-look-reduced-motion? look)
+                #:font-face (system-look-font-face look) #:text-scale (system-look-text-scale look)))
+(define (legible-accent scheme accent)
+  (define (legible? c)
+    (define roles (fluent-colors scheme c))
+    (for/and ([pair (in-list '((on-accent accent) (on-accent accent-hover) (on-accent accent-pressed)
+                               (accent-text surface) (accent-text window)
+                               (accent surface) (accent-hover surface) (accent-pressed surface)))])
+      (readable? (hash-ref roles (car pair)) (hash-ref roles (cadr pair)))))
+  (shade-until accent (if (eq? scheme 'light) -0.02 0.02) legible?))
 
 (define light-theme (fluent-theme #:scheme 'light))
 (define dark-theme (fluent-theme #:scheme 'dark))

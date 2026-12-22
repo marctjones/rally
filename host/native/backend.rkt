@@ -28,6 +28,13 @@
 ;;                                       before it returns, so the driver may draw again at once.
 ;;   (window-size h) -> (values w h)     (window-scale h) -> positive real
 ;;   (window-set-title! h s)  (window-close! h)  (window-request-frame! h)
+;;   (window-resize! h w ht)             gives its content another size, which the driver keeps at least its smallest. Its
+;;                                       corner stays, unless the window would leave what is free of its display. Asked of a
+;;                                       window whose state is 'normal; the backend answers with a host-resize
+;;   (window-set-edited! h on?)          the system's own mark for unsaved changes; the field is #f where there is none, and
+;;                                       then the driver puts one in the title
+;;   (window-set-file! h path)           the file the window shows, a string, or #f for none; the field is #f where a
+;;                                       window's frame shows no file
 ;;       request-frame: the backend answers with one host-frame event at its next frame-clock tick
 ;;   (window-set-input-rect! h r)        the caret, in points, so the input method's candidate
 ;;                                       window sits beside it; r a geom rect or #f
@@ -42,6 +49,19 @@
 ;;       so they run on the driver's thread.
 ;;   (window-placement h) -> placement   where it is (placement.rkt), as open-window takes it back
 ;;   (window-to-front! h)                in front of the program's other windows, with the keyboard
+;; Popups (popups: a popup-surfaces, or #f where a host has none, and then every menu stays inside its window). One is a small
+;; native window of a window's, for a menu, a list or a tooltip that reaches past the window's edge. It never takes the
+;; keyboard, and closes with its window. Every position is in its window's content, in points, and may lie outside it.
+;;   (room h) -> (values w h)            the largest a popup of h may be
+;;   (open! h anchor w h placement direction) -> popup     beside the rect anchor, as geom.rkt's popup-position says. The
+;;                                       backend places it, on the display and not in the window, since on Wayland
+;;                                       only the compositor can. It shows once it is presented
+;;   (place! p anchor w h placement direction)    the same anew, when any of them changed
+;;   (position p) -> (values x y)        where it is; a host-popup-moved event says that it changed since
+;;   (present! p bitmap damage)          as window-present!, with transparency; the bitmap is the popup's own
+;;   (close! p)
+;; What the pointer does over a popup comes as its window's own host-pointer and host-wheel events, in its window's
+;; points, and 'pointer-leave only when it has left the window and every popup of it.
 ;; Process-wide.
 ;;   (start!)  (event-evt) -> evt  (pump!) -> (listof host-event)
 ;;   (set-clipboard-text! s)
@@ -56,7 +76,7 @@
 ;;       labels, the first the rightmost (macOS) or the affirmative one; default the index of the
 ;;       button Return presses, or #f; detail and title strings or #f. When it closes the backend
 ;;       posts (host-choice-made window token index), index 0-based, or #f when dismissed
-;;   (appearance) -> 'light or 'dark     changes come as host-appearance events
+;;   (appearance) -> system-look.rkt's value, all the desktop says of looks; changes come as host-appearance events
 ;;   (screens) -> (listof host-screen)   the displays, the main one (with the menu bar) first: x y, where it is
 ;;                                       in the desktop; w h, its size in its own points; its scale; and
 ;;                                       work, the rectangle of it that menu bars, docks and task bars
@@ -82,7 +102,7 @@
 ;;                                                       ends it; start/length its selected part,
 ;;                                                       in chars) or 'commit
 ;;   (host-resize window w h scale)  (host-frame window)  (host-close window)
-;;   (host-focus window in?)  (host-appearance mode)  (host-menu window id)
+;;   (host-focus window in?)  (host-appearance look)  (host-menu window id)
 ;;   (host-accessibility-action window id action arg)    an assistive technology asks for an action
 ;;   (host-file-chosen window token paths)               a file dialog closed (choose-file!)
 ;;   (host-choice-made window token index)               an alert closed (ask-choice!)
@@ -93,14 +113,19 @@
 ;;   (host-drop window x y data actions mods)            it was dropped there; the last answer was not #f
 ;;   (host-drag-ended window action)                     the drag that window handed out is over; action: what the
 ;;                                                       other application did, or #f. After the host-drop, if any
+;;   (host-popup-moved window)                           the system put a popup of it elsewhere
+;;   (host-popups-dismissed window)                      the person turned to something that closes menus: the window's
+;;                                                       frame, or whatever else the system closes them for. Losing the
+;;                                                       keyboard is a host-focus, and need not come as this too
 (require racket/contract/base racket/class (only-in racket/draw bitmap%)
-         "placement.rkt" "../../geom.rkt" "../../cursor.rkt" "../../drag.rkt" (only-in "../../menu-bar.rkt" menu-bar*?)
+         "placement.rkt" "../../geom.rkt" "../../system-look.rkt" "../../cursor.rkt" "../../drag.rkt" (only-in "../../menu-bar.rkt" menu-bar*?) (only-in "../../keys.rkt" key/c)
          (only-in "../../accessibility-bridge.rkt" accessibility-update?))
 
 (define point/c real?)
 (define extent/c (and/c rational? positive?))
 (define least/c (and/c rational? (>=/c 0)))
 (define scale/c (and/c real? positive?))
+(define popup-placement/c (or/c 'below 'right 'pointer))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 ;; What the driver draws a frame in and a backend shows.
 (define frame/c (is-a?/c bitmap%))
@@ -113,7 +138,7 @@
 (struct host-frame (window) #:transparent)
 (struct host-close (window) #:transparent)
 (struct host-focus (window in?) #:transparent)
-(struct host-appearance (mode) #:transparent)
+(struct host-appearance (look) #:transparent)
 (struct host-menu (window id) #:transparent)
 (struct host-accessibility-action (window id action arg) #:transparent)
 (struct host-file-chosen (window token paths) #:transparent)
@@ -122,6 +147,8 @@
 (struct host-drag-leave (window) #:transparent)
 (struct host-drop (window x y data actions mods) #:transparent)
 (struct host-drag-ended (window action) #:transparent)
+(struct host-popup-moved (window) #:transparent)
+(struct host-popups-dismissed (window) #:transparent)
 (struct host-screen (x y w h scale work) #:transparent)
 
 ;; What open-window is given: a window as the program wants it. width and height are its content's. x and y are its top
@@ -144,7 +171,10 @@
   (or (host-pointer? v) (host-wheel? v) (host-key? v) (host-text? v) (host-resize? v) (host-frame? v)
       (host-close? v) (host-focus? v) (host-appearance? v) (host-menu? v) (host-accessibility-action? v)
       (host-file-chosen? v) (host-choice-made? v)
-      (host-drag-over? v) (host-drag-leave? v) (host-drop? v) (host-drag-ended? v)))
+      (host-drag-over? v) (host-drag-leave? v) (host-drop? v) (host-drag-ended? v)
+      (host-popup-moved? v) (host-popups-dismissed? v)))
+
+(struct popup-surfaces (room open! place! position present! close!))
 
 (struct backend (name start! event-evt pump!
                  open-window window-present! window-size window-scale window-set-title! window-close!
@@ -157,7 +187,9 @@
                  ;; (request-clipboard-text! on-text): calls on-text once, at once or later from a pump
                  request-clipboard-text!
                  window-placement window-to-front!
-                 window-begin-drag! window-answer-drag!))
+                 window-begin-drag! window-answer-drag!
+                 popups   ; a popup-surfaces, or #f
+                 window-set-edited! window-set-file! window-resize!))
 
 (provide
  (contract-out
@@ -165,14 +197,14 @@
                         [x real?] [y real?] [button (or/c #f 'left 'middle 'right)]
                         [clicks exact-nonnegative-integer?] [mods mods/c])]
   [struct host-wheel ([window any/c] [x real?] [y real?] [dx real?] [dy real?] [mods mods/c])]
-  [struct host-key ([window any/c] [type (or/c 'key-down 'key-up)] [key (or/c char? symbol?)] [mods mods/c])]
+  [struct host-key ([window any/c] [type (or/c 'key-down 'key-up)] [key key/c] [mods mods/c])]
   [struct host-text ([window any/c] [type (or/c 'compose 'commit)] [text string?]
                      [start exact-nonnegative-integer?] [length exact-nonnegative-integer?])]
   [struct host-resize ([window any/c] [w real?] [h real?] [scale scale/c])]
   [struct host-frame ([window any/c])]
   [struct host-close ([window any/c])]
   [struct host-focus ([window any/c] [in? boolean?])]
-  [struct host-appearance ([mode (or/c 'light 'dark)])]
+  [struct host-appearance ([look system-look?])]
   [struct host-menu ([window any/c] [id any/c])]
   [struct host-accessibility-action ([window any/c] [id exact-integer?] [action symbol?] [arg any/c])]
   [struct host-file-chosen ([window any/c] [token any/c] [paths (or/c #f (listof string?))])]
@@ -183,6 +215,8 @@
   [struct host-drop ([window any/c] [x real?] [y real?] [data (or/c drag-data? 'own)]
                      [actions (non-empty-listof drop-action/c)] [mods mods/c])]
   [struct host-drag-ended ([window any/c] [action (or/c #f drop-action/c)])]
+  [struct host-popup-moved ([window any/c])]
+  [struct host-popups-dismissed ([window any/c])]
   [struct host-screen ([x real?] [y real?] [w real?] [h real?] [scale scale/c] [work rect?])]
   [struct window-options ([title string?] [width extent/c] [height extent/c] [x (or/c #f rational?)] [y (or/c #f rational?)]
                           [screen (or/c #f exact-nonnegative-integer?)] [maximized? boolean?]
@@ -197,6 +231,13 @@
   [window-options-place? (-> window-options? boolean?)]
   [frame/c contract?]
   [host-event? (-> any/c boolean?)]
+  [struct popup-surfaces
+    ([room (-> any/c (values extent/c extent/c))]
+     [open! (-> any/c rect? extent/c extent/c popup-placement/c (or/c 'ltr 'rtl) any/c)]
+     [place! (-> any/c rect? extent/c extent/c popup-placement/c (or/c 'ltr 'rtl) any)]
+     [position (-> any/c (values point/c point/c))]
+     [present! (-> any/c frame/c (listof rect?) any)]
+     [close! (-> any/c any)])]
   [struct backend
     ([name symbol?]
      [start! (-> any)]
@@ -214,7 +255,7 @@
      [window-set-menu-bar! (-> any/c (or/c #f menu-bar*?) any)]
      [window-attach-accessibility! (-> any/c (-> accessibility-update?) (or/c #f (-> accessibility-update? any)))]
      [set-clipboard-text! (-> string? any)]
-     [appearance (-> (or/c 'light 'dark))]
+     [appearance (-> system-look?)]
      [choose-file! (-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
                        (listof (list/c string? (listof string?))) boolean? any/c any)]
      [ask-choice! (-> any/c string? (or/c #f string?) (listof string?) (or/c #f exact-nonnegative-integer?)
@@ -226,4 +267,8 @@
      [window-placement (-> any/c placement?)]
      [window-to-front! (-> any/c any)]
      [window-begin-drag! (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f frame/c) boolean?)]
-     [window-answer-drag! (-> any/c (or/c #f drop-action/c) any)])]))
+     [window-answer-drag! (-> any/c (or/c #f drop-action/c) any)]
+     [popups (or/c #f popup-surfaces?)]
+     [window-set-edited! (or/c #f (-> any/c boolean? any))]
+     [window-set-file! (or/c #f (-> any/c (or/c #f string?) any))]
+     [window-resize! (-> any/c extent/c extent/c any)])]))

@@ -9,11 +9,12 @@
 ;;   appearance       python3 with Gio, to stand in for the desktop settings portal
 ;; A missing GTK 4 or display skips everything.
 (require rackunit racket/list racket/string racket/system racket/port racket/file racket/math racket/runtime-path
+         (only-in ffi/unsafe _fun _void _pointer _string/utf-8 _int get-ffi-obj) (only-in "../../host/gtk/ffi.rkt" gtk_settings_get_default gobject-lib)
          (only-in xml read-xml) racket/logging
          (only-in racket/os getpid) compiler/find-exe "../../drag.rkt"
          "../../host/native/driver.rkt" "../../host/native/placement.rkt" "../../host/native/accesskit.rkt" "../../host/gtk/backend.rkt"
-         "../../accessibility.rkt" "../../semantics.rkt" "../../root.rkt" "../../input.rkt" "../../element.rkt" "../../geom.rkt" "../../layout.rkt"
-         "../host-contract.rkt" "../../controls/simple.rkt" "../../controls/menu.rkt" "../../elements/scroll-area.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt"
+         "../../accessibility.rkt" "../../semantics.rkt" "../../root.rkt" "../../input.rkt" "../../private/element-author.rkt" "../../geom.rkt" "../../layout.rkt"
+         "../host-contract.rkt" "../../controls/simple.rkt" "../../controls/menu.rkt" "../../elements/scroll-area.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt" "../../system-look.rkt"
          "../../elements/text-view.rkt" (only-in "../../rally-text/state.rkt" editor-state-string)
          "../../elements/slider.rkt" "../../elements/progress.rkt")
 (define-runtime-path atspi-check "atspi-check.py")
@@ -21,6 +22,7 @@
 (define-runtime-path atspi-controls-check "atspi-controls-check.py")
 (define-runtime-path fake-portal "fake-settings-portal.py")
 (define-runtime-path drag-peer "drag-peer.rkt")
+(define (system-look-now) (native-system-look gtk-backend))
 
 (define (skip why) (printf "skipped: ~a\n" why))
 (define (run ms)
@@ -71,7 +73,7 @@
    (define (scroll-y) (scroll-area-offset wheeled))
    (define nw (open-native-window gtk-backend (column #:padding 8 #:gap 8 ok field target wheeled)
                                   #:title "Rally GTK checks" #:width 320 #:height 220 #:theme light-theme
-                                  #:follow-appearance (lambda (m) (if (eq? m 'dark) dark-theme light-theme))))
+                                  #:follow-appearance (lambda (look) (if (eq? (system-look-scheme look) 'dark) dark-theme light-theme))))
    (define r (native-window-root nw))
    (run 1000)
    (printf "GTK 4 host on ~a: ~a x ~a points at scale ~a\n" (if x11? "X11" "Wayland") (root-width r) (root-height r) (root-scale r))
@@ -92,6 +94,18 @@
      (native-window-close! owner)
      (run 100)
      (check-false (memq find (open-windows gtk-backend))))
+
+   (test-case "a window gets another size, also one that the person cannot resize (#300)"
+     (for ([resizable? '(#t #f)])
+       (define w (open-native-window gtk-backend (column #:align 'start (column #:width 260 #:height 90)) #:width 300 #:height 200
+                                     #:resizable? resizable? #:theme light-theme))
+       (define (size) (run 500) (list (root-width (native-window-root w)) (root-height (native-window-root w))))
+       (run 300)
+       (native-window-resize! w 360 240)
+       (check-equal? (size) '(360 240))
+       (native-window-resize! w #f #f)
+       (check-equal? (size) '(260 90))
+       (native-window-close! w)))
 
    (test-case "a window draws Rally's tree at the window's size and scale"
      (check-true (pair? (native-window-frame-times nw)) "a frame was presented")
@@ -120,8 +134,8 @@
      [(not xdotool?) (skip "pointer and keys: xdotool is not installed (or this is Wayland)")]
      [else
       (define wid (sh "xdotool search --name 'Rally GTK checks' | head -1"))
-      ;; without a window manager nothing gives the keyboard back to this window when a test above closes one of its own
-      (sh "xdotool windowfocus ~a" wid) (run 200)
+      ;; Xvfb has no window manager: the windows opened and closed above leave the keyboard with no window
+      (sh "xdotool windowfocus ~a" wid) (run 300)
       (test-case "real pointer and key events reach the tree"
         (define-values (bx by) (centre ok))
         (sh "xdotool mousemove --window ~a ~a ~a click 1" wid bx by) (run 300)
@@ -131,15 +145,44 @@
         (sh "xdotool type --window ~a --delay 20 'hello'" wid) (run 500)
         (sh "xdotool key BackSpace") (run 300)
         (check-equal? (text-field-value field) "hell"))
+      (test-case "a menu longer than the window opens past its edge, and a click there reaches it (#253)"
+        (define picked #f)
+        (define more (button "More" #:context-menu (for/list ([i 14]) (menu-item (format "Entry ~a" i) (lambda () (set! picked i))))))
+        (define w2 (open-native-window gtk-backend (column #:padding 8 #:align 'start more) #:title "Rally GTK small"
+                                       #:width 200 #:height 60 #:theme light-theme))
+        (run 500)
+        (define wid2 (sh "xdotool search --name 'Rally GTK small' | head -1"))
+        ;; GTK's own title bar is part of the X window, and Rally's points start below it
+        (define top (- (string->number (cadr (regexp-match #rx"HEIGHT=([0-9]+)" (sh "xdotool getwindowgeometry --shell ~a" wid2)))) 60))
+        (define-values (mx my) (centre more))
+        (sh "xdotool mousemove --window ~a ~a ~a click 3" wid2 mx (+ top my)) (run 400)
+        (define r2 (native-window-root w2))
+        (check-equal? (length (root-overlays r2)) 1)
+        (check-equal? (length (gtk-window-popup-widgets (native-window-handle w2))) 1)
+        (define b (element-absolute-bounds (car (root-overlays r2))))
+        (check-true (> (rect-h b) 200) (format "whole: ~s" b))
+        (sh "xdotool mousemove --window ~a ~a ~a click 1" wid2 (exact-round (+ (rect-x b) 20)) (exact-round (+ top (rect-bottom b) -12)))
+        (run 400)
+        (check-equal? picked 13)
+        (check-equal? (gtk-window-popup-widgets (native-window-handle w2)) '())
+        (native-window-close! w2)
+        (run 100))
       (test-case "the input method composes and commits: Control+Shift+U, a code point, space"
         (set-text-field-value! field "")
         (run 200)
+        (define keys '())
+        (define (heard type key mods) (set! keys (cons (list type key) keys)) #f)
+        (root-add-key-hook! r heard)
         (sh "xdotool key --window ~a ctrl+shift+u" wid) (run 300)
         (sh "xdotool type --window ~a --delay 20 'e9'" wid) (run 300)
         (check-not-false (hash-ref (element-data field) 'composition #f) "the composition reached the field")
         (check-equal? (text-field-value field) "" "nothing is committed yet")
         (sh "xdotool key --window ~a space" wid) (run 300)
-        (check-equal? (text-field-value field) "é"))
+        (check-equal? (text-field-value field) "é")
+        (root-remove-key-hook! r heard)
+        (for ([k (in-list keys)] #:when (eq? (car k) 'key-up))
+          (check-not-false (member (list 'key-down (cadr k)) keys)
+                           (format "~a released without having been pressed (#60)" (cadr k)))))
       (test-case "the wheel reaches the element under the pointer"
         (define-values (tx ty) (centre wheeled))
         (sh "xdotool mousemove --window ~a ~a ~a click 5" wid tx ty) (run 300)
@@ -394,8 +437,9 @@
         (check-regexp-match #rx"entry" tree)
         (check-equal? presses (add1 before)))
       (test-case "AT-SPI reads a slider, progress bars, radio buttons, a switch and a password, and not what the password is"
-        (define secret (text-field "hunter2" #:obscured? #t #:name "Password"))
+        (define secret (text-field "hunter2" #:obscured? #t #:name "Password" #:described-by '(hint)))
         (define volume (slider #:name "Volume" #:value 30 #:step 5))
+        (define hint (text "At least eight characters" #:key 'hint))
         (define w (open-native-window gtk-backend
                                       (column #:padding 8 #:gap 8
                                               volume
@@ -405,7 +449,7 @@
                                               (radio-group '("Small" "Large") #:name "Size" #:selection 1)
                                               (switch "Wifi" #:checked? #t)
                                               (switch "Bluetooth")
-                                              secret)
+                                              hint secret)
                                       #:title "Rally GTK control checks" #:width 320 #:height 520 #:theme light-theme))
         (define wr (native-window-root w))
         (run 800)
@@ -423,7 +467,7 @@
         (check-regexp-match #rx"node radio button 'Large' \\['checked'\\]" tree)
         (check-regexp-match #rx"node toggle button 'Wifi' \\['pressed'\\]" tree)
         (check-regexp-match #rx"node toggle button 'Bluetooth' \\[\\]" tree)
-        (check-regexp-match #rx"node password text 'Password'" tree)
+        (check-regexp-match #rx"node password text 'Password' [^\n]*description 'At least eight characters'" tree)
         (check-false (regexp-match? #rx"hunter" tree) "the password is nowhere in the tree")
         (run 300)
         (check-equal? (slider-value volume) 55 "set through AT-SPI")
@@ -463,6 +507,8 @@
             (run 300)
             (set-property! status 'text "3 results")
             (run 500)
+            (set-property! status 'text "4 results")
+            (run 500)
             (write-string "go\n" in) (flush-output in)
             (let loop () (when (eq? (subprocess-status p) 'running) (run 50) (loop)))
             (thread-wait reader)
@@ -477,7 +523,7 @@
             (define selection (accessibility-node-read-content (accessibility-root query)))
             (check-equal? (list (text-content-anchor selection) (text-content-caret selection)) '(0 2)
                           "a selection asked for over AT-SPI")
-            (check-regexp-match #rx"announced \\['3 results'\\]" s))
+            (check-regexp-match #rx"announced \\['3 results', '4 results'\\]" s "once each"))
           #:logger (current-logger) 'error)
         (check-equal? refused '() "AccessKit took every update")
         (native-window-close! w)
@@ -492,7 +538,30 @@
         (define (theme) (element-theme (root-element r)))
         (check-eq? (theme) dark-theme "the portal said dark at start")
         (sh "pkill -USR1 -f fake-settings-portal.py") (run 800)
-        (check-eq? (theme) light-theme "SettingChanged to light"))])
+        (check-eq? (theme) light-theme "SettingChanged to light")
+        (check-equal? (system-look-accent (system-look-now)) #f "a colour out of range is none")
+        (sh "pkill -USR2 -f fake-settings-portal.py") (run 800)
+        (check-equal? (list (system-look-accent (system-look-now)) (system-look-high-contrast? (system-look-now))) '("#9933CC" #t))
+        (sh "pkill -USR2 -f fake-settings-portal.py") (run 800)
+        (check-equal? (list (system-look-accent (system-look-now)) (system-look-high-contrast? (system-look-now))) '(#f #f)))])
+
+   (test-case "the interface font, its size, the text's resolution and animations are GTK's settings, as they change (#41, #274)"
+     (define settings (gtk_settings_get_default))
+     (define (set-setting! name type v)
+       ((get-ffi-obj "g_object_set" gobject-lib
+                     (_fun #:varargs-after 2 _pointer _string/utf-8 type (_pointer = #f) -> _void))
+        settings name v))
+     (set-setting! "gtk-xft-dpi" _int (* 96 1024))
+     (set-setting! "gtk-font-name" _string/utf-8 "DejaVu Sans, Sans Bold 21")
+     (set-setting! "gtk-enable-animations" _int 0)
+     (run 100)
+     (define large (system-look-now))
+     (check-equal? (list (system-look-font-face large) (system-look-text-scale large) (system-look-reduced-motion? large))
+                   '("DejaVu Sans" 2 #t) "21 points at 96 dots an inch are 28 pixels, twice Rally's 14")
+     (set-setting! "gtk-xft-dpi" _int (* 144 1024))
+     (set-setting! "gtk-enable-animations" _int 1)
+     (run 100)
+     (check-equal? (list (system-look-text-scale (system-look-now)) (system-look-reduced-motion? (system-look-now))) '(3 #f)))
 
    (native-window-close! nw)
    (run 100)

@@ -9,6 +9,8 @@
 ;;                                     with each change, so a view that reads it follows the changes
 ;;   (items-changes-since xs rev)      what happened since the revision rev, oldest first, as items-change
 ;;                                     values; '() when nothing did; #f for "too much to tell: read it all again"
+;;   (items-arriving xs)               #f when what there is, is all; else a signal of whether more may come without
+;;                                     anyone changing anything (arriving.rkt; rally #153)
 ;;   (items->list xs)
 ;;
 ;;   (items-change kind at count to)   'insert: count items are now at at. 'remove: count items that were at
@@ -16,8 +18,7 @@
 ;;                                     items that were at at are now at to (a position in the list without them)
 ;;
 ;; Only items-count and items-ref are required of an implementation; the others fall back to "never changes".
-;; One that gives items-revision alone is read again after each change. More methods may be added the same
-;; way (a count not yet known, cancelling: rally #153).
+;; One that gives items-revision alone is read again after each change. More methods may be added the same way.
 ;;
 ;; What an implementation promises: what items-count and items-ref answer changes only together with the
 ;; revision, on the interface thread (signal-post! from another), and the changes it tells take the items as
@@ -52,6 +53,7 @@
           [items-ref (-> items? exact-nonnegative-integer? any/c)]
           [items-revision (-> items? (or/c #f signal?))]
           [items-changes-since (-> items? exact-nonnegative-integer? (or/c #f (listof items-change?)))]
+          [items-arriving (-> items? (or/c #f signal?))]
           [items->list (-> items? list?)]
           [struct items-change ([kind (or/c 'insert 'remove 'update 'move)] [at exact-nonnegative-integer?]
                                 [count exact-nonnegative-integer?] [to (or/c #f exact-nonnegative-integer?)])]
@@ -79,6 +81,7 @@
   (items-ref items i)
   (items-revision items)
   (items-changes-since items rev)
+  (items-arriving items)
   #:fast-defaults ([vector? (define (items-count v) (vector-length v))
                             (define (items-ref v i) (vector-ref v i))]
                    [treelist? (define (items-count t) (treelist-length t))
@@ -88,6 +91,7 @@
                      (define (items-ref l i) (list-ref l i))])
   #:fallbacks [(define/generic revision-of items-revision)
                (define (items-revision xs) #f)
+               (define (items-arriving xs) #f)
                ;; with a revision and no account of the changes, all that can be said is: read it again
                (define (items-changes-since xs rev)
                  (define revision (revision-of xs))
@@ -193,12 +197,13 @@
 ;; One struct of closures over the state each kind keeps. A journal holds what it told: its revision and its
 ;; last changes, as mutable-items has.
 
-(struct derived (count ref revision since)
+(struct derived (count ref revision since arriving)
   #:methods gen:items
   [(define (items-count d) ((derived-count d)))
    (define (items-ref d i) ((derived-ref d) i))
    (define (items-revision d) (derived-revision d))
-   (define (items-changes-since d rev) ((derived-since d) rev))])
+   (define (items-changes-since d rev) ((derived-since d) rev))
+   (define (items-arriving d) (derived-arriving d))])
 
 (struct journal ([rev #:mutable] [log #:mutable] [floor #:mutable]))
 ;; changes: this one's own, oldest first, or #f for "read it all again".
@@ -259,7 +264,8 @@
                             (for-each signal-ref signals)
                             (sync!)
                             (journal-rev j))))
-           (lambda (rev) (sync!) (journal-since j rev))))
+           (lambda (rev) (sync!) (journal-since j rev))
+           (items-arriving source)))
 
 ;; Whether changes of these kinds touch more items than limit: past it a translator that works an item at a
 ;; time (each a pass over its state) makes its state again and says "read it all again".
@@ -444,7 +450,8 @@
   (derived (lambda () (items-count source))
            (lambda (i) (f (items-ref source i)))
            (items-revision source)
-           (lambda (rev) (items-changes-since source rev))))
+           (lambda (rev) (items-changes-since source rev))
+           (items-arriving source)))
 
 (module+ test
   (require rackunit)

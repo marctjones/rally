@@ -1,9 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of controls: buttons and their kin, and a form.
 (require racket/contract/base racket/list racket/string
-         "page.rkt" "../../element.rkt" "../../action.rkt" "../../geom.rkt" "../../signal.rkt" "../../layout.rkt" "../../menu-bar.rkt" "../../root.rkt"
-         "../../controls/simple.rkt" "../../controls/icon-button.rkt" "../../controls/choice.rkt" "../../controls/tabs.rkt" "../../controls/toolbar.rkt" "../../controls/record-form.rkt"
-         "../../elements/text-field.rkt" "../../elements/scroll-area.rkt" "../../host/headless.rkt")
+         "page.rkt" "../../element.rkt" "../../main.rkt" (only-in "../../test.rkt" headless-key! headless-move! headless-root headless-tick! root-focus! root-overlays root-pointer! tooltip-delay))
 (provide (contract-out [form-pages (listof page?)]))
 
 ;; ---- controls ---------------------------------------------------------------------------------------
@@ -88,13 +86,12 @@
                 (lambda (hl el)
                   (define-values (x y) (middle (part el 'press)))
                   (headless-move! hl x y) (headless-tick! hl (+ tooltip-delay 100))
-                  (expect "a tooltip" (length (root-overlays (headless-root hl))) 1))))
-        #:gaps (list (gap 21 "Shadows"))))
+                  (expect "a tooltip" (length (root-overlays (headless-root hl))) 1))))))
 
 ;; ---- a form -----------------------------------------------------------------------------------------
 
-(struct person (name email age country news?) #:transparent)
-(define nobody (person "" "" #f "France" #f))
+(struct person (name email age country about news?) #:transparent)
+(define nobody (person "" "" #f "France" "" #f))
 (define countries '("France" "Germany" "Kenya" "Japan" "United States"))
 
 (define ((needs ok? message) v) (and (not (ok? v)) message))
@@ -109,6 +106,7 @@
                                   #:parse (parse-with string->number "A whole number")
                                   #:validate (needs (lambda (n) (and (exact-integer? n) (<= 1 n 130))) "A whole number, 1 to 130")))
         (record-field person country "Country" (choice-entry countries))
+        (record-field person about "About you" (text-area-entry #:lines 3))
         (record-field person news? "Send me news" (check-entry))))
 
 (define (form-view)
@@ -159,6 +157,14 @@
                   (expect "the age" (problem el 'age) "A whole number, 1 to 130")
                   (headless-key! hl 'backspace)
                   (expect "20 is an age" (problem el 'age) #f)))
+         (check "a field of several lines takes Return, and its text goes with the rest"
+                (lambda (hl el)
+                  (focus! hl (control el 'about))
+                  (type! hl "one") (headless-key! hl 'enter) (type! hl "two")
+                  (expect "the text" (text-area-text (control el 'about)) "one\ntwo")
+                  (expect "not saved by Return" (said el 'saved) "")
+                  (click! hl (part el 'clear))
+                  (expect "cleared" (text-area-text (control el 'about)) "")))
          (check "Clear empties the form"
                 (lambda (hl el)
                   (fill! hl el "Ada" "ada@example.org" "x") (click! hl (part el 'clear))

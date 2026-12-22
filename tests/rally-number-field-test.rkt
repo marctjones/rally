@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The number field and the stepper (controls/number-field.rkt, elements/stepper.rkt): rally #212.
 (require rackunit racket/list
-         "../element.rkt" "../geom.rkt" "../layout.rkt" "../root.rkt" "../signal.rkt" "../accessibility.rkt" "../host/headless.rkt" "../theme/default.rkt"
+         "../private/element-author.rkt" "../geom.rkt" "../layout.rkt" "../root.rkt" "../signal.rkt" "../accessibility.rkt" "../host/headless.rkt" "../theme/default.rkt"
          "../host/native/accesskit.rkt" "../accessibility-bridge.rkt" "../elements/text-field.rkt" "../elements/stepper.rkt" "../controls/number-field.rkt")
 
 (test-case "numbers and their text"

@@ -1,13 +1,32 @@
 #lang racket/base
 ;; The gallery (demo/gallery.rkt): every page's own checks, and the application around the pages. Headless.
 (require (except-in rackunit check) racket/list racket/string
-         "../demo/gallery.rkt" "../demo/gallery/page.rkt" "../action.rkt" "../controls/choice.rkt" "../controls/simple.rkt" "../element.rkt" "../elements/list-view.rkt" "../host/headless.rkt"
-         "../root.rkt" "../theme/default.rkt" "../layout.rkt")
+         "../demo/gallery.rkt" "../demo/gallery/page.rkt" "../action.rkt" "../controls/choice.rkt" "../controls/simple.rkt" "../private/element-author.rkt" "../elements/list-view.rkt" "../host/headless.rkt"
+         "../root.rkt" (only-in "../input.rkt" shortcut-mod) "../invoker.rkt" (only-in "../theme.rkt" default-theme) "../theme/default.rkt" "../system-look.rkt" "../layout.rkt")
 
 (for ([p (in-list gallery-pages)])
   (test-case (page-title p)
     (for ([r (in-list (run-checks p))])
       (check-false (result-failure r) (string-append (page-title p) ": " (result-what r))))))
+
+;; default-theme has colours and no rule for any control: what a program gets that makes a theme of its own.
+(test-case "every page is drawn in a theme with no rules, with each control focused and all of it selected (#318)"
+  (define (with-inner el) (cons el (append-map with-inner (element-children el))))
+  (for ([p (in-list gallery-pages)])
+    (define view ((page-view p)))
+    (define (check-drawn what thunk)
+      (check-not-exn (lambda () (parameterize ([current-invoker direct-invoker]) (thunk))) (format "~a: ~a" (page-title p) what)))
+    (check-drawn "as it opens"
+      (lambda ()
+        (define hl (make-headless view #:width 900 #:height 700 #:theme default-theme))
+        (headless-paint-all! hl)
+        (for ([el (in-list (with-inner view))] #:when (element-focusable? el))
+          (check-drawn (element-type-name (element-type el))
+            (lambda ()
+              (root-focus! (headless-root hl) el)
+              (headless-key! hl 'down)
+              (headless-key! hl #\a #:mods (list (shortcut-mod)))
+              (headless-paint-all! hl))))))))
 
 (test-case "no two pages have one id"
   (check-false (check-duplicates (map page-id gallery-pages))))
@@ -82,7 +101,7 @@
   (click! hl c) (headless-key! hl 'down) (headless-key! hl 'down) (headless-key! hl 'enter)
   (check-false (choice-open? c))
   (check-eq? (element-theme (gallery-view g)) dark-theme)
-  (check-eq? (gallery-theme g 'light) dark-theme "a chosen theme stays when the system's changes")
+  (check-eq? (gallery-theme g (make-system-look)) dark-theme "a chosen theme stays when the system's changes")
   (click! hl (part (gallery-view g) 'rtl))
   (check-eq? (property (gallery-page-element g) 'direction) 'rtl))
 

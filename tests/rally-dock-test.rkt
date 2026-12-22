@@ -2,7 +2,7 @@
 ;; The dock element (rally #124), headless: the tree follows the layout value, each thing a person does
 ;; is reported as an edit, panes keep their elements and the focus, and what assistive technology reads.
 (require rackunit racket/list
-         "../geom.rkt" "../element.rkt" "../signal.rkt" "../root.rkt" "../layout.rkt" "../accessibility.rkt"
+         "../geom.rkt" "../private/element-author.rkt" "../signal.rkt" "../root.rkt" "../layout.rkt" "../accessibility.rkt"
          "../dock-layout.rkt" "../elements/dock.rkt" "../elements/text.rkt" "../elements/text-field.rkt"
          "../host/headless.rkt" "../theme/default.rkt")
 

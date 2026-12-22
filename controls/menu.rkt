@@ -32,11 +32,11 @@
 ;; Keys and pointer are the items primitive's menu profile: Up and Down over the enabled items,
 ;; wrapping; Home, End; a letter jumps (or runs the item it marks); Return, Space or a click runs;
 ;; Escape closes (the root's).
-(require racket/contract/base "../private/element.rkt" "../action.rkt" "../root.rkt" "../item-source.rkt" (only-in "../icon.rkt" icon-name?)
+(require racket/contract/base "../private/element.rkt" "../action.rkt" "../root.rkt" "../item-source.rkt" (only-in "../icon.rkt" icon-name?) (only-in "../keys.rkt" key-spec/c)
          (only-in "../menu-bar.rkt" menu-label-text menu-label-mnemonic menu-separator shortcut->string
                   bar-submenu* bar-submenu*? bar-submenu*-label bar-submenu*-items bar-submenu*-enabled?
                   menu-command*? menu-command*-label menu-command*-action menu-command*-enabled?
-                  menu-command*-shortcut menu-command*-icon menu-command-check)
+                  menu-command-shortcut menu-command*-icon menu-command-check)
          (only-in racket/list flatten)
          "../geom.rkt"
          "../elements/list-view.rkt")
@@ -48,7 +48,7 @@
 (define entry/c menu-entry?)
 (define entries/c (listof (or/c menu-item? 'separator bar-submenu*?)))
 (define given/c (listof menu-entry?))
-(define keys/c (hash/c (or/c char? symbol? (listof (or/c char? symbol?))) (procedure-arity-includes/c 0)
+(define keys/c (hash/c key-spec/c (procedure-arity-includes/c 0)
                        #:flat? #t))
 (provide (contract-out
           [menu (->* (given/c) (#:on-close (or/c #f (-> any)) #:keys keys/c) element?)]
@@ -77,7 +77,7 @@
          (menu-item (action-title e) e (action-offered? e) (and (pair? keys) (shortcut->string (car keys)))
                     (action-check-now e) (action-icon e))]
         [(menu-command*? e)
-         (define s (menu-command*-shortcut e))
+         (define s (menu-command-shortcut e))
          (menu-item (menu-command*-label e) (menu-command*-action e) (menu-command*-enabled? e)
                     (and s (shortcut->string s)) (menu-command-check e) (menu-command*-icon e))]
         ;; a submenu's entries are items too, so that new entries are compared as what they show

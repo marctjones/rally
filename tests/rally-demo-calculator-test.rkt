@@ -2,7 +2,7 @@
 ;; The calculator (demo/apps/calculator.rkt) in a window of the headless host: its buttons, the keyboard, and Copy and
 ;; Paste. How it calculates is tested in the module itself.
 (void (putenv "RALLY_HOST" "headless"))
-(require rackunit racket/string "../demo/apps/calculator.rkt" "../host/window.rkt" "../test.rkt" "../accessibility.rkt")
+(require rackunit racket/string "../demo/apps/calculator.rkt" "../host/window.rkt" "../private/test-kit.rkt" "../accessibility.rkt")
 
 (define w (open-calculator))
 (define (turns) (for ([_ 4]) (run-host-step!)))

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The slider, the progress bar, the switch, radio buttons and a password's field: input, state, and what
 ;; assistive technology is told.
-(require rackunit racket/list "../element.rkt" "../layout.rkt" "../signal.rkt" "../geom.rkt" "../root.rkt" "../semantics.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt"
+(require rackunit racket/list "../private/element-author.rkt" "../layout.rkt" "../signal.rkt" "../geom.rkt" "../root.rkt" "../semantics.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt"
          "../host/headless.rkt" "../host/native/accesskit.rkt" "../controls/simple.rkt" "../elements/slider.rkt" "../elements/progress.rkt" "../elements/text-field.rkt" "../input.rkt" "../theme/default.rkt")
 
 (define (open el #:width [w 300] #:height [h 200]) (make-headless (column #:align 'start el) #:width w #:height h #:theme light-theme))
@@ -46,10 +46,10 @@
   (root-pointer! r 'pointer-up 119 11))
 
 (test-case "slider: vertical, the most is at the top"
-  (define s (slider #:name "Volume" #:orientation 'vertical #:height 222))
+  (define s (slider #:name "Volume" #:orientation 'vertical #:height 216))
   (define hl (open s #:height 300)) (define r (headless-root hl))
-  (root-pointer! r 'pointer-down 11 31) (check-equal? (slider-value s) 90)
-  (root-pointer! r 'pointer-up 11 31))
+  (root-pointer! r 'pointer-down 8 28) (check-equal? (slider-value s) 90)
+  (root-pointer! r 'pointer-up 8 28))
 
 (test-case "slider: given a signal, it shows what the caller stores"
   (define v (signal 10)) (define asked #f)

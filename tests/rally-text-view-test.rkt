@@ -2,7 +2,7 @@
 ;; The text view (elements/text-view.rkt, text-view-state.rkt) on the headless host: typing, moving, selecting,
 ;; scrolling, two views of one text, an input method, folds, hints and the gutter (#123, #148).
 (require rackunit racket/list racket/string racket/class racket/draw "../geom.rkt" "../text-lib.rkt" "../text-flow.rkt" "../text-layout.rkt"
-         "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../elements/text-view.rkt" "../element.rkt" "../layout.rkt"
+         "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../elements/text-view.rkt" "../private/element-author.rkt" "../layout.rkt"
          "../root.rkt" "../gfx.rkt" "../elements/button.rkt" (only-in "../elements/text.rkt" text-type) "../elements/text-field.rkt" "../input.rkt" (only-in "../keys.rkt" current-key-os default-text-keymap) "../signal.rkt" "../semantics.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt" "../host/headless.rkt" "../theme/default.rkt" "../private/display-list.rkt")
 
 ;; what a paste would get: these clipboards answer at once
@@ -12,7 +12,7 @@
   (root-focus! (headless-root hl) el) (headless-frame! hl) hl)
 (define (doc-string el) (editor-state-string (text-view-document el)))
 (define (selection el) (call-with-values (lambda () (text-view-selection el)) cons))
-(define (type! hl s) (for ([c (in-string s)]) (headless-key! hl (case c [(#\newline) 'enter] [(#\space) 'space] [else c]))))
+(define (type! hl s) (for ([c (in-string s)]) (headless-key! hl (case c [(#\newline) 'enter] [else c]))))
 (define (key! hl k . mods) (headless-key! hl k #:mods mods))
 (define word-mod (if (eq? (shortcut-mod) 'meta) 'alt 'control))
 (define (text-send! hl type s [start 0] [n 0]) (root-text-input! (headless-root hl) type s #:start start #:length n))

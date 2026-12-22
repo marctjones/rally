@@ -2,7 +2,7 @@
 ;; Skipping unchanged subtrees (docs/DESIGN.md §6; rally #146): an element given the inputs it had is
 ;; not touched, nor is anything under it, and one given others changes only in what differs.
 (require rackunit racket/list
-         "../element.rkt" (only-in "../private/element.rkt" fresh-element-id set-element-owner!) "../geom.rkt" "../signal.rkt"
+         "../private/element-author.rkt" (only-in "../private/element.rkt" fresh-element-id set-element-owner!) "../geom.rkt" "../signal.rkt"
          "../action.rkt" "../invoker.rkt" "../layout.rkt" "../root.rkt" "../elements/text.rkt" "../elements/image.rkt"
          "../elements/text-field.rkt" "../elements/button.rkt" "../elements/signal-view.rkt" "../theme/default.rkt" "../host/headless.rkt")
 

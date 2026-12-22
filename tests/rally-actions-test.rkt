@@ -2,7 +2,7 @@
 ;; Actions (docs/DESIGN.md §11, rally #121): one list of actions makes a menu bar, a toolbar and a
 ;; context menu, and the three agree on titles, shortcuts and what is enabled. Headless.
 (require rackunit racket/list
-         "../element.rkt" "../action.rkt" "../signal.rkt" "../layout.rkt" "../root.rkt" "../menu-bar.rkt"
+         "../private/element-author.rkt" "../action.rkt" "../signal.rkt" "../layout.rkt" "../root.rkt" "../menu-bar.rkt"
          "../accessibility.rkt" "../geom.rkt" (only-in "../input.rkt" current-clipboard memory-clipboard call-with-clipboard-text)
          "../elements/text-field.rkt" "../elements/text-view.rkt" "../elements/grid-view.rkt" "../grid-source.rkt"
          (only-in "../rally-text/state.rkt" editor-state-string) (only-in "../keys.rkt" default-text-keymap)
