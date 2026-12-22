@@ -13,18 +13,23 @@
 ;;
 ;;   (set-menu-bar! mb on-action)    on-action: (thunk -> any), called in atomic mode
 ;;   (menu-bar-items)            every NSMenuItem the bar holds, in order (tests: identity, count)
+;;   (menu-item-icon title)      the icon's name that the first command so titled shows, or #f (tests)
 ;;   (menu-item-state title)     (list enabled? checked? key-equivalent) of the first command so titled
 ;;       with #:open? #t, as while its menu is open
 ;;   (perform-menu-command! title)  run that command's action as a click would (tests)
 ;;
+;; An icon is an NSImage made once for each name: a template, so AppKit draws it in the menu's own colours, greyed and
+;; highlighted with the title.
+;;
 ;; An editing command (action.rkt's #:edit) with nothing to do is grey only while its menu is open. AppKit gives a
 ;; disabled item's key equivalent to nobody, and what there is to do is known a frame late: Command-A and
 ;; Command-C pressed quickly must both arrive.
-(require ffi/unsafe racket/list "ffi.rkt" "app.rkt" "../../menu-bar.rkt" (only-in "../../words.rkt" word) (only-in "../../action.rkt" action? action-edit))
+(require ffi/unsafe racket/list "ffi.rkt" "app.rkt" "../../menu-bar.rkt" (only-in "../../words.rkt" word) (only-in "../../action.rkt" action? action-edit)
+         (only-in "../../icon.rkt" draw-icon!) (only-in "../../gfx.rkt" make-image image-gfx) (only-in racket/class send))
 (define on-action void)
-(provide set-menu-bar! menu-bar-items menu-item-state perform-menu-command!)
+(provide set-menu-bar! menu-bar-items menu-item-state menu-item-icon perform-menu-command!)
 
-(import-class NSObject NSMenu NSMenuItem NSProcessInfo)
+(import-class NSObject NSMenu NSMenuItem NSProcessInfo NSImage NSData)
 
 (define actions (make-hasheqv)) ; tag -> thunk
 (define grey (make-hasheqv))    ; tag -> #t: an editing command with nothing to do
@@ -73,6 +78,27 @@
       (tellv app-menu release)
       (tellv app setMainMenu: main-menu))))
 
+;; ---- icons ----------------------------------------------------------------------------------------
+
+(define icon-points 16)
+(define icon-images (make-hasheq))   ; name -> NSImage, ours for good
+(define (icon-image name)
+  (hash-ref! icon-images name
+             (lambda ()
+               (define pixels (* 2 icon-points))       ; for a Retina display; halved on another
+               (define picture (make-image pixels pixels))
+               (define rtl? (= 1 (tell #:type _NSInteger app userInterfaceLayoutDirection)))
+               (draw-icon! (image-gfx picture) name 0 0 pixels "black" #:direction (if rtl? 'rtl 'ltr))
+               (define out (open-output-bytes))
+               (send picture save-file out 'png)
+               (define png (get-output-bytes out))
+               (define data (tell NSData dataWithBytes: #:type _bytes png length: #:type _NSUInteger (bytes-length png)))
+               (define image (tell (tell NSImage alloc) initWithData: data))
+               (tellv image setSize: #:type _NSSize (make-NSSize (* 1.0 icon-points) (* 1.0 icon-points)))
+               (tellv image setTemplate: #:type _BOOL #t)
+               image)))
+(define (same-object? a b) (if (and a b) (ptr-equal? a b) (eq? a b)))
+
 ;; ---- one command ----------------------------------------------------------------------------------
 
 (define mask-bits (hasheq 'shift (arithmetic-shift 1 17) 'control (arithmetic-shift 1 18)
@@ -111,6 +137,8 @@
   (unless (eq? (tell #:type _BOOL it isEnabled) on?) (tellv it setEnabled: #:type _BOOL on?))
   (define st (if (menu-command*-checked? c) 1 0))
   (unless (= (tell #:type _NSInteger it state) st) (tellv it setState: #:type _NSInteger st))
+  (define image (and (menu-command*-icon c) (icon-image (menu-command*-icon c))))
+  (unless (same-object? (tell it image) image) (tellv it setImage: image))
   (unless (= (tell #:type _NSInteger it tag) tag) (tellv it setTag: #:type _NSInteger tag))
   (hash-set! actions tag (menu-command*-action c)))
 
@@ -226,6 +254,10 @@
               #:when (and (command-item? it) (equal? (tell #:type _NSString it title) title)
                           (not (tell it submenu))))
     it))
+(define (menu-item-icon title)
+  (define it (find-command title))
+  (define image (and it (tell it image)))
+  (and image (for/first ([(name i) (in-hash icon-images)] #:when (ptr-equal? i image)) name)))
 (define (menu-item-state title #:open? [open? #f])
   (define it (find-command title))
   (when (and it open?) (tellv target menuWillOpen: (tell it menu)))

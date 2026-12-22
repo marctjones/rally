@@ -122,6 +122,40 @@
   (define next (edit mixed 'helper 0 0 "!" #:group 'run-2))
   (check-equal? (str (undo next helper)) "me: one two three" "another run is another step"))
 
+;; Found by review: the 'redo was taken back without the older 'undo it answers, and so the person's edit was lost.
+(test-case "undoing one source's step leaves what another has redone"
+  (define d1 (edit (undo (edit (start "hello") 'person 3 4 "a")) 'helper 5 5 "a"))
+  (define redone (redo d1))
+  (check-equal? (str redone) "helaoa")
+  (check-equal? (str (undo redone helper)) "helao")
+  (check-equal? (str (redo (undo redone helper) helper)) "helaoa")
+  (check-equal? (str (undo redone)) "helloa")
+  (define d2 (redo (edit (undo (edit (start "hello") 'person 0 0 "X")) 'helper 5 5 "!")))
+  (check-equal? (str d2) "Xhello!")
+  (check-equal? (str (undo d2 helper)) "Xhello"))
+
+;; Every character here is a different one: equal ones side by side can still be taken for each other (#258).
+(test-case "undo and then redo through one queue gives the same text, whatever came before"
+  (for ([seed (in-range 1500)])
+    (random-seed seed)
+    (define next #x4E00)
+    (define (fresh n) (build-string n (lambda (_) (set! next (add1 next)) (integer->char next))))
+    (for/fold ([d (start "ABCDE" #:queues (list mine helper))]) ([_ (in-range 14)])
+      (define n (text-length (doc-t d)))
+      (define q (if (zero? (random 2)) mine helper))
+      (define-values (from r) (values (random (add1 n)) (random 10)))
+      (define next-d
+        (cond [(< r 6) (define to (min n (+ from (random 4))))
+                       (define s (fresh (random 4)))
+                       (if (and (= from to) (string=? s "")) d (edit d (undo-queue-name q) from to s))]
+              [(< r 8) (or (undo d q) d)]
+              [else (or (redo d q) d)]))
+      (for ([q (in-list (list mine helper))])
+        (define u (undo next-d q))
+        (check-equal? (and u #t) (history-can-undo? (doc-h next-d) #:queue q))
+        (when u (check-equal? (str (redo u q)) (str next-d) (format "seed ~a" seed))))
+      next-d)))
+
 (test-case "the selection to restore is where the undone step was"
   (define d (edit (edit (start "abc") 'person 3 3 "def") 'helper 0 0 ">>"))
   (define-values (h c sel) (history-undo (doc-h d) (doc-t d)))

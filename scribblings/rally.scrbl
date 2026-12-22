@@ -143,7 +143,7 @@ A command that is on or off (Show Toolbar) says so with @racket[checked?], a boo
 menu shows it as a check item, marked while it is on, and a toolbar as a toggle. It is a check item whether or
 not it is on now, which assistive technology is told. Running the action is what changes the state; nothing
 that shows it turns it on by itself. @racket['none] is a plain command. @racket[icon] is shown by a toolbar,
-with the title as the button's name, and before the title in a menu Rally draws.
+with the title as the button's name, and before the title in a menu.
 
 A standard editing command says which one it is with @racket[edit]. Chosen from a menu, or by its shortcut in the
 menu bar, it goes first to the element with the focus: Copy copies from the text field the person is in, and
@@ -2225,8 +2225,8 @@ is now, for a host. Read inside a @racket[computed] signal, it follows the actio
                        [#:checkable? checkable? any/c #f] [#:icon icon (or/c #f icon-name?) #f])
          menu-command*?]{@racket[shortcut] lists modifiers and a key in Mod terms:
 @racket['(meta #\o)] is Command-O on macOS and Control-O elsewhere. A command that is on or off is
-@racket[checkable?], so that it is a check item while it is off too; a checked one is checkable. A drawn menu
-shows @racket[icon]; the macOS menu bar does not.}
+@racket[checkable?], so that it is a check item while it is off too; a checked one is checkable. Every menu
+shows @racket[icon], also the system's own menu bars on macOS and Windows.}
 @deftogether[(@defproc[(menu-command-ready? [c menu-command*?] [edits edits/c]) boolean?]
               @defproc[(menu-bar-ready [bar menu-bar*?] [edits edits/c]) menu-bar*?])]{Whether a command has anything to
 do where the elements take @racket[edits], and a bar of commands with each enabled when it has.}
