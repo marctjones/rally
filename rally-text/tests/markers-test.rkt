@@ -102,18 +102,18 @@
                (define c (changes (text-length t) (random-specs rng (text-length t) #:touching? #t)))
                (define t2 (changes-apply c t))
                (define group? (zero? (random 3 rng)))
-               (define h2 (history-record h c (changes-invert c t) #:group? group?))
+               (define h2 (history-record h c t #:group? group?))
                ;; A grouped change rewrites the current node's text; a new one is a new node.
                (loop h2 t2 (hash-set oracle (history-current h2) (text->string t2)) (add1 step))]
               [(2 3)
-               (define-values (h2 c _sel) (history-undo h))
+               (define-values (h2 c _sel) (history-undo h t))
                (if h2
                    (loop h2 (changes-apply c t) oracle (add1 step))
                    (begin (check-false (history-can-undo? h)) (loop h t oracle (add1 step))))]
               [else
                (define kids (history-children h))
                (define child (and (pair? kids) (zero? (random 2 rng)) (list-ref kids (random (length kids) rng))))
-               (define-values (h2 c _sel) (history-redo h child))
+               (define-values (h2 c _sel) (history-redo h t child))
                (cond
                  [h2 (when child (check-equal? (history-current h2) child))
                      (loop h2 (changes-apply c t) oracle (add1 step))]
@@ -121,17 +121,17 @@
 
 (test-case "undo after a new edit keeps the undone branch; redo goes back down the branch last left"
   (define t0 (string->text "abc"))
-  (define (edit h t specs) (let ([c (changes (text-length t) specs)]) (values (history-record h c (changes-invert c t)) (changes-apply c t))))
+  (define (edit h t specs) (let ([c (changes (text-length t) specs)]) (values (history-record h c t) (changes-apply c t))))
   (define-values (h1 t1) (edit empty-history t0 '((3 3 "d"))))           ; abcd
-  (define-values (h2 c2 _s2) (history-undo h1))                            ; abc
+  (define-values (h2 c2 _s2) (history-undo h1 t1))                            ; abc
   (define t2 (changes-apply c2 t1))
   (define-values (h3 t3) (edit h2 t2 '((0 0 "X"))))                       ; Xabc, a second branch
   (check-equal? (length (history-children h2)) 1)
-  (define-values (h4 c4 _s4) (history-undo h3))
+  (define-values (h4 c4 _s4) (history-undo h3 t3))
   (check-equal? (length (history-children h4)) 2 "both branches are kept")
-  (define-values (h5 c5 _s5) (history-redo h4))
+  (define-values (h5 c5 _s5) (history-redo h4 (changes-apply c4 t3)))
   (check-equal? (text->string (changes-apply c5 (changes-apply c4 t3))) "Xabc" "redo takes the branch last left")
-  (define-values (h6 c6 _s6) (history-redo h4 (car (history-children h4))))
+  (define-values (h6 c6 _s6) (history-redo h4 (changes-apply c4 t3) (car (history-children h4))))
   (check-equal? (text->string (changes-apply c6 (changes-apply c4 t3))) "abcd" "or the one named"))
 
 (test-case "grouped typing is one undo step, and selections come back"
@@ -139,14 +139,67 @@
   (define-values (h t)
     (for/fold ([h empty-history] [t t0]) ([ch (in-string "hello")] [i (in-naturals)])
       (define c (changes (text-length t) (list (list i i (string ch)))))
-      (values (history-record h c (changes-invert c t) #:group? #t #:selection-before (caret i) #:selection-after (caret (add1 i)))
+      (values (history-record h c t #:group? #t #:selection-before (caret i) #:selection-after (caret (add1 i)))
               (changes-apply c t))))
   (check-equal? (history-node-count h) 2)
-  (define-values (h2 c sel) (history-undo h))
+  (define-values (h2 c sel) (history-undo h t))
   (check-equal? (text->string (changes-apply c t)) "")
   (check-equal? sel (caret 0))
-  (define-values (h3 c3 sel3) (history-redo h2))
+  (define-values (h3 c3 sel3) (history-redo h2 (changes-apply c t)))
   (check-equal? sel3 (caret 5)))
+
+(test-case "steps carried through a program's changes: every node holds what it should (#161)"
+  ;; Every character is one of a kind: the opened document's, one the person typed or one a program did. So
+  ;; what a node's document holds is known without the engine: what was opened and what the program typed, less
+  ;; what the program deleted, and less or more what the steps from the root to that node deleted or typed.
+  (parameterize ([text-chunk-max 16])
+    (run-property "carried history" #:seed 161 #:runs 400
+      (lambda (rng run)
+        (define next (box #x4E00))
+        (define (fresh! n) (begin0 (build-string n (lambda (i) (integer->char (+ (unbox next) i)))) (set-box! next (+ n (unbox next)))))
+        (define (random-change t)
+          (changes (text-length t) (for/list ([s (random-specs rng (text-length t) #:touching? #t)])
+                                     (list (car s) (cadr s) (fresh! (string-length (caddr s)))))))
+        (define (typed c) (append* (map (lambda (s) (string->list (caddr s))) (changes-replacements c))))
+        (define (deleted c t) (append* (map (lambda (s) (string->list (text-ref-string t (car s) (cadr s)))) (changes-replacements c))))
+        (define s0 (fresh! (random 20 rng)))
+        ;; steps: a node's id -> (list parent typed deleted) by the steps from the root to it
+        (let loop ([h empty-history] [t (string->text s0)] [steps (hasheqv 0 (cons '() '()))] [shared (string->list s0)] [gone '()] [step 0])
+          (define path (hash-ref steps (history-current h)))
+          (define now (string->list (text->string t)))
+          (define (where) (format "run ~a step ~a" run step))
+          (check-equal? (sort now char<?)
+                        (sort (remove* (append gone (cdr path)) (append shared (car path))) char<?) (where))
+          (define opened (filter (lambda (ch) (memv ch now)) (string->list s0)))
+          (check-equal? (filter (lambda (ch) (memv ch opened)) now) opened "and in the order it was opened in")
+          (when (< step 30)
+            (case (random 8 rng)
+              [(0 1 2)
+               (define c (random-change t))
+               (define h2 (history-record h c t #:group? (zero? (random 3 rng))))
+               (loop h2 (changes-apply c t)
+                     (hash-set steps (history-current h2) (cons (append (typed c) (car path)) (append (deleted c t) (cdr path))))
+                     shared gone (add1 step))]
+              [(3 4)
+               (define c (random-change t))
+               (loop (history-map h c) (changes-apply c t) steps (append (typed c) shared) (append (deleted c t) gone) (add1 step))]
+              [(5 6)
+               (define-values (h2 c _s) (history-undo h t))
+               (check-equal? (and h2 #t) (history-can-undo? h) (where))
+               (cond
+                 [h2 (define t2 (changes-apply c t))
+                     (check-false (changes-empty? c) "an undo does something")
+                     ;; and redo gives back exactly what was there
+                     (define-values (h3 c3 _s3) (history-redo h2 t2))
+                     (check-equal? (text->string (changes-apply c3 t2)) (text->string t) (where))
+                     (loop h2 t2 steps shared gone (add1 step))]
+                 [else (loop h t steps shared gone (add1 step))])]
+              [else
+               (define kids (history-children h))
+               (define child (and (pair? kids) (zero? (random 2 rng)) (list-ref kids (random (length kids) rng))))
+               (define-values (h2 c _s) (history-redo h t child))
+               (unless child (check-equal? (and h2 #t) (history-can-redo? h) (where)))
+               (if h2 (loop h2 (changes-apply c t) steps shared gone (add1 step)) (loop h t steps shared gone (add1 step)))])))))))
 
 (test-case "make-selection checks the index of the main range (#161)"
   (for ([main '(1 -1 #f)])

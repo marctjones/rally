@@ -502,6 +502,7 @@
         [else (values (add1 i) (rows-count rs))]))
     (define rr (row-rect el i))
     (define check (source-checked s it))
+    (define popup (source-popup s it))   ; a menu's row that opens a submenu
     (vnode (source-row-key r)
            (if (and check (eq? role 'menu)) 'menu-item-checkbox (hash-ref child-role role 'list-item))
            (source-label s it)
@@ -510,7 +511,8 @@
                         rr)
            #:states (append (if (eqv? i sel) '(selected) '()) (if on? '() '(disabled))
                             (case check [(on) '(checked)] [(off) '(checkbox-role)] [else '()])
-                            (case (source-row-kind r) [(expanded) '(expanded)] [(collapsed) '(collapsed)] [else '()]))
+                            (case (source-row-kind r) [(expanded) '(expanded)] [(collapsed) '(collapsed)] [else '()])
+                            (case popup [(open) '(has-popup expanded)] [(closed) '(has-popup collapsed)] [else '()]))
            #:actions (cond
                        [(not on?) (hasheq)]
                        [else
@@ -521,7 +523,8 @@
                         (case (source-row-kind r)
                           [(collapsed) (hash-set a 'expand (lambda (arg) (list-view-expand! el key #t)))]
                           [(expanded) (hash-set a 'collapse (lambda (arg) (list-view-expand! el key #f)))]
-                          [else a])])
+                          ;; to open its menu is to activate it
+                          [else (if (eq? popup 'closed) (hash-set a 'expand (hash-ref a 'press)) a)])])
            #:presents (source-presents s it) #:text (lambda () (source-text s it))
            #:shortcut (source-detail s it)
            #:level (and tree? (add1 (source-row-depth r))) #:position pos #:set-size size)))

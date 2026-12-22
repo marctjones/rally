@@ -35,7 +35,7 @@
 (define (tab-icon t) (tab-entry-icon t))
 
 (define tabs
-  (control-procedure 'tabs stack-type '(#:selected #:on-change)
+  (control-procedure 'tabs stack-type '(#:selected #:on-change #:name)
     (lambda (opts pass entries)
       (define given (hash-ref opts '#:selected 0))
       (define current (if (signal? given) given (signal given)))
@@ -48,7 +48,7 @@
         (list-view #:source (list-source (range (length entries))
                                      #:label (lambda (i) (tab-label (list-ref entries i)))
                                      #:icon (lambda (i) (tab-icon (list-ref entries i))))
-               #:role 'tab-list #:selected current #:on-select choose!))
+               #:role 'tab-list #:name (hash-ref opts '#:name #f) #:selected current #:on-select choose!))
       (define page
         (signal-view current #:keep? #t #:grow 1
              (lambda (i)

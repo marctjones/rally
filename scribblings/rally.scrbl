@@ -536,6 +536,10 @@ and tests all read the same value.
                     [#:text-bounds text-bounds (or/c #f (-> exact-nonnegative-integer? exact-nonnegative-integer? (listof rect?))) #f]
                     [#:extras extras (listof (cons/c symbol? any/c)) '()]) semantics?]{
 @itemlist[
+@item{@racket[states] are symbols such as @racket['selected], @racket['checked], @racket['expanded] and
+      @racket['collapsed]. @racket['has-popup] says that activating the element opens a menu: a submenu's row, a
+      menu button, a menu bar's title. With it, @racket['expanded] says the menu is open now and
+      @racket['collapsed] that it is not.}
 @item{@racket[role] is a name from AccessKit's vocabulary. Without a @racket[name], Rally uses the
       element's @racket[#:name], what labels it, or its text.}
 @item{@racket[actions] is a hash from a name such as @racket['press] to a procedure of one argument,
@@ -1057,6 +1061,8 @@ picture in the middle of a box, an icon in the look's foreground.}
                  [#:checked? checked? (or/c boolean? signal?) #f]
                  [#:on-change on-change (or/c #f (-> boolean? any)) #f]
                  [#:focus-on-press? focus-on-press? boolean? #t]
+                 [#:has-popup? has-popup? boolean? #f]
+                 [#:expanded? expanded? (or/c 'n/a boolean? signal?) 'n/a]
                  [content (or/c #f string? signal? element?)] ...)
          element?]{Something a person presses with a click, Space or Return. Its content is any
 elements; a string, or a signal of one, becomes text in the button's look. A toggle reports its
@@ -1064,7 +1070,8 @@ new state through @racket[on-change]; given a signal for @racket[checked?] it sh
 so the caller stores the change. @racket[action] runs on every activation. Given an @tech{action},
 the button takes its title when it has no other content, and is enabled when the action is. A standard editing command
 (@racket[action]'s @racket[#:edit]) goes first to the element with the focus. A press on the button takes the focus there
-unless @racket[focus-on-press?] is @racket[#f].}
+unless @racket[focus-on-press?] is @racket[#f]. A button that opens a menu says so to assistive technology with
+@racket[has-popup?], and with @racket[expanded?] whether the menu is open.}
 
 @deftogether[(@defproc[(button? [v any/c]) boolean?] @defthing[button-type element-type?])]{A @racket[checkbox] and an
 @racket[icon-button] are buttons too.}
@@ -1201,7 +1208,9 @@ meanwhile. @racket[gutter] lists the columns at the left, each a name and a widt
 is called with the column and the line, counted from 1, when one is clicked. @racket[measure] is the widest a row may be,
 in digits; the text is centred then. Without @racket[wrap?] the view scrolls sideways. In a @racket[read-only?] view the
 caret and the selection work, and edits do nothing.}
-@defproc[(text-document [text string? ""] [#:extensions extensions list? '()]) editor-state?]{A document with undo.}
+@defproc[(text-document [text string? ""] [#:extensions extensions list? '()]) editor-state?]{A document with undo. A
+program's own edits are kept out of undo with @tt{add-to-history-annotation} (@tt{rally-text}): Undo then takes back what the
+person did and leaves the program's. A new @racket[text-document], for another text, starts with nothing to undo.}
 @defproc[(text-view? [v any/c]) boolean?]{Whether @racket[v] is a text view.}
 @deftogether[(@defproc[(text-view-document [view text-view?]) editor-state?]
               @defproc[(text-view-selection [view text-view?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]
@@ -1732,10 +1741,13 @@ An @deftech{item source} says what the items are and how they nest; the view kee
                       [#:cells cells (-> any/c (listof string?)) (const '())]
                       [#:dimmed? dimmed? (-> any/c any/c) (const #f)]
                       [#:checked? checked? (-> any/c (or/c #f 'off 'on)) (const #f)]
+                      [#:popup popup (-> any/c (or/c #f 'closed 'open)) (const #f)]
                       [#:presents presents (-> any/c any/c) (lambda (item) item)]
                       [#:text text (or/c #f (-> any/c string?)) #f])
          item-source?]{A flat source. @racket[checked?] makes an item a check item: a menu draws
-its mark when @racket['on], and assistive technology hears a checkable menu item.
+its mark when @racket['on], and assistive technology hears a checkable menu item. @racket[popup] says
+that an item opens a menu (a submenu's row) and whether it is open, which assistive technology hears as
+@racket['has-popup] with @racket['collapsed] or @racket['expanded].
 @racket[cells] are the texts of the columns after the label, and a @racket[dimmed?] item is drawn as a disabled one is but
 can still be chosen. @racket[presents] gives the value a row stands for, and @racket[text] its text when that is more
 than its label.}
@@ -1750,6 +1762,7 @@ than its label.}
                       [#:cells cells (-> any/c (listof string?)) (const '())]
                       [#:dimmed? dimmed? (-> any/c any/c) (const #f)]
                       [#:checked? checked? (-> any/c (or/c #f 'off 'on)) (const #f)]
+                      [#:popup popup (-> any/c (or/c #f 'closed 'open)) (const #f)]
                       [#:presents presents (-> any/c any/c) (lambda (item) item)]
                       [#:text text (or/c #f (-> any/c string?)) #f])
          item-source?]{A hierarchy. @racket[children] is asked only for open items, or, without
@@ -1780,6 +1793,7 @@ what kind of source it is.}
               @defproc[(source-detail [src item-source?] [item any/c]) (or/c #f string?)]
               @defproc[(source-cells [src item-source?] [item any/c]) (listof string?)]
               @defproc[(source-checked [src item-source?] [item any/c]) (or/c #f 'off 'on)]
+              @defproc[(source-popup [src item-source?] [item any/c]) (or/c #f 'closed 'open)]
               @defproc[(source-enabled? [src item-source?] [item any/c]) boolean?]
               @defproc[(source-dimmed? [src item-source?] [item any/c]) boolean?]
               @defproc[(source-separator? [src item-source?] [item any/c]) boolean?]
@@ -2507,7 +2521,20 @@ no line break. Runs that differ only in @racket[ink] are shaped as one, so a col
 @racket[styled-run] that is only room, for something that the caller draws there. It is one character of the text, U+FFFC,
 @racket[width] wide, and goes @racket[ascent] over the baseline and @racket[descent] under it.}
 @defproc[(draw-text-layout! [g gfx?] [layout text-layout?] [x real?] [y real?]) void?]{Draws the layout with its top
-left corner at @racket[x], @racket[y]. The surface must be an image's; every host's is.}
+left corner at @racket[x], @racket[y]. On an image, which every host's surface is, the system's own glyph drawing is used.
+On a printer or in a PDF the glyphs, the same ones in the same places, are filled as outlines, and colour emoji are drawn as
+images, so the text in the PDF cannot be selected or searched.
+
+@examples[#:eval ev #:label "A page of a PDF:"
+(require racket/class (only-in racket/draw pdf-dc%) (only-in rally/gfx ->gfx))
+(define out (open-output-bytes))
+(define pdf (new pdf-dc% [interactive #f] [use-paper-bbox #f] [width 200] [height 60] [output out]))
+(send* pdf (start-doc "note") (start-page))
+(draw-text-layout! (->gfx pdf)
+                   (lay-out-text pango-shaper (list (styled-run "A note" (make-font #:size 12) "black")))
+                   10 10)
+(send* pdf (end-page) (end-doc))
+(subbytes (get-output-bytes out) 0 4)]}
 @defproc[(draw-text-layout-line! [g gfx?] [layout text-layout?] [line exact-nonnegative-integer?] [x real?] [y real?]) void?]{
 Draws one line, counted from 0, with its top at @racket[y].}
 @deftogether[(@defproc[(text-layout? [v any/c]) boolean?]

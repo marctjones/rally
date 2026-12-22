@@ -87,7 +87,8 @@
 
 ;; entries are keyed by position, so two items with the same label stay distinct, and a menu given
 ;; new entries keeps its highlight where it was
-(define (entries-source entries)
+;; open-index: the position of the submenu that is open now, or #f
+(define (entries-source entries [open-index (lambda () #f)])
   (define (command p) (and (menu-item? (cdr p)) (cdr p)))
   (define (submenu p) (and (bar-submenu*? (cdr p)) (cdr p)))
   (list-source (for/list ([e (in-list entries)] [i (in-naturals)]) (cons i e))
@@ -102,6 +103,9 @@
                ;; a submenu's row points to where its menu opens
                #:detail (lambda (p) (cond [(command p) (menu-item-shortcut (command p))] [(submenu p) "\u25B8"] [else #f]))
                #:checked? (lambda (p) (and (command p) (menu-item-check (command p))))
+               ;; a submenu that can open says so to assistive technology, and whether it is open
+               #:popup (lambda (p) (and (submenu p) (bar-submenu*-enabled? (submenu p))
+                                        (if (eqv? (open-index) (car p)) 'open 'closed)))
                ;; the mark of a check item is in the icon's place
                #:icon (lambda (p) (and (command p) (not (menu-item-check (command p))) (menu-item-icon (command p))))
                #:separator? (lambda (p) (eq? (cdr p) menu-separator))))
@@ -112,6 +116,7 @@
 
 (define (root-of el) (let ([o (element-owner (element-root el))]) (and o (o 'root))))
 (define (open-sub el) (hash-ref (element-data el) 'menu-sub #f))
+(define (open-index el) (let ([s (open-sub el)]) (and s (car s))))
 (define (menu-open-submenu el) (let ([s (open-sub el)]) (and s (cdr s))))
 (define (submenu-at el i)
   (define entries (menu-entries el))
@@ -123,6 +128,7 @@
   (define s (open-sub el))
   (when s
     (hash-remove! (element-data el) 'menu-sub)
+    (invalidate! el '(accessibility))
     (menu-close-submenu! (cdr s))
     (define r (root-of el))
     (when (and r (memq (cdr s) (root-overlays r))) (root-close-overlay! r (cdr s))))
@@ -158,6 +164,7 @@
                       (hash-set (hash-set given 'left back) 'escape back))))
      (hash-set! (element-data child) 'menu-parent el)
      (hash-set! (element-data el) 'menu-sub (cons i child))
+     (invalidate! el '(accessibility))
      (define b (element-absolute-bounds el)) (define row (list-view-row-rect el i))
      (root-open-overlay! r child #f #f
                          #:anchor (rect (+ (rect-x b) (rect-x row)) (+ (rect-y b) (rect-y row)) (rect-w row) (rect-h row))
@@ -285,7 +292,7 @@
 (define (menu given #:on-close [on-close #f] #:keys [keys (hash)])
   (define entries (map as-item given))
   (define el
-    (list-view #:source (entries-source entries) #:role 'menu #:style 'menu
+    (list-view #:source (entries-source entries (lambda () (open-index el))) #:role 'menu #:style 'menu
                #:on-select (lambda (p) (highlighted! el (car p)))
                #:on-activate (lambda (p) (menu-activate! el (car p)))))
   (hash-set! (element-data el) 'menu-entries entries)
@@ -300,7 +307,7 @@
   (unless (equal? entries (menu-entries el))
     (define sel (menu-highlight el))
     (hash-set! (element-data el) 'menu-entries entries)
-    (set-property! el 'source (entries-source entries))
+    (set-property! el 'source (entries-source entries (lambda () (open-index el))))
     (set-property! el 'selected (and sel (< sel (length entries)) (not (eq? (list-ref entries sel) menu-separator)) sel))
     (bind-keys! el)
     ;; an open submenu whose row is still one takes its new entries in place; else it goes

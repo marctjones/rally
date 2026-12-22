@@ -358,7 +358,7 @@
   (for/list ([t (in-list (titles el))] [i (in-naturals)] [m (in-list (menus el))])
     (define (show arg) (enter! el i) (open-menu! el i #:keyboard? #t))
     (vnode i 'menu-item t
-           #:states (append (if (eqv? i open) '(expanded) '(collapsed)) (if (eqv? i active) '(selected) '()))
+           #:states (append '(has-popup) (if (eqv? i open) '(expanded) '(collapsed)) (if (eqv? i active) '(selected) '()))
            #:bounds (menu-strip-title-rect el i)
            #:actions (hasheq 'press show 'show-menu show)
            #:presents m #:text t #:position (add1 i) #:set-size n)))
