@@ -44,8 +44,8 @@
 ;;   (window-to-front! h)                in front of the program's other windows, with the keyboard
 ;; Process-wide.
 ;;   (start!)  (event-evt) -> evt  (pump!) -> (listof host-event)
-;;   (clipboard-text) -> string or #f    (set-clipboard-text! s)
-;;   (request-clipboard-text! on-text)   the same, without waiting: a paste uses it
+;;   (set-clipboard-text! s)
+;;   (request-clipboard-text! on-text)   the only way to read it (rally #61)
 ;;   (choose-file! h mode title directory name filters multiple? token)
 ;;       an open or save dialog that does not block: mode 'open or 'save; title, directory, name
 ;;       strings or #f; filters (listof (list label (listof glob))), e.g. '(("Markdown" ("*.md")));
@@ -150,7 +150,7 @@
                  open-window window-present! window-size window-scale window-set-title! window-close!
                  window-request-frame! window-set-input-rect! window-set-input-enabled!
                  window-set-menu-bar! window-attach-accessibility!
-                 clipboard-text set-clipboard-text! appearance choose-file! ask-choice!
+                 set-clipboard-text! appearance choose-file! ask-choice!
                  ;; appended (positional): full screen and displays
                  screens window-set-fullscreen!
                  window-set-cursor!
@@ -213,7 +213,6 @@
      [window-set-input-enabled! (-> any/c boolean? any)]
      [window-set-menu-bar! (-> any/c (or/c #f menu-bar*?) any)]
      [window-attach-accessibility! (-> any/c (-> accessibility-update?) (or/c #f (-> accessibility-update? any)))]
-     [clipboard-text (-> (or/c #f string?))]
      [set-clipboard-text! (-> string? any)]
      [appearance (-> (or/c 'light 'dark))]
      [choose-file! (-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
