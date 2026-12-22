@@ -222,3 +222,27 @@
   (for ([i (in-range 1 300)]) (root-tick! r (+ (current-inexact-milliseconds) (* i 60))))
   (root-drop! r (car at) (cdr at) (drag-data #:text "b"))
   (check-equal? (text-in f) (string-append (make-string 200 #\a) "b")))
+
+(test-case "a second click selects the word, a third the whole text, and a drag goes on by words (rally #326)"
+  (define f (field "one two three")) (define hl (show f))
+  (define (selected) (define c ((semantics-text-runs (element-semantics f)))) (cons (text-content-anchor c) (text-content-caret c)))
+  (define (click! i n) (mouse! hl 'pointer-down (spot f i) #:clicks n) (mouse! hl 'pointer-up (spot f i) #:clicks n))
+  (click! 5 1) (click! 5 2) (check-equal? (selected) '(4 . 7))
+  (click! 5 3) (check-equal? (selected) '(0 . 13))
+  (mouse! hl 'pointer-down (spot f 5) #:clicks 2)
+  (mouse! hl 'pointer-move (spot f 9)) (check-equal? (selected) '(4 . 13))
+  (mouse! hl 'pointer-move (spot f 1)) (check-equal? (selected) '(7 . 0) "back over the word it began with")
+  (mouse! hl 'pointer-move (spot f 5)) (check-equal? (selected) '(4 . 7))
+  (mouse! hl 'pointer-up (spot f 5))
+  (check-false (dragging hl))
+  (click! 5 1) (check-equal? (car (selected)) (cdr (selected)))
+  (define empty (field "")) (define hl2 (show empty))
+  (define at (before empty 0))
+  (mouse! hl2 'pointer-down at #:clicks 2) (mouse! hl2 'pointer-up at)
+  (check-equal? (text-in empty) ""))
+
+(test-case "a second click on a password selects all of it, and shows nothing of its words"
+  (define f (field "one two" #:obscured? #t)) (define hl (show f))
+  (mouse! hl 'pointer-down (spot f 1) #:clicks 2) (mouse! hl 'pointer-up (spot f 1))
+  (press! hl #\x)
+  (check-equal? (text-in f) "x"))

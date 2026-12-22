@@ -1273,6 +1273,7 @@ that are pasted or set, drawn as symbols (@racket[line-break-symbols]); by defau
 a menu of the editing commands (@racket[edit-menu]), of which a password's field offers Paste and Select All;
 @racket[#:context-menu] gives another, and @racket[#f] none.
 
+A second click selects the word there and a third all of the text; in a password's field a second click selects all.
 The selection can be dragged, within the field and out of it, and text dropped on the field goes in where the pointer is, as one
 step for Undo (@secref["drag"]). A password's field takes text and gives none. A drag with files in it is left to what the field is
 in, and the field's own @racket[#:drag] and @racket[#:drop], when given, come first.

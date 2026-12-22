@@ -25,6 +25,7 @@
 ;; Keys: typing, Backspace and Delete (with Alt, by word), Left and Right (as drawn or in reading order,
 ;; text-layout.rkt's current-caret-order; with Alt, by word; with Shift, extending), Home and End, the shortcut modifier (Command on macOS, Control elsewhere) with
 ;; A, C, X, V, Z and Shift-Z. Enter calls on-enter. The pointer places the caret; a drag selects.
+;; A second click selects the word, a third all of the text, and a drag then goes by words (rally #326).
 ;; A press on the selection drags its text once it moves (rally #248), and puts the caret there if it does not; a password
 ;; is not dragged. Text dropped on the field goes in where the pointer is, as one edit. #:drag and #:drop come first.
 ;; A right press, on the selection or off it, opens a menu of the editing commands (edit-menu.rkt); #:context-menu gives
@@ -41,7 +42,7 @@
 (require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt"
          (only-in "../keys.rkt" default-text-keymap keymap-lookup)
          "../field-model.rkt" "../text-layout.rkt" "../pango-text.rkt"
-         (only-in "../text-lib.rkt" grapheme-next grapheme-previous)
+         (only-in "../text-lib.rkt" grapheme-next grapheme-previous editor-state-text) (only-in "../text-view-state.rkt" word-range)
          (only-in "../action.rkt" edit/c) (only-in "../edit-menu.rkt" edit-menu edit-commands) (only-in "../look.rkt" focus-margin box-pad-x text-pad-y)
          "../controls/base.rkt")
 (provide (rename-out [make-text-field text-field]) text-field-type text-field?
@@ -311,6 +312,32 @@
   (define-values (pos side) (position-at el x))
   (update! el (field-place (state el) pos #:extend? extend?) side))
 
+;; What the nth click at position p selects: nothing, the word, all of the text. The words of a password are not shown
+;; by what is selected either.
+(define (unit-at el p n)
+  (define all (string-length (text-field-text el)))
+  (cond [(= n 1) (values p p)]
+        [(or (>= n 3) (property el 'obscured?)) (values 0 all)]
+        [else (word-range (editor-state-text (state el)) p)]))
+;; A press selects such a unit, and 'press in the element's data is (list n from to) until the button is let go; the
+;; pointer, as it moves, extends the selection from that unit to the one it is over.
+(define (press-at! el x clicks)
+  (define n (min 3 clicks))
+  (define-values (p side) (position-at el x))
+  (define-values (from to) (unit-at el p n))
+  (hash-set! (element-data el) 'press (list n from to))
+  (if (= n 1) (update! el (field-place (state el) p) side) (select! el from to)))
+(define (extend-to! el x)
+  (define press (hash-ref (element-data el) 'press #f))
+  (define-values (n a b) (if press (apply values press) (values 1 #f #f)))
+  (cond
+    [(= n 1) (place-at! el x #t)]
+    [else
+     (define-values (p _side) (position-at el x))
+     (define-values (from to) (unit-at el p n))
+     (if (< from a) (select! el b from) (select! el a (max to b)))]))
+(define (select! el anchor caret) (update! el (field-place (field-place (state el) anchor) caret #:extend? #t)))
+
 ;; ---- dragging text ----------------------------------------------------------------------------------
 ;; 'pressed-on, in the element's data: the button went down on the selection, and has not moved yet nor been let go.
 ;; 'dragged: what is being dragged out, (vector data text from to), with the field's text as it was then.
@@ -475,18 +502,19 @@
     [(copy cut paste select-all undo redo) (and (element-enabled? el) (on-edit el e))]
     [(pointer-down)
      (hash-remove! (element-data el) 'pressed-on)
+     (hash-remove! (element-data el) 'press)
      (cond
-       [(and (eq? (pointer-event-button e) 'left) (not (mod? e 'shift)) (drags-at? el (event-x e)))
+       [(and (eq? (pointer-event-button e) 'left) (= (pointer-event-clicks e) 1) (not (mod? e 'shift)) (drags-at? el (event-x e)))
         (hash-set! (element-data el) 'pressed-on #t)]
        [else
         (claim-press! el)
         ;; the other button keeps a selection it is pressed on, for the menu about it
         (unless (and (eq? (pointer-event-button e) 'right) (on-selection? el (event-x e)))
-          (place-at! el (event-x e) (mod? e 'shift)))])
+          (if (mod? e 'shift) (place-at! el (event-x e) #t) (press-at! el (event-x e) (pointer-event-clicks e))))])
      #t]
     [(pointer-move)
      (cond [(not (has-state? el 'pressed)) #f]
-           [else (unless (hash-ref (element-data el) 'pressed-on #f) (place-at! el (event-x e) #t)) #t])]
+           [else (unless (hash-ref (element-data el) 'pressed-on #f) (extend-to! el (event-x e))) #t])]
     [(pointer-up)
      (when (hash-ref (element-data el) 'pressed-on #f)
        (hash-remove! (element-data el) 'pressed-on)
