@@ -2,6 +2,59 @@
 
 Rally is in beta: names and behaviour may change from one version to the next. The newest version is first.
 
+## 0.6.1, beta (22 December 2026)
+
+Fixes for what the test suite found in 0.6, and for a freeze found on the way.
+
+**What to know first**
+
+- This version also holds unfinished work for 0.7: touch, pens and gestures, input methods on Linux, Skia for Linux and Windows,
+  and rewritten parts of the Windows host. It is not known to have run on Linux. On Windows the test suite ran on a
+  slightly earlier state, on GitHub, and found failures that are not all fixed here (#371).
+- Skia, the screen reader library and the search library can be installed ready built, from
+  [rally-native-0.6.1](https://github.com/marctjones/rally/releases/tag/rally-native-0.6.1). The manual says how. Rally draws with
+  Skia wherever its library is installed.
+- The test suite passes: 130 files, on a Mac with the headless host, which opens no windows. Six files were left out: those of
+  the three window systems, two that would use the person's own keychain and Trash, and the search test of `rally-platform`, which
+  needs the search library installed.
+
+### Fixed
+
+**Freezes and errors**
+
+- Typing in a text with completions could freeze the program for good, and so could a `task-view` or arriving items whose work
+  was stopped. On Racket 9.3 a parallel thread cannot safely be stopped while it runs. The work now runs on an ordinary thread, which takes
+  turns with the interface instead of using another processor.
+- Menus and modal popups raised an error about `#:focus`, and word completions always raised one.
+- Laying out a line with nothing to draw in it raised an error.
+- What a system call writes its answers to stays where it is in memory while the call runs.
+
+**Text**
+
+- `text-document` uses a `history-extension` that is given in `#:extensions`.
+- Pasted HTML keeps its empty paragraphs and its table rows, and a space no longer takes the style of the word after it.
+- Clicks, arrow keys and tab stops are right in text that mixes scripts and directions.
+
+**Drawing and controls**
+
+- Painting part of a window again draws what painting all of it does.
+- Resizing a window takes 4.2 MB of new memory for each step, where it took 19 MB.
+- Charts, sparklines, the progress ring, the calendar's Return key, and the lines a console drops at its limit.
+- The procedure given as `#:follow-appearance` may read signals, and the window follows them.
+- Keys still work after the button that has the focus is disabled.
+- A new document can be saved on Windows, where the first Save raised an error.
+- `shortcut->string` takes a key alone.
+
+**The manual**
+
+- Every public name has its entry again, names that may still change are marked where they are described, and links that led
+  nowhere are repaired.
+
+### Known problems
+
+- With the ready built Skia library on Windows and Linux, a frame that is redrawn in part can differ slightly from one redrawn whole,
+  and tab stops can be too wide on Windows. The libraries for 0.7 bring the fixes.
+
 ## 0.6, beta (22 December 2026)
 
 Everything since 0.1. Versions 0.2 to 0.5 were never released: their work was done side by side and comes out together here.
@@ -11,7 +64,9 @@ Everything since 0.1. Versions 0.2 to 0.5 were never released: their work was do
 - A program written for 0.1 has to be changed. See "What a program has to change" below.
 - Seventeen demos have been opened on a Mac and drew with Skia. Only Tasks was operated, by a script through its door; the others
   were only looked at, the gallery on its first page. Everything else was compiled and not run.
-- The test suite had not run on this version when it was tagged. It runs next, and what it finds is fixed in 0.6.1.
+- The test suite ran after this version was tagged, on a Mac and without windows. Of 129 files 94 passed and 35 failed; none ran out of
+  time. Five more were left out: those of the three window systems, and two that would use the person's own keychain and Trash.
+  0.6.1 has the fixes.
 - Nothing listed under "New" is known to have run on Linux or Windows.
 
 ### New
@@ -130,7 +185,7 @@ The prebuilt screen reader and search libraries at
 [libraries-0.1](https://github.com/marctjones/rally/releases/tag/libraries-0.1) were installed and loaded on both systems. That
 does not show how a screen reader behaves with them.
 
-**macOS.** The test suite, when this version was tagged. Besides that, these need a person or a certificate: the direction of
+**macOS.** These need a person or a certificate: the direction of
 swipe and rotate on a trackpad, pasting styled text into Word, printing on paper, and signing a bundle.
 
 ## 0.1, beta (22 December 2026)

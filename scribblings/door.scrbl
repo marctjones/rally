@@ -1,7 +1,7 @@
 #lang scribble/manual
 @; The door for scripts and models (rally #366): the application's side, the client's, the format, and what a client
 @; can and cannot do. Nothing here is evaluated: opening a door listens on the machine that makes the manual.
-@(require (for-label racket/base racket/contract/base json rally rally/test rally/door rally/door-client))
+@(require (for-label racket/base racket/contract/base json rally rally/editor rally/draw rally/element rally/test rally/door rally/door-client))
 
 @title[#:tag "door"]{A door for scripts and models}
 
@@ -10,7 +10,7 @@ windows mean and to do in them what a person could. A door serves the tree that 
 one @racket[find] searches in a test, and runs the actions that tree offers. So a client sees and does what a person
 with a screen reader can, and nothing else.
 
-@margin-note{Everything here is new in 0.6 and may still change before the first stable release.}
+@margin-note{Everything here may still change before the first stable release.}
 
 @section[#:tag "door-safety"]{What a client can do, and who can be one}
 
@@ -63,6 +63,7 @@ that with open eyes, or opens the door with @racket[#:act? #f], with which a cli
 
 @section[#:tag "module-rally-door"]{Opening a door: @racketidfont{rally/door}}
 @defmodule[rally/door]
+@margin-note{Everything here may still change before the first stable release.}
 
 A program that lets scripts and models read its windows and act in them.
 
@@ -100,6 +101,7 @@ when a client written for the old format would misread the new one.}
 
 @section[#:tag "module-rally-door-client"]{A script's side: @racketidfont{rally/door-client}}
 @defmodule[rally/door-client]
+@margin-note{Everything here may still change before the first stable release.}
 
 A script outside the program: it finds a door, reads the windows and acts in them. The module loads nothing of
 Rally's windows or drawing, so a script starts as fast as Racket does.

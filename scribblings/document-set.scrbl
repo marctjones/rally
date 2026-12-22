@@ -1,5 +1,5 @@
 #lang scribble/manual
-@(require (for-label racket/base racket/contract/base rally))
+@(require (for-label racket/base racket/contract/base rally rally/editor rally/draw rally/element rally/test))
 
 @title[#:tag "document-sets"]{Several documents in one window}
 @declare-exporting[rally]

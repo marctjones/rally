@@ -75,7 +75,7 @@
     (choose-file w 'folder (lambda (ps) (set! got ps)) #:directory "/tmp" #:multiple? #t)
     (for ([_ (in-range 10)] #:break (not (eq? got 'none))) (run-host-step! #:timeout 0.05)))
   ;; one folder only: #:multiple? is an open dialog's
-  (check-equal? got '("folder:/tmp:#f")))
+  (check-equal? got (list (format "folder:~a:#f" (path->complete-path "/tmp")))))
 
 (test-case "system-appearance is the backend's, and a following window gets a theme for it"
   (check-equal? (system-appearance) (make-system-look))
@@ -342,6 +342,20 @@
   (window-close! owned)
   (check-exn #rx"set-event-wrapper!.*current-event-wrapper"
              (lambda () (convert-syntax-error (set-event-wrapper! void)))))
+
+(test-case "a window's look follows the signals its procedure reads, in the parameters of its opener"
+  (define who (make-parameter 'nobody))
+  (define dark? (signal #f))
+  (define seen '())
+  (define w (parameterize ([who 'opener])
+              (open-window (column (text "x"))
+                           #:follow-appearance (lambda (look) (set! seen (cons (list (who) (signal-ref dark?)) seen)) #f))))
+  (turns 1)
+  (set! seen '())
+  (signal-set! dark? #t)
+  (turns 1)
+  (check-equal? (remove-duplicates seen) '((opener #t)))
+  (window-close! w))
 
 (test-case "racket/gui was never loaded"
   (check-false (module-declared? 'racket/gui/base #f)))

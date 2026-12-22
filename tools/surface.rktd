@@ -221,7 +221,7 @@
   ;; what a view reads from an item source is its author's; an application makes the source
   ("item-source.rkt" "^(rows-|source-)" rally/element settled)
   ;; signals: what a host and a test use
-  ("signal.rkt" "^(run-posted-signals!|set-signal-wake!|signals-posted-evt)$" internal)
+  ("signal.rkt" "^(run-posted-signals!|set-signal-wake!|signals-posted-evt|keep-reading)$" internal)
   ("signal.rkt" "^signal-observer-count$" rally/test settled)
   ;; a menu's entries are actions, separators and submenus; what a menu makes of them is its own
   ("controls/menu.rkt" "^menu-(item|entries$|highlight|activate|open-submenu|close-submenu|show-mnemonics)" internal)

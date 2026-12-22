@@ -1,6 +1,6 @@
 #lang scribble/manual
 @; Included by rally.scrbl after "Texts of many lines"
-@(require (for-label racket/base racket/contract/base rally rally/editor rally/draw))
+@(require (for-label racket/base racket/contract/base rally rally/editor rally/draw rally/element rally/test))
 
 @title[#:tag "text-overlay"]{Where a position is on screen, and drawing over a text}
 @declare-exporting[rally/editor]

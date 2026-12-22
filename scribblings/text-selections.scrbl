@@ -1,6 +1,6 @@
 #lang scribble/manual
 @; Included by rally.scrbl after "A list of choices at the caret"
-@(require (for-label racket/base racket/contract/base rally rally/editor))
+@(require (for-label racket/base racket/contract/base rally rally/editor rally/draw rally/element rally/test))
 
 @title[#:tag "text-selections"]{Several selections at once}
 @declare-exporting[rally/editor]

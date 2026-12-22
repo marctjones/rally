@@ -1,6 +1,6 @@
 #lang scribble/manual
 @; Included by rally.scrbl after "Gradients and shadows"
-@(require (for-label racket/base racket/contract/base rally rally/draw))
+@(require (for-label racket/base racket/contract/base rally rally/editor rally/draw rally/element rally/test))
 
 @title[#:tag "filters"]{Filters}
 @declare-exporting[rally/draw]
@@ -50,6 +50,7 @@ such a point.}
 what it was made from.}
 
 @section[#:tag "materials"]{Materials}
+@margin-note{Everything here may still change before the first stable release.}
 
 A material is a ground that lets through, blurred, what is behind it. An element style gives one where it gives a paint, as the
 @racket[background], and a theme may name one among its @racket[#:effects]:

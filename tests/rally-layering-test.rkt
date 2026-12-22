@@ -254,7 +254,7 @@
          [dir (in-value (build-path rally name))]
          [p (in-directory dir (lambda (d) (not (regexp-match? #rx"/compiled$" (path->string d)))))]
          #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
-    (define in-tests? (regexp-match? #rx"/tests/" (path->string p)))
+    (define in-tests? (regexp-match? #rx"[/\\]tests[/\\]" (path->string p)))
     (for ([m (in-list (regexp-match* #px"\"((?:\\.\\./)+[a-z/-]*[a-z-]+[.]rkt)\"" (code-of p) #:match-select cadr))])
       (define target (simplify-path (build-path (path-only p) m)))
       (check-true (or (string-prefix? (path->string target) (path->string dir))

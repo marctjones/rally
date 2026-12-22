@@ -14,6 +14,8 @@
   nw)
 (define (middle el) (define r (element-absolute-bounds el)) (values (+ (rect-x r) (/ (rect-w r) 2)) (+ (rect-y r) (/ (rect-h r) 2))))
 
+(define plum-file (path->string (path->complete-path "/tmp/plum.txt")))     ; with a drive, on Windows
+
 (define heard '())
 (define (hear! . v) (set! heard (cons v heard)))
 (define (heard!) (begin0 (reverse heard) (set! heard '())))
@@ -86,7 +88,7 @@
   (check-equal? (heard!) '()))
 
 (test-case "from another application: copied, and moved only when the person asks for that"
-  (define theirs (drag-data #:text "plum" #:files '("/tmp/plum.txt")))
+  (define theirs (drag-data #:text "plum" #:files (list plum-file)))
   (post! (host-drag-over h2 fx fy theirs both '()))
   (check-equal? (control 'drag-answer h2) 'copy)
   (check-equal? (root-dragged (native-window-root w2)) theirs)
@@ -101,7 +103,7 @@
   (post! (host-drag-over h2 fx fy theirs '(move) '()))
   (check-equal? (control 'drag-answer h2) 'move "it allows nothing else")
   (post! (host-drop h2 fx fy theirs both '()))
-  (check-equal? (heard!) '((left) (copy "plum" ("/tmp/plum.txt") #f)))
+  (check-equal? (heard!) (list '(left) (list 'copy "plum" (list plum-file) #f)))
   (check-false (root-dragged (native-window-root w2))))
 
 (test-case "a window closed while the system has its drag"

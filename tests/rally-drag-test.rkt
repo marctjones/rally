@@ -5,6 +5,8 @@
          "../elements/text.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt" "../item-source.rkt" "../elements/image.rkt" "../controls/simple.rkt" "../controls/number-field.rkt" "../elements/slider.rkt" "../elements/stepper.rkt" "../elements/button.rkt"
          "../host/headless.rkt" "../theme/default.rkt")
 
+;; a whole path on this system: "/tmp/a.txt" names no drive on Windows
+(define a-file (path->string (path->complete-path "/tmp/a.txt")))
 (define (show . kids) (make-headless (apply column kids) #:theme test-theme))
 ;; A box w x h that says what happens to it.
 (define (place name #:drag [drag #f] #:drop [drop #f] #:h [h 60]) (canvas (lambda (g w h look) (void)) #:width 200 #:height h #:name name #:drag drag #:drop drop))
@@ -101,10 +103,10 @@
                            (place "files only" #:drop (drop-target #:over (lambda (e) (and (pair? (drag-data-files (drop-event-data e))) 'copy))
                                                                     #:on-drop (lambda (e a) (inner (list (drop-event-x e) (drag-data-files (drop-event-data e))))))))))
   (check-equal? (drop! (the hl "files only") (drag-data #:text "t")) 'move)
-  (check-equal? (drop! (the hl "files only") (drag-data #:files '("/tmp/a.txt") #:text "t")) 'copy)
-  (check-equal? (drop! (the hl "files only") (drag-data #:files '("/tmp/a.txt") #:text "t") #:actions '(move)) 'move)
+  (check-equal? (drop! (the hl "files only") (drag-data #:files (list a-file) #:text "t")) 'copy)
+  (check-equal? (drop! (the hl "files only") (drag-data #:files (list a-file) #:text "t") #:actions '(move)) 'move)
   (check-false (drop! (the hl "files only") (drag-data #:value 7)))
-  (check-equal? (inner) '((200.0 ("/tmp/a.txt"))))
+  (check-equal? (inner) (list (list 200.0 (list a-file))))
   (check-equal? (length (filter pair? (outer))) 2)
   (check-false (root-dragged (headless-root hl))))
 

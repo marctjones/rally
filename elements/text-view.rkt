@@ -998,7 +998,7 @@
   (define (end!) (stop) (custodian-shutdown-all c))
   (define stop (signal-observe! answer (lambda (b) (end!) (tell! (unbox b)))))
   (parameterize ([current-custodian c] [current-subprocess-custodian-mode 'kill])
-    (thread #:pool 'own (lambda () (signal-post! answer (box (invoke-callback #:default #f work))))))
+    (thread (lambda () (signal-post! answer (box (invoke-callback #:default #f work))))))
   end!)
 
 ;; Asks what could be typed at the caret. The list that is open stays until the answer is there.

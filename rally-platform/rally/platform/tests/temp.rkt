@@ -7,9 +7,13 @@
 (provide (contract-out [test-temp-dir path?]))
 
 (define test-temp-dir (make-temporary-directory "rally-test~a"))
-(void (putenv "TMPDIR" (path->string test-temp-dir)))
-(void (plumber-add-flush! (current-plumber)
-                          (lambda (_) (delete-directory/files test-temp-dir #:must-exist? #f))))
+;; TMP and TEMP are Windows'
+(for ([name (in-list '("TMPDIR" "TMP" "TEMP"))]) (putenv name (path->string test-temp-dir)))
+;; Windows may hold a program for a moment after it ended, and does not delete it then.
+(define (delete-all! [tries 20])
+  (with-handlers ([(lambda (e) (and (exn:fail:filesystem? e) (positive? tries))) (lambda (_) (sleep 0.1) (delete-all! (sub1 tries)))])
+    (delete-directory/files test-temp-dir #:must-exist? #f)))
+(void (plumber-add-flush! (current-plumber) (lambda (_) (delete-all!))))
 
 (module+ test
   (require rackunit racket/path)

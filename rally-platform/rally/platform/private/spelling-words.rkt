@@ -125,7 +125,7 @@
   (check-equal? (words "日本語 text カタカナ ไทย 한국어") '("text" "한국어"))
   (check-equal? (words "צה\"ל ג'") '("צה\"ל" "ג'"))
   (check-equal? (word-spans "Grüße, teh") '((0 . 5) (7 . 10)))
-  (check-equal? (repeated-spans "The the cat, cat sat\nsat 10 10 that  that") '((4 . 7) (36 . 40)))
+  (check-equal? (repeated-spans "The the cat, cat sat\nsat 10 10 that  that") '((4 . 7) (37 . 41)))
   (check-equal? (check-words "a-teh x2" (lambda (s) (check-equal? s "a teh   ") '((2 5 ("the"))))) '((2 5 ("the"))))
   (check-equal? (check-words "o'teh ab cd" (lambda (_) '((2 5 ("the")) (6 11 ("x"))))) '((0 5 ("o'the")) (6 8 ()) (9 11 ())))
   (check-equal? (check-words "12 34" (lambda (_) (error "nothing to check"))) '())

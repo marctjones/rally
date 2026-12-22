@@ -15,7 +15,7 @@
 (define (up! hl x y [id 1]) (headless-up! hl x y #:device 'touch #:id id))
 
 (test-case "a tap clicks, shows as pressed meanwhile, and hovers nowhere"
-  (define b (button "OK" (did! 'ok)))
+  (define b (button "OK" #:action (did! 'ok)))
   (define hl (show (column b)))
   (define-values (x y) (center b))
   (down! hl x y)
@@ -27,7 +27,7 @@
   (check-false (has-state? b 'hover)))
 
 (test-case "two fingers press two buttons, and neither takes the other's press"
-  (define a (button "A" (did! 'a))) (define b (button "B" (did! 'b)))
+  (define a (button "A" #:action (did! 'a))) (define b (button "B" #:action (did! 'b)))
   (define hl (show (row a b)))
   (define-values (ax ay) (center a)) (define-values (bx by) (center b))
   (down! hl ax ay 1) (down! hl bx by 2)
@@ -38,7 +38,7 @@
   (check-equal? log '(b a)))
 
 (test-case "a finger that moves scrolls and clicks nothing; one that moves sideways holds a slider"
-  (define buttons (for/list ([i 20]) (button (format "Row ~a" i) (did! i))))
+  (define buttons (for/list ([i 20]) (button (format "Row ~a" i) #:action (did! i))))
   (define s (slider #:value 0 #:on-change (did! 'slid)))
   (define area (scroll-area (apply column s buttons)))
   (define hl (show area #:theme calm))
@@ -53,7 +53,7 @@
   (check-not-false (memq 'slid log)))
 
 (test-case "a finger held opens the context menu, and lifting it chooses nothing"
-  (define b (button "OK" (did! 'ok) #:context-menu (list (menu-item "Copy" (did! 'copy)))))
+  (define b (button "OK" #:action (did! 'ok) #:context-menu (list (menu-item "Copy" (did! 'copy)))))
   (define hl (show (column b)))
   (define-values (x y) (center b))
   (down! hl x y)
@@ -65,7 +65,7 @@
   (check-equal? log '()))
 
 (test-case "a scroll runs on after a flick, and a finger that comes down stops it"
-  (define area (scroll-area (apply column (for/list ([i 60]) (button (format "Row ~a" i) (did! i))))))
+  (define area (scroll-area (apply column (for/list ([i 60]) (button (format "Row ~a" i) #:action (did! i))))))
   (define hl (show area))
   (define r (headless-root hl))
   (down! hl 50 90) (for ([y '(75 55 35 15)]) (sleep 0.01) (move! hl 50 y)) (up! hl 50 15)
