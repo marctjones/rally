@@ -23,7 +23,7 @@
 ;; to a move over the window reaches GDK when it comes, and a drop is finished with what the driver then did.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/math (only-in "../../private/drawing-backend.rkt" frame-wide frame-high frame-scale frame-pointer frame-stride)
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/schedule
-         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "../../clipboard.rkt" "../../drag.rkt" "../native/clip-parts.rkt" "ffi.rkt" "clip.rkt" "drag.rkt" "print.rkt" (only-in "global-keys.rkt" gtk-global-keys) (only-in "notifications.rkt" gtk-notifications) (only-in "tray.rkt" gtk-tray))
+         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "../../clipboard.rkt" "../../drag.rkt" "../native/clip-parts.rkt" "ffi.rkt" "clip.rkt" "drag.rkt" "print.rkt" (only-in "global-keys.rkt" gtk-global-keys) (only-in "notifications.rkt" gtk-notifications) (only-in "tray.rkt" gtk-tray) (only-in "app-progress.rkt" gtk-app-progress))
 (provide (contract-out [gtk-backend backend?]
                        [gtk-available? (c:-> (or/c #t string?))]
                        [gtk-window-widget (c:-> any/c any/c)]
@@ -1070,7 +1070,7 @@
                            popup-present! popup-close!)
            #f #f resize! set-secure-input!
            (list system-clipboard
-                 (gtk-global-keys post!) (gtk-notifications post!)
+                 (gtk-global-keys post!) (gtk-notifications post!) gtk-app-progress
                  ;; GNOME's panel is dark whatever the scheme
                  (gtk-tray post! (lambda () (or (eq? (system-look-scheme look) 'dark) (regexp-match? #rx"GNOME" (or (getenv "XDG_CURRENT_DESKTOP") "")))))
                  (gtk-print-service post! (lambda (gw) (and (not (gwin-closed? gw)) (gwin-window gw)))))))

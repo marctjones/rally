@@ -14,7 +14,7 @@
 ;;
 ;; Instantiating this module opens AppKit, so only host/window.rkt loads it, on macOS.
 (require ffi/unsafe (only-in "../../private/current-backend.rkt" current-drawing-backend) (only-in "../../private/drawing-backend.rkt" drawing-backend-features frame-wide frame-high frame-scale)
-         "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt" "print.rkt" "drag.rkt" "pasteboard.rkt" (only-in "global-keys.rkt" cocoa-global-keys) (only-in "notifications.rkt" cocoa-notifications) (only-in "tray.rkt" cocoa-tray)
+         "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt" "print.rkt" "drag.rkt" "pasteboard.rkt" (only-in "global-keys.rkt" cocoa-global-keys) (only-in "notifications.rkt" cocoa-notifications) (only-in "tray.rkt" cocoa-tray) (only-in "app-progress.rkt" cocoa-app-progress)
          "backdrop.rkt" (only-in "../../material.rkt" backdrop-rect backdrop-popup?)
          "../../geom.rkt" "../../system-look.rkt" "../../drag.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "../native/backend.rkt" "../native/placement.rkt" "../native/turns.rkt" "../native/frame-clock.rkt"
          (only-in ffi/unsafe/custodian register-custodian-shutdown) "secure-input.rkt")
@@ -875,6 +875,6 @@
              (with-autorelease
                (tellv (window-ns-window w) setRepresentedURL: (and path (tell NSURL fileURLWithPath: #:type _NSString path)))))
            resize! set-secure-input!
-           (list cocoa-clipboard cocoa-global-keys cocoa-notifications cocoa-tray
+           (list cocoa-clipboard cocoa-global-keys cocoa-notifications cocoa-tray cocoa-app-progress
                  (make-cocoa-backdrops place-of-backdrop)
                  (cocoa-print-service queue-event! (lambda (w) (and (not (window-closed? w)) (window-ns-window w)))))))

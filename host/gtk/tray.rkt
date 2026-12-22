@@ -11,7 +11,6 @@
          (only-in "../service.rkt" program-id) (only-in "../native/backend.rkt" host-call))
 (provide gtk-tray)
 
-(define-glib g_variant_get_boolean (_fun _pointer -> _gboolean))
 (define-glib g_variant_get_int32 (_fun _pointer -> _int32))
 (define process (get-ffi-obj "getpid" #f (_fun -> _int) (lambda () (lambda () 0))))
 

@@ -13,7 +13,7 @@ What a program shows and hears while the person is in another one, also when it 
 @margin-note{Everything here may still change before the first stable release.}
 
 @defproc[(host-offers? [service symbol?]) boolean?]{Whether this desktop has a service that not all have: @racket['global-keys],
-@racket['notifications] or @racket['tray]. It starts the window system.}
+@racket['notifications], @racket['tray] or @racket['app-progress]. It starts the window system.}
 
 @section[#:tag "notifications"]{Notifications}
 @declare-exporting[rally]
@@ -88,6 +88,23 @@ another way, so ask before it closes its last window.}
 @defproc[(headless-tray-menu) (or/c #f list?)]{The entries the icon's menu shows now, or @racket[#f] while there is no icon.}
 @defproc[(headless-click-tray! [entry (or/c #f action?) #f]) boolean?]{The person clicks the icon, or chooses @racket[entry] in
 its menu. The result is @racket[#f] when there is no icon, or no such entry that can run.}
+
+@section[#:tag "app-progress"]{Progress on the program's icon}
+@declare-exporting[rally]
+@margin-note{Everything here may still change before the first stable release.}
+
+@defproc[(set-app-progress! [value (or/c #f 'busy (real-in 0 1))]) boolean?]{Shows on the program's Dock or taskbar icon how far its
+work is: a part of the whole, @racket['busy] when there is no telling, or @racket[#f] when nothing goes on. It may be called
+as often as the work moves. The result is @racket[#f] when the desktop shows none.
+
+On Windows the buttons of the windows that are open show it. On Linux KDE and Ubuntu do, for a program whose @racket[#:id] in
+@racket[run-application] is that of an installed @filepath{.desktop} file, and @racket['busy] shows nothing.}
+
+@subsection[#:style 'unnumbered]{Progress, from @racketmodname[rally/test]}
+@declare-exporting[rally/test]
+@margin-note{Everything here may still change before the first stable release.}
+
+@defproc[(headless-app-progress) (or/c #f 'busy (real-in 0 1))]{What the icon shows, in whole hundredths.}
 
 @section[#:tag "global-keys"]{Shortcuts from other programs}
 @declare-exporting[rally]
