@@ -33,11 +33,14 @@
 ;; moves it to the row that closed. Like every control, it reports changes through its callbacks
 ;; and does not write into signals it is given.
 ;;
+;; Two motions, each by a transition that names it (rally #275): the list's own style says how long a notch of a wheel takes, 'scroll
+;; (a trackpad's scrolling is followed as it comes), and the part 'indicator how the mark goes to the row selected next, 'place.
+;;
 ;; Element style parts ('list-view by default; menus use 'menu, tab strips 'tab-list): 'selected,
 ;; 'scroll-bar (its background is the thumb), 'hover, 'selected-hover (row backgrounds and text), 'indicator (the selected row's accent mark),
 ;; 'expander (the chevron), 'detail (a shortcut), 'disabled (a disabled row's text).
 (require racket/contract/base racket/math racket/string racket/list racket/set (only-in "../keys.rkt" current-key-os)
-         "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt" "../behavior.rkt"
+         "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../root.rkt" "../moving.rkt" "../input.rkt" "../behavior.rkt"
          "../item-source.rkt" "../items.rkt" (only-in "../signal.rkt" signal-observe-weakly! signal-drop) "../drag.rkt" (only-in "../invoker.rkt" invoke-callback) "../icon.rkt" (only-in "../accessibility.rkt" vnode)
          (only-in "../look.rkt" text-size fit-text draw-label!) "../private/row-scroll.rkt" "../private/scroll-bar.rkt"
          "../style.rkt" "../controls/base.rkt")
@@ -454,8 +457,9 @@
 ;; ---- state changes ------------------------------------------------------------------------------
 
 ;; Moves the list: (cons 'by pixels); (list 'show i key), as little as shows the whole of the row that is i now; or
-;; (cons 'at f), f of the way from the start to the end.
+;; (cons 'at f), f of the way from the start to the end. What a wheel has still to go is let go of.
 (define (move! el m)
+  (hash-remove! (element-data el) 'glide)
   (cond
     [(measured? el) (void)]
     [(content-height? el)
@@ -467,6 +471,36 @@
      (define-values (t s) (moved el m top shift (height-of el) (rows-room el)))
      (keep-place! el t s)
      (unless (and (= t top) (= (exact-round s) (exact-round shift))) (invalidate! el (shown-changed el)))]))
+;; A notch of a wheel is gone over a while: 'glide is (cons to gone), the pixels asked for since the list last stood still and
+;; those it has moved by. Each frame's layout moves it on (glide-on!). A notch the other way turns from where the list is.
+(define (glide! el by)
+  (define data (element-data el))
+  (define now (hash-ref data 'glide #f))
+  (define gone (if now (cdr now) 0))
+  (define left (if now (- (car now) gone) 0))
+  (define left* (if (negative? (* left by)) 0 left))
+  (when (zero? left*) (motion-value! el 'scroll gone))
+  (hash-set! data 'glide (cons (+ gone left* by) gone))
+  (invalidate! el '(arrange)))
+(define (glide-on! el)
+  (define data (element-data el))
+  (define now (hash-ref data 'glide #f))
+  (when (and now (element-frame-time el))
+    (define to (car now))
+    (define at (motion-value el 'scroll to #:affects '(arrange)))
+    (define by (- at (cdr now)))
+    (if (= at to) (hash-remove! data 'glide) (hash-set! data 'glide (cons to at)))
+    (unless (zero? by)
+      (cond
+        [(content-height? el) (hash-update! data 'moves (lambda (ms) (append ms (list (cons 'by by)))) '())]
+        [else
+         (define-values (top shift) (place el))
+         (define-values (t s) (moved el (cons 'by by) top shift (height-of el) (rows-room el)))
+         (keep-place! el t s)
+         ;; other rows came under the pointer
+         (define pointer (hash-ref data 'pointer #f))
+         (when (and pointer (hash-ref data 'hover #f)) (hash-set! data 'hover (row-under el (car pointer) (cdr pointer))))])
+      (invalidate! el '(paint accessibility)))))
 ;; Where a move from a place leads.
 (define (moved el m top shift height room)
   (define rs (list-view-rows el))
@@ -653,6 +687,30 @@
     (define it (source-row-item (rows-ref rs i)))
     (and (or (source-icon s it) (source-checked s it)) #t)))
 
+;; ---- the selection's mark (rally #275) -----------------------------------------------------------------
+;; Where the mark is, in rows: the selected row, sel, or a place between rows on its way there from the one that was selected. It moves when
+;; another row is selected, not when the rows' data changed around the same one.
+(define (mark-place el sel)
+  (define data (element-data el))
+  (define key (property el 'selected))
+  (cond
+    [(or (not sel) (many? el) (not (element-frame-time el))) (hash-remove! data 'marked) sel]
+    [else
+     (define was (hash-ref data 'marked #f))     ; (cons key row)
+     (hash-set! data 'marked (cons key sel))
+     (unless (and was (or (equal? (cdr was) sel) (not (equal? (car was) key)))) (motion-value! el 'place sel))
+     (motion-value el 'place sel #:part 'indicator)]))
+;; The rectangle at a place between rows, from the rows that show; #f when it is among others.
+(define (rect-between shown at)
+  (define i (exact-floor at)) (define part (- at i))
+  (define (of j) (let ([s (assv j shown)]) (and s (cdr s))))
+  (define a (of i)) (define b (of (add1 i)))
+  (define (mix x y) (+ x (* part (- y x))))
+  (cond
+    [(and a (zero? part)) a]
+    [(and a b) (rect (mix (rect-x a) (rect-x b)) (mix (rect-y a) (rect-y b)) (mix (rect-w a) (rect-w b)) (mix (rect-h a) (rect-h b)))]
+    [else #f]))
+
 ;; ---- painting -----------------------------------------------------------------------------------
 
 (define (looks-of el)
@@ -683,6 +741,14 @@
   (define icons? (icon-column? el top end))
   ;; the keys of the first rows in view, noted as each row is read to be painted: see list-view-rows
   (define first-keys (make-vector (max 0 (min 6 (- end top))) #f))
+  (define mark (mark-place el sel))
+  (define (paint-mark rx ry rw rh)
+    (define (bar! x y w h) (draw-look! g x y w h (hash-ref looks 'indicator) (fill-ground 1.5)))
+    (define bw (min 16 (- rw 8)))
+    (define end (floor (/ rh 4)))
+    (if h?
+        (bar! (+ rx (floor (/ (- rw bw) 2))) (- rh 4) bw 3)
+        (bar! (if rtl? (- w 7) 4) (+ ry end) 3 (- rh (* 2 end)))))
   (define (paint-row i rr)
     (define r (rows-ref rs i)) (define it (source-row-item r))
     (define-values (rx ry rw rh)
@@ -703,12 +769,7 @@
          (define dim? (and on? (source-dimmed? s it)))
          (when (or (not on?) sel? hov?)
            (draw-look! g (+ rx (if h? 0 4)) (+ ry (if h? 4 2)) (- rw (if h? 0 8)) (- rh (if h? 8 4)) rl (fill-ground radius)))
-         (when sel?
-           (define (bar! x y w h) (draw-look! g x y w h (hash-ref looks 'indicator) (fill-ground 1.5)))
-           (define bw (min 16 (- rw 8)))
-           (if h?
-               (bar! (+ rx (floor (/ (- rw bw) 2))) (- rh 4) bw 3)
-               (bar! (if rtl? (- w 7) 4) (+ ry (quotient rh 4)) 3 (- rh (* 2 (quotient rh 4))))))
+         (when (and sel? (or (not current?) (eqv? mark sel))) (paint-mark rx ry rw rh))
          (define row-ink (look-ref rl 'foreground (look-ref look 'foreground)))
          (define ink (if dim? (look-ref (hash-ref looks 'disabled) 'foreground row-ink) row-ink))
          (define rfont (look-ref rl 'font font))
@@ -766,7 +827,13 @@
                (draw-ring! g el (+ rx 1) 5 (- rw 2) (- rh 10) look)
                (draw-ring! g el 5 (+ ry 3) (- w 10) (- rh 6) look)))]))
     (when (< (- i top) (vector-length first-keys)) (vector-set! first-keys (- i top) (source-row-key r))))
-  (define (paint-rows) (for ([s (in-list shown)]) (paint-row (car s) (cdr s))))
+  (define (paint-rows)
+    (for ([s (in-list shown)]) (paint-row (car s) (cdr s)))
+    ;; on its way from one row to another
+    (define between (and mark (not (eqv? mark sel)) (rect-between shown mark)))
+    (when between
+      (define x (rect-x between)) (define width (rect-w between))
+      (paint-mark (if (and h? rtl?) (- w x width) x) (rect-y between) width (rect-h between))))
   ;; a first row that shows in part is cut at the headings (the list's own bounds cut the last)
   (if (positive? (header-h el))
       (call-with-clip g 0 (header-h el) w (max 0 (- h (header-h el))) paint-rows)
@@ -1037,7 +1104,10 @@
     [(key-down) (on-key el e)]
     [(select-all) (and (many? el) (begin (choose-all! el) #t))]     ; the Edit menu's, by way of #:edits
     [(wheel)
-     (move! el (cons 'by (* wheel-step (wheel-event-dy e))))
+     (define by (* wheel-step (wheel-event-dy e)))
+     (if (and (not (wheel-event-phase e)) (not (measured? el)) (motion-takes-time? el 'scroll))
+         (glide! el by)
+         (move! el (cons 'by by)))
      (when (hash-ref (element-data el) 'hover #f) (hover-at! el (event-x e) (event-y e)))      ; other rows came under it
      #t]
     [(pointer-down)
@@ -1122,6 +1192,7 @@
   (when (and (eq? (property el 'selection) 'many) (measured? el))
     (raise-arguments-error 'list-view "#:selection 'many is for a list or a tree (no menu, tab strip or list box)"
                            "role" (list-view-role el)))
+  (glide-on! el)
   (define make (property el 'row))
   (cond
     [make

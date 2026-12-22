@@ -571,7 +571,13 @@ what opens, progress. Hover and press answer at once. Other frameworks' motion i
   screen at rest: the speed is not carried over.
 - **A package's own values** mix by `prop:interpolate`; the root's own `place` is one.
 
-Not built: a list's selection mark and wheel (#275); an overlay that closes, or an element that is hidden, fading out.
+- **Lists** (#275). A list draws its rows, so it has two motions of its own. The mark of the selected row goes between rows, by the part
+  `indicator`'s transition of `place`; it moves when another row is selected, not when the data moves the row. A notch of a wheel is gone
+  over a while, by the list's transition of `scroll`: each frame's layout moves the list on by what `motion-value` says has been gone
+  since. More notches add up, one the other way turns at once, and any other move of the list ends it. A trackpad's events have a phase
+  and are followed as they come. Scroll areas, grids and text views still jump by the notch.
+
+Not built: an overlay that closes, or an element that is hidden, fading out.
 
 ### Containing a change
 

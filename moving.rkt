@@ -8,6 +8,8 @@
 ;;       'transition covers on the way from what was shown before
 ;;   (motion-value el name v #:part p #:draws d #:affects kinds)   v, a number or a colour that no style says (a
 ;;       knob's place), on the way from what it was. The 'transition of el's style, or its part p's, that covers name says how
+;;   (motion-value! el name v)   v is what it is now, with nothing on the way: what motion-value goes from next
+;;   (motion-takes-time? el name #:part p)   whether a change of name would be on its way for a while, now that no frame is being made
 ;;   (motion-phase el name #:part p #:draws d)   for what goes round for as long as it shows: from 0 to 1 in the
 ;;       transition's time and again; #f when nothing may move, and the painter draws a still picture
 ;;
@@ -20,6 +22,8 @@
  (contract-out
   [moving-look (->* (element? (or/c #f symbol?) (and/c hash? immutable?)) (#:draws element?) (and/c hash? immutable?))]
   [motion-value (->* (element? symbol? any/c) (#:part (or/c #f symbol?) #:draws element? #:affects affects/c) any/c)]
+  [motion-value! (-> element? symbol? any/c void?)]
+  [motion-takes-time? (->* (element? symbol?) (#:part (or/c #f symbol?)) boolean?)]
   [motion-phase (->* (element? symbol?) (#:part (or/c #f symbol?) #:draws element?) (or/c #f real?))]))
 
 (define (table el key) (hash-ref! (element-data el) key make-hasheq))
@@ -63,6 +67,11 @@
                     (run-toward old-run old v (element-theme el) (transition-of-part el part name) name now)))
      (unless (and was (not r) (not old-run) (equal? old v)) (hash-set! tracks name (cons v r)))
      (cond [r (element-animate! d affects) (run-now r now)] [else v])]))
+
+(define (motion-value! el name v) (hash-set! (table el 'moving-values) name (cons v #f)))
+(define (motion-takes-time? el name #:part [part #f])
+  (define t (and (element-may-move? el) (transition-of-part el part name)))
+  (and t (> (duration-in (element-theme el) t) 0)))
 
 (define (motion-phase el name #:part [part #f] #:draws [d el])
   (define now (element-frame-time el))
