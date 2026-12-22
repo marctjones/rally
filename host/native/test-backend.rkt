@@ -25,7 +25,8 @@
 ;;   smallest size, as a person's resizing does.
 ;;   #:edited-mark?: whether it has a mark of its own for unsaved changes (default #f, so the title has it)
 ;;            (control 'popups h)     its open popups, oldest first; 'presents takes one of them too
-;;            (control 'popup-place p) (list x y w h), in the window's points
+;;            (control 'popup-place p) (list x y w h), in the window's points, without its margins
+;;            (control 'popup-margins p) (list left top right bottom)
 ;;   #:popups?: whether it has popups of its own, placed in the work area of the window's display; default #f, so that a
 ;;   program's tests see menus in the window
 ;;   #:secure-input!: what the window-set-secure-input! of the backend is, or #f (the default)
@@ -94,7 +95,7 @@
     (define work (host-screen-work (list-ref screens (twin-screen t))))
     (rect-translate work (- (or (twin-x t) 0)) (- (or (twin-y t) 0))))
   (define (pop-place p)
-    (define-values (anchor w h placement direction) (apply values (pop-asked p)))
+    (define-values (anchor w h placement direction margins) (apply values (pop-asked p)))
     (define-values (x y) (popup-position anchor w h (room-around (pop-window p)) #:placement placement #:direction direction))
     (list x y w h))
   (define surfaces
@@ -178,6 +179,7 @@
       [(presents) (if (pop? (car args)) (pop-presents (car args)) (twin-presents (car args)))]
       [(popups) (filter (lambda (p) (eq? (pop-window p) (car args))) pops)]
       [(popup-place) (pop-place (car args))]
+      [(popup-margins) (last (pop-asked (car args)))]
       [(title) (twin-title (car args))]
       [(edited?) (twin-edited? (car args))]
       [(file) (twin-file (car args))]

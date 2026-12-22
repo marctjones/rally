@@ -59,12 +59,15 @@
 ;; native window of a window's, for a menu, a list or a tooltip that reaches past the window's edge. It never takes the
 ;; keyboard, and closes with its window. Every position is in its window's content, in points, and may lie outside it.
 ;;   (room h) -> (values w h)            the largest a popup of h may be
-;;   (open! h anchor w h placement direction) -> popup     beside the rect anchor, as geom.rkt's popup-position says. The
+;;   (open! h anchor w h placement direction margins) -> popup     beside the rect anchor, as geom.rkt's popup-position says. The
 ;;                                       backend places it, on the display and not in the window, since on Wayland
-;;                                       only the compositor can. It shows once it is presented
-;;   (place! p anchor w h placement direction)    the same anew, when any of them changed
-;;   (position p) -> (values x y)        where it is; a host-popup-moved event says that it changed since
-;;   (present! p frame damage)           as window-present!, with transparency; the frame is the popup's own
+;;                                       only the compositor can. It shows once it is presented.
+;;                                       margins, (list left top right bottom) in whole points, is room round the w x h for the
+;;                                       shadow that its frame has: it counts for no placement, may be cut by the display's
+;;                                       edge, and what the pointer does over it is not the popup's
+;;   (place! p anchor w h placement direction margins)    the same anew, when any of them changed
+;;   (position p) -> (values x y)        where it is, without its margins; a host-popup-moved event says that it changed since
+;;   (present! p frame damage)           as window-present!, with transparency; the frame is the popup's own, margins and all
 ;;   (close! p)
 ;; What the pointer does over a popup comes as its window's own host-pointer and host-wheel events, in its window's
 ;; points, and 'pointer-leave only when it has left the window and every popup of it.
@@ -205,6 +208,7 @@
       (host-popup-moved? v) (host-popups-dismissed? v) (host-call? v)))
 
 (struct popup-surfaces (room open! place! position present! close!))
+(define margins/c (list/c exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer?))
 
 (struct backend (name frame-kinds start! event-evt pump!
                  open-window window-present! window-size window-scale window-set-title! window-close!
@@ -272,8 +276,8 @@
   [host-event? (-> any/c boolean?)]
   [struct popup-surfaces
     ([room (-> any/c (values extent/c extent/c))]
-     [open! (-> any/c rect? extent/c extent/c popup-placement/c (or/c 'ltr 'rtl) any/c)]
-     [place! (-> any/c rect? extent/c extent/c popup-placement/c (or/c 'ltr 'rtl) any)]
+     [open! (-> any/c rect? extent/c extent/c popup-placement/c (or/c 'ltr 'rtl) margins/c any/c)]
+     [place! (-> any/c rect? extent/c extent/c popup-placement/c (or/c 'ltr 'rtl) margins/c any)]
      [position (-> any/c (values point/c point/c))]
      [present! (-> any/c frame? (listof rect?) any)]
      [close! (-> any/c any)])]

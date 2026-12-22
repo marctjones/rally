@@ -52,7 +52,7 @@
 ;; t is a theme value (theme.rkt) or a thunk giving one (an application's source that follows light
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
-(require racket/class racket/contract/base racket/list (only-in "color.rkt" color-with-alpha parse-color relative-luminance rgba-alpha) "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "drag.rkt" (only-in "keys.rkt" key-lookup key/c) "theme.rkt" "tooltip.rkt" "paint.rkt" "private/on-the-way.rkt" (only-in "motion.rkt" prop:interpolate transition-for)
+(require racket/class racket/contract/base racket/list (only-in racket/math exact-ceiling) (only-in "color.rkt" color-with-alpha parse-color relative-luminance rgba-alpha) "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "drag.rkt" (only-in "keys.rkt" key-lookup key/c) "theme.rkt" "tooltip.rkt" "paint.rkt" "private/on-the-way.rkt" (only-in "motion.rkt" prop:interpolate transition-for)
          (only-in "gfx.rkt" call-with-clip call-with-translation call-with-opacity draw-shadow! fill-rect! fill-rounded-rect! gfx?) (submod "gfx.rkt" recording)
          "effect.rkt" "material.rkt" "private/current-backend.rkt" "private/display-difference.rkt" "private/drawing-backend.rkt")
 (define real/c (and/c real? (not/c negative?)))
@@ -80,7 +80,7 @@
   [root-paint! (->* (root? frame?) ((or/c #f (listof rect?))) boolean?)]
   [root-needs-frame? (-> root? boolean?)]
   [struct popup-host ([room (-> (values real? real?))]
-                      [place! (-> element? rect? real? real? symbol? (or/c 'ltr 'rtl) (values real? real?))]
+                      [place! (-> element? rect? real? real? symbol? (or/c 'ltr 'rtl) popup-margins/c (values real? real?))]
                       [close! (-> element? any)])]
   [rename set-root-popups! root-set-popup-host! (-> root? (or/c #f popup-host?) void?)]
   [root-set-backdrops! (-> root? (listof symbol?) (-> (listof backdrop?) any) void?)]
@@ -209,9 +209,12 @@
 ;; hits, focus, themes and accessibility need nothing for it. The host says where it goes, since on Wayland only
 ;; the compositor knows, and shows it.
 ;;   (room) -> (values w h)                            the largest a popup may be
-;;   (place! el anchor w h placement direction) -> (values x y)   in every frame while el has one: opens it at first
+;;   (place! el anchor w h placement direction margins) -> (values x y)   in every frame while el has one: opens it at
+;;                                                     first. x and y are el's own. The native window is larger by margins,
+;;                                                     (list left top right bottom), for the shadows of el (rally #330)
 ;;   (close! el)
 (struct popup-host (room place! close!))
+(define popup-margins/c (list/c exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer?))
 
 ;; An overlay (a pop-up's menu, a context menu, a tooltip): an element tree of its own above the
 ;; main one, painted last. It is placed beside an anchor, a rectangle in surface coordinates or a thunk that
@@ -286,7 +289,7 @@
   (set-root-ghosts! r '())
   (damage-everything! r))
 (define (damage-everything! r)
-  (set-root-damage! r (cons (rect 0 0 (root-width r) (root-height r)) (map element-bounds (root-surfaced r)))))
+  (set-root-damage! r (cons (rect 0 0 (root-width r) (root-height r)) (map popup-box (root-surfaced r)))))
 
 ;; The theme an element is drawn and styled with: its own or inherited 'theme, else the root's.
 (define (element-theme el)
@@ -390,9 +393,8 @@
   (define p (element-parent el))
   (if p (and (element-painted p) #t) (not (eq? el (root-element r)))))
 
-;; An overlay in a popup of the host's throws none: the popup is as large as the overlay (rally #330).
 (define (effect-goal el)
-  (define given (and (not (memq el (root-surfaced (element-root-of el)))) (property el 'shadow))) (define opacity (property el 'opacity))
+  (define given (property el 'shadow)) (define opacity (property el 'opacity))
   (define overflow ((element-type-overflow (element-type el)) el))
   (define filters
     (let* ([given (property el 'effects)] [v (and given (theme-value (element-theme el) given))])
@@ -996,7 +998,7 @@
   (define window (rect 0 0 (root-width r) (root-height r)))
   (define (within b) (merge-damage (for/list ([d (in-list (root-damage r))]) (rect-intersect d b))))
   (define d (with-glass r (within window) window))
-  (set-root-popup-damage! r (for*/list ([el (in-list (root-surfaced r))] [d (in-value (within (element-bounds el)))] #:unless (null? d))
+  (set-root-popup-damage! r (for*/list ([el (in-list (root-surfaced r))] [d (in-value (within (popup-box el)))] #:unless (null? d))
                               (cons el d)))
   (set-root-damage! r '())
   ;; a frame that draws in the window ends when that is drawn (root-paint!)
@@ -1030,12 +1032,15 @@
     (define surface? (and host (not modal?) (or on-surface? (and (memq el (root-surfaced r)) #t) (not (fits?)))))
     (when (and surface? (not (memq el (root-surfaced r))))
       (set-root-surfaced! r (cons el (root-surfaced r)))
-      (note-damage! r el)    ; it leaves the window, and its shadow with it (effect-goal)
+      (note-damage! r el)    ; it leaves the window, and what a material puts under it may be another (goal-under)
       (effect-due! r el)
       (for ([k (in-hash-keys (root-glazed r))] #:when (eq? (element-root k) el)) (effect-due! r k)))
     (define-values (x y)
       (cond [modal? (values 0 0)]
-            [surface? ((popup-host-place! host) el anchor w h (overlay-placement o) direction)]
+            [surface?
+             (define margins (margins-for r el w h))
+             (hash-set! (element-data el) 'margins margins)
+             ((popup-host-place! host) el anchor w h (overlay-placement o) direction margins)]
             [else (beside window)]))
     (place-child! el x y)
     (define b (element-bounds el))
@@ -1045,6 +1050,24 @@
     (or on-surface? surface?))
   (void))
 (define everywhere (rect -1e9 -1e9 2e9 2e9))
+;; How far the shadows of el, w x h, show left of, above, right of and below it, in whole points that are whole pixels where
+;; the scale allows, so that el is on the pixels of its popup as it would be on the window's.
+(define (margins-for r el w h)
+  (define shadows (effect-shadows (effect-goal el)))
+  (define (whole v)
+    (define least (max 0 (exact-ceiling v)))
+    (or (for/first ([k (in-range least (+ least 8))] #:when (integer? (* k (root-scale r)))) k) least))
+  (cond
+    [(null? shadows) '(0 0 0 0)]
+    [else
+     (define-values (left top right bottom) (shadow-reach shadows))
+     (define o ((element-type-outline (element-type el)) el w h))
+     (map whole (list (- left (rect-x o)) (- top (rect-y o)) (- (+ (rect-right o) right) w) (- (+ (rect-bottom o) bottom) h)))]))
+;; All that the popup of an overlay shows, in surface coordinates: the overlay and its margins.
+(define (popup-box el)
+  (define b (element-bounds el))
+  (define-values (left top right bottom) (apply values (element-datum el 'margins '(0 0 0 0))))
+  (rect (- (rect-x b) left) (- (rect-y b) top) (+ (rect-w b) left right) (+ (rect-h b) top bottom)))
 (define (leave-surface! r el)
   (when (memq el (root-surfaced r))
     (set-root-surfaced! r (remq el (root-surfaced r)))
@@ -1101,10 +1124,11 @@
     (check-replays (root-element r) g check)
     (for ([o (in-list (root-overlays r))]) (check-replays (overlay-element o) g check))))
 
-;; Paints an overlay that has a popup of the host's on a frame, whose top left corner is the overlay's, inside each of rects,
-;; which are in surface coordinates, as root-popup-damage gives them. Its corners may be round, so the ground is clear.
+;; Paints an overlay that has a popup of the host's on a frame, whose top left corner is that of the overlay's margins, inside
+;; each of rects, which are in surface coordinates, as root-popup-damage gives them. The ground is clear, for its shadow and
+;; its round corners.
 (define (root-paint-popup! r el frame rects)
-  (define b (element-bounds el))
+  (define b (popup-box el))
   (define s (scene-of r))
   ;; what is clear is so before any of it is painted, so no part may be painted twice
   (define apart
