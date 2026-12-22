@@ -85,7 +85,7 @@
          element? element-id (rename-out [type-of element-type]) element-key set-element-key! element-parent element-children
          element-size element-bounds set-element-size! set-element-bounds! element-last-c set-element-last-c!
          element-intrinsic set-element-intrinsic! element-min-content set-element-min-content! element-flags element-data element-datum element-states
-         element-style-map (rename-out [set-style-map! set-element-style-map!])
+         element-style-map element-locals (rename-out [set-style-map! set-element-style-map!])
          element-owner (rename-out [set-owner! set-element-owner!]) check-free!
          while-attached! settle-life! link!
          type-property type-properties element-is?

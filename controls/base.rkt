@@ -24,6 +24,7 @@
   [draw-focus-ring* box-drawer/c]
   [draw-text-in (->* (gfx? string? real? real? real? real? look/c) (#:center? any/c #:end? any/c) any)]
   [focused? (-> element? boolean?)]
+  [looks-made (-> exact-nonnegative-integer?)]
   [ring-overflow (-> element? real?)]
   [control-procedure (->* (symbol? element-type? (listof property-spec?) procedure?) (#:wraps? boolean?) constructor?)]))
 
@@ -69,15 +70,36 @@
      (define-values (s th)
        (resolve-look t (or (property el 'style) (element-type-name (element-type el))) part
                      (element-style-states el) (property el 'style-class)))
-     (define m (for/fold ([m (for/fold ([m th]) ([(k v) (in-hash s)]) (hash-set m k v))]) ([k (in-list '(font control-height))])
-                 (if (or (hash-has-key? m k) (not (type-property (element-type el) k))) m (hash-set m k (property el k)))))
-     (moving el part (for/hasheq ([(k v) (in-hash m)]) (values k (resolve-font t k (theme-value t v)))) reader)]
+     (define (make)
+       (define m (for/fold ([m (for/fold ([m th]) ([(k v) (in-hash s)]) (hash-set m k v))]) ([k (in-list '(font control-height))])
+                   (if (or (hash-has-key? m k) (not (type-property (element-type el) k))) m (hash-set m k (property el k)))))
+       (for/hasheq ([(k v) (in-hash m)]) (values k (resolve-font t k (theme-value t v)))))
+     (moving el part (kept-look el part t s th make) reader)]
     [else
-     (define look
+     (define (make)
        (for/hasheq ([n (in-list look-names)])
          (values n (resolve-font t n (theme-value t (property el n))))))
+     (define look (kept-look el #f t #f #f make))
      (define spec (hash-ref (element-style-map el) 'transition #f))   ; the style's to say: no property of an element
      (if spec (moving el #f (hash-set look 'transition spec) reader) look)]))
+;; The look made last for el or its part, or (make) when what it is made from is another: the theme t, the element's type,
+;; its own values and style, and a part's rules, the application's s and the theme's th. Each is immutable and kept by its
+;; owner, so the same one has the same content, and an element laid out and painted has its look made once (rally #257).
+(struct kept (theme type locals style s th answer))
+(define made 0)
+(define (looks-made) made)               ; so far, for a test to count
+(define (kept-look el part t s th make)
+  (define table (hash-ref! (element-data el) 'looks make-hasheq))
+  (define k (hash-ref table part #f))
+  (cond
+    [(and k (eq? (kept-theme k) t) (eq? (kept-type k) (element-type el)) (eq? (kept-locals k) (element-locals el))
+          (eq? (kept-style k) (element-style-map el)) (eq? (kept-s k) s) (eq? (kept-th k) th))
+     (kept-answer k)]
+    [else
+     (set! made (add1 made))
+     (define look (make))
+     (hash-set! table part (kept t (element-type el) (element-locals el) (element-style-map el) s th look))
+     look]))
 (define (moving el part look reader)
   (if (hash-ref look 'transition #f) (moving-look el part look #:draws reader) look))
 
