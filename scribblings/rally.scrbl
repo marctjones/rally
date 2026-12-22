@@ -1,7 +1,7 @@
 #lang scribble/manual
 @(require scribble/example
           (for-label racket/base racket/contract/base (only-in racket/list first) racket/draw
-                     rally/signal rally/action rally/invoker rally/element rally/semantics
+                     rally/signal rally/action rally/invoker rally/element rally/subscribe rally/controls/task-view rally/semantics
                      rally/accessibility rally/style rally/theme rally/theme/default rally/geom rally/gfx rally/view
                      rally/layout rally/input rally/keys rally/item-source rally/root
                      rally/host/headless rally/host/window
@@ -17,7 +17,7 @@
                      racket/place rally/view-data rally/controls/data-view rally/controls/place-view))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/keys rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/element rally/semantics
+@(ev '(require racket/contract/base rally/keys rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/element rally/subscribe rally/controls/task-view rally/semantics
                rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/layout
                rally/elements/list-view rally/item-source rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
                rally/controls/simple rally/host/headless rally/theme/default rally/root
@@ -408,6 +408,40 @@ back. Both procedures are called through the @tech{invoker}.
 (define h (make-headless window-content #:theme light-theme))
 (remove-child! window-content label)
 (void (headless-frame! h))]
+
+@subsection{Hearing events while a view is shown}
+@defmodule[rally/subscribe]
+@defproc[(subscribe! [el element?] [evt evt?] [proc procedure?] [#:once? once? any/c #f]) element?]{Calls
+@racket[proc] with each value that @racket[evt] gives while @racket[el] is in a @tech{root}, and returns
+@racket[el]. @racket[evt] is anything @racket[sync] takes: a channel,
+a place, a timer. It is waited for on a thread, and @racket[proc] runs on the interface thread, through
+the @tech{invoker}, so it may set signals and change elements. When @racket[evt] gives several values at once,
+@racket[proc] takes as many arguments.
+
+Values keep their order. Each one taken is given to @racket[proc], also when @racket[el] is leaving; those that come
+while @racket[el] is in no root stay where they come from. An event that stays ready once it is, such as the end of a
+thread, would be heard again and again: use @racket[#:once?], which hears the first value and no other. An event whose
+own wrapper raises is reported and heard no more. A wrapper (@racket[wrap-evt]) runs on the waiting thread and must not
+wait itself, because the subscription waits for it when it ends.}
+
+@examples[#:eval ev
+(define messages (make-channel))
+(define last-message (signal "none yet"))
+(define status (subscribe! (text last-message) messages (lambda (m) (signal-set! last-message m))))
+(define h (make-headless status #:theme light-theme))
+(channel-put messages "3 files changed")]
+@(ev '(sleep 0.05))
+@examples[#:eval ev #:label #f
+(void (headless-frame! h))
+(property status 'text)]
+
+A clock is an event made anew each time it is waited for:
+@racketblock[
+(subscribe! view
+            (guard-evt (lambda () (alarm-evt (+ (current-inexact-milliseconds) 1000))))
+            (lambda (_) (signal-set! now (current-seconds))))]
+
+To show the result of slow work, use @racket[task-view].
 
 @subsection[#:tag "rebuilding"]{Rebuilding without redoing}
 
@@ -1937,6 +1971,42 @@ every common property.}
 (void (signal-set! described (boxes 4)))
 (eq? new-message (cadr (element-children (signal-view-child view))))
 (eval:error (render-view (text/data 7)))]
+
+@subsection{Showing the result of slow work}
+@defmodule[rally/controls/task-view]
+@defproc[(task-view [input signal?] [work (-> any/c any/c)]
+                    [#:pending pending (-> (or/c element? inputs?))]
+                    [#:done done (-> any/c (or/c element? inputs?))]
+                    [#:failed failed (-> any/c (or/c element? inputs?))]
+                    [#:keep-last? keep-last? any/c #f]) signal-view?]{
+Runs @racket[(work (signal-ref input))] on a thread of its own, on another processor when there is one, and shows
+what @racket[done] makes of its result. Until then it shows what @racket[pending] gives, and if @racket[work] raises,
+what @racket[failed] makes of the raised value. These three run on the interface thread; @racket[work] does not, so it
+must not touch elements or signals. Accepts every common property.
+
+When @racket[input] changes, or the view leaves its @tech{root}, the run is cancelled: its thread ends, the ports and
+processes it opened are closed, and its result is never shown. A view that comes back starts again only if it had no
+result for the input there is. With @racket[#:keep-last?] the last result stays until the next is there, in place of the
+pending view, as for a preview that follows typing.
+
+What @racket[work] opened is closed when it returns, so its result should be a plain value. To let a person try again
+after a failure, make the attempt part of the input: @racket[(signal-map list path attempt)].}
+
+@examples[#:eval ev
+(define path (signal "notes.txt"))
+(define summary
+  (task-view path (lambda (p) (sleep 0.02) (string-length p))
+             #:pending (lambda () (text "Counting..."))
+             #:done (lambda (n) (text (format "~a letters" n)))
+             #:failed (lambda (e) (text "Could not be read"))))
+(define h (make-headless summary #:theme light-theme))
+(define (shown) (property (signal-view-child summary) 'text))
+(void (headless-frame! h))
+(shown)]
+@(ev '(sleep 0.2))
+@examples[#:eval ev #:label #f
+(void (headless-frame! h))
+(shown)]
 
 @subsection{Showing a view from another place}
 @defmodule[rally/controls/place-view]
