@@ -8,16 +8,20 @@
 ;; The state is a few signals and the views read them. A document's text is one signal, so its two views (Split) edit
 ;; one text; its folds are another, moved with every edit. What the editor knows of the text, headings, comments,
 ;; strings, matches of the search, are sources of decorations asked about the lines in view. A tab with unsaved text
-;; does not close; closing the window does not ask.
+;; does not close; closing the window does not ask. The window opens where it was closed last, and Find is a small window
+;; that stays in front of it.
 (require racket/contract/base racket/file racket/list racket/path racket/string
          "../action.rkt" "../dock-layout.rkt" "../element.rkt" "../layout.rkt" "../menu-bar.rkt" "../root.rkt" "../signal.rkt"
          "../text-decoration.rkt" (except-in "../text-lib.rkt" text?)
          "../controls/simple.rkt" "../controls/toolbar.rkt" "../elements/dock.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt")
 (provide
  (contract-out
-  [make-editor (->* () (#:choose-path (-> (or/c 'open 'save) string? (-> (or/c #f path-string?) any) any)) editor?)]
+  [make-editor (->* () (#:choose-path (-> (or/c 'open 'save) string? (-> (or/c #f path-string?) any) any)
+                         #:show-find (-> any))
+                   editor?)]
   [editor? (-> any/c boolean?)]
   [editor-view (-> editor? element?)]
+  [make-find-view (->* (editor?) (#:on-close (-> any)) element?)]
   [editor-menu-bar (-> editor? menu-bar*?)]
   [editor-action (-> editor? symbol? action?)]
   [editor-open! (->* (editor?) (#:text string? #:path (or/c #f path-string?)) any)]
@@ -31,20 +35,17 @@
 ;; that belong to places in the text and move with them, the folds
 (struct doc (id path state saved marks))
 ;; docs: id -> doc. layout: the dock's, whose panes are (cons doc-id n), n telling the views of one document apart.
-;; views: pane -> its text view. active: the pane that had the focus last, or was chosen since.
-(struct editor (docs layout views active query status next choose-path [view #:auto #:mutable] [actions #:auto #:mutable]))
+;; show-find: shows make-find-view somewhere. views: pane -> its text view. active: the pane that had the focus last, or was chosen since.
+(struct editor (docs layout views active query status next choose-path show-find [view #:auto #:mutable] [actions #:auto #:mutable]))
 
-(define (make-editor #:choose-path [choose-path (lambda (mode name done) (done #f))])
-  (define e (editor (make-hasheqv) (signal (dock-layout (dock-tabs '()))) (make-hash) (signal #f) (signal "") (signal "") (box 0) choose-path))
+(define (make-editor #:choose-path [choose-path (lambda (mode name done) (done #f))] #:show-find [show-find void])
+  (define e (editor (make-hasheqv) (signal (dock-layout (dock-tabs '()))) (make-hash) (signal #f) (signal "") (signal "") (box 0) choose-path show-find))
   (set-editor-actions! e (make-actions e))
   (define (a id) (editor-action e id))
   (set-editor-view! e
     (column #:grow 1
             (toolbar #:name "Editor"
-                     (a 'open) (a 'save) menu-separator (a 'split) (a 'fold) (a 'unfold) menu-separator
-                     (text-field (editor-query e) #:name "Find" #:placeholder "Find" #:width 180
-                                 #:on-change (lambda (s) (signal-set! (editor-query e) s))
-                                 #:on-enter (lambda (s) ((a 'find-next)))))
+                     (a 'open) (a 'save) menu-separator (a 'split) (a 'fold) (a 'unfold) menu-separator (a 'find))
             (dock #:layout (editor-layout e) #:grow 1
                   #:tab (lambda (pane) (dock-tab (title-of (doc-of e pane))))
                   #:pane (lambda (pane) (pane-view e pane))
@@ -57,6 +58,16 @@
                   #:on-focus-pane (lambda (pane) (signal-set! (editor-active e) pane)))
             (toolbar #:name "Status" #:style-class 'status (text (editor-status e)))))
   e)
+
+;; What to find, for a window of its own: Return and the button go to the next match, Escape closes it.
+(define (make-find-view e #:on-close [on-close void])
+  (define next (editor-action e 'find-next))
+  (row #:padding 12 #:gap 8 #:grow 1 #:align 'center
+       #:keys (hash 'escape on-close)
+       (text-field (editor-query e) #:name "Find" #:placeholder "Find" #:grow 1
+                   #:on-change (lambda (s) (signal-set! (editor-query e) s))
+                   #:on-enter (lambda (s) (next)))
+       (toolbar #:name "Next" next)))
 
 (define (doc-of e pane) (hash-ref (editor-docs e) (car pane)))
 (define (title-of d)
@@ -178,6 +189,7 @@
      (command 'undo "&Undo" '((meta #\z))) (command 'redo "&Redo" '((meta shift #\z)))
      (command 'cut "Cu&t" '((meta #\x))) (command 'copy "&Copy" '((meta #\c))) (command 'paste "&Paste" '((meta #\v)))
      (command 'select-all "Select &All" '((meta #\a)))
+     (action 'find "&Find\u2026" #:keys '((meta #\f)) #:run (editor-show-find e))
      (on-view 'find-next "Find &Next" '((meta #\g))
               (lambda (v d)
                 (define-values (_a caret) (text-view-selection v))
@@ -204,14 +216,30 @@
 (define (editor-menu-bar e)
   (define (a id) (editor-action e id))
   (menu-bar (bar-menu "&File" (a 'new) (a 'open) menu-separator (a 'save) (a 'save-as))
-            (bar-menu "&Edit" (a 'undo) (a 'redo) menu-separator (a 'cut) (a 'copy) (a 'paste) (a 'select-all) menu-separator (a 'find-next))
+            (bar-menu "&Edit" (a 'undo) (a 'redo) menu-separator (a 'cut) (a 'copy) (a 'paste) (a 'select-all) menu-separator (a 'find) (a 'find-next))
             (bar-menu "&View" (a 'split) menu-separator (a 'fold) (a 'unfold))))
 
 (module+ main
-  (require racket/cmdline "../host/window.rkt" "../theme/default.rkt")
+  (require racket/cmdline "../host/window.rkt" (only-in "../element.rkt" element-children) "../theme/default.rkt")
   (define paths (command-line #:program "editor" #:args files files))
   (define window #f)
-  (define e (make-editor #:choose-path (lambda (mode name done)
+  (define find-window #f)
+  (define (show-find)
+    (cond
+      [(and find-window (not (window-closed? find-window))) (window-to-front! find-window)]
+      [else
+       (define view (make-find-view e #:on-close (lambda () (window-close! find-window))))
+       (set! find-window (open-window view #:title "Find" #:width 340 #:height 56 #:min-width 240 #:min-height 56 #:owner window
+                                      #:menu-bar? #f #:follow-appearance theme))
+       (root-focus! (window-root find-window) (car (element-children view)))]))
+  ;; where the window was closed last
+  (define places (build-path (find-system-path 'pref-dir) "rally-demo-editor.rktd"))
+  (define (last-place) (datum->placement (get-preference 'window (lambda () #f) 'timestamp places)))
+  (define (keep-place!)
+    (make-directory* (path-only places))
+    (put-preferences '(window) (list (placement->datum (window-placement window))) void places))
+  (define e (make-editor #:show-find show-find
+                         #:choose-path (lambda (mode name done)
                                          (choose-file window mode (lambda (ps) (done (and (pair? ps) (car ps))))
                                                       #:name (and (eq? mode 'save) name)))))
   (for ([p (in-list paths)]) (editor-open! e #:path p #:text (if (file-exists? p) (file->string p) "")))
@@ -220,7 +248,8 @@
                                           "" "(define (greet name)" "  (string-append \"Hello, \" name))   ; a comment" "") "\n")))
   (set-app-name! "Rally Editor")
   (define (theme mode) (if (eq? mode 'dark) dark-theme light-theme))
-  (set! window (open-window (editor-view e) #:title "Rally Editor" #:width 900 #:height 640
+  (set! window (open-window (editor-view e) #:title "Rally Editor" #:width 900 #:height 640 #:min-width 420 #:min-height 260
+                            #:placement (last-place) #:on-close keep-place!
                             #:theme (theme (system-appearance)) #:follow-appearance theme))
   (set-menu-bar! (editor-menu-bar e))
   (window-run-frame! window)

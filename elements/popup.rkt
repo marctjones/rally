@@ -13,8 +13,10 @@
 ;; #f; given a plain #t, the popup closes itself when dismissed. The anchor is the popup's parent,
 ;; or #:anchor, a rectangle in the parent's coordinates (a menu bar's title); #:placement is 'below
 ;; or 'right; #:match-width? gives the content at least the anchor's width.
-;; A modal popup (the default: menus, lists) takes the pointer while open, and the focus goes to its
-;; content, or to the first element in it that can take it.
+;; #:kind says what it does with the focus and the pointer (root.rkt has the table). 'menu, the default, is for menus,
+;; lists and small forms: the focus goes to its content, or to the first element in it that can take it, and a press
+;; outside only closes it. 'suggestions leaves the focus where it is, as a list under the field that is typed in does
+;; (controls/combo-box.rkt). 'tooltip leaves the pointer alone too.
 (require racket/contract/base racket/list "../geom.rkt" "../private/element.rkt" "../root.rkt"
          (only-in "../look.rkt" focus-margin) "../controls/base.rkt")
 (provide popup popup-type
@@ -51,24 +53,22 @@
       (set-property! content 'theme t)))
   (cond
     [(and want? (not shown))
-     (define anchor
-       (let ([p (element-parent el)] [a (property el 'anchor)])
-         (cond [(and p a) (let ([pb (element-absolute-bounds p)])
-                            (rect (+ (rect-x pb) (rect-x a)) (+ (rect-y pb) (rect-y a)) (rect-w a) (rect-h a)))]
-               [p (element-absolute-bounds p)]
-               [else (rect 0 0 0 0)])))
-     (define inset (if (property el 'match-width?) focus-margin 0))
-     (when (property el 'match-width?) (set-property! content 'min-width (max 0 (- (rect-w anchor) (* 2 inset)))))
+     (when (property el 'match-width?) (set-property! content 'min-width (max 0 (rect-w (anchor-of el)))))
      (hash-set! (element-data el) 'shown r)
-     (root-open-overlay! r content #f #f
-                         #:anchor (rect (+ (rect-x anchor) inset) (rect-y anchor) (- (rect-w anchor) (* 2 inset))
-                                        (- (rect-h anchor) inset))
-                         #:placement (property el 'placement)
-                         #:modal? (property el 'modal?) #:from el
-                         #:focus (and (property el 'modal?)
+     (root-open-overlay! r content #:anchor (lambda () (anchor-of el)) #:placement (property el 'placement)
+                         #:kind (property el 'kind) #:from el
+                         #:focus (and (eq? (property el 'kind) 'menu)
                                       (findf element-focusable? (cons content (element-descendants content))))
                          #:on-dismiss (lambda () (dismissed! el)))]
     [(and shown (not want?)) (hide! el)]))
+;; What it is beside, in the window's coordinates, wherever that is by now.
+(define (anchor-of el)
+  (define p (element-parent el))
+  (define b (if p (element-absolute-bounds p) (rect 0 0 0 0)))
+  (define own (property el 'anchor))
+  (define a (if own (rect-translate own (rect-x b) (rect-y b)) b))
+  (define inset (if (property el 'match-width?) focus-margin 0))
+  (rect (+ (rect-x a) inset) (rect-y a) (- (rect-w a) (* 2 inset)) (- (rect-h a) inset)))
 (define (hide! el)
   (define shown (hash-ref (element-data el) 'shown #f))
   (when shown
@@ -85,7 +85,7 @@
                  [on-dismiss #f #:contract (or/c #f (takes/c (-> any)))]
                  [placement 'below measure #:contract (or/c 'below 'right 'pointer)]
                  [anchor #f measure #:contract (or/c #f rect?)]
-                 [modal? #t measure #:contract boolean?]
+                 [kind 'menu measure #:contract overlay-kind/c]
                  [match-width? #f measure #:contract boolean?])
   #:intrinsic (lambda (el) (size 0 0))
   ;; a frame that lays it out (its open? changed, or it was just placed) opens or closes it

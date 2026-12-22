@@ -20,6 +20,7 @@
 (define ole32 (lib "ole32"))
 (define shell32 (lib "shell32"))
 (define dwmapi (lib "dwmapi"))
+(define shcore (lib "shcore"))
 (define advapi32 (lib "advapi32"))
 (define-ffi-definer define-user32 user32 #:default-make-fail make-not-available)
 (define-ffi-definer define-gdi32 gdi32 #:default-make-fail make-not-available)
@@ -29,6 +30,7 @@
 (define-ffi-definer define-ole32 ole32 #:default-make-fail make-not-available)
 (define-ffi-definer define-shell32 shell32 #:default-make-fail make-not-available)
 (define-ffi-definer define-dwmapi dwmapi #:default-make-fail make-not-available)
+(define-ffi-definer define-shcore shcore #:default-make-fail make-not-available)
 (define-ffi-definer define-advapi32 advapi32 #:default-make-fail make-not-available)
 
 ;; Structures are allocated where the collector never moves them ('atomic-interior): a call that
@@ -64,6 +66,12 @@
                                    [biBitCount _WORD] [biCompression _DWORD] [biSizeImage _DWORD]
                                    [biXPelsPerMeter _LONG] [biYPelsPerMeter _LONG] [biClrUsed _DWORD]
                                    [biClrImportant _DWORD]) #:malloc-mode 'atomic-interior)
+(define-cstruct _MINMAXINFO ([ptReserved _POINT] [ptMaxSize _POINT] [ptMaxPosition _POINT] [ptMinTrackSize _POINT]
+                             [ptMaxTrackSize _POINT]) #:malloc-mode 'atomic-interior)
+(define-cstruct _WINDOWPLACEMENT ([length _UINT] [flags _UINT] [showCmd _UINT] [ptMinPosition _POINT] [ptMaxPosition _POINT]
+                                  [rcNormalPosition _RECT]) #:malloc-mode 'atomic-interior)
+(define-cstruct _ICONINFO ([fIcon _BOOL] [xHotspot _DWORD] [yHotspot _DWORD] [hbmMask _HBITMAP] [hbmColor _HBITMAP])
+  #:malloc-mode 'atomic-interior)
 (define-cstruct _TRACKMOUSEEVENT ([cbSize _DWORD] [dwFlags _DWORD] [hwndTrack _HWND] [dwHoverTime _DWORD]) #:malloc-mode 'atomic-interior)
 (define-cstruct _COMPOSITIONFORM ([dwStyle _DWORD] [ptCurrentPos _POINT] [rcArea _RECT]) #:malloc-mode 'atomic-interior)
 (define-cstruct _CANDIDATEFORM ([dwIndex _DWORD] [dwStyle _DWORD] [ptCurrentPos _POINT] [rcArea _RECT]) #:malloc-mode 'atomic-interior)
@@ -97,6 +105,7 @@
 ;; ---- constants --------------------------------------------------------------------------------------
 (define WM_CREATE #x0001) (define WM_DESTROY #x0002) (define WM_SIZE #x0005) (define WM_SETFOCUS #x0007)
 (define WM_KILLFOCUS #x0008) (define WM_PAINT #x000F) (define WM_CLOSE #x0010) (define WM_ERASEBKGND #x0014)
+(define WM_GETMINMAXINFO #x0024) (define WM_SETICON #x0080) (define ICON_SMALL 0) (define ICON_BIG 1)
 (define WM_SETTINGCHANGE #x001A) (define WM_SETCURSOR #x0020) (define WM_GETOBJECT #x003D)
 (define WM_KEYDOWN #x0100) (define WM_KEYUP #x0101) (define WM_CHAR #x0102) (define WM_DEADCHAR #x0103)
 (define WM_SYSKEYDOWN #x0104) (define WM_SYSKEYUP #x0105) (define WM_SYSCHAR #x0106)
@@ -110,9 +119,10 @@
 (define WM_IME_SETCONTEXT #x0281) (define WM_MOUSELEAVE #x02A3) (define WM_DPICHANGED #x02E0)
 (define WM_APP #x8000)
 (define WS_OVERLAPPEDWINDOW #x00CF0000) (define WS_EX_APPWINDOW #x00040000)
+(define WS_THICKFRAME #x00040000) (define WS_MINIMIZEBOX #x00020000) (define WS_MAXIMIZEBOX #x00010000)
 (define CW_USEDEFAULT (- (expt 2 31)))
 (define CS_HREDRAW 2) (define CS_VREDRAW 1) (define CS_OWNDC #x20)
-(define SW_SHOWNORMAL 1) (define SW_SHOWNOACTIVATE 4)
+(define SW_SHOWNORMAL 1) (define SW_SHOWMAXIMIZED 3) (define SW_RESTORE 9) (define SW_SHOWNOACTIVATE 4)
 (define SWP_NOZORDER 4) (define SWP_NOACTIVATE #x10) (define SWP_NOMOVE 2)
 (define PM_REMOVE 1) (define QS_ALLINPUT #x04FF)
 (define SRCCOPY #x00CC0020) (define BI_RGB 0) (define DIB_RGB_COLORS 0)
@@ -142,7 +152,7 @@
 (define DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 -4)
 (define ACTCTX_FLAG_RESOURCE_NAME_VALID 8)
 (define IDC_ARROW 32512) (define IDC_IBEAM 32513) (define IDC_CROSS 32515) (define IDC_SIZEALL 32646)
-(define IDC_SIZEWE 32644) (define IDC_SIZENS 32645) (define IDC_NO 32648) (define IDC_HAND 32649) (define HTCLIENT 1)
+(define IDC_SIZEWE 32644) (define IDC_SIZENS 32645) (define IDC_NO 32648) (define IDC_HAND 32649) (define HTCLIENT 1) (define HTERROR -2)
 (define HWND_MESSAGE -3)
 
 ;; ---- user32 -----------------------------------------------------------------------------------------
@@ -158,6 +168,18 @@
 ;; displays and full screen
 (define-cstruct _MONITORINFO ([cbSize _DWORD] [rcMonitor _RECT] [rcWork _RECT] [dwFlags _DWORD]) #:malloc-mode 'atomic-interior)
 (define MONITORINFOF_PRIMARY 1)
+(define-user32 MonitorFromRect (_wfun _RECT-pointer _DWORD -> _pointer))
+(define MONITOR_DEFAULTTONEAREST 2)
+;; the monitor's effective DPI, or #f
+(define-shcore GetDpiForMonitor (_wfun _pointer (_int = 0) (x : (_ptr o _UINT atomic-interior)) (y : (_ptr o _UINT atomic-interior))
+                                       -> (r : _HRESULT) -> (and (zero? r) x)))
+(define-user32 GetWindowPlacement (_wfun _HWND _WINDOWPLACEMENT-pointer -> _BOOL))
+(define-user32 IsZoomed (_wfun _HWND -> _BOOL))
+(define-user32 IsIconic (_wfun _HWND -> _BOOL))
+(define-user32 EnableWindow (_wfun _HWND _BOOL -> _BOOL))
+(define-user32 SetForegroundWindow (_wfun _HWND -> _BOOL))
+(define-user32 CreateIconIndirect (_wfun _ICONINFO-pointer -> _pointer))
+(define-user32 DestroyIcon (_wfun _pointer -> _BOOL))
 (define monitor-enum-type (callback-type (_wfun #:atomic? #t _pointer _pointer _pointer _LPARAM -> _BOOL) 1))
 (define-user32 EnumDisplayMonitors (_wfun _pointer _pointer _fpointer _LPARAM -> _BOOL))
 (define-user32 GetMonitorInfoW (_wfun _pointer _MONITORINFO-pointer -> _BOOL))
@@ -223,6 +245,7 @@
 (define-gdi32 DeleteDC (_wfun _HDC -> _BOOL))
 (define-gdi32 CreateDIBSection (_wfun _HDC _BITMAPINFOHEADER-pointer _UINT (bits : (_ptr o _pointer atomic-interior)) _HANDLE _DWORD
                                      -> (bm : _HBITMAP) -> (values bm bits)))
+(define-gdi32 CreateBitmap (_wfun _int _int _UINT _UINT _pointer -> _HBITMAP))
 (define-gdi32 SelectObject (_wfun _HDC _HGDIOBJ -> _HGDIOBJ))
 (define-gdi32 DeleteObject (_wfun _HGDIOBJ -> _BOOL))
 (define-gdi32 BitBlt (_wfun _HDC _int _int _int _int _HDC _int _int _DWORD -> _BOOL))

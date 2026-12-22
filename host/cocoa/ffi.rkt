@@ -8,7 +8,8 @@
 ;; Callbacks from Objective-C, over host/native/callback.rkt's guarded:
 ;;   (define-callback-class name super #:protocols (p ...) [ivar ...] method ...)
 ;;       define-objc-class, whose every method body must be (guarded default body ...), a constant or
-;;       a name: an unguarded one is a syntax error
+;;       a name: an unguarded one is a syntax error. A method AppKit may call while Racket waits for events,
+;;       rather than while one is sent, says so: [-a #:while-waiting type signature body]
 ;;   (completion-block proc)   a block for a completion handler that takes an integer: (proc n). The
 ;;       block, and what it needs, live until it has run once
 (require ffi/unsafe ffi/unsafe/atomic ffi/unsafe/objc ffi/unsafe/define "../native/callback.rkt" (for-syntax racket/base))
@@ -65,19 +66,27 @@
 (define-syntax (define-callback-class stx)
   (define (check-method! m)
     (syntax-case m ()
+      [(kind #:while-waiting type signature body) (check-method! #'(kind type signature body))]
       [(kind type signature body)
        (syntax-case #'body (guarded)
          [(guarded default e0 e ...) (void)]
          [b (or (identifier? #'b) (memv (syntax-e #'b) '(#t #f)) (number? (syntax-e #'b))) (void)]
          [b (raise-syntax-error 'define-callback-class "a method's body must be (guarded default body ...)" m #'b)])]
       [_ (raise-syntax-error 'define-callback-class "a method has one body: (guarded default body ...)" m)]))
+  ;; the wait is a blocking call, in which Racket has given up its hold on the thread (app.rkt's socket-callback)
+  (define (objc-method m)
+    (check-method! m)
+    (syntax-case m ()
+      [(kind #:while-waiting more ...) #'(kind #:async-apply (lambda (f) (f)) more ...)]
+      [_ m]))
+  (define (objc-methods ms) (map objc-method (syntax->list ms)))
   (syntax-case stx ()
     [(_ name super #:protocols protocols ivars method ...)
-     (begin (for-each check-method! (syntax->list #'(method ...)))
-            #'(define-objc-class name super #:protocols protocols ivars method ...))]
+     (with-syntax ([(m ...) (objc-methods #'(method ...))])
+       #'(define-objc-class name super #:protocols protocols ivars m ...))]
     [(_ name super ivars method ...)
-     (begin (for-each check-method! (syntax->list #'(method ...)))
-            #'(define-objc-class name super ivars method ...))]))
+     (with-syntax ([(m ...) (objc-methods #'(method ...))])
+       #'(define-objc-class name super ivars m ...))]))
 
 (define blocks (make-hasheq))   ; the boxes that keep blocks AppKit has not called yet
 (define (completion-block proc)

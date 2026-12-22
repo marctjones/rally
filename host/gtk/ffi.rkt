@@ -47,6 +47,24 @@
 (define-gtk gtk_window_set_title (_fun _pointer _string/utf-8 -> _void))
 (define-gtk gtk_window_get_title (_fun _pointer -> _string/utf-8))
 (define-gtk gtk_window_set_default_size (_fun _pointer _int _int -> _void))
+;; the size it has when neither maximized nor in full screen, title bar and all where GTK draws one
+(define-gtk gtk_window_get_default_size (_fun _pointer (w : (_ptr o _int atomic-interior)) (h : (_ptr o _int atomic-interior))
+                                              -> _void -> (values w h)))
+(define-gtk gtk_window_set_resizable (_fun _pointer _gboolean -> _void))
+(define-gtk gtk_window_set_transient_for (_fun _pointer _pointer -> _void))
+(define-gtk gtk_window_set_modal (_fun _pointer _gboolean -> _void))
+(define-gtk gtk_window_has_group (_fun _pointer -> _gboolean))
+(define-gtk gtk_window_get_group (_fun _pointer -> _pointer))
+(define-gtk gtk_window_group_new (_fun -> _pointer))
+(define-gtk gtk_window_group_add_window (_fun _pointer _pointer -> _void))   ; the window keeps the group
+(define-gtk gtk_window_maximize (_fun _pointer -> _void))
+(define-gtk gtk_window_is_maximized (_fun _pointer -> _gboolean))
+(define-gtk gtk_window_is_fullscreen (_fun _pointer -> _gboolean))
+(define-gtk gtk_widget_realize (_fun _pointer -> _void))
+(define-gtk gtk_widget_set_size_request (_fun _pointer _int _int -> _void))
+;; the least height, for any width
+(define-gtk gtk_widget_measure (_fun _pointer (_int = 1) (_int = -1) (least : (_ptr o _int atomic-interior)) (_ptr o _int atomic-interior)
+                                     (_pointer = #f) (_pointer = #f) -> _void -> least))
 (define-gtk gtk_window_set_child (_fun _pointer _pointer -> _void))
 (define-gtk gtk_window_present (_fun _pointer -> _void))
 (define-gtk gtk_window_destroy (_fun _pointer -> _void))
@@ -128,6 +146,7 @@
 (define-gtk gdk_display_get_default (_fun -> _pointer))
 ;; displays and full screen
 (define-gtk gdk_display_get_monitors (_fun _pointer -> _pointer))          ; a GListModel, not owned
+(define-gtk gdk_display_get_monitor_at_surface (_fun _pointer _pointer -> _pointer))   ; not owned
 (define-gtk gdk_monitor_get_geometry (_fun _pointer _GdkRectangle-pointer -> _void))
 (define-gtk gdk_monitor_get_scale_factor (_fun _pointer -> _int))
 (define-gtk gtk_window_fullscreen_on_monitor (_fun _pointer _pointer -> _void))
