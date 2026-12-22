@@ -10,7 +10,7 @@
 (require rackunit racket/list racket/string racket/system racket/port racket/file racket/math racket/runtime-path
          (only-in xml read-xml) racket/logging
          (only-in racket/os getpid)
-         "../../host/native/driver.rkt" "../../host/native/accesskit.rkt" "../../host/gtk/backend.rkt"
+         "../../host/native/driver.rkt" "../../host/native/placement.rkt" "../../host/native/accesskit.rkt" "../../host/gtk/backend.rkt"
          "../../accessibility.rkt" "../../semantics.rkt" "../../root.rkt" "../../element.rkt" "../../geom.rkt" "../../layout.rkt"
          "../host-contract.rkt" "../../controls/simple.rkt" "../../controls/menu.rkt" "../../elements/scroll-area.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt"
          "../../elements/text-view.rkt" (only-in "../../rally-text/state.rkt" editor-state-string))
@@ -36,7 +36,7 @@
 (cond
   [(not (eq? ok? #t)) (skip ok?)]
   [else
-   (check-host-contract gtk-backend #:clipboard? #t)
+   (check-host-contract gtk-backend #:clipboard? #t #:maximizes? (not x11?))
    (when xdotool?
      (test-case "with no window open, an alert and a file dialog stand alone and answer (#75)"
        ;; there is no window manager and no other window: the new dialog has the keyboard
@@ -66,6 +66,23 @@
    (define r (native-window-root nw))
    (run 1000)
    (printf "GTK 4 host on ~a: ~a x ~a points at scale ~a\n" (if x11? "X11" "Wayland") (root-width r) (root-height r) (root-scale r))
+
+   (test-case "a window that belongs to another opens, waits its turn and closes with it (#252)"
+     (define owner (open-native-window gtk-backend (column (button "Owner")) #:width 300 #:height 200 #:theme light-theme))
+     (define find (open-native-window gtk-backend (column (button "Find")) #:width 200 #:height 100 #:min-width 150 #:min-height 80
+                                      #:owner owner #:theme light-theme))
+     (define ask (open-native-window gtk-backend (column (button "Ask")) #:width 200 #:height 100 #:resizable? #f
+                                     #:owner owner #:modal? #t #:theme light-theme))
+     (run 500)
+     (check-equal? (list (root-width (native-window-root ask)) (root-height (native-window-root ask))) '(200 100))
+     (define p (native-window-placement find))
+     (check-equal? (list (placement-x p) (placement-y p)) '(#f #f) "GTK 4 tells no position")
+     (check-equal? (list (placement-width p) (placement-height p)) '(200 100))
+     (native-window-close! ask)
+     (run 100)
+     (native-window-close! owner)
+     (run 100)
+     (check-false (memq find (open-windows gtk-backend))))
 
    (test-case "a window draws Rally's tree at the window's size and scale"
      (check-true (pair? (native-window-frame-times nw)) "a frame was presented")

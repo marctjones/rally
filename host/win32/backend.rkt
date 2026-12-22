@@ -12,7 +12,7 @@
 ;;          win32-window-composition, win32-window-scale-of
 ;;
 ;; Every handle's lifetime is explicit: a window owns its HWND, its HMENU bar and popups (menu.rkt),
-;; one memory DC and one DIB section (replaced only when the window's pixel size changes), and its
+;; one memory DC and one DIB section (replaced only when the window's pixel size changes), its icon, and its
 ;; AccessKit adapter; close! frees them all, in that order's reverse. The process owns one window
 ;; class, one message-only window (the clipboard's owner) and the task dialog's activation context.
 ;; tests/windows/win32-host-checks.rkt holds the counts to a budget.
@@ -44,8 +44,8 @@
 ;; is placed beside the caret.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math racket/string
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/os-thread ffi/unsafe/schedule racket/draw/unsafe/cairo-lib
-         "../native/backend.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../geom.rkt"
-         "ffi.rkt" "menu.rkt" "dialogs.rkt" "ime.rkt")
+         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../geom.rkt"
+         "ffi.rkt" "menu.rkt" "dialogs.rkt" "ime.rkt" "icon.rkt")
 (provide (contract-out [win32-backend backend?]
                        [win32-available? (c:-> (or/c #t string?))]
                        [win32-handle-counts (c:-> (hash/c symbol? exact-nonnegative-integer?))]
@@ -173,7 +173,10 @@
               [input? #:mutable] [input-rect #:mutable] [composition #:mutable]
               [tracking? #:mutable] [high-surrogate #:mutable] [last-down #:mutable]
               [ak #:mutable] [ak-pump #:mutable]
-              [cursor #:mutable])            ; the pointer's shape over the client area, a cursor.rkt name
+              [cursor #:mutable]             ; the pointer's shape over the client area, a cursor.rkt name
+              options                        ; the window-options it was opened with
+              [icon #:mutable]               ; its HICON, or #f
+              [waits #:mutable])             ; how many modal windows it waits for, disabled meanwhile
   #:authentic)
 (define (win32-window-hwnd w) (wwin-hwnd w))
 (define (win32-window-menu-state w) (wwin-menu w))
@@ -196,24 +199,59 @@
   (define s (scale-of w))
   (values (/ pw s) (/ ph s)))
 
-(define (open-window title w h)
+;; The frame's styles. One that belongs to another is not in the task bar and goes with it.
+(define (style-of o)
+  (bitwise-and WS_OVERLAPPEDWINDOW
+               (bitwise-not (bitwise-ior (if (window-options-resizable? o) 0 (bitwise-ior WS_THICKFRAME WS_MAXIMIZEBOX))
+                                         (if (window-options-owner o) WS_MINIMIZEBOX 0)))))
+(define (ex-style-of o) (if (window-options-owner o) 0 WS_EX_APPWINDOW))
+;; What the frame adds around a content, in pixels at dpi: on the left, on top, and to the width and height
+(define (frame-extents o dpi)
+  (define r (make-RECT 0 0 0 0))
+  (AdjustWindowRectExForDpi r (style-of o) 0 (ex-style-of o) dpi)
+  (values (- (RECT-left r)) (- (RECT-top r)) (- (RECT-right r) (RECT-left r)) (- (RECT-bottom r) (RECT-top r))))
+
+(define (open-window o)
   (start!)
+  (define title (window-options-title o))
+  (define the-owner (window-options-owner o))
   (define hwnd
     (call-as-atomic
      (lambda ()
-       (CreateWindowExW WS_EX_APPWINDOW class-name (wide-string title 'atomic-interior) WS_OVERLAPPEDWINDOW
-                        CW_USEDEFAULT CW_USEDEFAULT CW_USEDEFAULT CW_USEDEFAULT 0 #f hinstance #f))))
+       (CreateWindowExW (ex-style-of o) class-name (wide-string title 'atomic-interior) (style-of o)
+                        CW_USEDEFAULT CW_USEDEFAULT CW_USEDEFAULT CW_USEDEFAULT
+                        (if the-owner (hwnd-key (wwin-hwnd the-owner)) 0) #f hinstance #f))))
   (unless hwnd (error 'win32-backend "CreateWindowExW failed: ~a" (GetLastError)))
-  (define ww (wwin hwnd title (make-menu-state) #f #f #f #f 0 0 #f #f #f #f #f #f #f #f #f #f #f 'default))
+  (define ww (wwin hwnd title (make-menu-state) #f #f #f #f 0 0 #f #f #f #f #f #f #f #f #f #f #f 'default
+                   o (and (window-options-icon o) (bitmap->icon (window-options-icon o))) 0))
   (hash-set! windows (hwnd-key hwnd) ww)
   (call-as-atomic
    (lambda ()
-     ;; the client area w x h points at the window's DPI
-     (define dpi (dpi-of ww))
-     (define r (make-RECT 0 0 (exact-round (* w (/ dpi 96))) (exact-round (* h (/ dpi 96)))))
-     (AdjustWindowRectExForDpi r WS_OVERLAPPEDWINDOW 0 WS_EX_APPWINDOW dpi)
-     (SetWindowPos hwnd 0 0 0 (- (RECT-right r) (RECT-left r)) (- (RECT-bottom r) (RECT-top r))
-                   (bitwise-ior SWP_NOMOVE SWP_NOZORDER SWP_NOACTIVATE))
+     (define (points->pixels v dpi) (exact-round (* v (/ dpi 96))))
+     (define (set-place! x y w h dpi flags)   ; the frame's corner in pixels, the content's size in points
+       (define-values (_l _t fw fh) (frame-extents o dpi))
+       (SetWindowPos hwnd 0 x y (+ (points->pixels w dpi) fw) (+ (points->pixels h dpi) fh)
+                     (bitwise-ior flags SWP_NOZORDER SWP_NOACTIVATE)))
+     (cond
+       [(window-options-place? o)
+        (define m (list-ref (monitors) (or (window-options-screen o) 0)))
+        (define-values (dpi k) (values (monitor-dpi m) (/ (monitor-dpi m) 96)))
+        (define-values (left top _fw _fh) (frame-extents o dpi))
+        (define-values (x y w h)
+          (fit-window (window-options-x o) (window-options-y o) (window-options-width o) (window-options-height o)
+                      (host-screen-work (monitor->screen m)) #:frame-height (/ top k)
+                      #:min-width (window-options-min-width o) #:min-height (window-options-min-height o)))
+        (define-values (px py) (values (- (+ (RECT-left (monitor-area m)) (points->pixels x dpi)) left)
+                                       (+ (RECT-top (monitor-area m)) (points->pixels y dpi))))
+        ;; twice: moved to a display of another scale, Windows has the window resize itself on the way (WM_DPICHANGED)
+        (set-place! px py w h dpi 0)
+        (set-place! px py w h dpi 0)]
+       [else (set-place! 0 0 (window-options-width o) (window-options-height o) (dpi-of ww) SWP_NOMOVE)])
+     (when (wwin-icon ww)
+       (for ([size (in-list (list ICON_SMALL ICON_BIG))]) (SendMessageW hwnd WM_SETICON size (cast (wwin-icon ww) _pointer _intptr))))
+     (when (window-options-modal? o)
+       (set-wwin-waits! the-owner (add1 (wwin-waits the-owner)))
+       (EnableWindow (wwin-hwnd the-owner) 0))
      (set-dark-title-bar! hwnd)
      ;; no input method until a text field has the focus
      (ImmAssociateContext hwnd #f)))
@@ -223,7 +261,15 @@
 (define (show! w)
   (unless (wwin-shown? w)
     (set-wwin-shown?! w #t)
-    (ShowWindow (wwin-hwnd w) (if (getenv "RALLY_NO_ACTIVATE") SW_SHOWNOACTIVATE SW_SHOWNORMAL))))
+    (ShowWindow (wwin-hwnd w) (cond [(window-options-maximized? (wwin-options w)) SW_SHOWMAXIMIZED]
+                                    [(getenv "RALLY_NO_ACTIVATE") SW_SHOWNOACTIVATE]
+                                    [else SW_SHOWNORMAL]))))
+(define (to-front! w)
+  (when (and (wwin-shown? w) (not (wwin-closed? w)))   ; one not shown yet comes to the front as it is
+    (call-as-atomic
+     (lambda ()
+       (unless (zero? (IsIconic (wwin-hwnd w))) (ShowWindow (wwin-hwnd w) SW_RESTORE))
+       (SetForegroundWindow (wwin-hwnd w))))))
 
 (define (set-dark-title-bar! hwnd)
   (define b (malloc 4 'raw))
@@ -308,7 +354,14 @@
        (when (wwin-ak w) (accesskit-close! (wwin-ak w)) (set-wwin-ak! w #f))
        (destroy-window-menu-bar! hwnd (wwin-menu w))
        (hash-remove! windows (hwnd-key hwnd))
+       ;; before this window goes: Windows then gives the keyboard to the owner, and to another program's window if
+       ;; the owner is disabled still
+       (when (window-options-modal? (wwin-options w))
+         (define o (window-options-owner (wwin-options w)))
+         (set-wwin-waits! o (sub1 (wwin-waits o)))
+         (when (and (zero? (wwin-waits o)) (not (wwin-closed? o))) (EnableWindow (wwin-hwnd o) 1)))
        (DestroyWindow hwnd)
+       (when (wwin-icon w) (DestroyIcon (wwin-icon w)) (set-wwin-icon! w #f))
        (free-dib! w)))))
 
 (define (set-title! w s)
@@ -402,6 +455,16 @@
      (define s (/ (LOWORD wp) 96))
      (post! (host-resize w (/ pw s) (/ ph s) s))
      0]
+    ;; the smallest size the person can give it, frame and all
+    [(= m WM_GETMINMAXINFO)
+     (define o (wwin-options w))
+     (define dpi (dpi-of w))
+     (define-values (_l _t fw fh) (frame-extents o dpi))
+     (define (pixels least frame) (+ frame (exact-ceiling (* least (/ dpi 96)))))
+     (define p (MINMAXINFO-ptMinTrackSize (ptr-ref (cast lp _intptr _pointer) _MINMAXINFO)))
+     (set-POINT-x! p (max (POINT-x p) (pixels (window-options-min-width o) fw)))
+     (set-POINT-y! p (max (POINT-y p) (pixels (window-options-min-height o) fh)))
+     0]
     [(= m WM_CLOSE) (post! (host-close w)) 0]
     [(= m WM_SETFOCUS) (post! (host-focus w #t)) #f]
     [(= m WM_KILLFOCUS) (post! (host-focus w #f)) #f]
@@ -419,6 +482,11 @@
      0]
     ;; asked at every move: over the client area the shape is Rally's, over the frame Windows' own
     [(and (= m WM_SETCURSOR) (= (LOWORD lp) HTCLIENT)) (SetCursor (win-cursor (wwin-cursor w))) 1]
+    ;; a press on a window that waits for a modal one comes only as this. The driver brings the modal one forward
+    [(and (= m WM_SETCURSOR) (positive? (wwin-waits w)) (= (signed16 (LOWORD lp)) HTERROR)
+          (memv (HIWORD lp) (list WM_LBUTTONDOWN WM_RBUTTONDOWN WM_MBUTTONDOWN)))
+     (post! (host-pointer w 'pointer-down 0 0 'left 1 '()))
+     #f]
     [(= m WM_MOUSELEAVE) (set-wwin-tracking?! w #f) (post! (host-pointer w 'pointer-leave 0 0 #f 0 '())) 0]
     [(= m WM_LBUTTONDOWN) (button-down! w hwnd 'left lp)]
     [(= m WM_RBUTTONDOWN) (button-down! w hwnd 'right lp)]
@@ -676,32 +744,83 @@
 
 ;; ---- displays and full screen -----------------------------------------------------------------------
 
-;; Each monitor's MONITORINFO, the primary one first. Rectangles are in desktop pixels (the process
-;; is per-monitor DPI aware); a screen's points are its pixels over the window scale of the system DPI.
-(define (monitor-infos)
+;; The monitors, the primary one first: its rectangle and what the task bar leaves of it, in desktop pixels (the
+;; process is per-monitor DPI aware), and its DPI, by which a screen's points are its pixels.
+(struct monitor (handle area work dpi primary?))
+(define (monitors)
   (define found '())
   (define each
     (foreign-callback
      (lambda (hmon hdc rect data)
        (define mi (make-MONITORINFO (ctype-sizeof _MONITORINFO) (make-RECT 0 0 0 0) (make-RECT 0 0 0 0) 0))
-       (when (not (zero? (GetMonitorInfoW hmon mi))) (set! found (cons mi found)))
+       (when (not (zero? (GetMonitorInfoW hmon mi)))
+         (set! found (cons (monitor hmon (MONITORINFO-rcMonitor mi) (MONITORINFO-rcWork mi) (or (GetDpiForMonitor hmon) 96)
+                                    (not (zero? (bitwise-and (MONITORINFO-dwFlags mi) MONITORINFOF_PRIMARY))))
+                           found)))
        1)
      monitor-enum-type))
   (call-as-atomic (lambda () (EnumDisplayMonitors #f #f each 0)))
   (void/reference-sink each)
   (define all (reverse found))
-  (append (filter primary? all) (filter (lambda (m) (not (primary? m))) all)))
-(define (primary? mi) (not (zero? (bitwise-and (MONITORINFO-dwFlags mi) MONITORINFOF_PRIMARY))))
+  (append (filter monitor-primary? all) (filter-not monitor-primary? all)))
 
-(define (screens)
-  (define k (/ (GetDpiForSystem) 96.0))
-  (for/list ([mi (in-list (monitor-infos))])
-    (define r (MONITORINFO-rcMonitor mi))
-    (host-screen (/ (RECT-left r) k) (/ (RECT-top r) k) (/ (- (RECT-right r) (RECT-left r)) k)
-                 (/ (- (RECT-bottom r) (RECT-top r)) k) k)))
+;; Displays of different scales share no desktop in points: a screen's corner is in its own, so its size and what is in
+;; it are exact, and corners tell the displays apart and in what order they lie.
+(define (monitor->screen m)
+  (define k (/ (monitor-dpi m) 96))
+  (define a (monitor-area m)) (define w (monitor-work m))
+  (define (extent from to) (/ (- to from) k))
+  (host-screen (/ (RECT-left a) k) (/ (RECT-top a) k) (extent (RECT-left a) (RECT-right a)) (extent (RECT-top a) (RECT-bottom a)) k
+               (rect (extent (RECT-left a) (RECT-left w)) (extent (RECT-top a) (RECT-top w))
+                     (extent (RECT-left w) (RECT-right w)) (extent (RECT-top w) (RECT-bottom w)))))
+(define (screens) (map monitor->screen (monitors)))
+(define (monitor-of r)   ; the one that holds most of r, or is nearest
+  (define h (call-as-atomic (lambda () (MonitorFromRect r MONITOR_DEFAULTTONEAREST))))
+  (define all (monitors))
+  (or (findf (lambda (m) (ptr-equal? h (monitor-handle m))) all) (car all)))
+
+;; ---- where a window is ------------------------------------------------------------------------------
+
+;; Its frame's rectangle, or the one it goes back to, in desktop pixels
+(define (normal-rect w)
+  (define hwnd (wwin-hwnd w))
+  (define r (make-RECT 0 0 0 0))
+  (cond
+    [(and (zero? (IsZoomed hwnd)) (zero? (IsIconic hwnd))) (GetWindowRect hwnd r) r]
+    [else
+     (define p (make-WINDOWPLACEMENT (ctype-sizeof _WINDOWPLACEMENT) 0 0 (make-POINT 0 0) (make-POINT 0 0) r))
+     (GetWindowPlacement hwnd p)
+     (define n (WINDOWPLACEMENT-rcNormalPosition p))
+     ;; measured from the work area, not the monitor: a task bar on the left or on top is not counted
+     (define m (monitor-of n))
+     (define dx (- (RECT-left (monitor-work m)) (RECT-left (monitor-area m))))
+     (define dy (- (RECT-top (monitor-work m)) (RECT-top (monitor-area m))))
+     (make-RECT (+ (RECT-left n) dx) (+ (RECT-top n) dy) (+ (RECT-right n) dx) (+ (RECT-bottom n) dy))]))
+
+;; x is the content's left edge: the frame beside it is a sizing border that Windows 10 and 11 do not draw, so a window
+;; at the display's left edge is at 0. y is the title bar's top.
+(define (window-place w)
+  (define o (wwin-options w))
+  (define saved (hash-ref restore w #f))
+  (define r (if saved (full-normal saved) (call-as-atomic (lambda () (normal-rect w)))))
+  (define m (monitor-of r))
+  (define k (/ (monitor-dpi m) 96))
+  (define-values (left _t fw fh) (frame-extents o (monitor-dpi m)))
+  (define s (monitor->screen m))
+  (define (points v) (/ v k))
+  (placement (rect (host-screen-x s) (host-screen-y s) (host-screen-w s) (host-screen-h s))
+             (points (- (+ (RECT-left r) left) (RECT-left (monitor-area m))))
+             (points (- (RECT-top r) (RECT-top (monitor-area m))))
+             (max 1 (points (- (RECT-right r) (RECT-left r) fw))) (max 1 (points (- (RECT-bottom r) (RECT-top r) fh)))
+             (cond [saved 'fullscreen]
+                   ;; not shown yet, it will be
+                   [(if (wwin-shown? w) (not (zero? (IsZoomed (wwin-hwnd w)))) (window-options-maximized? o)) 'maximized]
+                   [else 'normal])))
 
 ;; Full screen as Windows programs do it: the window loses its frame and covers the monitor; leaving
-;; gives back its style and place. window -> (cons style RECT), while full screen.
+;; gives back its style and place. window -> full, while full screen: normal is what it goes back to when it was
+;; maximized before.
+(struct full (style rect normal))
 (define restore (make-weak-hasheq))
 (define (set-fullscreen! w i)
   (unless (wwin-closed? w)
@@ -713,16 +832,16 @@
           (unless (hash-ref restore w #f)
             (define r (make-RECT 0 0 0 0))
             (GetWindowRect hwnd r)
-            (hash-set! restore w (cons (GetWindowLongPtrW hwnd GWL_STYLE) r)))
-          (define m (MONITORINFO-rcMonitor (list-ref (monitor-infos) i)))
+            (hash-set! restore w (full (GetWindowLongPtrW hwnd GWL_STYLE) r (normal-rect w))))
+          (define m (monitor-area (list-ref (monitors) i)))
           (SetWindowLongPtrW hwnd GWL_STYLE (bitwise-ior WS_POPUP WS_VISIBLE))
           (SetWindowPos hwnd HWND_TOP (RECT-left m) (RECT-top m) (- (RECT-right m) (RECT-left m))
                         (- (RECT-bottom m) (RECT-top m)) SWP_FRAMECHANGED)]
          [(hash-ref restore w #f)
           => (lambda (saved)
-               (define r (cdr saved))
+               (define r (full-rect saved))
                (hash-remove! restore w)
-               (SetWindowLongPtrW hwnd GWL_STYLE (car saved))
+               (SetWindowLongPtrW hwnd GWL_STYLE (full-style saved))
                (SetWindowPos hwnd HWND_TOP (RECT-left r) (RECT-top r) (- (RECT-right r) (RECT-left r))
                              (- (RECT-bottom r) (RECT-top r)) (bitwise-ior SWP_FRAMECHANGED SWP_NOZORDER)))])))))
 
@@ -751,4 +870,5 @@
            choose-file! ask-choice!
            screens set-fullscreen! set-cursor!
            ;; the system answers at once
-           (lambda (on-text) (on-text (clipboard-text)))))
+           (lambda (on-text) (on-text (clipboard-text)))
+           window-place to-front!))
