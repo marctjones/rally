@@ -466,6 +466,8 @@ the default is the native host of the OS. Only the chosen host's modules are ins
   `window-root`, `window-content`, `window-close!`, `window-run-frame!`, `set-window-title!`, `set-app-name!`.
 - The loop: `wait-for-windows`, `run-host-step!`, `call-soon`, `call-after` (returns a cancel thunk),
   `set-event-wrapper!` (an application wraps every event, timer and tick: Rackmac runs them as commands).
+- The clipboard elements copy to (`current-clipboard`, `input.rkt`) is the backend's once the driver has started it, and
+  in memory in a tree with no window. One a program sets itself wins.
 - Services: `set-menu-bar!` (native on macOS, drawn elsewhere), `clipboard-text`, `set-clipboard-text!`,
   `choose-file`, `ask-choice`, `wait-for-answer`, `system-appearance`. Headless answers come from parameters such
   as `current-file-choice` and `current-choice-answer`.
