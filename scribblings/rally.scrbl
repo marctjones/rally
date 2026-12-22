@@ -180,7 +180,8 @@ signal compared by identity.}
 @defproc[(action? [v any/c]) boolean?]{}
 @defproc[(action-id [a action?]) symbol?]{}
 @defproc[(action-title [a action?]) string?]{}
-@defproc[(action-keys [a action?]) (listof list?)]{Each shortcut as a list of modifiers, then the key.}
+@defproc[(action-keys [a action?]) (listof list?)]{Each shortcut as a list of modifiers, then the key. A menu shows
+the first, and each runs the action.}
 @defproc[(action-enabled? [a action?]) (or/c boolean? signal?)]{As it was given.}
 @defproc[(action-enabled-now? [a action?]) boolean?]{}
 @defproc[(action-checked? [a action?]) (or/c 'none boolean? signal?)]{As it was given.}
@@ -2150,9 +2151,11 @@ Without @racket[row] a row is the source's label, icon and cells, drawn by the l
 whatever @racket[(row item selected?)] gives: any element, which the list makes its child and places in
 the row, after a tree's chevron. Rows are one height (@racket[#:row-height]). The function is asked when
 a row comes into view, and again when the row's item changes or it becomes selected or not; a row that
-scrolls out of view lets its element go, so 100,000 rows still cost a page of them. When it gives
-@racket[inputs] the element made before is brought up to date in what differs and stays, with its focus and
-what was typed in it; an element it gives replaces the one before. The list still draws the row's
+scrolls out of view lets its element go, so 100,000 rows still cost a page of them. An element
+that it gives takes the place of the one before, and takes over what the person was doing there: the focus, the caret, what
+is typed. Its parts continue those before by @racket[#:key], or as the next of their kind, and a part that is given another
+value than before shows that value. When the function gives @racket[inputs], the element made before stays and is brought up to date in
+what differs, which is quicker for a row of many parts. The list still draws the row's
 background and the selection. A press on a row's plain content selects the row; a control in a row (a button, a
 field: whatever takes the focus) takes its own presses, which neither select nor activate the row. When an item
 changes (@racket[items-set!], @racket[items-touch!]) only its row is asked for again. The source's label stays the row's name for assistive technology, type-ahead and Find, and
@@ -2877,21 +2880,29 @@ is now, for a host. Read inside a @racket[computed] signal, it follows the actio
 @racket[enabled?] signals.}
 @defproc[(action->command [a action?]) menu-command*?]{}
 @defproc[(menu-command [label string?] [action (-> any)]
-                       [#:shortcut shortcut (or/c #f (cons/c symbol? list?)) #f]
+                       [#:shortcut shortcut (or/c #f pair? (listof pair?)) #f]
                        [#:enabled? enabled? any/c #t] [#:checked? checked? any/c #f]
                        [#:checkable? checkable? any/c #f] [#:icon icon (or/c #f icon-name?) #f])
          menu-command*?]{@racket[shortcut] lists modifiers and a key in Mod terms:
-@racket['(meta #\o)] is Command-O on macOS and Control-O elsewhere. A command that is on or off is
+@racket['(meta #\o)] is Command-O on macOS and Control-O elsewhere. A list of these, as
+@racket['((meta #\+) (meta #\=))], gives the command several keys: a menu shows the first, and each runs it. A command that is on or off is
 @racket[checkable?], so that it is a check item while it is off too; a checked one is checkable. Every menu
 shows @racket[icon], also the system's own menu bars on macOS and Windows.}
 @deftogether[(@defproc[(menu-command-ready? [c menu-command*?] [edits edits/c]) boolean?]
               @defproc[(menu-bar-ready [bar menu-bar*?] [edits edits/c]) menu-bar*?])]{Whether a command has anything to
 do where the elements take @racket[edits], and a bar of commands with each enabled when it has.}
+@defproc[(menu-command-shortcut [c menu-command*?]) (or/c #f pair?)]{The shortcut a menu shows: the first.}
+@defproc[(menu-bar-command-for [bar menu-bar*?] [key (or/c char? symbol?)] [mods (listof symbol?)]
+                               [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)] [#:hidden? hidden? any/c #f])
+         (or/c #f menu-command*?)]{The enabled command that a key-down of @racket[key] with @racket[mods] runs. A key that one
+command shows is that command's, also where another has it among its further keys. With @racket[hidden?], only a command
+whose menu does not show the key, for a host whose own menu bar hears the keys it shows. A character without a modifier is
+text, and runs nothing.}
 @defproc[(menu-command-check [c menu-command*?]) (or/c #f 'off 'on)]{@racket[#f] for a plain command.}
 @defthing[menu-separator 'separator]{A line between groups of a menu.}
 @deftogether[(@defstruct*[menu-bar* ([menus (listof bar-menu*?)]) #:transparent]
               @defstruct*[bar-menu* ([label string?] [items (listof bar-item?)]) #:transparent]
-              @defstruct*[menu-command* ([label string?] [action (-> any)] [shortcut (or/c #f (cons/c symbol? list?))]
+              @defstruct*[menu-command* ([label string?] [action (-> any)] [shortcuts (listof pair?)]
                                          [enabled? boolean?] [checked? boolean?] [checkable? boolean?]
                                          [icon (or/c #f icon-name?)]) #:transparent]
               @defstruct*[bar-submenu* ([label string?] [items list?] [enabled? boolean?]) #:transparent])]{What

@@ -122,7 +122,7 @@
   (define word-wrap (action 'wrap "&Word Wrap" #:checked? wrap? #:run (toggle! wrap?)))
   (define fixed-width (action 'fixed "&Fixed-Width Font" #:checked? fixed? #:run (toggle! fixed?)))
   (define zoom-in
-    (action 'zoom-in "Zoom &In" #:keys '((meta #\=)) #:run (zoom! (lambda (now) (findf (lambda (z) (> z now)) zooms)))))
+    (action 'zoom-in "Zoom &In" #:keys '((meta #\+) (meta #\=)) #:run (zoom! (lambda (now) (findf (lambda (z) (> z now)) zooms)))))
   (define zoom-out
     (action 'zoom-out "Zoom &Out" #:keys '((meta #\-)) #:run (zoom! (lambda (now) (findf (lambda (z) (< z now)) (reverse zooms))))))
   (define actual-size (action 'zoom-reset "&Actual Size" #:keys '((meta #\0)) #:run (zoom! (lambda (now) 100))))
