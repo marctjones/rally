@@ -532,10 +532,16 @@ removes, moves and updates after a revision, or `#f` for "read it all again". A 
 while it is in a root, which asks for a frame, and the frame asks what changed, once, however many changes there
 were. So no change is lost or seen half-made, a source keeps no view alive, and a source filled from another thread
 has only to post to the signal. Methods have fallbacks, so more can be added (a count not yet known and cancelling,
-#153). `mutable-items` is the one Rally provides, a treelist with a log of its last changes. `item-source.rkt`
+#153). `mutable-items` is the one Rally provides, a treelist with a log of its last changes. `items-filter`, `items-sort` and
+`items-map` (#255) are items made from other items: each keeps what it needs to read a row in O(1) (the kept
+positions, the order and the keys), translates its source's changes into its own when asked (an insert the filter
+drops is no change, a changed sort key is a move), and takes its predicate or order as a signal, so a search field
+or a column heading changes a list without resetting it. The source tells several changes at once and can only be
+read as it is at last, so a translator asks `items-index-after` where a changed item ended up. `item-source.rkt`
 (`list-source`, `tree-source`) says what a row tells of an item, as closures; its data is any items, read where it
 is. The list view brings a flat list's rows up to date by what changed: the row at the top stays there and the
-selected row is found where it went, at the cost of a page of rows. A tree's rows are walked again.
+selected row is found where it went, at the cost of a page of rows. A tree's rows are walked again. When the data
+says "read it all again" the list looks for the row that was at its top by its key and stays at it.
 `grid-source.rkt` gives cells, labels, kinds and editability, and immutable
 `grid-selection` and `cell-edit` values the view reports; it is to move to the same items (#110). A list's `#:row (item selected?)` gives a row's element (#137): the
 list makes the rows in view its children in its layout, keeps each under its row's key while the row shows, the item
@@ -740,6 +746,10 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
 - `#:keys` maps keys to actions; a context menu is a list of actions; the menu bar data in `menu-bar.rkt` is
   built from actions. Done when the menu bar, a toolbar and a context menu in one test come from one list of
   actions on every host.
+- A text field and a text view have a context menu of their own (#254, `edit-menu.rkt`): the standard editing commands,
+  which the element it opens at runs. While it is open that element has the state `menu`, so its selection goes on showing.
+- Every word Rally itself shows or tells a screen reader is in `words.rkt`, and `current-words` replaces any of them
+  (#254). A test holds that no element or control has a name or a label in words of its own.
 - An action's procedure is called only by the one invoker.
 - Built with thunks still accepted wherever an action is, so an application can change over one command at a time.
 - Two actions are `equal?` when their fields are, the procedure and an `enabled?` signal by identity. That is the

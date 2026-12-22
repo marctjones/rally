@@ -9,7 +9,7 @@
 ;; is at first, they are exact whole numbers; with more, inexact ones of at most so many decimals. What is typed is
 ;; checked as any field's is (elements/text-field.rkt), and stepping puts a new text in as if it were typed, so
 ;; undo takes it back.
-(require racket/contract/base racket/list "../private/element.rkt" (only-in "../private/range.rkt" decimal) "../layout.rkt" "../root.rkt" "../signal.rkt" "../elements/text-field.rkt"
+(require racket/contract/base racket/list "../private/element.rkt" (only-in "../private/range.rkt" decimal) "../layout.rkt" "../root.rkt" "../signal.rkt" "../elements/text-field.rkt" (only-in "../words.rkt" word)
          "../elements/stepper.rkt" "base.rkt")
 (provide number-field
          (contract-out [number-field? (-> any/c boolean?)]
@@ -29,13 +29,13 @@
   (define whole? (zero? decimals))
   (cond
     [(regexp-match? #px"^[-+]?\\d+$" t) (rounded (string->number t 10 'read 'decimal-as-exact) decimals)]
-    [whole? (invalid "Enter a whole number")]
+    [whole? (invalid (word 'not-whole))]
     [(regexp-match #px"^[-+]?(?:\\d+[.]?(\\d*)|[.](\\d+))$" t)
      => (lambda (m)
           (if (> (string-length (or (cadr m) (caddr m))) decimals)
-              (invalid (format "At most ~a decimal~a" decimals (if (= decimals 1) "" "s")))
+              (invalid (if (= decimals 1) (word 'one-decimal) (word 'too-many-decimals (number->string decimals))))
               (rounded (string->number t 10 'read 'decimal-as-exact) decimals)))]
-    [else (invalid "Enter a number")]))
+    [else (invalid (word 'not-a-number))]))
 
 (define (rounded n decimals)
   (define p (expt 10 decimals))
@@ -51,10 +51,11 @@
   (rounded kept decimals))
 
 (define (range-problem n low high)
+  (define (say name . ns) (apply word name (map number->string ns)))
   (cond [(<= low n high) #f]
-        [(and (rational? low) (rational? high)) (format "From ~a to ~a" low high)]
-        [(rational? low) (format "At least ~a" low)]
-        [else (format "At most ~a" high)]))
+        [(and (rational? low) (rational? high)) (say 'from-to low high)]
+        [(rational? low) (say 'at-least low)]
+        [else (say 'at-most high)]))
 
 (define number-field
   (control-procedure 'number-field text-field-type #:wraps? #t
