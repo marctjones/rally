@@ -185,3 +185,71 @@
              (lambda ()
                (make-headless (column (list-view #:role 'menu #:selection 'many #:source (list-source '(a b))))
                               #:width 200 #:height 200 #:theme light-theme))))
+
+;; ---- the keyboard's way to a heading (rally #292) -----------------------------------------------------------
+
+(define (sortable #:direction [direction 'ltr] #:on-sort? [on-sort? #t])
+  (define sorted (signal #f))
+  (define el (list-view #:row-height 20 #:grow 1 #:columns '(("Name" #f) ("" 20) ("Size" 60)) #:direction direction
+                        #:source (list-source '(a b c) #:cells (lambda (s) (list "" "1")))
+                        #:selected 'a #:sorted sorted
+                        #:on-sort (and on-sort? (lambda (column direction) (signal-set! sorted (cons column direction))))))
+  (define hl (make-headless (column el) #:width 200 #:height 200 #:theme light-theme))
+  (root-focus! (headless-root hl) el)
+  (values el hl sorted))
+(define (focused-node el) (accessibility-focus-id el))
+(define (heading-ids el) (for/list ([n (in-list (accessibility-node-children (accessibility-root el)))]
+                                     #:when (eq? (accessibility-node-role n) 'column-header))
+                           (accessibility-node-id n)))
+
+(test-case "Up from the first row goes to the headings; Left and Right move, Space and Return press, Down comes back"
+  (define-values (el hl sorted) (sortable))
+  (headless-key! hl 'up)
+  (check-equal? (focused-node el) (first (heading-ids el)) "assistive technology is told the heading")
+  (check-equal? (property el 'selected) 'a "the selection stays")
+  (headless-key! hl #\space)
+  (check-equal? (signal-peek sorted) '(0 . ascending))
+  (headless-key! hl 'right)                       ; over the column with no title
+  (check-equal? (focused-node el) (second (heading-ids el)))
+  (headless-key! hl 'right)                       ; there is no further
+  (check-equal? (focused-node el) (second (heading-ids el)))
+  (headless-key! hl 'enter)
+  (check-equal? (signal-peek sorted) '(2 . ascending))
+  (headless-key! hl 'enter)
+  (check-equal? (signal-peek sorted) '(2 . descending))
+  (headless-key! hl 'down)
+  (check-false (member (focused-node el) (heading-ids el)))
+  (check-equal? (property el 'selected) 'a "Down came back to the rows and moved nothing")
+  (headless-key! hl 'down)
+  (check-equal? (property el 'selected) 'b)
+  ;; from a row that is not the first, Up moves among rows; from the first it goes to the sorted column's heading
+  (headless-key! hl 'up)
+  (check-equal? (property el 'selected) 'a)
+  (headless-key! hl 'up)
+  (check-equal? (focused-node el) (second (heading-ids el))))
+
+(test-case "another key, a press on a row, or the focus going leaves the headings"
+  (define-values (el hl sorted) (sortable))
+  (headless-key! hl 'up)
+  (headless-key! hl 'end)
+  (check-equal? (property el 'selected) 'c "End does what it does among rows")
+  (check-false (member (focused-node el) (heading-ids el)))
+  (headless-key! hl 'home) (headless-key! hl 'up)
+  (check-not-false (member (focused-node el) (heading-ids el)))
+  (press! hl 40 50)
+  (check-false (member (focused-node el) (heading-ids el)))
+  (headless-key! hl 'home) (headless-key! hl 'up)
+  (root-focus! (headless-root hl) #f)
+  (root-focus! (headless-root hl) el)
+  (check-false (member (focused-node el) (heading-ids el))))
+
+(test-case "in a right-to-left list Left goes to the next heading; without #:on-sort Up at the first row does nothing"
+  (define-values (el hl sorted) (sortable #:direction 'rtl))
+  (headless-key! hl 'up)
+  (headless-key! hl 'left)
+  (check-equal? (focused-node el) (second (heading-ids el)))
+  (define-values (plain hl2 sorted2) (sortable #:on-sort? #f))
+  (headless-key! hl2 'up)
+  (check-equal? (property plain 'selected) 'a)
+  (headless-key! hl2 #\space)
+  (check-false (signal-peek sorted2)))

@@ -248,6 +248,34 @@
               #:actions (hasheq 'press (lambda (arg) (sort-by! el i)))))]
     [else '()]))
 
+;; The keyboard's way to a heading (rally #292): Up from the first row goes to the headings, where Left and Right
+;; move, Space or Return presses, and Down or Escape goes back. 'heading in the element's data: the column the
+;; keyboard is on, while it is on one. The selection stays as it is meanwhile.
+(define (heading-on el)
+  (define i (hash-ref (element-data el) 'heading #f))
+  (and i (property el 'on-sort) (positive? (header-h el)) (member i (titled-columns el)) i))
+(define (titled-columns el)
+  (for/list ([c (in-list (or (columns el) '()))] [i (in-naturals)] #:when (positive? (string-length (car c)))) i))
+(define (set-heading! el i)
+  (unless (eqv? i (hash-ref (element-data el) 'heading #f))
+    (if i (hash-set! (element-data el) 'heading i) (hash-remove! (element-data el) 'heading))
+    (invalidate! el '(paint accessibility))))
+;; A key while the keyboard is on a heading: #t when it was the headings'. k has Left and Right as the list reads.
+(define (heading-key! el k mods)
+  (define on (heading-on el))
+  (define titled (titled-columns el))
+  (define (step d)
+    (define at (+ (index-of titled on) d))
+    (when (< -1 at (length titled)) (set-heading! el (list-ref titled at))))
+  (cond
+    [(not (null? mods)) (set-heading! el #f) #f]
+    [(eq? k 'left) (step -1) #t]
+    [(eq? k 'right) (step 1) #t]
+    [(memv k '(#\space space enter)) (sort-by! el on) #t]
+    [(memq k '(down escape)) (set-heading! el #f) #t]
+    [(eq? k 'up) #t]
+    [else (set-heading! el #f) #f]))
+
 (define (sep? el i) (source-separator? (src el) (source-row-item (rows-ref (list-view-rows el) i))))
 (define (enabled-row? el i)
   (and i (< -1 i (n-rows el)) (source-enabled? (src el) (source-row-item (rows-ref (list-view-rows el) i)))))
@@ -569,7 +597,7 @@
               (define-values (sw sh) (text-size detail rfont))
               (draw-label! g detail (x-of (- w pad-x 4 sw) sw) (+ ry (floor (/ (- rh sh) 2))) rfont
                           (if on? (look-ref (hash-ref looks 'detail) 'foreground ink) ink)))])])
-         (when (and current? focused)
+         (when (and current? focused (not (heading-on el)))
            (if h?
                (draw-focus-ring* g (+ rx 1) 5 (- rw 2) (- rh 10) look)
                (draw-focus-ring* g 5 (+ ry 3) (- w 10) (- rh 6) look)))]))
@@ -597,7 +625,9 @@
       (define-values (cw ch) (text-size t font))
       (draw-label! g t (x-of (car span) cw) (floor (/ (- hh ch) 2)) font ink)
       (when mark
-        (draw-icon! g mark (x-of (+ (car span) cw 4) chevron) (floor (/ (- hh chevron) 2)) chevron ink)))
+        (draw-icon! g mark (x-of (+ (car span) cw 4) chevron) (floor (/ (- hh chevron) 2)) chevron ink))
+      (when (and focused (eqv? i (heading-on el)))
+        (draw-focus-ring* g (- (x-of (car span) (cdr span)) 4) 4 (- (cdr span) 2) (- hh 8) look)))
     (define line (look-ref look 'border #f))
     (when line (fill-rect! g line 0 (- hh 1) w 1)))
   (when (and (zero? (rows-count rs)) (property el 'empty))
@@ -633,7 +663,15 @@
   (define mods (key-event-mods e))
   ;; Shift with a key that moves chooses from the anchor, in a list of several
   (define (go! i) (select-index! el i #:choose (if (equal? mods '(shift)) 'to 'only)))
+  (define first-row (for/first ([i (in-range n)] #:when (enabled? i)) i))
   (cond
+    [(and (heading-on el) (heading-key! el k mods)) #t]
+    ;; Up from the first row goes to the headings, when they can be pressed: the sorted one, or the first
+    [(and (eq? k 'up) (null? mods) (property el 'on-sort) (pair? (titled-columns el)) (positive? (header-h el))
+          (or (not sel) (eqv? sel first-row)))
+     (define now (property el 'sorted))
+     (set-heading! el (if (and now (memv (car now) (titled-columns el))) (car now) (car (titled-columns el))))
+     #t]
     ;; several rows: Shift with a key that moves chooses from the anchor; the shortcut modifier with A, all; Space
     ;; adds or takes away the current row
     [(and (many? el) (equal? mods '(shift))
@@ -812,6 +850,7 @@
        (on-own-event el e)))
 
 (define (on-own-event el e)
+  (when (memq (event-type e) '(pointer-down blur)) (set-heading! el #f))
   (case (event-type e)
     [(key-down) (on-key el e)]
     [(select-all) (and (many? el) (begin (choose-all! el) #t))]     ; the Edit menu's, by way of #:edits
@@ -1087,4 +1126,4 @@
   ;; a list of several takes Select All from a menu, as it takes the shortcut
   #:edits (lambda (el) (if (and (many? el) (element-enabled? el)) (hasheq 'select-all (positive? (n-rows el))) (hasheq)))
   #:rows a11y-rows
-  #:active-row (lambda (el) (property el 'selected)))
+  #:active-row (lambda (el) (let ([on (heading-on el)]) (if on (heading-key on) (property el 'selected)))))
