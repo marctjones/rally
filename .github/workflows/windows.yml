@@ -29,16 +29,17 @@ jobs:
           version: '9.3'
           variant: CS
           distribution: full
-      - name: Libraries (AccessKit, SQLite)
+      - name: Libraries (AccessKit, Skia, SQLite)
         run: |
           mkdir logs
           cargo build --release --manifest-path native/rally-accesskit/Cargo.toml
+          cargo build --release --manifest-path native/rally-skia/Cargo.toml
           racket rally-platform/rally/platform/tools/build-sqlite.rkt
       - name: Packages
         run: |
           raco pkg install --scope user --auto --batch --no-docs --skip-installed rackcheck-lib
           raco pkg install --scope user --auto --batch --no-docs --link --name rally-platform "$PWD/rally-platform"
-          raco pkg install --scope user --auto --batch --no-setup --link --name rally "$PWD"
+          raco link --name rally "$PWD"   # not as a package: one cannot hold another one's folder
       # in batches: the raco launcher refuses a command line over 1024 characters
       - name: Compile
         run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | xargs -n 15 raco make 2>&1 | tee logs/compile.txt

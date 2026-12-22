@@ -19,7 +19,7 @@
 @bold{Search needs a SQLite library that the package does not bring.} Install the one built for your computer, once, with
 the line for it:
 
-@commandline{raco pkg install https://github.com/marctjones/rally/releases/download/libraries-0.1/rally-platform-sqlite-aarch64-macosx.zip}
+@commandline{raco pkg install https://github.com/marctjones/rally/releases/download/libraries-0.2/rally-platform-sqlite-aarch64-macosx.zip}
 
 That one is for a Mac with Apple silicon. For another computer, put its name in place of @tt{aarch64-macosx}:
 @tt{x86_64-macosx}, @tt{x86_64-linux} or @tt{aarch64-linux} (both need glibc 2.28 or later), @tt{win32-x86_64} or

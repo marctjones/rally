@@ -3148,8 +3148,14 @@ now does. Without this it is Skia where Skia's library is there, and Cairo where
 @envvar{RALLY_DRAWING}, @tt{cairo} or @tt{skia}, says another. Cairo stays for one release. A program chooses
 before it opens a window, lays out text or makes a picture: text that one has laid out cannot be drawn by the other.
 
-Skia needs a library that Rally does not come with yet. @exec{cargo build --release} in Rally's folder @filepath{native/rally-skia}
-builds it, and @envvar{RALLY_SKIA_LIB} can name one that is elsewhere. When it is not there, the log says so as an error and what was
+Skia needs a library that Rally does not come with. To install it already built, give @exec{raco pkg install} the address of
+the file for your computer, here a Mac with Apple silicon:
+
+@commandline{raco pkg install https://github.com/marctjones/rally/releases/download/libraries-0.2/rally-skia-aarch64-macosx.zip}
+
+The others end in @tt{x86_64-macosx}, @tt{x86_64-linux} and @tt{aarch64-linux} (both need glibc 2.35 or later),
+@tt{win32-x86_64} and @tt{win32-arm64}. To build it instead, run @exec{cargo build --release} in Rally's folder
+@filepath{native/rally-skia}; @envvar{RALLY_SKIA_LIB} can name one that is elsewhere. When it is not there, the log says so as an error and what was
 in use stays. Skia draws OpenType features on every system.
 
 On macOS Skia draws windows on the GPU when it can, and the log, at the level @racket['info], says so or why not. With the environment
@@ -5773,7 +5779,7 @@ The bridge on Linux and Windows. It hands each update to @hyperlink["https://acc
 To install it already built, give @exec{raco pkg install} the address of the file for your computer, here a Linux one on
 Intel or AMD:
 
-@commandline{raco pkg install https://github.com/marctjones/rally/releases/download/libraries-0.1/rally-accesskit-x86_64-linux.zip}
+@commandline{raco pkg install https://github.com/marctjones/rally/releases/download/libraries-0.2/rally-accesskit-x86_64-linux.zip}
 
 The others end in @tt{aarch64-linux}, @tt{win32-x86_64} and @tt{win32-arm64}. To build it instead, run
 @exec{cargo build --release} in @filepath{native/rally-accesskit}.
