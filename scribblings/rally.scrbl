@@ -1865,6 +1865,47 @@ row was in a branch that closes, the branch is selected.}
               @defproc[(list-view-visible-rows [l list-view?]) exact-nonnegative-integer?]
               @defproc[(list-view-row-rect [l list-view?] [i exact-nonnegative-integer?]) rect?])]{Scrolls until a row shows; and the first row
 in view, how many fit, and where row @racket[i] is in the view's coordinates.}
+@defproc[(list-view-row-at [l list-view?] [x real?] [y real?]) (or/c #f exact-nonnegative-integer?)]{The index of the row at a
+point of the view, or @racket[#f] where there is none: for an application that handles a drag over the list itself.}
+@(ev '(require rally/drag (only-in racket/list index-of)))
+@defproc[(row-drop [#:over over (-> drop-event? any/c (or/c 'before 'on 'after) (or/c #f drop-action/c))]
+                   [#:on-drop on-drop (-> drop-event? drop-action/c any/c (or/c 'before 'on 'after) any)])
+         row-drop?]{What a list or a tree takes when something is dropped among its rows: its @racket[#:drop-row] (rally #247).
+@racket[over] is asked, as a drag moves over the list, whether it may go @racket['before], @racket['on] or @racket['after] the
+row of an item, and answers the action or @racket[#f]; @racket[on-drop] hears where it was dropped. The top quarter of a row
+asks @racket['before], the bottom quarter @racket['after] and between them @racket['on]; what @racket[over] refuses, the list
+asks the next best of. So a list that is only put in order refuses @racket['on], and a tree of folders refuses the other two.
+Below the last row is @racket['after] the last, and an empty list is @racket['on] with an item of @racket[#f]. In a tree
+a place is among a row's siblings, with two rules of its own. After an open branch that shows children, the line is above
+its first child, and @racket['before] that child is what is asked. After the last row of a branch, the line could be in
+the branch or after a branch that ends there: how far left the pointer is says which, one step of the indent for each
+level, so something can be put after the last open branch of a tree. The list draws
+a line between two rows, or a frame round one, where the drop would go, and a closed branch of a tree that a drag rests on
+opens.
+
+What a row drags is the list's @racket[#:drag-row]: a procedure from the item of the row a press began on to a
+@racket[drag], or @racket[#f] for a row that drags nothing. A press on a tree's chevron or on a control in a row's element
+drags nothing.
+
+@examples[#:eval ev
+(define letters (mutable-items '(a b c)))
+(define (where x) (index-of (items->list letters) x))
+(define reorder
+  (row-drop #:over (lambda (e item place) (and (not (eq? place 'on)) 'move))
+            #:on-drop (lambda (e action item place)
+                        (define moved (drag-data-value (drop-event-data e)))
+                        (items-remove! letters (where moved))
+                        (items-insert! letters (+ (where item) (if (eq? place 'after) 1 0)) moved))))
+(define sortable
+  (list-view #:source (list-source letters) #:row-height 20
+             #:drag-row (lambda (item) (drag (drag-data #:value item) #:actions '(move)))
+             #:drop-row reorder))
+(define window (make-headless sortable #:width 200 #:height 100 #:theme light-theme))
+(code:comment "a is pressed, moved, and let go on the lower edge of c's row")
+(void (headless-down! window 50 10) (headless-move! window 60 10)
+      (headless-move! window 50 58) (headless-up! window 50 58))
+(items->list letters)]}
+@defproc[(row-drop? [v any/c]) boolean?]{Whether @racket[v] is what @racket[row-drop] makes.}
 @defproc[(list-view-rows [l list-view?]) rows?]{The rows there are, on screen or not, those of open branches included.}
 @defproc[(list-view-role [l list-view?]) symbol?]{Its role: when none was given, @racket['tree] over a @racket[tree-source] and
 @racket['list] over another.}

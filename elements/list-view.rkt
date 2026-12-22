@@ -36,7 +36,7 @@
 ;; 'expander (the chevron), 'detail (a shortcut), 'disabled (a disabled row's text).
 (require racket/contract/base racket/math racket/string racket/list
          "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt" "../behavior.rkt"
-         "../item-source.rkt" "../items.rkt" (only-in "../signal.rkt" signal-observe!) "../icon.rkt" (only-in "../accessibility.rkt" vnode)
+         "../item-source.rkt" "../items.rkt" (only-in "../signal.rkt" signal-observe!) "../drag.rkt" (only-in "../invoker.rkt" invoke-callback) "../icon.rkt" (only-in "../accessibility.rkt" vnode)
          (only-in "../look.rkt" text-size fit-text draw-label!)
          "../controls/base.rkt")
 (provide list-view list-view-type list-view?
@@ -47,8 +47,15 @@
                        [list-view-scroll-to! (-> list-view? any/c any)]
                        [list-view-expand! (-> list-view? any/c boolean? any)]
                        [list-view-select! (-> list-view? any/c boolean?)]
-                       [list-view-row-rect (-> list-view? exact-nonnegative-integer? rect?)]))
+                       [list-view-row-rect (-> list-view? exact-nonnegative-integer? rect?)]
+                       [list-view-row-at (-> list-view? real? real? (or/c #f exact-nonnegative-integer?))]
+                       [rename make-row-drop row-drop
+                               (-> #:over (-> drop-event? any/c place/c (or/c #f drop-action/c))
+                                   #:on-drop (-> drop-event? drop-action/c any/c place/c any)
+                                   row-drop?)]
+                       [row-drop? (-> any/c boolean?)]))
 
+(define place/c (or/c 'before 'on 'after))
 (define indent 16) (define chevron 12) (define icon-size 16) (define pad-x 8) (define gap 6)
 (define menu-pad 4) (define sep-h 9) (define tab-pad 12)
 
@@ -432,6 +439,7 @@
            (if h?
                (draw-focus-ring* g (+ rx 1) 5 (- rw 2) (- rh 10) look)
                (draw-focus-ring* g 5 (+ ry 3) (- w 10) (- rh 6) look)))])))
+  (paint-drop-mark! el g w looks)
   (when (positive? (header-h el))
     (define hl (hash-ref looks 'detail))
     (define hh (header-h el))
@@ -495,12 +503,140 @@
 
 ;; Whether a pointer event that climbed to the list is on a control in a row's element (#:row): a button or a
 ;; field there takes its own presses, which then neither select nor activate the row.
-(define (on-row-control? el e)
+(define (on-row-control? el e) (control-at? el (event-x e) (event-y e)))
+(define (control-at? el x y)
   (define r (and (pair? (element-children el)) (element-root-of el)))
   (define b (element-absolute-bounds el))
-  (define target (and r (root-hit r (+ (rect-x b) (event-x e)) (+ (rect-y b) (event-y e)))))
+  (define target (and r (root-hit r (+ (rect-x b) x) (+ (rect-y b) y))))
   (and target (not (eq? target el))
        (for/or ([t (in-list (cons target (element-ancestors target)))] #:break (eq? t el)) (element-focusable? t))))
+
+;; ---- dragging a row, and dropping before, on or after one (rally #247) -------------------------------------
+;;
+;;   #:drag-row (item -> drag or #f)    what the row a press began on drags, once the press moves (drag.rkt)
+;;   #:drop-row (row-drop #:over (e item place -> 'move, 'copy or #f) #:on-drop (e action item place -> any))
+;;       place: 'before, 'on or 'after the row of item, among that row's siblings. The top quarter of a row
+;;       asks 'before, the bottom quarter 'after, between them 'on; what over refuses, the list asks the next
+;;       best of, so a list that only reorders refuses 'on and a tree of folders the others. Below the last row
+;;       is 'after the last; an empty list is 'on with an item of #f. (drop-places has a tree's two rules.)
+;; The list draws a line between rows, or a frame round one, where the drop would go, and a closed branch a
+;; drag rests on opens. 'drop-at in the element's data: (list row-or-#f place mark-row), while a drag is over it.
+
+(struct row-drop (over on-drop))
+(define (make-row-drop #:over over #:on-drop on-drop) (row-drop over on-drop))
+(define spring-open-ms 600)
+
+(define (list-view-row-at el x y) (row-at el x y))
+
+(define (drag-at el x y)
+  (define make (property el 'drag-row))
+  (define i (and make (row-at el x y)))
+  ;; (a row's element kept for the press, place-row-views!, is let go by the event that ends the press for the list)
+  (and i (enabled-row? el i) (not (on-chevron? el i x)) (not (control-at? el x y))
+       (invoke-callback #:default #f make (source-row-item (rows-ref (list-view-rows el) i)))))
+
+;; The places to ask about for a drop at (x, y), the likeliest first: each (list row place mark-row), the row
+;; and place the application hears and the row the mark is drawn at.
+;; In a tree a place is among a row's siblings, so two places need a rule of their own:
+;;   after an open branch that has rows under it: the line there is above its first child, and that is what is
+;;     asked, 'before the first child;
+;;   after the last row of a branch: the line could be in the branch or after one of the branches it ends, and
+;;     how far left the pointer is says which, a step of the indent for each level. So what is under the last
+;;     open branch of a tree can still be given a place after it.
+(define (drop-places el x y)
+  (define rs (list-view-rows el))
+  (define n (rows-count rs))
+  (define i (row-at el x y))
+  (define (depth j) (source-row-depth (rows-ref rs j)))
+  (define (after j)
+    (define below (and (< (add1 j) n) (depth (add1 j))))
+    (cond
+      [(and below (> below (depth j))) (list (add1 j) 'before (add1 j))]
+      [else
+       (define w (rect-w (element-bounds el)))
+       (define sx (if (eq? (property el 'direction) 'rtl) (- w x) x))
+       (define asked (max 0 (quotient (exact-floor (max 0 (- sx pad-x))) indent)))
+       (define level (max (or below 0) (min (depth j) asked)))
+       (define row (for/fold ([r j]) ([_ (in-range (- (depth j) level))]) (or (rows-parent-index rs r) r)))
+       (list row 'after j)]))
+  (define (place j kind) (if (eq? kind 'after) (after j) (list j kind j)))
+  (cond
+    [(zero? n) (list (list #f 'on #f))]
+    [(not i) (if (< y (header-h el)) (list (place 0 'before) (place 0 'on)) (list (place (sub1 n) 'after) (place (sub1 n) 'on)))]
+    [else
+     (define rr (row-rect el i))
+     (define part (/ (- y (rect-y rr)) (max 1 (rect-h rr))))
+     (for/list ([kind (in-list (cond [(< part 1/4) '(before on after)]
+                                     [(> part 3/4) '(after on before)]
+                                     [(< part 1/2) '(on before after)]
+                                     [else '(on after before)]))])
+       (place i kind))]))
+
+;; Where a drop at e would go and how: (values (list row place mark-row) action), both #f when it is not taken.
+(define (drop-at el e)
+  (define over (row-drop-over (property el 'drop-row)))
+  (define rs (list-view-rows el))
+  (define (item-of j) (and j (source-row-item (rows-ref rs j))))
+  (define taken
+    (for/or ([at (in-list (drop-places el (drop-event-x e) (drop-event-y e)))])
+      (define action (invoke-callback #:default #f over e (item-of (car at)) (cadr at)))
+      (and action (cons at action))))
+  (if taken (values (car taken) (cdr taken)) (values #f #f)))
+
+(define (set-drop-at! el at)
+  (unless (equal? at (hash-ref (element-data el) 'drop-at #f))
+    (if at (hash-set! (element-data el) 'drop-at at) (hash-remove! (element-data el) 'drop-at))
+    (invalidate! el '(paint))
+    ;; a drag that rests on a closed branch opens it
+    (define rs (list-view-rows el))
+    (define resting (and at (car at) (eq? (cadr at) 'on)
+                         (eq? (source-row-kind (rows-ref rs (car at))) 'collapsed)
+                         (source-row-key (rows-ref rs (car at)))))
+    (define was (hash-ref (element-data el) 'drop-rest #f))
+    (cond
+      [resting
+       (hash-set! (element-data el) 'drop-rest resting)
+       (element-wake! el spring-open-ms
+                      (lambda (now)
+                        (when (equal? (hash-ref (element-data el) 'drop-rest #f) resting)
+                          (hash-remove! (element-data el) 'drop-rest)
+                          (list-view-expand! el resting #t))))]
+      [was (hash-remove! (element-data el) 'drop-rest) (element-wake! el 0 #f)])))
+
+(define (drop-of el)
+  (define d (property el 'drop-row))
+  (and d
+       (drop-target
+        #:over (lambda (e)
+                 (define-values (at action) (drop-at el e))
+                 (set-drop-at! el at)
+                 action)
+        #:on-leave (lambda () (set-drop-at! el #f))
+        #:on-drop (lambda (e action)
+                    (define-values (at asked) (drop-at el e))
+                    (set-drop-at! el #f)
+                    (when at
+                      (invoke-callback (row-drop-on-drop d) e action
+                                       (and (car at) (source-row-item (rows-ref (list-view-rows el) (car at)))) (cadr at)))))))
+
+;; The mark of where a drop would go: a line between rows, from the row's indent, or a frame round the row.
+(define (paint-drop-mark! el g w looks)
+  (define at (hash-ref (element-data el) 'drop-at #f))
+  (define rs (list-view-rows el))
+  (define color (look-ref (hash-ref looks 'indicator) 'background (look-ref (hash-ref looks 'look) 'foreground)))
+  (cond
+    [(not at) (void)]
+    [(not (car at)) (stroke-rounded-rect! g color 2 3 3 (- w 6) (- (rect-h (element-bounds el)) 6) 4)]
+    [(and (< (car at) (rows-count rs)) (< (caddr at) (rows-count rs)))
+     (define rr (row-rect el (caddr at)))
+     (define x0 (+ 4 (* indent (source-row-depth (rows-ref rs (car at))))))
+     (define line-w (max 0 (- w x0 4)))
+     (define x (if (eq? (property el 'direction) 'rtl) 4 x0))
+     (case (cadr at)
+       [(on) (stroke-rounded-rect! g color 2 x (+ (rect-y rr) 1) line-w (- (rect-h rr) 2) 4)]
+       [(before) (fill-rect! g color x (max 0 (- (rect-y rr) 1)) line-w 2)]
+       [else (fill-rect! g color x (- (+ (rect-y rr) (rect-h rr)) 1) line-w 2)])]
+    [else (void)]))
 
 (define (on-event el e)
   ;; a row's element that was kept for a press (place-row-views!) is asked for again once the press is over
@@ -729,6 +865,8 @@
                          [expanded (hash) measure paint accessibility #:contract (and/c hash? immutable?)]
                          [selected #f paint accessibility]
                          [row #f measure paint accessibility #:contract (or/c #f (procedure-arity-includes/c 2))]
+                         [drag-row #f #:contract (or/c #f (procedure-arity-includes/c 1))]
+                         [drop-row #f #:contract (or/c #f row-drop?)]
                          [row-height #f measure paint #:contract (or/c #f (>/c 0))]
                          [columns #f measure paint #:contract (or/c #f (listof (list/c string? (or/c #f (>/c 0)))))]
                          [empty #f paint #:contract (or/c #f string?)]
@@ -740,6 +878,8 @@
   #:intrinsic intrinsic
   #:layout layout
   #:paint paint
+  #:drag drag-at
+  #:drop drop-of
   #:on-event on-event
   #:focusable? #t
   #:repaint-boundary? #t   ; the last row may show in part
