@@ -175,6 +175,7 @@
     [else #f]))
 
 (define-element scroll-area
+  #:keeps '(offset offset-x)
   #:properties (append look-properties (properties [clip-children? #t paint]
                                                    [scroll 'vertical measure paint #:contract (or/c 'vertical 'both)]))
   #:intrinsic (lambda (el) (let ([k (content el)]) (if k (size (+ (size-w (intrinsic-size k)) gutter) 60) (size 0 0))))

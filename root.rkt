@@ -53,6 +53,7 @@
                   root?)]
   [root? (-> any/c boolean?)]
   [root-close! (-> root? void?)]
+  [all-roots (-> (listof root?))]
   [root-element (-> root? element?)]
   [root-width (-> root? real/c)]
   [root-height (-> root? real/c)]
@@ -138,7 +139,11 @@
   (set-element-owner! el (root-owner r))
   (for ([e (in-list (cons el (element-descendants el)))]) (set-root-style-dirty! r (cons e (root-style-dirty r))))
   (invalidate! el '(measure paint))
+  (hash-set! roots r #t)
   r)
+;; The roots there are, for a tool that looks at everything on screen.
+(define roots (make-weak-hasheq))
+(define (all-roots) (hash-keys roots))
 
 (define (root-theme* r)
   (define t (root-theme r))
@@ -274,6 +279,7 @@
 
 ;; For a host whose window closed. An element of r's may go into another root afterwards.
 (define (root-close! r)
+  (hash-remove! roots r)
   (for ([el (in-list (cons (root-element r) (map overlay-element (root-overlays r))))]) (set-element-owner! el #f))
   (set-root-overlays! r '())
   (set-root-wakes! r (hasheq))
