@@ -574,9 +574,29 @@ in child processes from `tests/macos/`, `tests/linux/`, `tests/windows/` and `te
 `racket/draw` bitmap (the drawing seam, #134). `tests/host-contract.rkt` checks any backend's behaviour against it;
 the test backend is checked everywhere and each OS's backend in its own checks. Every procedure given to the OS is
 made by `host/native/callback.rkt` (Cocoa's classes and blocks by `host/cocoa/ffi.rkt`, over it): it catches every
-raise, logs it and answers a default, because a raise there would unwind through the OS's own frames.
+raise, logs it and answers a default, because a raise there would unwind through the OS's own frames. Memory the OS
+writes an answer to does not move (`atomic-interior`): the call may call back, and a callback may collect (#207).
 
-Known gaps: during a live resize Cocoa and Windows run a frame inside the callback (#155, #104); Windows modal dialogs stop Racket threads (#100); frame pacing (#74, #101).
+**Loops the OS runs itself.** While a window's edge is dragged or a native menu is open, the OS loops inside the call that
+dispatched the mouse press, on the OS thread all Racket threads share. `host/native/turns.rkt` keeps them running: a backend's
+pump is a Racket thread that does nothing but dispatch, the OS is asked to call back every few milliseconds (a run-loop timer
+on Cocoa, a window timer on Windows), and that callback leaves atomic mode and lets the other threads run. Only the pump waits on top of native
+frames, so they unwind in order. A resize callback queues the new size and gives turns until the driver has presented a
+frame of it, at most 100 ms. No callback runs a frame or application code (#155).
+
+Two threads therefore make AppKit calls, though never at the same moment. What must be seen whole by the other
+(an autorelease pool, a present, an accessibility update) is atomic: `with-autorelease`.
+
+**Frame pacing.** `host/native/frame-clock.rkt` decides when a window that asked for a frame gets it: the first after a pause at
+once, the next at the display's tick, or after 100 ms when the display does not tick. On Windows an OS thread waits for the compositor
+(`DwmFlush`) and posts the tick as a message; Cocoa does not use the clock yet (#74).
+
+**Dialogs on Windows** are calls that return when the person has answered, so each runs on an OS thread of its own, which makes
+only foreign calls and posts a message at its end (`host/win32/dialogs.rkt`). Its COM calls, for the folder dialog, go through
+`host/win32/com.rkt`: `ffi/unsafe/com` keeps objects with custodians, which such a thread has not.
+
+Known gaps: frame pacing on Cocoa (#74); the Windows loops, dialogs and pacing above have not run on a Windows machine since they
+were rewritten (#54).
 
 **Packaged programs.** A program that uses Rally is packaged with `raco exe` and `raco distribute`
 (`tests/rally-packaging-test.rkt`). What Rally loads from its own folders is a runtime path, so it is copied in: the
@@ -691,7 +711,8 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
 - An action may be a check item (`#:checked?`, a boolean or a signal; `'none` is a plain command) and may have an
   icon (#156). A menu bar, a context menu and a toolbar made from one list agree: a check item in the menus,
   off or on (an unchecked toggle is a check item too, #85), a toggle in the toolbar whose state is the action's
-  signal and never the button's own, and the icon in drawn menus and on the toolbar's button.
+  signal and never the button's own, and the icon in every menu and on the toolbar's button. The native menu bars show it
+  as their system does (#189): a template image on macOS, and on Windows a bitmap in the menu's text colour.
 
 ### C1. One callback invoker (#117)
 

@@ -1,25 +1,63 @@
 #lang racket/base
 ;; The Windows backend's dialogs (layer 3): open and save dialogs (comdlg32's GetOpenFileNameW and
-;; GetSaveFileNameW, which show the Explorer-style dialog) and alerts (comctl32 6's
-;; TaskDialogIndirect, which takes the buttons' own labels).
+;; GetSaveFileNameW, which show the Explorer-style dialog), the folder dialog (the shell's
+;; IFileOpenDialog, since comdlg32 has none; rally #250) and alerts (comctl32 6's TaskDialogIndirect, which
+;; takes the buttons' own labels).
 ;;
-;;   (run-file-dialog hwnd mode title directory name filters multiple?) -> (listof path-string) or #f
-;;   (run-task-dialog hwnd message detail buttons default title) -> 0-based index or #f (dismissed)
+;;   (file-dialog hwnd mode title directory name filters multiple?) -> dialog
+;;       its answer: (listof path-string), or #f when cancelled. To choose a folder ('folder), name and
+;;       filters mean nothing
+;;   (alert-dialog hwnd message detail buttons default title) -> dialog
+;;       its answer: the 0-based index of the button, or #f when dismissed
+;;   (open-dialog! d closed!)    shows d over hwnd (#f: over no window) and returns at once. closed! is
+;;       called on another OS thread when the person has closed it, so it may only make foreign calls
+;;   (dialog-answer! d)          after closed!, on Racket's OS thread, once: the answer; frees d's memory
 ;;   (task-dialog-available?) -> boolean
 ;;
-;; Both are modal: they return when the person closes the dialog, and Windows runs its own message
-;; loop meanwhile, so Rally's windows still get their messages (the backend's window procedure
-;; queues them and repaints from the last frame) but Racket's threads wait. The backend therefore
-;; runs them from its pump, never from inside a window procedure (rally tech-debt: modal dialogs
-;; freeze Racket's threads).
+;; Windows' dialogs are modal: the call returns when the person closes the dialog. So each gets an OS
+;; thread of its own (ffi/unsafe/os-thread) and Racket's threads, all on the main one, go on (rally #100).
+;; A window and the dialog over it may belong to different threads: Windows disables the window
+;; meanwhile, as on one. A dialog is made in three steps, since the OS thread may run no Racket code
+;; to speak of: everything the call reads is made before, in memory that does not move; the OS thread
+;; makes only foreign calls; the answer is read after.
 ;;
 ;; comctl32 6 needs an activation context naming it. A program's manifest usually gives one;
 ;; racket.exe's does not, so this makes one from comctl6.manifest (beside this module) and loads
 ;; comctl32 6 under it. Without it, alerts fall back to MessageBoxW,
 ;; whose buttons are Windows' own (OK, Cancel, Yes, No): the labels are lost, not the choice.
-(require racket/string racket/runtime-path ffi/unsafe "ffi.rkt")
+(require (rename-in racket/contract/base [-> c:->]) racket/string racket/runtime-path ffi/unsafe ffi/unsafe/os-thread "ffi.rkt" "com.rkt")
 (define-runtime-path manifest "comctl6.manifest")
-(provide run-file-dialog run-task-dialog task-dialog-available?)
+(provide (contract-out
+          [dialog? (c:-> any/c boolean?)]
+          [file-dialog (c:-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
+                             (listof (list/c string? (listof string?))) boolean? dialog?)]
+          [alert-dialog (c:-> any/c string? (or/c #f string?) (and/c (listof string?) pair?)
+                              (or/c #f exact-nonnegative-integer?) (or/c #f string?) dialog?)]
+          [open-dialog! (c:-> dialog? procedure? void?)]   ; flat: a wrapper would run on the OS thread
+          [dialog-answer! (c:-> dialog? any/c)]
+          [task-dialog-available? (c:-> boolean?)]))
+
+;; show!: on the dialog's OS thread, foreign calls only, gives a raw result; read: of that result, the
+;; answer; owned: raw memory to free after; closed: an OS semaphore, posted once result is set
+(struct dialog (show! read owned closed [result #:mutable]) #:authentic)
+(define (make-dialog show! read owned) (dialog show! read owned (make-os-semaphore) #f))
+
+(define (open-dialog! d closed!)
+  (call-in-os-thread
+   (lambda ()
+     ;; a thread starts with the process's awareness, which racket.exe's manifest may have chosen
+     (SetThreadDpiAwarenessContext DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
+     (define com (CoInitializeEx #f COINIT_APARTMENTTHREADED))   ; the file dialogs are the shell's
+     (set-dialog-result! d ((dialog-show! d)))
+     (unless (negative? com) (CoUninitialize))
+     (os-semaphore-post (dialog-closed d))
+     (closed!)))
+  (void))
+
+(define (dialog-answer! d)
+  (os-semaphore-wait (dialog-closed d))   ; posted already: what makes the other thread's writes seen here
+  (begin0 ((dialog-read d) (dialog-result d))
+          (for-each free (dialog-owned d))))
 
 ;; ---- file dialogs -----------------------------------------------------------------------------------
 (define max-units 32768)
@@ -41,7 +79,12 @@
   (values s (+ i (string-utf-16-length s) 1)))
 (define (string-utf-16-length s) (for/sum ([c (in-string s)]) (if (> (char->integer c) #xFFFF) 2 1)))
 
-(define (run-file-dialog hwnd mode title dir name filters multiple?)
+(define (file-dialog hwnd mode title dir name filters multiple?)
+  (if (eq? mode 'folder)
+      (folder-dialog hwnd title dir multiple?)
+      (open-or-save-dialog hwnd mode title dir name filters multiple?)))
+
+(define (open-or-save-dialog hwnd mode title dir name filters multiple?)
   (define file (malloc (* 2 max-units) 'raw))
   (memset file 0 (* 2 max-units))
   (when name
@@ -61,13 +104,14 @@
                         0 0
                         (let ([e (and (eq? mode 'save) (default-extension filters))]) (and e (own! (wide-string e))))
                         0 #f #f #f 0 0))
-  (dynamic-wind
-   void
-   (lambda ()
-     (define ok? (not (zero? ((if (eq? mode 'save) GetSaveFileNameW GetOpenFileNameW) ofn))))
+  (define show (if (eq? mode 'save) GetSaveFileNameW GetOpenFileNameW))
+  ;; result: #t, or the thread's own error code, 0 for cancelled
+  (make-dialog
+   (lambda () (if (zero? (show ofn)) (CommDlgExtendedError) #t))
+   (lambda (result)
      (cond
-       [(not ok?)
-        (define err (CommDlgExtendedError))
+       [(not (eq? result #t))
+        (define err result)
         (unless (zero? err) (log-warning "rally win32: file dialog failed: CommDlgExtendedError ~a" err))
         #f]
        [else
@@ -79,11 +123,79 @@
         (if (null? rest)
             (list first)
             (for/list ([n (in-list rest)]) (path->string (build-path first n))))]))
-   (lambda () (for-each free owned))))
+   owned))
+
+;; ---- the folder dialog --------------------------------------------------------------------------------
+(define CLSID_FileOpenDialog (guid "DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7"))
+(define IID_IFileOpenDialog (guid "D57C7288-D4AD-4768-BE02-9D969532D960"))
+(define IID_IShellItem (guid "43826D1E-E718-42EE-BC55-A1E261C37BFE"))
+;; IFileOpenDialog's methods, IShellItemArray's and IShellItem's, by their places in shobjidl_core.h
+(define dialog-show (com-method 3 _HWND))
+(define dialog-set-options! (com-method 9 _DWORD))
+(define dialog-options (com-method 10 _pointer))
+(define dialog-set-folder! (com-method 12 _pointer))
+(define dialog-set-title! (com-method 17 _pointer))
+(define dialog-results (com-method 27 _pointer))
+(define items-count (com-method 7 _pointer))
+(define items-at (com-method 8 _DWORD _pointer))
+(define item-display-name (com-method 5 _uint32 _pointer))
+(define FOS_NOCHANGEDIR #x8) (define FOS_PICKFOLDERS #x20) (define FOS_FORCEFILESYSTEM #x40)
+(define FOS_ALLOWMULTISELECT #x200) (define FOS_PATHMUSTEXIST #x800)
+(define SIGDN_FILESYSPATH #x80058000)
+(define ERROR_CANCELLED (- #x800704C7 #x100000000))   ; as an HRESULT
+
+(define (folder-dialog hwnd title dir multiple?)
+  (define out (malloc 8 'raw))   ; where each call leaves its answer
+  (define title* (and title (wide-string title)))
+  ;; the shell reads no forward slashes
+  (define dir* (and dir (wide-string (string-replace dir "/" "\\"))))
+  (define options (bitwise-ior FOS_PICKFOLDERS FOS_FORCEFILESYSTEM FOS_NOCHANGEDIR FOS_PATHMUSTEXIST
+                               (if multiple? FOS_ALLOWMULTISELECT 0)))
+  ;; hr: what the call that leaves an object in out answered; use gets the object, which is then released.
+  ;; A failed call's hr is the value
+  (define (with-object hr use)
+    (cond [(negative? hr) hr]
+          [else (define object (ptr-ref out _pointer))
+                (begin0 (use object) (com-release! object))]))
+  (define (path-of item)
+    (define hr (item-display-name item SIGDN_FILESYSPATH out))
+    (if (negative? hr) hr (ptr-ref out _pointer)))
+  (define (paths-of items)
+    (define hr (items-count items out))
+    (if (negative? hr)
+        hr
+        (for/list ([i (in-range (ptr-ref out _uint32))]) (with-object (items-at items i out) path-of))))
+  (make-dialog
+   ;; result: an HRESULT, or for each folder its path (the shell's memory) or the HRESULT that kept it back
+   (lambda ()
+     (with-object
+      (CoCreateInstance CLSID_FileOpenDialog #f CLSCTX_INPROC_SERVER IID_IFileOpenDialog out)
+      (lambda (d)
+        (ptr-set! out _uint32 0)
+        (dialog-options d out)
+        (dialog-set-options! d (bitwise-ior options (ptr-ref out _uint32)))
+        (when title* (dialog-set-title! d title*))
+        ;; a folder that is not there: the dialog opens where it last did
+        (when dir*
+          (with-object (SHCreateItemFromParsingName dir* #f IID_IShellItem out) (lambda (item) (dialog-set-folder! d item))))
+        (define hr (dialog-show d hwnd))
+        (if (negative? hr) hr (with-object (dialog-results d out) paths-of)))))
+   (lambda (result)
+     (define (failed hr) (log-warning "rally win32: folder dialog failed: HRESULT ~a" (number->string (bitwise-and hr #xFFFFFFFF) 16)))
+     (cond
+       [(eqv? result ERROR_CANCELLED) #f]
+       [(number? result) (failed result) #f]
+       [else
+        (define paths
+          (for/fold ([acc '()] #:result (reverse acc)) ([p (in-list result)])
+            (cond [(number? p) (failed p) acc]
+                  [else (begin0 (cons (wide-z->string p) acc) (CoTaskMemFree p))])))
+        (and (pair? paths) paths)]))
+   (filter values (list out title* dir*))))
 
 ;; ---- alerts -----------------------------------------------------------------------------------------
 (define _TaskDialogIndirect
-  (_wfun _TASKDIALOGCONFIG-pointer (button : (_ptr o _int)) _pointer _pointer -> (hr : _HRESULT) -> (values hr button)))
+  (_wfun #:blocking? #t _TASKDIALOGCONFIG-pointer _pointer _pointer _pointer -> _HRESULT))
 (define INVALID_HANDLE_VALUE (cast -1 _intptr _pointer))
 
 ;; (cons activation-context TaskDialogIndirect) or #f, found once
@@ -111,12 +223,12 @@
       v)))
 (define (task-dialog-available?) (and (task-dialog) #t))
 
-(define (run-task-dialog hwnd message detail buttons default title)
+(define (alert-dialog hwnd message detail buttons default title)
   (define td (task-dialog))
-  (if td (run-task-dialog* td hwnd message detail buttons default title) (run-message-box hwnd message detail buttons title)))
+  (if td (labelled-alert td hwnd message detail buttons default title) (message-box hwnd message detail buttons title)))
 
 (define first-id 100)
-(define (run-task-dialog* td hwnd message detail buttons default title)
+(define (labelled-alert td hwnd message detail buttons default title)
   (define button-texts (map wide-string buttons))
   (define-values (msg det ttl) (values (wide-string message) (and detail (wide-string detail)) (and title (wide-string title))))
   (define strings (append button-texts (filter values (list msg det ttl))))
@@ -129,27 +241,34 @@
                            ttl #f msg det
                            (length buttons) bs (if default (+ first-id default) 0)
                            0 #f 0 #f #f #f #f #f #f #f 0 0))
-  (define cookie (ActivateActCtx (car td)))
-  (define-values (hr button)
-    (dynamic-wind void
-                  (lambda () ((cdr td) cfg #f #f))
-                  (lambda ()
-                    (when cookie (DeactivateActCtx 0 cookie))
-                    (free bs)
-                    (for-each free strings))))
-  (cond
-    [(negative? hr) (log-warning "rally win32: TaskDialogIndirect failed: ~x" hr) #f]
-    [(<= first-id button (+ first-id (length buttons) -1)) (- button first-id)]
-    [else #f]))   ; IDCANCEL: Escape or the close box
+  (define pressed (malloc 4 'raw))
+  (ptr-set! pressed _int 0)
+  (make-dialog
+   (lambda ()
+     (define cookie (ActivateActCtx (car td)))   ; a thread's own
+     (define hr ((cdr td) cfg pressed #f #f))
+     (when cookie (DeactivateActCtx 0 cookie))
+     hr)
+   (lambda (hr)
+     (define button (ptr-ref pressed _int))
+     (cond
+       [(negative? hr) (log-warning "rally win32: TaskDialogIndirect failed: ~x" hr) #f]
+       [(<= first-id button (+ first-id (length buttons) -1)) (- button first-id)]
+       [else #f]))   ; IDCANCEL: Escape or the close box
+   (list* pressed bs strings)))
 
 ;; MessageBoxW: OK, OK/Cancel or Yes/No/Cancel, by how many buttons; the labels are Windows'
-(define (run-message-box hwnd message detail buttons title)
+(define (message-box hwnd message detail buttons title)
   (define n (length buttons))
   (define type (case n [(1) 0] [(2) 1] [else 3]))   ; MB_OK, MB_OKCANCEL, MB_YESNOCANCEL
-  (define r (MessageBoxW hwnd (wide-string (if detail (string-append message "\n\n" detail) message) 'atomic-interior)
-                        (wide-string (or title "") 'atomic-interior) type))
-  ;; IDOK 1, IDCANCEL 2, IDYES 6, IDNO 7
-  (case n
-    [(1) (and (= r 1) 0)]
-    [(2) (case r [(1) 0] [(2) 1] [else #f])]
-    [else (case r [(6) 0] [(7) 1] [else #f])]))
+  (define words (wide-string (if detail (string-append message "\n\n" detail) message)))
+  (define caption (wide-string (or title "")))
+  (make-dialog
+   (lambda () (MessageBoxW hwnd words caption type))
+   (lambda (r)
+     ;; IDOK 1, IDCANCEL 2, IDYES 6, IDNO 7
+     (case n
+       [(1) (and (= r 1) 0)]
+       [(2) (case r [(1) 0] [(2) 1] [else #f])]
+       [else (case r [(6) 0] [(7) 1] [else #f])]))
+   (list words caption)))

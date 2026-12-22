@@ -13,15 +13,16 @@
 ;; Instantiating this module opens AppKit, so only host/window.rkt loads it, on macOS.
 (require ffi/unsafe racket/class racket/draw
          "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt"
-         "../../geom.rkt" "../native/backend.rkt")
-(provide cocoa-backend window-ns-view window-ns-window window-composition window-presented-argb
+         "../../geom.rkt" "../native/backend.rkt" "../native/turns.rkt")
+(provide cocoa-backend use-private-pasteboard! window-ns-view window-ns-window window-composition window-presented-argb
          window-present-path window-accessibility window-closed? window-cursor)
 
 (import-class NSObject NSView NSWindow NSArray NSTrackingArea NSPasteboard NSEvent NSScreen NSCursor)
 
 ;; ---- a window's state -----------------------------------------------------------------------------
 
-(struct window (ns-window ns-view presenter render-now
+(struct window (ns-window ns-view presenter
+                [shown #:mutable]          ; the size of the last frame presented, (cons w h) in points, or #f
                 [caret #:mutable]          ; the caret (points, y down) the driver last set, or #f
                 [composition #:mutable]    ; (vector text start length) or #f
                 [accessibility #:mutable]  ; accessibility.rkt's bridge, or #f
@@ -214,25 +215,27 @@
       (guarded (void)
         (define w (owner-of self))
         (when w
-          (cond
-            ;; AppKit's live-resize loop: no Racket thread runs until the mouse is released, so the
-            ;; driver's frame runs here, inside this callback, in atomic mode (backend.rkt says what
-            ;; that asks of a frame)
-            [(tell #:type _BOOL self inLiveResize) ((window-render-now w))]
-            [else (define-values (vw vh) (size-of w))
-                  (queue-event! (host-resize w vw vh (scale-of w)))])))]
+          (define-values (vw vh) (size-of w))
+          (queue-event! (host-resize w vw vh (scale-of w)))
+          ;; the person is dragging the edge: AppKit shows the new frame when this returns, so the driver
+          ;; gets the time to draw the content for it, on its own thread
+          (when (tell #:type _BOOL self inLiveResize)
+            (define size (cons (ceiling vw) (ceiling vh)))
+            (give-turns #:until (lambda () (or (window-closed? w) (equal? (window-shown w) size))) #:most slowest-frame))))]
   [-a _void (windowDidChangeBackingProperties: [_id n])
       (guarded (void) (let ([w (owner-of self)])
                         (when w (define-values (vw vh) (size-of w)) (queue-event! (host-resize w vw vh (scale-of w))))))]
   [-a _void (windowDidBecomeKey: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (queue-event! (host-focus w #t)))))]
   [-a _void (windowDidResignKey: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (queue-event! (host-focus w #f)))))])
 
+(define slowest-frame 100)   ; ms a live resize waits for the content to follow
+
 ;; ---- the backend's operations ---------------------------------------------------------------------
 
 (define NSTitledWindowMask 1) (define NSClosableWindowMask 2) (define NSMiniaturizableWindowMask 4)
 (define NSResizableWindowMask 8) (define NSBackingStoreBuffered 2)
 
-(define (open-window title width height render-now)
+(define (open-window title width height)
   (with-autorelease
     (define frame (make-NSRect (make-NSPoint 0.0 0.0) (make-NSSize (exact->inexact width) (exact->inexact height))))
     (define nswin (tell (tell RallyWindow alloc)
@@ -258,7 +261,7 @@
     (tellv view addTrackingArea: ta)
     (tellv ta release)
     (tellv nswin center)
-    (define w (window nswin view (make-presenter view) render-now #f #f #f #f #f 'default))
+    (define w (window nswin view (make-presenter view) #f #f #f #f #f #f 'default))
     (set-ivar! view owner w)
     (set-ivar! nswin owner w)
     (set! windows (cons w windows))
@@ -269,13 +272,14 @@
 
 (define (window-close! w)
   (unless (window-closed? w)
-    (set-window-closed?! w #t)
-    (set! windows (remq w windows))
-    (when (window-accessibility w) (ax-detach! (window-accessibility w)))
-    (set-ivar! (window-ns-view w) owner #f)
-    (set-ivar! (window-ns-window w) owner #f)
-    (tellv (window-ns-window w) orderOut: #f)
-    (tellv (window-ns-window w) close)))
+    (with-autorelease
+      (set-window-closed?! w #t)
+      (set! windows (remq w windows))
+      (when (window-accessibility w) (ax-detach! (window-accessibility w)))
+      (set-ivar! (window-ns-view w) owner #f)
+      (set-ivar! (window-ns-window w) owner #f)
+      (tellv (window-ns-window w) orderOut: #f)
+      (tellv (window-ns-window w) close))))
 
 ;; No frame clock yet: a frame asked for is answered at the next pump (rally issue on vsync pacing).
 (define (request-frame! w)
@@ -283,7 +287,10 @@
     (set-window-frame-queued?! w #t)
     (queue-event! (host-frame w))))
 
-(define (present! w bm damage) (present-bitmap! (window-presenter w) bm damage))
+;; Whole, as far as AppKit's own drawing of the layer (updateLayer) can see
+(define (present! w bm damage)
+  (with-autorelease (present-bitmap! (window-presenter w) bm damage))
+  (set-window-shown! w (cons (exact->inexact (send bm get-width)) (exact->inexact (send bm get-height)))))
 
 ;; A frame event handed to the driver is no longer queued: the next request queues another (the
 ;; driver presents only when something was damaged, so presenting cannot be what clears it).
@@ -305,15 +312,21 @@
                             (lambda (id action arg) (queue-event! (host-accessibility-action w id action arg)))))
   (set-window-accessibility! w b)
   (define first (full))
-  (when first (ax-update! b first))
-  (lambda (u) (ax-update! b u)))
+  (define (update! u) (with-autorelease (ax-update! b u)))   ; whole, as far as a client asking can see
+  (when first (update! first))
+  update!)
 
 (define-appkit NSPasteboardTypeString _id)
+;; The system's pasteboard; the host checks use one of their own, so they neither touch the person's nor meet another
+;; run of themselves there.
+(define private-pasteboard #f)
+(define (use-private-pasteboard!) (set! private-pasteboard (with-autorelease (tell (tell NSPasteboard pasteboardWithUniqueName) retain))))
+(define (pasteboard) (or private-pasteboard (tell NSPasteboard generalPasteboard)))
 (define (clipboard-text)
-  (with-autorelease (tell #:type _NSString (tell NSPasteboard generalPasteboard) stringForType: NSPasteboardTypeString)))
+  (with-autorelease (tell #:type _NSString (pasteboard) stringForType: NSPasteboardTypeString)))
 (define (set-clipboard-text! s)
   (with-autorelease
-    (define pb (tell NSPasteboard generalPasteboard))
+    (define pb (pasteboard))
     (tellv pb clearContents)
     (void (tell #:type _BOOL pb setString: #:type _NSString s forType: NSPasteboardTypeString))))
 

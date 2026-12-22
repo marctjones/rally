@@ -2,10 +2,10 @@
 ;; The Cocoa host's checks (macOS, RALLY_HOST=cocoa, a process of its own: tests/rally-cocoa-host-test.rkt
 ;; runs this). Input is synthesized as NSEvents sent to the window and its view, as AppKit sends them;
 ;; the input method and VoiceOver are driven through the very methods they call on the view. What a
-;; person must still check by hand (2x on a Retina display, a live resize, VoiceOver speaking,
+;; person must still check by hand (2x on a Retina display, VoiceOver speaking,
 ;; typing Japanese with the system's input method) is listed in the findings for rally #52.
-(require rackunit racket/class racket/draw ffi/unsafe ffi/unsafe/objc
-         "../../geom.rkt" "../../element.rkt" "../../layout.rkt" "../../root.rkt" "../../action.rkt" "../../menu-bar.rkt"
+(require rackunit racket/class racket/draw racket/list ffi/unsafe ffi/unsafe/objc
+         "../../geom.rkt" "../../element.rkt" "../../signal.rkt" "../../layout.rkt" "../../root.rkt" "../../action.rkt" "../../menu-bar.rkt"
          "../../controls/simple.rkt" "../../controls/toolbar.rkt" "../../elements/text-field.rkt" "../../elements/slider.rkt" "../../elements/progress.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-ask-choice! native-window-handle native-window-frame-times open-windows)
@@ -23,7 +23,7 @@
 (define _NSRect (from "ffi.rkt" '_NSRect)) (define _NSRange (from "ffi.rkt" '_NSRange))
 (define make-NSRange (from "ffi.rkt" 'make-NSRange))
 (define NSRect-origin (from "ffi.rkt" 'NSRect-origin)) (define NSRect-size (from "ffi.rkt" 'NSRect-size))
-(define NSSize-width (from "ffi.rkt" 'NSSize-width))
+(define NSSize-width (from "ffi.rkt" 'NSSize-width)) (define _NSSize (from "ffi.rkt" '_NSSize))
 (define _NSString (from "ffi.rkt" '_NSString))
 (define ns->string (from "ffi.rkt" 'ns->string))
 (define view-of (from "backend.rkt" 'window-ns-view))
@@ -33,14 +33,16 @@
 (define composition-of (from "backend.rkt" 'window-composition))
 (define menu-bar-items (from "menu.rkt" 'menu-bar-items))
 (define menu-item-state (from "menu.rkt" 'menu-item-state))
+(define menu-item-icon (from "menu.rkt" 'menu-item-icon))
 (define perform-menu-command! (from "menu.rkt" 'perform-menu-command!))
 (define NSEvent (objc_lookUpClass "NSEvent"))
 (define _NSUInteger _ulong) (define _NSInteger _long)
 
+((from "backend.rkt" 'use-private-pasteboard!))   ; the person's clipboard is left alone
 (define (settle [n 6]) (for ([_ (in-range n)]) (run-host-step! #:timeout 0.02)))
 
-;; the backend meets the host contract; the clipboard is the person's, so it is left alone here
-(check-host-contract (from "backend.rkt" 'cocoa-backend))
+;; the backend meets the host contract, with a clipboard of the checks' own
+(check-host-contract (from "backend.rkt" 'cocoa-backend) #:clipboard? #t)
 
 ;; ---- the window ------------------------------------------------------------------------------------
 
@@ -226,6 +228,23 @@
   (settle)
   (check-equal? ran 1 "a command's action runs on the driver's thread"))
 
+(test-case "a command's icon is in the menu bar, one image for each name, and goes when the command has none (#189)"
+  (define (bar . icons)
+    (menu-bar (bar-menu "File" (for/list ([i icons] [n (in-naturals)]) (menu-command (format "Item ~a" n) void #:icon i)))))
+  (define (item n) (list-ref (menu-bar-items) (add1 n)))
+  (define (width) (NSSize-width (tell #:type _NSSize (tell (item 0) menu) size)))
+  (set-menu-bar! (bar #f #f #f))
+  (define plain-width (width))
+  (set-menu-bar! (bar 'search 'add 'search))
+  (check-equal? (map menu-item-icon '("Item 0" "Item 1" "Item 2")) '(search add search))
+  (define image (tell (item 0) image))
+  (check-true (ptr-equal? image (tell (item 2) image)))
+  (check-true (tell #:type _BOOL image isTemplate) "drawn in the menu's colours")
+  (check-equal? (NSSize-width (tell #:type _NSSize image size)) 16.0)
+  (check-true (> (width) plain-width) "the menu makes room for it")
+  (set-menu-bar! (bar #f 'search 'add))
+  (check-equal? (map menu-item-icon '("Item 0" "Item 1" "Item 2")) '(#f search add)))
+
 (test-case "submenus: nested to any depth, updated in place, commands inside run; one that is off disables its commands"
   (define ran '())
   (define (did what) (lambda () (set! ran (cons what ran))))
@@ -268,7 +287,6 @@
   (define edit (for/list ([id '(select-all cut)] [key '(#\a #\x)])
                  (action id (symbol->string id) #:keys `((meta ,key)) #:edit id #:enabled? #f #:run (lambda () (set! ran (cons id ran))))))
   (define plain (action 'plain "Plain" #:run (lambda () (set! ran (cons 'plain ran)))))
-  (define kept (clipboard-text))
   (set-menu-bar! (menu-bar (bar-menu "Edit" edit plain)))
   (define other (text-field "second"))
   (define w3 (open-window (column other) #:width 200 #:height 80 #:theme light-theme))
@@ -289,8 +307,7 @@
   (check-equal? (clipboard-text) "second")
   (window-close! w3) (settle)
   (perform-menu-command! "Plain") (settle)
-  (check-equal? ran '(plain))
-  (set-clipboard-text! (or kept "")))
+  (check-equal? ran '(plain)))
 
 (test-case "the pointer's shape reaches the view, which has a cursor rectangle of it (#64)"
   (define shape (from "backend.rkt" 'window-cursor))
@@ -315,7 +332,6 @@
   (check-equal? (reverse log) '(soon after)))
 
 (test-case "the clipboard is NSPasteboard's; the appearance is NSApp's"
-  (define before (clipboard-text))   ; the person's: what is text of it is put back
   (set-clipboard-text! "rally on cocoa")
   (check-equal? (clipboard-text) "rally on cocoa")
   ;; and it is what a field copies to and pastes from (#184)
@@ -327,7 +343,6 @@
   (type! "!" 18) (command! "a" 0) (command! "c" 8)
   (check-equal? (clipboard-text) "rally on cocoa!")
   (set-text-field-value! name held)
-  (when before (set-clipboard-text! before))
   (check-not-false (memq (system-appearance) '(light dark))))
 
 (test-case "a panel's file types come from the filters' *.ext globs"
@@ -410,6 +425,74 @@
   (check-true (window-closed? w))
   (printf "cocoa host: ~a frames, median ~a ms\n" (length (native-window-frame-times w))
           (let ([l (sort (native-window-frame-times w) <)]) (if (null? l) 0 (list-ref l (quotient (length l) 2))))))
+
+(define in-atomic-mode? (dynamic-require 'ffi/unsafe/atomic 'in-atomic-mode?))
+;; Mouse events in a window's own coordinates, put in AppKit's queue as the window server puts them, so the loop
+;; AppKit runs while the button is down takes the later ones
+(define (post-mouse! win type x y)
+  (tellv (tell (objc_lookUpClass "NSApplication") sharedApplication) postEvent:
+         (tell NSEvent mouseEventWithType: #:type _NSUInteger type location: #:type _NSPoint (make-NSPoint (exact->inexact x) (exact->inexact y))
+               modifierFlags: #:type _NSUInteger 0 timestamp: #:type _double (/ (current-inexact-monotonic-milliseconds) 1000.0)
+               windowNumber: #:type _NSInteger (tell #:type _NSInteger win windowNumber) context: #f
+               eventNumber: #:type _NSInteger 0 clickCount: #:type _NSInteger 1 pressure: #:type _float 1.0)
+         atStart: #:type _BOOL #f))
+;; Turns the loop until done?, for at most ms
+(define (step-until done? ms)
+  (define limit (+ (current-inexact-monotonic-milliseconds) ms))
+  (let loop () (unless (or (done?) (> (current-inexact-monotonic-milliseconds) limit)) (run-host-step! #:timeout 0.02) (loop))))
+
+;; Before #155 this never ended: the loop's timers post the events that end the drag.
+(test-case "while a window's edge is dragged, timers and threads run, and the content is drawn at each size (#155)"
+  (define painted '())   ; whether each paint of it was in atomic mode
+  (define seen (signal 0))
+  (define words (text (computed (lambda () (set! painted (cons (in-atomic-mode?) painted)) (format "~a" (signal-ref seen))))))
+  (define w2 (open-window (column #:grow 1 words) #:title "Rally live resize" #:width 300 #:height 200 #:theme light-theme))
+  (define win2 (nswin-of (native-window-handle w2)))
+  (settle)
+  (define (live?) (tell #:type _BOOL win2 inLiveResize))
+  (define-values (ticks turns widths over?) (values 0 0 '() #f))
+  (define other (thread (lambda () (let loop () (sleep 0.01) (when (live?) (set! turns (add1 turns))) (loop)))))
+  (define (tick!)
+    (when (live?)
+      (set! ticks (add1 ticks))
+      (signal-set! seen ticks)
+      (set! widths (cons (root-width (window-root w2)) widths)))
+    (unless over? (call-after 10 tick!)))
+  (set! painted '())
+  (tick!)
+  (post-mouse! win2 1 299 1)
+  (for ([i (in-range 20)]) (call-after (+ 60 (* 15 i)) (lambda () (post-mouse! win2 6 (+ 299 (* 3 i)) 1))))
+  (call-after 500 (lambda () (post-mouse! win2 2 356 1) (set! over? #t)))
+  (step-until (lambda () (and over? (not (live?)))) 5000)
+  (kill-thread other)
+  (settle)
+  (check-true (> ticks 10) (format "~a timers during the drag" ticks))
+  (check-true (> turns 10) (format "~a turns of another thread" turns))
+  (check-true (> (length (remove-duplicates widths)) 5) (format "the content followed: ~a" (reverse (remove-duplicates widths))))
+  (check-= (root-width (window-root w2)) 357 1)
+  (check-true (and (pair? painted) (not (ormap values painted))) "no signal was computed in atomic mode")
+  (window-close! w2) (settle))
+
+(test-case "while a native menu is open, timers and threads run (#155)"
+  (define w2 (open-window (column #:grow 1 (text "menu")) #:title "Rally menu" #:width 200 #:height 120 #:theme light-theme))
+  (define v2 (view-of (native-window-handle w2))) (define win2 (nswin-of (native-window-handle w2)))
+  (settle)
+  (define frame ((from "ffi.rkt" 'make-NSRect) (make-NSPoint 20.0 60.0) ((from "ffi.rkt" 'make-NSSize) 120.0 26.0)))
+  (define pop (tell (tell (objc_lookUpClass "NSPopUpButton") alloc) initWithFrame: #:type _NSRect frame pullsDown: #:type _BOOL #f))
+  (for ([s '("One" "Two")]) (tellv pop addItemWithTitle: #:type _NSString s))
+  (tellv v2 addSubview: pop)
+  (define at (tell #:type _NSPoint v2 convertPoint: #:type _NSPoint (make-NSPoint 40.0 72.0) toView: #f))
+  (define (tracking?)
+    (equal? (ns->string (tell (tell (objc_lookUpClass "NSRunLoop") currentRunLoop) currentMode)) "NSEventTrackingRunLoopMode"))
+  (define-values (ticks over?) (values 0 #f))
+  (define (tick!) (when (tracking?) (set! ticks (add1 ticks))) (unless over? (call-after 10 tick!)))
+  (tick!)
+  (post-mouse! win2 1 (NSPoint-x at) (NSPoint-y at))
+  (call-after 400 (lambda () (set! over? #t) (tellv (tell pop menu) cancelTracking)))
+  (step-until (lambda () over?) 5000)
+  (settle)
+  (check-true (> ticks 10) (format "~a timers while the menu was open" ticks))
+  (window-close! w2) (settle))
 
 ;; ---- the text view (#123) ----------------------------------------------------------------------------
 
@@ -567,10 +650,11 @@
   (define hi (ffi-lib "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices"))
   (define-syntax-rule (define-ax id name type) (define id (get-ffi-obj name hi type)))
   (define-ax trusted? "AXIsProcessTrusted" (_fun -> _stdbool))
+  ;; These calls run the views' accessibility methods, where a collection may happen: what they write to must not move (#207).
   (define-ax app-of "AXUIElementCreateApplication" (_fun _int -> _pointer))
-  (define-ax value-of "AXUIElementCopyAttributeValue" (_fun _pointer _NSString (v : (_ptr o _id)) -> (e : _int) -> (and (zero? e) v)))
-  (define-ax answer-of "AXUIElementCopyParameterizedAttributeValue" (_fun _pointer _NSString _id (v : (_ptr o _id)) -> (e : _int) -> (and (zero? e) v)))
-  (define-ax questions-of "AXUIElementCopyParameterizedAttributeNames" (_fun _pointer (v : (_ptr o _id)) -> (e : _int) -> (and (zero? e) v)))
+  (define-ax value-of "AXUIElementCopyAttributeValue" (_fun _pointer _NSString (v : (_ptr o _id atomic-interior)) -> (e : _int) -> (and (zero? e) v)))
+  (define-ax answer-of "AXUIElementCopyParameterizedAttributeValue" (_fun _pointer _NSString _id (v : (_ptr o _id atomic-interior)) -> (e : _int) -> (and (zero? e) v)))
+  (define-ax questions-of "AXUIElementCopyParameterizedAttributeNames" (_fun _pointer (v : (_ptr o _id atomic-interior)) -> (e : _int) -> (and (zero? e) v)))
   (define (items a) (if a (for/list ([i (in-range (tell #:type _NSUInteger a count))]) (tell a objectAtIndex: #:type _NSUInteger i)) '()))
   (define tv (text-view (text-document "one\ntwo words\nthree") #:grow 1 #:name "Text"))
   (define w2 (open-window (column #:grow 1 tv (button "Go")) #:title "Rally AX" #:width 260 #:height 160 #:theme light-theme))
