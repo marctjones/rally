@@ -40,6 +40,12 @@
   got)
 (define (centre el) (define a (element-absolute-bounds el)) (values (exact-round (+ (rect-x a) (/ (rect-w a) 2))) (exact-round (+ (rect-y a) (/ (rect-h a) 2)))))
 
+;; a control whose error is another element's text
+(define-element complaining
+  #:intrinsic (lambda (el) (size 60 20))
+  #:role 'button
+  #:semantics (lambda (el) (semantics #:role 'button #:states '(invalid) #:relations (hasheq 'error-message '(why)))))
+
 (define ok? (gtk-available?))
 ;; GTK records the files its dialogs choose: keep them out of the user's own list, and start from none
 (define data-home (make-temporary-directory))
@@ -185,6 +191,20 @@
         (for ([k (in-list keys)] #:when (eq? (car k) 'key-up))
           (check-not-false (member (list 'key-down (cadr k)) keys)
                            (format "~a released without having been pressed (#60)" (cadr k)))))
+      (test-case "+ typed with Shift, as on a US keyboard, runs what #\\+ is bound to, and so does the number pad's (#288)"
+        (sh "setxkbmap us")
+        (define heard '())
+        (define ((hear what)) (set! heard (cons what heard)))
+        (define pad (button "Pad" #:keys (hash #\+ (hear 'plus) #\? (hear 'question) #\= (hear 'equals) '(meta #\+) (hear 'larger))))
+        (define w2 (open-native-window gtk-backend (column pad) #:title "Rally sign checks" #:width 200 #:height 80 #:theme light-theme))
+        (run 500)
+        (root-focus! (native-window-root w2) pad)
+        (sh "xdotool windowfocus $(xdotool search --name 'Rally sign checks' | head -1)") (run 300)
+        (for ([k '("shift+equal" "KP_Add" "shift+slash" "equal" "ctrl+shift+equal")]) (sh "xdotool key ~a" k) (run 200))
+        (check-equal? (reverse heard) '(plus plus question equals larger))
+        (native-window-close! w2)
+        (run 100)
+        (sh "xdotool windowfocus ~a" wid) (run 300))
       (test-case "the wheel reaches the element under the pointer"
         (define-values (tx ty) (centre wheeled))
         (sh "xdotool mousemove --window ~a ~a ~a click 5" wid tx ty) (run 300)
@@ -437,11 +457,16 @@
         (check-regexp-match #rx"frame 'Rally GTK checks'" tree)
         (check-regexp-match #rx"push button 'OK'" tree)
         (check-regexp-match #rx"entry" tree)
+        (check-equal? (length (regexp-match* #rx"(?m:^  frame )" tree)) (length (open-windows gtk-backend)) "a closed window is gone")
         (check-equal? presses (add1 before)))
       (test-case "AT-SPI reads a slider, progress bars, radio buttons, a switch and a password, and not what the password is"
         (define secret (text-field "hunter2" #:obscured? #t #:name "Password" #:described-by '(hint)))
         (define volume (slider #:name "Volume" #:value 30 #:step 5))
         (define hint (text "At least eight characters" #:key 'hint))
+        ;; what is wrong: said by the field itself, and by a text of its own that the element names
+        (define port (text-field "80" #:name "Port" #:validate (lambda (s) (and (not (string->number s)) "Enter a number"))))
+        (define why (text "Not a code we know" #:key 'why))
+        (define code (complaining #:name "Code"))
         (define w (open-native-window gtk-backend
                                       (column #:padding 8 #:gap 8
                                               volume
@@ -451,10 +476,12 @@
                                               (radio-group '("Small" "Large") #:name "Size" #:selection 1)
                                               (switch "Wifi" #:checked? #t)
                                               (switch "Bluetooth")
-                                              hint secret)
-                                      #:title "Rally GTK control checks" #:width 320 #:height 520 #:theme light-theme))
+                                              hint secret port why code)
+                                      #:title "Rally GTK control checks" #:width 320 #:height 620 #:theme light-theme))
         (define wr (native-window-root w))
         (run 800)
+        (text-field-enter-value! port "eighty")
+        (text-field-check! port)
         (root-focus! wr secret) (run 300)
         (define out (open-output-string))
         (define p (process*/ports out #f (current-error-port) python (path->string atspi-controls-check) (number->string (getpid))))
@@ -470,6 +497,8 @@
         (check-regexp-match #rx"node toggle button 'Wifi' \\['pressed'\\]" tree)
         (check-regexp-match #rx"node toggle button 'Bluetooth' \\[\\]" tree)
         (check-regexp-match #rx"node password text 'Password' [^\n]*description 'At least eight characters'" tree)
+        (check-regexp-match #rx"node entry 'Port' [^\n]*description 'Enter a number'" tree "what is wrong with a field (#167)")
+        (check-regexp-match #rx"node push button 'Code' [^\n]*description 'Not a code we know'" tree "an error-message relation (#167)")
         (check-false (regexp-match? #rx"hunter" tree) "the password is nowhere in the tree")
         (run 300)
         (check-equal? (slider-value volume) 55 "set through AT-SPI")
@@ -490,8 +519,12 @@
         (define status (text "No results" #:live 'polite))
         (define long (text-field (make-string 450 #\a) #:name "Long"))   ; several text runs
         (define refused '())
-        (define w (open-native-window gtk-backend (column #:padding 8 #:gap 8 title query status long)
-                                      #:title "Rally GTK text checks" #:width 320 #:height 200 #:theme light-theme))
+        ;; these change their value and never their name (#168)
+        (define volume (slider #:name "Level" #:value 30 #:live 'polite))
+        (define copying (progress #:name "Copying" #:value 0.4 #:live 'polite))
+        (define total (text-field "12" #:name "Total" #:live 'assertive))
+        (define w (open-native-window gtk-backend (column #:padding 8 #:gap 8 title query status long volume copying total)
+                                      #:title "Rally GTK text checks" #:width 320 #:height 360 #:theme light-theme))
         (define wr (native-window-root w))
         (run 500)
         (root-focus! wr query)
@@ -511,6 +544,12 @@
             (run 500)
             (set-property! status 'text "4 results")
             (run 500)
+            (set-property! volume 'value 35)
+            (run 500)
+            (set-property! copying 'value 0.8)
+            (run 500)
+            (set-text-field-value! total "13")
+            (run 500)
             (write-string "go\n" in) (flush-output in)
             (let loop () (when (eq? (subprocess-status p) 'running) (run 50) (loop)))
             (thread-wait reader)
@@ -525,7 +564,7 @@
             (define selection (accessibility-node-read-content (accessibility-root query)))
             (check-equal? (list (text-content-anchor selection) (text-content-caret selection)) '(0 2)
                           "a selection asked for over AT-SPI")
-            (check-regexp-match #rx"announced \\['3 results', '4 results'\\]" s "once each"))
+            (check-regexp-match #rx"announced \\['3 results', '4 results', '35', '80%', '13'\\]" s "once each"))
           #:logger (current-logger) 'error)
         (check-equal? refused '() "AccessKit took every update")
         (native-window-close! w)

@@ -1,10 +1,12 @@
 #!/bin/bash
 # Runs the GTK 4 host's checks (tests/linux/gtk-host-checks.rkt, rally #53) the way CI does: in a
 # D-Bus session of their own with an AT-SPI bus and a stand-in settings portal, first on Xvfb (X11),
-# then on a headless Weston (Wayland) at scale 2. Usage, from the repository's root:
+# then on a headless Weston (Wayland) at scale 2, then on Sway (Wayland) in an Xvfb, which has a pointer and a keyboard and
+# takes commands: dragging, a display whose scale changes, and the demo editor as a program. Usage, from the repository's root:
 #   dbus-run-session -- tools/gtk-host-checks.sh
 # Needs: Xvfb (xvfb-run), weston, at-spi2-core, python3 with gi (Gio, Atspi), xdotool, and
-# native/rally-accesskit built (cargo build --release there) for the accessibility check.
+# native/rally-accesskit built (cargo build --release there) for the accessibility check. Sway's part needs sway and
+# xdotool, and the demo editor on X11 xprop.
 set -u
 cd "$(dirname "$0")/.."
 status=0
@@ -28,6 +30,7 @@ portal_ready
 
 echo "== X11 (Xvfb)"
 RALLY_FAKE_PORTAL=1 xvfb-run -a -s "-screen 0 1280x1024x24" raco test tests/linux/gtk-host-checks.rkt || status=1
+xvfb-run -a -s "-screen 0 1280x1024x24" raco test tests/linux/demo-editor-checks.rkt || status=1
 
 echo "== Wayland (headless Weston, scale 2)"
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-$(mktemp -d)}
@@ -42,6 +45,29 @@ if command -v weston >/dev/null; then
   kill $weston
 else
   echo "skipped: weston is not installed"
+fi
+
+echo "== Wayland (Sway)"
+if command -v sway >/dev/null && command -v xdotool >/dev/null; then
+  config=$(mktemp)
+  printf '%s\n' 'output * mode --custom 1280x1024 scale 1' 'default_border none' 'xwayland disable' 'focus_follows_mouse no' >"$config"
+  export RALLY_SWAY_CONFIG=$config
+  xvfb-run -a -s "-screen 0 1280x1024x24" bash -c '
+    export RALLY_SWAY_DISPLAY=$DISPLAY SWAYSOCK=$XDG_RUNTIME_DIR/rally-sway.sock
+    WLR_BACKENDS=x11 WLR_RENDERER=pixman sway -c "$RALLY_SWAY_CONFIG" >/tmp/rally-sway.log 2>&1 &
+    sway=$!
+    for _ in $(seq 50); do swaymsg -t get_version >/dev/null 2>&1 && break; sleep 0.1; done
+    unset DISPLAY
+    # sway takes the first free name
+    export WAYLAND_DISPLAY=$(cd "$XDG_RUNTIME_DIR" && ls -t wayland-* | grep -v lock | head -1) GDK_BACKEND=wayland
+    status=0
+    raco test tests/linux/gtk-sway-checks.rkt || status=1
+    raco test tests/linux/demo-editor-checks.rkt || status=1
+    kill $sway
+    exit $status' || status=1
+  rm "$config"
+else
+  echo "skipped: sway or xdotool is not installed"
 fi
 kill $portal
 exit $status

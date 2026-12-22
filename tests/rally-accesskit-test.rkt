@@ -4,7 +4,7 @@
 ;; parser takes them is checked where the library is built (tests/linux/, tests/windows/).
 (require rackunit racket/list
          "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt"
-         "../elements/text.rkt" "../elements/text-view.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt" "../item-source.rkt"
+         "../elements/text.rkt" "../elements/text-view.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt" "../elements/progress.rkt" "../item-source.rkt"
          "../theme/default.rkt" "../host/headless.rkt" "../host/native/accesskit.rkt")
 
 (define (json-of tree)
@@ -93,6 +93,16 @@
   (check-equal? (map cdr first-said) '(("two" "polite")))
   (check-equal? (map cdr second-said) '(("three" "polite")))
   (check-not-equal? (map car first-said) (map car second-said)))
+
+(test-case "a live control is announced as it is read: the words for its value, not the number (#168)"
+  (define bar (progress #:name "Copying" #:value 0.4 #:live 'polite))
+  (define hl (make-headless (column bar) #:theme light-theme))
+  (define got #f)
+  (define s (attach-accessibility! (headless-root hl) (lambda (u) (set! got u))))
+  (set-property! bar 'value 0.8)
+  (headless-frame! hl)
+  (detach-accessibility! s)
+  (check-equal? (accessibility-update-announcements got) '((polite . "80%"))))
 
 (test-case "a description comes from what describes, and a sorted heading says which way (#167, #287)"
   (define hint (text "At least eight characters" #:key 'h))
