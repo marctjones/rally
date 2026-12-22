@@ -2,6 +2,80 @@
 
 Rally is in beta: names and behaviour may change from one version to the next. The newest version is first.
 
+## 0.7, beta (draft, not released)
+
+Windows and Linux brought up to the Mac. Nearly all of what 0.6 listed as never run there has run now, and what that found is fixed.
+
+**What to know first**
+
+- A program written for 0.6.1 needs no change. Its pixels change on Windows and Linux.
+- The libraries have to be installed again, from
+  [rally-native-0.7](https://github.com/marctjones/rally/releases/tag/rally-native-0.7): the Skia fixes below are in them. Where the ones
+  for 0.6.1 are installed, give the new address to `raco pkg update`. On Linux, Skia needs glibc 2.35 or later.
+- Windows was tried on GitHub's machines, with the whole test suite, real windows and made-up input. Nobody has used it there by hand.
+- Linux was tried on GNOME Shell 46 and KDE's KWin 5.27, in a virtual machine without a real screen or a graphics card. The whole test suite has
+  not run on Linux with Skia.
+- TO FILL IN at the release: the results of the test suite on the Mac and of the last Windows run, with the commit each ran on; and whether
+  contrast themes and animations passed there (#306), which failed in run 6.
+
+### New
+
+**Windows**
+
+- Text, files and a program's own values can be dragged to and from other programs (#311).
+- The interface follows the person's contrast theme, their setting for animations and the system's interface font (#306).
+- A program made with `raco rally-bundle` has a manifest of its own: sharp on every screen, today's dialogs, UTF-8 and long paths (#103).
+
+**Linux**
+
+- A second start brings the window it opened, or the one last used, to the front (#344).
+- `reveal!` in `rally-platform` shows a file without `gdbus` or `dbus-send` (#99).
+- Where systemd runs the session with cgroup v2, a worker's memory limit holds for the worker and what it starts together. From systemd 253 on,
+  `worker-memory-limited?` says when that limit ended it. Elsewhere both are as before (#94).
+
+### Fixed
+
+- Skia on Windows and Linux: a part of a window drawn again now matches the whole, no lines are left behind at scales such as 125%, 150% and 175%,
+  outlines are whole pixels wide, and a tab is as wide as eight spaces (#371, #382).
+- Linux: a window that opens in the background is no longer told that it is the active one (#316).
+
+### Seen to work for the first time
+
+These came with 0.6 or 0.6.1 and had only been compiled for the system named.
+
+**On Windows**
+
+- Popups that reach past the window's edge, and menus inside menus in the menu bar (#295, #194).
+- Composing Japanese with Windows' own input method (#102).
+- One running copy: a second start hands its file to the first (#344).
+- The installer: it installs for one person, is offered for the program's files, and removes itself again (#349).
+- 200 windows opened and closed, twice, leave no handle behind (#113).
+- Another program reads a window's content and presses its buttons through UI Automation, the way a screen reader does.
+
+**On Linux**
+
+- Skia, on X11, Weston, Sway and GNOME Shell (#382).
+- On GNOME and KDE: typing, menus past the window's edge, owned and modal windows, maximizing, and copy and paste with another program (#316).
+- On GNOME: drags to and from another program, fractional scales, dead keys, composing Japanese and Korean, a finger's taps and pans, and a
+  double-clicked file that opens in the running copy (#44, #383, #344).
+
+### What has not run
+
+- With real devices, on either system: a touch screen, a pen, a touchpad, two monitors of different scaling, a graphics card, and a printer
+  (#383, #59).
+- A screen reader used by a person, on either system.
+- The Flatpak that `raco rally-bundle` makes (#349).
+- On Windows: a double click on a file in Explorer, the jump list's recent files, and where the candidate window of an input method stands.
+- On KDE: a second start coming to the front.
+
+### Known problems
+
+- The Windows installer is not signed, so Windows warns about it (#349).
+- Windows: files that a program only promises, such as an attachment dragged from Outlook, are not taken (#343). Notifications have no buttons.
+- Linux: a drag begun with a finger stays inside its window (#383).
+- Work that can be cancelled still runs on an ordinary thread, not on a processor of its own, because Racket 9.3 can freeze when a parallel thread is stopped
+  (#396).
+
 ## 0.6.1, beta (22 December 2026)
 
 Fixes for what the test suite found in 0.6, and for a freeze found on the way.
