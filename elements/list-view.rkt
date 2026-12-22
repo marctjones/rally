@@ -541,6 +541,7 @@
   #:paint paint
   #:on-event on-event
   #:focusable? #t
+  #:repaint-boundary? #t   ; the last row may show in part
   #:role 'list
   ;; 'select takes a row's key, so a row that is not in view can be chosen and shown
   #:semantics (lambda (el)
