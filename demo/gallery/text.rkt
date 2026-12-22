@@ -102,8 +102,8 @@
                   (headless-key! hl 'down) (expect "the same line" (said el 'place) "Line 2")
                   (click! hl (part el 'wrap)) (focus! hl a) (text-view-select! a start start)
                   (headless-key! hl 'down) (expect "the next line" (said el 'place) "Line 3"))))
-        #:gaps (list (gap 183 "Typing draws the whole view again") (gap 184 "Copy and paste with other applications")
-                     (gap 165 "Printing, and saving as PDF") (gap 202 "Text in a PDF is drawn as shapes, not as text") (gap 180 "VoiceOver cannot read by line or follow the caret"))))
+        #:gaps (list (gap 183 "Typing in heavily styled text on Linux takes over 16 ms") (gap 184 "Copy and paste on Linux and Windows, still to be tried")
+                     (gap 202 "Text in a PDF is drawn as shapes, not as text") (gap 180 "VoiceOver reading by line and following the caret, still to be tried by hand"))))
 
 ;; ---- accessibility ----------------------------------------------------------------------------------
 
@@ -186,9 +186,9 @@
                   (expect "chosen" (said el 'actions) "Can be asked to: focus, press")
                   (click! hl (part el 'press))
                   (expect "pressed" (said el 'saved) "Saved 1 times"))))
-        #:gaps (list (gap 180 "VoiceOver cannot read a text by line or follow its caret") (gap 108 "VoiceOver's own table commands")
+        #:gaps (list (gap 180 "VoiceOver reading by line and following the caret, still to be tried by hand") (gap 108 "VoiceOver's own table commands")
                      (gap 167 "On Linux, a control's description is not spoken") (gap 168 "A change of value alone is not announced")
-                     (gap 196 "A row that opens a submenu does not say so") (gap 198 "VoiceOver with submenus, still to be tried by hand")
+                     (gap 198 "VoiceOver with submenus, still to be tried by hand")
                      (gap 158 "A tab cannot be closed by a screen reader"))))
 
 (define text-pages (list text-pg accessible))

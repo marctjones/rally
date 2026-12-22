@@ -105,7 +105,6 @@
                   (focus! hl field) (type! hl "still here")
                   (expect "typed at once" (< (- (current-inexact-milliseconds) t0) 800) #t)
                   (expect "typed" (text-field-value field) "still here")
-                  (wait-for hl "the end of its work" (lambda () (guest-says? el "Worked 1 times"))))))
-        #:gaps (list (gap 190 "A described toolbar cannot show a check or an icon on its actions"))))
+                  (wait-for hl "the end of its work" (lambda () (guest-says? el "Worked 1 times"))))))))
 
 (define described-pages (list described))

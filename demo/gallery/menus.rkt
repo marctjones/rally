@@ -104,7 +104,6 @@
                   (expect "ran" (unbox ran) "&Copy")
                   (expect "the focus is back" (root-focused (headless-root hl)) field))))
         #:gaps (list (gap 194 "On Windows the menu bar shows submenus flat") (gap 195 "Right to left, submenus open on the wrong side")
-                     (gap 196 "A screen reader is not told that a row opens a menu")
                      (gap 189 "The Mac's menu bar shows no icons") (gap 84 "Letters to press are not underlined while Alt is held")
                      (gap 87 "A drawn menu bar with the measures of Windows 11 and GNOME"))))
 
