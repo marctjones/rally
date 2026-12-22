@@ -1128,6 +1128,7 @@ takes the pointer, only inside the view.
 
 It clips the child, so it is a @tech{repaint boundary}, and a @tech{relayout boundary} wherever its own size is fixed
 by what holds it (a pane, a growing child of a column).}
+@defproc[(scroll-area? [v any/c]) boolean?]{Whether @racket[v] is a scroll area.}
 @defproc[(scroll-area-offset [area scroll-area?]) real?]{How far down the child is scrolled, in pixels.}
 @defproc[(scroll-area-offset-x [area scroll-area?]) real?]{How far across; 0 unless the area scrolls both ways.}
 @defproc[(scroll-area-scroll-to! [area scroll-area?] [y real?] [x (or/c #f real?) #f]) boolean?]{Scrolls to
