@@ -14,6 +14,7 @@
 ;;   groups     call-with-opacity
 ;;   text       text-layout.rkt draws it
 ;;   results    render-picture  read-picture  write-picture  write-pdf
+;;   by what    use-drawing-backend!   private/current-backend.rkt's
 ;;
 ;; Every drawing call is stateless: it names its own color, width and font, so no call depends on
 ;; what an earlier one left behind. The one exception is the smoothing mode. A surface starts
@@ -41,6 +42,7 @@
 (define dim/c (and/c real? (not/c negative?)))
 (define size/c (and/c real? positive?))
 (provide
+ use-drawing-backend!
  (contract-out
   [gfx? (-> any/c boolean?)]
   [gfx-backing-scale (-> gfx? size/c)]

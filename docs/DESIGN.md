@@ -399,8 +399,10 @@ so `window-answer-drag!` comes for a drop too. Over a window of the same process
 **Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes, paths, images, clips, translation, text). They draw
 nothing: each is kept as an operation of a display list, plain data. One value, a `drawing-backend`
 (`private/drawing-backend.rkt`), does everything a rasteriser does: it shapes text, lays a list on a frame, reads and writes
-pictures, and writes a PDF. `private/current-backend.rkt` says which one is in use. Cairo's is the only one yet, in `cairo/`,
-and every module that requires `racket/draw` is in that folder. Each element has a display list (#134): the root runs an element's painter on a
+pictures, and writes a PDF. `private/current-backend.rkt` says which one is in use: Cairo's (`cairo/`, the only folder that requires `racket/draw`), unless
+`RALLY_DRAWING` is `skia` or a program calls `use-drawing-backend!`. Skia's (`skia/`) turns a list into numbers for a library of
+Rally's own (`native/rally-skia`) and draws on the processor. Neither its modules nor the library are loaded until it is asked for;
+without the library the log says so and Cairo stays. Each element has a display list (#134): the root runs an element's painter on a
 `gfx`, keeps what it drew on the element, and replays it for as long as the element is clean, so damage
 that passes over an unchanged element runs none of its code. A painter runs again when its element was marked for
 paint, when its layout ran, or when an ancestor's painter ran after its own, since an element may draw by what is
@@ -441,7 +443,7 @@ A frame (`frame`, in `private/drawing-backend.rkt`) is what a window, a popup or
 texture on a GPU of a kind that the window backend lists in `frame-kinds` (#372). No window backend lists one yet, and Cairo makes
 pixels only. The backend's `paint` answers `#f` when a texture is lost, and the driver then goes on with pixels in memory.
 
-**Planned** (13.3): a Skia backend, and a few kept layers.
+**Planned** (13.3): Skia as the default, and a few kept layers.
 
 **Text layout** (`text-layout.rkt`, #149). A paragraph is laid out into lines of grapheme clusters, each with its
 place, width and direction, as immutable data. The caret, a click, a selection's rectangles and a step of the arrow
@@ -455,7 +457,8 @@ keys are pure functions over that data, so they are right in any script and agre
   compared as data. It holds no colour that all its runs share; the operation does, so a new colour shapes nothing again.
 - A layout is drawn by the backend that measured it, through Pango and not through `racket/draw`'s own text drawing, which picks
   other fallback fonts and does not say where its glyphs went. In a PDF the text is text and its fonts are embedded, but on
-  macOS a word with a ligature, as the ffi of "office", is not found by a search (#202).
+  macOS a word with a ligature, as the ffi of "office", is not found by a search of Cairo's (#202); Skia's has it. Skia does not
+  indent a first line yet (#377).
 - A flow asks a decoration source that is a procedure about blocks of 1,024 characters, once each, and answers the
   smaller ranges it needs from them: a source may read a whole line to answer, and a long line is asked about often.
 - Grapheme boundaries come from `rally-text` everywhere, not from Pango, whose rules differ in Indic scripts: the
@@ -1408,7 +1411,7 @@ package, `rally-racket-draw` (#353). Icons stay names that Rally draws as outlin
 | 2 | Rally's own values replace `racket/draw` objects (done) | 0.2 |
 | 3 | Text as data | 0.2 |
 | 4 | The backend interface; Cairo moves behind it (done) | 0.2 |
-| 5 | The Skia backend, through `rally-skia`, a small Rust library with a C interface Rally defines, built for each system so users build nothing | 0.3 |
+| 5 | The Skia backend, through `rally-skia`, a small Rust library with a C interface Rally defines, built for each system so users build nothing (the backend is done, on the processor; prebuilt libraries are not) | 0.3 |
 | 6 | Skia becomes the default; Cairo stays selectable for one release | 0.3 |
 | 7 | Glass, then the GPU only where a measurement shows a need | 0.3 |
 
