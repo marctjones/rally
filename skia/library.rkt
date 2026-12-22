@@ -23,9 +23,12 @@
       (define here (variable-reference->module-source (#%variable-reference)))
       (and (path? here) (let-values ([(folder name dir?) (split-path here)]) (file-exists? (build-path folder file)))))
     (if (or running? (there?)) (list file) '())))
-(define-runtime-path installed (list 'so (if (eq? (system-type 'os) 'windows) "rally_skia" "librally_skia")))
+;; Installed by a package, under the name of its set (tools/native-packages.rkt); the other is 0.7's
+(define-runtime-path-list installed
+  (let ([name (if (eq? (system-type 'os) 'windows) "rally_skia" "librally_skia")])
+    (list (list 'so (string-append name "-8")) (list 'so name))))
 (define given (getenv "RALLY_SKIA_LIB"))
-(define lib (for/or ([l (in-list (if given (list given) (list (car built) installed)))]) (ffi-lib l #:fail (lambda () #f))))
+(define lib (for/or ([l (in-list (if given (list given) (cons (car built) installed)))]) (ffi-lib l #:fail (lambda () #f))))
 
 (define missing '())
 (define (find name type)

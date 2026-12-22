@@ -23,6 +23,7 @@ permissions:
 
 env:
   RACKET_VERSION: '9.3'
+  SET: '8'   # the number in the packages' names: tools/native-packages.rkt
   SQLITE_ZIP: https://www.sqlite.org/2025/sqlite-amalgamation-3500200.zip   # the tool checks sqlite3.c's SHA-256
   RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref_name, 'rally-native-') && github.ref_name || inputs.release }}
 
@@ -160,7 +161,7 @@ jobs:
       - name: Install this system's packages
         run: |
           for library in rally-platform-sqlite rally-accesskit rally-skia; do
-            zip="packages/$library-${{ matrix.platform }}.zip"
+            zip="packages/$library-${{ matrix.platform }}-$SET.zip"
             if [ -f "$zip" ]; then raco pkg install --batch "$zip"; fi
           done
           raco pkg install --batch --auto --no-docs --link --name rally-platform "$PWD/rally-platform"
@@ -226,7 +227,7 @@ jobs:
         run: |
           base="${{ github.server_url }}/${{ github.repository }}/releases/download/$RELEASE"
           for library in ${{ matrix.libraries }}; do
-            raco pkg install --batch "$base/$library-${{ matrix.platform }}.zip"
+            raco pkg install --batch "$base/$library-${{ matrix.platform }}-$SET.zip"
           done
           raco pkg install --batch --auto --no-docs --link --name rally-platform "$PWD/rally-platform"
       - name: Load them

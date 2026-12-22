@@ -1,9 +1,15 @@
 #lang racket/base
 ;; The packages that bring Rally's native libraries already built, one for each library and platform (rally #338, #90):
 ;;
-;;   rally-accesskit-<platform>          screen readers on Linux and Windows (native/rally-accesskit)
-;;   rally-platform-sqlite-<platform>    rally/platform/search
-;;   rally-skia-<platform>               drawing with Skia, on macOS with Metal (native/rally-skia; rally #373, #382)
+;;   rally-accesskit-<platform>-<set>          screen readers on Linux and Windows (native/rally-accesskit)
+;;   rally-platform-sqlite-<platform>-<set>    rally/platform/search
+;;   rally-skia-<platform>-<set>               drawing with Skia, on macOS with Metal (native/rally-skia; rally #373, #382)
+;;
+;; <set> is a number that the library file has in its name too, as librally_skia-8.so. Libraries that differ from published ones
+;; need a new one: raco pkg updates an installed package only from the address it came from, so people get new libraries as
+;; other packages, and two packages cannot both install a file of one name. With `set` below go the names that skia/library.rkt,
+;; host/native/accesskit.rkt and rally-platform's private/sqlite-ffi.rkt look for, SET in .github/workflows/libraries.yml and,
+;; once the set is published, the addresses in the two info.rkt.
 ;;
 ;;   racket tools/native-packages.rkt --dest DIR [--sqlite-source DIR] [--only accesskit|sqlite|skia] [platform ...]
 ;;
@@ -33,7 +39,8 @@
 
 (define-runtime-path accesskit "../native/rally-accesskit")
 (define-runtime-path skia "../native/rally-skia")
-(define version "0.7")
+(define version "0.8")
+(define set "8")
 
 ;; spec: as Racket names it, for #:platform and install-platform. rust: cargo's target, or #f for no AccessKit; glibc: the
 ;; oldest that will do, or #f; cc: zig's target or the arguments of a Mac's cc; skia: cargo's target.
@@ -155,11 +162,12 @@
     (define install-platform ,(platform-spec p))
     (define copy-foreign-libs '(,file))))
 
-(define (make-package! dest name p library description license notices!)
+(define (make-package! dest library-name p library description license notices!)
+  (define name (string-append library-name "-" (platform-name p) "-" set))
   (define folder (build-path dest name))
   (when (directory-exists? folder) (fail "~a is already there" folder))
   (make-directory* folder)
-  (define file (path->string (file-name-from-path library)))
+  (define file (path->string (path-replace-extension (file-name-from-path library) (bytes-append #"-" (string->bytes/utf-8 set) (path-get-extension library)))))
   (copy-file library (build-path folder file))
   (with-output-to-file (build-path folder "info.rkt")
     (lambda ()
@@ -174,20 +182,20 @@
 (define (make-for! p dest work sqlite-source libraries)
   (when (and (memq 'accesskit libraries) (platform-rust p))
     (define crates (dependencies accesskit (platform-rust p)))
-    (make-package! dest (string-append "rally-accesskit-" (platform-name p)) p (build-accesskit p work)
+    (make-package! dest "rally-accesskit" p (build-accesskit p work)
                    (format "Rally's screen reader library (AccessKit) for ~a" (platform-name p))
                    ;; Rally's, AccessKit's (whose parts from Chromium are BSD's), and what the crates below it add: licenses/README.txt
                    '(MIT AND ((Apache-2.0 OR MIT) AND (BSD-3-Clause AND (Unicode-3.0 AND Zlib))))
                    (lambda (folder) (write-notices! folder accesskit "librally_accesskit" "accesskit" accesskit-crate? crates))))
   (when (and (memq 'skia libraries) (skia-here? p))
     (define crates (dependencies skia (platform-skia p)))
-    (make-package! dest (string-append "rally-skia-" (platform-name p)) p (build-skia p work)
+    (make-package! dest "rally-skia" p (build-skia p work)
                    (format "Rally's drawing library (Skia) for ~a" (platform-name p))
                    ;; Rally's and rust-skia's; Skia's; and Expat's, HarfBuzz's, ICU's, libjpeg-turbo's, libpng's, Wuffs' and zlib's
                    '(MIT AND (BSD-3-Clause AND (MIT-Modern-Variant AND (Unicode-3.0 AND (IJG AND (libpng-2.0 AND (Apache-2.0 AND Zlib)))))))
                    (lambda (folder) (write-notices! folder skia "librally_skia" "skia" skia-crate? crates))))
   (when (and (memq 'sqlite libraries) sqlite-source)
-    (make-package! dest (string-append "rally-platform-sqlite-" (platform-name p)) p (build-sqlite-for p sqlite-source work)
+    (make-package! dest "rally-platform-sqlite" p (build-sqlite-for p sqlite-source work)
                    (format "SQLite ~a with FTS5, for rally/platform/search, for ~a" (sqlite-version) (platform-name p))
                    'blessing
                    (lambda (folder)

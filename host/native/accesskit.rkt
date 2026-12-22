@@ -52,8 +52,8 @@
 ;; path listed while packaging, and fail on one that is not there, so it is listed then only when it has
 ;; been built (it never is for the Cocoa host, which does not use it; rally #169). A running program always
 ;; names it: it cannot tell from here where the packaged copy went, and the name is what finds that.
-;; The second is the one that a package for this platform installs among Racket's libraries (rally #338). What was
-;; built here comes first, so that whoever changes the library runs the changed one.
+;; The others are what a package for this platform installs among Racket's libraries (rally #338), under the name of its set
+;; (tools/native-packages.rkt), and 0.7's. What was built here comes first, so that whoever changes the library runs the changed one.
 (define-runtime-path-list lib-files #:runtime?-id running?
   (let ([file (string-append "../../native/rally-accesskit/target/release/"
                              ;; cargo names a Windows DLL without the lib prefix
@@ -65,11 +65,12 @@
       (and (path? here)
            (let-values ([(folder name dir?) (split-path here)]) (file-exists? (build-path folder file)))))
     (if (or running? (built?)) (list file) '())))
-(define-runtime-path installed-lib
-  (list 'so (if (eq? (system-type 'os) 'windows) "rally_accesskit" "librally_accesskit")))
+(define-runtime-path-list installed-libs
+  (let ([name (if (eq? (system-type 'os) 'windows) "rally_accesskit" "librally_accesskit")])
+    (list (list 'so (string-append name "-8")) (list 'so name))))
 (define lib
   (let ([given (getenv "RALLY_ACCESSKIT_LIB")])
-    (for/or ([l (in-list (if given (list given) (list (car lib-files) installed-lib)))])
+    (for/or ([l (in-list (if given (list given) (cons (car lib-files) installed-libs)))])
       (ffi-lib l #:fail (lambda () #f)))))
 (define (fn name type) (and lib (get-ffi-obj name lib type (lambda () #f))))
 (define ak-new (fn "rally_ak_new" (_fun _string _string f:-> _pointer)))
