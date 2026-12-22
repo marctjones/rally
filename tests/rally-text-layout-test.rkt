@@ -222,7 +222,7 @@
       (define right (for/fold ([m (layout-line-x ln)]) ([c (in-vector cs)]) (max m (+ (cluster-x c) (cluster-w c)))))
       (check-= (+ (layout-line-x ln) (layout-line-width ln)) right 0.01 (format "~s ~a ~a" s wrap direction))))
   (define lazy (text-shaper 'lazy
-                            (lambda (runs width direction indent one-ink?)
+                            (lambda (runs width direction indent)
                               (values #f (list (make-layout-line 0 2 0 0 20 10 8 (delay (error "read")))) 'handle))
                             (lambda (g handle line x y ink) (void))))
   (define l (lay-out-text lazy (list (styled-run "ab" plain "black"))))

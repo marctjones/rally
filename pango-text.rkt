@@ -142,8 +142,8 @@
      (lambda (b) (vector-ref v b))]))
 
 
-;; What differs from the layout's own font, and the inks when they are not one shared ink; #f when nothing does.
-(define (attributes runs texts one-ink?)
+;; What differs from the layout's own font, and the runs' own inks; #f when nothing does.
+(define (attributes runs texts)
   (define all #f)
   (define (add! a from to)
     (unless all (set! all (pango_attr_list_new)))
@@ -161,7 +161,7 @@
       (when (< from to) (add! (pango_attr_font_desc_new (description-of (styled-run-font (car group)))) from to))
       (values (drop starts k) (drop ends k))))
   (for ([r (in-list runs)] [s (in-list texts)] [at (in-list starts)] [end (in-list ends)] #:when (< at end))
-    (unless one-ink?
+    (when (styled-run-ink r)
       (define ink (parse-color (styled-run-ink r)))
       (add! (new-foreground (* 257 (rgba-red ink)) (* 257 (rgba-green ink)) (* 257 (rgba-blue ink))) at end)
       (define alpha (inexact->exact (round (* 65535 (rgba-alpha ink)))))
@@ -195,7 +195,7 @@
 ;; the styled run that holds the byte at i
 (define (run-at s i) (for/first ([r (in-list (shaped-runs s))] [end (in-list (shaped-ends s))] #:when (< i end)) r))
 
-(define (shape runs width direction indent one-ink?)
+(define (shape runs width direction indent)
   (define texts (map (lambda (r) (clean (styled-run-text r))) runs))
   (define text (apply string-append texts))
   (define bs (string->bytes/utf-8 text))
@@ -209,7 +209,7 @@
     (pango_layout_set_width layout (inexact->exact (round (* units width))))
     (pango_layout_set_wrap layout word-char-wrap))
   (set-text layout bs (bytes-length bs))
-  (define attrs (attributes runs texts one-ink?))
+  (define attrs (attributes runs texts))
   (when attrs (pango_layout_set_attributes layout attrs))
   (define at (byte->char text (bytes-length bs)))
   (define-values (rtl? lines) (read-lines layout at))

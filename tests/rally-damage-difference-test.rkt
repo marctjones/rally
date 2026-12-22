@@ -17,16 +17,20 @@
 (define area (rect 0 0 60 60))
 (define (area-of rs) (for/sum ([r (in-list rs)]) (* (rect-w r) (rect-h r))))
 
+;; laid out anew each time, so lists are compared by what a text was made from
+(define (draw-word! g word)
+  (draw-text-layout! g (lay-out-text pango-shaper (list (styled-run word (theme-font light-theme) "black"))) 0 0))
+
 (test-case "lists that draw the same differ nowhere, though they are other lists"
   (define (draw g)
     (fill-rect! g "white" 0 0 60 60)
-    (call-with-clip g 0 0 20 20 (lambda () (draw-or-record! g '(text "a") void) (fill-rect! g "red" 1 1 5 5))))
+    (call-with-clip g 0 0 20 20 (lambda () (draw-word! g "a") (fill-rect! g "red" 1 1 5 5))))
   (check-equal? (display-difference (record draw) (record draw) area) '()))
 
 (test-case "a difference is as large as what differs, and as its clip when that cannot be told"
   (define ((rows a b) g)
     (fill-rect! g "white" 0 0 60 60)
-    (call-with-clip g 0 0 60 20 (lambda () (draw-or-record! g (list 'text a) void)))
+    (call-with-clip g 0 0 60 20 (lambda () (draw-word! g a)))
     (call-with-translation g 0 20 (lambda () (call-with-clip g 0 0 60 20 (lambda () (fill-rect! g b 10 5 1 10))))))
   (check-equal? (display-difference (record (rows "a" "red")) (record (rows "b" "red")) area) (list (rect 0 0 60 20)))
   (for ([r (in-list (display-difference (record (rows "a" "red")) (record (rows "a" "blue")) area))])
