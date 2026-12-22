@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What shows on the screen whatever RALLY_HIDDEN says, apart from cocoa-host-checks.rkt, and run only with
-;; RALLY_ON_SCREEN=1: a native menu, whose window AppKit makes, and one open panel, which another process of the
-;; system's makes (#309). The panel is in a new folder with one file, so it shows none of the person's.
+;; RALLY_ON_SCREEN=1: a native menu, whose window AppKit makes, a window that fills the screen for a moment, and one open
+;; panel, which another process of the system's makes (#309). The panel is in a new folder with one file, so it shows none of the person's.
 (require "../temp.rkt" rackunit racket/file ffi/unsafe ffi/unsafe/objc
          "../../layout.rkt" "../../elements/text.rkt" "../../theme/default.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-handle) "../on-screen.rkt" "support.rkt")
@@ -52,6 +52,22 @@
   (check-not-false (sync/timeout 5 other) "a sleeping thread woke while the menu was open")
   (settle)
   (window-close! w2) (settle))
+
+(test-case "a window that leaves full screen goes back to its own place (#252)"
+  (define w (open-window (column #:grow 1 (text "Rally's check of full screen: it leaves by itself")) #:title "Rally full screen"
+                         #:width 400 #:height 300 #:x 300 #:y 120 #:theme light-theme))
+  (settle)
+  (define before (window-placement w))
+  (define (state) (placement-state (window-placement w)))
+  (window-set-fullscreen! w #t)
+  (step-until (lambda () (eq? (state) 'fullscreen)) 5000)
+  (check-eq? (state) 'fullscreen)
+  (settle 60)   ; AppKit refuses to leave while it is still entering
+  (window-set-fullscreen! w #f)
+  (step-until (lambda () (equal? (window-placement w) before)) 8000)
+  (settle 30)
+  (check-equal? (window-placement w) before)
+  (window-close! w) (settle))
 
 (test-case "an open panel is a sheet on the window, in the folder asked for; cancelling it answers #f"
   (define dir (make-temporary-directory "rally-panel-~a"))

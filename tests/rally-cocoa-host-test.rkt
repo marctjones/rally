@@ -1,10 +1,11 @@
 #lang racket/base
 ;; The Cocoa host (macOS; rally #52): a Rally window on AppKit with no racket/gui. AppKit and
 ;; racket/gui cannot share a process, and `raco test tests` runs every file in one, so on macOS this
-;; runs macos/cocoa-host-checks.rkt in a child process with RALLY_HOST=cocoa; elsewhere it checks
+;; runs macos/cocoa-host-checks.rkt and macos/input-checks.rkt, each in a child process with RALLY_HOST=cocoa; elsewhere it checks
 ;; nothing. It needs RALLY_ON_SCREEN=1, or RALLY_HIDDEN=1, with which its windows are not seen (on-screen.rkt).
 (require rackunit racket/system racket/runtime-path compiler/find-exe "on-screen.rkt")
 (define-runtime-path checks "macos/cocoa-host-checks.rkt")
+(define-runtime-path input-checks "macos/input-checks.rkt")
 (define-runtime-path visible-checks "macos/visible-checks.rkt")
 (define-runtime-path facade "../host/window.rkt")
 
@@ -20,7 +21,9 @@
 
 (when run?
   (test-case "the Cocoa host's checks pass in a process of their own"
-    (check-true (passes? checks))))
+    (check-true (passes? checks)))
+  (test-case "passwords, scrolling, a narrow window and a grid's cell editor, in a process of their own"
+    (check-true (passes? input-checks))))
 
 (when run-visible?
   (test-case "a native menu and an open panel, in a process of their own"
