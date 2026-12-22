@@ -1057,7 +1057,7 @@
            #:level (and tree? (add1 (source-row-depth r))) #:position pos #:set-size size))))
 
 (define-element list-view
-  #:keeps '(top shift)
+  #:keeps '(top shift anchor)
   #:properties (append look-properties
                   (properties [source (list-source '()) measure paint accessibility #:contract item-source?]
                          [expanded (hash) measure paint accessibility #:contract (and/c hash? immutable?)]

@@ -7,7 +7,7 @@
 ;; finds state that did not show. What is not kept, and so is put away first: the focus, the hover, and what is open on top.
 (require rackunit racket/class racket/list racket/match racket/runtime-path racket/string
          "../element.rkt" (only-in "../private/element.rkt" carry-state!) "../signal.rkt" "../invoker.rkt" "../root.rkt" "../layout.rkt" "../item-source.rkt" "../grid-source.rkt" "../dock-layout.rkt" "../view-data.rkt"
-         "../host/headless.rkt" "../test.rkt" "../controls/record-form.rkt" "../controls/tabs.rkt" "../controls/choice.rkt" "../elements/button.rkt" "../elements/text.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt")
+         "../host/headless.rkt" "../test.rkt" "../controls/record-form.rkt" "../controls/tabs.rkt" "../controls/simple.rkt" "../elements/button.rkt" "../elements/text.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt")
 (define-runtime-path here "..")
 
 ;; ---- a sample of each -------------------------------------------------------------------------------
@@ -20,6 +20,8 @@
         (form-field "Age" cadr (lambda (r v) (list* (car r) v (cddr r))) (number-entry #:min 0 #:max 90))
         (form-field "Old" cddr (lambda (r v) (list* (car r) (cadr r) v)) (check-entry))))
 (define sources (hasheq 'grid (grid-source #:rows (lambda () 30) #:columns (lambda () 12) #:cell (lambda (r c) (format "~a.~a" r c)))))
+;; A procedure that is given the constructor. An option that brings state of its own, which nothing here can find
+;; out, needs a sample of its own: then it is a list of them.
 (define samples
   (hasheq 'row (lambda (f) (apply f (rows-of 2)))
           'column (lambda (f) (apply f (rows-of 3)))
@@ -34,7 +36,9 @@
           'scroll-area (lambda (f) (f (apply column (rows-of 12))))
           'split-pane (lambda (f) (f #:position 100 (text-field "a") (text-field "b")))
           'popup (lambda (f) (f #:open? #f (text "a")))
-          'list-view (lambda (f) (f #:source (list-source names)))
+          'list-view (list (lambda (f) (f #:source (list-source names)))
+                           (lambda (f) (f #:source (list-source names) #:selection 'many))
+                           (lambda (f) (f #:source (list-source names) #:row (lambda (item selected?) (text-field item)))))
           'grid-view (lambda (f) (f #:source (hash-ref sources 'grid)))
           'signal-view (lambda (f) (f (signal "a") text-field))
           'keyed-view (lambda (f) (f (signal '("a" "b")) text-field #:key values))
@@ -54,7 +58,7 @@
           'tree (lambda (f) (f '(1 2 3) (lambda (v) (if (< v 100) (for/list ([i 6]) (+ (* v 10) i)) '()))))
           'icon (lambda (f) (f 'folder))
           'switch (lambda (f) (f "a"))
-          'toolbar (lambda (f) (f (button "a") 'separator (choice '("a" "b"))))
+          'toolbar (lambda (f) (f (button "a") 'separator (checkbox "b")))
           'data-grid (lambda (f) (f #:source (hash-ref sources 'grid) #:grow 1))
           'data-view (lambda (f) (f (column/data (field/data "a" #:label "A") (field/data #t #:kind 'check #:label "B") (field/data "x" #:kind 'choice #:choices '(("x" . "X") ("y" . "Y")) #:label "C"))))
           'record-form (lambda (f) (f entry-fields '("Ada" 5 . #f)))))
@@ -64,6 +68,7 @@
 (define in-time '(task-view place-view))
 
 ;; Every constructor that elements/, controls/ and the layouts provide: its name -> itself.
+(define (samples-of name) (let ([s (hash-ref samples name)]) (if (list? s) s (list s))))
 (define constructors
   (for*/hasheq ([file (in-list (cons (build-path here "layout.rkt")
                                      (append* (for/list ([dir '("elements" "controls")]) (directory-list (build-path here dir) #:build? #t)))))]
@@ -87,26 +92,26 @@
   (define (x) (random w)) (define (y) (random h))
   (for/list ([_ n])
     (case (random 6)
-      [(0 1) (list 'click (x) (y) (one-of '(1 1 2)))]
+      [(0 1) (list 'click (x) (y) (one-of '(1 1 2)) (one-of '(() () (shift))))]
       [(2) (list 'drag (x) (y) (x) (y))]
       [(3) (list 'wheel (x) (y) (* 7.3 (- (random 9) 2)) (* 7.3 (- (random 9) 2)))]
-      [else (cons 'keys (for/list ([_ (add1 (random 3))]) (one-of keys)))])))
+      [else (list 'keys (one-of '(() () (shift))) (for/list ([_ (add1 (random 3))]) (one-of keys)))])))
 (define (act! hl a)
   (define r (headless-root hl))
-  (define (point! type x y #:clicks [n 1]) (root-pointer! r type x y #:clicks n) (headless-frame! hl))
+  (define (point! type x y #:clicks [n 1] #:mods [mods '()]) (root-pointer! r type x y #:clicks n #:mods mods) (headless-frame! hl))
   (case (car a)
     [(click) (for ([n (in-range 1 (add1 (fourth a)))])
-               (for ([type '(pointer-move pointer-down pointer-up)]) (point! type (second a) (third a) #:clicks n)))]
+               (for ([type '(pointer-move pointer-down pointer-up)]) (point! type (second a) (third a) #:clicks n #:mods (fifth a))))]
     [(drag) (point! 'pointer-move (second a) (third a))
             (point! 'pointer-down (second a) (third a))
             (point! 'pointer-move (fourth a) (fifth a))
             (point! 'pointer-up (fourth a) (fifth a))]
     [(wheel) (root-pointer! r 'wheel (second a) (third a) #:dx (fourth a) #:dy (fifth a)) (headless-frame! hl)]
-    [(keys) (for ([k (cdr a)]) (headless-key! hl k) (headless-frame! hl))]))
+    [(keys) (for ([k (third a)]) (headless-key! hl k #:mods (second a)) (headless-frame! hl))]))
 ;; Left alone: nothing open, no focus, the pointer elsewhere.
 (define (leave! hl)
   (define r (headless-root hl))
-  (for ([_ 5] #:unless (null? (root-overlays r))) (act! hl '(keys escape)))
+  (for ([_ 5] #:unless (null? (root-overlays r))) (act! hl '(keys () (escape))))
   (root-focus! r #f)
   (root-pointer! r 'pointer-leave -1 -1)
   (for ([_ 3]) (headless-frame! hl)))
@@ -143,21 +148,25 @@
 
 ;; Those that show nothing of what is done to them. A sample that does not belong here has to be one that can be used.
 (define inert '(button canvas dock-tab icon icon-button image popup progress stepper text))
-(for ([name (in-list (sort (hash-keys constructors) symbol<?))] #:when (hash-ref samples name #f))
-  (define (make) (column #:align 'stretch ((hash-ref samples name) (hash-ref constructors name))))
+(for ([name (in-list (sort (hash-keys constructors) symbol<?))]
+      #:when (hash-ref samples name #f)
+      [sample (in-list (samples-of name))])
+  (define (make) (column #:align 'stretch (sample (hash-ref constructors name))))
   (test-case (format "~a keeps what was done to it" name)
     (parameterize ([current-invoker (lambda (thunk default) (thunk))])
       (define-values (loss changed?)
-        (for/fold ([loss #f] [changed? #f]) ([seed 50] #:unless loss)
+        (for/fold ([loss #f] [changed? #f]) ([seed 150] #:unless (or loss (and changed? (>= seed 40))))
           (define-values (l c?) (lost make seed))
           (values l (or changed? c?))))
       (when loss (fail (format "~s" loss)))
       (check-equal? changed? (not (memq name inert)) "whether what is done to the sample shows"))))
 
 ;; The pointer passing over it and leaving changes nothing: no row, tab or button half stays lit.
-(for ([name (in-list (sort (hash-keys constructors) symbol<?))] #:when (hash-ref samples name #f))
+(for ([name (in-list (sort (hash-keys constructors) symbol<?))]
+      #:when (hash-ref samples name #f)
+      [sample (in-list (samples-of name))])
   (test-case (format "~a looks as before when the pointer has left" name)
-    (define hl (show (column #:align 'stretch ((hash-ref samples name) (hash-ref constructors name)))))
+    (define hl (show (column #:align 'stretch (sample (hash-ref constructors name)))))
     (define before (seen hl))
     (for* ([y (in-range 5 h 9)] [x (in-range 5 w 25)])
       (root-pointer! (headless-root hl) 'pointer-move x y)

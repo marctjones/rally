@@ -600,7 +600,7 @@
     (when d
       (cond [(gone? (dragging-source d)) (end-drag! r #f)]
             [(gone? (dragging-target d)) (aim! r d #f #f)])))
-  (when (gone? (root-hover r)) (set-hover! r #f))
+  (when (gone? (root-hover r)) (hover-at! r (root-pointer r)))      ; what is there now
   (when (gone? (root-focus r)) (root-focus! r #f)))
 
 ;; ---- the pointer ------------------------------------------------------------------------------------
@@ -613,7 +613,10 @@
     (set-root-hover! r el)
     (when el (add-state! el 'hover))
     ;; told as an event too, for what is lit in a part of it: a list's row, a stepper's half
-    (when (still-in r before) (route! r before (make-pointer-event 'pointer-leave #:x -1 #:y -1)))))
+    (when (still-in r before) (tell-left! r before))))
+(define (hoverable target) (and target (element-enabled? target) target))
+(define (hover-at! r at) (set-hover! r (and at (hoverable (root-hit r (car at) (cdr at))))))
+(define (tell-left! r el) (route! r el (make-pointer-event 'pointer-leave #:x -1 #:y -1)))
 
 ;; The shape the pointer has where it is: what the element it is over says, else the nearest container that says. A
 ;; press keeps the shape of what was pressed, so a divider's stays while it is dragged. Over a disabled element, the
@@ -651,7 +654,7 @@
   (case type
     [(pointer-leave) (set-hover! r #f) (hide-tooltip! r)]
     [(pointer-move)
-     (set-hover! r (and target (element-enabled? target) target))
+     (set-hover! r (hoverable target))
      (note-tooltip! r target x y (event-time e))
      (route! r (or (still-in r (root-capture r)) target (root-element r)) e)]
     [(pointer-down)
@@ -674,7 +677,10 @@
      (route! r (or (still-in r cap) target (root-element r)) e)
      ;; a click: the left button released over the element it was pressed on
      (when (and cap target (eq? button 'left) (or (eq? target cap) (memq cap (element-ancestors target))) (element-enabled? cap))
-       (route! r cap (struct-copy pointer-event e [type 'click])))]
+       (route! r cap (struct-copy pointer-event e [type 'click])))
+     ;; what was pressed heard the moves outside it too, after it was told that the pointer left
+     (when (and (still-in r cap) (not (let ([h (root-hover r)]) (and h (memq cap (cons h (element-ancestors h)))))))
+       (tell-left! r cap))]
     [(wheel) (dismiss-suggestions! r target)
              (when target (route! r target e))]))
 
