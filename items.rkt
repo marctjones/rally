@@ -285,9 +285,8 @@
     (for/vector ([i (in-range (items-count source))] #:when (keep (items-ref source i))) i))
   (define (shift! from by) (for ([p (in-range from (vector-length kept))]) (vector-set! kept p (+ (vector-ref kept p) by))))
   (define (translate! changes)
-    (if (more-than? one-by-one changes '(update))
-        (begin (set! kept (all-kept)) #f)
-        (translate-each! changes)))
+    (cond [(more-than? one-by-one changes '(update)) (set! kept (all-kept)) #f]
+          [else (translate-each! changes)]))
   (define (translate-each! changes)
     (define keep (keep?-now))
     (let loop ([cs changes] [told '()])
@@ -382,9 +381,8 @@
   (define (take! p) (set! order (vector-splice order p (add1 p) (vector))) (set! keys (vector-splice keys p (add1 p) (vector))))
   (define (position-of i) (for/first ([o (in-vector order)] [p (in-naturals)] #:when (= o i)) p))
   (define (translate! changes)
-    (if (more-than? one-by-one changes '(insert remove update move))
-        (begin (build!) #f)
-        (translate-each! changes)))
+    (cond [(more-than? one-by-one changes '(insert remove update move)) (build!) #f]
+          [else (translate-each! changes)]))
   (define (translate-each! changes)
     (define less (value-now less?))
     (let loop ([cs changes] [told '()])
