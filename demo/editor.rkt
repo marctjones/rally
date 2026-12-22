@@ -10,7 +10,7 @@
 ;; strings, matches of the search, are sources of decorations asked about the lines in view. A tab with unsaved text
 ;; does not close; closing the window does not ask.
 (require racket/contract/base racket/file racket/list racket/path racket/string
-         "../action.rkt" "../dock-layout.rkt" "../element.rkt" "../layout.rkt" "../menu-bar.rkt" "../root.rkt" "../signal.rkt"
+         "../action.rkt" "../dock-layout.rkt" "../edit-menu.rkt" "../element.rkt" "../layout.rkt" "../menu-bar.rkt" "../root.rkt" "../signal.rkt"
          "../text-decoration.rkt" (except-in "../text-lib.rkt" text?)
          "../controls/simple.rkt" "../controls/toolbar.rkt" "../elements/dock.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt")
 (provide
@@ -158,10 +158,9 @@
 (define (make-actions e)
   (define any-open? (signal-map (lambda (l) (pair? (dock-panes l))) (editor-layout e)))
   ;; run: called with the active view and its document
-  (define (on-view id title keys run #:edit [edit #f])
-    (action id title #:keys keys #:enabled? any-open? #:edit edit
+  (define (on-view id title keys run)
+    (action id title #:keys keys #:enabled? any-open?
             #:run (lambda () (define v (editor-text-view e)) (when v (run v (doc-of e (active-pane e)))))))
-  (define (command id title keys) (on-view id title keys (lambda (v d) (text-view-run! v id)) #:edit id))
   (define (save-as d)
     ((editor-choose-path e) 'save "Untitled.txt" (lambda (path) (when path (signal-set! (doc-path d) (simple-form-path path)) (write! d)))))
   (define (write! d)
@@ -175,9 +174,6 @@
              #:run (lambda () ((editor-choose-path e) 'open "" (lambda (p) (when p (editor-open! e #:path p #:text (file->string p)))))))
      (on-view 'save "&Save" '((meta #\s)) (lambda (v d) (if (signal-peek (doc-path d)) (write! d) (save-as d))))
      (on-view 'save-as "Save &As\u2026" '((meta shift #\s)) (lambda (v d) (save-as d)))
-     (command 'undo "&Undo" '((meta #\z))) (command 'redo "&Redo" '((meta shift #\z)))
-     (command 'cut "Cu&t" '((meta #\x))) (command 'copy "&Copy" '((meta #\c))) (command 'paste "&Paste" '((meta #\v)))
-     (command 'select-all "Select &All" '((meta #\a)))
      (on-view 'find-next "Find &Next" '((meta #\g))
               (lambda (v d)
                 (define-values (_a caret) (text-view-selection v))
@@ -204,7 +200,7 @@
 (define (editor-menu-bar e)
   (define (a id) (editor-action e id))
   (menu-bar (bar-menu "&File" (a 'new) (a 'open) menu-separator (a 'save) (a 'save-as))
-            (bar-menu "&Edit" (a 'undo) (a 'redo) menu-separator (a 'cut) (a 'copy) (a 'paste) (a 'select-all) menu-separator (a 'find-next))
+            (bar-menu "&Edit" (edit-menu) menu-separator (a 'find-next))
             (bar-menu "&View" (a 'split) menu-separator (a 'fold) (a 'unfold))))
 
 (module+ main

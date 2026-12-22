@@ -30,7 +30,7 @@
   (type! hl "x")
   (check-equal? (map (lambda (v) (editor-state-string (text-view-document v))) (editor-text-views e)) '("xone\ntwo" "xone\ntwo"))
   (check-equal? (signal-ref (editor-status e)) "Line 1, column 2")
-  (run! e hl 'undo)
+  (headless-key! hl #\z #:mods '(meta))
   (check-equal? (text-of e) "one\ntwo"))
 
 (test-case "a fold hides the selection in both views, moves with typing, and unfolds"

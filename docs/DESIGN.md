@@ -755,7 +755,8 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
   built from actions. Done when the menu bar, a toolbar and a context menu in one test come from one list of
   actions on every host.
 - A text field and a text view have a context menu of their own (#254, `edit-menu.rkt`): the standard editing commands,
-  which the element it opens at runs. While it is open that element has the state `menu`, so its selection goes on showing.
+  which the element it opens at runs. The same list is an application's Edit menu (#286): its actions have an `#:edit` and no
+  `#:run`, so the element with the focus does them and where none does they are grey. While it is open that element has the state `menu`, so its selection goes on showing.
 - Every word Rally itself shows or tells a screen reader is in `words.rkt`, and `current-words` replaces any of them
   (#254). A test holds that no element or control has a name or a label in words of its own.
 - An action's procedure is called only by the one invoker.
