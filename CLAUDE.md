@@ -4,7 +4,8 @@ Rally is a widget toolkit for Racket with its own windows on macOS (Cocoa), Linu
 drawn through racket/draw. It needs nothing from Rackmac. Breaking changes are fine until the stable release.
 
 - Design: `docs/DESIGN.md`. Keep it in step with the code. The manual is `scribblings/rally.scrbl`.
-- Public modules: `rally`, `rally/editor`, `rally/draw`, `rally/element`, `rally/test`, `rally/description`.
+- Public modules: `rally`, `rally/editor`, `rally/draw`, `rally/element`, `rally/test`, `rally/description`,
+  `rally/door`, `rally/door-client`.
   The layers are in `docs/DESIGN.md` and `tests/rally-layering-test.rkt`; a new module gets a row there.
 - `rally-text/` is the text model (racket/base only). `rally-platform/` is the OS services package.
 - Racket 9.3 is installed. Never build or install Racket.
