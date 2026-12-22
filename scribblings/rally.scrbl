@@ -1034,8 +1034,9 @@ element style's font and colour. Accepts every common property. Given more width
 start edge: the left, or the right where its @racket[#:direction] is @racket['rtl].}
 @deftogether[(@defproc[(text? [v any/c]) boolean?] @defthing[text-type element-type?])]{Whether @racket[v] is such an
 element, and its type. The @racket[text?] of @racketmodname[rally/rally-text/main] is another: an editor's text.}
-@defproc[(draw-text* [g gfx?] [w real?] [h real?] [s string?] [look (and/c hash? immutable?)]) any]{A text's painter, in a
-box of that size.}
+@defproc[(draw-text* [g gfx?] [w real?] [h real?] [s string?] [look (and/c hash? immutable?)]
+                     [#:direction direction (or/c 'ltr 'rtl) 'ltr]) any]{A text's painter, in a box of that size: at its
+left, or at its right when the direction is @racket['rtl].}
 
 @subsection{Images and drawing}
 @defmodule[rally/elements/image]
@@ -2267,8 +2268,9 @@ what is no name of the theme's is returned as it is.}
 @deftogether[(@defproc[(draw-box* [g gfx?] [x real?] [y real?] [w real?] [h real?] [look (and/c hash? immutable?)]) any]
               @defproc[(draw-focus-ring* [g gfx?] [x real?] [y real?] [w real?] [h real?] [look (and/c hash? immutable?)]) any]
               @defproc[(draw-text-in [g gfx?] [s string?] [x real?] [y real?] [w real?] [h real?]
-                                     [look (and/c hash? immutable?)] [#:center? center? any/c #f]) any])]{Draws a box, the ring
-outside one, and a line of text in one, cut with an ellipsis when it is too long.}
+                                     [look (and/c hash? immutable?)] [#:center? center? any/c #f] [#:end? end? any/c #f]) any])]{Draws a box,
+the ring outside one, and a line of text in one, cut with an ellipsis when it is too long. The text is at the left, in the
+middle, or with @racket[end?] at the right, where a right-to-left text starts.}
 @defproc[(focused? [el element?]) boolean?]{Whether to draw @racket[el]'s focus ring: it has the focus and is enabled.}
 
 @examples[#:eval ev
@@ -2948,9 +2950,10 @@ uses those.
 @defproc[(root-open-overlay! [r root?] [el element?] [x (or/c #f real?)] [y (or/c #f real?)]
                              [#:anchor anchor (or/c #f rect?) #f] [#:placement placement symbol? 'below]
                              [#:modal? modal? boolean? #t] [#:focus focus (or/c #f element?) #f]
-                             [#:on-dismiss on-dismiss (-> any) void]) any]{Shows @racket[el] at a point, or beside
+                             [#:on-dismiss on-dismiss (-> any) void] [#:from from (or/c #f element?) #f]) any]{Shows @racket[el] at a point, or beside
 @racket[anchor], as @racket[popup-position] places it. While a modal one is open the pointer and the keys go to it, and a press
-outside it or Escape closes it and calls @racket[on-dismiss]. One that is not modal takes neither.}
+outside it or Escape closes it and calls @racket[on-dismiss]. One that is not modal takes neither.
+It has the theme and the direction of @racket[from], the element it opens for.}
 @deftogether[(@defproc[(root-close-overlay! [r root?] [el element?]) any]
               @defproc[(root-overlays [r root?]) (listof element?)])]{Closes one, which gives the focus back if it had it, and does
 not call its @racket[on-dismiss]; and those that are open.}
