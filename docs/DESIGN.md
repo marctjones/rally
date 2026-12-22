@@ -685,7 +685,9 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   press beside it goes a page, again while it is held. The bar's behaviour is one module, `private/scroll-bar.rkt`
   (#176): an element says where its thumb is and how to scroll to a fraction and by a page, and hands the bar the
   pointer events on it, measured along the bar from its track's start. A bar has an axis, so an element may have one
-  each way and holds one at a time. The scroll area (#176, #177) and the data grid (#106) use the same one. A held
+  each way and holds one at a time. The scroll area (#176, #177) and the data grid (#106) use the same one. Under
+  direction `'rtl` all three put the bar for up and down on the left, and a scroll area counts its sideways offset, and
+  the bottom bar's track, from the right (#182); the grid's columns run from the left either way. A held
   page stops when a page moves nothing, so no clock runs at an end.
 - **Held past the edge**, a selection goes on every 50 ms, faster further out. The clock is the root's
   (`element-wake!`), so nothing runs unless an element asked for it.

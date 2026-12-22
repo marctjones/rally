@@ -3,7 +3,7 @@
 ;; scrolling, two views of one text, an input method, folds, hints and the gutter (#123, #148).
 (require rackunit racket/list racket/string racket/class racket/draw "../geom.rkt" "../text-lib.rkt" "../text-flow.rkt" "../text-layout.rkt"
          "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../elements/text-view.rkt" "../element.rkt" "../layout.rkt"
-         "../root.rkt" "../gfx.rkt" "../elements/button.rkt" (only-in "../elements/text.rkt" text-type) "../elements/text-field.rkt" "../input.rkt" "../signal.rkt" "../semantics.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt" "../host/headless.rkt" "../theme/default.rkt")
+         "../root.rkt" "../gfx.rkt" "../elements/button.rkt" (only-in "../elements/text.rkt" text-type) "../elements/text-field.rkt" "../input.rkt" "../signal.rkt" "../semantics.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt" "../host/headless.rkt" "../theme/default.rkt" "../private/display-list.rkt")
 
 (define (show el #:width [w 400] #:height [h 200])
   (define hl (make-headless el #:width w #:height h #:theme light-theme))
@@ -442,3 +442,20 @@
   (check-true (> (car last-page) 1000))
   (for* ([position (in-list (list (string-length lines) 1000000))] [early? '(#t #f)])
     (check-equal? (shown-at position early?) last-page)))
+
+(test-case "right to left: the scroll bar is down the left side, and the gutter and the text start after it (#182)"
+  (define lines (string-join (for/list ([i 200]) (format "line ~a" i)) "\n"))
+  (define v (text-view (text-document lines) #:direction 'rtl #:gutter '((numbers . 4)) #:decorations (line-number-source)))
+  (define hl (make-headless v #:width 300 #:height 200 #:theme light-theme))
+  (headless-frame! hl)
+  (define (press! x y) (root-pointer! (headless-root hl) 'pointer-down x y) (root-pointer! (headless-root hl) 'pointer-up x y) (headless-frame! hl))
+  (define thumb   ; it is drawn inside the view's clip
+    (let find ([ops (element-kept-display-list v)])
+      (for/or ([op (in-list ops)] #:when (pair? op)) (if (eq? (car op) 'fill-rounded-rect) op (find op)))))
+  (check-true (< (list-ref thumb 2) 8))
+  (press! 4 150)
+  (check-true (> (text-view-state-top (text-view-state-of v)) 0) "a press on it goes a page")
+  (define top (text-view-state-top (text-view-state-of v)))
+  (press! 297 150)
+  (check-equal? (text-view-state-top (text-view-state-of v)) top "the right edge is the text's")
+  (check-true (> (text-view-state-caret (text-view-state-of v)) top)))
