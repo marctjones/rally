@@ -48,9 +48,13 @@
 ;;                                      what it drew last (docs/DESIGN.md §6 "Drawing"): for a painter that
 ;;                                      draws many parts, each in a clip of its own (a text's rows)
 ;;
+;;     #:keeps (key ...)    what of the person's own, kept in element-data under these keys (a caret, how far it is
+;;                          scrolled), goes along when a view is made again from changed code (carry-state!)
+;;
 ;; define-element also registers the type under its name and the module that defines it, replacing
-;; an earlier definition: element-types lists them, and live redefinition (rally #151) will look a
-;; type up there by its name while a program is being developed.
+;; an earlier definition: element-types lists them. While a program is being developed
+;; (current-live-redefinition?, reload.rkt; rally #151), the earlier one points to the one that replaces it, and every element
+;; made of it is of the new type from then on.
 ;;
 ;;   (name #:prop value ... child ...)  a new element; an unknown keyword is an error naming the
 ;;                                       closest property; #f children are dropped
@@ -62,6 +66,7 @@
 ;;   run-callback!                                     calls what a callback property holds, through the invoker
 ;;   element-children  append-child!  remove-child!  element-ancestors  element-root
 ;;   add-state!  remove-state!  has-state?               'hover 'pressed 'focused 'disabled 'checked ...
+;;   carry-state!  own-signal!                           the person's state, from an element to the one made in its place
 ;;   while-attached!                                     threads and subscriptions that live while el is in a root
 ;;   invalidate!                                         flags: 'measure 'arrange 'paint 'accessibility 'style
 ;;
@@ -70,7 +75,8 @@
 (require racket/list racket/string racket/contract/base (for-syntax racket/base racket/syntax)
          "../property.rkt" "../geom.rkt" "../cursor.rkt" (only-in "../drag.rkt" drag? drop-target?) (only-in "../theme.rkt" theme?) "../signal.rkt" "../invoker.rkt" "../action.rkt" "../semantics.rkt" "constructor.rkt")
 (provide define-element properties (struct-out element-type-struct) base-type element-types run-callback!
-         element? element-id element-type element-key set-element-key! element-parent element-children
+         current-live-redefinition? element-type-replaced? refresh-type! set-element-made-hook! carry-state! own-signal!
+         element? element-id (rename-out [type-of element-type]) element-key set-element-key! element-parent element-children
          element-size element-bounds set-element-size! set-element-bounds! element-last-c set-element-last-c!
          element-intrinsic set-element-intrinsic! element-min-content set-element-min-content! element-flags element-data element-datum element-states
          element-style-map (rename-out [set-style-map! set-element-style-map!])
@@ -87,14 +93,16 @@
          element-focusable? element-visible? element-enabled? element-style-states (struct-out focus-in)
          make-element bind-property! check-bound-values? element-binding set-uncontrolled! fresh-element-id
          size/c takes/c key-spec/c element-constructor-of element-in-flow?
-         (rename-out [make-inputs inputs]) checked-inputs inputs? inputs-type inputs-key inputs-arguments inputs-children
+         (rename-out [make-inputs inputs]) checked-inputs inputs? (rename-out [inputs-type-now inputs-type]) inputs-key inputs-arguments inputs-children
          inputs-with-key same-inputs? inputs->element update-element! update-arguments! element-inputs)
 
 ;; ---- classes --------------------------------------------------------------------------------------
 
 (struct element-type (name source props content intrinsic layout paint hit on-event focusable? states
                       role semantics merge-children? exclude-children? rows active-row out-of-flow?
-                      relayout-boundary? repaint-boundary? child-boundaries? damage-differences? edits cursor drag drop min-content)
+                      relayout-boundary? repaint-boundary? child-boundaries? damage-differences? edits cursor drag drop min-content keeps
+                      [next #:auto #:mutable])   ; the type that replaced this one, or #f
+  #:auto-value #f
   #:name element-type-struct #:constructor-name element-type*)
 
 (struct focus-in (element))
@@ -104,9 +112,17 @@
 
 ;; The types defined in this process: (cons source name) -> element type, the latest definition of each.
 (define registry (make-hash))
+;; Whether a type that is defined again replaces the earlier one in the elements that are there. Two modules' test
+;; cases may each define a type of one name, so only a program that is being developed says yes.
+(define current-live-redefinition? (make-parameter #f (lambda (v) (and v #t))))
 (define (register-element-type! t)
-  (hash-set! registry (cons (element-type-source t) (element-type-name t)) t)
+  (define key (cons (element-type-source t) (element-type-name t)))
+  (define before (hash-ref registry key #f))
+  (when (and before (current-live-redefinition?)) (set-element-type-next! before t))
+  (hash-set! registry key t)
   t)
+(define (latest t) (let ([n (element-type-next t)]) (if n (latest n) t)))
+(define (element-type-replaced? t) (and (element-type-next t) #t))
 (define (element-types) (hash-values registry))
 
 ;; (properties [name default affect ... option ...] ...): a list of properties. An affect is measure,
@@ -209,12 +225,12 @@
 (define (default-intrinsic el) (size 0 0))
 (define (default-layout el c)
   ;; a leaf: its natural size pulled inside the constraints
-  (bc-constrain c ((element-type-intrinsic (element-type el)) el)))
+  (bc-constrain c ((element-type-intrinsic (type-of el)) el)))
 (define base-type
   (element-type* 'element #f (for/hasheq ([p (in-list base-properties)]) (values (property-spec-name p) p)) #f
           default-intrinsic default-layout (lambda (el g w h) (void)) (lambda (el x y) #t)
           (lambda (el ev) #f) #f (lambda (el) '()) 'generic-container #f #f #f #f #f #f #f #f #f #f (lambda (el) (hasheq)) (lambda (el x y) #f)
-          (lambda (el x y) #f) (lambda (el) #f) (lambda (el) #f)))
+          (lambda (el x y) #f) (lambda (el) #f) (lambda (el) #f) '()))
 
 ;; An element type: its own properties over the base properties every element has, and its hooks,
 ;; each defaulting to the base's. Element types do not inherit from one another: behaviour two types
@@ -228,7 +244,7 @@
                            #:relayout-boundary? [relayout-boundary? #f] #:repaint-boundary? [repaint-boundary? #f]
                            #:child-boundaries? [child-boundaries? #f] #:damage-differences? [damage-differences? #f]
                            #:edits [edits #f] #:cursor [cursor #f] #:drag [drag #f] #:drop [drop #f]
-                           #:min-content [min-content #f])
+                           #:min-content [min-content #f] #:keeps [keeps '()])
   (define (hook who v arity)
     (unless (or (not v) (procedure-arity-includes? v arity))
       (raise-argument-error name (format "a procedure of ~a argument~a for ~a" arity (if (= arity 1) "" "s") who) v)))
@@ -248,7 +264,7 @@
                  (and relayout-boundary? #t) (and repaint-boundary? #t) (and child-boundaries? #t) (and damage-differences? #t)
                  (or edits (element-type-edits base)) (or cursor (element-type-cursor base))
                  (or drag (element-type-drag base)) (or drop (element-type-drop base))
-                 (or min-content (element-type-min-content base))))
+                 (or min-content (element-type-min-content base)) keeps))
 
 (define-syntax (define-element stx)
   (syntax-case stx ()
@@ -271,7 +287,7 @@
 
 ;; ---- elements -------------------------------------------------------------------------------------
 
-(struct element (id type [key #:mutable] [parent #:mutable] [kids #:mutable] [appended #:mutable]
+(struct element (id [type #:mutable] [key #:mutable] [parent #:mutable] [kids #:mutable] [appended #:mutable]
                  ;; locals: the properties set on it, an immutable table: most elements set two or three
                  [locals #:mutable] [style-map #:mutable]
                  [states #:mutable] [flags #:mutable]
@@ -285,9 +301,9 @@
   #:property prop:custom-write
   (lambda (el port mode)
     (define locals (element-locals el))
-    (define content (element-type-content (element-type el)))
+    (define content (element-type-content (type-of el)))
     (define label (or (hash-ref locals 'name #f) (and content (hash-ref locals content #f))))
-    (fprintf port "#<~a ~a" (element-type-name (element-type el)) (element-id el))
+    (fprintf port "#<~a ~a" (element-type-name (type-of el)) (element-id el))
     (when (string? label) (fprintf port " ~s" (if (> (string-length label) 40) (string-append (substring label 0 40) "...") label)))
     (write-string ">" port)))
 
@@ -302,13 +318,27 @@
   (if data (hash-ref data key default) default))
 (define (set-local! el name v) (set-element-locals! el (hash-set (element-locals el) name v)))
 
-(define (element-is? v c) (and (element? v) (eq? (element-type v) c)))
+;; An element's type now: the one it was made of, or what has replaced that since.
+(define (type-of el) (latest (element-type el)))
+;; For a reload: brings el's type up to date, and marks it for everything the type decides; -> whether it changed.
+(define (refresh-type! el)
+  (define now (type-of el))
+  (and (not (eq? now (element-type el)))
+       (begin (set-element-type! el now) (invalidate! el all-kinds) #t)))
+(define (element-is? v c) (and (element? v) (eq? (type-of v) (latest c))))
 
 (define next-id 0)
 ;; A process-unique id, from the same counter as elements' ids: accessibility.rkt gives one to each row of a
 ;; virtualized view, which is a node of the accessibility tree but not an element.
 (define (fresh-element-id) (set! next-id (add1 next-id)) next-id)
+;; What is told of each element made, or #f: for a program that is being developed (reload.rkt).
+(define made-hook #f)
+(define (set-element-made-hook! h) (set! made-hook h))
 (define (make-element c #:key [key #f])
+  (define el (new-element (latest c) key))
+  (when made-hook (made-hook el))
+  el)
+(define (new-element c key)
   (set! next-id (add1 next-id))
   (element next-id c key #f '() '() (hasheq) (hasheq) (seteq*) all-kinds
            no-size no-bounds #f #f #f #f #f #f #f))
@@ -394,7 +424,7 @@
 (define (check-bound-value el p o v)
   (when (and (check-bound-values?) (not (property-accepts? p v)))
     (raise-arguments-error
-     (element-type-name (element-type el))
+     (element-type-name (type-of el))
      (format "the signal bound to #:~a took a value the property does not accept" (property-spec-name p))
      "expected" (unquoted-printing-string (format "~a" (contract-name (property-spec-contract p))))
      "given" v "signal" o)))
@@ -403,13 +433,15 @@
 ;; the property is not bound to a signal (an uncontrolled control). A bound one shows what the
 ;; signal says, so the change shows once the caller's callback stores it.
 (define (set-uncontrolled! el name v)
-  (unless (element-binding el name) (set-property! el name v)))
+  (unless (element-binding el name)
+    (hash-set! (hash-ref! (element-data el) 'touched make-hasheq) name #t)   ; the person's, for carry-state!
+    (set-property! el name v)))
 
 ;; ---- values -----------------------------------------------------------------------------------------
 
 (define (the-property el name)
-  (or (type-property (element-type el) name)
-      (raise-arguments-error 'property (format "~a has no property ~a" (element-type-name (element-type el)) name))))
+  (or (type-property (type-of el) name)
+      (raise-arguments-error 'property (format "~a has no property ~a" (element-type-name (type-of el)) name))))
 
 (define none (string->uninterned-symbol "none"))
 ;; A property's value comes from the first of three sources: the argument (a constant, a signal's
@@ -592,7 +624,12 @@
     (for ([c (in-list old)] #:unless (hash-ref staying c #f)) (orphan! c))
     (set-element-children! parent children)
     (for ([c (in-list arriving)]) (adopt! parent c))
-    (invalidate! parent '(measure accessibility))))
+    (invalidate! parent '(measure accessibility))
+    ;; children that are made only when they are laid out, of an element that carry-state! found without any
+    (define from (element-datum parent 'carry-from #f))
+    (when (and from (pair? children))
+      (hash-remove! (element-data parent) 'carry-from)
+      (carry-children! (car from) children (cdr from)))))
 
 (define (element-ancestors el) (let loop ([p (element-parent el)]) (if p (cons p (loop (element-parent p))) '())))
 (define (element-root el) (let loop ([e el]) (if (element-parent e) (loop (element-parent e)) e)))
@@ -678,6 +715,56 @@
   (define stop (parameterize ([current-custodian c]) ((life-start l))))
   (when (procedure? stop) (set-life-running! l (cons c stop))))
 
+;; ---- the person's state, when an element is made again (rally #151) --------------------------------
+;;
+;; A view that is run again from changed code makes new elements. What the person did to the old ones goes to those
+;; made in their place: the properties a control changed itself (set-uncontrolled!), the signals it keeps
+;; for a caller who gave none (own-signal!), and what its type #:keeps. Children are matched where their parents are, by key,
+;; or as the next of their type without one; then what found no match there, since a view may put a field in a
+;; new row, by key and type anywhere in it, in the order of the tree. paired is told of each two.
+(define (own-signal! el name s) (hash-set! (hash-ref! (element-data el) 'own-signals make-hasheq) name s))
+(define (carry-state! old new [paired void]) (carry-children! (list old) (list new) paired))
+(define (carry-children! olds news paired)
+  (define-values (left-old left-new) (carry-in-place! olds news paired))
+  (define (whole els) (append-map (lambda (e) (cons e (element-descendants e))) els))
+  (define-values (_o _n) (match-elements (whole left-old) (whole left-new) (lambda (o n) (carry-own! o n paired))))
+  (void))
+;; -> what found no match, of the old and of the new
+(define (carry-in-place! olds news paired)
+  (define below-old '()) (define below-new '())
+  (define-values (left-old left-new)
+    (match-elements olds news
+      (lambda (o n)
+        (carry-own! o n paired)
+        (define-values (os ns) (carry-in-place! (element-children o) (element-children n) paired))
+        (set! below-old (append below-old os))
+        (set! below-new (append below-new ns)))))
+  (values (append below-old left-old) (append below-new left-new)))
+;; Calls (matched! old new) for each two of one type, those with one key first; -> those left over.
+(define (match-elements olds news matched!)
+  (define (pass olds news same?)
+    (for/fold ([olds olds] [left '()] #:result (values olds (reverse left))) ([n (in-list news)])
+      (define o (findf (lambda (o) (and (eq? (type-of o) (type-of n)) (same? (element-key o) (element-key n)))) olds))
+      (cond [o (matched! o n) (values (remq o olds) left)]
+            [else (values olds (cons n left))])))
+  (define-values (olds1 news1) (pass olds news (lambda (a b) (and a (equal? a b)))))
+  (pass olds1 news1 (lambda (a b) (not (or a b)))))
+(define (carry-own! old new paired)
+  (define was (or (element-data* old) (hasheq)))
+  (for ([k (in-list (element-type-keeps (type-of new)))] #:when (hash-has-key? was k))
+    (hash-set! (element-data new) k (hash-ref was k)))
+  (for ([name (in-hash-keys (hash-ref was 'touched (hasheq)))])
+    (define v (hash-ref (element-locals old) name none))
+    (when (and (type-property (type-of new) name) (not (eq? v none))) (set-uncontrolled! new name v)))
+  (define mine (element-datum new 'own-signals (hasheq)))
+  (for ([(name s) (in-hash (hash-ref was 'own-signals (hasheq)))])
+    (define to (hash-ref mine name #f))
+    (when to (signal-set! to (signal-ref s))))
+  ;; children that it makes only when it is laid out are matched then (set-children!)
+  (when (and (null? (element-children new)) (pair? (element-children old)))
+    (hash-set! (element-data new) 'carry-from (cons (element-children old) paired)))
+  (paired old new))
+
 ;; ---- inputs: rebuilding without redoing ----------------------------------------------------------
 ;;
 ;; What an element is made from, as a value: its type, its key, its arguments (property name -> value
@@ -715,15 +802,16 @@
   (inputs c key given kids))
 
 ;; The same inputs under another key: a keyed view's items name their elements.
+(define (inputs-type-now i) (latest (inputs-type i)))
 (define (inputs-with-key i key) (struct-copy inputs i [key key]))
 
 (define (child-key k) (if (inputs? k) (inputs-key k) (element-key k)))
 
 ;; Whether b asks for what a did. An argument the table marks #:incomparable never is the same.
 (define (same-inputs? a b)
-  (and (eq? (inputs-type a) (inputs-type b))
+  (and (eq? (inputs-type-now a) (inputs-type-now b))
        (equal? (inputs-key a) (inputs-key b))
-       (same-arguments? (inputs-type a) (inputs-arguments a) (inputs-arguments b))
+       (same-arguments? (inputs-type-now a) (inputs-arguments a) (inputs-arguments b))
        (let loop ([as (inputs-children a)] [bs (inputs-children b)])
          (cond [(null? as) (null? bs)]
                [(null? bs) #f]
@@ -740,7 +828,7 @@
 (define (element-inputs el) (element-datum el 'inputs #f))
 
 (define (inputs->element i [within #f])
-  (define el (make-element (inputs-type i) #:key (inputs-key i)))
+  (define el (make-element (inputs-type-now i) #:key (inputs-key i)))
   (for ([(name v) (in-hash (inputs-arguments i))])
     (if (signal? v) (bind-property! el name v) (set-local! el name v)))
   (for ([k (in-list (inputs-children i))])
@@ -755,7 +843,7 @@
 (define (update-element! el i [within el])
   (define old (element-inputs el))
   (cond
-    [(not (and old (eq? (inputs-type old) (inputs-type i)) (equal? (inputs-key old) (inputs-key i)))) (inputs->element i within)]
+    [(not (and old (eq? (inputs-type-now old) (inputs-type-now i)) (equal? (inputs-key old) (inputs-key i)))) (inputs->element i within)]
     [(same-inputs? old i) el]
     [else
      (update-arguments! el (inputs-arguments old) (inputs-arguments i))
@@ -766,7 +854,7 @@
 ;; old and new: hashes from a property's name to the value or signal given for it. Sets on el what
 ;; differs. For a control its own procedure made, whose element has no inputs of its own.
 (define (update-arguments! el old new)
-  (for ([name (in-hash-keys old)] #:unless (hash-has-key? new name))
+  (for ([name (in-hash-keys old)] #:unless (hash-has-key? new name) #:when (type-property (type-of el) name))
     (unbind! el name)
     (clear-property! el name))
   (for ([(name v) (in-hash new)])
@@ -876,7 +964,7 @@
 
 ;; Whether el clips its children to its bounds: a repaint boundary (docs/DESIGN.md §6, rally #147).
 (define (element-clips? el)
-  (or (element-type-repaint-boundary? (element-type el)) (and (property el 'clip-children?) #t)))
+  (or (element-type-repaint-boundary? (type-of el)) (and (property el 'clip-children?) #t)))
 ;; What an element that clips shows its children through, in its own coordinates: all of its bounds, or
 ;; the part of them its layout set aside (a scroll area's view beside its bars, rally #177). Children are
 ;; drawn, damaged and found by the pointer only inside it.
@@ -901,7 +989,7 @@
       [(not p) r]
       [else
        (define pb (element-bounds p))
-       (define in-child (if (element-type-child-boundaries? (element-type p)) (rect-intersect r (element-bounds e)) r))
+       (define in-child (if (element-type-child-boundaries? (type-of p)) (rect-intersect r (element-bounds e)) r))
        (define in-parent (if (element-clips? p) (rect-intersect in-child (element-clip-rect p)) in-child))
        (climb p (rect-translate in-parent (rect-x pb) (rect-y pb)))])))
 ;; Visible, with every ancestor.
@@ -929,16 +1017,16 @@
 ;; Whether a panel lays el out among its children: a popup (an #:out-of-flow? type) is
 ;; laid out at no size and shown above the tree instead.
 (define (element-in-flow? el)
-  (and (element-visible? el) (not (element-type-out-of-flow? (element-type el)))))
+  (and (element-visible? el) (not (element-type-out-of-flow? (type-of el)))))
 ;; Enabled, and visible, with every ancestor: from the element's context, so neither walks.
 (define (element-enabled? el) (context-enabled? (element-context el)))
 (define (element-focusable? el)
-  (define f (element-type-focusable? (element-type el)))
+  (define f (element-type-focusable? (type-of el)))
   (and (if (procedure? f) (f el) f)
        (let ([c (element-context el)]) (and (context-enabled? c) (context-visible? c)))))
 
 ;; The states a element style's rules see: the element's own (hover, pressed, focused, ...), the
 ;; type's (a checkbox adds checked), and disabled when it or an ancestor is not enabled.
 (define (element-style-states el)
-  (append (element-states el) ((element-type-states (element-type el)) el)
+  (append (element-states el) ((element-type-states (type-of el)) el)
           (if (element-enabled? el) '() '(disabled))))
