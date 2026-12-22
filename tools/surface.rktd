@@ -101,9 +101,10 @@
 
  (names
   ;; never public: a struct's descriptor, an element type's descriptor, the menu bar's built values
-  ("theme.rkt" "^theme-type$" rally rally/element settled)      ; light or dark, not an element type
   ("*" "^struct:" internal)
-  ("*" "-type$" internal)
+  ("elements/" "-type$" internal)
+  ("controls/" "-type$" internal)
+  ("layout.rkt" "^(grid|stack)-type$" internal)
   ("menu-bar.rkt" "[*]" internal)
   ;; windows: what only a test uses
   ("host/window.rkt" "^headless-" rally/test settled)
@@ -125,6 +126,13 @@
   ;; a canvas that draws text as the controls do (demo/apps/minesweeper.rkt): until the painters have one home
   ("look.rkt" "^(draw-label!|text-size|fit-text|ink)$" rally/draw may-change)
   ("system-look.rkt" "^(unit-rgb->hex|usual-text-size)$" internal)
+  ;; what a view reads from an item source is its author's; an application makes the source
+  ("item-source.rkt" "^(rows-|source-)" rally/element settled)
+  ;; signals: what a host and a test use
+  ("signal.rkt" "^(run-posted-signals!|set-signal-wake!|signals-posted-evt)$" internal)
+  ("signal.rkt" "^signal-observer-count$" rally/test settled)
+  ;; the menu bar: what a host reads of it
+  ("menu-bar.rkt" "^(assign-mnemonics|bar-items-commands|bar-items-flat|action->command|menu-label-|menu-bar-commands|menu-bar-ready|menu-command-ready[?]|menu-command-check)" internal)
   ;; newest
   ("items.rkt" "^items-(filter|sort|map|index-after)$" rally may-change)
   ("text-lib.rkt" "^(undo-queue|person-queue|history-queues)" rally/editor may-change)
