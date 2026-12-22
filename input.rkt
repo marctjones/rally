@@ -72,14 +72,18 @@
 (define (mod? e m) (and (memq m (event-mods e)) #t))
 
 ;; The platform's shortcut modifier: Command ('meta) on macOS, Control elsewhere.
-(provide shortcut-mod shortcut? current-clipboard)
+(provide shortcut-mod shortcut? current-clipboard
+         (contract-out [set-system-clipboard! (-> (case-> (-> (or/c #f string?)) (-> string? any)) void?)]))
 (define shortcut-mod (if (eq? (system-type 'os) 'macosx) 'meta 'control))
 (define (shortcut? e) (mod? e shortcut-mod))
 
-;; The clipboard a control copies to and pastes from: a procedure, (clip) gives the text or #f,
-;; (clip s) sets it. A host installs the system's; the default keeps the text in memory, so
-;; headless tests copy and paste.
+;; The clipboard an element copies to and pastes from: a procedure, (clip) gives the text or #f, (clip s)
+;; sets it. A program or a test may set its own. The one it has at first goes to the system's clipboard
+;; once a host has installed that (set-system-clipboard!, when the host starts, rally #184), and before
+;; then, as in a tree with no window, keeps the text in memory.
+(define system-clipboard
+  (let ([text #f])
+    (case-lambda [() text] [(s) (set! text s)])))
+(define (set-system-clipboard! clip) (set! system-clipboard clip))
 (define current-clipboard
-  (make-parameter
-   (let ([text #f])
-     (case-lambda [() text] [(s) (set! text s)]))))
+  (make-parameter (case-lambda [() (system-clipboard)] [(s) (system-clipboard s)])))

@@ -31,7 +31,7 @@
 ;; that belong to places in the text and move with them, the folds
 (struct doc (id path state saved marks))
 ;; docs: id -> doc. layout: the dock's, whose panes are (cons doc-id n), n telling the views of one document apart.
-;; views: pane -> its text view. active: the pane last typed or clicked in.
+;; views: pane -> its text view. active: the pane that had the focus last, or was chosen since.
 (struct editor (docs layout views active query status next choose-path [view #:auto #:mutable] [actions #:auto #:mutable]))
 
 (define (make-editor #:choose-path [choose-path (lambda (mode name done) (done #f))])
@@ -53,7 +53,8 @@
                                      (signal-set! (editor-status e) "Not closed: this text is not saved.")]
                                     [else (signal-update! (editor-layout e) (lambda (l) (dock-apply l edit)))])
                               (when (close-edit? edit) (forget-closed! e))
-                              (when (select-edit? edit) (signal-set! (editor-active e) (select-edit-pane edit)))))
+                              (when (select-edit? edit) (signal-set! (editor-active e) (select-edit-pane edit))))
+                  #:on-focus-pane (lambda (pane) (signal-set! (editor-active e) pane)))
             (toolbar #:name "Status" #:style-class 'status (text (editor-status e)))))
   e)
 
@@ -88,7 +89,6 @@
                                (signal-set! (doc-state d) state)
                                (signal-update! (doc-marks d) (lambda (s) (decoration-set-map s (transaction-changes tr))))))
                #:on-selection (lambda (from to)
-                                (signal-set! (editor-active e) pane)
                                 (signal-set! (editor-status e) (place-text (editor-state-text (signal-peek (doc-state d))) from to)))))
   (hash-set! (editor-views e) pane view)
   view)

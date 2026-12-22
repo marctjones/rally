@@ -215,8 +215,19 @@
   (check-equal? (reverse log) '(soon after)))
 
 (test-case "the clipboard is NSPasteboard's; the appearance is NSApp's"
+  (define before (clipboard-text))   ; the person's: what is text of it is put back
   (set-clipboard-text! "rally on cocoa")
   (check-equal? (clipboard-text) "rally on cocoa")
+  ;; and it is what a field copies to and pastes from (#184)
+  (define held (text-field-value name))
+  (define (command! s code) (type! s code #:flags (arithmetic-shift 1 20)))
+  (root-focus! r name)
+  (command! "a" 0) (command! "v" 9)
+  (check-equal? (text-field-value name) "rally on cocoa")
+  (type! "!" 18) (command! "a" 0) (command! "c" 8)
+  (check-equal? (clipboard-text) "rally on cocoa!")
+  (set-text-field-value! name held)
+  (when before (set-clipboard-text! before))
   (check-not-false (memq (system-appearance) '(light dark))))
 
 (test-case "a panel's file types come from the filters' *.ext globs"

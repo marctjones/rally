@@ -6,7 +6,8 @@
 ;;
 ;;   (open-native-window b tree #:title s #:width w #:height h #:theme t) -> native-window
 ;;       t: a theme or a thunk giving one, as make-root takes; with #:follow-appearance a procedure
-;;       ('light or 'dark -> theme), the window follows the desktop's light and dark mode. #:on-close
+;;       ('light or 'dark -> theme), the window follows the desktop's light and dark mode. #:can-close?
+;;       is a thunk asked first when the person closes the window: on #f, or a raise, it stays. #:on-close
 ;;       is a thunk run (on the host's thread) when the person closes the window, before it closes;
 ;;       native-window-close! does not run it. #:on-activate gets #t when the window becomes the one
 ;;       the keyboard goes to (the key window) and #f when it stops being it, on the host's thread.
@@ -35,17 +36,17 @@
 ;; inside an OS callback (live resize).
 (require racket/contract/base racket/list racket/math racket/class racket/draw
          "../../action.rkt" "../../invoker.rkt" "../../signal.rkt" "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt"
-         "../../accessibility-bridge.rkt" "backend.rkt")
+         "../../accessibility-bridge.rkt" (only-in "../../input.rkt" set-system-clipboard!) "backend.rkt")
 
 (struct native-window (backend handle root [bitmap #:mutable] [pending? #:mutable]
-                       [closed? #:mutable] [times #:mutable] [session #:mutable] follow on-close on-activate))
+                       [closed? #:mutable] [times #:mutable] [session #:mutable] follow can-close? on-close on-activate))
 
 (provide
  (contract-out
   [open-native-window (->* (backend? element?)
                            (#:title string? #:width real? #:height real? #:theme any/c
                             #:follow-appearance (or/c #f (-> (or/c 'light 'dark) any/c))
-                            #:on-close (-> any) #:on-activate (-> boolean? any))
+                            #:can-close? (-> any/c) #:on-close (-> any) #:on-activate (-> boolean? any))
                            native-window?)]
   [native-window? (-> any/c boolean?)]
   [set-event-wrapper! (-> (-> (-> any) any) void?)]
@@ -87,13 +88,16 @@
     ((backend-start! b))
     (hash-set! started b #t)
     ;; a signal written from another thread (signal-post!) is set here, on the host's thread
-    (set-signal-wake! (lambda () (native-host-queue! b run-posted-signals!)))))
+    (set-signal-wake! (lambda () (native-host-queue! b run-posted-signals!)))
+    ;; what elements copy and paste is the system's clipboard
+    (set-system-clipboard! (case-lambda [() (native-clipboard-text b)] [(s) (native-set-clipboard-text! b s)]))))
 
 ;; The displays: the OS is asked once its window system has started (GTK knows none before).
 (define (native-screens b) (ensure-started! b) ((backend-screens b)))
 
 (define (open-native-window b tree #:title [title "Rally"] #:width [w 640] #:height [h 480]
-                            #:theme [theme #f] #:follow-appearance [follow #f] #:on-close [on-close void]
+                            #:theme [theme #f] #:follow-appearance [follow #f] #:can-close? [can-close? (lambda () #t)]
+                            #:on-close [on-close void]
                             #:on-activate [on-activate void])
   (ensure-started! b)
   (define nw-box (box #f))
@@ -104,7 +108,7 @@
   (define t (if follow (follow ((backend-appearance b))) theme))
   (define r (make-root tree #:width (points cw) #:height (points ch) #:scale scale #:theme t
                        #:request-frame (lambda () (request! (unbox nw-box)))))
-  (define nw (native-window b handle r #f #f #f '() #f follow on-close on-activate))
+  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate))
   (set-box! nw-box nw)
   (hash-set! windows handle nw)
   (attach-bridge! nw)
@@ -208,8 +212,13 @@
        (cond
          [(host-frame? e) (render! nw)]
          [(host-resize? e) (request! nw)]
-         ;; the person closed it (close box, Command-W, Quit): the program hears so, then it closes
-         [(host-close? e) (unless (native-window-closed? nw) (perform (native-window-on-close nw)) (native-window-close! nw))]
+         ;; the person closes it (close box, Command-W, Quit): it stays when the program says no, or fails to
+         ;; say; else the program hears so, then it closes. Asking may run the loop, and close it meanwhile.
+         [(host-close? e)
+          (when (and (not (native-window-closed? nw)) (perform #:default #f (native-window-can-close? nw))
+                     (not (native-window-closed? nw)))
+            (perform (native-window-on-close nw))
+            (native-window-close! nw))]
          [(host-pointer? e)
           (root-pointer! r (host-pointer-type e) (host-pointer-x e) (host-pointer-y e)
                          #:button (or (host-pointer-button e) 'left) #:clicks (max 1 (host-pointer-clicks e))

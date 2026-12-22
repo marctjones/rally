@@ -723,10 +723,12 @@ element, and its type. The @racket[text?] of @racketmodname[rally/rally-text/mai
 icon by name, or a bitmap. Decorative to assistive technology unless it has a @racket[#:name].}
 @defproc[(canvas [draw (or/c #f (-> any/c real? real? hash? any))]
                  [#:on-pointer on-pointer (or/c #f (-> event? any)) #f]
-                 [#:on-key on-key (or/c #f (-> key-event? any)) #f])
+                 [#:on-key on-key (or/c #f (-> key-event? any)) #f]
+                 [#:focus-ring? focus-ring? boolean? #t])
          element?]{Runs @racket[(draw g w h look)] to paint its box. With @racket[on-pointer], it
 takes the pointer events over it, in its own coordinates; with @racket[on-key], it can take the
-focus and receives its keys.}
+focus and receives its keys. A ring just inside the box shows that it has the focus; give @racket[#:focus-ring? #f]
+when the drawing shows that itself.}
 
 @subsection{Buttons}
 @defmodule[rally/elements/button]
@@ -1071,6 +1073,7 @@ as a line number, on a baseline. With @racket[right?], @racket[x] is where it en
 
 @subsection{Scrolling}
 @defmodule[rally/elements/scroll-area]
+@defproc[(scroll-area? [v any/c]) boolean?]{}
 @defproc[(scroll-area [#:scroll scroll (or/c 'vertical 'both) 'vertical] [child element?]) element?]{Shows part of a
 larger child, scrolled up and down by the wheel and by its scroll bar: drag the thumb, or press beside it to go a view
 at a time, which goes on while the press is held. Page Up, Page Down, Home and End scroll too, when no element inside
@@ -1190,7 +1193,8 @@ child, and a split directly inside another of its axis joins it.}
 @defproc[(dock [#:layout layout (or/c dock-layout? signal?)]
                [#:pane pane (-> any/c (or/c element? inputs?))]
                [#:tab tab (-> any/c dock-tab?) (lambda (id) (dock-tab (format "~a" id)))]
-               [#:on-edit on-edit (or/c #f (-> dock-edit? any)) #f])
+               [#:on-edit on-edit (or/c #f (-> dock-edit? any)) #f]
+               [#:on-focus-pane on-focus-pane (or/c #f (-> any/c any)) #f])
          element?]{Panes in splits, tab groups and side panels, as @racket[layout] says. The dock keeps no
 layout: what a person does is reported to @racket[on-edit], and shows once the application stores the
 layout @racket[dock-apply] makes of it. An application with undo can record the edits instead; dragging a
@@ -1199,6 +1203,10 @@ divider reports an edit for each step, so it will want to join those of one drag
 @racket[pane] makes a pane's element from its @tech{pane id} the first time the pane shows, and
 @racket[tab] its tab. Both are kept while the id is in the layout, wherever it moves, so a pane keeps its
 scroll position, caret and focus.
+
+@racket[on-focus-pane] is called with a pane's id each time the focus comes into the pane from outside it: by a
+click, by Tab, or because the application or the dock put it there. Moving about inside a pane reports
+nothing. The focus on a tab is not in a pane; choosing another tab reports a @racket[select-edit].
 
 Dragging a tab moves its pane: onto a strip, into the middle of a pane, near a pane's edge for a new group
 there, or to the dock's edge for a closed or empty side panel the layout has. Escape drops nothing. The
@@ -1212,6 +1220,10 @@ a @tech{repaint boundary}, as is each tab strip.}
                    [#:closable? closable? (or/c boolean? signal?) #t])
          dock-tab?]{A pane's tab. Every element's keywords work too, @racket[#:tooltip] and
 @racket[#:context-menu] among them.}
+@defproc[(dock-focus-pane! [d dock?] [pane any/c]) boolean?]{Puts the focus in @racket[pane]: on what had it
+there last, or on the first element that can take it. A pane the application has just put in the layout
+takes it in the next frame. The answer is @racket[#f], and nothing happens, when the layout does not show the
+pane.}
 @defproc[(dock? [v any/c]) boolean?]{}
 @defproc[(dock-tab? [v any/c]) boolean?]{}
 @defproc[(dock-pane-element [d dock?] [pane any/c]) (or/c #f element?)]{What @racket[pane] shows, once it
@@ -1230,7 +1242,18 @@ for @racket[inputs].}
 (code:comment "the divider's arrow key makes the side panel wider")
 (void (root-focus! (headless-root h) (first (dock-dividers d))))
 (void (headless-key! h 'right))
-(dock-side-size (dock-side-of (signal-peek layout) 'start))]
+(dock-side-size (dock-side-of (signal-peek layout) 'start))
+
+(code:comment "which pane has the focus, and giving it to another")
+(define current (signal #f))
+(define fields (dock #:layout (dock-layout (dock-split 'horizontal (list (dock-tabs '(a)) (dock-tabs '(b)))))
+                     #:pane (lambda (id) (column (text-field "")))
+                     #:on-focus-pane (lambda (id) (signal-set! current id))))
+(define h2 (make-headless fields #:width 400 #:height 200 #:theme light-theme))
+(void (headless-click! h2 300 42))
+(signal-peek current)
+(dock-focus-pane! fields 'a)
+(signal-peek current)]
 
 @subsection{Popups}
 @defmodule[rally/elements/popup]
@@ -1243,7 +1266,8 @@ for @racket[inputs].}
          element?]{Shows @racket[content] above the window, beside the popup's parent (or beside
 @racket[anchor], a rectangle in the parent's coordinates, such as a menu bar's title), while
 @racket[open?] is true. It takes no room in its parent. A click outside or Escape calls
-@racket[on-dismiss]; the caller closes it by changing @racket[open?].}
+@racket[on-dismiss]; the caller closes it by changing @racket[open?]. When it opens, the focus goes to @racket[content], or
+to the first element in it that can take it, and back when it closes.}
 @defproc[(popup? [v any/c]) boolean?]{}
 @defproc[(popup-shown? [p popup?]) boolean?]{Whether the popup is on screen now.}
 @defproc[(popup-content [p popup?]) (or/c #f element?)]{}
@@ -1910,6 +1934,12 @@ A canvas's actions receive events as structs.
 @defproc[(event? [v any/c]) boolean?]{Whether @racket[v] is any of these.}
 @defproc[(event-type [e event?]) symbol?]{}
 @defproc[(mod? [e event?] [m symbol?]) boolean?]{Whether modifier @racket[m] was held.}
+@defparam[current-clipboard clip (case-> (-> (or/c #f string?)) (-> string? any))]{The clipboard that text fields and
+text views copy to and paste from: @racket[(clip)] is its text or @racket[#f], and @racket[(clip s)] sets it. At first it
+is the system's in a program with a window, and one in memory in a program without, such as a headless test. A program
+may set one of its own.}
+@defproc[(set-system-clipboard! [clip (case-> (-> (or/c #f string?)) (-> string? any))]) void?]{For a host: what
+@racket[current-clipboard] is at first goes to @racket[clip] from now on.}
 
 @subsection{Roots}
 @defmodule[rally/root]
