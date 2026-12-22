@@ -16,6 +16,8 @@
 ;;                                      layout runs, or an ancestor's painter runs
 ;;     #:hit       (el x y -> boolean)  whether a point (element coordinates) is the element's
 ;;     #:on-event  (el ev -> boolean)   the type's own handling of a routed event; #t stops it
+;;     #:cursor    (el x y -> cursor/c or #f)   the pointer's shape at a point (element coordinates); #f, the
+;;                                      default, leaves it to the container. A #:cursor property comes first
 ;;     #:edits     (el -> hasheq)       the editing commands (action.rkt's edit/c) it takes, each with whether there
 ;;                                      is anything for it to do now: menus show Copy enabled by it. Its #:on-event
 ;;                                      handles the edit-event of each
@@ -60,7 +62,7 @@
 ;; Each element has a process-unique id, also its accessibility node id, and a key for the view
 ;; layer's matching. The tree belongs to the interface thread.
 (require racket/list racket/string racket/contract/base (for-syntax racket/base racket/syntax)
-         "../property.rkt" "../geom.rkt" (only-in "../theme.rkt" theme?) "../signal.rkt" "../invoker.rkt" "../action.rkt" "../semantics.rkt")
+         "../property.rkt" "../geom.rkt" "../cursor.rkt" (only-in "../theme.rkt" theme?) "../signal.rkt" "../invoker.rkt" "../action.rkt" "../semantics.rkt")
 (provide define-element properties (struct-out element-type-struct) base-type element-types run-callback!
          element? element-id element-type element-key set-element-key! element-parent element-children
          element-size element-bounds set-element-size! set-element-bounds! element-last-c set-element-last-c!
@@ -86,7 +88,7 @@
 
 (struct element-type (name source props content intrinsic layout paint hit on-event focusable? states
                       role semantics merge-children? exclude-children? rows active-row out-of-flow?
-                      relayout-boundary? repaint-boundary? child-boundaries? damage-differences? edits)
+                      relayout-boundary? repaint-boundary? child-boundaries? damage-differences? edits cursor)
   #:name element-type-struct #:constructor-name element-type*)
 
 (define (type-property c name) (hash-ref (element-type-props c) name #f))
@@ -157,6 +159,9 @@
          ;; of actions and separators, or a thunk that gives such a list, a menu element or #f
          [tooltip #f #:contract (or/c #f string?)]
          [context-menu #f #:contract (or/c #f list? (procedure-arity-includes/c 0))]
+         ;; the pointer's shape over the element and what is in it, or (x y -> shape or #f) for one that differs
+         ;; from place to place; #f: the type's own, or the container's
+         [cursor #f paint #:contract (or/c #f cursor/c (procedure-arity-includes/c 2))]
          ;; what assistive technology, Find and tests are told, beyond the type's own semantics: a
          ;; name; the elements (or their #:key) that label and describe it; whether changes in the
          ;; subtree are announced; the value it stands for, opaque to Rally
@@ -194,7 +199,7 @@
 (define base-type
   (element-type* 'element #f (for/hasheq ([p (in-list base-properties)]) (values (property-spec-name p) p)) #f
           default-intrinsic default-layout (lambda (el g w h) (void)) (lambda (el x y) #t)
-          (lambda (el ev) #f) #f (lambda (el) '()) 'generic-container #f #f #f #f #f #f #f #f #f #f (lambda (el) (hasheq))))
+          (lambda (el ev) #f) #f (lambda (el) '()) 'generic-container #f #f #f #f #f #f #f #f #f #f (lambda (el) (hasheq)) (lambda (el x y) #f)))
 
 ;; An element type: its own properties over the base properties every element has, and its hooks,
 ;; each defaulting to the base's. Element types do not inherit from one another: behaviour two types
@@ -207,13 +212,13 @@
                            #:rows [rows #f] #:active-row [active-row #f] #:out-of-flow? [out-of-flow? #f]
                            #:relayout-boundary? [relayout-boundary? #f] #:repaint-boundary? [repaint-boundary? #f]
                            #:child-boundaries? [child-boundaries? #f] #:damage-differences? [damage-differences? #f]
-                           #:edits [edits #f])
+                           #:edits [edits #f] #:cursor [cursor #f])
   (define (hook who v arity)
     (unless (or (not v) (procedure-arity-includes? v arity))
       (raise-argument-error name (format "a procedure of ~a argument~a for ~a" arity (if (= arity 1) "" "s") who) v)))
   (hook '#:intrinsic intrinsic 1) (hook '#:layout layout 2) (hook '#:paint paint 4) (hook '#:hit hit 3)
   (hook '#:on-event on-event 2) (hook '#:states states 1) (hook '#:semantics semantics 1)
-  (hook '#:edits edits 1) (hook '#:rows rows 1) (hook '#:active-row active-row 1)
+  (hook '#:edits edits 1) (hook '#:cursor cursor 3) (hook '#:rows rows 1) (hook '#:active-row active-row 1)
   (when (procedure? focusable?) (hook '#:focusable? focusable? 1))
   (define base base-type)
   (element-type* name source
@@ -225,7 +230,7 @@
                  focusable? (or states (element-type-states base))
                  (or role (element-type-role base)) semantics merge? exclude? rows active-row out-of-flow?
                  (and relayout-boundary? #t) (and repaint-boundary? #t) (and child-boundaries? #t) (and damage-differences? #t)
-                 (or edits (element-type-edits base))))
+                 (or edits (element-type-edits base)) (or cursor (element-type-cursor base))))
 
 (define-syntax (define-element stx)
   (syntax-case stx ()

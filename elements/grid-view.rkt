@@ -869,6 +869,11 @@
   #:intrinsic intrinsic
   #:paint paint
   #:on-event on-event
+  #:cursor (lambda (el x y)
+             (define d (and (has-state? el 'pressed) (hash-ref (data el) 'drag #f)))
+             (cond [d (if (eq? (vector-ref d 0) 'resize) 'col-resize 'default)]
+                   [(and (< y (heading-h el)) (not (on-bar? el x y)) (edge-at el x)) 'col-resize]
+                   [else 'default]))
   #:edits (lambda (el)
             (cond [(not (element-enabled? el)) (hasheq)]
                   [(grid-view-editing? el) (field-edits (vector-ref (edit el) 2))]
