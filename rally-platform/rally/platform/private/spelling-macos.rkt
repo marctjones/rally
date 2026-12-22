@@ -2,7 +2,8 @@
 ;; The spelling backend for macOS: NSSpellChecker, the checker every Cocoa text view uses, with the
 ;; words the user taught it. It needs AppKit loaded, not a running NSApplication. It counts in
 ;; UTF-16 units; ranges are converted to string positions here. Learning and forgetting words go to
-;; the user's one dictionary, whatever the language.
+;; the user's one dictionary, whatever the language. It is given the text's words alone, so that they are split as on
+;; every system (check-words).
 (require (rename-in racket/contract/base [-> c->])
          ffi/unsafe ffi/unsafe/objc ffi/unsafe/nsstring
          "../spelling.rkt" "spelling-words.rkt")
@@ -55,6 +56,8 @@
   v)
 
 (define (check text lang)
+  (for/list ([m (in-list (check-words text (lambda (words) (check-text words lang))))]) (apply misspelling m)))
+(define (check-text text lang)
   (with-pool
    (lambda ()
      (define sc (checker))
@@ -85,4 +88,4 @@
               (if a (strings-of a) '())))
           (void language)          ; keeps ns-language's string alive
           (loop (+ loc len)
-                (cons (misspelling (vector-ref index loc) (vector-ref index (+ loc len)) guesses) acc))])))))
+                (cons (list (vector-ref index loc) (vector-ref index (+ loc len)) guesses) acc))])))))

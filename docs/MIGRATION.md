@@ -1,3 +1,14 @@
+# From 0.6 to 0.7
+
+Nothing here changes what a call that worked before does, but for the two lines on `misspelling`.
+
+- `headless-move!`, `headless-down!`, `headless-up!`, `headless-click!` and `headless-right-click!` take `#:mods`, the keys held.
+- `check-spelling` also gives the repeated words ("the the"), as a `misspelling` whose `misspelling-kind` is `'repeated`; it has no
+  suggestions. A program that wants only the misspelled ones takes those of kind `'misspelled`.
+- `misspelling` is a function and no longer a structure type, so it cannot be a pattern of `match`. Its accessors are as before.
+- What a word is no longer depends on the system: the word boundaries of Unicode, without words that have a digit, a full stop or
+  an underscore in them.
+
 # From 0.1 to 0.6
 
 What a program that uses Rally has to change. One line for each change; the manual says the rest. Versions 0.2 to 0.5 were never

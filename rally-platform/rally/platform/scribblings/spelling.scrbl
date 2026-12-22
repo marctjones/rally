@@ -18,23 +18,32 @@ taught it in other applications count here too.
 Languages are BCP 47 tags with a hyphen, such as @racket["en-US"]; @racket[#f] means the user's
 own. Positions are string positions in the text checked, whatever units the system counts in.
 
-@defstruct*[misspelling ([start exact-nonnegative-integer?]
-                         [end exact-nonnegative-integer?]
-                         [suggestions (listof string?)])
-            #:transparent]{
-The text from @racket[start] up to @racket[end] is misspelled; @racket[suggestions] are
-replacements, best first, and may be empty.}
+@deftogether[(@defproc[(misspelling [start exact-nonnegative-integer?] [end exact-nonnegative-integer?]
+                                    [suggestions (listof string?)] [#:kind kind (or/c 'misspelled 'repeated) 'misspelled])
+                       misspelling?]
+              @defproc[(misspelling? [v any/c]) boolean?]
+              @defproc[(misspelling-start [m misspelling?]) exact-nonnegative-integer?]
+              @defproc[(misspelling-end [m misspelling?]) exact-nonnegative-integer?]
+              @defproc[(misspelling-suggestions [m misspelling?]) (listof string?)]
+              @defproc[(misspelling-kind [m misspelling?]) (or/c 'misspelled 'repeated)])]{
+What is wrong with the text from @racket[start] up to @racket[end]. A @racket['misspelled] word has
+suggestions, replacements with the best first, and may have none. A @racket['repeated] word is the
+word before it once more, as in ``the the'': it is to be taken out, and has no suggestions.}
 
 @defproc[(check-spelling [text string?] [#:language language (or/c #f string?) #f])
          (listof misspelling?)]{
-The misspelled words of @racket[text], in order. A word with a digit in it is not checked, and an
-apostrophe inside a word, @litchar{'} or @litchar{’}, belongs to it. On Windows a repeated word is
-not reported. Raises @racket[exn:fail:unsupported] when the system has no dictionary for
+The misspelled and the repeated words of @racket[text], in order. A word counts as repeated when
+only spaces are between it and the same word, in upper or lower case.
+
+Words are split in the same way on every system, at the word boundaries of Unicode (UAX #29). An
+apostrophe inside a word, @litchar{'} or @litchar{’}, belongs to it, and a hyphen parts two words.
+A word with a digit, a full stop or an underscore in it, such as @litchar{example.com}, is not
+checked, and neither are scripts that put no spaces between words, such as Chinese and Thai. Raises @racket[exn:fail:unsupported] when the system has no dictionary for
 @racket[language].
 @examples[#:eval ev
   (parameterize ([current-spelling-backend
                   (make-test-spelling-backend '("I" "saw" "the" "cat"))])
-    (check-spelling "I saw teh cat"))]}
+    (check-spelling "I saw teh cat cat"))]}
 
 @defproc[(spelling-languages) (listof string?)]{The languages the system has dictionaries for, sorted.}
 

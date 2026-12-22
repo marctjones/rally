@@ -4769,12 +4769,18 @@ sets, and run a frame at each time to look at.}
 out what changed and paints it. Returns what was painted, so an empty list says that nothing needed it.}
 @defproc[(headless-frames [h headless?]) exact-nonnegative-integer?]{How many frames have run.}
 @defproc[(headless-paint-all! [h headless?]) void?]{A frame that paints everything.}
-@deftogether[(@defproc[(headless-click! [h headless?] [x real?] [y real?]) (listof rect?)]
-              @defproc[(headless-right-click! [h headless?] [x real?] [y real?]) (listof rect?)]
-              @defproc[(headless-move! [h headless?] [x real?] [y real?]) (listof rect?)]
-              @defproc[(headless-down! [h headless?] [x real?] [y real?]) (listof rect?)]
-              @defproc[(headless-up! [h headless?] [x real?] [y real?]) (listof rect?)])]{The pointer at @racket[x],
-@racket[y], and then a frame. A click is a move, a press and a release.}
+@deftogether[(@defproc[(headless-click! [h headless?] [x real?] [y real?]
+                       [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) (listof rect?)]
+              @defproc[(headless-right-click! [h headless?] [x real?] [y real?]
+                       [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) (listof rect?)]
+              @defproc[(headless-move! [h headless?] [x real?] [y real?]
+                       [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) (listof rect?)]
+              @defproc[(headless-down! [h headless?] [x real?] [y real?]
+                       [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) (listof rect?)]
+              @defproc[(headless-up! [h headless?] [x real?] [y real?]
+                       [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) (listof rect?)])]{The pointer at @racket[x],
+@racket[y], and then a frame. A click is a move, a press and a release. @racket[mods] are the keys held meanwhile, such as
+@racket['(shift)].}
 @defproc[(headless-key! [h headless?] [key key/c]
                         [#:mods mods (listof symbol?) '()])
          any]{A key pressed and released, and then a frame.}
