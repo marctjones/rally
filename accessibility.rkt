@@ -123,7 +123,7 @@
              #:live (or (semantics-live own) (property el 'live))
              #:text-runs (semantics-text-runs own)
              #:text-bounds (semantics-text-bounds own)
-             #:extras (let ([r (hash-ref (element-data el) 'text-range #f)])
+             #:extras (let ([r (element-datum el 'text-range #f)])
                         (if r (cons (cons 'text-range r) (semantics-extras own)) (semantics-extras own)))))
 (define (set-element-text-range! el r) (hash-set! (element-data el) 'text-range r))
 

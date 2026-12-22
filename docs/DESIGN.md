@@ -540,6 +540,10 @@ runs without a screen reader's support and `accesskit-available?` says why.
 
 ## 10. Tests and budgets
 
+- An element keeps its properties in an immutable table, and has a table for its own state (`element-data`) only once
+  something is kept there; engine code that looks at every element reads it with `element-datum`, which makes none
+  (#162). An element takes about 180 bytes when it is made and 530 once shown (`tools/engine-bench.rkt --only memory`;
+  680 and 950 before, macOS, 2026-12-21).
 - `tests/rally-manual-test.rkt` resolves both manuals together and fails when one names a binding of Rally's that
   neither documents, so a new public name used in the prose gets its entry in the same commit.
 - Everything runs headless; CI and agents never need a window. `raco test tests` (Linux: `xvfb-run -a raco test
@@ -624,6 +628,9 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
   highlighted; Right, Return or a click goes in, Left or Escape comes out one level, and a command at any depth
   closes the chain, each menu telling its opener. The macOS menu bar keeps a nested `NSMenu` per submenu and
   updates it in place; a toolbar shows a button that opens the menu. Windows shows the commands flat (#194).
+  A pointer heading for an open submenu (inside the triangle from its last place to the submenu's near corners)
+  leaves the highlight alone, and the row it stops on is taken after 300 ms (#197): the menu answers the list
+  view at each pointer move and waits with `element-wake!`.
 - `#:keys` maps keys to actions; a context menu is a list of actions; the menu bar data in `menu-bar.rkt` is
   built from actions. Done when the menu bar, a toolbar and a context menu in one test come from one list of
   actions on every host.

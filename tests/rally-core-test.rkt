@@ -559,3 +559,15 @@
   (headless-down! hl 20 22)
   (check-equal? (reverse (filter (lambda (s) (memq (car s) '(inner outer))) seen))
                 '((inner 5 7) (outer 15 17))))
+
+(test-case "what is kept of an element: reading it keeps nothing, writing it does, and each element has its own (#162)"
+  (define a (boxy)) (define b (boxy))
+  (check-equal? (element-datum a 'seen 'none) 'none)
+  (hash-set! (element-data a) 'seen 1)
+  (check-equal? (element-datum a 'seen 'none) 1)
+  (check-eq? (element-data a) (element-data a))
+  (check-equal? (element-datum b 'seen 'none) 'none)
+  (set-property! a 'w 20)
+  (check-equal? (list (property a 'w) (property b 'w)) '(20 10) "nor do they share properties")
+  (clear-property! a 'w)
+  (check-equal? (property a 'w) 10))
