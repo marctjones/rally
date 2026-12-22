@@ -224,13 +224,13 @@
   ("signal.rkt" "^(run-posted-signals!|set-signal-wake!|signals-posted-evt)$" internal)
   ("signal.rkt" "^signal-observer-count$" rally/test settled)
   ;; a menu's entries are actions, separators and submenus; what a menu makes of them is its own
-  ("controls/menu.rkt" "^menu-(item|entries$|highlight|activate|open-submenu|close-submenu)" internal)
+  ("controls/menu.rkt" "^menu-(item|entries$|highlight|activate|open-submenu|close-submenu|show-mnemonics)" internal)
   ;; the menu bar: what a host reads of it, and the command it makes of an action
   ("menu-bar.rkt" "^(assign-mnemonics|bar-items-commands|bar-items-flat|action->command|shortcut-key$|shortcut-mods$|menu-bar-command-for|menu-command|menu-label-|menu-bar-commands|menu-bar-ready)" internal)
   ;; an application gives an action, a key, a transition or a drag; who makes a control reads them
   ("action.rkt" "^(action-check-now|action-enabled-now[?]|action-offered[?]|action-ready[?]|edits/c|perform)$" rally/element settled)
   ("menu-bar.rkt" "^shortcut-matches[?]$" rally/element settled)
-  ("keys.rkt" "^os/c$" internal)
+  ("keys.rkt" "^(os/c|current-unshifted-key|pressed-chords)$" internal)
   ("keys.rkt" "^(key/c|named-keys|sign[?]|key-chord|pressed-chord|key-lookup|keymap-lookup|key-mods-on)$" rally/element settled)
   ("words.rkt" "^word$" internal)
   ("theme.rkt" "^(theme-control-rules|theme-style-names|has-theme-source[?]|theme-value)$" rally/element settled)
