@@ -44,6 +44,7 @@
 ;;                                       element's rebuild compares it with the last one (rally #146)
 ;;   property  property-source                     a value, and which of the three sources gave it
 ;;   set-property!  clear-property!                    for element authors: an element's own change
+;;   watch-properties!                                 runs a procedure after a change of an element's own properties
 ;;   run-callback!                                     calls what a callback property holds, through the invoker
 ;;   element-children  append-child!  remove-child!  element-ancestors  element-root
 ;;   add-state!  remove-state!  has-state?               'hover 'pressed 'focused 'disabled 'checked ...
@@ -60,7 +61,7 @@
          element-style-map (rename-out [set-style-map! set-element-style-map!])
          element-owner set-element-owner!
          type-property type-properties element-is?
-         property set-property! clear-property! property-source
+         property set-property! clear-property! property-source watch-properties!
          append-child! insert-child! remove-child! set-children! element-ancestors element-root
          element-absolute-bounds element-descendants
          add-state! remove-state! has-state? set-state!
@@ -411,7 +412,15 @@
     [(context-name? (property-spec-name p))
      (context-changed!)
      (invalidate-subtree! el (property-spec-affects p))]
-    [else (invalidate! el (property-spec-affects p))]))
+    [else (invalidate! el (property-spec-affects p))])
+  (define watchers (hash-ref (element-data el) 'watchers #f))
+  (when watchers
+    (for ([w (in-list watchers)] #:when (memq (property-spec-name p) (car w))) ((cdr w)))))
+;; Runs proc after each change of a property of el's own that names has, however it came (a set, a signal, a
+;; rebuild): for a control made of several elements, one of which shows what another's properties say.
+(define (watch-properties! el names proc)
+  (for ([n (in-list names)]) (the-property el n))
+  (hash-update! (element-data el) 'watchers (lambda (ws) (append ws (list (cons names proc)))) '()))
 (define (set-property! el name v)
   (define p (the-property el name))
   (unless (equal? (hash-ref (element-locals el) name none) v)

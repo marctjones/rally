@@ -1646,15 +1646,15 @@ the first time its tab is chosen, and kept.}
 @racket[grid-view], given every keyword of @racket[grid-view], with a cell bar above it: the active
 cell's name and its whole text, editable. Typing in the bar edits the cell, which shows the text as
 it is typed; Return commits and gives the focus back to the grid, the shortcut modifier with Return
-commits to every selected cell, Escape puts the cell's text back. The bar keeps line breaks.
+commits to every selected cell, Escape puts the cell's text back. The bar keeps line breaks. It follows
+the grid: to say that the data changed, after an edit or an undo, give the grid a new @racket[#:revision],
+such as a signal's next value.
 @examples[#:eval ev
 (define dg (data-grid #:source (vector-grid-source '(("x" "y"))) #:on-edit void))
 (text-field-value (data-grid-cell-bar dg))]}
 @defproc[(data-grid? [v any/c]) boolean?]{}
 @defproc[(data-grid-view [dg data-grid?]) grid-view?]{}
 @defproc[(data-grid-cell-bar [dg data-grid?]) (or/c #f element?)]{}
-@defproc[(set-data-grid-revision! [dg data-grid?] [v any/c]) void?]{Tells the grid its data changed
-(an edit, an undo): it repaints and the cell bar shows the new text.}
 
 @section[#:tag "views-as-data"]{Views as data}
 
