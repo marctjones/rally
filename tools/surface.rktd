@@ -95,11 +95,12 @@
   ("fonts.rkt" internal)
   ("text-flow.rkt" internal)
   ("pango-text.rkt" internal)
-  ("look.rkt" internal)
+  ("look.rkt" internal)                 ; but see names: what a canvas needs to draw a label as a control does
   ("field-model.rkt" internal))
 
  (names
   ;; never public: a struct's descriptor, an element type's descriptor, the menu bar's built values
+  ("theme.rkt" "^theme-type$" rally rally/element settled)      ; light or dark, not an element type
   ("*" "^struct:" internal)
   ("*" "-type$" internal)
   ("menu-bar.rkt" "[*]" internal)
@@ -120,6 +121,8 @@
   ("controls/" "^draw-" rally/element settled)
   ("elements/" "^draw-" rally/element settled)
   ("elements/text-field.rkt" "^text-input-" rally/element settled)
+  ;; a canvas that draws text as the controls do (demo/apps/minesweeper.rkt): until the painters have one home
+  ("look.rkt" "^(draw-label!|text-size|fit-text|ink)$" rally/draw may-change)
   ;; newest
   ("items.rkt" "^items-(filter|sort|map|index-after)$" rally may-change)
   ("text-lib.rkt" "^(undo-queue|person-queue|history-queues)" rally/editor may-change)

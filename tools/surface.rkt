@@ -117,7 +117,11 @@
 (define (surface t)
   (define problems '())
   (define (problem! fmt . args) (set! problems (cons (apply format fmt args) problems)))
-  (define modules (candidate-modules))
+  ;; with the files that moved under private/ to give a facade their path: their names are still placed
+  (define modules
+    (sort (append (candidate-modules)
+                  (for/list ([m (in-list (table-moves t))] #:when (file-exists? (build-path rally-root (cadr m)))) (cadr m)))
+          string<?))
   (define facades (facade-names t))
   (define used (mutable-seteq)) (define used-renames (mutable-set))
   (define (rule-ok? r)
@@ -267,7 +271,9 @@
             [(and (symbol? d) (regexp-match #rx"^rally/(.*)$" (symbol->string d)))
              => (lambda (m) (simplify-path (build-path rally-root (string-append (cadr m) ".rkt"))))]
             [else #f]))
-    (and p (file-exists? p) (string-prefix? (path->string p) (path->string rally-root)) p))
+    (and p (file-exists? p) (string-prefix? (path->string p) (path->string rally-root))
+         (not (regexp-match? #rx"^(tests|demo|tools|rally-platform|scribblings)/" (rel p)))
+         p))
   ;; (stx module-path only except), for the specs this rewrites
   (define specs
     (let ([body (syntax->list forms)])
@@ -284,9 +290,9 @@
                   #:when found
                   #:unless (hash-has-key? facade-paths (car found)))
         (cons spec found))))
-  (define by-origin   ; (module . name) -> the publics for that export
+  (define by-origin   ; a binding -> the public names for it, whichever module the program took it from
     (for/fold ([h (hash)]) ([p (in-list publics)])
-      (hash-update h (cons (export-module (public-export p)) (export-name (public-export p))) (lambda (l) (cons p l)) '())))
+      (hash-update h (export-origin (public-export p)) (lambda (l) (cons p l)) '())))
   (define needed '())      ; lists of publics: one of each list's facades must be required
   (define renames (make-hasheq))
   (define replaced '())    ; spec syntaxes to take out
@@ -298,14 +304,14 @@
                             #:when (or (not only) (memq (export-name e) only))
                             #:unless (memq (export-name e) except))
                    e))
-    (define internal (filter (lambda (e) (not (hash-has-key? by-origin (cons m (export-name e))))) used))
+    (define internal (filter (lambda (e) (not (hash-has-key? by-origin (export-origin e)))) used))
     (cond
       [(pair? internal)
        (note! "kept ~a: it uses names that are not public (~a)" m (string-join (map (lambda (e) (symbol->string (export-name e))) internal) " "))]
       [else
        (set! replaced (cons stx replaced))
        (for ([e (in-list used)])
-         (define ps (hash-ref by-origin (cons m (export-name e))))
+         (define ps (hash-ref by-origin (export-origin e)))
          (set! needed (cons ps needed))
          (unless (eq? (public-name (car ps)) (export-name e)) (hash-set! renames (export-name e) (public-name (car ps)))))]))
   ;; the fewest public modules that hold every name: the application's first, then whichever holds the most
@@ -330,8 +336,8 @@
          (define start (car span)) (define end (cdr span))
          (if (= start first-at)
              (string-append (substring text 0 start) new-specs (substring text end))
-             ;; with the blank before it, so the line keeps its shape
-             (let ([start* (if (and (positive? start) (char=? (string-ref text (sub1 start)) #\space)) (sub1 start) start)])
+             ;; with the blank space before it, so that no empty line is left
+             (let ([start* (let back ([i start]) (if (and (positive? i) (char-whitespace? (string-ref text (sub1 i)))) (back (sub1 i)) i))])
                (string-append (substring text 0 start*) (substring text end))))))
      (define renamed
        (for/fold ([text without]) ([(old new) (in-hash renames)])
