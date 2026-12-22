@@ -6,19 +6,29 @@
  (only-in "accessibility.rkt" accessibility-element accessibility-focus-id accessibility-node accessibility-node-action-names accessibility-node-actions accessibility-node-bounds accessibility-node-children accessibility-node-content accessibility-node-extras accessibility-node-id accessibility-node-ids accessibility-node-live accessibility-node-name accessibility-node-presents accessibility-node-read-content accessibility-node-read-text accessibility-node-relations accessibility-node-role accessibility-node-states accessibility-node-text accessibility-node-text-bounds accessibility-node-value accessibility-node? accessibility-nodes accessibility-root accessibility-tree accessibility-tree* element-semantics set-element-text-range! vnode vnode?)
  (only-in "behavior.rkt" hold-behavior press-behavior roving-behavior roving-step type-ahead-behavior)
  (only-in "controls/base.rkt" control-procedure draw-box* draw-focus-ring* draw-text-in element-look focused? look-properties look-ref ring-overflow)
- (only-in "controls/simple.rkt" draw-check-mark draw-radio-mark draw-switch-mark draw-text*)
+ (only-in "controls/simple.rkt" draw-check-mark draw-radio-mark draw-switch-mark draw-text* text-type)
  (only-in "cursor.rkt" cursor/c)
  (only-in "drag.rkt" drag drag-actions drag-data drag-data-files drag-data-text drag-data-value drag-data? drag-dragged drag-on-end drag-preview drag-within-window? drag? drop-action/c drop-event drop-event-action drop-event-actions drop-event-data drop-event-mods drop-event-x drop-event-y drop-event? drop-target drop-target-on-drop drop-target-on-leave drop-target-over drop-target?)
- (only-in "elements/image.rkt" draw-image*)
- (only-in "elements/progress.rkt" draw-progress*)
- (only-in "elements/slider.rkt" draw-slider*)
- (only-in "elements/split-pane.rkt" draw-split-pane*)
- (only-in "elements/text-field.rkt" draw-text-input* text-input-arrow text-input-edit text-input-key text-input-scroll)
+ (only-in "elements/button.rkt" button-type)
+ (only-in "elements/dock.rkt" dock-tab-type dock-type)
+ (only-in "elements/grid-view.rkt" grid-view-type)
+ (only-in "elements/image.rkt" canvas-type draw-image* image-type)
+ (only-in "elements/list-view.rkt" list-view-type)
+ (only-in "elements/popup.rkt" popup-type)
+ (only-in "elements/progress.rkt" draw-progress* progress-type)
+ (only-in "elements/reveal.rkt" reveal-type)
+ (only-in "elements/scroll-area.rkt" scroll-area-type)
+ (only-in "elements/signal-view.rkt" signal-view-type)
+ (only-in "elements/slider.rkt" draw-slider* slider-type)
+ (only-in "elements/split-pane.rkt" draw-split-pane* split-pane-type)
+ (only-in "elements/stepper.rkt" stepper-type)
+ (only-in "elements/text-field.rkt" draw-text-input* text-field-type text-input-arrow text-input-edit text-input-key text-input-scroll)
+ (only-in "elements/text-view.rkt" text-view-type)
  (only-in "geom.rkt" bc bc-bounded-h? bc-bounded-w? bc-constrain bc-deflate bc-max-h bc-max-w bc-min-h bc-min-w bc-tight? bc-with-max bc? loose max-damage merge-damage place-rect popup-position rect rect-bottom rect-contains? rect-empty? rect-h rect-intersect rect-right rect-translate rect-union rect-w rect-x rect-y rect? round-edge size size-h size-w size? tight unbounded)
  (only-in "input.rkt" call-with-clipboard-text clipboard clipboard-read clipboard-write clipboard? copy-to-clipboard! current-clipboard edit-event edit-event-time edit-event-type edit-event? event-at event-mods event-time event-type event-x event-y event? focus-event focus-event-type focus-event? key-event key-event-key key-event-mods key-event-time key-event-type key-event? make-key-event make-pointer-event memory-clipboard mod? pointer-event pointer-event-button pointer-event-clicks pointer-event-mods pointer-event-time pointer-event-type pointer-event-x pointer-event-y pointer-event? set-system-clipboard! shortcut-mod shortcut? text-event text-event-length text-event-start text-event-text text-event-time text-event-type text-event? wheel-event wheel-event-dx wheel-event-dy wheel-event-mods wheel-event-time wheel-event-x wheel-event-y wheel-event? wheel-notch wheel-step)
  (only-in "invoker.rkt" current-invoker direct-invoker guarded-invoker invoke-callback invoker/c)
  (only-in "item-source.rkt" rows-arriving? rows-changes! rows-count rows-index rows-parent-index rows-ref rows-watch source-cells source-checked source-children source-detail source-dimmed? source-enabled? source-has-children? source-has-separators? source-icon source-key source-label source-popup source-presents source-roots source-row source-row-depth source-row-item source-row-key source-row-kind source-row? source-rows source-separator? source-text source-tree?)
- (only-in "layout.rkt" in-flow-children intrinsic-size layout-child! min-content-width place-child! relayout!)
+ (only-in "layout.rkt" grid-type in-flow-children intrinsic-size layout-child! min-content-width place-child! relayout! stack-type)
  (only-in "motion.rkt" cubic-bezier cubic-bezier-x1 cubic-bezier-x2 cubic-bezier-y1 cubic-bezier-y2 cubic-bezier? ease easing/c interpolate mixable? transition transition-duration transition-easing transition-for transition-of transition-value/c transition?)
  (only-in "moving.rkt" motion-phase motion-value moving-look)
  (only-in "private/element-author.rkt" add-state! append-child! claim-press! clear-property! constructor-own-properties constructor-properties constructor? define-element element-absolute-bounds element-ancestors element-binding element-bounds element-children element-data element-descendants element-enabled? element-focusable? element-id element-inputs element-key element-owner element-parent element-root element-size element-type element-type-has-rows? element-type-has-semantics? element-type-name element-type-properties element-type? element-visible? element? focus-in focus-in-element focus-in? has-state? inputs inputs->element inputs-arguments inputs-children inputs-key inputs-type inputs? insert-child! invalidate! properties property property-source remove-child! remove-state! run-callback! same-inputs? set-children! set-property! set-state! set-uncontrolled! size/c takes/c update-element! while-attached!)
@@ -69,8 +79,10 @@
  bc-tight?
  bc-with-max
  bc?
+ button-type
  call-with-clipboard-text
  call-with-theme
+ canvas-type
  claim-press!
  clear-property!
  clear-style-cache!
@@ -100,6 +112,8 @@
  define-element
  define-element-style
  direct-invoker
+ dock-tab-type
+ dock-type
  drag
  drag-actions
  drag-data
@@ -193,10 +207,13 @@
  focus-in?
  focus-order
  focused?
+ grid-type
+ grid-view-type
  guarded-invoker
  has-state?
  has-theme-source?
  hold-behavior
+ image-type
  in-flow-children
  inputs
  inputs->element
@@ -218,6 +235,7 @@
  key-event-type
  key-event?
  layout-child!
+ list-view-type
  live/c
  look-properties
  look-ref
@@ -254,7 +272,9 @@
  popup-host-room
  popup-host?
  popup-position
+ popup-type
  press-behavior
+ progress-type
  properties
  property
  property-source
@@ -277,6 +297,7 @@
  remove-child!
  remove-state!
  resolve-look
+ reveal-type
  ring-overflow
  root-accessibility-changed!
  root-add-frame-hook!
@@ -344,6 +365,7 @@
  rule?
  run-callback!
  same-inputs?
+ scroll-area-type
  semantic-actions/c
  semantic-text/c
  semantics
@@ -370,11 +392,13 @@
  set-uncontrolled!
  shortcut-mod
  shortcut?
+ signal-view-type
  size
  size-h
  size-w
  size/c
  size?
+ slider-type
  source-cells
  source-checked
  source-children
@@ -399,6 +423,9 @@
  source-separator?
  source-text
  source-tree?
+ split-pane-type
+ stack-type
+ stepper-type
  takes/c
  text-content
  text-content-anchor
@@ -413,6 +440,7 @@
  text-event-time
  text-event-type
  text-event?
+ text-field-type
  text-input-arrow
  text-input-edit
  text-input-key
@@ -422,6 +450,8 @@
  text-run-start
  text-run-text
  text-run?
+ text-type
+ text-view-type
  theme-axes
  theme-axis
  theme-bold-font

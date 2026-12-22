@@ -102,11 +102,14 @@
   ("field-model.rkt" internal))
 
  (names
-  ;; never public: a struct's descriptor, an element type's descriptor, the menu bar's built values
+  ;; never public: a struct's descriptor, the menu bar's built values
   ("*" "^struct:" internal)
-  ("elements/" "-type$" internal)
-  ("controls/" "-type$" internal)
-  ("layout.rkt" "^(grid|stack)-type$" internal)
+  ;; an element's type is what inputs takes, so whoever gives a list's row as inputs names one (#336)
+  ("elements/menu-strip.rkt" "-type$" internal)
+  ("elements/text-view.rkt" "-type$" rally/editor rally/element may-change)
+  ("elements/" "-type$" rally rally/element may-change)
+  ("controls/" "-type$" rally rally/element may-change)
+  ("layout.rkt" "^(grid|stack)-type$" rally rally/element may-change)
   ("menu-bar.rkt" "[*]" internal)
   ;; windows: what only a test uses
   ("host/window.rkt" "^headless-" rally/test settled)

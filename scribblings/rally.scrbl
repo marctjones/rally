@@ -24,23 +24,6 @@
                      (only-in rally/signal run-posted-signals! signals-posted-evt set-signal-wake!)
                      (only-in rally/private/element-author element-types element-type-source check-bound-values?)
                      (only-in rally/system-look usual-text-size unit-rgb->hex)
-                     (only-in rally/layout stack-type grid-type)
-                     (only-in rally/elements/text text-type)
-                     (only-in rally/elements/image image-type canvas-type)
-                     (only-in rally/elements/button button-type)
-                     (only-in rally/elements/text-field text-field-type)
-                     (only-in rally/elements/stepper stepper-type)
-                     (only-in rally/elements/text-view text-view-type)
-                     (only-in rally/elements/scroll-area scroll-area-type)
-                     (only-in rally/elements/slider slider-type)
-                     (only-in rally/elements/progress progress-type)
-                     (only-in rally/elements/reveal reveal-type)
-                     (only-in rally/elements/split-pane split-pane-type)
-                     (only-in rally/elements/dock dock-type dock-tab-type)
-                     (only-in rally/elements/popup popup-type)
-                     (only-in rally/elements/list-view list-view-type)
-                     (only-in rally/elements/grid-view grid-view-type)
-                     (only-in rally/elements/signal-view signal-view-type)
                      (only-in rally/menu-bar menu-label-mnemonic-index bar-items-commands bar-items-flat menu-bar-commands action->command menu-command-ready? menu-bar-ready menu-command-check menu-bar* menu-bar*? menu-bar*-menus bar-menu* bar-menu*? bar-menu*-label bar-menu*-items menu-command* menu-command*? menu-command*-label menu-command*-action menu-command*-shortcuts menu-command*-enabled? menu-command*-checked? menu-command*-checkable? menu-command*-icon bar-submenu* bar-submenu*? bar-submenu*-label bar-submenu*-items bar-submenu*-enabled? menu-label-text menu-label-mnemonic assign-mnemonics)
                      (only-in rally/host/window current-host set-event-wrapper!)
                      (only-in rally/root root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots set-context-menu-maker!)))
@@ -4070,6 +4053,58 @@ chooses the next item whose label starts with it. Those typed within a second of
 (root-focus! (headless-root h) s)
 (for ([k (list 'right #\b 'enter)]) (headless-key! h k))]
 
+@subsection[#:tag "element-types"]{Element types}
+@declare-exporting[rally/element rally]
+@margin-note{Everything here may still change before the first stable release.}
+
+An element type names a kind of element where no element is made yet: @racket[inputs] takes one, so a list whose
+@racket[#:row] gives inputs writes @racket[(inputs button-type "Go")]. A theme's rules name a type by its symbol instead,
+@racket['button], which is @racket[element-type-name] of the type.
+
+@defthing[stack-type element-type?]{The type of a @racket[row] and a @racket[column], for a theme's rules or
+@racket[inputs].}
+
+@defthing[grid-type element-type?]{}
+
+@defthing[text-type element-type?]{See @racket[text?].}
+
+@defthing[image-type element-type?]{See @racket[image?].}
+
+@defthing[canvas-type element-type?]{See @racket[image?].}
+
+@defthing[button-type element-type?]{See @racket[button?].}
+
+@defthing[text-field-type element-type?]{See @racket[text-field?].}
+
+@defthing[stepper-type element-type?]{}
+
+@defthing[scroll-area-type element-type?]{}
+
+@defthing[slider-type element-type?]{See @racket[slider?].}
+
+@defthing[progress-type element-type?]{See @racket[progress?].}
+
+@defthing[reveal-type element-type?]{See @racket[reveal?].}
+
+@defthing[split-pane-type element-type?]{See @racket[split-pane?].}
+
+@defthing[popup-type element-type?]{}
+
+@defthing[list-view-type element-type?]{}
+
+@defthing[grid-view-type element-type?]{}
+
+@defthing[signal-view-type element-type?]{}
+
+@deftogether[(@defthing[dock-type element-type?] @defthing[dock-tab-type element-type?])]{The element types,
+for @racket[inputs].}
+
+@subsubsection[#:style 'unnumbered]{Element types, from @racketmodname[rally/editor] and @racketmodname[rally/element]}
+@declare-exporting[rally/element rally/editor]
+@margin-note{May still change before the first stable release: @racket[text-view-type].}
+
+@defthing[text-view-type element-type?]{}
+
 @section[#:tag "module-rally-test"]{Tests: @racketidfont{rally/test}}
 @defmodule[rally/test]
 
@@ -5113,97 +5148,6 @@ and 1.}
 @declare-exporting[rally/look]
 
 @defproc[(text-ink [state cstate?] [role symbol? 'text]) any/c]{See @racket[ink].}
-
-@subsection{@racketidfont{rally/layout}: what is not public}
-@defmodule[rally/layout]
-
-@defthing[stack-type element-type?]{The type of a @racket[row] and a @racket[column], for a theme's rules or
-@racket[inputs].}
-
-@defthing[grid-type element-type?]{}
-
-@subsection{@racketidfont{rally/elements/text}: what is not public}
-@defmodule[rally/elements/text]
-
-@defthing[text-type element-type?]{See @racket[text?].}
-
-@subsection{@racketidfont{rally/elements/image}: what is not public}
-@defmodule[rally/elements/image]
-
-@defthing[image-type element-type?]{See @racket[image?].}
-
-@defthing[canvas-type element-type?]{See @racket[image?].}
-
-@subsection{@racketidfont{rally/elements/button}: what is not public}
-@defmodule[rally/elements/button]
-
-@defthing[button-type element-type?]{See @racket[button?].}
-
-@subsection{@racketidfont{rally/elements/text-field}: what is not public}
-@defmodule[rally/elements/text-field]
-
-@defthing[text-field-type element-type?]{See @racket[text-field?].}
-
-@subsection{@racketidfont{rally/elements/stepper}: what is not public}
-@defmodule[rally/elements/stepper]
-
-@defthing[stepper-type element-type?]{}
-
-@subsection{@racketidfont{rally/elements/text-view}: what is not public}
-@defmodule[rally/elements/text-view]
-
-@defthing[text-view-type element-type?]{}
-
-@subsection{@racketidfont{rally/elements/scroll-area}: what is not public}
-@defmodule[rally/elements/scroll-area]
-
-@defthing[scroll-area-type element-type?]{}
-
-@subsection{@racketidfont{rally/elements/slider}: what is not public}
-@defmodule[rally/elements/slider]
-
-@defthing[slider-type element-type?]{See @racket[slider?].}
-
-@subsection{@racketidfont{rally/elements/progress}: what is not public}
-@defmodule[rally/elements/progress]
-
-@defthing[progress-type element-type?]{See @racket[progress?].}
-
-@subsection{@racketidfont{rally/elements/reveal}: what is not public}
-@defmodule[rally/elements/reveal]
-
-@defthing[reveal-type element-type?]{See @racket[reveal?].}
-
-@subsection{@racketidfont{rally/elements/split-pane}: what is not public}
-@defmodule[rally/elements/split-pane]
-
-@defthing[split-pane-type element-type?]{See @racket[split-pane?].}
-
-@subsection{@racketidfont{rally/elements/dock}: what is not public}
-@defmodule[rally/elements/dock]
-
-@deftogether[(@defthing[dock-type element-type?] @defthing[dock-tab-type element-type?])]{The element types,
-for @racket[inputs].}
-
-@subsection{@racketidfont{rally/elements/popup}: what is not public}
-@defmodule[rally/elements/popup]
-
-@defthing[popup-type element-type?]{}
-
-@subsection{@racketidfont{rally/elements/list-view}: what is not public}
-@defmodule[rally/elements/list-view]
-
-@defthing[list-view-type element-type?]{}
-
-@subsection{@racketidfont{rally/elements/grid-view}: what is not public}
-@defmodule[rally/elements/grid-view]
-
-@defthing[grid-view-type element-type?]{}
-
-@subsection{@racketidfont{rally/elements/signal-view}: what is not public}
-@defmodule[rally/elements/signal-view]
-
-@defthing[signal-view-type element-type?]{}
 
 @subsection{@racketidfont{rally/menu-bar}: what is not public}
 @defmodule[rally/menu-bar]
