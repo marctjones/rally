@@ -410,9 +410,9 @@ so `window-answer-drag!` comes for a drop too. Over a window of the same process
 **Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes, paths, images, clips, translation, text). They draw
 nothing: each is kept as an operation of a display list, plain data. One value, a `drawing-backend`
 (`private/drawing-backend.rkt`), does everything a rasteriser does: it shapes text, lays a list on a frame, reads and writes
-pictures, and writes a PDF. `private/current-backend.rkt` says which one is in use: Cairo's (`cairo/`, the only folder that requires `racket/draw`), unless
-`RALLY_DRAWING` is `skia` or a program calls `use-drawing-backend!`. Skia's (`skia/`) turns a list into numbers for a library of
-Rally's own (`native/rally-skia`), which draws on the processor or on the Mac's GPU. Neither its modules nor the library are loaded until it is asked for;
+pictures, and writes a PDF. `private/current-backend.rkt` says which one is in use: on macOS Skia's where its library is, and otherwise Cairo's (`cairo/`, the only
+folder that requires `racket/draw`), unless `RALLY_DRAWING` is `cairo` or `skia` or a program calls `use-drawing-backend!`. Skia's (`skia/`) turns a list into numbers for a library of
+Rally's own (`native/rally-skia`), which draws on the processor or on the Mac's GPU. On Linux and Windows neither its modules nor the library are loaded until it is asked for;
 without the library the log says so and Cairo stays. Each element has a display list (#134): the root runs an element's painter on a
 `gfx`, keeps what it drew on the element, and replays it for as long as the element is clean, so damage
 that passes over an unchanged element runs none of its code. A painter runs again when its element was marked for
@@ -462,7 +462,7 @@ first frame for a window decides whether the process uses the GPU, and the log s
 without a Metal device, or when Skia cannot use the one there is. A GPU that is lost is not tried again. Pictures, PDF, the
 headless host and a frame larger than 16,384 pixels a side are always drawn on the processor.
 
-**Planned** (13.3): Skia as the default, and a few kept layers.
+**Planned** (13.3): Skia as the default on Linux and Windows too, and a few kept layers.
 
 **Text layout** (`text-layout.rkt`, #149). A paragraph is laid out into lines of grapheme clusters, each with its
 place, width and direction, as immutable data. The caret, a click, a selection's rectangles and a step of the arrow
@@ -1431,7 +1431,7 @@ package, `rally-racket-draw` (#353). Icons stay names that Rally draws as outlin
 | 3 | Text as data | 0.2 |
 | 4 | The backend interface; Cairo moves behind it (done) | 0.2 |
 | 5 | The Skia backend, through `rally-skia`, a small Rust library with a C interface Rally defines, built for each system so users build nothing (the backend is done; the Mac's libraries are packaged but not published, and there are none for Linux and Windows) | 0.3 |
-| 6 | Skia becomes the default; Cairo stays selectable for one release | 0.3 |
+| 6 | Skia becomes the default (done on macOS, where its library is installed or built); Cairo stays selectable for one release | 0.3 |
 | 7 | Glass, then the GPU only where a measurement shows a need | 0.3 |
 
 On Linux, GTK still loads Cairo and Pango for itself.

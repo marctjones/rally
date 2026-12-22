@@ -1,7 +1,8 @@
 # rally-skia
 
 Skia for Rally: rust-skia 0.159.0 behind seventeen C functions, thirteen that every system has and four for the Mac's GPU.
-Rally's Skia backend (`skia/`) draws with it when `RALLY_DRAWING` is `skia` or a program asks; Cairo is the default (#364).
+Rally's Skia backend (`skia/`) draws with it: by default on macOS where the library is, elsewhere when `RALLY_DRAWING` is
+`skia` or a program asks (#364).
 What was measured before it was built is on the branch `claude/skia-trial`, in the README there.
 
     cargo build --release      a prebuilt Skia is fetched; no C++ compiler builds it
