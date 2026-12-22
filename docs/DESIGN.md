@@ -668,6 +668,13 @@ backend fields are appended last because the struct is positional. `host/native/
 OS. `host/headless.rkt` is the older offscreen host for tests of one tree. Host checks that need a real desktop run
 in child processes from `tests/macos/`, `tests/linux/`, `tests/windows/` and `tests/headless/`.
 
+On a Mac whatever opens a window (the Cocoa checks, the packaged program, the benches) is skipped, and says so, unless a setting
+asks for it (`tests/on-screen.rkt`), so `raco test tests` opens none (#309). `RALLY_ON_SCREEN=1` runs it all as it is.
+`RALLY_HIDDEN=1` runs it, or a demo, with nothing to see: windows, popups, sheets and alerts are on their display with all that
+gives them (a display link, a scale, a work area), but transparent and open to the pointer beneath. It includes
+`RALLY_NO_ACTIVATE=1`, which only leaves the keyboard alone. Two things would show all the same: a native menu, whose check is in
+`tests/macos/native-menu-checks.rkt` and needs `RALLY_ON_SCREEN=1`, and a window made full screen, which no check does.
+
 `backend.rkt` is a contract: it states each procedure, event and value a host gives, and that a frame is a
 `racket/draw` bitmap (the drawing seam, #134). `tests/host-contract.rkt` checks any backend's behaviour against it;
 the test backend is checked everywhere and each OS's backend in its own checks. Every procedure given to the OS is
@@ -703,6 +710,19 @@ tells no position, so x and y are `#f` on GTK. An owned window closes with its o
 (`blocker`): the owner's input is dropped, and a press, a key or the close box there brings the modal window forward. The
 OS is told too (`EnableWindow`, GTK's `modal` in a window group of the two), but no host runs a loop for it, so nothing
 else stops.
+
+**Popups past the window's edge** (#253). A menu, a list or a tooltip is an overlay of its window's root wherever it shows, and its
+place is in the window's points, which may lie outside the window. So hits, focus, themes, accessibility and dismissal have one
+rule each. Only two things differ: who places it, and where it is painted. When it does not fit in the window on its own side of its
+anchor, or is above another that did not, the root asks its `popup-host` (`root.rkt`), which the driver makes from the backend's
+`popup-surfaces`: a borderless panel on macOS, a `GtkPopover` without its look on GTK. The system places it, since on Wayland only
+the compositor can, and the root takes the answer. It gets a frame of its own, transparent at the round corners, and the
+pointer over it is posted as the window's, shifted by its place. One that has a surface keeps it until it closes, so it does not
+jump. The rest stay in the window, which is cheaper and is all there is on Windows (#295) and in a headless window.
+A person who turns to the title bar or to another window, or a modal window that opens, closes them (`root-dismiss-overlays!`).
+
+An overlay is as wide as its content's natural width, at most the room there is: content that takes all it is offered would be as
+wide as the display. A menu that fits its window stays in it even where the window itself hangs off the display.
 
 **Frame pacing.** `host/native/frame-clock.rkt` decides when a window that asked for a frame gets it: the first after a pause at
 once, the next at the display's tick, or after 100 ms when the display does not tick. On Windows an OS thread waits for the compositor

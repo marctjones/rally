@@ -106,6 +106,43 @@
         -> _void -> (values s attrs cursor)))
 (define-gtk gtk_settings_get_default (_fun -> _pointer))
 
+;; ---- popovers: a popup's native surface -----------------------------------------------------------
+(define-gtk gtk_popover_new (_fun -> _pointer))
+(define-gtk gtk_popover_set_child (_fun _pointer _pointer -> _void))
+(define-gtk gtk_popover_set_autohide (_fun _pointer _gboolean -> _void))
+(define-gtk gtk_popover_set_has_arrow (_fun _pointer _gboolean -> _void))
+(define-gtk gtk_popover_set_pointing_to (_fun _pointer _GdkRectangle-pointer -> _void))
+(define-gtk gtk_popover_set_position (_fun _pointer _int -> _void))
+(define GTK_POS_LEFT 0) (define GTK_POS_RIGHT 1) (define GTK_POS_BOTTOM 3)
+(define-gtk gtk_popover_popup (_fun _pointer -> _void))
+(define-gtk gtk_popover_popdown (_fun _pointer -> _void))
+(define-gtk gtk_popover_present (_fun _pointer -> _void))
+(define-gtk gtk_widget_set_parent (_fun _pointer _pointer -> _void))
+(define-gtk gtk_widget_unparent (_fun _pointer -> _void))
+(define-gtk gtk_widget_set_halign (_fun _pointer _int -> _void))
+(define-gtk gtk_widget_set_valign (_fun _pointer _int -> _void))
+(define GTK_ALIGN_START 1) (define GTK_ALIGN_END 2)
+(define-gtk gtk_widget_add_css_class (_fun _pointer _string -> _void))
+(define-gtk gtk_css_provider_new (_fun -> _pointer))
+(define-gtk gtk_css_provider_load_from_data (_fun _pointer (s : _bytes) (_long = (bytes-length s)) -> _void))
+(define-gtk gtk_style_context_add_provider_for_display (_fun _pointer _pointer _uint -> _void))
+(define GTK_STYLE_PROVIDER_PRIORITY_USER 800)
+;; the popup's corner in its parent's surface, once GDK has placed it
+(define-gtk gdk_popup_get_position_x (_fun _pointer -> _int))
+(define-gtk gdk_popup_get_position_y (_fun _pointer -> _int))
+;; where a native widget's own corner is in its surface, which has the shadow round it too
+(define-gtk gtk_native_get_surface_transform
+  (_fun _pointer (x : (_ptr o _double atomic-interior)) (y : (_ptr o _double atomic-interior)) -> _void -> (values x y)))
+(define-cstruct _graphene_point ([x _float] [y _float]) #:malloc-mode 'atomic-interior)
+;; a widget's corner in another's coordinates, or 0 0 when they share no ancestor
+(define-gtk gtk_widget_compute_point
+  (_fun _pointer _pointer (_graphene_point-pointer = (make-graphene_point 0.0 0.0)) (to : _graphene_point-pointer = (make-graphene_point 0.0 0.0))
+        -> _gboolean -> (values (graphene_point-x to) (graphene_point-y to))))
+(define-gtk gtk_event_controller_set_propagation_phase (_fun _pointer _int -> _void))
+(define GTK_PHASE_CAPTURE 1)
+(define-gtk gtk_event_controller_get_current_event (_fun _pointer -> _pointer))
+(define-gtk gdk_event_get_surface (_fun _pointer -> _pointer))
+
 ;; ---- file dialogs (GTK 4.10 and later) ----------------------------------------------------------
 (define-gtk gtk_file_dialog_new (_fun -> _pointer))
 (define-gtk gtk_file_dialog_set_title (_fun _pointer _string/utf-8 -> _void))
@@ -192,7 +229,7 @@
 (define-cairo cairo_get_target (_fun _pointer -> _pointer))
 (define-cairo cairo_pattern_set_filter (_fun _pointer _int -> _void))
 (define-cairo cairo_get_source (_fun _pointer -> _pointer))
-(define CAIRO_FORMAT_RGB24 1)
+(define CAIRO_FORMAT_ARGB32 0) (define CAIRO_FORMAT_RGB24 1)
 (define CAIRO_OPERATOR_SOURCE 1)
 (define CAIRO_FILTER_NEAREST 3)
 

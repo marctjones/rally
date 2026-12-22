@@ -903,13 +903,14 @@ it to draw, as left, top, width and height, and @racket[size] is the width and h
 @defproc[(draw-image-scaled! [g gfx?] [image (is-a?/c bitmap%)] [x real?] [y real?] [w (>=/c 0)] [h (>=/c 0)]) any]{The
 whole image in a box of that size, smoothed as it is scaled.}
 @deftogether[(@defproc[(fill-rect! [g gfx?] [color color/c] [x real?] [y real?] [w real?] [h real?]) void?]
+              @defproc[(clear-rect! [g gfx?] [x real?] [y real?] [w real?] [h real?]) void?]
               @defproc[(fill-rounded-rect! [g gfx?] [color color/c] [x real?] [y real?] [w real?] [h real?] [radius real?]) void?]
               @defproc[(stroke-rect! [g gfx?] [color color/c] [width (>=/c 0)] [x real?] [y real?] [w real?] [h real?]) void?]
               @defproc[(stroke-rounded-rect! [g gfx?] [color color/c] [width (>=/c 0)] [x real?] [y real?] [w real?] [h real?]
                                              [radius real?]) void?]
               @defproc[(stroke-line! [g gfx?] [color color/c] [width (>=/c 0)] [x0 real?] [y0 real?] [x1 real?] [y1 real?])
                        void?])]{Filled shapes, and outlines and a line @racket[width] wide. An outline is centred on the
-shape's edge.}
+shape's edge. @racket[clear-rect!] makes a rectangle of an image transparent again.}
 @deftogether[(@defproc[(gfx-path? [v any/c]) boolean?] @defproc[(make-path) gfx-path?]
               @defproc[(path-move-to! [p gfx-path?] [x real?] [y real?]) void?]
               @defproc[(path-line-to! [p gfx-path?] [x real?] [y real?]) void?]
@@ -1976,7 +1977,11 @@ for @racket[inputs].}
 @racket[content], or to the first element in it that can take it, and back when it closes, and a press outside does no more than
 close it. @racket['suggestions] leaves the focus where it is: a press in it works, and a press elsewhere, but for the popup's
 parent, closes it and still does what it does there; so do the wheel and the focus going elsewhere.
-@racket['tooltip] takes neither the focus nor the pointer.}
+@racket['tooltip] takes neither the focus nor the pointer.
+
+It is as wide as @racket[content] wants to be, and follows what it is beside. Where there is no room for it in the window it
+goes past the window's edge, on macOS and Linux; on Windows it is shifted, and cut if it must be, to stay inside. It closes
+as for a press outside when the person turns to the window's title bar or to another window.}
 @defproc[(popup? [v any/c]) boolean?]{}
 @defproc[(popup-shown? [p popup?]) boolean?]{Whether the popup is on screen now.}
 @defproc[(popup-content [p popup?]) (or/c #f element?)]{}
@@ -3881,6 +3886,21 @@ It has the theme and the direction of @racket[from], the element it opens for.}
 @defthing[overlay-kind/c flat-contract?]{@racket['menu], @racket['suggestions] or @racket['tooltip].}
 @defproc[(root-dismiss-overlay! [r root?] [el element?]) any]{Closes one of any kind as a press outside does, and calls its
 @racket[on-dismiss].}
+@defproc[(root-dismiss-overlays! [r root?]) void?]{Closes every menu, list of suggestions and tooltip so, as when the person turns
+to another window.}
+@defstruct*[popup-host ([room (-> (values real? real?))]
+                        [place! (-> element? rect? real? real? symbol? (or/c 'ltr 'rtl) (values real? real?))]
+                        [close! (-> element? any)])]{What a window host gives a root so that overlays may reach past the window's
+edge, on native windows of their own. @racket[room] is the largest that one may be. @racket[place!] is called in each frame for an
+overlay that has one, with its anchor, its size, its placement and its direction; it opens the native window the first time, and
+answers where the overlay is, in the window's coordinates. An overlay gets one when it does not fit in the window on its own side
+of its anchor, or is above another that has one, and keeps it until it closes. It stays an overlay of the root, so the pointer
+over it is reported as the window's, at places outside the window.}
+@deftogether[(@defproc[(root-set-popup-host! [r root?] [host (or/c #f popup-host?)]) void?]
+              @defproc[(root-popup-damage [r root?]) (listof (cons/c element? (listof rect?)))]
+              @defproc[(root-paint-popup! [r root?] [el element?] [g any/c] [damage (listof rect?)]) void?])]{Gives a root its popup
+host; what the last @racket[root-frame!] found changed in the overlays that are on a native window; and painting one of them, on
+a surface whose corner is the overlay's. @racket[root-paint!] leaves those out.}
 @deftogether[(@defproc[(root-close-overlay! [r root?] [el element?]) any]
               @defproc[(root-overlays [r root?]) (listof element?)])]{Closes one, which gives the focus back if it had it, and does
 not call its @racket[on-dismiss]; and those that are open.}
@@ -4135,7 +4155,8 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                      [window-placement (-> any/c placement?)]
                      [window-to-front! (-> any/c any)]
                      [window-begin-drag! (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f frame/c) boolean?)]
-                     [window-answer-drag! (-> any/c (or/c #f drop-action/c) any)])]{
+                     [window-answer-drag! (-> any/c (or/c #f drop-action/c) any)]
+                     [popups (or/c #f popup-surfaces?)])]{
 The fields, in order:
 @itemlist[
 @item{@racket[start!] connects to the system; @racket[event-evt] is ready when there may be events; @racket[pump!] runs what the
@@ -4165,7 +4186,21 @@ the text or @racket[#f], at once or later from the host's loop. A paste uses it.
 what may be done with it, and a picture to go with the pointer, or @racket[#f]. It gives @racket[#f] when the system does not take it,
 and the drag stays in the window. Otherwise one @racket[host-drag-ended] says when it is over.}
 @item{@racket[window-answer-drag!] says what a drop would do now, after each @racket[host-drag-over]. Systems ask that inside the
-call that tells of the drag, so a backend may answer them with what it was last told.}]}
+call that tells of the drag, so a backend may answer them with what it was last told.}
+@item{@racket[popups] shows menus and tooltips past a window's edge, or is @racket[#f] where they stay inside.}]}
+
+@defstruct*[popup-surfaces ([room (-> any/c (values real? real?))]
+                            [open! (-> any/c rect? real? real? (or/c 'below 'right 'pointer) (or/c 'ltr 'rtl) any/c)]
+                            [place! (-> any/c rect? real? real? (or/c 'below 'right 'pointer) (or/c 'ltr 'rtl) any)]
+                            [position (-> any/c (values real? real?))]
+                            [present! (-> any/c frame/c (listof rect?) any)]
+                            [close! (-> any/c any)])]{Small native windows without a frame, each belonging to a window. They never take the
+keyboard. @racket[room] is given a window, and answers the largest that a popup of it may be. @racket[open!] is given a window, an
+anchor, a size, a placement and a direction, as @racket[popup-position] takes them, and answers the popup; @racket[place!] moves
+and resizes it. @racket[position] says where it is by now, since on Wayland only the compositor decides. All places are in the
+window's points. @racket[present!] is as @racket[window-present!], with a frame that is transparent at the corners. The pointer
+over a popup is reported as the window's, at the place it has there. A window closes its popups, and closing one twice does
+nothing.}
 
 @defproc[(make-window-options [title string?] [width (and/c rational? positive?)] [height (and/c rational? positive?)]
                               [#:x x (or/c #f rational?) #f] [#:y y (or/c #f rational?) #f]
@@ -4218,6 +4253,9 @@ chosen; assistive technology asks an element for an action; and a dialog closed,
               @defstruct*[host-drag-ended ([window any/c] [action (or/c #f drop-action/c)]) #:transparent])]{A drag the system carries is
 over the window, has left it, or was dropped there; and the drag this window handed out is over, with what was done with it. The
 @racket[data] is @racket['own] for a drag that a window of this program handed out, whatever window it is over now.}
+@deftogether[(@defstruct*[host-popup-moved ([window any/c]) #:transparent]
+              @defstruct*[host-popups-dismissed ([window any/c]) #:transparent])]{The system has put a popup of the window elsewhere; and the
+person turned to what closes menus, as the window's title bar.}
 
 @subsection{Where a window opens}
 @defmodule[rally/host/native/placement]
@@ -4305,7 +4343,8 @@ the part of the system. This module also provides @racket[current-file-choice] a
 @racketmodname[rally/host/window] describes.
 @defproc[(make-test-backend [#:scale scale (and/c real? positive?) 1] [#:appearance appearance (or/c 'light 'dark) 'light]
                             [#:accessibility? accessibility? boolean? #t]
-                            [#:screens screens (listof host-screen?) (list (host-screen 0 0 1440 900 scale (rect 0 0 1440 900)))])
+                            [#:screens screens (listof host-screen?) (list (host-screen 0 0 1440 900 scale (rect 0 0 1440 900)))]
+                            [#:popups? popups? boolean? #f])
          (values backend? procedure?)]{A backend, and a procedure @racket[_control] for the test, which takes one of these, with a
 @racket[_window] as the backend knows it:
 @itemlist[
@@ -4318,6 +4357,8 @@ the part of the system. This module also provides @racket[current-file-choice] a
 person does so.}
 @item{@racket['front]: the window opened or brought to the front last.}
 @item{@racket['options] and a window: the @racket[window-options] it was opened with.}
+@item{@racket['popups] and a window: its open popups, the oldest first, when @racket[popups?] is true. @racket['popup-place] and one
+of them: its x, y, width and height, in the window's points. @racket['presents] takes a popup too.}
 @item{@racket['title], @racket['cursor], @racket['presents], @racket['accessibility] or @racket['fullscreen], and a window: its
 title; the pointer's shape over it; the last
 frames shown, each a list of the bitmap and the rectangles that changed, the newest first; the last accessibility updates; and the
