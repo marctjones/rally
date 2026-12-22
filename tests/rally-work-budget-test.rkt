@@ -7,11 +7,11 @@
 ;; A budget is what was measured (macOS, Racket 9.3, 2026-12-22, in the comment) and about a quarter more. If one fails,
 ;; look for what the frame has begun to do before the number is raised, and say in the commit why it is. With RALLY_BUDGETS
 ;; set, the test prints what each frame used.
-(require rackunit racket/class racket/draw racket/list
+(require rackunit "pixels.rkt" racket/class racket/draw racket/list
          "../geom.rkt" "../private/element.rkt" "../layout.rkt" "../root.rkt" "../item-source.rkt" "../text-view-state.rkt" "../theme/default.rkt"
          "../controls/simple.rkt" "../elements/text.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" "../elements/list-view.rkt"
          "../host/headless.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt" "../private/surface-bitmap.rkt" (only-in "../private/kept-look.rkt" looks-made)
-         (only-in "../color.rkt" rgba) (only-in "../gfx.rkt" image-gfx fill-rect! fill-rounded-rect!))
+         (only-in "../color.rkt" rgba) (only-in "../gfx.rkt" fill-rect! fill-rounded-rect!))
 
 (define (a-field i) (text-field #:value (format "value ~a" i) #:width 260))
 (define (a-list n) (list-view #:source (list-source (for/list ([i n]) (format "Row ~a: some text in a list" i))) #:grow 1))
@@ -82,15 +82,15 @@
   (check-budget "a step of a resize" (megabytes drag!) 13.5)                ; 10.9, of which the bitmap counts for 3.8
   (drag! 3)
   (define bm (presented))
-  (check-equal? (list (send bm get-width) (send bm get-height)) '(1188 800))
+  (check-equal? (list (image-width bm) (image-height bm)) '(1188 800))
   (check-true (surface-bitmap? bm))
   (define frames (length (ctl 'presents h)))
   (native-window-render! nw)
   (check-eq? (presented) bm "the same size, the same bitmap"))
 
 (test-case "a surface bitmap is drawn on, drawn and read as racket/draw's own is"
-  (define (bytes-of bm) (define-values (w h) (values (send bm get-width) (send bm get-height)))
-    (define px (make-bytes (* 16 w h))) (send bm get-argb-pixels 0 0 (* 2 w) (* 2 h) px #:unscaled? #t) px)
+  (define (bytes-of bm) (define-values (w h) (values (image-width bm) (image-height bm)))
+    (define px (make-bytes (* 16 w h))) (get-argb-pixels bm 0 0 (* 2 w) (* 2 h) px #:unscaled? #t) px)
   (for ([alpha? '(#f #t)])
     (define mine (make-surface-bitmap 30 20 #:alpha? alpha? #:backing-scale 2))
     (define theirs (make-bitmap 30 20 alpha? #:backing-scale 2))
@@ -106,6 +106,6 @@
       (send dc set-background "green") (send dc clear) (send dc set-alpha 0.5) (send dc draw-bitmap bm 4 4)
       (bytes-of to))
     (check-equal? (on-green mine) (on-green theirs))
-    (check-equal? (list (send mine has-alpha-channel?) (send mine is-color?) (send mine ok?) (send mine get-backing-scale))
+    (check-equal? (list (send mine has-alpha-channel?) (send mine is-color?) (send mine ok?) (image-scale mine))
                   (list alpha? #t #t 2.0))
     (check-true (and (send mine get-handle) #t))))

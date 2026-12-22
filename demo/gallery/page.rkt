@@ -123,10 +123,10 @@
 
 ;; The picture as bytes, to compare.
 (define (pixels hl)
-  (define b (headless-bitmap hl))
-  (define w (send b get-width)) (define h (send b get-height))
+  (define b (headless-picture hl))
+  (define w (image-width b)) (define h (image-height b))
   (define bytes (make-bytes (* 4 w h)))
-  (send b get-argb-pixels 0 0 w h bytes)
+  (get-argb-pixels b 0 0 w h bytes)
   bytes)
 
 ;; ---- timing -----------------------------------------------------------------------------------------

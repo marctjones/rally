@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Items that arrive over time (arriving.rkt; rally #153), and a list that shows them.
-(require rackunit racket/list (only-in racket/class send)
+(require rackunit "pixels.rkt" racket/list (only-in racket/class send)
          "../private/element-author.rkt" "../signal.rkt" "../items.rkt" "../arriving.rkt" "../item-source.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../semantics.rkt"
          "../elements/list-view.rkt" "../elements/text.rkt" "../host/headless.rkt" "../theme/default.rkt" (only-in "../private/test-kit.rkt" wait-until))
 
@@ -113,8 +113,8 @@
   (define hl (show lv))
   (define (busy?) (and (memq 'busy (semantics-states (element-semantics lv))) #t))
   (define (picture hl)
-    (define bm (headless-bitmap hl)) (define w (send bm get-width)) (define h (send bm get-height)) (define px (make-bytes (* 4 w h)))
-    (send bm get-argb-pixels 0 0 w h px)
+    (define bm (headless-picture hl)) (define w (image-width bm)) (define h (image-height bm)) (define px (make-bytes (* 4 w h)))
+    (get-argb-pixels bm 0 0 w h px)
     px)
   (define (saying what) (picture (show (list-view #:empty what))))
   (check-false (busy?))

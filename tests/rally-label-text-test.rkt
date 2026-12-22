@@ -2,8 +2,8 @@
 ;; One text path (rally #164): labels, list rows, menus and menu titles are text layouts, as a text field's
 ;; text is, so Arabic is joined and an emoji is one character in every control. What a control draws is read
 ;; from its display list; pixels are read once, to show that what is drawn is as wide as the layout says.
-(require rackunit racket/class racket/list racket/match racket/string
-         (rename-in "../font.rkt" [font new-font]) "../geom.rkt" "../gfx.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../look.rkt" "../controls/base.rkt" "../text-layout.rkt" "../pango-text.rkt"
+(require rackunit "pixels.rkt" racket/class racket/list racket/match racket/string
+         (rename-in "../font.rkt" [font new-font]) "../geom.rkt" "../gfx.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../look.rkt" "../controls/base.rkt" "../text-layout.rkt"
          "../private/display-list.rkt" "../item-source.rkt" "../menu-bar.rkt" "../theme.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../elements/list-view.rkt" "../elements/menu-strip.rkt"
          "../elements/text-field.rkt" "../theme/default.rkt" "../host/headless.rkt"
@@ -13,7 +13,7 @@
 (define salaam "\u0633\u0644\u0627\u0645")       ; four Arabic letters, joined; lam and alef are one shape
 (define family "\U0001F468\u200D\U0001F469\u200D\U0001F467")   ; one emoji of five code points
 (define font (theme-font light-theme))
-(define (lay s) (lay-out-text pango-shaper (list (styled-run s font "black"))))
+(define (lay s) (lay-out-text (list (styled-run s font "black"))))
 (define (width s) (text-layout-width (lay s)))
 
 ;; The text layouts in a display list, however deep: each as (list text x y).
@@ -29,9 +29,9 @@
 
 ;; The columns of img that hold ink, first and last.
 (define (ink-columns img)
-  (define w (send img get-width)) (define h (send img get-height))
+  (define w (image-width img)) (define h (image-height img))
   (define bs (make-bytes (* 4 w h)))
-  (send img get-argb-pixels 0 0 w h bs)
+  (get-argb-pixels img 0 0 w h bs)
   (define cols (for*/list ([x (in-range w)] #:when (for/or ([y (in-range h)]) (< (bytes-ref bs (+ 1 (* 4 (+ x (* y w))))) 128))) x))
   (values (first cols) (last cols)))
 
@@ -76,7 +76,7 @@
   (define s (menu-bar-frame-strip frame))
   (define ops (element-display-list s))
   (define title (car (texts-drawn ops)))
-  (define l (lay-out-text pango-shaper (list (styled-run "File" (look-ref (element-look s) 'font) "black"))))
+  (define l (lay-out-text (list (styled-run "File" (look-ref (element-look s) 'font) "black"))))
   (define span (car (text-layout-selection l 2 3)))
   (define rule (for/first ([op (in-list ops)] #:when (and (eq? (car op) 'fill-rect) (= (list-ref op 5) 1) (< (list-ref op 4) 20))) op))
   (check-not-false rule "an underline is drawn")
@@ -178,7 +178,7 @@
   (check-= w (width "one two") 0))
 
 (test-case "one line of a wrapped layout is an operation of its own, and a replay draws its pixels"
-  (define l (lay-out-text pango-shaper (list (styled-run "one two three four five six seven" font "black")) #:width 80))
+  (define l (lay-out-text (list (styled-run "one two three four five six seven" font "black")) #:width 80))
   (check-true (> (length (text-layout-lines l)) 2))
   (define (shot paint!)
     (define img (make-image 100 30 #:opaque? #t))
@@ -186,7 +186,7 @@
     (fill-rect! g "white" 0 0 100 30)
     (paint! g)
     (define bs (make-bytes (* 4 100 30)))
-    (send img get-argb-pixels 0 0 100 30 bs)
+    (get-argb-pixels img 0 0 100 30 bs)
     bs)
   (define direct (shot (lambda (g) (draw-text-layout-line! g l 1 4 5))))
   (define r (recording-gfx (measure-gfx)))

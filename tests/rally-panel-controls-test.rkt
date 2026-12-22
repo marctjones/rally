@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Rally MVP 3 (issue #18): icons, icon buttons, the toolbar, tabs and the split pane. Headless.
-(require rackunit racket/list
+(require rackunit "pixels.rkt" racket/list
          "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../icon.rkt" "../theme.rkt" "../color.rkt"
          "../controls/base.rkt" "../controls/simple.rkt" "../controls/icon-button.rkt"
          "../controls/toolbar.rkt" "../controls/tabs.rkt" "../elements/split-pane.rkt" "../controls/tree.rkt" "../elements/list-view.rkt" "../semantics.rkt" "../item-source.rkt"
@@ -11,12 +11,12 @@
   (values (+ (rect-x b) (quotient (rect-w b) 2)) (+ (rect-y b) (quotient (rect-h b) 2))))
 (define (click-on! hl el) (define-values (x y) (center el)) (headless-click! hl x y))
 (define (ink-at hl x y)
-  (define bm (headless-bitmap hl))
+  (define bm (headless-picture hl))
   (define px (make-bytes 4))
   (send-pixel bm x y px)
   (for/sum ([i (in-range 1 4)]) (bytes-ref px i)))
 (require racket/class)
-(define (send-pixel bm x y px) (send bm get-argb-pixels x y 1 1 px))
+(define (send-pixel bm x y px) (get-argb-pixels bm x y 1 1 px))
 
 (test-case "icon: drawn in its colour at its size; decorative unless named"
   (define i (icon 'folder #:size 20))

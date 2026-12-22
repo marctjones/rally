@@ -7,9 +7,9 @@
 ;;   (read-drop! drop done)      reads what drop carries, as GTK gets it; then (done data) once, in a callback: a drag-data,
 ;;                               or #f when it holds neither text nor files
 ;;   (own-drop? drop)            whether a window of this process began it
-;;   (begin-gdk-drag! surface device data actions picture)      -> a GdkDrag, ours to unref, or #f. picture: a bitmap or #f
+;;   (begin-gdk-drag! surface device data actions picture)      -> a GdkDrag, ours to unref, or #f. picture: a picture or #f
 ;;   (keyboard-state)            the modifiers held now, as a GdkModifierType: GTK's drag events do not say
-(require ffi/unsafe racket/class "../native/callback.rkt" "../../drag.rkt" "ffi.rkt")
+(require ffi/unsafe (only-in "../../picture.rkt" picture-size) (submod "../../picture.rkt" stored) "../native/callback.rkt" "../../drag.rkt" "ffi.rkt")
 (provide mask->actions actions->mask action->mask read-drop! own-drop? begin-gdk-drag! keyboard-state)
 
 (define GDK_ACTION_COPY 1) (define GDK_ACTION_MOVE 2)
@@ -113,17 +113,16 @@
     (g_object_unref paintable))
   drag)
 
-;; bm (racket/draw) at its size in logical pixels, whatever its scale. A Cairo ARGB32 surface has the layout GDK calls
+;; A picture at its size in logical pixels, whatever its scale. It is stored in the layout GDK calls
 ;; its default: premultiplied, in the byte order of a little-endian machine.
-(define (picture->paintable bm)
-  (define s (send bm get-handle))
-  (cairo_surface_flush s)
-  (define-values (w h stride) (values (cairo_image_surface_get_width s) (cairo_image_surface_get_height s) (cairo_image_surface_get_stride s)))
-  (define bytes (g_bytes_new (cairo_image_surface_get_data s) (* stride h)))
+(define (picture->paintable p)
+  (define-values (w h stride) (values (picture-wide p) (picture-high p) (* 4 (picture-wide p))))
+  (define bytes (g_bytes_new (picture-stored p) (* stride h)))
   (define texture (gdk_memory_texture_new w h GDK_MEMORY_DEFAULT bytes stride))
   (g_bytes_unref bytes)
   (define snapshot (gtk_snapshot_new))
-  (define-values (lw lh) (values (exact->inexact (send bm get-width)) (exact->inexact (send bm get-height))))
+  (define-values (pw ph) (picture-size p))
+  (define-values (lw lh) (values (exact->inexact pw) (exact->inexact ph)))
   (gtk_snapshot_append_texture snapshot texture (list 0.0 0.0 lw lh))
   (g_object_unref texture)
   (gtk_snapshot_free_to_paintable snapshot (list lw lh)))

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The Cocoa backend (layer 3, macOS only): host/native/backend.rkt's interface on AppKit, with no
 ;; racket/gui. Each window is an NSWindow whose content view, RallyView, is Rally's own. The view
-;; shows the driver's frame bitmap (present.rkt), turns AppKit's mouse, wheel and key events into
+;; shows the driver's frame (present.rkt), turns AppKit's mouse, wheel and key events into
 ;; host events, is the input method's client (NSTextInputClient) for inline composition, and answers
 ;; VoiceOver (accessibility.rkt). Owning the view is the point: racket/gui's canvas needs its class
 ;; swapped at run time for the input method, and offers no seam for accessibility.
@@ -13,7 +13,7 @@
 ;;   (window-popups h)      its open popups, newest first; (popup-ns-panel p) (popup-ns-view p) (popup-presented-argb p x y)
 ;;
 ;; Instantiating this module opens AppKit, so only host/window.rkt loads it, on macOS.
-(require ffi/unsafe racket/class racket/draw
+(require ffi/unsafe (only-in "../../private/drawing-backend.rkt" frame-wide frame-high frame-scale)
          "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt" "drag.rkt"
          "../../geom.rkt" "../../system-look.rkt" "../../drag.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "../native/backend.rkt" "../native/placement.rkt" "../native/turns.rkt" "../native/frame-clock.rkt"
          (only-in ffi/unsafe/custodian register-custodian-shutdown) "secure-input.rkt")
@@ -575,9 +575,9 @@
     (define corner (on-screen w x (+ y ph)))
     (tellv (popup-ns-panel p) setFrame: #:type _NSRect
            (make-NSRect corner (make-NSSize (exact->inexact pw) (exact->inexact ph))) display: #:type _BOOL #f)))
-(define (popup-present! p bm damage)
+(define (popup-present! p f damage)
   (with-autorelease
-    (present-bitmap! (popup-presenter p) bm damage)
+    (present-frame! (popup-presenter p) f damage)
     (unless (popup-on? p)
       (set-popup-on?! p #t)
       (show-child! (popup-ns-panel p) (window-ns-window (popup-window p))))))
@@ -598,9 +598,9 @@
 (define (request-frame! w) (unless (window-closed? w) (clock-request! (window-clock w) w)))
 
 ;; Whole, as far as AppKit's own drawing of the layer (updateLayer) can see
-(define (present! w bm damage)
-  (with-autorelease (present-bitmap! (window-presenter w) bm damage))
-  (set-window-shown! w (cons (exact->inexact (send bm get-width)) (exact->inexact (send bm get-height)))))
+(define (present! w f damage)
+  (with-autorelease (present-frame! (window-presenter w) f damage))
+  (set-window-shown! w (cons (exact->inexact (/ (frame-wide f) (frame-scale f))) (exact->inexact (/ (frame-high f) (frame-scale f))))))
 
 ;; The menu bar is the application's, whichever window it was set for: an action comes back as a host-menu event
 ;; for the window that has the keyboard, or is in front, now. Its id is the action itself.
@@ -789,7 +789,7 @@
              (and on? (tell NSArray arrayWithObject: NSAllRomanInputSourcesLocaleIdentifier))))))
 
 (define cocoa-backend
-  (backend 'cocoa (lambda () (start!) (observe-appearance!)) event-evt pump!
+  (backend 'cocoa '() (lambda () (start!) (observe-appearance!)) event-evt pump!
            open-window present! size-of scale-of
            (lambda (w s) (with-autorelease (tellv (window-ns-window w) setTitle: #:type _NSString s)))
            window-close! request-frame!

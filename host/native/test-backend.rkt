@@ -6,7 +6,7 @@
 ;;   (make-test-backend #:scale s #:appearance look) -> (values backend control)
 ;;   control: (control 'post! event)  queue a host event (a window handle is what open-window gave)
 ;;            (control 'windows)      the open handles, oldest first
-;;            (control 'presents h)   (list bitmap damage) of the last 64 presents to h, newest first
+;;            (control 'presents h)   (list frame damage) of the last 64 presents to h, newest first
 ;;            (control 'resize! h w height [scale])  change a window's size and queue host-resize
 ;;            (control 'close! h)     the person closes h (its close box): queue host-close
 ;;            (control 'title h)      (control 'accessibility h) the updates the bridge was handed
@@ -104,7 +104,7 @@
   ;; an event, or a thunk that makes one when the loop takes it
   (define (post! e) (set! queue (append queue (list e))) (semaphore-post sema))
   (define b
-    (backend 'test void
+    (backend 'test '() void
              (lambda () (semaphore-peek-evt sema))
              (lambda ()
                (define q queue)

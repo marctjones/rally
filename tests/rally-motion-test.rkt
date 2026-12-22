@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Transitions and animation (#32): the curves and mixes, a look on its way, parts that move, what goes round, and
 ;; the frames asked for. Headless, with the time set by the test.
-(require rackunit racket/class racket/list (only-in "../gfx.rkt" image-gfx)
+(require rackunit "pixels.rkt" racket/class racket/list
          "../motion.rkt" "../moving.rkt" "../color.rkt" "../geom.rkt" "../signal.rkt" "../layout.rkt" "../style.rkt" "../theme.rkt" "../root.rkt"
          "../private/element.rkt" "../theme/default.rkt" "../host/headless.rkt"
          "../controls/base.rkt" "../controls/simple.rkt" "../elements/image.rkt" "../elements/progress.rkt" "../elements/reveal.rkt")
@@ -102,7 +102,7 @@
   (at 100) (check-= (w) (+ start 40) 1)
   (at 116) (check-false (moving? hl)))
 
-(define (new-surface) (image-gfx (headless-bitmap (make-headless (column)))))
+(define (new-surface) (image-gfx (headless-picture (make-headless (column)))))
 (test-case "a frame is asked for while something moves, and not after"
   (define asked 0) (define now 0)
   (define s (switch "Dark"))
@@ -223,8 +223,8 @@
   (define s (switch "Dark")) (define p (progress #:name "Work" #:value #f))
   (define-values (hl at) (window (column #:align 'start s p all)))
   (define (pixels)
-    (define b (headless-bitmap hl)) (define bs (make-bytes (* 4 300 200)))
-    (send b get-argb-pixels 0 0 300 200 bs) bs)
+    (define b (headless-picture hl)) (define bs (make-bytes (* 4 300 200)))
+    (get-argb-pixels b 0 0 300 200 bs) bs)
   (set-property! s 'checked? #t) (signal-set! open? #t)
   (for ([t '(0 20 60 120 200 300)])
     (at t)

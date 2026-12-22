@@ -11,7 +11,7 @@
 ;;   (gtk-available?)     #t, or a string saying why not (no display, GTK 4 missing, GTK 3 loaded)
 ;;
 ;; Scale: GTK 4.12 and later report the surface's scale as a real (1.25 on Wayland with fractional
-;; scaling); the frame bitmap is drawn at that scale, so a 125% desktop gets 125% pixels.
+;; scaling); the frame is drawn at that scale, so a 125% desktop gets 125% pixels.
 ;; The event loop: GLib's default main context, iterated in atomic mode when its file descriptors
 ;; or timeouts are ready (racket/gui's GTK pump does the same); signal handlers only translate and
 ;; queue host events. GTK's own accessibility tree is turned off (GTK_A11Y=none): Rally's goes to
@@ -21,7 +21,7 @@
 ;; Alt alone comes as the key 'alt, for the bar's Alt.
 ;; Drag and drop (rally #16; drag.rkt has GDK's side): every step is a signal, so nothing here waits. The driver's answer
 ;; to a move over the window reaches GDK when it comes, and a drop is finished with what the driver then did.
-(require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math
+(require (rename-in racket/contract/base [-> c:->]) racket/list racket/math (only-in "../../private/drawing-backend.rkt" frame-wide frame-high frame-scale frame-pointer frame-stride)
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/schedule
          "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "ffi.rkt" "drag.rkt")
 (provide (contract-out [gtk-backend backend?]
@@ -554,12 +554,10 @@
   (cairo_restore cr))
 (define (free-store! st)
   (when (store-surface st) (cairo_surface_destroy (store-surface st)) (set-store-surface! st #f)))
-;; Copies the damaged part of bm (racket/draw, at its scale) into st, and has area drawn again.
-(define (keep-frame! st area bm damage)
-  (define s (send bm get-backing-scale))
-  (define pw (send bm get-width)) (define ph (send bm get-height))
-  (define dw (exact-ceiling (* pw s))) (define dh (exact-ceiling (* ph s)))
-  (define src (send bm get-handle))
+;; Copies the damaged part of a frame of pixels into st, and has area drawn again.
+(define (keep-frame! st area f damage)
+  (define s (frame-scale f))
+  (define dw (frame-wide f)) (define dh (frame-high f))
   (start-atomic)
   (define whole?
     (cond [(and (store-surface st) (= dw (store-pw st)) (= dh (store-ph st)) (= s (store-s st))) #f]
@@ -568,22 +566,18 @@
            (set-store-surface! st (cairo_image_surface_create (store-format st) dw dh))
            (set-store-pw! st dw) (set-store-ph! st dh) (set-store-s! st s)
            #t]))
-  (cairo_surface_flush src)
-  (define cr (cairo_create (store-surface st)))
-  (define-values (ds _y) (cairo_surface_get_device_scale src))
-  ;; user space = the source's own units, so the source's pixels land 1:1 on ours
-  (cairo_scale cr ds ds)
+  (define src (cairo_image_surface_create_for_data (frame-pointer f) CAIRO_FORMAT_ARGB32 dw dh (frame-stride f)))
+  (define cr (cairo_create (store-surface st)))      ; whose units are pixels, as the source's are
   (cairo_set_operator cr CAIRO_OPERATOR_SOURCE)
   (cairo_set_source_surface cr src 0.0 0.0)
   (cairo_pattern_set_filter (cairo_get_source cr) CAIRO_FILTER_NEAREST)
-  (define k (/ s ds))
-  (for ([d (in-list (if whole? (list (rect 0 0 pw ph)) damage))])
+  (for ([d (in-list (if whole? (list (rect 0 0 (/ dw s) (/ dh s))) damage))])
     (define x0 (floor (* (rect-x d) s))) (define y0 (floor (* (rect-y d) s)))
     (define x1 (ceiling (* (+ (rect-x d) (rect-w d)) s))) (define y1 (ceiling (* (+ (rect-y d) (rect-h d)) s)))
-    (cairo_rectangle cr (exact->inexact (/ x0 ds)) (exact->inexact (/ y0 ds))
-                     (exact->inexact (/ (- x1 x0) ds)) (exact->inexact (/ (- y1 y0) ds))))
+    (cairo_rectangle cr (exact->inexact x0) (exact->inexact y0) (exact->inexact (- x1 x0)) (exact->inexact (- y1 y0))))
   (cairo_fill cr)
   (cairo_destroy cr)
+  (cairo_surface_destroy src)
   (gtk_widget_queue_draw area)
   (end-atomic))
 
@@ -993,7 +987,7 @@
 ;; ---- the backend ------------------------------------------------------------------------------------
 
 (define gtk-backend
-  (backend 'gtk start!
+  (backend 'gtk '() start!
            (lambda () (apply choice-evt the-glib-evt (semaphore-peek-evt queue-sema) (semaphore-peek-evt answers-sema)
                                (map cadr bridges)))
            (lambda ()

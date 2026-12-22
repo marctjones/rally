@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Dragging a row of a list or a tree, and dropping before, on or after one (rally #247).
-(require rackunit racket/list
+(require rackunit "pixels.rkt" racket/list
          "../drag.rkt" "../private/element-author.rkt" "../geom.rkt" "../gfx.rkt" "../root.rkt" "../layout.rkt" "../items.rkt" "../item-source.rkt"
          "../elements/list-view.rkt" "../elements/text.rkt" "../elements/button.rkt" "../host/headless.rkt" "../theme/default.rkt"
          racket/class)
@@ -60,7 +60,7 @@
                #:drag-row (lambda (item) (drag (drag-data #:value item)))
                #:drop-row (row-drop #:over (lambda (e item place) (and (not (eq? place 'on)) 'move)) #:on-drop void)))
   (define hl (show el))
-  (define (at y) (define px (make-bytes 4)) (send (headless-bitmap hl) get-argb-pixels 200 y 1 1 px) (cdr (bytes->list px)))
+  (define (at y) (define px (make-bytes 4)) (get-argb-pixels (headless-picture hl) 200 y 1 1 px) (cdr (bytes->list px)))
   (define white '(255 255 255))
   (check-equal? (map at '(39 40 41)) (list white white white))
   (drag! hl 40 (mid-row 0) 40 42 #:hold? #t)            ; to the top of c's row: between b and c
@@ -163,7 +163,7 @@
 
 (define (pixel hl x y)
   (define px (make-bytes 4))
-  (send (headless-bitmap hl) get-argb-pixels x y 1 1 px)
+  (get-argb-pixels (headless-picture hl) x y 1 1 px)
   (bytes->list px))
 
 (test-case "the list draws where the drop would go, and takes it away when the drag ends"

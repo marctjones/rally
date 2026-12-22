@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Choosing several rows of a list or a tree (rally #218).
-(require rackunit racket/list racket/set
+(require rackunit "pixels.rkt" racket/list racket/set
          "../drag.rkt" "../private/element-author.rkt" "../root.rkt" "../layout.rkt" "../signal.rkt" "../keys.rkt" "../items.rkt" "../item-source.rkt"
          "../accessibility.rkt" "../accessibility-bridge.rkt" "../action.rkt" racket/class "../elements/list-view.rkt" "../elements/text.rkt" "../host/headless.rkt" "../theme/default.rkt")
 
@@ -311,7 +311,7 @@
 
 (test-case "the focus ring is on the heading while the keyboard is there, and the row's is gone"
   (define-values (el hl sorted) (sortable))
-  (define (strip y) (let ([px (make-bytes (* 4 200))]) (send (headless-bitmap hl) get-argb-pixels 0 y 200 1 px) px))
+  (define (strip y) (let ([px (make-bytes (* 4 200))]) (get-argb-pixels (headless-picture hl) 0 y 200 1 px) px))
   (headless-frame! hl)
   (define heading-before (strip 4)) (define row-before (strip 23))
   (headless-key! hl 'up) (headless-frame! hl)

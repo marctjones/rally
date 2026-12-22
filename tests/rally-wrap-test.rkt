@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A label that wraps, and the rows, grids and scroll areas that give it less than its natural width
 ;; (rally #217).
-(require rackunit racket/list racket/class "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../elements/text.rkt"
+(require rackunit "pixels.rkt" racket/list racket/class "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../elements/text.rkt"
          "../elements/text-field.rkt" "../elements/scroll-area.rkt" "../theme/default.rkt" "../host/headless.rkt" "../root.rkt")
 
 (define long "A paragraph in a dialog has to go onto several lines when the window is narrow.")
@@ -30,10 +30,10 @@
   ;; the columns of the first and the last ink in each band of rows that has any
   (define (ink-edges align wrap? direction)
     (define hl (shown (column (text (if wrap? "wide wide line\nx" "x") #:align align #:wrap? wrap? #:direction direction)) 200))
-    (define bm (headless-bitmap hl))
-    (define w (send bm get-width)) (define h (send bm get-height))
+    (define bm (headless-picture hl))
+    (define w (image-width bm)) (define h (image-height bm))
     (define px (make-bytes (* 4 w h)))
-    (send bm get-argb-pixels 0 0 w h px)
+    (get-argb-pixels bm 0 0 w h px)
     (define (rgb x y) (subbytes px (+ 1 (* 4 (+ x (* y w)))) (+ 4 (* 4 (+ x (* y w))))))
     (define paper (rgb (- w 1) (- h 1)))
     (define rows (for/list ([y h]) (for/list ([x w] #:unless (equal? (rgb x y) paper)) x)))

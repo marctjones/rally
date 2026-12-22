@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The text view (elements/text-view.rkt, text-view-state.rkt) on the headless host: typing, moving, selecting,
 ;; scrolling, two views of one text, an input method, folds, hints and the gutter (#123, #148).
-(require rackunit racket/list racket/string racket/class racket/draw "../geom.rkt" "../text-lib.rkt" "../text-flow.rkt" "../text-layout.rkt"
+(require rackunit "pixels.rkt" racket/list racket/string racket/class racket/draw "../geom.rkt" "../text-lib.rkt" "../text-flow.rkt" "../text-layout.rkt"
          "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../elements/text-view.rkt" "../private/element-author.rkt" "../layout.rkt"
          "../root.rkt" "../gfx.rkt" "../elements/button.rkt" (only-in "../elements/text.rkt" text-type) "../elements/text-field.rkt" "../input.rkt" (only-in "../keys.rkt" current-key-os default-text-keymap) "../signal.rkt" "../semantics.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt" "../host/headless.rkt" "../theme/default.rkt" "../private/display-list.rkt")
 
@@ -309,7 +309,7 @@
 
 (define (pixel hl x y)
   (define bs (make-bytes 4))
-  (send (headless-bitmap hl) get-argb-pixels (exact-floor* x) (exact-floor* y) 1 1 bs)
+  (get-argb-pixels (headless-picture hl) (exact-floor* x) (exact-floor* y) 1 1 bs)
   (bytes->list (subbytes bs 1)))
 (define (exact-floor* v) (inexact->exact (floor v)))
 (define (find-type el type) (for/or ([e (in-list (element-descendants el))]) (and (eq? (element-type e) type) e)))
@@ -450,9 +450,9 @@
 (define (top-of el) (text-view-state-top (text-view-state-of el)))
 (define (line-at el n) (rope-line->offset (editor-state-text (text-view-document el)) n))
 (define (window-bytes hl)
-  (define bm (headless-bitmap hl))
-  (define bs (make-bytes (* 4 (send bm get-width) (send bm get-height))))
-  (send bm get-argb-pixels 0 0 (send bm get-width) (send bm get-height) bs)
+  (define bm (headless-picture hl))
+  (define bs (make-bytes (* 4 (image-width bm) (image-height bm))))
+  (get-argb-pixels bm 0 0 (image-width bm) (image-height bm) bs)
   bs)
 
 (test-case "a view tells where it is scrolled to, and another starts from there (#186)"

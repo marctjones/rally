@@ -105,7 +105,7 @@
   ("elements/toolbar-panel.rkt" internal)   ; controls/toolbar.rkt's own
   ("fonts.rkt" internal)
   ("text-flow.rkt" internal)
-  ("pango-text.rkt" internal)
+  ("cairo/" internal)
   ("look.rkt" internal)                 ; but see names: what a canvas needs to draw a label as a control does
   ("field-model.rkt" internal))
 
@@ -124,8 +124,7 @@
   ("font.rkt" "^(weight|slant)/c$" internal)
   ("color.rkt" "^color-string[?]$" internal)
   ;; surfaces over racket/draw's objects: Rally's own
-  ("gfx.rkt" "^(->gfx|image-gfx|make-image|gfx-bitmap-target)$" internal)
-  ("gfx.rkt" "^(render|read|write)-picture$" rally/draw may-change)
+  ("gfx.rkt" "^((render|read|write)-picture|write-pdf)$" rally/draw may-change)
   ("inspector.rkt" "^(inspect-on-key!|make-window-inspector|window-inspector.*)$" internal)
   ("menu-bar.rkt" "[*]" internal)
   ;; windows: what only a test uses
@@ -191,6 +190,9 @@
   (rally/draw image-gfx "render-picture, which draws and returns a picture")
   (rally/draw ->gfx "render-picture for a surface to draw on; the package rally-racket-draw will draw on racket/draw's (#353)")
   (rally/draw gfx-bitmap-target "the drawing calls of rally/draw: a surface no longer shows what is behind it")
+  (rally/draw clear-rect! "render-picture, whose picture is clear to begin with")
+  (rally/draw text-shaper "lay-out-text without a shaper: the drawing backend shapes")
+  (rally/test headless-bitmap "headless-picture, a picture")
   (rally/editor inline-image-bitmap "inline-image-picture"))
 
  (shadows-racket-base))

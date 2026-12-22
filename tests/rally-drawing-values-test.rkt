@@ -1,8 +1,8 @@
 #lang racket/base
 ;; Rally's own drawing values (#364): colours, fonts, paths and pictures are immutable, equal when they say the same, and
 ;; owe nothing to racket/draw; and a name that racket/draw's objects had says what replaced it.
-(require rackunit file/convertible syntax/macro-testing
-         "../draw.rkt" "../editor.rkt" "../fonts.rkt" "../pango-text.rkt" (submod "../gfx.rkt" recording) "../tools/surface.rkt")
+(require rackunit "pixels.rkt" file/convertible syntax/macro-testing
+         "../draw.rkt" "../editor.rkt" "../fonts.rkt" (submod "../gfx.rkt" recording) "../tools/surface.rkt")
 
 (test-case "colours: strings and numbers say the same, names in any case and with spaces"
   (check-equal? (parse-color "#1A73E8") (rgba 26 115 232))
@@ -20,7 +20,7 @@
 
 (test-case "a text takes the first of its font's families there is, and the features it asks for"
   (define inter (ensure-inter!))
-  (define (width f [s "1171 Wave"]) (text-layout-width (lay-out-text pango-shaper (list (styled-run s f "black")))))
+  (define (width f [s "1171 Wave"]) (text-layout-width (lay-out-text (list (styled-run s f "black")))))
   (check-= (width (font #:family (list "No Such Family" inter))) (width (font #:family inter)) 0.01)
   ;; Inter's 1 is narrow but in figures of one width. Racket's Pango shapes with Core Text on macOS, which is not told of features
   (unless (eq? (system-type) 'macosx)

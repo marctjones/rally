@@ -1,16 +1,16 @@
 #lang racket/base
 ;; The inspector (rally #15): what it says of an element, picking, events and frames, and that the window it looks at is as it was.
 (void (putenv "RALLY_HOST" "headless"))
-(require rackunit racket/class racket/list racket/string
+(require rackunit "pixels.rkt" racket/class racket/list racket/string
          "../element.rkt" "../geom.rkt" "../root.rkt" "../signal.rkt" "../layout.rkt" "../test.rkt" "../host/headless.rkt" "../theme/default.rkt" "../inspector.rkt"
          "../private/inspection.rkt" "../elements/text.rkt" "../elements/text-field.rkt" "../elements/button.rkt" "../elements/list-view.rkt" "../item-source.rkt"
          "../controls/tabs.rkt" "../controls/simple.rkt" "../host/window.rkt")
 
 (define (headless-pixels hl)
-  (define bm (headless-bitmap hl))
-  (define-values (w h) (values (send bm get-width) (send bm get-height)))
+  (define bm (headless-picture hl))
+  (define-values (w h) (values (image-width bm) (image-height bm)))
   (define px (make-bytes (* 4 w h)))
-  (send bm get-argb-pixels 0 0 w h px)
+  (get-argb-pixels bm 0 0 w h px)
   px)
 (define (shown el) (make-headless el #:width 300 #:height 200 #:theme light-theme))
 ;; The inspector's own window, and its list called name, with each row as (label . detail), its page shown first.

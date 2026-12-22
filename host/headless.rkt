@@ -1,19 +1,19 @@
 #lang racket/base
-;; The headless host (layer 3; design §5 and §11): a Rally tree in an offscreen bitmap, with input
+;; The headless host (layer 3; design §5 and §11): a Rally tree on an offscreen frame, with input
 ;; injected by the test. What a test drives here is what a window drives: the same root, the same
-;; frame, the same painters. racket/draw only.
+;; frame, the same painters. no window.
 ;;
 ;;   (make-headless el #:width w #:height h #:scale s #:theme t #:clock now)  -> headless
 ;;       now: the time in ms, for a test to set, by which transitions run; without one a change shows at once
 ;;   (headless-frame! hl)      one frame: style, layout, paint the damage; -> the damage painted
-;;   (headless-bitmap hl)      the backing bitmap (w*s x h*s pixels)
+;;   (headless-picture hl)     what the window would show, a picture (w*s x h*s pixels)
 ;;   (headless-click! hl x y) (headless-move! hl x y) (headless-key! hl key #:mods m)
 ;;   (headless-right-click! hl x y)   a right-button press and release (a context menu)
 ;;   (headless-tick! hl ms)    time passes: ms after the last input, the root's deadlines run
 ;;   (headless-resize! hl w h) (headless-root hl)
 ;;
 ;; Each input runs a frame after it, as a window's event loop would.
-(require racket/contract/base racket/class racket/draw "../geom.rkt" "../gfx.rkt" "../theme.rkt" "../private/element.rkt" "../root.rkt"
+(require racket/contract/base "../geom.rkt" "../picture.rkt" "../theme.rkt" "../private/element.rkt" "../root.rkt" "../private/current-backend.rkt" "../private/drawing-backend.rkt"
          (only-in "../signal.rkt" run-posted-signals!) (only-in "../keys.rkt" key/c))
 (define size/c (and/c real? (not/c negative?)))
 (define damage/c (listof rect?))
@@ -25,7 +25,7 @@
                       headless?)]
   [headless? (-> any/c boolean?)]
   [headless-root (-> headless? root?)]
-  [headless-bitmap (-> headless? (is-a?/c bitmap%))]
+  [headless-picture (-> headless? picture?)]
   [headless-frames (-> headless? exact-nonnegative-integer?)]
   [headless-frame! (-> headless? damage/c)]
   [headless-paint-all! (-> headless? void?)]
@@ -38,18 +38,28 @@
   [headless-tick! (-> headless? real? damage/c)]
   [headless-key! (->* (headless? key/c) (#:mods (listof symbol?)) any)]))
 
-(struct headless (root [bitmap #:mutable] [frames #:mutable]))
 
-(define (backing w h scale) (make-bitmap (max 1 w) (max 1 h) #f #:backing-scale scale))
+;; seen: the frame's picture, or #f when it was painted since it was last read
+(struct headless (root [frame #:mutable] [seen #:mutable] [frames #:mutable]))
+(define (headless-picture hl)
+  (or (headless-seen hl)
+      (let* ([f (headless-frame hl)] [p ((drawing-backend-read-frame (frame-backend f)) f)])
+        (set-headless-seen! hl p)
+        p)))
+
+(define (backing w h scale)
+  (define (pixels v) (inexact->exact (ceiling (* scale (max 1 v)))))
+  ((drawing-backend-make-frame (current-drawing-backend)) (pixels w) (pixels h) scale #f '()))
 
 (define (make-headless el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f] #:clock [clock #f])
   (define r (make-root el #:width w #:height h #:scale scale #:theme theme #:clock clock))
-  (define hl (headless r (backing w h scale) 0))
+  (define hl (headless r (backing w h scale) #f 0))
   (headless-frame! hl)
   hl)
 
 (define (paint! hl rects)
-  (root-paint! (headless-root hl) (image-gfx (headless-bitmap hl)) rects))
+  (set-headless-seen! hl #f)
+  (void (root-paint! (headless-root hl) (headless-frame hl) rects)))
 
 (define (headless-frame! hl)
   (run-posted-signals!)   ; what other threads posted, as a host's loop sets it before a frame
@@ -64,7 +74,7 @@
 
 (define (headless-resize! hl w h [scale (root-scale (headless-root hl))])
   (root-resize! (headless-root hl) w h scale)
-  (set-headless-bitmap! hl (backing w h scale))
+  (set-headless-frame! hl (backing w h scale))
   (headless-frame! hl))
 
 (define (headless-move! hl x y) (root-pointer! (headless-root hl) 'pointer-move x y) (headless-frame! hl))

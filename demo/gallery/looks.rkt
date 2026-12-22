@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of looks: themes, effects and right-to-left text.
 (require racket/class racket/contract/base racket/list
-         "page.rkt" "../../element.rkt" "../../main.rkt" "../../draw.rkt" (only-in "../../test.rkt" element-theme fluent-theme headless-bitmap headless-frame! headless-key! headless-root high-contrast-theme root-focus! root-set-theme!) "../../editor.rkt")
+         "page.rkt" "../../element.rkt" "../../main.rkt" "../../draw.rkt" (only-in "../../test.rkt" element-theme fluent-theme headless-picture headless-frame! headless-key! headless-root high-contrast-theme root-focus! root-set-theme!) "../../editor.rkt")
 (provide (contract-out [look-pages (listof page?)]))
 
 ;; ---- themes -----------------------------------------------------------------------------------------
@@ -117,7 +117,7 @@
 (define (colour-at hl el x y)
   (define b (element-absolute-bounds el))
   (define px (make-bytes 4))
-  (send (headless-bitmap hl) get-argb-pixels (+ (rect-x b) x) (+ (rect-y b) y) 1 1 px)
+  (get-argb-pixels (headless-picture hl) (+ (rect-x b) x) (+ (rect-y b) y) 1 1 px)
   (cdr (bytes->list px)))
 
 (define effects

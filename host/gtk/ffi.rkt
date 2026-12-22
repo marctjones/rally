@@ -277,6 +277,7 @@
 
 ;; ---- Cairo ------------------------------------------------------------------------------------------
 (define-cairo cairo_image_surface_create (_fun _int _int _int -> _pointer))
+(define-cairo cairo_image_surface_create_for_data (_fun _pointer _int _int _int _int -> _pointer))
 (define-cairo cairo_surface_destroy (_fun _pointer -> _void))
 (define-cairo cairo_image_surface_get_data (_fun _pointer -> _pointer))
 (define-cairo cairo_image_surface_get_width (_fun _pointer -> _int))

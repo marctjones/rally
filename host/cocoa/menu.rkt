@@ -25,7 +25,7 @@
 ;; disabled item's key equivalent to nobody, and what there is to do is known a frame late: Command-A and
 ;; Command-C pressed quickly must both arrive.
 (require ffi/unsafe racket/list "ffi.rkt" "app.rkt" "../../menu-bar.rkt" (only-in "../../words.rkt" word) (only-in "../../action.rkt" action? action-edit)
-         (only-in "../../icon.rkt" draw-icon!) (only-in "../../gfx.rkt" make-image image-gfx) (only-in racket/class send))
+         (only-in "../../icon.rkt" draw-icon!) (only-in "../../gfx.rkt" render-picture write-picture))
 (define on-action void)
 (provide set-menu-bar! menu-bar-items menu-item-state menu-item-icon perform-menu-command!)
 
@@ -86,12 +86,8 @@
   (hash-ref! icon-images name
              (lambda ()
                (define pixels (* 2 icon-points))       ; for a Retina display; halved on another
-               (define picture (make-image pixels pixels))
                (define rtl? (= 1 (tell #:type _NSInteger app userInterfaceLayoutDirection)))
-               (draw-icon! (image-gfx picture) name 0 0 pixels "black" #:direction (if rtl? 'rtl 'ltr))
-               (define out (open-output-bytes))
-               (send picture save-file out 'png)
-               (define png (get-output-bytes out))
+               (define png (write-picture (render-picture pixels pixels (lambda (g) (draw-icon! g name 0 0 pixels "black" #:direction (if rtl? 'rtl 'ltr))))))
                (define data (tell NSData dataWithBytes: #:type _bytes png length: #:type _NSUInteger (bytes-length png)))
                (define image (tell (tell NSImage alloc) initWithData: data))
                (tellv image setSize: #:type _NSSize (make-NSSize (* 1.0 icon-points) (* 1.0 icon-points)))

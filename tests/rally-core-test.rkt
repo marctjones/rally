@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Rally's retained tree, properties, element styles, layout, input and the headless host
 ;; (the proving slice's first half, design §5, §6 and §12). No window: everything runs headless.
-(require rackunit racket/class racket/draw racket/list (only-in racket/math exact-round)
+(require rackunit "pixels.rkt" racket/class racket/draw racket/list (only-in racket/math exact-round)
          "../color.rkt" "../geom.rkt" "../private/element.rkt" "../layout.rkt" "../style.rkt"
          "../theme.rkt" "../root.rkt" "../input.rkt"
          "../controls/base.rkt" "../controls/simple.rkt" (only-in "../elements/text-field.rkt" text-field) "../theme/default.rkt"
@@ -215,15 +215,15 @@
                         (button "Default") (button "Accent" #:style-class 'accent) (button "Off" #:enabled? #f)
                         (checkbox "On" #:checked? #t) (checkbox "Off")))
     (define hl (make-headless tree #:width 200 #:height 260 #:scale scale #:theme t))
-    (define bm (headless-bitmap hl))
-    (check-equal? (send bm get-width) 200)
-    (check-= (send bm get-backing-scale) scale 0)
+    (define bm (headless-picture hl))
+    (check-equal? (image-width bm) 200)
+    (check-= (image-scale bm) scale 0)
     ;; something other than the ground was drawn where the accent button is
     (define ab (element-absolute-bounds (list-ref (element-children tree) 3)))
     (define px (make-bytes 4))
-    (send bm get-argb-pixels (exact-round* (+ (rect-x ab) 8)) (exact-round* (+ (rect-y ab) (/ (rect-h ab) 2))) 1 1 px)
+    (get-argb-pixels bm (exact-round* (+ (rect-x ab) 8)) (exact-round* (+ (rect-y ab) (/ (rect-h ab) 2))) 1 1 px)
     (check-not-equal? (bytes->list px) (bytes->list (ground-bytes t)) (format "accent button painted at ~ax" scale))
-    (send bm get-argb-pixels 1 1 1 1 px)
+    (get-argb-pixels bm 1 1 1 1 px)
     (check-equal? (bytes->list px) (bytes->list (ground-bytes t)) "the window ground is painted")))
 
 
@@ -271,7 +271,7 @@
   (define hl (make-headless (column #:padding 10 #:align 'start f) #:width 300 #:height 80 #:theme light-theme))
   (define r (headless-root hl))
   (headless-key! hl 'tab)
-  (define (pixels) (let ([b (make-bytes (* 4 300 80))]) (send (headless-bitmap hl) get-argb-pixels 0 0 300 80 b) b))
+  (define (pixels) (let ([b (make-bytes (* 4 300 80))]) (get-argb-pixels (headless-picture hl) 0 0 300 80 b) b))
   (define before (pixels))
   (define caret0 (root-caret-rect r))
   (check-true (rect? caret0) "a focused field reports its caret")
@@ -397,10 +397,10 @@
     (define hl (make-headless (column #:padding 4 #:align 'start c) #:width 60 #:height 40 #:theme light-theme))
     (define (shot)
       (headless-frame! hl)
-      (define bm (headless-bitmap hl))
-      (define w (send bm get-width)) (define h (send bm get-height))
+      (define bm (headless-picture hl))
+      (define w (image-width bm)) (define h (image-height bm))
       (define px (make-bytes (* 4 w h)))
-      (send bm get-argb-pixels 0 0 w h px)
+      (get-argb-pixels bm 0 0 w h px)
       px)
     (define before (shot))
     (root-focus! (headless-root hl) c)
@@ -618,7 +618,7 @@
   (headless-frame! hl)
   (for ([el (list l f b c)]) (check-equal? (rect-x (element-absolute-bounds el)) 20))
   (check-equal? (rect-h (element-bounds b)) (theme-metric light-theme 'control-height))
-  (define (at x y) (define px (make-bytes 4)) (send (headless-bitmap hl) get-argb-pixels x y 1 1 px) px)
+  (define (at x y) (define px (make-bytes 4)) (get-argb-pixels (headless-picture hl) x y 1 1 px) px)
   (define y (exact-round (+ (rect-y (element-absolute-bounds b)) 10)))
   (define ground (at 18 y))
   (headless-key! hl 'tab) (headless-key! hl 'tab)

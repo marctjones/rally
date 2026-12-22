@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Items made from other items (rally #255): filter, sort and map follow their source and tell their own changes.
-(require rackunit (rename-in rackcheck [property property*]) racket/list
+(require rackunit "pixels.rkt" (rename-in rackcheck [property property*]) racket/list
          "../items.rkt" "../signal.rkt" "../item-source.rkt" "../layout.rkt" "../accessibility.rkt"
          "../elements/list-view.rkt" "../theme/default.rkt" "../host/headless.rkt" racket/class)
 
@@ -318,7 +318,7 @@
   (define el (list-view #:row-height 20 #:grow 1 #:columns '(("Name" #f) ("Size" 60)) #:source (list-source '("b" "a"))
                         #:sorted sorted #:on-sort void))
   (define hl (make-headless (column el) #:width 200 #:height 200 #:theme light-theme))
-  (define (heading) (let ([px (make-bytes (* 4 200 20))]) (send (headless-bitmap hl) get-argb-pixels 0 0 200 20 px) px))
+  (define (heading) (let ([px (make-bytes (* 4 200 20))]) (get-argb-pixels (headless-picture hl) 0 0 200 20 px) px))
   (define plain (heading))
   (signal-set! sorted '(0 . ascending)) (headless-frame! hl)
   (define up (heading))
