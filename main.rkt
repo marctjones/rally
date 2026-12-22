@@ -48,7 +48,7 @@
  (only-in "layout.rkt" auto column column? fr fr-weight fr? grid grid-type grid? px row row? stack stack-type stack? wrap-row wrap-row-type wrap-row?)
  (only-in "live.rkt" run-live)
  (only-in "menu-bar.rkt" bar-menu menu-bar menu-separator? shortcut->string)
- (only-in "motion.rkt" cubic-bezier cubic-bezier? easing/c transition transition?)
+ (only-in "motion.rkt" cubic-bezier cubic-bezier? easing/c spring transition transition?)
  (only-in "private/element-author.rkt" append-child! element-children element? inputs insert-child! invalidate! property remove-child! set-children! set-property! while-attached!)
  (only-in "reload.rkt" current-live-redefinition? define-once element-sources live-require rally-reload! reloadable reloaded reloaded-files reloaded-problems reloaded-types reloaded-views reloaded? view-state)
  (only-in "root.rkt" element-root-of root-focused root?)
@@ -512,6 +512,7 @@
  split-pane-position
  split-pane-type
  split-pane?
+ spring
  stack
  stack-type
  stack?
