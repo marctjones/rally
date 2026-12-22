@@ -3,19 +3,24 @@
 ;;
 ;;   rally-accesskit-<platform>          screen readers on Linux and Windows (native/rally-accesskit)
 ;;   rally-platform-sqlite-<platform>    rally/platform/search
-;;   rally-skia-<platform>               drawing with Skia, on macOS with Metal (native/rally-skia; rally #373)
+;;   rally-skia-<platform>               drawing with Skia, on macOS with Metal (native/rally-skia; rally #373, #382)
 ;;
-;;   racket tools/native-packages.rkt --dest DIR [--sqlite-source DIR] [platform ...]
+;;   racket tools/native-packages.rkt --dest DIR [--sqlite-source DIR] [--only accesskit|sqlite|skia] [platform ...]
 ;;
-;; Without a platform it makes every one that this machine can. Each package becomes a folder in DIR and a zip beside it with
+;; Without a platform it makes every one that this machine can, and --only leaves the other libraries out. Each package becomes a folder in DIR and a zip beside it with
 ;; its checksum, which is what a catalog takes. It holds the library, an info.rkt that has raco pkg install put the library
 ;; among Racket's own, and the notices of what is linked into it.
 ;;
-;; Linux and Windows are built with zig as the C compiler and linker, from any system: a build for Linux then runs with an
+;; AccessKit and SQLite for Linux and Windows are built with zig as the C compiler and linker, from any system: a build for Linux then runs with an
 ;; older glibc (2.28, of 2018) and needs none of the building machine's libraries. That takes
 ;;   pip install ziglang cargo-zigbuild      and, for AccessKit, rustup target add <the Rust targets below>
 ;; A Mac's libraries are built on a Mac, SQLite by its own cc and Skia by cargo, which fetches a Skia built for it; the other kind
-;; of Mac needs rustup target add <its target below>. AccessKit is not used there. Skia is not packaged for Linux and Windows yet.
+;; of Mac needs rustup target add <its target below>. AccessKit is not used there.
+;;
+;; Skia is linked by the system's own compiler, since the Skia that cargo fetches is made with the system's C++ library: on Linux for
+;; the machine's own kind of processor, where it needs the glibc of the building machine or later, and the desktop's libstdc++,
+;; Fontconfig and FreeType (to build it: libfontconfig-dev, libfreetype-dev); on Windows for both kinds. The one for Windows
+;; needs Microsoft's Visual C++ runtime on the machine that uses it.
 (require racket/contract/base racket/cmdline racket/file racket/list racket/path racket/port racket/pretty racket/runtime-path
          racket/string racket/system file/sha1 json pkg/lib
          "../rally-platform/rally/platform/tools/build-sqlite.rkt" (only-in "../rally-platform/rally/platform/private/sqlite-ffi.rkt" sqlite-library-file-name))
@@ -30,19 +35,23 @@
 (define version "0.1")
 
 ;; spec: as Racket names it, for #:platform and install-platform. rust: cargo's target, or #f for no AccessKit; glibc: the
-;; oldest that will do, or #f; cc: zig's target or the arguments of a Mac's cc; skia: cargo's target, or #f for no Skia.
+;; oldest that will do, or #f; cc: zig's target or the arguments of a Mac's cc; skia: cargo's target.
 (struct platform (name spec os rust glibc cc skia))
 (define platforms
-  (list (platform "x86_64-linux" "x86_64-linux" 'unix "x86_64-unknown-linux-gnu" "2.28" "x86_64-linux-gnu.2.28" #f)
-        (platform "aarch64-linux" "aarch64-linux" 'unix "aarch64-unknown-linux-gnu" "2.28" "aarch64-linux-gnu.2.28" #f)
-        (platform "win32-x86_64" "win32\\x86_64" 'windows "x86_64-pc-windows-gnu" #f "x86_64-windows-gnu" #f)
-        (platform "win32-arm64" "win32\\arm64" 'windows "aarch64-pc-windows-gnullvm" #f "aarch64-windows-gnu" #f)
+  (list (platform "x86_64-linux" "x86_64-linux" 'unix "x86_64-unknown-linux-gnu" "2.28" "x86_64-linux-gnu.2.28" "x86_64-unknown-linux-gnu")
+        (platform "aarch64-linux" "aarch64-linux" 'unix "aarch64-unknown-linux-gnu" "2.28" "aarch64-linux-gnu.2.28" "aarch64-unknown-linux-gnu")
+        (platform "win32-x86_64" "win32\\x86_64" 'windows "x86_64-pc-windows-gnu" #f "x86_64-windows-gnu" "x86_64-pc-windows-msvc")
+        (platform "win32-arm64" "win32\\arm64" 'windows "aarch64-pc-windows-gnullvm" #f "aarch64-windows-gnu" "aarch64-pc-windows-msvc")
         (platform "aarch64-macosx" "aarch64-macosx" 'macosx #f #f '("-arch" "arm64" "-mmacosx-version-min=11.0") "aarch64-apple-darwin")
         (platform "x86_64-macosx" "x86_64-macosx" 'macosx #f #f '("-arch" "x86_64" "-mmacosx-version-min=10.13") "x86_64-apple-darwin")))
 (define (here? p) (eq? (eq? (platform-os p) 'macosx) (eq? (system-type) 'macosx)))
+(define (skia-here? p)
+  (and (eq? (platform-os p) (system-type 'os))
+       (or (not (eq? (platform-os p) 'unix)) (string-prefix? (platform-name p) (symbol->string (system-type 'arch))))))
 
 (define (fail fmt . args) (raise-user-error 'native-packages (apply format fmt args)))
-(define (program name) (or (find-executable-path name) (fail "~a is not on PATH" name)))
+(define (program name)
+  (or (find-executable-path (if (eq? (system-type 'os) 'windows) (string-append name ".exe") name)) (fail "~a is not on PATH" name)))
 (define (run! . command)
   (unless (apply system* command) (fail "failed: ~a" (string-join (map (lambda (x) (format "~a" x)) command)))))
 
@@ -60,7 +69,8 @@
   (define out (build-path work "cargo-skia"))
   (parameterize ([current-directory skia])
     (run! (program "cargo") "build" "--release" "--locked" "--target-dir" out "--target" (platform-skia p)))
-  (build-path out (platform-skia p) "release" "librally_skia.dylib"))
+  (build-path out (platform-skia p) "release"
+              (case (platform-os p) [(windows) "rally_skia.dll"] [(macosx) "librally_skia.dylib"] [else "librally_skia.so"])))
 
 (define (build-sqlite-for p source work)
   (define os (platform-os p))
@@ -155,22 +165,23 @@
     (pkg-create 'zip folder #:dest dest #:quiet? #t))
   (printf "~a  ~a\n" (call-with-input-file (build-path dest (string-append name ".zip")) sha1) name))
 
-(define (make-for! p dest work sqlite-source)
-  (when (platform-rust p)
+;; libraries: which of accesskit, sqlite and skia to make, as symbols
+(define (make-for! p dest work sqlite-source libraries)
+  (when (and (memq 'accesskit libraries) (platform-rust p))
     (define crates (dependencies accesskit (platform-rust p)))
     (make-package! dest (string-append "rally-accesskit-" (platform-name p)) p (build-accesskit p work)
                    (format "Rally's screen reader library (AccessKit) for ~a" (platform-name p))
                    ;; Rally's, AccessKit's (whose parts from Chromium are BSD's), and what the crates below it add: licenses/README.txt
                    '(MIT AND ((Apache-2.0 OR MIT) AND (BSD-3-Clause AND (Unicode-3.0 AND Zlib))))
                    (lambda (folder) (write-notices! folder accesskit "librally_accesskit" "accesskit" accesskit-crate? crates))))
-  (when (platform-skia p)
+  (when (and (memq 'skia libraries) (skia-here? p))
     (define crates (dependencies skia (platform-skia p)))
     (make-package! dest (string-append "rally-skia-" (platform-name p)) p (build-skia p work)
                    (format "Rally's drawing library (Skia) for ~a" (platform-name p))
                    ;; Rally's and rust-skia's; Skia's; and Expat's, HarfBuzz's, ICU's, libjpeg-turbo's, libpng's, Wuffs' and zlib's
                    '(MIT AND (BSD-3-Clause AND (MIT-Modern-Variant AND (Unicode-3.0 AND (IJG AND (libpng-2.0 AND (Apache-2.0 AND Zlib)))))))
                    (lambda (folder) (write-notices! folder skia "librally_skia" "skia" skia-crate? crates))))
-  (when sqlite-source
+  (when (and (memq 'sqlite libraries) sqlite-source)
     (make-package! dest (string-append "rally-platform-sqlite-" (platform-name p)) p (build-sqlite-for p sqlite-source work)
                    (format "SQLite ~a with FTS5, for rally/platform/search, for ~a" (sqlite-version) (platform-name p))
                    'blessing
@@ -180,7 +191,7 @@
                        (lambda () (printf "SQLite ~a is in the public domain: https://www.sqlite.org/copyright.html\n" (sqlite-version))))))))
 
 (module+ main
-  (define dest #f) (define sqlite-source #f)
+  (define dest #f) (define sqlite-source #f) (define libraries '(accesskit sqlite skia))
   (define names
     (command-line
      #:program "native-packages"
@@ -188,6 +199,9 @@
      [("--dest") dir "Where the packages go" (set! dest (path->complete-path dir))]
      [("--sqlite-source") dir "The folder of SQLite's sqlite3.c, of the version that build-sqlite pins; without it no SQLite is built"
                           (set! sqlite-source (path->complete-path dir))]
+     [("--only") library "Make accesskit, sqlite or skia and not the others"
+                 (unless (member library '("accesskit" "sqlite" "skia")) (fail "no library ~a" library))
+                 (set! libraries (list (string->symbol library)))]
      #:args names names))
   (unless dest (fail "--dest is needed"))
   (define chosen
@@ -196,8 +210,10 @@
         (for/list ([n (in-list names)])
           (or (findf (lambda (p) (equal? (platform-name p) n)) platforms)
               (fail "no platform ~a; there are ~a" n (string-join (map platform-name platforms) ", "))))))
+  (when (equal? libraries '(skia))
+    (for ([p (in-list chosen)] #:unless (skia-here? p)) (fail "Skia for ~a cannot be built on this machine" (platform-name p))))
   (make-directory* dest)
   (define work (make-temporary-directory "rally-native-~a"))
   (dynamic-wind void
-                (lambda () (for ([p (in-list chosen)]) (make-for! p dest work sqlite-source)))
+                (lambda () (for ([p (in-list chosen)]) (make-for! p dest work sqlite-source libraries)))
                 (lambda () (delete-directory/files work))))
