@@ -202,7 +202,7 @@
             (bar-menu "&View" (a 'split) menu-separator (a 'fold) (a 'unfold) menu-separator (a 'zoom-in) (a 'zoom-out) (a 'actual-size))))
 
 (module+ main
-  (require racket/cmdline "../host/window.rkt" (only-in "../element.rkt" element-children) "../theme/default.rkt")
+  (require racket/cmdline "../host/window.rkt" (only-in "../element.rkt" element-children))
   (define paths (command-line #:program "editor" #:args files files))
   (define window #f)
   (define find-window #f)
@@ -212,7 +212,7 @@
       [else
        (define view (make-find-view e #:on-close (lambda () (window-close! find-window))))
        (set! find-window (open-window view #:title "Find" #:width 340 #:height 56 #:min-width 240 #:min-height 56 #:owner window
-                                      #:menu-bar? #f #:follow-appearance theme))
+                                      #:menu-bar? #f))
        (root-focus! (window-root find-window) (car (element-children view)))]))
   ;; where the window was closed last
   (define places (build-path (find-system-path 'pref-dir) "rally-demo-editor.rktd"))
@@ -229,10 +229,8 @@
     (editor-open! e #:text (string-join '("# Rally's demo editor" "" "Type here. **Split** shows this text twice; **Fold** hides what is selected."
                                           "" "(define (greet name)" "  (string-append \"Hello, \" name))   ; a comment" "") "\n")))
   (set-app-name! "Rally Editor")
-  (define (theme mode) (if (eq? mode 'dark) dark-theme light-theme))
   (set! window (open-window (editor-view e) #:title "Rally Editor" #:width 900 #:height 640 #:min-width 420 #:min-height 260
-                            #:placement (last-place) #:on-close keep-place!
-                            #:theme (theme (system-appearance)) #:follow-appearance theme))
+                            #:placement (last-place) #:on-close keep-place!))
   (set-menu-bar! (editor-menu-bar e))
   (window-run-frame! window)
   (define v (editor-text-view e))
