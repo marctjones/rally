@@ -595,3 +595,17 @@
   (check-equal? (rings) '(#f #f) "and a press on it hides the ring")
   (headless-key! hl 'space)
   (check-equal? (rings) '(#f #t) "the next key shows it"))
+
+(test-case "marks are as big as the theme says, and a list's text stands clear of its mark (#270, #271)"
+  (define (sizes density)
+    (define th (fluent-theme #:density density))
+    (define kids (list (checkbox "On") (switch "On") (radio-group '("One"))))
+    (define hl (make-headless (apply column kids) #:width 300 #:height 300 #:theme th))
+    (headless-frame! hl)
+    (define (mark-of b) (define r (element-bounds (car (element-children b)))) (list (rect-w r) (rect-h r)))
+    (list (mark-of (car kids)) (mark-of (cadr kids)) (mark-of (car (element-children (caddr kids))))))
+  (check-equal? (sizes 'compact) '((16 16) (32 16) (16 16)))
+  (check-equal? (sizes 'normal) '((20 20) (40 20) (20 20)))
+  (check-equal? (sizes 'touch) '((24 24) (48 24) (24 24)))
+  (define-values (own theirs) (resolve-look light-theme 'list-view #f '() #f))
+  (check-equal? (hash-ref own 'padding-x (hash-ref theirs 'padding-x #f)) 'list-inset))

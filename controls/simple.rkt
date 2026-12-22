@@ -26,8 +26,6 @@
 
 ;; ---- checkbox -------------------------------------------------------------------------------------
 
-(define check-size 14)
-
 ;; The checkbox's mark: its box, and the check when the checkbox is checked. Drawn in the checkbox's
 ;; 'box part, whose rules see the checkbox's states.
 (define (draw-check-mark g w h look #:checked? checked?)
@@ -35,28 +33,29 @@
   (when checked?
     (define ink (look-ref look 'foreground))
     (gfx-set-smoothing! g 'smoothed)
-    (stroke-line! g ink 2 3 7 6 10)
-    (stroke-line! g ink 2 6 10 11 4)
+    (define (at n) (* w (/ n 14)))
+    (stroke-line! g ink 2 (at 3) (at 7) (at 6) (at 10))
+    (stroke-line! g ink 2 (at 6) (at 10) (at 11) (at 4))
     (gfx-set-smoothing! g 'aligned)))
 
 ;; A toggle: a mark that reads its button's state when it draws, and a label. draw: (g w h look el mark) -> any, where
-;; mark is the element that draws
-(define (toggle pass style mark-w mark-h draw label)
-  (define mark (canvas (lambda (g w h look) (draw g w h look el mark)) #:width mark-w #:height mark-h #:look-from 'box))
-  (define el (pass button #:style style #:min-width 0 #:role style #:toggle? #t #:center? #f mark label))
+;; mark is the element that draws. It is as high as the theme's metric mark-size says (the 'box part's control-height), and
+;; aspect times as wide
+(define (toggle pass style draw label #:aspect [aspect 1])
+  (define shown (canvas (lambda (g w h look) (draw g w h look el shown)) #:aspect aspect #:look-from 'box))
+  (define el (pass button #:style style #:min-width 0 #:role style #:toggle? #t #:center? #f shown label))
   el)
 (define ((styled? style) v) (and (button? v) (eq? (property v 'style) style)))
 
 (define checkbox
   (control-procedure 'checkbox button-type '()
     (lambda (opts pass content)
-      (toggle pass 'checkbox check-size check-size
+      (toggle pass 'checkbox
               (lambda (g w h look el mark) (draw-check-mark g w h look #:checked? (property el 'checked?))) content))))
 (define checkbox? (styled? 'checkbox))
 
 ;; ---- switch ---------------------------------------------------------------------------------------
 
-(define-values (switch-w switch-h) (values 30 16))
 ;; A pill with a knob: on says how far the knob is from the start, where it is off (0), to the end (1), or a little
 ;; past them, where a transition's curve goes.
 (define (draw-switch-mark g w h look #:on on #:from-end? from-end?)
@@ -69,7 +68,7 @@
 (define switch
   (control-procedure 'switch button-type '()
     (lambda (opts pass content)
-      (toggle pass 'switch switch-w switch-h
+      (toggle pass 'switch #:aspect 2
               (lambda (g w h look el mark)
                 (draw-switch-mark g w h look #:on (motion-value el 'position (if (property el 'checked?) 1 0) #:part 'box #:draws mark)
                                   #:from-end? (eq? (property el 'direction) 'rtl))) content))))
@@ -105,7 +104,7 @@
                (for/list ([c (in-list choices)] [i (in-naturals)])
                  (toggle (passing-with #:checked? (signal-map (lambda (s) (eqv? s i)) current)
                                       #:on-change (lambda (on?) (choose! i on?)))
-                         'radio-button check-size check-size
+                         'radio-button
                          (lambda (g w h look el mark) (draw-radio-mark g w h look #:checked? (property el 'checked?))) c))))
       (hash-set! (element-data el) 'radio-selection current)
       el)))

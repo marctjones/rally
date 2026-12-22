@@ -50,7 +50,7 @@
                        [list-view-select! (-> list-view? any/c boolean?)]
                        [list-view-row-rect (-> list-view? exact-nonnegative-integer? rect?)]))
 
-(define indent 16) (define chevron 12) (define icon-size 16) (define pad-x 8) (define gap 6)
+(define indent 16) (define chevron 12) (define icon-size 16) (define gap 6)
 (define menu-pad 4) (define sep-h 9) (define tab-pad 12)
 
 ;; ---- rows and geometry --------------------------------------------------------------------------
@@ -185,12 +185,14 @@
 (define (header-h el)
   (define cs (columns el))
   (if (and cs (for/or ([c (in-list cs)]) (positive? (string-length (car c))))) (row-h el) 0))
+(define (inset-of el) (look-ref (element-look el) 'padding-x))   ; a row's text from the list's sides
 (define (column-spans el w)
+  (define inset (inset-of el))
   (define cs (columns el))
   (define fixed (for/sum ([c (in-list cs)]) (or (cadr c) 0)))
   (define flex (max 1 (for/sum ([c (in-list cs)]) (if (cadr c) 0 1))))
-  (define avail (max 0 (- w (* 2 pad-x) fixed)))
-  (for/fold ([x pad-x] [acc '()] #:result (reverse acc)) ([c (in-list cs)])
+  (define avail (max 0 (- w (* 2 inset) fixed)))
+  (for/fold ([x inset] [acc '()] #:result (reverse acc)) ([c (in-list cs)])
     (define cw (or (cadr c) (/ avail flex)))
     (values (+ x cw) (cons (cons x cw) acc))))
 (define (sep? el i) (source-separator? (src el) (source-row-item (rows-ref (list-view-rows el) i))))
@@ -368,6 +370,7 @@
   (define looks (looks-of el))
   (define look (hash-ref looks 'look))
   (define font (look-ref look 'font))
+  (define inset (look-ref look 'padding-x))
   (define rs (list-view-rows el))
   (define s (src el))
   (define bg (look-ref look 'background))
@@ -430,7 +433,7 @@
             (draw-label! g label lx (floor (/ (- rh lh) 2)) rfont ink)]
            [else
             (define (x-of x width) (if rtl? (- w x width) x))
-            (define x0 (+ (if (menu? el) (+ pad-x 4) pad-x) (* indent (source-row-depth r))))
+            (define x0 (+ inset (* indent (source-row-depth r))))
             (define x1
               (cond
                 [tree?
@@ -451,7 +454,7 @@
             (define spans (and (columns el) (column-spans el w)))
             (define detail (and (not spans) (source-detail s it)))
             (define dw (if detail (let-values ([(dw dh) (text-size detail rfont)]) (+ (exact-ceiling dw) 24)) 0))
-            (define label-end (if spans (+ (car (car spans)) (cdr (car spans)) (- gap)) (- w pad-x dw)))
+            (define label-end (if spans (+ (car (car spans)) (cdr (car spans)) (- gap)) (- w inset dw)))
             (define shown (fit-text label (max 0 (- label-end x2)) rfont))
             (define-values (tw th) (text-size shown rfont))
             (draw-label! g shown (x-of x2 tw) (+ ry (floor (/ (- rh th) 2))) rfont ink)
@@ -463,7 +466,7 @@
                 (draw-label! g cs (x-of (car span) cw) (+ ry (floor (/ (- rh ch) 2))) rfont cell-ink)))
             (when detail
               (define-values (sw sh) (text-size detail rfont))
-              (draw-label! g detail (x-of (- w pad-x 4 sw) sw) (+ ry (floor (/ (- rh sh) 2))) rfont
+              (draw-label! g detail (x-of (- w inset sw) sw) (+ ry (floor (/ (- rh sh) 2))) rfont
                           (if on? (look-ref (hash-ref looks 'detail) 'foreground ink) ink)))])])
          (when (and sel? focused)
            (if h?
@@ -485,9 +488,9 @@
     (define line (look-ref look 'border #f))
     (when line (fill-rect! g line 0 (- hh 1) w 1)))
   (when (and (zero? (rows-count rs)) (property el 'empty))
-    (define t (fit-text (property el 'empty) (max 0 (- w (* 2 pad-x))) font))
+    (define t (fit-text (property el 'empty) (max 0 (- w (* 2 inset))) font))
     (define-values (ew eh) (text-size t font))
-    (draw-label! g t (if rtl? (- w pad-x ew) pad-x) (+ (header-h el) (floor (/ (- (row-h el) eh) 2))) font
+    (draw-label! g t (if rtl? (- w inset ew) inset) (+ (header-h el) (floor (/ (- (row-h el) eh) 2))) font
                 (look-ref (hash-ref looks 'detail) 'foreground (look-ref look 'foreground))))
   (when (and (look-ref look 'border) (not h?))
     (if (> radius 0)
@@ -499,8 +502,9 @@
 ;; ---- events -------------------------------------------------------------------------------------
 
 (define (on-chevron? el i x)
+  (define inset (inset-of el))
   (define r (rows-ref (list-view-rows el) i))
-  (define x0 (+ pad-x (* indent (source-row-depth r))))
+  (define x0 (+ inset (* indent (source-row-depth r))))
   (define w (rect-w (element-bounds el)))
   (define sx (if (eq? (property el 'direction) 'rtl) (- w x) x))
   (and (eq? (list-view-role el) 'tree) (not (eq? (source-row-kind r) 'leaf))
@@ -630,6 +634,7 @@
   s)
 
 (define (place-row-views! el make w h)
+  (define inset (inset-of el))
   (define rs (list-view-rows el))
   (define rh (row-h el))
   ;; the rows in view as they will be at this size
@@ -672,7 +677,7 @@
         (raise-arguments-error 'list-view "two rows have the same key" "key" key))
       (hash-set! now key entry)
       (define view (vector-ref entry 2))
-      (define x (+ pad-x (* indent (source-row-depth r)) (if tree? (+ chevron gap) 0)))
+      (define x (+ inset (* indent (source-row-depth r)) (if tree? (+ chevron gap) 0)))
       (list view x (+ (header-h el) (- (* i rh) offset)))))
   (hash-set! (element-data el) 'row-views now)
   ;; the focus in a row that leaves the view, or whose element was replaced, comes to the list
@@ -682,7 +687,7 @@
   (set-children! el (map car placed))
   (when (and held? (not (memq el (element-ancestors focused)))) (root-focus! r el))
   (for ([p (in-list placed)])
-    (define width (max 0 (- w (cadr p) pad-x)))
+    (define width (max 0 (- w (cadr p) inset)))
     (layout-child! (car p) (tight width rh))
     (place-child! (car p) (if rtl? (- w (cadr p) width) (cadr p)) (caddr p))))
 
@@ -704,7 +709,7 @@
          (define d (source-detail s it))
          (max m (+ lw (if d (let-values ([(dw dh) (text-size d font)]) (+ dw 24)) 0)))))
      (define icons (if (icon-column? el 0 (rows-count rs)) (+ icon-size gap) 0))
-     (size (max 120 (exact-ceiling (+ widest icons (* 2 pad-x) 8)))
+     (size (max 120 (exact-ceiling (+ widest icons (* 2 (inset-of el)))))
            (+ (if (menu? el) menu-pad 0)
               (if (zero? (vector-length ex)) 0 (let ([e (vector-ref ex (sub1 (vector-length ex)))]) (+ (car e) (cdr e))))))]
     [else (size 200 (* 8 (row-h el)))]))
