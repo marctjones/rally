@@ -30,6 +30,11 @@
  (struct-out cluster)   ; checks its fields itself: a paragraph has one for each character
  (contract-out
   [struct styled-run ([text paragraph/c] [font (is-a?/c font%)] [ink color/c])]
+  [box-run? (-> any/c boolean?)]
+  [make-box-run (->i ([font (is-a?/c font%)] [ink color/c] [width (>=/c 0)] [ascent real?] [descent (ascent) (>=/c (- ascent))]) [r box-run?])]
+  [box-run-width (-> box-run? (>=/c 0))]
+  [box-run-ascent (-> box-run? real?)]
+  [box-run-descent (-> box-run? real?)]
   [layout-line? (-> any/c boolean?)]
   [make-layout-line (-> exact-nonnegative-integer? exact-nonnegative-integer? real? real? (>=/c 0) (>=/c 0) real?
                         (or/c vector? (promise/c vector?)) layout-line?)]
@@ -68,6 +73,10 @@
   [current-caret-order (parameter/c (or/c 'visual 'logical))]))
 
 (struct styled-run (text font ink) #:transparent)
+;; A run that is room for something else, an image or an element: one character, U+FFFC, that takes this much place and
+;; draws nothing. Its font and ink are those of the text around it.
+(struct box-run styled-run (width ascent descent) #:transparent)
+(define (make-box-run font ink width ascent descent) (box-run "\uFFFC" font ink width ascent descent))
 ;; One character as the reader sees it (a grapheme cluster), at x from the paragraph's left edge.
 (struct cluster (from to x w rtl?) #:transparent
   #:guard (lambda (from to x w rtl? who)
@@ -109,13 +118,18 @@
 ;; l, whose runs share one ink, in another: nothing is laid out again.
 (define (text-layout-in-ink l ink)
   (struct-copy text-layout l [ink (parse-color ink)]
-               [runs (for/list ([r (in-list (text-layout-runs l))]) (struct-copy styled-run r [ink ink]))]))
+               [runs (for/list ([r (in-list (text-layout-runs l))])
+                       (if (box-run? r)
+                           (make-box-run (styled-run-font r) ink (box-run-width r) (box-run-ascent r) (box-run-descent r))
+                           (struct-copy styled-run r [ink ink])))]))
 
 ;; Under a recording surface (a display list), one operation of its own: the shaper draws past the surface's
 ;; calls, so there is nothing else to record.
 ;; What a layout says of itself in a display list, as data: all it was made from, so two that draw alike compare equal.
 (define (made-from l)
-  (list (for/list ([r (in-list (text-layout-runs l))]) (list (styled-run-text r) (styled-run-font r) (styled-run-ink r)))
+  (list (for/list ([r (in-list (text-layout-runs l))])
+          (append (list (styled-run-text r) (styled-run-font r) (styled-run-ink r))
+                  (if (box-run? r) (list (box-run-width r) (box-run-ascent r) (box-run-descent r)) '())))
         (text-layout-wrap l) (text-layout-direction l) (text-layout-indent l)))
 (define (draw-text-layout! g l x y)
   (draw-or-record! g (list 'text-layout (made-from l) x y)

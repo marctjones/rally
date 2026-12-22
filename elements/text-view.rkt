@@ -23,9 +23,11 @@
 ;; Give the same signal of a document to two views and set it in on-change, and they edit one text, each with its own
 ;; caret, selection and scroll: a view that is given a document it did not make moves its places by what changed.
 ;; Decorations the application has not made anew after an edit move with the text meanwhile.
+;; An element in the text (inline-view in text-decoration.rkt) is a child of the view while its row is in view, or while
+;; it has the focus. It is made from its inputs when its row first shows, and kept, with its state, when it scrolls away.
 ;; Tab is not used, so the focus can leave; a program editor binds it in its keymap.
-(require racket/contract/base racket/list racket/math
-         "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt" "../text-lib.rkt"
+(require racket/class racket/contract/base (only-in racket/draw make-color) racket/list racket/math
+         "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt" "../text-lib.rkt"
          "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../pango-text.rkt"
          "../controls/base.rkt")
 (define position/c exact-nonnegative-integer?)
@@ -91,8 +93,9 @@
 (define (digit el) (let-values ([(w _h) (text-size "0" (font el))]) w))
 (define (gutter-width el)
   (for/sum ([c (in-list (property el 'gutter))]) (+ (ceiling (* (cdr c) (digit el))) column-gap)))
-(define (view-width el) (rect-w (element-bounds el)))
-(define (view-height el) (max 1 (- (rect-h (element-bounds el)) (* 2 pad-y))))
+(define (view-width el) (let ([s (ref el 'laying)]) (if s (size-w s) (rect-w (element-bounds el)))))
+(define (full-height el) (let ([s (ref el 'laying)]) (if s (size-h s) (rect-h (element-bounds el)))))
+(define (view-height el) (max 1 (- (full-height el) (* 2 pad-y))))
 ;; (values x width): where the text's column starts, and how wide it is
 (define (text-column el)
   (define left (+ pad-x (gutter-width el)))
@@ -108,7 +111,7 @@
   (define sel-ink (look-ref (element-look el 'selection) 'foreground #f))
   (define selection (and (has-state? el 'focused) (not (equal? sel-ink (look-ref look 'foreground))) (cons (view-selection-from s) (view-selection-to s))))
   (define key (list (text-view-document el) (text-view-state-preedit s) (and (text-view-state-preedit s) (view-selection-from s)) (and selection sel-ink selection)
-                    (sources el) w (property el 'wrap?) (property el 'line-spacing) (font el) (look-ref look 'foreground) (element-theme el) (current-text-shaper)))
+                    (sources el) w (property el 'wrap?) (property el 'line-spacing) (font el) (look-ref look 'foreground) (element-theme el) (current-text-shaper) (ref el 'sizes 0)))
   (define memo (ref el 'flow))
   (cond
     [(and memo (= (length key) (length (car memo))) (andmap same? key (car memo))) (values (cadr memo) (cddr memo))]
@@ -128,6 +131,7 @@
                        #:shaper (current-text-shaper) #:theme (element-theme el) #:font (font el) #:ink (look-ref look 'foreground)
                        #:width (and (property el 'wrap?) w) #:spacing (property el 'line-spacing)
                        #:sources (append (if c (map-sources all c) all) extra)
+                       #:view-size (lambda (v) (known-size el v))
                        #:cache (or (ref el 'cache) (let ([k (make-flow-cache)]) (put! el 'cache k) k))))
      (define state (if p (view-move (view-map s c) (+ from (min (preedit-start p) (string-length (preedit-text p)))) 'before) s))
      (put! el 'flow (cons key (cons f (and p state))))
@@ -146,15 +150,19 @@
 (define (set-view! el s #:reveal? [reveal? #t])
   (define old (view el))
   (put! el 'view s)
-  (when reveal?
-    (define-values (f drawn) (shown el))
-    (define-values (_x w) (text-column el))
-    (define r (view-reveal (or drawn s) f (view-height el) (and (not (property el 'wrap?)) w)))
-    (put! el 'view (struct-copy text-view-state s [top (min (text-view-state-top r) (editor-state-length (text-view-document el)))]
-                                [offset (text-view-state-offset r)] [scroll-x (text-view-state-scroll-x r)])))
-  (invalidate! el '(paint accessibility))
+  (put! el 'revealed? reveal?)
+  (when reveal? (reveal! el))
+  (invalidate! el '(arrange paint accessibility))
   (unless (and (= (text-view-state-anchor old) (text-view-state-anchor s)) (= (text-view-state-caret old) (text-view-state-caret s)))
     (run-callback! el 'on-selection (view-selection-from s) (view-selection-to s))))
+
+(define (reveal! el)
+  (define s (view el))
+  (define-values (f drawn) (shown el))
+  (define-values (_x w) (text-column el))
+  (define r (view-reveal (or drawn s) f (view-height el) (and (not (property el 'wrap?)) w)))
+  (put! el 'view (struct-copy text-view-state s [top (min (text-view-state-top r) (editor-state-length (text-view-document el)))]
+                              [offset (text-view-state-offset r)] [scroll-x (text-view-state-scroll-x r)])))
 
 (define (dispatch! el tr)
   (unless (property el 'read-only?)
@@ -213,7 +221,7 @@
        (set-view! el (struct-copy text-view-state s [preedit (and (not (string=? t "")) (preedit t (text-event-start e) (text-event-length e)))])))]
     [else
      (put! el 'view (struct-copy text-view-state s [preedit #f]))
-     (if (string=? t "") (invalidate! el '(paint)) (dispatch! el (view-replace (context el #:time (event-time e)) t)))])
+     (if (string=? t "") (invalidate! el '(arrange paint)) (dispatch! el (view-replace (context el #:time (event-time e)) t)))])
   #t)
 
 ;; The row at y in the element, the last one when y is below it, and its top.
@@ -348,7 +356,8 @@
     (values right (or found (and (<= left x) (< x right) (car c))))))
 
 (define (on-event el e)
-  (define on? (element-enabled? el))
+  ;; a key that an element in the text did not take is not for the text
+  (define on? (and (element-enabled? el) (not (and (memq (event-type e) '(key-down compose commit)) (focus-inside? el)))))
   (case (event-type e)
     [(key-down) (and on? (on-key el e))]
     [(compose commit) (and on? (on-text el e))]
@@ -371,15 +380,106 @@
     [(blur)
      (drop! el)
      (put! el 'view (struct-copy text-view-state (view el) [preedit #f]))
-     (invalidate! el '(paint)) #f]
+     (invalidate! el '(arrange paint)) #f]
     [else #f]))
+
+
+;; ---- elements in the text ---------------------------------------------------------------------------
+
+;; What is kept of each, by its key: the element, and the size it was last laid out at.
+(struct inline (element size) #:mutable)
+(define (inlines el) (or (ref el 'inlines) (let ([h (make-hash)]) (put! el 'inlines h) h)))
+(define inlines-kept 500)
+(define (view-key v) (inputs-key (inline-view-inputs v)))
+;; What the rows are laid out with. One not made yet is taken for a small button.
+(define (known-size el v)
+  (define k (hash-ref (inlines el) (view-key v) #f))
+  (if k (values (size-w (inline-size k)) (size-h (inline-size k))) (values 60 20)))
+(define (focus-inside? el)
+  (define r (element-root-of el))
+  (define f (and r (root-focused r)))
+  (and f (not (eq? f el)) (memq el (element-ancestors f)) #t))
+
+;; Holds them, over the text's column, and cuts them at its edges. It is never hit itself. A press on one of them stops
+;; here: it is not for the text, which would move its caret and start a selection.
+(define-element text-inlines
+  #:layout (lambda (el c) (size (bc-max-w c) (bc-max-h c)))
+  #:hit (lambda (el x y) #f)
+  #:on-event (lambda (el e) (eq? (event-type e) 'pointer-down))
+  #:repaint-boundary? #t)
+
+;; Those in the rows in view, as (cons inline-view rect), each key once: the first is the one shown.
+(define (spots el)
+  (define-values (f drawn) (shown el))
+  (define-values (tx _w) (text-column el))
+  (define x (- tx (text-view-state-scroll-x (or drawn (view el)))))
+  (remove-duplicates
+   (for*/list ([r+y (in-list (rows-in-view el f))] [b (in-list (flow-row-boxes (car r+y)))] #:when (inline-view? (flow-box-content b)))
+     (cons (flow-box-content b) (rect-translate (flow-box-bounds b) x (cdr r+y))))
+   #:key (lambda (s) (view-key (car s)))))
+
+;; Makes, lays out and places the elements of the rows in view. One that turns out another size than the rows were laid
+;; out with moves the rows, and so may bring others into view: it goes round until none does.
+(define (lay-inlines! el)
+  (define-values (tx tw) (text-column el))
+  (define table (inlines el))
+  (let again ([n 0])
+    (define now (spots el))
+    (cond
+      [(and (null? now) (not (ref el 'layer))) (void)]
+      [else
+       (define layer (or (ref el 'layer) (let ([l (text-inlines)]) (put! el 'layer l) (append-child! el l) l)))
+       (define kids
+         (for/list ([s (in-list now)])
+           (define k (hash-ref table (view-key (car s)) #f))
+           (define i (inline-view-inputs (car s)))
+           (cond [k (define e (update-element! (inline-element k) i))
+                    (unless (eq? e (inline-element k)) (set-inline-element! k e))
+                    e]
+                 [else (define e (inputs->element i))
+                       (hash-set! table (view-key (car s)) (inline e (size 60 20)))
+                       e])))
+       (define away (for/first ([k (in-list (element-children layer))] #:when (and (not (memq k kids)) (holds-focus? el k))) k))
+       (define all (if away (append kids (list away)) kids))
+       (unless (and (= (length all) (length (element-children layer))) (andmap eq? all (element-children layer))) (set-children! layer all))
+       (define changed?
+         (for/fold ([changed? #f]) ([s (in-list now)] [e (in-list kids)])
+           (define k (hash-ref table (view-key (car s))))
+           (define s1 (layout-child! e (bc 0 (max 1 (min tw (size-w (intrinsic-size e)))) 0 +inf.0)))
+           (cond [(equal? s1 (inline-size k)) changed?] [else (set-inline-size! k s1) #t])))
+       (cond
+         [(and changed? (< n 8))
+          (put! el 'sizes (add1 (ref el 'sizes 0)))
+          (invalidate! el '(paint))
+          (when (ref el 'revealed?) (reveal! el))   ; it was scrolled to by sizes that were guesses
+          (again (add1 n))]
+         [else
+          (define left (- tx 2))
+          (layout-child! layer (bc 0 (+ tw 4 pad-x) 0 (full-height el)))
+          (place-child! layer left 0)
+          (for ([s (in-list now)] [e (in-list kids)]) (place-child! e (- (rect-x (cdr s)) left) (rect-y (cdr s))))
+          (when away
+            (layout-child! away (bc 0 tw 0 +inf.0))
+            (place-child! away 0 (- -10 (size-h (element-size away)))))
+          (when (> (hash-count table) inlines-kept)
+            (for ([(key k) (in-hash (hash-copy table))] #:unless (memq (inline-element k) all)) (hash-remove! table key)))])])))
+(define (holds-focus? el k)
+  (define r (element-root-of el))
+  (define f (and r (root-focused r)))
+  (and f (or (eq? f k) (memq k (element-ancestors f))) #t))
+
+(define natural-size (size 200 100))
+(define (lay-out el c)
+  (define s (bc-constrain c natural-size))
+  (dynamic-wind (lambda () (put! el 'laying s)) (lambda () (lay-inlines! el)) (lambda () (put! el 'laying #f)))
+  s)
 
 ;; ---- painting -------------------------------------------------------------------------------------
 
 ;; The rows in view: a list of (cons row y).
 (define (rows-in-view el f)
   (define s (view el))
-  (define h (rect-h (element-bounds el)))
+  (define h (full-height el))
   (let loop ([r (flow-top-row f (min (text-view-state-top s) (text-length (text-flow-text f))))] [y (- pad-y (text-view-state-offset s))])
     (cond [(not (and r (< y h))) '()]
           [(<= (+ y (flow-row-height r)) 0) (loop (flow-row-after f r) (+ y (flow-row-height r)))]
@@ -415,6 +515,14 @@
                           ;; a line break that is selected shows as a little more than the line
                           (when (and (flow-row-last? r) (<= from (flow-row-end r)) (> to (flow-row-end r)))
                             (fill-rect! g sel (+ x (if (flow-row-rtl? r) -6 (flow-row-width r))) y 6 rh)))))
+            ;; an image covers what is under it, so a selected one is tinted
+            (when (< from to)
+              (define covered (flow-spans f r from to))
+              (define tint (let ([c (parse-color sel)]) (make-color (send c red) (send c green) (send c blue) 0.5)))
+              (for ([b (in-list (flow-row-boxes r))] #:when (inline-image? (flow-box-content b)))
+                (define at (flow-box-bounds b))
+                (when (for/or ([sp (in-list covered)]) (<= (car sp) (+ (rect-x at) 0.5) (+ (car sp) (cdr sp))))
+                  (fill-rect! g tint (+ x (rect-x at)) (+ y (rect-y at)) (rect-w at) (rect-h at)))))
             (when (eq? r caret-row)
               (define cx (floor (+ x (flow-caret-x f r (text-view-state-caret s) (text-view-state-affinity s)))))
               (put! el 'caret-rect (rect cx y 1 rh))
@@ -464,16 +572,17 @@
 
 (define-element text-view
   #:properties (append look-properties
-                (properties [document (text-document) paint accessibility #:contract editor-state?]
-                            [decorations '() paint accessibility #:contract (or/c decoration-source/c (listof decoration-source/c))]
+                (properties [document (text-document) arrange paint accessibility #:contract editor-state?]
+                            [decorations '() arrange paint accessibility #:contract (or/c decoration-source/c (listof decoration-source/c))]
                             [keymap default-text-keymap #:contract text-keymap/c]
-                            [gutter '() paint #:contract (listof (cons/c symbol? (>/c 0)))]
-                            [wrap? #t paint #:contract boolean?] [measure #f paint #:contract (or/c #f (>/c 0))]
-                            [line-spacing 1.25 paint #:contract (>=/c 1)] [read-only? #f accessibility #:contract boolean?]
+                            [gutter '() arrange paint #:contract (listof (cons/c symbol? (>/c 0)))]
+                            [wrap? #t arrange paint #:contract boolean?] [measure #f arrange paint #:contract (or/c #f (>/c 0))]
+                            [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [read-only? #f accessibility #:contract boolean?]
                             [on-change #f #:contract (callback/c 2)] [on-selection #f #:contract (callback/c 2)]
                             [on-gutter #f #:contract (callback/c 2)]))
   #:content 'document
-  #:intrinsic (lambda (el) (size 200 100))
+  #:intrinsic (lambda (el) natural-size)
+  #:layout lay-out
   #:paint paint
   #:on-event on-event
   #:focusable? #t
