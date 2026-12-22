@@ -65,7 +65,9 @@
                 [validate #f #:contract (or/c #f (takes/c (-> rational? (or/c #f string?))))])
     (lambda (opts pass place value)
       ;; each may be a signal
-      (define (now k) (let ([v (hash-ref opts k)]) (if (signal? v) (signal-ref v) v)))
+      (define (now k)
+        (define v (hash-ref opts k))
+        (if (signal? v) (signal-ref v) v))
       (define low+high (list (hash-ref opts '#:min) (hash-ref opts '#:max)))
       (define range (if (ormap signal? low+high)
                         (apply signal-map cons (for/list ([v (in-list low+high)]) (if (signal? v) v (signal v))))
