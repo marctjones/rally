@@ -18,6 +18,9 @@
          (only-in "../signal.rkt" run-posted-signals!) (only-in "../keys.rkt" key/c))
 (define size/c (and/c real? (not/c negative?)))
 (define damage/c (listof rect?))
+;; seen: the frame's picture, or #f when it was painted since it was last read
+(struct headless (root [frame #:mutable] [seen #:mutable] [frames #:mutable]))
+
 (define at/c (->* (headless? real? real?) (#:mods (listof (or/c 'shift 'control 'alt 'meta))) damage/c))
 (provide
  (contract-out
@@ -40,8 +43,6 @@
   [headless-key! (->* (headless? key/c) (#:mods (listof symbol?)) any)]))
 
 
-;; seen: the frame's picture, or #f when it was painted since it was last read
-(struct headless (root [frame #:mutable] [seen #:mutable] [frames #:mutable]))
 (define (headless-picture hl)
   (or (headless-seen hl)
       (let* ([f (headless-frame hl)] [p ((drawing-backend-read-frame (frame-backend f)) f)])
