@@ -24,7 +24,8 @@
 (define window/c (or/c exact-positive-integer? hash?))
 (define node/c (or/c exact-positive-integer? hash?))
 (define name/c (or/c #f string? regexp?))
-(define finder/c
+(struct door-connection (in out [next-id #:mutable]))
+(define finder/c   ; it needs door-connection? at once
   (->* (door-connection? window/c) (#:role (or/c #f symbol? string?) #:name name/c #:value (or/c #f string? real? regexp?)
                                     #:states (listof (or/c symbol? string?)))
        any))
@@ -59,7 +60,6 @@
 (struct door-address (name pid port file token)
   #:property prop:custom-write
   (lambda (a out mode) (fprintf out "#<door-address: ~a, process ~a>" (door-address-name a) (door-address-pid a))))
-(struct door-connection (in out [next-id #:mutable]))
 
 (define (door-addresses #:directory [directory (door-directory)])
   (if (directory-exists? directory)
@@ -73,6 +73,13 @@
                       (hash-ref v 'port) f (hash-ref v 'token)))
       '()))
 
+;; Whether something listens there: a program that crashed leaves its door's file.
+(define (answers? a)
+  (with-handlers ([exn:fail:network? (lambda (_) #f)])
+    (define-values (in out) (tcp-connect "127.0.0.1" (door-address-port a)))
+    (close-input-port in) (close-output-port out)
+    #t))
+
 (define (door-connect [to #f] #:directory [directory (door-directory)])
   (define address
     (cond
@@ -82,10 +89,13 @@
                                 #:when (or (not to) (string=? to (door-address-name a))))
                        a))
        (cond [(null? found) (fail "no-door" "no program has a door open~a" (if to (format " under the name ~a" to) ""))]
-             [(pair? (cdr found))
-              (fail "no-door" "several programs have a door open: ~a; name one, or give its address"
-                    (map door-address-name found))]
-             [else (car found)])]))
+             [(null? (cdr found)) (car found)]
+             [else
+              (define live (filter answers? found))
+              (cond [(null? live) (fail "no-door" "no program has a door open; the files of ~a that ended without closing theirs are still there" (length found))]
+                    [(null? (cdr live)) (car live)]
+                    [else (fail "no-door" "several programs have a door open: ~a; name one, or give its address"
+                                (map door-address-name live))])])]))
   (define-values (in out)
     (with-handlers ([exn:fail:network?
                      (lambda (e) (fail "no-door" "the program of ~a is gone; its file is still there: ~a"
