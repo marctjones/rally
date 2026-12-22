@@ -50,6 +50,8 @@
   [press! (->* (root? (or/c char? symbol?)) (#:mods (listof symbol?)) any)]
   [wheel! (-> root? element? real? any)]
   [said (-> element? any/c string?)]
+  [wait-for (-> headless? string? (-> any/c) void?)]
+  [pixels (-> headless? bytes?)]
   ;; building
   [section (->* (string?) () #:rest (listof (or/c #f element?)) element?)]))
 
@@ -171,5 +173,13 @@
 ;; What the text with this key shows.
 (define (said el key) (property (part el key) 'text))
 
+;; Frames until ready? holds, for ten seconds at most: for what comes from another thread.
+(define (wait-for hl what ready?)
+  (define end (+ (current-inexact-milliseconds) 10000))
+  (let loop ()
+    (headless-frame! hl)
+    (cond [(ready?) (void)]
+          [(> (current-inexact-milliseconds) end) (raise-arguments-error 'wait-for "it did not happen in ten seconds" "what" what)]
+          [else (sleep 0.01) (loop)])))
 (define (section title . children)
   (apply column #:gap 6 #:align 'start (text title #:style-class 'heading) children))

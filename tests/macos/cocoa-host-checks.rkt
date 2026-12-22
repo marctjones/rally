@@ -6,7 +6,7 @@
 ;; typing Japanese with the system's input method) is listed in the findings for rally #52.
 (require rackunit racket/class racket/draw racket/list ffi/unsafe ffi/unsafe/objc
          "../../geom.rkt" "../../element.rkt" "../../signal.rkt" "../../layout.rkt" "../../root.rkt" "../../action.rkt" "../../menu-bar.rkt"
-         "../../controls/simple.rkt" "../../controls/toolbar.rkt" "../../elements/text-field.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt"
+         "../../controls/simple.rkt" "../../controls/toolbar.rkt" "../../elements/text-field.rkt" "../../elements/slider.rkt" "../../elements/progress.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-ask-choice! native-window-handle native-window-frame-times open-windows)
          "../host-contract.rkt")
@@ -540,6 +540,36 @@
   (let loop () (when (< (current-inexact-milliseconds) until) (run-host-step! #:timeout 0.7) (loop)))
   (check-true (> (caret) (+ held 14)))
   (root-pointer! r 'pointer-up 40 200)
+  (window-close! w2) (settle))
+
+;; ---- values and ranges for VoiceOver (#208 to #213) ---------------------------------------------
+
+(test-case "VoiceOver reads and moves a slider, and knows a switch, a radio button and a password"
+  (define s (slider #:name "Volume" #:value 20 #:step 5 #:format (lambda (v) (format "~a percent" v))))
+  (define g (radio-group '("Small" "Large") #:name "Size"))
+  (define w2 (open-window (column s (progress #:name "Copying" #:value 0.5) (switch "Dark" #:checked? #t) g
+                                  (text-field "abc" #:name "Password" #:obscured? #t))
+                          #:title "Rally values for VoiceOver" #:width 240 #:height 260 #:theme light-theme))
+  (settle)
+  (define all (children (view-of (native-window-handle w2))))
+  (define (named n) (for/first ([c all] #:when (equal? (ax-label c) n)) c))
+  (define (number id) (tell #:type _double id doubleValue))
+  (define p (named "Volume"))
+  (check-equal? (role p) "AXSlider")
+  (check-equal? (map number (list (tell p accessibilityMinValue) (tell p accessibilityValue) (tell p accessibilityMaxValue))) '(0.0 20.0 100.0))
+  (check-equal? (ns->string (tell p accessibilityValueDescription)) "20 percent")
+  (check-equal? (tell #:type _NSInteger p accessibilityOrientation) 2 "horizontal")
+  (check-true (tell #:type _BOOL p accessibilityPerformIncrement)) (settle) (check-equal? (slider-value s) 25)
+  (check-true (tell #:type _BOOL p accessibilityPerformDecrement)) (settle) (check-equal? (slider-value s) 20)
+  (tellv p setAccessibilityValue: (tell (objc_lookUpClass "NSNumber") numberWithDouble: #:type _double 61.0)) (settle)
+  (check-equal? (slider-value s) 60)
+  (check-equal? (list (role (named "Copying")) (number (tell (named "Copying") accessibilityValue))) '("AXProgressIndicator" 50.0))
+  (define (subrole o) (ns->string (tell o accessibilitySubrole)))
+  (check-equal? (list (role (named "Dark")) (subrole (named "Dark")) (number (tell (named "Dark") accessibilityValue))) '("AXCheckBox" "AXSwitch" 1.0))
+  (check-equal? (role (named "Size")) "AXRadioGroup")
+  (check-equal? (for/list ([c (children (named "Size"))]) (list (role c) (ax-label c) (number (tell c accessibilityValue))))
+                '(("AXRadioButton" "Small" 1.0) ("AXRadioButton" "Large" 0.0)))
+  (check-equal? (list (subrole (named "Password")) (ns->string (tell (named "Password") accessibilityValue))) '("AXSecureTextField" "\u2022\u2022\u2022"))
   (window-close! w2) (settle))
 
 ;; ---- text for VoiceOver (#180) -----------------------------------------------------------------------
