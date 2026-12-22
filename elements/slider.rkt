@@ -1,0 +1,133 @@
+#lang racket/base
+;; slider (layer 4; primitive): a value picked along a track. The pointer drags the thumb, or moves it to where the
+;; track is pressed; Left and Right (Up and Down) move it a step, Page Up and Page Down a tenth of the range, Home and
+;; End to the ends. Right to left, the least is at the right; a vertical slider's least is at the bottom.
+;;
+;;   (slider #:name "Volume" #:value volume #:on-change (lambda (v) (signal-set! volume v)))
+;;   (slider #:name "Zoom" #:value 1 #:min 0.5 #:max 4 #:step 0.5 #:format (lambda (v) (format "~a%" (* 100 v))))
+;;
+;; It goes from #:min to #:max, 0 to 100 at first, by #:step (1; #f for any value between). #:value follows a signal
+;; it is given (one way: the change is reported through on-change and shows when the caller stores it) or, given a plain
+;; value, its own. A value that is not on a step shows as the nearest that is. #:format says a value in words, for
+;; assistive technology.
+;; Element style 'slider: the part 'track is the line, 'fill the line up to the thumb, 'thumb the thumb and its dot.
+(require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../private/range.rkt"
+         "../semantics.rkt" "../input.rkt" "../controls/base.rkt" (only-in "../look.rkt" focus-margin))
+(provide slider slider-type
+         (contract-out
+          [slider? (-> any/c boolean?)]
+          [slider-value (-> slider? rational?)]
+          [draw-slider* (->* (gfx? rect? (real-in 0 1) (and/c hash? immutable?) (and/c hash? immutable?) (and/c hash? immutable?))
+                             (#:horizontal? any/c #:from-end? any/c) any)]))
+
+(define thumb 16)
+(define line 4)
+(define length-at-least 160)
+
+(define (h? el) (eq? (property el 'orientation) 'horizontal))
+(define (limits el) (values (property el 'min) (property el 'max) (property el 'step)))
+(define (slider-value el) (define-values (lo hi step) (limits el)) (range-snap lo hi step (property el 'value)))
+(define (fraction el) (define-values (lo hi step) (limits el)) (range-fraction lo hi (slider-value el)))
+;; Whether the least is at the right or the bottom.
+(define (from-end? el) (or (not (h? el)) (eq? (property el 'direction) 'rtl)))
+
+(define (set-value! el v)
+  (when (and (element-enabled? el) (not (= v (slider-value el))))
+    (set-uncontrolled! el 'value v)
+    (run-callback! el 'on-change v)))
+(define (step! el n) (define-values (lo hi step) (limits el)) (set-value! el (range-step lo hi step (slider-value el) n)))
+
+;; ---- the pointer ------------------------------------------------------------------------------------
+
+;; The thumb's middle goes from the first to the second of these along the slider.
+(define (travel extent) (values (+ focus-margin (/ thumb 2)) (max (+ focus-margin (/ thumb 2)) (- extent focus-margin (/ thumb 2)))))
+(define (along el e) (if (h? el) (event-x e) (event-y e)))
+(define (extent el) (let ([b (element-bounds el)]) (if (h? el) (rect-w b) (rect-h b))))
+(define (place f a b end?) (+ a (* (if end? (- 1 f) f) (- b a))))
+(define (middle el) (define-values (a b) (travel (extent el))) (place (fraction el) a b (from-end? el)))
+(define (move-to! el at)
+  (define-values (a b) (travel (extent el)))
+  (define-values (lo hi step) (limits el))
+  (define f (if (> b a) (max 0 (min 1 (/ (- at a) (- b a)))) 0))
+  (set-value! el (range-at lo hi step (if (from-end? el) (- 1 f) f))))
+
+(define (on-event el e)
+  (case (event-type e)
+    [(pointer-down)
+     (cond
+       [(eq? (pointer-event-button e) 'left)
+        ;; a press on the thumb takes hold of it where it is; one on the track brings it there
+        (define off (- (middle el) (along el e)))
+        (define held (if (<= (abs off) (/ thumb 2)) off 0))
+        (hash-set! (element-data el) 'held held)
+        (move-to! el (+ (along el e) held)) #t]
+       [else #f])]
+    [(pointer-move)
+     (define held (hash-ref (element-data el) 'held #f))
+     (and held (has-state? el 'pressed) (begin (move-to! el (+ (along el e) held)) #t))]
+    [(pointer-up) (hash-remove! (element-data el) 'held) #f]
+    [(key-down) (and (null? (event-mods e)) (on-key el (key-event-key e)))]
+    [else #f]))
+(define (on-key el k)
+  (define rtl? (and (h? el) (from-end? el)))
+  (define n (case k [(up) 1] [(down) -1] [(right) (if rtl? -1 1)] [(left) (if rtl? 1 -1)] [(page-up) 'page] [(page-down) 'page-back] [else #f]))
+  (define-values (lo hi step) (limits el))
+  (cond [n (step! el n) #t]
+        [(eq? k 'home) (set-value! el lo) #t]
+        [(eq? k 'end) (set-value! el (range-top lo hi step)) #t]
+        [else #f]))
+
+;; ---- drawing ----------------------------------------------------------------------------------------
+
+;; box: the slider's own rectangle, the thumb a fraction f of the way along it.
+(define (draw-slider* g box f track fill knob #:horizontal? [horizontal? #t] #:from-end? [from-end? #f])
+  (define-values (x y w h) (values (rect-x box) (rect-y box) (rect-w box) (rect-h box)))
+  (define-values (a b) (travel (if horizontal? w h)))
+  (define at (round (place f a b from-end?)))
+  (define across (floor (/ (if horizontal? h w) 2)))
+  (define (bar look from to)
+    (define c (look-ref look 'background))
+    (when (and c (< from to))
+      (if horizontal?
+          (fill-rounded-rect! g c (+ x from) (+ y across (- (/ line 2))) (- to from) line (/ line 2))
+          (fill-rounded-rect! g c (+ x across (- (/ line 2))) (+ y from) line (- to from) (/ line 2)))))
+  (define-values (start end) (values (- a (/ thumb 2)) (+ b (/ thumb 2))))
+  (bar track start end)
+  (if from-end? (bar fill at end) (bar fill start at))
+  (define (dot c d) (when c (fill-rounded-rect! g c (- (+ x (if horizontal? at across)) (/ d 2)) (- (+ y (if horizontal? across at)) (/ d 2)) d d (/ d 2))))
+  (dot (look-ref knob 'border) thumb)
+  (dot (look-ref knob 'background) (- thumb 2))
+  (dot (look-ref knob 'foreground) (/ thumb 2)))
+
+(define-element slider
+  #:properties (append look-properties
+                  (properties [value 0 paint accessibility #:contract rational?]
+                              [min 0 paint accessibility #:contract rational?] [max 100 paint accessibility #:contract rational?]
+                              [step 1 paint accessibility #:contract (or/c #f (and/c rational? positive?))]
+                              [orientation 'horizontal measure paint accessibility #:contract (or/c 'horizontal 'vertical)]
+                              [format #f accessibility #:contract (or/c #f (takes/c (-> rational? string?)))]
+                              [on-change #f #:contract (or/c #f (takes/c (-> rational? any)))]))
+  #:intrinsic (lambda (el)
+                (define across (+ thumb (* 2 focus-margin)))
+                (define along (+ length-at-least (* 2 focus-margin)))
+                (if (h? el) (size along across) (size across along)))
+  #:paint (lambda (el g w h)
+            (draw-slider* g (rect 0 0 w h) (fraction el) (element-look el 'track) (element-look el 'fill) (element-look el 'thumb)
+                          #:horizontal? (h? el) #:from-end? (from-end? el))
+            (when (focused? el)
+              (draw-focus-ring* g focus-margin focus-margin (- w (* 2 focus-margin)) (- h (* 2 focus-margin)) (element-look el))))
+  #:hit (lambda (el x y) #t)
+  #:on-event on-event
+  #:focusable? #t
+  #:role 'slider
+  #:semantics (lambda (el)
+                (define-values (lo hi step) (limits el))
+                (define v (slider-value el))
+                (define words (property el 'format))
+                (semantics #:role 'slider #:value v
+                           #:states (list (property el 'orientation))
+                           #:extras (append (list (cons 'min lo) (cons 'max (range-top lo hi step)))
+                                            (if step (list (cons 'step step)) '())
+                                            (if words (list (cons 'value-text (words v))) '()))
+                           #:actions (hasheq 'increment (lambda (_) (step! el 1)) 'decrement (lambda (_) (step! el -1))
+                                             'set-value (lambda (v) (when (rational? v) (set-value! el (range-snap lo hi step v))))))))

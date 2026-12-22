@@ -1,18 +1,27 @@
 #lang racket/base
-;; Checkboxes (layer 4): a function over the button primitive, with no painter or event handler of
-;; its own. The text and button primitives are re-exported here.
+;; Checkboxes, switches and radio buttons (layer 4): functions over the button primitive, with no event handler of
+;; their own. The text and button primitives are re-exported here.
 ;;
 ;;   (button "Save" #:action (lambda () ...) #:style-class 'accent)
 ;;   (checkbox "Wrap lines" #:checked? wrap #:on-change (lambda (on?) (signal-set! wrap on?)))
+;;   (switch "Dark" #:checked? dark? #:on-change (lambda (on?) (signal-set! dark? on?)))    a setting, on or off at once
+;;   (radio-group '("Small" "Medium" "Large") #:name "Size" #:selection size #:on-change (lambda (i) (signal-set! size i)))
 ;;
-;; Each accepts, besides its own keywords, every keyword of a button (#:name, #:enabled?,
-;; #:tooltip, #:style-class, #:grow ...). The element style 'checkbox styles it.
-(require racket/contract/base "../gfx.rkt" "../private/element.rkt" "../elements/text.rkt"
+;; A radio group takes a choice's keywords (controls/choice.rkt) and shows every choice: one stop in the Tab order, at
+;; the chosen one, where the arrows choose (root.rkt, for the role 'radio-group). It is a stack, and takes its keywords.
+;; Each of the others accepts, besides its own keywords, every keyword of a button (#:name, #:enabled?,
+;; #:tooltip, #:style-class, #:grow ...). The element styles 'checkbox, 'switch and 'radio-button style them.
+(require racket/contract/base "../geom.rkt" "../gfx.rkt" "../signal.rkt" "../layout.rkt" "../private/element.rkt" "../elements/text.rkt"
          "../elements/button.rkt" "../elements/image.rkt" "base.rkt")
 (provide text text-type text? draw-text*
-         button button? checkbox draw-focus-ring* draw-box*
+         button button? checkbox switch radio-group draw-focus-ring* draw-box*
          (contract-out
           [checkbox? (-> any/c boolean?)]
+          [switch? (-> any/c boolean?)]
+          [radio-group? (-> any/c boolean?)]
+          [radio-group-selection (-> radio-group? (or/c #f exact-nonnegative-integer?))]
+          [draw-switch-mark (-> gfx? real? real? (and/c hash? immutable?) #:checked? any/c #:from-end? any/c any)]
+          [draw-radio-mark (-> gfx? real? real? (and/c hash? immutable?) #:checked? any/c any)]
           [draw-check-mark (-> gfx? real? real? (and/c hash? immutable?) #:checked? any/c any)]))
 
 ;; ---- checkbox -------------------------------------------------------------------------------------
@@ -30,13 +39,72 @@
     (stroke-line! g ink 2 6 10 11 4)
     (gfx-set-smoothing! g 'aligned)))
 
+;; A toggle: a mark that reads its button's state when it draws, and a label. draw: (g w h look el) -> any
+(define (toggle pass style mark-w mark-h draw label)
+  (define (mark g w h look) (draw g w h look el))
+  (define el
+    (pass button #:style style #:min-width 0 #:role style #:toggle? #t #:center? #f
+          (canvas mark #:width mark-w #:height mark-h #:look-from 'box) label))
+  el)
+(define ((styled? style) v) (and (button? v) (eq? (property v 'style) style)))
+
 (define checkbox
   (control-procedure 'checkbox button-type '()
     (lambda (opts pass content)
-      ;; the mark reads its checkbox's state when it draws
-      (define (mark g w h look) (draw-check-mark g w h look #:checked? (property el 'checked?)))
+      (toggle pass 'checkbox check-size check-size
+              (lambda (g w h look el) (draw-check-mark g w h look #:checked? (property el 'checked?))) content))))
+(define checkbox? (styled? 'checkbox))
+
+;; ---- switch ---------------------------------------------------------------------------------------
+
+(define-values (switch-w switch-h) (values 30 16))
+;; A pill with a knob: at the end when it is on, the start when it is off.
+(define (draw-switch-mark g w h look #:checked? checked? #:from-end? from-end?)
+  (define r (/ h 2))
+  (draw-box* g 0 0 w h (hash-set look 'radius r))
+  (define d (- h 8))
+  (fill-rounded-rect! g (look-ref look 'foreground) (if (eq? (and checked? #t) (and from-end? #t)) 4 (- w d 4)) 4 d d (/ d 2)))
+(define switch
+  (control-procedure 'switch button-type '()
+    (lambda (opts pass content)
+      (toggle pass 'switch switch-w switch-h
+              (lambda (g w h look el)
+                (draw-switch-mark g w h look #:checked? (property el 'checked?) #:from-end? (eq? (property el 'direction) 'rtl))) content))))
+(define switch? (styled? 'switch))
+
+;; ---- radio buttons --------------------------------------------------------------------------------
+
+(define (draw-radio-mark g w h look #:checked? checked?)
+  (draw-box* g 0 0 w h (hash-set look 'radius (/ w 2)))
+  (when checked? (fill-rounded-rect! g (look-ref look 'foreground) 4 4 (- w 8) (- h 8) (/ (- w 8) 2))))
+
+;; Calls a button's constructor with these two more keywords.
+(define (passing-with #:checked? checked? #:on-change on-change)
+  (make-keyword-procedure
+   (lambda (ks vs ctor . xs)
+     (keyword-apply ctor #:checked? checked? #:on-change on-change ks vs xs))))
+
+(define radio-group
+  (control-procedure 'radio-group stack-type
+    (properties [selection 0 #:contract (or/c #f exact-nonnegative-integer?)]
+                [on-change #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? any)))])
+    (lambda (opts pass choices)
+      (define given (hash-ref opts '#:selection 0))
+      (define current (if (signal? given) given (signal given)))
+      (define on-change (hash-ref opts '#:on-change #f))
+      ;; pressing the chosen one changes nothing, so its own report that it is now off is not passed on
+      (define (choose! i on?)
+        (when on?
+          (unless (signal? given) (signal-set! current i))
+          (when on-change (on-change i))))
       (define el
-        (pass button #:style 'checkbox #:min-width 0 #:role 'checkbox #:toggle? #t #:center? #f
-              (canvas mark #:width check-size #:height check-size #:look-from 'box) content))
+        (apply pass stack #:role 'radio-group #:roving 'vertical #:align 'start
+               (for/list ([c (in-list choices)] [i (in-naturals)])
+                 (toggle (passing-with #:checked? (signal-map (lambda (s) (eqv? s i)) current)
+                                      #:on-change (lambda (on?) (choose! i on?)))
+                         'radio-button check-size check-size
+                         (lambda (g w h look el) (draw-radio-mark g w h look #:checked? (property el 'checked?))) c))))
+      (hash-set! (element-data el) 'radio-selection current)
       el)))
-(define (checkbox? v) (and (button? v) (eq? (property v 'style) 'checkbox)))
+(define (radio-group? v) (and (element? v) (hash-ref (element-data v) 'radio-selection #f) #t))
+(define (radio-group-selection g) (signal-ref (hash-ref (element-data g) 'radio-selection)))

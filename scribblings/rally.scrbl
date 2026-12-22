@@ -1,14 +1,14 @@
 #lang scribble/manual
 @(require scribble/example "constructor-entry.rkt"
-          (for-label racket/base racket/contract/base (only-in racket/list first) racket/draw
+          (for-label racket/base racket/contract/base (only-in racket/list first) racket/draw racket/treelist racket/generic
                      rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/controls/base
                      rally/element rally/subscribe rally/controls/task-view rally/semantics
                      rally/accessibility rally/style rally/theme rally/theme/default rally/geom rally/gfx rally/view
-                     rally/layout rally/input rally/keys rally/item-source rally/root
+                     rally/layout rally/input rally/keys rally/item-source rally/items rally/root
                      rally/host/headless rally/host/window
                      rally/elements/text rally/elements/image rally/elements/button
                      rally/elements/text-field rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow
-                     (except-in rally/rally-text/main text?) rally/text-layout rally/pango-text rally/elements/scroll-area rally/elements/split-pane
+                     (except-in rally/rally-text/main text?) rally/text-layout rally/pango-text rally/elements/scroll-area rally/elements/split-pane rally/elements/slider rally/elements/progress
                      rally/elements/popup rally/elements/list-view rally/elements/signal-view
                      rally/controls/simple rally/controls/choice rally/controls/menu
                      rally/controls/icon-button rally/controls/toolbar rally/controls/tabs
@@ -21,10 +21,10 @@
                      rally/host/native/accesskit rally/host/native/callback rally/test))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/keys rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/controls/base
+@(ev '(require racket/contract/base rally/keys rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/progress rally/controls/base
                rally/element rally/subscribe rally/controls/task-view rally/semantics
                rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/layout
-               rally/elements/list-view rally/item-source rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
+               rally/elements/list-view rally/item-source rally/items rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
                rally/controls/simple rally/host/headless rally/theme/default rally/root
                rally/grid-source rally/elements/grid-view rally/controls/data-grid rally/elements/text-field
                rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow (except-in rally/text-lib text?)
@@ -1119,11 +1119,11 @@ that are pasted or set, drawn as symbols (@racket[line-break-symbols]); by defau
 caret to the end and does not call @racket[#:on-change].}
 @defproc[(line-break-symbols [s string?]) string?]{@racket[s] with each line break and tab as a
 symbol, one character for one, so a position in @racket[s] is a position in what is drawn.}
-@defproc[(text-input-key [state any/c] [e key-event?]) any/c]{One key on a field state, for an element that edits a line of text (a text field,
+@defproc[(text-input-key [state any/c] [e key-event?] [#:obscured? obscured? any/c #f]) any/c]{One key on a field state, for an element that edits a line of text (a text field,
 a grid's cell editor): the next state, @racket[#t] when the key was used without changing the state
 (a copy), @racket['paste] when the element should insert what @racket[call-with-clipboard-text] gives it, or
 @racket[#f] when it is not an editing key. Enter, Tab and Escape are the element's.}
-@defproc[(text-input-edit [state any/c] [edit edit/c]) any/c]{The same for an editing command: the next state,
+@defproc[(text-input-edit [state any/c] [edit edit/c] [#:obscured? obscured? any/c #f]) any/c]{The same for an editing command: the next state,
 @racket[#t] when there is nothing to change, or @racket['paste].}
 @defproc[(text-input-arrow [state any/c] [e key-event?] [shown string?] [font any/c] [affinity affinity/c])
          (values any/c affinity/c)]{Left or Right, alone or with Shift, on a field state whose text is drawn as
@@ -1530,6 +1530,38 @@ moved.}
 
 @defthing[scroll-area-type element-type?]{}
 
+@subsection{Sliders}
+@defmodule[rally/elements/slider]
+@constructor-entry[(rally/elements/slider slider) ()
+                   element?]{A value picked along a track, from @racket[#:min] to @racket[#:max] in steps of @racket[#:step], or
+any value between with a step of @racket[#f]. The pointer drags the thumb or presses the track; the arrow keys move a step,
+Page Up and Page Down a tenth of the range, Home and End to its ends. Right to left the least is at the right, and a vertical
+slider's is at the bottom. A value that is not on a step shows as the nearest that is. Give it a @racket[#:name];
+@racket[#:format] says its value in words, for a screen reader.}
+
+@examples[#:eval ev #:label #f
+(define zoom (slider #:name "Zoom" #:value 1 #:min 0.5 #:max 4 #:step 0.1))
+(slider-value zoom)]
+@deftogether[(@defproc[(slider? [v any/c]) boolean?] @defthing[slider-type element-type?]
+              @defproc[(slider-value [s slider?]) rational?])]{The last is the value it shows.}
+@defproc[(draw-slider* [g gfx?] [box rect?] [along (real-in 0 1)] [track (and/c hash? immutable?)] [fill (and/c hash? immutable?)] [thumb (and/c hash? immutable?)]
+                       [#:horizontal? horizontal? any/c #t] [#:from-end? from-end? any/c #f]) any]{The painter, with the looks of its
+three parts; the least is at the right or the bottom with @racket[from-end?].}
+
+@subsection{Progress bars}
+@defmodule[rally/elements/progress]
+@constructor-entry[(rally/elements/progress progress) ()
+                   element?]{How far work has come, from 0 to 1, or @racket[#f] while that is not known. It takes no input. Give it
+a @racket[#:name].}
+
+@examples[#:eval ev #:label #f
+(define copied (signal 0))
+(define copying (progress #:name "Copying" #:value copied))
+(signal-set! copied 1/2)]
+@deftogether[(@defproc[(progress? [v any/c]) boolean?] @defthing[progress-type element-type?]
+              @defproc[(draw-progress* [g gfx?] [w real?] [h real?] [value (or/c #f (real-in 0 1))] [track (and/c hash? immutable?)] [fill (and/c hash? immutable?)]
+                                       [#:from-end? from-end? any/c #f]) any])]{The last is its painter.}
+
 @subsection{Split panes}
 @defmodule[rally/elements/split-pane]
 @constructor-entry[(rally/elements/split-pane split-pane) ([first element?] [second element?])
@@ -1726,8 +1758,10 @@ in view, how many fit, and where row @racket[i] is in the view's coordinates.}
 
 @subsection{Item sources}
 @defmodule[rally/item-source]
-An @deftech{item source} says what the items are and how they nest; the view keeps which are open.
-@defproc[(list-source [items (or/c list? vector?)]
+An @deftech{item source} says what the items are, how they nest and what a row says of each; the view
+keeps which are open. The data itself is any @tech{items}: a list, a vector, a treelist, a
+@racket[mutable-items] that the rows follow as it changes, or a struct of the application's.
+@defproc[(list-source [items (or/c list? items?)]
                       [#:label label (-> any/c any/c) ~a]
                       [#:icon icon (-> any/c any/c) (const #f)]
                       [#:key key (-> any/c any/c) values]
@@ -1746,8 +1780,17 @@ that an item opens a menu (a submenu's row) and whether it is open, which assist
 @racket['has-popup] with @racket['collapsed] or @racket['expanded].
 @racket[cells] are the texts of the columns after the label, and a @racket[dimmed?] item is drawn as a disabled one is but
 can still be chosen. @racket[presents] gives the value a row stands for, and @racket[text] its text when that is more
-than its label.}
-@defproc[(tree-source [roots list?] [children (-> any/c list?)]
+than its label. @racket[items] is read where it is, a row at a time, and never copied (but a list,
+once), so a source over a hundred thousand items costs nothing until rows show.
+
+@examples[#:eval ev
+(define inbox (mutable-items '("Hello" "Lunch?")))
+(define mail (list-view #:source (list-source inbox)))
+(define hl (make-headless mail #:width 200 #:height 120 #:theme light-theme))
+(items-insert! inbox 0 "Re: Hello")
+(void (headless-frame! hl))
+(map cadr (list-ref (accessibility-tree mail) 4))]}
+@defproc[(tree-source [roots (or/c list? items?)] [children (-> any/c (or/c list? items?))]
                       [#:label label (-> any/c any/c) ~a]
                       [#:icon icon (-> any/c any/c) (const #f)]
                       [#:key key (-> any/c any/c) values]
@@ -1762,8 +1805,16 @@ than its label.}
                       [#:presents presents (-> any/c any/c) (lambda (item) item)]
                       [#:text text (or/c #f (-> any/c string?)) #f])
          item-source?]{A hierarchy. @racket[children] is asked only for open items, or, without
-@racket[leaf?], to learn whether an item has any.}
+@racket[leaf?], to learn whether an item has any. Where the roots, or an open item's children, are
+items that change, the tree follows them.}
 @defproc[(item-source? [v any/c]) boolean?]{}
+@defproc[(rows-changes! [rows rows?]) (or/c 'reset (listof items-change?))]{For the author of a view over
+an item source: what happened to the data since @racket[rows] were made by @racket[source-rows], or
+since this was last asked. @racket['()] when nothing did. For a flat source, the changes, oldest first,
+after which @racket[rows] are as the data is now. @racket['reset] when the rows are to be made again:
+the data of a tree changed, or more happened than can be told.}
+@defproc[(rows-watch [rows rows?]) (listof signal?)]{The signals that change when the data under
+@racket[rows] does, for a view to observe while it is shown. Empty for data that never changes.}
 
 @subsubsection{Reading a source}
 For an element that shows an item source.
@@ -1802,6 +1853,69 @@ keyword of @racket[list-source] gave.}
 (define rs (source-rows folders (hash "src" #t)))
 (for/list ([i (rows-count rs)]) (list (source-row-key (rows-ref rs i)) (source-row-depth (rows-ref rs i))))
 (rows-parent-index rs 2)]
+
+@subsection{Items}
+@defmodule[rally/items]
+@deftech{Items} are the data under a list, a tree or a grid: so many values, read by position. Rally
+reads them through a generic interface, so a view can show data where it is kept (rally #137).
+
+@defthing[gen:items any/c]{The interface. A vector, a treelist and a list follow it as they are. A
+struct follows it by giving @racket[items-count] and @racket[items-ref]; one whose items change also
+gives @racket[items-revision] and @racket[items-changes-since].
+
+@examples[#:eval ev
+(struct squares (n) #:methods gen:items
+  [(define (items-count s) (squares-n s))
+   (define (items-ref s i) (* i i))])
+(items->list (squares 5))
+(items-count (vector 'a 'b))]}
+@defproc[(items? [v any/c]) boolean?]{}
+@defproc[(items-count [xs items?]) exact-nonnegative-integer?]{How many items there are now.}
+@defproc[(items-ref [xs items?] [i exact-nonnegative-integer?]) any/c]{The item at @racket[i].}
+@defproc[(items->list [xs items?]) list?]{All of them.}
+@defproc[(items-revision [xs items?]) (or/c #f signal?)]{@racket[#f] for items that never change.
+Otherwise a signal of a number that goes up with each change, so that a view, or a computed signal,
+that reads it follows the items.}
+@defproc[(items-changes-since [xs items?] [revision exact-nonnegative-integer?])
+         (or/c #f (listof items-change?))]{What happened after the revision @racket[revision], oldest
+first; @racket['()] when nothing did, and @racket[#f] when it is more than can be told, so that the
+items are to be read again. A view asks once a frame, however many changes there were.}
+@defstruct*[items-change ([kind (or/c 'insert 'remove 'update 'move)] [at exact-nonnegative-integer?]
+                          [count exact-nonnegative-integer?] [to (or/c #f exact-nonnegative-integer?)])]{
+One change. @racket['insert]: @racket[count] items are now at @racket[at]. @racket['remove]:
+@racket[count] items that were at @racket[at] are gone. @racket['update]: the @racket[count] items at
+@racket[at] changed. @racket['move]: @racket[count] items that were at @racket[at] are now at
+@racket[to], a position in the list without them.}
+
+@defproc[(mutable-items [seq (or/c list? vector? treelist?) '()]) mutable-items?]{Items that change:
+a list an application adds to, removes from and reorders, and that its views follow. Each change costs
+the logarithm of the length. Like a signal, it belongs to the interface thread.
+
+@examples[#:eval ev
+(define m (mutable-items '(a b c)))
+(items-insert! m 1 'x 'y)
+(items-move! m 0 3)
+(items->list m)
+(items-changes-since m 0)]}
+@defproc[(mutable-items? [v any/c]) boolean?]{}
+@defproc[(mutable-items-treelist [m mutable-items?]) treelist?]{What @racket[m] holds now, as an
+immutable treelist.}
+@defproc[(items-insert! [m mutable-items?] [i exact-nonnegative-integer?] [item any/c] ...) void?]{Puts
+the items at @racket[i].}
+@defproc[(items-append! [m mutable-items?] [item any/c] ...) void?]{Puts the items at the end.}
+@defproc[(items-remove! [m mutable-items?] [i exact-nonnegative-integer?] [count exact-nonnegative-integer? 1]) void?]{
+Removes @racket[count] items from @racket[i].}
+@defproc[(items-move! [m mutable-items?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?]
+                      [count exact-nonnegative-integer? 1]) void?]{Moves @racket[count] items from
+@racket[from] to @racket[to], a position in the list without them. A view keeps the selection and its
+place through a move, as it cannot through a removal and an insertion.}
+@defproc[(items-set! [m mutable-items?] [i exact-nonnegative-integer?] [item any/c]) void?]{The item at
+@racket[i] is now @racket[item].}
+@defproc[(items-touch! [m mutable-items?] [i exact-nonnegative-integer?] [count exact-nonnegative-integer? 1]) void?]{
+Says that the @racket[count] items at @racket[i] changed inside (a mutable value's field), so that
+their rows are drawn again.}
+@defproc[(items-reset! [m mutable-items?] [seq (or/c list? vector? treelist?)]) void?]{Replaces all
+the items.}
 
 @subsection{Grids}
 @defmodule[rally/elements/grid-view]
@@ -1958,7 +2072,7 @@ makes the children of any panel follow @racket[items], while the panel is in a @
 Controls are functions over the primitives. Each accepts every keyword of the primitive it is
 built on.
 
-@subsection{Checkboxes}
+@subsection[#:tag "simple-controls"]{Checkboxes, switches and radio buttons}
 @defmodule[rally/controls/simple]
 @constructor-entry[(rally/controls/simple checkbox) ([content (or/c string? signal? element?)])
                    element?]{A toggle button with a check mark;
@@ -1966,6 +2080,28 @@ see @racket[button] for @racket[#:checked?] and @racket[#:on-change].}
 @defproc[(checkbox? [v any/c]) boolean?]{}
 @defproc[(draw-check-mark [g gfx?] [w real?] [h real?] [look (and/c hash? immutable?)] [#:checked? checked? any/c]) any]{The
 painter of its box and mark.}
+
+@constructor-entry[(rally/controls/simple switch) ([content (or/c string? signal? element?)])
+                   element?]{A setting that is on or off as soon as it is turned. It works as a @racket[checkbox] does and
+reads as a switch; a checkbox suits a choice that waits for a button such as Save.}
+@defproc[(switch? [v any/c]) boolean?]{}
+
+@constructor-entry[(rally/controls/simple radio-group) ([choices (listof string?)])
+                   element?]{A few choices, all in view, of which one is chosen; @racket[choice] is for more. It is a
+@racket[stack] and one stop in the Tab order, at the chosen one, where the arrow keys choose.
+@racket[#:selection] is an index or a signal of one, or @racket[#f] while none is chosen. Give it a @racket[#:name].}
+
+@examples[#:eval ev #:label #f
+(define chosen-size (signal 1))
+(define sizes (radio-group '("Small" "Medium" "Large") #:name "Size" #:selection chosen-size
+                           #:on-change (lambda (i) (signal-set! chosen-size i))))
+(radio-group-selection sizes)]
+@deftogether[(@defproc[(radio-group? [v any/c]) boolean?]
+              @defproc[(radio-group-selection [g radio-group?]) (or/c #f exact-nonnegative-integer?)])]{The last is which one is chosen.}
+
+@deftogether[(@defproc[(draw-switch-mark [g gfx?] [w real?] [h real?] [look (and/c hash? immutable?)] [#:checked? checked? any/c] [#:from-end? from-end? any/c]) any]
+              @defproc[(draw-radio-mark [g gfx?] [w real?] [h real?] [look (and/c hash? immutable?)] [#:checked? checked? any/c]) any])]{The painters
+of a switch's pill, whose off side is the right with @racket[from-end?], and a radio button's circle.}
 
 @subsection{Choices}
 @defmodule[rally/controls/choice]

@@ -169,7 +169,7 @@
                   (fill! hl el "Ada") (headless-key! hl #\z #:mods '(meta))
                   (expect "before" (text-field-value (part el 'name)) ""))))
         #:gaps (list (gap 139 "Fields that parse and check a value themselves, and a form made from a record")
-                     (gap 184 "Copy and paste on Linux and Windows, still to be tried")
+                     (gap 184 "Copy and paste on Windows, still to be tried")
                      (gap 102 "Input methods, as for Chinese, still to be checked on Windows"))))
 
 (define form-pages (list controls form))
