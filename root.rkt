@@ -407,8 +407,15 @@
              (define ops (record))
              (keep-painted! el ops)
              ops]))
-        (unless (null? ops)
-          (call-with-translation g x y (lambda () (replay! g ops #:within (rect-translate clip (- x) (- y))))))
+        ;; damage is reckoned from bounds, so what an element that shows part of its content draws ends at its own (rally #199)
+        (define (replay-in! c)
+          (call-with-translation g x y (lambda () (replay! g ops #:within (rect-translate c (- x) (- y))))))
+        (cond
+          [(null? ops) (void)]
+          [(element-type-repaint-boundary? (element-type el))
+           (define own (rect-intersect clip (rect x y (rect-w b) (rect-h b))))
+           (call-with-clip g (rect-x own) (rect-y own) (rect-w own) (rect-h own) (lambda () (replay-in! own)))]
+          [else (replay-in! clip)])
         (define below (max above (car (element-painted el))))
         (define kids (element-children el))
         (cond
