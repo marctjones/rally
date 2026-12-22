@@ -126,7 +126,8 @@
               [settling #:mutable]    ; thunks to run once layout is done, newest first
               [press #:mutable]      ; a left press that may become a drag: (vector el x y), or #f
               [dragging #:mutable]   ; the drag there is, or #f
-              [drag-out #:mutable]))  ; the host's: (drag -> whether the system has taken it over)
+              [drag-out #:mutable]   ; the host's: (drag -> whether the system has taken it over)
+              [keyboard? #:mutable]))  ; whether the person last used the keyboard, not the pointer: the focus then shows its ring
 
 ;; An overlay (a pop-up's menu, a context menu, a tooltip): an element tree of its own above the
 ;; main one, painted last. It is placed at x, y in surface coordinates, or beside an anchor
@@ -140,7 +141,7 @@
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void])
   (check-free! 'make-root el)
-  (define r (root el w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f)))
+  (define r (root el w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) #t))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
@@ -589,6 +590,7 @@
      (route! r (or (still-in r (root-capture r)) target (root-element r)) e)]
     [(pointer-down)
      (hide-tooltip! r)
+     (note-input! r #f)
      (when (and (not target) (pair? (modal-overlays r)))
        (dismiss-top! r))
      (when target
@@ -871,17 +873,31 @@
     (define old (root-focus r))
     (set-root-focus! r el)
     (root-accessibility-changed! r)
-    (when old (remove-state! old 'focused) (route! r old (focus-event 'blur)))
+    (when old (remove-state! old 'focused) (remove-state! old 'focus-visible) (route! r old (focus-event 'blur)))
     (when el
       (for ([a (in-list (element-ancestors el))] #:when (property a 'roving))
         (hash-set! (element-data a) 'roving-current el))
-      (add-state! el 'focused) (route! r el (focus-event 'focus)))))
+      (add-state! el 'focused)
+      (when (root-keyboard? r) (add-state! el 'focus-visible))
+      (route! r el (focus-event 'focus)))))
+
+;; The person used the keyboard, or the pointer. The focus shows its ring ('focus-visible) to who is moving it with
+;; keys, and one a press gave does not (#269); a program that moves it leaves this as it is, so a dialog opened by a
+;; click starts without a ring and one opened by a key with it.
+(define (note-input! r keyboard?)
+  (unless (eq? keyboard? (root-keyboard? r))
+    (set-root-keyboard?! r keyboard?)
+    (define f (root-focus r))
+    (when f (if keyboard? (add-state! f 'focus-visible) (remove-state! f 'focus-visible)))))
 
 ;; type: 'key-down 'key-up 'char. A key nothing takes: Tab and Shift-Tab move the focus.
 (define (root-key! r type key #:mods [mods '()])
   (define e (make-key-event type key #:mods mods))
   (define f (let ([f (root-focused r)]) (and f (element-focusable? f) f)))
-  (when (eq? type 'key-down) (hide-tooltip! r))
+  (when (eq? type 'key-down)
+    (hide-tooltip! r)
+    ;; not a shortcut's key: copying what a click selected is still the pointer's work
+    (when (null? (remq 'shift mods)) (note-input! r #t)))
   (define dragged (let ([d (root-dragging r)]) (and d (not (dragging-out? d)) (dragging-source d))))
   (define taken (or (and dragged (begin (when (and (eq? key 'escape) (eq? type 'key-down)) (end-drag! r #f)) #t))
                     (for/or ([h (in-list (root-key-hooks r))]) (and (h type key mods) #t))

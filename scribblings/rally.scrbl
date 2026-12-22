@@ -2622,7 +2622,10 @@ what is no name of the theme's is returned as it is.}
                                      [look (and/c hash? immutable?)] [#:center? center? any/c #f] [#:end? end? any/c #f]) any])]{Draws a box,
 the ring outside one, and a line of text in one, cut with an ellipsis when it is too long. The text is at the left, in the
 middle, or with @racket[end?] at the right, where a right-to-left text starts.}
-@defproc[(focused? [el element?]) boolean?]{Whether to draw @racket[el]'s focus ring: it has the focus and is enabled.}
+@defproc[(focused? [el element?]) boolean?]{Whether to draw @racket[el]'s focus ring: it has the focus, the
+person last used the keyboard and not the pointer, and it is enabled. A press gives the focus without a ring, and the next
+key shows it. What marks where typing goes, such as a caret or a field's edge, goes by the state @racket['focused] instead, which
+an element with the focus has either way.}
 
 @examples[#:eval ev
 (define-element tag
@@ -3518,7 +3521,8 @@ entries given as @racket[#:context-menu] becomes a menu. @racketmodname[rally/co
 @defmodule[rally/behavior]
 Element types do not inherit from each other. What many of them do with an event is a procedure that a type's
 @racket[#:on-event] calls. Each one takes the element and the event, and answers whether it used the event. It draws nothing;
-a painter reads the element's states @racket['hover], @racket['pressed] and @racket['focused]. The children of a panel need none
+a painter reads the element's states @racket['hover], @racket['pressed], @racket['focused] and
+@racket['focus-visible] (@racket[focused?]). The children of a panel need none
 of these for the arrow keys: give the panel @racket[#:roving].
 
 @defproc[(press-behavior [el element?] [e event?] [press! (-> any)] [#:return? return? any/c #t]) boolean?]{A click, Space or

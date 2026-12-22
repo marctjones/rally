@@ -98,8 +98,9 @@
                font (look-ref look 'foreground)))
 
 
-;; Whether el shows the keyboard focus: it has it and is enabled.
-(define (focused? el) (and (has-state? el 'focused) (element-enabled? el) #t))
+;; Whether el draws the focus ring: it has the focus, the person is using the keyboard (root.rkt's note-input!), and it is
+;; enabled. What says where typing goes (a caret, a field's edge, a grid's active cell) shows for 'focused, however it came.
+(define (focused? el) (and (has-state? el 'focus-visible) (element-enabled? el) #t))
 
 ;; ---- controls as functions -----------------------------------------------------------------------
 
