@@ -927,7 +927,7 @@ either direction, and screen readers read its rows.
 
 @defproc[(text-view [document (or/c editor-state? signal?) (text-document)]
                     [#:decorations decorations (or/c decoration-source/c (listof decoration-source/c)) '()]
-                    [#:keymap keymap text-keymap/c default-text-keymap]
+                    [#:keymap keymap (or/c #f text-keymap/c) #f]
                     [#:gutter gutter (listof (cons/c symbol? (>/c 0))) '()]
                     [#:wrap? wrap? boolean? #t]
                     [#:measure measure (or/c #f (>/c 0)) #f]
@@ -1097,8 +1097,8 @@ style leaves one as it is.}
 @defmodule[rally/text-view-state]
 What a key does is a value: a @deftech{keymap} is an immutable hash from keys to commands, and a command is a function
 from where the view is to what comes next. A key is a character or a symbol, or a list that ends in one and begins with
-its modifiers in alphabetical order. Shift with a key that is not bound with it runs the key's command and extends the
-selection.
+its modifiers, written as an element's @racket[#:keys] are. Shift with a key that is not bound with it runs the key's
+command and extends the selection. A view that is given no keymap has its system's own, @racket[(default-text-keymap)].
 
 A menu's editing command (@racket[action]'s @racket[#:edit]) is the view's while its keymap has a command of that name.
 An application with an undo of its own takes @racket['undo] and @racket['redo] out of the keymap, and its menu then runs
@@ -1107,13 +1107,12 @@ its own.
 @examples[#:eval ev #:label "Tab indents, which no text view does by itself, so that Tab can leave it:"
 (define (indent c) (view-replace c "  "))
 (define code
-  (text-view (text-document "x = 1") #:keymap (hash-set default-text-keymap 'tab indent)))
+  (text-view (text-document "x = 1") #:keymap (hash-set (default-text-keymap) 'tab indent)))
 (define code-window (make-headless code #:theme light-theme))
 (root-focus! (headless-root code-window) code)
 (void (headless-key! code-window 'tab))
 (editor-state-string (text-view-document code))]
 
-@defthing[default-text-keymap text-keymap/c]{The keys of the system the program runs on.}
 @defthing[text-keymap/c contract?]{A keymap: an immutable hash from keys to names in @racket[text-commands] or commands.}
 @defthing[text-commands (hash/c symbol? procedure?)]{The commands by name: @racket['left], @racket['right],
 @racket['up], @racket['down], @racket['page-up], @racket['page-down], @racket['word-back], @racket['word-forward],
@@ -2351,11 +2350,30 @@ key, a letter in lower case. Two keys are the same key when their chords are @ra
                         [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{The chord of a key-down.}
 @defproc[(key-mods-on [mods (listof symbol?)] [os (or/c 'macosx 'windows 'unix)]) (listof symbol?)]{The modifiers
 as they count on @racket[os]: each once, in a fixed order, Mod as Control outside macOS.}
+@defproc[(key-lookup [table (and/c hash? immutable?)] [key (or/c char? symbol?)] [mods (listof symbol?)]
+                     [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{What a hash from keys as written
+holds for a key-down, or @racket[#f]. Where two of its keys are one chord on @racket[os], the one written without
+@racket['meta] is the one meant.}
+
+What the keys do in a text is a table too, one for each system, which the text field, the grid's cell editor and the
+text view share. On macOS Option with an arrow moves by word, Command with an arrow goes to the end of the line or of the
+text, and a few of Emacs's Control keys work. On Windows and GNOME Control with an arrow moves by word, Home and End
+go to the ends of the line, and Control with them to the ends of the text.
+
+@defproc[(default-text-keymap [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) text-keymap/c]{The keys of a
+text on @racket[os], each with the name of its command (@racket[text-commands]). Its keys are written with @racket['meta]
+for Mod and their modifiers in alphabetical order; write one the same way to put another command in its place.}
+@defproc[(keymap-lookup [keymap (and/c hash? immutable?)] [key (or/c char? symbol?)] [mods (listof symbol?)]
+                        [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) (values any/c boolean?)]{What
+@racket[keymap] holds for a key-down, and whether it is to extend the selection: Shift with a key that is not bound with it
+is the key itself, extending.}
 
 @examples[#:eval ev
 (key-chord '(shift meta #\S) #:os 'macosx)
 (key-chord '(shift meta #\S) #:os 'windows)
-(equal? (pressed-chord #\s '(control) #:os 'unix) (key-chord '(meta #\s) #:os 'unix))]
+(equal? (pressed-chord #\s '(control) #:os 'unix) (key-chord '(meta #\s) #:os 'unix))
+(keymap-lookup (default-text-keymap #:os 'macosx) 'left '(alt shift) #:os 'macosx)
+(keymap-lookup (default-text-keymap #:os 'windows) 'left '(control) #:os 'windows)]
 
 @subsection{The pointer's shape}
 @defmodule[rally/cursor]
