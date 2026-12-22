@@ -37,6 +37,8 @@ may change when the repository splits into packages.
 @section{A short tour}
 @defmodule[rally/rally-text/main]
 
+An application that uses Rally gets every name of this manual from @racketidfont{rally/editor}, with the text view.
+
 An @tech{editor state} holds a text, a selection and whatever the extensions it was made with keep.
 Nothing changes a state: you describe a change as a @tech{transaction} and dispatch it, which gives
 the next state. The undo history is one such extension.
