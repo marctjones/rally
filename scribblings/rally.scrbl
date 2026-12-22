@@ -2626,6 +2626,12 @@ on, are shown in every view, and what is copied or dragged goes to other program
 With @racket[styled?] a paste or a drop also takes them from HTML or RTF; without it, the default, pasted text takes the
 style of the text around it.
 
+With @racket[styled?] the person can style the text as well. Command-B and Command-I (Ctrl on Windows and Linux) make what is
+selected bold or italic, or no longer so when all of it is. With nothing selected they switch the style of what is typed next.
+Text typed after a bold word is bold. Option-Shift-Command-V, or Ctrl-Shift-V, pastes the text alone, in the style of the text
+there. The view's own menu has all three. They are the commands @racket['bold], @racket['italic] and @racket['paste-plain]:
+run them from a toolbar with @racket[text-view-run!].
+
 @racket[on-zoom] is called with what to multiply the text's size by, when a person pinches on a trackpad or turns the wheel with
 Command held (Ctrl on Windows and Linux). The program changes the @racket[#:font], as with a signal of a
 @racket[text-style] whose @racket[#:size] is the zoom, and the text under the pointer stays where it is.
@@ -2668,6 +2674,9 @@ kept
 @defproc[(text-view-run! [view text-view?] [command (or/c symbol? procedure?)]) boolean?]{Runs a command, a name from
 @racket[text-commands] or a procedure, as its key would. The result is @racket[#f] when the command had nothing to do
 here.}
+@defproc[(text-view-styles [view text-view?]) (listof symbol?)]{The styles, such as @racket['bold], that all of what is selected
+has, or with nothing selected those of what is typed next. A toolbar asks again after @racket[on-selection], which is also called
+when a command switches a style at the caret, and after @racket[on-change].}
 @defproc[(text-view-dispatch! [view text-view?] [tr transaction?]) any]{Applies a transaction made from
 @racket[(text-view-document view)], as an edit of this view's. When it sets a selection, the caret goes there and is
 scrolled into sight. When it sets none, as an edit by a program should not, the caret and the scroll stay with the
@@ -2829,13 +2838,14 @@ its own.
 @racket['row-start], @racket['row-end], @racket['text-start], @racket['text-end], @racket['select-all],
 @racket['delete-back], @racket['delete-forward], @racket['delete-word-back], @racket['delete-word-forward],
 @racket['delete-to-row-start], @racket['new-line], @racket['undo], @racket['redo], @racket['copy], @racket['cut],
-@racket['paste], @racket['complete], and those of @secref["text-selections"]: @racket['caret-above],
+@racket['paste], @racket['paste-plain], @racket['complete], @racket['bold], @racket['italic], and those of @secref["text-selections"]: @racket['caret-above],
 @racket['caret-below], @racket['select-next-match], @racket['select-all-matches] and @racket['one-selection]. The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
 when @racket[call-with-clipboard-text] gives it. The @racket['complete] command returns @racket['complete]: the view then asks
-its @racket[#:completions] (@secref["text-completion"]). No key is bound to it.}
+its @racket[#:completions] (@secref["text-completion"]). No key is bound to it. The @racket['bold] and @racket['italic] commands
+give @racket[#f] in a view that is not @racket[styled?], so their keys are free for the program there.}
 @defstruct*[view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
-                          [extend? boolean?] [time real?])]{What a command is given: the document, the view's state, the
-text as laid out, the rows in a page, whether to extend the selection, and the event's time. A command returns a
+                          [extend? boolean?] [time real?] [styled? boolean?])]{What a command is given: the document, the view's state, the
+text as laid out, the rows in a page, whether to extend the selection, the event's time, and whether the view is @racket[styled?]. A command returns a
 @racket[text-view-state] (the caret moved), a transaction (the text changed), @racket[#t] (done, nothing to change), or
 @racket[#f] (not for this command, so the key goes on).}
 @defproc[(view-replace [c view-context?] [text (or/c string? styled-text?)] [#:from from exact-nonnegative-integer? _selection-start]
@@ -2851,6 +2861,8 @@ text, or the plain text alone when nothing in it has a style.}
 @defproc[(view-move [state text-view-state?] [pos exact-nonnegative-integer?] [affinity affinity/c 'after]
                     [#:extend? extend? any/c #f] [#:goal-x goal-x (or/c #f real?) #f]) text-view-state?]{The state with
 the main caret at @racket[pos], its selection's other end left behind when @racket[extend?], and no other range.}
+@defproc[(view-styles [c view-context?]) (listof symbol?)]{What @racket[text-view-styles] gives for the view, for a command of a
+program's own.}
 @defproc[(key->command [keymap text-keymap/c] [key key/c] [mods (listof symbol?)])
          (values (or/c #f procedure?) boolean?)]{The command a key runs, and whether it extends the selection.}
 @defproc[(word-range [text rope?] [pos exact-nonnegative-integer?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]{
@@ -2858,14 +2870,14 @@ The word at a position, or the run of spaces or other signs there.}
 @deftogether[(@defstruct*[text-view-state ([top exact-nonnegative-integer?] [offset (>=/c 0)] [scroll-x (>=/c 0)]
                                            [selection selection?] [affinity affinity/c] [goal-x (or/c #f real?)]
                                            [others (hash/c exact-nonnegative-integer? (cons/c affinity/c (or/c #f real?)))]
-                                           [preedit (or/c #f preedit?)])]
+                                           [preedit (or/c #f preedit?)] [switched (listof symbol?)])]
               @defproc[(text-view-state-anchor [state text-view-state?]) exact-nonnegative-integer?]
               @defproc[(text-view-state-caret [state text-view-state?]) exact-nonnegative-integer?]
               @defstruct*[preedit ([text string?] [start exact-nonnegative-integer?] [length exact-nonnegative-integer?])]
               @defthing[initial-text-view-state text-view-state?])]{Where one view is: the row at its top, by a
 position in it and the distance scrolled past its start; how far it is scrolled sideways; the selection; the side
 of its position the main caret is drawn on, and the x that Up and Down keep it to; the same two for the other carets, by position;
-and an input method's composition. The anchor and the caret are the main range's.}
+an input method's composition; and the styles that a command switched for what is typed next. The anchor and the caret are the main range's.}
 @deftogether[(@defproc[(view-selection-from [state text-view-state?]) exact-nonnegative-integer?]
               @defproc[(view-selection-to [state text-view-state?]) exact-nonnegative-integer?])]{The main range's ends in
 the text's order.}

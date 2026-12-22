@@ -1318,6 +1318,10 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   program's source. `rally-text/html.rkt` and `rtf.rkt` convert, in Racket alone. What they read is not trusted: nothing is
   loaded, hidden text is dropped, links are of four kinds, and past the limits in `text-runs.rkt` the answer is `#f` and the
   plain text is pasted.
+  Under `#:styled? #t` the person styles too (#343): the commands `'bold` and `'italic` switch what is selected, or what is
+  typed next (`switched` in the view's state, until the caret moves), and `'paste-plain` leaves the styles behind. Properties
+  still do not grow at their ends. An edit by the person brings the style of the character before it as properties of its own
+  (`in-style` in `text-view-state.rkt`), so a program's edits and views that are not styled are as they were.
 - **A list of choices at the caret** (#352). `#:completions` is a function of the document and the caret, run on a thread
   and under a custodian of its own, as `task-view` runs its work; a new question or a caret that moves cancels the one
   that is out, and an answer for another text or caret is dropped. The list is an overlay of the kind `'suggestions`,

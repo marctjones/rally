@@ -3,7 +3,7 @@
 ;; is an immutable value, a command is a function from where the view is to what comes next, and a keymap is a hash
 ;; from keys to commands. An element draws the state and applies what a command returns; tests need no element.
 ;;
-;;   (text-view-state top offset scroll-x selection affinity goal-x others preedit)
+;;   (text-view-state top offset scroll-x selection affinity goal-x others preedit switched)
 ;;       top, offset   the row at the top of the view, by a position in it, and how much of it is scrolled out
 ;;       scroll-x      how far unwrapped text is scrolled
 ;;       selection     the text package's: one range or several (rally #355), one of them the main one. A range is a fixed
@@ -13,13 +13,19 @@
 ;;       others        the same two for the other carets, a hash from a caret's position to (cons affinity goal-x). One
 ;;                     that is not there is drawn as the main one is, and has no x to keep to
 ;;       preedit       an input method's composition, or #f; it is at the main caret
+;;       switched      the styles, 'bold or 'italic, that a command switched at the caret with nothing selected: what is typed
+;;                     next has them if the text it follows has not, and the other way round, until the caret moves
 ;;   (text-view-state-anchor s) (text-view-state-caret s)   the main range's ends
 ;;
 ;;   a command: view-context -> a text-view-state (the caret moved), a transaction (the text changed),
 ;;              'paste (ask for the clipboard's text and insert it),
+;;              'paste-plain (the same without its styles, where 'paste would bring them),
 ;;              'complete (ask the view's #:completions what could be typed here, and show it),
 ;;              #t (done, with nothing to change), or #f (not for this command: the key goes on)
-;;   (view-context document state flow page extend? time)
+;;   (view-context document state flow page extend? time styled?)   styled?: the person may style the text. What is typed or
+;;                          pasted as plain text then goes on in the style of the text it follows, and the commands 'bold and
+;;                          'italic have something to do (#343)
+;;   (view-styles c)        the names of styled-text.rkt that all of what is selected has, or that what is typed next will have
 ;;   (at-each-caret move)   the command that does for every range of the selection what move, a command that gives a state,
 ;;                          does for one
 ;;   (styled-text->clip st)     what Copy puts on the clipboard: st as HTML, RTF and plain text (rally #380)
@@ -42,12 +48,13 @@
 (provide
  (contract-out
   [struct text-view-state ([top position/c] [offset (>=/c 0)] [scroll-x (>=/c 0)] [selection selection?]
-                           [affinity affinity/c] [goal-x (or/c #f real?)] [others others/c] [preedit (or/c #f preedit?)])]
+                           [affinity affinity/c] [goal-x (or/c #f real?)] [others others/c] [preedit (or/c #f preedit?)] [switched (listof symbol?)])]
   [text-view-state-anchor (-> text-view-state? position/c)]
   [text-view-state-caret (-> text-view-state? position/c)]
   [struct preedit ([text string?] [start position/c] [length position/c])]
   [struct view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
-                        [extend? boolean?] [time real?])]
+                        [extend? boolean?] [time real?] [styled? boolean?])]
+  [view-styles (-> view-context? (listof symbol?))]
   [initial-text-view-state text-view-state?]
   [view-selection-from (-> text-view-state? position/c)]
   [view-selection-to (-> text-view-state? position/c)]
@@ -76,10 +83,10 @@
 (define text-keymap/c keymap/c)
 
 (struct preedit (text start length) #:transparent)
-(struct text-view-state (top offset scroll-x selection affinity goal-x others preedit) #:transparent)
-(struct view-context (document state flow page extend? time))
+(struct text-view-state (top offset scroll-x selection affinity goal-x others preedit switched) #:transparent)
+(struct view-context (document state flow page extend? time styled?))
 (define no-others (hasheqv))
-(define initial-text-view-state (text-view-state 0 0 0 (selection-cursor 0) 'after #f no-others #f))
+(define initial-text-view-state (text-view-state 0 0 0 (selection-cursor 0) 'after #f no-others #f '()))
 
 (define (main-range s) (selection-main (text-view-state-selection s)))
 (define (text-view-state-anchor s) (sel-range-anchor (main-range s)))
@@ -91,12 +98,12 @@
 ;; The state with one range, the main one with its caret moved.
 (define (view-move s pos [affinity 'after] #:extend? [extend? #f] #:goal-x [goal-x #f])
   (struct-copy text-view-state s [selection (selection-single (if extend? (text-view-state-anchor s) pos) pos)]
-               [affinity affinity] [goal-x goal-x] [others no-others]))
+               [affinity affinity] [goal-x goal-x] [others no-others] [switched '()]))
 
 ;; The state after the text changed under it: every position moves with its character.
 (define (view-map s c)
   (define (to p side) (changes-map-pos c (min p (changes-length c)) #:side side))
-  (struct-copy text-view-state s [top (to (text-view-state-top s) 'before)] [goal-x #f] [others no-others]
+  (struct-copy text-view-state s [top (to (text-view-state-top s) 'before)] [goal-x #f] [others no-others] [switched '()]
                [selection (selection-update (text-view-state-selection s)
                                             (lambda (r _i) (sel-range (to (sel-range-anchor r) 'before) (to (sel-range-head r) 'before))))]))
 
@@ -105,7 +112,8 @@
 (define (several? s) (pair? (cdr (selection-ranges (text-view-state-selection s)))))
 ;; The state with these ranges selected, the main one at that index.
 (define (view-ranges s ranges main [affinity 'before] [others no-others])
-  (struct-copy text-view-state s [selection (make-selection ranges main)] [affinity affinity] [goal-x #f] [others others]))
+  (struct-copy text-view-state s [selection (make-selection ranges main)] [affinity affinity] [goal-x #f] [others others]
+               [switched '()]))
 ;; For each range, in the text's order, the state as it would be with that range alone.
 (define (view-singles s)
   (cond
@@ -387,16 +395,52 @@
 (define (edit-each c f event)
   (define d (with-view-selection c))
   (define sel (editor-state-selection d))
-  (define edits (for/list ([r (in-list (selection-ranges sel))] [i (in-naturals)]) (f r i)))
+  (define edits
+    (for/list ([r (in-list (selection-ranges sel))] [i (in-naturals)])
+      (define e (f r i))
+      (and e (list (car e) (cadr e) (in-style c (caddr e) (car e) (cadr e) event)))))
   (define-values (cs after)
     (multi-edit (editor-state-length d) sel (for/list ([e (in-list edits)]) (and e (list (car e) (cadr e) (string-of (caddr e)))))))
   (make-transaction d #:changes cs #:selection after
                     #:effects (append* (for/list ([e (in-list edits)] #:when e) (effects-of (caddr e) (changes-map-pos cs (car e) #:side 'before))))
                     #:annotations (signed c event)))
-(define (replace-one c text from to event)
+(define (replace-one c text0 from to event)
+  (define text (in-style c text0 from to event))
   (define str (string-of text))
   (make-transaction (with-view-selection c) #:changes (list (list from to str)) #:selection (selection-cursor (+ from (string-length str)))
                     #:effects (effects-of text from) #:annotations (signed c event)))
+;; A string that the person puts in place of [from, to) of a text they may style, as a styled text that goes on in the
+;; style there. It stays a string where the text around it gives it that style by itself.
+(define (in-style c text from to event)
+  (cond
+    [(and (view-context-styled? c) (string? text) (not (string=? text "")) (memq event '(typing new-line paste complete)))
+     (define here (style-at c from to event))
+     (define around (for/hash ([r (in-list (property-set-in (editor-state-properties (view-context-document c)) from to))]
+                               #:when (and (< (car r) from) (< to (cadr r)) (style-property? (caddr r) (cadddr r))))
+                      (values (caddr r) (cadddr r))))
+     (if (equal? here around) text
+         (styled-text text (for/list ([(key value) (in-hash here)]) (list 0 (string-length text) key value))))]
+    [else text]))
+;; What text put in place of [from, to) has, a hash from style to value: what the first character it replaces has, else the
+;; one before it, or at a line's start the one after; with the styles that are switched. A link ends where its text does,
+;; and a new line after a heading is none.
+(define (style-at c from to event)
+  (define t (text-of c)) (define ps (editor-state-properties (view-context-document c)))
+  (define (break? p) (char=? (rope-char-ref t p) #\newline))
+  (define like
+    (cond [(< from to) from]
+          [(and (or (= from 0) (break? (sub1 from))) (< from (rope-length t)) (not (break? from))) from]
+          [(> from 0) (sub1 from)]
+          [else #f]))
+  (define there (if like (property-set-at ps like) (hash)))
+  (define (goes-on? key)
+    (case key
+      [(link) (for/or ([r (in-list (property-set-in ps from to))]) (and (eq? (caddr r) 'link) (< (car r) from) (< to (cadr r))))]
+      [(heading) (not (eq? event 'new-line))]
+      [else #t]))
+  (define kept (for/hash ([(key value) (in-hash there)] #:when (and (style-property? key value) (goes-on? key))) (values key value)))
+  (for/fold ([h kept]) ([key (in-list (text-view-state-switched (view-context-state c)))])
+    (if (hash-has-key? h key) (hash-remove h key) (hash-set h key #t))))
 ;; The transaction that pastes text: a line to each range when there are as many of both, as copying them gave, else all of
 ;; it at each.
 (define (view-paste c text)
@@ -478,8 +522,42 @@
   (delete-spans c (map span-of (view-singles (view-context-state c))) 'cut))
 ;; the view asks for the clipboard's text, which the system may give only later (rally #61)
 (define (paste c) 'paste)
+;; what it asks for has no styles of its own, and takes those there (#343)
+(define (paste-plain c) 'paste-plain)
 ;; the view asks its #:completions, which answers on a thread of its own (rally #352)
 (define (complete c) 'complete)
+
+;; ---- commands: styles (#343) -----------------------------------------------------------------------
+
+(define (selected-spans c) (for/list ([s (in-list (view-singles (view-context-state c)))] #:when (selected? s)) (span-of s)))
+(define (view-styles c)
+  (define spans (selected-spans c))
+  (define ps (editor-state-properties (view-context-document c)))
+  ;; two ranges of one style that touch are one, so what is all in a style is in one range of it
+  (define (all-in? span key)
+    (for/or ([r (in-list (property-set-in ps (car span) (cdr span)))])
+      (and (eq? (caddr r) key) (style-property? key (cadddr r)) (<= (car r) (car span)) (<= (cdr span) (cadr r)))))
+  (define caret (text-view-state-caret (view-context-state c)))
+  (define typed (if (null? spans) (style-at c caret caret 'typing) (hash)))
+  (filter (lambda (key) (if (null? spans) (hash-has-key? typed key) (andmap (lambda (span) (all-in? span key)) spans))) style-properties))
+;; Takes the style from what is selected when all of that has it, else gives it to all; with nothing selected, switches it
+;; for what is typed next.
+(define ((switch-style key) c)
+  (define s (view-context-state c))
+  (define spans (selected-spans c))
+  (cond
+    [(not (view-context-styled? c)) #f]
+    [(null? spans)
+     (define now (text-view-state-switched s))
+     (struct-copy text-view-state s [switched (if (memq key now) (remq key now) (cons key now))])]
+    [else
+     (define on? (memq key (view-styles c)))
+     (make-transaction (with-view-selection c) #:selection (text-view-state-selection s)
+                       #:effects (for/list ([span (in-list spans)])
+                                   (if on?
+                                       (effect remove-property-effect (list (car span) (cdr span) key))
+                                       (effect set-property-effect (list (car span) (cdr span) key #t))))
+                       #:annotations (signed c 'style))]))
 
 (define text-commands
   (hasheq
@@ -500,7 +578,8 @@
    'delete-to-row-start (delete-to (lambda (c p) (flow-row-start (row-now c))) 'delete-word)
    'new-line (lambda (c) (view-replace c "\n" #:event 'new-line))
    'undo (move-history undo-transaction) 'redo (move-history redo-transaction)
-   'copy copy 'cut cut 'paste paste 'complete complete))
+   'copy copy 'cut cut 'paste paste 'paste-plain paste-plain 'complete complete
+   'bold (switch-style 'bold) 'italic (switch-style 'italic)))
 
 ;; ---- keys -----------------------------------------------------------------------------------------
 

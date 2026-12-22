@@ -124,7 +124,9 @@
         'backspace 'delete-back 'delete 'delete-forward 'enter 'new-line
         '(meta #\a) 'select-all '(meta #\c) 'copy '(meta #\x) 'cut '(meta #\v) 'paste '(meta #\z) 'undo '(meta shift #\z) 'redo
         ;; a text view alone has more carets than one (rally #355); a field leaves these keys to what it is in
-        '(alt meta up) 'caret-above '(alt meta down) 'caret-below 'escape 'one-selection))
+        '(alt meta up) 'caret-above '(alt meta down) 'caret-below 'escape 'one-selection
+        ;; and one whose text may be styled (#343)
+        '(meta #\b) 'bold '(meta #\i) 'italic))
 (define (with-keys table . more) (apply hash-set* table more))
 ;; A Mac moves by word with Option and to an end with Command, and its text system knows a few of Emacs's keys.
 (define mac-text-keys
@@ -135,14 +137,15 @@
              '(meta left) 'row-start '(meta right) 'row-end '(meta up) 'text-start '(meta down) 'text-end
              '(meta backspace) 'delete-to-row-start
              '(control #\a) 'row-start '(control #\e) 'row-end '(control #\b) 'left '(control #\f) 'right
-             '(control #\p) 'up '(control #\n) 'down '(control #\d) 'delete-forward '(control #\h) 'delete-back))
+             '(control #\p) 'up '(control #\n) 'down '(control #\d) 'delete-forward '(control #\h) 'delete-back
+             '(alt meta shift #\v) 'paste-plain))
 ;; Windows and GNOME move by word with Control, and to a line's ends with Home and End.
 (define control-text-keys
   (with-keys text-keys-everywhere
              'home 'row-start 'end 'row-end '(meta home) 'text-start '(meta end) 'text-end
              '(meta left) 'word-back '(meta right) 'word-forward
              '(meta backspace) 'delete-word-back '(meta delete) 'delete-word-forward
-             '(meta #\y) 'redo))
+             '(meta #\y) 'redo '(meta shift #\v) 'paste-plain))
 (define (default-text-keymap #:os [os (current-key-os)]) (if (eq? os 'macosx) mac-text-keys control-text-keys))
 
 (module+ test
