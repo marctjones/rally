@@ -9,6 +9,7 @@ depends on it (Rackmac has this repository as a submodule at `rally/`).
 - `rally-text/` is the text model (ropes, changes, undo, markers, decorations): racket/base only, nothing of Rally.
   Rally's modules reach it through `text-lib.rkt`.
 - Tests: `raco test tests rally-text/tests` (Linux needs a display: prefix `xvfb-run -a`).
+  On a Mac nothing in them opens a window unless `RALLY_ON_SCREEN=1` is set; set it only when the person at the Mac asked for it.
 - Use the LSP tool (racket-langserver, enabled in `.claude/settings.json`) for definitions,
   references and hover in `.rkt` files.
 - Milestones (Rally M0-M7) and issues live in this repository.
