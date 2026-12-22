@@ -205,20 +205,21 @@
                     [else (number->string (modulo (* r (+ c 7)) 9973))]))))
 
 (define (grid-page-view)
-  ;; what a person has changed: (row . column) -> text. The grid is told by its #:revision.
+  ;; what a person has changed: (row . column) -> text. The source's #:revision is that signal: the grid follows it.
   (define edits (signal (hash)))
   (define source
     (grid-source #:rows (lambda () grid-rows) #:columns (lambda () grid-columns)
                  #:cell (lambda (r c) (cell-at (signal-peek edits) r c))
                  #:cell-kind (lambda (r c) (cond [(zero? r) 'header] [(zero? c) 'row-header] [else 'plain]))
                  #:align (lambda (r c) (if (or (zero? r) (zero? c)) 'start 'end))
-                 #:editable? (lambda (r c) (positive? r))))
+                 #:editable? (lambda (r c) (positive? r))
+                 #:revision edits))
   (define (put! range s)
     (signal-update! edits (lambda (h) (for/fold ([h h]) ([rc (in-list (grid-range-cells range))]) (hash-set h rc s)))))
   (column #:gap 8 #:grow 1
           (text (signal-map (lambda (h) (format "~a cells, ~a changed" (count-text (* grid-rows grid-columns)) (hash-count h))) edits)
                 #:key 'count #:style-class 'secondary)
-          (data-grid #:grow 1 #:name "Sales" #:source source #:revision edits #:frozen-rows 1
+          (data-grid #:grow 1 #:name "Sales" #:source source #:frozen-rows 1
                      #:on-edit (lambda (e) (put! (cell-edit-range e) (cell-edit-text e)))
                      #:on-clear (lambda (range) (put! range "")))))
 (define (the-grid el) (findf grid-view? (element-descendants el)))

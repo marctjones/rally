@@ -6,8 +6,8 @@
 ;;
 ;; The state is a handful of signals, made in open-notepad. What can be worked out from them, such as the title and
 ;; whether there is something to save, is computed, never stored. The views show signals, and the actions change them.
-(require racket/contract/base racket/date racket/file racket/list racket/math racket/path racket/string
-         "../../action.rkt" (only-in "../../element.rkt" while-attached!) "../../host/window.rkt" "../../layout.rkt" "../../menu-bar.rkt" "../../root.rkt" "../../signal.rkt"
+(require racket/contract/base racket/date racket/file racket/list racket/math racket/string
+         "files.rkt" "../../action.rkt" "../../host/window.rkt" "../../layout.rkt" "../../menu-bar.rkt" "../../root.rkt" "../../signal.rkt"
          "../../text-decoration.rkt" (except-in "../../text-lib.rkt" text?) "../../text-style.rkt" "../../theme.rkt"
          "../../controls/simple.rkt" "../../controls/icon-button.rkt" "../../controls/toolbar.rkt"
          "../../elements/text-field.rkt" "../../elements/text-view.rkt" "../../text-view-state.rkt" "../../theme/default.rkt")
@@ -15,29 +15,23 @@
 
 ;; ---- files ------------------------------------------------------------------------------------------
 
-;; Where a text is kept and how: path is #f until it is first saved. The editor's own lines end in a newline alone, so
-;; what the file had is remembered and written back.
-(struct place (path crlf? bom?) #:transparent)
-(define nowhere (place #f #f #f))
+;; How a text is written in its file. The editor's own lines end in a newline alone, so what the file had is remembered
+;; and written back.
+(struct form (crlf? bom?) #:transparent)
+(define plain (form #f #f))
 
-;; -> the text and its place. Raises when the file cannot be read or is not UTF-8, which saving would spoil.
+;; -> the text and its form. Raises when the file cannot be read or is not UTF-8, which saving would spoil.
 (define (read-text path)
   (define s (bytes->string/utf-8 (file->bytes path)))
   (define bom? (string-prefix? s "\uFEFF"))
   (define crlf? (and (regexp-match? #rx"\r\n" s) (not (regexp-match? #rx"(^|[^\r])\n" s))))
   (define text (if bom? (substring s 1) s))
-  (values (if crlf? (string-replace text "\r\n" "\n") text)
-          (place (simple-form-path path) crlf? bom?)))
-
-;; The whole text or none of it is written, to the file a link leads to, which keeps its permissions.
-(define (write-text! s to)
-  (define path (normalize-path (place-path to)))
-  (define bits (and (file-exists? path) (file-or-directory-permissions path 'bits)))
-  (call-with-atomic-output-file path
-    (lambda (out _)
-      (when (place-bom? to) (write-string "\uFEFF" out))
-      (write-string (if (place-crlf? to) (string-replace s "\n" "\r\n") s) out)))
-  (file-or-directory-permissions path (or bits #o644)))
+  (values (if crlf? (string-replace text "\r\n" "\n") text) (form crlf? bom?)))
+(define (write-text! path s as)
+  (write-file! path
+    (lambda (out)
+      (when (form-bom? as) (write-string "\uFEFF" out))
+      (write-string (if (form-crlf? as) (string-replace s "\n" "\r\n") s) out))))
 
 ;; ---- searching --------------------------------------------------------------------------------------
 
@@ -64,7 +58,7 @@
 (define (open-notepad [path #f])
   (define document (signal (text-document)))
   (define saved (signal (editor-state-text (signal-peek document))))   ; the text as the file has it
-  (define where (signal nowhere))
+  (define as (signal plain))
   (define selection (signal '(0 . 0)))
   (define wrap? (signal #t))
   (define fixed? (signal #f))
@@ -77,8 +71,6 @@
   (define found (signal ""))                                           ; what the last search says
 
   (define unsaved? (signal-map (lambda (d s) (not (changes-empty? (changes-between s (editor-state-text d))))) document saved))
-  (define name (signal-map (lambda (w) (if (place-path w) (path->string (file-name-from-path (place-path w))) "Untitled")) where))
-  (define title (signal-map (lambda (n unsaved?) (if unsaved? (string-append n " \u2022") n)) name unsaved?))
   (define font
     (signal-map (lambda (percent fixed?)
                   (text-style-font (theme-font light-theme) (text-style #:size (/ percent 100) #:family (and fixed? 'code))))
@@ -94,41 +86,23 @@
   (define (insert! s) (text-view-run! editor (lambda (view) (view-replace view s))))
   (define (contents) (editor-state-string (signal-peek document)))
   (define (focus! el) (root-focus! (window-root window) el))
-  (define (show-text! s from)
+  (define (show-text! s form)
     (define new (text-document s))
     (with-transaction
       (signal-set! document new)
       (signal-set! saved (editor-state-text new))
-      (signal-set! where from))
+      (signal-set! as form))
     (text-view-select! editor 0 0)
     (focus! editor))
 
-  ;; ---- files: each step that a person answers takes what to do next
-  (define (tell! message e) (ask-choice window message '("OK") void #:detail (exn-message e)))
-  (define (open! path)
-    (with-handlers ([exn:fail? (lambda (e) (tell! (format "\u201C~a\u201D cannot be opened." (file-name-from-path path)) e))])
-      (define-values (s from) (read-text path))
-      (show-text! s from)))
-  (define (save-to! to next)
-    (with-handlers ([exn:fail? (lambda (e) (tell! "The text was not saved." e))])
-      (define d (signal-peek document))
-      (write-text! (editor-state-string d) to)
-      (with-transaction (signal-set! saved (editor-state-text d)) (signal-set! where to))
-      (next)))
-  (define (save-as! [next void])
-    (choose-file window 'save #:name (if (place-path (signal-peek where)) (signal-peek name) "Untitled.txt")
-                 (lambda (paths)
-                   (when paths
-                     (save-to! (struct-copy place (signal-peek where) [path (simple-form-path (first paths))]) next)))))
-  (define (save! [next void])
-    (if (place-path (signal-peek where)) (save-to! (signal-peek where) next) (save-as! next)))
-  ;; Goes on to next once the changes are saved or given up.
-  (define (leave-text! next)
-    (if (signal-peek unsaved?)
-        (ask-choice window (format "Save the changes to \u201C~a\u201D?" (signal-peek name)) '("Save" "Don\u2019t Save" "Cancel")
-                    #:detail "They are lost if you don\u2019t save them." #:default 0
-                    (lambda (answer) (case answer [(0) (save! next)] [(1) (next)] [else (void)])))
-        (next)))
+  (define files
+    (document-files (lambda () window) #:unsaved? unsaved? #:untitled "Untitled.txt"
+                    #:new! (lambda () (show-text! "" plain))
+                    #:read! (lambda (path) (call-with-values (lambda () (read-text path)) show-text!))
+                    #:write! (lambda (path)
+                               (define d (signal-peek document))
+                               (write-text! path (editor-state-string d) (signal-peek as))
+                               (signal-set! saved (editor-state-text d)))))
 
   ;; ---- find and replace
   (define (go-to! choose)
@@ -157,13 +131,6 @@
   (define searching? (signal-map non-empty-string? query))
   (define (toggle! s) (lambda () (signal-update! s not)))
   (define (zoom! next) (lambda () (signal-update! zoom (lambda (now) (or (next now) now)))))
-  (define new (action 'new "&New" #:keys '((meta #\n)) #:run (lambda () (leave-text! (lambda () (show-text! "" nowhere))))))
-  (define open
-    (action 'open "&Open\u2026" #:keys '((meta #\o))
-            #:run (lambda () (leave-text! (lambda () (choose-file window 'open (lambda (paths) (when paths (open! (first paths))))))))))
-  (define save (action 'save "&Save" #:keys '((meta #\s)) #:run save!))
-  (define save-as (action 'save-as "Save &As\u2026" #:keys '((meta shift #\s)) #:run save-as!))
-  (define close (action 'close "&Close" #:keys '((meta #\w)) #:run (lambda () (leave-text! (lambda () (window-close! window))))))
   (define undo (action 'undo "&Undo" #:keys '((meta #\z)) #:edit 'undo #:run (edit! 'undo)))
   (define redo (action 'redo "&Redo" #:keys '((meta shift #\z)) #:edit 'redo #:run (edit! 'redo)))
   (define cut (action 'cut "Cu&t" #:keys '((meta #\x)) #:edit 'cut #:run (edit! 'cut)))
@@ -205,23 +172,19 @@
   (define status
     (toolbar #:name "Status" #:style-class 'status #:visible? status?
              (text (signal-map place-text document selection) #:grow 1)
-             (text "Windows line ends" #:visible? (signal-map place-crlf? where))
+             (text "Windows line ends" #:visible? (signal-map form-crlf? as))
              (text (signal-map (lambda (percent) (format "~a%" percent)) zoom))))
 
   (define window
-    (open-window (column find-bar editor status) #:title (signal-peek title) #:width 720 #:height 560
-                 #:can-close? (lambda ()
-                                (define free? (not (signal-peek unsaved?)))
-                                (unless free? (close))
-                                free?)))
-  (define (show-title! t) (set-window-title! window t))
-  (while-attached! editor (lambda () (show-title! (signal-peek title)) (signal-observe! title show-title!)))
+    (open-window (column find-bar editor status) #:width 720 #:height 560 #:can-close? (files-can-close? files)))
+  (files-attach! files)
   (set-menu-bar!
-   (menu-bar (bar-menu "&File" new open menu-separator save save-as menu-separator close)
+   (menu-bar (bar-menu "&File" (files-new files) (files-open files) menu-separator (files-save files) (files-save-as files) menu-separator
+                       (files-close files))
              (bar-menu "&Edit" undo redo menu-separator cut copy paste select-all menu-separator
                        find next previous menu-separator time-and-date)
              (bar-menu "&View" word-wrap fixed-width menu-separator zoom-in zoom-out actual-size menu-separator status-bar)))
-  (if path (open! path) (focus! editor))
+  (if path (files-open-path! files path) (focus! editor))
   window)
 
 ;; Where the selection is, as the status bar says it. The two change one after the other, so the place is held to the text.
