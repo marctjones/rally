@@ -78,6 +78,14 @@
                 (lambda (hl el)
                   (expect "all of them are there" (rows-count (list-view-rows (part el 'list))) person-count)
                   (expect "few are in view" (< 5 (list-view-visible-rows (part el 'list)) 40) #t)))
+         (check "the scroll bar's thumb, dragged down, reaches the last person"
+                (lambda (hl el)
+                  (define l (part el 'list))
+                  (define b (element-absolute-bounds l))
+                  (define x (- (rect-right b) 4))
+                  (headless-down! hl x (+ (rect-y b) (rect-y (list-view-row-rect l 0)) 6))
+                  (headless-move! hl x (+ (rect-bottom b) 20)) (headless-up! hl x (+ (rect-bottom b) 20))
+                  (expect "at the end" (rect-bottom (list-view-row-rect l (sub1 person-count))) (rect-h b))))
          (check "a click chooses a row, and Down the next"
                 (lambda (hl el)
                   (define l (part el 'list))
@@ -138,7 +146,7 @@
                   (expect "a match" (string-suffix? (person-name (source-row-item (rows-ref rows 0))) "Turing") #t)
                   (type! hl "zz")
                   (expect "none" (said el 'count) "0 rows"))))
-        #:gaps (list (gap 218 "Several rows chosen at once") (gap 219 "Sorting by a press on a heading") (gap 153 "Rows that arrive over time"))))
+        #:gaps (list (gap 153 "Rows that arrive over time"))))
 
 ;; ---- trees ------------------------------------------------------------------------------------------
 

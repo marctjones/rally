@@ -14,7 +14,13 @@
 ;;                                           where it is taller than the view; one that fills the view already stays
 ;;   (rows-from top shift n height room)     the rows in view: (list (placed-row i y height) ...), y from the view's top
 ;;   (whole-rows top n height room)          how many rows fit when top is at the view's top, at least 1: a page
-(require racket/contract/base)
+;;
+;; For a scroll bar, a place as a fraction f of the way, 0 to 1, without the height of all the rows: the point f of the
+;; way through the rows, counted in rows, is f of the way down the view. So 0 is the start and 1 the end, whatever the
+;; rows' heights, and it is found from the rows in view alone. (rally #312)
+;;   (rows-seen top shift n height room)     (cons f how-many-rows-are-in-view, parts counted), or #f when all of them are
+;;   (settle-at f n height room)             the place that f says
+(require racket/contract/base racket/math)
 (define index/c exact-nonnegative-integer?)
 (define height/c (-> index/c (>/c 0)))
 (provide
@@ -23,6 +29,8 @@
   [settle (-> index/c real? index/c height/c (>=/c 0) (values index/c (>=/c 0)))]
   [settle-to-show (-> index/c index/c (>=/c 0) index/c height/c (>=/c 0) (values index/c (>=/c 0)))]
   [rows-from (-> index/c real? index/c height/c (>=/c 0) (listof placed-row?))]
+  [rows-seen (-> index/c (>=/c 0) index/c height/c (>=/c 0) (or/c #f (cons/c (between/c 0 1) (>=/c 0))))]
+  [settle-at (-> (between/c 0 1) index/c height/c (>=/c 0) (values index/c (>=/c 0)))]
   [whole-rows (-> index/c index/c height/c (>=/c 0) (and/c index/c positive?))]))
 
 (struct placed-row (index y height) #:transparent)
@@ -71,6 +79,42 @@
     (define h (and (< i n) (height i)))
     (if (and h (<= h left)) (loop (add1 i) (- left h) (add1 count)) (max 1 count))))
 
+(define (rows-seen top shift n height room)
+  (define rows (rows-from top shift n height room))
+  (cond
+    [(or (null? rows) (zero? room)) #f]
+    [else
+     ;; how many rows are before the point y of the view, which is in or at the end of the row p
+     (define (before p y) (+ (placed-row-index p) (/ (- y (placed-row-y p)) (placed-row-height p))))
+     (define (bottom p) (+ (placed-row-y p) (placed-row-height p)))
+     (define-values (first-row last-row) (values (car rows) (for/last ([p (in-list rows)]) p)))
+     (define start? (and (zero? (placed-row-index first-row)) (>= (placed-row-y first-row) 0)))
+     (define end? (and (= (placed-row-index last-row) (sub1 n)) (<= (bottom last-row) room)))
+     (define end-of-view (min room (bottom last-row)))
+     (define seen (- (before last-row end-of-view) (before first-row 0)))
+     ;; from the start of the view to its end, the rows before a point go from more than the same part of all of them
+     ;; to less: f is where the two are the same
+     (define (over p y) (- (before p y) (* n (/ y room))))
+     (cond
+       [(and start? end?) #f]
+       [start? (cons 0 seen)]
+       [end? (cons 1 seen)]
+       [else
+        (define at
+          (for/or ([p (in-list rows)])
+            (define-values (y0 y1) (values (max 0 (placed-row-y p)) (min room (bottom p))))
+            (define-values (o0 o1) (values (over p y0) (over p y1)))
+            (and (<= o1 0) (if (<= o0 0) y0 (+ y0 (* (- y1 y0) (/ o0 (- o0 o1))))))))
+        (cons (max 0 (min 1 (/ (or at room) room))) seen)])]))
+
+(define (settle-at f n height room)
+  (cond
+    [(zero? n) (values 0 0)]
+    [else
+     (define before (* f n))
+     (define i (min (sub1 n) (exact-floor before)))
+     (settle i (- (* (- before i) (height i)) (* f room)) n height room)]))
+
 (module+ test
   (require rackunit)
   (define hs #(10 30 20 50 10 40))      ; 160 in all
@@ -95,6 +139,16 @@
   (test-case "the rows in view, and a page"
     (check-equal? (rows-from 1 5 6 height 60) (list (placed-row 1 -5 30) (placed-row 2 25 20) (placed-row 3 45 50)))
     (check-equal? (list (whole-rows 0 6 height 60) (whole-rows 3 6 height 20) (whole-rows 5 6 height 100)) '(3 1 1)))
+  (test-case "a fraction of the way: its ends are the list's, and it says the place it was found from"
+    (check-false (rows-seen 0 0 6 height 160) "all in view")
+    (check-equal? (rows-seen 0 0 6 height 60) '(0 . 3))
+    (check-equal? (car (rows-seen 3 40 6 height 60)) 1)
+    (check-equal? (place (settle-at 0 6 height 60)) '(0 0))
+    (check-equal? (place (settle-at 1 6 height 60)) '(3 40))
+    (for ([down (in-range 1 100)])
+      (define-values (top shift) (settle 0 down 6 height 60))
+      (check-equal? (place (settle-at (car (rows-seen top shift 6 height 60)) 6 height 60)) (list top shift)))
+    (check-equal? (rows-seen 25 0 100 (lambda (i) 10) 500) '(1/2 . 50) "of equal rows, as by pixels"))
   (test-case "only the rows passed are asked"
     (define (far i) (set! asked (cons i asked)) (+ 10 (modulo i 7)))
     (set! asked '())

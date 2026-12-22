@@ -1,15 +1,25 @@
 # Rally
 
-Rally is a widget toolkit for Racket, drawn through racket/draw. It requires nothing of Rackmac; Rackmac
-depends on it (Rackmac has this repository as a submodule at `rally/`).
+Rally is a widget toolkit for Racket with its own windows on macOS (Cocoa), Linux (GTK 4) and Windows,
+drawn through racket/draw. It needs nothing from Rackmac. Breaking changes are fine until the stable release.
 
-- Design: `docs/DESIGN.md` (as built, the core redesign's changes, the idiom rules). Keep it in step with the code.
-- Layers: see `docs/DESIGN.md` section 3, the header of `main.rkt` and `tests/rally-layering-test.rkt`. A new module gets a layer
-  in that test's table. Nothing here may require racket/gui.
-- `rally-text/` is the text model (ropes, changes, undo, markers, decorations): racket/base only, nothing of Rally.
-  Rally's modules reach it through `text-lib.rkt`.
-- Tests: `raco test tests rally-text/tests` (Linux needs a display: prefix `xvfb-run -a`).
-  On a Mac nothing in them opens a window unless `RALLY_ON_SCREEN=1` or `RALLY_HIDDEN=1` is set; set one only when the person at the Mac asked for it.
-- Use the LSP tool (racket-langserver, enabled in `.claude/settings.json`) for definitions,
-  references and hover in `.rkt` files.
-- Milestones (Rally M0-M7) and issues live in this repository.
+- Design: `docs/DESIGN.md`. Keep it in step with the code. The manual is `scribblings/rally.scrbl`.
+- Public modules: `rally`, `rally/editor`, `rally/draw`, `rally/element`, `rally/test`, `rally/description`.
+  The layers are in `docs/DESIGN.md` and `tests/rally-layering-test.rkt`; a new module gets a row there.
+- `rally-text/` is the text model (racket/base only). `rally-platform/` is the OS services package.
+- Racket 9.3 is installed. Never build or install Racket.
+
+## Build and test only what changed
+
+- `nice raco make -j 2 <the files you changed>`
+- `raco test <the test files for them>`. Run the whole suite only when Marc asks.
+- Tests never open a window on Marc's Mac. Never set `RALLY_ON_SCREEN` or `RALLY_HIDDEN`, unless he asks.
+- Don't build or test while an Excise performance test is running.
+
+## Never
+
+- Open pull requests, or wait for or start GitHub CI.
+- Require `racket/gui`.
+- Leave files behind: a test that makes temporary files requires `tests/temp.rkt` first.
+
+Use the LSP tool (racket-langserver) for definitions, references and hover in `.rkt` files.

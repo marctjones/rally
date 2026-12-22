@@ -203,6 +203,7 @@
                   [#:part selected background 'subtle-hover foreground 'text]
                   [#:part selected-hover background 'subtle-pressed foreground 'text]
                   [#:part indicator background 'accent]
+                  [#:part scroll-bar background 'stroke-strong]
                   [#:part expander foreground 'text-2]
                   [#:part expander #:states (disabled) foreground 'text-disabled]
                   [#:part detail foreground 'text-2]
@@ -231,6 +232,7 @@
                   [#:part selected background 'subtle-hover foreground 'text]
                   [#:part selected-hover background 'subtle-pressed foreground 'text]
                   [#:part indicator background 'accent]
+                  [#:part scroll-bar background 'stroke-strong]
                   [#:part disabled foreground 'text-disabled])
    'tab-list
    (element-style [background #f border 'divider foreground 'text-2 radius 'radius-md]

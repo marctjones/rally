@@ -1,6 +1,7 @@
 #lang racket/base
 ;; One scroll bar for every element that scrolls (layer 4; rally #176): the thumb's place, dragging it, and a
-;; press beside it that goes a page and goes on while it is held. The scroll area and the text view share it.
+;; press beside it that goes a page and goes on while it is held. The scroll area, the text
+;; view, the data grid and the list share it.
 ;;
 ;; The bar knows nothing of what is scrolled. An element describes its bar as a `scroll-bar` value of four
 ;; procedures, and hands the bar the pointer events that fall on it:
@@ -11,7 +12,8 @@
 ;;       (place)             (cons start length) of the thumb now, from the track's start, or #f when there is
 ;;                           nothing to scroll
 ;;       (to-fraction! f)    scroll so that the thumb is f of the way along, 0 to 1
-;;       (page! way)         scroll one view back (-1) or on (1)
+;;       (page! way)         scroll one view back (-1) or on (1); 'later when the element's next layout does it, so that
+;;                           place cannot tell yet whether it moved
 ;;   (scroll-thumb track visible total fraction)   -> (cons top length): the thumb for a view of `visible` out of
 ;;                                                    `total`, at `fraction` of the way
 ;;   (scroll-bar-press! el bar at)    a press on the bar, `at` along the track from its start (y for a vertical
@@ -108,9 +110,9 @@
     (define y (on-track-at h))
     (define way (cond [(< y (car place)) -1] [(>= y (+ (car place) (cdr place))) 1] [else 0]))
     (unless (= way 0)
-      ((scroll-bar-page! bar) way)
+      (define went ((scroll-bar-page! bar) way))
       ;; at the end a page moves nothing, and there is nothing to go on with
-      (unless (equal? ((scroll-bar-place bar)) place)
+      (when (or (eq? went 'later) (not (equal? ((scroll-bar-place bar)) place)))
         (element-wake! el wait (lambda (now) (page-on! el bar (held el) now scroll-hold-step)) #:from now)))))
 
 (module+ test

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Changing a running program's code (reload.rkt, rally #151) and knowing the line that made an element (#152): programs
 ;; written to a directory, loaded, shown headless, edited and reloaded.
-(require rackunit racket/file racket/list racket/string racket/runtime-path
+(require "temp.rkt" rackunit racket/file racket/list racket/string racket/runtime-path
          "../private/element-author.rkt" "../geom.rkt" "../reload.rkt" "../root.rkt" "../signal.rkt" "../invoker.rkt" "../layout.rkt" "../view.rkt" "../host/headless.rkt" "../theme/default.rkt"
          "../private/test-kit.rkt" (only-in "../private/element.rkt" set-element-made-hook!)
          "../elements/text.rkt" "../elements/text-field.rkt" "../elements/button.rkt" "../elements/scroll-area.rkt" "../elements/list-view.rkt"

@@ -625,8 +625,9 @@ is above the view, and every other place is found by walking from there (`privat
 "how high is this row"), so only rows in view or passed on the way are ever asked, and a height that changes elsewhere
 moves nothing. `#:row-height` is a number, a function of the item, or `'content`: as high as the row's element at the
 row's width. There the walk needs the elements laid out, so moves wait for the list's layout, which carries them out in
-order. There is no total height, by choice: a scroll bar for such a list (#312) goes by rows, as the text view's goes by
-its text. A row of its own height, the separator, is one more case of it, so lists with separators scroll too.
+order. There is no total height, by choice, so the scroll bar (#312) goes by rows, as the text view's goes by its text:
+the point a fraction f of the way through the rows is f of the way down the view, which is exact at both ends and needs
+only the rows in view. The bar is drawn in the margin of the rows, so it takes no room and lays nothing out again. A row of its own height, the separator, is one more case of it, so lists with separators scroll too.
 
 Choosing several rows (#218): `#:selection 'many` adds a set of keys (`#:selected-keys`, `#:on-select-keys`)
 beside `#:selected`, which stays the current row's key in both modes, so nothing written for one row changes.
@@ -985,8 +986,8 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   press beside it goes a page, again while it is held. The bar's behaviour is one module, `private/scroll-bar.rkt`
   (#176): an element says where its thumb is and how to scroll to a fraction and by a page, and hands the bar the
   pointer events on it, measured along the bar from its track's start. A bar has an axis, so an element may have one
-  each way and holds one at a time. The scroll area (#176, #177) and the data grid (#106) use the same one. Under
-  direction `'rtl` all three put the bar for up and down on the left, and a scroll area counts its sideways offset, and
+  each way and holds one at a time. The scroll area (#176, #177), the data grid (#106) and the list (#312) use the same one. Under
+  direction `'rtl` all four put the bar for up and down on the left, and a scroll area counts its sideways offset, and
   the bottom bar's track, from the right (#182); the grid's columns run from the left either way. A held
   page stops when a page moves nothing, so no clock runs at an end.
 - **An overlay** is a tree of its own under the window, so it would read as the window does, not as the part of
