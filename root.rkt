@@ -89,6 +89,8 @@
   [root-dragged (-> root? (or/c #f drag-data?))]
   [root-drag-ended! (-> root? (or/c #f drop-action/c) void?)]
   [rename set-root-drag-out! root-set-drag-out! (-> root? (-> drag? any/c) void?)]
+  [root-drag-preview (-> root? (or/c #f element?))]
+  [root-paint-element! (-> root? element? any/c void?)]
   [root-perform! (->* (root? procedure?) (#:from (or/c #f element?)) any)]
   [root-edits (->* (root?) (#:from (or/c #f element?)) edits/c)]
   [root-caret-rect (-> root? (or/c #f rect?))]
@@ -686,7 +688,7 @@
 
 ;; source: the element it began in, or #f for one from elsewhere; given: its drag, or #f; at: (cons x y) in the surface,
 ;; or #f while it is elsewhere; target, action: what takes it there, and how; out?: the system has it.
-(struct dragging (source given data actions [at #:mutable] [mods #:mutable] [target #:mutable] [action #:mutable]
+(struct dragging (source given data [actions #:mutable] [at #:mutable] [mods #:mutable] [target #:mutable] [action #:mutable]
                          [out? #:mutable] [scroll-at #:mutable] [preview-at #:auto #:mutable]))
 (define drag-start 5)            ; how far a press moves before it drags
 (define drag-scroll-edge 20)     ; how near its edge what scrolls does so under a drag
@@ -752,7 +754,18 @@
        (begin (set-dragging-out?! d #t) (root-drag-leave! r) (close-preview! r d) #t)))
 (define (close-preview! r d)
   (define preview (and (dragging-given d) (drag-preview (dragging-given d))))
-  (when preview (root-close-overlay! r preview)))
+  (when (and preview (root-element-overlay r preview)) (root-close-overlay! r preview)))
+;; The preview on show, for a host that gives the drag to the system.
+(define (root-drag-preview r)
+  (define d (root-dragging r))
+  (define preview (and d (dragging-given d) (drag-preview (dragging-given d))))
+  (and preview (root-element-overlay r preview) preview))
+;; el and what is in it alone, with its top left at g's.
+(define (root-paint-element! r el g)
+  (define b (element-bounds el))
+  (paint-element el g (rect 0 0 (rect-w b) (rect-h b)) (- (rect-x b)) (- (rect-y b)) #f)
+  (void))
+(define (root-element-overlay r el) (findf (lambda (o) (eq? (overlay-element o) el)) (root-overlays r)))
 ;; What shows what is dragged goes clear of the pointer.
 (define (preview-place x y) (rect (+ x 12) (+ y 12) 0 0))
 
@@ -768,8 +781,11 @@
   (aim! r d target action)
   action)
 (define (the-drag! r data actions)
-  (or (root-dragging r)
-      (let ([d (dragging #f #f data actions #f '() #f #f #f #f)]) (set-root-dragging! r d) d)))
+  (define d (or (root-dragging r)
+                (let ([d (dragging #f #f data actions #f '() #f #f #f #f)]) (set-root-dragging! r d) d)))
+  ;; what its source allows changes with the keys held
+  (unless (dragging-source d) (set-dragging-actions! d actions))
+  d)
 
 ;; The nearest element there that takes the drag, and how it would.
 (define (find-target r d)

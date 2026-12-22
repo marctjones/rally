@@ -879,4 +879,6 @@
            screens set-fullscreen! set-cursor!
            ;; the system answers at once
            (lambda (on-text) (on-text (clipboard-text)))
-           window-place to-front!))
+           window-place to-front!
+           ;; dragging to and from other applications: rally #16
+           (lambda (w data actions picture) #f) void))

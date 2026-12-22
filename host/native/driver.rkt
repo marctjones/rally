@@ -41,7 +41,8 @@
 ;; (window-request-frame!), and the backend's frame clock answers with a host-frame event, so a
 ;; burst of input costs one frame per vsync.
 (require racket/contract/base racket/list racket/math racket/class racket/draw
-         "../../action.rkt" "../../invoker.rkt" "../../signal.rkt" "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt"
+         "../../action.rkt" "../../invoker.rkt" "../../signal.rkt" "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt" "../../drag.rkt"
+         (only-in "../../keys.rkt" current-key-os)
          "../../accessibility-bridge.rkt" (only-in "../../input.rkt" set-system-clipboard! clipboard) "backend.rkt" "placement.rkt")
 
 (struct native-window (backend handle root [bitmap #:mutable] [pending? #:mutable]
@@ -149,6 +150,7 @@
   (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate owner modal? 'default))
   (set-box! nw-box nw)
   (hash-set! windows handle nw)
+  (root-set-drag-out! r (lambda (d) (hand-out! nw d)))
   (attach-bridge! nw)
   (when modal? (let-go-of-pointer! (native-window-root owner)))
   (when (eq? state 'fullscreen) ((backend-window-set-fullscreen! b) handle (or screen1 0)))
@@ -286,6 +288,7 @@
      (for ([nw (in-hash-values windows)] #:when (native-window-follow nw))
        (define t (perform #:default #f (native-window-follow nw) (host-appearance-mode e)))
        (when t (root-set-theme! (native-window-root nw) t)))]
+    [(host-drag-ended? e) (handed-back! (host-drag-ended-action e))]
     [else
      (define nw (window-of (event-window e)))
      (when nw
@@ -312,6 +315,22 @@
                          #:mods (host-wheel-mods e))]
          [(host-key? e) (root-key! r (host-key-type e) (host-key-key e) #:mods (host-key-mods e))]
          [(host-text? e) (text-input! r e)]
+         ;; a window that waits for a modal one takes no drop
+         [(host-drag-over? e)
+          (define-values (data actions)
+            (if waits-for (values #f '()) (told (host-drag-over-data e) (host-drag-over-actions e) (host-drag-over-mods e))))
+          (unless data (root-drag-leave! r))
+          ((backend-window-answer-drag! (native-window-backend nw)) (native-window-handle nw)
+           (and data (root-drag-over! r (host-drag-over-x e) (host-drag-over-y e) data #:actions actions
+                                      #:mods (host-drag-over-mods e))))]
+         [(host-drag-leave? e) (root-drag-leave! r)]
+         [(host-drop? e)
+          (define-values (data actions)
+            (if waits-for (values #f '()) (told (host-drop-data e) (host-drop-actions e) (host-drop-mods e))))
+          (unless data (root-drag-leave! r))
+          (define done
+            (and data (root-drop! r (host-drop-x e) (host-drop-y e) data #:actions actions #:mods (host-drop-mods e))))
+          (when (and out (eq? (host-drop-data e) 'own)) (set-outgoing-done! out done))]
          [(host-focus? e)
           (when (and waits-for (host-focus-in? e)) (native-window-to-front! waits-for))
           (perform (native-window-on-activate nw) (host-focus-in? e))]
@@ -338,12 +357,52 @@
         [(host-accessibility-action? e) (host-accessibility-action-window e)]
         [(host-file-chosen? e) (host-file-chosen-window e)]
         [(host-choice-made? e) (host-choice-made-window e)]
+        [(host-drag-over? e) (host-drag-over-window e)] [(host-drag-leave? e) (host-drag-leave-window e)]
+        [(host-drop? e) (host-drop-window e)]
         [else #f]))
 
 ;; An input method's composition and committed text go to the focused element, which draws the
 ;; composition inline.
 (define (text-input! r e)
   (root-text-input! r (host-text-type e) (host-text-text e) #:start (host-text-start e) #:length (host-text-length e)))
+
+;; ---- drags the system has (rally #16) ------------------------------------------------------------------
+
+;; The drag a window handed to the system, while the system has it: there is one pointer, so one at most. done: what
+;; a window of this process did with it, or 'elsewhere, when only the system can say.
+(struct outgoing (window drag [done #:mutable]))
+(define out #f)
+
+(define (hand-out! nw d)
+  (define took? ((backend-window-begin-drag! (native-window-backend nw)) (native-window-handle nw) (drag-dragged d) (drag-actions d)
+                                                                         (preview-picture nw)))
+  (when took? (set! out (outgoing nw d 'elsewhere)))
+  took?)
+(define (handed-back! action)
+  (define o out)
+  (set! out #f)
+  (when (and o (not (native-window-closed? (outgoing-window o))))
+    (define done (outgoing-done o))
+    (root-drag-ended! (native-window-root (outgoing-window o)) (if (eq? done 'elsewhere) action done))))
+
+;; The drag's preview as a picture, or #f when it has none or was not laid out yet.
+(define (preview-picture nw)
+  (define r (native-window-root nw))
+  (define el (root-drag-preview r))
+  (define-values (w h) (if el (let ([b (element-bounds el)]) (values (exact-ceiling (rect-w b)) (exact-ceiling (rect-h b)))) (values 0 0)))
+  (and (positive? w) (positive? h)
+       (let ([bm (make-bitmap w h #:backing-scale ((backend-window-scale (native-window-backend nw)) (native-window-handle nw)))])
+         (root-paint-element! r el (image-gfx bm))
+         bm)))
+
+;; What a drag the system tells of carries, and what may be done with it; #f for this process's own when it is over.
+;; What comes from another application is copied, and moved only when the person holds the key for that (as the
+;; systems do between applications): a target that would take either must not make the other one lose it.
+(define (told data actions mods)
+  (define move-key (if (eq? (current-key-os) 'macosx) 'meta 'shift))
+  (cond [(eq? data 'own) (values (and out (drag-dragged (outgoing-drag out))) actions)]
+        [(and (memq 'copy actions) (memq 'move actions)) (values data (if (memq move-key mods) '(move) '(copy)))]
+        [else (values data actions)]))
 
 ;; ---- work for the host's thread: queued thunks, timers, file dialogs ---------------------------
 
