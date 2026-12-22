@@ -351,8 +351,10 @@ keys are pure functions over that data, so they are right in any script and agre
   draws them. `pango-text.rkt` is the only one, over the Pango that `racket/draw` loads (Marc, 2026-12-20: Pango
   through the foreign interface). `current-text-shaper` holds it, so another host can bring CoreText or Skia.
 - A layout is drawn by the shaper that measured it, straight onto the image. `racket/draw`'s own text drawing picks
-  other fallback fonts and does not say where its glyphs went. So a layout draws on images only for now (#165), and
-  a recording `gfx` (#134) must record it as an operation of its own.
+  other fallback fonts and does not say where its glyphs went. On a surface that is not an image, a printer's or a
+  PDF's, whose Cairo context `racket/draw` does not give out, the layout's own glyphs are filled as outlines, and
+  colour emoji are drawn as images (#165); the text in such a PDF cannot be searched (#202). A recording `gfx` (#134)
+  records a layout as an operation of its own.
 - A flow asks a decoration source that is a procedure about blocks of 1,024 characters, once each, and answers the
   smaller ranges it needs from them: a source may read a whole line to answer, and a long line is asked about often.
 - Grapheme boundaries come from `rally-text` everywhere, not from Pango, whose rules differ in Indic scripts: the

@@ -2080,7 +2080,20 @@ no line break. Runs that differ only in @racket[ink] are shaped as one, so a col
 @racket[styled-run] that is only room, for something that the caller draws there. It is one character of the text, U+FFFC,
 @racket[width] wide, and goes @racket[ascent] over the baseline and @racket[descent] under it.}
 @defproc[(draw-text-layout! [g gfx?] [layout text-layout?] [x real?] [y real?]) void?]{Draws the layout with its top
-left corner at @racket[x], @racket[y]. The surface must be an image's; every host's is.}
+left corner at @racket[x], @racket[y]. On an image, which every host's surface is, the system's own glyph drawing is used.
+On a printer or in a PDF the glyphs, the same ones in the same places, are filled as outlines, and colour emoji are drawn as
+images, so the text in the PDF cannot be selected or searched.
+
+@examples[#:eval ev #:label "A page of a PDF:"
+(require racket/class (only-in racket/draw pdf-dc%) (only-in rally/gfx ->gfx))
+(define out (open-output-bytes))
+(define pdf (new pdf-dc% [interactive #f] [use-paper-bbox #f] [width 200] [height 60] [output out]))
+(send* pdf (start-doc "note") (start-page))
+(draw-text-layout! (->gfx pdf)
+                   (lay-out-text pango-shaper (list (styled-run "A note" (make-font #:size 12) "black")))
+                   10 10)
+(send* pdf (end-page) (end-doc))
+(subbytes (get-output-bytes out) 0 4)]}
 @defproc[(draw-text-layout-line! [g gfx?] [layout text-layout?] [line exact-nonnegative-integer?] [x real?] [y real?]) void?]{
 Draws one line, counted from 0, with its top at @racket[y].}
 @deftogether[(@defproc[(text-layout? [v any/c]) boolean?]
