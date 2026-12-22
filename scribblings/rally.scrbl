@@ -395,7 +395,8 @@ With no theme given it is the one from @racket[set-theme-source!], or else @rack
 @deftogether[(@defthing[default-theme theme?] @defthing[default-metrics hash?] @defthing[default-axes hash?]
               @defthing[default-text-styles hash?])]{What
 @racket[make-theme] starts from. The axes are what a theme was made
-for, such as @racket['scheme] and @racket['density]. Among the metrics are @racket['control-height], a button's or a field's;
+for, such as @racket['scheme], @racket['density] and @racket['springy-scrolling?], whether what fingers scroll gives way past its
+end. Among the metrics are @racket['control-height], a button's or a field's;
 @racket['mark-size], how high a check box, a radio button, a switch and a slider's thumb are; and @racket['list-inset], how far a
 list's or a menu's text is from its sides.}
 @defproc[(set-theme-source! [source (or/c #f (-> theme?))]) void?]{Sets the theme of every window and drawing that is
@@ -743,6 +744,9 @@ its own width where that is more, and scrolls sideways as well, by the wheel and
 The bars are there only when the child does not fit, and take their room from the view; the child is drawn, and
 takes the pointer, only inside the view. The bar for up and down is on the right, and on the left when the
 @racket[#:direction] is @racket['rtl]; a view that scrolls sideways then starts at the child's right end.
+
+With the theme's axis @racket['springy-scrolling?], as on macOS, two fingers on a trackpad pull the child past its end, and it
+springs back when they let go. Reduced motion turns that off. @racket[scroll-area-offset] stays at the end meanwhile.
 
 It clips the child, so it is a @tech{repaint boundary}, and a @tech{relayout boundary} wherever its own size is fixed
 by what holds it (a pane, a growing child of a column).}
@@ -2628,6 +2632,10 @@ Text properties with the names that @racketmodname[rally/rally-text/main] gives 
 on, are shown in every view, and what is copied or dragged goes to other programs as HTML and RTF beside the plain text.
 With @racket[styled?] a paste or a drop also takes them from HTML or RTF; without it, the default, pasted text takes the
 style of the text around it.
+
+@racket[on-zoom] is called with what to multiply the text's size by, when a person pinches on a trackpad or turns the wheel with
+Command held (Ctrl on Windows and Linux). The program changes the @racket[#:font], as with a signal of a
+@racket[text-style] whose @racket[#:size] is the zoom, and the text under the pointer stays where it is.
 
 The selection can be dragged, and dropped text goes in where the pointer is, as in a @racket[text-field]. A view that is
 @racket[read-only?], or whose document's filters refuse the edit, takes no drop, and what is dragged out of it is a copy.}
@@ -4516,6 +4524,9 @@ along @racket[axis], Home and End choose among items that the element draws itse
                               [#:current current (or/c #f exact-nonnegative-integer?)] [#:select! select! (-> exact-nonnegative-integer? any)]
                               [#:enabled? enabled? (-> exact-nonnegative-integer? any/c) (lambda (i) #t)]) boolean?]{A letter or digit
 chooses the next item whose label starts with it. Those typed within a second of each other are one word.}
+@defproc[(zoom-behavior [el element?] [e event?] [zoom! (-> (and/c real? positive?) any)]) boolean?]{A pinch on a trackpad, and
+the wheel with Command held (Ctrl on Windows and Linux), run @racket[zoom!] with what to multiply the scale by. The program
+keeps the scale and its limits.}
 
 @examples[#:eval ev #:label "A row of colours, chosen with the arrow keys, by name, or by a press:"
 (define colours '("red" "green" "blue"))

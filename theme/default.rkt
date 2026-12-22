@@ -447,7 +447,7 @@
    #:axes (hasheq 'scheme scheme 'density density 'os os 'reduced-motion? reduced-motion? 'reduced-transparency? reduced-transparency?
                   'primary-modifier (if (eq? os 'macos) 'cmd 'ctrl)
                   'dialog-buttons (if (eq? os 'windows) '(ok cancel) '(cancel ok))
-                  'overlay-scrollbars? (eq? os 'macos))
+                  'overlay-scrollbars? (eq? os 'macos) 'springy-scrolling? (and (eq? os 'macos) (not reduced-motion?)))
    #:colors (case scheme
               [(high-contrast) (high-contrast-colors hc-black)]
               [(high-contrast-light) (high-contrast-colors hc-white)]

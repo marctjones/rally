@@ -12,12 +12,15 @@
 ;; A thumb is dragged, and a press beside it goes a view at a time, and on while it is held
 ;; (private/scroll-bar.rkt, shared with the text view and the data grid).
 ;;
+;; Under a theme with 'springy-scrolling? fingers on a trackpad pull the content past its end, and it springs back
+;; (private/overscroll.rkt). The offset stays at the end meanwhile.
+;;
 ;; Right to left, a view that scrolls sideways starts at the content's right end, and offset-x counts from there.
 ;;
 ;;   (scroll-area #:grow 1 content)    (scroll-area #:scroll 'both content)
 ;;   (scroll-area-offset el)  (scroll-area-offset-x el)  (scroll-area-scroll-to! el y [x])
 (require racket/contract/base racket/math racket/list "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../layout.rkt"
-         "../root.rkt" "../input.rkt" "../controls/base.rkt" "../private/scroll-bar.rkt")
+         "../root.rkt" "../input.rkt" "../controls/base.rkt" "../private/scroll-bar.rkt" "../private/overscroll.rkt")
 (provide scroll-area scroll-area-type scroll-area-style-names
          (contract-out
           [scroll-area? (-> any/c boolean?)]
@@ -92,30 +95,37 @@
      (define off-x (held-to (offset-x el) (- (size-w s) vw)))
      (hash-set! (data el) 'offset off)
      (hash-set! (data el) 'offset-x off-x)
+     (define over (exact-round (overscroll-shown! el 'pull vh)))
+     (define over-x (exact-round (overscroll-shown! el 'pull-x vw)))
      ;; content that grew in place moves the thumbs, which are the area's own to paint
-     (define bars (list (and down (list vh (size-h s) off)) (and across (list vw (size-w s) off-x))))
+     (define bars (list (and down (list vh (size-h s) off over)) (and across (list vw (size-w s) off-x over-x))))
      (unless (equal? bars (hash-ref (data el) 'bars bars)) (invalidate! el '(paint)))
      (hash-set! (data el) 'bars bars)
-     (place-child! kid (if (rtl? el) (+ left (round (- vw (size-w s))) off-x) (- off-x)) (- off))
+     (hash-set! (data el) 'over over)
+     (hash-set! (data el) 'over-x over-x)
+     (define x (+ off-x over-x))
+     (place-child! kid (if (rtl? el) (+ left (round (- vw (size-w s))) x) (- x)) (- (+ off over)))
      outer]))
 
 ;; The area's bars, for private/scroll-bar.rkt. While a thumb is held it is where the pointer has it, not
-;; where the offset, a whole number of pixels, would put it.
+;; where the offset, a whole number of pixels, would put it. Past an end it is shorter, by as much as shows there.
+(define (thumb-of el view content over dragged offset most)
+  (scroll-thumb view view (+ content (abs (hash-ref (data el) over 0))) (or dragged (/ offset (max 1 most)))))
 (define (page-of view) (max wheel-step (- view (* 2 wheel-step))))
 (define (bar-down el)
   (scroll-bar 'vertical (lambda () (view-h el))
               (lambda ()
                 (and (hash-ref (data el) 'bar? #f)
-                     (scroll-thumb (view-h el) (view-h el) (size-h (content-size el))
-                                   (or (scroll-bar-dragged el 'vertical) (/ (offset el) (max 1 (max-offset el)))))))
+                     (thumb-of el (view-h el) (size-h (content-size el)) 'over
+                               (scroll-bar-dragged el 'vertical) (offset el) (max-offset el))))
               (lambda (fraction) (scroll-area-scroll-to! el (* fraction (max-offset el))))
               (lambda (way) (scroll-area-scroll-to! el (+ (offset el) (* way (page-of (view-h el))))))))
 (define (bar-across el)
   (scroll-bar 'horizontal (lambda () (view-w el))
               (lambda ()
                 (and (hash-ref (data el) 'bar-x? #f)
-                     (scroll-thumb (view-w el) (view-w el) (size-w (content-size el))
-                                   (or (scroll-bar-dragged el 'horizontal) (/ (offset-x el) (max 1 (max-offset-x el)))))))
+                     (thumb-of el (view-w el) (size-w (content-size el)) 'over-x
+                               (scroll-bar-dragged el 'horizontal) (offset-x el) (max-offset-x el))))
               (lambda (fraction) (scroll-area-scroll-to! el (offset el) (* fraction (max-offset-x el))))
               (lambda (way) (scroll-area-scroll-to! el (offset el) (+ (offset-x el) (* way (page-of (view-w el))))))))
 
@@ -141,20 +151,30 @@
          [(end) (scroll-area-scroll-to! el (max-offset el))]
          [else #f])))
 
-;; Where the wheel takes an offset, a whole number of pixels: what is left of one is kept for the next, since a
-;; trackpad moved slowly asks for less than a pixel at a time.
-(define (wheeled! el key from by)
+;; The wheel moves an offset, from where it is, by pixels: -> how many of those were past the end. An offset is a whole
+;; number of pixels, and what is left of one is kept for the next event, since a trackpad moved slowly asks for less than
+;; a pixel at a time.
+(define (wheel-by! el key from by most go!)
   (define to (+ from (hash-ref (data el) key 0) by))
-  (define whole (exact-round to))
-  (hash-set! (data el) key (- to whole))
-  whole)
+  (define held (max 0 (min to most)))
+  (define whole (exact-round held))
+  (hash-set! (data el) key (- held whole))
+  (go! whole)
+  (- to held))
+(define (on-wheel el e)
+  (define dy (* wheel-step (wheel-event-dy e)))
+  (define dx (onward el (* wheel-step (wheel-event-dx e))))
+  (define springy? (overscroll-on? el))
+  ;; fingers never go quite straight: only the way they mostly go is pulled past an end
+  (overscroll-wheel! el 'pull dy (view-h el) e #:springy? (and springy? (hash-ref (data el) 'bar? #f) (>= (abs dy) (abs dx)))
+                     (lambda (by) (wheel-by! el 'rest (offset el) by (max-offset el) (lambda (y) (scroll-area-scroll-to! el y)))))
+  (when (both? el)
+    (overscroll-wheel! el 'pull-x dx (view-w el) e #:springy? (and springy? (hash-ref (data el) 'bar-x? #f) (> (abs dx) (abs dy)))
+                       (lambda (by) (wheel-by! el 'rest-x (offset-x el) by (max-offset-x el) (lambda (x) (scroll-area-scroll-to! el (offset el) x)))))))
 
 (define (on-event el e)
   (case (event-type e)
-    [(wheel)
-     (scroll-area-scroll-to! el (wheeled! el 'rest (offset el) (* wheel-step (wheel-event-dy e)))
-                             (and (both? el) (wheeled! el 'rest-x (offset-x el) (onward el (* wheel-step (wheel-event-dx e))))))
-     #t]
+    [(wheel) (on-wheel el e) #t]
     [(key-down) (on-key el e)]
     ;; a press on a bar: the strips are the area's own, the view is laid out beside them. The corner
     ;; between two bars is no one's.

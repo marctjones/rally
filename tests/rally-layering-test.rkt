@@ -159,6 +159,7 @@
    "elements/grid-view.rkt" 4
    "controls/data-grid.rkt" 4
    "private/scroll-bar.rkt" 4
+   "private/overscroll.rkt" 4
    "private/view-kinds.rkt" 4
    "describe.rkt" 4
    "controls/description-view.rkt" 4

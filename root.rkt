@@ -186,7 +186,8 @@
               [work #:mutable]          ; while one is there: (list start layouts records damage) of the frame going on, or #f
               [leaving #:mutable]       ; elements taken out since the last frame, newest first (leaving structs)
               [ghosts #:mutable]        ; what still shows of those that left (ghost structs)
-              [resized? #:mutable]))    ; whether the surface has another size than in the last frame
+              [resized? #:mutable]      ; whether the surface has another size than in the last frame
+              [scrolling #:mutable]))   ; what fingers scroll: where they began and up from it, or '()
 
 ;; For a tool that looks at a window while it is used (inspector.rkt). Each procedure runs through the invoker, and none may
 ;; change the tree while it runs.
@@ -243,7 +244,7 @@
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void] #:clock [clock current-inexact-milliseconds])
   (check-free! 'make-root el)
-  (define r (root el (make-weak-hasheq) '() (hasheq) (hasheq) '() #f 0 w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) #t clock #f #f (hasheq) #f '() '() '() #f #f #f '() '() #f))
+  (define r (root el (make-weak-hasheq) '() (hasheq) (hasheq) '() #f 0 w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) #t clock #f #f (hasheq) #f '() '() '() #f #f #f '() '() #f '()))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
@@ -1397,6 +1398,7 @@
 ;; before then (a pane that moves) keeps the focus. One that lost it hears 'blur. This is also where a
 ;; focus given ahead of its element (root-focus!) is settled: the element is there by now, or it is let go.
 (define (let-go-of-gone! r)
+  (set-root-scrolling! r (filter (lambda (a) (still-in r a)) (root-scrolling r)))
   (set-root-focus-awaited?! r #f)
   (define (gone? el) (and el (not (still-in r el))))
   (when (gone? (root-capture r)) (release-capture! r))
@@ -1492,7 +1494,13 @@
      (when (and (still-in r cap) (not (let ([h (root-hover r)]) (and h (memq cap (cons h (element-ancestors h)))))))
        (tell-left! r cap))]
     [(wheel) (dismiss-suggestions! r target)
-             (when target (route! r target e))]))
+             (define to (scroll-target! r target (wheel-event-phase e)))
+             (when to (route! r to e))]))
+;; A scroll stays with what it began on until the next begins, momentum and all, whatever has come under the pointer since:
+;; the end of it is for the element that heard the beginning. When that one is gone, what held it goes on.
+(define (scroll-target! r target phase)
+  (when (eq? phase 'began) (set-root-scrolling! r (if target (cons target (element-ancestors target)) '())))
+  (or (and phase (findf (lambda (a) (still-in r a)) (root-scrolling r))) target))
 
 ;; The system recognised a gesture at (x, y): it goes to what is there and up from it (input.rkt's gesture-event).
 (define (root-gesture! r type x y #:phase [phase #f] #:scale [scale 1] #:angle [angle 0] #:direction [direction #f]

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The behaviours an element type composes (behavior.rkt, rally #143), in a type of a program's own.
 (require rackunit racket/list
-         "../private/element-author.rkt" "../semantics.rkt" "../geom.rkt" "../behavior.rkt" "../layout.rkt" "../root.rkt" "../host/headless.rkt" "../theme/default.rkt"
+         "../private/element-author.rkt" "../semantics.rkt" "../geom.rkt" "../behavior.rkt" "../input.rkt" "../layout.rkt" "../root.rkt" "../host/headless.rkt" "../theme/default.rkt"
          "../elements/button.rkt")
 
 (define names '("Amber" "Azure" "Beige" "New Rose" "New Sand" "Teal"))
@@ -92,3 +92,15 @@
   (root-pointer! r 'pointer-down 10 10) (noted)
   (remove-child! box w) (wait)
   (check-equal? (noted) '()))
+
+(test-case "a pinch and the wheel with the shortcut key say how much to zoom by; the plain wheel does not (#384)"
+  (define el (palette))
+  (define heard '())
+  (define (zoom? e) (zoom-behavior el e (lambda (by) (set! heard (cons by heard)))))
+  (check-true (zoom? (make-gesture-event 'pinch #:phase 'changed #:scale 1.25)))
+  (check-true (zoom? (make-gesture-event 'pinch #:phase 'ended)) "used, and nothing to do")
+  (check-equal? heard '(1.25))
+  (check-false (zoom? (make-wheel-event #:dy 3)))
+  (check-false (zoom? (make-gesture-event 'rotate #:angle 5)))
+  (check-true (zoom? (make-wheel-event #:dy (- wheel-notch) #:mods (list (shortcut-mod)))))
+  (check-= (car heard) 1.1 1e-9))

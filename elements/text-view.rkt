@@ -20,6 +20,9 @@
 ;;                       either way, and copied as HTML and RTF beside the text
 ;;       #:on-selection  (lambda (from to) ...) after the selection changes: the ends of its main range
 ;;       #:on-scroll     (lambda (position) ...) after another row is the top one: where in the text it starts
+;;       #:on-zoom       (lambda (by) ...) when a pinch, or the wheel with Command or Control, asks for text that many times as
+;;                       large (behavior.rkt's zoom-behavior): the program changes its #:font. What is under the pointer
+;;                       stays there. #f: those do not zoom (#384)
 ;;       #:completions   (lambda (document position) ...) says what could be typed at the caret: a (completions from
 ;;                       choices) of text-view-state.rkt, or #f. It is asked as the person types a word, and by the command
 ;;                       'complete, on a thread of its own; an answer for a text or a caret that has changed since
@@ -63,7 +66,7 @@
          "../signal.rkt" "../invoker.rkt" "../item-source.rkt" "list-view.rkt"
          "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) (only-in "../edit-menu.rkt" edit-menu edit-commands) "../text-lib.rkt" (only-in "../words.rkt" word)
          "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt"
-         "../controls/base.rkt" "../private/scroll-bar.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt")
+         "../controls/base.rkt" "../behavior.rkt" "../private/scroll-bar.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt")
 (define position/c exact-nonnegative-integer?)
 (provide text-view text-view-type text-view-style-names
          (contract-out
@@ -618,13 +621,8 @@
        (define-values (p side) (position-at el (event-x e) (event-y e)))
        (set-view! el (view-move (view el) p side)))
      (let-go! el) #f]
-    [(wheel)
-     (define s (text-view-state-of el))
-     (define moved (view-scroll s (flow-of el) (* wheel-step (wheel-event-dy e)) (view-height el)))
-     (set-view! el #:reveal? #f
-                (if (property el 'wrap?) moved
-                    (struct-copy text-view-state moved [scroll-x (max 0 (+ (text-view-state-scroll-x moved) (* wheel-step (wheel-event-dx e))))])))
-     #t]
+    [(pinch) (zoom el e)]
+    [(wheel) (or (zoom el e) (wheel! el e))]
     [(focus) (invalidate! el '(paint)) #f]
     [(blur)
      (let-go! el)
@@ -632,7 +630,46 @@
      (put! el 'view (struct-copy text-view-state (view el) [preedit #f]))
      (invalidate! el '(arrange paint)) #f]
     [else #f]))
+(define (wheel! el e)
+  (define s (text-view-state-of el))
+  (define moved (view-scroll s (flow-of el) (* wheel-step (wheel-event-dy e)) (view-height el)))
+  (set-view! el #:reveal? #f
+             (if (property el 'wrap?) moved
+                 (struct-copy text-view-state moved [scroll-x (max 0 (+ (text-view-state-scroll-x moved) (* wheel-step (wheel-event-dx e))))])))
+  #t)
 
+;; ---- zooming (#384) ---------------------------------------------------------------------------------
+
+;; Whether e asks for another size of text, which is the program's to give.
+(define (zoom el e)
+  (and (property el 'on-zoom)
+       (zoom-behavior el e (lambda (by) (pin! el (event-x e) (event-y e)) (run-callback! el 'on-zoom by)))))
+;; 'pinned, in the element's data: what was at the pointer before the text changed its size, until the next layout has put it
+;; there again. A position; where across the view it was; and the point of its row, as a part of its height, that was at y.
+(struct pinned (position side x part y))
+(define (pin! el x y)
+  (define s (text-view-state-of el))
+  (when (and (laid-out? el) (not (ref el 'pinned)) (not (text-view-state-preedit s)))
+    (define f (flow-of el))
+    (define-values (p side) (position-at el x y))
+    (define r (flow-row-at f p side))
+    (define r+y (assq r (rows-in-view el f)))
+    (when r+y
+      (put! el 'pinned (pinned p side (- (flow-caret-x f r p side) (text-view-state-scroll-x s)) (/ (- y (cdr r+y)) (max 1 (flow-row-height r))) y))
+      (invalidate! el '(arrange)))))
+(define (settle-zoom! el)
+  (define was (ref el 'pinned))
+  (when was
+    (put! el 'pinned #f)
+    (define s (text-view-state-of el))
+    (define f (flow-of el))
+    (define p (min (pinned-position was) (rope-length (text-flow-text f))))
+    (define r (flow-row-at f p (pinned-side was)))
+    (define down (+ pad (* (pinned-part was) (flow-row-height r)) (- (pinned-y was))))
+    (define scrolled (view-scroll (struct-copy text-view-state s [top (flow-row-start r)] [offset 0]) f down (view-height el)))
+    (put! el 'revealed? #f)
+    (put! el 'view (if (property el 'wrap?) scrolled
+                       (struct-copy text-view-state scrolled [scroll-x (max 0 (- (flow-caret-x f r p (pinned-side was)) (pinned-x was)))])))))
 
 ;; ---- elements in the text ---------------------------------------------------------------------------
 
@@ -731,7 +768,7 @@
   (size 200 (if lines (+ (* 2 pad) (* lines (ceiling (* line (property el 'line-spacing))))) 100)))
 (define (lay-out el c)
   (define s (constraints-clamp c (natural-size el)))
-  (dynamic-wind (lambda () (put! el 'laying s)) (lambda () (settle-scroll! el) (lay-inlines! el)) (lambda () (put! el 'laying #f)))
+  (dynamic-wind (lambda () (put! el 'laying s)) (lambda () (settle-scroll! el) (settle-zoom! el) (lay-inlines! el)) (lambda () (put! el 'laying #f)))
   s)
 
 ;; ---- painting -------------------------------------------------------------------------------------
@@ -1084,6 +1121,7 @@
                             [on-change #f #:contract (or/c #f (takes/c (-> editor-state? transaction? any)))]
                             [on-selection #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? exact-nonnegative-integer? any)))]
                             [on-scroll #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? any)))]
+                            [on-zoom #f #:contract (or/c #f (takes/c (-> (and/c real? positive?) any)))]
                             [on-gutter #f #:contract (or/c #f (takes/c (-> symbol? exact-positive-integer? any)))]
                             [completions #f accessibility #:contract (or/c #f (takes/c (-> editor-state? exact-nonnegative-integer? any/c)))]
                             [overlay #f paint #:contract (or/c #f (takes/c (-> gfx? procedure? any)))]))

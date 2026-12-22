@@ -833,7 +833,7 @@ and `#:validate` says what is wrong with a value, or `#f`. The value goes one wa
 ### Behaviours (#143)
 
 Element types do not inherit. What several of them do with an event is a function in `behavior.rkt` (layer 3) that an
-`#:on-event` composes: `press-behavior`, `hold-behavior`, `roving-behavior`, `type-ahead-behavior`. A behaviour answers whether it
+`#:on-event` composes: `press-behavior`, `hold-behavior`, `roving-behavior`, `type-ahead-behavior`, `zoom-behavior`. A behaviour answers whether it
 used the event, keeps what it needs between events in the element's data, and draws nothing. The button, the lists, the dock's
 tabs and the stepper use them, so a type of an application's own acts as they do. A number field (`controls/number-field.rkt`,
 #212) is a text field with `#:on-step` and a `stepper` beside it.
@@ -1247,6 +1247,14 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   direction `'rtl` all four put the bar for up and down on the left, and a scroll area counts its sideways offset, and
   the bottom bar's track, from the right (#182); the grid's columns run from the left either way. A held
   page stops when a page moves nothing, so no clock runs at an end.
+- **Springy scrolling** (#384) is the scroll area's, under a theme with `'springy-scrolling?` (macOS) and without reduced
+  motion. Two fingers pull the content past its end, less the further it goes, and it springs back; a flick that arrives at
+  the end runs past it at its own speed. The offset stays at the end, and what shows past it is a number of its own
+  (`private/overscroll.rkt`), so nothing that reads the offset sees it. It needs a scroll's phases, which only macOS tells.
+  The root sends all of one scroll, with its momentum, to the element that heard it begin.
+- **Zooming a text** (#384). `#:on-zoom` hears by how much to multiply, from a pinch or the wheel with Command or Control
+  (`zoom-behavior`). The size is the program's, in its `#:font`; the view keeps what is under the pointer where it is. A
+  pinch is followed as it comes, with no motion between, which would only trail the fingers.
 - **An overlay** is a tree of its own under the window, so it would read as the window does, not as the part of
   the window it belongs to. `root-open-overlay!` takes `#:from`, the element it opens for, and gives the overlay that
   element's theme and direction unless it was given its own (#195): a context menu, a popup, a toolbar's menu, a
