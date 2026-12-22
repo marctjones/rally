@@ -586,13 +586,13 @@ branch, and a caller may name another child to take a different branch.
 @examples[#:eval ev
 (code:comment "two sources and two queues")
 (define assistant (undo-queue 'assistant (lambda (source) (eq? source 'assistant))))
-(define (edit s source from to str)
+(define (edit-as source s from to str)
   (state-dispatch s (make-transaction s #:changes (list (list from to str))
                                       #:annotations (list (cons source-annotation source)))))
 (define two (make-editor-state "" #:extensions (list (history-extension #:queues (list person-queue assistant)))))
-(define s1 (edit two 'person 0 0 "Fees are due in 30 days."))
-(define s2 (edit s1 'assistant 24 24 " Late fees are 1% a month."))
-(define s3 (edit s2 'person 0 4 "All fees"))
+(define s1 (edit-as 'person two 0 0 "Fees are due in 30 days."))
+(define s2 (edit-as 'assistant s1 24 24 " Late fees are 1% a month."))
+(define s3 (edit-as 'person s2 0 4 "All fees"))
 (editor-state-string s3)
 (code:comment "the assistant's step is undone, and the person's later one stays")
 (define s4 (state-dispatch s3 (undo-transaction s3 #:queue assistant)))
@@ -722,9 +722,10 @@ and @racket[b] puts in again can be left where it is.}
 @defproc[(change-map-selection [c change?] [selection any/c]) any/c]{@racket[selection] carried through @racket[c]. A
 kind that leaves it out gives it back as it is.}
 
+A counter, whose changes add to it, in the record of two queues made above:
+
 @examples[#:eval ev
 (eval:no-prompt
- (code:comment "a counter, whose changes add to it")
  (struct add (n)
    #:transparent
    #:methods gen:change
