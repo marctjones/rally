@@ -26,8 +26,8 @@
          "../elements/button.rkt" "../elements/image.rkt" "../elements/signal-view.rkt"
          "../elements/text.rkt" "base.rkt" "choice.rkt" "simple.rkt"
          "menu.rkt")   ; how a list of actions becomes a context menu
-(provide (contract-out [data-view (unconstrained-domain-> signal-view?)]
-                       [render-view (->* (any/c) (#:on-event (-> view-event? any)) element?)]))
+(provide data-view
+         (contract-out [render-view (->* (any/c) (#:on-event (-> view-event? any)) element?)]))
 
 ;; An element on show: the description it was made from; the arguments its parent added (its place in a
 ;; form); the arguments the description's properties became; the children's nodes; what lives as
@@ -39,11 +39,10 @@
 (define (node-element n) (live-element (node-live n)))
 
 (define data-view
-  (control-procedure 'data-view signal-view-type '(#:on-event)
+  (control-procedure 'data-view signal-view-type
+    (properties [on-event void #:contract (takes/c (-> view-event? any))])
     (lambda (opts pass description)
-      (define on-event (hash-ref opts '#:on-event (lambda () void)))
-      (unless (and (procedure? on-event) (procedure-arity-includes? on-event 1))
-        (raise-argument-error 'data-view "(-> view-event? any)" on-event))
+      (define on-event (hash-ref opts '#:on-event))
       (define shown #f)                              ; the last good view's node
       (define (show! v)
         (unless (and shown (equal? v (node-description shown)))

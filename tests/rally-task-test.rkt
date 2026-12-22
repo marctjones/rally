@@ -199,8 +199,8 @@
   (define ok (lambda _ (text "x")))
   (check-exn #rx"signal\\?" (lambda () (task-view 1 values #:pending ok #:done ok #:failed ok)))
   (check-exn #rx"any/c any/c" (lambda () (task-view (signal 1) (lambda () 1) #:pending ok #:done ok #:failed ok)))
-  (check-exn #rx"needs #:failed" (lambda () (task-view (signal 1) values #:pending ok #:done ok)))
-  (check-exn #rx"#:done takes 1 argument" (lambda () (task-view (signal 1) values #:pending ok #:done (lambda () 1) #:failed ok))))
+  (check-exn #rx"required keyword: #:failed" (lambda () (task-view (signal 1) values #:pending ok #:done ok)))
+  (check-exn #rx"for #:done" (lambda () (task-view (signal 1) values #:pending ok #:done (lambda () 1) #:failed ok))))
 
 ;; ---- the host's queue -----------------------------------------------------------------------------
 

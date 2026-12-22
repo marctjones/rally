@@ -772,9 +772,9 @@
                          [row-height #f measure paint #:contract (or/c #f (>/c 0))]
                          [columns #f measure paint #:contract (or/c #f (listof (list/c string? (or/c #f (>/c 0)))))]
                          [empty #f paint #:contract (or/c #f string?)]
-                         [on-select #f #:contract (callback/c 1)]
-                         [on-activate #f #:contract (callback/c 1)]
-                         [on-expand #f #:contract (callback/c 2)]
+                         [on-select #f #:contract (or/c #f (takes/c (-> any/c any)))]
+                         [on-activate #f #:contract (or/c #f (takes/c (-> any/c any)))]
+                         [on-expand #f #:contract (or/c #f (takes/c (-> any/c boolean? any)))]
                          [activate-on 'double #:contract (or/c 'double 'click)]))
   #:content 'source
   #:intrinsic intrinsic

@@ -3,8 +3,9 @@
 ;; Rackmac; Rackmac depends on it.
 (define collection "rally")
 ;; Racket 9: task-view's work runs on a parallel thread (thread's #:pool)
-(define deps '(("base" #:version "9.0") "draw-lib"))
-(define build-deps '("rackunit-lib" "compiler-lib" "rackcheck-lib" "scribble-lib" "racket-doc" "draw-doc"))
+(define deps '(("base" #:version "9.0") "draw-lib"
+               "rackunit-lib"))   ; rally/test, the kit for an application's tests
+(define build-deps '("compiler-lib" "rackcheck-lib" "scribble-lib" "racket-doc" "draw-doc"))
 (define scribblings '(("scribblings/rally.scrbl" (multi-page) ("GUI Libraries"))))
 (define pkg-desc "A GUI toolkit with its own windows on macOS, GTK 4 and Windows, drawn through racket/draw")
 (define pkg-authors '("marctjones"))

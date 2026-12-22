@@ -35,7 +35,10 @@
 (define (tab-icon t) (tab-entry-icon t))
 
 (define tabs
-  (control-procedure 'tabs stack-type '(#:selected #:on-change #:name)
+  (control-procedure 'tabs stack-type
+    (properties [selected 0 #:contract (or/c #f exact-nonnegative-integer?)]
+                [on-change #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? any)))]
+                [name #f #:contract (or/c #f string?)])
     (lambda (opts pass entries)
       (define given (hash-ref opts '#:selected 0))
       (define current (if (signal? given) given (signal given)))
