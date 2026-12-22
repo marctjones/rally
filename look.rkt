@@ -9,7 +9,7 @@
 ;; sizes like 15 px the ink runs a few pixels below the font's extent, so every box leaves at least
 ;; `text-pad-y` below its text.
 (require racket/contract/base "font.rkt" "gfx.rkt" "theme.rkt"
-         "color.rkt" "text-layout.rkt")
+         "color.rkt" "text-layout.rkt" (only-in "geom.rkt" rect-x rect-w))
 (define dim/c (and/c real? (not/c negative?)))
 (provide
  (contract-out
