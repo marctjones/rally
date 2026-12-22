@@ -44,8 +44,8 @@
 (provide
  (contract-out
   [open-native-window (->* (backend? element?)
-                           (#:title string? #:width real? #:height real? #:theme any/c
-                            #:follow-appearance (or/c #f (-> (or/c 'light 'dark) any/c))
+                           (#:title string? #:width real? #:height real? #:theme (or/c #f theme/c)
+                            #:follow-appearance (or/c #f (-> (or/c 'light 'dark) (or/c #f theme/c)))
                             #:can-close? (-> any/c) #:on-close (-> any) #:on-activate (-> boolean? any))
                            native-window?)]
   [native-window? (-> any/c boolean?)]

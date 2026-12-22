@@ -19,7 +19,7 @@
 (define (at/c) (-> headless? real? real? damage/c))
 (provide
  (contract-out
-  [make-headless (->* (element?) (#:width size/c #:height size/c #:scale (and/c real? positive?) #:theme any/c)
+  [make-headless (->* (element?) (#:width size/c #:height size/c #:scale (and/c real? positive?) #:theme (or/c #f theme/c))
                       headless?)]
   [headless? (-> any/c boolean?)]
   [headless-root (-> headless? root?)]

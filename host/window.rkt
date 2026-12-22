@@ -72,7 +72,7 @@
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
 (require racket/runtime-path racket/contract/base (for-syntax racket/base) "../menu-bar.rkt" (only-in "../element.rkt" element?)
          "../signal.rkt"
-         (only-in "../root.rkt" root? root-element) "native/driver.rkt" "native/test-backend.rkt"
+         (only-in "../theme.rkt" theme/c) (only-in "../root.rkt" root? root-element) "native/driver.rkt" "native/test-backend.rkt"
          (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-appearance backend-screens
                   backend-window-set-fullscreen! host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
                   host-screen-w host-screen-h host-screen-scale)
@@ -89,8 +89,8 @@
   [screens (-> (listof host-screen?))]
   [window-set-fullscreen! (->* (any/c boolean?) (#:screen exact-nonnegative-integer?) void?)]
   [current-host (-> (or/c 'cocoa 'gtk 'win32 'headless))]
-  [open-window (->* (element?) (#:title string? #:width size/c #:height size/c #:theme any/c
-                                #:follow-appearance (or/c #f (-> mode/c any/c)) #:can-close? (-> any/c) #:on-close (-> any)
+  [open-window (->* (element?) (#:title string? #:width size/c #:height size/c #:theme (or/c #f theme/c)
+                                #:follow-appearance (or/c #f (-> mode/c (or/c #f theme/c))) #:can-close? (-> any/c) #:on-close (-> any)
                                 #:on-activate (-> boolean? any) #:menu-bar? boolean?)
                     any/c)]
   [window-root (-> any/c root?)]

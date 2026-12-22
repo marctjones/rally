@@ -625,6 +625,8 @@ badge]
 A @deftech{theme} is an immutable value with the colours, fonts and measures everything is drawn with. Colours have names
 that say what they are for, their @italic{roles}: @racket['surface], @racket['text], @racket['accent].
 @defproc[(theme? [v any/c]) boolean?]{}
+@defthing[theme/c contract? #:value (or/c theme? (-> theme?))]{What a window and a @tech{root} take: a theme, or a procedure
+that gives one. When what the procedure gives has changed, call @racket[root-set-theme!] again.}
 @defproc[(make-theme [#:colors colors (hash/c symbol? color/c)]
                      [#:font font (is-a?/c font%) (make-font #:size 13 #:family 'system)]
                      [#:bold-font bold-font (or/c #f (is-a?/c font%)) #f]
@@ -1952,8 +1954,8 @@ timer or an answer, runs on that thread. One that raises is reported on the erro
                       [#:title title string? ""]
                       [#:width width (and/c real? positive?) 480]
                       [#:height height (and/c real? positive?) 320]
-                      [#:theme theme any/c #f]
-                      [#:follow-appearance follow (or/c #f (-> (or/c 'light 'dark) any/c)) #f]
+                      [#:theme theme (or/c #f theme/c) #f]
+                      [#:follow-appearance follow (or/c #f (-> (or/c 'light 'dark) (or/c #f theme/c))) #f]
                       [#:can-close? can-close? (-> any/c) (lambda () #t)]
                       [#:on-close on-close (-> any) void]
                       [#:on-activate on-activate (-> boolean? any) void]
@@ -1962,7 +1964,8 @@ timer or an answer, runs on that thread. One that raises is reported on the erro
 Opens a window that shows @racket[tree], and returns it for the functions below. Its size is in logical pixels and
 does not count the title bar.
 
-@racket[theme] is a theme or a procedure of no arguments that gives one. With @racket[follow], the window's theme is
+With @racket[#f] for @racket[theme], the window has @racket[default-theme], which has colours and fonts but no rules for
+controls; most applications give one of @racketmodname[rally/theme/default]'s. With @racket[follow], the window's theme is
 instead what @racket[follow] gives for the desktop's mode, now and whenever the mode changes.
 
 When the person closes the window with its close box, a key or Quit, @racket[can-close?] is asked first. If it gives
@@ -2130,15 +2133,14 @@ may set one of its own.}
 A @deftech{root} owns one element tree in one surface: it runs frames, paints damage and routes
 input. A host makes one per window.
 @defproc[(make-root [el element?] [#:width width real? 400] [#:height height real? 300]
-                    [#:scale scale real? 1] [#:theme theme any/c #f]
+                    [#:scale scale real? 1] [#:theme theme (or/c #f theme/c) #f]
                     [#:request-frame request-frame (-> any) void])
          root?]{}
 @defproc[(root? [v any/c]) boolean?]{}
 @defproc[(root-scale [r root?]) (and/c real? positive?)]{How many device pixels a logical pixel is.}
 @defproc[(root-frame! [r root?]) (listof rect?)]{Restyles, lays out and finds what changed;
 returns the damaged rectangles.}
-@defproc[(root-set-theme! [r root?] [theme any/c]) void?]{Shows the tree in @racket[theme] from the next frame: a theme, or a
-procedure of no arguments that gives one.}
+@defproc[(root-set-theme! [r root?] [theme (or/c #f theme/c)]) void?]{Shows the tree in @racket[theme] from the next frame.}
 @defproc[(root-focused [r root?]) (or/c #f element?)]{The element with the focus. One that leaves the tree
 loses it.}
 @defproc[(root-focus! [r root?] [el (or/c #f element?)]) any]{Gives @racket[el] the focus, or takes it from
@@ -2158,7 +2160,7 @@ while a button is held. An element has one call to come: a later one takes its p
 @defmodule[rally/host/headless]
 Runs a tree into a bitmap with no window, for tests.
 @defproc[(make-headless [el element?] [#:width width real? 400] [#:height height real? 300]
-                        [#:scale scale real? 1] [#:theme theme any/c #f])
+                        [#:scale scale real? 1] [#:theme theme (or/c #f theme/c) #f])
          headless?]{}
 @defproc[(headless? [v any/c]) boolean?]{}
 @defproc[(headless-root [h headless?]) root?]{}

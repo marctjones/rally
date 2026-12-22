@@ -56,7 +56,7 @@
 ;; Each element has a process-unique id, also its accessibility node id, and a key for the view
 ;; layer's matching. The tree belongs to the interface thread.
 (require racket/list racket/string racket/contract/base (for-syntax racket/base racket/syntax)
-         "../property.rkt" "../geom.rkt" "../signal.rkt" "../action.rkt" "../semantics.rkt")
+         "../property.rkt" "../geom.rkt" (only-in "../theme.rkt" theme?) "../signal.rkt" "../action.rkt" "../semantics.rkt")
 (provide define-element properties (struct-out element-type-struct) base-type element-types run-callback!
          element? element-id element-type element-key set-element-key! element-parent element-children
          element-size element-bounds set-element-size! set-element-bounds! element-last-c set-element-last-c!
@@ -135,7 +135,7 @@
          [min-width 0 measure #:contract (>=/c 0)] [min-height 0 measure #:contract (>=/c 0)]
          [max-width +inf.0 measure #:contract (>=/c 0)] [max-height +inf.0 measure #:contract (>=/c 0)]
          [style-class #f style #:contract (or/c #f symbol?)]
-         [theme #f #:inherits style paint measure]
+         [theme #f #:inherits style paint measure #:contract (or/c #f theme? (procedure-arity-includes/c 0))]
          [direction 'ltr #:inherits measure #:contract (or/c 'ltr 'rtl)]
          [scale 1 #:inherits measure #:contract (>/c 0)]
          ;; attached: read by the parent
