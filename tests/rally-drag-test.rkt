@@ -2,7 +2,7 @@
 ;; Drag and drop (rally #16): what the root does with a press that moves, and with a drag from elsewhere.
 (require rackunit racket/list
          "../drag.rkt" "../element.rkt" "../geom.rkt" "../root.rkt" "../input.rkt" "../layout.rkt" "../signal.rkt" "../test.rkt" "../keys.rkt"
-         "../elements/text.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt" "../item-source.rkt" "../elements/image.rkt" "../controls/simple.rkt" "../elements/button.rkt"
+         "../elements/text.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt" "../item-source.rkt" "../elements/image.rkt" "../controls/simple.rkt" "../controls/number-field.rkt" "../elements/slider.rkt" "../elements/stepper.rkt" "../elements/button.rkt"
          "../host/headless.rkt" "../theme/default.rkt")
 
 (define (show . kids) (make-headless (apply column kids) #:theme test-theme))
@@ -81,6 +81,19 @@
   (check-equal? (remq* '(left) (log)) '(click drag (move "row") drag (move "row")) "no click after a drag")
   (drag! (the hl "field") (the hl "to"))
   (check-equal? (length (filter (lambda (v) (eq? v 'drag)) (log))) 2 "a press in a field selects its text"))
+
+(test-case "what follows a held pointer keeps its press inside something that drags (#279)"
+  (define log (log-box))
+  (define s (slider #:name "level" #:width 100)) (define n (number-field 3 #:name "count" #:width 80))
+  (define hl (show (row #:drag (lambda (x y) (log 'drag) (drag (drag-data #:text "row"))) (text "Label") s n)
+                   (place "to" #:drop (taker log))))
+  (drag! (the hl "level") (the hl "to"))
+  (define b (element-absolute-bounds (findf stepper? (element-descendants n))))
+  (define-values (x y) (values (+ (rect-x b) (/ (rect-w b) 2)) (+ (rect-y b) (/ (rect-h b) 4))))
+  (headless-down! hl x y) (headless-move! hl (+ x 20) y) (headless-move! hl (+ x 40) (+ y 40)) (headless-up! hl (+ x 40) (+ y 40))
+  (check-equal? (log) '())
+  (drag! (find hl #:role 'label #:name "Label") (the hl "to"))
+  (check-equal? (remq* '(left) (log)) '(drag (move "row"))))
 
 (test-case "the nearest target that takes it: one that will not leaves it to what it is in"
   (define outer (log-box)) (define inner (log-box))
