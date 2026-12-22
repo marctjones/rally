@@ -23,6 +23,10 @@ is gone at once.}]
 
 The rows of a @racket[keyed-view] in such a style move when the list is put in another order, since each keeps its element.
 
+Rally's own theme uses such transitions in lists: the part @racket[indicator] of a @racket[list-view] has one of @racket['place], by which the
+mark of the selected row slides to the row selected next, and the list has one of @racket['scroll], the time that a notch of a mouse's wheel
+takes. A trackpad's scrolling is always followed at once.
+
 @defproc[(spring [#:bounce bounce (real-in 0 9/10) 0]) easing/c]{An easing that goes as a weight on a spring does. With a
 @racket[bounce] above 0 it goes past the end and comes back, the more the larger it is. The transition's duration says about when it is
 first there; settling takes longer.}

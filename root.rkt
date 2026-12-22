@@ -9,6 +9,7 @@
 ;;   root-resize!  root-frame! (-> damage rects)  root-paint!  root-needs-frame?
 ;;   element-frame-time el  the time of the frame that is being made or painted, in ms, or #f: outside one, and in a root whose
 ;;                         #:clock is #f, where nothing moves
+;;   element-may-move? el  whether el is in a root with a clock
 ;;   element-animate! el kinds   el shows something that is not there yet: kinds are marked in the next frame, which is asked
 ;;                         for. Nobody asking, no frames (moving.rkt, for what an element shows on the way)
 ;;   root-pointer!  root-key!  root-focus!  root-focused  root-hovered  root-hit  focus-order
@@ -64,6 +65,7 @@
                               #:clock (or/c #f (-> real?)))
                   root?)]
   [element-frame-time (-> element? (or/c #f real?))]
+  [element-may-move? (-> element? boolean?)]
   [element-animate! (-> element? (listof (or/c 'measure 'arrange 'paint)) void?)]
   [root? (-> any/c boolean?)]
   [root-close! (-> root? void?)]
@@ -808,6 +810,10 @@
 (define (element-frame-time el)
   (define r (element-root-of el))
   (and r (root-in-frame? r) (root-time r)))
+;; Whether anything moves in el's root: it has a clock.
+(define (element-may-move? el)
+  (define r (element-root-of el))
+  (and r (root-clock r) #t))
 (define (element-animate! el kinds)
   (define r (element-root-of el))
   (when r

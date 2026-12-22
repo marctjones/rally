@@ -43,7 +43,7 @@
 ;; ---- element styles ---------------------------------------------------------------------------------
 
 ;; One element style per element type, in the order the rules apply (the last match wins). Only what goes from
-;; one place to another takes time (a switch, with its colours; what opens; progress); elsewhere hover and press answer at once.
+;; one place to another takes time (a switch, with its colours; what opens; progress; a list's selection mark and a wheel's notch); elsewhere hover and press answer at once.
 (define default-control-themes
   (hasheq
    'text
@@ -215,12 +215,13 @@
    (element-style [border 'accent])
    'list-view
    (element-style #:for list-view
-                  [background #f border #f foreground 'text radius 'radius-sm padding-x 'list-inset]
+                  [background #f border #f foreground 'text radius 'radius-sm padding-x 'list-inset
+                   transition (transition 'motion-fast #:of '(scroll))]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part hover background 'subtle-hover foreground 'text]
                   [#:part selected background 'subtle-hover foreground 'text]
                   [#:part selected-hover background 'subtle-pressed foreground 'text]
-                  [#:part indicator background 'accent]
+                  [#:part indicator background 'accent transition (transition 'motion-fast #:of '(place))]
                   [#:part scroll-bar background 'stroke-strong]
                   [#:part expander foreground 'text-2]
                   [#:part expander #:states (disabled) foreground 'text-disabled]
@@ -267,7 +268,7 @@
                   [#:part hover background 'subtle-hover foreground 'text]
                   [#:part selected foreground 'text font 'body-strong]
                   [#:part selected-hover background 'subtle-hover foreground 'text font 'body-strong]
-                  [#:part indicator background 'accent]
+                  [#:part indicator background 'accent transition (transition 'motion-fast #:of '(place))]
                   [#:part disabled foreground 'text-disabled])))
 
 ;; ---- tokens -------------------------------------------------------------------------------------------
