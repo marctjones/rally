@@ -180,7 +180,7 @@
   (lambda args (in-settings s (lambda () (apply perform proc args)))))
 
 (define (open-native-window b tree #:title [title "Rally"] #:edited? [edited? #f] #:file [file #f] #:width [w 640] #:height [h 480]
-                            #:theme [theme #f] #:follow-appearance [follow #f] #:can-close? [can-close? (lambda () #t)]
+                            #:theme [theme #f] #:follow-appearance [given-follow #f] #:can-close? [can-close? (lambda () #t)]
                             #:on-close [on-close void]
                             #:on-activate [on-activate void]
                             #:x [x #f] #:y [y #f] #:screen [screen #f] #:placement [placement #f]
@@ -194,8 +194,10 @@
   (define displays ((backend-screens b)))
   (when (and screen (not placement) (>= screen (length displays)))
     (raise-arguments-error 'open-window "no display has this index" "screen" screen "displays" (length displays)))
-  ;; The theme that follow gives, again when the desktop's look or a signal that follow reads changes; #f when it fails. It is a
-  ;; computed signal's, and so runs in the settings of whoever asks: those of this call would hide what it reads.
+  ;; in the settings of now, whenever it runs, and still heard by the computed signal below
+  (define follow
+    (and given-follow (let ([opener (settings-now)]) (lambda (look) (in-settings opener (keep-reading (lambda () (given-follow look))))))))
+  ;; The theme that follow gives, again when the desktop's look or a signal that follow reads changes; #f when it fails.
   (define followed
     (and follow
          (computed (lambda () (let ([look (signal-ref (look-signal b))]) (perform #:default #f follow look))) #:equal? eq?)))

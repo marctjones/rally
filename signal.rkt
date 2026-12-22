@@ -60,6 +60,8 @@
   [run-posted-signals! (-> void?)]
   [set-signal-wake! (-> (-> any) void?)]
   [signals-posted-evt evt?]
+  ;; for a host: in a computed signal, a thunk that is still heard reading in another parameterization
+  [keep-reading (-> (-> any) (-> any))]
   ;; for tests: how many observers and computed signals hang on s
   [signal-observer-count (-> signal? exact-nonnegative-integer?)])
  ;; for weak observers (element.rkt, view.rkt): an observer that returns it is removed
@@ -100,6 +102,9 @@
 ;; While a computed signal's thunk runs, what it has read: signal -> version, and the order.
 (struct tracker (versions [order #:mutable]))
 (define reading (make-parameter #f))
+(define (keep-reading thunk)
+  (define t (reading))
+  (lambda () (parameterize ([reading t]) (thunk))))
 
 (define (signal-ref s)
   (refresh! s)

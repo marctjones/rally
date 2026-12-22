@@ -21,7 +21,7 @@
                      (only-in rally/accessibility-bridge attach-accessibility! detach-accessibility! accessibility-session? accessibility-update accessibility-update? accessibility-update-nodes accessibility-update-removed accessibility-update-focus accessibility-update-root accessibility-update-announcements accessibility-update-live window-node accessibility-session-node accessibility-action!)
                      (only-in rally/host/native/accesskit accesskit-available? make-accesskit-adapter accesskit-set-window-focused! accesskit-close! update->json role->accesskit action-argument)
                      (only-in rally/host/native/callback callback-type callback-type? callback-type-ctype callback-type-default foreign-callback guarded)
-                     (only-in rally/signal run-posted-signals! signals-posted-evt set-signal-wake!)
+                     (only-in rally/signal run-posted-signals! signals-posted-evt set-signal-wake! keep-reading)
                      (only-in rally/private/element-author element-types element-type-source check-bound-values?)
                      (only-in rally/system-look usual-text-size unit-rgb->hex)
                      (only-in rally/menu-bar menu-bar-with-application menu-command menu-command-shortcut menu-bar-command-for shortcut-key shortcut-mods menu-label-mnemonic-index bar-items-commands bar-items-flat menu-bar-commands action->command menu-command-ready? menu-bar-ready menu-command-check menu-bar* menu-bar*? menu-bar*-menus bar-menu* bar-menu*? bar-menu*-label bar-menu*-items menu-command* menu-command*? menu-command*-label menu-command*-action menu-command*-shortcuts menu-command*-enabled? menu-command*-checked? menu-command*-checkable? menu-command*-icon submenu* submenu*? submenu*-label submenu*-items submenu*-enabled? menu-label-mnemonic assign-mnemonics)
@@ -5869,6 +5869,9 @@ are made in another way, such as an Objective-C method.}
 
 @defproc[(set-signal-wake! [wake (-> any)]) void?]{Has @racket[wake] called, on the posting thread,
 whenever something is posted.}
+
+@defproc[(keep-reading [thunk (-> any)]) (-> any)]{For a host, inside a @racket[computed] signal's procedure: @racket[thunk], as a
+procedure that may run in another parameterization, such as that of the code that opened a window. The signal still follows what it reads.}
 
 @subsection{@racketidfont{rally/private/element-author}: what is not public}
 @defmodule[rally/private/element-author]
