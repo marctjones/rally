@@ -118,7 +118,7 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
 | 8 Windows | the host facade | `host/window.rkt` |
-| 9 Entry | the collection's entry and its info, and the demo editor | `main.rkt`, `info.rkt`, `demo/editor.rkt` |
+| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/` |
 
 Layers 6 and 7 are unused. The test checks three more rules: the top-level modules (all but `main.rkt` and
 `info.rkt`) never require `host/`; nothing in the repository, tests and tools included, requires racket/gui (GTK 4
@@ -353,8 +353,10 @@ keys are pure functions over that data, so they are right in any script and agre
   draws them. `pango-text.rkt` is the only one, over the Pango that `racket/draw` loads (Marc, 2026-12-20: Pango
   through the foreign interface). `current-text-shaper` holds it, so another host can bring CoreText or Skia.
 - A layout is drawn by the shaper that measured it, straight onto the image. `racket/draw`'s own text drawing picks
-  other fallback fonts and does not say where its glyphs went. So a layout draws on images only for now (#165), and
-  a recording `gfx` (#134) must record it as an operation of its own.
+  other fallback fonts and does not say where its glyphs went. On a surface that is not an image, a printer's or a
+  PDF's, whose Cairo context `racket/draw` does not give out, the layout's own glyphs are filled as outlines, and
+  colour emoji are drawn as images (#165); the text in such a PDF cannot be searched (#202). A recording `gfx` (#134)
+  records a layout as an operation of its own.
 - A flow asks a decoration source that is a procedure about blocks of 1,024 characters, once each, and answers the
   smaller ranges it needs from them: a source may read a whole line to answer, and a long line is asked about often.
 - Grapheme boundaries come from `rally-text` everywhere, not from Pango, whose rules differ in Indic scripts: the

@@ -80,7 +80,7 @@
                   [#:part selection background 'selection foreground 'on-selection]
                   [#:part scroll-bar background 'stroke-strong])
    'choice
-   (element-style [background 'control border 'stroke foreground 'text radius 'radius-sm]
+   (element-style [background 'control border 'stroke foreground 'text radius 'radius-sm padding-x 10]
                   [#:states (hover) background 'control-hover]
                   [#:states (pressed) background 'control-pressed]
                   [#:states (disabled) background 'control-disabled foreground 'text-disabled])
@@ -260,6 +260,8 @@
   (define (has? rx) (regexp-match? rx s))
   (hash-ref hc
             (cond
+              ;; the ground of a disabled control, on which its text is the gray one
+              [(has? #rx"^control-(alt-)?fill-color-disabled") 'button-face]
               [(has? #rx"disabled") 'gray-text]
               [(has? #rx"^text-on-accent|on-accent-fill") 'highlight-text]
               [(has? #rx"^accent-text") 'hotlight]
