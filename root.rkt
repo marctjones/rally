@@ -40,7 +40,7 @@
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
 (require racket/contract/base racket/list "geom.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" (only-in "keys.rkt" current-key-os key-chord pressed-chord) "theme.rkt" "tooltip.rkt"
-         (only-in "gfx.rkt" call-with-clip call-with-translation) (submod "gfx.rkt" recording))
+         (only-in "gfx.rkt" call-with-clip call-with-translation) (submod "gfx.rkt" recording) "private/display-difference.rkt")
 (define real/c (and/c real? (not/c negative?)))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (define key/c (or/c char? symbol?))
@@ -99,7 +99,7 @@
   [set-context-menu-maker! (-> (-> list? element?) void?)]))
 
 (struct root (element [width #:mutable] [height #:mutable] [scale #:mutable] [theme #:mutable] request
-              [damage #:mutable] [focus #:mutable] [focus-awaited? #:mutable] [hover #:mutable] [capture #:mutable]
+              [damage #:mutable] [differing #:mutable] [surface #:mutable] [focus #:mutable] [focus-awaited? #:mutable] [hover #:mutable] [capture #:mutable]
               [layout? #:mutable] [boundaries #:mutable] [style-dirty #:mutable]
               [owner #:mutable] [overlays #:mutable]
               [tip-pending #:mutable] [tip #:mutable]
@@ -118,10 +118,11 @@
 
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void])
-  (define r (root el w h scale theme request '() #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) '()))
+  (define r (root el w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) '()))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
+                         [(damaged) (note-damage! r (car args)) ((root-request r))]
                          [(subtree) (apply note-subtree! r args)]
                          [(layout) (note-layout! r (car args))]
                          [(context) (hasheq 'theme (root-theme* r) 'scale (root-scale r))]
@@ -153,10 +154,40 @@
   (when (or (memq 'accessibility kinds) (memq 'measure kinds)) (set-root-accessibility-dirty?! r #t))
   (when (memq 'style kinds) (set-root-style-dirty! r (cons el (root-style-dirty r))))
   (when (memq 'paint kinds)
-    ;; cut by every ancestor that clips: a change inside a repaint boundary damages nothing outside it
-    (define b (element-damage-bounds el))
-    (unless (rect-empty? b) (set-root-damage! r (cons b (root-damage r)))))
+    (if (and (element-type-damage-differences? (element-type el)) (element-painted el))
+        (set-root-differing! r (cons (cons el (element-damage-bounds el)) (root-differing r)))
+        (note-damage! r el)))
   ((root-request r)))
+;; Where el shows is to be painted again: its bounds cut by every ancestor that clips, so a change inside a
+;; repaint boundary damages nothing outside it.
+(define (note-damage! r el) (add-damage! r (element-damage-bounds el)))
+(define (add-damage! r b) (unless (rect-empty? b) (set-root-damage! r (cons b (root-damage r)))))
+
+;; The elements marked for paint that are damaged only where they draw something else than they did
+;; (#:damage-differences?), each with where it was when it was marked: once a frame's layout is done, its painter
+;; runs, the new list is compared with the kept one, which is what is on screen, and the difference is damage. One
+;; that is no longer shown keeps no list, since something else is on screen in its place.
+(define (damage-differences! r)
+  (define marked (root-differing r))
+  (set-root-differing! r '())
+  (for ([m (in-list (remove-duplicates marked eq? #:key car))])
+    (define el (car m))
+    (cond
+      [(not (and (still-in r el) (element-shown? el) (element-painted el)))
+       (set-element-painted! el #f)
+       (for ([n (in-list marked)] #:when (eq? (car n) el)) (add-damage! r (cdr n)))
+       (when (still-in r el) (note-damage! r el))]
+      [(flag? el 'paint)
+       (define b (element-bounds el)) (define at (element-absolute-bounds el)) (define seen (element-damage-bounds el))
+       (define was (cdr (element-painted el)))
+       (define now (call-with-theme (element-theme el) (lambda () (record-element el (root-surface r)))))
+       (keep-painted! el now)
+       (for ([d (in-list (display-difference was now (rect 0 0 (rect-w b) (rect-h b))))])
+         (add-damage! r (rect-intersect seen (rect-translate d (rect-x at) (rect-y at)))))
+       ;; the elements in it may draw by what it is, so each that draws is painted again
+       (for ([k (in-list (element-descendants el))])
+         (define kept (element-painted k))
+         (when (and kept (pair? (cdr kept))) (note-damage! r k)))])))
 
 ;; note! for a whole subtree (one that joined the tree, or whose context changed), el's own mark
 ;; apart: its elements are styled in the next frame when 'style is among kinds, and where they are
@@ -203,7 +234,7 @@
         (when p (invalidate! p '(measure)))))))
 
 (define (root-needs-frame? r)
-  (or (root-layout? r) (pair? (root-boundaries r)) (pair? (root-style-dirty r)) (pair? (root-damage r))
+  (or (root-layout? r) (pair? (root-boundaries r)) (pair? (root-style-dirty r)) (pair? (root-damage r)) (pair? (root-differing r))
       (and (root-accessibility-dirty? r) (pair? (root-frame-hooks r)))))
 
 ;; Frame hooks: (hook r) runs at the end of each frame, after layout, so it sees final bounds
@@ -271,6 +302,7 @@
   (settle! r)            ; what the overlays' layout left
   (let-go-of-gone! r)
   (for ([h (in-list (root-frame-hooks r))]) (h r))
+  (damage-differences! r)
   (define window (rect 0 0 (root-width r) (root-height r)))
   (define d (merge-damage (for/list ([b (in-list (root-damage r))]) (rect-intersect b window))))
   (set-root-damage! r '())
@@ -280,6 +312,7 @@
 ;; that cuts no glyph changes no pixel of text (measured on Linux and macOS, design §9), so the
 ;; damage clip is safe.
 (define (root-paint! r g [rects #f])
+  (set-root-surface! r g)   ; what damage-differences! measures as
   (define all (rect 0 0 (root-width r) (root-height r)))
   (for ([clip (in-list (or rects (list all)))])
     (call-with-clip g (rect-x clip) (rect-y clip) (rect-w clip) (rect-h clip)
@@ -317,6 +350,10 @@
 ;; ran), or when an ancestor's painter ran after its own did: an element may draw by what is above it
 ;; (a label with its button's look). Each run takes the next stamp of `paint-clock`, kept with the list.
 (define paint-clock 0)
+(define (keep-painted! el ops)
+  (set! paint-clock (add1 paint-clock))
+  (set-element-painted! el (cons paint-clock ops))
+  (clear-flag! el 'paint) (clear-flag! el 'repaint))
 
 ;; For tests (private/display-list.rkt): #f, or a procedure given an element that is being replayed, the
 ;; list kept for it and what its painter draws now. The two differ when something the painter reads
@@ -351,11 +388,10 @@
                [else (cdr was)])]
             [else
              (define ops (record))
-             (set! paint-clock (add1 paint-clock))
-             (set-element-painted! el (cons paint-clock ops))
-             (clear-flag! el 'paint) (clear-flag! el 'repaint)
+             (keep-painted! el ops)
              ops]))
-        (unless (null? ops) (call-with-translation g x y (lambda () (replay! g ops))))
+        (unless (null? ops)
+          (call-with-translation g x y (lambda () (replay! g ops #:within (rect-translate clip (- x) (- y))))))
         (define below (max above (car (element-painted el))))
         (define kids (element-children el))
         (cond

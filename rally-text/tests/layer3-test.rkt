@@ -177,3 +177,6 @@
   (define s2 (rangeset-map s (changes 20 (list (list 4 4 "wxyz"))) (lambda (e map-pos inside?) e)))
   (check-equal? (at s2 10) '(b 16))
   (check-equal? (at s2 17) '(c #f)))
+
+(test-case "a widget's side is 'before or 'after (#161)"
+  (check-exn #rx"decoration-widget: contract violation" (lambda () (decoration-widget 0 'w #:side 'left))))
