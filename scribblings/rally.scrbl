@@ -1611,11 +1611,22 @@ Down on the closed choice step through them.}
 
 @subsection{Menus}
 @defmodule[rally/controls/menu]
-@defproc[(menu [entries (listof (or/c menu-item? action? 'separator))]
+@defproc[(menu [entries (listof menu-entry?)]
                [#:on-close on-close (or/c #f (-> any)) #f]
                [#:keys keys hash? (hash)])
          element?]{A menu of @tech{actions} and items, for @racket[#:context-menu] or a popup. @racket[on-close] runs when an
 item runs, before its action; @racket[keys] are more key bindings, as an element's @racket[#:keys].}
+@defproc[(menu-entry? [v any/c]) boolean?]{What a menu takes: a @racket[menu-item], an @tech{action}, a menu
+bar's @racket[menu-command], @racket['separator], or a submenu whose entries are all entries.}
+@defproc[(menu-submenu [label string?] [entry (or/c menu-entry? (listof menu-entry?))] ...
+                       [#:enabled? enabled? any/c #t])
+         bar-submenu*?]{A submenu: a row that shows a menu of its own beside it while it is highlighted. Right,
+Return, Space, its mnemonic or a click goes into that menu; Left or Escape comes back out, one level. A command
+chosen at any depth closes every menu, as does a press outside them. Submenus nest. One that is not
+@racket[enabled?] shows and does not open. @racket[bar-submenu], from @racketmodname[rally/menu-bar], makes the
+same value from actions and commands, so a menu bar's list serves a context menu.}
+@defproc[(menu-open-submenu [m menu?]) (or/c #f menu?)]{The submenu showing beside @racket[m] now.}
+@defproc[(menu-close-submenu! [m menu?]) void?]{Closes it, and any open inside it.}
 @defproc[(menu-item [label string?] [action (-> any)]
                     [#:enabled? enabled? boolean? #t]
                     [#:shortcut shortcut (or/c #f string?) #f]
@@ -1628,11 +1639,12 @@ where a check item has its mark. An @tech{action} given as an entry brings its o
 @deftogether[(@defproc[(menu? [v any/c]) boolean?] @defproc[(menu-item? [v any/c]) boolean?])]{}
 @racket[menu-separator], from @racketmodname[rally/menu-bar], is a line between groups of a menu.
 
-@defproc[(menu-set-entries! [m menu?] [entries (listof (or/c menu-item? action? 'separator))]) void?]{
-Gives an open menu new entries in place: the same element, the highlight on the same position.}
+@defproc[(menu-set-entries! [m menu?] [entries (listof menu-entry?)]) void?]{
+Gives an open menu new entries in place: the same element, the highlight on the same position. An open
+submenu whose row is still a submenu takes its new entries the same way.}
 @defproc[(menu-activate! [m menu?] [i exact-nonnegative-integer?]) void?]{Runs entry @racket[i]
 as a click does: the menu closes, then @racket[on-close], then the action. A disabled entry does
-nothing.}
+nothing; a submenu is gone into.}
 
 @subsection{Menu bars}
 @defmodule[rally/menu-bar]
@@ -1643,7 +1655,18 @@ Linux.
 @defproc[(bar-menu [label string?] [item (or/c bar-item? (listof bar-item?))] ...) bar-menu*?]{A menu
 of @tech{actions}, commands and separators. A list of them, as a toolbar or a context menu takes,
 is spliced in.}
-@defproc[(bar-item? [v any/c]) boolean?]{An action, a @racket[menu-command] or @racket['separator].}
+@defproc[(bar-item? [v any/c]) boolean?]{An action, a @racket[menu-command], @racket['separator], or a
+@racket[bar-submenu] of these.}
+@defproc[(bar-submenu [label string?] [item (or/c bar-item? (listof bar-item?))] ...
+                      [#:enabled? enabled? any/c #t])
+         bar-submenu*?]{A menu inside a menu (File, Open Recent), to any depth. The macOS menu bar and the drawn
+one show it as a menu beside its row, and update it in place; its commands' shortcuts run like any other's. One
+that is not @racket[enabled?] shows and does not open, and its commands' shortcuts do not run. The Windows
+menu bar shows its commands in its place, between separators (rally issue 194).}
+@defproc[(bar-items-commands [items (listof bar-item?)]) (listof menu-command*?)]{Every command among
+@racket[items], those inside enabled submenus too, in order: how a host finds the command a shortcut runs.}
+@defproc[(bar-items-flat [items (listof bar-item?)]) (listof bar-item?)]{@racket[items] with each enabled
+submenu's own items in its place, between separators, for a host that cannot show a submenu.}
 @defproc[(menu-bar-commands [bar menu-bar*?]) menu-bar*?]{The bar with each action as the command it
 is now, for a host. Read inside a @racket[computed] signal, it follows the actions'
 @racket[enabled?] signals.}
@@ -1665,7 +1688,8 @@ do where the elements take @racket[edits], and a bar of commands with each enabl
               @defstruct*[bar-menu* ([label string?] [items (listof bar-item?)]) #:transparent]
               @defstruct*[menu-command* ([label string?] [action (-> any)] [shortcut (or/c #f (cons/c symbol? list?))]
                                          [enabled? boolean?] [checked? boolean?] [checkable? boolean?]
-                                         [icon (or/c #f icon-name?)]) #:transparent])]{What
+                                         [icon (or/c #f icon-name?)]) #:transparent]
+              @defstruct*[bar-submenu* ([label string?] [items list?] [enabled? boolean?]) #:transparent])]{What
 @racket[menu-bar], @racket[bar-menu] and @racket[menu-command] make, for a host that shows it.}
 @defproc[(menu-label-text [label string?]) string?]{The label as shown: @litchar{&} marks
 removed, @litchar{&&} a literal @litchar{&}.}
@@ -1738,7 +1762,8 @@ controls, one stop in the Tab order; the arrow keys move along it. An @tech{acti
 @racket['separator] a line, and a list is spliced in, so a menu's list of actions makes a toolbar. The button
 shows the action's icon, named by its title, or the title when it has none. An action that is on or off is a
 toggle that shows the action's state; pressing it runs the action. A press on an action's button leaves the focus where it
-is, so a Copy button copies from the text field the person is in.}
+is, so a Copy button copies from the text field the person is in. A submenu (@racket[bar-submenu]) is a button
+with its title that opens its menu below it.}
 @defproc[(toolbar-separator [#:orientation orientation (or/c 'vertical 'horizontal) 'vertical])
          element?]{}
 
