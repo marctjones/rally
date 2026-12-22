@@ -4,7 +4,7 @@
 (require racket/contract/base racket/list racket/string
          "page.rkt" "../../element.rkt" "../../geom.rkt" "../../signal.rkt" "../../layout.rkt" "../../item-source.rkt" "../../items.rkt" "../../elements/button.rkt" "../../elements/text.rkt" "../../grid-source.rkt" "../../root.rkt"
          "../../controls/simple.rkt" "../../controls/tree.rkt" "../../controls/data-grid.rkt"
-         "../../elements/list-view.rkt" "../../drag.rkt" "../../elements/grid-view.rkt" "../../elements/text-field.rkt" "../../host/headless.rkt")
+         "../../elements/list-view.rkt" "../../drag.rkt" (only-in "../../accessibility.rkt" accessibility-tree) "../../elements/grid-view.rkt" "../../elements/text-field.rkt" "../../host/headless.rkt")
 (provide (contract-out [data-pages (listof page?)]))
 
 (define (count-text n) (regexp-replaces (number->string n) '([#px"(\\d)(\\d{3})$" "\\1,\\2"] [#px"(\\d)(\\d{3}),(\\d{3})$" "\\1,\\2,\\3"])))
@@ -33,7 +33,19 @@
                   (if (string=? q "") (lambda (p) #t) (lambda (p) (regexp-match? rx (person-name p)))))
                 query))
   (define found (items-filter keep? people))
-  (define source (list-source found #:key person-number #:label person-name
+  ;; What other toolkits call a sort model: a click on a heading sets the order, a signal, and the people found are
+  ;; sorted by it. The list shows the mark and keeps its selection.
+  (define sorted (signal (cons 2 'ascending)))
+  (define less?
+    (signal-map (lambda (by)
+                  (define before? (case (car by)
+                                    [(0) (lambda (a b) (string<? (person-name a) (person-name b)))]
+                                    [(1) (lambda (a b) (string<? (person-city a) (person-city b)))]
+                                    [else (lambda (a b) (< (person-number a) (person-number b)))]))
+                  (if (eq? (cdr by) 'ascending) before? (lambda (a b) (before? b a))))
+                sorted))
+  (define in-order (items-sort less? found))
+  (define source (list-source in-order #:key person-number #:label person-name
                               #:cells (lambda (p) (list (person-city p) (number->string (person-number p))))))
   (column #:gap 8 #:grow 1
           (row #:gap 8 #:align 'center
@@ -49,11 +61,12 @@
                      #:key 'chosen))
           (list-view #:key 'list #:grow 1 #:name "People" #:source source #:columns '(("Name" #f) ("City" 160) ("Number" 90))
                      #:empty "No one has that name"
+                     #:sorted sorted #:on-sort (lambda (column direction) (signal-set! sorted (cons column direction)))
                      #:on-select (lambda (p) (with-transaction (signal-set! opened #f) (signal-set! chosen p)))
                      #:on-activate (lambda (p) (signal-set! opened p)))))
 
 (define lists
-  (page 'lists "Lists" #:icon 'navigation #:about "100,000 people in columns: scroll, filter, choose with the keyboard or by typing a name."
+  (page 'lists "Lists" #:icon 'navigation #:about "100,000 people in columns: scroll, filter, press a heading to sort, choose with the keyboard or by typing a name."
         #:view lists-view
         #:exercise (exercise "Scroll five rows with the wheel"
                              (lambda (el r) (define l (part el 'list)) (lambda (i) (wheel! r l 7))))
@@ -73,6 +86,20 @@
                   (expect "the second" (said el 'chosen) "Grace Lovelace, London")
                   (headless-key! hl 'enter)
                   (expect "Return opens it" (said el 'chosen) "Opened Grace Lovelace")))
+         (check "a press on a heading sorts by it, and again the other way; the chosen row stays chosen"
+                (lambda (hl el)
+                  (define l (part el 'list))
+                  (define b (element-absolute-bounds l))
+                  (define (first-name) (second (first (filter (lambda (n) (eq? (first n) 'list-item)) (fifth (accessibility-tree l))))))
+                  (headless-click! hl (+ (rect-x b) 20) (+ (rect-y b) 30))
+                  (define chosen (said el 'chosen))
+                  (headless-click! hl (+ (rect-x b) 30) (+ (rect-y b) 8))
+                  (expect "sorted by name" (property l 'sorted) (cons 0 'ascending))
+                  (expect "an A first" (string-prefix? (first-name) "A") #t)
+                  (headless-click! hl (+ (rect-x b) 30) (+ (rect-y b) 8))
+                  (expect "the other way" (property l 'sorted) (cons 0 'descending))
+                  (expect "no A first" (string-prefix? (first-name) "A") #f)
+                  (expect "still chosen" (said el 'chosen) chosen)))
          (check "End goes to the last of 100,000, and the wheel comes back"
                 (lambda (hl el)
                   (define l (part el 'list))

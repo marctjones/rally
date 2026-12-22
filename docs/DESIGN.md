@@ -543,6 +543,10 @@ is. The list view brings a flat list's rows up to date by what changed: the row 
 selected row is found where it went, at the cost of a page of rows. A tree's rows are walked again. When the data
 says "read it all again" the list looks for the row that was at its top by its key and stays at it.
 
+Sorting by a heading (#219) is the same division: `#:on-sort` tells a click on a heading with the direction it
+asks for, `#:sorted` says what the rows are sorted by and draws the mark, and the sorting is `items-sort` under
+the source with its order a signal. The list holds no order of its own.
+
 Dragging rows (#247) is the application's to decide and the list's to locate. `#:drag-row` is asked what the
 row a press began on drags; `#:drop-row` is a `row-drop` whose `over` is asked whether a drop may go before, on
 or after a row, the list trying the likeliest place first and the others when that is refused, so one question

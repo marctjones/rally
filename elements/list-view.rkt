@@ -193,6 +193,36 @@
   (for/fold ([x pad-x] [acc '()] #:result (reverse acc)) ([c (in-list cs)])
     (define cw (or (cadr c) (/ avail flex)))
     (values (+ x cw) (cons (cons x cw) acc))))
+;; ---- sorting by a heading (rally #219) -------------------------------------------------------------------
+;; The application sorts (items-sort under the source); the list tells a click on a heading and shows a mark.
+;;   #:sorted  #f or (cons column direction): what the rows are sorted by now, 'ascending or 'descending
+;;   #:on-sort (column direction -> any): a click on a heading. The sorted column's asks for the other
+;;       direction, another's for 'ascending.
+(define (heading-at el x y)
+  (and (property el 'on-sort) (< -1 y (header-h el))
+       (let* ([w (rect-w (element-bounds el))] [sx (if (eq? (property el 'direction) 'rtl) (- w x) x)])
+         (for/first ([span (in-list (column-spans el w))] [c (in-list (columns el))] [i (in-naturals)]
+                     #:when (and (<= (car span) sx) (< sx (+ (car span) (cdr span))) (positive? (string-length (car c)))))
+           i))))
+(define (sort-by! el column)
+  (define now (property el 'sorted))
+  (run-callback! el 'on-sort column (if (and now (eqv? (car now) column) (eq? (cdr now) 'ascending)) 'descending 'ascending)))
+(define (heading-nodes el)
+  (cond
+    [(and (property el 'on-sort) (positive? (header-h el)))
+     (define w (rect-w (element-bounds el)))
+     (define now (property el 'sorted))
+     (define rtl? (eq? (property el 'direction) 'rtl))
+     (for/list ([span (in-list (column-spans el w))] [c (in-list (columns el))] [i (in-naturals)]
+                #:when (positive? (string-length (car c))))
+       (vnode (list 'column i) 'column-header (car c)
+              #:bounds (rect (if rtl? (- w (car span) (cdr span)) (car span)) 0 (cdr span) (header-h el))
+              #:states (cond [(not (and now (eqv? (car now) i))) '()]
+                             [(eq? (cdr now) 'ascending) '(sorted-ascending)]
+                             [else '(sorted-descending)])
+              #:actions (hasheq 'press (lambda (arg) (sort-by! el i)))))]
+    [else '()]))
+
 (define (sep? el i) (source-separator? (src el) (source-row-item (rows-ref (list-view-rows el) i))))
 (define (enabled-row? el i)
   (and i (< -1 i (n-rows el)) (source-enabled? (src el) (source-row-item (rows-ref (list-view-rows el) i)))))
@@ -463,10 +493,16 @@
     (define hl (hash-ref looks 'detail))
     (define hh (header-h el))
     (define (x-of x width) (if rtl? (- w x width) x))
-    (for ([c (in-list (columns el))] [span (in-list (column-spans el w))])
-      (define t (fit-text (car c) (max 0 (- (cdr span) gap)) font))
+    (define now (property el 'sorted))
+    (define ink (look-ref hl 'foreground (look-ref look 'foreground)))
+    (for ([c (in-list (columns el))] [span (in-list (column-spans el w))] [i (in-naturals)])
+      ;; the sorted column's heading has a mark after it: up for ascending
+      (define mark (and now (eqv? (car now) i) (if (eq? (cdr now) 'ascending) 'chevron-up 'chevron-down)))
+      (define t (fit-text (car c) (max 0 (- (cdr span) gap (if mark (+ chevron 4) 0))) font))
       (define-values (cw ch) (text-size t font))
-      (draw-label! g t (x-of (car span) cw) (floor (/ (- hh ch) 2)) font (look-ref hl 'foreground (look-ref look 'foreground))))
+      (draw-label! g t (x-of (car span) cw) (floor (/ (- hh ch) 2)) font ink)
+      (when mark
+        (draw-icon! g mark (x-of (+ (car span) cw 4) chevron) (floor (/ (- hh chevron) 2)) chevron ink)))
     (define line (look-ref look 'border #f))
     (when line (fill-rect! g line 0 (- hh 1) w 1)))
   (when (and (zero? (rows-count rs)) (property el 'empty))
@@ -699,7 +735,7 @@
     [(click)
      (define i (row-at el (event-x e) (event-y e)))
      (cond
-       [(not i) (void)]
+       [(not i) (let ([column (heading-at el (event-x e) (event-y e))]) (when column (sort-by! el column)))]
        [(memq (list-view-role el) '(menu list-box)) (activate! el i)]
        ;; #:activate-on 'click: one click activates (a sidebar of files, where a click opens one)
        [(eq? (property el 'activate-on) 'click)
@@ -858,7 +894,9 @@
                            #:unless (sep? el i))
                   i))
   (define n-shown-set (if (measured? el) (length shown) (for/sum ([i (in-range (rows-count rs))]) 1)))
-  (for/list ([i (in-list shown)] [k (in-naturals)])
+  (append
+   (heading-nodes el)
+   (for/list ([i (in-list shown)] [k (in-naturals)])
     (define r (rows-ref rs i)) (define it (source-row-item r))
     (define on? (source-enabled? s it))
     (define-values (pos size)
@@ -898,7 +936,7 @@
            #:element (row-view-of el (source-row-key r))
            #:presents (source-presents s it) #:text (lambda () (source-text s it))
            #:shortcut (source-detail s it)
-           #:level (and tree? (add1 (source-row-depth r))) #:position pos #:set-size size)))
+           #:level (and tree? (add1 (source-row-depth r))) #:position pos #:set-size size))))
 
 (define-element list-view
   #:properties (append look-properties
@@ -914,7 +952,11 @@
                          [on-select #f #:contract (or/c #f (takes/c (-> any/c any)))]
                          [on-activate #f #:contract (or/c #f (takes/c (-> any/c any)))]
                          [on-expand #f #:contract (or/c #f (takes/c (-> any/c boolean? any)))]
-                         [activate-on 'double #:contract (or/c 'double 'click)]))
+                         [activate-on 'double #:contract (or/c 'double 'click)]
+                         [sorted #f paint accessibility
+                                 #:contract (or/c #f (cons/c exact-nonnegative-integer? (or/c 'ascending 'descending)))]
+                         [on-sort #f accessibility
+                                  #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? (or/c 'ascending 'descending) any)))]))
   #:content 'source
   #:intrinsic intrinsic
   #:layout layout

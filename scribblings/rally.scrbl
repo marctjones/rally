@@ -1793,6 +1793,34 @@ changes (@racket[items-set!], @racket[items-touch!]) only its row is asked for a
 what in the row can be acted on (a button, a field) is told under the row. A menu, a tab strip, a list
 with separators and one with @racket[#:columns] draw their own rows and refuse @racket[row].
 
+A list with @racket[#:columns] can be sorted by a press on a heading (rally #219). The application sorts; the list
+tells the press and shows the mark. @racket[#:on-sort] is called with the column's index and @racket['ascending] or
+@racket['descending] when a heading is clicked: the sorted column's heading asks for the other direction, another's for
+@racket['ascending]. @racket[#:sorted] is @racket[#f] or @racket[(cons column direction)], what the rows are sorted by
+now, and puts a mark after that heading. The list keeps no order of its own: the application sets @racket[#:sorted]
+from what it hears, and sorts with @racket[items-sort] under the source, its order a signal. With @racket[#:on-sort]
+each heading is told to assistive technology as a @racket['column-header] that can be pressed, the sorted one with the
+state @racket['sorted-ascending] or @racket['sorted-descending].
+
+@examples[#:eval ev
+(define fruit-order (signal #f))
+(define fruit-less?
+  (signal-map (lambda (by) (cond [(not by) (lambda (a b) #f)]
+                                 [(eq? (cdr by) 'ascending) string<?]
+                                 [else string>?]))
+              fruit-order))
+(define fruit-sorted (items-sort fruit-less? (vector "pear" "apple" "fig")))
+(define by-heading
+  (list-view #:columns '(("Fruit" #f)) #:row-height 20
+             #:source (list-source fruit-sorted)
+             #:sorted fruit-order
+             #:on-sort (lambda (column direction) (signal-set! fruit-order (cons column direction)))))
+(define fruit-window (make-headless by-heading #:width 200 #:height 100 #:theme light-theme))
+(code:comment "a click on the heading")
+(void (headless-click! fruit-window 30 10))
+(signal-peek fruit-order)
+(items->list fruit-sorted)]
+
 @examples[#:eval ev
 (define tasks (mutable-items '("Write" "Send")))
 (define todo

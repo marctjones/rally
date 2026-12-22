@@ -2,7 +2,7 @@
 ;; Items made from other items (rally #255): filter, sort and map follow their source and tell their own changes.
 (require rackunit (rename-in rackcheck [property property*]) racket/list
          "../items.rkt" "../signal.rkt" "../item-source.rkt" "../layout.rkt" "../accessibility.rkt"
-         "../elements/list-view.rkt" "../theme/default.rkt" "../host/headless.rkt")
+         "../elements/list-view.rkt" "../theme/default.rkt" "../host/headless.rkt" racket/class)
 
 (define (rev xs) (signal-peek (items-revision xs)))
 (define (told xs since) (items-changes-since xs since))
@@ -280,3 +280,68 @@
   (check-follows (lambda (data) (items-sort less data))
                  (lambda (l) (sort l (signal-peek less)))
                  #:retune (lambda (n) (when (= n 3) (signal-set! less (if (eq? (signal-peek less) <) > <))))))
+
+;; ---- sorting by a heading (rally #219) ------------------------------------------------------------------
+
+(test-case "a click on a heading asks for a sort: the sorted column's the other way, another's ascending"
+  (define sorted (signal #f))
+  (define asked '())
+  (define el
+    (list-view #:row-height 20 #:grow 1 #:columns '(("Name" #f) ("" 20) ("Size" 60))
+               #:source (list-source '("b" "a") #:cells (lambda (s) (list "" "1")))
+               #:sorted sorted
+               #:on-sort (lambda (column direction) (set! asked (cons (list column direction) asked))
+                           (signal-set! sorted (cons column direction)))))
+  (define hl (make-headless (column el) #:width 200 #:height 200 #:theme light-theme))
+  (headless-click! hl 30 10)
+  (headless-click! hl 30 10)
+  (headless-click! hl 180 10)
+  (headless-click! hl 130 10)                ; a column with no heading asks nothing
+  (check-equal? (reverse asked) '((0 ascending) (0 descending) (2 ascending)))
+  ;; the headings are told, the sorted one with its direction, and can be pressed
+  (define headings (filter (lambda (n) (eq? (first n) 'column-header)) (fifth (accessibility-tree el))))
+  (check-equal? (map second headings) '("Name" "Size"))
+  (check-equal? (map fourth headings) '(() (sorted-ascending)))
+  ((hash-ref (accessibility-node-actions (second (accessibility-node-children (accessibility-root el)))) 'press) #f)
+  (check-equal? (signal-peek sorted) '(2 . descending))
+  (check-equal? (map second (filter (lambda (n) (eq? (first n) 'list-item)) (fifth (accessibility-tree el)))) '("b" "a")
+                "the list sorts nothing itself"))
+
+(test-case "without #:on-sort headings are not told and a click on one does nothing"
+  (define el (list-view #:row-height 20 #:grow 1 #:columns '(("Name" #f) ("Size" 60)) #:source (list-source '("b" "a"))))
+  (define hl (make-headless (column el) #:width 200 #:height 200 #:theme light-theme))
+  (headless-click! hl 30 10)
+  (check-equal? (map first (fifth (accessibility-tree el))) '(list-item list-item)))
+
+(test-case "the sorted heading has a mark, which turns with the direction"
+  (define sorted (signal #f))
+  (define el (list-view #:row-height 20 #:grow 1 #:columns '(("Name" #f) ("Size" 60)) #:source (list-source '("b" "a"))
+                        #:sorted sorted #:on-sort void))
+  (define hl (make-headless (column el) #:width 200 #:height 200 #:theme light-theme))
+  (define (heading) (let ([px (make-bytes (* 4 200 20))]) (send (headless-bitmap hl) get-argb-pixels 0 0 200 20 px) px))
+  (define plain (heading))
+  (signal-set! sorted '(0 . ascending)) (headless-frame! hl)
+  (define up (heading))
+  (signal-set! sorted '(0 . descending)) (headless-frame! hl)
+  (define down (heading))
+  (check-false (equal? plain up))
+  (check-false (equal? up down)))
+
+(test-case "a heading sorts a list through items-sort, and the list keeps its selection"
+  (define data (mutable-items '("pear" "apple" "fig")))
+  (define sorted (signal #f))
+  (define order (signal-map (lambda (by) (cond [(not by) (lambda (a b) #f)] [(eq? (cdr by) 'ascending) string<?] [else string>?])) sorted))
+  (define el (list-view #:row-height 20 #:grow 1 #:columns '(("Name" #f)) #:selected "pear"
+                        #:source (list-source (items-sort order data))
+                        #:sorted sorted #:on-sort (lambda (c d) (signal-set! sorted (cons c d)))))
+  (define hl (make-headless (column el) #:width 200 #:height 200 #:theme light-theme))
+  (define (rows) (filter (lambda (n) (eq? (first n) 'list-item)) (fifth (accessibility-tree el))))
+  (check-equal? (map second (rows)) '("pear" "apple" "fig"))
+  (headless-click! hl 30 10)
+  (check-equal? (map second (rows)) '("apple" "fig" "pear"))
+  (check-equal? (for/list ([r (in-list (rows))] #:when (memq 'selected (fourth r))) (second r)) '("pear"))
+  (items-append! data "banana")
+  (headless-frame! hl)
+  (check-equal? (map second (rows)) '("apple" "banana" "fig" "pear"))
+  (headless-click! hl 30 10)
+  (check-equal? (map second (rows)) '("pear" "fig" "banana" "apple")))
