@@ -42,6 +42,8 @@
 (define-pango pango_layout_iter_get_line_readonly (_locked _pointer -> _pointer))
 (define-pango pango_layout_iter_get_cluster_extents (_locked _pointer _pointer _pointer -> _void))
 (define-pango pango_layout_iter_get_line_extents (_locked _pointer _pointer _pointer -> _void))
+(define-pango pango_layout_line_get_extents (_locked _pointer _pointer _pointer -> _void))
+(define layout-extents (get-ffi-obj 'pango_layout_get_extents pango-lib (_locked _pointer _pointer _pointer -> _void)))
 (define-pango pango_attr_font_desc_new (_locked _pointer -> _pointer))
 (define-pango pango_attr_family_new (_locked _string -> _pointer))
 ;; pango_layout_set_text with a length in bytes: the binding racket/draw has takes a string and stops at a NUL
@@ -240,25 +242,70 @@
 
 ;; On an image, straight onto its Cairo surface, at the origin and in the clip the surface has. The text's place is
 ;; rounded to a device pixel, so a line drawn again after a scroll has the same pixels.
+;; Cairo is never given a line that is cut. It holds such a line to the extents its font reports, and on macOS at scale 1
+;; those leave out the faint pixels at the letters' edges, so the line would lose them all along, and Rally repaints
+;; through clips that cut lines (rally #188). A line that the clip cuts is drawn whole on a scratch image that starts as
+;; what is under it, and the clip's pixels are copied back.
 ;; ink: the colour of runs that share one, which the layout does not hold.
 (define (draw g layout line x y ink)
   (define-values (image ox oy clip) (gfx-bitmap-target g))
   (unless image
     (raise-arguments-error 'draw-text-layout! "text layouts draw on an image only" "surface" g))
   (define scale (send image get-backing-scale))
-  (define (snap v) (/ (round (* v scale)) scale))
-  (define cr (cairo_create (send image get-handle)))
+  (define (pixels v) (inexact->exact (round (* v scale))))
+  (define px (pixels (+ x ox))) (define py (pixels (+ y oy)))
+  (define target (send image get-handle))
+  (define the-line (and line (pango_layout_get_line_readonly layout line)))
+  ;; what is shown of the image, and what the text takes, each as left, top, right and bottom in device pixels
+  (define wide (cairo_image_surface_get_width target)) (define high (cairo_image_surface_get_height target))
+  (define-values (cl ct cr cb)
+    (if clip
+        (values (max 0 (pixels (first clip))) (max 0 (pixels (second clip)))
+                (min wide (pixels (+ (first clip) (third clip)))) (min high (pixels (+ (second clip) (fourth clip)))))
+        (values 0 0 wide high)))
+  (define-values (il it ir ib) (ink-box layout the-line px py scale))
+  ;; where both are
+  (define left (max cl il)) (define top (max ct it)) (define right (min cr ir)) (define bottom (min cb ib))
+  (cond
+    [(or (>= left right) (>= top bottom)) (void)]
+    [(and (= left il) (= top it) (= right ir) (= bottom ib)) (show target layout the-line px py scale ink)]
+    [else
+     (define scratch (cairo_image_surface_create (cairo_image_surface_get_format target) (- ir il) (- ib it)))
+     (define (corner surface l t)
+       (define stride (cairo_image_surface_get_stride surface))
+       (cons (ptr-add (cairo_image_surface_get_data* surface) (+ (* (- top t) stride) (* 4 (- left l)))) stride))
+     (cairo_surface_flush target)
+     (copy-pixels! (corner scratch il it) (corner target 0 0) (- right left) (- bottom top))
+     (cairo_surface_mark_dirty scratch)
+     (show scratch layout the-line (- px il) (- py it) scale ink)
+     (cairo_surface_flush scratch)
+     (copy-pixels! (corner target 0 0) (corner scratch il it) (- right left) (- bottom top))
+     (cairo_surface_mark_dirty target)
+     (cairo_surface_destroy scratch)]))
+
+;; What the text can put ink on when it is drawn at px, py, with room for edges fainter than the font tells of.
+(define ink-room 3)
+(define (ink-box layout line px py scale)
+  (define box (make-PangoRectangle 0 0 0 0))
+  (if line (pango_layout_line_get_extents line box #f) (layout-extents layout box #f))
+  (define (low v) (- (exact-floor* (* scale (points v))) ink-room))
+  (define (high v) (+ (exact-floor* (* scale (points v))) 1 ink-room))
+  (define x (PangoRectangle-x box)) (define y (PangoRectangle-y box))
+  (values (+ px (low x)) (+ py (low y)) (+ px (high (+ x (PangoRectangle-width box)))) (+ py (high (+ y (PangoRectangle-height box))))))
+(define (exact-floor* v) (inexact->exact (floor v)))
+;; w x h pixels of 4 bytes; to and from: where each starts, and the bytes from one row to the next
+(define (copy-pixels! to from w h)
+  (for ([i (in-range h)])
+    (memcpy (ptr-add (car to) (* i (cdr to))) (ptr-add (car from) (* i (cdr from))) (* 4 w))))
+(define (show surface layout line px py scale ink)
+  (define cr (cairo_create surface))
+  (cairo_translate cr (exact->inexact px) (exact->inexact py))
   (cairo_scale cr (exact->inexact scale) (exact->inexact scale))
-  (when clip
-    (cairo_rectangle cr (exact->inexact (first clip)) (exact->inexact (second clip)) (exact->inexact (third clip)) (exact->inexact (fourth clip)))
-    (cairo_clip cr))
-  (cairo_move_to cr (exact->inexact (snap (+ x ox))) (exact->inexact (snap (+ y oy))))
+  (cairo_move_to cr 0.0 0.0)
   (when ink
     (define (part v) (/ v 255.0))
     (cairo_set_source_rgba cr (part (send ink red)) (part (send ink green)) (part (send ink blue)) (exact->inexact (send ink alpha))))
-  (if line
-      (pango_cairo_show_layout_line cr (pango_layout_get_line_readonly layout line))
-      (pango_cairo_show_layout cr layout))
+  (if line (pango_cairo_show_layout_line cr line) (pango_cairo_show_layout cr layout))
   (cairo_destroy cr))
 
 (define pango-shaper (text-shaper 'pango shape draw))

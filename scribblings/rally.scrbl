@@ -606,8 +606,9 @@ filled moved by @racket[dx] and @racket[dy].}
               @defproc[(call-with-translation [g gfx?] [dx real?] [dy real?] [draw (-> any)]) any])]{What @racket[draw] draws
 is cut at a rectangle, inside any that is in force, or moved.}
 @defproc[(gfx-set-smoothing! [g gfx?] [mode (or/c 'aligned 'smoothed 'unsmoothed)]) void?]{Whether edges go to whole device
-pixels, as lines and boxes should, or are smoothed between them, as curves should. This one does last until it is set
-again.}
+pixels, as lines and boxes should, or are smoothed between them, as curves should. An image's surface starts
+@racket['aligned]. A mode lasts until it is set again, or until the @racket[call-with-clip] or
+@racket[call-with-translation] it was set in ends.}
 @deftogether[(@defproc[(gfx-size [g gfx?]) (values real? real?)]
               @defproc[(gfx-backing-scale [g gfx?]) (and/c real? positive?)])]{A surface's size in logical pixels, and how
 many device pixels each is.}

@@ -46,15 +46,8 @@
   (headless-frame! hl)
   hl)
 
-(define (ground-color r)
-  (theme-color (let ([t (element-theme (root-element r))]) t) 'window))
-
 (define (paint! hl rects)
-  (define r (headless-root hl))
-  (define g (image-gfx (headless-bitmap hl)))
-  (for ([d (in-list rects)])
-    (fill-rect! g (ground-color r) (rect-x d) (rect-y d) (rect-w d) (rect-h d)))
-  (root-paint! r g rects))
+  (root-paint! (headless-root hl) (image-gfx (headless-bitmap hl)) rects))
 
 (define (headless-frame! hl)
   (run-posted-signals!)   ; what other threads posted, as a host's loop sets it before a frame
