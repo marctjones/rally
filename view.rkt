@@ -13,7 +13,7 @@
 ;;
 ;; An element's properties bind to signals by being given one (element.rkt), so components are
 ;; ordinary closures: (define (name-row name-sig) (row (text name-sig) ...)).
-(require racket/contract/base racket/list "private/element.rkt" "signal.rkt" "layout.rkt")
+(require racket/contract/base racket/list "private/element.rkt" "signal.rkt" "invoker.rkt" "layout.rkt")
 (provide (contract-out
           [keyed-children! (->* (element? signal? #:make (-> any/c (or/c element? inputs?))) (#:key (-> any/c any/c)) any)]))
 
@@ -47,11 +47,16 @@
     (for ([k (in-list (hash-keys by-key))] #:unless (hash-ref now k #f)) (hash-remove! by-key k) (hash-remove! item-of k))
     (set-children! parent kids))
   (reconcile! (signal-ref items))
+  ;; the list is followed while parent is in a root, and caught up with as it joins one
   (define wb (make-weak-box parent))
   ;; the closure holds parent only through reconcile!, so it must not be kept by a signal that
   ;; outlives parent: the observer reaches it through parent's own data
   (hash-set! (element-data parent) 'reconcile reconcile!)
-  (signal-observe! items (lambda (lst)
-                           (define p (weak-box-value wb))
-                           (if p ((hash-ref (element-data p) 'reconcile) lst) signal-drop)))
+  (define (follow! lst)
+    (define p (weak-box-value wb))
+    (if p ((hash-ref (element-data p) 'reconcile) lst) signal-drop))
+  (link! parent 'children
+         (lambda ()
+           (begin0 (signal-observe! items follow!)
+                   (invoke-callback (lambda () (follow! (signal-peek items)))))))
   parent)

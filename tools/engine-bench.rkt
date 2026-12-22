@@ -11,7 +11,7 @@
 ;;   append      append-child! one at a time, to a parent in a root
 ;;   reverse     set-children! with the children reversed
 ;;   keyed       a keyed list (view.rkt's keyed-children!): one item removed, one put first, all reversed
-;;   detach      n elements bound to one signal, then the signal set (#132: observers)
+;;   detach      n elements bound to one signal leave a root (#31)
 ;;   deep-*      a tree of rows and columns ten wide, about `size` leaves: its first frame, a full
 ;;               paint, a property read by every element, Tab's focus order, a pointer move, and
 ;;               one leaf's size changed (how many layout hooks run, how many elements paint)
@@ -128,11 +128,10 @@
   (measure "detach" n
            (lambda ()
              (define s (signal 0))
-             ;; the elements are dropped, so each observer leaves when the signal next changes
-             (for ([i (in-range n)]) (leaf #:tint s))
-             (collect-garbage)
-             s)
-           (lambda (s) (signal-set! s 1)))
+             (define top (apply column (for/list ([i (in-range n)]) (leaf #:tint s))))
+             (void (make-root top))
+             top)
+           (lambda (top) (set-children! top '())))
 
   (measure "deep-build" n (lambda () #f) (lambda (_) (deep-tree n)))
   (measure "deep-frame1" n (lambda () (deep-tree n)) (lambda (t) (rooted t)))

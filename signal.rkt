@@ -214,10 +214,11 @@
 
 (define (observed? s) (and (sig-observers s) (positive? (hash-count (sig-observers s)))))
 
-;; Reading s first makes a computed signal known to its sources, so their changes reach it. The
+;; Bringing s up to date first makes a computed signal known to its sources, so their changes reach it.
+;; One whose thunk raises is observed all the same, and heard of when it has a value again. The
 ;; procedure returned holds s: whoever keeps either keeps the observation.
 (define (signal-observe! s proc)
-  (signal-peek s)
+  (refresh! s)
   (unless (sig-observers s) (set-sig-observers! s (make-hasheq)))
   (define o (observer proc (fresh-id!) (sig-version s) #t))
   (hash-set! (sig-observers s) o #t)

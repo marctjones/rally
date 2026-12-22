@@ -15,9 +15,10 @@
 ;; malformed is reported and changes nothing. The two sides never wait for each other. When
 ;; descriptions come faster than they are drawn, only the latest is.
 ;;
-;; A thread reads the channel. It belongs to the custodian that is current when the view is made.
+;; A thread reads the channel while the view is in a root. Out of one, descriptions wait on the
+;; channel; the last of them is drawn when the view is back.
 (require racket/contract/base racket/place
-         "../signal.rkt" "../view-data.rkt" "../elements/signal-view.rkt" "base.rkt" "data-view.rkt")
+         "../element.rkt" "../signal.rkt" "../view-data.rkt" "../elements/signal-view.rkt" "base.rkt" "data-view.rkt")
 (provide (contract-out [place-view (unconstrained-domain-> signal-view?)]))
 
 (define place-view
@@ -25,11 +26,22 @@
     (lambda (opts pass ch)
       (unless (place-channel? ch) (raise-argument-error 'place-view "place-channel?" ch))
       (define described (signal (column/data)))
-      (void (thread (lambda ()
-                      (let loop ()
-                        (signal-post! described (latest ch (sync ch)))
-                        (loop)))))
-      (pass data-view #:on-event (lambda (e) (place-channel-put ch e)) described))))
+      (while-attached! (pass data-view #:on-event (lambda (e) (place-channel-put ch e)) described)
+                       (lambda () (read-into! described ch))))))
+
+;; Posts what arrives on ch to described, on a thread of its own, until the procedure it gives is
+;; called. That waits for a description already taken off the channel to be posted: none is lost.
+(define (read-into! described ch)
+  (define done (make-semaphore))
+  (define arrived (wrap-evt ch box))
+  (define reader
+    (thread (lambda ()
+              (let loop ()
+                (define b (sync arrived (wrap-evt done (lambda (_) #f))))
+                (when b
+                  (signal-post! described (latest ch (unbox b)))
+                  (loop))))))
+  (lambda () (semaphore-post done) (thread-wait reader)))
 
 ;; v, or the last of what else is already waiting on ch.
 (define (latest ch v)

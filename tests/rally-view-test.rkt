@@ -121,9 +121,9 @@
   (parameterize ([current-invoker direct-invoker])
     (check-exn #rx"unique" (lambda () (signal-set! items '((1 . "a") (1 . "b")))))))
 
-(test-case "a keyed view that is gone leaves nothing on a long-lived signal"
+(test-case "a root dropped without being closed leaves nothing on a long-lived signal"
   (define items (signal '(1 2)))
-  (let ([v (keyed-view items (lambda (i) (text (number->string i))) #:key values)]) (void v))
+  (void (make-headless (keyed-view items (lambda (i) (text (number->string i))) #:key values) #:theme light-theme))
   (check-equal? (signal-observer-count items) 1)
   (collect-garbage) (collect-garbage)
   (signal-set! items '(2 3))
@@ -132,6 +132,7 @@
 (test-case "a bound property's later values meet its contract; the error names the signal and the old value stays"
   (define s (signal "one" #:name 'title))
   (define t (text s))
+  (define hl (make-headless (column t) #:theme light-theme))
   (parameterize ([current-invoker direct-invoker])
     (check-exn #rx"signal bound to #:text.*string[?].*given: 42" (lambda () (signal-set! s 42))))
   (check-equal? (property t 'text) "one")
