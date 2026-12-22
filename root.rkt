@@ -52,7 +52,7 @@
 ;; t is a theme value (theme.rkt) or a thunk giving one (an application's source that follows light
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
-(require racket/class racket/contract/base racket/list (only-in racket/math exact-ceiling) (only-in "color.rkt" color-with-alpha parse-color relative-luminance rgba-alpha) "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "drag.rkt" (only-in "keys.rkt" key-lookup key/c) "theme.rkt" "tooltip.rkt" "paint.rkt" "private/on-the-way.rkt" (only-in "motion.rkt" prop:interpolate transition-for)
+(require racket/class racket/contract/base racket/list (only-in racket/math exact-ceiling) (only-in "color.rkt" color-with-alpha parse-color relative-luminance rgba-alpha) "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "drag.rkt" (only-in "keys.rkt" current-unshifted-key key-lookup key/c) "theme.rkt" "tooltip.rkt" "paint.rkt" "private/on-the-way.rkt" (only-in "motion.rkt" prop:interpolate transition-for)
          (only-in "gfx.rkt" call-with-clip call-with-translation call-with-opacity draw-shadow! fill-rect! fill-rounded-rect! gfx?) (submod "gfx.rkt" recording)
          "effect.rkt" "material.rkt" "private/current-backend.rkt" "private/display-difference.rkt" "private/drawing-backend.rkt")
 (define real/c (and/c real? (not/c negative?)))
@@ -96,7 +96,7 @@
                       (#:phase gesture-phase/c #:scale (and/c real? positive?) #:angle real? #:direction swipe-direction/c
                        #:mods mods/c)
                       any)]
-  [root-key! (->* (root? (or/c 'key-down 'key-up 'char) key/c) (#:mods mods/c) any)]
+  [root-key! (->* (root? (or/c 'key-down 'key-up 'char) key/c) (#:mods mods/c #:unshifted (or/c #f char?)) any)]
   [root-text-input! (->* (root? (or/c 'compose 'commit) string?)
                          (#:start exact-nonnegative-integer? #:length exact-nonnegative-integer?) any)]
   [root-drag-over! (->* (root? real? real? drag-data?) (#:actions (non-empty-listof drop-action/c) #:mods mods/c) (or/c #f drop-action/c))]
@@ -1857,7 +1857,11 @@
   (define o (findf (of-kind? 'modal) (root-overlays r)))
   (and o (overlay-element o)))
 
-(define (root-key! r type key #:mods [mods '()])
+;; unshifted: what the key types without Shift, which a shortcut written with Shift and a sign is heard by (keys.rkt)
+(define (root-key! r type key #:mods [mods '()] #:unshifted [unshifted #f])
+  (parameterize ([current-unshifted-key unshifted])
+    (dispatch-key! r type key mods)))
+(define (dispatch-key! r type key mods)
   (define e (make-key-event type key #:mods mods))
   (define f (let ([f (root-focused r)]) (and f (element-focusable? f) f)))
   (when (eq? type 'key-down)

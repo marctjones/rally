@@ -171,6 +171,12 @@
     [else (define u (gdk_keyval_to_unicode kv))
           (and (positive? u) (not (<= #xd800 u #xdfff)) (integer->char u))]))
 
+;; What the key at code types with no modifier held, in the layout group in use, or #f.
+(define (unshifted-char code group)
+  (define-values (found? kv) (gdk_display_translate_key (gdk_display_get_default) code 0 group #f #f #f))
+  (define k (and found? (keyval->key kv)))
+  (and (char? k) k))
+
 ;; Signal types, each with what a handler answers when it raises: not handled, or stop.
 (define draw-type (callback-type (_fun _pointer _pointer _int _int _pointer -> _void) (void)))
 (define resize-type (callback-type (_fun _pointer _int _int _pointer -> _void) (void)))
@@ -290,12 +296,15 @@
   (connect! key "key-pressed" key-type
             (lambda (c kv code state data)
               (define k (keyval->key kv))
-              (and k (begin (hash-set! down code k) (post! (host-key gw 'key-down k (mods-of state))) #t))))
+              (define mods (mods-of state))
+              (define unshifted
+                (and (char? k) (memq 'shift mods) (unshifted-char code (gtk_event_controller_key_get_group c))))
+              (and k (begin (hash-set! down code k) (post! (host-key gw 'key-down k mods unshifted)) #t))))
   (connect! key "key-released" key-up-type
             (lambda (c kv code state data)
               ;; the key as it was pressed: a modifier let go first must not change its name
               (define k (hash-ref down code #f))
-              (when k (hash-remove! down code) (post! (host-key gw 'key-up k (mods-of state))))))
+              (when k (hash-remove! down code) (post! (host-key gw 'key-up k (mods-of state) #f)))))
   (gtk_widget_add_controller area key)
   (gtk_im_context_set_client_widget im area)
   (gtk_im_context_set_use_preedit im #t)

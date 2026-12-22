@@ -248,7 +248,8 @@
     [else (key view e 'key-down)]))
 
 ;; e as Rally's key: a named key, the character typed, or (with Command or Control) the key's own
-;; character, so Command-Shift-Z is z with shift.
+;; character, so Command-Shift-Z is z with shift. A key with Shift also says what it types without it, in the
+;; layout in use, so Shift-Command-7 is heard as that whatever Shift makes the 7.
 (define (key view e type)
   (define w (owner-of view))
   (when w
@@ -259,7 +260,10 @@
                     [(or (memq 'control mods) (memq 'meta mods))
                      (let ([c (one (tell #:type _NSString e charactersIgnoringModifiers))]) (and c (char-downcase c)))]
                     [else (one (tell #:type _NSString e characters))]))
-    (when k (queue-event! (host-key w type k mods)))))
+    (define unshifted
+      (and (not named) (memq 'shift mods)
+           (one (tell #:type _NSString e charactersByApplyingModifiers: #:type _NSUInteger 0))))
+    (when k (queue-event! (host-key w type k mods unshifted)))))
 
 (define (set-composition! view text start len)
   (define w (owner-of view))
