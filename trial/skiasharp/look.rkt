@@ -1,0 +1,20 @@
+#lang racket/base
+;; TRIAL: racket look.rkt ours|sharp FOLDER [SCENE ...]   each scene as a PNG, and what operations it is made of
+(require racket/list "scenes.rkt" "../../private/drawing-backend.rkt" "../../picture.rkt" (submod "../../picture.rkt" stored) "../../skia/library.rkt")
+(define args (vector->list (current-command-line-arguments)))
+(define who (string->symbol (first args)))
+(use! who)
+(define (count-ops ops h) (for/fold ([h h]) ([op (in-list ops)])
+  (define h2 (hash-update h (vector-ref op 0) add1 0))
+  (define inner (vector-ref op (sub1 (vector-length op))))
+  (if (memq (vector-ref op 0) '(clip translate opacity layer)) (count-ops inner h2) h2)))
+(for ([name (if (null? (cddr args)) scene-names (map string->symbol (cddr args)))])
+  (define ops (scene name))
+  (define b (backend))
+  (define f ((drawing-backend-make-frame b) (* SCALE W) (* SCALE H) SCALE #f '()))
+  ((drawing-backend-paint b) f ops '())
+  (define p ((drawing-backend-read-frame b) f))
+  (call-with-output-file (build-path (second args) (format "~a-~a.raw" name who)) #:exists (quote truncate) (lambda (o) (write-bytes (picture-stored p) o)))
+  (call-with-output-file (build-path (second args) (format "~a-~a.png" name who)) #:exists 'truncate
+    (lambda (o) (write-bytes (rs-encode (picture-stored p) (picture-wide p) (picture-high p) #f) o)))
+  (printf "~a ~a\n" name (count-ops ops (hasheq))))

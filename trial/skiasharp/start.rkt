@@ -1,0 +1,27 @@
+#lang racket/base
+;; TRIAL: racket start.rkt ours|sharp    from nothing to a first frame, in a new process, and the memory it then has
+(require racket/port racket/system ffi/unsafe racket/runtime-path "../../private/drawing-backend.rkt")
+(define-runtime-path here ".")
+(define who (string->symbol (vector-ref (current-command-line-arguments) 0)))
+(define pid (number->string ((get-ffi-obj "getpid" #f (_fun -> _int)))))
+(define (resident)
+  (define told (with-output-to-string (lambda () (system* "/bin/ps" "-o" "rss=" "-p" pid))))
+  (string->number (car (regexp-match #px"\\d+" told))))
+(define-syntax-rule (timed e ...) (let ([t (current-inexact-milliseconds)]) e ... (- (current-inexact-milliseconds) t)))
+(define-syntax-rule (scenes name) (dynamic-require (build-path here "scenes.rkt") 'name))
+(define (say name v unit) (printf "~a\t~a\t~a\t~a\n" name (real->decimal-string v 3) (real->decimal-string v 3) unit))
+(define before (resident))
+;; each library by itself first, before any module of its side is loaded
+(say "start: loading the library" (if (eq? who 'ours)
+  (timed (ffi-lib (build-path here 'up 'up "native" "rally-skia" "target" "release" "librally_skia.dylib")))
+  (timed (ffi-lib (build-path here "libs" "libSkiaSharp.dylib")) (ffi-lib (build-path here "libs" "libHarfBuzzSharp.dylib")))) "ms")
+(void (scenes W))
+(say "start: the backend and its fonts" (timed ((scenes use!) who)) "ms")
+(define ops #f)
+(say "start: a first page of mixed text laid out" (timed (set! ops ((scenes scene) 'mixed))) "ms")
+(define b ((scenes backend)))
+
+(define f ((drawing-backend-make-frame b) 2400 1600 2 #f '()))
+(say "start: its first frame" (timed ((drawing-backend-paint b) f ops '())) "ms")
+(collect-garbage)
+(say "start: memory after it, on top" (/ (- (resident) before) 1024.0) "MB")

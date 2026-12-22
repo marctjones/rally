@@ -1,0 +1,880 @@
+# 1 ours { 3.70 6.91 7.07 }
+ours	start: loading the library	3.278	3.278	ms
+ours	start: the backend and its fonts	27.210	27.210	ms
+ours	start: a first page of mixed text laid out	17.547	17.547	ms
+ours	start: its first frame	16.016	16.016	ms
+ours	start: memory after it, on top	82.797	82.797	MB
+ours	text: a new label	13.325	14.757	us
+ours	text: a new label, with its caret places	18.181	19.387	us
+ours	text: a new paragraph of 90 words, wrapped	107.720	114.199	us
+ours	text: a new paragraph in mixed scripts, wrapped	74.976	80.400	us
+ours	text: the same label again	5.667	6.781	us
+ours	memory: plain	2.089	2.154	ms
+ours	racket: plain	0.006	0.008	ms
+ours	memory: mixed	1.720	1.798	ms
+ours	racket: mixed	0.012	0.026	ms
+ours	memory: cards	14.259	15.376	ms
+ours	racket: cards	0.342	0.376	ms
+ours	memory: glass	24.083	26.371	ms
+ours	racket: glass	0.329	0.379	ms
+ours	memory: kit	0.845	0.967	ms
+ours	racket: kit	0.012	0.026	ms
+ours	memory: controls	0.619	0.682	ms
+ours	racket: controls	0.045	0.067	ms
+ours	memory: effects	1.222	1.291	ms
+ours	racket: effects	0.018	0.033	ms
+ours	memory: right-to-left	0.847	0.952	ms
+ours	racket: right-to-left	0.072	0.089	ms
+ours	gpu: plain	0.646	0.869	ms
+ours	gpu: mixed	0.764	0.934	ms
+ours	gpu: cards	2.726	2.964	ms
+ours	gpu: glass	3.776	3.946	ms
+ours	gpu: kit	0.625	0.835	ms
+ours	gpu: controls	0.597	0.686	ms
+ours	gpu: effects	0.611	0.659	ms
+ours	gpu: right-to-left	0.665	0.827	ms
+ours	memory: scrolling	1.509	1.664	ms
+ours	gpu: scrolling	0.716	0.959	ms
+# 1 sharp { 3.75 6.82 7.03 }
+sharp	start: loading the library	5.378	5.378	ms
+sharp	start: the backend and its fonts	20.993	20.993	ms
+sharp	start: a first page of mixed text laid out	20.776	20.776	ms
+sharp	start: its first frame	17.345	17.345	ms
+sharp	start: memory after it, on top	82.906	82.906	MB
+sharp	text: a new label	4.684	4.842	us
+sharp	text: a new label, with its caret places	8.320	8.533	us
+sharp	text: a new paragraph of 90 words, wrapped	137.744	140.659	us
+sharp	text: a new paragraph in mixed scripts, wrapped	61.763	66.299	us
+sharp	text: the same label again	4.314	4.381	us
+sharp	memory: plain	2.435	2.596	ms
+sharp	racket: plain	0.007	0.009	ms
+sharp	memory, recorded: plain	2.477	2.649	ms
+sharp	memory: mixed	2.018	2.609	ms
+sharp	racket: mixed	0.026	0.043	ms
+sharp	memory, recorded: mixed	1.956	2.133	ms
+sharp	memory: cards	13.759	14.352	ms
+sharp	racket: cards	0.285	0.321	ms
+sharp	memory, recorded: cards	12.726	13.267	ms
+sharp	memory: glass	22.471	24.593	ms
+sharp	racket: glass	0.288	0.324	ms
+sharp	memory: kit	0.790	0.845	ms
+sharp	racket: kit	0.011	0.013	ms
+sharp	memory, recorded: kit	0.825	0.878	ms
+sharp	memory: controls	0.521	0.595	ms
+sharp	racket: controls	0.020	0.022	ms
+sharp	memory, recorded: controls	0.521	0.603	ms
+sharp	memory: effects	1.227	1.361	ms
+sharp	racket: effects	0.018	0.023	ms
+sharp	memory, recorded: effects	1.176	1.260	ms
+sharp	memory: right-to-left	0.840	0.945	ms
+sharp	racket: right-to-left	0.021	0.035	ms
+sharp	memory, recorded: right-to-left	0.834	0.921	ms
+sharp	gpu: plain	0.646	0.866	ms
+sharp	gpu, recorded: plain	0.645	0.862	ms
+sharp	gpu: mixed	0.761	0.940	ms
+sharp	gpu, recorded: mixed	0.747	0.916	ms
+sharp	gpu: cards	2.783	3.009	ms
+sharp	gpu, recorded: cards	2.443	2.653	ms
+sharp	gpu: glass	3.819	4.018	ms
+sharp	gpu: kit	0.622	0.836	ms
+sharp	gpu, recorded: kit	0.623	0.834	ms
+sharp	gpu: controls	0.608	0.822	ms
+sharp	gpu, recorded: controls	0.612	0.822	ms
+sharp	gpu: effects	0.623	0.787	ms
+sharp	gpu, recorded: effects	0.622	0.850	ms
+sharp	gpu: right-to-left	0.607	0.649	ms
+sharp	gpu, recorded: right-to-left	0.603	0.844	ms
+sharp	memory: scrolling	1.588	1.807	ms
+sharp	gpu: scrolling	0.715	0.993	ms
+# 2 sharp { 3.63 6.69 6.99 }
+sharp	start: loading the library	2.506	2.506	ms
+sharp	start: the backend and its fonts	18.485	18.485	ms
+sharp	start: a first page of mixed text laid out	17.702	17.702	ms
+sharp	start: its first frame	17.506	17.506	ms
+sharp	start: memory after it, on top	82.266	82.266	MB
+sharp	text: a new label	4.833	5.036	us
+sharp	text: a new label, with its caret places	8.437	8.927	us
+sharp	text: a new paragraph of 90 words, wrapped	141.079	148.120	us
+sharp	text: a new paragraph in mixed scripts, wrapped	63.696	70.918	us
+sharp	text: the same label again	4.379	4.679	us
+sharp	memory: plain	2.564	2.673	ms
+sharp	racket: plain	0.007	0.008	ms
+sharp	memory, recorded: plain	2.496	2.718	ms
+sharp	memory: mixed	1.909	2.029	ms
+sharp	racket: mixed	0.024	0.039	ms
+sharp	memory, recorded: mixed	1.957	2.017	ms
+sharp	memory: cards	13.985	18.428	ms
+sharp	racket: cards	0.288	0.335	ms
+sharp	memory, recorded: cards	13.515	18.227	ms
+sharp	memory: glass	22.585	24.377	ms
+sharp	racket: glass	0.289	0.323	ms
+sharp	memory: kit	0.847	0.927	ms
+sharp	racket: kit	0.013	0.015	ms
+sharp	memory, recorded: kit	0.895	1.015	ms
+sharp	memory: controls	0.567	0.656	ms
+sharp	racket: controls	0.022	0.032	ms
+sharp	memory, recorded: controls	0.553	0.598	ms
+sharp	memory: effects	1.323	1.430	ms
+sharp	racket: effects	0.021	0.026	ms
+sharp	memory, recorded: effects	1.282	1.338	ms
+sharp	memory: right-to-left	0.843	0.941	ms
+sharp	racket: right-to-left	0.023	0.037	ms
+sharp	memory, recorded: right-to-left	0.831	0.937	ms
+sharp	gpu: plain	0.644	0.866	ms
+sharp	gpu, recorded: plain	0.638	0.855	ms
+sharp	gpu: mixed	0.781	0.982	ms
+sharp	gpu, recorded: mixed	0.758	0.945	ms
+sharp	gpu: cards	2.848	3.041	ms
+sharp	gpu, recorded: cards	2.478	2.693	ms
+sharp	gpu: glass	3.885	4.026	ms
+sharp	gpu: kit	0.623	0.829	ms
+sharp	gpu, recorded: kit	0.623	0.829	ms
+sharp	gpu: controls	0.602	0.817	ms
+sharp	gpu, recorded: controls	0.608	0.814	ms
+sharp	gpu: effects	0.620	0.696	ms
+sharp	gpu, recorded: effects	0.617	0.671	ms
+sharp	gpu: right-to-left	0.605	0.806	ms
+sharp	gpu, recorded: right-to-left	0.607	0.830	ms
+sharp	memory: scrolling	1.548	1.710	ms
+sharp	gpu: scrolling	0.704	0.879	ms
+# 2 ours { 3.43 6.50 6.91 }
+ours	start: loading the library	2.117	2.117	ms
+ours	start: the backend and its fonts	31.000	31.000	ms
+ours	start: a first page of mixed text laid out	15.822	15.822	ms
+ours	start: its first frame	16.798	16.798	ms
+ours	start: memory after it, on top	82.688	82.688	MB
+ours	text: a new label	16.682	18.946	us
+ours	text: a new label, with its caret places	23.649	25.424	us
+ours	text: a new paragraph of 90 words, wrapped	143.999	156.997	us
+ours	text: a new paragraph in mixed scripts, wrapped	101.641	109.858	us
+ours	text: the same label again	7.531	8.602	us
+ours	memory: plain	2.305	2.424	ms
+ours	racket: plain	0.007	0.008	ms
+ours	memory: mixed	1.763	1.800	ms
+ours	racket: mixed	0.013	0.027	ms
+ours	memory: cards	11.002	11.594	ms
+ours	racket: cards	0.252	0.272	ms
+ours	memory: glass	17.677	18.286	ms
+ours	racket: glass	0.271	0.293	ms
+ours	memory: kit	0.675	0.718	ms
+ours	racket: kit	0.009	0.013	ms
+ours	memory: controls	0.454	0.491	ms
+ours	racket: controls	0.033	0.050	ms
+ours	memory: effects	0.985	1.090	ms
+ours	racket: effects	0.014	0.029	ms
+ours	memory: right-to-left	0.739	0.839	ms
+ours	racket: right-to-left	0.060	0.077	ms
+ours	gpu: plain	0.335	0.885	ms
+ours	gpu: mixed	0.448	1.010	ms
+ours	gpu: cards	1.193	1.829	ms
+ours	gpu: glass	1.722	3.883	ms
+ours	gpu: kit	0.301	0.893	ms
+ours	gpu: controls	0.335	0.874	ms
+ours	gpu: effects	0.381	0.803	ms
+ours	gpu: right-to-left	0.371	0.978	ms
+ours	memory: scrolling	1.303	1.383	ms
+ours	gpu: scrolling	0.386	0.864	ms
+# 3 ours { 3.24 6.40 6.88 }
+ours	start: loading the library	1.851	1.851	ms
+ours	start: the backend and its fonts	26.754	26.754	ms
+ours	start: a first page of mixed text laid out	13.448	13.448	ms
+ours	start: its first frame	14.129	14.129	ms
+ours	start: memory after it, on top	82.688	82.688	MB
+ours	text: a new label	15.785	16.470	us
+ours	text: a new label, with its caret places	21.286	23.196	us
+ours	text: a new paragraph of 90 words, wrapped	116.821	120.200	us
+ours	text: a new paragraph in mixed scripts, wrapped	82.139	87.881	us
+ours	text: the same label again	6.377	7.457	us
+ours	memory: plain	2.039	2.092	ms
+ours	racket: plain	0.006	0.008	ms
+ours	memory: mixed	1.678	1.716	ms
+ours	racket: mixed	0.013	0.026	ms
+ours	memory: cards	11.041	11.252	ms
+ours	racket: cards	0.257	0.278	ms
+ours	memory: glass	18.050	18.900	ms
+ours	racket: glass	0.270	0.291	ms
+ours	memory: kit	0.681	0.728	ms
+ours	racket: kit	0.009	0.010	ms
+ours	memory: controls	0.469	0.511	ms
+ours	racket: controls	0.035	0.050	ms
+ours	memory: effects	0.995	1.068	ms
+ours	racket: effects	0.014	0.030	ms
+ours	memory: right-to-left	0.699	0.758	ms
+ours	racket: right-to-left	0.058	0.077	ms
+ours	gpu: plain	0.321	1.027	ms
+ours	gpu: mixed	0.442	1.033	ms
+ours	gpu: cards	1.205	2.956	ms
+ours	gpu: glass	1.749	3.603	ms
+ours	gpu: kit	0.284	1.003	ms
+ours	gpu: controls	0.340	0.892	ms
+ours	gpu: effects	0.331	0.934	ms
+ours	gpu: right-to-left	0.379	0.953	ms
+ours	memory: scrolling	1.316	1.374	ms
+ours	gpu: scrolling	0.393	0.946	ms
+# 3 sharp { 3.12 6.27 6.82 }
+sharp	start: loading the library	2.177	2.177	ms
+sharp	start: the backend and its fonts	16.672	16.672	ms
+sharp	start: a first page of mixed text laid out	14.957	14.957	ms
+sharp	start: its first frame	15.343	15.343	ms
+sharp	start: memory after it, on top	82.234	82.234	MB
+sharp	text: a new label	4.224	4.420	us
+sharp	text: a new label, with its caret places	7.463	7.875	us
+sharp	text: a new paragraph of 90 words, wrapped	124.819	129.644	us
+sharp	text: a new paragraph in mixed scripts, wrapped	55.801	59.438	us
+sharp	text: the same label again	3.932	4.134	us
+sharp	memory: plain	2.302	2.572	ms
+sharp	racket: plain	0.006	0.009	ms
+sharp	memory, recorded: plain	2.316	2.913	ms
+sharp	memory: mixed	1.672	1.839	ms
+sharp	racket: mixed	0.021	0.037	ms
+sharp	memory, recorded: mixed	1.627	1.713	ms
+sharp	memory: cards	11.846	12.276	ms
+sharp	racket: cards	0.265	0.300	ms
+sharp	memory, recorded: cards	11.237	11.620	ms
+sharp	memory: glass	18.593	19.057	ms
+sharp	racket: glass	0.245	0.263	ms
+sharp	memory: kit	0.665	0.690	ms
+sharp	racket: kit	0.010	0.011	ms
+sharp	memory, recorded: kit	0.681	0.722	ms
+sharp	memory: controls	0.441	0.509	ms
+sharp	racket: controls	0.017	0.027	ms
+sharp	memory, recorded: controls	0.424	0.475	ms
+sharp	memory: effects	0.993	1.093	ms
+sharp	racket: effects	0.016	0.024	ms
+sharp	memory, recorded: effects	0.961	1.026	ms
+sharp	memory: right-to-left	0.666	0.750	ms
+sharp	racket: right-to-left	0.018	0.033	ms
+sharp	memory, recorded: right-to-left	0.644	0.737	ms
+sharp	gpu: plain	0.317	0.948	ms
+sharp	gpu, recorded: plain	0.282	0.959	ms
+sharp	gpu: mixed	0.438	0.984	ms
+sharp	gpu, recorded: mixed	0.416	1.032	ms
+sharp	gpu: cards	1.258	2.937	ms
+sharp	gpu, recorded: cards	1.042	2.581	ms
+sharp	gpu: glass	1.809	3.690	ms
+sharp	gpu: kit	0.292	0.919	ms
+sharp	gpu, recorded: kit	0.300	0.787	ms
+sharp	gpu: controls	0.358	0.872	ms
+sharp	gpu, recorded: controls	0.320	0.801	ms
+sharp	gpu: effects	0.345	0.795	ms
+sharp	gpu, recorded: effects	0.326	0.881	ms
+sharp	gpu: right-to-left	0.332	0.860	ms
+sharp	gpu, recorded: right-to-left	0.310	0.891	ms
+sharp	memory: scrolling	1.306	1.369	ms
+sharp	gpu: scrolling	0.375	0.935	ms
+# 4 sharp { 3.09 6.17 6.78 }
+sharp	start: loading the library	2.114	2.114	ms
+sharp	start: the backend and its fonts	15.627	15.627	ms
+sharp	start: a first page of mixed text laid out	13.939	13.939	ms
+sharp	start: its first frame	14.375	14.375	ms
+sharp	start: memory after it, on top	82.359	82.359	MB
+sharp	text: a new label	4.227	4.336	us
+sharp	text: a new label, with its caret places	7.351	7.398	us
+sharp	text: a new paragraph of 90 words, wrapped	117.402	121.284	us
+sharp	text: a new paragraph in mixed scripts, wrapped	52.920	55.142	us
+sharp	text: the same label again	3.697	3.827	us
+sharp	memory: plain	2.122	2.186	ms
+sharp	racket: plain	0.006	0.007	ms
+sharp	memory, recorded: plain	2.098	2.152	ms
+sharp	memory: mixed	1.662	1.835	ms
+sharp	racket: mixed	0.023	0.038	ms
+sharp	memory, recorded: mixed	1.833	1.956	ms
+sharp	memory: cards	18.442	20.462	ms
+sharp	racket: cards	0.475	0.553	ms
+sharp	memory, recorded: cards	17.246	19.837	ms
+sharp	memory: glass	25.915	28.689	ms
+sharp	racket: glass	0.341	0.379	ms
+sharp	memory: kit	0.913	1.041	ms
+sharp	racket: kit	0.013	0.014	ms
+sharp	memory, recorded: kit	0.900	0.966	ms
+sharp	memory: controls	0.545	0.606	ms
+sharp	racket: controls	0.019	0.022	ms
+sharp	memory, recorded: controls	0.518	0.606	ms
+sharp	memory: effects	1.234	1.340	ms
+sharp	racket: effects	0.021	0.056	ms
+sharp	memory, recorded: effects	1.397	1.545	ms
+sharp	memory: right-to-left	1.050	1.996	ms
+sharp	racket: right-to-left	0.041	0.085	ms
+sharp	memory, recorded: right-to-left	1.616	7.877	ms
+sharp	gpu: plain	0.872	2.239	ms
+sharp	gpu, recorded: plain	1.011	3.168	ms
+sharp	gpu: mixed	1.350	2.783	ms
+sharp	gpu, recorded: mixed	1.109	1.337	ms
+sharp	gpu: cards	4.851	11.827	ms
+sharp	gpu, recorded: cards	3.031	6.529	ms
+sharp	gpu: glass	4.096	4.433	ms
+sharp	gpu: kit	0.621	0.865	ms
+sharp	gpu, recorded: kit	0.718	1.161	ms
+sharp	gpu: controls	1.044	6.115	ms
+sharp	gpu, recorded: controls	0.899	1.050	ms
+sharp	gpu: effects	1.026	1.200	ms
+sharp	gpu, recorded: effects	1.034	10.837	ms
+sharp	gpu: right-to-left	0.463	0.994	ms
+sharp	gpu, recorded: right-to-left	0.362	0.841	ms
+sharp	memory: scrolling	1.359	1.709	ms
+sharp	gpu: scrolling	0.369	0.896	ms
+# 4 ours { 3.96 6.21 6.78 }
+ours	start: loading the library	1.703	1.703	ms
+ours	start: the backend and its fonts	24.404	24.404	ms
+ours	start: a first page of mixed text laid out	12.541	12.541	ms
+ours	start: its first frame	13.071	13.071	ms
+ours	start: memory after it, on top	81.938	81.938	MB
+ours	text: a new label	13.427	14.951	us
+ours	text: a new label, with its caret places	18.053	19.042	us
+ours	text: a new paragraph of 90 words, wrapped	105.376	109.702	us
+ours	text: a new paragraph in mixed scripts, wrapped	74.438	79.380	us
+ours	text: the same label again	5.426	6.801	us
+ours	memory: plain	1.985	2.063	ms
+ours	racket: plain	0.007	0.012	ms
+ours	memory: mixed	1.632	1.668	ms
+ours	racket: mixed	0.012	0.027	ms
+ours	memory: cards	10.912	11.487	ms
+ours	racket: cards	0.259	0.305	ms
+ours	memory: glass	18.954	19.844	ms
+ours	racket: glass	0.298	0.323	ms
+ours	memory: kit	0.730	0.863	ms
+ours	racket: kit	0.010	0.012	ms
+ours	memory: controls	0.547	0.632	ms
+ours	racket: controls	0.039	0.057	ms
+ours	memory: effects	1.089	1.177	ms
+ours	racket: effects	0.016	0.031	ms
+ours	memory: right-to-left	0.751	0.847	ms
+ours	racket: right-to-left	0.064	0.084	ms
+ours	gpu: plain	0.481	0.988	ms
+ours	gpu: mixed	0.466	1.011	ms
+ours	gpu: cards	1.227	2.914	ms
+ours	gpu: glass	1.728	2.648	ms
+ours	gpu: kit	0.287	0.931	ms
+ours	gpu: controls	0.372	0.834	ms
+ours	gpu: effects	0.348	0.791	ms
+ours	gpu: right-to-left	0.380	0.836	ms
+ours	memory: scrolling	1.298	1.374	ms
+ours	gpu: scrolling	0.710	0.991	ms
+# 5 ours { 3.79 6.06 6.72 }
+ours	start: loading the library	1.765	1.765	ms
+ours	start: the backend and its fonts	24.341	24.341	ms
+ours	start: a first page of mixed text laid out	12.483	12.483	ms
+ours	start: its first frame	14.024	14.024	ms
+ours	start: memory after it, on top	82.656	82.656	MB
+ours	text: a new label	13.685	14.899	us
+ours	text: a new label, with its caret places	18.230	20.782	us
+ours	text: a new paragraph of 90 words, wrapped	115.381	123.320	us
+ours	text: a new paragraph in mixed scripts, wrapped	93.398	102.700	us
+ours	text: the same label again	7.623	9.327	us
+ours	memory: plain	2.604	2.697	ms
+ours	racket: plain	0.007	0.009	ms
+ours	memory: mixed	2.118	2.303	ms
+ours	racket: mixed	0.015	0.032	ms
+ours	memory: cards	14.474	17.915	ms
+ours	racket: cards	0.343	0.458	ms
+ours	memory: glass	22.457	26.651	ms
+ours	racket: glass	0.307	0.340	ms
+ours	memory: kit	0.794	0.849	ms
+ours	racket: kit	0.011	0.012	ms
+ours	memory: controls	0.555	0.682	ms
+ours	racket: controls	0.042	0.061	ms
+ours	memory: effects	1.242	1.451	ms
+ours	racket: effects	0.018	0.032	ms
+ours	memory: right-to-left	0.854	0.975	ms
+ours	racket: right-to-left	0.069	0.087	ms
+ours	gpu: plain	0.647	0.871	ms
+ours	gpu: mixed	0.776	0.939	ms
+ours	gpu: cards	2.721	2.974	ms
+ours	gpu: glass	3.850	4.185	ms
+ours	gpu: kit	0.677	0.942	ms
+ours	gpu: controls	0.630	0.867	ms
+ours	gpu: effects	0.639	0.919	ms
+ours	gpu: right-to-left	0.705	1.140	ms
+ours	memory: scrolling	1.562	1.693	ms
+ours	gpu: scrolling	0.710	0.886	ms
+# 5 sharp { 3.44 5.91 6.66 }
+sharp	start: loading the library	3.154	3.154	ms
+sharp	start: the backend and its fonts	24.679	24.679	ms
+sharp	start: a first page of mixed text laid out	17.719	17.719	ms
+sharp	start: its first frame	18.873	18.873	ms
+sharp	start: memory after it, on top	82.422	82.422	MB
+sharp	text: a new label	4.702	4.962	us
+sharp	text: a new label, with its caret places	8.171	8.506	us
+sharp	text: a new paragraph of 90 words, wrapped	129.819	132.363	us
+sharp	text: a new paragraph in mixed scripts, wrapped	58.403	62.642	us
+sharp	text: the same label again	4.120	4.367	us
+sharp	memory: plain	2.273	2.408	ms
+sharp	racket: plain	0.006	0.008	ms
+sharp	memory, recorded: plain	2.467	2.605	ms
+sharp	memory: mixed	1.966	2.250	ms
+sharp	racket: mixed	0.026	0.041	ms
+sharp	memory, recorded: mixed	1.987	2.135	ms
+sharp	memory: cards	12.843	13.929	ms
+sharp	racket: cards	0.261	0.291	ms
+sharp	memory, recorded: cards	11.756	12.753	ms
+sharp	memory: glass	17.531	19.398	ms
+sharp	racket: glass	0.230	0.269	ms
+sharp	memory: kit	0.667	0.775	ms
+sharp	racket: kit	0.009	0.012	ms
+sharp	memory, recorded: kit	0.650	0.770	ms
+sharp	memory: controls	0.433	0.522	ms
+sharp	racket: controls	0.016	0.025	ms
+sharp	memory, recorded: controls	0.399	0.541	ms
+sharp	memory: effects	0.960	1.171	ms
+sharp	racket: effects	0.015	0.031	ms
+sharp	memory, recorded: effects	0.914	0.978	ms
+sharp	memory: right-to-left	0.612	0.775	ms
+sharp	racket: right-to-left	0.016	0.033	ms
+sharp	memory, recorded: right-to-left	0.595	0.662	ms
+sharp	gpu: plain	0.318	1.026	ms
+sharp	gpu, recorded: plain	0.300	0.916	ms
+sharp	gpu: mixed	0.438	1.014	ms
+sharp	gpu, recorded: mixed	0.418	1.017	ms
+sharp	gpu: cards	1.209	2.899	ms
+sharp	gpu, recorded: cards	0.954	1.676	ms
+sharp	gpu: glass	1.664	2.235	ms
+sharp	gpu: kit	0.270	0.957	ms
+sharp	gpu, recorded: kit	0.277	0.734	ms
+sharp	gpu: controls	0.307	0.947	ms
+sharp	gpu, recorded: controls	0.286	0.976	ms
+sharp	gpu: effects	0.333	0.896	ms
+sharp	gpu, recorded: effects	0.323	0.874	ms
+sharp	gpu: right-to-left	0.322	0.925	ms
+sharp	gpu, recorded: right-to-left	0.624	0.826	ms
+sharp	memory: scrolling	1.150	1.230	ms
+sharp	gpu: scrolling	0.362	0.792	ms
+# 6 sharp { 3.44 5.83 6.62 }
+sharp	start: loading the library	1.994	1.994	ms
+sharp	start: the backend and its fonts	14.733	14.733	ms
+sharp	start: a first page of mixed text laid out	13.288	13.288	ms
+sharp	start: its first frame	14.295	14.295	ms
+sharp	start: memory after it, on top	82.266	82.266	MB
+sharp	text: a new label	3.645	3.875	us
+sharp	text: a new label, with its caret places	6.449	7.068	us
+sharp	text: a new paragraph of 90 words, wrapped	106.821	111.680	us
+sharp	text: a new paragraph in mixed scripts, wrapped	48.037	50.063	us
+sharp	text: the same label again	3.329	3.401	us
+sharp	memory: plain	1.904	1.979	ms
+sharp	racket: plain	0.005	0.006	ms
+sharp	memory, recorded: plain	1.972	2.183	ms
+sharp	memory: mixed	1.452	1.724	ms
+sharp	racket: mixed	0.019	0.033	ms
+sharp	memory, recorded: mixed	1.416	1.452	ms
+sharp	memory: cards	10.109	13.520	ms
+sharp	racket: cards	0.228	0.246	ms
+sharp	memory, recorded: cards	9.519	9.837	ms
+sharp	memory: glass	16.976	18.664	ms
+sharp	racket: glass	0.229	0.248	ms
+sharp	memory: kit	0.646	0.698	ms
+sharp	racket: kit	0.009	0.011	ms
+sharp	memory, recorded: kit	0.703	0.817	ms
+sharp	memory: controls	0.431	0.514	ms
+sharp	racket: controls	0.016	0.025	ms
+sharp	memory, recorded: controls	0.401	0.500	ms
+sharp	memory: effects	0.957	1.054	ms
+sharp	racket: effects	0.015	0.017	ms
+sharp	memory, recorded: effects	0.927	1.045	ms
+sharp	memory: right-to-left	0.598	0.737	ms
+sharp	racket: right-to-left	0.016	0.033	ms
+sharp	memory, recorded: right-to-left	0.575	0.724	ms
+sharp	gpu: plain	0.365	0.821	ms
+sharp	gpu, recorded: plain	0.305	0.945	ms
+sharp	gpu: mixed	0.461	0.955	ms
+sharp	gpu, recorded: mixed	0.429	0.985	ms
+sharp	gpu: cards	1.432	3.009	ms
+sharp	gpu, recorded: cards	0.952	2.694	ms
+sharp	gpu: glass	1.794	4.017	ms
+sharp	gpu: kit	0.624	0.846	ms
+sharp	gpu, recorded: kit	0.621	0.838	ms
+sharp	gpu: controls	0.630	1.320	ms
+sharp	gpu, recorded: controls	0.619	0.820	ms
+sharp	gpu: effects	0.922	8.764	ms
+sharp	gpu, recorded: effects	0.793	1.051	ms
+sharp	gpu: right-to-left	0.803	1.004	ms
+sharp	gpu, recorded: right-to-left	0.785	1.021	ms
+sharp	memory: scrolling	1.696	2.597	ms
+sharp	gpu: scrolling	0.374	0.900	ms
+# 6 ours { 3.31 5.72 6.57 }
+ours	start: loading the library	1.769	1.769	ms
+ours	start: the backend and its fonts	24.624	24.624	ms
+ours	start: a first page of mixed text laid out	12.572	12.572	ms
+ours	start: its first frame	13.376	13.376	ms
+ours	start: memory after it, on top	82.812	82.812	MB
+ours	text: a new label	13.045	14.011	us
+ours	text: a new label, with its caret places	17.427	18.129	us
+ours	text: a new paragraph of 90 words, wrapped	103.281	106.323	us
+ours	text: a new paragraph in mixed scripts, wrapped	73.999	77.700	us
+ours	text: the same label again	5.461	6.660	us
+ours	memory: plain	1.922	2.039	ms
+ours	racket: plain	0.005	0.007	ms
+ours	memory: mixed	1.520	1.578	ms
+ours	racket: mixed	0.011	0.024	ms
+ours	memory: cards	9.965	10.718	ms
+ours	racket: cards	0.232	0.267	ms
+ours	memory: glass	16.843	17.980	ms
+ours	racket: glass	0.255	0.279	ms
+ours	memory: kit	0.662	0.713	ms
+ours	racket: kit	0.009	0.012	ms
+ours	memory: controls	0.457	0.584	ms
+ours	racket: controls	0.032	0.050	ms
+ours	memory: effects	0.956	1.165	ms
+ours	racket: effects	0.014	0.028	ms
+ours	memory: right-to-left	0.666	0.769	ms
+ours	racket: right-to-left	0.056	0.077	ms
+ours	gpu: plain	0.400	0.888	ms
+ours	gpu: mixed	0.445	1.056	ms
+ours	gpu: cards	1.203	1.743	ms
+ours	gpu: glass	1.656	1.956	ms
+ours	gpu: kit	0.266	0.962	ms
+ours	gpu: controls	0.329	0.758	ms
+ours	gpu: effects	0.333	0.781	ms
+ours	gpu: right-to-left	0.382	0.909	ms
+ours	memory: scrolling	1.181	1.280	ms
+ours	gpu: scrolling	0.375	0.970	ms
+# 7 ours { 3.12 5.64 6.54 }
+ours	start: loading the library	1.673	1.673	ms
+ours	start: the backend and its fonts	24.312	24.312	ms
+ours	start: a first page of mixed text laid out	12.397	12.397	ms
+ours	start: its first frame	14.133	14.133	ms
+ours	start: memory after it, on top	81.922	81.922	MB
+ours	text: a new label	13.282	14.379	us
+ours	text: a new label, with its caret places	17.703	18.510	us
+ours	text: a new paragraph of 90 words, wrapped	104.019	143.823	us
+ours	text: a new paragraph in mixed scripts, wrapped	76.260	86.182	us
+ours	text: the same label again	6.518	7.880	us
+ours	memory: plain	2.033	4.898	ms
+ours	racket: plain	0.005	0.007	ms
+ours	memory: mixed	1.768	2.403	ms
+ours	racket: mixed	0.012	0.028	ms
+ours	memory: cards	10.836	12.016	ms
+ours	racket: cards	0.242	0.342	ms
+ours	memory: glass	17.422	19.876	ms
+ours	racket: glass	0.253	0.275	ms
+ours	memory: kit	0.664	0.752	ms
+ours	racket: kit	0.009	0.010	ms
+ours	memory: controls	0.444	0.479	ms
+ours	racket: controls	0.032	0.053	ms
+ours	memory: effects	0.933	1.042	ms
+ours	racket: effects	0.014	0.031	ms
+ours	memory: right-to-left	0.721	0.863	ms
+ours	racket: right-to-left	0.056	0.087	ms
+ours	gpu: plain	0.653	0.884	ms
+ours	gpu: mixed	0.854	1.126	ms
+ours	gpu: cards	1.638	3.069	ms
+ours	gpu: glass	3.776	4.118	ms
+ours	gpu: kit	0.657	1.077	ms
+ours	gpu: controls	0.434	0.897	ms
+ours	gpu: effects	0.332	0.865	ms
+ours	gpu: right-to-left	0.373	0.885	ms
+ours	memory: scrolling	1.173	1.249	ms
+ours	gpu: scrolling	0.379	0.953	ms
+# 7 sharp { 3.18 5.57 6.50 }
+sharp	start: loading the library	2.033	2.033	ms
+sharp	start: the backend and its fonts	14.651	14.651	ms
+sharp	start: a first page of mixed text laid out	13.421	13.421	ms
+sharp	start: its first frame	14.541	14.541	ms
+sharp	start: memory after it, on top	82.156	82.156	MB
+sharp	text: a new label	3.675	3.842	us
+sharp	text: a new label, with its caret places	6.479	6.930	us
+sharp	text: a new paragraph of 90 words, wrapped	107.344	109.360	us
+sharp	text: a new paragraph in mixed scripts, wrapped	48.599	51.377	us
+sharp	text: the same label again	3.575	4.293	us
+sharp	memory: plain	2.013	2.299	ms
+sharp	racket: plain	0.005	0.006	ms
+sharp	memory, recorded: plain	1.936	2.081	ms
+sharp	memory: mixed	1.536	1.731	ms
+sharp	racket: mixed	0.020	0.033	ms
+sharp	memory, recorded: mixed	1.458	1.605	ms
+sharp	memory: cards	11.066	12.459	ms
+sharp	racket: cards	0.240	0.267	ms
+sharp	memory, recorded: cards	10.564	11.450	ms
+sharp	memory: glass	17.924	19.472	ms
+sharp	racket: glass	0.243	0.285	ms
+sharp	memory: kit	0.681	0.834	ms
+sharp	racket: kit	0.009	0.011	ms
+sharp	memory, recorded: kit	0.658	0.713	ms
+sharp	memory: controls	0.431	0.477	ms
+sharp	racket: controls	0.016	0.019	ms
+sharp	memory, recorded: controls	0.425	0.569	ms
+sharp	memory: effects	0.998	1.365	ms
+sharp	racket: effects	0.016	0.034	ms
+sharp	memory, recorded: effects	0.982	1.167	ms
+sharp	memory: right-to-left	0.677	0.862	ms
+sharp	racket: right-to-left	0.016	0.030	ms
+sharp	memory, recorded: right-to-left	0.665	0.886	ms
+sharp	gpu: plain	0.650	0.973	ms
+sharp	gpu, recorded: plain	0.645	0.867	ms
+sharp	gpu: mixed	0.752	0.975	ms
+sharp	gpu, recorded: mixed	0.745	0.925	ms
+sharp	gpu: cards	2.804	3.019	ms
+sharp	gpu, recorded: cards	2.408	2.640	ms
+sharp	gpu: glass	3.853	4.114	ms
+sharp	gpu: kit	0.622	0.828	ms
+sharp	gpu, recorded: kit	0.621	0.827	ms
+sharp	gpu: controls	0.606	0.807	ms
+sharp	gpu, recorded: controls	0.611	0.816	ms
+sharp	gpu: effects	0.626	0.828	ms
+sharp	gpu, recorded: effects	0.619	0.835	ms
+sharp	gpu: right-to-left	0.610	0.760	ms
+sharp	gpu, recorded: right-to-left	0.619	1.128	ms
+sharp	memory: scrolling	1.223	1.360	ms
+sharp	gpu: scrolling	0.655	0.845	ms
+# 8 sharp { 3.14 5.49 6.46 }
+sharp	start: loading the library	2.042	2.042	ms
+sharp	start: the backend and its fonts	16.207	16.207	ms
+sharp	start: a first page of mixed text laid out	15.690	15.690	ms
+sharp	start: its first frame	15.001	15.001	ms
+sharp	start: memory after it, on top	82.547	82.547	MB
+sharp	text: a new label	4.081	4.215	us
+sharp	text: a new label, with its caret places	7.419	8.014	us
+sharp	text: a new paragraph of 90 words, wrapped	120.039	128.223	us
+sharp	text: a new paragraph in mixed scripts, wrapped	55.820	64.639	us
+sharp	text: the same label again	4.165	4.625	us
+sharp	memory: plain	2.322	2.550	ms
+sharp	racket: plain	0.007	0.007	ms
+sharp	memory, recorded: plain	2.195	2.360	ms
+sharp	memory: mixed	1.695	1.929	ms
+sharp	racket: mixed	0.021	0.037	ms
+sharp	memory, recorded: mixed	1.652	1.881	ms
+sharp	memory: cards	12.154	13.929	ms
+sharp	racket: cards	0.274	0.314	ms
+sharp	memory, recorded: cards	11.583	12.448	ms
+sharp	memory: glass	19.800	21.467	ms
+sharp	racket: glass	0.248	0.275	ms
+sharp	memory: kit	0.727	0.791	ms
+sharp	racket: kit	0.010	0.011	ms
+sharp	memory, recorded: kit	0.719	0.773	ms
+sharp	memory: controls	0.472	0.581	ms
+sharp	racket: controls	0.016	0.030	ms
+sharp	memory, recorded: controls	0.433	0.515	ms
+sharp	memory: effects	1.030	1.145	ms
+sharp	racket: effects	0.016	0.022	ms
+sharp	memory, recorded: effects	0.998	1.083	ms
+sharp	memory: right-to-left	0.685	0.871	ms
+sharp	racket: right-to-left	0.018	0.032	ms
+sharp	memory, recorded: right-to-left	0.675	0.759	ms
+sharp	gpu: plain	0.644	0.859	ms
+sharp	gpu, recorded: plain	0.645	0.860	ms
+sharp	gpu: mixed	0.746	0.950	ms
+sharp	gpu, recorded: mixed	0.723	0.767	ms
+sharp	gpu: cards	2.788	3.130	ms
+sharp	gpu, recorded: cards	2.450	3.789	ms
+sharp	gpu: glass	3.825	4.087	ms
+sharp	gpu: kit	0.621	0.849	ms
+sharp	gpu, recorded: kit	0.622	0.828	ms
+sharp	gpu: controls	0.607	0.813	ms
+sharp	gpu, recorded: controls	0.611	0.820	ms
+sharp	gpu: effects	0.676	0.914	ms
+sharp	gpu, recorded: effects	0.626	0.808	ms
+sharp	gpu: right-to-left	0.620	0.873	ms
+sharp	gpu, recorded: right-to-left	0.608	0.778	ms
+sharp	memory: scrolling	1.769	2.033	ms
+sharp	gpu: scrolling	0.739	0.964	ms
+# 8 ours { 3.04 5.39 6.42 }
+ours	start: loading the library	2.378	2.378	ms
+ours	start: the backend and its fonts	34.178	34.178	ms
+ours	start: a first page of mixed text laid out	17.421	17.421	ms
+ours	start: its first frame	18.287	18.287	ms
+ours	start: memory after it, on top	83.141	83.141	MB
+ours	text: a new label	18.060	19.536	us
+ours	text: a new label, with its caret places	22.552	24.658	us
+ours	text: a new paragraph of 90 words, wrapped	124.219	143.442	us
+ours	text: a new paragraph in mixed scripts, wrapped	98.062	113.740	us
+ours	text: the same label again	7.380	9.069	us
+ours	memory: plain	2.560	2.761	ms
+ours	racket: plain	0.007	0.010	ms
+ours	memory: mixed	2.032	2.243	ms
+ours	racket: mixed	0.014	0.028	ms
+ours	memory: cards	12.764	18.537	ms
+ours	racket: cards	0.252	0.274	ms
+ours	memory: glass	19.697	33.607	ms
+ours	racket: glass	0.272	0.299	ms
+ours	memory: kit	0.715	0.766	ms
+ours	racket: kit	0.009	0.011	ms
+ours	memory: controls	0.494	0.566	ms
+ours	racket: controls	0.034	0.052	ms
+ours	memory: effects	1.025	1.291	ms
+ours	racket: effects	0.015	0.029	ms
+ours	memory: right-to-left	0.684	0.802	ms
+ours	racket: right-to-left	0.056	0.073	ms
+ours	gpu: plain	0.652	0.873	ms
+ours	gpu: mixed	0.746	0.992	ms
+ours	gpu: cards	2.695	3.034	ms
+ours	gpu: glass	3.726	3.966	ms
+ours	gpu: kit	0.617	0.843	ms
+ours	gpu: controls	0.621	0.845	ms
+ours	gpu: effects	0.847	2.305	ms
+ours	gpu: right-to-left	0.721	1.266	ms
+ours	memory: scrolling	2.757	14.281	ms
+ours	gpu: scrolling	1.101	2.518	ms
+# 9 ours { 3.34 5.38 6.40 }
+ours	start: loading the library	3.293	3.293	ms
+ours	start: the backend and its fonts	43.716	43.716	ms
+ours	start: a first page of mixed text laid out	21.993	21.993	ms
+ours	start: its first frame	136.468	136.468	ms
+ours	start: memory after it, on top	82.719	82.719	MB
+ours	text: a new label	28.844	104.390	us
+ours	text: a new label, with its caret places	22.156	24.486	us
+ours	text: a new paragraph of 90 words, wrapped	114.399	120.518	us
+ours	text: a new paragraph in mixed scripts, wrapped	82.021	88.320	us
+ours	text: the same label again	6.373	7.257	us
+ours	memory: plain	2.030	2.223	ms
+ours	racket: plain	0.006	0.007	ms
+ours	memory: mixed	1.750	2.200	ms
+ours	racket: mixed	0.012	0.026	ms
+ours	memory: cards	11.596	12.331	ms
+ours	racket: cards	0.245	0.272	ms
+ours	memory: glass	19.793	20.311	ms
+ours	racket: glass	0.279	0.313	ms
+ours	memory: kit	0.764	0.948	ms
+ours	racket: kit	0.010	0.025	ms
+ours	memory: controls	0.493	0.617	ms
+ours	racket: controls	0.037	0.053	ms
+ours	memory: effects	1.077	1.279	ms
+ours	racket: effects	0.015	0.039	ms
+ours	memory: right-to-left	0.740	0.816	ms
+ours	racket: right-to-left	0.065	0.087	ms
+ours	gpu: plain	0.657	1.386	ms
+ours	gpu: mixed	0.765	1.222	ms
+ours	gpu: cards	2.697	3.054	ms
+ours	gpu: glass	3.771	4.227	ms
+ours	gpu: kit	0.475	0.686	ms
+ours	gpu: controls	0.611	0.990	ms
+ours	gpu: effects	0.805	4.159	ms
+ours	gpu: right-to-left	0.748	2.004	ms
+ours	memory: scrolling	3.263	16.300	ms
+ours	gpu: scrolling	0.951	1.266	ms
+# 9 sharp { 4.41 5.78 6.48 }
+sharp	start: loading the library	3.768	3.768	ms
+sharp	start: the backend and its fonts	18.476	18.476	ms
+sharp	start: a first page of mixed text laid out	16.920	16.920	ms
+sharp	start: its first frame	14.986	14.986	ms
+sharp	start: memory after it, on top	82.125	82.125	MB
+sharp	text: a new label	3.664	3.770	us
+sharp	text: a new label, with its caret places	6.465	7.428	us
+sharp	text: a new paragraph of 90 words, wrapped	105.903	108.657	us
+sharp	text: a new paragraph in mixed scripts, wrapped	47.822	49.360	us
+sharp	text: the same label again	3.365	3.401	us
+sharp	memory: plain	1.872	1.973	ms
+sharp	racket: plain	0.005	0.008	ms
+sharp	memory, recorded: plain	1.861	2.000	ms
+sharp	memory: mixed	1.407	1.495	ms
+sharp	racket: mixed	0.019	0.036	ms
+sharp	memory, recorded: mixed	1.419	1.506	ms
+sharp	memory: cards	9.865	10.164	ms
+sharp	racket: cards	0.225	0.246	ms
+sharp	memory, recorded: cards	9.520	9.715	ms
+sharp	memory: glass	16.834	17.111	ms
+sharp	racket: glass	0.228	0.258	ms
+sharp	memory: kit	0.642	0.708	ms
+sharp	racket: kit	0.010	0.011	ms
+sharp	memory, recorded: kit	0.634	0.687	ms
+sharp	memory: controls	0.422	0.505	ms
+sharp	racket: controls	0.017	0.029	ms
+sharp	memory, recorded: controls	0.401	0.466	ms
+sharp	memory: effects	0.947	1.139	ms
+sharp	racket: effects	0.015	0.021	ms
+sharp	memory, recorded: effects	0.914	1.009	ms
+sharp	memory: right-to-left	0.584	0.650	ms
+sharp	racket: right-to-left	0.017	0.034	ms
+sharp	memory, recorded: right-to-left	0.573	0.789	ms
+sharp	gpu: plain	0.360	0.956	ms
+sharp	gpu, recorded: plain	0.307	0.956	ms
+sharp	gpu: mixed	0.452	0.998	ms
+sharp	gpu, recorded: mixed	0.420	0.941	ms
+sharp	gpu: cards	1.216	2.820	ms
+sharp	gpu, recorded: cards	0.943	2.522	ms
+sharp	gpu: glass	1.656	2.004	ms
+sharp	gpu: kit	0.257	0.917	ms
+sharp	gpu, recorded: kit	0.257	0.866	ms
+sharp	gpu: controls	0.310	0.898	ms
+sharp	gpu, recorded: controls	0.277	0.933	ms
+sharp	gpu: effects	0.333	0.929	ms
+sharp	gpu, recorded: effects	0.309	0.877	ms
+sharp	gpu: right-to-left	0.318	0.889	ms
+sharp	gpu, recorded: right-to-left	0.301	0.958	ms
+sharp	memory: scrolling	1.166	1.267	ms
+sharp	gpu: scrolling	0.363	0.920	ms
+# 10 sharp { 3.97 5.64 6.43 }
+sharp	start: loading the library	1.938	1.938	ms
+sharp	start: the backend and its fonts	14.409	14.409	ms
+sharp	start: a first page of mixed text laid out	13.710	13.710	ms
+sharp	start: its first frame	14.385	14.385	ms
+sharp	start: memory after it, on top	82.281	82.281	MB
+sharp	text: a new label	3.695	3.907	us
+sharp	text: a new label, with its caret places	6.537	6.747	us
+sharp	text: a new paragraph of 90 words, wrapped	105.259	108.599	us
+sharp	text: a new paragraph in mixed scripts, wrapped	48.662	50.840	us
+sharp	text: the same label again	3.373	3.408	us
+sharp	memory: plain	1.873	1.969	ms
+sharp	racket: plain	0.005	0.006	ms
+sharp	memory, recorded: plain	1.869	1.941	ms
+sharp	memory: mixed	1.403	1.473	ms
+sharp	racket: mixed	0.019	0.036	ms
+sharp	memory, recorded: mixed	1.388	1.442	ms
+sharp	memory: cards	9.877	10.527	ms
+sharp	racket: cards	0.225	0.249	ms
+sharp	memory, recorded: cards	9.565	9.960	ms
+sharp	memory: glass	20.718	52.177	ms
+sharp	racket: glass	0.701	2.037	ms
+sharp	memory: kit	1.443	1.841	ms
+sharp	racket: kit	0.023	0.037	ms
+sharp	memory, recorded: kit	1.429	1.985	ms
+sharp	memory: controls	0.681	1.349	ms
+sharp	racket: controls	0.019	0.047	ms
+sharp	memory, recorded: controls	0.875	2.009	ms
+sharp	memory: effects	1.181	2.297	ms
+sharp	racket: effects	0.037	0.042	ms
+sharp	memory, recorded: effects	1.231	3.363	ms
+sharp	memory: right-to-left	0.773	3.767	ms
+sharp	racket: right-to-left	0.038	0.090	ms
+sharp	memory, recorded: right-to-left	0.947	2.803	ms
+sharp	gpu: plain	0.668	1.108	ms
+sharp	gpu, recorded: plain	0.644	0.860	ms
+sharp	gpu: mixed	1.165	7.542	ms
+sharp	gpu, recorded: mixed	1.058	3.561	ms
+sharp	gpu: cards	4.478	10.506	ms
+sharp	gpu, recorded: cards	3.292	10.873	ms
+sharp	gpu: glass	5.369	7.191	ms
+sharp	gpu: kit	0.629	0.845	ms
+sharp	gpu, recorded: kit	0.629	0.830	ms
+sharp	gpu: controls	0.613	1.439	ms
+sharp	gpu, recorded: controls	0.613	0.823	ms
+sharp	gpu: effects	0.622	0.744	ms
+sharp	gpu, recorded: effects	0.621	0.840	ms
+sharp	gpu: right-to-left	0.605	0.821	ms
+sharp	gpu, recorded: right-to-left	0.619	0.823	ms
+sharp	memory: scrolling	1.254	1.473	ms
+sharp	gpu: scrolling	1.033	2.694	ms
+# 10 ours { 5.45 6.34 6.66 }
+ours	start: loading the library	9.064	9.064	ms
+ours	start: the backend and its fonts	27.537	27.537	ms
+ours	start: a first page of mixed text laid out	19.742	19.742	ms
+ours	start: its first frame	16.889	16.889	ms
+ours	start: memory after it, on top	82.766	82.766	MB
+ours	text: a new label	13.674	14.594	us
+ours	text: a new label, with its caret places	18.536	19.460	us
+ours	text: a new paragraph of 90 words, wrapped	107.622	111.440	us
+ours	text: a new paragraph in mixed scripts, wrapped	77.539	82.842	us
+ours	text: the same label again	5.673	6.989	us
+ours	memory: plain	2.074	2.219	ms
+ours	racket: plain	0.006	0.008	ms
+ours	memory: mixed	1.687	1.792	ms
+ours	racket: mixed	0.012	0.026	ms
+ours	memory: cards	11.530	12.336	ms
+ours	racket: cards	0.252	0.275	ms
+ours	memory: glass	19.281	19.866	ms
+ours	racket: glass	0.285	0.315	ms
+ours	memory: kit	0.728	0.778	ms
+ours	racket: kit	0.010	0.015	ms
+ours	memory: controls	0.498	0.568	ms
+ours	racket: controls	0.036	0.051	ms
+ours	memory: effects	1.046	1.155	ms
+ours	racket: effects	0.015	0.029	ms
+ours	memory: right-to-left	0.759	0.859	ms
+ours	racket: right-to-left	0.062	0.078	ms
+ours	gpu: plain	0.639	0.841	ms
+ours	gpu: mixed	0.735	0.982	ms
+ours	gpu: cards	2.690	2.895	ms
+ours	gpu: glass	3.758	4.140	ms
+ours	gpu: kit	0.616	0.819	ms
+ours	gpu: controls	0.586	0.800	ms
+ours	gpu: effects	0.618	0.827	ms
+ours	gpu: right-to-left	0.646	0.714	ms
+ours	memory: scrolling	1.245	1.346	ms
+ours	gpu: scrolling	0.675	0.828	ms
