@@ -36,15 +36,18 @@
 ;; The columns of the list. An order is (cons column direction), as the list has it; folders come first in all of them.
 (define columns '(("Name" #f) ("Size" 80 end) ("Changed" 150 end)))
 (define by-name '(0 . ascending))
-(define ((entry<? order) a b)
-  (define (name e) (string-foldcase (entry-name e)))
+;; It compares what sort-key makes of an entry: its name is worked out once for a sort, not at each comparison.
+(define (sort-key e) (cons (string-foldcase (entry-name e)) e))
+(define ((key<? order) key-a key-b)
+  (match-define (cons name-a a) key-a)
+  (match-define (cons name-b b) key-b)
   (define (by what)
     (define-values (x y) (values (or (what a) -1) (or (what b) -1)))
-    (cond [(= x y) (string<? (name a) (name b))] [up? (< x y)] [else (> x y)]))
+    (cond [(= x y) (string<? name-a name-b)] [up? (< x y)] [else (> x y)]))
   (define up? (eq? (cdr order) 'ascending))
   (cond [(not (eq? (entry-folder? a) (entry-folder? b))) (entry-folder? a)]
         [else (case (car order)
-                [(0) (if up? (string<? (name a) (name b)) (string>? (name a) (name b)))]
+                [(0) (if up? (string<? name-a name-b) (string>? name-a name-b))]
                 [(1) (by entry-size)]
                 [else (by entry-seconds)])]))
 
@@ -88,14 +91,14 @@
 
   ;; ---- the folders read so far
   (define shown? (signal-map (lambda (all?) (lambda (e) (or all? (not (hidden? e))))) hidden-too?))
-  (define less? (signal-map entry<? order))
+  (define less? (signal-map key<? order))
   (define places (make-hash))
   (define (place-of path)
     (hash-ref! places path
                (lambda ()
                  (define entries (mutable-items))
                  (define some (items-filter shown? entries))
-                 (place entries (items-sort (entry<? by-name) (items-filter entry-folder? some)) (items-sort less? some) (signal 'unread)))))
+                 (place entries (items-sort (key<? by-name) (items-filter entry-folder? some) #:key sort-key) (items-sort less? some #:key sort-key) (signal 'unread)))))
   (define (read! path)
     (match-define (place entries _ _ news) (place-of path))
     (unless (eq? (signal-peek news) 'reading)
@@ -125,13 +128,16 @@
   (define (parent-of path)
     (define way (way-down (signal-peek top) path))
     (and way (pair? (cdr way)) (list-ref way (- (length way) 2))))
-  (define (entries-here)           ; as the list has them; what is computed from them follows them
+  (define (files-here)             ; what is computed from them follows them
     (define files (place-files (place-of (signal-ref here))))
     (signal-ref (items-revision files))
-    (items->list files))
-  (define (chosen-entries)
+    files)
+  ;; Made once for what the folder holds, so that a key in the list costs the same however much that is.
+  (define by-path (computed (lambda () (for/hash ([e (in-list (items->list (files-here)))]) (values (entry-path e) e)))))
+  (define (chosen-entries)         ; in no order
     (define paths (signal-ref chosen))
-    (filter (lambda (e) (set-member? paths (entry-path e))) (entries-here)))
+    (if (set-empty? paths) '() (filter values (for/list ([p (in-set paths)]) (hash-ref (signal-ref by-path) p #f)))))
+  (define (chosen-in-order) (sort (chosen-entries) (signal-peek less?) #:key sort-key #:cache-keys? #t))
 
   (define (choose-entries! paths)
     (signal-set! trouble #f)
@@ -163,7 +169,7 @@
   (define copy-path
     (action 'copy-path "&Copy Path" #:keys '((meta #\c)) #:edit 'copy
             #:run (lambda ()
-                    (define paths (map entry-path (chosen-entries)))
+                    (define paths (map entry-path (chosen-in-order)))
                     (set-clipboard-text! (string-join (map path->string (if (null? paths) (list (signal-peek here)) paths)) "\n")))))
   (define show-hidden
     (action 'show-hidden "Show &Hidden Files" #:checked? hidden-too? #:run (lambda () (signal-update! hidden-too? not))))
@@ -202,12 +208,12 @@
                #:selected-keys chosen #:on-select-keys choose-entries!
                #:on-activate open-entry!
                #:drag-row (lambda (e)         ; all that are chosen, when it is one of them
-                             (define es (chosen-entries))
+                             (define es (chosen-in-order))
                              (define paths (map entry-path (if (member e es) es (list e))))
                              (drag (drag-data #:text (string-join (map path->string paths) "\n") #:files paths) #:actions '(copy)))))
   (define about
     (computed (lambda ()
-                (define n (length (entries-here)))
+                (define n (items-count (files-here)))
                 (define es (chosen-entries))
                 (define size (size-text (for/fold ([all #f]) ([e (in-list es)] #:when (entry-size e)) (+ (or all 0) (entry-size e)))))
                 (define what
@@ -247,7 +253,7 @@
   (define (named name #:folder? [folder? #f] #:size [size 0] #:seconds [seconds 0]) (entry (build-path "/t" name) folder? size seconds))
   (test-case "folders first; by name without regard to case, by size, by date, and the other way round"
     (define all (list (named "b" #:size 1 #:seconds 9) (named "Z" #:folder? #t #:size #f) (named "A" #:size 5 #:seconds 1) (named "c" #:size 5)))
-    (define (in order) (map entry-name (sort all (entry<? order))))
+    (define (in order) (map entry-name (sort all (key<? order) #:key sort-key)))
     (check-equal? (in by-name) '("Z" "A" "b" "c"))
     (check-equal? (in '(0 . descending)) '("Z" "c" "b" "A"))
     (check-equal? (in '(1 . descending)) '("Z" "A" "c" "b"))
