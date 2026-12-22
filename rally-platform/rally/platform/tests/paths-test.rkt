@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The paths service on the system's backend, and the test backend. The same checks on every OS;
 ;; what each OS's convention is, is checked where it runs.
-(require rackunit racket/file racket/list racket/string rally/platform/paths)
+(require "temp.rkt" rackunit racket/file racket/list racket/string rally/platform/paths)
 
 (define (under? p dir)
   (define (parts x) (explode-path (simplify-path (path->complete-path x))))

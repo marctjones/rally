@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The files service on the system's own backend (FSEvents, inotify or ReadDirectoryChangesW; the
 ;; Trash, the freedesktop trash or the Recycle Bin), the same checks on every OS, plus the test backend.
-(require rackunit racket/file racket/list racket/async-channel net/url-string rally/platform/files)
+(require "temp.rkt" rackunit racket/file racket/list racket/async-channel net/url-string rally/platform/files)
 
 (define (temp-dir) (make-temporary-directory "rally-platform-~a"))
 

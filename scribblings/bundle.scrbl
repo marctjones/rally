@@ -15,6 +15,7 @@ The file is data, read and never run. Paths in it are relative to its folder.
  (name       "Tasks")               ; the application's name, and its file name
  (identifier "org.example.tasks")   ; a reverse domain name that stays the same from version to version
  (version    "1.0")                 ; one to three numbers
+ (summary    "A list of what to do")  ; optional: one line, which Linux shows under the name
  (icon       "tasks.icns" "tasks.ico" "tasks.svg")  ; optional: macOS, Windows, Linux
  (file-type  "Task list" "tasks")   ; optional, once for each type: a title, then extensions without the dot
  (file-type  "Plain text" "text/plain" "txt" "text")  ; with a MIME type first, for a type that others have too
@@ -23,7 +24,8 @@ The file is data, read and never run. Paths in it are relative to its folder.
 @itemlist[
 @item{@bold{Identifier.} Give @racket[run-application] the same one, as its @racket[#:id].}
 @item{@bold{Icons.} Each system takes the file made for it: @tt{.icns}, @tt{.ico}, and on Linux @tt{.svg} or a square @tt{.png} of at
-most 512 pixels. One that is not there leaves the application with Racket's icon, or on Linux with none. macOS makes an
+most 512 pixels. GNOME Software shows the icon of a Flatpak that is not installed yet only when it is a @tt{.png} of 64 or 128
+pixels. One that is not there leaves the application with Racket's icon, or on Linux with none. macOS makes an
 @tt{.icns} file from a folder of PNG files named as Apple asks, with @tt{iconutil -c icns Tasks.iconset}.}
 @item{@bold{File types.} The system offers the application for files of these types, and hands it the ones a person opens.
 @racket[run-application] gives them to the program. On Linux a type without a MIME type gets one of the application's own.}]
@@ -37,7 +39,7 @@ raco rally-bundle --no-installer tasks.rktd  # the application alone}|
 @tabular[#:sep @hspace[2] #:row-properties '(bottom-border ()) #:style 'boxed
 (list (list @bold{System} @bold{The application} @bold{What people install} @bold{Needs})
       (list "macOS" @filepath{Tasks.app} @filepath{Tasks-1.0.dmg} "nothing more")
-      (list "Linux" @elem{@filepath{Tasks}, laid out as @filepath{/usr} is} @filepath{Tasks-1.0.flatpak} @tt{flatpak})
+      (list "Linux" @elem{@filepath{Tasks}, laid out as @filepath{/usr} is} @filepath{Tasks-1.0.flatpak} @elem{@tt{flatpak}, with GNOME's runtime})
       (list "Windows" @elem{@filepath{Tasks}, with @filepath{Tasks.exe}} @filepath{Tasks-1.0-setup.exe} "Inno Setup 6.3 or later"))]
 
 @filepath{demo/apps/notepad-bundle.rktd} is an example. The libraries Rally uses are copied in when they are built or installed
@@ -47,6 +49,8 @@ The Flatpak takes GTK 4 from GNOME's runtime, which is downloaded from Flathub w
 the rest of the system: it may show windows, draw on the graphics card and send notifications, and gets the files that a person
 opens or chooses. A program that needs more says so with @tt{flatpak} clauses, whose strings are options of
 @tt{flatpak build-finish}: @tt{--share=network}, @tt{--filesystem=home}, or @tt{--talk-name=org.freedesktop.secrets} for passwords.
+A tray icon needs @tt{--talk-name=org.kde.StatusNotifierWatcher}, and progress on the icon in the dock
+@tt{--talk-name=com.canonical.Unity}.
 
 The Windows installer is for the person who runs it, and asks for no administrator's password. An administrator installs for
 everybody with @tt{/ALLUSERS}. Inno Setup's makers ask those who use it for business to buy a licence.

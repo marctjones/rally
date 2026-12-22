@@ -31,6 +31,7 @@
                        [gtk-window-input-method (c:-> any/c any/c)]
                        [gtk-window-popup-frames (c:-> any/c (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? real?)))]
                        [gtk-set-app-name! (c:-> string? void?)]
+                       [gtk-set-activation-token! (c:-> string? void?)]
                        [gtk-window-draw-scale (c:-> any/c (or/c #f real?))]
                        [gtk-window-draw-times (c:-> any/c (listof real?))]))
 
@@ -319,7 +320,7 @@
   (connect! focus "leave" void-type (lambda (c data) (when (gwin-input? gw) (gtk_im_context_focus_out im)) (post! (host-focus gw #f)) (let ([a (bridge-of gw)]) (when a (accesskit-set-window-focused! a #f)))))
   (gtk_widget_add_controller area focus)
 
-  (gtk_window_present win)
+  (present-window! win)
   (define ns (gtk_native_get_surface (gtk_widget_get_native area)))
   (set-gwin-native-surface! gw ns)
   (when ns
@@ -529,7 +530,16 @@
        (unless (gtk_window_get_resizable (gwin-window gw)) (gtk_widget_set_size_request (gwin-area gw) dw dh))
        (gtk_window_set_default_size (gwin-window gw) dw (+ dh (gwin-bar gw)))))))
 (define (to-front! gw)
-  (unless (gwin-closed? gw) (call-as-atomic (lambda () (gtk_window_present (gwin-window gw))))))
+  (unless (gwin-closed? gw) (call-as-atomic (lambda () (present-window! (gwin-window gw))))))
+;; A desktop lets a program put a window in front only when a person asked for it. The one that starts a program gives it a
+;; token that says so; a second start hands its token over with its files (host/application.rkt), for the window that shows next.
+(define activation-token #f)
+(define (gtk-set-activation-token! s) (set! activation-token s))
+(define (present-window! win)
+  (when activation-token
+    (gtk_window_set_startup_id win activation-token)
+    (set! activation-token #f))
+  (gtk_window_present win))
 
 (define pango-attr-list-unref
   (let ([f (with-handlers ([exn:fail? (lambda (e) #f)])

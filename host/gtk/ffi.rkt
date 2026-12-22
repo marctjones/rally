@@ -70,6 +70,7 @@
                                      (_pointer = #f) (_pointer = #f) -> _void -> least))
 (define-gtk gtk_window_set_child (_fun _pointer _pointer -> _void))
 (define-gtk gtk_window_present (_fun _pointer -> _void))
+(define-gtk gtk_window_set_startup_id (_fun _pointer _string/utf-8 -> _void))
 (define-gtk gtk_window_destroy (_fun _pointer -> _void))
 (define-gtk gtk_drawing_area_new (_fun -> _pointer))
 (define-gtk gtk_drawing_area_set_draw_func (_fun _pointer _fpointer _pointer _pointer -> _void))
