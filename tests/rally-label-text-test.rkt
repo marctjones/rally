@@ -199,3 +199,17 @@
   (check-true (for/or ([b (in-bytes direct)]) (< b 100)) "the line was drawn")
   (check-equal? (shot (lambda (g) (replay! g ops))) direct)
   (check-not-equal? (shot (lambda (g) (draw-text-layout-line! g l 0 4 5))) direct "another line is other pixels"))
+
+(test-case "a text wider than its string starts at the start edge: the right, where the direction is right to left (#200)"
+  (define (heading-x direction)
+    (define heading (text "Heading"))
+    (define hl (make-headless (column #:direction direction #:width 300 heading (button "A button below")) #:width 320 #:height 120
+                              #:theme light-theme))
+    (headless-frame! hl)
+    (check-true (> (rect-w (element-bounds heading)) 200) "the column stretched it")
+    (define-values (tw th) (text-size "Heading" (look-ref (element-look heading) 'font)))
+    (values (cadr (car (texts-drawn (element-display-list heading)))) (- (rect-w (element-bounds heading)) tw)))
+  (define-values (ltr room) (heading-x 'ltr))
+  (define-values (rtl room2) (heading-x 'rtl))
+  (check-true (< ltr 2))
+  (check-= rtl room2 1.5 "its end is the box's right edge"))

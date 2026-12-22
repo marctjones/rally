@@ -11,9 +11,11 @@
          "../controls/base.rkt")
 (provide text text-type
          (contract-out [text? (-> any/c boolean?)]
-                       [draw-text* (-> gfx? real? real? string? (and/c hash? immutable?) any)]))
+                       [draw-text* (->* (gfx? real? real? string? (and/c hash? immutable?)) (#:direction (or/c 'ltr 'rtl)) any)]))
 
-(define (draw-text* g w h s look) (draw-text-in g s 0 0 w h look))
+;; At the start edge: the left, or the right where the direction is right to left (#200).
+(define (draw-text* g w h s look #:direction [direction 'ltr])
+  (draw-text-in g s 0 0 w h look #:end? (eq? direction 'rtl)))
 (define (font-of el) (look-ref (element-look el) 'font))
 
 (define-element text
@@ -22,7 +24,7 @@
   #:intrinsic (lambda (el)
                 (define-values (w h) (text-size (property el 'text) (font-of el)))
                 (size (max 1 (exact-ceiling w)) (+ (exact-ceiling h) 2)))
-  #:paint (lambda (el g w h) (draw-text* g w h (property el 'text) (element-look el)))
+  #:paint (lambda (el g w h) (draw-text* g w h (property el 'text) (element-look el) #:direction (property el 'direction)))
   #:hit (lambda (el x y) (and (or (property el 'context-menu) (property el 'tooltip)) #t))
   #:role 'label
   #:semantics (lambda (el)
