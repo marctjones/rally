@@ -3,6 +3,7 @@
 ;; run by tests/rally-gtk-host-test.rkt in a process of its own. Checks that need a tool the machine
 ;; lacks are skipped, and say so:
 ;;   input            xdotool (X11 only): real pointer and key events reach the tree
+;;   another program  xclip (X11 only): a paste from a clipboard owner that is slow to answer
 ;;   accessibility    librally_accesskit built, an AT-SPI bus and python3 with Atspi
 ;;   appearance       python3 with Gio, to stand in for the desktop settings portal
 ;; A missing GTK 4 or display skips everything.
@@ -11,7 +12,8 @@
          (only-in racket/os getpid)
          "../../host/native/driver.rkt" "../../host/native/accesskit.rkt" "../../host/gtk/backend.rkt"
          "../../accessibility.rkt" "../../semantics.rkt" "../../root.rkt" "../../element.rkt" "../../geom.rkt" "../../layout.rkt"
-         "../host-contract.rkt" "../../controls/simple.rkt" "../../controls/menu.rkt" "../../elements/scroll-area.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt")
+         "../host-contract.rkt" "../../controls/simple.rkt" "../../controls/menu.rkt" "../../elements/scroll-area.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt"
+         "../../elements/text-view.rkt" (only-in "../../rally-text/state.rkt" editor-state-string))
 (define-runtime-path atspi-check "atspi-check.py")
 (define-runtime-path atspi-text-check "atspi-text-check.py")
 (define-runtime-path fake-portal "fake-settings-portal.py")
@@ -35,6 +37,23 @@
   [(not (eq? ok? #t)) (skip ok?)]
   [else
    (check-host-contract gtk-backend #:clipboard? #t)
+   (when xdotool?
+     (test-case "with no window open, an alert and a file dialog stand alone and answer (#75)"
+       ;; there is no window manager and no other window: the new dialog has the keyboard
+       (define (answer key)
+         (thread (lambda () (sleep 1.5) (sh "xdotool key ~a" key))))
+       (define (ask key)
+         (native-host-wait gtk-backend
+                           (lambda (done)
+                             (native-window-ask-choice! gtk-backend "Quit?" '("Quit" "Stay") done #:default 0)
+                             (answer key))))
+       (check-equal? (ask "Return") 0)
+       (check-false (ask "Escape"))
+       (check-false (native-host-wait gtk-backend
+                                      (lambda (done)
+                                        (native-window-choose-file! gtk-backend 'open done #:title "Open alone")
+                                        (answer "Escape"))))
+       (run 300)))
    (define presses 0)
    (define ok (button "OK" #:action (lambda () (set! presses (add1 presses)))))
    (define field (text-field ""))
@@ -125,6 +144,58 @@
         (sh "xdotool search --name 'Open several' windowfocus key Escape") (run 1000)
         (check-false got "multiple-file dialog cancelled")
         (delete-directory/files dir))
+      (test-case "Control-C and Control-V copy and paste in a text field and a text view"
+        (define from (text-field "from a field"))
+        (define to (text-field ""))
+        (define view (text-view (text-document "from a view") #:grow 1))
+        (define w2 (open-native-window gtk-backend (column #:padding 8 #:gap 8 from to view)
+                                       #:title "Rally clipboard checks" #:width 320 #:height 220 #:theme light-theme))
+        (run 800)
+        (define wid2 (sh "xdotool search --name 'Rally clipboard checks' | head -1"))
+        (define (click el)
+          (define-values (x y) (centre el))
+          (sh "xdotool mousemove --window ~a ~a ~a click 1" wid2 x y) (run 300))
+        (define (keys . names) (for ([k names]) (sh "xdotool key ~a" k) (run 200)))
+        (define (view-string) (editor-state-string (text-view-document view)))
+        (click from) (keys "ctrl+a" "ctrl+c")
+        (click to) (keys "ctrl+v")
+        (check-equal? (text-field-value to) "from a field")
+        (click view) (keys "ctrl+a" "ctrl+v")
+        (check-equal? (view-string) "from a field")
+        (keys "ctrl+a" "ctrl+c")
+        (click to) (keys "ctrl+a" "ctrl+v")
+        (check-equal? (text-field-value to) "from a field")
+
+        ;; another program owns the clipboard and is stopped, so it cannot answer yet
+        (define xclip (find-executable-path "xclip"))
+        (cond
+          [(not xclip) (skip "a slow clipboard owner: xclip is not installed")]
+          [else
+           (define-values (owner out in err)
+             (subprocess (current-output-port) #f (current-error-port) xclip "-selection" "clipboard" "-quiet"))
+           (write-string "from another program" in)
+           (close-output-port in)
+           (run 500)
+           (dynamic-wind
+            (lambda () (system (format "kill -STOP ~a" (subprocess-pid owner))))
+            (lambda ()
+              (keys "ctrl+a")
+              (define t0 (current-inexact-milliseconds))
+              (sh "xdotool key ctrl+v")
+              (run 200)
+              (check-true (< (- (current-inexact-milliseconds) t0) 700) "the paste did not wait")
+              (check-equal? (text-field-value to) "from a field" "nothing has come yet")
+              (click view)
+              (keys "ctrl+a" "x")
+              (check-equal? (view-string) "x" "typing goes on while the paste is out")
+              (system (format "kill -CONT ~a" (subprocess-pid owner)))
+              (run 500)
+              (check-equal? (text-field-value to) "from another program" "it arrives in the field that asked")
+              (keys "ctrl+a" "ctrl+v")
+              (check-equal? (view-string) "from another program"))
+            (lambda () (system (format "kill -CONT ~a" (subprocess-pid owner))) (subprocess-kill owner #t)))])
+        (native-window-close! w2)
+        (run 300))
       (test-case "a file dialog leaves the desktop's list of recent files well formed"
         (define recent (build-path data-home "recently-used.xbel"))
         (check-true (file-exists? recent))

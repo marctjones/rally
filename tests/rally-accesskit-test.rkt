@@ -4,7 +4,7 @@
 ;; parser takes them is checked where the library is built (tests/linux/, tests/windows/).
 (require rackunit racket/list
          "../element.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt"
-         "../elements/text.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt" "../item-source.rkt"
+         "../elements/text.rkt" "../elements/text-view.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt" "../item-source.rkt"
          "../theme/default.rkt" "../host/headless.rkt" "../host/native/accesskit.rkt")
 
 (define (json-of tree)
@@ -46,6 +46,10 @@
   (check-equal? (hash-ref n 'role) "label")
   (check-equal? (prop n 'value) "Saved")
   (check-false (prop n 'label)))
+
+(test-case "a text view is a multi-line text input"
+  (define view (text-view (text-document "one\ntwo")))
+  (check-equal? (hash-ref (node (json-of (column view)) (element-id view)) 'role) "multilineTextInput"))
 
 (test-case "a long text is several runs, and a position in a later one comes back whole"
   (define field (text-field (make-string 450 #\a)))
