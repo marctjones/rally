@@ -11,6 +11,10 @@
 ;;
 ;; Both are decorative to assistive technology unless named, and take the pointer only when they
 ;; have a tooltip (or, a canvas, an on-pointer action).
+;;
+;; on-key answers #f for a key it did not use, which then does what it does in the window (rally #379). Tab and
+;; Shift-Tab are the canvas's only on #t: most procedures answer whatever their last expression did, and one that never
+;; thought of Tab would keep the keyboard in the canvas.
 (require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../input.rkt"
          "../private/element.rkt" "../action.rkt" "../icon.rkt" "../picture.rkt"
          (only-in "../look.rkt" focus-margin) "../controls/base.rkt")
@@ -43,11 +47,16 @@
 ;; An icon is an image of an icon name.
 (define icon image)
 
+;; Whether on-key's answer to e says that the key was used
+(define (used-key? e answer)
+  (define moves-focus? (and (eq? (key-event-key e) 'tab) (null? (remq 'shift (key-event-mods e)))))
+  (if moves-focus? (eq? answer #t) (and answer #t)))
+
 (define-element canvas
   #:properties (append look-properties
                   (properties [draw #f paint #:incomparable #:contract (or/c #f (takes/c (-> gfx? real? real? hash? any)))]
                               [on-pointer #f #:contract (or/c #f (takes/c (-> event? any)))]
-                              [on-key #f #:contract (or/c #f (takes/c (-> key-event? any)))]
+                              [on-key #f #:contract (or/c #f (takes/c (-> key-event? any/c)))]
                               [focus-ring? #t paint #:contract boolean?]
                               [aspect #f measure #:contract (or/c #f (>/c 0))]))
   #:content 'draw
@@ -62,11 +71,12 @@
             ;; inside the box, over the drawing: a canvas clips nothing for itself and has no margin (#35)
             (when (and (focused? el) (property el 'focus-ring?))
               (draw-ring! g el focus-margin focus-margin (max 0 (- w (* 2 focus-margin))) (max 0 (- h (* 2 focus-margin))))))
-  ;; a canvas that handles input takes every event of its kind: the action gets the event struct
-  ;; (pointer-event or wheel-event in the canvas's coordinates, or key-event)
+  ;; the action gets the event struct: a pointer-event or wheel-event in the canvas's coordinates, all of which
+  ;; the canvas takes, or a key-event, which it takes when the action used it
   #:on-event (lambda (el e)
-               (define kind (if (key-event? e) 'on-key 'on-pointer))
-               (and (property el kind) (not (focus-event? e)) (begin (run-callback! el kind e) #t)))
+               (cond
+                 [(key-event? e) (let ([f (property el 'on-key)]) (and f (used-key? e (perform #:default #f f e))))]
+                 [else (and (property el 'on-pointer) (not (focus-event? e)) (begin (run-callback! el 'on-pointer e) #t))]))
   #:focusable? (lambda (el) (and (property el 'on-key) #t))
   #:hit (lambda (el x y) (and (or (property el 'tooltip) (property el 'on-pointer)) #t))
   #:role 'image)

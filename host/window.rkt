@@ -235,7 +235,7 @@
 (define (refuse-racket/gui host-name)
   (when (with-handlers ([exn:fail:filesystem:missing-module? (lambda (_) #f)])
           (module-declared? 'racket/gui/base #f))
-    (error 'rally "the ~a host cannot run in a process that has loaded racket/gui" host-name)))
+    (error 'rally "the ~a host cannot run in a process that has loaded racket/gui; run one of the two as a program of its own" host-name)))
 
 (define current-host-loop (make-parameter #f #f 'current-host-loop))
 
@@ -246,7 +246,10 @@
     (define loop (or (current-host-loop) (if (eq? host 'headless) 'stepped 'own)))
     (set! the-backend
           (case host
-            [(gtk) (dynamic-require gtk-backend-module 'gtk-backend)]
+            [(gtk)
+             ;; racket/gui loads GTK 3, and one process cannot have both: ask before GTK 4 is loaded
+             (refuse-racket/gui "GTK")
+             (dynamic-require gtk-backend-module 'gtk-backend)]
             [(win32)
              ;; one window procedure per process: racket/gui's windows and Rally's would contend
              ;; for the same message loop

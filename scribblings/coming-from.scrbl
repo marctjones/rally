@@ -190,12 +190,12 @@ so run a Rally program with @exec{racket}.
 
 @tabular[#:sep @hspace[2] #:row-properties '(bottom-border ()) #:style 'boxed
 (list (list @bold{System} @bold{What happens when racket/gui is loaded first})
-      (list "macOS" @elem{Rally's first window raises @tt{the Cocoa host cannot run in a process that has loaded racket/gui}.})
+      (list "macOS" @elem{Rally's first window raises @tt{the Cocoa host cannot run in a process that has loaded racket/gui; run one of the
+two as a program of its own}.})
       (list "Windows" @elem{The same, with @tt{the Win32 host}.})
-      (list "Linux" @elem{Not supported, and Rally does not notice it yet. @tt{racket/gui} loads GTK 3 and Rally GTK 4, which cannot share a
-process, so errors from GTK, or the end of the process, are to be expected.}))]
+      (list "Linux" @elem{The same, with @tt{the GTK host}. @tt{racket/gui} loads GTK 3 and Rally GTK 4, which cannot share a process.}))]
 
-Nothing notices it on any system when @tt{racket/gui} is loaded after Rally's first window. What this table says is read from the
+Nothing notices it on any system when @tt{racket/gui} is loaded after Rally's first window. On Linux, GTK may then end the process. What this table says is read from the
 code of Rally, and was not tried on each system.
 
 What works is a second process. Move one window at a time, and run what is not moved yet as a program of its own. The two talk

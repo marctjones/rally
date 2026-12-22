@@ -563,7 +563,9 @@ icon by name, or a picture. Decorative to assistive technology unless it has a @
 @constructor-entry[(rally/elements/image canvas) #:content (draw) ([draw (or/c #f (-> gfx? real? real? hash? any))])
                    element?]{Runs @racket[(draw g w h look)] to paint its box. With @racket[on-pointer], it
 takes the pointer events over it, in its own coordinates; with @racket[on-key], it can take the
-focus and receives its keys. A ring just inside the box shows that it has the focus; give @racket[#:focus-ring? #f]
+focus and receives its keys: it answers @racket[#f] for a key it did not use, which then does what it does in the
+window. Tab and Shift-Tab go on to the next and the previous control unless it answers @racket[#t] itself, so that the keyboard
+can always leave a canvas that has no use for them. A ring just inside the box shows that it has the focus; give @racket[#:focus-ring? #f]
 when the drawing shows that itself. Without a @racket[#:width] and @racket[#:height] it is 16 by 16 or, with
 @racket[#:aspect], as high as its element style's @racket[control-height] and that many times as wide, so that a theme sizes it.}
 @constructor-entry[(rally/elements/image icon) #:content (picture) ([name (or/c icon-name? signal?)])
@@ -1965,8 +1967,8 @@ What an application uses to open windows and to ask the system for things. The o
 @deftech{host}: @racket['cocoa] on macOS, @racket['gtk] (GTK 4) on Linux and @racket['win32] on Windows, each the
 default there, and @racket['headless], which has no windows on a screen and is for tests of an application. The
 environment variable @envvar{RALLY_HOST} names another than the default. The host is chosen when one is first used,
-and only its modules are loaded. The native hosts on macOS and Windows cannot run in a process that has loaded
-@tt{racket/gui}, and say so.
+and only its modules are loaded. No native host can run in a process that has loaded @tt{racket/gui}, and each
+says so.
 
 The first window starts Rally's loop on a thread of its own, the @deftech{interface thread}. A window lives from
 @racket[open-window] on, while the program goes on: at a prompt of @exec{racket}, which stays free, or in a server. Everything a
