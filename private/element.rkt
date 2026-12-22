@@ -619,8 +619,9 @@
     (owner 'subtree child all-kinds)
     (join! child owner)))
 (define (orphan! child)
-  (damage! child)                     ; where it was
   (define owner (element-owner (element-root child)))
+  (when owner (owner 'leaving child))
+  (damage! child)                     ; where it was
   (set-element-parent! child #f)
   (context-changed!)
   (when owner (leave! child owner)))
