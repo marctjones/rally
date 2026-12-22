@@ -1269,8 +1269,14 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   the undo itself 3 to 4 ms. After that undo the next is worked out from the start, once, in 2 ms.
   A program's change in the background takes 0.03 to 0.05 ms, also in 3,000 separate places; the undo past those takes 17 ms,
   and 48 ms with 1,000 links.
-- After the first stable release: any older step, with the steps that build on it (#204; a history list shows them, then
-  undoes them together); lists, keyed values, whole values and dock layouts (#205); the history list element (#206).
+- **Any older step** can be undone (`history-undo-at`, #204). `history-undo-plan` says first what would go. What takes the
+  step back is carried through the later steps, and each is asked whether it builds on that (`change-depends?`): it
+  deletes or edits what the step put in, or removes the place where it took something out. One that does is taken back
+  too, so one pass finds the indirect ones, and gives the change. Only what a program declares (`#:relies-on`) is
+  stored. The dependents go too (`'with`, for a history list), stay (`'only`), or stop it (`'refuse`, the default, for a
+  program). A text property builds on a step when it is set only on what that typed, or over the same property it set.
+  The time past 10,000 later steps has not been measured (budget 16 ms).
+- Next: lists, keyed values, whole values and dock layouts (#205); the history list element (#206).
 
 ### C2. The dock (#124, as amended)
 

@@ -23,6 +23,9 @@
 (define (undo d [q mine]) (move history-undo d q))
 (define (redo d [q mine]) (move history-redo d q))
 (define (str d) (and d (rope->string (doc-t d))))
+(define (undo-at d id [dependents 'refuse] #:source [source 'person])
+  (move (lambda (h t #:queue q) (history-undo-at h t id #:dependents dependents #:source source)) d #f))
+(define (plan d id [dependents 'refuse]) (history-undo-plan (doc-h d) (doc-t d) id #:dependents dependents))
 
 (test-case "a queue is a name and a test; a history keeps what its queues want"
   (check-equal? (undo-queue-name mine) 'person)
@@ -63,7 +66,76 @@
   (check-equal? (history-node-undoes (doc-h un-numbered) 2) '())
   (check-equal? (str (redo un-numbered numbering)) (str d))
   (check-equal? (str (undo d assistant)) "4. Fees are due in 30 days.2 Notice is by email.")
-  (check-equal? (str (redo (undo d assistant) assistant)) (str d)))
+  (check-equal? (str (redo (undo d assistant) assistant)) (str d))
+  ;; an older step, with what builds on it (#204)
+  (check-equal? (history-steps (doc-h d)) '(5 4 3 2 1))
+  (check-equal? (history-steps (doc-h d) #:queue mine) '(5 4 1))
+  (define with (plan d 3 'with))
+  (check-equal? (list (undo-plan-steps with) (undo-plan-dependents with)) '((4 3) (4)))
+  (check-equal? (undo-plan-dependents (plan d 2)) '())
+  (check-equal? (undo-plan-dependents (plan d 1)) '())
+  (define refused (plan d 3))
+  (check-equal? (list (undo-plan-dependents refused) (undo-plan-change refused) (undo-plan-obstacle refused)) '((4) #f #f))
+  (check-false (undo-at d 3))
+  (define both (undo-at d 3 'with))
+  (check-equal? (str both) "4. Fees are due in 30 days. Notice is by email.")
+  (check-equal? (history-node-undoes (doc-h both)) '(4 3))
+  (check-equal? (history-node-label (doc-h both)) "Late fees" "it is called what the step chosen is")
+  (check-equal? (history-steps (doc-h both)) '(5 2 1))
+  (check-equal? (history-steps (doc-h both) #:undone? #t) '(5 4 3 2 1))
+  (check-equal? (str (redo both)) (str d) "Redo of the one who undid gives both back")
+  (check-equal? (str (undo-at d 3 'only)) "4. Fees are due in 30 days.2 Notice is by email.")
+  (check-false (plan both 3) "it is undone")
+  (check-exn #rx"no such node" (lambda () (plan d 99))))
+
+(test-case "what builds on a step"
+  (define (dependents-of d id) (undo-plan-dependents (plan d id)))
+  (define d (edit (start "one three") 'person 4 4 "two "))
+  (check-equal? (dependents-of (edit d 'helper 5 5 "x") 1) '(2) "typed inside it")
+  (check-equal? (dependents-of (edit d 'helper 8 8 "x") 1) '() "typed at its end")
+  (check-equal? (dependents-of (edit d 'helper 4 4 "x") 1) '() "typed at its start")
+  (check-equal? (dependents-of (edit d 'helper 7 9 "") 1) '(2) "deletes some of it")
+  (check-equal? (dependents-of (edit (edit d 'helper 5 5 "xyz") 'helper 6 7 "") 1) '(3 2) "through another")
+  (define cut (edit (start "one two three") 'person 4 8 ""))
+  (check-equal? (dependents-of (edit cut 'helper 3 5 "") 1) '(2) "removes the place")
+  (check-equal? (dependents-of (edit cut 'helper 4 5 "") 1) '() "beside the place")
+  ;; one undone is not counted, and what is typed where it was does not build on it
+  (check-equal? (dependents-of (undo (edit d 'helper 5 5 "x") helper) 1) '())
+  ;; one of a group brings the others of it
+  (define g (edit (edit (edit d 'helper 0 0 "a" #:group 'g) 'person 0 0 "b") 'helper 8 8 "x" #:group 'g))
+  (check-equal? (dependents-of g 1) '(4 2)))
+
+(test-case "a step says what it relied on"
+  (define d (edit (start "") 'person 0 0 "Total 5. "))
+  (define c (changes-single 9 9 9 "So it is five."))
+  (define d2 (doc (history-record (doc-h d) c (doc-t d) #:source 'helper #:relies-on '(1)) (changes-apply c (doc-t d))))
+  (check-equal? (history-node-relies-on (doc-h d2)) '(1))
+  (check-equal? (undo-plan-dependents (plan d2 1)) '(2))
+  (check-equal? (str (undo-at d2 1 'with)) "")
+  (check-exn #rx"no such node" (lambda () (history-record (doc-h d) c (doc-t d) #:relies-on '(7)))))
+
+(define (random-older-run rng run)
+  (define first-text "abcdefghij")
+  (define d
+    (for/fold ([d (start first-text)]) ([i (in-range 8)])
+      (define len (rope-length (doc-t d)))
+      (define from (random (add1 len) rng))
+      (define to (min len (+ from (random 4 rng))))
+      (edit d (list-ref '(person helper) (random 2 rng)) from to (make-string (random 3 rng) (integer->char (+ 65 i))))))
+  (for ([dependents (in-list '(with only))])
+    (define end
+      (let loop ([d d])
+        (define left (history-steps (doc-h d)))
+        (if (null? left) d (loop (undo-at d (list-ref left (random (length left) rng)) dependents)))))
+    (check-equal? (str end) first-text (format "run ~a, ~a" run dependents)))
+  ;; without the dependents a program takes away only what nothing builds on
+  (let loop ([d d])
+    (define free (filter (lambda (id) (null? (undo-plan-dependents (plan d id)))) (history-steps (doc-h d))))
+    (if (null? free)
+        (check-equal? (str d) first-text (format "run ~a, refuse" run))
+        (loop (undo-at d (list-ref free (random (length free) rng)))))))
+(test-case "every step undone, in any order, gives the start"
+  (run-property "older steps" #:runs 300 #:seed 5 random-older-run))
 
 (test-case "each queue undoes and redoes in its own order, and only its own new edit takes Redo away"
   (define d (edit (edit (edit (start "") 'person 0 0 "a") 'helper 1 1 "B") 'person 2 2 "c"))
@@ -338,6 +410,15 @@
   ;; what changes nothing is no step, and leaves Redo as it is
   (define none (change-state (undo-state removed) '() #:effects (list (effect remove-property-effect (list 0 3 'link)))))
   (check-equal? (properties (redo-state none)) '((10 12 link "a.md"))))
+
+(test-case "a property builds on the text or the property it is set on"
+  (define s0 (typed (state "one three") 4 "two " 0))
+  (define (dependents-of s) (undo-at-transaction s 1))
+  (define (link-by s from to v) (change-state s '() #:effects (list (link from to v)) (cons source-annotation 'helper)))
+  (check-false (dependents-of (link-by s0 4 7 "a")) "on what was typed alone: it goes with it, so it is refused")
+  (check-true (transaction? (dependents-of (link-by s0 0 9 "a"))) "on more than that")
+  (define linked (link-by s0 4 7 "a"))
+  (check-equal? (properties (apply-transaction linked (undo-at-transaction linked 1 #:dependents 'with))) '()))
 
 (define (random-effects rng len)
   (for/list ([_ (in-range (random 3 rng))])
