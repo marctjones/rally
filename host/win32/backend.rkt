@@ -23,10 +23,15 @@
 ;;
 ;; The message loop: the backend's evt is ready while the thread's queue holds messages (the Racket
 ;; scheduler sleeps in MsgWaitForMultipleObjects, through unsafe-poll-ctx-eventmask-wakeup, as
-;; racket/gui does); pump! peeks, translates and dispatches every message in atomic mode, and the
-;; window procedure only translates and queues host events. Modal loops Windows runs itself (a
-;; window being dragged or sized, a dialog) call the window procedure with Racket's threads
-;; stopped: a resize then draws at once through render-now.
+;; racket/gui does). The pump, a Racket thread of its own, waits for it and peeks, translates and
+;; dispatches every message in atomic mode; the window procedure only translates and queues host events,
+;; which the driver's thread takes with pump!. A window being dragged or sized, or a native menu that is
+;; open, has Windows loop inside that dispatch: a timer then sends WM_TIMER, from which the pump gives
+;; Racket's other threads turns (native/turns.rkt). A sizing step waits for the driver's frame of the new
+;; size. Dialogs have OS threads of their own (dialogs.rkt).
+;;
+;; Frames are paced to the compositor (native/frame-clock.rkt): an OS thread waits for its next refresh
+;; and posts a message.
 ;;
 ;; Keys: Alt alone is Rally's key 'alt while the window has no native menu bar (Rally draws its own,
 ;; rally #37), and neither it nor F10 opens Windows' menu loop then. A named key (arrows, Enter,
@@ -38,8 +43,8 @@
 ;; own composition window is hidden (Rally draws the composition inline) and its candidate window
 ;; is placed beside the caret.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math racket/string
-         ffi/unsafe ffi/unsafe/atomic ffi/unsafe/schedule racket/draw/unsafe/cairo-lib
-         "../native/backend.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt"
+         ffi/unsafe ffi/unsafe/atomic ffi/unsafe/os-thread ffi/unsafe/schedule racket/draw/unsafe/cairo-lib
+         "../native/backend.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../geom.rkt"
          "ffi.rkt" "menu.rkt" "dialogs.rkt" "ime.rkt")
 (provide (contract-out [win32-backend backend?]
                        [win32-available? (c:-> (or/c #t string?))]
@@ -61,13 +66,20 @@
 (define cairo_image_surface_get_height (get-ffi-obj "cairo_image_surface_get_height" cairo-lib (_fun _pointer -> _int)))
 
 ;; ---- the queue the window procedure fills -------------------------------------------------------
-(define queue '())          ; newest first
-(define queue-sema (make-semaphore 0))
-(define (post! e) (set! queue (cons e queue)) (semaphore-post queue-sema))
-;; dialogs to run from the pump (thunks, oldest first), and their own wake-up
-(define modals '())
-(define modal-sema (make-semaphore 0))
-(define (post-modal! thunk) (set! modals (append modals (list thunk))) (semaphore-post modal-sema))
+(define queue '())                       ; newest first; changed in atomic mode only
+(define queue-sema (make-semaphore 0))   ; posted when the queue becomes non-empty
+(define (post! e)
+  (start-atomic)
+  (when (null? queue) (semaphore-post queue-sema))
+  (set! queue (cons e queue))
+  (end-atomic))
+(define (take-queued!)
+  (start-atomic)
+  (define es (reverse queue))
+  (set! queue '())
+  (semaphore-try-wait? queue-sema)
+  (end-atomic)
+  es)
 
 ;; ---- the message loop as a Racket evt ------------------------------------------------------------
 (define (messages-waiting?) (not (zero? (HIWORD (GetQueueStatus QS_ALLINPUT)))))
@@ -80,20 +92,34 @@
 (define the-message-evt (message-evt))
 
 (define msg (and windows? (let ([p (malloc _MSG 'raw)]) (cpointer-push-tag! p MSG-tag) p)))   ; the pump's
-(define (dispatch-ready!)
-  (call-as-atomic
+;; PeekMessageW is inside too: it delivers the messages other threads and programs send
+(define (dispatch-one!)
+  (call-dispatching
    (lambda ()
-     (let loop ([n 0])
-       (when (and (< n 1000) (not (zero? (PeekMessageW msg #f 0 0 PM_REMOVE))))
-         (TranslateMessage msg)
-         (DispatchMessageW msg)
-         (loop (add1 n)))))))
+     (and (not (zero? (PeekMessageW msg #f 0 0 PM_REMOVE)))
+          (begin (TranslateMessage msg) (DispatchMessageW msg) #t)))))
+;; The pump's thread lives as long as the host, whichever thread opened the first window.
+(define home (current-custodian))
+(define (start-pump!)
+  (parameterize ([current-custodian home])
+    (thread (lambda ()
+              (let loop ()
+                (sync the-message-evt)
+                (let ready () (when (dispatch-one!) (ready)))
+                (loop))))))
+
+;; While Windows loops by itself in a window's drag, resize or menu, the pump's turns come from this timer
+(define turn-timer 1)
+(define turn-interval 10)   ; ms, the shortest SetTimer takes
+(define slowest-frame 100)  ; ms a sizing step waits for the content to follow
+(define (start-turns! hwnd) (SetTimer hwnd turn-timer turn-interval #f))
+(define (stop-turns! hwnd) (KillTimer hwnd turn-timer))
 
 ;; ---- starting -------------------------------------------------------------------------------------
 (define started? #f)
 (define hinstance #f)
 (define class-name #f)        ; the window class's name, kept for the process
-(define message-window #f)    ; owns the clipboard
+(define message-window #f)    ; owns the clipboard, and hears from the host's own OS threads
 (define dpi-aware? #f)
 (define (win32-dpi-aware?) dpi-aware?)
 
@@ -101,7 +127,8 @@
   (if windows? #t "not Windows"))
 
 (define WM_RALLY_ACCESSKIT (+ WM_APP 1))
-(define WM_RALLY_FRAME (+ WM_APP 2))
+(define WM_RALLY_TICK (+ WM_APP 2))      ; to the message window: the compositor's refresh
+(define WM_RALLY_DIALOG (+ WM_APP 3))    ; to the message window: a dialog closed; wParam its number
 
 (define (start!)
   (unless started?
@@ -122,10 +149,25 @@
        (when (zero? (RegisterClassExW wc)) (error 'win32-backend "RegisterClassExW failed: ~a" (GetLastError)))
        (set! message-window (CreateWindowExW 0 class-name (wide-string "" 'atomic-interior) 0 0 0 0 0 HWND_MESSAGE #f hinstance #f))
        (set! mode (read-appearance))))
+    (start-refresh-thread! message-window)
+    (start-pump!)
     (set! started? #t)))
 
+;; ---- the frame clock -------------------------------------------------------------------------------
+(define refresh-wanted (make-os-semaphore))
+;; Foreign calls only: it is no Racket thread. Where the compositor does not answer, 60 to a second.
+(define (start-refresh-thread! window)
+  (call-in-os-thread
+   (lambda ()
+     (let loop ()
+       (os-semaphore-wait refresh-wanted)
+       (when (negative? (DwmFlush)) (Sleep 16))
+       (PostMessageW window WM_RALLY_TICK 0 0)
+       (loop)))))
+(define clock (make-frame-clock (lambda () (os-semaphore-post refresh-wanted)) (lambda (w) (post! (host-frame w)))))
+
 ;; ---- windows ------------------------------------------------------------------------------------
-(struct wwin (hwnd [title #:mutable] render-now menu
+(struct wwin (hwnd [title #:mutable] menu
               [memdc #:mutable] [dib #:mutable] [old-bitmap #:mutable] [bits #:mutable] [pw #:mutable] [ph #:mutable]
               [shown? #:mutable] [closed? #:mutable] [sizing? #:mutable]
               [input? #:mutable] [input-rect #:mutable] [composition #:mutable]
@@ -154,7 +196,7 @@
   (define s (scale-of w))
   (values (/ pw s) (/ ph s)))
 
-(define (open-window title w h render-now)
+(define (open-window title w h)
   (start!)
   (define hwnd
     (call-as-atomic
@@ -162,7 +204,7 @@
        (CreateWindowExW WS_EX_APPWINDOW class-name (wide-string title 'atomic-interior) WS_OVERLAPPEDWINDOW
                         CW_USEDEFAULT CW_USEDEFAULT CW_USEDEFAULT CW_USEDEFAULT 0 #f hinstance #f))))
   (unless hwnd (error 'win32-backend "CreateWindowExW failed: ~a" (GetLastError)))
-  (define ww (wwin hwnd title render-now (make-menu-state) #f #f #f #f 0 0 #f #f #f #f #f #f #f #f #f #f #f 'default))
+  (define ww (wwin hwnd title (make-menu-state) #f #f #f #f 0 0 #f #f #f #f #f #f #f #f #f #f #f 'default))
   (hash-set! windows (hwnd-key hwnd) ww)
   (call-as-atomic
    (lambda ()
@@ -253,11 +295,12 @@
          (list 255 (list-ref bgra 2) (list-ref bgra 1) (list-ref bgra 0)))))
 
 (define (request-frame! w)
-  (unless (wwin-closed? w) (PostMessageW (wwin-hwnd w) WM_RALLY_FRAME 0 0)))
+  (unless (wwin-closed? w) (clock-request! clock w)))
 
 (define (close! w)
   (unless (wwin-closed? w)
     (set-wwin-closed?! w #t)
+    (clock-forget! clock w)
     (call-as-atomic
      (lambda ()
        (define hwnd (wwin-hwnd w))
@@ -276,8 +319,10 @@
 (define (wndproc hwnd m wp lp)
   (define w (hash-ref windows (hwnd-key hwnd) #f))
   (define r
-    (and w
-         (guarded #f (handle w hwnd m wp lp))))   ; a message that failed gets Windows' own handling
+    (cond [w (guarded #f (handle w hwnd m wp lp))]
+          [(= m WM_RALLY_TICK) (guarded 0 (clock-tick! clock) 0)]
+          [(= m WM_RALLY_DIALOG) (guarded 0 (dialog-closed! wp) 0)]
+          [else #f]))   ; a message that failed gets Windows' own handling
   (or r (DefWindowProcW hwnd m wp lp)))
 (define the-wndproc (foreign-callback wndproc wndproc-type))
 
@@ -327,17 +372,28 @@
   (cond
     [(= m WM_PAINT) (paint! w) 0]
     [(= m WM_ERASEBKGND) 1]
-    [(= m WM_RALLY_FRAME) (unless (wwin-closed? w) (post! (host-frame w))) 0]
     [(= m WM_RALLY_ACCESSKIT) (let ([p (wwin-ak-pump w)]) (when p (p))) 0]
     [(= m WM_SIZE)
      (unless (= wp 1)   ; SIZE_MINIMIZED
        (define s (scale-of w))
        (post! (host-resize w (/ (LOWORD lp) s) (/ (HIWORD lp) s) s))
-       ;; Windows' own sizing loop is running: Racket's threads wait, so draw now
-       (when (and (wwin-sizing? w) (wwin-shown? w)) ((wwin-render-now w))))
+       ;; the person is dragging the edge: Windows shows the new size when this returns, so the driver
+       ;; gets the time to draw the content for it. No tick can be dispatched meanwhile
+       (when (and (wwin-sizing? w) (wwin-shown? w) (turns-open?))
+         ;; the frame for this size, in pixels: the driver rounds up to whole points
+         (define (frame-pixels px) (exact-ceiling (* s (ceiling (/ px s)))))
+         (define-values (pw ph) (values (frame-pixels (LOWORD lp)) (frame-pixels (HIWORD lp))))
+         (call-with-frames-at-once
+          clock w
+          (lambda ()
+            (give-turns #:until (lambda () (or (wwin-closed? w) (and (= pw (wwin-pw w)) (= ph (wwin-ph w)))))
+                        #:most slowest-frame)))))
      0]
-    [(= m WM_ENTERSIZEMOVE) (set-wwin-sizing?! w #t) #f]
-    [(= m WM_EXITSIZEMOVE) (set-wwin-sizing?! w #f) #f]
+    [(= m WM_ENTERSIZEMOVE) (set-wwin-sizing?! w #t) (start-turns! hwnd) #f]
+    [(= m WM_EXITSIZEMOVE) (set-wwin-sizing?! w #f) (stop-turns! hwnd) #f]
+    [(= m WM_ENTERMENULOOP) (start-turns! hwnd) #f]
+    [(= m WM_EXITMENULOOP) (stop-turns! hwnd) #f]
+    [(and (= m WM_TIMER) (= wp turn-timer)) (give-turns) 0]
     [(= m WM_DPICHANGED)
      (define r (ptr-ref (cast lp _intptr _pointer) _RECT))
      (SetWindowPos hwnd 0 (RECT-left r) (RECT-top r) (- (RECT-right r) (RECT-left r)) (- (RECT-bottom r) (RECT-top r))
@@ -560,25 +616,29 @@
          (log-error "rally win32: no memory for ~a bytes of clipboard text" (bytes-length b))])))
   (void))
 
-;; ---- dialogs: run from the pump, posting their answers --------------------------------------------
+;; ---- dialogs: each on an OS thread of its own, whose end comes as a message ----------------------------
+(define dialogs (make-hasheqv))   ; number -> (cons dialog answer->event), those that are open
+(define dialog-count 0)
+(define (show-dialog! d event)
+  (start!)
+  (define n (add1 dialog-count))
+  (set! dialog-count n)
+  (hash-set! dialogs n (cons d event))
+  (define window message-window)
+  (open-dialog! d (lambda () (PostMessageW window WM_RALLY_DIALOG n 0))))
+(define (dialog-closed! n)
+  (define d (hash-ref dialogs n))
+  (hash-remove! dialogs n)
+  ;; whatever goes wrong in reading the answer, the program hears one: it may be waiting
+  (post! ((cdr d) (guarded #f (dialog-answer! (car d))))))
+(define (owner w) (and w (not (wwin-closed? w)) (wwin-hwnd w)))
 (define (choose-file! w mode title dir name filters multiple? token)
-  (post-modal! (lambda ()
-                 (define paths (run-file-dialog (and (not (wwin-closed? w)) (wwin-hwnd w)) mode title dir name filters multiple?))
-                 (post! (host-file-chosen w token paths)))))
+  (show-dialog! (file-dialog (owner w) mode title dir name filters multiple?)
+                (lambda (paths) (host-file-chosen w token paths))))
 (define (ask-choice! w message detail buttons default title token)
-  (post-modal! (lambda ()
-                 (define i (run-task-dialog (and w (not (wwin-closed? w)) (wwin-hwnd w)) message detail buttons default title))
-                 (post! (host-choice-made w token i)))))
+  (show-dialog! (alert-dialog (owner w) message detail buttons default title)
+                (lambda (i) (host-choice-made w token i))))
 (define (win32-task-dialog-available?) (task-dialog-available?))
-
-(define (run-modals!)
-  (let loop ()
-    (when (pair? modals)
-      (define m (car modals))
-      (set! modals (cdr modals))
-      (semaphore-try-wait? modal-sema)
-      (call-as-atomic m)
-      (loop))))
 
 ;; ---- light and dark ------------------------------------------------------------------------------------
 (define mode 'light)
@@ -680,14 +740,8 @@
 ;; ---- the backend ------------------------------------------------------------------------------------
 (define win32-backend
   (backend 'win32 start!
-           (lambda () (choice-evt the-message-evt (semaphore-peek-evt queue-sema) (semaphore-peek-evt modal-sema)))
-           (lambda ()
-             (dispatch-ready!)
-             (run-modals!)
-             (define q (reverse queue))
-             (set! queue '())
-             (for ([_ (in-list q)]) (semaphore-try-wait? queue-sema))
-             q)
+           (lambda () (semaphore-peek-evt queue-sema))
+           take-queued!
            open-window present! window-size scale-of set-title!
            close! request-frame! set-input-rect! set-input-enabled!
            (lambda (w mb) (unless (wwin-closed? w) (call-as-atomic (lambda () (set-window-menu-bar! (wwin-hwnd w) (wwin-menu w) mb)))))

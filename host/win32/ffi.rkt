@@ -1,9 +1,9 @@
 #lang racket/base
 ;; The Win32 calls the Windows backend makes (layer 3), through Racket's FFI: user32 (windows,
 ;; messages, menus, the clipboard), gdi32 (the window's pixels), imm32 (input methods), comdlg32
-;; (file dialogs), comctl32's task dialog (alerts), dwmapi (the dark title bar), advapi32 (the
-;; light/dark setting) and kernel32. 64-bit Windows only (x64 and ARM64): handles are pointers,
-;; WPARAM and LPARAM pointer-sized integers.
+;; (file dialogs), comctl32's task dialog (alerts), ole32 (which the file dialogs need), dwmapi (the
+;; dark title bar, the compositor's refresh), advapi32 (the light/dark setting) and kernel32. 64-bit
+;; Windows only (x64 and ARM64): handles are pointers, WPARAM and LPARAM pointer-sized integers.
 ;;
 ;; On another OS the libraries are absent and every binding raises when called, so the module
 ;; still loads (the layering test and `raco make` read it everywhere).
@@ -17,6 +17,7 @@
 (define kernel32 (lib "kernel32"))
 (define imm32 (lib "imm32"))
 (define comdlg32 (lib "comdlg32"))
+(define ole32 (lib "ole32"))
 (define dwmapi (lib "dwmapi"))
 (define advapi32 (lib "advapi32"))
 (define-ffi-definer define-user32 user32 #:default-make-fail make-not-available)
@@ -24,12 +25,15 @@
 (define-ffi-definer define-kernel32 kernel32 #:default-make-fail make-not-available)
 (define-ffi-definer define-imm32 imm32 #:default-make-fail make-not-available)
 (define-ffi-definer define-comdlg32 comdlg32 #:default-make-fail make-not-available)
+(define-ffi-definer define-ole32 ole32 #:default-make-fail make-not-available)
 (define-ffi-definer define-dwmapi dwmapi #:default-make-fail make-not-available)
 (define-ffi-definer define-advapi32 advapi32 #:default-make-fail make-not-available)
 
 ;; Structures are allocated where the collector never moves them ('atomic-interior): a call that
 ;; sends a message runs the window procedure, which may collect, while Windows holds the pointer.
 ;; For the same reason, strings handed to such calls are wide-string's, not _string/utf-16.
+;; A call that waits (a dialog, a refresh) is made on an OS thread of its own (dialogs.rkt, backend.rkt) and
+;; is #:blocking?, so the collector does not wait for it.
 
 ;; ---- types ------------------------------------------------------------------------------------------
 ;; 64-bit Windows has one calling convention; Chez rejects __stdcall there
@@ -100,6 +104,7 @@
 (define WM_RBUTTONDOWN #x0204) (define WM_RBUTTONUP #x0205) (define WM_MBUTTONDOWN #x0207)
 (define WM_MBUTTONUP #x0208) (define WM_MOUSEWHEEL #x020A) (define WM_MOUSEHWHEEL #x020E)
 (define WM_ENTERSIZEMOVE #x0231) (define WM_EXITSIZEMOVE #x0232)
+(define WM_ENTERMENULOOP #x0211) (define WM_EXITMENULOOP #x0212)
 (define WM_IME_SETCONTEXT #x0281) (define WM_MOUSELEAVE #x02A3) (define WM_DPICHANGED #x02E0)
 (define WM_APP #x8000)
 (define WS_OVERLAPPEDWINDOW #x00CF0000) (define WS_EX_APPWINDOW #x00040000)
@@ -175,6 +180,9 @@
 (define-user32 GetQueueStatus (_wfun _UINT -> _DWORD))
 (define-user32 PostMessageW (_wfun _HWND _UINT _WPARAM _LPARAM -> _BOOL))
 (define-user32 SendMessageW (_wfun _HWND _UINT _WPARAM _LPARAM -> _LRESULT))
+;; no callback: the timer's WM_TIMER comes to the window
+(define-user32 SetTimer (_wfun _HWND _uintptr _UINT _pointer -> _uintptr))
+(define-user32 KillTimer (_wfun _HWND _uintptr -> _BOOL))
 (define-user32 GetKeyState (_wfun _int -> _int16))
 (define-user32 MapVirtualKeyW (_wfun _UINT _UINT -> _UINT))
 (define-user32 SetCapture (_wfun _HWND -> _HWND))
@@ -203,7 +211,7 @@
 (define-user32 EmptyClipboard (_wfun -> _BOOL))
 (define-user32 GetClipboardData (_wfun _UINT -> _HANDLE))
 (define-user32 SetClipboardData (_wfun _UINT _HANDLE -> _HANDLE))
-(define-user32 MessageBoxW (_wfun _HWND _pointer _pointer _UINT -> _int))
+(define-user32 MessageBoxW (_wfun #:blocking? #t _HWND _pointer _pointer _UINT -> _int))
 
 ;; ---- gdi32 ------------------------------------------------------------------------------------------
 (define-gdi32 CreateCompatibleDC (_wfun _HDC -> _HDC))
@@ -242,9 +250,15 @@
 (define-imm32 ImmNotifyIME (_wfun _HIMC _DWORD _DWORD _DWORD -> _BOOL))
 
 ;; ---- comdlg32, dwmapi, advapi32 ---------------------------------------------------------------------
-(define-comdlg32 GetOpenFileNameW (_wfun _OPENFILENAMEW-pointer -> _BOOL))
-(define-comdlg32 GetSaveFileNameW (_wfun _OPENFILENAMEW-pointer -> _BOOL))
+(define-comdlg32 GetOpenFileNameW (_wfun #:blocking? #t _OPENFILENAMEW-pointer -> _BOOL))
+(define-comdlg32 GetSaveFileNameW (_wfun #:blocking? #t _OPENFILENAMEW-pointer -> _BOOL))
 (define-comdlg32 CommDlgExtendedError (_wfun -> _DWORD))
+;; returns when the compositor has shown its next frame
+(define-dwmapi DwmFlush (_wfun #:blocking? #t -> _HRESULT))
+(define-kernel32 Sleep (_wfun #:blocking? #t _DWORD -> _void))
+(define-ole32 CoInitializeEx (_wfun _pointer _DWORD -> _HRESULT))
+(define-ole32 CoUninitialize (_wfun -> _void))
+(define COINIT_APARTMENTTHREADED 2)
 (define-dwmapi DwmSetWindowAttribute (_wfun _HWND _DWORD _pointer _DWORD -> _HRESULT))
 (define-advapi32 RegGetValueW (_wfun _intptr _LPCWSTR _LPCWSTR _DWORD _pointer _pointer _pointer -> _LONG))
 

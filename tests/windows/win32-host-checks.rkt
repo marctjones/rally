@@ -2,8 +2,8 @@
 ;; The Win32 host's checks (Windows, RALLY_HOST=win32, a process of its own:
 ;; tests/rally-win32-host-test.rkt runs this). Input is sent to the window as Windows sends it
 ;; (SendMessageW for one message, PostMessageW for the message loop's own path, with the thread's
-;; keyboard state set for modifiers); dialogs are answered by a Win32 timer, which Windows runs inside
-;; the dialog's own loop; UI Automation is asked from another process (Windows PowerShell's
+;; keyboard state set for modifiers); dialogs are answered by a Racket thread, which runs while they are
+;; up; UI Automation is asked from another process (Windows PowerShell's
 ;; UIAutomationClient), as a screen reader asks. Every check that allocates handles runs under a
 ;; budget: the process's GDI, USER and kernel handle counts after many windows, frames and menu
 ;; updates must come back to where they were (rackmac #704, #725, #752).
@@ -58,12 +58,11 @@
   (list->string (for/list ([i (in-range n)]) (integer->char (integer-bytes->integer b #f #f (* 2 i) (* 2 (add1 i)))))))
 (defu SetWindowPos (_wfun _pointer _pointer _int _int _int _int _uint32 -> _int))
 (defu GetDpiForWindow (_wfun _pointer -> _uint32))
-(define _TIMERPROC (_wfun #:atomic? #t #:keep #t _pointer _uint32 _uintptr _uint32 -> _void))
-(defu SetTimer (_wfun _pointer _uintptr _uint32 _TIMERPROC -> _uintptr))
-(defu KillTimer (_wfun _pointer _uintptr -> _int))
 (define WM_KEYDOWN #x100) (define WM_CHAR #x102) (define WM_LBUTTONDOWN #x201) (define WM_LBUTTONUP #x202)
 (define WM_COMMAND #x111) (define WM_CLOSE #x10) (define WM_SIZE 5) (define WM_GETOBJECT #x3D)
 (define WM_IME_ENDCOMPOSITION #x10E)
+(define WM_SYSCOMMAND #x112) (define SC_SIZE #xF000) (define SC_KEYMENU #xF100)
+(define VK_RETURN 13) (define VK_ESCAPE 27)
 (define VK_CONTROL #x11) (define VK_TAB 9) (define VK_RIGHT #x27) (define VK_BACK 8)
 (define GW_ENABLEDPOPUP 6) (define TDM_CLICK_BUTTON (+ #x400 102)) (define IDOK 1) (define IDCANCEL 2)
 
@@ -222,49 +221,89 @@
   (check-equal? (clipboard-text) "rally on win32\nsecond line \U1F600")
   (check-not-false (memq (system-appearance) '(light dark))))
 
-;; Windows runs a dialog's own loop inside the call: a Win32 timer, which that loop dispatches,
-;; answers it. Racket's threads wait meanwhile, so the timer's procedure is plain Win32.
-(define (answer-dialog-with! f)
-  (define id #f)
-  (define ticks 0)
-  (define answered #f)   ; the tick f ran at
-  (define proc (lambda (hw msg tid t)
-                 (set! ticks (add1 ticks))
-                 ;; GW_ENABLEDPOPUP answers the window itself while no popup is up
-                 (define dlg (let ([d (GetWindow hwnd GW_ENABLEDPOPUP)]) (and d (not (ptr-equal? d hwnd)) d)))
-                 (when (or (<= ticks 2) (zero? (modulo ticks 10)))
-                   (eprintf "  timer ~a: popup ~a ~a\n" ticks (and dlg (cast dlg _pointer _intptr)) (and dlg (class-name dlg))))
-                 (cond
-                   [(and answered (not dlg)) (KillTimer #f id)]
-                   ;; still up 3 s after its answer, or no answer taken: closed, so the check fails, not hangs
-                   [(and dlg answered (> (- ticks answered) 15))
-                    (eprintf "  the dialog ignored its answer; closing it\n")
-                    (PostMessageW dlg WM_CLOSE 0 0)]
-                   [(and dlg (not answered)) (set! answered ticks) (f dlg)]
-                   [(and (not answered) (> ticks 50)) (eprintf "  no dialog came up\n") (KillTimer #f id)])))
-  (set! id (SetTimer #f 0 200 proc))
-  proc)   ; kept by the caller while the dialog runs
+;; ---- loops Windows runs itself, and dialogs ------------------------------------------------------------
+;; A Racket thread plays the person: it finds the dialog and answers it, which it can only do if
+;; Racket's threads run while the dialog is up (rally #100). It ends with the answer given, or #f.
+(define (popup-of owner)
+  ;; GW_ENABLEDPOPUP answers the window itself while no popup is up
+  (define d (GetWindow owner GW_ENABLEDPOPUP))
+  (and d (not (ptr-equal? d owner)) d))
+(define (answer-dialog-with! f #:over [owner hwnd])
+  (thread
+   (lambda ()
+     (define dlg (for/or ([_ 100]) (sleep 0.1) (popup-of owner)))
+     (cond
+       [(not dlg) (eprintf "  no dialog came up\n")]
+       [else
+        (eprintf "  dialog: ~a\n" (class-name dlg))
+        (sleep 0.3)   ; it has set itself up
+        (f dlg)
+        ;; still up 3 s after its answer: closed, so the check fails, not hangs
+        (unless (for/or ([_ 30]) (sleep 0.1) (not (popup-of owner)))
+          (eprintf "  the dialog ignored its answer; closing it\n")
+          (PostMessageW dlg WM_CLOSE 0 0))]))))
+
+;; How often a thread that sleeps 5 ms got to run while Windows looped in the system command cmd, which
+;; posted keys end after half a second
+(define (turns-during cmd lp . keys)
+  (define n 0)
+  (define ticker (thread (lambda () (let loop () (sleep 0.005) (set! n (add1 n)) (loop)))))
+  (define person (thread (lambda ()
+                           (sleep 0.5)
+                           (for ([k (in-list keys)]) (PostMessageW hwnd WM_KEYDOWN k 1) (sleep 0.05)))))
+  (PostMessageW hwnd WM_SYSCOMMAND cmd lp)
+  (settle 40)
+  (thread-wait person)
+  (settle 10)
+  (kill-thread ticker)
+  n)
+(check-case "Racket's threads run while the window is being sized, and the content follows (rally #104)"
+  (define w0 (root-width r))
+  ;; the keyboard's sizing: Right picks the edge, then moves it; Enter ends it
+  (define n (turns-during SC_SIZE 0 VK_RIGHT VK_RIGHT VK_RIGHT VK_RIGHT VK_RETURN))
+  (eprintf "  ~a turns; width ~a -> ~a\n" n w0 (root-width r))
+  (check-true (> n 20))
+  (check-true (> (root-width r) w0)))
+(check-case "Racket's threads run while a native menu is open"
+  (define n (turns-during SC_KEYMENU (char->integer #\f) VK_ESCAPE VK_ESCAPE))
+  (eprintf "  ~a turns\n" n)
+  (check-true (> n 20)))
+(check-case "two dialogs, over two windows, are answered in either order"
+  (define w2 (open-window (column (button "Two")) #:title "Second" #:width 200 #:height 100 #:theme light-theme))
+  (settle)
+  (define answers '())
+  (define ((note k) v) (set! answers (cons (cons k v) answers)))
+  (ask-choice w "First?" '("A" "B") (note 'first))
+  (ask-choice w2 "Second?" '("A" "B") (note 'second))
+  (define people
+    (list (answer-dialog-with! (lambda (dlg) (sleep 1) (PostMessageW dlg TDM_CLICK_BUTTON 100 0)))
+          (answer-dialog-with! #:over (hwnd-of (native-window-handle w2)) (lambda (dlg) (PostMessageW dlg TDM_CLICK_BUTTON 101 0)))))
+  (for ([_ 500] #:break (= 2 (length answers))) (run-host-step! #:timeout 0.02))
+  (check-equal? answers '((first . 0) (second . 1)))
+  (for-each thread-wait people)
+  (window-close! w2)
+  (settle))
 
 (check-case "an alert is a task dialog with the buttons' own labels; the answer is the button's index"
-  (define keep (answer-dialog-with! (lambda (dlg) (SendMessageW dlg TDM_CLICK_BUTTON 101 0))))
+  (define person (answer-dialog-with! (lambda (dlg) (PostMessageW dlg TDM_CLICK_BUTTON 101 0))))
   (define answer (wait-for-answer
                   (lambda (done) (ask-choice w "Save changes?" '("Save" "Don't Save" "Cancel") done
                                              #:detail "Your changes will be lost." #:default 0))))
   (check-true (task-dialog?) "comctl32 6's task dialog, not the MessageBoxW fallback")
   (check-equal? answer 1 "the second button")
-  (void keep))
+  (thread-wait person))
 
 (check-case "Escape (IDCANCEL) dismisses an alert: #f"
-  (define keep (answer-dialog-with! (lambda (dlg) (PostMessageW dlg WM_COMMAND IDCANCEL 0))))
+  (define person (answer-dialog-with! (lambda (dlg) (PostMessageW dlg WM_COMMAND IDCANCEL 0))))
   (check-false (wait-for-answer (lambda (done) (ask-choice w "Really?" '("OK") done))))
-  (void keep))
+  (thread-wait person))
 
 (check-case "an open dialog cancelled answers #f; a save dialog answers the folder and name given"
-  (define keep (answer-dialog-with! (lambda (dlg) (PostMessageW dlg WM_COMMAND IDCANCEL 0))))
+  (define person (answer-dialog-with! (lambda (dlg) (PostMessageW dlg WM_COMMAND IDCANCEL 0))))
   (check-false (wait-for-answer (lambda (done) (choose-file w 'open done #:title "Pick a note"
                                                             #:filters '(("Markdown" ("*.md")) ("All files" ("*.*")))))))
   (define dir (make-temporary-directory))
-  (define keep2 (answer-dialog-with! (lambda (dlg) (PostMessageW dlg WM_COMMAND IDOK 0))))
+  (define person2 (answer-dialog-with! (lambda (dlg) (PostMessageW dlg WM_COMMAND IDOK 0))))
   (define saved (wait-for-answer (lambda (done) (choose-file w 'save done #:directory dir #:name "rally-check.md"
                                                              #:filters '(("Markdown" ("*.md")))))))
   ;; the dialog may spell the folder long where the temporary one is short (RUNNER~1): the same folder
@@ -274,7 +313,7 @@
     (check-equal? (path->string file) "rally-check.md")
     (check-equal? (file-or-directory-identity folder) (file-or-directory-identity dir)))
   (delete-directory/files dir)
-  (void keep keep2))
+  (for-each thread-wait (list person person2)))
 
 ;; ---- accessibility: UI Automation, asked from another process ----------------------------------------
 
