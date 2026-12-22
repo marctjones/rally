@@ -626,6 +626,9 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
   highlighted; Right, Return or a click goes in, Left or Escape comes out one level, and a command at any depth
   closes the chain, each menu telling its opener. The macOS menu bar keeps a nested `NSMenu` per submenu and
   updates it in place; a toolbar shows a button that opens the menu. Windows shows the commands flat (#194).
+  A pointer heading for an open submenu (inside the triangle from its last place to the submenu's near corners)
+  leaves the highlight alone, and the row it stops on is taken after 300 ms (#197): the menu answers the list
+  view at each pointer move and waits with `element-wake!`.
 - `#:keys` maps keys to actions; a context menu is a list of actions; the menu bar data in `menu-bar.rkt` is
   built from actions. Done when the menu bar, a toolbar and a context menu in one test come from one list of
   actions on every host.
@@ -689,7 +692,9 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   press beside it goes a page, again while it is held. The bar's behaviour is one module, `private/scroll-bar.rkt`
   (#176): an element says where its thumb is and how to scroll to a fraction and by a page, and hands the bar the
   pointer events on it, measured along the bar from its track's start. A bar has an axis, so an element may have one
-  each way and holds one at a time. The scroll area (#176, #177) and the data grid (#106) use the same one. A held
+  each way and holds one at a time. The scroll area (#176, #177) and the data grid (#106) use the same one. Under
+  direction `'rtl` all three put the bar for up and down on the left, and a scroll area counts its sideways offset, and
+  the bottom bar's track, from the right (#182); the grid's columns run from the left either way. A held
   page stops when a page moves nothing, so no clock runs at an end.
 - **Held past the edge**, a selection goes on every 50 ms, faster further out. The clock is the root's
   (`element-wake!`), so nothing runs unless an element asked for it.

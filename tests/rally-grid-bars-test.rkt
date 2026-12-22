@@ -153,3 +153,42 @@
   (define a (thumb-down el))
   (root-pointer! (headless-root hl) 'wheel 100 100 #:dy 300) (headless-frame! hl)
   (check-true (> (cadr (thumb-down el)) (cadr a))))
+
+(test-case "right to left: the bar is down the left side, and the cells, the pointer and what is told to others keep clear of it (#182)"
+  (define-values (el hl) (setup 1000 50))
+  (define ltr (grid-view-cell-rect el 0 0))
+  (set-property! el 'direction 'rtl) (headless-frame! hl)
+  (define cr (grid-view-cell-rect el 0 0))
+  (check-equal? cr (rect-translate ltr 10 0))
+  (define down (for/first ([t (in-list (thumbs el))] #:when (= (caddr t) 4)) t))
+  (check-true (< (car down) 10))
+  (check-true (>= (car (thumb-across el)) (rect-x cr)))
+  ;; a press on a cell is that cell's, and one on the bar pages
+  (for ([c (in-range 3)])
+    (define at (grid-view-cell-rect el 1 c))
+    (for ([x (list (+ (rect-x at) 1) (- (rect-right at) 8))])
+      (pointer! hl 'pointer-down x (+ (rect-y at) 3)) (pointer! hl 'pointer-up x (+ (rect-y at) 3))
+      (check-equal? (grid-view-active-cell el) (cons 1 c))))
+  (pointer! hl 'pointer-down 5 150) (pointer! hl 'pointer-up 5 150)
+  (check-equal? (grid-view-active-cell el) '(1 . 2))
+  (check-true (> (grid-view-top el) 0))
+  ;; the right edge is a cell's
+  (define top (grid-view-top el))
+  (pointer! hl 'pointer-down 417 100) (pointer! hl 'pointer-up 417 100)
+  (check-equal? (grid-view-top el) top)
+  (check-not-equal? (grid-view-active-cell el) '(1 . 2))
+  ;; the thumb along the bottom, taken where it is drawn, goes with the pointer
+  (grid-view-scroll-to! el top 0) (headless-frame! hl)
+  (define t (thumb-across el))
+  (pointer! hl 'pointer-down (+ (car t) 2) 195)
+  (check-equal? (grid-view-left el) 0 "taking hold moves nothing")
+  (pointer! hl 'pointer-move 600 195) (pointer! hl 'pointer-up 600 195)
+  (check-equal? (grid-view-left el) 49)
+  ;; and what is on screen is what is drawn
+  (define-values (stale _n) (call-with-replay-check (lambda () (grid-view-scroll-to! el 5 5) (headless-frame! hl))))
+  (check-equal? stale '())
+  ;; a grid that needs no bar down the side starts at its left edge
+  (define-values (small _hl) (setup 3 50))
+  (define before (grid-view-cell-rect small 0 0))
+  (set-property! small 'direction 'rtl)
+  (check-equal? (grid-view-cell-rect small 0 0) before))
