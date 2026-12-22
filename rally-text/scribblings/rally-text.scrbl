@@ -797,6 +797,52 @@ A counter, whose changes add to it, in the record of two queues made above:
 (define-values (h6 less sel4) (history-undo counted 105))
 less]
 
+@subsection[#:tag "data-changes"]{Undo for lists, tables and settings}
+
+An application that holds its data as immutable values can keep a history of it without a kind of change of its own.
+
+@defproc[(list-change [len exact-nonnegative-integer?]
+                      [splices (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? list?))]) change?]{
+A @tech{change} of a list of @racket[len] items, such as the rows of a table: each splice is where it starts, where it ends
+and the items that take the place of those between. All are in the positions of the old list, and none overlap. Undo passes
+one past another as it does for text, with an item for a character. A selection is the position of an item.}
+@defproc[(list-splice [l list?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [items list?]) change?]{
+The @racket[list-change] of @racket[l] with one splice.}
+@defproc[(list-changes-between [old list?] [new list?]) change?]{One splice, as small as it can be, that makes @racket[new] of
+@racket[old]. Items are compared with @racket[equal?].}
+@defproc[(list-change? [v any/c]) boolean?]{Whether @racket[v] is a change of a list.}
+
+@defproc[(keyed-set [path (non-empty-listof any/c)] [value any/c]) change?]{A change of an immutable hash that puts
+@racket[value] at @racket[path]: a key, or several that lead through hashes in hashes, all of which must be there.}
+@defproc[(keyed-remove [path (non-empty-listof any/c)]) change?]{A change of a hash that takes out what is at @racket[path].}
+@defproc[(keyed-change [edit keyed-change?] ...) change?]{Several of these, one after another, as one change.
+
+Two changes have nothing to do with one another unless the path of one begins with that of the other. Where they set the same
+thing the later stands: undoing the earlier one alone leaves it, and undoing both gives what was there before.}
+@defproc[(keyed-change? [v any/c]) boolean?]{Whether @racket[v] is a change of a hash.}
+
+@defproc[(value-change [from any/c] [to any/c]) change?]{A change of any value at all, from @racket[from] to @racket[to].
+Two of these cannot be told apart, so every later step @tech{builds on} the earlier ones, and they are undone in order.}
+@defproc[(value-change? [v any/c]) boolean?]{Whether @racket[v] is one.}
+
+@defproc[(parts-change [part (or/c change? #f)] ...) change?]{A change of a vector: one change for each of its places, or
+@racket[#f] for one that stays. With it a table is a list of rows beside a hash of cells, in one history.}
+@defproc[(parts-change? [v any/c]) boolean?]{Whether @racket[v] is one.}
+
+@examples[#:eval ev
+(code:comment "rows by number, and the cells of each")
+(define table (vector-immutable '(1 2) (hash 1 (hash 'item "Paper") 2 (hash 'item "Ink"))))
+(define price (parts-change #f (keyed-set '(1 price) 3)))
+(define with-price (history-record (make-history) price table))
+(define-values (table2 _back) (change-apply price table))
+(define new-row (parts-change (list-splice '(1 2) 0 0 '(3)) (keyed-set '(3) (hash 'item "Pens"))))
+(define with-row (history-record with-price new-row table2))
+(define-values (table3 _back2) (change-apply new-row table2))
+(code:comment "the price goes, and the row put in since stays")
+(define-values (_h no-price _s) (history-undo-at with-row table3 1))
+(define-values (table4 _back3) (change-apply no-price table3))
+table4]
+
 @subsection{Undo as an extension}
 
 Undo is an ordinary extension of an editor state: a state field that holds the history, and two functions that
