@@ -59,7 +59,8 @@
 @(drag-ev '(require rally/test rally/drag rally/signal rally/layout rally/elements/text rally/elements/button rally/host/headless))
 @(define live-ev (make-base-eval))
 @(live-ev '(require racket/file rally/reload rally/signal rally/root rally/element rally/elements/text rally/host/headless rally/theme/default))
-@(define host-ev (make-base-eval))
+@; A logger of its own: the example of a callback that raises logs an error, which would otherwise print while the package installs.
+@(define host-ev (parameterize ([current-logger (make-logger)]) (make-base-eval)))
 @(host-ev '(require rally/geom rally/layout rally/elements/button rally/elements/text rally/theme/default rally/root rally/signal
                     rally/accessibility rally/accessibility-bridge rally/host/native/backend rally/host/native/placement rally/host/native/driver
                     rally/host/native/test-backend rally/host/native/accesskit rally/host/native/callback ffi/unsafe))
@@ -5001,7 +5002,7 @@ settings portal, and without one the mode is light. GTK 4 cannot share a process
 A window has an icon of its own there, given as @racket[#:icon].
 
 On Linux and Windows a screen reader needs the library in @filepath{native/rally-accesskit}, which
-@exec{cargo build --release} makes in that folder. Without it the program runs as usual, and @racket[accesskit-available?] says
+@exec{cargo build --release} makes in that folder, with Rust 1.89 or later. Without it the program runs as usual, and @racket[accesskit-available?] says
 what is missing.
 
 With @envvar{RALLY_NO_ACTIVATE} set to @tt{1}, a program on macOS or Windows opens its windows without taking the keyboard from the
