@@ -7,8 +7,7 @@
 ;;       source or compiled files, and #f in an executable that raco exe made: a shipped program chooses. The loop's
 ;;       thread reads it at each turn
 ;;   (make-watchdog)            one for each loop. Its thread starts with the first turn that has a limit
-;;   (watchdog-work! d) (watchdog-rest! d)    the calling thread begins a stretch of work, or waits for events from now on;
-;;       watchdog-rest! says whether it was at work, for a loop inside a loop to go back to it
+;;   (watchdog-work! d) (watchdog-rest! d)    the calling thread begins a stretch of work, or waits for events from now on
 ;;
 ;; It sees what Racket's scheduler can see. A foreign call that does not return stops this thread too, and is not reported.
 (require racket/contract/base racket/string ffi/unsafe/custodian)
@@ -17,7 +16,7 @@
           [make-watchdog (-> watchdog?)]
           [watchdog? (-> any/c boolean?)]
           [watchdog-work! (-> watchdog? void?)]
-          [watchdog-rest! (-> watchdog? boolean?)]))
+          [watchdog-rest! (-> watchdog? void?)]))
 
 (define-logger rally)
 
@@ -44,9 +43,7 @@
       (set-watchdog-asleep?! d #f)
       (semaphore-post (watchdog-wake d)))))
 
-(define (watchdog-rest! d)
-  (begin0 (and (watchdog-work d) #t)
-          (set-watchdog-work! d #f)))
+(define (watchdog-rest! d) (set-watchdog-work! d #f))
 
 ;; Looks when the stretch it saw would be over its limit; goes to sleep when no work is under way then.
 (define (watch d)
@@ -102,10 +99,6 @@
     (define d (make-watchdog))
     (check-equal? (reports (lambda () (with-limit 500 (for ([_ 20]) (watchdog-work! d) (sleep 0.001) (watchdog-rest! d)) (sleep 0.05)))) '())
     (check-equal? (reports (lambda () (with-limit #f (watchdog-work! d) (stuck-in-here 60) (watchdog-rest! d)))) '()))
-  (test-case "a rest says whether there was work"
-    (define d (make-watchdog))
-    (with-limit 1000
-      (check-false (watchdog-rest! d)) (watchdog-work! d) (check-true (watchdog-rest! d)) (check-false (watchdog-rest! d))))
   (test-case "a thread that was killed at work is not stuck"
     (define d (make-watchdog))
     (define t (thread (lambda () (with-limit 20 (watchdog-work! d) (sleep 100)))))

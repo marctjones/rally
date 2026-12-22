@@ -29,6 +29,8 @@
 ;;   program's tests see menus in the window
 ;;   #:secure-input!: what the window-set-secure-input! of the backend is, or #f (the default)
 ;;   #:screens: the displays (screens answers them); default one 1440 x 900 display
+;;   Both of these are asked by the loop, at the turn after the dialog opened, as the person answers one while the loop runs. So
+;;   the parameters are the test's own around its turns, and not those of the window that asked.
 ;;   current-file-choice: what a file dialog answers, a procedure
 ;;       (mode title directory name filters multiple? -> (listof path-string) or #f); default: cancelled
 ;;   current-choice-answer: what an alert answers, (message buttons -> index or #f); default: dismissed
@@ -99,6 +101,7 @@
                     (lambda (p) (define at (pop-place p)) (values (car at) (cadr at)))
                     (lambda (p bm damage) (set-pop-presents! p (keep-recent (cons (list bm damage) (pop-presents p)))))
                     (lambda (p) (set! pops (remq p pops)))))
+  ;; an event, or a thunk that makes one when the loop takes it
   (define (post! e) (set! queue (append queue (list e))) (semaphore-post sema))
   (define b
     (backend 'test void
@@ -107,7 +110,7 @@
                (define q queue)
                (set! queue '())
                (for ([_ (in-list q)]) (semaphore-try-wait? sema))
-               q)
+               (for/list ([e (in-list q)]) (if (procedure? e) (e) e)))
              (lambda (o)
                (define-values (x y w h) (fitted o))
                (define t (twin (length wins) (window-options-title o) w h scale0 '() '() #f #f #f 'default
@@ -128,10 +131,11 @@
              (lambda (s) (set! clip s))
              (lambda () look)
              (lambda (t mode title dir name filters multiple? token)
-               (define paths ((current-file-choice) mode title dir name filters multiple?))
-               (post! (host-file-chosen t token (and paths (map (lambda (p) (if (path? p) (path->string p) p)) paths)))))
+               (post! (lambda ()
+                        (define paths ((current-file-choice) mode title dir name filters multiple?))
+                        (host-file-chosen t token (and paths (map (lambda (p) (if (path? p) (path->string p) p)) paths))))))
              (lambda (t message detail buttons default title token)
-               (post! (host-choice-made t token ((current-choice-answer) message buttons))))
+               (post! (lambda () (host-choice-made t token ((current-choice-answer) message buttons)))))
              (lambda () screens)
              ;; full screen: the window takes the screen's size, and leaving gives the old size back
              (lambda (t i)

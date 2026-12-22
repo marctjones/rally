@@ -25,7 +25,7 @@
                      (only-in rally/private/element-author element-types element-type-source check-bound-values?)
                      (only-in rally/system-look usual-text-size unit-rgb->hex)
                      (only-in rally/menu-bar menu-command menu-command-shortcut menu-bar-command-for shortcut-key shortcut-mods menu-label-mnemonic-index bar-items-commands bar-items-flat menu-bar-commands action->command menu-command-ready? menu-bar-ready menu-command-check menu-bar* menu-bar*? menu-bar*-menus bar-menu* bar-menu*? bar-menu*-label bar-menu*-items menu-command* menu-command*? menu-command*-label menu-command*-action menu-command*-shortcuts menu-command*-enabled? menu-command*-checked? menu-command*-checkable? menu-command*-icon submenu* submenu*? submenu*-label submenu*-items submenu*-enabled? menu-label-text menu-label-mnemonic assign-mnemonics)
-                     (only-in rally/host/window current-host set-event-wrapper! root-window-title)
+                     (only-in rally/host/window current-host current-event-wrapper set-event-wrapper! root-window-title)
                      (only-in rally/layout natural-size layouts-run)
                      (only-in rally/root root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots set-context-menu-maker! root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
 
@@ -1852,6 +1852,17 @@ and only its modules are loaded. The native hosts on macOS and Windows cannot ru
 
 Open the windows and then call @racket[wait-for-windows], on one thread. Everything a host calls, such as an action, a
 timer or an answer, runs on that thread. One that raises is reported on the error port, and the program goes on.
+
+A callback runs with the parameters of the code that gave it, whatever thread the loop runs on. A window keeps those that
+@racket[open-window] was called with, for its actions, its painters and its @racket[on-close]. What is given to
+@racket[call-soon], @racket[call-after], @racket[ask-choice] and the like keeps those of that call:
+
+@racketblock[
+(parameterize ([current-output-port log])
+  (open-window (invoice-form)))]
+
+Here every action of the form prints to @racket[log]. Set a parameter with @racket[parameterize] around the call; one that is set by
+calling it, as in @racket[(current-output-port log)], is set for that thread alone, as everywhere in Racket.
 
 @racketblock[
 (require rally/host/window rally/elements/text rally/theme/default)
@@ -4262,7 +4273,10 @@ at the top of @filepath{host/native/test-backend.rkt} lists the messages it take
 headless host answers @racket[ask-choice]: from the message and the buttons. At first every alert is dismissed.}
 @defparam[current-file-choice answer (-> symbol? any/c any/c any/c any/c any/c (or/c #f (listof path-string?)))]{How the
 headless host answers @racket[choose-file]: from the mode, title, directory, name, filters and whether several files
-may be chosen. At first every dialog is cancelled.}
+may be chosen. At first every dialog is cancelled.
+
+As a person does, the test answers a dialog while the loop turns: set these two around @racket[run-host-step!],
+@racket[wait-until] or @racket[wait-for-answer], wherever the window was opened.}
 
 @examples[#:eval win-ev
 (current-host)
@@ -5102,7 +5116,7 @@ callback, to wait for an answer.}
 @deftogether[(@defproc[(native-host-queue! [b backend?] [thunk (-> any)]) void?]
               @defproc[(native-host-after! [b backend?] [ms (>=/c 0)] [thunk (-> any)]) (-> void?)])]{Has the loop run
 @racket[thunk] at its next turn, or @racket[ms] milliseconds from now; the second returns a procedure that cancels it.}
-This module also provides @racket[set-event-wrapper!], which @racketmodname[rally] describes.
+This module also provides @racket[current-event-wrapper], which @racketmodname[rally] describes.
 @deftogether[(@defproc[(native-window-choose-file! [w (or/c native-window? backend?)] [mode (or/c 'open 'save 'folder)]
                                                    [on-done (-> (or/c #f (listof string?)) any)]
                                                    [#:title title (or/c #f string?) #f]
@@ -5405,9 +5419,10 @@ letter per label: the marked one, else the first letter of a word not yet taken,
 
 @defproc[(current-host) (or/c 'cocoa 'gtk 'win32 'headless)]{}
 
-@defproc[(set-event-wrapper! [wrap (-> (-> any) any)]) void?]{Has each event, timer and @racket[call-soon] thunk run
-as @racket[(wrap thunk)], where @racket[wrap] must call @racket[thunk]. It lets an application set up what its own code
-needs around everything the host calls.}
+@defparam[current-event-wrapper wrap (-> (-> any) any)]{How each event, timer and @racket[call-soon] thunk runs: as
+@racket[(wrap thunk)], where @racket[wrap] must call @racket[thunk]. It lets an application set up what its own code
+needs around everything the host calls. As with any parameter, a window has the value from where it was opened.}
+@defform[(set-event-wrapper! wrap)]{Gone: a syntax error that names @racket[current-event-wrapper].}
 
 @subsection{@racketidfont{rally/root}: what is not public}
 @defmodule[rally/root]

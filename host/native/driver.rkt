@@ -60,6 +60,7 @@
                        [following #:mutable]    ; what stops following its signals: thunks
                        least                    ; the smallest content it was opened with, a pair
                        [wanted #:mutable]      ; the size to get once it is neither maximized nor full screen, a pair, or #f
+                       settings                ; the parameterization it was opened with, which its callbacks run in
                        gone                    ; a semaphore, posted when it has closed
                        [secure #:auto #:mutable])   ; (cons focused secure?) as the backend was last told, or #f: not secure
   #:auto-value #f
@@ -88,7 +89,7 @@
   [native-window-to-front! (-> native-window? void?)]
   [native-window? (-> any/c boolean?)]
   [native-window-closed? (-> native-window? boolean?)]
-  [set-event-wrapper! (-> (-> (-> any) any) void?)]
+  [current-event-wrapper (parameter/c (-> (-> any) any))]
   [native-window-root (-> native-window? root?)]
   [native-window-title (-> native-window? string?)]
   [native-window-handle (-> native-window? any/c)]
@@ -192,7 +193,7 @@
   (define-values (cw ch) ((backend-window-size b) handle))
   (define scale ((backend-window-scale b) handle))
   (root-resize! r (points cw) (points ch) scale)
-  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate owner modal? 'default (hasheq) (now title) (now edited?) '() (cons least-w least-h) #f (make-semaphore 0)))
+  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate owner modal? 'default (hasheq) (now title) (now edited?) '() (cons least-w least-h) #f (current-parameterization) (make-semaphore 0)))
   (set-box! nw-box nw)
   (when (backend-popups b) (root-set-popup-host! r (popup-host-of nw (backend-popups b))))
   (hash-set! windows handle nw)
@@ -383,7 +384,7 @@
   (when (and was (cdr was)) ((backend-window-set-secure-input! (native-window-backend nw)) (native-window-handle nw) #f)))
 
 (define (take-up-to l n) (if (> (length l) n) (take l n) l))
-(define (native-window-render! nw) (render! nw))
+(define (native-window-render! nw) (in-settings (native-window-settings nw) (lambda () (render! nw))))
 (define (native-window-frame-times nw) (native-window-times nw))
 
 (define (native-window-set-title! nw s)
@@ -417,7 +418,7 @@
     (for ([stop! (in-list (native-window-following nw))]) (stop!))
     ;; what belongs to it goes first, while it is still there
     (for ([w (in-list (owned-by nw))] #:unless (native-window-closed? w))
-      (perform (native-window-on-close w))
+      (perform-for w (native-window-on-close w))
       (native-window-close! w))
     (end-secure-input! nw)
     (define s (native-window-session nw))
@@ -434,15 +435,15 @@
 (define (native-window-request-close! nw)
   (define (go!)
     (unless (native-window-closed? nw)
-      (perform (native-window-on-close nw))
+      (perform-for nw (native-window-on-close nw))
       (native-window-close! nw)))
   (define can-close? (native-window-can-close? nw))
   (define waits-for (blocker nw))
   (cond
     [(native-window-closed? nw) (void)]
     [waits-for (native-window-to-front! waits-for)]
-    [(procedure-arity-includes? can-close? 0) (when (perform #:default #f can-close?) (go!))]
-    [else (perform can-close? go!)])
+    [(procedure-arity-includes? can-close? 0) (when (perform-for nw #:default #f can-close?) (go!))]
+    [else (perform-for nw can-close? go!)])
   (void))
 
 ;; ---- events --------------------------------------------------------------------------------
@@ -453,13 +454,9 @@
   (cond
     ;; even when the window closed meanwhile, the caller hears how its dialog ended
     [(host-file-chosen? e)
-     (define k (hash-ref choosers (host-file-chosen-token e) #f))
-     (hash-remove! choosers (host-file-chosen-token e))
-     (when k (perform k (host-file-chosen-paths e)))]
+     (answer! (host-file-chosen-token e) (host-file-chosen-paths e))]
     [(host-choice-made? e)
-     (define k (hash-ref choosers (host-choice-made-token e) #f))
-     (hash-remove! choosers (host-choice-made-token e))
-     (when k (perform k (host-choice-made-index e)))]
+     (answer! (host-choice-made-token e) (host-choice-made-index e))]
     ;; a menu-bar.rkt command's action (the backend passes it as the id). The bar may be the application's, so
     ;; the action runs even when its window has closed
     [(host-menu? e)
@@ -471,7 +468,7 @@
      (unless (equal? (host-appearance-look e) (signal-peek (look-signal b)))
        (signal-set! (look-signal b) (host-appearance-look e))
        (for ([nw (in-hash-values windows)] #:when (and (eq? b (native-window-backend nw)) (native-window-follow nw)))
-         (define t (perform #:default #f (native-window-follow nw) (host-appearance-look e)))
+         (define t (perform-for nw #:default #f (native-window-follow nw) (host-appearance-look e)))
          (when t (root-set-theme! (native-window-root nw) t))))]
     [(host-drag-ended? e) (handed-back! (host-drag-ended-action e))]
     [else
@@ -543,7 +540,8 @@
         [(host-choice-made? e) (host-choice-made-window e)]
         [(host-popup-moved? e) (host-popup-moved-window e)] [(host-popups-dismissed? e) (host-popups-dismissed-window e)]
         [(host-drag-over? e) (host-drag-over-window e)] [(host-drag-leave? e) (host-drag-leave-window e)]
-        [(host-drop? e) (host-drop-window e)]
+        [(host-drop? e) (host-drop-window e)] [(host-drag-ended? e) (host-drag-ended-window e)]
+        [(host-menu? e) (host-menu-window e)]
         [else #f]))
 
 ;; An input method's composition and committed text go to the focused element, which draws the
@@ -596,26 +594,30 @@
 ;; Each box is swapped whole. A lock would be left held by a thread that is killed inside it, as a
 ;; view's threads are when it leaves its window (rally #140), and the loop would wait for it for ever.
 ;; ready: the thunks a turn took and had no time for, oldest first. Only the host's thread has to do with it.
-;; watchdog: told when that thread works and when it waits.
-(struct work (queue timers wake [ready #:mutable] watchdog))
+;; watchdog: told when that thread works and when it waits. settings: while the loop turns, the parameterization that it was
+;; entered in; a loop inside a callback turns in it too.
+;; A thunk is kept as a job, which also has the settings of who gave it, or #f for the loop's own work.
+(struct job (settings thunk))
+(struct work (queue timers wake [ready #:mutable] watchdog [settings #:mutable]))
 (define works (box (hasheq)))
 (define (work-of b)
   (or (hash-ref (unbox works) b #f)
-      (begin (swap! works (lambda (h) (if (hash-ref h b #f) h (hash-set h b (work (box '()) (box '()) (make-semaphore 0) '() (make-watchdog))))))
+      (begin (swap! works (lambda (h) (if (hash-ref h b #f) h (hash-set h b (work (box '()) (box '()) (make-semaphore 0) '() (make-watchdog) #f)))))
              (work-of b))))
 ;; Puts (f v) in place of v, and gives v.
 (define (swap! bx f)
   (define old (unbox bx))
   (if (box-cas! bx old (f old)) old (swap! bx f)))
 
-(define (native-host-queue! b thunk)
+(define (native-host-queue! b thunk) (queue! b (job (current-parameterization) thunk)))
+(define (queue! b j)
   (define w (work-of b))
-  (swap! (work-queue w) (lambda (q) (cons thunk q)))
+  (swap! (work-queue w) (lambda (q) (cons j q)))
   (semaphore-post (work-wake w)))
 
 (define (native-host-after! b ms thunk)
   (define w (work-of b))
-  (define t (mcons (+ (current-inexact-milliseconds) ms) thunk))
+  (define t (mcons (+ (current-inexact-milliseconds) ms) (job (current-parameterization) thunk)))
   (swap! (work-timers w) (lambda (ts) (cons t ts)))
   (semaphore-post (work-wake w))
   (lambda () (swap! (work-timers w) (lambda (ts) (remq t ts))) (void)))
@@ -625,7 +627,7 @@
 (define (posted-signals-wake b)
   (define asked? (box #f))
   (define (look!) (set-box! asked? #f) (run-posted-signals!))   ; in this order: a post after the first asks again
-  (lambda () (when (box-cas! asked? #f #t) (native-host-queue! b look!))))
+  (lambda () (when (box-cas! asked? #f #t) (queue! b (job #f look!)))))
 
 ;; The oldest queued thunk, taken from the queue, or #f. It is taken before it runs, so that a loop inside it
 ;; (native-host-wait) goes on with the next.
@@ -644,14 +646,15 @@
   (let drain () (when (semaphore-try-wait? (work-wake w)) (drain)))
   (define until (+ (current-inexact-milliseconds) work-share))
   (let loop ()
-    (define f (next-work! w))
-    (when f
-      (event-wrapper (lambda () (perform f)))
+    (define j (next-work! w))
+    (when j
+      (run-job j)
       (when (< (current-inexact-milliseconds) until) (loop))))
   (define now (current-inexact-milliseconds))
   (define (due? t) (<= (mcar t) now))
   (define due (filter due? (swap! (work-timers w) (lambda (ts) (filter-not due? ts)))))
-  (for ([t (in-list (sort due < #:key mcar))]) (event-wrapper (lambda () (perform (mcdr t))))))
+  (for ([t (in-list (sort due < #:key mcar))]) (run-job (mcdr t))))
+(define (run-job j) (run-event (job-settings j) (lambda () (perform (job-thunk j)))))
 
 (define (next-timer b)
   (for/fold ([d #f]) ([t (in-list (unbox (work-timers (work-of b))))])
@@ -659,34 +662,41 @@
 
 (define (native-set-clipboard-text! b s) ((backend-set-clipboard-text! b) s) (void))
 ;; An answer given at once runs within the event that asked; a later one on the host's thread, as a
-;; queued thunk, so inside the event wrapper.
+;; thunk that whoever asked had queued.
 (define (native-request-clipboard-text b on-text)
   (define asking? #t)
+  (define settings (current-parameterization))
   ((backend-request-clipboard-text! b)
-   (lambda (s) (if asking? (on-text s) (native-host-queue! b (lambda () (on-text s))))))
+   (lambda (s) (if asking? (on-text s) (queue! b (job settings (lambda () (on-text s)))))))
   (set! asking? #f))
 
-;; token -> on-done, for the file dialogs that are open
+;; token -> on-done, for the dialogs that are open, each to run in the settings of who asked
 (define choosers (make-hasheq))
+(define (await-answer! token on-done)
+  (define settings (current-parameterization))
+  (hash-set! choosers token (lambda (v) (in-settings settings (lambda () (perform on-done v))))))
+(define (answer! token v)
+  (define k (hash-ref choosers token void))
+  (hash-remove! choosers token)
+  (k v))
 (define (dialog-owner w)
   (cond [(native-window? w) (values (native-window-backend w) (native-window-handle w))]
         [else (ensure-started! w) (values w #f)]))
 (define (native-window-choose-file! w mode on-done #:title [title #f] #:directory [dir #f] #:name [name #f]
                                     #:filters [filters '()] #:multiple? [multiple? #f])
   (define token (gensym 'choose))
-  (hash-set! choosers token on-done)
+  (await-answer! token on-done)
   (define-values (b handle) (dialog-owner w))
   ((backend-choose-file! b) handle mode title (and dir (path->string (path->complete-path dir))) name filters
                             (and multiple? (eq? mode 'open)) token)
   (void))
 
-;; token -> on-done, as for file dialogs
 (define (native-window-ask-choice! w message buttons on-done #:title [title #f] #:detail [detail #f]
                                    #:default [default #f])
   (unless (<= 1 (length buttons) 3)
     (raise-argument-error 'native-window-ask-choice! "a list of 1 to 3 button labels" buttons))
   (define token (gensym 'ask))
-  (hash-set! choosers token on-done)
+  (await-answer! token on-done)
   (define-values (b handle) (dialog-owner w))
   ((backend-ask-choice! b) handle message detail buttons (and default (< default (length buttons)) default) title token)
   (void))
@@ -712,10 +722,19 @@
 
 ;; One turn: wait for the backend or the earliest deadline (or timeout seconds), then run both.
 (define (native-host-step! b #:timeout [timeout #f])
-  (define d (let ([a (next-deadline b)] [t (next-timer b)]) (if (and a t) (min a t) (or a t))))
   (define w (work-of b))
+  (define outer (work-settings w))
+  (if outer
+      (in-settings outer (lambda () (turn! b w timeout #:within? #t)))
+      (dynamic-wind
+       (lambda () (set-work-settings! w (current-parameterization)))
+       (lambda () (turn! b w timeout #:within? #f))
+       (lambda () (set-work-settings! w #f)))))
+;; within?: whether this turn is inside another's work (native-host-wait)
+(define (turn! b w timeout #:within? within?)
+  (define d (let ([a (next-deadline b)] [t (next-timer b)]) (if (and a t) (min a t) (or a t))))
   (define dog (work-watchdog w))
-  (define within? (watchdog-rest! dog))   ; whether this turn is inside another's work (native-host-wait)
+  (watchdog-rest! dog)
   (sync/timeout (if (work-waits? w) 0 timeout)
                 ((backend-event-evt b))
                 (semaphore-peek-evt (work-wake w))
@@ -725,19 +744,31 @@
    (lambda () (take-turn! b w))
    (lambda () (if within? (watchdog-work! dog) (watchdog-rest! dog)))))
 (define (take-turn! b w)
-  (for ([e (in-list ((backend-pump! b)))]) (event-wrapper (lambda () (dispatch! b e))))
+  (for ([e (in-list ((backend-pump! b)))])
+    (define nw (window-of (event-window e)))
+    (run-event (and nw (native-window-settings nw)) (lambda () (dispatch! b e))))
   (run-work! b)
   (define now (current-inexact-milliseconds))
   (for ([nw (in-list (open-windows b))])
     (define x (root-next-deadline (native-window-root nw)))
-    (when (and x (<= x now)) (event-wrapper (lambda () (root-tick! (native-window-root nw) now)))))
+    (when (and x (<= x now)) (run-event (native-window-settings nw) (lambda () (root-tick! (native-window-root nw) now)))))
   (for ([nw (in-list (open-windows b))]) (update-secure-input! nw)))
 
-;; How each event, queued thunk, timer and animation tick runs: (event-wrapper thunk). An application sets it
-;; (set-event-wrapper!) to run them outside whatever its own code was doing when it entered the loop: a
+;; ---- in whose settings a callback runs ------------------------------------------------------
+;;
+;; A callback sees the parameters of the code that gave it, not those of the thread that runs the loop: a window's are those
+;; that open-window was called in; a queued thunk's, a timer's and a dialog's answer those of the call that gave them. The
+;; loop's own work has the loop's.
+
+(define (in-settings settings thunk) (if settings (call-with-parameterization settings thunk) (thunk)))
+(define (perform-for nw #:default [default (void)] f . args)
+  (in-settings (native-window-settings nw) (lambda () (apply perform #:default default f args))))
+
+;; How each event, queued thunk, timer and animation tick runs: ((current-event-wrapper) thunk), with the parameter as it is
+;; in those settings. An application sets it to run them outside whatever its own code was doing when it entered the loop: a
 ;; command that waits on a dialog runs the loop, and a click then is the person's, not that command's.
-(define event-wrapper (lambda (thunk) (thunk)))
-(define (set-event-wrapper! f) (set! event-wrapper f))
+(define current-event-wrapper (make-parameter (lambda (thunk) (thunk)) #f 'current-event-wrapper))
+(define (run-event settings thunk) (in-settings settings (lambda () ((current-event-wrapper) thunk))))
 
 (define (open-windows b)
   (for/list ([nw (in-hash-values windows)] #:when (eq? (native-window-backend nw) b)) nw))

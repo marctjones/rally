@@ -27,8 +27,10 @@
 ;; every other operation on it is an error of whoever asks. It is an event, ready once the window has closed.
 ;;
 ;;   (current-host) -> 'cocoa, 'gtk, 'win32 or 'headless
-;;   (set-event-wrapper! wrap)   each event, call-soon thunk, timer and tick runs as (wrap thunk): an
+;;   (current-event-wrapper)     a parameter: each event, call-soon thunk, timer and tick runs as (wrap thunk), so that an
 ;;       application runs them outside whatever it was doing when it entered the loop (rackmac: a command)
+;;   A callback runs in the parameterization of the code that gave it: a window's own of its open-window, a call-soon thunk, a
+;;       timer and a dialog's answer of the call that was given them
 ;;   (open-window tree #:title #:width #:height #:theme #:follow-appearance #:can-close? #:on-close #:on-activate #:menu-bar?
 ;;                     #:x #:y #:screen #:placement #:min-width #:min-height #:resizable? #:owner #:modal? #:icon)
 ;;       -> a window
@@ -100,7 +102,7 @@
          (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-screens
                   backend-window-set-fullscreen! host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
                   host-screen-w host-screen-h host-screen-scale host-screen-work frame/c)
-         "native/placement.rkt" (only-in "../keys.rkt" key/c)
+         "native/placement.rkt" "../private/renamed.rkt" (only-in "../keys.rkt" key/c)
          (only-in "../elements/menu-strip.rkt" menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-content
                   menu-bar-frame-strip))
 (define size/c (and/c real? positive?))
@@ -110,7 +112,7 @@
 ;; What every operation on a window takes but the closing ones: closing a closed window is fine, and anything else is an error.
 (define open/c (flat-named-contract 'open-window? (lambda (v) (and (native-window? v) (not (native-window-closed? v))))))
 (provide
- current-file-choice current-choice-answer
+ current-file-choice current-choice-answer set-event-wrapper!
  host-screen host-screen? host-screen-x host-screen-y host-screen-w host-screen-h host-screen-scale host-screen-work
  (struct-out placement) placement->datum datum->placement
  (contract-out
@@ -160,10 +162,12 @@
   [headless-control (-> procedure?)]
   [headless-close-box! (-> open/c void?)]
   [headless-activate! (-> open/c boolean? void?)]
-  [set-event-wrapper! (-> (-> (-> any) any) void?)]
+  [current-event-wrapper (parameter/c (-> (-> any) any))]
   [headless-window-key! (->* (open/c key/c) (#:mods (listof (or/c 'shift 'control 'alt 'meta))) void?)]
   [headless-window-type! (-> open/c string? void?)]
   [set-app-name! (-> string? void?)]))
+
+(define-gone set-event-wrapper! "current-event-wrapper is a parameter that does the same")
 
 (define-runtime-module-path-index cocoa-backend-module "cocoa/backend.rkt")
 (define-runtime-module-path-index gtk-backend-module "gtk/backend.rkt")
