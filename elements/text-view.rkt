@@ -27,7 +27,7 @@
 (require racket/contract/base racket/list racket/math
          "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt" "../text-lib.rkt"
          "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../pango-text.rkt"
-         "../controls/base.rkt")
+         "../controls/base.rkt" "../private/scroll-bar.rkt")
 (define position/c exact-nonnegative-integer?)
 (provide text-view text-view-type
          (contract-out
@@ -44,9 +44,7 @@
 (define column-gap 8)
 (define wheel-step 16)
 (define bar-width 8)
-(define bar-reach 12)       ; how near the edge a press is on the scroll bar
-(define hold-delay 400)     ; ms before a press held on the bar's track repeats
-(define hold-step 50)       ; ms between repeats, and between the steps of a selection held past the edge
+(define hold-step scroll-hold-step)   ; ms between the steps of a selection held past the edge, as a held bar's
 
 (define (text-document [text ""] #:extensions [extensions '()])
   (make-editor-state text #:extensions (cons (history-extension) extensions)))
@@ -239,8 +237,8 @@
     [(2) (word-range t p)]
     [else (define line (text-offset->line t p)) (values (text-line->offset t line) (min (text-length t) (add1 (text-line-end t line))))]))
 (define (on-pointer-down el e)
-  (cond [(and (eq? (pointer-event-button e) 'left) (>= (event-x e) (- (view-width el) bar-reach)) (bar-place el))
-         => (lambda (place) (bar-down! el place (event-y e)))]
+  (cond [(and (eq? (pointer-event-button e) 'left) (>= (event-x e) (- (view-width el) scroll-bar-reach)) (bar-place el))
+         (scroll-bar-press! el (bar-of el) (event-y e))]
         [else (text-down! el e)]))
 (define (text-down! el e)
   (define x (event-x e)) (define y (event-y e))
@@ -292,7 +290,7 @@
     (drag-to! el p side)
     (put! el 'holding? #t)
     (element-wake! el hold-step (lambda (now) (hold! el now)) #:from now)))
-(define (drop! el) (for ([k '(drag held holding? bar track)]) (put! el k #f)) (element-wake! el 0 #f))
+(define (drop! el) (for ([k '(drag held holding?)]) (put! el k #f)) (scroll-bar-release! el) (element-wake! el 0 #f))
 
 ;; ---- the scroll bar -------------------------------------------------------------------------------
 
@@ -312,34 +310,20 @@
     [(and (> h 30) (or above? below?))
      (define-values (row-length visible) (reckoning el))
      (define total (max visible (view-rows f row-length)))
-     (define thumb (max 24 (* h (min 9/10 (/ visible total)))))
-     (define fraction (cond [(ref el 'bar) => cdr]   ; while it is dragged, where the pointer has it
-                            [(not below?) 1] [(not above?) 0] [else (view-scroll-fraction s f row-length visible)]))
-     (cons (* fraction (- h thumb)) thumb)]
+     (scroll-thumb h visible total
+                   (cond [(scroll-bar-dragged el)]   ; while it is dragged, where the pointer has it
+                         [(not below?) 1] [(not above?) 0] [else (view-scroll-fraction s f row-length visible)]))]
     [else #f]))
-(define (bar-down! el place y)
-  (cond [(and (>= y (car place)) (< y (+ (car place) (cdr place))))
-         (put! el 'bar (cons (- y (car place)) (/ (car place) (max 1 (- (rect-h (element-bounds el)) (cdr place))))))]
-        [else (put! el 'track y) (page-to! el (current-inexact-milliseconds) hold-delay)]))
-;; bar: how far down the thumb it is held, and the fraction of the way it is at.
-(define (bar-drag! el y)
-  (define place (bar-place el))
-  (when place
-    (define grip (car (ref el 'bar)))
-    (define fraction (max 0 (min 1 (/ (- y grip) (max 1 (- (rect-h (element-bounds el)) (cdr place)))))))
-    (put! el 'bar (cons grip fraction))
-    (define-values (row-length visible) (reckoning el))
-    (set-view! el #:reveal? #f (view-scroll-to-fraction (text-view-state-of el) (flow-of el) fraction row-length visible (view-height el)))))
-;; A press beside the thumb goes a view towards it, again and again while it is held, until the thumb is there.
-(define (page-to! el now wait)
-  (define y (ref el 'track))
-  (define place (bar-place el))
-  (when (and y place (element-enabled? el))
-    (define way (cond [(< y (car place)) -1] [(>= y (+ (car place) (cdr place))) 1] [else 0]))
-    (unless (= way 0)
-      (define page (* way (max wheel-step (- (view-height el) (* 2 wheel-step)))))
-      (set-view! el #:reveal? #f (view-scroll (text-view-state-of el) (flow-of el) page (view-height el)))
-      (element-wake! el wait (lambda (now) (page-to! el now hold-step)) #:from now))))
+;; The view's bar, for private/scroll-bar.rkt, which drags the thumb and pages while a press is held.
+(define (bar-of el)
+  (scroll-bar (lambda () (rect-h (element-bounds el)))
+              (lambda () (bar-place el))
+              (lambda (fraction)
+                (define-values (row-length visible) (reckoning el))
+                (set-view! el #:reveal? #f (view-scroll-to-fraction (text-view-state-of el) (flow-of el) fraction row-length visible (view-height el))))
+              (lambda (way)
+                (define page (* way (max wheel-step (- (view-height el) (* 2 wheel-step)))))
+                (set-view! el #:reveal? #f (view-scroll (text-view-state-of el) (flow-of el) page (view-height el))))))
 
 ;; The gutter column at x, or #f.
 (define (gutter-column el x)
@@ -355,11 +339,10 @@
     [(pointer-down) (when on? (on-pointer-down el e)) on?]
     [(pointer-move)
      (cond [(not (and on? (has-state? el 'pressed))) #f]
-           [(ref el 'bar) (bar-drag! el (event-y e)) #t]
-           [(ref el 'track) (put! el 'track (event-y e)) #t]
+           [(scroll-bar-move! el (bar-of el) (event-y e)) #t]
            [(ref el 'drag) (drag-at! el (event-x e) (event-y e)) #t]
            [else #f])]
-    [(pointer-up) (when (ref el 'bar) (invalidate! el '(paint))) (drop! el) #f]
+    [(pointer-up) (when (scroll-bar-dragged el) (invalidate! el '(paint))) (drop! el) #f]
     [(wheel)
      (define s (text-view-state-of el))
      (define moved (view-scroll s (flow-of el) (* wheel-step (wheel-event-dy e)) (view-height el)))

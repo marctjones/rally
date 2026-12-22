@@ -420,7 +420,7 @@ them. Names follow the glossary adopted 2026-12-20.
 | `text-field` | `elements/text-field.rkt` | caret, selection, clipboard, composition, over `field-model.rkt` |
 | `text-view` | `elements/text-view.rkt` | a text of any size: rows in view, caret, selection, clipboard, undo, composition, decorations, gutter (section 11, C2) |
 | `row`, `column` (`stack`), `grid` | `layout.rkt` | panels |
-| `scroll-area` | `elements/scroll-area.rkt` | a viewport and scroll bar |
+| `scroll-area` | `elements/scroll-area.rkt` | a viewport and a scroll bar that is dragged and pages (`private/scroll-bar.rkt`) |
 | `split-pane` | `elements/split-pane.rkt` | two panes and a divider |
 | `popup` | `elements/popup.rkt` | an anchored overlay with placement, dismissal and focus return |
 | `button` | `elements/button.rkt` | any content; hover, pressed, focused; activation by click, Space or Enter |
@@ -609,7 +609,9 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 - **Scrolling** is kept as a position in the text and a distance below its row, never as a height from the top, which
   is not known. The scroll bar reckons a row for each line and one more for each row's length of characters, so it
   can be dragged in a text of many lines and in one long line. While it is dragged the thumb stays under the pointer. A
-  press beside it goes a page, again while it is held.
+  press beside it goes a page, again while it is held. The bar's behaviour is one module, `private/scroll-bar.rkt`
+  (#176): an element says where its thumb is and how to scroll to a fraction and by a page, and hands the bar the
+  pointer events on it. The scroll area uses the same one; the data grid's bars (#106) are to.
 - **Held past the edge**, a selection goes on every 50 ms, faster further out. The clock is the root's
   (`element-wake!`), so nothing runs unless an element asked for it.
 - **Shown and written.** A piece keeps which characters shown stand for which in the text. The caret passes a replaced

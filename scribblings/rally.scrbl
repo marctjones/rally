@@ -861,8 +861,9 @@ as a line number, on a baseline. With @racket[right?], @racket[x] is where it en
 
 @subsection{Scrolling}
 @defmodule[rally/elements/scroll-area]
-@defproc[(scroll-area [child element?]) element?]{Shows part of a larger child, scrolled by the
-wheel, the keyboard and its scroll bars. It clips the child, so it is a @tech{repaint boundary}, and a
+@defproc[(scroll-area [child element?]) element?]{Shows part of a larger child, scrolled up and
+down by the wheel and by its scroll bar: drag the thumb, or press beside it to go a view at a time, which goes on
+while the press is held. Moving the keyboard focus to an element out of sight scrolls it into view. It clips the child, so it is a @tech{repaint boundary}, and a
 @tech{relayout boundary} wherever its own size is fixed by what holds it (a pane, a growing child of a
 column).}
 

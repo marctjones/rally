@@ -1,0 +1,106 @@
+#lang racket/base
+;; One scroll bar for every element that scrolls (layer 4; rally #176): the thumb's place, dragging it, and a
+;; press beside it that goes a page and goes on while it is held. The scroll area and the text view share it.
+;;
+;; The bar knows nothing of what is scrolled. An element describes its bar as a `scroll-bar` value of four
+;; procedures, and hands the bar the pointer events that fall on it:
+;;
+;;   (scroll-bar track place to-fraction! page!)
+;;       (track)             the length the thumb moves in: the view's height
+;;       (place)             (cons top length) of the thumb now, or #f when there is nothing to scroll
+;;       (to-fraction! f)    scroll so that the thumb is f of the way down, 0 to 1
+;;       (page! way)         scroll one view up (-1) or down (1)
+;;   (scroll-thumb track visible total fraction)   -> (cons top length): the thumb for a view of `visible` out of
+;;                                                    `total`, at `fraction` of the way
+;;   (scroll-bar-press! el bar y)     a press at y on the bar: on the thumb it takes hold, beside it it pages
+;;   (scroll-bar-move! el bar y)      the pointer moved while pressed; -> whether the bar is what is held
+;;   (scroll-bar-release! el)         let go; -> whether the thumb was held
+;;   (scroll-bar-dragged el)          while the thumb is held, the fraction the pointer has it at, else #f
+;;
+;; What is held is kept in the element's data. Paging while held uses root.rkt's element-wake!, of which an
+;; element has one: an element that wakes itself for something else does not do both at once.
+(require racket/contract/base "element.rkt" "../root.rkt")
+(provide
+ (contract-out
+  [struct scroll-bar ([track (-> real?)] [place (-> (or/c #f (cons/c real? real?)))]
+                      [to-fraction! (-> real? any)] [page! (-> (or/c -1 1) any)])]
+  [scroll-thumb (-> real? real? real? real? (cons/c real? real?))]
+  [scroll-bar-press! (-> element? scroll-bar? real? void?)]
+  [scroll-bar-move! (-> element? scroll-bar? real? boolean?)]
+  [scroll-bar-release! (-> element? boolean?)]
+  [scroll-bar-dragged (-> element? (or/c #f real?))]
+  [scroll-bar-reach (and/c real? positive?)]
+  [scroll-hold-delay (and/c real? positive?)]
+  [scroll-hold-step (and/c real? positive?)]))
+
+(define scroll-bar-reach 12)    ; how near the view's edge a press is on the bar
+(define scroll-hold-delay 400)  ; ms before a press held beside the thumb repeats
+(define scroll-hold-step 50)    ; ms between repeats
+(define least-thumb 24)
+
+(struct scroll-bar (track place to-fraction! page!))
+
+;; What is held: the thumb, `grip` below its top, at `fraction` of the way; or the track, at y.
+(struct on-thumb (grip fraction))
+(struct on-track (y))
+(define (held el) (hash-ref (element-data el) 'scroll-bar #f))
+(define (hold! el v) (hash-set! (element-data el) 'scroll-bar v))
+
+;; Never less than a finger can take, never the whole track: a thumb that fills it cannot be moved.
+(define (scroll-thumb track visible total fraction)
+  (define len (max least-thumb (* track (min 9/10 (/ visible (max visible total 1))))))
+  (cons (* (max 0 (min 1 fraction)) (max 0 (- track len))) len))
+
+(define (scroll-bar-dragged el)
+  (define h (held el))
+  (and (on-thumb? h) (on-thumb-fraction h)))
+
+(define (scroll-bar-press! el bar y)
+  (define place ((scroll-bar-place bar)))
+  (when place
+    (define top (car place)) (define len (cdr place))
+    (cond [(and (>= y top) (< y (+ top len)))
+           (hold! el (on-thumb (- y top) (/ top (max 1 (- ((scroll-bar-track bar)) len)))))]
+          [else
+           (hold! el (on-track y))
+           (page-on! el bar (current-inexact-milliseconds) scroll-hold-delay)])))
+
+(define (scroll-bar-move! el bar y)
+  (define h (held el))
+  (cond
+    [(on-thumb? h)
+     (define place ((scroll-bar-place bar)))
+     (when place
+       (define fraction (max 0 (min 1 (/ (- y (on-thumb-grip h)) (max 1 (- ((scroll-bar-track bar)) (cdr place)))))))
+       (hold! el (on-thumb (on-thumb-grip h) fraction))
+       ((scroll-bar-to-fraction! bar) fraction))
+     #t]
+    [(on-track? h) (hold! el (on-track y)) #t]
+    [else #f]))
+
+(define (scroll-bar-release! el)
+  (define h (held el))
+  (when h
+    (hold! el #f)
+    (element-wake! el 0 #f))
+  (on-thumb? h))
+
+;; A press beside the thumb goes a view towards it, again and again while it is held, until the thumb is there.
+(define (page-on! el bar now wait)
+  (define h (held el))
+  (define place ((scroll-bar-place bar)))
+  (when (and (on-track? h) place (element-enabled? el))
+    (define y (on-track-y h))
+    (define way (cond [(< y (car place)) -1] [(>= y (+ (car place) (cdr place))) 1] [else 0]))
+    (unless (= way 0)
+      ((scroll-bar-page! bar) way)
+      (element-wake! el wait (lambda (now) (page-on! el bar now scroll-hold-step)) #:from now))))
+
+(module+ test
+  (require rackunit)
+  (check-equal? (scroll-thumb 100 50 200 0) (cons 0 25))
+  (check-equal? (scroll-thumb 100 50 200 1) (cons 75 25))
+  (check-equal? (scroll-thumb 100 50 200 1/3) (cons 25 25))
+  (check-equal? (cdr (scroll-thumb 100 1 100000 0)) 24 "never too small to take")
+  (check-equal? (cdr (scroll-thumb 100 99 100 0)) 90 "never the whole track")
+  (check-equal? (scroll-thumb 100 50 200 7) (cons 75 25) "a fraction past the end is the end"))
