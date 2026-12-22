@@ -6,10 +6,14 @@
 ;; A key is written as a character or a symbol ('enter, 'f5), or as a list of modifiers ending in one:
 ;; '(meta #\s), '(shift meta #\z). The modifiers may come in any order. 'meta is Mod: Command on macOS, and
 ;; the Control key elsewhere, where '(meta #\s) and '(control #\s) are one key. A letter's case comes from
-;; Shift, so letters are compared without it.
+;; Shift, so letters are compared without it. A sign is what Shift made already: + is #\+ whether or not the keyboard
+;; needs Shift for it, so Shift does not count, and a key written as Shift with a sign is refused (rally #288). The
+;; hosts send a key's character as Shift makes it.
 ;;
 ;;   (current-key-os)                 the system whose conventions hold: 'macosx 'windows 'unix. A parameter,
 ;;                                    so a test can try each.
+;;   key-spec/c                       a key as an application may write it
+;;   (sign? key)                      whether a key is a character that is neither a letter nor a space
 ;;   (key-chord spec [#:os os])       the key as written -> the chord it stands for
 ;;   (pressed-chord key mods [#:os])  a key-down's key and modifiers -> its chord
 ;;   (key-lookup table key mods [#:os os])  what a hash from keys as written holds for a key-down, or #f. Of two keys
@@ -23,15 +27,22 @@
 ;;
 ;; Two chords are the same key when they are equal?. A chord is the key alone when there are no modifiers,
 ;; else the modifiers, in a fixed order, then the key.
-(require racket/contract/base racket/list)
+(require racket/contract/base racket/list racket/match)
 (define os/c (or/c 'macosx 'windows 'unix))
 (define key/c (or/c char? symbol?))
 (define mod/c (or/c 'shift 'control 'alt 'meta))
-(define key-spec/c (or/c key/c (*list/c mod/c key/c)))
+(define (sign? key) (and (char? key) (not (char-alphabetic? key)) (not (char-whitespace? key))))
+;; The name is what a person reads when a key is refused.
+(define shift-not-with-a-sign
+  (flat-named-contract 'shift-not-with-a-sign
+                       (match-lambda [(list _ ... 'shift _ ... (? sign?)) #f] [_ #t])))
+(define key-spec/c (and/c (or/c key/c (*list/c mod/c key/c)) shift-not-with-a-sign))
 (define key-table/c (and/c hash? immutable?))
 (provide
  (contract-out
   [os/c contract?]
+  [key-spec/c flat-contract?]
+  [sign? (-> any/c boolean?)]
   [current-key-os (parameter/c os/c)]
   [key-chord (->* (key-spec/c) (#:os os/c) any/c)]
   [pressed-chord (->* (key/c (listof symbol?)) (#:os os/c) any/c)]
@@ -50,7 +61,7 @@
 
 (define (pressed-chord key mods #:os [os (current-key-os)])
   (define k (if (char? key) (char-downcase key) key))
-  (define ms (key-mods-on mods os))
+  (define ms (key-mods-on (if (sign? key) (remq* '(shift) mods) mods) os))
   (if (null? ms) k (append ms (list k))))
 
 (define (key-chord spec #:os [os (current-key-os)])
@@ -125,4 +136,17 @@
   (check-not-equal? (pressed-chord #\s '(control) #:os 'macosx) (key-chord '(meta #\s) #:os 'macosx))
   (check-equal? (pressed-chord #\s '(meta) #:os 'macosx) (key-chord '(meta #\s) #:os 'macosx))
   (check-equal? (pressed-chord 'left '(shift caps) #:os 'unix) '(shift left) "a modifier that is none of the four counts for nothing")
+  (test-case "a sign is the same key with Shift and without; a letter, a space and a named key are not"
+    (check-equal? (pressed-chord #\+ '(shift)) (key-chord #\+))
+    (check-equal? (pressed-chord #\+ '(shift meta)) (key-chord '(meta #\+)))
+    (check-equal? (pressed-chord #\1 '(shift)) (key-chord #\1) "French keyboards need Shift for digits")
+    (check-not-equal? (pressed-chord #\A '(shift)) (key-chord #\a))
+    (check-not-equal? (pressed-chord #\space '(shift)) (key-chord #\space))
+    (check-not-equal? (pressed-chord 'tab '(shift)) (key-chord 'tab)))
+  (test-case "Shift written with a sign is refused"
+    (define ok? (flat-contract-predicate key-spec/c))
+    (check-false (ok? '(meta shift #\=)))
+    (check-false (ok? '(shift #\+)))
+    (for ([k (in-list '(#\+ (meta #\+) (shift #\a) (shift #\space) (shift meta f5) enter))]) (check-true (ok? k) (format "~s" k)))
+    (for ([k (in-list '(() (#\s meta) (cmd #\s)))]) (check-false (ok? k) (format "~s" k))))
   (check-equal? (parameterize ([current-key-os 'windows]) (key-chord '(meta #\o))) '(control #\o)))

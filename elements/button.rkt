@@ -152,7 +152,8 @@
 (define make-button
   (element-constructor-of 'button
       (make-keyword-procedure
-       (lambda (kws0 vals0 . content0)
+       (lambda (kws0 vals0 . given)
+         (define content0 (flatten given))
          (define act (let ([a (keyword-value kws0 vals0 '#:action)]) (and (action? a) a)))
          (define content (if (and act (not (ormap values content0))) (list (menu-label-text (action-title act))) content0))
          (define-values (kws vals)
@@ -164,4 +165,4 @@
          (define el (keyword-apply button kws vals kids))
          (when (and (ormap texty? content) (not (memq '#:min-width kws))) (set-property! el 'min-width 64))
          el))
-      button-type #:rest (listof (or/c #f string? signal? element?))))
+      button-type #:rest (flat-rec-contract button-content/c #f string? signal? element? (listof button-content/c))))

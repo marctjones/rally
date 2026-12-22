@@ -23,7 +23,7 @@
 ;;   (menu-state-handles st) -> (listof HMENU)  the bar and its popups (tests)
 ;;   (menu-item-icon st i j) -> the icon's name of menu i's item j, or #f (tests)
 ;;   (menu-item-text st i j) -> string     the text Windows shows for menu i's item j (tests)
-(require racket/list racket/string ffi/unsafe "ffi.rkt" "../../menu-bar.rkt"
+(require racket/list racket/string ffi/unsafe "ffi.rkt" "../../menu-bar.rkt" (only-in "../../keys.rkt" sign?)
          (only-in "../../icon.rkt" draw-icon!) (only-in "../../gfx.rkt" make-image image-gfx) (only-in racket/draw make-color)
          (only-in racket/class send))
 (provide make-menu-state set-window-menu-bar! menu-command-action menu-shortcut-action
@@ -37,7 +37,9 @@
 
 (define mod-order '(shift control alt meta))
 (define (canonical-mods mods) (filter (lambda (m) (memq m mods)) mod-order))
-(define (shortcut-id mods key) (cons (canonical-mods mods) (if (char? key) (char-downcase key) key)))
+;; Shift does not count with a sign (keys.rkt).
+(define (shortcut-id mods key)
+  (cons (canonical-mods (if (sign? key) (remq 'shift mods) mods)) (if (char? key) (char-downcase key) key)))
 
 (define (menu-label s) (string-replace s "&" "&&"))
 (define named-key-text

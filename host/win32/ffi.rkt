@@ -210,6 +210,7 @@
 (define-user32 KillTimer (_wfun _HWND _uintptr -> _BOOL))
 (define-user32 GetKeyState (_wfun _int -> _int16))
 (define-user32 MapVirtualKeyW (_wfun _UINT _UINT -> _UINT))
+(define-user32 ToUnicode (_wfun _UINT _UINT _bytes _pointer _int _UINT -> _int))
 (define-user32 SetCapture (_wfun _HWND -> _HWND))
 (define-user32 ReleaseCapture (_wfun -> _BOOL))
 (define-user32 TrackMouseEvent (_wfun _TRACKMOUSEEVENT-pointer -> _BOOL))
