@@ -791,7 +791,9 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   passed (`change-rebase`). Reversing only the one step would not do: two steps that built on each other could then not
   be undone in both orders. So undoing all steps in any order gives exactly the start.
 - **Characters keep their identity in that pass.** Text that an undo puts back and a later step had taken out is the same
-  text, so an edit made inside it since keeps its place (`changes-compose-undo`). A change set therefore also
+  text, so an edit made inside it since keeps its place (`changes-compose-undo`). It is known by name and not by what
+  it says, since of two equal letters side by side the wrong one could come back (#258): the reverse of a deletion
+  names the characters it puts back, and the operations carry the names along. A change set therefore also
   remembers on which side of deleted text its insertion stands.
 - A new edit takes Redo away only from the queues that want it. For the others the undone steps are first put on the
   path as done and undone.
