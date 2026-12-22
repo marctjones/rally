@@ -5,7 +5,7 @@
          "../action.rkt" "../signal.rkt" "../geom.rkt" "../drag.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../controls/choice.rkt" "../elements/popup.rkt" "../elements/text-field.rkt" "../elements/text.rkt" "../elements/signal-view.rkt"
          "../theme/default.rkt"
-         "../host/native/backend.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt")
+         (only-in "../gfx.rkt" fill-rect!) "../host/native/backend.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt")
 
 (define (drain! b) (for ([_ (in-range 4)]) (native-host-step! b #:timeout 0)))
 ;; a small window in the middle of a large display
@@ -260,3 +260,29 @@
     (list (pair? pop) (if (pair? pop) (positive? (bytes-ref px 0)) (< (bytes-ref px 1) 235))))
   (check-equal? (corner 40) '(#f #t))
   (check-equal? (corner 140) '(#t #f)))
+
+(test-case "the inspector's outline is drawn in a popup too, and a frame counts what is drawn there"
+  (define c (choice fruits #:name "Fruit"))
+  (define-values (b ctl nw h) (fixture (column #:padding 8 #:align 'start c)))
+  (define r (native-window-root nw))
+  (define works '())
+  (define outlined #f)
+  (root-watch! r (window-watcher (lambda (e target) void) (lambda (w) (set! works (cons w works))) (lambda (type x y) #f)
+                                 (lambda (g) (when outlined (fill-rect! g "#FF0000" (rect-x outlined) (rect-y outlined) (rect-w outlined) (rect-h outlined))))
+                                 void))
+  (define-values (cx cy) (let ([a (element-absolute-bounds c)]) (values (+ (rect-x a) 10) (+ (rect-y a) 10))))
+  (click! b ctl h cx cy)
+  (define p (car (ctl 'popups h)))
+  (define at (element-absolute-bounds (overlay-of nw)))
+  ;; a place in the popup that is outside the window
+  (set! outlined (rect (+ (rect-x at) 20) (+ (rect-y at) (- (rect-h at) 30)) 10 10))
+  (check-true (> (rect-y outlined) 100))
+  (define count-before (length works))
+  (root-damage! r outlined)
+  (drain! b)
+  (define bm (car (car (ctl 'presents p))))
+  (define px (make-bytes 4))
+  (send bm get-argb-pixels 25 (inexact->exact (floor (- (rect-h at) 25))) 1 1 px)
+  (check-equal? (bytes->list px) '(255 255 0 0))
+  (check-equal? (length works) (add1 count-before))
+  (check-equal? (frame-work-damage (car works)) (list outlined)))

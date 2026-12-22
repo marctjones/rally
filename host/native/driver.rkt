@@ -161,6 +161,7 @@
   ;; the root is there before its window, which may open at the size of what the root holds
   (define r (make-root tree #:theme t #:scale (if (pair? displays) (host-screen-scale (list-ref displays (or screen 0))) 1)
                        #:request-frame (lambda () (request! (unbox nw-box)))))
+  (when follow (set-root-theme-maker! r (lambda () (follow ((backend-appearance b))))))
   (define sized? (and (not placement) (or (eq? w 'content) (eq? h 'content))))
   (define-values (w0 h0 least-w least-h) (opening-size r w h min-width min-height (and (pair? displays) (list-ref displays (or screen 0)))))
   (define-values (w1 h1) (if placement (values (placement-width placement) (placement-height placement)) (values w0 h0)))

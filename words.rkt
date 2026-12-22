@@ -34,6 +34,18 @@
    'not-a-number "Enter a number" 'not-whole "Enter a whole number"
    'one-decimal "At most 1 decimal" 'too-many-decimals "At most ~a decimals"
    'from-to "From ~a to ~a" 'at-least "At least ~a" 'at-most "At most ~a"
+   ;; the inspector (inspector.rkt)
+   'inspector "Inspector" 'inspector-of "Inspector: ~a" 'pick "Pick" 'pick-tip "Choose an element by a click in the window"
+   'elements "Elements" 'properties "Properties" 'layout "Layout" 'accessibility "Accessibility" 'source "Source"
+   'events "Events" 'frames "Frames" 'clear "Clear" 'pointer-moves "Pointer moves"
+   'nothing-chosen "Choose an element in the tree, or with Pick" 'element-gone "The element is no longer in the window"
+   'no-source "Run the program with rally/live to see where its elements are made"
+   'copied "Copied ~a" 'opened "Opened ~a" 'not-opened "RALLY_EDITOR could not open ~a"
+   'from-argument "argument" 'from-signal "signal" 'from-style "style" 'from-context "context" 'from-default "default"
+   'in-parent "In its parent" 'in-window "In the window" 'allowed "Allowed" 'contains-change "Contains a change of size"
+   'yes "Yes" 'no "No" 'none "None" 'role "Role" 'name "Name" 'value "Value" 'states "States" 'actions "Actions" 'live "Live"
+   'took "taken by ~a" 'not-taken "not taken" 'shortcut "taken as a shortcut"
+   'frame-line "~a ms, ~a laid out, ~a painted" 'drawn "~a% drawn"
    ;; keys, as a menu shows them
    'control "Ctrl" 'alt "Alt" 'shift "Shift"
    'enter "Enter" 'escape "Esc" 'tab "Tab" 'backspace "Backspace" 'delete "Del" 'insert "Ins" 'space "Space"

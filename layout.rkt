@@ -22,6 +22,7 @@
 (provide row column stack stack-type grid grid-type auto
          (contract-out
           [layout-child! (-> element? constraints? size?)]
+          [layouts-run (-> exact-nonnegative-integer?)]
           [place-child! (-> element? real? real? any)]
           [relayout! (-> element? boolean?)]
           [intrinsic-size (-> element? size?)]
@@ -47,6 +48,10 @@
   (define max-h (clamp min-h (constraints-max-h c) (min (property el 'max-height) (or h +inf.0))))
   (constraints min-w max-w min-h max-h))
 
+;; How many layout hooks have run in this program, for a tool that asks what a frame did.
+(define layouts 0)
+(define (layouts-run) layouts)
+
 (define (layout-child! el c)
   (cond
     [(not (element-visible? el)) (set-element-size! el (size 0 0)) (set-element-boundary?! el #f) (size 0 0)]
@@ -62,6 +67,7 @@
                                       [else #t]))
      (for ([k (in-list (element-children el))])
        (when (eq? (element-boundary? k) 'measured) (set-element-boundary?! k #f)))
+     (set! layouts (add1 layouts))
      (define s (constraints-clamp c* ((element-type-layout (element-type el)) el c*)))
      ;; its painter may draw what its layout decided (a scroll bar's thumb): it runs again when the
      ;; element is next painted; only a new size is damage. One that is repainted where it differs is

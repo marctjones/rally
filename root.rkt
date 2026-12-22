@@ -112,6 +112,15 @@
   [element-theme (-> element? any/c)]
   [root-set-theme! (-> root? (or/c #f theme/c) void?)]
   [root-theme-changed! (-> root? void?)]
+  [rename root-theme* root-current-theme (-> root? theme?)]
+  [root-renew-theme! (-> root? theme? void?)]
+  [set-root-theme-maker! (-> root? (or/c #f (-> (or/c #f theme/c))) void?)]
+  [struct window-watcher ([on-event (-> event? (or/c #f element?) (-> any/c any))] [on-frame (-> frame-work? any)]
+                        [on-pointer (-> symbol? real? real? any/c)] [paint (-> any/c any)] [on-close (-> any)])]
+  [set-root-made-hook! (-> (or/c #f (-> root? any)) void?)]
+  [struct frame-work ([ms real?] [layouts exact-nonnegative-integer?] [paints exact-nonnegative-integer?] [damage (listof rect?)])]
+  [rename set-root-watcher! root-watch! (-> root? (or/c #f window-watcher?) void?)]
+  [rename add-damage-now! root-damage! (-> root? rect? void?)]
   [root-open-overlay! (->* (root? element? #:anchor (or/c rect? (-> rect?)))
                            (#:placement (or/c 'below 'right 'pointer) #:kind overlay-kind/c
                             #:on-dismiss (-> any) #:focus (or/c #f element?) #:from (or/c #f element?))
@@ -154,7 +163,26 @@
               [popups #:mutable]      ; the host's popup-host, or #f
               [surfaced #:mutable]    ; the overlays' elements that have a popup of the host's
               [popup-damage #:mutable]  ; the last frame's: (cons element rects) for each of those with any
-              [past-clips #:mutable]))  ; the last frame's: what showed past the edge of what clips it (past-clip structs)
+              [past-clips #:mutable]    ; the last frame's: what showed past the edge of what clips it (past-clip structs)
+              [theme-maker #:mutable]   ; gives the window's theme anew, or #f
+              [watcher #:mutable]       ; a window-watcher, or #f
+              [work #:mutable]))        ; while one is there: (list start layouts records damage) of the frame going on, or #f
+
+;; For a tool that looks at a window while it is used (inspector.rkt). Each procedure runs through the invoker, and none may
+;; change the tree while it runs.
+;;   on-event: (event target) as an event goes to target, #f for a shortcut; what it gives is called with the element
+;;       that took it, #t for the shortcut, or #f. The pointer's place is in the window's coordinates.
+;;   on-frame: a frame-work after each frame: ms from its start until the window was drawn, the layouts and painters
+;;       that ran, in the whole program, and where it drew, popups of the host's included.
+;;   on-pointer: (type x y) before the window gets it, which it does not when the answer is true.
+;;   paint: a drawing surface, after the tree is painted, in each part that is.
+;;   on-close: once the root is closed.
+(struct window-watcher (on-event on-frame on-pointer paint on-close))
+;; Called with each root that is made from now on, #f for none.
+(define root-made-hook #f)
+(define (set-root-made-hook! f) (set! root-made-hook f))
+(struct frame-work (ms layouts paints damage))
+(define (add-damage-now! r b) (add-damage! r b) ((root-request r)))
 
 ;; Popups that may reach past the window's edge, for a host that has them (native windows of their own). One stays an
 ;; overlay of this root, and its place stays in surface coordinates, only that it may lie outside the surface; so
@@ -187,7 +215,7 @@
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void] #:clock [clock current-inexact-milliseconds])
   (check-free! 'make-root el)
-  (define r (root el (make-weak-hasheq) '() w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) #t clock #f #f (hasheq) #f '() '() '()))
+  (define r (root el (make-weak-hasheq) '() w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) #t clock #f #f (hasheq) #f '() '() '() #f #f #f))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
@@ -203,6 +231,7 @@
   (for ([e (in-list (cons el (element-descendants el)))]) (set-root-style-dirty! r (cons e (root-style-dirty r))))
   (invalidate! el '(measure paint))
   (hash-set! roots r #t)
+  (when root-made-hook (perform root-made-hook r))
   r)
 ;; The roots there are, for a tool that looks at everything on screen.
 (define roots (make-weak-hasheq))
@@ -215,6 +244,13 @@
 ;; the next frame (a font or a density can change sizes). The style cache is per theme, so nothing
 ;; resolved for the old theme is reused.
 (define (root-set-theme! r t) (set-root-theme! r t) (root-theme-changed! r))
+;; After the code that makes themes was loaded again (reload.rkt): shows the tree in the theme that is right now, unless it
+;; looks as `was` does, the theme that root-current-theme gave before.
+(define (root-renew-theme! r was)
+  (define maker (root-theme-maker r))
+  (define made (and maker (perform #:default #f maker)))
+  (when made (set-root-theme! r made))
+  (unless (same-theme? was (root-theme* r)) (root-theme-changed! r)))
 (define (root-theme-changed! r)
   (for ([top (in-list (cons (root-element r) (map overlay-element (root-overlays r))))])
     (invalidate-subtree! top '(style measure paint accessibility)))
@@ -539,7 +575,8 @@
   (set-root-overlays! r '())
   (set-root-wakes! r (hasheq))
   (set-root-moving! r (hasheq))
-  (settle! r))
+  (settle! r)
+  (let ([w (root-watcher r)]) (when w (set-root-watcher! r #f) (perform (window-watcher-on-close w)))))
 
 ;; ---- time ---------------------------------------------------------------------------------------------
 
@@ -569,7 +606,7 @@
       ((root-request r)))))
 
 ;; One frame: styles, then layout, then the damage to repaint (surface coordinates), which it clears.
-(define (root-frame! r) (begin-frame! r) (in-frame r (lambda () (make-frame! r))))
+(define (root-frame! r) (start-work! r) (begin-frame! r) (in-frame r (lambda () (make-frame! r))))
 (define (restyle! r)
   (define dirty (remove-duplicates (root-style-dirty r) eq?))
   (set-root-style-dirty! r '())
@@ -619,6 +656,10 @@
   (set-root-popup-damage! r (for*/list ([el (in-list (root-surfaced r))] [d (in-value (within (element-bounds el)))] #:unless (null? d))
                               (cons el d)))
   (set-root-damage! r '())
+  ;; a frame that draws in the window ends when that is drawn (root-paint!)
+  (define began (root-work r))
+  (when began (set-root-work! r (list (car began) (cadr began) (caddr began) (append d (append-map cdr (root-popup-damage r))))))
+  (when (null? d) (end-work! r))
   d)
 
 ;; Lays out and places the overlays, the lowest first. One goes to a popup of the host's, where there are any,
@@ -661,6 +702,19 @@
     (set-root-popup-damage! r (filter (lambda (d) (not (eq? (car d) el))) (root-popup-damage r)))
     ((popup-host-close! (root-popups r)) el)))
 
+(define (paint-watcher! r g)
+  (define w (root-watcher r))
+  (when w (perform (window-watcher-paint w) g)))
+(define (start-work! r)
+  (when (root-watcher r) (set-root-work! r (list (current-inexact-milliseconds) (layouts-run) records '()))))
+(define (end-work! r)
+  (define w (root-watcher r))
+  (define began (root-work r))
+  (set-root-work! r #f)
+  (when (and w began)
+    (perform (window-watcher-on-frame w)
+             (frame-work (- (current-inexact-milliseconds) (car began)) (- (layouts-run) (cadr began)) (- records (caddr began)) (cadddr began)))))
+
 ;; Paints the tree into surface g, inside each damage rectangle (all of it when rects is #f), over the
 ;; theme's window colour. The ground of a rectangle is laid as it is painted and not before: two may
 ;; overlap, and what shows partly, as a round corner does, may not be drawn twice on one ground (rally #191).
@@ -678,7 +732,9 @@
                       (fill-rect! g ground (rect-x clip) (rect-y clip) (rect-w clip) (rect-h clip))
                       (paint! (root-element r) g clip)
                       (for ([o (in-list (reverse (root-overlays r)))] #:unless (memq (overlay-element o) (root-surfaced r)))
-                        (paint! (overlay-element o) g clip)))))
+                        (paint! (overlay-element o) g clip))
+                      (paint-watcher! r g))))
+  (end-work! r)
   (define check (current-replay-check))
   (when check
     (check-replays (root-element r) g check)
@@ -695,7 +751,7 @@
       (lambda ()
         (for ([c (in-list rects)])
           (clear-rect! g (rect-x c) (rect-y c) (rect-w c) (rect-h c))
-          (call-with-clip g (rect-x c) (rect-y c) (rect-w c) (rect-h c) (lambda () (paint-element el g c 0 0 #f (root-effects r) covers past)))))))
+          (call-with-clip g (rect-x c) (rect-y c) (rect-w c) (rect-h c) (lambda () (paint-element el g c 0 0 #f (root-effects r) covers past) (paint-watcher! r g)))))))
   (in-frame r paint!)
   (void))
 
@@ -710,7 +766,9 @@
     (for ([c (in-list (element-children el))]) (check-replays c g check))))
 
 ;; What el's painters draw now, with no stamp yet, measured as g measures; the drawing theme is the caller's to set.
+(define records 0)   ; how many times an element's painters have run
 (define (record-element el g)
+  (set! records (add1 records))
   (define b (element-bounds el)) (define type (element-type el))
   (define (record . painters)
     (define recorder (recording-gfx g))
@@ -859,6 +917,15 @@
 ;; with that key by itself), then the element type's input hook (#t when it consumed the event:
 ;; element authors only). #t when something took it.
 (define (route! r el e)
+  (define w (root-watcher r))
+  (cond
+    [w (define tell (perform #:default void (window-watcher-on-event w) e el))
+       (define taker (route-up! r el e))
+       (tell taker)
+       (and taker #t)]
+    [else (and (route-up! r el e) #t)]))
+;; -> the element that took it, or #f
+(define (route-up! r el e)
   ;; the target's origin in the surface, found once for el and stepped back to each ancestor's
   (define a (element-absolute-bounds el))
   (let up ([target el] [ox (rect-x a)] [oy (rect-y a)])
@@ -867,8 +934,8 @@
     (define parent (element-parent target))
     (define b (element-bounds target))
     (or (let ([action (binding-for target e)])
-          (and action (begin (perform action) #t)))
-        (and ((element-type-on-event (element-type target)) target e*) #t)
+          (and action (begin (perform action) target)))
+        (and ((element-type-on-event (element-type target)) target e*) target)
         (and parent (up parent (- ox (rect-x b)) (- oy (rect-y b)))))))
 
 ;; An element sends itself an event (a button pressed from the keyboard fires 'click).
@@ -949,10 +1016,13 @@
   (define e (if (eq? type 'wheel)
                 (wheel-event x y dx dy mods (current-inexact-milliseconds))
                 (make-pointer-event type #:x x #:y y #:button button #:clicks clicks #:mods mods)))
+  (define watched? (let ([w (root-watcher r)]) (and w (perform #:default #f (window-watcher-on-pointer w) type x y))))
+  (unless watched? (pointer-in! r type x y button mods e))
+  (void))
+(define (pointer-in! r type x y button mods e)
   (define target (and (not (eq? type 'pointer-leave)) (root-hit r x y)))
   (set-root-pointer! r (and (not (eq? type 'pointer-leave)) (cons x y)))
-  (unless (drag-pointer! r type x y button mods) (route-pointer! r type x y button mods e target))
-  (void))
+  (unless (drag-pointer! r type x y button mods) (route-pointer! r type x y button mods e target)))
 (define (route-pointer! r type x y button mods e target)
   (case type
     [(pointer-leave) (set-hover! r #f) (hide-tooltip! r)]
@@ -1309,7 +1379,9 @@
     (when (null? (remq 'shift mods)) (note-input! r #t)))
   (define dragged (let ([d (root-dragging r)]) (and d (not (dragging-out? d)) (dragging-source d))))
   (define taken (or (and dragged (begin (when (and (eq? key 'escape) (eq? type 'key-down)) (end-drag! r #f)) #t))
-                    (for/or ([h (in-list (root-key-hooks r))]) (and (h type key mods) #t))
+                    (and (for/or ([h (in-list (root-key-hooks r))]) (and (h type key mods) #t))
+                         ;; a shortcut: no element got it
+                         (let ([w (root-watcher r)]) (when w ((perform #:default void (window-watcher-on-event w) e #f) #t)) #t))
                     (route! r (or f (unfocused-target r)) e)))
   (cond
     [taken #t]

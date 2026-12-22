@@ -47,6 +47,7 @@
   ("motion.rkt" rally rally/element may-change)
   ("reload.rkt" rally may-change)
   ("live.rkt" rally may-change)
+  ("inspector.rkt" rally may-change)
   ("controls/record-form.rkt" rally may-change)
   ("controls/combo-box.rkt" rally may-change)
   ("elements/popup.rkt" rally may-change)
@@ -112,7 +113,9 @@
   ("elements/" "-type$" rally rally/element may-change)
   ("controls/" "-type$" rally rally/element may-change)
   ("layout.rkt" "^(grid|stack)-type$" rally rally/element may-change)
-  ("layout.rkt" "^natural-size$" internal)
+  ("layout.rkt" "^(natural-size|layouts-run)$" internal)
+  ("theme.rkt" "^same-theme[?]$" internal)
+  ("inspector.rkt" "^(inspect-on-key!|make-window-inspector|window-inspector.*)$" internal)
   ("menu-bar.rkt" "[*]" internal)
   ;; windows: what only a test uses
   ("host/window.rkt" "^headless-" rally/test settled)
@@ -122,6 +125,7 @@
   ;; a root: an application focuses and asks for the root; the rest is for element authors and tests
   ("root.rkt" "^(root-focused|element-root-of|root[?])$" rally rally/element rally/test settled)
   ("root.rkt" "^(root-accessibility-dirty[?]|set-root-accessibility-dirty[?]!|all-roots|set-context-menu-maker!|root-set-drag-out!)$" internal)
+  ("root.rkt" "^(root-current-theme|root-renew-theme!|set-root-theme-maker!|set-root-made-hook!|root-watch!|root-damage!|(struct:)?(window-watcher|frame-work).*)$" internal)   ; reload.rkt's and inspector.rkt's
   ;; an element: what an application uses of one
   ("element.rkt" "^(while-attached!|element[?]|property|set-property!|inputs|element-children|set-children!|append-child!|insert-child!|remove-child!|invalidate!)$" rally rally/element settled)
   ("element.rkt" "^(element-types|element-type-source|check-bound-values[?])$" internal)

@@ -38,7 +38,7 @@
 (define general-gaps
   (list (gap 39 "The system's accent colour, followed as it changes") (gap 41 "The system's own fonts and text size")
         (gap 64 "The pointer's shape on Linux, still to be tried") (gap 60 "Details of keys and pointers on Linux")
-        (gap 58 "Sharp text on Linux at scales such as 125%") (gap 15 "An inspector, and themes that reload as they are edited")))
+        (gap 58 "Sharp text on Linux at scales such as 125%")))
 ;; The general ones and the pages', each issue once.
 (define (all-gaps pages) (remove-duplicates (append general-gaps (append-map page-gaps pages)) #:key gap-issue))
 

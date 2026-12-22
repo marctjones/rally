@@ -24,7 +24,7 @@
 ;; 'aligned, and a mode holds until it is set again or the clip or the translation it was set in ends, so
 ;; what one element's painter sets does not reach the next one (rally #188).
 ;;
-;; Values: a color is a color% or a color name (what ui/tokens.rkt's `token` returns); a font is a
+;; Values: a color is what color.rkt's parse-color takes, "#RRGGBB" and "#AARRGGBB" too, which racket/draw draws as black; a font is a
 ;; font% (what theme.rkt's `ui-font` returns); an image is a bitmap%. These are racket/draw's
 ;; descriptions, plain data with no drawing in them; another backend reads their fields (rgb,
 ;; face, size, weight; pixels) rather than replacing them. A path is this module's own value. A paint is a
@@ -485,4 +485,15 @@
   ;; smoothing blends the edges; the inside is the image's color, well past its own 2x2
   (check-equal? (pixel 5 5) '(255 0 0))
   (check-true (< (cadr (pixel 3 6)) 128))
+  ;; a colour in digits is that colour, and one that lets the ground through is mixed with it
+  (fill-rect! g "#204060" 0 0 10 10)
+  (check-equal? (pixel 5 5) '(32 64 96))
+  (fill-rect! g "white" 0 0 10 10)
+  (fill-rect! g "#80000000" 0 0 10 10)
+  (check-true (< 120 (car (pixel 5 5)) 135))
+  (fill-rect! g "white" 0 0 10 10)
+  (stroke-rect! g "#FF0000" 4 5 5 10 10)
+  (check-equal? (pixel 6 5) '(255 0 0))
+  (fill-rect! g "white" 0 0 10 10)
+  (void (draw-image! g red 1 1 #:size (cons 8 8)))
   (check-true (> (cadr (pixel 9 9)) 128)))

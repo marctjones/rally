@@ -26,7 +26,7 @@
                      (only-in rally/system-look usual-text-size unit-rgb->hex)
                      (only-in rally/menu-bar menu-command menu-command-shortcut menu-bar-command-for shortcut-key shortcut-mods menu-label-mnemonic-index bar-items-commands bar-items-flat menu-bar-commands action->command menu-command-ready? menu-bar-ready menu-command-check menu-bar* menu-bar*? menu-bar*-menus bar-menu* bar-menu*? bar-menu*-label bar-menu*-items menu-command* menu-command*? menu-command*-label menu-command*-action menu-command*-shortcuts menu-command*-enabled? menu-command*-checked? menu-command*-checkable? menu-command*-icon submenu* submenu*? submenu*-label submenu*-items submenu*-enabled? menu-label-text menu-label-mnemonic assign-mnemonics)
                      (only-in rally/host/window current-host set-event-wrapper!)
-                     (only-in rally/layout natural-size)
+                     (only-in rally/layout natural-size layouts-run)
                      (only-in rally/root root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots set-context-menu-maker!)))
 
 @(define ev (make-base-eval))
@@ -2247,6 +2247,8 @@ not load, is written to the error port. The old code stays until the file is rig
 @item{A changed @racket[define-element] applies to every element of that type.}
 @item{A changed view shows where it stands in a @racket[reloadable]. Put one around each call of a view that you want to see
 change, such as the content of the window, or each page of it.}
+@item{A changed theme shows in each window that can make it anew: one that was given a procedure as its @racket[#:theme], such as
+@racket[(lambda () my-theme)], or @racket[#:follow-appearance]. Rally's own themes are not reloaded.}
 @item{A changed function is what every caller calls from then on.}]
 
 The file is loaded again, and so is each of the application's that requires it, directly or not. The @racketid[main]
@@ -2338,6 +2340,32 @@ Empty for an element that code outside of @racket[live-require]'s directories ma
 What @exec{racket -l- rally/live} does: runs the application in the file @racket[path], its @racketid[main] submodule
 included, with @racket[arguments] as its command line, and calls @racket[rally-reload!] each time a file is saved.
 Returns when the @racketid[main] submodule does.}
+
+@subsection[#:tag "inspector"]{Looking inside a window}
+@declare-exporting[rally]
+@margin-note{May still change before the first stable release: @racket[open-inspector], @racket[current-source-opener].}
+
+The inspector is a second window that shows what a window of your program is made of. In a program run with
+@exec{rally/live}, press Command-Option-I on macOS, or Ctrl-Alt-I elsewhere, in the window you want to look at. The same keys close it.
+
+On the left is the tree of the window's elements. Choose one there, or turn on @italic{Pick} and click it in your window, which
+does not get that click. Your window shows an outline round it, and the pages on the right say:
+
+@itemlist[
+@item{@italic{Properties}: each value, and whether it came from an argument, a signal, the style, the context or the default;}
+@item{@italic{Layout}: where it is, and what size it was allowed;}
+@item{@italic{Accessibility}: what a screen reader gets;}
+@item{@italic{Source}: the lines of code that made it, the innermost call first. Return or a double click opens one;}
+@item{@italic{Events}: the latest events of the window, and which element took each;}
+@item{@italic{Frames}: the time each of the latest frames took, how many elements were laid out and painted, and how much of the window was drawn.}]
+
+To open a line in your editor, set the environment variable @envvar{RALLY_EDITOR} to its command, with @litchar{~a} for the
+file and then for the line, such as @litchar{code -g ~a:~a}. Without it the file and line go to the clipboard.
+
+@defproc[(open-inspector [w any/c]) void?]{Opens the inspector for @racket[w], a window that @racket[open-window] gave or its root, or closes the one that is open, for a
+menu command, say. Where elements were made is known only in a program run with @exec{rally/live}.}
+@defparam[current-source-opener open (-> srcloc? (or/c #f string?))]{What opens a line of code. It gives a line to show in the
+inspector, or @racket[#f].}
 
 @section[#:tag "module-rally-editor"]{Editing text: @racketidfont{rally/editor}}
 @defmodule[rally/editor]
@@ -5178,6 +5206,8 @@ and 1.}
 @subsection{@racketidfont{rally/layout}: what is not public}
 @defmodule[rally/layout]
 
+@defproc[(layouts-run) exact-nonnegative-integer?]{How many elements have been laid out since the program began, for a tool that
+counts what a frame does.}
 @defproc[(natural-size [el element?]) size?]{@racket[intrinsic-size] as if @racket[el] were visible: for a container that hides
 a child it has no room for, and has to know when there is room again.}
 

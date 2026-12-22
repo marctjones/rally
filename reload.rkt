@@ -8,6 +8,8 @@
 ;; What can change:
 ;;   an element type (define-element)   every element of it, on screen or not, is of the new type
 ;;   a view, a function that makes elements   what stands in a (reloadable id body ...) is made again
+;;   a theme                            in each window that was given a way to make it: a procedure as its #:theme, or
+;;                                      #:follow-appearance
 ;;   any other function                 whatever calls it calls the new one
 ;;
 ;;   (reloadable 'files (files-panel state))
@@ -183,12 +185,14 @@
 
 (define (rally-reload!)
   (define types (element-types))
+  (define themes (for/list ([r (in-list (all-roots))]) (cons r (root-current-theme r))))
   (define-values (edited files problem) (parameterize ([current-live-redefinition? #t]) (reload-files!)))
   (define changed (filter (lambda (f) (member f files)) edited))   ; one that did not load has changed nothing
   (define replaced (filter element-type-replaced? types))
   (when (pair? replaced)
     (for* ([r (in-list (all-roots))] [top (in-list (cons (root-element r) (root-overlays r)))] [el (in-list (cons top (element-descendants top)))])
       (refresh-type! el)))
+  (when (pair? files) (for ([t (in-list themes)]) (root-renew-theme! (car t) (cdr t))))
   ;; the places whose code changed, the outermost of those inside one another
   (define (stale? el)
     (define uses (place-uses (place-of el)))
