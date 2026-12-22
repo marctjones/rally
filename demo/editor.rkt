@@ -228,10 +228,12 @@
      (editor-open! e #:text (string-join '("# Rally's demo editor" "" "Type here. **Split** shows this text twice; **Fold** hides what is selected."
                                            "" "(define (greet name)" "  (string-append \"Hello, \" name))   ; a comment" "") "\n"))))
   (set-app-name! "Rally Editor")
-  (set! window (open-window (editor-view e) #:title "Rally Editor" #:width 900 #:height 640 #:min-width 420 #:min-height 260
-                            #:placement (last-place) #:on-close keep-place!))
-  (set-menu-bar! (editor-menu-bar e))
-  (window-run-frame! window)
-  (define v (editor-text-view e))
-  (when v (focus! v))
+  (define (open)
+    (set! window (open-window (editor-view e) #:title "Rally Editor" #:width 900 #:height 640 #:min-width 420 #:min-height 260
+                              #:placement (last-place) #:on-close keep-place!))
+    (set-menu-bar! (editor-menu-bar e))
+    (window-run-frame! window)
+    (define v (editor-text-view e))
+    (when v (focus! v)))
+  (void (call-now open))
   (wait-for-windows))

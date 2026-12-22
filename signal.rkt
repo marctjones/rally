@@ -35,9 +35,10 @@
 ;; An element property given a signal follows it (element.rkt's constructor binds it), so a view is
 ;; a function from signals to elements, and the store is whatever signals the application keeps.
 ;;
-;; Threads: the signal graph belongs to the interface thread. Another thread uses signal-post!; the
+;; Threads: the signal graph belongs to the interface thread, once there is one: signal-set! raises on any
+;; other (private/interface-thread.rkt). Another thread uses signal-post!; the
 ;; host runs what was posted (run-posted-signals!) as one transaction at its loop's next turn.
-(require racket/contract/base racket/list "invoker.rkt")
+(require racket/contract/base racket/list "invoker.rkt" "private/interface-thread.rkt")
 (define same/c (-> any/c any/c any/c))
 (provide
  with-transaction
@@ -189,6 +190,7 @@
 (define pending (make-parameter #f))
 
 (define (signal-set! s v)
+  (check-interface-thread 'signal-set!)
   (unless ((sig-same? s) (sig-value s) v)
     (set-sig-value! s v)
     (bump! s)

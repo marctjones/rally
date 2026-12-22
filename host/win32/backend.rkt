@@ -45,7 +45,7 @@
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math racket/string
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/os-thread ffi/unsafe/schedule racket/draw/unsafe/cairo-lib
          "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../keys.rkt" sign?) (only-in "../../input.rkt" wheel-notch)
-         "ffi.rkt" "menu.rkt" "dialogs.rkt" "ime.rkt" "icon.rkt")
+         "ffi.rkt" "menu.rkt" "dialogs.rkt" "ime.rkt" "icon.rkt" (only-in "../../private/interface-thread.rkt" host-custodian))
 (provide (contract-out [win32-backend backend?]
                        [win32-available? (c:-> (or/c #t string?))]
                        [win32-handle-counts (c:-> (hash/c symbol? exact-nonnegative-integer?))]
@@ -98,10 +98,9 @@
    (lambda ()
      (and (not (zero? (PeekMessageW msg #f 0 0 PM_REMOVE)))
           (begin (TranslateMessage msg) (DispatchMessageW msg) #t)))))
-;; The pump's thread lives as long as the host, whichever thread opened the first window.
-(define home (current-custodian))
+;; The pump's thread lives as long as the process: no program's custodian ends it.
 (define (start-pump!)
-  (parameterize ([current-custodian home])
+  (parameterize ([current-custodian host-custodian])
     (thread (lambda ()
               (let loop ()
                 (sync the-message-evt)

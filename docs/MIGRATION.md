@@ -12,6 +12,16 @@ What a program that uses Rally has to change. One line for each change; the manu
 - A callback sees the parameters of the code that gave it, and no longer those of the thread that runs the loop: a window's
   callbacks those of its `open-window` call; a thunk, a timer or a dialog's answer those of the call it was given to. Put
   `parameterize` around that call.
+- Rally runs the loop on a thread of its own, from the first window on. What follows `open-window` in the main thread may no
+  longer change what shows: `signal-set!`, `set-property!`, adding or removing elements in a window, `focus!`, `set-menu-bar!`,
+  `set-window-title!`, `window-resize!` and the like raise there. Put the function that opens and sets up the window
+  inside `(call-now (lambda () ...))`, or use `call-soon` or `signal-post!`. `(wait-for-windows)` still ends the program.
+  Nothing changes on the headless host, whose test turns the loop.
+- A callback may run before `open-window` has returned to another thread. When it uses the window itself, open it with `call-now`.
+- What a callback raises past the invoker is reported, and no longer ends `wait-for-windows`.
+- `run-host-step!` raises on a native host, unless `current-host-loop` was `'stepped` before the host was first used.
+- A window closes when the custodian it was opened under is shut down.
+- A parameter that is set by calling it after a window has opened changes nothing for that window's callbacks.
 - `set-event-wrapper!` is gone. `current-event-wrapper` is a parameter: set it before the first window opens, or around
   `open-window`.
 - In a test, set `current-choice-answer` and `current-file-choice` around the turns of the loop, where the dialog is answered,

@@ -15,6 +15,7 @@
 (define (sh fmt . args) (string-trim (with-output-to-string (lambda () (system (apply format fmt args))))))
 (define x11? (and (getenv "DISPLAY") (not (getenv "WAYLAND_DISPLAY"))))
 
+(current-host-loop 'stepped)
 (define ok? (gtk-available?))
 (cond
   [(not (eq? ok? #t)) (skip ok?)]

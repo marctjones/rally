@@ -26,7 +26,8 @@
 ;;   (show! w)  (show-child! w parent)  (show-panel! asker w parent handler)   the only ways a window comes on the screen
 ;;   app  no-activate?  (add-quit-hook! thunk)   Quit (Command-Q) runs the hooks
 ;;   (add-active-hook! h)   (h on?) now, and at once, in atomic mode, when the application becomes the active one or stops being it
-(require ffi/unsafe ffi/unsafe/schedule ffi/unsafe/atomic "ffi.rkt" "../native/callback.rkt" "../native/turns.rkt")
+(require ffi/unsafe ffi/unsafe/schedule ffi/unsafe/atomic "ffi.rkt" "../native/callback.rkt" "../native/turns.rkt"
+         (only-in "../../private/interface-thread.rkt" host-custodian))
 (provide set-app-name! app start! event-evt pump! queue-event! call-on-pump! promote-to-gui! post-dummy-event no-activate? frontmost-window
          show! show-child! show-panel!)
 
@@ -300,10 +301,9 @@
 (define (event-evt) the-event-evt)
 (define (pump!) (take-queued!))
 
-;; The pump's thread lives as long as the host, whichever thread opened the first window.
-(define home (current-custodian))
+;; The pump's thread lives as long as the process: no program's custodian ends it.
 (define (start-pump!)
-  (parameterize ([current-custodian home])
+  (parameterize ([current-custodian host-custodian])
     (thread (lambda () (let loop () (if (eq? (sync appkit-evt asked-sema) asked-sema) (do-asked!) (dispatch-ready!)) (loop))))))
 
 (define started? #f)

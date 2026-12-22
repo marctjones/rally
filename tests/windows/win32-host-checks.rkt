@@ -21,6 +21,7 @@
 (define (from file name) (dynamic-require (build-path win32 file) name))
 
 (check-eq? (current-host) 'win32 "RALLY_HOST=win32 selects the Win32 host")
+(current-host-loop 'stepped)
 (check-host-contract (from "backend.rkt" 'win32-backend))
 ;; the backend's warnings (a dialog that failed, no DPI awareness) in the log
 (define warnings (make-log-receiver (current-logger) 'warning))

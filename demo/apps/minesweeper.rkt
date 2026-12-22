@@ -277,7 +277,7 @@
 
 (module+ main
   (set-app-name! "Minesweeper")
-  (void (open-minesweeper))
+  (void (call-now open-minesweeper))
   (wait-for-windows))
 
 (module+ test

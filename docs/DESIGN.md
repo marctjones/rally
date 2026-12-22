@@ -43,7 +43,7 @@ Three facts bound everything else:
    Rally offers hooks that carry an application's values opaquely, and Rackmac fills them.
 2. **No racket/gui.** Windows open only on the native hosts (owner decision, 2026-12-21: no racket/gui
    anywhere, no fallback). The old `host/gui/` is deleted (#77), and the layering test holds the whole repository to it.
-3. **One process, one interface thread.** Layout, paint and input run on the thread that opened the windows.
+3. **One process, one interface thread.** Layout, paint and input run on one thread, which Rally starts (§9).
    Other threads post work to it. No part of the toolkit runs in a second process.
 
 ## 2. Idiom rules
@@ -747,8 +747,8 @@ the default is the native host of the OS. Only the chosen host's modules are ins
   `#:can-close?` that has to ask the person is given what closes the window, and calls it with the answer (#282).
 - `window-resize!` gives a window another size, or its content's natural one (`root-natural-size`). The driver keeps a size asked for
   while the window is maximized or full screen until it goes back, so no host has to (#300).
-- The loop: `wait-for-windows`, `run-host-step!`, `call-soon`, `call-after` (returns a cancel thunk),
-  `set-event-wrapper!` (an application wraps every event, timer and tick: Rackmac runs them as commands).
+- The loop: `wait-for-windows`, `run-host-step!`, `call-soon`, `call-now`, `call-after` (returns a cancel thunk),
+  `current-event-wrapper` (an application wraps every event, timer and tick: Rackmac runs them as commands).
 - The clipboard elements copy to (`current-clipboard`, `input.rkt`) is the backend's once the driver has started it, and
   in memory in a tree with no window. One a program sets itself wins. A paste does not wait for it: elements ask with `call-with-clipboard-text`, and a
   backend answers when the system does (`request-clipboard-text!`, #61). Nothing reads it by waiting: a program asks with `request-clipboard-text`, and `current-clipboard` holds a `clipboard` struct whose read takes a continuation.
@@ -786,6 +786,30 @@ the test backend is checked everywhere and each OS's backend in its own checks. 
 made by `host/native/callback.rkt` (Cocoa's classes and blocks by `host/cocoa/ffi.rkt`, over it): it catches every
 raise, logs it and answers a default, because a raise there would unwind through the OS's own frames. Memory the OS
 writes an answer to does not move (`atomic-interior`): the call may call back, and a callback may collect (#207).
+
+**A window is a value** (#365). `window?` is the driver's struct, opaque, printed with its title. The contract of every operation asks
+for an open one (`open/c`), but for closing and `window-closed?`, so a call on a closed window is an error of whoever calls. A window is an
+event, ready once it has closed. It is registered with the custodian it was opened under, whose shutdown closes it; Racket says so in atomic mode on
+any thread, so that only queues the close.
+
+**One interface thread** (#365). `private/interface-thread.rkt` names it. There is none until a window opens or a loop turns; until then a
+program builds what it likes on any thread. From then on what changes what shows checks it and raises on another thread, naming
+`call-soon`, `call-now` and `signal-post!`: `signal-set!`, a property or the children of an element that is in a root, and the operations on windows. Looking is
+free. Opening, closing and dialogs work on any thread, through `call-now`: the thunk is queued, and the caller waits for its result or its raise.
+
+- Who turns the loop is `current-host-loop`. On a native host it is a thread of Rally's own (`'own`), which the first window starts, so a window lives
+  beside a REPL's prompt or in a server. On the headless host the test turns it (`'stepped`), and the thread that does is the interface thread, so the
+  check holds there too. The native hosts' own checks and the benches are `'stepped`: they look at the screen's state between turns.
+- On a thread of its own the loop has nobody to raise to. Each event runs in a prompt, so what the invoker lets through is reported as
+  an error in a thread is, and the loop goes on. In a loop that a program turns it is that program's.
+- That thread, the pumps, the frame clocks and the watchdog are under one custodian made at the root (`host-custodian`), which no program can
+  shut down.
+- `wait-for-answer` nests the loop on the interface thread and waits on another.
+
+**Whose parameters** (#365). A callback runs in the parameterization of the code that gave it: a window's own of its `open-window`, a queued thunk,
+a timer or an answer of that call. A parameterization names thread cells, whose contents are each thread's own, and the loop is another thread than the
+giver. So the settings kept are the parameterization and what the giver's preserved cells held, and both are in place while the callback runs. What a callback sets
+by calling a parameter stays for the callbacks with the same settings, as if they had a thread of their own.
 
 **Loops the OS runs itself.** While a window's edge is dragged or a native menu is open, the OS loops inside the call that
 dispatched the mouse press, on the OS thread all Racket threads share. `host/native/turns.rkt` keeps them running: a backend's
@@ -841,7 +865,7 @@ only foreign calls and posts a message at its end (`host/win32/dialogs.rkt`). It
 Known gaps: the Windows loops, dialogs and pacing above have not run on a Windows machine since they
 were rewritten (#54).
 
-**Planned** (13.4, #365; 13.3 for frames; 13.5 for services): a window becomes a value, Rally runs its own loop, a frame
+**Planned** (13.4, #365; 13.3 for frames; 13.5 for services): a frame
 is pixels with a scale and no `racket/draw` bitmap, and each optional service of a host is a value the host has or lacks
 (#38) in place of new fields on the positional struct. A setting that never opens turns is added as the fallback this
 section says is missing.
@@ -1393,20 +1417,13 @@ Rally takes the knowledge and not the dependency: its backend does not go throug
 
 ### 13.4 Windows: a value, and Rally's own loop
 
-`host/native/turns.rkt` stays (section 9). The public interface is reshaped before the stable release:
+`host/native/turns.rkt` stays. The window as a value, Rally's own loop, the thread check, custodians and parameters are built
+and described in section 9. What is left:
 
-- A window is an opaque struct with `window?` in every contract. It is an event, ready when it has closed, and it
-  registers with the current custodian.
-- Rally runs the loop on a thread of its own, started with the first window, so a window lives while the REPL prompt is
-  free and a running program can open one. The headless host is still stepped by the test.
-- Calls that must be on the interface thread check it, on the headless host too, and the error names `call-soon` and
-  `signal-post!`. `open-window` and `window-close!` may be called from any thread.
-- A window keeps the parameterization of its `open-window` call. `set-event-wrapper!` becomes a parameter.
 - A window's size, placement and whether it is active are read-only signals.
-- On a closed window, everything but a second `window-close!` raises.
 - A window's menu bar is its own option, with the application's as the default, and a dialog given no window stands
   alone.
-- A setting never opens turns, as the fallback, and the pump's thread is protected from being killed.
+- A setting never opens turns, as the fallback.
 
 The Win32 host has still to run on Windows (#54).
 

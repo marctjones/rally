@@ -18,7 +18,7 @@
 ;;
 ;; Called on the host's OS thread only, by its Racket threads and by callbacks. Each operation is atomic, so
 ;; ask-tick! and answer! must not block.
-(require racket/contract/base ffi/unsafe/atomic)
+(require racket/contract/base ffi/unsafe/atomic "../../private/interface-thread.rkt")
 (provide (contract-out
           [frame-clock? (-> any/c boolean?)]
           [make-frame-clock (->* ((-> any) (-> any/c any)) (#:at-latest (>=/c 0)) frame-clock?)]
@@ -34,10 +34,9 @@
                      [ticks #:mutable] someone [watch #:mutable] [closed? #:mutable])
   #:authentic)
 
-(define home (current-custodian))   ; the watch outlives the thread that opened the window
 (define (make-frame-clock ask-tick! answer! #:at-latest [ms 100])
   (define c (frame-clock ask-tick! answer! #f '() '() #f 0 (make-semaphore 0) #f #f))
-  (set-frame-clock-watch! c (parameterize ([current-custodian home]) (thread (lambda () (watch c (/ ms 1000.0))))))
+  (set-frame-clock-watch! c (parameterize ([current-custodian host-custodian]) (thread (lambda () (watch c (/ ms 1000.0))))))
   c)
 
 ;; Ticks for a display that does not. Blocked, so costing nothing, while no window waits. It ends by itself

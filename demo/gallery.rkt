@@ -282,8 +282,10 @@
     [else
      (define g (make-gallery))
      (set-app-name! "Rally Gallery")
-     (define w (open-window (gallery-view g) #:title "Rally Gallery" #:width 1040 #:height 760
-                            #:follow-appearance (lambda (look) (gallery-theme g look))))
-     (gallery-attach! g (window-root w) #:frame! (lambda () (window-run-frame! w)) #:soon call-soon #:appearance system-appearance)
-     (set-menu-bar! (gallery-menu-bar g))
+     (define (open)
+       (define w (open-window (gallery-view g) #:title "Rally Gallery" #:width 1040 #:height 760
+                              #:follow-appearance (lambda (look) (gallery-theme g look))))
+       (gallery-attach! g (window-root w) #:frame! (lambda () (window-run-frame! w)) #:soon call-soon #:appearance system-appearance)
+       (set-menu-bar! (gallery-menu-bar g)))
+     (void (call-now open))
      (wait-for-windows)]))

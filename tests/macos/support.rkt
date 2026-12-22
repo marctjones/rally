@@ -4,6 +4,7 @@
 (require ffi/unsafe ffi/unsafe/objc racket/runtime-path "../../host/window.rkt")
 (provide cocoa from settle step-until post-mouse!)
 (define-runtime-path cocoa "../../host/cocoa")
+(current-host-loop 'stepped)   ; the checks turn the loop, and look between its turns
 
 (define (from file name) (dynamic-require (build-path cocoa file) name))
 (define _NSPoint (from "ffi.rkt" '_NSPoint))

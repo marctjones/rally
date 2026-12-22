@@ -20,6 +20,7 @@
          "../controls/simple.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt"
          "../theme/default.rkt" "../host/window.rkt" "../tests/on-screen.rkt")
 (when (eq? (current-host) 'cocoa) (unless (on-screen? "host-bench") (exit 0)))
+(current-host-loop 'stepped)
 
 (define frames (let ([a (current-command-line-arguments)]) (if (> (vector-length a) 0) (string->number (vector-ref a 0)) 200)))
 

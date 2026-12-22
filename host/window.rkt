@@ -21,12 +21,21 @@
 ;; root-element is the frame on those hosts and the tree itself on cocoa; window-content is the
 ;; tree on every host.
 ;;
-;; Windows are driven while wait-for-windows (or run-host-step!) runs on the thread that opened them.
+;; Windows are driven by the host's loop, on one thread, the interface thread (private/interface-thread.rkt). A native host's
+;; loop has a thread of its own, which the first window starts, so a window lives while the REPL's prompt is free or a
+;; server goes on. The headless host's is turned by the test, with run-host-step! (or wait-for-windows), and the thread that
+;; does is the interface thread. open-window, window-close!, window-request-close!, ask-choice, choose-file, wait-for-answer
+;; and wait-for-windows may be called on any thread, and so may what only looks. What changes a window, an element that is in
+;; one, or a signal raises on any other thread: it is for call-soon, call-now or signal-post!.
+;;
+;; A window is closed when the custodian that was current when it was opened is shut down.
 ;;
 ;; A window is a value of its own type, window?, which prints with its title. Closing one that is closed does nothing;
 ;; every other operation on it is an error of whoever asks. It is an event, ready once the window has closed.
 ;;
 ;;   (current-host) -> 'cocoa, 'gtk, 'win32 or 'headless
+;;   (current-host-loop)         a parameter, looked at when the host is first used: 'own, the loop runs on a thread of its own;
+;;       'stepped, the program turns it with run-host-step!; #f, the default, is 'own but on the headless host
 ;;   (current-event-wrapper)     a parameter: each event, call-soon thunk, timer and tick runs as (wrap thunk), so that an
 ;;       application runs them outside whatever it was doing when it entered the loop (rackmac: a command)
 ;;   A callback runs in the parameterization of the code that gave it: a window's own of its open-window, a call-soon thunk, a
@@ -70,11 +79,14 @@
 ;;                           the drawn menu bar elsewhere)
 ;;   (window-menu-strip w)   the drawn menu bar's strip, or #f on cocoa (tests, accessibility)
 ;;   (set-menu-bar! mb)      menu-bar.rkt's data as the menu bar, updated in place
-;;   (wait-for-windows)      returns when every window is closed
-;;   (run-host-step! #:timeout s)   one turn of a native host's loop (tests, benchmarks)
+;;   (wait-for-windows)      returns when every window is closed. A program's main thread ends with it, since Racket exits
+;;                           when that thread is done
+;;   (run-host-step! #:timeout s)   one turn of a loop that is 'stepped (tests, benchmarks)
 ;;
 ;; Services, on the host's thread (the loop wait-for-windows or run-host-step! runs):
 ;;   (call-soon thunk)                 at the host's next turn
+;;   (call-now thunk) -> what it returns   on the interface thread: at once there, and from another thread at the next turn,
+;;                                     while this one waits. What it raises is raised here
 ;;   (call-after ms thunk) -> cancel   once, after ms milliseconds; (cancel) before then stops it
 ;;   (request-clipboard-text on-text)  (set-clipboard-text! s)      plain text; on-text gets the string or #f
 ;;                                     once it has come, from the host's loop or at once
@@ -94,10 +106,11 @@
 ;;       later, index 0-based, or #f when dismissed
 ;;   (wait-for-answer start) -> v    start: (done -> any) begins a request that calls (done v)
 ;;       later; the host's loop runs until it does, then v is returned. The modal pattern, for a
-;;       command that must have the answer before it returns; safe to call from a handler (it nests)
+;;       command that must have the answer before it returns; safe to call from a handler (it nests), and from another
+;;       thread, which waits
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
 (require racket/runtime-path racket/contract/base (for-syntax racket/base) "../menu-bar.rkt" (only-in "../private/element-author.rkt" element?)
-         "../signal.rkt"
+         "../signal.rkt" (only-in "../private/interface-thread.rkt" check-interface-thread)
          (only-in "../theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../system-look.rkt" system-look?) (only-in "../root.rkt" root? root-focus! element-root-of root-element root-edits root-add-key-hook! root-add-frame-hook! root-perform!) "native/driver.rkt" "native/test-backend.rkt"
          (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-screens
                   backend-window-set-fullscreen! host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
@@ -143,6 +156,8 @@
   [window-run-frame! (-> open/c any)]
   [set-menu-bar! (-> menu-bar*? any)]
   [wait-for-windows (-> any)]
+  [current-host-loop (parameter/c (or/c #f 'own 'stepped))]
+  [call-now (-> (-> any) any)]
   [run-host-step! (->* () (#:timeout (or/c #f (>=/c 0))) any)]
   [call-soon (-> (-> any) void?)]
   [call-after (-> (>=/c 0) (-> any) (-> void?))]
@@ -211,10 +226,13 @@
           (module-declared? 'racket/gui/base #f))
     (error 'rally "the ~a host cannot run in a process that has loaded racket/gui" host-name)))
 
+(define current-host-loop (make-parameter #f #f 'current-host-loop))
+
 (define the-backend #f)
 (define the-control #f)
 (define (backend)
   (unless the-backend
+    (define loop (or (current-host-loop) (if (eq? host 'headless) 'stepped 'own)))
     (set! the-backend
           (case host
             [(gtk) (dynamic-require gtk-backend-module 'gtk-backend)]
@@ -229,7 +247,8 @@
              (dynamic-require cocoa-backend-module 'cocoa-backend)]
             [else (let-values ([(b control) (make-test-backend)])
                     (set! the-control control)
-                    b)])))
+                    b)]))
+    (when (eq? loop 'own) (native-host-own-loop! the-backend)))
   the-backend)
 
 ;; The headless host's close box: the person closes w, as a click on it would
@@ -282,23 +301,26 @@
                      #:x [x #f] #:y [y #f] #:screen [screen #f] #:placement [placement #f]
                      #:min-width [min-width 0] #:min-height [min-height 0] #:resizable? [resizable? #t]
                      #:owner [owner #f] #:modal? [modal? #f] #:icon [icon #f])
-  (define frame (and bar? (draws-menu-bar?) (menu-bar-frame tree #:bar current-bar)))
-  (define w (open-native-window (backend) (or frame tree) #:title title #:edited? edited? #:file file #:width width #:height height
-                                #:theme theme #:follow-appearance (or follow (and (not theme) (not (has-theme-source?)) system-theme))
-                                #:can-close? can-close? #:on-close on-close
-                                #:x x #:y y #:screen screen #:placement placement #:min-width min-width #:min-height min-height
-                                #:resizable? resizable? #:owner owner #:modal? modal? #:icon icon
-                                #:on-activate (lambda (in?) (when in? (set! front w) (note-edits! w)) (on-activate in?))))
-  (unless (draws-menu-bar?)
-    (define r (native-window-root w))
-    (root-add-frame-hook! r (lambda (r) (note-edits! w)))
-    (root-add-key-hook! r (lambda (type key mods) (and (eq? type 'key-down) (run-hidden-shortcut! r key mods)))))
-  (cond [frame (hash-set! frames w frame)]
-        [(and current-bar (not (draws-menu-bar?))) (set-bar! w current-bar)])
-  w)
+  (define (open)
+    (define frame (and bar? (draws-menu-bar?) (menu-bar-frame tree #:bar current-bar)))
+    (define w (open-native-window (backend) (or frame tree) #:title title #:edited? edited? #:file file #:width width #:height height
+                                  #:theme theme #:follow-appearance (or follow (and (not theme) (not (has-theme-source?)) system-theme))
+                                  #:can-close? can-close? #:on-close on-close
+                                  #:x x #:y y #:screen screen #:placement placement #:min-width min-width #:min-height min-height
+                                  #:resizable? resizable? #:owner owner #:modal? modal? #:icon icon
+                                  #:on-activate (lambda (in?) (when in? (set! front w) (note-edits! w)) (on-activate in?))))
+    (unless (draws-menu-bar?)
+      (define r (native-window-root w))
+      (root-add-frame-hook! r (lambda (r) (note-edits! w)))
+      (root-add-key-hook! r (lambda (type key mods) (and (eq? type 'key-down) (run-hidden-shortcut! r key mods)))))
+    (cond [frame (hash-set! frames w frame)]
+          [(and current-bar (not (draws-menu-bar?))) (set-bar! w current-bar)])
+    w)
+  (call-now open))
 
 (define (window-root w) (native-window-root w))
 (define (focus! el [w #f])
+  (check-interface-thread 'focus!)
   (define r (if w (window-root w) (element-root-of el)))
   (unless r
     (raise-arguments-error 'focus! "the element is in no window yet; name the window that is about to show it" "element" el))
@@ -309,17 +331,25 @@
 (define (window-menu-strip w)
   (define f (hash-ref frames w #f))
   (and f (menu-bar-frame-strip f)))
-(define (window-close! w) (native-window-close! w))
-(define (window-request-close! w) (native-window-request-close! w))
-(define (window-resize! w width height) (native-window-resize! w width height))
+(define (window-close! w) (call-now (lambda () (native-window-close! w))))
+(define (window-request-close! w) (call-now (lambda () (native-window-request-close! w))))
+(define (window-resize! w width height)
+  (check-interface-thread 'window-resize!)
+  (native-window-resize! w width height))
 ;; The title of the window whose root is r, for the inspector; #f when no window has it.
 (define (root-window-title r)
   (for/first ([w (in-list (open-windows (backend)))] #:when (eq? (native-window-root w) r)) (native-window-title w)))
-(define (set-window-title! w s) (native-window-set-title! w s))
+(define (set-window-title! w s)
+  (check-interface-thread 'set-window-title!)
+  (native-window-set-title! w s))
 (define (window-closed? w) (native-window-closed? w))
-(define (window-run-frame! w) (native-window-render! w))
+(define (window-run-frame! w)
+  (check-interface-thread 'window-run-frame!)
+  (native-window-render! w))
 (define (window-placement w) (native-window-placement w))
-(define (window-to-front! w) (native-window-to-front! w))
+(define (window-to-front! w)
+  (check-interface-thread 'window-to-front!)
+  (native-window-to-front! w))
 
 ;; The system's own menu bar hears the one key a command shows. Its others come to the window as any key does, and are heard
 ;; before the focused element, as the shown one is (#296).
@@ -343,6 +373,7 @@
       (menu-bar-frame-set-bar! f mb)
       ((backend-window-set-menu-bar! (backend)) (native-window-handle w) mb)))
 (define (set-menu-bar! mb)
+  (check-interface-thread 'set-menu-bar!)
   (stop-following)
   (set! live-bar (computed (lambda ()
                              (define commands (menu-bar-commands mb))
@@ -359,17 +390,24 @@
 
 ;; ---- services -----------------------------------------------------------------------------------
 
+(define (call-now thunk) (native-host-call (backend) thunk))
 (define (call-soon thunk) (native-host-queue! (backend) thunk) (void))
 (define (call-after ms thunk)
   (define cancel (native-host-after! (backend) ms thunk))
   (lambda () (cancel) (void)))
-(define (request-clipboard-text on-text) (native-request-clipboard-text (backend) on-text))
-(define (set-clipboard-text! s) (native-set-clipboard-text! (backend) s) (void))
+(define (request-clipboard-text on-text)
+  (check-interface-thread 'request-clipboard-text)
+  (native-request-clipboard-text (backend) on-text))
+(define (set-clipboard-text! s)
+  (check-interface-thread 'set-clipboard-text!)
+  (native-set-clipboard-text! (backend) s)
+  (void))
 (define (choose-file w mode on-done #:title [title #f] #:directory [dir #f] #:name [name #f]
                      #:filters [filters '()] #:multiple? [multiple? #f])
   (define d (and dir (if (path? dir) (path->string dir) dir)))
-  (native-window-choose-file! (dialog-owner w) mode on-done #:title title #:directory d #:name name
-                              #:filters filters #:multiple? multiple?))
+  (call-now (lambda ()
+              (native-window-choose-file! (dialog-owner w) mode on-done #:title title #:directory d #:name name
+                                          #:filters filters #:multiple? multiple?))))
 ;; What a dialog is over: w, or for #f the oldest open window; with no window open it stands alone.
 (define (dialog-owner w)
   (define open (open-windows (backend)))
@@ -377,6 +415,7 @@
 (define (system-appearance) (native-system-look (backend)))
 (define (screens) (native-screens (backend)))
 (define (window-set-fullscreen! w on? #:screen [i 0])
+  (check-interface-thread 'window-set-fullscreen!)
   (define n (length (screens)))
   (when (and on? (>= i n))
     (raise-arguments-error 'window-set-fullscreen! "no display has this index" "screen" i "displays" n))
@@ -384,5 +423,6 @@
   (void))
 
 (define (ask-choice w message buttons on-done #:title [title #f] #:detail [detail #f] #:default [default #f])
-  (native-window-ask-choice! (dialog-owner w) message buttons on-done #:title title #:detail detail #:default default))
+  (call-now (lambda ()
+              (native-window-ask-choice! (dialog-owner w) message buttons on-done #:title title #:detail detail #:default default))))
 (define (wait-for-answer start) (native-host-wait (backend) start))

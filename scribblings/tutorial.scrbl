@@ -49,8 +49,8 @@ Each step is a whole program, which is also in @filepath{demo/tutorial} of Rally
 @program["step-1.rkt"]
 
 An interface is a tree of elements. @racket[text] makes an element that shows a text, and @racket[column] one that puts
-others below each other. @racket[open-window] shows a tree in a window. @racket[wait-for-windows] then runs the
-windows, and returns when the last one is closed.
+others below each other. @racket[open-window] shows a tree in a window. @racket[wait-for-windows] returns when
+the last one is closed: without it the program would end at once.
 
 @(tut '(picture 'rally/demo/tutorial/step-1 360 120 void))
 
@@ -346,7 +346,7 @@ and shows something until it is done:
 
 When the path changes, or the view is taken away, the work is stopped.
 
-For a thread of your own, there is one rule: it must not touch elements or signals. It sends what it has to say with
+For a thread of your own, there is one rule: it must not change elements or signals. It sends what it has to say with
 @racket[signal-post!], which the interface's thread stores at its next turn:
 
 @examples[#:eval cook #:label #f #:no-prompt
@@ -362,7 +362,8 @@ For a thread of your own, there is one rule: it must not touch elements or signa
           (copy-files! '(a b) p)
           (void (wait-until host (lambda () (eqv? (signal-peek p) 1))))))
 
-To run something later on the interface's thread, use @racket[call-soon] or @racket[call-after].
+To run something on the interface's thread, use @racket[call-soon] or @racket[call-after], or @racket[call-now], which waits for it.
+The program's own main thread is such a thread too, once a window is open.
 
 @subsection{Light, dark and colours of your own}
 
@@ -486,7 +487,7 @@ What is most likely to surprise:
 @racket[#:on-change] does not set the signal.}
 @item{A dialog returns at once, and its answer comes later. @racket[wait-for-answer] is there for code that cannot be
 written so.}
-@item{There are no eventspaces. All windows, signals and elements belong to one thread; others use @racket[signal-post!]
+@item{There are no eventspaces. All windows, signals and elements belong to one thread, which Rally starts; others use @racket[signal-post!]
 or @racket[call-soon].}
 @item{An element is in one place. Make another with the same function to show the same thing twice; both follow the same
 signals.}]
