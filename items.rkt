@@ -16,7 +16,12 @@
 ;;                                     items that were at at are now at to (a position in the list without them)
 ;;
 ;; Only items-count and items-ref are required of an implementation; the others fall back to "never changes".
-;; More methods may be added the same way (a count not yet known, cancelling: rally #153).
+;; One that gives items-revision alone is read again after each change. More methods may be added the same
+;; way (a count not yet known, cancelling: rally #153).
+;;
+;; What an implementation promises: what items-count and items-ref answer changes only together with the
+;; revision, on the interface thread (signal-post! from another), and the changes it tells take the items as
+;; they were at the revision asked about to the items as they are, in order.
 ;;
 ;; A list that changes:
 ;;   (mutable-items [seq])             holding seq's items: a list, a vector or a treelist
@@ -66,8 +71,12 @@
   ;; a list is read by walking it: fine for a few, and item-source.rkt copies a long one once
   #:defaults ([list? (define (items-count l) (length l))
                      (define (items-ref l i) (list-ref l i))])
-  #:fallbacks [(define (items-revision xs) #f)
-               (define (items-changes-since xs rev) '())])
+  #:fallbacks [(define/generic revision-of items-revision)
+               (define (items-revision xs) #f)
+               ;; with a revision and no account of the changes, all that can be said is: read it again
+               (define (items-changes-since xs rev)
+                 (define revision (revision-of xs))
+                 (if (and revision (> (signal-peek revision) rev)) #f '()))])
 
 (define (items->list xs)
   (cond [(list? xs) xs]
@@ -196,6 +205,14 @@
     (check-false (items-changes-since m 10))
     (check-equal? (length (items-changes-since m 100)) 200)
     (check-equal? (items-count m) 300))
+  (test-case "a struct that says only that it changed is read again"
+    (struct counter (rev) #:methods gen:items
+      [(define (items-count c) (signal-peek (counter-rev c))) (define (items-ref c i) i)
+       (define (items-revision c) (counter-rev c))])
+    (define c (counter (signal 2)))
+    (check-equal? (items-changes-since c 2) '())
+    (signal-set! (counter-rev c) 3)
+    (check-false (items-changes-since c 2)))
   (test-case "a struct of one's own follows the protocol with two methods"
     (struct squares (n) #:methods gen:items
       [(define (items-count s) (squares-n s)) (define (items-ref s i) (* i i))])

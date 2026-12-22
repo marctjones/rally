@@ -46,6 +46,45 @@
   (check-equal? (list-view-top el) 49990)
   (check-equal? (first (names el)) "Row 50029"))
 
+(test-case "a selected key that is no row's is not looked for again at each change, and is found when it arrives"
+  (define asked 0)
+  (define data (mutable-items (build-vector 100000 values)))
+  (define el (list-view #:row-height 20 #:grow 1 #:selected 'absent
+                        #:source (list-source data #:key (lambda (i) (set! asked (add1 asked)) i))))
+  (define hl (shown el 300 200))
+  (set! asked 0)
+  (for ([i (in-range 5)]) (items-insert! data 3 (- i)) (items-remove! data 500) (headless-frame! hl))
+  (check-true (< asked 500) (format "asked the source ~a times" asked))
+  (items-insert! data 2 'absent)
+  (items-insert! data 0 'before)
+  (headless-frame! hl)
+  (check-equal? (for/list ([row (in-list (fifth (accessibility-tree el)))] #:when (memq 'selected (flatten (fourth row)))) (second row))
+                '("absent")))
+
+(test-case "data that says only that it changed is read again"
+  (struct counter (rev) #:methods gen:items
+    [(define (items-count c) (signal-peek (counter-rev c))) (define (items-ref c i) i)
+     (define (items-revision c) (counter-rev c))])
+  (define c (counter (signal 2)))
+  (define el (list-view #:grow 1 #:source (list-source c)))
+  (define hl (shown el 200 200))
+  (check-equal? (names el) '("0" "1"))
+  (signal-set! (counter-rev c) 3)
+  (headless-frame! hl)
+  (check-equal? (names el) '("0" "1" "2")))
+
+(test-case "the top row moved away: the view stays where it is"
+  (define data (mutable-items (range 100)))
+  (define el (list-view #:row-height 20 #:grow 1 #:source (list-source data)))
+  (define hl (shown el 200 100))
+  (list-view-scroll-to! el 44)
+  (headless-frame! hl)
+  (check-equal? (list-view-top el) 40)
+  (items-move! data 40 90)
+  (headless-frame! hl)
+  (check-equal? (list-view-top el) 40)
+  (check-equal? (first (names el)) "41"))
+
 (test-case "a list at its start shows what is put at its start; one scrolled down keeps its place"
   (define data (mutable-items '("b" "c")))
   (define el (list-view #:grow 1 #:source (list-source data)))
@@ -173,10 +212,11 @@
      ;; what assistive technology is told is what a new view of the same data would tell
      (define again (list-view #:row-height 20 #:grow 1 #:source (list-source (items->list data)) #:selected (property el 'selected)))
      (define hl2 (shown again 200 100))
-     (when (positive? n) (list-view-scroll-to! again (source-row-key (rows-ref scratch (list-view-top el)))))
+     (when (positive? n)
+       (list-view-scroll-to! again (source-row-key (rows-ref scratch (min (sub1 n) (+ (list-view-top el) (sub1 (list-view-visible-rows el))))))))
      (headless-frame! hl2)
-     (when (= (list-view-top again) (list-view-top el))
-       (check-equal? (accessibility-tree el) (accessibility-tree again))))))
+     (check-equal? (list-view-top again) (list-view-top el))
+     (check-equal? (accessibility-tree el) (accessibility-tree again)))))
 
 (test-case "property: a tree's rows after any run of changes are the rows made from scratch"
   (check-property

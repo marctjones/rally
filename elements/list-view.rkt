@@ -60,6 +60,7 @@
     (hash-set! (element-data el) 'rows (list src ex rs))
     (hash-remove! (element-data el) 'extents)
     (hash-remove! (element-data el) 'selected-at)
+    (hash-remove! (element-data el) 'hover)
     (follow! el rs)
     rs)
   (cond
@@ -95,19 +96,53 @@
            [else (let ([j (if (>= i (+ at n)) (- i n) i)]) (if (>= j to) (+ j n) j))])]
     [else i]))
 
-;; A flat list's data changed: the top row stays the top row (unless the list is at its start, where what
-;; is new at the start shows), and the selected row is found where it went.
+;; A flat list's data changed. The row at the top stays there (unless the list is at its start, where what
+;; is new at the start shows; and a top row that was moved away leaves the view where it is), the selected row
+;; is found where it went, and so is the row under the pointer.
 (define (changed! el changes)
-  (hash-remove! (element-data el) 'extents)
-  (define top (hash-ref (element-data el) 'top 0))
-  (define at (hash-ref (element-data el) 'selected-at #f))
-  (define-values (top* at*)
-    (for/fold ([t top] [a (and at (cdr at))]) ([c (in-list changes)])
-      (values (if (zero? t) 0 (or (index-after t c) (items-change-at c)))
-              (and a (index-after a c)))))
-  (if at* (hash-set! (element-data el) 'selected-at (cons (car at) at*)) (hash-remove! (element-data el) 'selected-at))
+  (define data (element-data el))
+  (hash-remove! data 'extents)
+  (define (follow i) (for/fold ([i i]) ([c (in-list changes)]) (and i (index-after i c))))
+  (define top
+    (for/fold ([t (hash-ref data 'top 0)]) ([c (in-list changes)])
+      (cond [(zero? t) 0]
+            [(and (eq? (items-change-kind c) 'move) (< (- t (items-change-at c)) (items-change-count c)) (>= t (items-change-at c))) t]
+            [else (or (index-after t c) (items-change-at c))])))
+  (define hover (hash-ref data 'hover #f))
+  (when hover (hash-set! data 'hover (follow hover)))
+  (define at (hash-ref data 'selected-at #f))
+  (when at
+    (define at*
+      (if (cdr at)
+          (follow (cdr at))
+          (arrived el (car at) changes)))     ; no row had the key: only one that is new or changed can
+    (cond [(eq? at* 'unknown) (hash-remove! data 'selected-at)]
+          [(or at* (not (cdr at))) (hash-set! data 'selected-at (cons (car at) at*))]
+          [else (hash-remove! data 'selected-at)]))   ; its row is gone; the key may be another row's now
   (unless (measured? el)
-    (hash-set! (element-data el) 'top (max 0 (min top* (max 0 (- (n-rows el) (rows-in-view el))))))))
+    (hash-set! data 'top (max 0 (min top (max 0 (- (n-rows el) (rows-in-view el))))))))
+
+;; Where a row with key is among the rows that changes put in or changed: its index now, #f, or 'unknown
+;; when that is more rows than is worth reading one by one.
+(define (arrived el key changes)
+  (define rs (hash-ref (element-data el) 'rows))
+  (define now (caddr rs))
+  (define fresh
+    (for/sum ([c (in-list changes)]) (if (memq (items-change-kind c) '(insert update)) (items-change-count c) 0)))
+  (cond
+    [(> fresh 256) 'unknown]
+    [else
+     (let loop ([cs changes])
+       (cond
+         [(null? cs) #f]
+         [(memq (items-change-kind (car cs)) '(insert update))
+          (define c (car cs))
+          (or (for/or ([i (in-range (items-change-at c) (+ (items-change-at c) (items-change-count c)))])
+                (define j (for/fold ([j i]) ([later (in-list (cdr cs))]) (and j (index-after j later))))
+                (and j (< j (rows-count now)) (equal? (source-row-key (rows-ref now j)) key) j))
+              (loop (cdr cs)))]
+         [else (loop (cdr cs))]))]))
+
 (define (n-rows el) (rows-count (list-view-rows el)))
 (define (src el) (property el 'source))
 (define (list-view-role el)
@@ -162,18 +197,20 @@
       (n-rows el)
       (max 1 (quotient (exact-floor (- (rect-h (element-bounds el)) (header-h el))) (row-h el)))))
 (define (list-view-visible-rows el) (rows-in-view el))
-;; The selected row's index. It is remembered with its key and checked against the row now there, so a
-;; change of the data that moved it (changed!) costs nothing, and only a key that is new is looked up.
+;; The selected row's index. It is remembered with its key (#f: no row has the key) and checked against the
+;; row now there, so a change of the data that moved it (changed!) costs nothing, and only a key that is new
+;; is looked up.
 (define (selected-index el)
   (define k (property el 'selected))
   (define rs (list-view-rows el))
   (define at (hash-ref (element-data el) 'selected-at #f))
   (cond
     [(not k) #f]
+    [(and at (equal? (car at) k) (not (cdr at))) #f]      ; known to be no row's key
     [(and at (equal? (car at) k) (< (cdr at) (rows-count rs)) (equal? (source-row-key (rows-ref rs (cdr at))) k)) (cdr at)]
     [else
      (define i (rows-index rs k))
-     (if i (hash-set! (element-data el) 'selected-at (cons k i)) (hash-remove! (element-data el) 'selected-at))
+     (hash-set! (element-data el) 'selected-at (cons k i))
      i]))
 
 ;; Row i's rectangle in the element's coordinates (start-relative along a horizontal strip).
