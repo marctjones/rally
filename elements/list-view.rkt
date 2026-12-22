@@ -73,7 +73,14 @@
      (define rs (caddr c))
      (define changes (rows-changes! rs))
      (cond [(null? changes) rs]
-           [(eq? changes 'reset) (begin0 (make!) (set-top! el (list-view-top el)))]
+           [(eq? changes 'reset)
+            ;; too much changed to tell: the row that was at the top is looked for by its key, so that a search
+            ;; or another sort order leaves the reader at the row they were at when it is still there
+            (define top-key (hash-ref (element-data el) 'top-key #f))
+            (define new (make!))
+            (define at (and top-key (positive? (list-view-top el)) (rows-index new (car top-key))))
+            (set-top! el (or at (list-view-top el)))
+            new]
            [else (changed! el changes) rs])]
     [else (make!)]))
 
@@ -88,18 +95,6 @@
              (define (heard _) (invalidate! el (if (measured? el) '(measure paint accessibility) (shown-changed el))))
              (define stops (for/list ([s (in-list signals)]) (signal-observe! s heard)))
              (lambda () (for-each (lambda (stop) (stop)) stops))))))
-
-;; Where the row that was at i is after change c; #f when it is gone.
-(define (index-after i c)
-  (define at (items-change-at c)) (define n (items-change-count c))
-  (case (items-change-kind c)
-    [(insert) (if (>= i at) (+ i n) i)]
-    [(remove) (cond [(< i at) i] [(< i (+ at n)) #f] [else (- i n)])]
-    [(move)
-     (define to (items-change-to c))
-     (cond [(and (>= i at) (< i (+ at n))) (+ to (- i at))]
-           [else (let ([j (if (>= i (+ at n)) (- i n) i)]) (if (>= j to) (+ j n) j))])]
-    [else i]))
 
 ;; A flat list's data changed. The row at the top stays there (unless the list is at its start, where what
 ;; is new at the start shows; and a top row that was moved away leaves the view where it is), the selected row
@@ -118,19 +113,19 @@
              #t            ; more than is worth following one by one: every row in view is asked for again
              (loop (cdr cs)
                    (for/fold ([acc acc]) ([i (in-range (items-change-at c) (+ (items-change-at c) (items-change-count c)))])
-                     (define j (for/fold ([j i]) ([later (in-list (cdr cs))]) (and j (index-after j later))))
+                     (define j (for/fold ([j i]) ([later (in-list (cdr cs))]) (and j (items-index-after j later))))
                      (if j (cons j acc) acc))))]
         [else (loop (cdr cs) acc)])))
   (unless (null? updated)
     (hash-update! data 'row-views-stale
                   (lambda (before) (if (or (eq? updated #t) (eq? before #t)) #t (append updated before)))
                   '()))
-  (define (follow i) (for/fold ([i i]) ([c (in-list changes)]) (and i (index-after i c))))
+  (define (follow i) (for/fold ([i i]) ([c (in-list changes)]) (and i (items-index-after i c))))
   (define top
     (for/fold ([t (hash-ref data 'top 0)]) ([c (in-list changes)])
       (cond [(zero? t) 0]
             [(and (eq? (items-change-kind c) 'move) (< (- t (items-change-at c)) (items-change-count c)) (>= t (items-change-at c))) t]
-            [else (or (index-after t c) (items-change-at c))])))
+            [else (or (items-index-after t c) (items-change-at c))])))
   (define hover (hash-ref data 'hover #f))
   (when hover (hash-set! data 'hover (follow hover)))
   (define at (hash-ref data 'selected-at #f))
@@ -161,7 +156,7 @@
          [(memq (items-change-kind (car cs)) '(insert update))
           (define c (car cs))
           (or (for/or ([i (in-range (items-change-at c) (+ (items-change-at c) (items-change-count c)))])
-                (define j (for/fold ([j i]) ([later (in-list (cdr cs))]) (and j (index-after j later))))
+                (define j (for/fold ([j i]) ([later (in-list (cdr cs))]) (and j (items-index-after j later))))
                 (and j (< j (rows-count now)) (equal? (source-row-key (rows-ref now j)) key) j))
               (loop (cdr cs)))]
          [else (loop (cdr cs))]))]))
@@ -345,6 +340,10 @@
   (define sel (selected-index el)) (define hover (hash-ref (element-data el) 'hover #f))
   (define focused (and (focused? el) (not (menu? el))))
   (define top (list-view-top el))
+  ;; remembered for when the data changes by more than it can tell (list-view-rows)
+  (if (< top (rows-count rs))
+      (hash-set! (element-data el) 'top-key (list (source-row-key (rows-ref rs top))))
+      (hash-remove! (element-data el) 'top-key))
   (define end (min (rows-count rs) (+ top (rows-in-view el) (if (measured? el) 0 1))))
   ;; a check item's mark sits in the icon column: a checked menu item shows it, an unchecked one keeps the room
   (define icons? (for/or ([i (in-range top end)])

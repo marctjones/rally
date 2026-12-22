@@ -1,0 +1,118 @@
+#lang racket/base
+;; The menu a text field and a text view have of their own, and the words Rally says itself (rally #254). Headless.
+(require rackunit racket/class racket/list racket/file racket/path racket/runtime-path
+         "../action.rkt" "../edit-menu.rkt" "../element.rkt" "../geom.rkt" "../input.rkt" "../layout.rkt" "../root.rkt" "../semantics.rkt" "../words.rkt" "../accessibility.rkt"
+         "../controls/menu.rkt" "../controls/simple.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" "../elements/progress.rkt"
+         (except-in "../text-lib.rkt" text?) "../host/headless.rkt" "../theme/default.rkt")
+
+(define (show el) (make-headless (column #:align 'stretch el (button "Elsewhere")) #:width 400 #:height 240 #:theme light-theme))
+(define (with-clipboard proc)
+  (define held "")
+  (parameterize ([current-clipboard (case-lambda [() held] [(s) (set! held s)])]) (proc)))
+(define (right-press! hl el dx)
+  (define b (element-absolute-bounds el))
+  (root-pointer! (headless-root hl) 'pointer-down (+ (rect-x b) dx) (+ (rect-y b) 14) #:button 'right)
+  (headless-frame! hl))
+(define (opened hl) (let ([os (root-overlays (headless-root hl))]) (and (pair? os) (car os))))
+(define (offered m) (for/list ([e (menu-entries m)]) (if (menu-item? e) (cons (menu-item-label e) (menu-item-enabled? e)) e)))
+(define (choose! hl label)
+  (define m (opened hl))
+  (menu-activate! m (index-where (menu-entries m) (lambda (e) (and (menu-item? e) (equal? (menu-item-label e) label)))))
+  (headless-frame! hl))
+(define field-edges 12)   ; a press this far in is before the first letter
+
+(test-case "a right press in a field offers the editing commands, each as the field can do it now"
+  (with-clipboard
+   (lambda ()
+     (define f (text-field "one two"))
+     (define hl (show f))
+     (right-press! hl f field-edges)
+     (check-equal? (offered (opened hl))
+                   '(("Undo" . #f) ("Redo" . #f) separator ("Cut" . #f) ("Copy" . #f) ("Paste" . #t) separator ("Select All" . #t)))
+     (choose! hl "Select All")
+     (check-false (opened hl))
+     (check-eq? (root-focused (headless-root hl)) f "the focus is back in the field")
+     (right-press! hl f field-edges)   ; on the selection, which stays
+     (choose! hl "Cut")
+     (check-equal? (list (text-field-value f) ((current-clipboard))) '("" "one two"))
+     (right-press! hl f field-edges) (choose! hl "Paste")
+     (check-equal? (text-field-value f) "one two")
+     (right-press! hl f field-edges) (choose! hl "Undo")
+     (check-equal? (text-field-value f) ""))))
+
+(test-case "the selection shows while the menu about it is open; a press off it puts the caret there"
+  (define f (text-field "one two"))
+  (define hl (show f))
+  (root-focus! (headless-root hl) f) (text-field-select-all! f) (headless-frame! hl)
+  ;; the part of the field above the pointer, which the menu does not cover
+  (define (top-of-field)
+    (define px (make-bytes (* 4 200 13)))
+    (send (headless-bitmap hl) get-argb-pixels 0 0 200 13 px)
+    px)
+  (define before (top-of-field))
+  (right-press! hl f field-edges)
+  (check-true (has-state? f 'menu))
+  (check-equal? (top-of-field) before)
+  (headless-key! hl 'escape)
+  (check-false (opened hl))
+  (check-false (has-state? f 'menu))
+  (check-true (has-state? f 'focused))
+  (check-true (hash-ref (root-edits (headless-root hl)) 'copy))
+  (right-press! hl f 300)
+  (check-false (hash-ref (root-edits (headless-root hl) #:from f) 'copy)))
+
+(test-case "a password can be put in and not taken out"
+  (define f (text-field "secret" #:obscured? #t))
+  (define hl (show f))
+  (right-press! hl f field-edges)
+  (check-equal? (map (lambda (e) (if (pair? e) (car e) e)) (offered (opened hl))) '("Paste" separator "Select All")))
+
+(test-case "a text view offers what its keymap has, and one that is only read what leaves it as it is"
+  (define (labels . args)
+    (define v (keyword-apply text-view (if (null? args) '() (list (car args))) (if (null? args) '() (cdr args)) (list (text-document "some text"))))
+    (define hl (show v))
+    (right-press! hl v 20)
+    (filter string? (map (lambda (e) (if (pair? e) (car e) e)) (offered (opened hl)))))
+  (check-equal? (labels) '("Undo" "Redo" "Cut" "Copy" "Paste" "Select All"))
+  (check-equal? (labels '#:read-only? #t) '("Copy" "Select All"))
+  (check-equal? (labels '#:keymap (hash 'f5 'paste)) '("Paste")))
+
+(test-case "#:context-menu adds to the menu, takes its place, or takes it away; a procedure may take the element"
+  (define fixed #f)
+  (define f (text-field "teh" #:context-menu
+                        (lambda (el) (append (list (action 'the "the" #:run (lambda () (set! fixed el))) menu-separator) (edit-menu #:commands '(paste))))))
+  (define hl (show f))
+  (right-press! hl f field-edges)
+  (check-equal? (map car (filter pair? (offered (opened hl)))) '("the" "Paste"))
+  (choose! hl "the")
+  (check-eq? fixed f)
+  (define none (text-field "x" #:context-menu #f))
+  (define hl2 (show none))
+  (right-press! hl2 none field-edges)
+  (check-false (opened hl2)))
+
+(test-case "the Menu key opens it at the caret"
+  (define f (text-field "one two three"))
+  (define hl (show f))
+  (root-focus! (headless-root hl) f) (headless-key! hl 'end) (headless-frame! hl)
+  (define caret (root-caret-rect (headless-root hl)))
+  (headless-key! hl 'menu)
+  (check-= (rect-x (element-absolute-bounds (opened hl))) (rect-x caret) 1))
+
+(test-case "Rally's words are the application's to say"
+  (parameterize ([current-words (hasheq 'paste "Einfügen" 'select-all "Alles auswählen" 'percent "~a %")])
+    (define f (text-field "x"))
+    (define hl (show f))
+    (right-press! hl f field-edges)
+    (check-equal? (filter string? (map (lambda (e) (if (pair? e) (car e) e)) (offered (opened hl))))
+                  '("Undo" "Redo" "Cut" "Copy" "Einfügen" "Alles auswählen"))
+    (check-equal? (cdr (assq 'value-text (semantics-extras (element-semantics (progress #:value 1/2))))) "50 %")))
+
+;; No other module may hold what a person is told: it would be English in every application. Such a text starts with a
+;; capital; the messages of errors, which are for programmers, do not.
+(define-runtime-path rally "..")
+(test-case "no element or control has words of its own"
+  (for* ([dir (in-list '("elements" "controls" "private"))] [p (in-list (directory-list (build-path rally dir) #:build? #t))]
+         #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
+    (define code (regexp-replace* #px"(?m:;[^\n]*$)" (file->string p) ""))
+    (check-equal? (regexp-match* #px"\"[A-Z][a-z]{2,}[^\"]*\"" code) '() (path->string (file-name-from-path p)))))

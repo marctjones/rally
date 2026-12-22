@@ -7,7 +7,7 @@
 ;; It takes no input. Assistive technology reads its value in percent, or that it is busy. Right to left, it fills from
 ;; the right. With no value the middle of the bar is filled, which no value shows.
 ;; Element style 'progress: the part 'track is the whole bar, 'fill the part done.
-(require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../controls/base.rkt")
+(require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" (only-in "../words.rkt" word) "../controls/base.rkt")
 (provide progress progress-type
          (contract-out
           [progress? (-> any/c boolean?)]
@@ -37,4 +37,4 @@
                 (define percent (and v (exact-round (* 100 v))))
                 (semantics #:role 'progress #:value percent
                            #:states (if v '(read-only) '(read-only busy))
-                           #:extras (if v (list '(min . 0) '(max . 100) (cons 'value-text (format "~a%" percent))) '()))))
+                           #:extras (if v (list '(min . 0) '(max . 100) (cons 'value-text (word 'percent (number->string percent)))) '()))))

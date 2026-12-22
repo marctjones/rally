@@ -25,20 +25,22 @@
   (define query (signal ""))
   (define chosen (signal #f))
   (define opened (signal #f))
-  (define found
+  ;; What other toolkits call a filter model: the people a search keeps, as items that follow the search. The list
+  ;; is told what left and what came, so it keeps its selection and its place.
+  (define keep?
     (signal-map (lambda (q)
                   (define rx (regexp (string-append "(?i:" (regexp-quote q) ")")))
-                  (if (string=? q "") people (for/vector ([p (in-vector people)] #:when (regexp-match? rx (person-name p))) p)))
-                query #:equal? eq?))
-  (define source
-    (signal-map (lambda (ps) (list-source ps #:key person-number #:label person-name
-                                          #:cells (lambda (p) (list (person-city p) (number->string (person-number p))))))
-                found #:equal? eq?))
+                  (if (string=? q "") (lambda (p) #t) (lambda (p) (regexp-match? rx (person-name p)))))
+                query))
+  (define found (items-filter keep? people))
+  (define source (list-source found #:key person-number #:label person-name
+                              #:cells (lambda (p) (list (person-city p) (number->string (person-number p))))))
   (column #:gap 8 #:grow 1
           (row #:gap 8 #:align 'center
                (text-field query #:key 'filter #:name "Filter" #:placeholder "Filter by name" #:width 240
                            #:on-change (lambda (s) (signal-set! query s)))
-               (text (signal-map (lambda (ps) (string-append (count-text (vector-length ps)) " rows")) found) #:key 'count #:style-class 'secondary)
+               (text (signal-map (lambda (_) (string-append (count-text (items-count found)) " rows")) (items-revision found))
+                     #:key 'count #:style-class 'secondary)
                (text (signal-map (lambda (p o)
                                    (cond [o (format "Opened ~a" (person-name o))]
                                          [p (format "~a, ~a" (person-name p) (person-city p))]
@@ -91,7 +93,7 @@
                   (expect "a match" (string-suffix? (person-name (source-row-item (rows-ref rows 0))) "Turing") #t)
                   (type! hl "zz")
                   (expect "none" (said el 'count) "0 rows"))))
-        #:gaps (list (gap 218 "Several rows chosen at once") (gap 219 "Sorting by a press on a heading") (gap 138 "Rows of different heights") (gap 137 "Rows made of any elements") (gap 153 "Rows that arrive over time"))))
+        #:gaps (list (gap 218 "Several rows chosen at once") (gap 219 "Sorting by a press on a heading") (gap 138 "Rows of different heights") (gap 153 "Rows that arrive over time"))))
 
 ;; ---- trees ------------------------------------------------------------------------------------------
 
@@ -142,7 +144,7 @@
                   (define b (element-absolute-bounds t)) (define r0 (list-view-row-rect t 1))
                   (headless-click! hl (+ (rect-x b) 13) (+ (rect-y b) (rect-y r0) (/ (rect-h r0) 2)))
                   (expect "open" (rows-count (list-view-rows t)) 23))))
-        #:gaps (list (gap 153 "Branches that load over time") (gap 137 "Rows made of any elements"))))
+        #:gaps (list (gap 153 "Branches that load over time") )))
 
 ;; ---- the data grid ----------------------------------------------------------------------------------
 
