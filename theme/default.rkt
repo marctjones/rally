@@ -4,7 +4,7 @@
 ;; declare that a style may use (style.rkt), and names their types by symbol.
 ;;
 ;;   (fluent-theme #:scheme 'light #:accent #f #:density 'compact #:os <this system>
-;;                 #:reduced-motion? #f #:font-face #f #:text-scale 1)
+;;                 #:reduced-motion? #f #:reduced-transparency? #f #:font-face #f #:text-scale 1)
 ;;       scheme: light, dark, high-contrast or high-contrast-light; accent: the system's accent colour, or #f for the
 ;;       default; density: compact (24 px controls), normal (32) or touch (40); font-face: #f for
 ;;       Inter (bundled, fonts.rkt) or the system font where Inter cannot be registered;
@@ -24,10 +24,10 @@
 ;;   semantic    Rally's short roles (text, text-2, surface, control, accent, ...), each one a
 ;;               palette token, which the element styles and Rackmac name;
 ;;   component   the element styles below: rules that pick roles per state, part and style class.
-;; A translucent token is flattened onto the window's ground: Rally draws on one opaque canvas.
+;; A translucent token is flattened onto the window's ground, but for smoke, which dims what is under it.
 ;; High contrast is Rally's own: every token maps to one of eight system colours, modelled on
 ;; Windows' "High Contrast Black" and "High Contrast White", so a test can hold its text to 7:1.
-(require "../theme.rkt" "../font.rkt" "../style.rkt" "../motion.rkt" "../color.rkt" "../paint.rkt" "../fonts.rkt" "../system-look.rkt" "fluent-tokens.rkt"
+(require "../theme.rkt" "../font.rkt" "../style.rkt" "../motion.rkt" "../color.rkt" "../paint.rkt" (only-in "../effect.rkt" blur) "../material.rkt" "../fonts.rkt" "../system-look.rkt" "fluent-tokens.rkt"
          (only-in "../elements/slider.rkt" slider-style-names) (only-in "../elements/progress.rkt" progress-style-names)
          (only-in "../elements/text-field.rkt" text-field-style-names) (only-in "../elements/stepper.rkt" stepper-style-names)
          (only-in "../elements/text-view.rkt" text-view-style-names) (only-in "../elements/menu-strip.rkt" menu-strip-style-names)
@@ -246,7 +246,9 @@
    'dialog
    (element-style [shadow 'shadow-flyout shadow-radius 'radius-md])
    'dialog-layer
-   (element-style #:for dialog-layer [#:part scrim background 'smoke]
+   ;; glass over the window, which is still while the dialog is open, and the scrim on it
+   (element-style #:for dialog-layer [background (material (list (blur 8)) #:fallback #f)]
+                  [#:part scrim background 'smoke]
                   [#:part box background 'window border 'stroke foreground 'text radius 'radius-md])
    ;; its painter has its own colours (tooltip.rkt); this is its shadow
    'tooltip
@@ -335,6 +337,7 @@
                                                              (if (eq? scheme 'light) 0.02 -0.02)
                                                              (lambda (c) (readable? (hash-ref tokens 'text-fill-color-primary) c)))
                                      'on-selection (hash-ref tokens 'text-fill-color-primary)
+                                     'smoke (parse-color (hash-ref pal 'smoke-fill-color-default))
                                      'shadow (rgba 0 0 0 (if (eq? scheme 'light) 0.14 0.26))))])
     (hash-set h k v)))
 
@@ -422,7 +425,7 @@
 (define this-os (case (system-type 'os) [(macosx) 'macos] [(windows) 'windows] [else 'linux]))
 
 (define (fluent-theme #:scheme [scheme 'light] #:accent [accent #f] #:density [density 'compact]
-                      #:os [os this-os] #:reduced-motion? [reduced-motion? #f] #:font-face [face #f] #:text-scale [text-scale 1])
+                      #:os [os this-os] #:reduced-motion? [reduced-motion? #f] #:reduced-transparency? [reduced-transparency? #f] #:font-face [face #f] #:text-scale [text-scale 1])
   (unless (memq scheme '(light dark high-contrast high-contrast-light))
     (raise-argument-error 'fluent-theme "(or/c 'light 'dark 'high-contrast 'high-contrast-light)" scheme))
   (unless (hash-ref density-metrics density #f)
@@ -438,7 +441,7 @@
    #:metrics (hash-union (hash-union density-set (radii os))
                          (for/hasheq ([(k v) (in-hash motion-durations)])
                            (values (string->symbol (format "motion-~a" k)) (if reduced-motion? 0 v))))
-   #:axes (hasheq 'scheme scheme 'density density 'os os 'reduced-motion? reduced-motion?
+   #:axes (hasheq 'scheme scheme 'density density 'os os 'reduced-motion? reduced-motion? 'reduced-transparency? reduced-transparency?
                   'primary-modifier (if (eq? os 'macos) 'cmd 'ctrl)
                   'dialog-buttons (if (eq? os 'windows) '(ok cancel) '(cancel ok))
                   'overlay-scrollbars? (eq? os 'macos))
@@ -455,6 +458,7 @@
   (fluent-theme #:scheme (cond [(not contrast?) scheme] [(eq? scheme 'light) 'high-contrast-light] [else 'high-contrast])
                 #:accent (and (not contrast?) (system-look-accent look) (legible-accent scheme (system-look-accent look)))
                 #:density density #:reduced-motion? (system-look-reduced-motion? look)
+                #:reduced-transparency? (system-look-reduced-transparency? look)
                 #:font-face (system-look-font-face look) #:text-scale (system-look-text-scale look)))
 (define (legible-accent scheme accent)
   (define (legible? c)

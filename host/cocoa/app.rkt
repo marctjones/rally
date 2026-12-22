@@ -24,6 +24,10 @@
 ;;       and a fetch of the scheduler's, or of its sleep, could give no turns
 ;;   (promote-to-gui!)   a regular application: a Dock icon, the menu bar, in front
 ;;   (show! w)  (show-child! w parent)  (show-panel! asker w parent handler)   the only ways a window comes on the screen
+;;   (application-events-evt) -> evt  (take-application-events!)   what the desktop asks of the application and of no window,
+;;       oldest first: (list 'open paths links), 'reopen, 'launched when the files it was started with have come, or (list
+;;       'command c), a command of its menu. They wait here from the start, so none is lost before the first window
+;;   (note-recent-document! path)
 ;;   app  no-activate?  (add-quit-hook! thunk)   Quit (Command-Q) runs the hooks
 ;;   (add-active-hook! h)   (h on?) now, and at once, in atomic mode, when the application becomes the active one or stops being it
 (require ffi/unsafe ffi/unsafe/schedule ffi/unsafe/atomic "ffi.rkt" "../native/callback.rkt" "../native/turns.rkt"
@@ -106,7 +110,36 @@
         0)] ; NSTerminateCancel: the program ends when its windows are closed
   [-a _void (applicationDidBecomeActive: [_id n]) (guarded (void) (for ([h (in-list active-hooks)]) (h #t)))]
   [-a _void (applicationDidResignActive: [_id n]) (guarded (void) (for ([h (in-list active-hooks)]) (h #f)))]
-  [-a _BOOL (applicationShouldHandleReopen: [_id a] hasVisibleWindows: [_BOOL visible?]) visible?])
+  [-a _void (application: [_id a] openURLs: [_id urls])
+      (guarded (void)
+        (define all (for/list ([i (in-range (tell #:type _NSUInteger urls count))])
+                      (define u (tell urls objectAtIndex: #:type _NSUInteger i))
+                      (if (tell #:type _BOOL u isFileURL) (string->path (tell #:type _NSString u path)) (tell #:type _NSString u absoluteString))))
+        (post-application-event! (list 'open (filter path? all) (filter string? all))))]
+  [-a _void (applicationDidFinishLaunching: [_id n]) (guarded (void) (post-application-event! 'launched))]
+  [-a _BOOL (applicationShouldHandleReopen: [_id a] hasVisibleWindows: [_BOOL visible?])
+      (guarded #f (unless visible? (post-application-event! 'reopen)) visible?)])
+(define application-events '())           ; newest first; changed in atomic mode only
+(define application-sema (make-semaphore 0))
+(define (post-application-event! e)
+  (start-atomic)
+  (set! application-events (cons e application-events))
+  (end-atomic)
+  (semaphore-post application-sema))
+(define (application-events-evt) (semaphore-peek-evt application-sema))
+(define (take-application-events!)
+  (start-atomic)
+  (define l (reverse application-events))
+  (set! application-events '())
+  (let loop () (when (semaphore-try-wait? application-sema) (loop)))
+  (end-atomic)
+  l)
+(provide application-events-evt take-application-events! post-application-event! note-recent-document!)
+(import-class NSDocumentController NSURL)
+(define (note-recent-document! path)
+  (with-autorelease
+    (tellv (tell NSDocumentController sharedDocumentController)
+           noteNewRecentDocumentURL: (tell NSURL fileURLWithPath: #:type _NSString (path->string path)))))
 (define quit-hooks '())
 (provide add-quit-hook!)
 (define (add-quit-hook! h) (set! quit-hooks (cons h quit-hooks)))

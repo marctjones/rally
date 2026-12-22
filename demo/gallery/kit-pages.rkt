@@ -1,5 +1,5 @@
 #lang racket/base
-;; The gallery's page of rally-kit's pages: a sidebar, a pager and wizard steps (rally #235, #236, #237).
+;; The gallery's page of rally-kit's pages: a sidebar, a pager, wizard steps and focus mode (rally #235, #236, #237, #362).
 (require racket/contract/base racket/list racket/string
          "example.rkt" "example-tabs.rkt" "page.rkt" "../../main.rkt" "../../element.rkt" "../../rally-kit/main.rkt"
          (only-in "../../test.rkt" headless-click! headless-frame! headless-key! headless-root))
@@ -31,15 +31,35 @@
                    #:key 'wizard #:height 200 #:on-finish (lambda () (signal-set! done "Finished")))
            (text done #:key 'done))))
 
+(define focusing
+  (example
+   (define layout (signal (dock-layout (dock-split 'horizontal (list (dock-tabs '("Letter")) (dock-tabs '("Notes")))))))
+   (define alone (signal #f))
+   (define faint? (signal #f))
+   (define (pane-of name)
+     (define inside (column #:padding 8 (text-field "" #:name name #:placeholder name)))
+     (if (equal? name "Letter") inside (dimmed #:key 'notes #:dimmed? faint? inside)))
+   (column #:gap 8
+           (row #:gap 12
+                (checkbox "Only the letter" #:key 'only #:checked? (signal-map (lambda (id) (and id #t)) alone)
+                          #:on-change (lambda (on?) (signal-set! alone (and on? "Letter"))))
+                (checkbox "Dim the notes" #:key 'dim #:checked? faint? #:on-change (lambda (on?) (signal-set! faint? on?))))
+           (dock #:key 'dock #:height 180 #:pane pane-of
+                 #:layout (signal-map (lambda (l id) (if id (dock-solo l id) l)) layout alone)
+                 #:on-edit (lambda (e)
+                             (define change (if (signal-peek alone) dock-solo-apply dock-apply))
+                             (signal-update! layout (lambda (l) (change l e))))))))
+
 (define entries
   (list (list 'sidebar "Navigation sidebar" "Choosing a section shows its page, and each page keeps its state." sidebar)
         (list 'turning "Pager" "The buttons, the dots and Page Up and Page Down go to the same pages." turning)
-        (list 'steps "Wizard steps" "Next waits until the step is complete, and Back keeps what was entered." steps)))
+        (list 'steps "Wizard steps" "Next waits until the step is complete, and Back keeps what was entered." steps)
+        (list 'focusing "Focus mode" "One pane alone, or the others dimmed. Leaving it brings all back as it was." focusing)))
 
 (define (show! hl el id) (show-example! hl el entries id))
 
 (define pages-page
-  (page 'kit-pages "Kit: pages" #:icon 'navigation #:about "A sidebar, a pager and wizard steps, from rally-kit, with their code."
+  (page 'kit-pages "Kit: pages" #:icon 'navigation #:about "A sidebar, a pager, wizard steps and focus mode, from rally-kit, with their code."
         #:view (lambda () (example-tabs entries))
         #:exercise example-exercise
         #:checks
@@ -76,6 +96,16 @@
                   (click! hl (named "Next")) (headless-frame! hl) (click! hl (named "Back")) (headless-frame! hl)
                   (expect "kept" (text-field-text (part x 'name)) "Ada")
                   (expect "the focus" (root-focused (headless-root hl)) (part x 'name))))
+         (check "one pane is alone, and the other comes back as the same element"
+                (lambda (hl el)
+                  (define x (show! hl el 'focusing))
+                  (define d (part x 'dock))
+                  (define notes (dock-pane-element d "Notes"))
+                  (define (shown? pane) (and (element-root-of (dock-pane-element d pane)) #t))
+                  (click! hl (part x 'only)) (headless-frame! hl)
+                  (expect "alone" (list (shown? "Letter") (shown? "Notes")) '(#t #f))
+                  (click! hl (part x 'only)) (headless-frame! hl)
+                  (expect "back" (list (shown? "Notes") (eq? (dock-pane-element d "Notes") notes)) '(#t #t))))
          (example-code-check entries))))
 
 (define kit-pages-pages (list pages-page))
