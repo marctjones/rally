@@ -59,7 +59,7 @@
   (substring (field-text st) from to))
 
 (define (anns event time)
-  (append (list (cons user-event-annotation event)) (if time (list (cons time-annotation time)) '())))
+  (append (list (cons source-annotation 'person) (cons user-event-annotation event)) (if time (list (cons time-annotation time)) '())))
 
 (define (select st anchor head)
   (state-dispatch st (make-transaction st #:selection (selection-single anchor head))))

@@ -1,10 +1,10 @@
 #lang scribble/manual
 @(require scribble/example "constructor-entry.rkt"
-          (for-label racket/base racket/contract/base (only-in racket/list first) racket/draw
+          (for-label racket/base racket/contract/base (only-in racket/list first) racket/draw racket/treelist racket/generic
                      rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/controls/base
                      rally/element rally/subscribe rally/controls/task-view rally/semantics
                      rally/accessibility rally/style rally/theme rally/theme/default rally/geom rally/gfx rally/view
-                     rally/layout rally/input rally/keys rally/item-source rally/root
+                     rally/layout rally/input rally/keys rally/item-source rally/items rally/root
                      rally/host/headless rally/host/window
                      rally/elements/text rally/elements/image rally/elements/button
                      rally/elements/text-field rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow
@@ -24,7 +24,7 @@
 @(ev '(require racket/contract/base rally/keys rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/controls/base
                rally/element rally/subscribe rally/controls/task-view rally/semantics
                rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/layout
-               rally/elements/list-view rally/item-source rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
+               rally/elements/list-view rally/item-source rally/items rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
                rally/controls/simple rally/host/headless rally/theme/default rally/root
                rally/grid-source rally/elements/grid-view rally/controls/data-grid rally/elements/text-field
                rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow (except-in rally/text-lib text?)
@@ -1726,8 +1726,10 @@ in view, how many fit, and where row @racket[i] is in the view's coordinates.}
 
 @subsection{Item sources}
 @defmodule[rally/item-source]
-An @deftech{item source} says what the items are and how they nest; the view keeps which are open.
-@defproc[(list-source [items (or/c list? vector?)]
+An @deftech{item source} says what the items are, how they nest and what a row says of each; the view
+keeps which are open. The data itself is any @tech{items}: a list, a vector, a treelist, a
+@racket[mutable-items] that the rows follow as it changes, or a struct of the application's.
+@defproc[(list-source [items (or/c list? items?)]
                       [#:label label (-> any/c any/c) ~a]
                       [#:icon icon (-> any/c any/c) (const #f)]
                       [#:key key (-> any/c any/c) values]
@@ -1746,8 +1748,17 @@ that an item opens a menu (a submenu's row) and whether it is open, which assist
 @racket['has-popup] with @racket['collapsed] or @racket['expanded].
 @racket[cells] are the texts of the columns after the label, and a @racket[dimmed?] item is drawn as a disabled one is but
 can still be chosen. @racket[presents] gives the value a row stands for, and @racket[text] its text when that is more
-than its label.}
-@defproc[(tree-source [roots list?] [children (-> any/c list?)]
+than its label. @racket[items] is read where it is, a row at a time, and never copied (but a list,
+once), so a source over a hundred thousand items costs nothing until rows show.
+
+@examples[#:eval ev
+(define inbox (mutable-items '("Hello" "Lunch?")))
+(define mail (list-view #:source (list-source inbox)))
+(define hl (make-headless mail #:width 200 #:height 120 #:theme light-theme))
+(items-insert! inbox 0 "Re: Hello")
+(void (headless-frame! hl))
+(map cadr (list-ref (accessibility-tree mail) 4))]}
+@defproc[(tree-source [roots (or/c list? items?)] [children (-> any/c (or/c list? items?))]
                       [#:label label (-> any/c any/c) ~a]
                       [#:icon icon (-> any/c any/c) (const #f)]
                       [#:key key (-> any/c any/c) values]
@@ -1762,8 +1773,16 @@ than its label.}
                       [#:presents presents (-> any/c any/c) (lambda (item) item)]
                       [#:text text (or/c #f (-> any/c string?)) #f])
          item-source?]{A hierarchy. @racket[children] is asked only for open items, or, without
-@racket[leaf?], to learn whether an item has any.}
+@racket[leaf?], to learn whether an item has any. Where the roots, or an open item's children, are
+items that change, the tree follows them.}
 @defproc[(item-source? [v any/c]) boolean?]{}
+@defproc[(rows-changes! [rows rows?]) (or/c 'reset (listof items-change?))]{For the author of a view over
+an item source: what happened to the data since @racket[rows] were made by @racket[source-rows], or
+since this was last asked. @racket['()] when nothing did. For a flat source, the changes, oldest first,
+after which @racket[rows] are as the data is now. @racket['reset] when the rows are to be made again:
+the data of a tree changed, or more happened than can be told.}
+@defproc[(rows-watch [rows rows?]) (listof signal?)]{The signals that change when the data under
+@racket[rows] does, for a view to observe while it is shown. Empty for data that never changes.}
 
 @subsubsection{Reading a source}
 For an element that shows an item source.
@@ -1802,6 +1821,69 @@ keyword of @racket[list-source] gave.}
 (define rs (source-rows folders (hash "src" #t)))
 (for/list ([i (rows-count rs)]) (list (source-row-key (rows-ref rs i)) (source-row-depth (rows-ref rs i))))
 (rows-parent-index rs 2)]
+
+@subsection{Items}
+@defmodule[rally/items]
+@deftech{Items} are the data under a list, a tree or a grid: so many values, read by position. Rally
+reads them through a generic interface, so a view can show data where it is kept (rally #137).
+
+@defthing[gen:items any/c]{The interface. A vector, a treelist and a list follow it as they are. A
+struct follows it by giving @racket[items-count] and @racket[items-ref]; one whose items change also
+gives @racket[items-revision] and @racket[items-changes-since].
+
+@examples[#:eval ev
+(struct squares (n) #:methods gen:items
+  [(define (items-count s) (squares-n s))
+   (define (items-ref s i) (* i i))])
+(items->list (squares 5))
+(items-count (vector 'a 'b))]}
+@defproc[(items? [v any/c]) boolean?]{}
+@defproc[(items-count [xs items?]) exact-nonnegative-integer?]{How many items there are now.}
+@defproc[(items-ref [xs items?] [i exact-nonnegative-integer?]) any/c]{The item at @racket[i].}
+@defproc[(items->list [xs items?]) list?]{All of them.}
+@defproc[(items-revision [xs items?]) (or/c #f signal?)]{@racket[#f] for items that never change.
+Otherwise a signal of a number that goes up with each change, so that a view, or a computed signal,
+that reads it follows the items.}
+@defproc[(items-changes-since [xs items?] [revision exact-nonnegative-integer?])
+         (or/c #f (listof items-change?))]{What happened after the revision @racket[revision], oldest
+first; @racket['()] when nothing did, and @racket[#f] when it is more than can be told, so that the
+items are to be read again. A view asks once a frame, however many changes there were.}
+@defstruct*[items-change ([kind (or/c 'insert 'remove 'update 'move)] [at exact-nonnegative-integer?]
+                          [count exact-nonnegative-integer?] [to (or/c #f exact-nonnegative-integer?)])]{
+One change. @racket['insert]: @racket[count] items are now at @racket[at]. @racket['remove]:
+@racket[count] items that were at @racket[at] are gone. @racket['update]: the @racket[count] items at
+@racket[at] changed. @racket['move]: @racket[count] items that were at @racket[at] are now at
+@racket[to], a position in the list without them.}
+
+@defproc[(mutable-items [seq (or/c list? vector? treelist?) '()]) mutable-items?]{Items that change:
+a list an application adds to, removes from and reorders, and that its views follow. Each change costs
+the logarithm of the length. Like a signal, it belongs to the interface thread.
+
+@examples[#:eval ev
+(define m (mutable-items '(a b c)))
+(items-insert! m 1 'x 'y)
+(items-move! m 0 3)
+(items->list m)
+(items-changes-since m 0)]}
+@defproc[(mutable-items? [v any/c]) boolean?]{}
+@defproc[(mutable-items-treelist [m mutable-items?]) treelist?]{What @racket[m] holds now, as an
+immutable treelist.}
+@defproc[(items-insert! [m mutable-items?] [i exact-nonnegative-integer?] [item any/c] ...) void?]{Puts
+the items at @racket[i].}
+@defproc[(items-append! [m mutable-items?] [item any/c] ...) void?]{Puts the items at the end.}
+@defproc[(items-remove! [m mutable-items?] [i exact-nonnegative-integer?] [count exact-nonnegative-integer? 1]) void?]{
+Removes @racket[count] items from @racket[i].}
+@defproc[(items-move! [m mutable-items?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?]
+                      [count exact-nonnegative-integer? 1]) void?]{Moves @racket[count] items from
+@racket[from] to @racket[to], a position in the list without them. A view keeps the selection and its
+place through a move, as it cannot through a removal and an insertion.}
+@defproc[(items-set! [m mutable-items?] [i exact-nonnegative-integer?] [item any/c]) void?]{The item at
+@racket[i] is now @racket[item].}
+@defproc[(items-touch! [m mutable-items?] [i exact-nonnegative-integer?] [count exact-nonnegative-integer? 1]) void?]{
+Says that the @racket[count] items at @racket[i] changed inside (a mutable value's field), so that
+their rows are drawn again.}
+@defproc[(items-reset! [m mutable-items?] [seq (or/c list? vector? treelist?)]) void?]{Replaces all
+the items.}
 
 @subsection{Grids}
 @defmodule[rally/elements/grid-view]
