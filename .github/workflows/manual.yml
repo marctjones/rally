@@ -1,0 +1,59 @@
+# Rally's manuals on the web, at https://marctjones.github.io/rally/ (rally #387), replaced as a whole by each release from 0.9 on.
+# Starts only from a release's tag; the tags of 0.8 and before do not match.
+#
+# In the repository's settings, Pages must be on with GitHub Actions as its source, and the environment github-pages must let
+# v* tags deploy.
+name: manual
+
+on:
+  push:
+    tags: ['v0.9*', 'v0.[1-9][0-9]*', 'v[1-9]*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manual
+
+jobs:
+  manual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      # the full distribution, for the links to Racket's own manuals
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: '9.3'
+          variant: CS
+          distribution: full
+      # the examples run: they draw, with racket/draw's libraries too, and search
+      - name: Libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libcairo2 libpango-1.0-0 libpangocairo-1.0-0 libfontconfig1 libfreetype6
+          for library in rally-platform-sqlite rally-skia; do
+            raco pkg install --batch "https://github.com/${{ github.repository }}/releases/download/libraries-0.2/$library-x86_64-linux.zip"
+          done
+      # Rally as a collection: a package cannot hold another one's folder
+      - name: Rally
+        run: |
+          raco pkg install --auto --batch --no-docs --skip-installed rackcheck-lib
+          raco pkg install --auto --batch --no-docs --link --name rally-platform "$PWD/rally-platform"
+          raco link --name rally "$PWD"
+      - name: The manuals
+        env:
+          RALLY_HOST: headless
+        run: racket tools/manual-site.rkt site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: pages
+        uses: actions/deploy-pages@v5
