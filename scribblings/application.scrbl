@@ -174,6 +174,8 @@ with each. Call it when the program has started.}
               @defproc[(recovery-discard! [recovery recovery?]) void?]{})]{A copy: the file it is of, or @racket[#f]; when it was
 made, in seconds; and deleting it.}
 
+@include-section["document-set.scrbl"]
+
 @section[#:tag "settings"]{Settings}
 @declare-exporting[rally]
 @margin-note{Everything here may still change before the first stable release.}

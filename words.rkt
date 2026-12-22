@@ -34,7 +34,7 @@
    ;; a dialog's
    'cancel "Cancel" 'ok "OK"
    ;; a document's (host/documents.rkt): its actions, and what is asked and told of it
-   'untitled "Untitled" 'new "New" 'open "Open\u2026" 'save "Save" 'save-as "Save As\u2026" 'close "Close"
+   'untitled "Untitled" 'new "New" 'open "Open\u2026" 'save "Save" 'save-as "Save As\u2026" 'close "Close" 'close-tab "Close Tab"
    'save-changes "Save the changes to \u201C~a\u201D?" 'changes-lost "They are lost if you don\u2019t save them." 'dont-save "Don\u2019t Save"
    'cannot-open "\u201C~a\u201D cannot be opened." 'not-saved "\u201C~a\u201D was not saved."
    'changed-outside "\u201C~a\u201D was changed by another program." 'save-anyway "Save Anyway"

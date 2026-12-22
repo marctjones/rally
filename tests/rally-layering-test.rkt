@@ -173,6 +173,7 @@
    "theme/fluent-tokens.rkt" 5
    "host/window.rkt" 8
    "host/door.rkt" 8
+   "host/document-set.rkt" 8
    "host/documents.rkt" 8
    "host/print.rkt" 8
    "host/application.rkt" 8
