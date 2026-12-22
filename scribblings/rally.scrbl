@@ -304,7 +304,8 @@ layout or input, is defined with @racket[define-element]; do that when no compos
                             (code:line #:edits (lambda (el) edits))
                             (code:line #:cursor (lambda (el x y) shape))
                             (code:line #:drag (lambda (el x y) drag)) (code:line #:drop (lambda (el) target))
-                            (code:line #:outline (lambda (el w h) rect))])]{
+                            (code:line #:outline (lambda (el w h) rect))
+                            (code:line #:overflow (lambda (el) distance))])]{
 Defines the constructor @racket[name], the predicate @racketidfont{name?} and the descriptor
 @racketidfont{name-type}. An element that shows text or rows must give @racket[#:semantics].
 
@@ -329,6 +330,10 @@ While the element is pressed it is asked wherever the pointer has got to.
 
 @racket[#:outline] gives the box that the element's look draws, inside its bounds of @racket[w] by @racket[h], when that is
 not all of them, as where there is room for a focus ring. The element's shadow follows it.
+
+@racket[#:overflow] says how far outside its bounds the painter draws, on every side, as for a ring round what has the focus.
+It is @racket[0] unless given, and may depend on the element's properties, states and style. Rally then repaints that far out. The
+element takes no more room and no more of the pointer for it, and a container that clips cuts it.
 
 @racket[#:drag] and @racket[#:drop] are for a type that drags or takes something by itself, as a dock's tabs do
 (@secref["drag"]). They give a @racket[drag] and a @racket[drop-target], or @racket[#f]. The keywords of the same names, which every

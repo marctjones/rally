@@ -177,6 +177,49 @@
   (root-pointer! (headless-root hl) 'wheel 60 60 #:dy -1)
   (check-whole hl "scrolled"))
 
+;; A ring 3 px outside what has the focus, whichever way the type is painted.
+(define (ring-width el) (if (has-state? el 'focused) 3 0))
+(define (paint-ringed el g w h)
+  (fill-rect! g (property el 'tint) 0 0 w h)
+  (when (has-state? el 'focused) (stroke-rounded-rect! g "black" 2 -2 -2 (+ w 4) (+ h 4) 4)))
+(define-element ringed
+  #:properties (properties [tint "red" paint])
+  #:focusable? #t #:paint paint-ringed #:overflow ring-width)
+(define-element ringed-boundary
+  #:properties (properties [tint "red" paint])
+  #:focusable? #t #:paint paint-ringed #:overflow ring-width #:repaint-boundary? #t)
+(define-element ringed-differing
+  #:properties (properties [tint "red" paint])
+  #:focusable? #t #:paint paint-ringed #:overflow ring-width #:damage-differences? #t)
+
+(test-case "what a painter draws outside its element's bounds, as far as its type says, comes and goes with it"
+  (for ([make (in-list (list ringed ringed-boundary ringed-differing))])
+    (define a (make #:width 40 #:height 20)) (define b (make #:width 40 #:height 20 #:tint "blue"))
+    (define held (row #:padding 10 a))
+    (define hl (make-headless (column #:padding 20 #:gap 4 #:align 'start held b) #:width 160 #:height 120))
+    (define (dark? x y) (< (grey (headless-bitmap hl) x y) 60))
+    (define before (bytes-of (headless-bitmap hl)))
+    (root-focus! (headless-root hl) a)
+    (check-whole hl "focused")
+    (check-true (dark? 50 28) "the ring is above the element")
+    (set-property! a 'tint "green")
+    (check-whole hl "painted again")
+    (set-property! held 'padding 14)
+    (check-whole hl "moved")
+    (set-property! held 'opacity 1/2)
+    (check-whole hl "in a group")
+    (set-property! held 'clip-children? #t)
+    (check-whole hl "clipped")
+    (root-focus! (headless-root hl) b)
+    (check-whole hl "the focus moved")
+    (set-property! b 'visible? #f)
+    (check-whole hl "hidden")
+    (set-property! b 'visible? #t) (set-property! held 'padding 10) (set-property! held 'opacity 1)
+    (set-property! held 'clip-children? #f) (set-property! a 'tint "red")
+    (root-focus! (headless-root hl) #f)
+    (check-whole hl "unfocused")
+    (check-equal? (bytes-of (headless-bitmap hl)) before "nothing of a ring is left")))
+
 (test-case "random changes to a tree of shadows and groups: the window is always whole"
   (define ((pick . xs)) (list-ref xs (random (length xs))))
   (define shadows (pick #f lift (list lift (shadow #:x -3 #:blur 2 #:color "#80FF0000")) 'shadow-flyout))

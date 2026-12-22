@@ -312,6 +312,8 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   damage too, cut by whatever clips the element; and a paint goes into an element whose shadows meet the damage though its
   bounds do not. A window with none pays for an empty table. `tests/rally-effects-test.rkt` makes random changes and
   compares each frame with one painted whole.
+- A type whose painter draws outside its bounds says how far with `#:overflow`, by its state and style (a ring round what
+  has the focus, #272). The same table holds it, so damage, a repaint boundary's clip and a group take it in.
 - A recorded list has both as operations (`shadow` and `opacity`), so a later backend draws them its own way.
 - High contrast has no shadow and plain outlines, by its effects and not by a test in a painter. The default theme uses
   them lightly: an outline for buttons, a shadow for menus, lists in popups and tooltips. One rule in a theme turns a
