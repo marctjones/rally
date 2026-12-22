@@ -66,8 +66,9 @@
 (define NSApplicationActivationPolicyAccessory 1)
 
 ;; RALLY_NO_ACTIVATE=1 (tests, benchmarks): never take the focus from the person at the machine: an
-;; accessory application (no Dock icon, no menu bar of its own), windows ordered in without
-;; becoming key.
+;; accessory application (no Dock icon, no menu bar of its own), windows ordered in without becoming key, which they
+;; cannot (backend.rkt), and beside the windows of the program in front: Stage Manager would put that one's away for them.
+;; They do come up over what is there. Behind it they would get no frames.
 (define no-activate? (or (equal? (getenv "RALLY_NO_ACTIVATE") "1") (equal? (getenv "RALLY_HIDDEN") "1")))
 ;; RALLY_HIDDEN=1 (the same, and more): nothing shows. Each window is where it would be, on its display, so it has
 ;; that display's link, scale and work area; but it is as good as transparent, lets the pointer through, and is left
@@ -79,14 +80,19 @@
 
 ;; Every window of the host comes on the screen by one of these three (tests/rally-layering-test.rkt).
 (define (conceal! nswin)
+  (when no-activate?
+    (tellv nswin setCollectionBehavior: #:type _NSUInteger (bitwise-ior (tell #:type _NSUInteger nswin collectionBehavior)
+                                                                        NSWindowCollectionBehaviorCanJoinAllApplications)))
   (when hidden?
     (tellv nswin setAlphaValue: #:type _CGFloat (/ 1.0 255.0))   ; not 0: that is a window nobody can see, which gets no frames
     (tellv nswin setHasShadow: #:type _BOOL #f)
     (tellv nswin setIgnoresMouseEvents: #:type _BOOL #t)
-    (tellv nswin setCollectionBehavior: #:type _NSUInteger (bitwise-ior NSWindowCollectionBehaviorTransient
+    (tellv nswin setCollectionBehavior: #:type _NSUInteger (bitwise-ior NSWindowCollectionBehaviorCanJoinAllApplications
+                                                                        NSWindowCollectionBehaviorTransient
                                                                         NSWindowCollectionBehaviorIgnoresCycle))))
 (define NSWindowCollectionBehaviorTransient (arithmetic-shift 1 3))
 (define NSWindowCollectionBehaviorIgnoresCycle (arithmetic-shift 1 6))
+(define NSWindowCollectionBehaviorCanJoinAllApplications (arithmetic-shift 1 18))   ; macOS 13; nothing before
 (define (show! nswin)
   (conceal! nswin)
   (if no-activate? (tellv nswin orderFrontRegardless) (tellv nswin makeKeyAndOrderFront: #f)))
@@ -305,11 +311,12 @@
           (tell #:type _BOOL (tell app mainMenu) performKeyEquivalent: e))
      (void)]
     [else (tellv target sendEvent: e)]))
+;; By main and not by key: with RALLY_NO_ACTIVATE no window can become key. A popup's panel can become neither.
 (define (frontmost-window)
   (define ws (tell app orderedWindows))
   (for/first ([i (in-range (tell #:type _NSUInteger ws count))]
               #:when (let ([w (tell ws objectAtIndex: #:type _NSUInteger i)])
-                       (and (tell #:type _BOOL w isVisible) (tell #:type _BOOL w canBecomeKeyWindow))))
+                       (and (tell #:type _BOOL w isVisible) (tell #:type _BOOL w canBecomeMainWindow))))
     (tell ws objectAtIndex: #:type _NSUInteger i)))
 
 ;; ---- the queue of host events ----------------------------------------------------------------------

@@ -5610,7 +5610,7 @@ On Linux and Windows a screen reader needs the library in @filepath{native/rally
 what is missing.
 
 With @envvar{RALLY_NO_ACTIVATE} set to @tt{1}, a program on macOS or Windows opens its windows without taking the keyboard from the
-one in front. It is for tests.
+one in front. They still come up over it. It is for tests.
 
 While the edge of a window is dragged or a native menu is open, macOS and Windows run a loop of their own, and Rally keeps
 timers and threads running inside it, by a way that Racket does not document. With @envvar{RALLY_NO_TURNS} set to @tt{1} it does
