@@ -5,7 +5,7 @@
 (require rackunit racket/list racket/place
          "../element.rkt" "../signal.rkt" "../invoker.rkt" "../layout.rkt" "../root.rkt" "../dock-layout.rkt" "../view-data.rkt"
          "../elements/dock.rkt" "../elements/popup.rkt" "../elements/signal-view.rkt" "../elements/text.rkt"
-         "../controls/place-view.rkt" "../host/headless.rkt" "../theme/default.rkt")
+         "../controls/data-grid.rkt" "../controls/place-view.rkt" "../grid-source.rkt" "../host/headless.rkt" "../theme/default.rkt")
 
 (define (show . kids) (make-headless (apply column kids) #:theme light-theme))
 (define (top hl) (root-element (headless-root hl)))
@@ -178,6 +178,28 @@
   (collect-garbage) (collect-garbage)
   (check-false (weak-box-value gone))
   (check-equal? (signal-observer-count s) 0))
+
+(test-case "a data grid's cell bar catches up with it, and what watches the grid goes with it"
+  (define cell (signal "one")) (define revision (signal 0))
+  (define (make)
+    (data-grid #:source (grid-source #:rows (lambda () 1) #:columns (lambda () 1) #:ref (lambda (r c) (signal-peek cell)))
+               #:revision revision #:selection (grid-selection 0 0 0 0)))
+  (define hl (show (text "stays")))
+  (define (bar-text dg) (property (data-grid-cell-bar dg) 'text))
+  (define gone
+    (let ([dg (make)])
+      (append-child! (top hl) dg) (headless-frame! hl)
+      (check-equal? (bar-text dg) "one")
+      (take-out! dg) (headless-frame! hl)
+      (signal-set! cell "two") (signal-set! revision 1)
+      (check-equal? (bar-text dg) "one")
+      (append-child! (top hl) dg) (headless-frame! hl)
+      (check-equal? (bar-text dg) "two")
+      (take-out! dg) (headless-frame! hl)
+      (make-weak-box dg)))
+  (collect-garbage) (collect-garbage)
+  (check-false (weak-box-value gone))
+  (check-equal? (signal-observer-count revision) 0))
 
 (test-case "a place view reads its channel while it is in a root, and loses nothing out of it"
   (define-values (here there) (place-channel))

@@ -256,6 +256,16 @@
   (drain! b)
   (check-false got "cancelled"))
 
+(test-case "an alert or a file dialog over no window is asked of the backend all the same (#75)"
+  (define-values (b _ctl) (make-test-backend))
+  (define got '())
+  (parameterize ([current-choice-answer (lambda (message buttons) 1)]
+                 [current-file-choice (lambda _ (list "/tmp/a.md"))])
+    (native-window-ask-choice! b "Try again?" '("Yes" "No") (lambda (i) (set! got (cons i got))))
+    (native-window-choose-file! b 'open (lambda (p) (set! got (cons p got)))))
+  (drain! b)
+  (check-equal? got '(("/tmp/a.md") 1)))
+
 (test-case "the displays, and full screen on one of them: the root takes the display's size, and back"
   (define two (list (host-screen 0 0 1440 900 2) (host-screen 1440 0 1920 1080 1)))
   (define-values (b ctl) (make-test-backend #:screens two))

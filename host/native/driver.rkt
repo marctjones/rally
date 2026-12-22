@@ -20,10 +20,10 @@
 ;;   (native-clipboard-text b)  (native-set-clipboard-text! b s)   the system clipboard, plain text
 ;;   (native-window-choose-file! w mode on-done #:title #:directory #:name #:filters #:multiple?)
 ;;       an open ('open) or save ('save) dialog over w; on-done gets a list of path strings, or #f
-;;       when cancelled, on the host's thread
+;;       when cancelled, on the host's thread. For w a backend, the dialog stands alone, over no window
 ;;   (native-window-ask-choice! w message buttons on-done #:title #:detail #:default)
 ;;       the OS's alert over w (1 to 3 buttons); on-done gets the chosen button's index, or #f when
-;;       dismissed, on the host's thread
+;;       dismissed, on the host's thread. For w a backend, it stands alone, as a dialog does
 ;;   (native-host-wait b start) -> v   start: (done -> any); runs b's loop until (done v) is
 ;;       called, then returns v. The modal pattern (an alert's answer, before Quit goes on); it may
 ;;       be called from a handler the loop is running, and nests.
@@ -44,8 +44,8 @@
 (provide
  (contract-out
   [open-native-window (->* (backend? element?)
-                           (#:title string? #:width real? #:height real? #:theme any/c
-                            #:follow-appearance (or/c #f (-> (or/c 'light 'dark) any/c))
+                           (#:title string? #:width real? #:height real? #:theme (or/c #f theme/c)
+                            #:follow-appearance (or/c #f (-> (or/c 'light 'dark) (or/c #f theme/c)))
                             #:can-close? (-> any/c) #:on-close (-> any) #:on-activate (-> boolean? any))
                            native-window?)]
   [native-window? (-> any/c boolean?)]
@@ -64,12 +64,13 @@
   [native-clipboard-text (-> backend? (or/c #f string?))]
   [native-screens (-> backend? (listof host-screen?))]
   [native-set-clipboard-text! (-> backend? string? void?)]
-  [native-window-ask-choice! (->* (native-window? string? (listof string?) (-> (or/c #f exact-nonnegative-integer?) any))
+  [native-window-ask-choice! (->* ((or/c native-window? backend?) string? (listof string?) (-> (or/c #f exact-nonnegative-integer?) any))
                                   (#:title (or/c #f string?) #:detail (or/c #f string?)
                                    #:default (or/c #f exact-nonnegative-integer?))
                                   void?)]
   [native-host-wait (-> backend? (-> (-> any/c void?) any) any/c)]
-  [native-window-choose-file! (->* (native-window? (or/c 'open 'save 'folder) (-> (or/c #f (listof string?)) any))
+  [native-window-choose-file! (->* ((or/c native-window? backend?) (or/c 'open 'save 'folder)
+                                    (-> (or/c #f (listof string?)) any))
                                    (#:title (or/c #f string?) #:directory (or/c #f path-string?)
                                     #:name (or/c #f string?) #:filters (listof (list/c string? (listof string?)))
                                     #:multiple? boolean?)
@@ -303,25 +304,27 @@
 
 ;; token -> on-done, for the file dialogs that are open
 (define choosers (make-hasheq))
-(define (native-window-choose-file! nw mode on-done #:title [title #f] #:directory [dir #f] #:name [name #f]
+(define (dialog-owner w)
+  (cond [(native-window? w) (values (native-window-backend w) (native-window-handle w))]
+        [else (ensure-started! w) (values w #f)]))
+(define (native-window-choose-file! w mode on-done #:title [title #f] #:directory [dir #f] #:name [name #f]
                                     #:filters [filters '()] #:multiple? [multiple? #f])
   (define token (gensym 'choose))
   (hash-set! choosers token on-done)
-  ((backend-choose-file! (native-window-backend nw)) (native-window-handle nw) mode title
-                                                     (and dir (path->string (path->complete-path dir))) name filters
-                                                     (and multiple? (eq? mode 'open)) token)
+  (define-values (b handle) (dialog-owner w))
+  ((backend-choose-file! b) handle mode title (and dir (path->string (path->complete-path dir))) name filters
+                            (and multiple? (eq? mode 'open)) token)
   (void))
 
 ;; token -> on-done, as for file dialogs
-(define (native-window-ask-choice! nw message buttons on-done #:title [title #f] #:detail [detail #f]
+(define (native-window-ask-choice! w message buttons on-done #:title [title #f] #:detail [detail #f]
                                    #:default [default #f])
   (unless (<= 1 (length buttons) 3)
     (raise-argument-error 'native-window-ask-choice! "a list of 1 to 3 button labels" buttons))
   (define token (gensym 'ask))
   (hash-set! choosers token on-done)
-  ((backend-ask-choice! (native-window-backend nw)) (native-window-handle nw) message detail buttons
-                                                    (and default (< default (length buttons)) default)
-                                                    title token)
+  (define-values (b handle) (dialog-owner w))
+  ((backend-ask-choice! b) handle message detail buttons (and default (< default (length buttons)) default) title token)
   (void))
 
 ;; A nested loop: each turn may run handlers that call native-host-wait again; each returns when
