@@ -10,6 +10,9 @@ Fixes for what the test suite found in 0.6, and for a freeze found on the way.
 
 - This version also holds unfinished work for 0.7: touch, pens and gestures, input methods on Linux, Skia for Linux and Windows,
   and rewritten parts of the Windows host. It has been compiled, and is not known to have run on Linux or Windows.
+- Skia, the screen reader library and the search library can be installed ready built, from
+  [rally-native-0.6.1](https://github.com/marctjones/rally/releases/tag/rally-native-0.6.1). The manual says how. Rally draws with
+  Skia wherever its library is installed.
 - 35 of the suite's files failed on 0.6. On a Mac, on the headless host, 34 of them pass on this version. The other one,
   the search test of `rally-platform`, needs Rally's SQLite library, which that Mac did not have.
 - The 94 files that passed on 0.6 were not run again by themselves. Most of them ran inside the check for stale drawing, which
