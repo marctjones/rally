@@ -138,7 +138,7 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 | Layer | What | Modules |
 | --- | --- | --- |
 | 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/metal.rkt`, `private/shaped-text.rkt`, `cairo/`, `skia/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `platform-lib.rkt`, `private/recovery.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt` |
-| 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, and what a text's decorations say (section 11, C2) | `property.rkt`, `drag.rkt`, `text-span.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `settings.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/look-properties.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
+| 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, what a text's decorations say (section 11, C2), and what a host service is | `property.rkt`, `drag.rkt`, `host/service.rkt`, `text-span.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `settings.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/look-properties.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `items.rkt`, `arriving.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `private/inspection.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `describe.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `private/text-drag.rkt`, `controls/description-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `controls/text-area.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/dialog.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
@@ -810,8 +810,19 @@ the default is the native host of the OS. Only the chosen host's modules are ins
 Underneath, `host/native/driver.rkt` does everything that is the same on every OS (the root, the frame at
 the window's scale, frame pacing, input routing, the accessibility session), over a backend from
 `host/native/backend.rkt`: a struct of procedures, one per OS, that only translates and queues. The OS calls a
-backend from its own loop, often in atomic mode; the driver's thread syncs on the backend's event and pumps it. New
-backend fields are appended last because the struct is positional. `host/native/test-backend.rkt` is the headless
+backend from its own loop, often in atomic mode; the driver's thread syncs on the backend's event and pumps it. Its
+fields are windows and the loop, and no more are added (#38).
+
+**Host services** (`host/service.rkt`): whatever else a system offers (a formatted clipboard, notifications, a print
+dialog, glass behind a window) is a value a host has or lacks. A service is a struct of procedures with
+`prop:host-service`, in a module of its own with its contract, a headless stand-in and the functions a program calls.
+A backend's last field lists the ones it has, and the test backend takes stand-ins (`#:services`). `(host-service pred)`
+gives the running host's, or `#f` when it lacks it or no host has started; asking starts none unless `#:start? #t`.
+What the system says unasked comes back as a `(host-call thunk)` event, which the driver runs on the interface thread
+knowing nothing of the service, and a program's procedure goes through `host-callback` so it runs as its event. So a
+new service changes no file of the interface, the driver or another service: it is one new module and one line in each
+host that has it. The older fields that are services (plain clipboard, dialogs, popups, drag) move as each is next
+changed. `host/native/test-backend.rkt` is the headless
 OS. `host/headless.rkt` is the older offscreen host for tests of one tree. Host checks that need a real desktop run
 in child processes from `tests/macos/`, `tests/linux/`, `tests/windows/` and `tests/headless/`.
 

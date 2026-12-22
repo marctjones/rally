@@ -109,6 +109,7 @@
   ("elements/toolbar-panel.rkt" internal)   ; controls/toolbar.rkt's own
   ("fonts.rkt" internal)
   ("text-flow.rkt" internal)
+  ("host/service.rkt" internal)         ; host services as values (#38): for a service's own module
   ("platform-lib.rkt" internal)         ; rally-platform's services, for Rally's own modules
   ("cairo/" internal)
   ("skia/" internal)
