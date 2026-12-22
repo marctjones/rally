@@ -2,6 +2,8 @@
 ;; Rally (owner's name, 2026-12-20): a widget toolkit for Racket, drawn through racket/draw. It requires nothing of
 ;; Rackmac; Rackmac depends on it.
 (define collection "rally")
+;; Beta until the owner says that it is 1.0 (2026-12-22)
+(define version "0.1")
 ;; Racket 9: task-view's work runs on a parallel thread (thread's #:pool)
 (define deps '(("base" #:version "9.0") "draw-lib"
                "rackunit-lib"))   ; rally/test, the kit for an application's tests
