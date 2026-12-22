@@ -20,7 +20,7 @@
 (define inter-files (list (build-path fonts-dir "Inter-Regular.ttf") (build-path fonts-dir "Inter-SemiBold.ttf")))
 
 (define (register-font-file! path family)
-  ((drawing-backend-add-font! (current-drawing-backend)) (path->complete-path path) family))
+  (add-font-file! (path->complete-path path) family))
 
 ;; by backend: the name, or #f
 (define inter (make-weak-hasheq))

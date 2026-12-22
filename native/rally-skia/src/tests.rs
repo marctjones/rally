@@ -276,3 +276,50 @@ fn the_gpu_draws_what_the_processor_does() {
         assert_eq!(rs_gpu_paint(texture, W as i32, H as i32, 1.0, dot.as_ptr(), dot.len(), null(), 0, 1), usize::MAX);
     }
 }
+
+/// what a call that keeps bytes for its caller answers
+fn kept(call: impl FnOnce(*mut *const u8) -> usize) -> Vec<u8> { unsafe { let mut p = null(); let n = call(&mut p); many(p, n).to_vec() } }
+
+#[test]
+fn a_picture_comes_back_from_a_file() {
+    let px: Vec<u8> = [[0, 0, 255, 255], [128, 64, 0, 128], [0, 0, 0, 0], [9, 8, 7, 255]].concat();
+    let file = kept(|out| unsafe { rs_encode(px.as_ptr(), 2, 2, 8, 0, out) });
+    assert!(file.starts_with(b"\x89PNG"), "{}", why());
+    let mut size = [0; 2];
+    assert_eq!(kept(|out| unsafe { rs_decode(file.as_ptr(), file.len(), size.as_mut_ptr(), out) }), px);
+    assert_eq!(size, [2, 2]);
+    // what lets the ground through is on white in a JPEG
+    let clear = [0u8; 4 * 64];
+    let file = kept(|out| unsafe { rs_encode(clear.as_ptr(), 8, 8, 32, 1, out) });
+    let back = kept(|out| unsafe { rs_decode(file.as_ptr(), file.len(), size.as_mut_ptr(), out) });
+    assert!(back.len() == 256 && back.iter().all(|b| *b > 250), "{}", why());
+    assert!(kept(|out| unsafe { rs_decode(b"no picture".as_ptr(), 10, size.as_mut_ptr(), out) }).is_empty());
+}
+
+#[test]
+fn a_cleared_part_is_transparent() {
+    let s = Shot::of(&[16.0, 10.0, 10.0, 20.0, 20.0]);
+    let alpha = |x: usize, y: usize| s.0[4 * (x + y * W) + 3];
+    assert_eq!([alpha(9, 10), alpha(10, 10), alpha(29, 29), alpha(30, 29)], [255, 0, 0, 255]);
+}
+
+#[test]
+fn families_in_order_and_features() {
+    shape(&[plain("a")], -1.0, -1);     // makes Inter known
+    let names = String::from_utf8(kept(|out| unsafe { rs_families(out) })).unwrap();
+    assert!(names.lines().any(|n| n == "Inter") && names.lines().count() > 1);
+    let width = |family: &str| {
+        let words = [4.0, 20.0, 400.0, family.len() as f64, 0.0, -1.0, 0.0, 0.0, 0.0];
+        let mut out = [0.0; 20];
+        assert!(unsafe { rs_shape(b"1171".as_ptr(), 4, words.as_ptr(), 1, family.as_ptr(), family.len(), -1.0, 0, out.as_mut_ptr(), 20) } > 0, "{}", why());
+        out[6]
+    };
+    assert_eq!(width("No Such Font,Inter"), width("Inter"));
+    assert!(width("Inter\0tnum=1") > width("Inter") + 1.0, "figures of one width");
+}
+
+#[test]
+fn text_shaped_on_one_thread_is_drawn_on_another() {
+    let id = std::thread::spawn(|| shape(&[plain("word")], -1.0, 0).0).join().unwrap();
+    assert!(Shot::of(&text_op(id, BLACK)).count(|p| p.0 < 100) > 20);
+}

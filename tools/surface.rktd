@@ -106,6 +106,7 @@
   ("fonts.rkt" internal)
   ("text-flow.rkt" internal)
   ("cairo/" internal)
+  ("skia/" internal)
   ("look.rkt" internal)                 ; but see names: what a canvas needs to draw a label as a control does
   ("field-model.rkt" internal))
 

@@ -1,0 +1,140 @@
+#lang racket/base
+;; A display list (gfx.rkt) as the words the Skia library draws it by (layer 0); native/rally-skia/src/frame.rs says what they
+;; are.
+;;
+;;   (make-words)              an empty buffer of them
+;;   (words-count ws)          how many it holds; (words-data ws) the f64vector they are at the start of
+;;   (put-clear! ws r)         makes a rectangle transparent
+;;   (put-list! ws ops)        draws a list. The words name shaped text and pictures by ids that are good while ops is held
+(require racket/contract/base racket/list ffi/vector
+         "../color.rkt" "../geom.rkt" "../paint.rkt" "../path.rkt" "../picture.rkt" (submod "../picture.rkt" stored)
+         "../private/shaped-text.rkt" "library.rkt" "kept.rkt" "text.rkt")
+(provide (contract-out
+          [make-words (-> words?)]
+          [words-count (-> words? exact-nonnegative-integer?)]
+          [words-data (-> words? f64vector?)]
+          [put-clear! (-> words? rect? void?)]
+          [put-list! (-> words? list? void?)]))
+
+(struct words (data count) #:mutable #:constructor-name new-words)
+(define (make-words) (new-words (make-f64vector 1024) 0))
+(define (put-word! ws v)
+  (define n (words-count ws))
+  (when (= n (f64vector-length (words-data ws)))
+    (define larger (make-f64vector (* 2 n)))
+    (for ([i (in-range n)]) (f64vector-set! larger i (f64vector-ref (words-data ws) i)))
+    (set-words-data! ws larger))
+  (f64vector-set! (words-data ws) n (real->double-flonum v))
+  (set-words-count! ws (add1 n)))
+(define-syntax-rule (put! ws v ...) (begin (put-word! ws v) ...))
+;; the fields of op from the i-th on, all numbers
+(define (put-fields! ws op i) (for ([v (in-vector op i)]) (put-word! ws v)))
+
+(define (put-clear! ws r) (put! ws 16 (rect-x r) (rect-y r) (rect-w r) (rect-h r)))
+
+(define (put-list! ws ops)
+  (for ([op (in-list ops)])
+    (define (at i) (vector-ref op i))
+    (case (at 0)
+      [(fill-rect) (put! ws 1) (put-paint! ws (at 1) (at 2) (at 3) (at 4) (at 5)) (put-fields! ws op 2)]
+      [(fill-rounded-rect)
+       (put! ws 2)
+       (put-paint! ws (at 1) (at 2) (at 3) (at 4) (at 5))
+       (put! ws (at 2) (at 3) (at 4) (at 5) (corner (at 6) (at 4) (at 5)))]
+      [(stroke-line) (put! ws 3 0 (color-word (at 1))) (put-fields! ws op 2)]
+      [(stroke-rect) (put! ws 4) (put-outline-paint! ws op) (put-fields! ws op 2)]
+      [(stroke-rounded-rect)
+       (put! ws 5)
+       (put-outline-paint! ws op)
+       (put! ws (at 2) (at 3) (at 4) (at 5) (at 6) (corner (at 7) (at 5) (at 6)))]
+      [(fill-path) (put-path! ws (at 1) (outline-of (at 2)) (at 3) (at 4))]
+      [(text)
+       (define text (at 1))
+       (unless (eq? (shaped-text-engine text) engine)
+         (raise-arguments-error 'skia "text that another drawing backend shaped; a backend is chosen before the first text"
+                                "shaped by" (shaped-text-engine text)))
+       (put! ws 7 (handle-id (shaped-text-handle text)) (or (at 2) -1) (at 3) (at 4) (if (at 5) (color-word (at 5)) #xFF000000))]
+      [(image)
+       (define p (at 1))
+       (define-values (w h) (picture-size p))
+       (define part (or (at 4) (list 0 0 w h)))
+       (define size (or (at 5) (cons (third part) (fourth part))))
+       (put-picture! ws p (at 2) (at 3) (car size) (cdr size) part)]
+      [(image-scaled)
+       (define-values (w h) (picture-size (at 1)))
+       (put-picture! ws (at 1) (at 2) (at 3) (at 4) (at 5) (list 0 0 w h))]
+      [(smoothing) (put! ws 15 (case (at 1) [(aligned) 0] [(smoothed) 1] [else 2]))]
+      [(shadow)
+       (when (and (> (at 4) 0) (> (at 5) 0))
+         (for ([s (in-list (reverse (at 1)))])
+           (put! ws 8 (color-word (shadow-color s)) (shadow-x s) (shadow-y s) (shadow-blur s) (shadow-spread s))
+           (put-fields! ws op 2)))]
+      [(glass)
+       (put! ws 14 (at 1) (at 2) (at 3) (at 4) (at 5) (at 6) (at 7) (color-word (at 8)))]
+      [(clip) (put! ws 9 (at 1) (at 2) (at 3) (at 4)) (put-group! ws (at 5))]
+      [(translate) (put! ws 10 (at 1) (at 2)) (put-group! ws (at 3))]
+      [(opacity)
+       (cond [(zero? (at 1)) (void)]
+             ;; no need of a picture of its own
+             [(= (at 1) 1) (put! ws 10 0 0) (put-group! ws (at 6))]
+             [else (put! ws 11 (at 1) (at 2) (at 3) (at 4) (at 5)) (put-group! ws (at 6))])]
+      [else (raise-argument-error 'put-list! "a display-list operation" op)])))
+(define (put-group! ws ops)
+  (put-list! ws ops)
+  (put! ws 12))
+
+;; a radius below 0 is a part of the shorter side, as racket/draw has it
+(define (corner radius w h) (if (negative? radius) (* (- radius) (min w h)) radius))
+
+;; A paint, over the box of the shape it fills.
+(define (put-paint! ws paint x y w h)
+  (cond
+    [(linear-gradient? paint)
+     (define from (linear-gradient-from paint))
+     (define-values (x0 dx)
+       (case from [(left top-left bottom-left) (values x w)] [(right top-right bottom-right) (values (+ x w) (- w))] [else (values x 0)]))
+     (define-values (y0 dy)
+       (case from [(top top-left top-right) (values y h)] [(bottom bottom-left bottom-right) (values (+ y h) (- h))] [else (values y 0)]))
+     (define across (sqrt (+ (* dx dx) (* dy dy))))
+     (define part (if (and (linear-gradient-length paint) (> across 0)) (/ (linear-gradient-length paint) across) 1))
+     (put! ws 1 x0 y0 (+ x0 (* part dx)) (+ y0 (* part dy)))
+     (put-stops! ws paint)]
+    [(radial-gradient? paint)
+     (define center (radial-gradient-center paint))
+     (put! ws 2 (+ x (* w (car center))) (+ y (* h (cdr center))) (* (max w h) (radial-gradient-radius paint)))
+     (put-stops! ws paint)]
+    [else (put! ws 0 (color-word paint))]))
+(define (put-stops! ws gradient)
+  (define stops (gradient-stops gradient))
+  (put! ws (length stops))
+  (for ([s (in-list stops)]) (put! ws (car s) (color-word (cdr s)))))
+;; an outline's paint runs over the box round all of it
+(define (put-outline-paint! ws op)
+  (define width (vector-ref op 2)) (define half (/ width 2))
+  (put-paint! ws (vector-ref op 1) (- (vector-ref op 3) half) (- (vector-ref op 4) half) (+ (vector-ref op 5) width) (+ (vector-ref op 6) width)))
+
+;; A path's words, and the box round its points. Kept while the path is.
+(struct outline (words x y w h))
+(define outlines (make-weak-hasheq))
+(define (outline-of path) (hash-ref! outlines path (lambda () (make-outline (path-steps path)))))
+(define (make-outline steps)
+  (define ends (for/list ([s (in-list steps)] #:unless (eq? (car s) 'close)) (cdr s)))
+  (define-values (xs ys)
+    (for*/fold ([xs '()] [ys '()]) ([ns (in-list ends)] [i (in-range 0 (length ns) 2)]) (values (cons (list-ref ns i) xs) (cons (list-ref ns (add1 i)) ys))))
+  (define (span vs) (if (null? vs) (values 0 0) (values (apply min vs) (- (apply max vs) (apply min vs)))))
+  (define-values (x w) (span xs)) (define-values (y h) (span ys))
+  (outline (append* (for/list ([s (in-list steps)]) (cons (case (car s) [(move) 0] [(line) 1] [(curve) 2] [else 3]) (cdr s)))) x y w h))
+(define (put-path! ws paint o dx dy)
+  (put! ws 6)
+  (put-paint! ws paint (+ dx (outline-x o)) (+ dy (outline-y o)) (outline-w o) (outline-h o))
+  (put! ws dx dy (length (outline-words o)))
+  (for ([v (in-list (outline-words o))]) (put-word! ws v)))
+
+;; The library's copy of a picture. Kept while the picture is.
+(define pictures (make-weak-hasheq))
+(define (picture-id p)
+  (kept-id (hash-ref! pictures p (lambda () (keep (rs-image (picture-stored p) (picture-wide p) (picture-high p)))))))
+;; part: of the picture, in its own units
+(define (put-picture! ws p x y w h part)
+  (put! ws 13 (picture-id p) x y w h)
+  (for ([v (in-list part)]) (put-word! ws (* v (picture-scale p)))))

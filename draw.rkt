@@ -6,7 +6,7 @@
  (only-in "color.rkt" color->hex color-over color-shade color-with-alpha color/c contrast-ratio parse-color relative-luminance rgba rgba-alpha rgba-blue rgba-green rgba-red rgba?)
  (only-in "font.rkt" font font-families font-features font-size font-slant font-weight font-with font?)
  (only-in "geom.rkt" constraints constraints-bounded-h? constraints-bounded-w? constraints-clamp constraints-deflate constraints-max-h constraints-max-w constraints-min-h constraints-min-w constraints-tight? constraints-with-max constraints? loose max-damage merge-damage place-rect popup-position rect rect-bottom rect-contains? rect-empty? rect-h rect-intersect rect-right rect-translate rect-union rect-w rect-x rect-y rect? round-edge size size-h size-w size? tight unbounded)
- (only-in "gfx.rkt" call-with-clip call-with-opacity call-with-translation draw-image! draw-image-scaled! draw-shadow! fill-path! fill-rect! fill-rounded-rect! gfx-backing-scale gfx-set-smoothing! gfx-size gfx? read-picture render-picture stroke-line! stroke-rect! stroke-rounded-rect! write-pdf write-picture)
+ (only-in "gfx.rkt" call-with-clip call-with-opacity call-with-translation draw-image! draw-image-scaled! draw-shadow! fill-path! fill-rect! fill-rounded-rect! gfx-backing-scale gfx-set-smoothing! gfx-size gfx? read-picture render-picture stroke-line! stroke-rect! stroke-rounded-rect! use-drawing-backend! write-pdf write-picture)
  (only-in "icon.rkt" draw-icon! icon-mirrors? icon-name? icon-names)
  (only-in "look.rkt" draw-label! fit-text ink text-size)
  (only-in "paint.rkt" gradient-stops gradient? linear-gradient linear-gradient-from linear-gradient-length linear-gradient? paint/c radial-gradient radial-gradient-center radial-gradient-radius radial-gradient? resolve-roles shadow shadow-blur shadow-color shadow-reach shadow-spread shadow-x shadow-y shadow? shadows/c side/c stops/c)
@@ -177,6 +177,7 @@
  text-size
  tight
  unbounded
+ use-drawing-backend!
  write-pdf
  write-picture)
 ;; no longer here: using one is an error that says what to write instead

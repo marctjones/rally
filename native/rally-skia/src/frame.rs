@@ -9,13 +9,14 @@
 //!   9 clip x y w h     10 move the origin dx dy     11 as one picture  alpha x y w h     12 ends the last 9, 10 or 11
 //!  13 picture    id x y w h, and the part of it, x y w h in its own pixels
 //!  14 glass      x y w h radius sigma saturation tint     what is under it, blurred, its colours stronger or weaker, then the tint
-//!  15 edges      0 on whole pixels, 1 smoothed, 2 neither
+//!  15 edges      0 on whole pixels, 1 smoothed, 2 neither; a page has no pixels, so there it is always 1
+//!  16 clear      x y w h                  makes it transparent
 //!
 //! A paint is 0 colour | 1 x0 y0 x1 y1 stops | 2 x y radius stops; stops are how many, then a place (0 to 1) and a colour
 //! for each. A colour is 0xAARRGGBB.
 use crate::{text::Mark, State};
 use skia_safe::{
-    canvas::{SaveLayerRec, SrcRectConstraint}, color_filters, image_filters, images, surfaces, BlurStyle, Canvas, ClipOp, Color,
+    canvas::{SaveLayerRec, SrcRectConstraint}, color_filters, image_filters, images, surfaces, BlendMode, BlurStyle, Canvas, ClipOp, Color,
     ColorMatrix, Data, FilterMode, IRect, Image, ImageFilter, MaskFilter, Paint, PaintStyle, PathBuilder, PathFillType, Pixmap, Point, RRect, Rect,
     SamplingOptions, Shader, TileMode,
 };
@@ -91,7 +92,7 @@ impl Snap {
 
 /// None when the list cannot be read; `start` is then the operation that was wrong.
 fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, start: &mut usize) -> Option<()> {
-    let mut edges = Edges::Whole;
+    let mut edges = if on == On::Paper { Edges::Smooth } else { Edges::Whole };
     let mut open: Vec<(Edges, bool)> = Vec::new();     // the edges to go back to, and whether it is a picture of its own
     while r.at < r.ops.len() {
         *start = r.at;
@@ -163,7 +164,11 @@ fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, start: &mut usize) ->
                 let layered = open.iter().any(|g| g.1);
                 glass(c, rect(o), o[4] as f32, o[5].max(0.0) as f32, o[6] as f32, color(o[7]), if on == On::Pixels && layered { On::Gpu } else { on });
             }
-            15 => edges = match r.n()? as i32 { 0 => Edges::Whole, 1 => Edges::Smooth, 2 => Edges::Hard, _ => return None },
+            15 => {
+                let told = match r.n()? as i32 { 0 => Edges::Whole, 1 => Edges::Smooth, 2 => Edges::Hard, _ => return None };
+                if on != On::Paper { edges = told }
+            }
+            16 => { let mut p = Paint::default(); p.set_blend_mode(BlendMode::Clear); c.draw_rect(rect(r.take(4)?), &p); }
             _ => return None,
         }
     }

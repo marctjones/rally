@@ -167,7 +167,7 @@
   ;; a native backend (host/gtk/, host/cocoa/, host/win32/) is OS calls under the driver's interface: layer 3
   ;; and the gallery's pages (demo/gallery/), the example applications (demo/apps/) and the tutorial's programs (demo/tutorial/): layer 9
   (cond [(hash-ref layers rel #f)]
-        [(string-prefix? rel "cairo/") 0]
+        [(or (string-prefix? rel "cairo/") (string-prefix? rel "skia/")) 0]
         [(string-prefix? rel "demo/gallery/") 9]
         [(string-prefix? rel "demo/apps/") 9]
         [(string-prefix? rel "demo/tutorial/") 9]

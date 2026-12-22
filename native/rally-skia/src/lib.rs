@@ -1,8 +1,8 @@
 //! Skia behind a small C interface, for Rally's renderer. The README beside this says what each function takes.
-//! State is per thread: a thread's shaped text and pictures are its own. Nothing here unwinds into its caller: a panic
-//! becomes the function's "could not" answer, and rs_error says why.
-use skia_safe::{images, surfaces, AlphaType, ColorType, Data, Image, ImageInfo};
-use std::{cell::RefCell, collections::HashMap, ffi::c_int, panic, slice};
+//! Any thread may call: shaped text, pictures and fonts are shared, and one lock lets one call at them at a time. Nothing here
+//! unwinds into its caller: a panic becomes the function's "could not" answer, and rs_error says why.
+use skia_safe::{images, surfaces, AlphaType, Color, ColorType, Data, EncodedImageFormat, Image, ImageInfo};
+use std::{cell::RefCell, collections::HashMap, ffi::c_int, panic, slice, sync::{LazyLock, Mutex, PoisonError}};
 
 mod frame;
 #[cfg(target_os = "macos")]
@@ -11,30 +11,39 @@ mod gpu;
 mod tests;
 mod text;
 
-struct State { fonts: text::Fonts, texts: HashMap<u32, text::Shaped>, images: HashMap<u32, Image>, next: u32, error: String, pdf: Vec<u8> }
+struct State { fonts: text::Fonts, texts: HashMap<u32, text::Shaped>, images: HashMap<u32, Image>, next: u32 }
 impl State {
-    fn new() -> State { State { fonts: text::Fonts::new(), texts: HashMap::new(), images: HashMap::new(), next: 1, error: String::new(), pdf: Vec::new() } }
+    fn new() -> State { State { fonts: text::Fonts::new(), texts: HashMap::new(), images: HashMap::new(), next: 1 } }
     fn id(&mut self) -> u32 { let i = self.next; self.next += 1; i }
 }
-thread_local! { static STATE: RefCell<State> = RefCell::new(State::new()); }
+/// Skia's objects may go from thread to thread as long as one at a time uses them, which the lock sees to.
+struct Shared(State);
+unsafe impl Send for Shared {}
+static STATE: LazyLock<Mutex<Shared>> = LazyLock::new(|| Mutex::new(Shared(State::new())));
+thread_local! {
+    static ERROR: RefCell<String> = const { RefCell::new(String::new()) };
+    static KEPT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+/// Keeps bytes for the caller to copy, until this thread's next answer of this kind. -> their count
+unsafe fn keep(bytes: Vec<u8>, out: *mut *const u8) -> usize { KEPT.with(|k| { *k.borrow_mut() = bytes; let k = k.borrow(); *out = k.as_ptr(); k.len() }) }
 
-/// Runs f on the thread's state. What it says is wrong, and a panic, are kept for rs_error, and `bad` is the answer.
+/// Runs f on the state. What it says is wrong, and a panic, are kept for rs_error, and `bad` is the answer.
 fn with<R>(bad: R, f: impl FnOnce(&mut State) -> Result<R, String>) -> R {
-    let r = panic::catch_unwind(panic::AssertUnwindSafe(|| STATE.with(|s| f(&mut s.borrow_mut()))));
+    let r = panic::catch_unwind(panic::AssertUnwindSafe(|| f(&mut STATE.lock().unwrap_or_else(PoisonError::into_inner).0)));
     let error = match r {
         Ok(Ok(v)) => return v,
         Ok(Err(e)) => e,
         Err(p) => p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default(),
     };
-    STATE.with(|s| s.borrow_mut().error = error);
+    ERROR.set(error);
     bad
 }
 /// n values at p; none when n is 0, whatever p is.
 unsafe fn many<'a, T>(p: *const T, n: usize) -> &'a [T] { if n == 0 || p.is_null() { &[] } else { slice::from_raw_parts(p, n) } }
 
-/// Why the last call that could not do its work could not: the bytes are kept until the next such call. -> their count
+/// Why this thread's last call that could not do its work could not: the bytes are kept until the next such call. -> their count
 #[no_mangle]
-pub unsafe extern "C" fn rs_error(out: *mut *const u8) -> usize { STATE.with(|s| { let s = s.borrow(); *out = s.error.as_ptr(); s.error.len() }) }
+pub unsafe extern "C" fn rs_error(out: *mut *const u8) -> usize { ERROR.with(|e| { let e = e.borrow(); *out = e.as_ptr(); e.len() }) }
 
 /// A font file's bytes, known from now on by the family name. -> 1 when it could be read
 #[no_mangle]
@@ -42,6 +51,9 @@ pub unsafe extern "C" fn rs_font(bytes: *const u8, len: usize, family: *const u8
     let (bytes, family) = (many(bytes, len), many(family, family_len));
     with(0, |s| s.fonts.add(bytes, &String::from_utf8_lossy(family)).map(|_| 1))
 }
+/// The families text can be drawn in, a line each. The bytes are kept as rs_pdf's are. -> their count
+#[no_mangle]
+pub unsafe extern "C" fn rs_families(out: *mut *const u8) -> usize { with(0, |s| Ok(keep(s.fonts.names().join("\n").into_bytes(), out))) }
 /// Shapes a paragraph (text.rs says what the words are). -> its id, or 0
 #[no_mangle]
 pub unsafe extern "C" fn rs_shape(bytes: *const u8, len: usize, runs: *const f64, nruns: usize, families: *const u8, families_len: usize,
@@ -84,6 +96,38 @@ pub unsafe extern "C" fn rs_image(px: *const u8, w: c_int, h: c_int, stride: usi
         Ok(id)
     })
 }
+/// A picture in a file's bytes. size: gets its width and height; out: its pixels, premultiplied BGRA, 4 bytes for each and
+/// none between rows, kept as rs_pdf's are. -> the count of those bytes, or 0
+#[no_mangle]
+pub unsafe extern "C" fn rs_decode(bytes: *const u8, len: usize, size: *mut c_int, out: *mut *const u8) -> usize {
+    let bytes = many(bytes, len);
+    with(0, |_| {
+        let im = Image::from_encoded(Data::new_copy(bytes)).ok_or("not a picture Skia reads")?;
+        let (w, h) = (im.width(), im.height());
+        let row = 4 * w as usize;
+        let mut px = vec![0u8; row * h as usize];
+        if !im.read_pixels(&info(w, h), &mut px, row, (0, 0), skia_safe::image::CachingHint::Disallow) { return Err("the picture is damaged".into()) }
+        slice::from_raw_parts_mut(size, 2).copy_from_slice(&[w, h]);
+        Ok(keep(px, out))
+    })
+}
+/// Pixels as rs_image takes them, as the bytes of a PNG file, or with jpeg 1 of a JPEG one, on white where they let the ground
+/// through. The bytes are kept as rs_pdf's are. -> their count, or 0
+#[no_mangle]
+pub unsafe extern "C" fn rs_encode(px: *const u8, w: c_int, h: c_int, stride: usize, jpeg: c_int, out: *mut *const u8) -> usize {
+    with(0, |_| {
+        if w <= 0 || h <= 0 || stride < 4 * w as usize { return Err(format!("a picture of {w} x {h} with rows of {stride} bytes")) }
+        let mut im = images::raster_from_data(&info(w, h), Data::new_copy(many(px, stride * h as usize)), stride).ok_or("Skia took no such picture")?;
+        if jpeg != 0 {
+            let mut ground = surfaces::raster_n32_premul((w, h)).ok_or("no memory for the picture")?;
+            ground.canvas().clear(Color::WHITE).draw_image(&im, (0, 0), None);
+            im = ground.image_snapshot();
+        }
+        let format = if jpeg != 0 { EncodedImageFormat::JPEG } else { EncodedImageFormat::PNG };
+        let file = im.encode(None, format, 90).ok_or("Skia could not write the picture")?;
+        Ok(keep(file.as_bytes().to_vec(), out))
+    })
+}
 fn info(w: c_int, h: c_int) -> ImageInfo { ImageInfo::new((w, h), ColorType::BGRA8888, AlphaType::Premul, None) }
 
 /// Lays a display list (frame.rs) on w x h pixels, `scale` of them to a unit. rects: the damage, 4 words each, in units;
@@ -98,7 +142,7 @@ pub unsafe extern "C" fn rs_paint(px: *mut u8, w: c_int, h: c_int, stride: usize
     })
 }
 /// A PDF. pages: for each, 3 words: width, height, and how many words of ops are its display list. title: may be empty.
-/// The bytes are kept until the next PDF. -> their count, or 0
+/// The bytes are kept until this thread's next PDF, picture or list of families. -> their count, or 0
 #[no_mangle]
 pub unsafe extern "C" fn rs_pdf(pages: *const f64, npages: usize, ops: *const f64, len: usize, title: *const u8, title_len: usize, out: *mut *const u8) -> usize {
     let (pages, ops) = (many(pages, npages.saturating_mul(3)), many(ops, len));
@@ -117,8 +161,6 @@ pub unsafe extern "C" fn rs_pdf(pages: *const f64, npages: usize, ops: *const f6
             at += list.len();
         }
         doc.close();
-        s.pdf = bytes;
-        *out = s.pdf.as_ptr();
-        Ok(s.pdf.len())
+        Ok(keep(bytes, out))
     })
 }

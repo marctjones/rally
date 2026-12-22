@@ -1,0 +1,48 @@
+#lang racket/base
+;; The drawing backend (private/drawing-backend.rkt) that is Skia, on the processor, through the library in native/rally-skia
+;; (layer 0).
+;;
+;;   (open-skia)   -> the backend, or a string that says why there is none
+(require racket/contract/base racket/file racket/string (only-in ffi/unsafe malloc memset void/reference-sink) ffi/vector
+         "../picture.rkt" (submod "../picture.rkt" stored) "../private/drawing-backend.rkt" "library.rkt" "paint.rkt" "text.rkt")
+(provide (contract-out [open-skia (-> (or/c drawing-backend? string?))]))
+
+(define (families) (string-split (bytes->string/utf-8 (rs-families)) "\n"))
+(define (add-font! path family) (rs-font (file->bytes path) (string->bytes/utf-8 family)))
+
+(define (read-picture bs)
+  (define-values (wide high pixels) (rs-decode bs))
+  (and (positive? (bytes-length pixels)) (stored->picture wide high 1 pixels)))
+(define (write-picture p format)
+  (rs-encode (picture-stored p) (picture-wide p) (picture-high p) (eq? format 'jpeg)))
+
+;; A frame's pixels are Racket's memory, which stays in its place and goes when the frame's pointer does. It is clear, or white
+;; when nothing can be seen through it.
+(define (make-frame wide high scale transparent? kinds)
+  (define stride (* 4 wide)) (define size (* stride high))
+  (define pixels (malloc size 'atomic-interior))
+  (memset pixels (if transparent? 0 255) size)
+  (frame skia-backend wide high scale transparent? 'pixels pixels stride #f))
+
+(define (paint f ops clear)
+  (define ws (make-words))
+  (for ([r (in-list clear)]) (put-clear! ws r))
+  (put-list! ws ops)
+  (rs-paint (frame-pointer f) (frame-wide f) (frame-high f) (frame-stride f) (real->double-flonum (frame-scale f)) (words-data ws) (words-count ws))
+  (void/reference-sink ops f)     ; the ids are good, and the pixels there, until now
+  #t)
+
+(define (write-pdf pages title)
+  (define ws (make-words))
+  (define sizes
+    (for/list ([p (in-list pages)])
+      (define start (words-count ws))
+      (put-list! ws (pdf-page-ops p))
+      (list (pdf-page-width p) (pdf-page-height p) (- (words-count ws) start))))
+  (define file (rs-pdf (list->f64vector (map real->double-flonum (apply append sizes))) (words-data ws) (words-count ws) (string->bytes/utf-8 title)))
+  (void/reference-sink pages)
+  file)
+
+(define skia-backend
+  (drawing-backend engine '(blur font-features) families add-font! shape read-picture write-picture make-frame paint pixel-frame->picture write-pdf))
+(define (open-skia) (or library-problem skia-backend))

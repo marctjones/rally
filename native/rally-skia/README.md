@@ -1,8 +1,8 @@
 # rally-skia
 
-Skia for Rally: rust-skia 0.159.0 behind twelve C functions, nine that every system has and three for the Mac's GPU.
-Rally does not use it yet. It waits for the renderer interface (#364, step 4). What was measured before it was
-built is on the branch `claude/skia-trial`, in the README there.
+Skia for Rally: rust-skia 0.159.0 behind fifteen C functions, twelve that every system has and three for the Mac's GPU.
+Rally's Skia backend (`skia/`) draws with it when `RALLY_DRAWING` is `skia` or a program asks; Cairo is the default (#364).
+What was measured before it was built is on the branch `claude/skia-trial`, in the README there.
 
     cargo build --release      a prebuilt Skia is fetched; no C++ compiler builds it
     cargo test --release
@@ -10,18 +10,20 @@ built is on the branch `claude/skia-trial`, in the README there.
 
 ## The interface
 
-Everything goes over as numbers: a list of f64 words, and ids for shaped text and pictures. State belongs to the
-thread that made it. A function that cannot do its work says so in its answer, and `rs_error` says why; bad input does not
+Everything goes over as numbers: a list of f64 words, and ids for shaped text and pictures. Any thread may call:
+one lock lets in one at a time. The GPU, the reason of an error and bytes to be copied belong to the thread that called. A function that cannot do its work says so in its answer, and `rs_error` says why; bad input does not
 crash it. Pointers and the sizes given with them are trusted.
 
 | Function | What it does |
 |---|---|
 | `rs_font` | makes a font file's bytes known by a family name |
+| `rs_families` | the names of the families text can be drawn in |
 | `rs_shape` | shapes a paragraph of runs, wrapped or not; gives an id and the lines. Direction 0 is left to right, 1 right to left, -1 the first letter's |
 | `rs_lines` | the lines again, for more than there was room for |
 | `rs_clusters` | the glyph clusters, for carets and selections. Only when asked |
 | `rs_forget` | lets go of shaped text or a picture |
 | `rs_image` | copies pixels in as a picture |
+| `rs_decode`, `rs_encode` | a picture file's pixels, and pixels as a PNG or JPEG file |
 | `rs_paint` | lays a display list on pixels in memory (premultiplied BGRA), whole or only the damage |
 | `rs_pdf` | writes a PDF of display lists, a page each. Its text can be searched, Arabic too |
 | `rs_error` | why the last call could not |

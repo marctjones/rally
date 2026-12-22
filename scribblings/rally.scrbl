@@ -2913,13 +2913,20 @@ of that size, transparent to begin with.}
 @defproc[(write-pdf [width (and/c real? positive?)] [height (and/c real? positive?)] [#:title title string? ""] [draw (-> gfx? any)] ...)
          bytes?]{What a PDF file holds that has a page for each @racket[draw]. The page's size is in points, 72 to the inch, and a
 surface's unit is one point. The text in it is text and not outlines, and its fonts are in the file. On macOS
-a search does not find a word in which letters are joined, as the ffi of "office".
+a search of one that Cairo wrote does not find a word in which letters are joined, as the ffi of "office".
 
 @examples[#:eval ev #:label "Two pages of A4:"
 (define (page title)
   (lambda (g) (draw-text-layout! g (lay-out-text (list (styled-run title (font #:size 24) "black"))) 72 72)))
 (define report (write-pdf 595 842 #:title "Report" (page "Summary") (page "Details")))
 (subbytes report 0 5)]}
+@defproc[(use-drawing-backend! [name (or/c 'cairo 'skia)]) symbol?]{Chooses what draws everything, and gives the name of what
+now does. It is Cairo unless this is called or the environment variable @envvar{RALLY_DRAWING} is @tt{skia}. A program chooses
+before it opens a window, lays out text or makes a picture: text that one has laid out cannot be drawn by the other.
+
+Skia needs a library that Rally does not come with yet. @exec{cargo build --release} in Rally's folder @filepath{native/rally-skia}
+builds it, and @envvar{RALLY_SKIA_LIB} can name one that is elsewhere. When it is not there, the log says so as an error and what was
+in use stays. Skia draws OpenType features on every system. It does not indent the first line of a paragraph yet.}
 @deftogether[(@defproc[(pixels->picture [w exact-positive-integer?] [h exact-positive-integer?] [pixels bytes?]
                                         [#:scale scale (>/c 0) 1]) picture?]
               @defproc[(picture-pixels [p picture?]) (values exact-positive-integer? exact-positive-integer? bytes?)])]{From

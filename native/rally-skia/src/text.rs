@@ -1,8 +1,9 @@
 //! Shaped paragraphs. Shaping knows no colour for text that is all of one: what draws it says, so one shaping serves a
 //! label in every colour. A run with a colour of its own keeps it.
 //!
-//! A run is RUN words: bytes of text, size, weight, bytes of its family (the families follow one another in a string of
-//! their own), flags (1 underlined, 2 slanted, 4 struck through, 8 a box), colour (0xAARRGGBB, or -1: the drawing's),
+//! A run is RUN words: bytes of text, size, weight, bytes of its families (which follow one another in a string of their
+//! own: names with commas between them, the one to prefer first, then, when it asks for OpenType features, a NUL and those, as
+//! tnum=1,liga=0), flags (1 underlined, 2 slanted, 4 struck through, 8 a box), colour (0xAARRGGBB, or -1: the drawing's),
 //! and for a box its width, ascent and descent. A box is room for something else; its text is one U+FFFC.
 //!
 //! Lines are told as: how many, whether the paragraph is right to left, then for each from and to (characters, as Racket
@@ -23,6 +24,12 @@ impl Fonts {
         let own = TypefaceFontProvider::new();
         all.set_asset_font_manager(Some(own.clone().into()));
         Fonts { all, own }
+    }
+    pub fn names(&self) -> Vec<String> {
+        let mut all: Vec<String> = FontMgr::new().family_names().chain(self.own.family_names()).collect();
+        all.sort_unstable();
+        all.dedup();
+        all
     }
     pub fn add(&mut self, bytes: &[u8], family: &str) -> Result<(), String> {
         let face = FontMgr::new().new_from_data(Data::new_copy(bytes), None).ok_or("not a font Skia reads")?;
@@ -191,7 +198,10 @@ fn cut(para: &mut Paragraph, text: &str, styles: &[Style]) -> Vec<Piece> {
 
 fn style(r: &[f64], family: &str, emoji: bool) -> TextStyle {
     let mut s = TextStyle::new();
-    if emoji { s.set_font_families(&[EMOJI[0], EMOJI[1], EMOJI[2], family]); } else { s.set_font_families(&[family]); }
+    let (names, features) = family.split_once('\0').unwrap_or((family, ""));
+    let names: Vec<&str> = EMOJI.into_iter().filter(|_| emoji).chain(names.split(',')).collect();
+    s.set_font_families(&names);
+    for (tag, value) in features.split(',').filter_map(|f| f.rsplit_once('=')) { s.add_font_feature(tag, value.parse().unwrap_or(0)); }
     s.set_font_size(r[1] as f32);
     let slant = if r[4] as u32 & 2 != 0 { font_style::Slant::Italic } else { font_style::Slant::Upright };
     s.set_font_style(FontStyle::new(font_style::Weight::from(r[2] as i32), font_style::Width::NORMAL, slant));
