@@ -34,9 +34,10 @@
 ;;
 ;; Items made from other items, which follow them (rally #255):
 ;;   (items-filter keep? xs)           those keep? says yes to. keep? may be a signal of a procedure
-;;   (items-sort less? xs #:key key)   in the order of less? on (key item); equal ones stay as they came.
+;;   (items-sort less? xs #:key key)   in the order of less? on (key item); equal ones in the source's order.
 ;;                                     less? may be a signal of a procedure
-;;   (items-map f xs)                  (f item) for each, applied when one is read
+;;   (items-map f xs)                  (f item) for each, applied each time one is read: a list over it wants a
+;;                                     #:key, since (f item) twice is two values
 ;; Each tells its own changes from its source's: an insert the filter drops is no change, an update that
 ;; changes a sort key is a move. Nothing is computed until something asks. They chain.
 ;;   (items-index-after i change)      where the item that was at i is after change, or #f when it is gone:
@@ -241,9 +242,14 @@
        (define moved? (and source-revision (not (eqv? seen-revision (signal-peek source-revision)))))
        (when (or retuned? moved?)
          (define theirs (if moved? (items-changes-since source seen-revision) '()))
-         (journal-add! j (cond [(or (not theirs) (and retuned? moved?)) (build!) #f]
-                               [retuned? (retune!)]
-                               [else (translate! theirs)]))
+         ;; keep?, less? and key are the application's and may raise part of the way through: then the state is
+         ;; neither the old nor the new, so it is made again at the next read, and readers are told to read again
+         (define own
+           (with-handlers ([(lambda (e) #t) (lambda (e) (set! built? #f) (journal-add! j #f) (raise e))])
+             (cond [(or (not theirs) (and retuned? moved?)) (build!) #f]
+                   [retuned? (retune!)]
+                   [else (translate! theirs)])))
+         (journal-add! j own)
          (seen!))]))
   (derived (lambda () (sync!) (count))
            (lambda (i) (sync!) (ref i))
@@ -254,6 +260,12 @@
                             (sync!)
                             (journal-rev j))))
            (lambda (rev) (sync!) (journal-since j rev))))
+
+;; Whether changes of these kinds touch more items than limit: past it a translator that works an item at a
+;; time (each a pass over its state) makes its state again and says "read it all again".
+(define (more-than? limit changes kinds)
+  (> (for/sum ([c (in-list changes)]) (if (memq (items-change-kind c) kinds) (items-change-count c) 0)) limit))
+(define one-by-one 64)
 
 ;; The first index in the ascending vector v whose value is not below x.
 (define (lower-bound v x)
@@ -273,6 +285,10 @@
     (for/vector ([i (in-range (items-count source))] #:when (keep (items-ref source i))) i))
   (define (shift! from by) (for ([p (in-range from (vector-length kept))]) (vector-set! kept p (+ (vector-ref kept p) by))))
   (define (translate! changes)
+    (if (more-than? one-by-one changes '(update))
+        (begin (set! kept (all-kept)) #f)
+        (translate-each! changes)))
+  (define (translate-each! changes)
     (define keep (keep?-now))
     (let loop ([cs changes] [told '()])
       (cond
@@ -342,7 +358,9 @@
              #:count (lambda () (vector-length kept))
              #:ref (lambda (i) (items-ref source (vector-ref kept i)))))
 
-;; sort. order: the source's indices in sorted order; keys: each one's key, alongside.
+;; sort. order: the source's indices in sorted order; keys: each one's key, alongside. Items whose keys are
+;; equal are in the source's order, so the order is total and the same whether it was made at once or a change
+;; at a time.
 (define (items-sort less? xs #:key [key values])
   (define source (direct xs))
   (define order (vector)) (define keys (vector))
@@ -351,16 +369,23 @@
     (define pairs (sort (for/list ([i (in-range (items-count source))]) (cons (key (items-ref source i)) i)) less #:key car))
     (set! order (for/vector #:length (length pairs) ([p (in-list pairs)]) (cdr p)))
     (set! keys (for/vector #:length (length pairs) ([p (in-list pairs)]) (car p))))
-  ;; where a key goes: after the keys that are not above it, so equal keys stay as they came
-  (define (place less k)
+  ;; where the item at source index i with key k goes
+  (define (place less k i)
     (let loop ([lo 0] [hi (vector-length keys)])
       (cond [(= lo hi) lo]
             [else (define mid (quotient (+ lo hi) 2))
-                  (if (less k (vector-ref keys mid)) (loop lo mid) (loop (add1 mid) hi))])))
+                  (define k-mid (vector-ref keys mid))
+                  (if (or (less k-mid k) (and (not (less k k-mid)) (< (vector-ref order mid) i)))
+                      (loop (add1 mid) hi)
+                      (loop lo mid))])))
   (define (put! p i k) (set! order (vector-splice order p p (vector i))) (set! keys (vector-splice keys p p (vector k))))
   (define (take! p) (set! order (vector-splice order p (add1 p) (vector))) (set! keys (vector-splice keys p (add1 p) (vector))))
   (define (position-of i) (for/first ([o (in-vector order)] [p (in-naturals)] #:when (= o i)) p))
   (define (translate! changes)
+    (if (more-than? one-by-one changes '(insert remove update move))
+        (begin (build!) #f)
+        (translate-each! changes)))
+  (define (translate-each! changes)
     (define less (value-now less?))
     (let loop ([cs changes] [told '()])
       (cond
@@ -371,10 +396,17 @@
          (define (arrive i told)      ; the item now at i comes into the order, if it is still there at last
            (define last-i (index-at-last i later))
            (cond [last-i (define k (key (items-ref source last-i)))
-                         (define p (place less k))
+                         (define p (place less k i))
                          (put! p i k)
                          (cons (items-change 'insert p 1 #f) told)]
                  [else told]))
+         ;; the item at i, in the order at p with key k, goes where it now belongs
+         (define (settle i p k told update?)
+           (take! p)
+           (define p* (place less k i))
+           (put! p* i k)
+           (let ([told (if (= p p*) told (cons (items-change 'move p 1 p*) told))])
+             (if update? (cons (items-change 'update p* 1 #f) told) told)))
          (case (items-change-kind c)
            [(insert)
             (for ([p (in-range (vector-length order))] #:when (>= (vector-ref order p) at))
@@ -387,8 +419,12 @@
               (vector-set! order p (- (vector-ref order p) n)))
             (loop later told*)]
            [(move)
+            ;; the items that moved may now stand elsewhere among those with their key
             (for ([p (in-range (vector-length order))]) (vector-set! order p (items-index-after (vector-ref order p) c)))
-            (loop later told)]
+            (define to (items-change-to c))
+            (loop later (for/fold ([told told]) ([i (in-range to (+ to n))])
+                          (define p (position-of i))
+                          (if p (settle i p (vector-ref keys p) told #f) told)))]
            [else
             (loop later
                   (for/fold ([told told]) ([i (in-range at (+ at n))])
@@ -397,16 +433,7 @@
                     (cond
                       [(not p) (arrive i told)]
                       [(not last-i) told]          ; it goes later: the remove tells it
-                      [else
-                       (define k (key (items-ref source last-i)))
-                       (define old (vector-ref keys p))
-                       (cond [(or (less k old) (less old k))
-                              (take! p)
-                              (define p* (place less k))
-                              (put! p* i k)
-                              (cons (items-change 'update p* 1 #f)
-                                    (if (= p p*) told (cons (items-change 'move p 1 p*) told)))]
-                             [else (vector-set! keys p k) (cons (items-change 'update p 1 #f) told)])])))])])))
+                      [else (settle i p (key (items-ref source last-i)) told #t)])))])])))
   (following source (list less?)
              #:build! build! #:translate! translate!
              #:retune! (lambda () (build!) #f)        ; another order: every row moves

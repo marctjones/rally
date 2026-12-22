@@ -1957,7 +1957,9 @@ sorted or added to. Nothing is computed until something reads the result, and th
 @racket[keep?] says yes to. An insert asks @racket[keep?] of the new items only, and one that keeps none is no change;
 an update that makes an item kept is an insert, and one that drops it a remove. @racket[keep?] may be a signal of a
 procedure (the text of a search field, mapped): when it changes every item is asked once, and what left and what came
-is told as removes and inserts.
+is told as removes and inserts, or, past 128 of them, as "read it all again". A list view then looks for the row that
+was at its top by its key, so a search leaves the reader where they were when that row is still there; the selection,
+a key, is kept in either case. A @racket[keep?] that raises leaves the result to be made again at the next read.
 
 @examples[#:eval ev
 (define numbers (mutable-items '(1 2 3 4)))
@@ -1968,8 +1970,9 @@ is told as removes and inserts.
 (items-changes-since evens 0)]}
 @defproc[(items-sort [less? (or/c signal? (-> any/c any/c any/c))] [xs items?] [#:key key (-> any/c any/c) values])
          items?]{The items of @racket[xs] in the order of @racket[less?] on each one's @racket[(key item)]; equal ones
-stay in the order they came. An insert goes to its place by binary search, an update whose key changed is a move, and
-a move in the source is no change. @racket[less?] may be a signal of a procedure (a column heading's order): when it
+are in the source's order. An insert goes to its place by binary search, an update whose key changed is a move, and
+a move in the source moves an item only among its equals. A change of more than 64 items at once is sorted again and
+told as "read it all again". @racket[less?] may be a signal of a procedure (a column heading's order): when it
 changes the items are sorted again.
 
 @examples[#:eval ev
@@ -1979,7 +1982,8 @@ changes the items are sorted again.
 (items->list sorted)
 (items-changes-since sorted 0)]}
 @defproc[(items-map [f (-> any/c any/c)] [xs items?]) items?]{@racket[(f item)] for each item of @racket[xs], applied
-when one is read. Its changes are the source's.
+each time one is read. Its changes are the source's. Since two readings give two values, a list over it wants a
+@racket[#:key] that is the same for both.
 
 @examples[#:eval ev
 (items->list (items-map add1 (vector 1 2 3)))]}

@@ -73,7 +73,14 @@
      (define rs (caddr c))
      (define changes (rows-changes! rs))
      (cond [(null? changes) rs]
-           [(eq? changes 'reset) (begin0 (make!) (set-top! el (list-view-top el)))]
+           [(eq? changes 'reset)
+            ;; too much changed to tell: the row that was at the top is looked for by its key, so that a search
+            ;; or another sort order leaves the reader at the row they were at when it is still there
+            (define top-key (hash-ref (element-data el) 'top-key #f))
+            (define new (make!))
+            (define at (and top-key (positive? (list-view-top el)) (rows-index new (car top-key))))
+            (set-top! el (or at (list-view-top el)))
+            new]
            [else (changed! el changes) rs])]
     [else (make!)]))
 
@@ -352,6 +359,10 @@
   (define sel (selected-index el)) (define hover (hash-ref (element-data el) 'hover #f))
   (define focused (and (focused? el) (not (menu? el))))
   (define top (list-view-top el))
+  ;; remembered for when the data changes by more than it can tell (list-view-rows)
+  (if (< top (rows-count rs))
+      (hash-set! (element-data el) 'top-key (list (source-row-key (rows-ref rs top))))
+      (hash-remove! (element-data el) 'top-key))
   (define end (min (rows-count rs) (+ top (rows-in-view el) (if (measured? el) 0 1))))
   ;; a check item's mark sits in the icon column: a checked menu item shows it, an unchecked one keeps the room
   (define icons? (for/or ([i (in-range top end)])

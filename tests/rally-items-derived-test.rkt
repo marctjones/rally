@@ -69,16 +69,62 @@
   (items-remove! data 1 2)
   (check-equal? (items->list sorted) '("pear" "zucchini")))
 
-(test-case "sort: equal keys stay as they came; another order sorts again"
+(test-case "sort: equal keys are in the source's order, however the order was reached"
+  (define data (mutable-items '((a . 1) (b . 1) (c . 1) (z . 0))))
+  (define sorted (items-sort < data #:key cdr))
+  (define (names) (map car (items->list sorted)))
+  (check-equal? (names) '(z a b c))
+  (define r (rev sorted))
+  (items-move! data 0 2)                  ; b c a z
+  (check-equal? (names) '(z b c a))
+  (check-equal? (told sorted r) (list (items-change 'move 1 1 3)))
+  (items-insert! data 1 '(n . 1))         ; b n c a z
+  (check-equal? (names) '(z b n c a))
+  (items-set! data 4 '(z . 1))
+  (check-equal? (names) '(b n c a z)))
+
+(test-case "a keep? that raises part of the way leaves nothing half done"
+  (define data (mutable-items (range 10)))
+  (define bad? #f)
+  (define shown (items-filter (lambda (n) (when (and bad? (= n 12)) (raise 'refused)) (even? n)) data))
+  (check-equal? (items-count shown) 5)
+  (define r (rev shown))
+  (set! bad? #t)
+  (items-insert! data 0 20 12 22)
+  (check-exn (lambda (e) (eq? e 'refused)) (lambda () (items-count shown)))
+  (set! bad? #f)
+  (check-equal? (items->list shown) '(20 12 22 0 2 4 6 8))
+  (check-false (told shown r) "whoever held the old revision reads it all again"))
+
+(test-case "a change of many items is not followed one at a time"
+  (define keys 0)
+  (define data (mutable-items (build-vector 20000 values)))
+  (define sorted (items-sort < data #:key (lambda (n) (set! keys (add1 keys)) n)))
+  (check-equal? (items-count sorted) 20000)
+  (define r (rev sorted))
+  (set! keys 0)
+  (define t0 (current-inexact-milliseconds))
+  (apply items-insert! data 0 (range -3000 0))
+  (check-equal? (items-ref sorted 0) -3000)
+  (check-false (told sorted r))
+  (check-equal? keys 23000 "one new sort")
+  (check-true (< (- (current-inexact-milliseconds) t0) 2000)))
+
+(test-case "what is made from items is let go with whoever held it: its source does not keep it"
+  (define data (mutable-items (range 100)))
+  (define box (make-weak-box (let ([f (items-filter even? data)]) (items-count f) (signal-ref (items-revision f)) f)))
+  (items-append! data 100)
+  (collect-garbage) (collect-garbage)
+  (check-false (weak-box-value box)))
+
+(test-case "sort: another order sorts again"
   (define data (mutable-items '((b . 1) (a . 1) (c . 0))))
   (define less (signal <))
   (define sorted (items-sort less data #:key cdr))
   (check-equal? (map car (items->list sorted)) '(c b a))
-  (items-append! data '(d . 1))
-  (check-equal? (map car (items->list sorted)) '(c b a d))
   (define r (rev sorted))
   (signal-set! less >)
-  (check-equal? (map car (items->list sorted)) '(b a d c))
+  (check-equal? (map car (items->list sorted)) '(b a c))
   (check-false (told sorted r)))
 
 (test-case "map: each item through the function when it is read; the source's changes are its own"
@@ -134,6 +180,36 @@
   (check-equal? (length (names)) 7)
   (check-equal? (selected) '("blueberry")))
 
+(test-case "a search over 100,000 rows is too much to tell, and the list still stays at the row it was at"
+  (define data (build-vector 100000 values))
+  (define keep? (signal (lambda (n) #t)))
+  (define found (items-filter keep? data))
+  (define el (list-view #:row-height 20 #:grow 1 #:source (list-source found) #:selected 60004))
+  (define hl (make-headless (column el) #:width 200 #:height 200 #:theme light-theme))
+  (define (first-name) (second (first (fifth (accessibility-tree el)))))
+  (list-view-scroll-to! el 60009)
+  (headless-frame! hl)
+  (check-equal? (first-name) "60000")
+  (define r (rev found))
+  (signal-set! keep? even?)
+  (headless-frame! hl)
+  (check-false (told found r))
+  (check-equal? (items-count found) 50000)
+  (check-equal? (first-name) "60000" "the row at the top is still at the top, at another index")
+  (check-equal? (list-view-top el) 30000)
+  ;; the row at the top is kept no more: the list stays at its index, among the rows there are
+  (signal-set! keep? (lambda (n) (< n 100)))
+  (headless-frame! hl)
+  (check-equal? (list-view-top el) 90)
+  ;; and a list at its start stays at its start
+  (signal-set! keep? odd?)
+  (headless-frame! hl)
+  (list-view-scroll-to! el 1)
+  (headless-frame! hl)
+  (signal-set! keep? (lambda (n) #t))
+  (headless-frame! hl)
+  (check-equal? (list-view-top el) 0))
+
 ;; ---- properties ---------------------------------------------------------------------------------------
 
 (define gen:op (gen:tuple (gen:one-of '(insert remove move set touch reset)) gen:natural gen:natural (gen:integer-in 0 3)))
@@ -165,20 +241,21 @@
   (and (= (length mirror) (length now))
        (for/and ([m (in-list mirror)] [x (in-list now)]) (or (eq? m hole) (equal? m x)))))
 
-(define (check-follows make scratch #:ordered? [ordered? #t])
+(define (check-follows make scratch #:retune [retune void])
   (check-property
    (make-config #:tests 200)
    (property* ([start (gen:integer-in 0 30)] [batches (gen:list (gen:list gen:op #:max-length 4) #:max-length 12)])
      (define next 1000)
-     (define (fresh) (set! next (+ next (if (even? (quotient next 3)) 1 2))) (modulo (* next 7919) 1000))
+     (define (fresh) (set! next (+ next (if (even? (quotient next 3)) 1 2))) (modulo (* next 7919) 12))   ; few values: many equal
      (define data (mutable-items (for/list ([_ (in-range start)]) (fresh))))
      (define shown (make data))
      (define mirror (items->list shown))
      (for ([batch (in-list batches)])
        (define before (signal-peek (items-revision shown)))
        (for ([op (in-list batch)]) (apply-op! data op fresh))
+       (retune (length batch))
        (define now (items->list shown))
-       (check-equal? (if ordered? now (sort now <)) (scratch (items->list data)))
+       (check-equal? now (scratch (items->list data)))
        (define changes (items-changes-since shown before))
        (set! mirror (if changes (apply-told mirror changes) now))
        (check-true (agrees? mirror now) (format "~a told ~a, which gives ~a, but it holds ~a" batch changes mirror now))
@@ -192,3 +269,14 @@
   (check-follows (lambda (data) (items-map add1 data)) (lambda (l) (map add1 l)))
   (check-follows (lambda (data) (items-sort < (items-filter even? (items-map add1 data))))
                  (lambda (l) (sort (filter even? (map add1 l)) <))))
+
+(test-case "property: a filter whose keep? changes, alone or with its source, and a sort whose order does"
+  (define divisor (signal 2))
+  (define keep? (signal-map (lambda (d) (lambda (n) (zero? (modulo n d)))) divisor))
+  (check-follows (lambda (data) (items-filter keep? data))
+                 (lambda (l) (filter (lambda (n) (zero? (modulo n (signal-peek divisor)))) l))
+                 #:retune (lambda (n) (when (odd? n) (signal-set! divisor (+ 2 (modulo (+ n (signal-peek divisor)) 3))))))
+  (define less (signal <))
+  (check-follows (lambda (data) (items-sort less data))
+                 (lambda (l) (sort l (signal-peek less)))
+                 #:retune (lambda (n) (when (= n 3) (signal-set! less (if (eq? (signal-peek less) <) > <))))))
