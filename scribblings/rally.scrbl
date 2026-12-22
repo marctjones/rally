@@ -398,7 +398,8 @@ With no theme given it is the one from @racket[set-theme-source!], or else @rack
 for, such as @racket['scheme], @racket['density] and @racket['springy-scrolling?], whether what fingers scroll gives way past its
 end. Among the metrics are @racket['control-height], a button's or a field's;
 @racket['mark-size], how high a check box, a radio button, a switch and a slider's thumb are; and @racket['list-inset], how far a
-list's or a menu's text is from its sides.}
+list's or a menu's text is from its sides. A drawn menu bar has @racket['menu-bar-height], @racket['menu-title-height],
+@racket['menu-title-padding] and @racket['menu-title-radius].}
 @defproc[(set-theme-source! [source (or/c #f (-> theme?))]) void?]{Sets the theme of every window and drawing that is
 given none. @racket[source] is asked each time the theme is read; @racket[#f] takes it away.}
 @defproc[(has-theme-source?) boolean?]{Whether the program has set one.}
@@ -410,11 +411,13 @@ given none. @racket[source] is asked each time the theme is read; @racket[#f] ta
                        [#:accent accent (or/c #f color/c) #f]
                        [#:density density (or/c 'compact 'normal 'touch) 'compact]
                        [#:os os (or/c 'macos 'windows 'linux) (theme-axis default-theme 'os)]
+                       [#:desktop desktop (or/c 'gnome 'kde) _this-desktop]
                        [#:reduced-motion? reduced-motion? boolean? #f]
                        [#:reduced-transparency? reduced-transparency? boolean? #f]
                        [#:font-face font-face (or/c #f string?) #f]
                        [#:text-scale text-scale (>/c 0) 1]) theme?]{Rally's own theme. @racket[text-scale] makes all text,
-and the controls that hold it, so many times as large. With
+and the controls that hold it, so many times as large. @racket[desktop] is whose menu bar it has on Linux; without it, that of the
+desktop the program runs on. With
 @racket[reduced-motion?] nothing in it takes time, for a person who asked for less motion; with @racket[reduced-transparency?]
 every material shows its fallback.}
 @defproc[(system-theme [look system-look?] [#:density density (or/c 'compact 'normal 'touch) 'compact]) theme?]{That theme as
@@ -4086,6 +4089,7 @@ what kind of source it is.}
               @defproc[(source-cells [src item-source?] [item any/c]) (listof string?)]
               @defproc[(source-checked [src item-source?] [item any/c]) (or/c #f 'off 'on)]
               @defproc[(source-popup [src item-source?] [item any/c]) (or/c #f 'closed 'open)]
+              @defproc[(source-mnemonic [src item-source?] [item any/c]) (or/c #f exact-nonnegative-integer?)]
               @defproc[(source-enabled? [src item-source?] [item any/c]) boolean?]
               @defproc[(source-dimmed? [src item-source?] [item any/c]) boolean?]
               @defproc[(source-separator? [src item-source?] [item any/c]) boolean?]
@@ -4113,12 +4117,14 @@ keyword of @racket[list-source] gave.}
                       [#:dimmed? dimmed? (-> any/c any/c) (const #f)]
                       [#:checked? checked? (-> any/c (or/c #f 'off 'on)) (const #f)]
                       [#:popup popup (-> any/c (or/c #f 'closed 'open)) (const #f)]
+                      [#:mnemonic mnemonic (-> any/c (or/c #f exact-nonnegative-integer?)) (const #f)]
                       [#:presents presents (-> any/c any/c) (lambda (item) item)]
                       [#:text text (or/c #f (-> any/c string?)) #f])
          item-source?]{A flat source. @racket[checked?] makes an item a check item: a menu draws
 its mark when @racket['on], and assistive technology hears a checkable menu item. @racket[popup] says
 that an item opens a menu (a submenu's row) and whether it is open, which assistive technology hears as
-@racket['has-popup] with @racket['collapsed] or @racket['expanded].
+@racket['has-popup] with @racket['collapsed] or @racket['expanded]. @racket[mnemonic] is the place in the label of the
+letter that runs the item, which a menu underlines while it is used from the keyboard.
 @racket[cells] are the texts of the columns after the label, and a @racket[dimmed?] item is drawn as a disabled one is but
 can still be chosen. @racket[presents] gives the value a row stands for, and @racket[text] its text when that is more
 than its label. @racket[items] is read where it is, a row at a time, and never copied (but a list,
@@ -4144,6 +4150,7 @@ once), so a source over a hundred thousand items costs nothing until rows show.
                       [#:dimmed? dimmed? (-> any/c any/c) (const #f)]
                       [#:checked? checked? (-> any/c (or/c #f 'off 'on)) (const #f)]
                       [#:popup popup (-> any/c (or/c #f 'closed 'open)) (const #f)]
+                      [#:mnemonic mnemonic (-> any/c (or/c #f exact-nonnegative-integer?)) (const #f)]
                       [#:presents presents (-> any/c any/c) (lambda (item) item)]
                       [#:text text (or/c #f (-> any/c string?)) #f])
          item-source?]{A hierarchy. @racket[children] is asked only for open items, or, without

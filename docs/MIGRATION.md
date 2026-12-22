@@ -1,6 +1,6 @@
 # From 0.6 to 0.7
 
-Nothing here changes what a call that worked before does, but for the two lines on `misspelling`.
+What a program that uses Rally has to change, or may notice.
 
 - `headless-move!`, `headless-down!`, `headless-up!`, `headless-click!` and `headless-right-click!` take `#:mods`, the keys held.
 - `check-spelling` also gives the repeated words ("the the"), as a `misspelling` whose `misspelling-kind` is `'repeated`; it has no
@@ -8,6 +8,9 @@ Nothing here changes what a call that worked before does, but for the two lines 
 - `misspelling` is a function and no longer a structure type, so it cannot be a pattern of `match`. Its accessors are as before.
 - What a word is no longer depends on the system: the word boundaries of Unicode, without words that have a digit, a full stop or
   an underscore in them.
+- The menu bar drawn on Windows and Linux has the measures of Windows 11, GNOME or KDE, so it is a few points higher or lower.
+  A theme of your own changes them with the metrics `'menu-bar-height`, `'menu-title-height`, `'menu-title-padding` and
+  `'menu-title-radius`; `'control-height` and `'radius-sm` no longer do.
 
 # From 0.1 to 0.6
 

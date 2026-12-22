@@ -42,7 +42,7 @@
 (require racket/contract/base racket/math racket/string racket/list racket/set (only-in "../keys.rkt" current-key-os)
          "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../root.rkt" "../moving.rkt" "../input.rkt" "../behavior.rkt"
          "../item-source.rkt" "../items.rkt" (only-in "../signal.rkt" signal-observe-weakly! signal-drop) "../drag.rkt" (only-in "../invoker.rkt" invoke-callback) "../icon.rkt" (only-in "../accessibility.rkt" vnode)
-         (only-in "../look.rkt" text-size fit-text draw-label!) "../private/row-scroll.rkt" "../private/scroll-bar.rkt"
+         (only-in "../look.rkt" text-size fit-text draw-label! draw-label-mark!) "../private/row-scroll.rkt" "../private/scroll-bar.rkt"
          "../style.rkt" "../controls/base.rkt")
 (provide list-view list-view-type list-view-style-names popup-list-style-names tab-list-style-names list-view?
          column/c
@@ -813,7 +813,10 @@
             (define shown (fit-text label (max 0 (- label-end x2)) rfont))
             (define-values (tw th) (text-size shown rfont))
             (define in (if spans (aligned (car (columns el)) (- label-end x2) tw) 0))
-            (draw-label! g shown (x-of (+ x2 in) tw) (+ ry (floor (/ (- rh th) 2))) rfont ink)
+            (define lx (x-of (+ x2 in) tw)) (define ly (+ ry (floor (/ (- rh th) 2))))
+            (draw-label! g shown lx ly rfont ink)
+            (define mark (and (property el 'show-mnemonics) (source-mnemonic s it)))
+            (when (and mark (< mark (string-length label)) (equal? shown label)) (draw-label-mark! g label mark lx ly rfont ink))
             (when spans
               (define cell-ink (if (or sel? dim? (not on?)) ink (look-ref (hash-ref looks 'detail) 'foreground ink)))
               (for ([c (in-list (source-cells s it))] [span (in-list (cdr spans))] [column (in-list (cdr (columns el)))])
@@ -1412,6 +1415,7 @@
                          [row #f measure paint accessibility #:contract (or/c #f (procedure-arity-includes/c 2))]
                          [drag-row #f #:contract (or/c #f (procedure-arity-includes/c 1))]
                          [drop-row #f #:contract (or/c #f row-drop?)]
+                         [show-mnemonics #f paint #:contract boolean?]
                          [row-height #f measure paint #:contract (or/c #f (>/c 0) 'content (procedure-arity-includes/c 1))]
                          [columns #f measure paint #:contract (or/c #f (listof column/c))]
                          [empty #f paint #:contract (or/c #f string?)]

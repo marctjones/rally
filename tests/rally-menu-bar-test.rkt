@@ -158,6 +158,20 @@
   (check-eqv? (menu-strip-open-index s) 2 "a letter on the bar opens by mnemonic")
   (check-false (shortcut-matches? #f #\x '())))
 
+(test-case "a menu opened from the keyboard underlines the letters that run its items (#84)"
+  (define-values (hl r frame s field) (setup))
+  (define (lines) ; the thin lines as wide as a letter in the open menu, by their left end
+    (for/list ([op (in-list (element-display-list (menu-strip-open-menu s)))]
+               #:when (and (eq? (car op) 'fill-rect) (= (list-ref op 5) 1) (< (list-ref op 4) 20)))
+      (list-ref op 2)))
+  (define-values (x y) (title-center s 0))
+  (headless-click! hl x y)
+  (check-equal? (lines) '() "opened with the pointer: none")
+  (key! hl 'escape)
+  (key! hl #\f #:mods '(alt))
+  (check-equal? (length (lines)) 3 "Open, Save and Quit")
+  (check-equal? (length (remove-duplicates (lines))) 1 "each under the first letter"))
+
 (test-case "an Alt+letter that is no mnemonic, or plain typing, is left to the editor"
   (define-values (hl r frame s field) (setup))
   (key! hl #\k #:mods '(alt))

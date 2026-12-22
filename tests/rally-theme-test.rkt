@@ -196,6 +196,15 @@
   (check-true (> (theme-metric mac 'radius-md) (theme-metric win 'radius-md)))
   (check-equal? (theme-axis high-contrast-theme 'scheme) 'high-contrast))
 
+(test-case "a drawn menu bar has each desktop's measures (#87)"
+  (define (measures . args)
+    (define t (keyword-apply fluent-theme '(#:density #:desktop #:os) args '()))
+    (map (lambda (m) (theme-metric t m)) '(menu-bar-height menu-title-height menu-title-padding menu-title-radius)))
+  (check-equal? (measures 'normal 'gnome 'windows) '(40 32 10 4))
+  (check-equal? (measures 'compact 'gnome 'linux) '(29 28 8 9))
+  (check-equal? (measures 'compact 'kde 'linux) '(33 32 10 5))
+  (check-equal? (measures 'touch 'gnome 'linux) '(41 40 8 9) "high enough for a finger"))
+
 (test-case "the type ramp, and labels that name a role"
   (for ([(role px) (in-hash type-sizes)])
     (check-= (font-size (theme-type light-theme role)) px 0 (format "~a" role)))
