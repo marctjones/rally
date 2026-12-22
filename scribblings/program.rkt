@@ -18,7 +18,7 @@
   (define (program-text name)
     (define path (simplify-path (build-path programs name)))
     (register-external-file path)
-    (shown-path (file->string path)))
+    (shown-path (regexp-replace* "\r\n" (file->string path) "\n")))   ; a checkout on Windows may have both
   (define (shown-path text) (regexp-replace* #rx"\"(?:[.][.]/)+([^\"]+)[.]rkt\"" text "rally/\\1"))
   (define (without-comment text) (regexp-replace #rx"^(#lang [^\n]*\n)(?:;;[^\n]*\n)+" text "\\1"))
 
@@ -26,7 +26,7 @@
   (define (forms text)
     (define in (open-input-string text))
     (port-count-lines! in)
-    (read-line in)                          ; the #lang line
+    (read-line in 'any)                        ; the #lang line
     (define (within stx)
       (define e (if (syntax? stx) (syntax-e stx) stx))
       (cond [(pair? e) (append (if (syntax? stx) (list stx) '()) (within (car e)) (within (cdr e)))]
