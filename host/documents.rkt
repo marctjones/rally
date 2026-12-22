@@ -360,5 +360,7 @@
   (define path (normalize-path given))
   (define bits (and (file-exists? path) (file-or-directory-permissions path 'bits)))
   (call-with-atomic-output-file path (lambda (out _) (proc out)))
-  (file-or-directory-permissions path (or bits #o644))
+  ;; a new file's own are those of the temporary one, only its owner's; Windows has no such bits and takes them from the folder
+  (define wanted (or bits (and (not (eq? (system-type 'os) 'windows)) #o644)))
+  (when wanted (file-or-directory-permissions path wanted))
   (void))

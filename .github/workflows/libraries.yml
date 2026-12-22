@@ -2,9 +2,10 @@
 # system they are for, then attached to a release.
 #
 # Starts only by hand or from a tag, never on a push to a branch:
-#   tag libraries-N       build, test, and attach to the release libraries-N, making it if need be
-#   tag try-libraries-N   build and test only
-#   by hand               the same as a try tag, or attaching to the release named in `release`
+#   tag rally-native-VERSION   build, test, and attach to the release of that name, making it if need be. VERSION is that of the
+#                              first Rally they come with; a later Rally whose libraries are the same names the older ones
+#   tag try-rally-native-N     build and test only
+#   by hand                    the same as a try tag, or attaching to the release named in `release`
 # (GitHub offers "by hand" only once this file is on the default branch.)
 name: libraries
 
@@ -15,7 +16,7 @@ on:
         description: Release to attach the packages to (empty builds and tests only)
         default: ''
   push:
-    tags: ['libraries-*', 'try-libraries-*']
+    tags: ['rally-native-*', 'try-rally-native-*']
 
 permissions:
   contents: read
@@ -23,7 +24,7 @@ permissions:
 env:
   RACKET_VERSION: '9.3'
   SQLITE_ZIP: https://www.sqlite.org/2025/sqlite-amalgamation-3500200.zip   # the tool checks sqlite3.c's SHA-256
-  RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref_name, 'libraries-') && github.ref_name || inputs.release }}
+  RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref_name, 'rally-native-') && github.ref_name || inputs.release }}
 
 defaults:
   run:
@@ -162,7 +163,7 @@ jobs:
 
   publish:
     needs: load
-    if: ${{ github.event_name == 'push' && startsWith(github.ref_name, 'libraries-') || inputs.release != '' }}
+    if: ${{ github.event_name == 'push' && startsWith(github.ref_name, 'rally-native-') || inputs.release != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -180,9 +181,9 @@ jobs:
       - name: Attach what the release does not have
         run: |
           gh release view "$RELEASE" >/dev/null 2>&1 ||
-            gh release create "$RELEASE" --target "$GITHUB_SHA" --prerelease \
-              --title "Prebuilt libraries, ${RELEASE#libraries-}" \
-              --notes "AccessKit (screen readers, Linux and Windows), Skia (drawing) and SQLite with FTS5 (rally/platform/search), as Racket packages. The manual says how to install them."
+            gh release create "$RELEASE" --verify-tag --prerelease \
+              --title "Rally native binaries ${RELEASE#rally-native-} (Skia, AccessKit, SQLite)" \
+              --notes "What Rally loads and Racket does not bring, built, as Racket packages: Skia (drawing), AccessKit (screen readers, Linux and Windows) and SQLite with FTS5 (rally/platform/search). The manual says how to install them."
           have=$(gh release view "$RELEASE" --json assets -q '.assets[].name')
           for zip in packages/*.zip; do
             if ! grep -qxF "$(basename "$zip")" <<< "$have"; then

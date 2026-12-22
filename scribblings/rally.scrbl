@@ -2389,8 +2389,7 @@ A drag may leave the window, for another window of the program or for another ap
 one. Neither needs code of its own. Other applications see a drag's text and files, or the forms of its @tech{clip}; its @racket[value] goes only to the program's
 own windows. What comes from another application is offered as a copy, and as a move only when the person holds the key for that,
 Command on macOS and Shift elsewhere, so that a drop never takes something away from where it was by accident. Under Wayland
-such a move may still give a copy.
-@bold{On Windows a drag stays in its window so far} (@hyperlink["https://github.com/marctjones/rally/issues/311"]{rally #311}).
+such a move may still give a copy. On Windows a drag begun with a finger or a pen stays in its window.
 
 Dragging is hard or impossible for some people, and a screen reader's user cannot do it. Give what it does as a command or a key too.
 
@@ -3151,7 +3150,7 @@ before it opens a window, lays out text or makes a picture: text that one has la
 Skia needs a library that Rally does not come with. To install it already built, give @exec{raco pkg install} the address of
 the file for your computer, here a Mac with Apple silicon:
 
-@commandline{raco pkg install https://github.com/marctjones/rally/releases/download/libraries-0.2/rally-skia-aarch64-macosx.zip}
+@commandline{raco pkg install https://github.com/marctjones/rally/releases/download/rally-native-0.6.1/rally-skia-aarch64-macosx.zip}
 
 The others end in @tt{x86_64-macosx}, @tt{x86_64-linux} and @tt{aarch64-linux} (both need glibc 2.35 or later),
 @tt{win32-x86_64} and @tt{win32-arm64}. To build it instead, run @exec{cargo build --release} in Rally's folder
@@ -5779,7 +5778,7 @@ The bridge on Linux and Windows. It hands each update to @hyperlink["https://acc
 To install it already built, give @exec{raco pkg install} the address of the file for your computer, here a Linux one on
 Intel or AMD:
 
-@commandline{raco pkg install https://github.com/marctjones/rally/releases/download/libraries-0.2/rally-accesskit-x86_64-linux.zip}
+@commandline{raco pkg install https://github.com/marctjones/rally/releases/download/rally-native-0.6.1/rally-accesskit-x86_64-linux.zip}
 
 The others end in @tt{aarch64-linux}, @tt{win32-x86_64} and @tt{win32-arm64}. To build it instead, run
 @exec{cargo build --release} in @filepath{native/rally-accesskit}.

@@ -7,12 +7,12 @@
 ;; UIAutomationClient), as a screen reader asks. Every check that allocates handles runs under a
 ;; budget: the process's GDI, USER and kernel handle counts after many windows, frames and menu
 ;; updates must come back to where they were (rackmac #704, #725, #752).
-;; What this cannot check on a CI runner: a real input method (no Japanese IME installed), a DPI
+;; What this cannot check on a CI runner: typing with a real input method (it is given its text here), a DPI
 ;; change between monitors, Narrator speaking. They are listed in rally #54.
 (require "../temp.rkt" rackunit racket/class racket/list racket/file racket/port racket/match racket/system racket/string
          ffi/unsafe
          "../../geom.rkt" "../../private/element-author.rkt" "../../layout.rkt" "../../root.rkt" "../../menu-bar.rkt"
-         "../host-contract.rkt" "../pixels.rkt" "../../controls/simple.rkt" "../../controls/choice.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt" "../../system-look.rkt"
+         "../host-contract.rkt" "../pixels.rkt" "../../controls/simple.rkt" "../../controls/choice.rkt" "../../elements/text-field.rkt" "../../elements/text.rkt" "../../drag.rkt" compiler/find-exe "../../theme/default.rkt" "../../system-look.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-handle native-window-frame-times open-windows))
 
@@ -29,6 +29,7 @@
 
 (define hwnd-of (from "backend.rkt" 'win32-window-hwnd))
 (define handle-counts (from "backend.rkt" 'win32-handle-counts))
+(define string->bytes/utf-16 (from "ffi.rkt" (quote string->bytes/utf-16)))
 (define presented-argb (from "backend.rkt" 'win32-window-presented-argb))
 (define scale-of (from "backend.rkt" 'win32-window-scale-of))
 (define input-enabled? (from "backend.rkt" 'win32-window-input-enabled?))
@@ -173,6 +174,54 @@
   (settle)
   (check-false ((from "backend.rkt" 'win32-window-composition) h)))
 
+;; A Japanese input method, where Windows has one (rally #102): Add-WindowsCapability -Online -Name Language.Basic~~~ja-JP~0.0.1.0.
+;; The composition is given to it as an input pad gives it one.
+(define imm32 (ffi-lib "imm32"))
+(define-syntax-rule (defimm name type) (define name (get-ffi-obj 'name imm32 type)))
+(defimm ImmGetContext (_wfun _pointer -> _pointer))
+(defimm ImmReleaseContext (_wfun _pointer _pointer -> _int))
+(defimm ImmIsIME (_wfun _pointer -> _int))
+(defimm ImmSetOpenStatus (_wfun _pointer _int -> _int))
+(defimm ImmSetCompositionStringW (_wfun _pointer _uint32 _pointer _uint32 _pointer _uint32 -> _int))
+(defimm ImmNotifyIME (_wfun _pointer _uint32 _uint32 _uint32 -> _int))
+(defu LoadKeyboardLayoutW (_wfun _string/utf-16 _uint32 -> _pointer))
+(defu ActivateKeyboardLayout (_wfun _pointer _uint32 -> _pointer))
+(define SCS_SETSTR 9) (define NI_COMPOSITIONSTR #x15) (define CPS_COMPLETE 1) (define CPS_CANCEL 4)
+(define japanese (LoadKeyboardLayoutW "00000411" 1))
+(cond
+  [(or (not japanese) (zero? (ImmIsIME japanese))) (eprintf "win32 host: no Japanese input method, so composing is not checked\n")]
+  [else
+   (check-case "a Japanese input method composes in the field, commits, and gives up"
+     (define before (text-field-value name))
+     (define english (ActivateKeyboardLayout japanese 0))
+     (settle)
+     (define context (ImmGetContext hwnd))
+     (define (compose! s)
+       (define bs (string->bytes/utf-16 s))
+       (define p (malloc 'raw (bytes-length bs)))   ; the window's procedure runs meanwhile
+       (memcpy p bs (bytes-length bs))
+       (check-false (zero? (ImmSetCompositionStringW context SCS_SETSTR p (bytes-length bs) #f 0)))
+       (free p)
+       (settle))
+     (define (composing) ((from "backend.rkt" 'win32-window-composition) h))
+     (ImmSetOpenStatus context 1)
+     (compose! "にほんご")
+     (check-equal? (composing) "にほんご")
+     (check-equal? (text-field-value name) before "nothing is typed yet")
+     (compose! "日本\U20BB7")
+     (check-equal? (composing) "日本\U20BB7" "a character outside the BMP")
+     (ImmNotifyIME context NI_COMPOSITIONSTR CPS_COMPLETE 0) (settle)
+     (check-false (composing))
+     (check-equal? (text-field-value name) (string-append before "日本\U20BB7"))
+     (compose! "か")
+     (ImmNotifyIME context NI_COMPOSITIONSTR CPS_CANCEL 0) (settle)
+     (check-false (composing))
+     (check-equal? (text-field-value name) (string-append before "日本\U20BB7") "given up")
+     (ImmSetOpenStatus context 0)
+     (ImmReleaseContext hwnd context)
+     (when english (ActivateKeyboardLayout english 0))
+     (settle))])
+
 ;; ---- the menu bar --------------------------------------------------------------------------------
 
 (check-case "the drawn menu bar runs its commands by their keys, and holds no USER handle however often it changes"
@@ -242,6 +291,88 @@
   (check-equal? (popups-of h2) '() "choosing closes it")
   (window-close! w2)
   (settle))
+
+;; ---- drags, with the real pointer ------------------------------------------------------------------
+(defu ClientToScreen (_wfun _pointer _bytes -> _int))
+(defu SetCursorPos (_wfun _int _int -> _int))
+(defu mouse_event (_wfun _uint32 _int32 _int32 _uint32 _uintptr -> _void))
+(define (on-top! hwnd) (SetWindowPos hwnd (cast -1 _intptr _pointer) 0 0 0 0 #x13))   ; topmost; no move, size or activation
+
+(check-case "drags between two windows and with another application (#16, #311)"
+  (define heard '())
+  (define (hear! . v) (set! heard (append heard (list v))))
+  (define (heard!) (begin0 heard (set! heard '())))
+  (define pear
+    (text "pear" #:height 60 #:drag (lambda (x y) (drag (drag-data #:text "pear ✓" #:files '("C:\\pear 1.txt") #:value 'pear)
+                                                        #:preview (text "a pear") #:on-end (lambda (a) (hear! 'ended a))))))
+  (define basket
+    (text "basket" #:height 60
+          #:drop (drop-target #:over drop-event-action
+                              #:on-drop (lambda (e action)
+                                          (define d (drop-event-data e))
+                                          (hear! action (drag-data-text d) (drag-data-files d) (drag-data-value d))))))
+  (define (open title el y)
+    (open-window (column #:align 'stretch el) #:title title #:x 40 #:y y #:width 200 #:height 60 #:theme light-theme #:menu-bar? #f))
+  (define-values (from to) (values (open "Rally drag from" pear 40) (open "Rally drag to" basket 200)))
+  (define-values (peer peer-out peer-in _err)
+    (subprocess #f #f (current-error-port) (find-exe) "-l" "racket/base" "-e"
+                (format "(require (submod (file ~s) main))" (path->string (build-path here "drag-peer.rkt")))))
+  (define said '())
+  (void (thread (lambda () (let loop () (define v (read peer-out)) (unless (eof-object? v) (set! said (append said (list v))) (loop))))))
+  (define (said!) (begin0 said (set! said '())))
+  (define (wait-for done?) (for ([_ 200] #:unless (done?)) (settle 1)))
+  (define (ended?) (assq 'ended heard))
+  ;; a place in a window's content, in points, as one on the screen
+  (define ((at hwnd x y))
+    (define b (bytes-append (integer->integer-bytes (px x) 4 #t #f) (integer->integer-bytes (px y) 4 #t #f)))
+    (ClientToScreen hwnd b)
+    (values (integer-bytes->integer b #t #f 0 4) (integer-bytes->integer b #t #f 4 8)))
+  ;; a hand runs beside the loop, since Windows loops by itself while something is dragged
+  (define (drag! from to)
+    (define-values (x0 y0) (from))
+    (define-values (x1 y1) (to))
+    (define hand
+      (thread (lambda ()
+                (SetCursorPos x0 y0) (sleep 0.1)
+                (mouse_event 2 0 0 0 0) (sleep 0.1)
+                (for ([i (in-range 1 11)])
+                  (define (part a b) (inexact->exact (round (+ a (* (/ i 10) (- b a))))))
+                  (SetCursorPos (part x0 x1) (part y0 y1)) (sleep 0.06))
+                (SetCursorPos (add1 x1) y1) (sleep 0.4)
+                (mouse_event 4 0 0 0 0) (sleep 0.1))))
+    (wait-for (lambda () (thread-dead? hand))))
+  (dynamic-wind
+   void
+   (lambda ()
+     (for ([_ 5] #:unless (assq 'ready said)) (wait-for (lambda () (assq 'ready said))))
+     (define peer-hwnd (cast (cadr (assq 'ready said)) _intptr _pointer))
+     (said!)
+     (define-values (from-hwnd to-hwnd) (values (hwnd-of (native-window-handle from)) (hwnd-of (native-window-handle to))))
+     (for-each on-top! (list from-hwnd to-hwnd peer-hwnd))
+     (settle)
+     (define-values (source target) (values (at from-hwnd 50 30) (at to-hwnd 50 30)))
+     (drag! source target)
+     (wait-for ended?)
+     (check-equal? (heard!) '((move "pear ✓" ("C:\\pear 1.txt") pear) (ended move)) "to another window, value and all")
+     (drag! source (at peer-hwnd 50 90))
+     (wait-for (lambda () (and (ended?) (pair? said))))
+     (check-equal? (said!) '((dropped copy "pear ✓" ("C:\\pear 1.txt"))) "to another application, a copy")
+     (check-equal? (heard!) '((ended copy)))
+     (drag! (at peer-hwnd 50 30) target)
+     (wait-for (lambda () (and (pair? heard) (pair? said))))
+     (check-equal? (heard!) '((copy "from the peer ✓" ("C:\\a b.txt" "C:\\dïr\\#1.txt") #f)) "from another application")
+     (check-equal? (said!) '((ended copy)))
+     (drag! source target)
+     (wait-for ended?)
+     (check-equal? (length (heard!)) 2 "and the next drag works"))
+   (lambda ()
+     (mouse_event 4 0 0 0 0)
+     (close-output-port peer-in)
+     (unless (sync/timeout 3 peer) (subprocess-kill peer #t))
+     (close-input-port peer-out)
+     (window-close! from)
+     (window-close! to)
+     (settle))))
 
 ;; ---- host services ---------------------------------------------------------------------------------
 
