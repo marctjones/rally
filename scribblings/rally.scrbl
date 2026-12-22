@@ -18,7 +18,7 @@
                      racket/place rally/view-data rally/controls/data-view rally/controls/place-view
                      json (only-in ffi/unsafe ctype? cpointer? cast _fun _int _fpointer) rally/accessibility-bridge rally/host/native/backend (except-in rally/host/native/driver set-event-wrapper!)
                      (except-in rally/host/native/test-backend current-file-choice current-choice-answer)
-                     rally/host/native/accesskit rally/host/native/callback))
+                     rally/host/native/accesskit rally/host/native/callback rally/test))
 
 @(define ev (make-base-eval))
 @(ev '(require racket/contract/base rally/keys rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/controls/base
@@ -41,6 +41,10 @@
                  (void (putenv "RALLY_HOST" "headless"))))
 @(win-ev '(require rally/host/window rally/layout rally/elements/text-field rally/theme/default rally/root))
 
+@; rally/test's names are plain words: find, click!.
+@(define test-ev (make-base-eval))
+@(test-ev '(require rally/test rally/signal rally/layout rally/controls/simple rally/elements/text-field rally/theme/default
+                    rally/host/headless))
 @; The driver and the test backend, which need no window system.
 @(define host-ev (make-base-eval))
 @(host-ev '(require rally/geom rally/layout rally/elements/button rally/elements/text rally/theme/default rally/root rally/signal
@@ -645,6 +649,7 @@ An element or a row as a host's adapter reads it.}
 @deftogether[(@defproc[(accessibility-root [el element?]) accessibility-node?]
               @defproc[(accessibility-nodes [el element?]) (listof accessibility-node?)]
               @defproc[(accessibility-node-ids [el element?]) (listof exact-positive-integer?)]
+              @defproc[(accessibility-element [el element?] [id exact-positive-integer?]) (or/c #f element?)]
               @defproc[(accessibility-focus-id [el (or/c #f element?)]) (or/c #f exact-positive-integer?)]
               @defproc[(accessibility-node-action-names [n accessibility-node?]) (listof symbol?)]
               @defproc[(accessibility-node-read-text [n accessibility-node?]) string?]
@@ -2736,6 +2741,58 @@ may be chosen. At first every dialog is cancelled.}
 (turns)
 (window-closed? w)
 (wait-for-answer (lambda (done) (call-after 10 (lambda () (done 'later)))))]
+@subsection{Tests that find by role and name}
+@defmodule[rally/test]
+A test names what it acts on as a screen reader does, by role and name, and acts on it as a person does. So it does not break when
+a button moves, and it fails when a person could not reach the button.
+
+A @deftech{test target} is a headless host, or a window that @racket[open-window] made when @envvar{RALLY_HOST} is
+@tt{headless}. A @deftech{handle} is a node of a target's accessibility tree: an element, or a row or a cell that has no element of
+its own. It is good for as long as the node is there, whatever changes about it. Each function here first lays out what the test
+has changed, and runs the frames its own act asks for before it returns.
+
+@defproc[(target? [v any/c]) boolean?]{}
+@defproc[(handle? [v any/c]) boolean?]{}
+@deftogether[(@defproc[(find [in (or/c target? handle?)] [#:role role (or/c #f symbol?) #f] [#:name name (or/c #f string? regexp?) #f]
+                             [#:value value (or/c #f string? real? regexp?) #f] [#:states states (listof symbol?) '()]
+                             [#:without without (listof symbol?) '()]) handle?]
+              @defproc[(find-all [in (or/c target? handle?)] [#:role role (or/c #f symbol?) #f] [#:name name (or/c #f string? regexp?) #f]
+                                 [#:value value (or/c #f string? real? regexp?) #f] [#:states states (listof symbol?) '()]
+                                 [#:without without (listof symbol?) '()]) (listof handle?)])]{The node that has all that is asked
+for, and every such node, in the whole target or inside a handle. A string must be the whole name; a regular expression may match a
+part of it. All of @racket[states] must hold, and none of @racket[without]. When no node matches, or several do, @racket[find]
+raises an error that shows what there is.}
+@deftogether[(@defproc[(handle-node [h handle?]) accessibility-node?]
+              @defproc[(handle-element [h handle?]) element?])]{What a handle stands for now, and its element, which for a row is the
+one that shows it. When the node is gone, these and all that take a handle raise an error.}
+
+@defproc[(click! [h handle?] [#:button button (or/c 'left 'right 'middle) 'left] [#:clicks clicks exact-positive-integer? 1]
+                 [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) void?]{Moves the pointer to the middle of what shows
+of @racket[h], and presses and releases the button. It is an error when nothing of it is in view, or something else is in front.}
+@deftogether[(@defproc[(press! [to (or/c target? handle?)] [key (or/c char? symbol? pair?)]) void?]
+              @defproc[(type! [to (or/c target? handle?)] [text string?]) void?])]{Presses a key, and types a text, a character at a
+time. Given a handle, the focus goes there first; given a target, it stays where it is. A key is written as in an element's
+@racket[#:keys], so @racket['(meta #\s)] is Command-S on macOS and Control-S elsewhere.}
+@defproc[(act! [h handle?] [action symbol?] [arg any/c #f]) void?]{Runs an action of the node, as assistive technology asks for it.
+It needs nothing to be in view.}
+
+@defproc[(semantics-snapshot [in (or/c target? handle?)]) list?]{The tree, as a list to read: a node is
+@racket[(_role _name #:value _value #:states (_state ...) _child ...)], without the parts that it does not have.}
+@defform[(check-semantics-snapshot in expected)]{A check, of @racketmodname[rackunit], that the snapshot of @racket[in] is
+@racket[expected].}
+
+@examples[#:eval test-ev
+(define agreed (signal #f))
+(define t (make-headless (column (text-field "" #:name "Your name")
+                                 (checkbox "I agree" #:checked? agreed #:on-change (lambda (v) (signal-set! agreed v)))
+                                 (button "Join" #:enabled? agreed #:action (lambda () (printf "welcome\n"))))
+                         #:theme light-theme))
+(click! (find t #:role 'checkbox))
+(type! (find t #:name "Your name") "Ann")
+(semantics-snapshot t)
+(click! (find t #:role 'button #:name "Join"))
+(eval:error (find t #:name "Leave"))]
+
 @subsection{Keys}
 @defmodule[rally/keys]
 Keys as an application writes them and as a host sends them. A key is written as a character or a symbol, or as a
@@ -3178,6 +3235,7 @@ each frame only what changed.
 are new or changed, whose children are ids here; the ids of those that are gone; the ids of the node with the focus and of the
 window; and what to say aloud, for a system that is told so. @racket[live] gives a node as it was built, for one that asks for more
 than an update has, such as where a character is. It is good until the next update.}
+@defproc[(window-node [r root?]) accessibility-node?]{The whole tree as it is now, open menus and other overlays included.}
 @defproc[(accessibility-session-node [s accessibility-session?] [id exact-positive-integer?]) (or/c #f accessibility-node?)]{The
 node as last sent.}
 @defproc[(accessibility-action! [s accessibility-session?] [id exact-positive-integer?] [action symbol?] [arg any/c #f])

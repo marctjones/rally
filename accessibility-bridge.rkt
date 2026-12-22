@@ -11,6 +11,8 @@
 ;;   (accessibility-action! s id action [arg]) -> #t when the node supports it, else #f
 ;;       runs it as input would: a press fires the click, 'focus moves the focus
 ;;   (accessibility-session-node s id)  the node as last sent, or #f
+;;   (window-node r)   the whole tree now, open overlays included: what a session sends first, and what
+;;       rally/test finds in
 ;;
 ;;   accessibility-update: nodes (flat accessibility-nodes whose children are ids and whose actions are
 ;;   names; content is the text-content itself; text and presents are left out, since a thunk or an
@@ -30,6 +32,7 @@
   [accessibility-action! (->* (accessibility-session? id/c symbol?) (any/c) boolean?)]
   [accessibility-session-node (-> accessibility-session? id/c (or/c #f accessibility-node?))]
   [accessibility-session? (-> any/c boolean?)]
+  [window-node (-> root? accessibility-node?)]
   [struct accessibility-update
     ([nodes (listof accessibility-node?)] [removed (listof id/c)] [focus (or/c #f id/c)] [root id/c]
      [announcements (listof (cons/c (or/c 'polite 'assertive) string?))]
