@@ -2051,7 +2051,8 @@ item changes. @racket['content] makes each row as high as its element (@racket[r
 has, so a text that wraps makes its row higher, and more so in a narrow list. Only the rows in view, and those passed on
 the way to it, are asked or laid out, so none of this depends on how many rows there are. The list keeps its place by the row at
 the top of the view: a row above that changes its height moves nothing, and a row in view that grows moves the ones
-below it. With @racket['content] a wheel step, a key or @racket[list-view-scroll-to!] moves the list when it is next laid out,
+below it. A scroll bar shows at the end edge of a list or tree when not all rows are in view: drag its thumb, or press beside it to go a page.
+It counts rows, not pixels, so it holds still while heights become known. With @racket['content] a wheel step, a key or @racket[list-view-scroll-to!] moves the list when it is next laid out,
 which is before the next frame.
 
 A list with no rows shows @racket[#:empty]. While its items say that more may come (@racket[items-arriving]), it shows

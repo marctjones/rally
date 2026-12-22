@@ -26,7 +26,7 @@
 ;;
 ;; A list or tree is virtualized: only the rows in
 ;; view are drawn or reported to assistive technology, so 100,000 rows cost what 30 do, whatever height each is
-;; (#:row-height). It scrolls by
+;; (#:row-height). It has a scroll bar when not every row is in view, and scrolls by
 ;; pixels, so the first and the last row may show in part; the keys bring the selected row fully into view. A menu, a tab
 ;; strip and a choice's list measure every row and show them all. Selection and open rows
 ;; are keys, so they survive the source changing under them; closing a branch over the selection
@@ -34,12 +34,12 @@
 ;; and does not write into signals it is given.
 ;;
 ;; Element style parts ('list-view by default; menus use 'menu, tab strips 'tab-list): 'selected,
-;; 'hover, 'selected-hover (row backgrounds and text), 'indicator (the selected row's accent mark),
+;; 'scroll-bar (its background is the thumb), 'hover, 'selected-hover (row backgrounds and text), 'indicator (the selected row's accent mark),
 ;; 'expander (the chevron), 'detail (a shortcut), 'disabled (a disabled row's text).
 (require racket/contract/base racket/math racket/string racket/list racket/set (only-in "../keys.rkt" current-key-os)
          "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt" "../behavior.rkt"
          "../item-source.rkt" "../items.rkt" (only-in "../signal.rkt" signal-observe-weakly! signal-drop) "../drag.rkt" (only-in "../invoker.rkt" invoke-callback) "../icon.rkt" (only-in "../accessibility.rkt" vnode)
-         (only-in "../look.rkt" text-size fit-text draw-label!) "../private/row-scroll.rkt"
+         (only-in "../look.rkt" text-size fit-text draw-label!) "../private/row-scroll.rkt" "../private/scroll-bar.rkt"
          "../controls/base.rkt")
 (provide list-view list-view-type list-view?
          column/c
@@ -452,12 +452,14 @@
 
 ;; ---- state changes ------------------------------------------------------------------------------
 
-;; Moves the list: (cons 'by pixels), or (list 'show i key), as little as shows the whole of the row that is i now.
+;; Moves the list: (cons 'by pixels); (list 'show i key), as little as shows the whole of the row that is i now; or
+;; (cons 'at f), f of the way from the start to the end.
 (define (move! el m)
   (cond
     [(measured? el) (void)]
     [(content-height? el)
-     (hash-update! (element-data el) 'moves (lambda (ms) (append ms (list m))) '())
+     ;; one that says where to be, whatever came before, leaves nothing of that to do
+     (hash-update! (element-data el) 'moves (lambda (ms) (if (eq? (car m) 'at) (list m) (append ms (list m)))) '())
      (invalidate! el (shown-changed el))]
     [else
      (define-values (top shift) (place el))
@@ -470,6 +472,7 @@
   (define n (rows-count rs))
   (case (car m)
     [(by) (settle top (+ shift (cdr m)) n height room)]
+    [(at) (settle-at (cdr m) n height room)]
     [else
      (define i (cadr m)) (define key (caddr m))
      (define now (if (and (< i n) (equal? (source-row-key (rows-ref rs i)) key)) i (rows-index rs key)))
@@ -478,6 +481,43 @@
 ;; After the rows changed: no further than there is to scroll.
 (define (keep-scroll! el)
   (unless (or (measured? el) (content-height? el)) (call-with-values (lambda () (place el)) (lambda (t s) (keep-place! el t s)))))
+
+;; ---- the scroll bar (rally #312) ---------------------------------------------------------------------------
+;;
+;; Down the end edge, below the headings, when not every row is in view. It is drawn in the margin that a row's text
+;; keeps from the edge, so it takes no room from the rows, and none are laid out again when it comes and goes. It counts
+;; rows (rows-seen), so it needs the height of none but those in view.
+(define bar-width 8)
+(define (bar-track el) (max 0 (- (rect-h (element-bounds el)) (header-h el))))
+(define (seen el)
+  (cond
+    [(measured? el) #f]
+    [else
+     (define-values (top shift) (place el))
+     (rows-seen top (exact-round shift) (n-rows el) (height-of el) (bar-track el))]))
+(define (bar-of el)
+  (scroll-bar 'vertical
+              (lambda () (bar-track el))
+              (lambda ()
+                (define s (seen el))
+                (and s (scroll-thumb (bar-track el) (cdr s) (n-rows el) (or (scroll-bar-dragged el) (car s)))))
+              (lambda (f) (move! el (cons 'at f)))
+              ;; a page keeps a row of what was in view
+              (lambda (way)
+                (define s (seen el))
+                (when (and s (not (= (car s) (if (< way 0) 0 1))))
+                  (move! el (cons 'by (* way (max (row-h el) (- (bar-track el) (row-h el))))))
+                  (when (content-height? el) 'later)))))
+(define (on-bar? el x y)
+  (and (>= y (header-h el))
+       (if (eq? (property el 'direction) 'rtl) (< x scroll-bar-reach) (>= x (- (rect-w (element-bounds el)) scroll-bar-reach)))
+       (seen el)
+       #t))
+(define (paint-bar el g w)
+  (define at ((scroll-bar-place (bar-of el))))
+  (when at
+    (fill-rounded-rect! g (look-ref (element-look el 'scroll-bar) 'background)
+                        (if (eq? (property el 'direction) 'rtl) 2 (- w bar-width -2)) (+ (header-h el) (car at) 2) 4 (- (cdr at) 4) 2)))
 
 ;; What a change of the rows in view, or of which is selected, asks for: a list whose rows are elements
 ;; (#:row) has them made and placed by its layout.
@@ -710,6 +750,7 @@
   (if (positive? (header-h el))
       (call-with-clip g 0 (header-h el) w (max 0 (- h (header-h el))) paint-rows)
       (paint-rows))
+  (paint-bar el g w)
   ;; (keys of the first rows in view . (selected key . its offset) or #f)
   (hash-set! (element-data el) 'in-view
              (cons (vector->list first-keys)
@@ -840,7 +881,7 @@
 
 (define (drag-at el x y)
   (define make (property el 'drag-row))
-  (define i (and make (row-at el x y)))
+  (define i (and make (row-under el x y)))
   ;; (a row's element kept for the press, place-row-views!, is let go by the event that ends the press for the list)
   (and i (enabled-row? el i) (not (on-chevron? el i x)) (not (control-at? el x y))
        (invoke-callback #:default #f make (source-row-item (rows-ref (list-view-rows el) i)))))
@@ -969,7 +1010,9 @@
      #t]
     [(pointer-down)
      (define i (row-at el (event-x e) (event-y e)))
-     (when (and i (not (menu? el)))
+     (define bar? (and (eq? (pointer-event-button e) 'left) (on-bar? el (event-x e) (event-y e))))
+     (when bar? (scroll-bar-press! el (bar-of el) (- (event-y e) (header-h el))))
+     (when (and i (not bar?) (not (menu? el)))
        (cond
          [(on-chevron? el i (event-x e)) (toggle! el i)]
          [(many? el)
@@ -1009,16 +1052,20 @@
        ;; list, and a description (data-view.rkt) has nothing to say about it.
        [(menu? el) (unless (let ([hold (hash-ref (element-data el) 'select-hold #f)]) (and hold (hold i (event-x e) (event-y e))))
                      (when (enabled-row? el i) (select-index! el i)))]
+       [(and (not (measured? el)) (scroll-bar-move! el (bar-of el) (- (event-y e) (header-h el)))) (void)]
        [else (define was (hash-ref (element-data el) 'hover #f))
              (hover-at! el (event-x e) (event-y e))
              (unless (eqv? i was) (invalidate! el '(paint)))])
      #f]
+    [(pointer-up) (when (scroll-bar-release! el) (invalidate! el '(paint))) #f]
     [(pointer-leave) (hash-set! (element-data el) 'hover #f) (invalidate! el '(paint)) #f]
     [else #f]))
 
+;; The row that the pointer is on, for its look: none when it is on the scroll bar.
+(define (row-under el x y) (and (not (on-bar? el x y)) (row-at el x y)))
 ;; The row under the pointer, and where that is: a layout that places rows of other heights finds the row there again.
 (define (hover-at! el x y)
-  (hash-set! (element-data el) 'hover (row-at el x y))
+  (hash-set! (element-data el) 'hover (row-under el x y))
   (hash-set! (element-data el) 'pointer (cons x y)))
 
 ;; ---- rows as elements (#:row; rally #137) ------------------------------------------------------------
@@ -1159,7 +1206,7 @@
   (hash-set! data 'placed placed)
   (when (hash-ref data 'hover #f)
     (define at (hash-ref data 'pointer))
-    (hash-set! data 'hover (row-at el (car at) (cdr at))))
+    (hash-set! data 'hover (row-under el (car at) (cdr at))))
   placed)
 
 ;; ---- size ---------------------------------------------------------------------------------------
