@@ -39,6 +39,7 @@
 (define-gobject g_signal_connect_data (_fun _pointer _string _fpointer _pointer _pointer _int -> _ulong))
 (define-gobject g_signal_handler_disconnect (_fun _pointer _ulong -> _void))
 (define-gobject g_object_unref (_fun _pointer -> _void))
+(define-gobject g_type_name_from_instance (_fun _pointer -> _string/utf-8))
 (define-gobject g_object_ref (_fun _pointer -> _pointer))
 (define-gobject g_object_ref_sink (_fun _pointer -> _pointer))
 
@@ -72,6 +73,7 @@
 (define-gtk gtk_window_present (_fun _pointer -> _void))
 (define-gtk gdk_toplevel_get_state (_fun _pointer -> _uint))
 (define GDK_TOPLEVEL_STATE_FOCUSED (arithmetic-shift 1 6))
+(define-gtk gtk_window_is_active (_fun _pointer -> _gboolean))
 (define-gtk gtk_window_set_startup_id (_fun _pointer _string/utf-8 -> _void))
 (define-gtk gtk_window_destroy (_fun _pointer -> _void))
 (define-gtk gtk_drawing_area_new (_fun -> _pointer))

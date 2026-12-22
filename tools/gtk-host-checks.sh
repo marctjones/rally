@@ -19,6 +19,8 @@ python=$(command -v python3.12 || command -v python3)
 export G_DEBUG=fatal-criticals
 # in the C locale Racket cannot write a path with letters outside ASCII
 export LANG=${LANG:-C.UTF-8}
+# GTK's own input method, which the check of composing types into, and not one that this machine has installed
+export GTK_IM_MODULE=gtk-im-context-simple
 
 # the portal answers once it has its name, which takes a busy machine more than a moment
 portal_ready() { gdbus wait --session --timeout 20 org.freedesktop.portal.Desktop; }

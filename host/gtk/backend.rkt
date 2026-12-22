@@ -333,17 +333,18 @@
   (define ns (gtk_native_get_surface (gtk_widget_get_native area)))
   (set-gwin-native-surface! gw ns)
   (when ns
-    ;; Whether the desktop calls the window the active one. GTK's own word for it follows the keyboard, which a tablet may
-    ;; not have, and the area has the focus of its window from the start, active or not.
+    ;; Whether the desktop calls the window the active one. On Wayland the surface's state says it; GTK's own word follows the
+    ;; keyboard, which a tablet may not have. On X11 GTK's word it is: a window manager need not set the state, and may be missing.
+    (define x11? (regexp-match? #rx"X11" (g_type_name_from_instance ns)))
     (define active? #f)
     (define (look-at-state!)
-      (define now? (positive? (bitwise-and (gdk_toplevel_get_state ns) GDK_TOPLEVEL_STATE_FOCUSED)))
+      (define now? (if x11? (gtk_window_is_active win) (positive? (bitwise-and (gdk_toplevel_get_state ns) GDK_TOPLEVEL_STATE_FOCUSED))))
       (unless (eq? now? active?)
         (set! active? now?)
         (post! (host-focus gw now?))
         (define a (bridge-of gw))
         (when a (accesskit-set-window-focused! a now?))))
-    (connect! ns "notify::state" notify-type (lambda (o p data) (look-at-state!)))
+    (connect! (if x11? win ns) (if x11? "notify::is-active" "notify::state") notify-type (lambda (o p data) (look-at-state!)))
     (look-at-state!)
     (connect! ns "notify::scale" notify-type
               (lambda (o p data) (post! (host-resize gw (gwin-w gw) (gwin-h gw) (scale-of gw))))))
