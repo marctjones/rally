@@ -283,7 +283,7 @@
 
 (define (make-accesskit-adapter post-action! #:toolkit [toolkit "Rally"] #:window-name [window-name (lambda () #f)]
                                 #:hwnd [hwnd #f] #:wake-message [wake-message 0])
-  (define p (if hwnd (ak-new-window toolkit "0.6.1" hwnd wake-message) (ak-new toolkit "0.6.1")))
+  (define p (if hwnd (ak-new-window toolkit "0.7" hwnd wake-message) (ak-new toolkit "0.7")))
   (define a (ak p))
   (define first? #t)
   (define starts (make-hasheqv))   ; a text node's id -> where each of its runs starts
