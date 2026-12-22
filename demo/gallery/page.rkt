@@ -12,7 +12,7 @@
 ;; It fails by raising, as expect does. An error in one of the page's own callbacks fails it too.
 (require racket/class racket/contract/base racket/list racket/math
          "../../element.rkt" "../../geom.rkt" "../../invoker.rkt" "../../root.rkt" "../../semantics.rkt" "../../accessibility.rkt"
-         "../../theme.rkt" "../../theme/default.rkt" "../../layout.rkt" "../../controls/simple.rkt" "../../host/headless.rkt")
+         "../../theme.rkt" "../../theme/default.rkt" "../../layout.rkt" "../../controls/simple.rkt" "../../controls/menu.rkt" "../../input.rkt" "../../host/headless.rkt")
 (provide
  (contract-out
   [page? (-> any/c boolean?)]
@@ -50,6 +50,8 @@
   [press! (->* (root? (or/c char? symbol?)) (#:mods (listof symbol?)) any)]
   [wheel! (-> root? element? real? any)]
   [said (-> element? any/c string?)]
+  [choose-at! (-> headless? element? string? any)]
+  [call-with-own-clipboard (-> (-> any) any)]
   [wait-for (-> headless? string? (-> any/c) void?)]
   [pixels (-> headless? bytes?)]
   ;; building
@@ -164,6 +166,22 @@
   (define b (element-absolute-bounds el))
   (values (+ (rect-x b) (/ (rect-w b) 2)) (+ (rect-y b) (/ (rect-h b) 2))))
 (define (click! hl el) (define-values (x y) (middle el)) (headless-click! hl x y))
+;; Opens el's menu with a right press on its first letter, and takes what is called label there.
+(define (choose-at! hl el label)
+  (define r (headless-root hl))
+  (define-values (_x y) (middle el))
+  (define x (+ 14 (rect-x (element-absolute-bounds el))))
+  (root-pointer! r 'pointer-down x y #:button 'right) (root-pointer! r 'pointer-up x y #:button 'right)
+  (headless-frame! hl)
+  (define m (findf menu? (root-overlays r)))
+  (define i (and m (index-where (menu-entries m) (lambda (e) (and (menu-item? e) (equal? (menu-item-label e) label))))))
+  (unless i (raise-arguments-error 'choose-at! "the menu has no such command" "label" label "menu" (and m (menu-entries m))))
+  (menu-activate! m i)
+  (headless-frame! hl))
+;; So that a check does not touch what the person has copied.
+(define (call-with-own-clipboard proc)
+  (define held "")
+  (parameterize ([current-clipboard (case-lambda [() held] [(s) (set! held s)])]) (proc)))
 (define (focus! hl el) (root-focus! (headless-root hl) el) (headless-frame! hl))
 (define (type! hl s) (for ([c (in-string s)]) (headless-key! hl c)))
 (define (press! r key #:mods [mods '()])

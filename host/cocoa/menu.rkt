@@ -20,7 +20,7 @@
 ;; An editing command (action.rkt's #:edit) with nothing to do is grey only while its menu is open. AppKit gives a
 ;; disabled item's key equivalent to nobody, and what there is to do is known a frame late: Command-A and
 ;; Command-C pressed quickly must both arrive.
-(require ffi/unsafe racket/list "ffi.rkt" "app.rkt" "../../menu-bar.rkt" (only-in "../../action.rkt" action? action-edit))
+(require ffi/unsafe racket/list "ffi.rkt" "app.rkt" "../../menu-bar.rkt" (only-in "../../words.rkt" word) (only-in "../../action.rkt" action? action-edit))
 (define on-action void)
 (provide set-menu-bar! menu-bar-items menu-item-state perform-menu-command!)
 
@@ -67,8 +67,8 @@
                          action: #:type _SEL sel keyEquivalent: #:type _NSString key))
         (tellv app-menu addItem: it)
         (tellv it release))
-      (add (string-append "Hide " name) (selector hide:) "h")
-      (add (string-append "Quit " name) (selector terminate:) "q")
+      (add (word 'hide name) (selector hide:) "h")
+      (add (word 'quit name) (selector terminate:) "q")
       (tellv app-item setSubmenu: app-menu)
       (tellv app-menu release)
       (tellv app setMainMenu: main-menu))))

@@ -27,7 +27,7 @@
 ;; Element style 'menu-strip: the band's 'background and 'border (its bottom line), parts 'hover
 ;; and 'open for a title's highlight.
 (require racket/contract/base racket/list racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt"
-         "../layout.rkt" "../root.rkt" "../input.rkt" "../accessibility.rkt" "../menu-bar.rkt"
+         "../layout.rkt" "../root.rkt" "../input.rkt" "../accessibility.rkt" "../menu-bar.rkt" (only-in "../words.rkt" word)
          (only-in "../look.rkt" text-size draw-label! label-layout) (only-in "../text-layout.rkt" text-layout-selection) "../controls/base.rkt"
          (only-in "../controls/menu.rkt" menu menu-item menu-item? menu-item-enabled? menu-entries menu-set-entries!
                   menu-close-submenu!)
@@ -376,7 +376,7 @@
   ;; a stop for the keyboard only while the bar is in use (Alt, F10), never in the Tab order
   #:focusable? (lambda (el) (and (data el 'active) #t))
   #:role 'menu-bar
-  #:semantics (lambda (el) (semantics #:role 'menu-bar #:name "Menu bar"))
+  #:semantics (lambda (el) (semantics #:role 'menu-bar #:name (word 'menu-bar)))
   #:rows a11y-titles
   #:active-row (lambda (el) (and (not (data el 'open)) (data el 'active))))
 

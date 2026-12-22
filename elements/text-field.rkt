@@ -14,6 +14,8 @@
 ;; Keys: typing, Backspace and Delete (with Alt, by word), Left and Right (as drawn or in reading order,
 ;; text-layout.rkt's current-caret-order; with Alt, by word; with Shift, extending), Home and End, the shortcut modifier (Command on macOS, Control elsewhere) with
 ;; A, C, X, V, Z and Shift-Z. Enter calls on-enter. The pointer places the caret; a drag selects.
+;; A right press, on the selection or off it, opens a menu of the editing commands (edit-menu.rkt); #:context-menu gives
+;; another, and #f none.
 ;; Labels are separate elements beside it (a grid row), so this has no label of its own.
 ;; Input methods (input.rkt's text-event): a composition is drawn inline at the caret, in place of
 ;; the selection and underlined, with the caret at its selected part, until it is committed (inserted
@@ -23,7 +25,7 @@
          (only-in "../keys.rkt" default-text-keymap keymap-lookup)
          "../field-model.rkt" "../text-layout.rkt" "../pango-text.rkt"
          (only-in "../text-lib.rkt" grapheme-next grapheme-previous)
-         (only-in "../action.rkt" edit/c) (only-in "../look.rkt" focus-margin box-pad-x text-pad-y)
+         (only-in "../action.rkt" edit/c) (only-in "../edit-menu.rkt" edit-menu edit-commands) (only-in "../look.rkt" focus-margin box-pad-x text-pad-y)
          "../controls/base.rkt")
 (provide text-field text-field-type text-field?
          (contract-out [text-field-value (-> text-field? string?)]
@@ -186,10 +188,22 @@
     (set-uncontrolled! el 'value (field-text new))
     (run-callback! el 'on-change (field-text new))))
 
+;; The place in the text nearest x, and which side of it.
+(define (position-at el x)
+  (define l (lay (shown-text el (field-text (state el))) (font el)))
+  (text-layout-hit l (- x focus-margin box-pad-x (origin l (scroll-of el) (inner-w el))) 0))
+;; Whether x is on the selection as it is drawn, which may be in two pieces.
+(define (on-selection? el x)
+  (define-values (from to) (field-range (state el)))
+  (define l (lay (shown-text el (field-text (state el))) (font el)))
+  (define tx (- x focus-margin box-pad-x (origin l (scroll-of el) (inner-w el))))
+  (and (< from to) (for/or ([s (in-list (text-layout-selection l from to))]) (<= (rect-x s) tx (rect-right s)))))
+;; Its own menu: a password can be put in, but not taken out.
+(define (own-menu el) (edit-menu #:commands (if (property el 'obscured?) '(paste select-all) edit-commands)))
+
 ;; Puts the caret, or with extend? the selection's end, at the character nearest x.
 (define (place-at! el x extend?)
-  (define l (lay (shown-text el (field-text (state el))) (font el)))
-  (define-values (pos side) (text-layout-hit l (- x focus-margin box-pad-x (origin l (scroll-of el) (inner-w el))) 0))
+  (define-values (pos side) (position-at el x))
   (update! el (field-place (state el) pos #:extend? extend?) side))
 
 ;; One key on a field state, for any element that edits a line of text (this field, a grid's cell
@@ -279,12 +293,14 @@
     [(compose commit) (and (element-enabled? el) (on-text el e))]
     [(copy cut paste select-all undo redo) (and (element-enabled? el) (on-edit el e))]
     [(pointer-down)
-     (place-at! el (event-x e) (mod? e 'shift))
+     ;; the other button keeps a selection it is pressed on, for the menu about it
+     (unless (and (eq? (pointer-event-button e) 'right) (on-selection? el (event-x e)))
+       (place-at! el (event-x e) (mod? e 'shift)))
      #t]
     [(pointer-move)
      (cond [(has-state? el 'pressed) (place-at! el (event-x e) #t) #t]
            [else #f])]
-    [(blur) (hash-remove! (element-data el) 'scroll) (hash-remove! (element-data el) 'composition)
+    [(blur) (unless (has-state? el 'menu) (hash-remove! (element-data el) 'scroll)) (hash-remove! (element-data el) 'composition)
             (invalidate! el '(paint)) #f]
     [else #f]))
 
@@ -322,13 +338,14 @@
                   (properties [value "" paint accessibility #:contract string?] [obscured? #f paint accessibility #:contract boolean?]
                               [line-breaks 'space paint #:contract (or/c 'space 'keep)] [placeholder "" paint accessibility #:contract string?] 
                               [on-change #f #:contract (or/c #f (takes/c (-> string? any)))] 
-                              [on-enter #f #:contract (or/c #f (takes/c (-> string? any)))]))
+                              [on-enter #f #:contract (or/c #f (takes/c (-> string? any)))]
+                              [context-menu own-menu #:contract (or/c #f list? (takes/c (-> (or/c #f list? element?))) (takes/c (-> element? (or/c #f list? element?))))]))
   #:content 'value
   #:intrinsic (lambda (el) (size (+ min-box-width (* 2 box-pad-x) (* 2 focus-margin)) (+ (hash-ref (element-look el) 'control-height) (* 2 focus-margin))))
   #:paint (lambda (el g w h)
             (define st (state el))
             (define-values (from to) (field-range st))
-            (define focused? (and (has-state? el 'focused) (element-enabled? el)))
+            (define focused? (and (or (has-state? el 'focused) (has-state? el 'menu)) (element-enabled? el)))
             (define c (composition el))
             (define caret-rect
               (cond

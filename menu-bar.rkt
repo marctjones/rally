@@ -45,7 +45,7 @@
 ;;   (shortcut-matches? s key mods #:os os) -> whether a key-down of key with mods is shortcut s
 (require racket/contract/base racket/list racket/string
          (only-in "action.rkt" action action? action-title action-keys action-offered? action-ready? action-edit edits/c action-check-now action-icon)
-         (only-in "icon.rkt" icon-name?)
+         (only-in "icon.rkt" icon-name?) (only-in "words.rkt" word)
          (only-in "keys.rkt" os/c current-key-os key-chord pressed-chord key-mods-on))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (define shortcut/c (or/c #f (and/c pair? (lambda (l) (let ([k (car (reverse l))]) (or (char? k) (symbol? k)))))))
@@ -194,17 +194,16 @@
 (define (this-os) (current-key-os))
 (define os-mods key-mods-on)
 
-(define key-names
-  (hasheq 'enter "Enter" 'escape "Esc" 'tab "Tab" 'backspace "Backspace" 'delete "Del" 'insert "Ins"
-          'home "Home" 'end "End" 'page-up "PgUp" 'page-down "PgDn" 'left "Left" 'right "Right"
-          'up "Up" 'down "Down" 'space "Space"))
+;; the keys that have a word (words.rkt), and those a Mac shows as a sign
+(define worded-keys '(enter escape tab backspace delete insert home end page-up page-down left right up down space))
 (define mac-key-names
   (hasheq 'enter "↩" 'escape "⎋" 'tab "⇥" 'backspace "⌫" 'delete "⌦" 'home "↖" 'end "↘"
-          'page-up "⇞" 'page-down "⇟" 'left "←" 'right "→" 'up "↑" 'down "↓" 'space "Space"))
+          'page-up "⇞" 'page-down "⇟" 'left "←" 'right "→" 'up "↑" 'down "↓"))
 (define (key-text k os)
   (cond
-    [(char? k) (if (char=? k #\space) "Space" (string (char-upcase k)))]
-    [(hash-ref (if (eq? os 'macosx) mac-key-names key-names) k #f)]
+    [(char? k) (if (char=? k #\space) (word 'space) (string (char-upcase k)))]
+    [(and (eq? os 'macosx) (hash-ref mac-key-names k #f))]
+    [(memq k worded-keys) (word k)]
     [(regexp-match? #rx"^f[0-9]+$" (symbol->string k)) (string-upcase (symbol->string k))]
     [else (string-titlecase (string-replace (symbol->string k) "-" " "))]))
 
@@ -219,7 +218,7 @@
                                                (case m [(control) "⌃"] [(alt) "⌥"] [(shift) "⇧"] [(meta) "⌘"])))
                         k)
          (string-join (append (for/list ([m (in-list '(control alt shift))] #:when (memq m ms))
-                                (case m [(control) "Ctrl"] [(alt) "Alt"] [(shift) "Shift"]))
+                                (word m))
                               (list k))
                       "+"))]))
 

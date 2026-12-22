@@ -158,9 +158,10 @@
          ;; element does not use goes up its ancestors, and the nearest binding that is enabled runs.
          [keys (hash) #:contract (hash/c key-spec/c (takes/c (-> any)) #:flat? #t)]
          ;; a string shown after the pointer rests on the element; the element's context menu: a list
-         ;; of actions and separators, or a thunk that gives such a list, a menu element or #f
+         ;; of actions and separators, or a thunk that gives such a list, a menu element or #f. The procedure
+         ;; may take the element, so that one serves many
          [tooltip #f #:contract (or/c #f string?)]
-         [context-menu #f #:contract (or/c #f list? (takes/c (-> (or/c #f list? element?))))]
+         [context-menu #f #:contract (or/c #f list? (takes/c (-> (or/c #f list? element?))) (takes/c (-> element? (or/c #f list? element?))))]
          ;; the pointer's shape over the element and what is in it, or (x y -> shape or #f) for one that differs
          ;; from place to place; #f: the type's own, or the container's
          [cursor #f paint #:contract (or/c #f cursor/c (takes/c (-> real? real? (or/c #f cursor/c))))]

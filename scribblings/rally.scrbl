@@ -1,6 +1,6 @@
 #lang scribble/manual
 @(require scribble/example "constructor-entry.rkt"
-          (for-label racket/base racket/contract/base (only-in racket/list first) racket/draw racket/treelist racket/generic
+          (for-label rally/words rally/edit-menu racket/base racket/contract/base (only-in racket/list first) racket/draw racket/treelist racket/generic
                      rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/controls/base
                      rally/element rally/subscribe rally/controls/task-view rally/semantics
                      rally/accessibility rally/style rally/theme rally/theme/default rally/geom rally/gfx rally/view
@@ -21,7 +21,7 @@
                      rally/host/native/accesskit rally/host/native/callback rally/test))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/keys rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/progress rally/controls/base
+@(ev '(require racket/contract/base rally/keys rally/words rally/edit-menu rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/progress rally/controls/base
                rally/element rally/subscribe rally/controls/task-view rally/semantics
                rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/layout
                rally/elements/list-view rally/item-source rally/items rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
@@ -252,7 +252,8 @@ Every element accepts these properties:
       @racket['control], @racket['alt] and @racket['meta], in any order; @racket['meta] is the system's shortcut key,
       Command on macOS and Control elsewhere, so @racket['(meta #\s)] is the same binding on each
       (@racketmodname[rally/keys]). A key written any other way is refused;
-      @racket[#:context-menu], a list of actions, or a thunk that returns one, a menu or @racket[#f];
+      @racket[#:context-menu], a list of actions, or a procedure that returns one, a menu or @racket[#f], and that takes
+      nothing or the element; a text field and a text view have one of their own (@racket[edit-menu]);
       @racket[#:tooltip].}
 @item{@racket[#:key], a value that identifies the element among its siblings.}]
 
@@ -1111,7 +1112,9 @@ no @racket[#:name].}
                    element?]{One line of editable text, with selection, the clipboard, undo and inline input
 methods. Each edit is reported to @racket[on-change]; given a signal, the field shows the signal,
 so the caller stores what is typed. With @racket[#:line-breaks 'keep] it keeps line breaks and tabs
-that are pasted or set, drawn as symbols (@racket[line-break-symbols]); by default they become spaces.}
+that are pasted or set, drawn as symbols (@racket[line-break-symbols]); by default they become spaces. A right press opens
+a menu of the editing commands (@racket[edit-menu]), of which a password's field offers Paste and Select All;
+@racket[#:context-menu] gives another, and @racket[#f] none.}
 @deftogether[(@defproc[(text-field? [v any/c]) boolean?] @defthing[text-field-type element-type?]
               @defproc[(text-field-value [f text-field?]) string?]
               @defproc[(set-text-field-value! [f text-field?] [value string?]) any]
@@ -2973,6 +2976,40 @@ is the key itself, extending.}
 (equal? (pressed-chord #\s '(control) #:os 'unix) (key-chord '(meta #\s) #:os 'unix))
 (keymap-lookup (default-text-keymap #:os 'macosx) 'left '(alt shift) #:os 'macosx)
 (keymap-lookup (default-text-keymap #:os 'windows) 'left '(control) #:os 'windows)]
+
+@subsection{The menu of a text}
+@defmodule[rally/edit-menu]
+A text field and a text view open this menu at a right press, at the Menu key and at Shift-F10.
+
+@defproc[(edit-menu [#:commands commands (listof edit/c) edit-commands]
+                    [#:keymap keymap (and/c hash? immutable?) (default-text-keymap)]) (listof (or/c action? 'separator))]{The
+standard editing commands as a list of @tech{actions} for a @racket[#:context-menu]: those in @racket[commands], in the
+usual order whatever theirs is, in Rally's words (@racket[word]), each with the key @racket[keymap] has for it. The element that
+the menu opens at runs them, and a command is grey when that element has nothing for it to do. Put more before it or after it
+for a menu that has both.}
+@defthing[edit-commands (listof edit/c)]{All of them, in the order of the menu.}
+
+@examples[#:eval ev
+(define spelling (list (action 'fix "receive" #:run void) menu-separator))
+(define note (text-field "recieve" #:context-menu (lambda () (append spelling (edit-menu #:commands '(cut copy paste))))))
+(map (lambda (entry) (if (action? entry) (action-title entry) entry)) (edit-menu))]
+
+@subsection{Rally's own words}
+@defmodule[rally/words]
+Every word that Rally itself shows, or tells a screen reader, is in one table. All the others are the application's.
+
+@defparam[current-words words words/c]{The words to say in place of the English ones. A word it leaves out is said in English.
+Set it before the first window opens.}
+@defthing[english-words words/c]{All of Rally's words, each by its name.}
+@defthing[words/c flat-contract?]{An immutable hash from names in @racket[english-words] to strings. A text has @tt{~a} where
+the English one does: something is put in there, such as the application's name.}
+@defproc[(word [name symbol?] [what string?]) string?]{The text of the word called @racket[name], with @racket[what] in place of
+its @tt{~a}. @racket[what] is for a word that has one.}
+
+@examples[#:eval ev
+(word 'select-all)
+(parameterize ([current-words (hasheq 'select-all "Alles auswählen" 'quit "~a beenden")])
+  (list (word 'select-all) (word 'quit "Notes") (word 'copy)))]
 
 @subsection{The pointer's shape}
 @defmodule[rally/cursor]

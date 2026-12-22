@@ -164,6 +164,14 @@
                   (expect "saved" (string-prefix? (said el 'saved) "Saved") #t)
                   (click! hl (part el 'clear))
                   (expect "empty" (map (lambda (k) (text-field-value (part el k))) '(name email age)) '("" "" ""))))
+         (check "a right press in a field opens a menu of the editing commands, which the field runs"
+                (lambda (hl el)
+                  (fill! hl el "Ada")
+                  (define name (part el 'name))
+                  (call-with-own-clipboard
+                   (lambda ()
+                     (define (after label) (choose-at! hl name label) (text-field-value name))
+                     (expect "each command" (map after '("Select All" "Cut" "Paste" "Undo")) '("Ada" "" "Ada" ""))))))
          (check "undo takes back typing in a field"
                 (lambda (hl el)
                   (fill! hl el "Ada") (headless-key! hl #\z #:mods '(meta))
