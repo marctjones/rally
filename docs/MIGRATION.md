@@ -1,6 +1,48 @@
-# From 0.1 to 0.2
+# From 0.1 to 0.6
 
-What a program that uses Rally has to change. One line for each change; the manual says the rest.
+What a program that uses Rally has to change. One line for each change; the manual says the rest. Versions 0.2 to 0.5 were never
+released. What is new is in [RELEASES.md](RELEASES.md).
+
+## Names
+
+No old name was kept beside its new one. For the names of `racket/draw`'s objects and the old clipboard functions the error says what
+to write instead; any other old name is simply unbound.
+
+| 0.1 | 0.6 |
+| --- | --- |
+| `bar-submenu`, `menu-submenu` | `submenu` |
+| `bar-item?` | `menu-entry?` |
+| `menu-item`, `menu-command` | `action` |
+| `view-data`, `view-data?`, `view-data-...` | `description`, `description?`, `description-...` |
+| `data-view` | `description-view` |
+| `bc`, `bc?`, `bc-...` | `constraints`, `constraints?`, `constraints-...`; `bc-constrain` is `constraints-clamp` |
+| `over`, `shade` | `color-over`, `color-shade` |
+| `mark?`, `mark-column`, `mark-text`, `mark-style` | the same with `gutter-` in front; `gutter-mark` makes one |
+| `rule`, `rule*`, `rule?`, `rule-...` | `style-rule`, which takes keywords as `rule*` did, `style-rule?`, `style-rule-...` |
+| `split-edit`, `move-tab-edit`, `resize-edit`, `resize-side-edit`, `close-edit`, `select-edit`, with their predicates and fields | the same with `dock-` in front |
+| `draw-box*`, `draw-focus-ring*`, `draw-text*`, `draw-text-input*`, `draw-slider*`, `draw-progress*`, `draw-split-pane*` | the same with `!` in place of `*` |
+| `draw-image*` | `draw-picture!` |
+| `draw-text-in`, `draw-check-mark`, `draw-radio-mark`, `draw-switch-mark` | the same with `!` at the end |
+| `(root-focus! (window-root w) field)` in an application | `(focus! field)`, or `(focus! field w)` when `w` is only about to show the field |
+
+- What only the author of a control needs is in `rally/element` and no longer in `rally`: `perform`, `edits/c`, `action-check-now` and
+  the other questions about an action; `key/c`, `key-chord`, `named-keys` and what else reads keys, with `shortcut-matches?`;
+  `theme-value`, `theme-control-rules`, `theme-style-names`, `has-theme-source?`; `ease`, `interpolate`, `mixable?` and the fields of a
+  transition and a `cubic-bezier`; the fields of a `drag` and a `drop-target`; `line-break-symbols`, `list-view-role`, `root-element`,
+  `root-focus!`.
+- `window-menu-strip` is in `rally/test`.
+- No longer public, with nothing in their place: what a menu keeps for itself (`menu-entries`, `menu-highlight`, `menu-activate!`,
+  `menu-open-submenu`, `menu-close-submenu!`, the fields of `menu-item`, `menu-command-shortcut`, `menu-bar-command-for`),
+  `shortcut-key`, `shortcut-mods`, `word`, `resolve-roles`, `shadow-reach`, `measure-gfx`, `make-layout-line`, and the contracts `os/c`,
+  `size/c`, `kind/c`, `align/c` and `relation/c`.
+- `text-view-state` and `view-context` have no public constructor, so `struct-copy` does not work on them either. Their predicates
+  and accessors stay. A `text-view-state` holds a selection of one or more ranges: `text-view-state-anchor` and
+  `text-view-state-caret` give the ends of the main one.
+
+A program that followed `develop` after 0.1 may have names that no release had: `blur`, `saturate`, `tint`, `fade`, `shift`, `scale`
+and `rotate` are `blur-filter` and so on; `moment?` and its fields begin with `history-`; `style-properties` and `style-property?` are `styled-text-keys` and
+`styled-text-property?`; `text-style-source` is `styled-text-source`; `view-styles` is `view-context-styles`; `global-key!` is
+`set-global-key!`.
 
 ## Windows
 
@@ -49,7 +91,10 @@ Colours, fonts, paths and pictures are values of Rally's own: they cannot change
 - Paths: `(path '((move 0 0) (line 10 0) (line 5 8) (close)))` in place of `make-path` and the calls that added to it.
 - Pictures: `render-picture` in place of `make-image` and `image-gfx`; `read-picture` and `write-picture` for files.
   `inline-image-picture` in place of `inline-image-bitmap`.
-- A `gfx` is no longer made from a `dc<%>`. `write-pdf` makes the bytes of a PDF; printing is to come (#283).
+- A `gfx` is no longer made from a `dc<%>`. To make a PDF, `write-pdf` takes a procedure
+  for each page and gives the bytes.
+- To print, make pages of a tree of elements with `paginate` and give them to `print-pages!`, which shows the system's print dialog;
+  `pages->pdf` makes a PDF of them. `print-pages!` answers `#f` where the system has no such dialog, as with GTK before 4.14.
 - `headless-picture` in place of `headless-bitmap`, and a window's icon is a picture.
 - `lay-out-text` and `make-text-flow` take no shaper: `text-shaper` and `current-text-shaper` are gone, and `rally/pango-text` with them.
 - `register-font-file!` takes the family's name too.
@@ -70,6 +115,14 @@ or `(use-drawing-backend! 'cairo)` before the first window or text, goes back to
   `'toolbar`, class `status`; the default theme now draws them.
 - A checkbox, a switch and a radio button have a part `mark` for what is in their box. Without rules for it, it looks as before.
 - `opacity`, `shadow` and `shadow-radius` are refused in a rule for a part, where they did nothing.
+- A tab strip has the element style `'tab-list` and no longer that of a list, so a theme's rules for its tabs go there.
+
+## Controls
+
+- A canvas's `#:on-key` answers whether it used the key: `#f` passes it on to the window. Tab and Shift-Tab leave the canvas unless the
+  answer is `#t` itself.
+- A number field reads and writes numbers as the person's system does: `2,5` where the decimal sign is a comma.
+- A misspelled keyword in a call of a constructor is an error when the module is compiled, and no longer when the line runs.
 
 ## The clipboard
 
