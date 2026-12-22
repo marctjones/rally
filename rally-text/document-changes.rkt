@@ -29,6 +29,7 @@
   [(define (change-apply c d) (apply-change c d))
    (define (change-rebase a b [back #f]) (rebase a b back))
    (define (change-compose a b [undone #f]) (compose a b undone))
+   (define (change-joins? a b) (and (dchange? b) (alike? a b)))
    (define (change-empty? c) (and (not (dchange-sets? c)) (changes-empty? (dchange-text c))))
    (define (change-map-selection c sel) (and sel (selection-map sel (dchange-text c))))])
 (define (document-change text [steps '()]) (plain-change text (tidy steps)))
@@ -36,11 +37,21 @@
 ;; stages: #f, or a pair of what comes first, a change or again such a pair, and what comes after; so that adding to
 ;; it costs the same however long it is.
 (define (stages-of c) (or (dchange-stages c) c))
+(define (stage-list stages)
+  (let loop ([s stages] [later '()] [acc '()])
+    (cond [(pair? s) (loop (car s) (cons (cdr s) later) acc)]
+          [(pair? later) (loop (car later) (cdr later) (cons s acc))]
+          [else (reverse (cons s acc))])))
 (define (apply-stages ps stages)
-  (let loop ([ps ps] [s stages] [later '()])
-    (cond [(pair? s) (loop ps (car s) (cons (cdr s) later))]
-          [else (define ps* (apply-properties ps (dchange-text s) (dchange-steps s)))
-                (if (null? later) ps* (loop ps* (car later) (cdr later)))])))
+  (for/fold ([ps ps]) ([s (in-list stages)]) (apply-properties ps (dchange-text s) (dchange-steps s))))
+;; The ranges of the text that the stages give in which one of them did something.
+(define (touched stages)
+  (for/fold ([ranges '()]) ([s (in-list stages)])
+    (define cs (dchange-text s))
+    (define (here from to) (cons (changes-map-pos cs from #:side 'before) (changes-map-pos cs to #:side 'after)))
+    (append (for/list ([r (in-list ranges)]) (here (car r) (cdr r)))
+            (for/list ([r (in-list (changes-replacements cs))]) (here (car r) (cadr r)))
+            (for/list ([s (in-list (dchange-steps s))]) (cons (pstep-from s) (pstep-to s))))))
 (define (document-change? v) (dchange? v))
 (define (document-change-text c) (dchange-text c))
 (define (document-change-properties c) (dchange-steps c))
@@ -70,19 +81,24 @@
                   #:when (< from to))
         (struct-copy pstep s [from from] [to to]))))
 
+;; When c does something in more places than this, looking through all of the text's properties costs less.
+(define many-places 50)
 (define (apply-change c d)
   (define cs (dchange-text c))
   (define back (changes-invert cs (document-text d)))
   (define before (document-properties d))
-  (define after (apply-stages before (stages-of c)))
-  (define windows
-    (if (dchange-stages c)
+  (define stages (stage-list (stages-of c)))
+  (define after (apply-stages before stages))
+  (define places (for/sum ([s (in-list stages)]) (+ 1 (length (dchange-steps s)) (length (changes-replacements (dchange-text s))))))
+  (define (windows)
+    (if (> places many-places)
         (list (cons 0 (changes-length cs)))
         (append (for/list ([r (in-list (changes-replacements cs))] #:when (< (car r) (cadr r))) (cons (car r) (cadr r)))
-                (for/list ([s (in-list (dchange-steps c))])
-                  (cons (changes-map-pos back (pstep-from s) #:side 'before) (changes-map-pos back (pstep-to s) #:side 'after))))))
+                (for/list ([r (in-list (if (dchange-stages c) (touched stages) (map (lambda (s) (cons (pstep-from s) (pstep-to s))) (dchange-steps c))))])
+                  (cons (changes-map-pos back (car r) #:side 'before) (changes-map-pos back (cdr r) #:side 'after))))))
+  (define properties? (positive? (+ (property-set-count before) (property-set-count after))))
   (values (document (changes-apply cs (document-text d)) after)
-          (plain-change back (properties-back before cs after back windows))))
+          (plain-change back (if properties? (properties-back before cs after back (windows)) '()))))
 (define (apply-properties ps cs steps)
   (for/fold ([ps (property-set-map ps cs)]) ([s (in-list steps)])
     (if (pstep-put? s)
@@ -136,7 +152,5 @@
 ;; Whether both only insert text or both only delete it, as when typing is taken back: one change set then takes
 ;; properties where the two do.
 (define (alike? a b)
-  (define (only? c insert?)
-    (and (null? (dchange-steps c)) (not (dchange-stages c))
-         (for/and ([r (in-list (changes-replacements (dchange-text c)))]) (if insert? (= (car r) (cadr r)) (string=? (caddr r) "")))))
-  (or (and (only? a #f) (only? b #f)) (and (only? a #t) (only? b #t))))
+  (define (only-text? c) (and (null? (dchange-steps c)) (not (dchange-stages c))))
+  (and (only-text? a) (only-text? b) (changes-alike? (dchange-text a) (dchange-text b))))
