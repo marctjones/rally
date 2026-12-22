@@ -42,6 +42,9 @@
   (check-not-equal? (color->hex (theme-color green 'accent)) (color->hex (theme-color light-theme 'accent)))
   (check-true (>= (contrast-ratio (theme-color green 'on-accent) (theme-color green 'accent)) 4.5)))
 
+(test-case "in high contrast a disabled control's text shows on its ground"
+  (check-true (>= (contrast-ratio (theme-color high-contrast-theme 'text-disabled) (theme-color high-contrast-theme 'control-disabled)) 7)))
+
 ;; ---- the contrast matrix ------------------------------------------------------------------------------
 
 ;; Text needs 4.5:1 (WCAG 1.4.3), 7:1 in high contrast; a check mark and an input's or a box's

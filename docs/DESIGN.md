@@ -118,7 +118,7 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
 | 8 Windows | the host facade | `host/window.rkt` |
-| 9 Entry | the collection's entry and its info, and the demo editor | `main.rkt`, `info.rkt`, `demo/editor.rkt` |
+| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/` |
 
 Layers 6 and 7 are unused. The test checks three more rules: the top-level modules (all but `main.rkt` and
 `info.rkt`) never require `host/`; nothing in the repository, tests and tools included, requires racket/gui (GTK 4
@@ -468,6 +468,12 @@ A type says what it means with one hook, `#:semantics`, which returns a `semanti
 `#:active-row`, the key of the row that has the focus. `element-semantics` is the one reading of it, with the
 element's own `#:name`, `#:role`, `#:presents`, `#:live`, `#:labelled-by` and `#:described-by` applied. A test
 fails for an element type that shows text or rows and gives no semantics.
+
+What opens a menu says so with the state `'has-popup`, and with `'expanded` or `'collapsed` whether that menu is
+open (#196): a submenu's row (the item source's `#:popup`), a button (`#:has-popup?` with `#:expanded?`, which a
+toolbar's menu button sets) and a menu bar's title. On Cocoa a button with it is an `AXMenuButton`, every proxy
+answers `isAccessibilityExpanded`, and `accessibilityPerformShowMenu` runs the node's `'show-menu`, `'expand` or
+press. AccessKit's side is `host/native/accesskit.rkt`'s to add.
 
 ## 8. Primitives and controls
 

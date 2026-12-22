@@ -65,9 +65,11 @@
           'grid "AXTable" 'cell "AXCell" 'column-header "AXCell" 'row-header "AXCell"))
 (define (ax-role-of role) (hash-ref roles role "AXGroup"))
 (define (role-of n)
-  (if (and (eq? (accessibility-node-role n) 'text-input) (memq 'multiline (accessibility-node-states n)))
-      "AXTextArea"
-      (ax-role-of (accessibility-node-role n))))
+  (define states (accessibility-node-states n))
+  (cond [(and (eq? (accessibility-node-role n) 'text-input) (memq 'multiline states)) "AXTextArea"]
+        ;; a button that opens a menu
+        [(and (eq? (accessibility-node-role n) 'button) (memq 'has-popup states)) "AXMenuButton"]
+        [else (ax-role-of (accessibility-node-role n))]))
 
 ;; ---- the bridge -----------------------------------------------------------------------------------
 
@@ -283,6 +285,8 @@
   [-a _BOOL (isAccessibilityFocused)
       (guarded #f (let ([b (get-ivar self bridge)]) (and b (equal? (bridge-focus-id b) (get-ivar self node-id)))))]
   [-a _BOOL (isAccessibilitySelected) (guarded #f (has? (node-of self) 'selected))]
+  ;; a tree's row, and what opens a menu: whether it is open
+  [-a _BOOL (isAccessibilityExpanded) (guarded #f (has? (node-of self) 'expanded))]
   [-a _NSRect (accessibilityFrame)
       (guarded (make-NSRect (make-NSPoint 0.0 0.0) (make-NSSize 0.0 0.0))
         (define n (node-of self))
@@ -306,6 +310,14 @@
         (define n (node-of self))
         (define acts (if n (accessibility-node-actions n) '()))
         (define a (cond [(memq 'press acts) 'press] [(memq 'toggle acts) 'toggle] [else #f]))
+        (and a (begin (ax-ask! (get-ivar self bridge) (get-ivar self node-id) a) #t)))]
+  ;; what has a popup shows its menu: the node's own 'show-menu or 'expand, else a press
+  [-a _BOOL (accessibilityPerformShowMenu)
+      (guarded #f
+        (define n (node-of self))
+        (define acts (if n (accessibility-node-actions n) '()))
+        (define a (and (has? n 'has-popup)
+                       (cond [(memq 'show-menu acts) 'show-menu] [(memq 'expand acts) 'expand] [(memq 'press acts) 'press] [else #f])))
         (and a (begin (ax-ask! (get-ivar self bridge) (get-ivar self node-id) a) #t)))]
   [-a _void (setAccessibilityFocused: [_BOOL on?])
       (guarded (void) (when on? (ax-ask! (get-ivar self bridge) (get-ivar self node-id) 'focus)))])
