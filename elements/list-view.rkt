@@ -41,6 +41,7 @@
          (only-in "../look.rkt" text-size fit-text draw-label!)
          "../controls/base.rkt")
 (provide list-view list-view-type list-view?
+         column/c
          (contract-out [list-view-rows (-> list-view? rows?)]
                        [list-view-role (-> list-view? symbol?)]
                        [list-view-top (-> list-view? exact-nonnegative-integer?)]
@@ -206,10 +207,17 @@
   (or (property el 'row-height)
       (+ (look-ref (element-look el) 'control-height 24) (if (menu? el) 4 0))))
 
-;; Columns: #f, or a list of (list heading width), the first the label's, the rest the source's
-;; cells; a width of #f takes what the fixed ones leave. A heading row shows when any heading is
+;; Columns: #f, or a list of (list heading width) or (list heading width align), the first the label's, the rest the
+;; source's cells; a width of #f takes what the fixed ones leave. align is 'start, 'center or 'end, for a heading and
+;; what is under it (rally #304). A heading row shows when any heading is
 ;; non-empty (a plain list only).
+(define column/c
+  (let ([width/c (or/c #f (>/c 0))])
+    (or/c (list/c string? width/c) (list/c string? width/c (or/c 'start 'center 'end)))))
 (define (columns el) (and (not (measured? el)) (property el 'columns)))
+(define (column-align c) (if (pair? (cddr c)) (caddr c) 'start))
+(define (aligned c room used)          ; how far in something so wide starts
+  (case (column-align c) [(start) 0] [(center) (max 0 (floor (/ (- room used) 2)))] [else (max 0 (- room used))]))
 (define (header-h el)
   (define cs (columns el))
   (if (and cs (for/or ([c (in-list cs)]) (positive? (string-length (car c))))) (row-h el) 0))
@@ -596,13 +604,14 @@
             (define label-end (if spans (+ (car (car spans)) (cdr (car spans)) (- gap)) (- w inset dw)))
             (define shown (fit-text label (max 0 (- label-end x2)) rfont))
             (define-values (tw th) (text-size shown rfont))
-            (draw-label! g shown (x-of x2 tw) (+ ry (floor (/ (- rh th) 2))) rfont ink)
+            (define in (if spans (aligned (car (columns el)) (- label-end x2) tw) 0))
+            (draw-label! g shown (x-of (+ x2 in) tw) (+ ry (floor (/ (- rh th) 2))) rfont ink)
             (when spans
               (define cell-ink (if (or sel? dim? (not on?)) ink (look-ref (hash-ref looks 'detail) 'foreground ink)))
-              (for ([c (in-list (source-cells s it))] [span (in-list (cdr spans))])
+              (for ([c (in-list (source-cells s it))] [span (in-list (cdr spans))] [column (in-list (cdr (columns el)))])
                 (define cs (fit-text c (max 0 (- (cdr span) gap)) rfont))
                 (define-values (cw ch) (text-size cs rfont))
-                (draw-label! g cs (x-of (car span) cw) (+ ry (floor (/ (- rh ch) 2))) rfont cell-ink)))
+                (draw-label! g cs (x-of (+ (car span) (aligned column (- (cdr span) gap) cw)) cw) (+ ry (floor (/ (- rh ch) 2))) rfont cell-ink)))
             (when detail
               (define-values (sw sh) (text-size detail rfont))
               (draw-label! g detail (x-of (- w inset sw) sw) (+ ry (floor (/ (- rh sh) 2))) rfont
@@ -632,11 +641,13 @@
     (for ([c (in-list (columns el))] [span (in-list (column-spans el w))] [i (in-naturals)])
       ;; the sorted column's heading has a mark after it: up for ascending
       (define mark (and now (eqv? (car now) i) (if (eq? (cdr now) 'ascending) 'chevron-up 'chevron-down)))
-      (define t (fit-text (car c) (max 0 (- (cdr span) gap (if mark (+ chevron 4) 0))) font))
+      (define mark-w (if mark (+ chevron 4) 0))
+      (define t (fit-text (car c) (max 0 (- (cdr span) gap mark-w)) font))
       (define-values (cw ch) (text-size t font))
-      (draw-label! g t (x-of (car span) cw) (floor (/ (- hh ch) 2)) font ink)
+      (define x (+ (car span) (aligned c (- (cdr span) gap) (+ cw mark-w))))
+      (draw-label! g t (x-of x cw) (floor (/ (- hh ch) 2)) font ink)
       (when mark
-        (draw-icon! g mark (x-of (+ (car span) cw 4) chevron) (floor (/ (- hh chevron) 2)) chevron ink))
+        (draw-icon! g mark (x-of (+ x cw 4) chevron) (floor (/ (- hh chevron) 2)) chevron ink))
       (when (and focused (eqv? i (heading-on el)))
         (draw-focus-ring* g (- (x-of (car span) (cdr span)) 4) 4 (- (cdr span) 2) (- hh 8) look)))
     (define line (look-ref look 'border #f))
@@ -925,9 +936,9 @@
 ;;
 ;; With #:row, each row in view is an element, a child of the list, that (row item selected?) made. It is kept
 ;; under its row's key while the row is in view, its item is the same (equal?) and it is selected or not as it
-;; was; otherwise the function is asked again. What it gives then replaces the element, unless it gives
-;; inputs (element.rkt), which bring the element made before up to date in what differs: the element stays,
-;; with its focus and what was typed in it. A row that leaves the view lets its element go. The list still draws
+;; was; otherwise the function is asked again. What it gives then replaces the element, and takes over what the person
+;; was doing in it: the focus, the caret, what is typed (carry-state!, rally #308). When it gives inputs (element.rkt)
+;; the element made before stays, and is brought up to date in what differs. A row that leaves the view lets its element go. The list still draws
 ;; the row's background, the selection's mark and a tree's chevron, and gives the element the room after them.
 ;; 'row-views in the element's data: key -> (vector item selected? element).
 
@@ -972,6 +983,13 @@
   (define tree? (eq? (list-view-role el) 'tree))
   (define rtl? (eq? (property el 'direction) 'rtl))
   (define now (make-hash))
+  (define r (element-root-of el))
+  (define focused (and r (root-focused r)))
+  (define heir #f)   ; the element made in place of the one that has the focus
+  (define (replace! old new)
+    (unless (eq? old new)
+      (carry-state! old new (lambda (from to) (when (eq? from focused) (set! heir to)))))
+    new)
   ;; the rows to ask for again whatever was kept: #t (all: another function), or indices (their items changed inside)
   (define stale (if (eq? (hash-ref (element-data el) 'row-views-by #f) make) (hash-ref (element-data el) 'row-views-stale '()) #t))
   (hash-set! (element-data el) 'row-views-by make)
@@ -994,7 +1012,7 @@
           [else
            (define made (make it sel?))
            (vector it sel?
-                   (cond [(element? made) made]
+                   (cond [(element? made) (if old (replace! (vector-ref old 2) made) made)]
                          ;; inputs: the element made before is brought up to date in what differs, and stays
                          [(inputs? made) (if (and old (element-inputs (vector-ref old 2)))
                                              (update-element! (vector-ref old 2) made)
@@ -1008,12 +1026,10 @@
       (define x (+ inset (* indent (source-row-depth r)) (if tree? (+ chevron gap) 0)))
       (list view x (+ (header-h el) (- (* i rh) offset)))))
   (hash-set! (element-data el) 'row-views now)
-  ;; the focus in a row that leaves the view, or whose element was replaced, comes to the list
-  (define r (element-root-of el))
-  (define focused (and r (root-focused r)))
+  ;; the focus in a row that leaves the view, or whose new element has nothing in its place, comes to the list
   (define held? (and focused (not (eq? focused el)) (memq el (element-ancestors focused))))
   (set-children! el (map car placed))
-  (when (and held? (not (memq el (element-ancestors focused)))) (root-focus! r el))
+  (when (and held? (not (memq el (element-ancestors focused)))) (root-focus! r (or heir el)))
   (for ([p (in-list placed)])
     (define width (max 0 (- w (cadr p) inset)))
     (layout-child! (car p) (tight width rh))
@@ -1111,7 +1127,7 @@
                          [drag-row #f #:contract (or/c #f (procedure-arity-includes/c 1))]
                          [drop-row #f #:contract (or/c #f row-drop?)]
                          [row-height #f measure paint #:contract (or/c #f (>/c 0))]
-                         [columns #f measure paint #:contract (or/c #f (listof (list/c string? (or/c #f (>/c 0)))))]
+                         [columns #f measure paint #:contract (or/c #f (listof column/c))]
                          [empty #f paint #:contract (or/c #f string?)]
                          [on-select #f #:contract (or/c #f (takes/c (-> any/c any)))]
                          [on-activate #f #:contract (or/c #f (takes/c (-> any/c any)))]

@@ -120,8 +120,8 @@
      [(not xdotool?) (skip "pointer and keys: xdotool is not installed (or this is Wayland)")]
      [else
       (define wid (sh "xdotool search --name 'Rally GTK checks' | head -1"))
-      ;; without a window manager nothing gives the keyboard back to this window when a test above closes one of its own
-      (sh "xdotool windowfocus ~a" wid) (run 200)
+      ;; Xvfb has no window manager: the windows opened and closed above leave the keyboard with no window
+      (sh "xdotool windowfocus ~a" wid) (run 300)
       (test-case "real pointer and key events reach the tree"
         (define-values (bx by) (centre ok))
         (sh "xdotool mousemove --window ~a ~a ~a click 1" wid bx by) (run 300)
@@ -131,6 +131,28 @@
         (sh "xdotool type --window ~a --delay 20 'hello'" wid) (run 500)
         (sh "xdotool key BackSpace") (run 300)
         (check-equal? (text-field-value field) "hell"))
+      (test-case "a menu longer than the window opens past its edge, and a click there reaches it (#253)"
+        (define picked #f)
+        (define more (button "More" #:context-menu (for/list ([i 14]) (menu-item (format "Entry ~a" i) (lambda () (set! picked i))))))
+        (define w2 (open-native-window gtk-backend (column #:padding 8 #:align 'start more) #:title "Rally GTK small"
+                                       #:width 200 #:height 60 #:theme light-theme))
+        (run 500)
+        (define wid2 (sh "xdotool search --name 'Rally GTK small' | head -1"))
+        ;; GTK's own title bar is part of the X window, and Rally's points start below it
+        (define top (- (string->number (cadr (regexp-match #rx"HEIGHT=([0-9]+)" (sh "xdotool getwindowgeometry --shell ~a" wid2)))) 60))
+        (define-values (mx my) (centre more))
+        (sh "xdotool mousemove --window ~a ~a ~a click 3" wid2 mx (+ top my)) (run 400)
+        (define r2 (native-window-root w2))
+        (check-equal? (length (root-overlays r2)) 1)
+        (check-equal? (length (gtk-window-popup-widgets (native-window-handle w2))) 1)
+        (define b (element-absolute-bounds (car (root-overlays r2))))
+        (check-true (> (rect-h b) 200) (format "whole: ~s" b))
+        (sh "xdotool mousemove --window ~a ~a ~a click 1" wid2 (exact-round (+ (rect-x b) 20)) (exact-round (+ top (rect-bottom b) -12)))
+        (run 400)
+        (check-equal? picked 13)
+        (check-equal? (gtk-window-popup-widgets (native-window-handle w2)) '())
+        (native-window-close! w2)
+        (run 100))
       (test-case "the input method composes and commits: Control+Shift+U, a code point, space"
         (set-text-field-value! field "")
         (run 200)
@@ -315,8 +337,9 @@
         (check-regexp-match #rx"entry" tree)
         (check-equal? presses (add1 before)))
       (test-case "AT-SPI reads a slider, progress bars, radio buttons, a switch and a password, and not what the password is"
-        (define secret (text-field "hunter2" #:obscured? #t #:name "Password"))
+        (define secret (text-field "hunter2" #:obscured? #t #:name "Password" #:described-by '(hint)))
         (define volume (slider #:name "Volume" #:value 30 #:step 5))
+        (define hint (text "At least eight characters" #:key 'hint))
         (define w (open-native-window gtk-backend
                                       (column #:padding 8 #:gap 8
                                               volume
@@ -326,7 +349,7 @@
                                               (radio-group '("Small" "Large") #:name "Size" #:selection 1)
                                               (switch "Wifi" #:checked? #t)
                                               (switch "Bluetooth")
-                                              secret)
+                                              hint secret)
                                       #:title "Rally GTK control checks" #:width 320 #:height 520 #:theme light-theme))
         (define wr (native-window-root w))
         (run 800)
@@ -344,7 +367,7 @@
         (check-regexp-match #rx"node radio button 'Large' \\['checked'\\]" tree)
         (check-regexp-match #rx"node toggle button 'Wifi' \\['pressed'\\]" tree)
         (check-regexp-match #rx"node toggle button 'Bluetooth' \\[\\]" tree)
-        (check-regexp-match #rx"node password text 'Password'" tree)
+        (check-regexp-match #rx"node password text 'Password' [^\n]*description 'At least eight characters'" tree)
         (check-false (regexp-match? #rx"hunter" tree) "the password is nowhere in the tree")
         (run 300)
         (check-equal? (slider-value volume) 55 "set through AT-SPI")
@@ -384,6 +407,8 @@
             (run 300)
             (set-property! status 'text "3 results")
             (run 500)
+            (set-property! status 'text "4 results")
+            (run 500)
             (write-string "go\n" in) (flush-output in)
             (let loop () (when (eq? (subprocess-status p) 'running) (run 50) (loop)))
             (thread-wait reader)
@@ -398,7 +423,7 @@
             (define selection (accessibility-node-read-content (accessibility-root query)))
             (check-equal? (list (text-content-anchor selection) (text-content-caret selection)) '(0 2)
                           "a selection asked for over AT-SPI")
-            (check-regexp-match #rx"announced \\['3 results'\\]" s))
+            (check-regexp-match #rx"announced \\['3 results', '4 results'\\]" s "once each"))
           #:logger (current-logger) 'error)
         (check-equal? refused '() "AccessKit took every update")
         (native-window-close! w)

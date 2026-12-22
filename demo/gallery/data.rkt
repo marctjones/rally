@@ -62,7 +62,7 @@
                      #:key 'chosen)
                (text (signal-map (lambda (ks) (if (> (set-count ks) 1) (format "~a chosen" (count-text (set-count ks))) "")) several)
                      #:key 'several #:style-class 'secondary))
-          (list-view #:key 'list #:grow 1 #:name "People" #:source source #:columns '(("Name" #f) ("City" 160) ("Number" 90))
+          (list-view #:key 'list #:grow 1 #:name "People" #:source source #:columns '(("Name" #f) ("City" 160) ("Number" 90 end))
                      #:empty "No one has that name"
                      #:selection 'many #:selected-keys several #:on-select-keys (lambda (ks) (signal-set! several ks))
                      #:sorted sorted #:on-sort (lambda (column direction) (signal-set! sorted (cons column direction)))
@@ -273,14 +273,12 @@
   (define count (signal-map (lambda (_) (items-count tasks)) (items-revision tasks)))
   (define (where t) (for/first ([i (in-range (items-count tasks))] #:when (equal? (task-number (items-ref tasks i)) (task-number t))) i))
   (define (task-row t selected?)
-    (inputs stack-type #:orientation 'horizontal #:gap 8 #:align 'center
-            (inputs button-type #:key 'done #:toggle? #t #:checked? (task-done? t) #:style 'checkbox #:role 'checkbox #:min-width 0
-                    #:name (string-append "Done: " (task-title t))
-                    #:on-change (lambda (on?) (items-set! tasks (where t) (struct-copy task t [done? on?]))))
-            (inputs text-type (task-title t) #:grow 1 #:style-class (if (task-done? t) 'secondary #f))
-            (inputs button-type #:key 'remove (inputs text-type "Remove")
-                    #:name (string-append "Remove: " (task-title t))
-                    #:action (lambda () (items-remove! tasks (where t))))))
+    (row #:gap 8 #:align 'center
+         (checkbox "" #:key 'done #:checked? (task-done? t) #:name (string-append "Done: " (task-title t))
+                   #:on-change (lambda (on?) (items-set! tasks (where t) (struct-copy task t [done? on?]))))
+         (text (task-title t) #:grow 1 #:style-class (if (task-done? t) 'secondary #f))
+         (button "Remove" #:key 'remove #:name (string-append "Remove: " (task-title t))
+                 #:action (lambda () (items-remove! tasks (where t))))))
   (column #:gap 8 #:grow 1
           (row #:gap 8 #:align 'center
                (button "Add a task" #:key 'add
@@ -325,13 +323,15 @@
                   (headless-down! hl x (+ (rect-y b) 18)) (headless-move! hl (+ x 10) (+ (rect-y b) 18))
                   (headless-move! hl x (+ (rect-y b) 36 30)) (headless-up! hl x (+ (rect-y b) 36 30))
                   (expect "second now" (second (titles)) first-title)))
-         (check "a row's checkbox changes its task, and the row's element stays"
+         (check "a row's checkbox changes its task, and keeps the focus: Space ticks it and Space again unticks it"
                 (lambda (hl el)
-                  (define l (part el 'tasks))
-                  (define second-row (second (element-children l)))
-                  (define-values (x y) (middle (part second-row 'done)))
-                  (headless-click! hl x y)
-                  (expect "the same element" (eq? (second (element-children l)) second-row) #t)
-                  (expect "checked" (property (part second-row 'done) 'checked?) #t))))))
+                  (define (done) (part (second (element-children (part el 'tasks))) 'done))
+                  (define was (property (done) 'checked?))
+                  (root-focus! (headless-root hl) (done))
+                  (headless-key! hl #\space) (headless-frame! hl)
+                  (expect "ticked" (property (done) 'checked?) (not was))
+                  (expect "the focus" (eq? (root-focused (headless-root hl)) (done)) #t)
+                  (headless-key! hl #\space) (headless-frame! hl)
+                  (expect "unticked" (property (done) 'checked?) was))))))
 
 (define data-pages (list lists rows-page trees grid-page))

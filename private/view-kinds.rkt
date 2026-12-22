@@ -37,7 +37,7 @@
 
 (define choice-pair/c (cons/c plain-data? string?))
 (define items/c (listof item?))
-(define columns/c (non-empty-listof (or/c string? (list/c string? (or/c #f (>/c 0))))))
+(define columns/c (non-empty-listof (or/c string? column/c)))
 
 (define list-own (properties [items '() #:contract items/c] [actions '() #:contract (listof action-data?)]))
 (define kinds

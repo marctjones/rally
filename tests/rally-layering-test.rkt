@@ -107,3 +107,12 @@
         #:when (regexp-match? #rx"[.]rkt$" (path->string f)))
     (check-false (regexp-match? #rx"[(]define-element " (file->string f))
                  (format "~a uses define-element; make it a function over a primitive" f))))
+
+;; One shown in another way would show under RALLY_HIDDEN too.
+(test-case "the Cocoa host's windows come on the screen only through app.rkt (#309)"
+  (define ways #rx"orderFront|orderWindow|makeKeyAndOrderFront|addChildWindow|beginSheet|beginWithCompletionHandler|runModal|popUp[A-Z]")
+  (check-true (regexp-match? ways (code-of (build-path rally "host" "cocoa" "app.rkt"))) "it looks for the right names")
+  (for ([f (in-list (directory-list (build-path rally "host" "cocoa") #:build? #t))]
+        #:when (regexp-match? #rx"[.]rkt$" (path->string f))
+        #:unless (equal? (path->string (file-name-from-path f)) "app.rkt"))
+    (check-false (regexp-match ways (code-of f)) (path->string (file-name-from-path f)))))
