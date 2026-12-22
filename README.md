@@ -43,7 +43,7 @@ for each.
 
 The same command brings the libraries that Rally loads, built for your computer: Skia, which draws, and on Linux and Windows
 AccessKit, for screen readers. Nothing is compiled but Racket code. On Linux Skia needs glibc 2.35 or later (Ubuntu 22.04,
-Debian 12).
+Debian 12). `raco pkg remove --auto rally` removes Rally and them.
 
 To learn it, start with "Getting started" in the manual ([its source](scribblings/tutorial.scrbl)). It makes a small
 application in steps, whose programs are in [demo/tutorial](demo/tutorial), and has recipes for common tasks.
