@@ -445,6 +445,12 @@ macOS and GTK say the phases and send the gestures (#360, #383), and GTK tells f
 itself lets a scroll run on; GTK leaves that to the toolkit, so its host makes the `'momentum` events.
 Pens on macOS are planned.
 
+**Fingers** (`root.rkt`, `private/touch.rkt`, #383): every pointer that is down has a contact by its id, so two fingers press
+two things. What a finger means is not known when it comes down, so what it is on looks pressed and is told of the press only
+once it is a tap, a hold where no context menu opens, or a move that nothing scrolls by. A move that way of an element with
+`#:pans` scrolls it, as wheel events with a touchpad's phases, and the root lets it run on. A hold of half a second opens the
+context menu. An element hears one finger at a time, and two fingers are not a pinch yet. A pen is a mouse with a pressure.
+
 **The root and the frame** (`root.rkt`): one root per window holds the tree and runs a frame in phases, each
 skipped when clean: style, layout, damage (at most six rectangles), then the accessibility update. Handlers only
 mark things dirty, so no observer sees a half-updated tree. What a layout finds must happen and may run application

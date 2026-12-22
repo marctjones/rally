@@ -29,6 +29,12 @@ use skia_safe::{
 #[derive(Clone, Copy, PartialEq)]
 pub enum On { Pixels, #[cfg_attr(not(target_os = "macos"), allow(dead_code))] Gpu, Paper }
 
+/// Whether the canvas draws on the GPU, which only macOS does
+#[cfg(target_os = "macos")]
+fn on_gpu(c: &Canvas) -> bool { c.recording_context().is_some() }
+#[cfg(not(target_os = "macos"))]
+fn on_gpu(_: &Canvas) -> bool { false }
+
 /// -> 0, or 1 more than the word the list could not be read at
 pub fn paint(c: &Canvas, s: &mut State, scale: f64, ops: &[f64], rects: &[f64], on: On) -> usize {
     let mut run = |clip: Option<&[f64]>| {
@@ -328,7 +334,7 @@ fn layer(c: &Canvas, s: &mut State, o: &[f64], filters: &[f64], content: &[f64],
     let fit = (8192.0 / (wide * sx).max(high * sy).max(1.0)).min(larger);
     let (kx, ky) = (sx * fit, sy * fit);
     let made = [o[1], left, top, wide, high, kx, ky];
-    let kept = s.layers.get(&id).filter(|l| id != 0 && l.made == made && l.image.is_texture_backed() == c.recording_context().is_some()).map(|l| l.image.clone());
+    let kept = s.layers.get(&id).filter(|l| id != 0 && l.made == made && l.image.is_texture_backed() == on_gpu(c)).map(|l| l.image.clone());
     let image = match kept {
         Some(image) => image,
         None => {

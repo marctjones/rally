@@ -97,6 +97,7 @@
    "text-view-state.rkt" 2
    "style.rkt" 2
    "input.rkt" 2
+   "private/touch.rkt" 2
    "accessibility.rkt" 2
    "tooltip.rkt" 2
    "items.rkt" 2

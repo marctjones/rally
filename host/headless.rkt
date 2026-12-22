@@ -9,7 +9,8 @@
 ;;   (headless-picture hl)     what the window would show, a picture (w*s x h*s pixels)
 ;;   (headless-click! hl x y) (headless-move! hl x y) (headless-key! hl key #:mods m)
 ;;   (headless-right-click! hl x y)   a right-button press and release (a context menu)
-;;       each of these, and headless-down! and headless-up!, takes #:mods, the keys held meanwhile: '(meta) for Command
+;;       each of these, and headless-down! and headless-up!, takes #:mods, the keys held meanwhile: '(meta) for Command.
+;;       move!, down! and up! also take #:device, 'touch for a finger, and #:id, which finger it is
 ;;   (headless-tick! hl ms)    time passes: ms after the last input, the root's deadlines run
 ;;   (headless-resize! hl w h) (headless-root hl)
 ;;
@@ -21,7 +22,9 @@
 ;; seen: the frame's picture, or #f when it was painted since it was last read
 (struct headless (root [frame #:mutable] [seen #:mutable] [frames #:mutable]))
 
-(define at/c (->* (headless? real? real?) (#:mods (listof (or/c 'shift 'control 'alt 'meta))) damage/c))
+(define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
+(define at/c (->* (headless? real? real?) (#:mods mods/c) damage/c))
+(define pointer/c (->* (headless? real? real?) (#:mods mods/c #:device (or/c 'mouse 'touch 'pen) #:id exact-nonnegative-integer?) damage/c))
 (provide
  (contract-out
   [make-headless (->* (element?) (#:width size/c #:height size/c #:scale (and/c real? positive?) #:theme (or/c #f theme/c)
@@ -34,9 +37,9 @@
   [headless-frame! (-> headless? damage/c)]
   [headless-paint-all! (-> headless? void?)]
   [headless-resize! (->* (headless? size/c size/c) ((and/c real? positive?)) damage/c)]
-  [headless-move! at/c]
-  [headless-down! at/c]
-  [headless-up! at/c]
+  [headless-move! pointer/c]
+  [headless-down! pointer/c]
+  [headless-up! pointer/c]
   [headless-click! at/c]
   [headless-right-click! at/c]
   [headless-tick! (-> headless? real? damage/c)]
@@ -79,14 +82,17 @@
   (set-headless-frame! hl (backing w h scale))
   (headless-frame! hl))
 
-(define (pointer! hl type x y mods [button 'left])
-  (root-pointer! (headless-root hl) type x y #:button button #:mods mods)
+(define (pointer! hl type x y mods #:button [button 'left] #:device [device 'mouse] #:id [id 0])
+  (root-pointer! (headless-root hl) type x y #:button button #:mods mods #:device device #:id id)
   (headless-frame! hl))
-(define (headless-move! hl x y #:mods [mods '()]) (pointer! hl 'pointer-move x y mods))
-(define (headless-down! hl x y #:mods [mods '()]) (pointer! hl 'pointer-down x y mods))
-(define (headless-up! hl x y #:mods [mods '()]) (pointer! hl 'pointer-up x y mods))
+(define-values (headless-move! headless-down! headless-up!)
+  (let ([tells (lambda (type name)
+                 (procedure-rename
+                  (lambda (hl x y #:mods [mods '()] #:device [device 'mouse] #:id [id 0]) (pointer! hl type x y mods #:device device #:id id))
+                  name))])
+    (values (tells 'pointer-move 'headless-move!) (tells 'pointer-down 'headless-down!) (tells 'pointer-up 'headless-up!))))
 (define (click! hl x y mods button)
-  (pointer! hl 'pointer-move x y mods) (pointer! hl 'pointer-down x y mods button) (pointer! hl 'pointer-up x y mods button))
+  (pointer! hl 'pointer-move x y mods) (pointer! hl 'pointer-down x y mods #:button button) (pointer! hl 'pointer-up x y mods #:button button))
 (define (headless-right-click! hl x y #:mods [mods '()]) (click! hl x y mods 'right))
 (define (headless-tick! hl ms)
   (root-tick! (headless-root hl) (+ (current-inexact-milliseconds) ms))
