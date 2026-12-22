@@ -144,7 +144,7 @@
   (headless-key! hl 'down) (headless-key! hl 'down) (headless-key! hl 'right) (headless-key! hl 'enter)
   (check-equal? (events) (list (view-event 'chosen 'fruit 'a) (view-event 'chosen 'fruit 'b)
                                (view-event 'grown 'fruit '(b #t)) (view-event 'open 'fruit 'b)))
-  (headless-key! hl #\e #:mods (list 'shift shortcut-mod))
+  (headless-key! hl #\e #:mods (list 'shift (shortcut-mod)))
   (check-equal? (events) (list (view-event 'eat 'fruit 'b)))
   (define b (element-absolute-bounds v))
   (headless-right-click! hl (+ (rect-x b) 40) (+ (rect-y b) 5))

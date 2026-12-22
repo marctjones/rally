@@ -623,6 +623,8 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
   `(el arg)`, `#:keys` thunks, context-menu thunks) become actions and value callbacks.
 - A key is written with its modifiers in any order, and `'meta` is the system's shortcut key; `keys.rkt` turns a
   key as written and a key as pressed into one chord, for `#:keys`, the menu bar and described views alike (#163).
+  What the keys do in a text is one table per system there (`default-text-keymap`, #40), which the text field, the
+  grid's cell editor and the text view share. `current-key-os` is the one place that says whose conventions hold.
 - A submenu (#79) is data too: `(bar-submenu label item ...)`, to any depth, an item wherever an action or a
   command is one. In a drawn menu its row shows a menu of its own, an overlay beside the row, while it is
   highlighted; Right, Return or a click goes in, Left or Escape comes out one level, and a command at any depth

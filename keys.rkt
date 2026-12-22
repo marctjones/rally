@@ -12,6 +12,14 @@
 ;;                                    so a test can try each.
 ;;   (key-chord spec [#:os os])       the key as written -> the chord it stands for
 ;;   (pressed-chord key mods [#:os])  a key-down's key and modifiers -> its chord
+;;   (key-lookup table key mods [#:os os])  what a hash from keys as written holds for a key-down, or #f. Of two keys
+;;                                    as written that are one chord ('meta and 'control outside macOS), the one
+;;                                    written without 'meta is the one meant
+;;   (default-text-keymap [#:os os])  what the keys that edit and move in a text do on os, a hash from a key as
+;;                                    written to the name of a command: one table for the text field, the grid's cell
+;;                                    editor and the text view
+;;   (keymap-lookup keymap key mods [#:os os])  -> (values command extend?): Shift with a key that has no binding of
+;;                                    its own is the key's command with extend?, so a movement is bound once
 ;;
 ;; Two chords are the same key when they are equal?. A chord is the key alone when there are no modifiers,
 ;; else the modifiers, in a fixed order, then the key.
@@ -20,13 +28,17 @@
 (define key/c (or/c char? symbol?))
 (define mod/c (or/c 'shift 'control 'alt 'meta))
 (define key-spec/c (or/c key/c (*list/c mod/c key/c)))
+(define key-table/c (and/c hash? immutable?))
 (provide
  (contract-out
   [os/c contract?]
   [current-key-os (parameter/c os/c)]
   [key-chord (->* (key-spec/c) (#:os os/c) any/c)]
   [pressed-chord (->* (key/c (listof symbol?)) (#:os os/c) any/c)]
-  [key-mods-on (-> (listof symbol?) os/c (listof symbol?))]))
+  [key-mods-on (-> (listof symbol?) os/c (listof symbol?))]
+  [key-lookup (->* (key-table/c key/c (listof symbol?)) (#:os os/c) any/c)]
+  [default-text-keymap (->* () (#:os os/c) (hash/c any/c symbol? #:immutable #t #:flat? #t))]
+  [keymap-lookup (->* (key-table/c key/c (listof symbol?)) (#:os os/c) (values any/c boolean?))]))
 
 (define current-key-os
   (make-parameter (let ([o (system-type 'os)]) (if (memq o '(macosx windows)) o 'unix))))
@@ -46,8 +58,61 @@
       (pressed-chord (last spec) (drop-right spec 1) #:os os)
       (pressed-chord spec '() #:os os)))
 
+;; ---- tables of keys ---------------------------------------------------------------------------------
+
+;; Each table by the chord its keys stand for, made once for a table and a system, and gone with the table.
+(define tables (make-ephemeron-hasheq))
+(define (by-chord table os)
+  (define kept (hash-ref tables table (hasheq)))
+  (or (hash-ref kept os #f)
+      (let ([made (for/fold ([h (hash)]) ([(spec v) (in-hash table)])
+                    (define chord (key-chord spec #:os os))
+                    (if (and (hash-has-key? h chord) (pair? spec) (memq 'meta spec)) h (hash-set h chord v)))])
+        (hash-set! tables table (hash-set kept os made))
+        made)))
+(define (key-lookup table key mods #:os [os (current-key-os)])
+  (hash-ref (by-chord table os) (pressed-chord key mods #:os os) #f))
+(define (keymap-lookup keymap key mods #:os [os (current-key-os)])
+  (define (find mods) (key-lookup keymap key mods #:os os))
+  (cond
+    [(find mods) => (lambda (c) (values c #f))]
+    [(and (memq 'shift mods) (find (remq* '(shift) mods))) => (lambda (c) (values c #t))]
+    [else (values #f #f)]))
+
+;; ---- the keys of a text ---------------------------------------------------------------------------
+
+(define text-keys-everywhere
+  (hash 'left 'left 'right 'right 'up 'up 'down 'down 'page-up 'page-up 'page-down 'page-down
+        'backspace 'delete-back 'delete 'delete-forward 'enter 'new-line
+        '(meta #\a) 'select-all '(meta #\c) 'copy '(meta #\x) 'cut '(meta #\v) 'paste '(meta #\z) 'undo '(meta shift #\z) 'redo))
+(define (with-keys table . more) (apply hash-set* table more))
+;; A Mac moves by word with Option and to an end with Command, and its text system knows a few of Emacs's keys.
+(define mac-text-keys
+  (with-keys text-keys-everywhere
+             'home 'text-start 'end 'text-end
+             '(alt left) 'word-back '(alt right) 'word-forward
+             '(alt backspace) 'delete-word-back '(alt delete) 'delete-word-forward
+             '(meta left) 'row-start '(meta right) 'row-end '(meta up) 'text-start '(meta down) 'text-end
+             '(meta backspace) 'delete-to-row-start
+             '(control #\a) 'row-start '(control #\e) 'row-end '(control #\b) 'left '(control #\f) 'right
+             '(control #\p) 'up '(control #\n) 'down '(control #\d) 'delete-forward '(control #\h) 'delete-back))
+;; Windows and GNOME move by word with Control, and to a line's ends with Home and End.
+(define control-text-keys
+  (with-keys text-keys-everywhere
+             'home 'row-start 'end 'row-end '(meta home) 'text-start '(meta end) 'text-end
+             '(meta left) 'word-back '(meta right) 'word-forward
+             '(meta backspace) 'delete-word-back '(meta delete) 'delete-word-forward
+             '(meta #\y) 'redo))
+(define (default-text-keymap #:os [os (current-key-os)]) (if (eq? os 'macosx) mac-text-keys control-text-keys))
+
 (module+ test
   (require rackunit)
+  (define (look . args) (call-with-values (lambda () (apply keymap-lookup args)) list))
+  (check-equal? (look (default-text-keymap #:os 'macosx) 'left '(alt)) '(word-back #f))
+  (parameterize ([current-key-os 'windows])
+    (check-equal? (look (default-text-keymap) 'left '(control shift)) '(word-back #t))
+    (check-equal? (look (default-text-keymap) 'left '(alt)) '(#f #f))
+    (check-equal? (look (hash-set (default-text-keymap) '(control left) 'mine) 'left '(control)) '(mine #f)))
   (check-equal? (key-chord '(meta shift #\s) #:os 'macosx) '(meta shift #\s))
   (check-equal? (key-chord '(shift meta #\s) #:os 'macosx) '(meta shift #\s))
   (check-equal? (key-chord '(shift meta #\S) #:os 'unix) '(control shift #\s))

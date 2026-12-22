@@ -3,7 +3,7 @@
 ;; scrolling, two views of one text, an input method, folds, hints and the gutter (#123, #148).
 (require rackunit racket/list racket/string racket/class racket/draw "../geom.rkt" "../text-lib.rkt" "../text-flow.rkt" "../text-layout.rkt"
          "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../elements/text-view.rkt" "../element.rkt" "../layout.rkt"
-         "../root.rkt" "../gfx.rkt" "../elements/button.rkt" (only-in "../elements/text.rkt" text-type) "../elements/text-field.rkt" "../input.rkt" "../signal.rkt" "../semantics.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt" "../host/headless.rkt" "../theme/default.rkt" "../private/display-list.rkt")
+         "../root.rkt" "../gfx.rkt" "../elements/button.rkt" (only-in "../elements/text.rkt" text-type) "../elements/text-field.rkt" "../input.rkt" (only-in "../keys.rkt" current-key-os default-text-keymap) "../signal.rkt" "../semantics.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt" "../host/headless.rkt" "../theme/default.rkt" "../private/display-list.rkt")
 
 (define (show el #:width [w 400] #:height [h 200])
   (define hl (make-headless el #:width w #:height h #:theme light-theme))
@@ -12,7 +12,7 @@
 (define (selection el) (call-with-values (lambda () (text-view-selection el)) cons))
 (define (type! hl s) (for ([c (in-string s)]) (headless-key! hl (case c [(#\newline) 'enter] [(#\space) 'space] [else c]))))
 (define (key! hl k . mods) (headless-key! hl k #:mods mods))
-(define word-mod (if (eq? shortcut-mod 'meta) 'alt 'control))
+(define word-mod (if (eq? (shortcut-mod) 'meta) 'alt 'control))
 (define (text-send! hl type s [start 0] [n 0]) (root-text-input! (headless-root hl) type s #:start start #:length n))
 (define lines (string-join (for/list ([i 200]) (format "line ~a" i)) "\n"))
 
@@ -28,9 +28,9 @@
   (check-equal? (doc-string el) "one two\n")
   (key! hl 'left) (key! hl 'delete)
   (check-equal? (doc-string el) "one two")
-  (for ([_ 9]) (key! hl #\z shortcut-mod))
+  (for ([_ 9]) (key! hl #\z (shortcut-mod)))
   (check-equal? (doc-string el) "")
-  (for ([_ 9]) (key! hl #\z shortcut-mod 'shift))
+  (for ([_ 9]) (key! hl #\z (shortcut-mod) 'shift))
   (check-equal? (doc-string el) "one two"))
 
 (test-case "moving by rows keeps the column, Shift extends, and the ends of the text stop it"
@@ -41,11 +41,11 @@
   (key! hl 'down) (check-true (<= 29 (cdr (selection el)) 33) "back to about where it was")
   (key! hl 'down) (check-equal? (selection el) '(38 . 38))
   (key! hl 'up 'shift) (check-equal? (selection el) '(38 . 20))
-  (key! hl #\c shortcut-mod) (check-equal? ((current-clipboard)) "\nanother long line")
+  (key! hl #\c (shortcut-mod)) (check-equal? ((current-clipboard)) "\nanother long line")
   (key! hl 'left) (check-equal? (selection el) '(20 . 20))
-  (key! hl #\a shortcut-mod) (check-equal? (selection el) '(0 . 38))
-  (key! hl #\x shortcut-mod) (check-equal? (doc-string el) "")
-  (key! hl #\v shortcut-mod) (check-equal? (string-length (doc-string el)) 38))
+  (key! hl #\a (shortcut-mod)) (check-equal? (selection el) '(0 . 38))
+  (key! hl #\x (shortcut-mod)) (check-equal? (doc-string el) "")
+  (key! hl #\v (shortcut-mod)) (check-equal? (string-length (doc-string el)) 38))
 
 (test-case "a composition is shown in place, is not in the text, and is committed as one edit"
   (define el (text-view (text-document "ab")))
@@ -59,7 +59,7 @@
   (text-send! hl 'commit "日本")
   (check-equal? (doc-string el) "a日本b")
   (check-equal? (selection el) '(3 . 3))
-  (key! hl #\z shortcut-mod) (check-equal? (doc-string el) "ab"))
+  (key! hl #\z (shortcut-mod)) (check-equal? (doc-string el) "ab"))
 
 (test-case "the caret stays in sight, and the wheel scrolls to both ends and no further"
   (define el (text-view (text-document lines)))
@@ -117,7 +117,7 @@
   (check-equal? (map text-run-start (runs el)) '(0 21) "the fold keeps two lines on one row")
   (check-equal? (semantics-text (element-semantics el)) text "what is read is the text, not what is shown for it")
   (root-focus! (headless-root hl) el)
-  (text-view-select! el 0 21) (key! hl #\c shortcut-mod)
+  (text-view-select! el 0 21) (key! hl #\c (shortcut-mod))
   (check-equal? ((current-clipboard)) "def f(x):\n  return x\n" "and so is what is copied")
   ;; the fold and the hint move with an edit before the application has made new ones
   (text-view-select! el 0 0) (type! hl "# ")
@@ -134,9 +134,9 @@
 (test-case "read-only: the caret moves and nothing changes; a keymap of one's own"
   (define el (text-view (text-document "ab") #:read-only? #t))
   (define hl (show el))
-  (type! hl "x") (key! hl 'delete) (key! hl #\a shortcut-mod)
+  (type! hl "x") (key! hl 'delete) (key! hl #\a (shortcut-mod))
   (check-equal? (doc-string el) "ab") (check-equal? (selection el) '(0 . 2))
-  (define keyed (text-view (text-document "ab") #:keymap (hash-set default-text-keymap 'tab (lambda (c) (view-replace c "\t")))))
+  (define keyed (text-view (text-document "ab") #:keymap (hash-set (default-text-keymap) 'tab (lambda (c) (view-replace c "\t")))))
   (define hk (show keyed))
   (key! hk 'tab)
   (check-equal? (doc-string keyed) "\tab"))
@@ -162,7 +162,7 @@
           [(1 2 3) (key! hl (pick 'left 'right 'up 'down 'home 'end 'page-up 'page-down)) #f]
           [(4) (key! hl (pick 'left 'right 'up 'down 'page-down) 'shift) #f]
           [(5) (key! hl (pick 'backspace 'delete)) #f]
-          [(6) (key! hl #\z shortcut-mod) #f]
+          [(6) (key! hl #\z (shortcut-mod)) #f]
           [(7) (headless-click! hl (random 160) (random 90)) (root-focus! (headless-root hl) el) #f]   ; it may be a button's
           [else (root-pointer! (headless-root hl) 'wheel 20 20 #:dy (- (random 30) 15)) #t]))
       (define s (text-view-state-of el)) (define n (editor-state-length (text-view-document el)))
@@ -290,7 +290,7 @@
   (check-eq? (find-type el button-type) b)
   (check-true (> (rect-x (at)) (+ 10 (rect-x before))))
   (check-= (- (rect-x (caret-at hl el 13)) (rect-x (caret-at hl el 8))) 40 1)
-  (text-view-select! el 4 13) (key! hl #\c shortcut-mod)
+  (text-view-select! el 4 13) (key! hl #\c (shortcut-mod))
   (check-equal? ((current-clipboard)) "see [img]" "what is copied is the text"))
 
 (test-case "elements in a long text: only those in view are in the tree, each keeps its state, and Tab reaches it"
