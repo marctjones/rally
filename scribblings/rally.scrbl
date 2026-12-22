@@ -1851,8 +1851,12 @@ arrow, Page Up or Down, Home or End chooses the rows from the anchor to that row
 clicked, added or taken away. The shortcut modifier with A chooses every row that can be chosen, and Space adds or takes
 away the current row. A press on one of several chosen rows leaves them chosen until its click, so that
 @racket[#:drag-row] can give them all. A row is drawn selected, and told so to @racket[#:row]'s function and to
-assistive technology, when it is in the set. A key stays in the set when its row goes; rows that cannot be chosen
-are never in it. Menus, tab strips and lists with separators choose one.
+assistive technology, when it is in the set. The list changes the set only by these gestures, and never adds a row that cannot be
+chosen. A key stays in the set when its row is hidden by a closed branch or a search, or goes: an application that
+hides rows decides whether they stay chosen. With no anchor yet, a range is from the current row. Select All from a
+menu (an action with @racket[#:edit 'select-all]) reaches a list of several that has the focus. Choosing all reads
+every row's key (a third of a second for 100,000). A menu, a tab strip and a list with separators choose one, and
+refuse @racket['many].
 
 @(ev '(require racket/set))
 @examples[#:eval ev

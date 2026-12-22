@@ -57,6 +57,8 @@
                        [row-drop? (-> any/c boolean?)]))
 
 (define place/c (or/c 'before 'on 'after))
+;; an immutable set that compares with equal?: checked without a walk of its members, which may be every row
+(define keys/c (flat-named-contract 'immutable-set-of-keys (lambda (v) (and (set? v) (set-equal? v) (not (set-mutable? v)) (not (set-weak? v))))))
 (define indent 16) (define chevron 12) (define icon-size 16) (define pad-x 8) (define gap 6)
 (define menu-pad 4) (define sep-h 9) (define tab-pad 12)
 
@@ -388,8 +390,12 @@
     (hash-set! (element-data el) 'anchor key)
     (set-keys! el (if (set-member? keys key) (set-remove keys key) (set-add keys key)))))
 ;; The rows from the anchor to row i are the chosen: read from those rows, so the cost is the range's length.
+;; (With no anchor yet, or one whose row has gone, the range is from the current row.)
 (define (choose-to! el i)
-  (define anchor (let ([k (hash-ref (element-data el) 'anchor #f)]) (and k (rows-index (list-view-rows el) k))))
+  (define anchor (or (let ([k (hash-ref (element-data el) 'anchor #f)]) (and k (rows-index (list-view-rows el) k)))
+                     (let ([sel (selected-index el)])
+                       (when sel (hash-set! (element-data el) 'anchor (key-at el sel)))
+                       sel)))
   (cond
     [(not anchor) (choose-only! el i)]
     [else
@@ -624,14 +630,14 @@
   (define k (let ([k (key-event-key e)]) (if rtl? (case k [(left) 'right] [(right) 'left] [else k]) k)))
   (define n (rows-count rs))
   (define (enabled? i) (enabled-row? el i))
-  (define (go! i) (select-index! el i))
   (define mods (key-event-mods e))
+  ;; Shift with a key that moves chooses from the anchor, in a list of several
+  (define (go! i) (select-index! el i #:choose (if (equal? mods '(shift)) 'to 'only)))
   (cond
     ;; several rows: Shift with a key that moves chooses from the anchor; the shortcut modifier with A, all; Space
     ;; adds or takes away the current row
     [(and (many? el) (equal? mods '(shift))
-          (roving-behavior el (struct-copy key-event e [mods '()]) #:count n #:current sel
-                           #:select! (lambda (i) (select-index! el i #:choose 'to))
+          (roving-behavior el (struct-copy key-event e [mods '()]) #:count n #:current sel #:select! go!
                            #:enabled? enabled? #:page (rows-in-view el)))
      #t]
     [(and (many? el) (equal? mods (list (shortcut-mod))) (memv k '(#\a #\A))) (choose-all! el) #t]
@@ -648,12 +654,12 @@
      (when sel
        (case (source-row-kind (rows-ref rs sel))
          [(collapsed) (toggle! el sel)]
-         [(expanded) (select-index! el (add1 sel))]))
+         [(expanded) (go! (add1 sel))]))
      #t]
     [(and (eq? role 'tree) (eq? k 'left))
      (when sel
        (cond [(eq? (source-row-kind (rows-ref rs sel)) 'expanded) (toggle! el sel)]
-             [(rows-parent-index rs sel) => (lambda (p) (select-index! el p))]))
+             [(rows-parent-index rs sel) => go!]))
      #t]
     [(eq? k 'enter) (activate! el sel) #t]
     [(and (eqv? k #\space) (eq? role 'menu)) (activate! el sel) #t]
@@ -808,6 +814,7 @@
 (define (on-own-event el e)
   (case (event-type e)
     [(key-down) (on-key el e)]
+    [(select-all) (and (many? el) (begin (choose-all! el) #t))]     ; the Edit menu's, by way of #:edits
     [(wheel)
      (scroll-to! el (+ (scroll-offset el) (* wheel-step (wheel-event-dy e))))
      ;; other rows came under the pointer
@@ -824,16 +831,18 @@
                                              [(memq (shortcut-mod) mods) 'toggle]
                                              ;; a press on one of several chosen rows may be about to drag them all:
                                              ;; they stay chosen until the click
-                                             [(set-member? (property el 'selected-keys) (key-at el i)) 'keep]
+                                             [(set-member? (property el 'selected-keys) (key-at el i))
+                                              (hash-set! (element-data el) 'kept-press (list (key-at el i)))
+                                              'keep]
                                              [else 'only]))]
          [else (select-index! el i)]))
      #t]
     [(click)
      (define i (row-at el (event-x e) (event-y e)))
      ;; the click that ends a plain press on one of several chosen rows chooses that row alone
-     (when (and i (many? el) (null? (pointer-event-mods e)) (= (pointer-event-clicks e) 1)
-                (not (on-chevron? el i (event-x e))) (> (set-count (property el 'selected-keys)) 1))
-       (choose-only! el i))
+     (let ([kept (hash-ref (element-data el) 'kept-press #f)])
+       (hash-remove! (element-data el) 'kept-press)
+       (when (and kept i (many? el) (equal? (car kept) (key-at el i))) (choose-only! el i)))
      (cond
        [(not i) (let ([column (heading-at el (event-x e) (event-y e))]) (when column (sort-by! el column)))]
        [(memq (list-view-role el) '(menu list-box)) (activate! el i)]
@@ -879,6 +888,9 @@
 
 (define (layout el c)
   (define s (bc-constrain c (intrinsic el)))
+  (when (and (eq? (property el 'selection) 'many) (measured? el))
+    (raise-arguments-error 'list-view "#:selection 'many is for a list or a tree whose rows are one height (no menu, tab strip or separators)"
+                           "role" (list-view-role el)))
   (define make (property el 'row))
   (cond
     [make
@@ -890,7 +902,7 @@
      ;; a selection the application sets asks for the rows again, as one the list sets does (shown-changed)
      (unless (hash-ref (element-data el) 'row-watch? #f)
        (hash-set! (element-data el) 'row-watch? #t)
-       (watch-properties! el '(selected) (lambda () (when (property el 'row) (invalidate! el '(measure))))))
+       (watch-properties! el '(selected selected-keys) (lambda () (when (property el 'row) (invalidate! el '(measure))))))
      (place-row-views! el make (size-w s) (size-h s))]
     [(pair? (element-children el)) (hash-remove! (element-data el) 'row-views) (set-children! el '())]
     [else (void)])
@@ -1051,7 +1063,7 @@
                          [on-expand #f #:contract (or/c #f (takes/c (-> any/c boolean? any)))]
                          [activate-on 'double #:contract (or/c 'double 'click)]
                          [selection 'one paint accessibility #:contract (or/c 'one 'many)]
-                         [selected-keys (set) paint accessibility #:contract (set/c any/c #:cmp 'equal #:kind 'immutable)]
+                         [selected-keys (set) paint accessibility #:contract keys/c]
                          [on-select-keys #f #:contract (or/c #f (takes/c (-> any/c any)))]
                          [sorted #f paint accessibility
                                  #:contract (or/c #f (cons/c exact-nonnegative-integer? (or/c 'ascending 'descending)))]
@@ -1072,5 +1084,7 @@
                 (semantics #:role (list-view-role el)
                            #:states (if (many? el) '(multi-selectable) '())
                            #:actions (hasheq 'select (lambda (key) (list-view-select! el key)))))
+  ;; a list of several takes Select All from a menu, as it takes the shortcut
+  #:edits (lambda (el) (if (and (many? el) (element-enabled? el)) (hasheq 'select-all (positive? (n-rows el))) (hasheq)))
   #:rows a11y-rows
   #:active-row (lambda (el) (property el 'selected)))

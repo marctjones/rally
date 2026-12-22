@@ -2,7 +2,7 @@
 ;; Choosing several rows of a list or a tree (rally #218).
 (require rackunit racket/list racket/set
          "../drag.rkt" "../element.rkt" "../root.rkt" "../layout.rkt" "../signal.rkt" "../keys.rkt" "../items.rkt" "../item-source.rkt"
-         "../accessibility.rkt" "../elements/list-view.rkt" "../elements/text.rkt" "../host/headless.rkt" "../theme/default.rkt")
+         "../accessibility.rkt" "../action.rkt" "../elements/list-view.rkt" "../elements/text.rkt" "../host/headless.rkt" "../theme/default.rkt")
 
 (define (press! hl x y . mods)
   (root-pointer! (headless-root hl) 'pointer-down x y #:mods mods)
@@ -122,3 +122,66 @@
      (make #:source (tree-source '(a b) (lambda (it) (hash-ref kids it '()))) #:expanded (hash 'a #t)))
    (press! hl 60 (row-y 1)) (press! hl 60 (row-y 3) 'shift)
    (check-equal? (chosen el) '(a1 a2 b))))
+
+(test-case "a set the application changes reaches the rows' elements"
+  (define keys (signal (set)))
+  (define el (list-view #:row-height 20 #:grow 1 #:selection 'many #:source (list-source '(a b c)) #:selected-keys keys
+                        #:row (lambda (item selected?) (text (format "~a~a" item (if selected? "!" ""))))))
+  (define hl (make-headless (column el) #:width 200 #:height 200 #:theme light-theme))
+  (signal-set! keys (set 'a 'c))
+  (headless-frame! hl)
+  (check-equal? (for/list ([k (in-list (element-children el))]) (property k 'text)) '("a!" "b" "c!")))
+
+(test-case "elsewhere the shortcut modifier is Control"
+  (parameterize ([current-key-os 'windows])
+    (define-values (el hl last-heard) (make))
+    (press! hl 40 (row-y 0)) (press! hl 40 (row-y 2) 'control)
+    (check-equal? (chosen el) '(a c))
+    (press! hl 40 (row-y 4) 'meta)
+    (check-equal? (chosen el) '(e) "the other key is no modifier of the choice")
+    (root-focus! (headless-root hl) el)
+    (headless-key! hl #\a #:mods '(control))
+    (check-equal? (length (chosen el)) 6)))
+
+(test-case "Shift with nothing chosen yet ranges from the current row; in a tree Shift with Right goes on choosing"
+  (on-mac
+   (define kids (hasheq 'a '(a1 a2)))
+   (define-values (el hl last-heard)
+     (make #:source (tree-source '(a b) (lambda (it) (hash-ref kids it '()))) #:expanded (hash 'a #t) #:selected 'a))
+   (root-focus! (headless-root hl) el)
+   (headless-key! hl 'right #:mods '(shift))          ; an open branch: to its first child
+   (check-equal? (chosen el) '(a a1))
+   (headless-key! hl 'down #:mods '(shift))
+   (check-equal? (chosen el) '(a a1 a2))
+   ;; closing the branch hides two chosen rows: the list takes nothing away, and the branch is the current row
+   (list-view-expand! el 'a #f)
+   (headless-frame! hl)
+   (check-equal? (chosen el) '(a a1 a2))
+   (check-equal? (property el 'selected) 'a)))
+
+(test-case "a press on a chosen row that is let go on another row chooses neither alone"
+  (on-mac
+   (define-values (el hl last-heard) (make))
+   (press! hl 40 (row-y 1)) (press! hl 40 (row-y 3) 'shift)
+   (root-pointer! (headless-root hl) 'pointer-down 40 (row-y 2))
+   (root-pointer! (headless-root hl) 'pointer-move 42 (row-y 3))
+   (root-pointer! (headless-root hl) 'pointer-up 42 (row-y 3))
+   (check-equal? (chosen el) '(b c d))))
+
+(test-case "Select All from a menu reaches a list of several, and no other"
+  (on-mac
+   (define-values (el hl last-heard) (make))
+   (root-focus! (headless-root hl) el)
+   (check-equal? (root-edits (headless-root hl)) (hasheq 'select-all #t))
+   (root-perform! (headless-root hl) (action 'select-all "Select All" #:run void #:edit 'select-all))
+   (check-equal? (length (chosen el)) 6)
+   (define one (list-view #:row-height 20 #:grow 1 #:source (list-source '(a))))
+   (define hl1 (make-headless (column one) #:width 200 #:height 200 #:theme light-theme))
+   (root-focus! (headless-root hl1) one)
+   (check-equal? (root-edits (headless-root hl1)) (hasheq))))
+
+(test-case "a menu or a list with separators refuses several"
+  (check-exn #rx"#:selection 'many is for a list or a tree"
+             (lambda ()
+               (make-headless (column (list-view #:role 'menu #:selection 'many #:source (list-source '(a b))))
+                              #:width 200 #:height 200 #:theme light-theme))))
