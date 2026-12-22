@@ -31,7 +31,7 @@
  (only-in "item-source.rkt" rows-arriving? rows-changes! rows-count rows-index rows-parent-index rows-ref rows-watch source-cells source-checked source-children source-detail source-dimmed? source-enabled? source-has-children? source-has-separators? source-icon source-key source-label source-popup source-presents source-roots source-row source-row-depth source-row-item source-row-key source-row-kind source-row? source-rows source-separator? source-text source-tree?)
  (only-in "keys.rkt" key-chord key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign?)
  (only-in "layout.rkt" grid-type in-flow-children intrinsic-size layout-child! min-content-width place-child! relayout! stack-type wrap-row-type)
- (only-in "menu-bar.rkt" shortcut-matches?)
+ (only-in "menu-bar.rkt" menu-label-text shortcut-matches?)
  (only-in "motion.rkt" cubic-bezier cubic-bezier-x1 cubic-bezier-x2 cubic-bezier-y1 cubic-bezier-y2 cubic-bezier? ease easing/c interpolate mixable? transition transition-duration transition-easing transition-for transition-of transition-value/c transition?)
  (only-in "moving.rkt" motion-phase motion-value moving-look)
  (only-in "private/element-author.rkt" add-state! append-child! claim-press! clear-property! constructor-own-properties constructor-properties constructor? define-element element-absolute-bounds element-ancestors element-binding element-bounds element-children element-data element-descendants element-enabled? element-focusable? element-id element-inputs element-key element-owner element-parent element-root element-size element-type element-type-has-rows? element-type-has-semantics? element-type-name element-type-properties element-type? element-visible? element? focus-in focus-in-element focus-in? has-state? inputs inputs->element inputs-arguments inputs-children inputs-key inputs-type inputs? insert-child! invalidate! properties property property-source remove-child! remove-state! run-callback! same-inputs? set-children! set-property! set-state! set-uncontrolled! takes/c update-element! while-attached!)
@@ -268,6 +268,7 @@
  make-wheel-event
  max-damage
  memory-clipboard
+ menu-label-text
  merge-damage
  min-content-width
  mixable?

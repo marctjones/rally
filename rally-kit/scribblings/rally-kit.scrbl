@@ -1,0 +1,99 @@
+#lang scribble/manual
+@(require "../../scribblings/constructor-entry.rkt"
+          (for-label racket/base racket/contract/base rally rally/draw rally/element rally/rally-kit/main))
+
+@title{rally-kit: controls made of Rally's parts}
+@author{Marc Jones}
+
+@defmodule[rally/rally-kit/main]
+
+Controls that a few of Rally's parts make. Each is a function over the public names of @racketmodname[rally],
+@racketmodname[rally/draw] and @racketmodname[rally/element], so each is also an example of how to make one. They take the
+keywords every element takes, and where a value may change they take a @racket[signal] of it. The gallery
+(@filepath{demo/gallery.rkt}) shows them all, with their code, on its pages of the kit.
+
+Everything here may still change. The package ships inside the @tt{rally} package for now, so it is required as
+@racketmodname[rally/rally-kit/main]; that path will change when the repository splits into packages.
+
+@section{Commands}
+
+@constructor-entry[(rally/rally-kit/command-palette command-palette) ([commands (or/c (listof action?) signal?)])
+                   element?]{Every command of an application, found by typing. The commands are @racket[action]s, the ones the menu
+bar and the toolbar have, so the palette knows their titles, icons and shortcuts. One that cannot run now is left out.
+
+The palette takes no room where it is put, and opens near the top of the window while @racket[#:open?] holds, with nothing
+typed. The focus stays in its field. Up, Down and the paging keys choose, Return or a click runs the command, and Escape or a
+press elsewhere closes it. Closing calls @racket[#:on-dismiss], where the application sets its signal to @racket[#f]. A command
+runs when the focus is back where it was, so an editing command such as Copy goes to the element the person was in.
+
+@racket[#:rank] is given what is typed and an action, and answers how well they go together: a number, higher first, or
+@racket[#f] to leave the action out. Those that go equally well keep their order.
+
+@racketblock[
+(define asking? (signal #f))
+(column #:keys (hash '(meta shift #\p) (lambda () (signal-set! asking? #t)))
+        (command-palette commands #:open? asking?
+                         #:on-dismiss (lambda () (signal-set! asking? #f))))]}
+@defproc[(command-rank [typed string?] [command action?]) (or/c #f real?)]{The palette's own order. Each word typed has to be
+in the title, in either case. Titles that start with what is typed come first, then those with a word that starts with
+each word typed.}
+
+@section{Showing things}
+
+@constructor-entry[(rally/rally-kit/badge badge) ([content (or/c string? exact-nonnegative-integer? signal?)])
+                   element?]{A count or a word on a small round ground. A count above @racket[#:most] is shown as that number and a
+plus sign. In a button its text is part of the button's name, so a screen reader says ``Inbox 3''.}
+
+@constructor-entry[(rally/rally-kit/card card) ([child (or/c #f element?)] ...)
+                   element?]{A column on a ground of its own. With an @racket[#:action] all of it is one button: one stop for Tab, with
+a button's looks under the pointer, pressed and focused. Such a card only shows what is in it, so put no control in one. It is
+named by its texts, or by @racket[#:name]. A wall of cards is a @racket[wrap-row] of them.}
+
+@constructor-entry[(rally/rally-kit/avatar avatar) ([name string?])
+                   element?]{A person's picture in a circle, or their @racket[initials] when there is none. A picture that is not square
+is cut to its middle. A screen reader says the name.}
+@defproc[(initials [name string?]) string?]{The first letter of the first word and of the last, in upper case.}
+
+@constructor-entry[(rally/rally-kit/empty-state empty-state) ([title string?])
+                   element?]{What stands where a list would be when there is nothing in it: an icon, the title, a longer
+@racket[#:message] and a button for an @racket[#:action], in the middle of the room it has.}
+@defproc[(list-or-empty [xs (or/c items? signal?)] [full element?] [empty element?]) element?]{Shows @racket[empty] while
+there is nothing in @racket[xs], and @racket[full] otherwise. @racket[xs] is any items, such as @racket[mutable-items], or a
+signal of them.}
+
+@section{Choosing}
+
+@constructor-entry[(rally/rally-kit/segmented segmented) ([labels (listof string?)])
+                   element?]{One of a few choices, all of them shown side by side. It is a radio group: one stop for Tab, at the
+chosen one, where the arrows choose. @racket[#:selection] is the index of the chosen one, or @racket[#f].
+
+@racketblock[
+(segmented '("Day" "Week" "Month") #:name "Show" #:selection shown
+           #:on-change (lambda (i) (signal-set! shown i)))]}
+
+@constructor-entry[(rally/rally-kit/star-rating star-rating) () element?]{How many stars of @racket[#:most]. It too is a radio
+group, whose choices a screen reader calls ``1 of 5'', ``2 of 5'' and so on. @racket[0] is no star yet, which a person cannot
+choose. With @racket[#:read-only?] it is a picture with that name.}
+
+@section{Messages and places}
+
+@constructor-entry[(rally/rally-kit/info-bar info-bar) ([message (or/c string? signal?)])
+                   element?]{A message about what a page shows, which stays until it is dealt with. It comes and goes with
+@racket[#:visible?], as any element does, and never takes the focus. A screen reader says it when it comes or changes: an
+error at once, the others when it has finished what it is saying. With @racket[#:on-dismiss] it has a button to close it,
+where the application makes it go; @racket[#:action] gives it another button.}
+
+@constructor-entry[(rally/rally-kit/breadcrumb breadcrumb) ([places (or/c list? signal?)])
+                   element?]{The way to the place that is shown, from the outermost. Each place is a button that calls
+@racket[#:on-go] with it, but for the last, which is where the person is. @racket[#:label] gives a place's words. Of more than
+@racket[#:most] places the first and the last ones show, and the others are in a menu between them.}
+
+@section{The kit's words}
+
+@defparam[current-kit-words words kit-words/c]{The words to say in place of the English ones, as @racket[current-words] is for
+Rally's. A word it leaves out is said in English. Set it before the first window opens.}
+@defthing[english-kit-words kit-words/c]{All of the kit's words, each by its name.}
+@defthing[kit-words/c flat-contract?]{An immutable hash from names in @racket[english-kit-words] to strings. A text has @tt{~a} where
+the English one has, as often.}
+@defproc[(kit-word [name symbol?] [what string?] ...) string?]{The word with this name, in the words that are current. Where its
+text has @tt{~a}, each @racket[what] goes in, in order.}

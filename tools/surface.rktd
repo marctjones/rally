@@ -71,6 +71,7 @@
   ("path.rkt" rally/draw settled)
   ("picture.rkt" rally/draw may-change)    ; its exact shape is still open (#364)
   ("paint.rkt" rally/draw may-change)      ; gradients and shadows (#21, #260): new
+  ("effect.rkt" rally/draw may-change)     ; filters (#358, #263): new
   ("icon.rkt" rally/draw settled)
   ("geom.rkt" rally/draw rally/element settled)
   ("text-layout.rkt" rally/draw settled)
@@ -119,6 +120,8 @@
  (names
   ;; a test keeps settings and copies in a folder of its own, and chooses how numbers are written
   ("platform-lib.rkt" "^(current-paths-backend|make-test-paths-backend|current-locale-backend|make-test-locale-backend)$" rally/test may-change)
+  ;; numbers, dates and plurals as the person writes them (#348), of rally/platform/locale: new
+  ("platform-lib.rkt" "^(current-format-locale|date-style[?]|first-day-of-week|format-date|format-number|locale-tag[?]|parse-number|plural)$" rally may-change)
   ;; never public: a struct's descriptor, the menu bar's built values
   ("*" "^struct:" internal)
   ;; an element's type is what inputs takes, so whoever gives a list's row as inputs names one (#336)
@@ -142,6 +145,7 @@
   ("menu-bar.rkt" "^menu-bar-with-application$" internal)
   ("host/window.rkt" "^(set-application-actions!|front-window)$" internal)
   ("host/application.rkt" "^headless-" rally/test may-change)
+  ("menu-bar.rkt" "^menu-label-text$" rally/element may-change)   ; an action's title as it is read (#362)
   ;; windows: what only a test uses
   ("host/native/watchdog.rkt" "watchdog(\\?|-.*!)$|^make-" internal)
   ("host/window.rkt" "^headless-" rally/test settled)
@@ -150,7 +154,7 @@
   ("host/window.rkt" "^(set-event-wrapper!|current-event-wrapper|current-host|root-window-title)$" internal)
   ;; a root: an application focuses and asks for the root; the rest is for element authors and tests
   ("root.rkt" "^(root-focused|element-root-of|root[?])$" rally rally/element rally/test settled)
-  ("root.rkt" "^(root-accessibility-dirty[?]|set-root-accessibility-dirty[?]!|all-roots|set-context-menu-maker!|root-set-drag-out!)$" internal)
+  ("root.rkt" "^(root-accessibility-dirty[?]|set-root-accessibility-dirty[?]!|all-roots|set-context-menu-maker!|root-set-drag-out!|element-shown-bounds)$" internal)
   ("root.rkt" "^(root-current-theme|root-renew-theme!|set-root-theme-maker!|set-root-made-hook!|root-watch!|root-damage!|(struct:)?(window-watcher|frame-work).*)$" internal)   ; reload.rkt's and inspector.rkt's
   ;; an element: what an application uses of one
   ("element.rkt" "^(while-attached!|element[?]|property|set-property!|inputs|element-children|set-children!|append-child!|insert-child!|remove-child!|invalidate!)$" rally rally/element settled)
@@ -181,6 +185,7 @@
   ("keys.rkt" "^(key/c|named-keys|sign[?]|key-chord|pressed-chord|key-lookup|keymap-lookup|key-mods-on)$" rally/element settled)
   ("words.rkt" "^word$" internal)
   ("theme.rkt" "^(theme-control-rules|theme-style-names|has-theme-source[?]|theme-value)$" rally/element settled)
+  ("effect.rkt" "^(filters-(opacity|reach|matrix)|picture-filters|matrix-(point|inverse|box)|filter-(alike[?]|at-rest))$" internal)
   ("motion.rkt" "^(interpolate|mixable[?]|ease|transition-for|transition-value/c|transition-(duration|easing|of)|cubic-bezier-[xy][12])$" rally/element may-change)
   ("drag.rkt" "^(drag-(actions|dragged|on-end|preview|within-window[?])|drop-target-(over|on-drop|on-leave))$" rally/element may-change)
   ("elements/text-field.rkt" "^line-break-symbols$" rally/element settled)

@@ -7,7 +7,8 @@
 ;;                                         m: metric name -> number (see default-metrics);
 ;;                                         t: type role ('caption 'body ...) -> a font;
 ;;                                         a: the axes the theme was made for (below)
-;;               #:effects e)               e: name -> a colour, a role, a gradient, a shadow or a list of shadows
+;;               #:effects e)               e: name -> a colour, a role, a gradient, a shadow, a list of shadows or one of filters
+;;                                          (effect.rkt)
 ;;                                         (paint.rkt), which may name roles: what an element style may name where
 ;;                                         one colour is not enough
 ;;   theme-color  theme-font  theme-bold-font  theme-metric  theme-type  theme-axis  theme-effects
@@ -34,7 +35,7 @@
 ;; stroke (outlines and rules), line-highlight (a sunk fill), selection, accent (focus, the chosen
 ;; item), match (behind what a search found), success, error, shadow (what a shadow is made of). An app's theme may hold
 ;; more; a role missing falls back to `text`, and a theme with no shadow role draws no shadow.
-(require racket/contract/base "color.rkt" "font.rkt" "paint.rkt" "text-style.rkt" "private/style-rule.rkt")
+(require racket/contract/base "color.rkt" "effect.rkt" "font.rkt" "paint.rkt" "text-style.rkt" "private/style-rule.rkt")
 ;;
 ;; The names that a theme's element styles give as values, and the roles in its effects, are checked when a theme is
 ;; made, also by theme-refine and theme-set-control: a rule that names what the theme lacks raises, with the names it has.
@@ -43,7 +44,7 @@
 (define role->rules/c (hash/c symbol? (listof style-rule?) #:immutable #t #:flat? #t))
 (define metrics/c (hash/c symbol? real? #:immutable #t #:flat? #t))
 (define axes/c (hash/c symbol? any/c #:immutable #t #:flat? #t))
-(define effects/c (hash/c symbol? (or/c symbol? color/c gradient? shadow? (listof shadow?)) #:immutable #t #:flat? #t))
+(define effects/c (hash/c symbol? (or/c symbol? color/c gradient? shadow? (listof shadow?) (listof filter-value?)) #:immutable #t #:flat? #t))
 (provide
  (contract-out
   [theme? (-> any/c boolean?)]
@@ -136,7 +137,7 @@
            (for/fold ([m default-text-styles]) ([(k v) (in-hash text-styles)]) (hash-set m k v))
            (for/hasheq ([(k v) (in-hash effects)])
              (values k (cond [(symbol? v) (role-color roles v)] [(color/c v) (parse-color v)]
-                             [else (resolve-roles v (lambda (role) (role-color roles role)))])))))
+                             [else (resolve v (lambda (role) (role-color roles role)))])))))
   (for ([(style rules) (in-hash controls)]) (check-rules 'make-theme made style rules))
   made)
 
@@ -151,7 +152,7 @@
     [(foreground focus) (list (theme-colors t))]
     [(radius border-width control-height padding-x shadow-radius) (list (theme-metrics t))]
     [(font) (list type-roles (theme-type-ramp t))]
-    [(shadow) (list (theme-effects t))]
+    [(shadow effects) (list (theme-effects t))]
     [else #f]))
 (define (check-rules who t style rules)
   (for* ([r (in-list rules)] [(property v) (in-hash (style-rule-values r))])
@@ -170,10 +171,17 @@
   (unless (or (eq? role 'shadow) (hash-has-key? colors role))
     (raise-arguments-error who "the theme has no colour for a role" "role" role what name
                            "roles it has" (sort (hash-keys colors) symbol<?))))
-(define (holds-roles? v) (or (gradient? v) (shadow? v) (and (pair? v) (list? v) (andmap shadow? v))))
+(define (holds-roles? v) (or (gradient? v) (shadow? v) (and (pair? v) (list? v) (or (andmap shadow? v) (filters? v)))))
+(define (filters? v) (andmap filter-value? v))
+;; v, which holds roles, with colours in their place
+(define (resolve v role->color)
+  (if (and (pair? v) (filters? v))
+      (for/list ([f (in-list v)])
+        (if (and (tint? f) (symbol? (tint-color f))) (tint (role->color (tint-color f)) (tint-amount f)) f))
+      (resolve-roles v role->color)))
 (define (roles-in v)
   (define found '())
-  (when (holds-roles? v) (resolve-roles v (lambda (role) (set! found (cons role found)) no-color)))
+  (when (holds-roles? v) (resolve v (lambda (role) (set! found (cons role found)) no-color)))
   found)
 
 ;; An element type's rules: the element style's, then the application's.
@@ -201,7 +209,7 @@
      (hash-ref (theme-colors t) v
                (lambda () (hash-ref (theme-metrics t) v (lambda () (hash-ref (theme-effects t) v v)))))]
     [(holds-roles? v)
-     (resolve-roles v (lambda (role) (theme-color t role)))]
+     (resolve v (lambda (role) (theme-color t role)))]
     [else v]))
 (define (theme-metric t key) (hash-ref (theme-metrics t) key))
 ;; A type role's font ('caption 'body 'body-strong 'subtitle 'title 'display); the theme's font for a

@@ -348,7 +348,7 @@
 ;; Its suggestions, while they are open, or #f.
 (define (open-suggestions el)
   (define s (property el 'suggestions)) (define r (element-root-of el))
-  (and s r (memq s (root-overlays r)) s))
+  (and s r (eq? (element-root-of s) r) (element-visible? s) s))
 ;; What a key does to the suggestions: #t when it was theirs, 'leave when the field is to leave it alone, #f when it is
 ;; the field's.
 (define (suggestions-key! el e)

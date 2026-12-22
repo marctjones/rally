@@ -23,7 +23,7 @@
 (require racket/contract/base racket/list "../gfx.rkt" "../private/element.rkt"
          "../action.rkt" (only-in "../menu-bar.rkt" menu-separator? menu-label-text submenu*? submenu*-label submenu*-items
                                    submenu*-enabled?)
-         (only-in "../root.rkt" element-root-of root-open-overlay!) (only-in "menu.rkt" menu)
+         (only-in "../root.rkt" element-root-of element-shown-bounds root-open-overlay!) (only-in "menu.rkt" menu)
          "../signal.rkt" "../words.rkt" "../elements/image.rkt" "../elements/button.rkt" "../elements/toolbar-panel.rkt" "icon-button.rkt" "../style.rkt" "base.rkt")
 (provide toolbar toolbar-style-names
          (contract-out [toolbar? (-> any/c boolean?)]
@@ -70,7 +70,7 @@
     (when r
       (define m (menu (items) #:on-close (lambda () (signal-set! open? #f))))
       (signal-set! open? #t)
-      (root-open-overlay! r m #:anchor (element-absolute-bounds b) #:placement 'below #:focus m #:from b
+      (root-open-overlay! r m #:anchor (element-shown-bounds b) #:placement 'below #:focus m #:from b
                           #:on-dismiss (lambda () (signal-set! open? #f)))))
   (define open? (signal #f))
   (define b (make open! open?))

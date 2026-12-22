@@ -234,6 +234,9 @@ it is enabled, and always for an editing command.}
 @racket[edits].}
 @defthing[edits/c flat-contract? #:value (hash/c edit/c boolean? #:immutable #t)]{The editing commands that an element
 takes, each with whether there is anything for it to do now.}
+@defproc[(menu-label-text [label string?]) string?]{An action's title, or another label of a menu, as it is shown: @litchar{&} marks
+removed, @litchar{&&} a literal @litchar{&}.}
+
 @defproc[(perform [f procedure?] [arg any/c] ... [#:default default any/c (void)]) any]{Calls
 @racket[f], an action or any procedure, through the @tech{invoker} exactly once.}
 
@@ -620,7 +623,7 @@ With @racket[#:on-step], Up and Down call it with 1 and -1, and Page Up and Page
 caret; assistive technology can step the field too, and is told its @racket[#:range]. @racket[number-field] is such a field.
 
 @racket[#:on-edit] gets the text after each edit, whether or not it is right. @racket[#:suggestions] is a @racket[list-view] that is
-the content of a @racket[popup] of the kind @racket['suggestions]: while it is open Up, Down and the paging keys move in it,
+the content of a @racket[popup] of the kind @racket['suggestions], or is in the window beside the field: while it shows, Up, Down and the paging keys move in it,
 Return activates its row, and assistive technology follows that row. @racket[combo-box] is such a field.}
 @deftogether[(@defproc[(text-field? [v any/c]) boolean?]
               @defproc[(text-field-value [f text-field?]) any/c]
@@ -2895,6 +2898,8 @@ What is between two of these values is @racket[interpolate]'s to say, and a @tec
 (shadow-y (interpolate (shadow #:y 2 #:color "black") (shadow #:y 8 #:color "black") 1/2))
 (gradient-stops (theme-value light-theme (linear-gradient '((0 . accent) (1 . "white")))))]
 
+@include-section["effects.scrbl"]
+
 @subsection{The drawing surface}
 @declare-exporting[rally/draw]
 
@@ -3261,7 +3266,9 @@ Every element accepts these properties:
       takes the pointer and the focus, and @racket[#:visible?] is what takes it away. @racket[#:shadow], what the element
       throws on what is behind it: a @racket[shadow], a list of them, or the name of one of the theme's effects. The
       shadow follows the box the element draws, with corners of @racket[#:shadow-radius], or of its own radius. It
-      shows outside the element's bounds and takes no room there; a container that clips cuts it.}
+      shows outside the element's bounds and takes no room there; a container that clips cuts it. @racket[#:effects], filters
+      on the element and all that is in it, drawn as one picture: a list of them, or the theme's name for one
+      (@secref["filters"]).}
 @item{@racket[#:cursor], the pointer's shape over the element and what is in it, a @racket[cursor/c]; or a procedure
       of a position in the element that gives one, for an element whose parts differ. With @racket[#f], as it is at
       first, the element's type decides (an I-beam over text that can be selected), or else its container.}
@@ -5651,9 +5658,6 @@ do where the elements take @racket[edits], and a bar of commands with each enabl
                                          [icon (or/c #f icon-name?)]) #:transparent]
               @defstruct*[submenu* ([label string?] [items list?] [enabled? boolean?]) #:transparent])]{What
 @racket[menu-bar], @racket[bar-menu] and @racket[menu-command] make, for a host that shows it.}
-
-@defproc[(menu-label-text [label string?]) string?]{The label as shown: @litchar{&} marks
-removed, @litchar{&&} a literal @litchar{&}.}
 
 @defproc[(menu-label-mnemonic [label string?]) (or/c #f char?)]{The marked letter, in lower case.}
 

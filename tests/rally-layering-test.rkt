@@ -48,6 +48,7 @@
    "fonts.rkt" 0
    "icon.rkt" 0
    "icons/fluent.rkt" 0
+   "effect.rkt" 0
    "motion.rkt" 0
    "system-look.rkt" 0
    "private/on-the-way.rkt" 0
@@ -221,13 +222,24 @@
       (define target (simplify-path (build-path (path-only p) m)))
       (check-true (string-prefix? (path->string target) (path->string text-dir)) (format "~a requires ~a" p m)))))
 
+;; rally-kit/ is made of what any program can use of Rally (#362).
+(test-case "rally-kit requires Rally's public modules and itself only"
+  (define kit-dir (build-path rally "rally-kit"))
+  (for ([p (in-directory kit-dir (lambda (d) (not (regexp-match? #rx"/compiled$" (path->string d)))))]
+        #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
+    (for ([m (in-list (regexp-match* #px"\"((?:\\.\\./)+[a-z/-]*[a-z-]+[.]rkt)\"" (code-of p) #:match-select cadr))])
+      (define target (simplify-path (build-path (path-only p) m)))
+      (check-true (or (string-prefix? (path->string target) (path->string kit-dir))
+                      (and (member target (for/list ([f '("main.rkt" "draw.rkt" "element.rkt" "editor.rkt" "description.rkt")]) (build-path rally f))) #t))
+                  (format "~a requires ~a" p m)))))
+
 ;; rally-platform/ is its own package with its own layering test (rally-platform/rally/platform/tests/).
 (test-case "rally modules require only their own layer or lower ones"
   (define files (for*/list ([p (in-directory rally)]
                             #:when (regexp-match? #rx"[.]rkt$" (path->string p))
                             ;; "/"-separated on every platform, as the table names them
                             [rel (in-value (string-join (map path->string (explode-path (find-relative-path rally (simple-form-path p)))) "/"))]
-                            #:unless (regexp-match? #rx"(^|/)(compiled|tests|tools|[.]git)/|^rally-(platform|text)/" rel))
+                            #:unless (regexp-match? #rx"(^|/)(compiled|tests|tools|[.]git)/|^rally-(platform|text|kit)/" rel))
                   rel))
   (check-true (> (length files) 20) "the listing finds the modules")
   (for ([rel (in-list files)])
