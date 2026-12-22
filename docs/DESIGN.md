@@ -1592,7 +1592,7 @@ that system's application, with `raco exe` and the steps of `raco distribute`, a
 - **Linux:** a folder laid out as `/usr` is, and a Flatpak of it. Flatpak and not AppImage, because GNOME's runtime brings the GTK 4
   that Rally needs, and because the desktop then learns the file types and the icon by itself. The executable is called by the
   application's identifier, which GTK gives as the window's application id.
-- **Windows:** a folder with the `.exe`, and an installer by Inno Setup, for one person and without an administrator. Its script is left
+- **Windows:** a folder with the `.exe`, which gets a manifest of its own in place of racket.exe's (`exe-manifest.rkt`, #103), and an installer by Inno Setup, for one person and without an administrator. Its script is left
   beside the folder, so that who signs the `.exe` makes the installer again.
 
 It signs nothing and takes no identity; the manual says how to. A program that wants to tell of a new version asks

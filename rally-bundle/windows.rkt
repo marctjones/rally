@@ -2,7 +2,7 @@
 ;; The Windows application, a folder with its .exe, and an installer of it, made by Inno Setup from a script that is left
 ;; beside the folder, so that who signs the .exe can make the installer again. It installs for the person who runs it, with no
 ;; administrator's password, and gives Windows an uninstaller.
-(require racket/contract/base racket/file racket/list racket/string "build.rkt" "description.rkt")
+(require racket/contract/base racket/file racket/list racket/string "build.rkt" "description.rkt" "exe-manifest.rkt")
 (provide
  (contract-out
   [make-windows-application (-> app? path-string? path?)]
@@ -19,6 +19,7 @@
   (define icon (app-icon a "ico"))
   (call-with-temporary-folder
    (lambda (work) (assemble-program! a (exe-name a) work result #:icon-flag "--ico" #:icon icon)))
+  (set-exe-manifest! (build-path result (exe-name a)) (application-manifest))
   (when icon (copy-file icon (build-path result "setup.ico")))
   ;; a byte order mark tells Inno Setup that the script is UTF-8
   (call-with-output-file (script-path a folder) #:exists 'truncate

@@ -37,7 +37,7 @@
 ;;
 ;; More fields may come, so an event is matched by field, (struct* pointer-event ([type 'click] [x x])), and made with
 ;; the make- function of its kind; one matched or made by position does not compile (private/event-struct.rkt, #360).
-;; Which host says what: macOS and GTK the phase of a scroll and gestures, GTK the device and the pressure (#383).
+;; Which host says what: macOS and GTK the phase of a scroll and gestures, GTK and Windows the device and the pressure (#383).
 ;;
 ;; event-type, event-mods and event-time read any of them; event-at moves a positioned one.
 (require racket/contract/base (only-in "keys.rkt" current-key-os key-mods-on key/c)

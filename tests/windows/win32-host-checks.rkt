@@ -7,7 +7,7 @@
 ;; UIAutomationClient), as a screen reader asks. Every check that allocates handles runs under a
 ;; budget: the process's GDI, USER and kernel handle counts after many windows, frames and menu
 ;; updates must come back to where they were (rackmac #704, #725, #752).
-;; What this cannot check on a CI runner: a real input method (no Japanese IME installed), a DPI
+;; What this cannot check on a CI runner: typing with a real input method (it is given its text here), a DPI
 ;; change between monitors, Narrator speaking. They are listed in rally #54.
 (require "../temp.rkt" rackunit racket/class racket/list racket/file racket/port racket/match racket/system racket/string
          ffi/unsafe
@@ -29,6 +29,7 @@
 
 (define hwnd-of (from "backend.rkt" 'win32-window-hwnd))
 (define handle-counts (from "backend.rkt" 'win32-handle-counts))
+(define string->bytes/utf-16 (from "ffi.rkt" (quote string->bytes/utf-16)))
 (define presented-argb (from "backend.rkt" 'win32-window-presented-argb))
 (define scale-of (from "backend.rkt" 'win32-window-scale-of))
 (define input-enabled? (from "backend.rkt" 'win32-window-input-enabled?))
@@ -172,6 +173,54 @@
   (SendMessageW hwnd WM_IME_ENDCOMPOSITION 0 0)
   (settle)
   (check-false ((from "backend.rkt" 'win32-window-composition) h)))
+
+;; A Japanese input method, where Windows has one (rally #102): Add-WindowsCapability -Online -Name Language.Basic~~~ja-JP~0.0.1.0.
+;; The composition is given to it as an input pad gives it one.
+(define imm32 (ffi-lib "imm32"))
+(define-syntax-rule (defimm name type) (define name (get-ffi-obj 'name imm32 type)))
+(defimm ImmGetContext (_wfun _pointer -> _pointer))
+(defimm ImmReleaseContext (_wfun _pointer _pointer -> _int))
+(defimm ImmIsIME (_wfun _pointer -> _int))
+(defimm ImmSetOpenStatus (_wfun _pointer _int -> _int))
+(defimm ImmSetCompositionStringW (_wfun _pointer _uint32 _pointer _uint32 _pointer _uint32 -> _int))
+(defimm ImmNotifyIME (_wfun _pointer _uint32 _uint32 _uint32 -> _int))
+(defu LoadKeyboardLayoutW (_wfun _string/utf-16 _uint32 -> _pointer))
+(defu ActivateKeyboardLayout (_wfun _pointer _uint32 -> _pointer))
+(define SCS_SETSTR 9) (define NI_COMPOSITIONSTR #x15) (define CPS_COMPLETE 1) (define CPS_CANCEL 4)
+(define japanese (LoadKeyboardLayoutW "00000411" 1))
+(cond
+  [(or (not japanese) (zero? (ImmIsIME japanese))) (eprintf "win32 host: no Japanese input method, so composing is not checked\n")]
+  [else
+   (check-case "a Japanese input method composes in the field, commits, and gives up"
+     (define before (text-field-value name))
+     (define english (ActivateKeyboardLayout japanese 0))
+     (settle)
+     (define context (ImmGetContext hwnd))
+     (define (compose! s)
+       (define bs (string->bytes/utf-16 s))
+       (define p (malloc 'raw (bytes-length bs)))   ; the window's procedure runs meanwhile
+       (memcpy p bs (bytes-length bs))
+       (check-false (zero? (ImmSetCompositionStringW context SCS_SETSTR p (bytes-length bs) #f 0)))
+       (free p)
+       (settle))
+     (define (composing) ((from "backend.rkt" 'win32-window-composition) h))
+     (ImmSetOpenStatus context 1)
+     (compose! "にほんご")
+     (check-equal? (composing) "にほんご")
+     (check-equal? (text-field-value name) before "nothing is typed yet")
+     (compose! "日本\U20BB7")
+     (check-equal? (composing) "日本\U20BB7" "a character outside the BMP")
+     (ImmNotifyIME context NI_COMPOSITIONSTR CPS_COMPLETE 0) (settle)
+     (check-false (composing))
+     (check-equal? (text-field-value name) (string-append before "日本\U20BB7"))
+     (compose! "か")
+     (ImmNotifyIME context NI_COMPOSITIONSTR CPS_CANCEL 0) (settle)
+     (check-false (composing))
+     (check-equal? (text-field-value name) (string-append before "日本\U20BB7") "given up")
+     (ImmSetOpenStatus context 0)
+     (ImmReleaseContext hwnd context)
+     (when english (ActivateKeyboardLayout english 0))
+     (settle))])
 
 ;; ---- the menu bar --------------------------------------------------------------------------------
 
