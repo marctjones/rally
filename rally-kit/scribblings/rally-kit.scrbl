@@ -100,6 +100,20 @@ person calls @racket[#:on-change].}
 blue, and the hexadecimal value, all of one colour. @racket[#:value] is a colour or a signal of one, and @racket[#:on-change]
 gets @racket["#RRGGBB"]. @racket[#:colors] gives other swatches, each a name and a colour.}
 
+@constructor-entry[(rally/rally-kit/shortcut-recorder shortcut-recorder) () element?]{A button that takes the next keys
+pressed as a shortcut. @racket[#:value] is a key spec, as @racket[#:keys] takes, or @racket[#f], and @racket[#:on-change] gets
+the new one. Escape leaves what there was, and Tab goes on.}
+
+@section{Numbers}
+
+@constructor-entry[(rally/rally-kit/chart chart) ([data (or/c (listof (cons/c string? real?)) signal?)])
+                   element?]{Bars, or a line with @racket[#:kind] @racket['line], of values that each have a label, with their
+axis. The pointer picks out the value under it, and a screen reader says them all.}
+@constructor-entry[(rally/rally-kit/chart sparkline) ([numbers (or/c (listof real?) signal?)])
+                   element?]{A small line of numbers, to stand in a text or a table.}
+@constructor-entry[(rally/rally-kit/chart progress-ring) ([value (or/c #f (real-in 0 1) signal?)])
+                   element?]{How far work has come, as a ring; @racket[#f] while that is not known.}
+
 @section{Messages and places}
 
 @constructor-entry[(rally/rally-kit/info-bar info-bar) ([message (or/c string? signal?)])
@@ -111,7 +125,8 @@ where the application makes it go; @racket[#:action] gives it another button.}
 @constructor-entry[(rally/rally-kit/breadcrumb breadcrumb) ([places (or/c list? signal?)])
                    element?]{The way to the place that is shown, from the outermost. Each place is a button that calls
 @racket[#:on-go] with it, but for the last, which is where the person is. @racket[#:label] gives a place's words. Of more than
-@racket[#:most] places the first and the last ones show, and the others are in a menu between them.}
+@racket[#:most] places, or more than there is width for, the first and the last ones show, and the others are in a menu
+between them.}
 
 @section{Pages}
 

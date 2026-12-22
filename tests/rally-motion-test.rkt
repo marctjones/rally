@@ -4,7 +4,7 @@
 (require rackunit "pixels.rkt" racket/class racket/list
          "../motion.rkt" "../moving.rkt" "../color.rkt" "../geom.rkt" "../signal.rkt" "../layout.rkt" "../style.rkt" "../theme.rkt" "../root.rkt"
          "../private/element.rkt" "../theme/default.rkt" "../host/headless.rkt"
-         "../controls/base.rkt" "../controls/simple.rkt" "../elements/image.rkt" "../elements/progress.rkt" "../elements/reveal.rkt" "../elements/signal-view.rkt")
+         "../controls/base.rkt" "../controls/simple.rkt" "../elements/image.rkt" "../elements/progress.rkt" "../elements/reveal.rkt" "../elements/signal-view.rkt" "../elements/list-view.rkt" "../item-source.rkt")
 
 ;; ---- values -----------------------------------------------------------------------------------------
 
@@ -237,6 +237,33 @@
     (rows-window names #:theme (theme-refine (fluent-theme #:reduced-motion? #t) 'button (element-style [transition (transition 'motion-fast #:of '(place arrive leave))]))))
   (signal-set! names '("Three" "One")) (at 0)
   (check-false (moving? hl)))
+
+;; ---- lists (rally #275) ---------------------------------------------------------------------------------
+
+(define (list-window)
+  (define l (list-view #:source (list-source (build-list 100 values)) #:height 100 #:width 200))
+  (define-values (hl at) (window l))
+  (values l hl at))
+(test-case "a wheel's notch takes its time, a trackpad's step does not, and a notch back turns at once"
+  (define-values (l hl at) (list-window))
+  (define (y) (- (rect-y (list-view-row-rect l 0))))
+  (define (wheel! dy [phase #f]) (root-pointer! (headless-root hl) 'wheel 50 50 #:dy dy #:phase phase))
+  (wheel! 3) (check-equal? (y) 0) (at 0)
+  (at 50) (define part (y)) (check-true (< 0 part 48))
+  (at 150) (check-equal? (y) 48)
+  (at 166) (at 182) (check-false (moving? hl))
+  (wheel! 1 'changed) (check-equal? (y) 64)
+  (wheel! 3) (at 200) (at 220) (define down (y))
+  (wheel! -3) (at 236) (at 260) (check-true (< (y) down)))
+(test-case "the mark goes to the row selected next, and with the row when only the data moves it"
+  (define-values (l hl at) (list-window))
+  (define (pixels) (define bs (make-bytes (* 4 300 200))) (get-argb-pixels (headless-picture hl) 0 0 300 200 bs) bs)
+  (set-property! l 'selected 0) (at 0) (at 16) (check-false (moving? hl))
+  (set-property! l 'selected 2) (at 20) (at 60) (define half (pixels))
+  (check-true (moving? hl))
+  (headless-paint-all! hl) (check-true (equal? half (pixels)))
+  (at 200) (at 216) (check-false (moving? hl))
+  (check-false (equal? half (pixels))))
 
 ;; ---- reveal -----------------------------------------------------------------------------------------
 
