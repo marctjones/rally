@@ -91,11 +91,13 @@
   (define mark (g_bytes_new #"1" 1))
   (define text (drag-data-text data))
   (define files (drag-data-files data))
+  ;; the text before the files: GDK makes text/plain of a list of files too, their paths, and another
+  ;; application gets the first provider that can make what it asks for
   (define providers
-    (append (if (pair? files)
+    (append (if text (list (value-provider G_TYPE_STRING (lambda (v) (g_value_set_string v text)))) '())
+            (if (pair? files)
                 (list (value-provider (gdk_file_list_get_type) (lambda (v) (g_value_take_boxed v (file-list files)))))
                 '())
-            (if text (list (value-provider G_TYPE_STRING (lambda (v) (g_value_set_string v text)))) '())
             (list (gdk_content_provider_new_for_bytes rally-type mark))))
   (g_bytes_unref mark)
   (gdk_content_provider_new_union providers (length providers)))   ; takes them
