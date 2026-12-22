@@ -24,8 +24,12 @@
    'info "Information" 'success "Done" 'caution "Warning" 'error "Error" 'dismiss "Dismiss"
    ;; a breadcrumb: itself, the place shown, and the button for the places left out
    'path "Path" 'current "~a, current" 'more-places "More places"
-   ;; a star rating
-   'of "~a of ~a"))
+   ;; a star rating, and a pager's page
+   'of "~a of ~a"
+   ;; a navigation sidebar and a pager
+   'sections "Sections" 'pages "Pages" 'previous-page "Previous page" 'next-page "Next page"
+   ;; a wizard
+   'step "Step ~a of ~a: ~a" 'progress "Progress" 'back "Back" 'next "Next" 'finish "Finish" 'cancel "Cancel"))
 
 (define (places text) (length (regexp-match* #rx"~a" text)))
 

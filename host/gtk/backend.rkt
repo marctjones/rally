@@ -1023,4 +1023,5 @@
            window-place to-front! begin-drag! answer-drag!
            (popup-surfaces popup-room popup-open! popup-place! (lambda (p) (values (car (gpop-at p)) (cdr (gpop-at p))))
                            popup-present! popup-close!)
-           #f #f resize! set-secure-input!))
+           #f #f resize! set-secure-input!
+           '()))

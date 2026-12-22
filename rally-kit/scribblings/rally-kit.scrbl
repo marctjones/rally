@@ -75,6 +75,27 @@ chosen one, where the arrows choose. @racket[#:selection] is the index of the ch
 group, whose choices a screen reader calls ``1 of 5'', ``2 of 5'' and so on. @racket[0] is no star yet, which a person cannot
 choose. With @racket[#:read-only?] it is a picture with that name.}
 
+@constructor-entry[(rally/rally-kit/check-list check-list) ([items (or/c list? items? signal?)])
+                   element?]{Items of which any number are checked, in one stop for Tab: the arrows move, and Space, Return or a
+click checks and unchecks. @racket[#:checked] is an immutable set of the items checked, or a signal of one, and
+@racket[#:label] gives an item's words.}
+
+@constructor-entry[(rally/rally-kit/property-list property-list) ([entries (listof (or/c property-row? property-group?))])
+                   element?]{The settings of one thing, a label and a field each. The labels are @racket[#:label-width] wide.}
+@deftogether[(@defproc[(property-row [label string?] [value any/c]
+                                     [#:on-change on-change (or/c #f (-> any/c any)) #f]
+                                     [#:choices choices (or/c #f (listof string?)) #f]
+                                     [#:min min real? -inf.0] [#:max max real? +inf.0]
+                                     [#:step step (and/c rational? positive?) 1]
+                                     [#:decimals decimals exact-nonnegative-integer? 0]
+                                     [#:slider? slider? boolean? #f]) property-row?]
+              @defproc[(property-row? [v any/c]) boolean?]
+              @defproc[(property-group [title string?] [rows (listof property-row?)] [#:open? open? boolean? #t]) property-group?]
+              @defproc[(property-group? [v any/c]) boolean?])]{One setting, and several under a title that opens and closes
+them. @racket[value] is a value or a signal of one, and it says what the field is: a boolean a check box, a string a text field,
+a number a number field, or a slider with @racket[#:slider?]; with @racket[#:choices] it is a choice among those. A change by the
+person calls @racket[#:on-change].}
+
 @section{Messages and places}
 
 @constructor-entry[(rally/rally-kit/info-bar info-bar) ([message (or/c string? signal?)])
@@ -87,6 +108,29 @@ where the application makes it go; @racket[#:action] gives it another button.}
                    element?]{The way to the place that is shown, from the outermost. Each place is a button that calls
 @racket[#:on-go] with it, but for the last, which is where the person is. @racket[#:label] gives a place's words. Of more than
 @racket[#:most] places the first and the last ones show, and the others are in a menu between them.}
+
+@section{Pages}
+
+@constructor-entry[(rally/rally-kit/nav-sidebar nav-sidebar) ([pages (listof tab?)])
+                   element?]{The sections of a window in a list at one side, and the chosen one's page beside it, with a divider
+that can be moved. The pages are @racket[tab]s, as for @racket[tabs]. A page is made the first time it is shown and then kept.
+@racket[#:selection] is the index of the one shown, and @racket[#:sidebar-width] how wide the list is at first.
+
+@racketblock[
+(nav-sidebar (list (tab "General" (lambda () (general-page)) #:icon 'settings)
+                   (tab "Accounts" (lambda () (accounts-page)))))]}
+
+@constructor-entry[(rally/rally-kit/pager pager) ([pages (listof (or/c element? (-> element?)))])
+                   element?]{Pages shown one at a time, with a button back, one forward and a dot for each. The dots are a radio
+group, and Page Up and Page Down turn the page too. A screen reader hears which page of how many.}
+
+@constructor-entry[(rally/rally-kit/wizard wizard) ([steps (listof wizard-step?)])
+                   element?]{A task done one step at a time. Next waits until the step shown is complete, and on the last step it is
+Finish, which calls @racket[#:on-finish]. With @racket[#:on-cancel] there is a Cancel button. Steps are kept, so Back finds what
+was entered, and Back and Next put the focus in the step they show. @racket[#:selection] is the index of the step shown.}
+@deftogether[(@defproc[(wizard-step [title string?] [make (-> element?)] [#:complete? complete? (or/c boolean? signal?) #t]) wizard-step?]
+              @defproc[(wizard-step? [v any/c]) boolean?])]{One step of a @racket[wizard]: its title, what makes its page, and
+whether what it asks for has been given.}
 
 @section{The kit's words}
 
