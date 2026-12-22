@@ -83,6 +83,7 @@
   [native-window? (-> any/c boolean?)]
   [set-event-wrapper! (-> (-> (-> any) any) void?)]
   [native-window-root (-> native-window? root?)]
+  [native-window-title (-> native-window? string?)]
   [native-window-handle (-> native-window? any/c)]
   [can-close/c contract?]
   [native-window-close! (-> native-window? void?)]

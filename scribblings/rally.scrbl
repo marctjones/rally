@@ -16,7 +16,7 @@
                      (only-in rally/pango-text current-text-shaper pango-shaper)
                      (only-in rally/host/native/backend backend backend? backend-name backend-start! backend-event-evt backend-pump! backend-open-window backend-window-present! backend-window-size backend-window-scale backend-window-set-title! backend-window-close! backend-window-request-frame! backend-window-set-input-rect! backend-window-set-input-enabled! backend-window-set-menu-bar! backend-window-attach-accessibility! backend-set-clipboard-text! backend-appearance backend-choose-file! backend-ask-choice! backend-screens backend-window-set-fullscreen! backend-window-set-cursor! backend-request-clipboard-text! backend-window-placement backend-window-to-front! backend-window-begin-drag! backend-window-answer-drag! backend-popups backend-window-set-edited! backend-window-set-file! backend-window-resize! popup-surfaces popup-surfaces? popup-surfaces-room popup-surfaces-open! popup-surfaces-place! popup-surfaces-position popup-surfaces-present! popup-surfaces-close! make-window-options window-options window-options? window-options-title window-options-width window-options-height window-options-x window-options-y window-options-screen window-options-maximized? window-options-min-width window-options-min-height window-options-resizable? window-options-owner window-options-modal? window-options-icon window-options-place? frame/c host-event? host-pointer host-pointer? host-pointer-window host-pointer-type host-pointer-x host-pointer-y host-pointer-button host-pointer-clicks host-pointer-mods host-wheel host-wheel? host-wheel-window host-wheel-x host-wheel-y host-wheel-dx host-wheel-dy host-wheel-mods host-key host-key? host-key-window host-key-type host-key-key host-key-mods host-text host-text? host-text-window host-text-type host-text-text host-text-start host-text-length host-resize host-resize? host-resize-window host-resize-w host-resize-h host-resize-scale host-frame host-frame? host-frame-window host-close host-close? host-close-window host-focus host-focus? host-focus-window host-focus-in? host-appearance host-appearance? host-appearance-look host-menu host-menu? host-menu-window host-menu-id host-accessibility-action host-accessibility-action? host-accessibility-action-window host-accessibility-action-id host-accessibility-action-action host-accessibility-action-arg host-file-chosen host-file-chosen? host-file-chosen-window host-file-chosen-token host-file-chosen-paths host-choice-made host-choice-made? host-choice-made-window host-choice-made-token host-choice-made-index host-drag-over host-drag-over? host-drag-over-window host-drag-over-x host-drag-over-y host-drag-over-data host-drag-over-actions host-drag-over-mods host-drag-leave host-drag-leave? host-drag-leave-window host-drop host-drop? host-drop-window host-drop-x host-drop-y host-drop-data host-drop-actions host-drop-mods host-drag-ended host-drag-ended? host-drag-ended-window host-drag-ended-action host-popup-moved host-popup-moved? host-popup-moved-window host-popups-dismissed host-popups-dismissed? host-popups-dismissed-window)
                      (only-in rally/host/native/placement fit-window placement-screen-index centred-in)
-                     (only-in rally/host/native/driver open-native-window native-window? native-window-root native-window-handle open-windows can-close/c native-window-request-close! native-window-resize! native-window-close! native-window-set-title! native-window-render! native-window-placement native-window-to-front! native-window-frame-times native-host-run! native-host-step! native-host-wait native-host-queue! native-host-after! native-window-choose-file! native-window-ask-choice! native-set-clipboard-text! native-screens native-system-look native-request-clipboard-text)
+                     (only-in rally/host/native/driver open-native-window native-window? native-window-root native-window-handle open-windows can-close/c native-window-request-close! native-window-resize! native-window-close! native-window-title native-window-set-title! native-window-render! native-window-placement native-window-to-front! native-window-frame-times native-host-run! native-host-step! native-host-wait native-host-queue! native-host-after! native-window-choose-file! native-window-ask-choice! native-set-clipboard-text! native-screens native-system-look native-request-clipboard-text)
                      (only-in rally/host/native/test-backend make-test-backend)
                      (only-in rally/accessibility-bridge attach-accessibility! detach-accessibility! accessibility-session? accessibility-update accessibility-update? accessibility-update-nodes accessibility-update-removed accessibility-update-focus accessibility-update-root accessibility-update-announcements accessibility-update-live window-node accessibility-session-node accessibility-action!)
                      (only-in rally/host/native/accesskit accesskit-available? make-accesskit-adapter accesskit-set-window-focused! accesskit-close! update->json role->accesskit action-argument)
@@ -25,9 +25,9 @@
                      (only-in rally/private/element-author element-types element-type-source check-bound-values?)
                      (only-in rally/system-look usual-text-size unit-rgb->hex)
                      (only-in rally/menu-bar menu-command menu-command-shortcut menu-bar-command-for shortcut-key shortcut-mods menu-label-mnemonic-index bar-items-commands bar-items-flat menu-bar-commands action->command menu-command-ready? menu-bar-ready menu-command-check menu-bar* menu-bar*? menu-bar*-menus bar-menu* bar-menu*? bar-menu*-label bar-menu*-items menu-command* menu-command*? menu-command*-label menu-command*-action menu-command*-shortcuts menu-command*-enabled? menu-command*-checked? menu-command*-checkable? menu-command*-icon submenu* submenu*? submenu*-label submenu*-items submenu*-enabled? menu-label-text menu-label-mnemonic assign-mnemonics)
-                     (only-in rally/host/window current-host set-event-wrapper!)
+                     (only-in rally/host/window current-host set-event-wrapper! root-window-title)
                      (only-in rally/layout natural-size layouts-run)
-                     (only-in rally/root root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots set-context-menu-maker!)))
+                     (only-in rally/root root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots set-context-menu-maker! root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
 
 @(define ev (make-base-eval))
 @(ev '(require racket/contract/base rally/keys rally/words rally/edit-menu rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/progress rally/elements/reveal rally/motion rally/moving rally/controls/base
@@ -4966,9 +4966,10 @@ windows of a backend that are open.}
 @defproc[(native-window-resize! [w native-window?] [width (or/c #f (and/c rational? positive?))]
                                 [height (or/c #f (and/c rational? positive?))]) void?]{As @racket[window-resize!].}
 @deftogether[(@defproc[(native-window-close! [w native-window?]) void?]
+              @defproc[(native-window-title [w native-window?]) string?]
               @defproc[(native-window-set-title! [w native-window?] [title string?]) void?]
               @defproc[(native-window-render! [w native-window?]) void?])]{Closes a window, without asking @racket[can-close?] or
-calling @racket[on-close]; changes its title; and draws what changed now, not at the display's next refresh.}
+calling @racket[on-close]; gives its title, and changes it; and draws what changed now, not at the display's next refresh.}
 @deftogether[(@defproc[(native-window-placement [w native-window?]) placement?]
               @defproc[(native-window-to-front! [w native-window?]) void?])]{As @racket[window-placement] and
 @racket[window-to-front!].}
@@ -5275,6 +5276,8 @@ letter per label: the marked one, else the first letter of a word not yet taken,
 @subsection{@racketidfont{rally/host/window}: what is not public}
 @defmodule[rally/host/window]
 
+@defproc[(root-window-title [r root?]) (or/c #f string?)]{The title of the window whose root is @racket[r], or @racket[#f] when no window has it.}
+
 @defproc[(current-host) (or/c 'cocoa 'gtk 'win32 'headless)]{}
 
 @defproc[(set-event-wrapper! [wrap (-> (-> any) any)]) void?]{Has each event, timer and @racket[call-soon] thunk run
@@ -5294,4 +5297,22 @@ needs around everything the host calls.}
 
 @defproc[(set-context-menu-maker! [make (-> (or/c list? element?) (hash/c edit/c boolean?) element?)]) void?]{How a list of
 entries given as @racket[#:context-menu] becomes a menu. @racketmodname[rally] sets it.}
+
+@defproc[(root-current-theme [r root?]) theme?]{The theme the tree is shown in now.}
+@deftogether[(@defproc[(set-root-theme-maker! [r root?] [make (or/c #f (-> (or/c #f theme/c)))]) void?]
+              @defproc[(root-renew-theme! [r root?] [was theme?]) void?])]{For live reload: @racket[make] gives the root's theme
+anew. @racket[root-renew-theme!] asks for it, or for what a procedure given as the theme gives, and shows the tree in it unless
+it looks the same as @racket[was].}
+@defproc[(root-watch! [r root?] [watcher (or/c #f window-watcher?)]) void?]{Has @racket[watcher] told of what goes on in the
+window, for a tool such as @secref["inspector"]. A root has one at a time; @racket[#f] takes it away.}
+@defstruct*[window-watcher ([on-event (-> event? (or/c #f element?) (-> any/c any))] [on-frame (-> frame-work? any)]
+                            [on-pointer (-> symbol? real? real? any/c)] [paint (-> any/c any)] [on-close (-> any)])]{None of the
+procedures may change the tree. @racket[on-event] is called as an event goes to an element, or with @racket[#f] for a key that a
+hook took. What it gives is called with the element that took the event, @racket[#t] for the hook, or @racket[#f].
+@racket[on-pointer] is given the kind of a pointer event and its place before the window is, which does not get it when the answer is
+true. @racket[paint] draws over the finished window, in each part that is drawn. @racket[on-close] is called once the root is closed.}
+@defstruct*[frame-work ([ms real?] [layouts exact-nonnegative-integer?] [paints exact-nonnegative-integer?] [damage (listof rect?)])]{A
+frame: how long it took to lay out and paint, how many layouts and painters ran in the whole program meanwhile, and where it drew.}
+@defproc[(root-damage! [r root?] [where rect?]) void?]{Draws @racket[where], in the window's coordinates, again in the next frame.}
+@defproc[(set-root-made-hook! [hook (or/c #f (-> root? any))]) void?]{Calls @racket[hook] with each root that is made from now on.}
 

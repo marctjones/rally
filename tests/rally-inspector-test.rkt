@@ -120,6 +120,7 @@
      (define (open-now) (count (lambda (r) (not (memq r before))) (all-roots)))
      (define (press!) (headless-window-key! w #\i #:mods mods) (for ([_ 4]) (run-host-step! #:timeout 0)))
      (press!) (check-equal? (open-now) 2)
+     (check-not-false (member "Inspector: Here" (map root-window-title (all-roots))))
      (press!) (check-equal? (open-now) 1)
      (press!) (check-equal? (open-now) 2)
      (window-close! w)

@@ -130,6 +130,7 @@
   [window-request-close! (-> any/c void?)]
   [window-resize! (-> any/c (or/c #f size/c) (or/c #f size/c) void?)]
   [set-window-title! (-> any/c string? void?)]
+  [root-window-title (-> root? (or/c #f string?))]
   [window-closed? (-> any/c boolean?)]
   [window-run-frame! (-> any/c any)]
   [set-menu-bar! (-> menu-bar*? any)]
@@ -301,6 +302,9 @@
 (define (window-close! w) (native-window-close! w))
 (define (window-request-close! w) (native-window-request-close! w))
 (define (window-resize! w width height) (native-window-resize! w width height))
+;; The title of the window whose root is r, for the inspector; #f when no window has it.
+(define (root-window-title r)
+  (for/first ([w (in-list (open-windows (backend)))] #:when (eq? (native-window-root w) r)) (native-window-title w)))
 (define (set-window-title! w s) (native-window-set-title! w s))
 (define (window-closed? w) (not (memq w (open-windows (backend)))))
 (define (window-run-frame! w) (native-window-render! w))
