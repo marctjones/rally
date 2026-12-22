@@ -1,5 +1,5 @@
 #lang scribble/manual
-@(require (for-label racket/base rally rally/editor rally/draw rally/element rally/test rally/platform/updates))
+@(require (for-label racket/base rally rally/editor rally/draw rally/element rally/test))
 
 @title{An application people can install}
 
@@ -94,5 +94,5 @@ signtool sign /a /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 dist\Ta
 @section{New versions}
 
 Installing a newer version replaces the older one and keeps the person's settings, as long as the identifier is the same. To tell
-people that there is one, a program asks @racketmodname[rally/platform/updates] and shows the page to get it from. The Flatpak needs
+people that there is one, a program asks @racketidfont{rally/platform/updates}, of the package @tt{rally-platform}, and shows the page to get it from. The Flatpak needs
 @tt{--share=network} for that; one from a repository is updated by the system.
