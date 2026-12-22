@@ -904,6 +904,8 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 - Finding and replacing (#285): a search is a value of the text package (`rally-text/search.rkt`), asked of any text, with a
   bad pattern a search that finds nothing and says why; `search-source` marks its matches in view, and Replace All is one
   transaction. The find bar is the application's.
+- Zoom (#284) is `#:font` given a `text-style`, a value or a signal: laid over the theme's font where any control's look is
+  resolved, so it is no feature of this view. Styles in decorations are factors of the element's font and follow it.
 - What it does not know: grammar, document structure, Markdown styles and link opening. Those reach it as decorations
   and commands.
 - **Cost** of a keystroke with its frame, headless, 900 by 800 at scale 2 on the owner's Mac: 2 ms in a text of 60,000
