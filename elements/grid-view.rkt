@@ -32,6 +32,7 @@
 ;;   Return, Shift-Return        commit and move down or up;  Tab, Shift-Tab: commit, move right, left
 ;;   Mod-Return                  commit the text to every selected cell
 ;;   Alt-Return                  a line break in the cell;  Escape: cancel
+;;   the pointer in it           the caret, a word, all of it at a third click, a selection by dragging
 ;;   the field's keys            text-field.rkt's: the caret, the selection, Mod-C, Mod-V, Mod-Z ...
 ;; A shortcut the editor does not use commits the edit and goes on to the application (Mod-S saves
 ;; what was typed). A click elsewhere, or the focus leaving the grid, commits too.
@@ -58,7 +59,7 @@
          "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../root.rkt" "../input.rkt" "../private/paste.rkt"
          "../grid-source.rkt" (only-in "../signal.rkt" signal-observe! signal-peek) "../field-model.rkt" (only-in "../accessibility.rkt" vnode) "../private/scroll-bar.rkt"
          (only-in "../look.rkt" text-size fit-text draw-label! box-pad-x)
-         "../controls/base.rkt" (only-in "text-field.rkt" draw-text-input* text-input-edit text-input-key text-input-arrow text-input-scroll line-break-symbols))
+         "../controls/base.rkt" (only-in "text-field.rkt" draw-text-input* text-input-edit text-input-key text-input-arrow text-input-scroll text-input-press text-input-drag line-break-symbols))
 (define index/c exact-nonnegative-integer?)
 (provide grid-view grid-view-type
          (contract-out
@@ -409,7 +410,7 @@
 (define (set-edit! el v)
   (define before (grid-view-draft el))
   (if v (hash-set! (data el) 'edit v) (hash-remove! (data el) 'edit))
-  (unless v (hash-remove! (data el) 'composition))
+  (unless v (hash-remove! (data el) 'composition) (hash-remove! (data el) 'edit-scroll))
   (invalidate! el '(paint accessibility))
   (define after (grid-view-draft el))
   (unless (equal? before after)
@@ -604,11 +605,13 @@
   (define shift? (mod? e 'shift))
   (define-values (what r c) (hit el x y))
   (define edge (and (< y (heading-h el)) (edge-at el x)))
-  (when (and (grid-view-editing? el) (not edge)) (grid-view-commit! el))
+  (define in-editor? (and (eq? (pointer-event-button e) 'left) (on-editor? el x y)))
+  (when (and (grid-view-editing? el) (not edge) (not in-editor?)) (grid-view-commit! el))
   (define s (current el))
   (define last-r (sub1 (nrows el))) (define last-c (sub1 (ncols el)))
   (cond
     [edge (hash-set! (data el) 'drag (vector 'resize edge x (col-w el edge)))]
+    [in-editor? (press-editor! el x (pointer-event-clicks e) shift?)]
     [(not s) (void)]
     [(eq? what 'cell)
      (select! el (if shift? (grid-selection (grid-selection-row s) (grid-selection-column s) r c) (cell-selection r c)))
@@ -638,6 +641,7 @@
     [(and d (has-state? el 'pressed))
      (define x (view-x-of el e)) (define y (event-y e))
      (case (vector-ref d 0)
+       [(text) (drag-editor! el x (vector-ref d 1))]
        [(resize) (set-column-width! el (vector-ref d 1) (+ (vector-ref d 3) (- x (vector-ref d 2))))]
        [else
         (define s (current el))
@@ -761,7 +765,7 @@
       (in-cells r (lambda () (stroke-rect! g ring 2 (+ (rect-x cr) 1) (+ (rect-y cr) 1) (- (rect-w cr) 2) (- (rect-h cr) 2))))))
   (when e
     (define cr (cell-rect el (vector-ref e 0) (vector-ref e 1)))
-    (when cr (in-cells (vector-ref e 0) (lambda () (paint-editor! el g cr e editor w)))))
+    (when cr (in-cells (vector-ref e 0) (lambda () (paint-editor! el g cr e editor)))))
   ;; the headings: letters across the top, numbers down the side, the corner
   (when (headings? el)
     (define hbg (look-ref heading 'background))
@@ -817,9 +821,44 @@
 ;; Whether typing goes to the grid.
 (define (active? el) (and (has-state? el 'focused) (element-enabled? el)))
 
-;; The editor: a text box over the cell, as wide as its text needs up to the view's edge, in the
-;; editor part's look over the grid's, its box as tall as the cell.
-(define (paint-editor! el g cr e editor-part w)
+;; The pointer in the editor. Its place, its text and how far that is scrolled are those that paint-editor! drew.
+(define (on-editor? el x y)
+  (define e (edit el))
+  (define cr (and e (cell-rect el (vector-ref e 0) (vector-ref e 1))))
+  (and cr (rect-contains? (struct-copy rect cr [w (editor-width el (display-text (field-text (vector-ref e 2))) (editor-font el) cr)]) x y)
+       (>= x (gutter-w el)) (>= y (if (< (vector-ref e 0) (frozen el)) (heading-h el) (body-top el)))))
+;; proc: a procedure of text-input-press's arguments from the text as it is drawn to x
+(define (in-editor el x proc)
+  (define e (edit el))
+  (define cr (cell-rect el (vector-ref e 0) (vector-ref e 1)))
+  (define s (display-text (field-text (vector-ref e 2)))) (define font (editor-font el))
+  (when cr
+    (proc (vector-ref e 2) s font (hash-ref (data el) 'edit-scroll #f)
+          (max 0 (- (editor-width el s font cr) (* 2 box-pad-x))) (- x (rect-x cr) box-pad-x))))
+(define (place-in-editor! el st side)
+  (hash-set! (data el) 'affinity side)
+  (update-draft! el st))
+(define (press-editor! el x clicks extend?)
+  (in-editor el x
+    (lambda (st s font scroll w x)
+      (cond
+        [extend? (drag-in! el st (list 1 0 0 #f) s font scroll w x)
+                 (hash-set! (data el) 'drag (vector 'text (list 1 0 0 #f)))]
+        [else (define-values (new press side) (text-input-press st s font scroll w x clicks))
+              (hash-set! (data el) 'drag (vector 'text press))
+              (place-in-editor! el new side)]))))
+(define (drag-editor! el x press)
+  (when (grid-view-editing? el) (in-editor el x (lambda (st s font scroll w x) (drag-in! el st press s font scroll w x)))))
+(define (drag-in! el st press s font scroll w x)
+  (define-values (new side) (text-input-drag st press s font scroll w x))
+  (place-in-editor! el new side))
+
+;; As wide as its text needs, up to the view's edge.
+(define (editor-width el s font cr)
+  (define-values (tw th) (text-size s font))
+  (max 0 (min (max (rect-w cr) (+ (exact-ceiling tw) (* 2 box-pad-x) 2)) (- (view-w el) (rect-x cr)))))
+;; The editor: a text box over the cell, in the editor part's look over the grid's, its box as tall as the cell.
+(define (paint-editor! el g cr e editor-part)
   (define editor (for/fold ([m (element-look el)]) ([(k v) (in-hash editor-part)] #:when v) (hash-set m k v)))
   (define box (hash-set editor 'control-height (rect-h cr)))
   (define st (vector-ref e 2))
@@ -834,10 +873,10 @@
           (values s* caret caret caret (cons from (+ from (string-length t)))))
         (values text (field-caret st) from to #f)))
   (define shown* (display-text shown))
-  (define-values (tw th) (text-size shown* font))
-  (define ew (max 0 (min (max (rect-w cr) (+ (exact-ceiling tw) (* 2 box-pad-x) 2)) (- w (rect-x cr)))))
+  (define ew (editor-width el shown* font cr))
   (define affinity (if comp 'before (hash-ref (data el) 'affinity 'after)))
-  (define scroll (text-input-scroll shown* font #f caret (max 0 (- ew (* 2 box-pad-x))) affinity))
+  (define scroll (text-input-scroll shown* font (hash-ref (data el) 'edit-scroll #f) caret (max 0 (- ew (* 2 box-pad-x))) affinity))
+  (hash-set! (data el) 'edit-scroll scroll)
   (define caret-rect
     (call-with-translation g (rect-x cr) (rect-y cr)
       (lambda ()
@@ -943,7 +982,8 @@
   #:on-event on-event
   #:cursor (lambda (el x y)
              (define d (and (has-state? el 'pressed) (hash-ref (data el) 'drag #f)))
-             (cond [d (if (eq? (vector-ref d 0) 'resize) 'col-resize 'default)]
+             (cond [d (case (vector-ref d 0) [(resize) 'col-resize] [(text) 'text] [else 'default])]
+                   [(and (not (on-bar? el x y)) (on-editor? el (- x (view-x el)) y)) 'text]
                    [(and (< y (heading-h el)) (not (on-bar? el x y)) (edge-at el x)) 'col-resize]
                    [else 'default]))
   #:edits (lambda (el)

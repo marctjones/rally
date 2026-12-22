@@ -95,6 +95,7 @@
   ("property.rkt" internal)
   ("view.rkt" internal)
   ("tooltip.rkt" internal)
+  ("elements/toolbar-panel.rkt" internal)   ; controls/toolbar.rkt's own
   ("fonts.rkt" internal)
   ("text-flow.rkt" internal)
   ("pango-text.rkt" internal)
@@ -106,7 +107,7 @@
   ("*" "^struct:" internal)
   ("elements/" "-type$" internal)
   ("controls/" "-type$" internal)
-  ("layout.rkt" "^(grid|stack)-type$" internal)
+  ("layout.rkt" "^((grid|stack)-type|natural-size)$" internal)
   ("menu-bar.rkt" "[*]" internal)
   ;; windows: what only a test uses
   ("host/window.rkt" "^headless-" rally/test settled)

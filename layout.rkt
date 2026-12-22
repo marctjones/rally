@@ -25,6 +25,7 @@
           [place-child! (-> element? real? real? any)]
           [relayout! (-> element? boolean?)]
           [intrinsic-size (-> element? size?)]
+          [natural-size (-> element? size?)]
           [min-content-width (-> element? (or/c #f (>=/c 0)))]
           [in-flow-children (-> element? (listof element?))]
           [row? (-> any/c boolean?)]
@@ -97,11 +98,14 @@
     [(not (element-visible? el)) (size 0 0)]
     [(and (element-intrinsic el) (not (flag? el 'measure))) (element-intrinsic el)]
     [else
-     (define s ((element-type-intrinsic (element-type el)) el))
-     (define w (property el 'width)) (define h (property el 'height))
-     (define s* (size (max (property el 'min-width) (or w (size-w s))) (max (property el 'min-height) (or h (size-h s)))))
-     (set-element-intrinsic! el s*)
-     s*]))
+     (define s (natural-size el))
+     (set-element-intrinsic! el s)
+     s]))
+;; The same for one that is not visible too, and not kept: for a panel that decides which of its children show.
+(define (natural-size el)
+  (define s ((element-type-intrinsic (element-type el)) el))
+  (define w (property el 'width)) (define h (property el 'height))
+  (size (max (property el 'min-width) (or w (size-w s))) (max (property el 'min-height) (or h (size-h s)))))
 
 ;; ---- narrower than natural -------------------------------------------------------------------------
 

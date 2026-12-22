@@ -1482,6 +1482,15 @@ Which way it goes in right-to-left text is @racket[current-caret-order]'s to say
                             [width (>=/c 0)] [affinity affinity/c 'after]) (or/c #f (>=/c 0))]{How much of a line too
 long for @racket[width] to hide at its left so that the caret shows, moving as little as it can from @racket[scroll].
 It is @racket[#f] when the whole line fits.}
+@deftogether[(@defproc[(text-input-press [state any/c] [shown string?] [font any/c] [scroll (or/c #f (>=/c 0))] [width (>=/c 0)]
+                                         [x real?] [clicks exact-positive-integer?] [#:obscured? obscured? any/c #f])
+                       (values any/c list? affinity/c)]
+              @defproc[(text-input-drag [state any/c] [press list?] [shown string?] [font any/c] [scroll (or/c #f (>=/c 0))]
+                                        [width (>=/c 0)] [x real?]) (values any/c affinity/c)])]{The pointer on such a line, drawn as
+@racket[shown] with this @racket[scroll] in a room @racket[width] wide, @racket[x] from where the room starts. A press
+puts the caret there; the second click in a row selects the word and the third all of the text. It gives the next state, the
+press, and the caret's @tech{affinity}. Until the button is let go, @racket[text-input-drag] takes that press and gives the
+state whose selection reaches to @racket[x].}
 
 @defproc[(draw-text-input* [g gfx?] [w real?] [h real?] [s string?] [scroll (or/c #f (>=/c 0))] [from exact-nonnegative-integer?]
                            [to exact-nonnegative-integer?] [caret exact-nonnegative-integer?] [look hash?] [selected-look hash?] [placeholder-look hash?]

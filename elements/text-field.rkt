@@ -69,6 +69,11 @@
                         (->* (string? any/c (or/c #f (>=/c 0)) exact-nonnegative-integer? (>=/c 0)) (affinity/c)
                              (or/c #f (>=/c 0)))]
                        [text-input-arrow (-> any/c key-event? string? any/c affinity/c (values any/c affinity/c))]
+                       [text-input-press
+                        (->* (any/c string? any/c (or/c #f (>=/c 0)) (>=/c 0) real? exact-positive-integer?) (#:obscured? any/c)
+                             (values any/c list? affinity/c))]
+                       [text-input-drag
+                        (-> any/c list? string? any/c (or/c #f (>=/c 0)) (>=/c 0) real? (values any/c affinity/c))]
                        [line-break-symbols (-> string? string?)]
                        [text-input-edit (->* (any/c edit/c) (#:obscured? any/c) any)]
                        [text-input-key (->* (any/c key-event?) (#:obscured? any/c) any/c)]))
@@ -168,6 +173,34 @@
          [(eq? (eq? dir 'left) (text-layout-rtl? l)) (values (grapheme-next s (field-caret st)) 'after)]
          [else (values (grapheme-previous s (field-caret st)) 'after)]))
      (values (field-place st p #:extend? extend?) side)]))
+
+;; The place in s, a line drawn in font in inner-w with this scroll, nearest x from where that room starts; and which side
+;; of the place.
+(define (text-input-hit s font scroll inner-w x)
+  (define l (lay s font))
+  (text-layout-hit l (- x (origin l scroll inner-w)) 0))
+;; What a click at p selects, the first, the second or a later one: nothing, the word, all of the text. The words of a
+;; password are not shown by what is selected either.
+(define (unit-at st p n obscured?)
+  (define all (string-length (field-text st)))
+  (cond [(= n 1) (values p p)]
+        [(or (>= n 3) obscured?) (values 0 all)]
+        [else (word-range (editor-state-text st) p)]))
+;; The pointer on a line of text, for any element that edits one. s is the state's text as it is drawn, the rest as in
+;; text-input-hit. A press, the clicks-th in a row, puts the caret there or selects such a unit: the next state, the press,
+;; and the caret's affinity. A drag extends the selection from that press's unit to the one at x.
+(define (text-input-press st s font scroll inner-w x clicks #:obscured? [obscured? #f])
+  (define n (min 3 clicks))
+  (define-values (p side) (text-input-hit s font scroll inner-w x))
+  (define-values (from to) (unit-at st p n obscured?))
+  (values (between st from to) (list n from to obscured?) (if (= n 1) side 'after)))
+(define (text-input-drag st press s font scroll inner-w x)
+  (define-values (n a b obscured?) (apply values press))
+  (define-values (p side) (text-input-hit s font scroll inner-w x))
+  (cond [(= n 1) (values (field-place st p #:extend? #t) side)]
+        [else (define-values (from to) (unit-at st p n obscured?))
+              (values (if (< from a) (between st b from) (between st a (max to b))) 'after)]))
+(define (between st anchor caret) (field-place (field-place st anchor) caret #:extend? #t))
 
 ;; Line breaks and tabs as symbols, one character for one, so positions in the text are positions in
 ;; what is drawn: how a field that keeps them (#:line-breaks 'keep) and a grid's cells show them.
@@ -314,8 +347,7 @@
 
 ;; The place in the text nearest x, and which side of it.
 (define (position-at el x)
-  (define l (lay (shown-text el (field-text (state el))) (font el)))
-  (text-layout-hit l (- x box-pad-x (origin l (scroll-of el) (inner-w el))) 0))
+  (text-input-hit (shown-text el (field-text (state el))) (font el) (scroll-of el) (inner-w el) (- x box-pad-x)))
 ;; Whether x is on the selection as it was last drawn, which may be in two pieces. A field that had not the keyboard
 ;; showed none, though a press has given it the keyboard by the time it asks.
 (define (on-selection? el x)
@@ -331,31 +363,20 @@
   (define-values (pos side) (position-at el x))
   (update! el (field-place (state el) pos #:extend? extend?) side))
 
-;; What the nth click at position p selects: nothing, the word, all of the text. The words of a password are not shown
-;; by what is selected either.
-(define (unit-at el p n)
-  (define all (string-length (text-field-text el)))
-  (cond [(= n 1) (values p p)]
-        [(or (>= n 3) (property el 'obscured?)) (values 0 all)]
-        [else (word-range (editor-state-text (state el)) p)]))
-;; A press selects such a unit, and 'press in the element's data is (list n from to) until the button is let go; the
-;; pointer, as it moves, extends the selection from that unit to the one it is over.
+;; The press is 'press in the element's data until the button is let go.
 (define (press-at! el x clicks)
-  (define n (min 3 clicks))
-  (define-values (p side) (position-at el x))
-  (define-values (from to) (unit-at el p n))
-  (hash-set! (element-data el) 'press (list n from to))
-  (if (= n 1) (update! el (field-place (state el) p) side) (select! el from to)))
+  (define-values (st press side)
+    (text-input-press (state el) (shown-text el (text-field-text el)) (font el) (scroll-of el) (inner-w el) (- x box-pad-x) clicks
+                      #:obscured? (property el 'obscured?)))
+  (hash-set! (element-data el) 'press press)
+  (update! el st side))
 (define (extend-to! el x)
   (define press (hash-ref (element-data el) 'press #f))
-  (define-values (n a b) (if press (apply values press) (values 1 #f #f)))
   (cond
-    [(= n 1) (place-at! el x #t)]
-    [else
-     (define-values (p _side) (position-at el x))
-     (define-values (from to) (unit-at el p n))
-     (if (< from a) (select! el b from) (select! el a (max to b)))]))
-(define (select! el anchor caret) (update! el (field-place (field-place (state el) anchor) caret #:extend? #t)))
+    [press (define-values (st side)
+             (text-input-drag (state el) press (shown-text el (text-field-text el)) (font el) (scroll-of el) (inner-w el) (- x box-pad-x)))
+           (update! el st side)]
+    [else (place-at! el x #t)]))
 
 ;; ---- dragging text ----------------------------------------------------------------------------------
 ;; 'pressed-on, in the element's data: the button went down on the selection, and has not moved yet nor been let go.
