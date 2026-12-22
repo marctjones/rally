@@ -2,8 +2,8 @@
 ;; Text dragged into and out of the text field and the text view (rally #248).
 (require rackunit racket/list
          "../drag.rkt" "../private/element-author.rkt" "../geom.rkt" "../root.rkt" "../input.rkt" "../layout.rkt" "../signal.rkt" "../keys.rkt" "../private/test-kit.rkt"
-         "../semantics.rkt" "../accessibility.rkt" racket/class "../text-lib.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" "../controls/number-field.rkt" (only-in "../elements/image.rkt" canvas)
-         "../host/headless.rkt" "../theme/default.rkt")
+         "../semantics.rkt" "../accessibility.rkt" racket/class "../text-lib.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" "../elements/grid-view.rkt" "../grid-source.rkt" "../controls/number-field.rkt" (only-in "../elements/image.rkt" canvas)
+         "../host/headless.rkt" "../theme/default.rkt" (only-in "../look.rkt" text-size box-pad-x) (only-in "../controls/base.rkt" element-look))
 
 (define (show . kids) (make-headless (apply column kids) #:width 400 #:height 400 #:theme test-theme))
 (define copy-key (if (eq? (current-key-os) 'macosx) 'alt 'control))
@@ -246,3 +246,101 @@
   (mouse! hl 'pointer-down (spot f 1) #:clicks 2) (mouse! hl 'pointer-up (spot f 1))
   (press! hl #\x)
   (check-equal? (text-in f) "x"))
+
+;; ---- a grid's cell editor (rally #337) ---------------------------------------------------------------
+;; A grid whose one row is a and b, being edited in the cell of a, and the edits it reports.
+(define (cell-editor a #:beside [beside '()])
+  (define edits '())
+  (define g (grid-view #:source (vector-grid-source (list (list a "b"))) #:column-width 150 #:width 350 #:height 100
+                       #:on-edit (lambda (e) (set! edits (append edits (list (cell-edit-text e)))))))
+  (define hl (apply show g beside))
+  (root-focus! (headless-root hl) g)
+  (grid-view-select! g '(cell 0 0))
+  (grid-view-begin-edit! g)
+  (headless-paint-all! hl)
+  (values g hl (lambda () edits)))
+;; The place in the window before the character at i of the draft, whose text starts one padding into the cell.
+(define (in-cell g i)
+  (define b (element-absolute-bounds g)) (define c (grid-view-cell-rect g 0 0))
+  (define-values (w h) (text-size (substring (grid-view-draft g) 0 i) (hash-ref (element-look g) 'font)))
+  (cons (+ (rect-x b) (rect-x c) box-pad-x w) (+ (rect-y b) (rect-y c) (/ (rect-h c) 2))))
+;; Selects the draft's first n characters, from the keyboard.
+(define (choose-first! hl n) (press! hl 'home) (for ([_ (in-range n)]) (press! hl 'right 'shift)))
+
+(test-case "cell editor: the selection is moved within the draft, as one step for Undo, and copied with the key for it"
+  (define-values (g hl edits) (cell-editor "one two three"))
+  (choose-first! hl 4)
+  (carry! hl (in-cell g 1) (in-cell g 8))
+  (check-equal? (grid-view-draft g) "two one three")
+  (check-false (dragging hl))
+  (press! hl #\x) (check-equal? (grid-view-draft g) "two xthree" "what was dropped is selected")
+  (undo! hl) (undo! hl) (check-equal? (grid-view-draft g) "one two three")
+  (choose-first! hl 4)
+  (carry! hl (in-cell g 1) (in-cell g 13) #:mods (list copy-key))
+  (check-equal? (grid-view-draft g) "one two threeone ")
+  (undo! hl) (choose-first! hl 4)
+  (carry! hl (in-cell g 1) (in-cell g 3))
+  (check-equal? (grid-view-draft g) "one two three" "a drop on the dragged text does nothing")
+  (check-equal? (edits) '() "and all of it is one edit of the cell still"))
+
+(test-case "cell editor: a press on the selection that does not move puts the caret there; the pointer's shape tells"
+  (define-values (g hl edits) (cell-editor "one two"))
+  (choose-first! hl 3)
+  (define (shape i) (mouse! hl 'pointer-move (in-cell g i)) (root-cursor (headless-root hl)))
+  (check-equal? (list (shape 1) (shape 6)) '(default text))
+  (mouse! hl 'pointer-down (in-cell g 1)) (mouse! hl 'pointer-up (in-cell g 1))
+  (press! hl #\x) (check-equal? (grid-view-draft g) "oxne two")
+  (carry! hl (in-cell g 4) (in-cell g 8) #:drop? #f)
+  (check-false (dragging hl) "a press off the selection selects")
+  (mouse! hl 'pointer-up (in-cell g 8))
+  (press! hl #\y) (check-equal? (grid-view-draft g) "oxney"))
+
+(test-case "cell editor: text from elsewhere goes in where the pointer is, which is marked; a cell not edited takes none"
+  (define-values (g hl edits) (cell-editor "one three"))
+  (define r (headless-root hl))
+  (define at (in-cell g 4))
+  (define (pixels) (headless-paint-all! hl)
+    (let* ([bm (headless-bitmap hl)] [w (send bm get-width)] [h (send bm get-height)] [px (make-bytes (* 4 w h))])
+      (send bm get-argb-pixels 0 0 w h px) px))
+  (define data (drag-data #:text "two\n"))
+  (define plain (pixels))
+  (check-equal? (root-drag-over! r (car at) (cdr at) data #:actions '(copy)) 'copy)
+  (check-not-equal? (pixels) plain)
+  (root-drag-leave! r)
+  (check-equal? (pixels) plain)
+  (define c (grid-view-cell-rect g 0 1)) (define b (element-absolute-bounds g))
+  (check-false (root-drop! r (+ (rect-x b) (rect-x c) 20) (cdr at) data) "beside the editor")
+  (check-false (root-drop! r (car at) (cdr at) (drag-data #:files '("/tmp/a"))))
+  (check-equal? (root-drop! r (car at) (cdr at) data #:actions '(copy)) 'copy)
+  (check-equal? (grid-view-draft g) "one two\nthree" "a cell keeps its line breaks")
+  (grid-view-cancel-edit! g) (headless-paint-all! hl)
+  (check-false (root-drop! r (car at) (cdr at) data)))
+
+(test-case "cell editor: text moved to a field leaves the draft, which is committed without it"
+  (define f (field "alpha"))
+  (define-values (g hl edits) (cell-editor "one two" #:beside (list f)))
+  (choose-first! hl 4)
+  (carry! hl (in-cell g 1) (before f 5))
+  (check-equal? (text-in f) "alphaone ")
+  (check-false (grid-view-editing? g))
+  (check-equal? (edits) '("two") "one edit, after the move")
+  ;; and back, into an editor that has not the keyboard
+  (grid-view-begin-edit! g) (headless-paint-all! hl)
+  (choose! hl f 0 5)
+  (carry! hl (spot f 1) (in-cell g 0))
+  (check-equal? (list (text-in f) (grid-view-draft g)) '("one " "alphaone two"))
+  (check-eq? (root-focused (headless-root hl)) g))
+
+(test-case "cell editor: a drag that Escape ends changes nothing, and one whose edit has ended leaves the cell alone"
+  (define f (field "alpha"))
+  (define-values (g hl edits) (cell-editor "one two" #:beside (list f)))
+  (choose-first! hl 3)
+  (carry! hl (in-cell g 1) (before f 5) #:drop? #f)
+  (check-equal? (dragging hl) "one")
+  (headless-key! hl 'escape) (mouse! hl 'pointer-up (before f 5))
+  (check-equal? (list (text-in f) (grid-view-draft g)) '("alpha" "one two") "still being edited")
+  (carry! hl (in-cell g 1) (before f 5) #:drop? #f)
+  (grid-view-cancel-edit! g)
+  (mouse! hl 'pointer-up (before f 5))
+  (check-equal? (text-in f) "alphaone")
+  (check-equal? (edits) '()))

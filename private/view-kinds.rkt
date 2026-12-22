@@ -41,7 +41,9 @@
 
 ;; rows of heights of their own need a procedure, or #:row's elements, so a description gives one height or none
 (define list-own (properties [items '() #:contract items/c] [actions '() #:contract (listof action-data?)]
-                             [row-height #f #:contract (or/c #f (>/c 0))]))
+                             [row-height #f #:contract (or/c #f (>/c 0))]
+                             ;; the set of the rows chosen, as a list: a set is no plain data
+                             [selected-keys '() #:contract (listof plain-data?)]))
 (define kinds
   (hasheq
    'row (kind stack-type #f #t '() '(orientation))
@@ -58,11 +60,10 @@
                             [choices '() #:contract (listof choice-pair/c)])
                 ;; procedures that answer, which no event's id can stand for
                 '(format parse validate on-problem on-step range on-edit suggestions))
-   ;; (sorting by a heading, rally #219, and choosing several rows, rally #218, are not in the data views yet:
-   ;; rally #291)
-   'list (kind list-view-type 'items #f list-own '(source columns sorted on-sort selection selected-keys on-select-keys))
+   ;; only a table has headings to sort by
+   'list (kind list-view-type 'items #f list-own '(source columns sorted on-sort))
    'table (kind list-view-type 'items #f
-                (append list-own (properties [columns '("") #:contract columns/c])) '(source expanded on-expand sorted on-sort selection selected-keys on-select-keys))
+                (append list-own (properties [columns '("") #:contract columns/c])) '(source expanded on-expand))
    'form (kind grid-type #f #t '() '(columns rows))))
 (define view-kinds '(row column text button field list table form))
 
@@ -121,7 +122,10 @@
       (when twice (wrong "two children have one key" twice))
       (define item-twice (check-duplicates (item-keys (hash-ref given 'items '()))))
       (when item-twice (wrong "two items have one key" item-twice))
-      (when (eq? k 'field) (check-field given wrong))))
+      (when (eq? k 'field) (check-field given wrong))
+      ;; the list would refuse it when it is laid out, after the last good view is gone
+      (when (and (eq? (hash-ref given 'selection 'one) 'many) (memq (hash-ref given 'role #f) one-row-roles))
+        (wrong "a list with this role chooses one row, not many" (hash-ref given 'role)))))
   v)
 
 (define (wrong-at where what given)
@@ -138,6 +142,7 @@
        [(items) (and (list? x) (andmap item-ok? x))]
        [(actions) (and (list? x) (andmap action-ok? x))]
        [else (property-accepts? p x)])]))
+(define one-row-roles '(menu tab-list list-box))
 (define key-spec? (flat-contract-predicate key-spec/c))
 (define shortcut? (flat-contract-predicate shortcut/c))
 ;; A size that is not finite would have no box to draw: only a maximum may be infinite.

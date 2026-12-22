@@ -1155,7 +1155,11 @@ Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to bu
   a `list-view` with columns, not a `grid-view`: its rows are items, and editing a cell is not in the vocabulary.
 - `controls/data-view.rkt` draws a description, or a signal of them, through inputs (section 6, #146), matching
   children by key and then by order. An equal description touches nothing. What happens comes back as
-  `(view-event id key value)`; for a list's actions and keys the value is the selected row's key.
+  `(view-event id key value)`; for a list's actions and keys the value is the selected row's key, or with
+  `#:selection 'many` a list of the chosen rows' keys.
+- **Sorting and choosing several rows** (#291) divide the work as `list-view` does. A press on a table's heading is an
+  event whose value is `(column . direction)`, what `#:sorted` takes; the description's author sorts the items and
+  describes the table again. `#:selected-keys` is a list, since a set is not plain data, and is compared as a set.
 - **A malformed description changes nothing.** The whole of it is checked first; the error names where it is wrong
   and goes to the invoker, and the last good view stays.
 - **A late answer does not undo typing.** What a person changes shows at once and is reported. A description that
