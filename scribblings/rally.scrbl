@@ -3135,7 +3135,7 @@ a search of one that Cairo wrote does not find a word in which letters are joine
 (define report (write-pdf 595 842 #:title "Report" (page "Summary") (page "Details")))
 (subbytes report 0 5)]}
 @defproc[(use-drawing-backend! [name (or/c 'cairo 'skia)]) symbol?]{Chooses what draws everything, and gives the name of what
-now does. Without this it is Skia on macOS, where Skia's library is there, and Cairo everywhere else; the environment variable
+now does. Without this it is Skia where Skia's library is there, and Cairo where it is not; the environment variable
 @envvar{RALLY_DRAWING}, @tt{cairo} or @tt{skia}, says another. Cairo stays for one release. A program chooses
 before it opens a window, lays out text or makes a picture: text that one has laid out cannot be drawn by the other.
 
