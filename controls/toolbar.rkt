@@ -36,7 +36,8 @@
   (when line (fill-rect! g line 0 (if (eq? (property el 'style-class) 'status) 0 (- h 1)) w 1)))
 
 (define toolbar
-  (control-procedure 'toolbar stack-type '(#:orientation)
+  (control-procedure 'toolbar stack-type
+    (properties [orientation 'horizontal #:contract (or/c 'horizontal 'vertical)])
     (lambda (opts pass . kids)
       ;; it roves along its own axis, whichever the caller chose
       (define axis (hash-ref opts '#:orientation 'horizontal))

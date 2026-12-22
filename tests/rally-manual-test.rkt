@@ -38,3 +38,25 @@
 
 (test-case "every public name of the window module has a manual entry"
   (check-equal? (undocumented window-module) '()))
+
+;; An element's or a control's entry is made from its constructor (scribblings/constructor-entry.rkt, rally #34), so that
+;; its keywords, contracts and defaults are the code's. keyed-view alone is written by hand: its #:key is not the element's.
+(define-runtime-path elements-dir "../elements")
+(define-runtime-path controls-dir "../controls")
+(define-runtime-path layout-module "../layout.rkt")
+(test-case "every constructor's entry in the manual is made from it"
+  (define src (file->string rally-manual))
+  (define constructor? (dynamic-require '(lib "rally/element.rkt") 'constructor?))
+  (define made
+    (for*/list ([m (in-list (cons layout-module (append (directory-list elements-dir #:build? #t) (directory-list controls-dir #:build? #t))))]
+                #:when (regexp-match? #rx"[.]rkt$" (path->string m))
+                [phase (in-list (begin (dynamic-require m (void)) (let-values ([(vars stxs) (module->exports m)]) vars)))]
+                #:when (eqv? (car phase) 0)
+                [name (in-list (map car (cdr phase)))]
+                #:when (constructor? (dynamic-require m name)))
+      name))
+  (check-not-false (memq 'button made))
+  (check-equal? (for/list ([n (in-list made)]
+                           #:when (regexp-match? (string-append "@defproc[[][(]" (regexp-quote (symbol->string n)) "[] )\n]") src))
+                  n)
+                '(keyed-view)))

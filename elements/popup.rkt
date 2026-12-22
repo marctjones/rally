@@ -83,7 +83,7 @@
 
 (define-element popup
   #:properties (properties [open? #f measure #:contract boolean?]
-                 [on-dismiss #f #:contract (callback/c 0)]
+                 [on-dismiss #f #:contract (or/c #f (takes/c (-> any)))]
                  [placement 'below measure #:contract (or/c 'below 'right 'pointer)]
                  [anchor #f measure #:contract (or/c #f rect?)]
                  [modal? #t measure #:contract boolean?]

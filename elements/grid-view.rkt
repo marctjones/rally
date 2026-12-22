@@ -859,12 +859,12 @@
                               [column-widths (hash) measure paint accessibility
                                              #:contract (and/c immutable? (hash/c exact-nonnegative-integer? (>/c 0) #:flat? #t))]
                               [empty #f paint #:contract (or/c #f string?)]
-                              [on-select #f #:contract (callback/c 1)]
-                              [on-edit #f #:contract (callback/c 1)]
-                              [on-clear #f #:contract (callback/c 1)]
-                              [on-column-resize #f #:contract (callback/c 2)]
-                              [on-draft #f #:contract (callback/c 1)]
-                              [on-key #f #:contract (callback/c 1)]))
+                              [on-select #f #:contract (or/c #f (takes/c (-> grid-selection? any)))]
+                              [on-edit #f #:contract (or/c #f (takes/c (-> cell-edit? any)))]
+                              [on-clear #f #:contract (or/c #f (takes/c (-> grid-range? any)))]
+                              [on-column-resize #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? (>/c 0) any)))]
+                              [on-draft #f #:contract (or/c #f (takes/c (-> (or/c #f string?) any)))]
+                              [on-key #f #:contract (or/c #f (takes/c (-> key-event? any/c)))]))
   #:content 'source
   #:intrinsic intrinsic
   #:paint paint

@@ -1,5 +1,5 @@
 #lang scribble/manual
-@(require scribble/example
+@(require scribble/example "constructor-entry.rkt"
           (for-label racket/base racket/contract/base (only-in racket/list first) racket/draw
                      rally/signal rally/action rally/invoker rally/element rally/subscribe rally/controls/task-view rally/semantics
                      rally/accessibility rally/style rally/theme rally/theme/default rally/geom rally/gfx rally/view
@@ -241,6 +241,19 @@ Every element accepts these properties:
       @racket[#:tooltip].}
 @item{@racket[#:key], a value that identifies the element among its siblings.}]
 
+@bold{Every element's keywords.} What each takes, and what it is when nothing sets it. Each takes a @tech{signal} of such a
+value too. The entries for elements and controls below list the keywords of their own, with their contracts, and these come
+with them; @racket[value-contract] of a constructor gives them all.
+
+@constructor-keywords[(rally/layout column) #:common]
+
+@bold{Keywords for the look.} Elements that draw (@racket[text], @racket[image], @racket[canvas], @racket[button],
+@racket[text-field], @racket[text-view], @racket[list-view], @racket[grid-view], @racket[split-pane], @racket[scroll-area],
+@racket[dock]), and controls built on them, also take these. The theme's @tech{element style} gives them, so an application seldom does. A colour is
+a theme's role or a colour, and a measure is one of a theme's metrics or a number.
+
+@constructor-keywords[(rally/elements/button button) #:style]
+
 @defproc[(element? [v any/c]) boolean?]{Whether @racket[v] is an element.}
 
 @subsection{Defining an element}
@@ -385,9 +398,10 @@ coordinates and in the window's.}
 type is registered by its name and the module that defines it.}
 
 @deftogether[(@defthing[size/c flat-contract?]
-              @defproc[(callback/c [arity exact-nonnegative-integer?]) flat-contract?]
-              @defthing[key-spec/c flat-contract?])]{Contracts for properties: a size or @racket[#f]; a
-procedure of so many arguments or @racket[#f]; a key.}
+              @defform[(takes/c (-> argument ... result))]
+              @defthing[key-spec/c flat-contract?])]{Contracts for properties: a size or @racket[#f]; a procedure; a key.
+A property's contract is flat, so all that @racket[takes/c] checks of a procedure is how many arguments it takes. What they
+are is for the reader of an error or of a manual: @racket[(or/c #f (takes/c (-> string? any)))].}
 
 @subsection[#:tag "lifetimes"]{What lives as long as a view}
 
@@ -785,20 +799,16 @@ default accent, compact, for this system.}
 @section{Layout}
 @defmodule[rally/layout]
 
-@defproc[(row [#:gap gap real? 0] [#:padding padding real? 0] [#:align align symbol? 'start]
-              [child (or/c #f element?)] ...)
-         element?]{Lays its children out left to right (right to left when the direction is
+@constructor-entry[(rally/layout row) ([child (or/c #f element?)] ...)
+                   element?]{Lays its children out left to right (right to left when the direction is
 @racket['rtl]). Children with a @racket[#:grow] share the space left over in proportion. Accepts
 every common property.}
-@defproc[(column [#:gap gap real? 0] [#:padding padding real? 0] [#:align align symbol? 'start]
-                 [child (or/c #f element?)] ...)
-         element?]{Lays its children out top to bottom.}
+@constructor-entry[(rally/layout column) ([child (or/c #f element?)] ...)
+                   element?]{Lays its children out top to bottom.}
 @defthing[stack-type element-type?]{The type of a @racket[row] and a @racket[column], for a theme's rules or
 @racket[inputs].}
-@defproc[(grid [#:columns columns list?] [#:rows rows list?] [#:column-gap column-gap real? 0]
-               [#:row-gap row-gap real? 0] [#:padding padding real? 0]
-               [child (or/c #f element?)] ...)
-         element?]{Places each child in the cell named by its @racket[#:grid-row] and
+@constructor-entry[(rally/layout grid) ([child (or/c #f element?)] ...)
+                   element?]{Places each child in the cell named by its @racket[#:grid-row] and
 @racket[#:grid-column]. A track is a size in pixels (@racket[px]), @racket[auto] (its content's
 size), or a share of what is left (@racket[fr]).}
 @defproc[(fr [weight (and/c real? positive?)]) fr?]{A share of a grid's leftover space.}
@@ -836,35 +846,27 @@ that compose them.
 
 @subsection{Text}
 @defmodule[rally/elements/text]
-@defproc[(text [content (or/c string? signal?)]) element?]{A line or paragraph of text, in the
+@constructor-entry[(rally/elements/text text) #:content (text) ([content (or/c string? signal?)])
+                   element?]{A line or paragraph of text, in the
 element style's font and colour. Accepts every common property.}
 @deftogether[(@defproc[(text? [v any/c]) boolean?] @defthing[text-type element-type?])]{Whether @racket[v] is such an
 element, and its type. The @racket[text?] of @racketmodname[rally/rally-text/main] is another: an editor's text.}
 
 @subsection{Images and drawing}
 @defmodule[rally/elements/image]
-@defproc[(image [picture (or/c symbol? (is-a?/c bitmap%))] [#:size size real? 16]) element?]{An
+@constructor-entry[(rally/elements/image image) #:content (picture) ([picture (or/c icon-name? (is-a?/c bitmap%) signal?)])
+                   element?]{An
 icon by name, or a bitmap. Decorative to assistive technology unless it has a @racket[#:name].}
-@defproc[(canvas [draw (or/c #f (-> any/c real? real? hash? any))]
-                 [#:on-pointer on-pointer (or/c #f (-> event? any)) #f]
-                 [#:on-key on-key (or/c #f (-> key-event? any)) #f]
-                 [#:focus-ring? focus-ring? boolean? #t])
-         element?]{Runs @racket[(draw g w h look)] to paint its box. With @racket[on-pointer], it
+@constructor-entry[(rally/elements/image canvas) #:content (draw) ([draw (or/c #f (-> gfx? real? real? hash? any))])
+                   element?]{Runs @racket[(draw g w h look)] to paint its box. With @racket[on-pointer], it
 takes the pointer events over it, in its own coordinates; with @racket[on-key], it can take the
 focus and receives its keys. A ring just inside the box shows that it has the focus; give @racket[#:focus-ring? #f]
 when the drawing shows that itself.}
 
 @subsection{Buttons}
 @defmodule[rally/elements/button]
-@defproc[(button [#:action action (or/c #f (-> any)) #f]
-                 [#:toggle? toggle? boolean? #f]
-                 [#:checked? checked? (or/c boolean? signal?) #f]
-                 [#:on-change on-change (or/c #f (-> boolean? any)) #f]
-                 [#:focus-on-press? focus-on-press? boolean? #t]
-                 [#:has-popup? has-popup? boolean? #f]
-                 [#:expanded? expanded? (or/c 'n/a boolean? signal?) 'n/a]
-                 [content (or/c #f string? signal? element?)] ...)
-         element?]{Something a person presses with a click, Space or Return. Its content is any
+@constructor-entry[(rally/elements/button button) ([content (or/c #f string? signal? element?)] ...)
+                   element?]{Something a person presses with a click, Space or Return. Its content is any
 elements; a string, or a signal of one, becomes text in the button's look. A toggle reports its
 new state through @racket[on-change]; given a signal for @racket[checked?] it shows the signal,
 so the caller stores the change. @racket[action] runs on every activation. Given an @tech{action},
@@ -875,11 +877,8 @@ unless @racket[focus-on-press?] is @racket[#f]. A button that opens a menu says 
 
 @subsection{Text fields}
 @defmodule[rally/elements/text-field]
-@defproc[(text-field [value (or/c string? signal?) ""]
-                     [#:placeholder placeholder (or/c #f string?) #f]
-                     [#:on-change on-change (or/c #f (-> string? any)) #f]
-                     [#:on-enter on-enter (or/c #f (-> string? any)) #f])
-         element?]{One line of editable text, with selection, the clipboard, undo and inline input
+@constructor-entry[(rally/elements/text-field text-field) #:content (value) ([value (or/c string? signal?) ""])
+                   element?]{One line of editable text, with selection, the clipboard, undo and inline input
 methods. Each edit is reported to @racket[on-change]; given a signal, the field shows the signal,
 so the caller stores what is typed. With @racket[#:line-breaks 'keep] it keeps line breaks and tabs
 that are pasted or set, drawn as symbols (@racket[line-break-symbols]); by default they become spaces.}
@@ -926,19 +925,8 @@ either direction, and screen readers read its rows.
 (text-view-run! letter 'undo)
 (editor-state-string (text-view-document letter))]
 
-@defproc[(text-view [document (or/c editor-state? signal?) (text-document)]
-                    [#:decorations decorations (or/c decoration-source/c (listof decoration-source/c)) '()]
-                    [#:keymap keymap text-keymap/c default-text-keymap]
-                    [#:gutter gutter (listof (cons/c symbol? (>/c 0))) '()]
-                    [#:wrap? wrap? boolean? #t]
-                    [#:measure measure (or/c #f (>/c 0)) #f]
-                    [#:line-spacing line-spacing (>=/c 1) 1.25]
-                    [#:read-only? read-only? boolean? #f]
-                    [#:on-change on-change (or/c #f (-> editor-state? transaction? any)) #f]
-                    [#:on-selection on-selection (or/c #f (-> exact-nonnegative-integer? exact-nonnegative-integer? any)) #f]
-                    [#:on-scroll on-scroll (or/c #f (-> exact-nonnegative-integer? any)) #f]
-                    [#:on-gutter on-gutter (or/c #f (-> symbol? exact-positive-integer? any)) #f])
-         element?]{A view of @racket[document]. Each edit is reported to @racket[on-change] with the new document and the
+@constructor-entry[(rally/elements/text-view text-view) #:content (document) ([document (or/c editor-state? signal?) (text-document)])
+                   element?]{A view of @racket[document]. Each edit is reported to @racket[on-change] with the new document and the
 transaction that made it. Given a signal, the view shows the signal, so the caller stores the new document. Two views of
 one signal edit one text, each with its own caret, selection and scroll: a view given a document that it did not make
 moves its places by what changed.
@@ -1233,7 +1221,8 @@ as a line number, on a baseline. With @racket[right?], @racket[x] is where it en
 
 @subsection{Scrolling}
 @defmodule[rally/elements/scroll-area]
-@defproc[(scroll-area [#:scroll scroll (or/c 'vertical 'both) 'vertical] [child element?]) element?]{Shows part of a
+@constructor-entry[(rally/elements/scroll-area scroll-area) ([child element?])
+                   element?]{Shows part of a
 larger child, scrolled up and down by the wheel and by its scroll bar: drag the thumb, or press beside it to go a view
 at a time, which goes on while the press is held. Page Up, Page Down, Home and End scroll too, when no element inside
 takes the key; at its end an area lets the key go on, to an area that holds it. Moving the keyboard focus to an element
@@ -1257,11 +1246,8 @@ moved.}
 
 @subsection{Split panes}
 @defmodule[rally/elements/split-pane]
-@defproc[(split-pane [#:orientation orientation (or/c 'horizontal 'vertical) 'horizontal]
-                     [#:position position (or/c real? signal?) 0.5]
-                     [#:on-change on-change (or/c #f (-> real? any)) #f]
-                     [first element?] [second element?])
-         element?]{Two panes with a divider a person can drag or move with the arrow keys. Each pane is
+@constructor-entry[(rally/elements/split-pane split-pane) ([first element?] [second element?])
+                   element?]{Two panes with a divider a person can drag or move with the arrow keys. Each pane is
 laid out at exactly its share and clipped to it, so each is a @tech{relayout boundary} and a
 @tech{repaint boundary}: a change in one pane lays out and damages nothing in the other.}
 
@@ -1352,12 +1338,8 @@ child, and a split directly inside another of its axis joins it.}
 
 @subsection[#:tag "dock"]{The dock}
 @defmodule[rally/elements/dock]
-@defproc[(dock [#:layout layout (or/c dock-layout? signal?)]
-               [#:pane pane (-> any/c (or/c element? inputs?))]
-               [#:tab tab (-> any/c dock-tab?) (lambda (id) (dock-tab (format "~a" id)))]
-               [#:on-edit on-edit (or/c #f (-> dock-edit? any)) #f]
-               [#:on-focus-pane on-focus-pane (or/c #f (-> any/c any)) #f])
-         element?]{Panes in splits, tab groups and side panels, as @racket[layout] says. The dock keeps no
+@constructor-entry[(rally/elements/dock dock) ()
+                   element?]{Panes in splits, tab groups and side panels, as @racket[layout] says. The dock keeps no
 layout: what a person does is reported to @racket[on-edit], and shows once the application stores the
 layout @racket[dock-apply] makes of it. An application with undo can record the edits instead; dragging a
 divider reports an edit for each step, so it will want to join those of one drag.
@@ -1378,9 +1360,8 @@ the pane; Delete closes it. A divider moves with the arrows, by one pixel with S
 
 Each pane is laid out at exactly its size and clipped to it, so each is a @tech{relayout boundary} and
 a @tech{repaint boundary}, as is each tab strip.}
-@defproc[(dock-tab [title (or/c string? signal?)] [#:icon icon (or/c #f symbol? signal?) #f]
-                   [#:closable? closable? (or/c boolean? signal?) #t])
-         dock-tab?]{A pane's tab. Every element's keywords work too, @racket[#:tooltip] and
+@constructor-entry[(rally/elements/dock dock-tab) #:content (title) ([title (or/c string? signal?)])
+                   dock-tab?]{A pane's tab. Every element's keywords work too, @racket[#:tooltip] and
 @racket[#:context-menu] among them.}
 @defproc[(dock-focus-pane! [d dock?] [pane any/c]) boolean?]{Puts the focus in @racket[pane]: on what had it
 there last, or on the first element that can take it. A pane the application has just put in the layout
@@ -1419,13 +1400,8 @@ for @racket[inputs].}
 
 @subsection{Popups}
 @defmodule[rally/elements/popup]
-@defproc[(popup [#:open? open? (or/c boolean? signal?)]
-                [#:on-dismiss on-dismiss (or/c #f (-> any)) #f]
-                [#:placement placement symbol? 'below]
-                [#:anchor anchor (or/c #f rect?) #f]
-                [#:match-width? match-width? boolean? #f]
-                [content element?])
-         element?]{Shows @racket[content] above the window, beside the popup's parent (or beside
+@constructor-entry[(rally/elements/popup popup) ([content element?])
+                   element?]{Shows @racket[content] above the window, beside the popup's parent (or beside
 @racket[anchor], a rectangle in the parent's coordinates, such as a menu bar's title), while
 @racket[open?] is true. It takes no room in its parent. A click outside or Escape calls
 @racket[on-dismiss]; the caller closes it by changing @racket[open?]. When it opens, the focus goes to @racket[content], or
@@ -1436,13 +1412,8 @@ to the first element in it that can take it, and back when it closes.}
 
 @subsection{Lists, trees and menus}
 @defmodule[rally/elements/list-view]
-@defproc[(list-view [#:source source item-source?]
-                    [#:role role (or/c 'list 'tree 'menu 'tab-list 'list-box) 'list]
-                    [#:selected selected any/c #f]
-                    [#:expanded expanded any/c (hash)]
-                    [#:on-select on-select (or/c #f (-> any/c any)) #f]
-                    [#:on-activate on-activate (or/c #f (-> any/c any)) #f])
-         element?]{Rows over an @tech{item source}, with a selection, keyboard navigation and
+@constructor-entry[(rally/elements/list-view list-view) ()
+                   element?]{Rows over an @tech{item source}, with a selection, keyboard navigation and
 type-ahead. Only the rows on screen are made. The role picks the keyboard profile: a tree opens
 and closes branches with Right and Left, a menu wraps and skips separators.}
 @defproc[(list-view? [v any/c]) boolean?]{}
@@ -1485,22 +1456,8 @@ than its label.}
 
 @subsection{Grids}
 @defmodule[rally/elements/grid-view]
-@defproc[(grid-view [#:source source grid-source?]
-                    [#:revision revision any/c #f]
-                    [#:selection selection (or/c #f grid-selection?) #f]
-                    [#:frozen-rows frozen-rows exact-nonnegative-integer? 0]
-                    [#:headings? headings? boolean? #t]
-                    [#:row-height row-height (or/c #f (>/c 0)) #f]
-                    [#:column-width column-width (>/c 0) 100]
-                    [#:column-widths column-widths (hash/c exact-nonnegative-integer? (>/c 0)) (hash)]
-                    [#:empty empty (or/c #f string?) #f]
-                    [#:on-select on-select (or/c #f (-> grid-selection? any)) #f]
-                    [#:on-edit on-edit (or/c #f (-> cell-edit? any)) #f]
-                    [#:on-clear on-clear (or/c #f (-> grid-range? any)) #f]
-                    [#:on-column-resize on-column-resize (or/c #f (-> exact-nonnegative-integer? (>/c 0) any)) #f]
-                    [#:on-draft on-draft (or/c #f (-> (or/c #f string?) any)) #f]
-                    [#:on-key on-key (or/c #f (-> key-event? any/c)) #f])
-         element?]{A spreadsheet's grid over a @tech{grid source}, virtualized in both
+@constructor-entry[(rally/elements/grid-view grid-view) ()
+                   element?]{A spreadsheet's grid over a @tech{grid source}, virtualized in both
 directions: only the rows and columns on screen are read, drawn or given to assistive technology,
 so a million rows cost what thirty do. Column letters run across the top and row numbers down the
 side; @racket[frozen-rows] rows stay at the top. Dragging a heading's right edge resizes a column;
@@ -1614,7 +1571,8 @@ every cell of @racket[range].}
 
 @subsection{Views of a signal}
 @defmodule[rally/elements/signal-view]
-@defproc[(signal-view [value signal?] [make (-> any/c (or/c element? inputs?))] [#:keep? keep? boolean? #f]) signal-view?]{
+@constructor-entry[(rally/elements/signal-view signal-view) ([value signal?] [make (-> any/c (or/c element? inputs?))])
+                   signal-view?]{
 The element that @racket[make] returns for the signal's value, made again when the value changes.
 With @racket[keep?], each element made is kept by its value, so switching back shows the same one,
 with its scrolling and selection. When @racket[make] returns @tech{inputs} and @racket[keep?] is
@@ -1649,15 +1607,14 @@ built on.
 
 @subsection{Checkboxes}
 @defmodule[rally/controls/simple]
-@defproc[(checkbox [content (or/c string? element?)]) element?]{A toggle button with a check mark;
+@constructor-entry[(rally/controls/simple checkbox) ([content (or/c string? signal? element?)])
+                   element?]{A toggle button with a check mark;
 see @racket[button] for @racket[#:checked?] and @racket[#:on-change].}
 
 @subsection{Choices}
 @defmodule[rally/controls/choice]
-@defproc[(choice [choices (listof string?)]
-                 [#:selection selection (or/c exact-nonnegative-integer? signal?) 0]
-                 [#:on-change on-change (or/c #f (-> exact-nonnegative-integer? any)) #f])
-         element?]{A button that shows the chosen item and opens the choices in a popup. Up and
+@constructor-entry[(rally/controls/choice choice) ([choices (listof string?)])
+                   element?]{A button that shows the chosen item and opens the choices in a popup. Up and
 Down on the closed choice step through them.}
 @defproc[(choice? [v any/c]) boolean?]{}
 @defproc[(choice-open? [c choice?]) boolean?]{}
@@ -1806,14 +1763,14 @@ saved]
 
 @subsection{Icon buttons}
 @defmodule[rally/controls/icon-button]
-@defproc[(icon-button [icon symbol?] [#:name name string?] [#:text caption (or/c #f string?) #f]
-                      [#:toggle? toggle? boolean? #f])
-         element?]{A subtle button showing an icon. An icon alone must have a name, which
+@constructor-entry[(rally/controls/icon-button icon-button) ([icon (or/c symbol? (is-a?/c bitmap%))])
+                   element?]{A subtle button showing an icon. An icon alone must have a name, which
 assistive technology reads and which is its tooltip; given an @tech{action}, its title is the name.}
 
 @subsection{Toolbars}
 @defmodule[rally/controls/toolbar]
-@defproc[(toolbar [child (or/c #f element? action? 'separator (listof any/c))] ...) element?]{A band of
+@constructor-entry[(rally/controls/toolbar toolbar) ([child (or/c #f element? action? 'separator bar-submenu*? (listof any/c))] ...)
+                   element?]{A band of
 controls, one stop in the Tab order; the arrow keys move along it. An @tech{action} becomes a button,
 @racket['separator] a line, and a list is spliced in, so a menu's list of actions makes a toolbar. The button
 shows the action's icon, named by its title, or the title when it has none. An action that is on or off is a
@@ -1825,10 +1782,8 @@ with its title that opens its menu below it.}
 
 @subsection{Tabs}
 @defmodule[rally/controls/tabs]
-@defproc[(tabs [entries (listof tab?)]
-               [#:selected selected (or/c exact-nonnegative-integer? signal?) 0]
-               [#:on-change on-change (or/c #f (-> exact-nonnegative-integer? any)) #f])
-         element?]{A strip of labels over one page at a time. A page made from a thunk is made
+@constructor-entry[(rally/controls/tabs tabs) ([entries (listof tab?)])
+                   element?]{A strip of labels over one page at a time. A page made from a thunk is made
 the first time its tab is chosen, and kept.}
 @defproc[(tab [label string?] [page (or/c element? (-> element?))]
               [#:icon icon (or/c #f symbol?) #f])
@@ -1837,17 +1792,14 @@ the first time its tab is chosen, and kept.}
 
 @subsection{Trees}
 @defmodule[rally/controls/tree]
-@defproc[(tree [roots list?] [children (-> any/c list?)]
-               [#:label label (-> any/c any/c) ~a]
-               [#:icon icon (-> any/c any/c) (const #f)]
-               [#:leaf? leaf? (or/c #f (-> any/c any/c)) #f]
-               [#:on-activate on-activate (or/c #f (-> any/c any)) #f])
-         element?]{A @racket[list-view] with the @racket['tree] role over a
+@constructor-entry[(rally/controls/tree tree) ([roots list?] [children (-> any/c list?)])
+                   element?]{A @racket[list-view] with the @racket['tree] role over a
 @racket[tree-source]. Right opens a branch and then enters it; Left closes it and then climbs.}
 
 @subsection{Data grids}
 @defmodule[rally/controls/data-grid]
-@defproc[(data-grid [#:cell-bar? cell-bar? boolean? #t] [option any/c] ...) data-grid?]{A
+@constructor-entry[(rally/controls/data-grid data-grid) ()
+                   data-grid?]{A
 @racket[grid-view], given every keyword of @racket[grid-view], with a cell bar above it: the active
 cell's name and its whole text, editable. Typing in the bar edits the cell, which shows the text as
 it is typed; Return commits and gives the focus back to the grid, the shortcut modifier with Return
@@ -1974,8 +1926,8 @@ booleans and the like, and immutable lists, vectors, hashes and prefab structs o
 
 @subsection{Showing a description}
 @defmodule[rally/controls/data-view]
-@defproc[(data-view [description (or/c view-data? signal?)] [#:on-event on-event (-> view-event? any) void])
-         signal-view?]{Draws @racket[description], or the one the signal holds, and calls @racket[on-event]
+@constructor-entry[(rally/controls/data-view data-view) ([description (or/c view-data? signal?)])
+                   signal-view?]{Draws @racket[description], or the one the signal holds, and calls @racket[on-event]
 with what happens in it. When the signal changes, the elements made for the last description are
 updated, matched by key and then by order, so the focus, a caret and a scroll position stay. A part
 that is @racket[equal?] to what it was is not touched.
@@ -2000,11 +1952,8 @@ every common property.}
 
 @subsection{Showing the result of slow work}
 @defmodule[rally/controls/task-view]
-@defproc[(task-view [input signal?] [work (-> any/c any/c)]
-                    [#:pending pending (-> (or/c element? inputs?))]
-                    [#:done done (-> any/c (or/c element? inputs?))]
-                    [#:failed failed (-> any/c (or/c element? inputs?))]
-                    [#:keep-last? keep-last? any/c #f]) signal-view?]{
+@constructor-entry[(rally/controls/task-view task-view) ([input signal?] [work (-> any/c any/c)])
+                   signal-view?]{
 Runs @racket[(work (signal-ref input))] on a thread of its own, on another processor when there is one, and shows
 what @racket[done] makes of its result. Until then it shows what @racket[pending] gives, and if @racket[work] raises,
 what @racket[failed] makes of the raised value. These three run on the interface thread; @racket[work] does not, so it
@@ -2036,7 +1985,8 @@ after a failure, make the attempt part of the input: @racket[(signal-map list pa
 
 @subsection{Showing a view from another place}
 @defmodule[rally/controls/place-view]
-@defproc[(place-view [channel place-channel?]) signal-view?]{Shows the last @tech{description} put on the other
+@constructor-entry[(rally/controls/place-view place-view) ([channel place-channel?])
+                   signal-view?]{Shows the last @tech{description} put on the other
 end of @racket[channel], and puts each @racket[view-event] on it. Neither side waits for the other. A
 thread reads the channel while the view is in a @tech{root}; out of one, what arrives waits on the channel.
 Accepts every common property.}

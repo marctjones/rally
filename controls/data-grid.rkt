@@ -40,7 +40,8 @@
     (set-property! bar 'enabled? (and a (property gv 'on-edit) (grid-source-editable? src (car a) (cdr a)) #t))))
 
 (define data-grid
-  (control-procedure 'data-grid grid-view-type '(#:cell-bar? #:on-draft) #:wraps? #t
+  (control-procedure 'data-grid grid-view-type #:wraps? #t
+    (properties [cell-bar? #t #:contract boolean?] [on-draft #f #:contract (or/c #f (takes/c (-> (or/c #f string?) any)))])
     (lambda (opts pass place . kids)
       (define on-draft (hash-ref opts '#:on-draft #f))
       (define dg-box (box #f))
