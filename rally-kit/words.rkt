@@ -36,7 +36,11 @@
    'red-part "Red" 'green-part "Green" 'blue-part "Blue" 'hex "Hexadecimal color"
    'not-a-color "Six digits from 0 to 9 and A to F"
    ;; a progress ring and a shortcut recorder
-   'percent "~a%" 'busy "Busy" 'press-keys "Press the keys" 'no-shortcut "No shortcut"))
+   'percent "~a%" 'busy "Busy" 'press-keys "Press the keys" 'no-shortcut "No shortcut"
+   ;; a loading outline, and a notice's button
+   'loading "Loading" 'undo "Undo"
+   ;; an accent picker's first swatch, and a preview of a theme
+   'usual "Usual" 'preview "Preview" 'an-option "An option"))
 
 (define (places text) (length (regexp-match* #rx"~a" text)))
 
