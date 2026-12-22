@@ -126,10 +126,10 @@
     (#px"\\((define|lambda|let|if|cond|for|require|provide|struct)\\b" . keyword) (#px"\\*\\*[^*\n]+\\*\\*" . strong) (#px"`[^`\n]+`" . code)))
 (define longest 4000)   ; of a line's start, so that a line of megabytes costs no more than another
 (define (syntax-source t from to)
-  (for*/list ([line (in-range (text-offset->line t from) (add1 (text-offset->line t to)))]
-              [start (in-value (text-line->offset t line))]
+  (for*/list ([line (in-list (text-lines-in t from to))]
+              [start (in-value (vector-ref line 1))]
               #:when (<= from (+ start longest))
-              [s (in-value (text-ref-string t start (min (text-line-end t line) (+ start longest))))]
+              [s (in-value (text-ref-string t start (min (vector-ref line 2) (+ start longest))))]
               [rule (in-list rules)]
               [m (in-list (regexp-match-positions* (car rule) s))])
     (style-range (+ start (car m)) (+ start (cdr m)) (cdr rule))))

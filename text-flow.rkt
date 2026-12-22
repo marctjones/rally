@@ -20,7 +20,7 @@
 ;;   'hidden    in the text, not shown
 ;;   'replaced  shown as something else, and passed by the caret in one step
 ;;   'virtual   shown, not in the text
-(require racket/class racket/contract/base racket/draw racket/list racket/string
+(require racket/class racket/contract/base racket/draw racket/list racket/match racket/string
          "color.rkt" "geom.rkt" "gfx.rkt" "text-lib.rkt" "text-layout.rkt" "text-style.rkt" "text-decoration.rkt" "theme.rkt")
 (define position/c exact-nonnegative-integer?)
 (provide
@@ -66,8 +66,8 @@
 (define cut-size 10000)
 
 ;; runs memoises what one flow has worked out: a start -> its piece, a range -> its decorations,
-;; a source's index -> what it was asked and answered.
-(struct text-flow (text shaper theme font ink width sources spacing cache view-size pieces ranges base))
+;; a source's index -> what it was asked and answered. line: a box of the line last asked about, as (cons start end), or #f.
+(struct text-flow (text shaper theme font ink width sources spacing cache view-size pieces ranges line base))
 ;; Layouts by what was laid out, kept from one flow to the next: an edit makes a new flow, and nearly every piece of
 ;; it is laid out already. Two generations, so what was not used lately goes.
 (struct flow-cache ([young #:mutable] [old #:mutable]))
@@ -88,7 +88,7 @@
                         #:view-size [view-size (lambda (v) (values 16 16))])
   (define plain (car (text-layout-lines (cache-ref! cache (list 'plain shaper font)
                                                     (lambda () (lay-out-text shaper (list (styled-run "Xg" font "black"))))))))
-  (text-flow text shaper theme font ink width sources spacing cache view-size (make-hasheqv) (make-hash) plain))
+  (text-flow text shaper theme font ink width sources spacing cache view-size (make-hasheqv) (make-hash) (box #f) plain))
 
 ;; ---- styles ---------------------------------------------------------------------------------------
 
@@ -176,25 +176,39 @@
 (define (flow-row-rtl? r) (text-layout-rtl? (piece-layout (flow-row-piece r))))
 (define (flow-row-look r) (piece-look (flow-row-piece r)))
 
-(define (line-end-of t pos) (text-line-end t (text-offset->line t pos)))
+;; The line pos is on, as (cons start end). Laying a line out asks for it many times over, and finding it reads a chunk
+;; of the text, so the last one is kept.
+(define (line-of f pos)
+  (define last (unbox (text-flow-line f)))
+  (cond
+    [(and last (<= (car last) pos (cdr last))) last]
+    [else
+     (define t (text-flow-text f))
+     (define n (text-offset->line t pos))
+     (define found (cons (text-line->offset t n) (text-line-end t n)))
+     (set-box! (text-flow-line f) found)
+     found]))
+(define (line-start-of f pos) (car (line-of f pos)))
+(define (line-end-of f pos) (cdr (line-of f pos)))
 ;; The start of the line after the break at end, a line's end; #f when no break is there: a cut, or the text's end.
 (define (after-break t end)
   (define s (text-ref-string t end (min (text-length t) (+ end 2))))
   (cond [(regexp-match? #rx"^\n" s) (add1 end)] [(string=? s "\r\n") (+ end 2)] [else #f]))
-(define (line-start-of t pos) (text-line->offset t (text-offset->line t pos)))
 
 ;; The cuts of an overlong line: every cut-size characters from its start, moved off the middle of a character.
 (define (cut-at t line-start k)
   (define p (+ line-start (* k cut-size)))
   (define from (- p 32))
   (+ from (grapheme-floor (text-ref-string t from (min (text-length t) (+ p 32))) 32)))
-(define (next-cut t pos)
-  (define ls (line-start-of t pos)) (define le (line-end-of t pos))
+(define (next-cut f pos)
+  (define t (text-flow-text f))
+  (define ls (line-start-of f pos)) (define le (line-end-of f pos))
   (let loop ([k (add1 (quotient (- pos ls) cut-size))])
     (and (< (+ ls (* k cut-size)) le)
          (let ([c (cut-at t ls k)]) (if (> c pos) c (loop (add1 k)))))))
-(define (last-cut t pos)
-  (define ls (line-start-of t pos))
+(define (last-cut f pos)
+  (define t (text-flow-text f))
+  (define ls (line-start-of f pos))
   (let loop ([k (quotient (- pos ls) cut-size)])
     (if (= k 0) ls (let ([c (cut-at t ls k)]) (if (<= c pos) c (loop (sub1 k)))))))
 
@@ -202,7 +216,7 @@
 ;; begins on, or the last cut before pos.
 (define (walk-start f pos)
   (define t (text-flow-text f))
-  (define s (last-cut t pos))
+  (define s (last-cut f pos))
   (define u (and (> s 0) (unit-over f (sub1 s))))
   (cond [(and u (> (vector-ref u 1) s)) (walk-start f (vector-ref u 0))]
         [(and u (char=? (text-char-ref t (sub1 s)) #\newline)) (walk-start f (vector-ref u 0))]
@@ -216,8 +230,8 @@
   (define-values (end complete?)
     ;; least: the end of a fold it must reach, which may be inside a character or a Windows line break
     (let loop ([least start] [enough (+ start piece-size)])
-      (define line (max least (line-end-of t least)))
-      (define cut (next-cut t start))
+      (define line (max least (line-end-of f least)))
+      (define cut (next-cut f start))
       (define stop (if cut (min cut line) line))
       (define e (max least (if (< enough stop) (grapheme-end t enough) stop)))
       (define over (for/last ([u (in-list (units-in f start (min (add1 e) (text-length t))))]   ; one may start at the line break
@@ -225,11 +239,11 @@
                      (vector-ref u 1)))
       (cond [over (loop over (max over enough))]
             [else (values e (>= e stop))])))
-  (define first? (or (= start 0) (= start (line-start-of t start))))
+  (define first? (or (= start 0) (= start (line-start-of f start))))
   (define decorations (decorations-of f start end))
   (define looks (for/list ([d (in-list decorations)]
                            #:when (and (eq? (decoration-kind d) 'line) (line-look? (decoration-spec d))
-                                       (<= start (decoration-from d) (line-end-of t start))))
+                                       (<= start (decoration-from d) (line-end-of f start))))
                   (decoration-spec d)))
   (define look (if (null? looks) no-look
                    (row-look (for/fold ([s plain-text-style]) ([l (in-list looks)]) (merge-text-styles s (style-of f (line-look-style l))))
@@ -242,7 +256,7 @@
   (define shift (min w1 w2))
   (define width (and (text-flow-width f) (max 20 (- (text-flow-width f) shift))))
   (define-values (segs runs paints spots) (shown f start end decorations (row-look-style look) width))
-  (define direction (line-direction t start))
+  (define direction (line-direction f start))
   (define key (list runs width direction (- w1 w2) (text-flow-shaper f)))
   (define layout (cache-ref! (text-flow-cache f) key
                              (lambda () (lay-out-text (text-flow-shaper f) runs #:width width #:direction direction #:indent (- w1 w2)))))
@@ -279,9 +293,9 @@
   (cache-ref! (text-flow-cache f) (list 'plain run) (lambda () (lay-out-text (text-flow-shaper f) (list run)))))
 
 ;; A paragraph reads the way its first letter does, and every piece of it as the first one.
-(define (line-direction t pos)
-  (define ls (line-start-of t pos))
-  (define s (text-ref-string t ls (min (line-end-of t pos) (+ ls 200))))
+(define (line-direction f pos)
+  (define ls (line-start-of f pos))
+  (define s (text-ref-string (text-flow-text f) ls (min (line-end-of f pos) (+ ls 200))))
   (or (for/first ([c (in-string s)] #:when (or (char-alphabetic? c) (right-to-left? c))) (if (right-to-left? c) 'rtl 'ltr)) 'ltr))
 (define (right-to-left? c)
   (define n (char->integer c))
@@ -599,7 +613,7 @@
            [(piece-joined? p) (if (eq? affinity 'before) (flow-move f pos 'after dir) (values pos affinity))]
            [else (values (piece-next p) 'after)])]
     [(= (piece-start p) 0) (values pos affinity)]
-    [(char=? (text-char-ref (text-flow-text f) (sub1 (piece-start p))) #\newline) (values (line-end-of (text-flow-text f) (sub1 (piece-start p))) 'before)]
+    [(char=? (text-char-ref (text-flow-text f) (sub1 (piece-start p))) #\newline) (values (line-end-of f (sub1 (piece-start p))) 'before)]
     [(eq? affinity 'after) (flow-move f pos 'before dir)]
     [else (values pos affinity)]))
 
@@ -612,10 +626,14 @@
   (define h (flow-row-height r))
   (define top (+ y (flow-row-above r)))
   (define baseline (+ y (flow-row-baseline r)))
-  (define (each-span pt proc) (for ([s (in-list (shown-spans p r (paint-from pt) (paint-to pt)))]) (proc (+ x (car s)) (cdr s))))
-  (for ([pt (in-list (piece-paints p))])
-    (define bg (text-style-background (paint-style pt)))
-    (when bg (each-span pt (lambda (sx w) (fill-rect! g (flow-color f bg) sx y w h)))))
+  ;; proc: called with each stretch of the row that has a value, its x and its width. Neighbours of one value are one
+  ;; stretch, so a match over a keyword and a string is one rectangle.
+  (define (each-span value-of proc)
+    (for* ([v (in-list (stretches (piece-paints p) value-of))]
+           [s (in-list (shown-spans p r (vector-ref v 0) (vector-ref v 1)))])
+      (proc (vector-ref v 2) (+ x (car s)) (cdr s))))
+  (each-span (lambda (pt) (text-style-background (paint-style pt)))
+             (lambda (bg sx w) (fill-rect! g (flow-color f bg) sx y w h)))
   (under)
   (define prefix (if (flow-row-first? r) (piece-prefix p) (piece-wrap-prefix p)))
   (when (and (string? prefix) (not (string=? prefix ""))) (draw-flow-text! g f prefix 'dim x baseline #:right? #f))
@@ -624,13 +642,19 @@
     (define c (flow-shown-content b)) (define at (flow-shown-bounds b))
     (when (inline-image? c)
       (draw-image! g (inline-image-bitmap c) (+ x (rect-x at)) (+ y (rect-y at)) #:size (cons (rect-w at) (rect-h at)))))
-  (for ([pt (in-list (piece-paints p))])
-    (define st (paint-style pt))
-    (case (text-style-underline st)
-      [(line) (each-span pt (lambda (sx w) (fill-rect! g (paint-ink pt) sx (+ (round baseline) 2) w 1)))]
-      [(wavy) (each-span pt (lambda (sx w) (draw-wave! g (paint-ink pt) sx (+ (round baseline) 2) w)))])
-    (when (eq? (text-style-strike st) 'line)
-      (each-span pt (lambda (sx w) (fill-rect! g (paint-ink pt) sx (round (- baseline (* 0.28 (layout-line-height ln)))) w 1))))))
+  (define ((ink-when has?) pt) (and (has? (paint-style pt)) (paint-ink pt)))
+  (define under-y (+ (round baseline) 2))
+  (each-span (ink-when (lambda (st) (eq? (text-style-underline st) 'line))) (lambda (ink sx w) (fill-rect! g ink sx under-y w 1)))
+  (each-span (ink-when (lambda (st) (eq? (text-style-underline st) 'wavy))) (lambda (ink sx w) (draw-wave! g ink sx under-y w)))
+  (each-span (ink-when (lambda (st) (eq? (text-style-strike st) 'line)))
+             (lambda (ink sx w) (fill-rect! g ink sx (round (- baseline (* 0.28 (layout-line-height ln)))) w 1))))
+;; Where value-of says something of the paints, in their order: a list of (vector from to value).
+(define (stretches paints value-of)
+  (reverse
+   (for*/fold ([out '()]) ([pt (in-list paints)] [v (in-value (value-of pt))] #:when v)
+     (match out
+       [(cons (vector from to (== v)) before) #:when (= to (paint-from pt)) (cons (vector from (paint-to pt) v) before)]
+       [_ (cons (vector (paint-from pt) (paint-to pt) v) out)]))))
 (define (draw-wave! g ink x y w)
   (for ([i (in-range 0 (ceiling (/ w 2)))])
     (fill-rect! g ink (+ x (* 2 i)) (+ y (if (even? i) 0 1)) (min 2 (- w (* 2 i))) 1)))
