@@ -4,7 +4,7 @@
 ;; RALLY_ON_SCREEN=1: on-screen.rkt),
 ;; since choosing that host is where a packaged program failed; with the headless host elsewhere. The AccessKit
 ;; library is in the package when it has been built, and its absence does not stop the packaging.
-(require "temp.rkt" rackunit racket/file racket/port racket/runtime-path racket/string racket/system compiler/find-exe "on-screen.rkt")
+(require "temp.rkt" rackunit racket/file racket/port racket/runtime-path racket/string racket/system compiler/find-exe setup/dirs "on-screen.rkt")
 (define-runtime-path window-module "../host/window.rkt")
 (define-runtime-path look-module "../system-look.rkt")
 (define-runtime-path accesskit-module "../host/native/accesskit.rkt")
@@ -43,7 +43,9 @@
      (raco "exe" "-o" (if windows? "hello.exe" "hello") "hello.rkt")
      (raco "distribute" "dist" (if windows? "hello.exe" "hello"))
      (define built (accesskit-libraries (build-path rally-dir "native" "rally-accesskit" "target" "release")))
-     (check-equal? (pair? (accesskit-libraries (build-path dir "dist"))) (pair? built) "the library is carried when built")
+     ;; one that a package installed goes along too
+     (define installed? (for/or ([d (get-lib-search-dirs)]) (pair? (accesskit-libraries d))))
+     (check-equal? (pair? (accesskit-libraries (build-path dir "dist"))) (or (pair? built) installed?) "the library is carried when there is one")
      (define env (environment-variables-copy (current-environment-variables)))
      (environment-variables-set! env #"RALLY_HOST" (string->bytes/utf-8 (symbol->string host)))
      (environment-variables-set! env #"RALLY_NO_ACTIVATE" #"1")

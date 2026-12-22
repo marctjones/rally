@@ -174,7 +174,7 @@ its error shows what there is.
 raco distribute Tasks-app Tasks.app     # on macOS; Tasks elsewhere, Tasks.exe on Windows}|
 
 The folder @filepath{Tasks-app} runs on a computer of the same kind that has no Racket. On Linux and Windows a screen reader can use the
-packaged program only if Rally's AccessKit library was built before (@secref["accesskit"]).
+packaged program only if Rally's AccessKit library was installed or built before (@secref["accesskit"]).
 
 @subsection{Seeing changes while you work}
 
