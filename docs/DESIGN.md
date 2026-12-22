@@ -487,6 +487,8 @@ runs without a screen reader's support and `accesskit-available?` says why.
 
 ## 10. Tests and budgets
 
+- `tests/rally-manual-test.rkt` resolves both manuals together and fails when one names a binding of Rally's that
+  neither documents, so a new public name used in the prose gets its entry in the same commit.
 - Everything runs headless; CI and agents never need a window. `raco test tests` (Linux: `xvfb-run -a raco test
   tests`). The full suite runs on the owner's laptop against `develop`, not on GitHub's runners.
 - Pixels are asserted with probes and contrast checks, never golden images. Structure is asserted on layout, the
