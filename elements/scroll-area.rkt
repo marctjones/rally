@@ -61,8 +61,10 @@
      ;; to need one; a bar along the bottom may in turn call for the one down the side.
      (define (lay! down?)
        (define vw (- w (if down? gutter 0)))
-       ;; at least the view's width; more only where the area scrolls sideways
-       (layout-child! kid (bc vw (if wide? +inf.0 vw) 0 +inf.0)))
+       ;; the view's width; where the area scrolls sideways, the content's own width if that is more.
+       ;; Always a width, never "as wide as you like": content that stretches would have no end.
+       (define cw (if wide? (max vw (size-w (intrinsic-size kid))) vw))
+       (layout-child! kid (bc cw cw 0 +inf.0)))
      (define (too-tall? s across?) (and (< h +inf.0) (> (size-h s) (- h (if across? gutter 0)))))
      (define (too-wide? s down?) (and wide? (> (size-w s) (- w (if down? gutter 0)))))
      (define s0 (lay! #f))

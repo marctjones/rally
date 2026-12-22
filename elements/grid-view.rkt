@@ -108,7 +108,7 @@
      (for/sum ([(c cw) (in-hash (property el 'column-widths))] #:when (< c (ncols el))) (- cw w))))
 (define (bars el)
   (define W (full-w el)) (define H (full-h el))
-  (define key (list W H (nrows el) (ncols el) (frozen el) (row-h el) (headings? el)
+  (define key (list W H (nrows el) (ncols el) (frozen el) (row-h el) (headings? el) (gutter-w el)
                     (property el 'column-width) (property el 'column-widths)))
   (define kept (hash-ref (data el) 'bars #f))
   (cond
@@ -125,8 +125,10 @@
      (define v (cons down across))
      (hash-set! (data el) 'bars (cons key v))
      v]))
-(define (bar-down? el) (car (bars el)))
-(define (bar-across? el) (cdr (bars el)))
+;; A paint asks for the view's size for every row and column it draws: it settles the bars once.
+(define settled-bars (make-parameter #f))
+(define (bar-down? el) (car (or (settled-bars) (bars el))))
+(define (bar-across? el) (cdr (or (settled-bars) (bars el))))
 (define (view-w el) (- (full-w el) (if (bar-down? el) bar-size 0)))
 (define (view-h el) (- (full-h el) (if (bar-across? el) bar-size 0)))
 
@@ -606,7 +608,8 @@
 
 (define display-text line-break-symbols)
 
-(define (paint el g w h)
+(define (paint el g w h) (parameterize ([settled-bars (bars el)]) (paint-grid el g w h)))
+(define (paint-grid el g w h)
   (define look (element-look el))
   (define (part p) (element-look el p))
   (define-values (lines heading heading-sel header row-header section selected active editor)
