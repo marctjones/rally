@@ -166,7 +166,9 @@
         (check-equal? picked 13)
         (check-equal? (gtk-window-popup-widgets (native-window-handle w2)) '())
         (native-window-close! w2)
-        (run 100))
+        (run 100)
+        ;; the click gave w2 the keyboard, and with no window manager nothing gives it back
+        (sh "xdotool windowfocus ~a" wid) (run 300))
       (test-case "the input method composes and commits: Control+Shift+U, a code point, space"
         (set-text-field-value! field "")
         (run 200)
