@@ -114,6 +114,7 @@
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
 (require racket/runtime-path racket/contract/base (for-syntax racket/base) "../menu-bar.rkt" (only-in "../action.rkt" action?) (only-in "../private/element-author.rkt" element?)
          "../signal.rkt" (only-in "../private/interface-thread.rkt" check-interface-thread)
+         (only-in "service.rkt" set-host-service-source!)
          (only-in "../theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../system-look.rkt" system-look?) (only-in "../root.rkt" root? root-focus! element-root-of root-element root-edits root-add-key-hook! root-add-frame-hook! root-perform!) "native/driver.rkt" "native/test-backend.rkt"
          (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-screens
                   backend-window-set-fullscreen! host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
@@ -258,6 +259,15 @@
                     b)]))
     (when (eq? loop 'own) (native-host-own-loop! the-backend)))
   the-backend)
+
+;; What a service's module asks (service.rkt): the host's services, and a procedure made into an event of the program's.
+;; Asking starts no host and chooses none, unless told to.
+(set-host-service-source!
+ (lambda (start?)
+   (cond [start? (check-interface-thread 'host-service) (native-host-services (backend) #t)]
+         [the-backend (native-host-services the-backend #f)]
+         [else '()]))
+ native-host-callback)
 
 ;; The headless host's close box: the person closes w, as a click on it would
 (define (headless-close-box! w) ((headless-control) 'close! (native-window-handle w)) (void))
