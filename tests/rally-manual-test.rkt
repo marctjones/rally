@@ -34,7 +34,7 @@
   (let ([main (file->string rally-manual)])
     (define-values (folder _name _dir?) (split-path rally-manual))
     (apply string-append main
-           (for/list ([file (in-list (regexp-match* #rx"@include-section[[]\"([^\"]+)\"[]]" main #:match-select cadr))])
+           (for/list ([file (in-list (regexp-match* #rx"@include-(?:sub)?section[[]\"([^\"]+)\"[]]" main #:match-select cadr))])
              (file->string (build-path folder file))))))
 (define src (string-append rally-source (file->string rally-text-manual)))
 (define documented (cons "main" (regexp-match* #rx"@defmodule[[]rally/([^]]+)[]]" rally-source #:match-select cadr)))
