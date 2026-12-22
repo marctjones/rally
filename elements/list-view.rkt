@@ -42,6 +42,7 @@
          (only-in "../look.rkt" text-size fit-text draw-label!) "../private/row-scroll.rkt"
          "../controls/base.rkt")
 (provide list-view list-view-type list-view?
+         column/c
          (contract-out [list-view-rows (-> list-view? rows?)]
                        [list-view-role (-> list-view? symbol?)]
                        [list-view-top (-> list-view? exact-nonnegative-integer?)]
@@ -215,10 +216,17 @@
   (or (and (real? asked) asked)
       (+ (look-ref (element-look el) 'control-height 24) (if (menu? el) 4 0))))
 
-;; Columns: #f, or a list of (list heading width), the first the label's, the rest the source's
-;; cells; a width of #f takes what the fixed ones leave. A heading row shows when any heading is
+;; Columns: #f, or a list of (list heading width) or (list heading width align), the first the label's, the rest the
+;; source's cells; a width of #f takes what the fixed ones leave. align is 'start, 'center or 'end, for a heading and
+;; what is under it (rally #304). A heading row shows when any heading is
 ;; non-empty (a plain list only).
+(define column/c
+  (let ([width/c (or/c #f (>/c 0))])
+    (or/c (list/c string? width/c) (list/c string? width/c (or/c 'start 'center 'end)))))
 (define (columns el) (and (not (measured? el)) (property el 'columns)))
+(define (column-align c) (if (pair? (cddr c)) (caddr c) 'start))
+(define (aligned c room used)          ; how far in something so wide starts
+  (case (column-align c) [(start) 0] [(center) (max 0 (floor (/ (- room used) 2)))] [else (max 0 (- room used))]))
 (define (header-h el)
   (define cs (columns el))
   (if (and cs (for/or ([c (in-list cs)]) (positive? (string-length (car c))))) (row-h el) 0))
@@ -678,13 +686,14 @@
             (define label-end (if spans (+ (car (car spans)) (cdr (car spans)) (- gap)) (- w inset dw)))
             (define shown (fit-text label (max 0 (- label-end x2)) rfont))
             (define-values (tw th) (text-size shown rfont))
-            (draw-label! g shown (x-of x2 tw) (+ ry (floor (/ (- rh th) 2))) rfont ink)
+            (define in (if spans (aligned (car (columns el)) (- label-end x2) tw) 0))
+            (draw-label! g shown (x-of (+ x2 in) tw) (+ ry (floor (/ (- rh th) 2))) rfont ink)
             (when spans
               (define cell-ink (if (or sel? dim? (not on?)) ink (look-ref (hash-ref looks 'detail) 'foreground ink)))
-              (for ([c (in-list (source-cells s it))] [span (in-list (cdr spans))])
+              (for ([c (in-list (source-cells s it))] [span (in-list (cdr spans))] [column (in-list (cdr (columns el)))])
                 (define cs (fit-text c (max 0 (- (cdr span) gap)) rfont))
                 (define-values (cw ch) (text-size cs rfont))
-                (draw-label! g cs (x-of (car span) cw) (+ ry (floor (/ (- rh ch) 2))) rfont cell-ink)))
+                (draw-label! g cs (x-of (+ (car span) (aligned column (- (cdr span) gap) cw)) cw) (+ ry (floor (/ (- rh ch) 2))) rfont cell-ink)))
             (when detail
               (define-values (sw sh) (text-size detail rfont))
               (draw-label! g detail (x-of (- w inset sw) sw) (+ ry (floor (/ (- rh sh) 2))) rfont
@@ -714,17 +723,21 @@
     (for ([c (in-list (columns el))] [span (in-list (column-spans el w))] [i (in-naturals)])
       ;; the sorted column's heading has a mark after it: up for ascending
       (define mark (and now (eqv? (car now) i) (if (eq? (cdr now) 'ascending) 'chevron-up 'chevron-down)))
-      (define t (fit-text (car c) (max 0 (- (cdr span) gap (if mark (+ chevron 4) 0))) font))
+      (define mark-w (if mark (+ chevron 4) 0))
+      (define t (fit-text (car c) (max 0 (- (cdr span) gap mark-w)) font))
       (define-values (cw ch) (text-size t font))
-      (draw-label! g t (x-of (car span) cw) (floor (/ (- hh ch) 2)) font ink)
+      (define x (+ (car span) (aligned c (- (cdr span) gap) (+ cw mark-w))))
+      (draw-label! g t (x-of x cw) (floor (/ (- hh ch) 2)) font ink)
       (when mark
-        (draw-icon! g mark (x-of (+ (car span) cw 4) chevron) (floor (/ (- hh chevron) 2)) chevron ink))
+        (draw-icon! g mark (x-of (+ x cw 4) chevron) (floor (/ (- hh chevron) 2)) chevron ink))
       (when (and focused (eqv? i (heading-on el)))
         (draw-focus-ring* g (- (x-of (car span) (cdr span)) 4) 4 (- (cdr span) 2) (- hh 8) look)))
     (define line (look-ref look 'border #f))
     (when line (fill-rect! g line 0 (- hh 1) w 1)))
-  (when (and (zero? (rows-count rs)) (property el 'empty))
-    (define t (fit-text (property el 'empty) (max 0 (- w (* 2 inset))) font))
+  (define nothing (and (zero? (rows-count rs))
+                       (or (and (rows-arriving? rs) (property el 'empty-while-arriving)) (property el 'empty))))
+  (when nothing
+    (define t (fit-text nothing (max 0 (- w (* 2 inset))) font))
     (define-values (ew eh) (text-size t font))
     (draw-label! g t (if rtl? (- w inset ew) inset) (+ (header-h el) (floor (/ (- (row-h el) eh) 2))) font
                 (look-ref (hash-ref looks 'detail) 'foreground (look-ref look 'foreground))))
@@ -1243,8 +1256,9 @@
                          [drag-row #f #:contract (or/c #f (procedure-arity-includes/c 1))]
                          [drop-row #f #:contract (or/c #f row-drop?)]
                          [row-height #f measure paint #:contract (or/c #f (>/c 0) 'content (procedure-arity-includes/c 1))]
-                         [columns #f measure paint #:contract (or/c #f (listof (list/c string? (or/c #f (>/c 0)))))]
+                         [columns #f measure paint #:contract (or/c #f (listof column/c))]
                          [empty #f paint #:contract (or/c #f string?)]
+                         [empty-while-arriving #f paint #:contract (or/c #f string?)]
                          [on-select #f #:contract (or/c #f (takes/c (-> any/c any)))]
                          [on-activate #f #:contract (or/c #f (takes/c (-> any/c any)))]
                          [on-expand #f #:contract (or/c #f (takes/c (-> any/c boolean? any)))]
@@ -1269,7 +1283,8 @@
   ;; 'select takes a row's key, so a row that is not in view can be chosen and shown
   #:semantics (lambda (el)
                 (semantics #:role (list-view-role el)
-                           #:states (if (many? el) '(multi-selectable) '())
+                           #:states (append (if (many? el) '(multi-selectable) '())
+                                            (if (rows-arriving? (list-view-rows el)) '(busy) '()))
                            #:actions (hasheq 'select (lambda (key) (list-view-select! el key)))))
   ;; a list of several takes Select All from a menu, as it takes the shortcut
   #:edits (lambda (el) (if (and (many? el) (element-enabled? el)) (hasheq 'select-all (positive? (n-rows el))) (hasheq)))

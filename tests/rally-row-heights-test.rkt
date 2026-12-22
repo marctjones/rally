@@ -147,3 +147,19 @@
 
 (test-case "'content needs #:row"
   (check-exn #rx"needs #:row" (lambda () (shown (list-view #:grow 1 #:row-height 'content #:source (list-source '(a)))))))
+
+(test-case "rows that arrive in batches (rally #153) leave the place, the selection and the end in order"
+  (define data (mutable-items (range 20)))
+  (define el (content-list (list-source data #:label number->string)))
+  (define hl (shown el))
+  (headless-key! hl 'end)
+  (define-values (top y) (values (list-view-top el) (y-of el 19)))
+  (for ([batch 5])
+    (apply items-append! data (range (+ 20 (* batch 1000)) (+ 20 (* (add1 batch) 1000))))
+    (headless-frame! hl))
+  (check-equal? (list (list-view-top el) (y-of el 19) (property el 'selected)) (list top y 19))
+  ;; a placeholder's row takes the height of what comes in its place
+  (items-set! data 19 6000) (signal-set! (height-signal 6000) 60) (settle! hl)
+  (check-equal? (list (list-view-top el) (y-of el 19) (rect-h (list-view-row-rect el 19))) (list top y 60))
+  (headless-key! hl 'end)
+  (check-equal? (rect-bottom (list-view-row-rect el 5019)) 200))
