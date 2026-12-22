@@ -59,6 +59,7 @@
        (when (and (has-state? el 'pressed) (element-enabled? el))
          (when (has-state? el 'hover) (act!))
          (element-wake! el interval again #:from now)))
+     (claim-press! el)   ; held, it goes on where the pointer moves: no drag of what it is in
      (act!)
      (element-wake! el delay again #:from (event-time e))
      #t]))

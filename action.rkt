@@ -14,7 +14,8 @@
 ;;                 menu's check mark and a toolbar's toggle follow. 'none, the default: not a check item
 ;;       edit      #f, or which standard editing command it is: 'copy 'cut 'paste 'select-all 'undo 'redo. Chosen
 ;;                 from a menu or by its shortcut there, it goes first to the element with the focus, so Copy
-;;                 copies from the text field the person is in; run is for when that has no use for it
+;;                 copies from the text field the person is in; run is for when that has no use for it, and may be
+;;                 left out: the command is then not enabled there
 ;;       icon      #f or an icon's name (icon.rkt), shown by a toolbar and in drawn menus
 ;;       run       a thunk
 ;;   (save)        an action is a procedure of no arguments: applying it runs it through the invoker
@@ -24,28 +25,21 @@
 ;;
 ;; Two actions are equal? when their fields are, the procedure and an enabled? signal by identity:
 ;; giving an element the same action again is no change.
-(require racket/contract/base "invoker.rkt" "signal.rkt" (only-in "icon.rkt" icon-name?))
-(define key/c (or/c char? symbol?))
-(define modifier/c (or/c 'shift 'control 'alt 'meta))
-(define (key-list? v)
-  (and (list? v) (pair? v)
-       (let ([r (reverse v)])
-         (and ((or/c char? symbol?) (car r))
-              (for/and ([m (in-list (cdr r))]) (and (memq m '(shift control alt meta)) #t))))))
-(define shortcut/c (or/c key/c key-list?))
+(require racket/contract/base "invoker.rkt" "signal.rkt" (only-in "keys.rkt" key-spec/c) (only-in "icon.rkt" icon-name?))
+(define shortcut/c key-spec/c)
 (define edit/c (or/c 'copy 'cut 'paste 'select-all 'undo 'redo))
 (define edits/c (hash/c edit/c boolean? #:immutable #t #:flat? #t))
 (provide
  (contract-out
-  [action (->* (symbol? string? #:run (-> any))
-               (#:keys (listof shortcut/c) #:enabled? (or/c boolean? signal?)
+  [action (->* (symbol? string?)
+               (#:run (-> any) #:keys (listof shortcut/c) #:enabled? (or/c boolean? signal?)
                 #:checked? (or/c 'none boolean? signal?) #:icon (or/c #f icon-name?)
                 #:edit (or/c #f edit/c))
                action?)]
   [action? (-> any/c boolean?)]
   [action-id (-> action? symbol?)]
   [action-title (-> action? string?)]
-  [action-keys (-> action? (listof key-list?))]
+  [action-keys (-> action? (listof (and/c pair? shortcut/c)))]
   [action-enabled? (-> action? (or/c boolean? signal?))]
   [action-enabled-now? (-> action? boolean?)]
   [action-checked? (-> action? (or/c 'none boolean? signal?))]
@@ -64,9 +58,11 @@
   #:property prop:object-name (lambda (a) (action*-id a))
   #:property prop:procedure (lambda (a) (perform a)))
 
-(define (action id title #:keys [keys '()] #:enabled? [enabled? #t] #:run run
+(define (action id title #:keys [keys '()] #:enabled? [enabled? #t] #:run [run #f]
                 #:checked? [checked? 'none] #:icon [icon #f] #:edit [edit #f])
-  (action* id title (for/list ([k (in-list keys)]) (if (list? k) k (list k))) enabled? run checked? icon edit))
+  (unless (or run edit)
+    (raise-arguments-error 'action "needs #:run, or an #:edit for the element with the focus to do" "id" id "title" title))
+  (action* id title (for/list ([k (in-list keys)]) (if (list? k) k (list k))) (and run enabled?) (or run void) checked? icon edit))
 (define action? action*?)
 (define action-id action*-id)
 (define action-title action*-title)
@@ -126,6 +122,12 @@
       (perform save)
       (perform void 1 2))
     (check-equal? calls 3))
+
+  (test-case "an editing command may leave what it does to the element with the focus"
+    (define copy (action 'copy "Copy" #:edit 'copy))
+    (check-equal? (map (lambda (edits) (action-ready? copy edits)) (list (hasheq) (hasheq 'copy #t) (hasheq 'copy #f))) '(#f #t #f))
+    (check-true (action-offered? copy))
+    (check-exn #rx"needs #:run" (lambda () (action 'nothing "Nothing"))))
 
   (test-case "keys are lists, and the name in a printed value or an error is the id"
     (check-equal? (action-keys save) '((meta #\s) (f2)))
