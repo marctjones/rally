@@ -115,6 +115,28 @@ jobs:
             packages/*.CHECKSUM
           if-no-files-found: error
 
+  # One time only, for Marc: the open source notices that the runners' own Windows and macOS have on their disks. Nothing waits for
+  # it and it fails nothing. The files are Microsoft's and Apple's, so they are kept for a day and never go to a release.
+  notices:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm, macos-latest, macos-15-intel]
+    name: the system's notices (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Collect
+        run: $(command -v python || command -v python3) .github/runner-notices.py system-notices
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: system-notices-${{ matrix.os }}
+          path: system-notices
+          retention-days: 1
+
   load:
     needs: [build, skia]
     strategy:
