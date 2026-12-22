@@ -1805,7 +1805,11 @@ point of the view, or @racket[#f] where there is none: for an application that h
 row of an item, and answers the action or @racket[#f]; @racket[on-drop] hears where it was dropped. The top quarter of a row
 asks @racket['before], the bottom quarter @racket['after] and between them @racket['on]; what @racket[over] refuses, the list
 asks the next best of. So a list that is only put in order refuses @racket['on], and a tree of folders refuses the other two.
-Below the last row is @racket['after] the last, and an empty list is @racket['on] with an item of @racket[#f]. The list draws
+Below the last row is @racket['after] the last, and an empty list is @racket['on] with an item of @racket[#f]. In a tree
+a place is among a row's siblings, with two rules of its own. After an open branch that shows children, the line is above
+its first child, and @racket['before] that child is what is asked. After the last row of a branch, the line could be in
+the branch or after a branch that ends there: how far left the pointer is says which, one step of the indent for each
+level, so something can be put after the last open branch of a tree. The list draws
 a line between two rows, or a frame round one, where the drop would go, and a closed branch of a tree that a drag rests on
 opens.
 

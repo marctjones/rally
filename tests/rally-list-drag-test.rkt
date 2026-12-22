@@ -2,7 +2,8 @@
 ;; Dragging a row of a list or a tree, and dropping before, on or after one (rally #247).
 (require rackunit racket/list
          "../drag.rkt" "../element.rkt" "../geom.rkt" "../root.rkt" "../layout.rkt" "../items.rkt" "../item-source.rkt"
-         "../elements/list-view.rkt" "../elements/text.rkt" "../elements/button.rkt" "../host/headless.rkt" "../theme/default.rkt")
+         "../elements/list-view.rkt" "../elements/text.rkt" "../elements/button.rkt" "../host/headless.rkt" "../theme/default.rkt"
+         racket/class)
 
 (define (show el [h 200]) (define hl (make-headless (column el) #:width 300 #:height h #:theme light-theme)) (headless-frame! hl) hl)
 ;; A press at (x, y) that moves far enough to drag, to (tx, ty), and is released there unless hold? is given.
@@ -108,3 +109,90 @@
   (check-equal? heard '(copy #f on))
   (check-equal? (list-view-row-at from 40 30) 1)
   (check-false (list-view-row-at from 40 55)))
+
+(define (tree-with heard #:rows [row-height 20] #:height [height #f])
+  (define kids (hasheq 'a '(a1 a2) 'b '(b1) 'b1 '(deep)))
+  (define el
+    (list-view #:row-height row-height #:grow 1 #:expanded (hash 'a #t 'b #t 'b1 #t)
+               #:source (tree-source '(a b) (lambda (it) (hash-ref kids it '())))
+               #:drag-row (lambda (item) (drag (drag-data #:value item)))
+               #:drop-row (row-drop #:over (lambda (e item place) (and (not (eq? place 'on)) 'move))
+                                    #:on-drop (lambda (e action item place) (heard (list item place))))))
+  el)
+
+(test-case "in a tree a place is among siblings: after an open branch is before its first child, and how far left says which branch a drop at the end of one is after"
+  (define heard '())
+  (define el (tree-with (lambda (v) (set! heard (cons v heard)))))
+  (define hl (show el))
+  ;; rows: a, a1, a2, b, b1, deep
+  (check-equal? (rows-count (list-view-rows el)) 6)
+  (drag! hl 80 (mid-row 5) 80 (+ 0 18))                 ; the lower edge of a, which is open
+  (check-equal? (car heard) '(a1 before))
+  (drag! hl 80 (mid-row 5) 80 (+ 20 18))                ; the lower edge of a1: among a's children
+  (check-equal? (car heard) '(a1 after))
+  (drag! hl 80 (mid-row 5) 80 (+ 40 18))                ; the lower edge of a2, the last of a, well to the right
+  (check-equal? (car heard) '(a2 after))
+  (drag! hl 80 (mid-row 5) 10 (+ 40 18))                ; and at the left: b is below, a top-level row, so after a
+  (check-equal? (car heard) '(a after))
+  (drag! hl 80 (mid-row 0) 80 (+ 100 18))               ; the lower edge of deep, the last row of all, to the right
+  (check-equal? (car heard) '(deep after))
+  (drag! hl 80 (mid-row 0) 30 (+ 100 18))               ; a step to the left: after b1
+  (check-equal? (car heard) '(b1 after))
+  (drag! hl 80 (mid-row 0) 10 150)                      ; below every row, at the left: after b, the open last branch
+  (check-equal? (car heard) '(b after)))
+
+(define (pixel hl x y)
+  (define px (make-bytes 4))
+  (send (headless-bitmap hl) get-argb-pixels x y 1 1 px)
+  (bytes->list px))
+
+(test-case "the list draws where the drop would go, and takes it away when the drag ends"
+  (define el
+    (list-view #:row-height 20 #:grow 1 #:source (list-source '(a b c d))
+               #:drag-row (lambda (item) (drag (drag-data #:value item) #:within-window? #t))
+               #:drop-row (row-drop #:over (lambda (e item place) 'move) #:on-drop void)))
+  (define hl (show el))
+  (define before-line (pixel hl 150 40)) (define before-frame (pixel hl 150 61))
+  (drag! hl 40 (mid-row 0) 40 (+ 20 18) #:hold? #t)     ; the lower edge of b: a line between b and c
+  (check-not-equal? (pixel hl 150 40) before-line)
+  (headless-move! hl 40 (mid-row 3))                     ; the middle of d: a frame round it
+  (check-equal? (pixel hl 150 40) before-line "the line is gone")
+  (check-not-equal? (pixel hl 150 61) before-frame)
+  (headless-up! hl 40 (mid-row 3))
+  (headless-frame! hl)
+  (check-equal? (pixel hl 150 61) before-frame))
+
+(test-case "a list that is scrolled tells the row under the pointer, and a drag held at its edge scrolls it"
+  (define heard #f)
+  (define el
+    (list-view #:row-height 20 #:grow 1 #:source (list-source (build-list 100 values))
+               #:drag-row (lambda (item) (drag (drag-data #:value item)))
+               #:drop-row (row-drop #:over (lambda (e item place) (and (not (eq? place 'on)) 'move))
+                                    #:on-drop (lambda (e action item place) (set! heard (list item place))))))
+  (define hl (show el))
+  (list-view-scroll-to! el 49)
+  (headless-frame! hl)
+  (define top (list-view-top el))
+  (check-true (> top 20))
+  (drag! hl 40 (mid-row 1) 40 (+ (* 3 20) 2))
+  (check-equal? heard (list (+ top 3) 'before))
+  (drag! hl 40 (mid-row 1) 40 195 #:hold? #t)            ; held at the lower edge
+  (headless-tick! hl 100) (headless-tick! hl 200) (headless-tick! hl 300)
+  (check-true (> (list-view-top el) top) "the drag scrolled the list")
+  (define now-top (list-view-top el))
+  (headless-up! hl 40 195)
+  (check-equal? (car heard) (+ now-top 9) "the row there now"))
+
+(test-case "a plain row element that was kept for the press is asked for again when the press becomes a drag"
+  (define selected (box #f))
+  (define el
+    (list-view #:row-height 20 #:grow 1 #:source (list-source '(a b))
+               #:on-select (lambda (k) (set-box! selected k))
+               #:row (lambda (item selected?) (text (format "~a~a" item (if selected? "!" ""))))
+               #:drag-row (lambda (item) (drag (drag-data #:value item)))))
+  (define hl (show el))
+  (headless-down! hl 40 (mid-row 1))
+  (headless-move! hl 52 (mid-row 1))
+  (check-true (and (root-dragged (headless-root hl)) #t))
+  (check-equal? (property (second (element-children el)) 'text) "b!" "the selected row's element is the new one")
+  (void (headless-up! hl 52 (mid-row 1))))
