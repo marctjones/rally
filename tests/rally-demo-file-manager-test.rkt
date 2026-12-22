@@ -100,7 +100,7 @@
     (define (path name) (simplify-path (build-path top name)))
     (define (dragged name)
       ((property (handle-element (find w #:role 'list #:name "Files")) 'drag-row)
-       (findf (lambda (e) (equal? (entry-path e) (path name))) (read-folder (simplify-path top)))))
+       (entry (path name) #f 0 0)))
     (click! (file w "a.txt"))
     (click! (file w "big.bin") #:mods '(shift))
     (check-true (says? w "2 of 4 chosen, 1.5 KB"))
@@ -121,11 +121,16 @@
 
 (test-case "a slow folder does not hold up the window, and its files come when they do"
   (define gate (make-semaphore))
-  (define (slow path) (when (regexp-match? #rx"letters$" (path->string path)) (semaphore-wait gate)) (read-folder path))
+  (define (slow path found!)          ; one file of letters comes, and the others when the gate opens
+    (define left 1)
+    (read-folder path (lambda (e)
+                        (when (and (zero? left) (regexp-match? #rx"letters$" (path->string path))) (semaphore-wait gate))
+                        (set! left 0)
+                        (found! e))))
   (with-files (w top #:read slow)
     (until w "the first folder" (lambda () (says? w "4 items")))
     (click! (folder w "letters"))
-    (check-equal? (files w) '())
+    (until w "the first of its files" (lambda () (= (length (files w)) 1)))
     (check-true (says? w "Reading…"))
     (click! (folder w "pictures"))
     (until w "the other folder" (lambda () (says? w "0 items")))
@@ -134,7 +139,7 @@
     (until w "the slow one" (lambda () (starts? (files w) "old" "new.txt")))))
 
 (test-case "a folder that cannot be read says so, and the window goes on"
-  (define (locked path) (if (regexp-match? #rx"letters$" (path->string path)) (error "no") (read-folder path)))
+  (define (locked path found!) (if (regexp-match? #rx"letters$" (path->string path)) (error "no") (read-folder path found!)))
   (with-files (w top #:read locked)
     (until w "the first folder" (lambda () (says? w "4 items")))
     (click! (folder w "letters"))

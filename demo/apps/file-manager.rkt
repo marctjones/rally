@@ -1,32 +1,33 @@
 #lang racket/base
 ;; File Manager: a tree of folders beside what is in the one chosen. It only looks: nothing here changes a file.
-;; An example of data that comes slowly: a folder is read on a thread of its own, the tree and the list follow what has
-;; come, and the window stays live however long a disk or a server takes.
+;; An example of data that comes slowly: a folder is read on a thread of its own (rally/arriving), the tree and the list
+;; show what has come so far, and the window stays live however long a disk or a server takes.
 ;;
 ;;   racket demo/apps/file-manager.rkt [folder]      your home folder when none is given
 ;;
 ;; A double click opens a document in the program it belongs to, but never runs a program. A file can be dragged out of
 ;; the list, to a program that takes files.
 (require racket/contract/base racket/file racket/list racket/match racket/path racket/set racket/string
-         "../../action.rkt" "../../drag.rkt" "../../edit-menu.rkt" "../../element.rkt" "../../host/window.rkt" "../../item-source.rkt" "../../items.rkt" "../../layout.rkt" "../../menu-bar.rkt"
+         "../../action.rkt" "../../arriving.rkt" "../../drag.rkt" "../../edit-menu.rkt" "../../element.rkt" "../../host/window.rkt" "../../item-source.rkt" "../../items.rkt" "../../layout.rkt" "../../menu-bar.rkt"
          "../../root.rkt" "../../signal.rkt" "../../controls/icon-button.rkt" "../../controls/simple.rkt" "../../controls/tree.rkt"
          "../../elements/list-view.rkt" "../../elements/split-pane.rkt"
          "../../rally-platform/rally/platform/files.rkt")
 (provide (contract-out
           [struct entry ([path path?] [folder? boolean?] [size (or/c #f exact-nonnegative-integer?)] [seconds (or/c #f exact-integer?)])]
-          [read-folder (-> path? (listof entry?))]
-          [open-file-manager (->* () (path-string? #:read (-> path? (listof entry?))) any/c)]))
+          [read-folder (-> path? (-> entry? any) any)]
+          [open-file-manager (->* () (path-string? #:read (-> path? (-> entry? any) any)) any/c)]))
 
 ;; ---- what is on the disk ----------------------------------------------------------------------------
 
 ;; size and seconds (when it was last changed) are #f where the system does not say.
 (struct entry (path folder? size seconds) #:transparent)
 
-(define (read-folder folder)
-  (for/list ([p (in-list (directory-list folder #:build? #t))])
+;; Gives each entry to found! as soon as it knows it.
+(define (read-folder folder found!)
+  (for ([p (in-list (directory-list folder #:build? #t))])
     (define folder? (directory-exists? p))
     (define (ask what) (with-handlers ([exn:fail:filesystem? (lambda (_) #f)]) (what p)))     ; a link to nothing
-    (entry p folder? (and (not folder?) (ask file-size)) (ask file-or-directory-modify-seconds))))
+    (found! (entry p folder? (and (not folder?) (ask file-size)) (ask file-or-directory-modify-seconds)))))
 
 (define (entry-name e)
   (define name (file-name-from-path (entry-path e)))
@@ -76,8 +77,9 @@
 ;; ---- the window -------------------------------------------------------------------------------------
 
 ;; A folder that has been looked into. entries: what is in it, as far as is known; folders and files: the same for the tree
-;; and for the list. news: 'unread, 'reading, 'read, or a string that says why it could not be.
-(struct place (entries folders files news))
+;; and for the list.
+(struct place (entries folders files))
+(define (place-state p) (arriving-items-state (place-entries p)))
 
 (define (open-file-manager [start (find-system-path 'home-dir)] #:read [read-in read-folder])
   (define top (signal (plain start)))            ; the folder at the top of the tree
@@ -96,21 +98,14 @@
   (define (place-of path)
     (hash-ref! places path
                (lambda ()
-                 (define entries (mutable-items))
+                 (define entries (arriving-items))
                  (define some (items-filter shown? entries))
-                 (place entries (items-sort (key<? by-name) (items-filter entry-folder? some) #:key sort-key) (items-sort less? some #:key sort-key) (signal 'unread)))))
+                 (place entries (items-sort (key<? by-name) (items-filter entry-folder? some) #:key sort-key) (items-sort less? some #:key sort-key)))))
   (define (read! path)
-    (match-define (place entries _ _ news) (place-of path))
-    (unless (eq? (signal-peek news) 'reading)
-      (signal-set! news 'reading)
-      (thread #:pool 'own          ; a call to the system that takes long holds up this thread alone
-              (lambda ()
-                (define found (with-handlers ([exn:fail? values]) (read-in path)))
-                (call-soon (lambda ()
-                             (signal-set! news (if (exn? found) "This folder cannot be read." 'read))
-                             (items-reset! entries (if (exn? found) '() found))))))
-      (void)))
-  (define (read-once! path) (when (eq? (signal-peek (place-news (place-of path))) 'unread) (read! path)))
+    (define p (place-of path))
+    (items-fetch! (place-entries p) (lambda (found!) (read-in path found!))
+                  #:keep? (eq? (signal-peek (place-state p)) 'done)))        ; a refresh
+  (define (read-once! path) (when (eq? (signal-peek (place-state (place-of path))) 'idle) (read! path)))
 
   ;; ---- going about
   (define (go! path)
@@ -181,18 +176,19 @@
           #:label entry-name #:item-key entry-path #:icon (lambda (e) 'folder)
           #:leaf? (lambda (e)          ; not known until it has been read
                     (define p (place-of (entry-path e)))
-                    (and (not (memq (signal-peek (place-news p)) '(unread reading))) (zero? (items-count (place-folders p)))))
+                    (and (not (memq (signal-peek (place-state p)) '(idle arriving))) (zero? (items-count (place-folders p)))))
           #:name "Folders" #:expanded open #:selected here
           #:on-select (lambda (e) (go! (entry-path e)))
           #:on-expand (lambda (e open?)
                         (define p (entry-path e))
                         (when open? (read-once! p))
                         (signal-update! open (lambda (o) (if open? (hash-set o p #t) (hash-remove o p)))))))
-  (define news           ; what there is to say in place of the files
+  (define news           ; what there is to say of how the reading goes
     (computed (lambda ()
-                (match (signal-ref (place-news (place-of (signal-ref here))))
-                  [(? string? why) why]
-                  ['read #f]
+                (define p (place-of (signal-ref here)))
+                (match (signal-ref (place-state p))
+                  [(? exn?) "This folder cannot be read."]
+                  ['done #f]
                   [_ "Reading…"]))))
   (define files
     (list-view #:name "Files" #:grow 1
@@ -208,8 +204,8 @@
                #:selected-keys chosen #:on-select-keys choose-entries!
                #:on-activate open-entry!
                #:drag-row (lambda (e)         ; all that are chosen, when it is one of them
-                             (define es (chosen-in-order))
-                             (define paths (map entry-path (if (member e es) es (list e))))
+                             (define among? (set-member? (signal-peek chosen) (entry-path e)))
+                             (define paths (map entry-path (if among? (chosen-in-order) (list e))))
                              (drag (drag-data #:text (string-join (map path->string paths) "\n") #:files paths) #:actions '(copy)))))
   (define about
     (computed (lambda ()
@@ -234,6 +230,8 @@
   (set-menu-bar! (menu-bar (bar-menu "&File" open-chosen choose up refresh)
                            (bar-menu "&Edit" copy-path (edit-menu #:commands '(select-all)))
                            (bar-menu "&View" show-hidden)))
+  (while-attached! files
+    (lambda () (lambda () (for ([p (in-hash-values places)]) (items-fetch-stop! (place-entries p))))))
   (while-attached! files
     (lambda () (signal-observe! here (lambda (p) (set-window-title! window (title-of p))))))
   (look-into! (signal-peek top))
