@@ -56,6 +56,7 @@
     [(pointer-down)
      (cond
        [(eq? (pointer-event-button e) 'left)
+        (claim-press! el)
         ;; a press on the thumb takes hold of it where it is; one on the track brings it there
         (define off (- (middle el) (along el e)))
         (define held (if (<= (abs off) (/ thumb 2)) off 0))
