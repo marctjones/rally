@@ -2,7 +2,7 @@
 ;; The gallery's pages of data: lists, trees and the data grid. Each shows far more rows than fit, since only those in
 ;; view are made.
 (require racket/contract/base racket/list racket/string
-         "page.rkt" "../../element.rkt" "../../geom.rkt" "../../signal.rkt" "../../layout.rkt" "../../item-source.rkt" "../../items.rkt" "../../elements/button.rkt" "../../elements/text.rkt" "../../grid-source.rkt" "../../root.rkt"
+         "page.rkt" "../../element.rkt" "../../geom.rkt" "../../signal.rkt" "../../layout.rkt" "../../item-source.rkt" "../../items.rkt" "../../elements/button.rkt" "../../elements/image.rkt" "../../elements/text.rkt" "../../grid-source.rkt" "../../root.rkt"
          "../../controls/simple.rkt" "../../controls/tree.rkt" "../../controls/data-grid.rkt"
          "../../elements/list-view.rkt" "../../drag.rkt" "../../elements/grid-view.rkt" "../../elements/text-field.rkt" "../../host/headless.rkt")
 (provide (contract-out [data-pages (listof page?)]))
@@ -219,6 +219,9 @@
 
 (struct task (number title done?) #:transparent)
 
+;; A row of inputs cannot hold a control yet (rally #308), so a row's checkbox is a button with a checkbox's mark.
+(define (draw-done g w h look) (draw-check-mark g w h look #:checked? #t))
+(define (draw-open g w h look) (draw-check-mark g w h look #:checked? #f))
 (define (rows-view)
   (define next 4)
   (define tasks (mutable-items (list (task 1 "Write the report" #t) (task 2 "Send it to Ada" #f) (task 3 "Book the room" #f))))
@@ -228,7 +231,8 @@
     (inputs stack-type #:orientation 'horizontal #:gap 8 #:align 'center
             (inputs button-type #:key 'done #:toggle? #t #:checked? (task-done? t) #:style 'checkbox #:role 'checkbox #:min-width 0
                     #:name (string-append "Done: " (task-title t))
-                    #:on-change (lambda (on?) (items-set! tasks (where t) (struct-copy task t [done? on?]))))
+                    #:on-change (lambda (on?) (items-set! tasks (where t) (struct-copy task t [done? on?])))
+                    (inputs canvas-type #:aspect 1 #:look-from 'box #:draw (if (task-done? t) draw-done draw-open)))
             (inputs text-type (task-title t) #:grow 1 #:style-class (if (task-done? t) 'secondary #f))
             (inputs button-type #:key 'remove (inputs text-type "Remove")
                     #:name (string-append "Remove: " (task-title t))

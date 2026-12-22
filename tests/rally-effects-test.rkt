@@ -255,9 +255,9 @@
   (headless-move! hl 300 250)
   (check-whole hl "left")
   (check-equal? (bytes-of (headless-bitmap hl)) before)
-  ;; the shadow follows the button's box, inside its bounds
-  (define o ((element-type-outline button-type) b 60 30))
-  (check-equal? (rect-x o) 3))
+  ;; the shadow follows the button's box, which is in the middle of a taller button
+  (define o ((element-type-outline button-type) b 60 40))
+  (check-equal? (list (rect-x o) (rect-w o) (* 2 (rect-y o))) (list 0 60 (- 40 (rect-h o)))))
 
 (test-case "a style's transition covers a gradient, a shadow and an opacity, and the window is whole all the way"
   (define line (linear-gradient (list (cons 0 'stroke) (cons 1 'accent))))

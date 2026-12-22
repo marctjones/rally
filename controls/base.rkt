@@ -11,7 +11,7 @@
 ;;
 ;;   look-properties                 the properties below, for a control's #:properties
 ;;   (element-look el [part])   the resolved look; with a part, that part's element-style rules
-(require racket/list racket/draw racket/contract/base "../gfx.rkt" (only-in "../look.rkt" text-size fit-text draw-label! focus-width) "../property.rkt" "../private/constructor.rkt" "../private/element.rkt" "../theme.rkt" "../style.rkt" "../root.rkt" "../moving.rkt")
+(require racket/list racket/draw racket/contract/base "../gfx.rkt" (only-in "../look.rkt" text-size fit-text draw-label! focus-width focus-margin) "../property.rkt" "../private/constructor.rkt" "../private/element.rkt" "../theme.rkt" "../style.rkt" "../root.rkt" "../moving.rkt")
 ;; Only that it is an immutable hash: a painter is handed one many times a frame.
 (define look/c (and/c hash? immutable?))
 (define box-drawer/c (-> gfx? real? real? real? real? look/c any))
@@ -24,6 +24,7 @@
   [draw-focus-ring* box-drawer/c]
   [draw-text-in (->* (gfx? string? real? real? real? real? look/c) (#:center? any/c #:end? any/c) any)]
   [focused? (-> element? boolean?)]
+  [ring-overflow (-> element? real?)]
   [control-procedure (->* (symbol? element-type? (listof property-spec?) procedure?) (#:wraps? boolean?) constructor?)]))
 
 ;; background, border: a paint, which is a colour or a gradient (paint.rkt), or the name of a role or an effect of the
@@ -101,6 +102,9 @@
 ;; Whether el draws the focus ring: it has the focus, the person is using the keyboard (root.rkt's note-input!), and it is
 ;; enabled. What says where typing goes (a caret, a field's edge, a grid's active cell) shows for 'focused, however it came.
 (define (focused? el) (and (has-state? el 'focus-visible) (element-enabled? el) #t))
+;; The #:overflow of a type whose painter draws the ring round its whole box. A control's size is its box's, so that boxes,
+;; labels and headings share an edge; the ring goes outside it while it shows (#272).
+(define (ring-overflow el) (if (focused? el) focus-margin 0))
 
 ;; ---- controls as functions -----------------------------------------------------------------------
 

@@ -48,7 +48,7 @@
 ;;                                      what it drew last (docs/DESIGN.md §6 "Drawing"): for a painter that
 ;;                                      draws many parts, each in a clip of its own (a text's rows)
 ;;     #:outline   (el w h -> rect)     the box its look draws, inside its w x h bounds, which its shadow follows;
-;;                                      without it, all of them. A button's leaves room for the focus ring
+;;                                      without it, all of them. A button taller than its box gives the box
 ;;     #:overflow  (el -> px)           how far outside its bounds its painter draws, on every side, by its properties,
 ;;                                      states and style: damage and clips take that in, layout and hits do not
 ;;

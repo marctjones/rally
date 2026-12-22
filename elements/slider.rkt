@@ -12,7 +12,7 @@
 ;; assistive technology.
 ;; Element style 'slider: the part 'track is the line, 'fill the line up to the thumb, 'thumb the thumb and its dot.
 (require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../private/range.rkt"
-         "../semantics.rkt" "../input.rkt" "../controls/base.rkt" (only-in "../look.rkt" focus-margin))
+         "../semantics.rkt" "../input.rkt" "../controls/base.rkt")
 (provide slider slider-type
          (contract-out
           [slider? (-> any/c boolean?)]
@@ -42,7 +42,7 @@
 ;; ---- the pointer ------------------------------------------------------------------------------------
 
 ;; The thumb's middle goes from the first to the second of these along the slider.
-(define (travel extent thumb) (values (+ focus-margin (/ thumb 2)) (max (+ focus-margin (/ thumb 2)) (- extent focus-margin (/ thumb 2)))))
+(define (travel extent thumb) (values (/ thumb 2) (max (/ thumb 2) (- extent (/ thumb 2)))))
 (define (along el e) (if (h? el) (event-x e) (event-y e)))
 (define (extent el) (let ([b (element-bounds el)]) (if (h? el) (rect-w b) (rect-h b))))
 (define (place f a b end?) (+ a (* (if end? (- 1 f) f) (- b a))))
@@ -111,14 +111,14 @@
                               [format #f accessibility #:contract (or/c #f (takes/c (-> rational? string?)))]
                               [on-change #f #:contract (or/c #f (takes/c (-> rational? any)))]))
   #:intrinsic (lambda (el)
-                (define across (+ (thumb-size el) (* 2 focus-margin)))
-                (define along (+ length-at-least (* 2 focus-margin)))
-                (if (h? el) (size along across) (size across along)))
+                (define across (thumb-size el))
+                (if (h? el) (size length-at-least across) (size across length-at-least)))
   #:paint (lambda (el g w h)
             (draw-slider* g (rect 0 0 w h) (fraction el) (element-look el 'track) (element-look el 'fill) (element-look el 'thumb)
                           #:horizontal? (h? el) #:from-end? (from-end? el))
             (when (focused? el)
-              (draw-focus-ring* g focus-margin focus-margin (- w (* 2 focus-margin)) (- h (* 2 focus-margin)) (element-look el))))
+              (draw-focus-ring* g 0 0 w h (element-look el))))
+  #:overflow ring-overflow
   #:hit (lambda (el x y) #t)
   #:on-event on-event
   #:focusable? #t

@@ -57,7 +57,7 @@
 (require racket/contract/base racket/match racket/math racket/string racket/list
          "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../root.rkt" "../input.rkt" "../private/paste.rkt"
          "../grid-source.rkt" "../field-model.rkt" (only-in "../accessibility.rkt" vnode) "../private/scroll-bar.rkt"
-         (only-in "../look.rkt" text-size fit-text draw-label! box-pad-x focus-margin)
+         (only-in "../look.rkt" text-size fit-text draw-label! box-pad-x)
          "../controls/base.rkt" (only-in "text-field.rkt" draw-text-input* text-input-edit text-input-key text-input-arrow text-input-scroll line-break-symbols))
 (define index/c exact-nonnegative-integer?)
 (provide grid-view grid-view-type
@@ -813,9 +813,9 @@
         (values text (field-caret st) from to #f)))
   (define shown* (display-text shown))
   (define-values (tw th) (text-size shown* font))
-  (define ew (max 0 (min (max (rect-w cr) (+ (exact-ceiling tw) (* 2 (+ box-pad-x focus-margin)) 2)) (- w (rect-x cr)))))
+  (define ew (max 0 (min (max (rect-w cr) (+ (exact-ceiling tw) (* 2 box-pad-x) 2)) (- w (rect-x cr)))))
   (define affinity (if comp 'before (hash-ref (data el) 'affinity 'after)))
-  (define scroll (text-input-scroll shown* font #f caret (max 0 (- ew (* 2 (+ box-pad-x focus-margin)))) affinity))
+  (define scroll (text-input-scroll shown* font #f caret (max 0 (- ew (* 2 box-pad-x))) affinity))
   (define caret-rect
     (call-with-translation g (rect-x cr) (rect-y cr)
       (lambda ()

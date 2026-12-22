@@ -300,7 +300,7 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
 - A gradient runs over the box of its shape, or over a number of pixels from one edge, so that the shade along the
   bottom of a button is the same at every size.
 - `shadow`, `shadow-radius` and `opacity` are properties of every element, so an element style can set them by state, and an
-  application can on anything. A shadow follows the type's `#:outline`, which a button's focus margin is outside of.
+  application can on anything. A shadow follows the type's `#:outline`, which is a button's box where the button is taller than it.
 - A shadow is a rounded box blurred three times by a box blur, which is near a Gaussian. What is between the corners is
   the same all along, so one small image, kept by its blur, corners and colour, is drawn as nine pieces at any size: a menu
   that grows a row blurs nothing. A menu's shadow of 220 by 300 takes 2 ms at 2x, and the blur 10 ms, once.
@@ -314,6 +314,9 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   compares each frame with one painted whole.
 - A type whose painter draws outside its bounds says how far with `#:overflow`, by its state and style (a ring round what
   has the focus, #272). The same table holds it, so damage, a repaint boundary's clip and a group take it in.
+- A control's size is its box's, and its focus ring is drawn outside it by that same rule (`ring-overflow` in
+  `controls/base.rkt`, #272). So boxes, labels and headings in a column share an edge, and a `#:gap` is what shows between two
+  boxes. A container that clips cuts the ring of a control at its edge, so it needs a padding of `focus-margin`.
 - A recorded list has both as operations (`shadow` and `opacity`), so a later backend draws them its own way.
 - High contrast has no shadow and plain outlines, by its effects and not by a test in a painter. The default theme uses
   them lightly: an outline for buttons, a shadow for menus, lists in popups and tooltips. One rule in a theme turns a

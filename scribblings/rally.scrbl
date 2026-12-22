@@ -335,7 +335,7 @@ narrowest it can be without cutting anything, or @racket[#f]. A panel passes its
 While the element is pressed it is asked wherever the pointer has got to.
 
 @racket[#:outline] gives the box that the element's look draws, inside its bounds of @racket[w] by @racket[h], when that is
-not all of them, as where there is room for a focus ring. The element's shadow follows it.
+not all of them, as in a button that is taller than its box. The element's shadow follows it.
 
 @racket[#:overflow] says how far outside its bounds the painter draws, on every side, as for a ring round what has the focus.
 It is @racket[0] unless given, and may depend on the element's properties, states and style. Rally then repaints that far out. The
@@ -1165,7 +1165,8 @@ around it, the ring outside a box that has the focus, and a whole surface in one
 theme every time it is used.}
 @deftogether[(@defthing[box-height real?] @defthing[box-pad-x real?] @defthing[text-pad-y real?] @defthing[focus-width real?]
               @defthing[focus-margin real?])]{Measures that no theme changes: a small control's height, the room beside its
-text and the least room below it, the width of the focus ring, and the room to leave around a box for that ring.}
+text and the least room below it, the width of the focus ring, and how far
+outside a box that ring reaches. A container that clips cuts it, so give one that much @racket[#:padding] when controls are at its edge.}
 
 @examples[#:eval ev
 (define-values (w h) (text-size "Quarterly report"))
@@ -2916,6 +2917,9 @@ middle, or with @racket[end?] at the right, where a right-to-left text starts.}
 person last used the keyboard and not the pointer, and it is enabled. A press gives the focus without a ring, and the next
 key shows it. What marks where typing goes, such as a caret or a field's edge, goes by the state @racket['focused] instead, which
 an element with the focus has either way.}
+@defproc[(ring-overflow [el element?]) real?]{The @racket[#:overflow] of a @racket[define-element] whose painter draws the ring
+round the element's whole box: @racket[focus-margin] while @racket[focused?], and else @racket[0]. A control's size is its box's,
+without room for the ring, so that boxes, labels and headings in a column share an edge.}
 
 @examples[#:eval ev
 (define-element tag

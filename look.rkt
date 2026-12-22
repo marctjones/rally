@@ -66,8 +66,8 @@
 (define (list-row-pad) (theme-metric (current-theme) 'list-row-pad))
 (define focus-width 2)              ; the keyboard focus ring, lists and segments alike
 
-;; Room around a control's box for its focus ring: the ring is `focus-width` (2 px) wide, one
-;; pixel outside the box, so a control's canvas is its box plus this much on every side.
+;; How far a control's focus ring reaches outside its box: the ring is `focus-width` (2 px) wide, one pixel outside it.
+;; A control's size is its box's, and it says this as its #:overflow while the ring shows (controls/base.rkt, #272).
 (define focus-margin (+ focus-width 1))
 (define box-height 22)              ; a push button's, a field's and a pop-up's box: macOS's regular size
 (define text-pad-y 3)               ; the least space below text inside a box (the ink runs below the extent)

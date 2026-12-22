@@ -41,7 +41,7 @@
     (lambda (opts pass . kids)
       ;; it roves along its own axis, whichever the caller chose
       (define axis (hash-ref opts '#:orientation 'horizontal))
-      (apply pass stack #:orientation axis #:roving axis #:gap 2 #:padding 4 #:align 'center
+      (apply pass stack #:orientation axis #:roving axis #:gap 4 #:padding 4 #:align 'center
              #:style 'toolbar #:role 'toolbar #:backdrop draw-band
              (for/list ([k (in-list (flatten kids))] #:when k)
                (cond [(action? k) (action-button k)]
