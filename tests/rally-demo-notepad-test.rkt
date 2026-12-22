@@ -2,7 +2,7 @@
 ;; Notepad (demo/apps/notepad.rkt) in a window of the headless host, used as a person uses it: the menus, the keys, the
 ;; dialogs and the files on disk.
 (void (putenv "RALLY_HOST" "headless"))
-(require rackunit racket/file racket/list "../demo/apps/notepad.rkt" "../host/window.rkt" "../test.rkt" (only-in "../keys.rkt" current-key-os) "../accessibility.rkt")
+(require "temp.rkt" rackunit racket/file racket/list "../demo/apps/notepad.rkt" "../host/window.rkt" "../test.rkt" (only-in "../keys.rkt" current-key-os) "../accessibility.rkt")
 
 (define dir (make-temporary-file "rally-notepad-~a" 'directory))
 (define (file name) (build-path dir name))

@@ -2,7 +2,7 @@
 ;; What shows on the screen whatever RALLY_HIDDEN says, apart from cocoa-host-checks.rkt, and run only with
 ;; RALLY_ON_SCREEN=1: a native menu, whose window AppKit makes, and one open panel, which another process of the
 ;; system's makes (#309). The panel is in a new folder with one file, so it shows none of the person's.
-(require rackunit racket/file ffi/unsafe ffi/unsafe/objc
+(require "../temp.rkt" rackunit racket/file ffi/unsafe ffi/unsafe/objc
          "../../layout.rkt" "../../elements/text.rkt" "../../theme/default.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-handle) "../on-screen.rkt" "support.rkt")
 (unless (on-screen? "the check of a native menu and an open panel" #:hidden? #f) (exit 0))
