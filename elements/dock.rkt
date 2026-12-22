@@ -32,7 +32,7 @@
 ;; in pixels, named by the tab of the pane they size. Why primitives and not a composition of split-pane and tabs: those own their position
 ;; and choice and nest their panes, so moving a pane would rebuild or reparent it.
 (require racket/contract/base racket/list racket/match racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt"
-         "../semantics.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" "../icon.rkt" "../dock-layout.rkt"
+         "../semantics.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" (only-in "../drag.rkt" drag drag-data drag-data-value drop-event-data drop-event-x drop-event-y [drop-target make-drop-target]) "../icon.rkt" "../dock-layout.rkt"
          "../private/dock-geometry.rkt" (only-in "../look.rkt" text-size) "../controls/base.rkt"
          (only-in "split-pane.rkt" draw-split-pane*))
 (provide dock dock-type dock-tab dock-tab-type
@@ -73,7 +73,6 @@
 (define pad 10)
 (define close-size 16)
 (define min-tab 48)
-(define drag-start 5)       ; how far a pressed tab moves before it is dragged
 
 ;; The tab's look with a part's rules over it: what the part does not set, its font say, is the tab's.
 (define (part-look t part)
@@ -130,7 +129,6 @@
   (define mods (event-mods e))
   (define moving? (and (memq 'control mods) (memq 'shift mods) (= (length mods) 2)))
   (cond
-    [(and (eq? key 'escape) (data t 'drag)) (end-drag! t) #t]
     [(and moving? (memq key '(left right))) (move! t (if (eq? key 'left) -1 1)) #t]
     [(pair? mods) #f]
     [else
@@ -148,31 +146,20 @@
   (define (over?) (over-close? t (event-x e) (event-y e)))
   (case (event-type e)
     [(pointer-down)
-     (define-values (x y) (in-dock d t e))
      (case (pointer-event-button e)
        [(middle) (data! t 'middle? #t)]
        [(left)
         (data! t 'closing? (over?))
         (unless (over?)
-          (data! t 'press (cons x y))
+          (data! t 'press #t)
           (go! t))])
      #t]
     [(pointer-move)
      (unless (eq? (over?) (data t 'over-close?)) (data! t 'over-close? (over?)) (invalidate! t '(paint)))
-     (define press (data t 'press))
-     (when press
-       (define-values (x y) (in-dock d t e))
-       (when (or (data t 'drag) (> (max (abs (- x (car press))) (abs (- y (cdr press)))) drag-start))
-         (data! t 'drag #t)
-         (aim! d (drop-at d (pane-of t) x y))))
      #t]
     [(pointer-up)
      (cond
        [(eq? (pointer-event-button e) 'middle) (when (data t 'middle?) (close! t))]
-       [(data t 'drag)
-        (define target (data d 'target))
-        (end-drag! t)
-        (when target (report! d (drop-target-edit target)))]
        [(and (data t 'closing?) (over?)) (close! t)]
        ;; a plain click: the focus goes on into the pane, once it is laid out
        [(and (data t 'press) (tab-selected? t)) (data! d 'enter (pane-of t)) (invalidate! d '(measure))])
@@ -181,7 +168,19 @@
     [(key-down) (tab-key t e)]
     [else #f]))
 
-(define (end-drag! t) (data! t 'drag #f) (data! t 'press #f) (aim! (dock-of t) #f))
+;; A tab is dragged as its pane, which only its own dock takes (rally #16). A press on the × drags nothing.
+(struct carried (dock pane))
+(define (tab-drag t x y)
+  (data! t 'press #f)      ; what follows is no click
+  (and (not (over-close? t x y))
+       (drag (drag-data #:value (carried (dock-of t) (pane-of t))) #:actions '(move) #:within-window? #t)))
+(define (dock-target d)
+  (define (at e)
+    (define v (drag-data-value (drop-event-data e)))
+    (and (carried? v) (eq? (carried-dock v) d) (drop-at d (carried-pane v) (drop-event-x e) (drop-event-y e))))
+  (make-drop-target #:over (lambda (e) (define target (at e)) (aim! d target) (and target 'move))
+                    #:on-leave (lambda () (aim! d #f))
+                    #:on-drop (lambda (e action) (define target (at e)) (when target (report! d (drop-target-edit target))))))
 (define (aim! d target)
   (unless (equal? target (data d 'target))
     (data! d 'target target)
@@ -222,6 +221,7 @@
   #:intrinsic tab-intrinsic
   #:paint tab-paint
   #:on-event tab-event
+  #:drag tab-drag
   #:focusable? tab-selected?      ; one stop in the Tab order for each strip
   #:role 'tab
   #:semantics (lambda (t)
@@ -352,7 +352,7 @@
     (define-values (x y) (in-dock (dock-of v) v e))
     (if across? x y))
   (case (event-type e)
-    [(pointer-down) (when (eq? (pointer-event-button e) 'left) (data! v 'drag (cons (at) (divider-size v)))) #t]
+    [(pointer-down) (claim-press! v) (when (eq? (pointer-event-button e) 'left) (data! v 'drag (cons (at) (divider-size v)))) #t]
     [(pointer-move)
      (define drag (data v 'drag))
      (when (and drag (has-state? v 'pressed))
@@ -515,6 +515,7 @@
                                    [on-focus-pane #f #:contract (or/c #f (takes/c (-> any/c any)))]))
   #:intrinsic (lambda (d) (size 600 400))
   #:layout dock-layout!
+  #:drop dock-target
   #:hit (lambda (d x y) #f)
   #:role 'group)
 

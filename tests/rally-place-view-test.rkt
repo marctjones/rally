@@ -3,7 +3,7 @@
 (require rackunit racket/list racket/match racket/place syntax/location
          "../controls/place-view.rkt" "../view-data.rkt" "../element.rkt" "../signal.rkt" "../layout.rkt" "../root.rkt" "../geom.rkt"
          "../invoker.rkt" (only-in "../private/element.rkt" fresh-element-id)
-         "../elements/signal-view.rkt" "../elements/text-field.rkt" "../host/headless.rkt" "../theme/default.rkt")
+         "../elements/signal-view.rkt" "../elements/text-field.rkt" "../host/headless.rkt" "../theme/default.rkt" (only-in "../test.rkt" wait-until find-all))
 
 ;; The other place: a to-do list. It sends the view after every event, whether or not it changed.
 (module guest racket/base
@@ -24,14 +24,9 @@
         [(view-event 'chosen 'todo _) (loop draft items)]
         ['garbage (place-channel-put ch (vector 'not 'a 'view)) (loop draft items)]))))
 
-;; Runs frames until ready? holds, for at most ten seconds.
+;; Runs frames, as messages come, until ready? holds.
 (define (frames-until! hl ready?)
-  (define end (+ (current-inexact-milliseconds) 10000))
-  (let loop ()
-    (headless-frame! hl)
-    (cond [(ready?) #t]
-          [(> (current-inexact-milliseconds) end) #f]
-          [else (sleep 0.01) (loop)])))
+  (wait-until hl ready?))
 
 (test-case "a view described in one place is drawn in another, and its events come back"
   (define cust (make-custodian))
@@ -64,3 +59,17 @@
     (headless-frame! hl)
     (check-equal? (said) "2 to do"))
   (custodian-shutdown-all cust))
+
+;; A guest may put more before anything is drawn; what is wrong with one description never hides another.
+(test-case "of what arrives together every malformed description is reported, and the last good one is drawn"
+  (define-values (ours theirs) (place-channel))
+  (define v (place-view ours))
+  (define reports 0)
+  (define (put-all! . ds) (for ([d (in-list ds)]) (place-channel-put theirs d)))
+  (parameterize ([current-invoker (lambda (thunk default) (with-handlers ([exn:fail? (lambda (e) (set! reports (add1 reports)) default)]) (thunk)))])
+    (put-all! (text/data "one") 'garbage (text/data "two"))
+    (define hl (make-headless (column v) #:theme light-theme))
+    (define (shows? s) (lambda () (pair? (find-all hl #:name s))))
+    (wait-until hl (lambda () (and ((shows? "two")) (= reports 1))) #:what "the good one after the bad")
+    (put-all! (text/data "three") 'garbage 'garbage)
+    (wait-until hl (lambda () (and ((shows? "three")) (= reports 3))) #:what "the good one before the bad")))

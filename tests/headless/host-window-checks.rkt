@@ -3,7 +3,7 @@
 ;; tests/rally-headless-host-test.rkt: the host services an application uses, with no OS and
 ;; no racket/gui.
 (require rackunit racket/list "../../host/window.rkt" "../../controls/simple.rkt" "../../layout.rkt"
-         "../../theme/default.rkt" (only-in "../../theme.rkt" set-theme-source!) (only-in "../../controls/base.rkt" element-look look-ref) "../../menu-bar.rkt" "../../root.rkt" "../../geom.rkt" "../../element.rkt"
+         "../../theme/default.rkt" (only-in "../../test.rkt" wait-until) (only-in "../../theme.rkt" set-theme-source!) (only-in "../../controls/base.rkt" element-look look-ref) "../../menu-bar.rkt" "../../root.rkt" "../../geom.rkt" "../../element.rkt"
          "../../elements/menu-strip.rkt" "../../host/native/backend.rkt" (except-in "../../host/native/driver.rkt" set-event-wrapper!)
          (only-in "../../elements/text-field.rkt" text-field text-field-value))
 
@@ -215,9 +215,7 @@
   (set-menu-bar! (menu-bar (bar-menu "File" (menu-command "Go" (lambda () (set! seen (cons (list 'menu (inside)) seen)))
                                                           #:shortcut '(meta #\g)))))
   (headless-window-key! w8 #\g #:mods (list (if (eq? (system-type 'os) 'macosx) 'meta 'control)))
-  (turns 3)
-  (sleep 0.01)
-  (turns 2)
+  (wait-until w8 (lambda () (= (length seen) 3)) #:what "the queued thunk, the timer and the command")
   (set-event-wrapper! (lambda (thunk) (thunk)))
   (check-equal? (sort (map car seen) symbol<?) '(after menu soon))
   (check-true (andmap cadr seen) "each ran inside the wrapper")
