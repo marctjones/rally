@@ -5148,6 +5148,14 @@ node as last sent.}
 
 The bridge on Linux and Windows. It hands each update to @hyperlink["https://accesskit.dev"]{AccessKit}, through the library in
 @filepath{native/rally-accesskit}: the one built there, else one that is installed among Racket's libraries. macOS has a bridge of its own.
+
+To install it already built, give @exec{raco pkg install} the address of the file for your computer, here a Linux one on
+Intel or AMD:
+
+@commandline{raco pkg install https://github.com/marctjones/rally/releases/download/libraries-0.1/rally-accesskit-x86_64-linux.zip}
+
+The others end in @tt{aarch64-linux}, @tt{win32-x86_64} and @tt{win32-arm64}. To build it instead, run
+@exec{cargo build --release} in @filepath{native/rally-accesskit}.
 @defproc[(accesskit-available?) (or/c #t string?)]{@racket[#t], or why it cannot be used, such as that the library is not built.}
 @defproc[(make-accesskit-adapter [post-action! (-> exact-integer? symbol? any/c any)] [#:toolkit toolkit string? "Rally"]
                                  [#:window-name window-name (-> (or/c #f string?)) (lambda () #f)]
