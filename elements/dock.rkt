@@ -32,7 +32,7 @@
 ;; in pixels, named by the tab of the pane they size. Why primitives and not a composition of split-pane and tabs: those own their position
 ;; and choice and nest their panes, so moving a pane would rebuild or reparent it.
 (require racket/contract/base racket/list racket/match racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt"
-         "../semantics.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" "../icon.rkt" "../dock-layout.rkt"
+         "../semantics.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" "../behavior.rkt" "../icon.rkt" "../dock-layout.rkt"
          "../private/dock-geometry.rkt" (only-in "../look.rkt" text-size) "../controls/base.rkt"
          (only-in "split-pane.rkt" draw-split-pane*))
 (provide dock dock-type dock-tab dock-tab-type
@@ -125,7 +125,7 @@
     (report! d (move-tab-edit (pane-of t) (dock-find (layout-of d) (pane-of t)) to))))
 
 (define (tab-key t e)
-  (define tabs (strip-tabs t)) (define i (index-of tabs t eq?)) (define n (length tabs))
+  (define tabs (strip-tabs t))
   (define key (let ([k (key-event-key e)]) (if (rtl? t) (case k [(left) 'right] [(right) 'left] [else k]) k)))
   (define mods (event-mods e))
   (define moving? (and (memq 'control mods) (memq 'shift mods) (= (length mods) 2)))
@@ -133,12 +133,11 @@
     [(and (eq? key 'escape) (data t 'drag)) (end-drag! t) #t]
     [(and moving? (memq key '(left right))) (move! t (if (eq? key 'left) -1 1)) #t]
     [(pair? mods) #f]
+    [(roving-behavior t e #:count (length tabs) #:current (index-of tabs t eq?) #:axis 'horizontal #:wrap? #t
+                      #:select! (lambda (i) (go! (list-ref tabs i))))
+     #t]
     [else
      (case key
-       [(left) (go! (list-ref tabs (modulo (sub1 i) n))) #t]
-       [(right) (go! (list-ref tabs (modulo (add1 i) n))) #t]
-       [(home) (go! (first tabs)) #t]
-       [(end) (go! (last tabs)) #t]
        [(enter down) (enter-pane! (dock-of t) (pane-of t))]
        [(delete) (and (property t 'closable?) (begin (close! t) #t))]
        [else #f])]))

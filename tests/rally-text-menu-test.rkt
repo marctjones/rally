@@ -108,10 +108,11 @@
                   '("Undo" "Redo" "Cut" "Copy" "Einfügen" "Alles auswählen"))
     (check-equal? (cdr (assq 'value-text (semantics-extras (element-semantics (progress #:value 1/2))))) "50 %")))
 
-;; No other module may hold a name or a label that a person is told: it would be English in every application.
+;; No other module may hold what a person is told: it would be English in every application. Such a text starts with a
+;; capital; the messages of errors, which are for programmers, do not.
 (define-runtime-path rally "..")
-(test-case "no element or control names anything in words of its own"
+(test-case "no element or control has words of its own"
   (for* ([dir (in-list '("elements" "controls" "private"))] [p (in-list (directory-list (build-path rally dir) #:build? #t))]
          #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
     (define code (regexp-replace* #px"(?m:;[^\n]*$)" (file->string p) ""))
-    (check-equal? (regexp-match* #px"#:(?:name|placeholder|empty|tooltip|label|title) \"[^\"]+\"" code) '() (path->string (file-name-from-path p)))))
+    (check-equal? (regexp-match* #px"\"[A-Z][a-z]{2,}[^\"]*\"" code) '() (path->string (file-name-from-path p)))))

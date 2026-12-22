@@ -3,7 +3,7 @@
 ;; table, so that an application can say them in the language it speaks. All others are the application's own.
 ;;
 ;;   (word 'cut)               "Cut"
-;;   (word 'quit "Notes")      "Quit Notes": where the text has ~a, what is given goes in
+;;   (word 'quit "Notes")      "Quit Notes": where the text has ~a, what is given goes in, in order
 ;;   (current-words)           a parameter: a table from a word's name to its text, for the words that are to be others.
 ;;                             A name it has not is said in English
 ;;   english-words             all of them, in English
@@ -15,7 +15,9 @@
           [words/c flat-contract?]
           [current-words (parameter/c words/c)]
           [word (->i ([name (lambda (v) (hash-has-key? english-words v))])
-                     ([what (name) (lambda (v) (and (string? v) (takes-one? (hash-ref english-words name))))])
+                     #:rest [what (listof string?)]
+                     #:pre/name (name what) "a string for each ~a in the text"
+                     (= (length what) (places (hash-ref english-words name)))
                      [_ string?])]))
 
 (define english-words
@@ -26,12 +28,16 @@
    'hide "Hide ~a" 'quit "Quit ~a"
    ;; what only a screen reader says
    'menu-bar "Menu bar" 'cell-contents "Cell contents" 'percent "~a%"
+   ;; what is wrong in a number field
+   'not-a-number "Enter a number" 'not-whole "Enter a whole number"
+   'one-decimal "At most 1 decimal" 'too-many-decimals "At most ~a decimals"
+   'from-to "From ~a to ~a" 'at-least "At least ~a" 'at-most "At most ~a"
    ;; keys, as a menu shows them
    'control "Ctrl" 'alt "Alt" 'shift "Shift"
    'enter "Enter" 'escape "Esc" 'tab "Tab" 'backspace "Backspace" 'delete "Del" 'insert "Ins" 'space "Space"
    'home "Home" 'end "End" 'page-up "PgUp" 'page-down "PgDn" 'left "Left" 'right "Right" 'up "Up" 'down "Down"))
 
-(define (takes-one? text) (regexp-match? #rx"~a" text))
+(define (places text) (length (regexp-match* #rx"~a" text)))
 (define words/c
   (flat-named-contract
    'words/c
@@ -39,17 +45,20 @@
      (and (hash? v) (immutable? v)
           (for/and ([(name text) (in-hash v)])
             (define english (hash-ref english-words name #f))
-            (and english (string? text) (eq? (takes-one? text) (takes-one? english))))))))
+            (and english (string? text) (= (places text) (places english))))))))
 
 (define current-words (make-parameter english-words))
-(define (word name [what #f])
+(define (word name . what)
   (define text (hash-ref (current-words) name (lambda () (hash-ref english-words name))))
-  (if what (string-replace text "~a" what) text))
+  ;; between the pieces, so a ~a in what is given stays
+  (string-append* (let next ([pieces (string-split text "~a" #:trim? #f)] [what what])
+                    (if (null? what) pieces (list* (car pieces) (car what) (next (cdr pieces) (cdr what)))))))
 
 (module+ test
   (require rackunit)
   (check-equal? (word 'cut) "Cut")
   (check-equal? (word 'quit "a~ab") "Quit a~ab")
+  (check-equal? (word 'from-to "~a" "9") "From ~a to 9")
   (parameterize ([current-words (hasheq 'cut "Ausschneiden" 'quit "~a beenden")])
     (check-equal? (list (word 'cut) (word 'copy) (word 'quit "Notes")) '("Ausschneiden" "Copy" "Notes beenden")))
   (check-false (words/c (hasheq 'cutt "Cut")) "no such word")

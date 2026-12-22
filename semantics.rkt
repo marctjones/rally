@@ -10,7 +10,8 @@
 ;;     name       a string or #f: what a person would call it. #f lets Rally find one: the element's
 ;;                #:name, the element that labels it, its text, or (merging) its children's names
 ;;     value      a string, a number or #f: a field's text, a slider's position
-;;     states     symbols: 'selected 'checked 'expanded 'collapsed 'busy 'read-only 'multiselectable ...
+;;     states     symbols: 'selected 'checked 'expanded 'collapsed 'busy 'read-only 'multiselectable
+;;                'invalid (what it holds is wrong; the extra `description` says why) ...
 ;;                'has-popup: activating it opens a menu (a submenu's row, a menu button, a menu bar's title);
 ;;                with it, 'expanded says the menu is open now and 'collapsed that it is not
 ;;     actions    what can be done to it: a hash from a name ('press 'toggle 'expand 'collapse 'select
@@ -26,6 +27,8 @@
 ;;     text-bounds  (from to) -> the rectangles, in the element's coordinates, where that range of the text is
 ;;                drawn, as far as it is in view; for from = to, the caret's, of no width. #f: not known
 ;;     extras     further properties of the node: (row-count . n) (column-count . n) (shortcut . s)
+;;                (description . s), more about it than its name says; (number . n) (min . n) (max . n), for a
+;;                value that is shown as text
 ;;
 ;;   (text-content runs anchor caret length)   text in runs (a line, or a part of one with a single style),
 ;;       with the selection's ends as positions in the whole text, equal when nothing is selected, and

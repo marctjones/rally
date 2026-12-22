@@ -3,8 +3,8 @@
 ;; that come and go, and slow work.
 (require racket/contract/base racket/list racket/string
          "page.rkt" "../../element.rkt" "../../geom.rkt" "../../gfx.rkt" "../../icon.rkt" "../../layout.rkt" "../../root.rkt" "../../signal.rkt"
-         "../../controls/base.rkt" "../../controls/choice.rkt" "../../controls/icon-button.rkt" "../../controls/simple.rkt" "../../controls/task-view.rkt"
-         "../../elements/image.rkt" "../../elements/progress.rkt" "../../elements/scroll-area.rkt" "../../elements/signal-view.rkt" "../../elements/slider.rkt"
+         "../../controls/base.rkt" "../../controls/choice.rkt" "../../controls/number-field.rkt" "../../controls/icon-button.rkt" "../../controls/simple.rkt" "../../controls/task-view.rkt"
+         "../../elements/image.rkt" "../../elements/progress.rkt" "../../elements/scroll-area.rkt" "../../elements/signal-view.rkt" "../../elements/slider.rkt" "../../elements/stepper.rkt"
          "../../elements/text-field.rkt" "../../host/headless.rkt")
 (provide (contract-out [value-pages (listof page?)]))
 
@@ -13,7 +13,7 @@
 (define sizes '("Small" "Medium" "Large"))
 
 (define (values-view)
-  (define done (signal 40)) (define known? (signal #t)) (define level (signal 1/2)) (define size (signal 1)) (define secret (signal ""))
+  (define done (signal 40)) (define known? (signal #t)) (define level (signal 1/2)) (define size (signal 1)) (define secret (signal "")) (define guests (signal 2)) (define wrong (signal "")) (define dose (signal 0.5))
   (define (keep! s) (lambda (v) (signal-set! s v)))
   (scroll-area #:grow 1
     (column #:gap 16 #:padding 4 #:align 'start
@@ -34,13 +34,22 @@
                     (slider #:name "Cannot move" #:value 70 #:enabled? #f)
                     (switch "Cannot turn" #:checked? #t #:enabled? #f)
                     (radio-group '("Cannot choose") #:name "Cannot choose" #:enabled? #f)))
+      (section "Numbers, typed or stepped"
+               (row #:gap 12 #:align 'center
+                    (text "Guests, 1 to 12")
+                    (number-field guests #:key 'guests #:name "Guests" #:min 1 #:max 12 #:width 90 #:on-change (keep! guests)
+                                  #:on-problem (lambda (p) (signal-set! wrong (or p ""))))
+                    (text "Dose, in steps of 0.25")
+                    (number-field dose #:key 'dose #:name "Dose" #:min 0 #:max 5 #:step 0.25 #:decimals 2 #:width 90 #:on-change (keep! dose)))
+               (text (signal-map (lambda (g d p) (if (string=? p "") (format "~a guests, a dose of ~a" g d) (string-append "Guests: " p))) guests dose wrong)
+                     #:key 'numbers-text))
       (section "A password, which is not shown, copied or read aloud"
                (row #:gap 12 #:align 'center
                     (text-field secret #:key 'secret #:name "Password" #:obscured? #t #:width 220 #:on-change (keep! secret))
                     (text (signal-map (lambda (s) (format "~a characters" (string-length s))) secret) #:key 'secret-text))))))
 
 (define values-page
-  (page 'values "Values" #:icon 'edit #:about "A slider, a progress bar, switches, radio buttons and a password's field."
+  (page 'values "Values" #:icon 'edit #:about "A slider, a progress bar, switches, radio buttons, number fields and a password's field."
         #:view values-view
         #:exercise (exercise "Drag a slider, with a progress bar that follows"
                              (lambda (el r)
@@ -79,6 +88,22 @@
                   (focus! hl (part el 'level)) (headless-key! hl 'up)
                   (expect "up" (said el 'level-text) "51%")
                   (headless-key! hl 'home) (expect "least" (said el 'level-text) "0%")))
+         (check "a number is stepped by keys and by its buttons, and kept in its range"
+                (lambda (hl el)
+                  (define field (number-field-text-field (part el 'guests)))
+                  (focus! hl field) (headless-key! hl 'up)
+                  (expect "a step" (said el 'numbers-text) "3 guests, a dose of 0.5")
+                  (headless-key! hl 'page-up) (expect "ten more" (text-field-value field) 12)
+                  (define buttons (findf stepper? (element-descendants (part el 'dose))))
+                  (define b (element-absolute-bounds buttons))
+                  (headless-click! hl (+ (rect-x b) (/ (rect-w b) 2)) (+ (rect-y b) (* 3/4 (rect-h b))))
+                  (expect "a button" (said el 'numbers-text) "12 guests, a dose of 0.25")))
+         (check "a number out of its range is said to be wrong when the field is left, and is not taken"
+                (lambda (hl el)
+                  (define field (number-field-text-field (part el 'guests)))
+                  (focus! hl field) (text-field-select-all! field) (type! hl "40") (headless-key! hl 'enter)
+                  (expect "said" (said el 'numbers-text) "Guests: From 1 to 12")
+                  (expect "the value" (text-field-value field) 4)))
          (check "a password's field keeps what is typed and tells no one"
                 (lambda (hl el)
                   (define f (part el 'secret))
@@ -87,7 +112,7 @@
                   (expect "cannot be copied" (hash-ref (root-edits (headless-root hl)) 'copy) #f)
                   (define refused (with-handlers ([exn:fail:contract? (lambda (e) 'not-offered)]) (choose-at! hl f "Copy")))
                   (expect "Copy in its menu" refused 'not-offered))))
-        #:gaps (list (gap 21 "Animation and shadows") (gap 212 "A field for a number, with buttons to step it")
+        #:gaps (list (gap 21 "Animation and shadows")
                      (gap 222 "Other programs kept from reading the keys while a password is typed, on the Mac"))))
 
 ;; ---- pictures and slow work -------------------------------------------------------------------------

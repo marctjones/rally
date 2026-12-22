@@ -54,7 +54,8 @@
                 (properties [value #f #:contract plain-data?] [label #f #:contract (or/c #f string?)]
                             [kind 'text #:contract (or/c 'text 'number 'check 'choice)]
                             [choices '() #:contract (listof choice-pair/c)])
-                '())
+                ;; procedures that answer, which no event's id can stand for
+                '(format parse validate on-problem on-step range))
    'list (kind list-view-type 'items #f list-own '(source columns))
    'table (kind list-view-type 'items #f
                 (append list-own (properties [columns '("") #:contract columns/c])) '(source expanded on-expand))

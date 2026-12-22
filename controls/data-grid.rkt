@@ -25,7 +25,6 @@
 (define (data-grid-cell-bar dg) (vector-ref (hash-ref (element-data dg) 'data-grid) 1))
 (define (data-grid-name dg) (vector-ref (hash-ref (element-data dg) 'data-grid) 2))
 
-(define (root-of el) (let ([o (element-owner (element-root el))]) (and o (o 'root))))
 
 ;; The bar shows the draft while there is one, else the active cell's text.
 (define (sync-bar! dg)
@@ -49,7 +48,7 @@
       (define gv
         (pass grid-view #:grow 1
               #:on-draft (lambda (t) (when (dg) (sync-bar! (dg))) (when on-draft (on-draft t)))))
-      (define (back-to-grid!) (let ([r (root-of gv)]) (when r (root-focus! r gv))))
+      (define (back-to-grid!) (let ([r (element-root-of gv)]) (when r (root-focus! r gv))))
       (define bar?
         (hash-ref opts '#:cell-bar? #t))
       (define name (text "" #:width 56 #:style-class 'secondary))
