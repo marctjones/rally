@@ -235,6 +235,20 @@
            (lambda (s) (for ([i (in-range 1 11)]) (list-view-scroll-to! (car s) (* i 100)) (headless-frame! (cdr s)))))
   (measure "list-hover" rows shown
            (lambda (s) (for ([i (in-range 20)]) (headless-move! (cdr s) 50 (+ 10 (* i 24))))))
+  ;; rows of different heights (rally #138): told by a function, and as high as their elements, with text that wraps
+  (define (told-list)
+    (list-view #:source (list-source (build-vector rows values) #:label number->string) #:row-height (lambda (i) (+ 20 (modulo (* i 7) 30)))))
+  (define (content-list)
+    (set! turn (add1 turn)) (define t turn)
+    (list-view #:source (list-source (build-vector rows values) #:label number->string) #:row-height 'content
+               #:row (lambda (i selected?)
+                       (text (apply string-append (format "Row ~a.~a" t i) (for/list ([_ (modulo (* i 7) 30)]) " and some more")) #:wrap? #t))))
+  (define (in-window make) (lambda () (define el (make)) (cons el (rooted el 600 1200))))
+  (for ([(name make) (in-parallel '("told" "content") (list told-list content-list))])
+    (measure (string-append name "-page") rows (in-window make)
+             (lambda (s) (for ([i (in-range 1 11)]) (list-view-scroll-to! (car s) (* i 100)) (headless-frame! (cdr s)))))
+    (measure (string-append name "-wheel") rows (in-window make)
+             (lambda (s) (for ([i (in-range 10)]) (root-pointer! (headless-root (cdr s)) 'wheel 50 50 #:dy 1) (headless-frame! (cdr s))))))
   ;; rows too wide for the list: each is shortened with "…"; then the window grows 4 px at a time
   (define (wide-list)
     (set! turn (add1 turn))

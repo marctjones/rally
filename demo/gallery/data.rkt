@@ -140,7 +140,7 @@
                   (expect "a match" (string-suffix? (person-name (source-row-item (rows-ref rows 0))) "Turing") #t)
                   (type! hl "zz")
                   (expect "none" (said el 'count) "0 rows"))))
-        #:gaps (list (gap 218 "Several rows chosen at once") (gap 219 "Sorting by a press on a heading") (gap 138 "Rows of different heights") (gap 153 "Rows that arrive over time"))))
+        #:gaps (list (gap 218 "Several rows chosen at once") (gap 219 "Sorting by a press on a heading") (gap 153 "Rows that arrive over time"))))
 
 ;; ---- trees ------------------------------------------------------------------------------------------
 
@@ -268,7 +268,7 @@
 
 (define (rows-view)
   (define next 4)
-  (define tasks (mutable-items (list (task 1 "Write the report" #t) (task 2 "Send it to Ada" #f) (task 3 "Book the room" #f))))
+  (define tasks (mutable-items (list (task 1 "Write the report" #t) (task 2 "Send it to Ada" #f) (task 3 "Book the room, and ask whether the projector in it works: the last time it did not, and we drew on the window" #f))))
   (define count (signal-map (lambda (_) (items-count tasks)) (items-revision tasks)))
   (define (where t) (for/first ([i (in-range (items-count tasks))] #:when (equal? (task-number (items-ref tasks i)) (task-number t))) i))
   (define (task-row t selected?)
@@ -276,7 +276,7 @@
             (inputs button-type #:key 'done #:toggle? #t #:checked? (task-done? t) #:style 'checkbox #:role 'checkbox #:min-width 0
                     #:name (string-append "Done: " (task-title t))
                     #:on-change (lambda (on?) (items-set! tasks (where t) (struct-copy task t [done? on?]))))
-            (inputs text-type (task-title t) #:grow 1 #:style-class (if (task-done? t) 'secondary #f))
+            (inputs text-type (task-title t) #:grow 1 #:wrap? #t #:style-class (if (task-done? t) 'secondary #f))
             (inputs button-type #:key 'remove (inputs text-type "Remove")
                     #:name (string-append "Remove: " (task-title t))
                     #:action (lambda () (items-remove! tasks (where t))))))
@@ -285,7 +285,7 @@
                (button "Add a task" #:key 'add
                        #:action (lambda () (items-append! tasks (task next (format "Task ~a" next) #f)) (set! next (add1 next))))
                (text (signal-map (lambda (n) (string-append (count-text n) " tasks")) count) #:key 'count #:style-class 'secondary))
-          (list-view #:key 'tasks #:grow 1 #:name "Tasks" #:row-height 36
+          (list-view #:key 'tasks #:grow 1 #:name "Tasks" #:row-height 'content
                      #:source (list-source tasks #:key task-number #:label task-title)
                      #:row task-row
                      ;; a task is put in another place by dragging it: the list says which row the drop is at
@@ -299,7 +299,7 @@
 
 (define rows-page
   (page 'rows "Rows as views" #:icon 'navigation
-        #:about "A row can hold any elements: here a checkbox, a text and a button. The list follows its data as tasks come and go. Drag a task to put it elsewhere."
+        #:about "A row can hold any elements: here a checkbox, a text and a button. Each is as high as what it holds: make the window narrow, and a long task takes more lines. The list follows its data as tasks come and go. Drag a task to put it elsewhere."
         #:view rows-view
         #:checks
         (list
@@ -320,10 +320,19 @@
                   (define (titles) (for/list ([r (in-list (element-children l))]) (property (second (element-children r)) 'text)))
                   (define first-title (first (titles)))
                   (define b (element-absolute-bounds l))
+                  (define r0 (list-view-row-rect l 0)) (define r1 (list-view-row-rect l 1))
                   (define x (+ (rect-x b) 120))
-                  (headless-down! hl x (+ (rect-y b) 18)) (headless-move! hl (+ x 10) (+ (rect-y b) 18))
-                  (headless-move! hl x (+ (rect-y b) 36 30)) (headless-up! hl x (+ (rect-y b) 36 30))
+                  (define from (+ (rect-y b) (rect-y r0) (/ (rect-h r0) 2))) (define to (+ (rect-y b) (rect-bottom r1) -4))
+                  (headless-down! hl x from) (headless-move! hl (+ x 10) from)
+                  (headless-move! hl x to) (headless-up! hl x to)
                   (expect "second now" (second (titles)) first-title)))
+         (check "a task whose text takes more lines has a higher row"
+                (lambda (hl el)
+                  (define l (part el 'tasks))
+                  (define (height i) (rect-h (list-view-row-rect l i)))
+                  (define-values (short long) (values (height 0) (height 2)))
+                  (headless-resize! hl 420 600) (headless-frame! hl)
+                  (expect "the short one stays, the long one grows" (list (= (height 0) short) (> (height 2) long)) '(#t #t))))
          (check "a row's checkbox changes its task, and the row's element stays"
                 (lambda (hl el)
                   (define l (part el 'tasks))

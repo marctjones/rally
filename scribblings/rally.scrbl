@@ -1962,7 +1962,7 @@ and closes branches with Right and Left, a menu wraps and skips separators.
 
 Without @racket[row] a row is the source's label, icon and cells, drawn by the list. With it, a row is
 whatever @racket[(row item selected?)] gives: any element, which the list makes its child and places in
-the row, after a tree's chevron. Rows are one height (@racket[#:row-height]). The function is asked when
+the row, after a tree's chevron. The function is asked when
 a row comes into view, and again when the row's item changes or it becomes selected or not; a row that
 scrolls out of view lets its element go, so 100,000 rows still cost a page of them. When it gives
 @racket[inputs] the element made before is brought up to date in what differs and stays, with its focus and
@@ -1970,8 +1970,18 @@ what was typed in it; an element it gives replaces the one before. The list stil
 background and the selection. A press on a row's plain content selects the row; a control in a row (a button, a
 field: whatever takes the focus) takes its own presses, which neither select nor activate the row. When an item
 changes (@racket[items-set!], @racket[items-touch!]) only its row is asked for again. The source's label stays the row's name for assistive technology, type-ahead and Find, and
-what in the row can be acted on (a button, a field) is told under the row. A menu, a tab strip, a list
-with separators and one with @racket[#:columns] draw their own rows and refuse @racket[row].
+what in the row can be acted on (a button, a field) is told under the row. A menu, a tab strip and a list
+with @racket[#:columns] draw their own rows and refuse @racket[row].
+
+@racket[#:row-height] says how high the rows are (rally #138). A number is every row's height, and without it they are as
+high as the theme's controls. A function is given a row's item and gives that row's height, for rows whose heights the
+application knows, drawn by the list or by @racket[row]; it should be quick, and give the same height until the
+item changes. @racket['content] makes each row as high as its element (@racket[row] is needed), laid out at the width the row
+has, so a text that wraps makes its row higher, and more so in a narrow list. Only the rows in view, and those passed on
+the way to it, are asked or laid out, so none of this depends on how many rows there are. The list keeps its place by the row at
+the top of the view: a row above that changes its height moves nothing, and a row in view that grows moves the ones
+below it. With @racket['content] a wheel step, a key or @racket[list-view-scroll-to!] moves the list when it is next laid out,
+which is before the next frame.
 
 With @racket[#:selection 'many] several rows can be chosen (rally #218). @racket[#:selected] stays what it is with
 @racket['one]: the key of the current row, the one the keyboard moves and assistive technology calls active.
@@ -1986,7 +1996,7 @@ assistive technology, when it is in the set. The list changes the set only by th
 chosen. A key stays in the set when its row is hidden by a closed branch or a search, or goes: an application that
 hides rows decides whether they stay chosen. With no anchor yet, a range is from the current row. Select All from a
 menu (an action with @racket[#:edit 'select-all]) reaches a list of several that has the focus. Choosing all reads
-every row's key (a third of a second for 100,000). A menu, a tab strip and a list with separators choose one, and
+every row's key (a third of a second for 100,000). A menu and a tab strip choose one, and
 refuse @racket['many].
 
 @(ev '(require racket/set))

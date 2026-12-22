@@ -608,8 +608,9 @@
   (invalidate! parent '(measure accessibility)))
 ;; parent's children become exactly `children`, in one pass: those that leave are let go, those that
 ;; arrive are adopted, and those that stay keep everything, wherever they now stand (the parent is
-;; laid out again and places them).
-(define (set-children! parent children)
+;; laid out again and places them). #:more? #t: a layout that has to have its children to know which it wants is still
+;; gathering them, and what carry-state! has for them waits until it has them all.
+(define (set-children! parent children #:more? [more? #f])
   (define old (element-children parent))
   (unless (and (= (length old) (length children)) (andmap eq? old children))
     (define staying (for/hasheq ([c (in-list children)]) (values c #t)))
@@ -620,12 +621,12 @@
     (for ([c (in-list old)] #:unless (hash-ref staying c #f)) (orphan! c))
     (set-element-children! parent children)
     (for ([c (in-list arriving)]) (adopt! parent c))
-    (invalidate! parent '(measure accessibility))
-    ;; children that are made only when they are laid out, of an element that carry-state! found without any
-    (define from (element-datum parent 'carry-from #f))
-    (when (and from (pair? children))
-      (hash-remove! (element-data parent) 'carry-from)
-      (carry-children! (car from) children (cdr from)))))
+    (invalidate! parent '(measure accessibility)))
+  ;; children that are made only when they are laid out, of an element that carry-state! found without any
+  (define from (and (not more?) (pair? children) (element-datum parent 'carry-from #f)))
+  (when from
+    (hash-remove! (element-data parent) 'carry-from)
+    (carry-children! (car from) children (cdr from))))
 
 (define (element-ancestors el) (let loop ([p (element-parent el)]) (if p (cons p (loop (element-parent p))) '())))
 (define (element-root el) (let loop ([e el]) (if (element-parent e) (loop (element-parent e)) e)))

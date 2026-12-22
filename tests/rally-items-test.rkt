@@ -313,7 +313,7 @@
 (test-case "#:row: a function that gives no element, and a menu, are refused with the reason"
   (check-exn #rx"did not give an element or inputs"
              (lambda () (shown (list-view #:grow 1 #:source (list-source '(a)) #:row (lambda (item selected?) "a")) 200 200)))
-  (check-exn #rx"one height"
+  (check-exn #rx"no menu"
              (lambda () (shown (list-view #:role 'menu #:source (list-source '(a)) #:row (lambda (item selected?) (text "a"))) 200 200)))
   (check-exn #rx"#:columns"
              (lambda () (shown (list-view #:grow 1 #:columns '(("A" #f)) #:source (list-source '(a)) #:row (lambda (item selected?) (text "a"))) 200 200))))
