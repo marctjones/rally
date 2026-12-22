@@ -60,7 +60,7 @@
        (with-handlers ([exn:fail:filesystem? (lambda (_) #f)]) (member "memory" (string-split (file->string controllers))))
        #t))
 
-(define getpid (get-ffi-obj "getpid" #f (_fun -> _int)))
+(define getpid (get-ffi-obj "getpid" #f (_fun -> _int) (lambda () (lambda () 0))))
 (define scopes-made 0)
 (define (in-scope exe args limit)
   (set! scopes-made (add1 scopes-made))
