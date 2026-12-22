@@ -1,0 +1,29 @@
+# TRIAL: does rally-skia build on Windows, and how large is it? Runs only for a tag skia-trial-*.
+name: skia-trial
+on:
+  push:
+    tags: ['skia-trial-*']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        working-directory: native/rally-skia
+        shell: bash
+        run: |
+          rustc --version --verbose
+          time cargo build --release
+          ls -l target/release/rally_skia.dll
+          gzip -9c target/release/rally_skia.dll | wc -c
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: '9.3'
+          variant: CS
+          distribution: full
+      - name: Load it from Racket, shape and draw
+        shell: bash
+        run: racket trial/windows.rkt

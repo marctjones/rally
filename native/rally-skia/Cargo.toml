@@ -1,0 +1,24 @@
+[package]
+name = "rally-skia"
+version = "0.0.1"
+edition = "2021"
+license = "MIT"
+description = "TRIAL: Skia behind a small C interface for Rally: shaped paragraphs, one call per frame, PDF"
+publish = false
+
+[lib]
+name = "rally_skia"
+crate-type = ["cdylib"]
+
+[features]
+# only to compare: drawing on the GPU off screen
+metal = ["skia-safe/ganesh", "skia-safe/metal"]
+
+[dependencies]
+skia-safe = { version = "=0.159.0", features = ["textlayout"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
+panic = "abort"

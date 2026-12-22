@@ -453,7 +453,7 @@
         [(image) (draw-image! g (at 1) (at 2) (at 3) #:part (at 4) #:size (at 5))]
         [(image-scaled) (draw-image-scaled! g (at 1) (at 2) (at 3) (at 4) (at 5))]
         [(smoothing) (gfx-set-smoothing! g (at 1))]
-        [(drawn) (void ((at 2) g))]
+        [(drawn) (if (gfx-ops g) (record! g op) (void ((at 2) g)))]   ; TRIAL: kept when replayed on a recorder
         [(shadow) (draw-shadow! g (at 1) (at 2) (at 3) (at 4) (at 5) (at 6))]
         [(opacity)
          (define all (rect (at 2) (at 3) (at 4) (at 5)))
