@@ -26,7 +26,7 @@
 
 (define metal-lib (ffi-lib "/System/Library/Frameworks/Metal.framework/Metal" #:fail (lambda () #f)))
 (define create-device (and metal-lib (get-ffi-obj "MTLCreateSystemDefaultDevice" metal-lib (_fun f:-> _id) (lambda () #f))))
-(import-class MTLTextureDescriptor)   ; once its framework is there
+(import-class MTLTextureDescriptor NSInvocation)   ; once the framework is there
 
 ;; Atomic, since pools are a stack of the OS thread's and another thread of Racket's may open one. The body must not block for long.
 (define push-pool (get-ffi-obj "objc_autoreleasePoolPush" #f (_fun f:-> _pointer)))
@@ -52,8 +52,7 @@
 ;; ---- textures ----------------------------------------------------------------------------------------
 
 (define _NSUInteger _ulong)
-(define-cstruct _MTLOrigin ([x _NSUInteger] [y _NSUInteger] [z _NSUInteger]))
-(define-cstruct _MTLSize ([width _NSUInteger] [height _NSUInteger] [depth _NSUInteger]))
+(define _NSInteger _long)
 (define BGRA8Unorm 80)
 (define for-reading 1) (define for-drawing 4)     ; MTLTextureUsage
 (define private-storage 2)                        ; MTLStorageMode: the GPU's alone
@@ -84,20 +83,33 @@
   (texture w h for-reading
            (lambda (device d) (tell device newTextureWithDescriptor: d iosurface: #:type _pointer surface plane: #:type _NSUInteger 0))))
 
+;; The copy goes through an NSInvocation, which takes each argument at a pointer: Racket CS 9.3 cannot compile a call that
+;; passes a struct by value once the registers are used up ("np-expand-hand-coded: unexpected Triv").
+(define copy-selector
+  (selector copyFromTexture:sourceSlice:sourceLevel:sourceOrigin:sourceSize:toTexture:destinationSlice:destinationLevel:destinationOrigin:))
 (define (copy-texture! from to rects)
   (and (metal)
        (with-pool
          (define work (tell (cdr (metal)) commandBuffer))
          (define encoder (and work (tell work blitCommandEncoder)))
          (and encoder
-              (let ([slice 0] [level 0])
+              (let* ([signature (tell encoder methodSignatureForSelector: #:type _SEL copy-selector)]
+                     [copy (tell NSInvocation invocationWithMethodSignature: signature)]
+                     [value (malloc 3 _NSUInteger 'atomic-interior)])   ; an MTLOrigin or MTLSize is three of them
+                ;; the arguments count from 2, after the receiver and the selector; the invocation copies each value
+                (define (argument! i) (tellv copy setArgument: #:type _pointer value atIndex: #:type _NSInteger (+ i 2)))
+                (define (texture! i t) (ptr-set! value _pointer t) (argument! i))
+                (define (numbers! i . ns)
+                  (for ([n (in-list ns)] [k (in-naturals)]) (ptr-set! value _NSUInteger k n))
+                  (argument! i))
+                (tellv copy setSelector: #:type _SEL copy-selector)
+                (texture! 0 from) (numbers! 1 0) (numbers! 2 0)      ; slice and level
+                (texture! 5 to) (numbers! 6 0) (numbers! 7 0)
                 (for ([r (in-list rects)])
                   (define-values (l t w h) (values (vector-ref r 0) (vector-ref r 1) (- (vector-ref r 2) (vector-ref r 0)) (- (vector-ref r 3) (vector-ref r 1))))
                   (when (and (> w 0) (> h 0))
-                    (tellv encoder copyFromTexture: #:type _pointer from sourceSlice: #:type _NSUInteger slice sourceLevel: #:type _NSUInteger level
-                           sourceOrigin: #:type _MTLOrigin (make-MTLOrigin l t 0) sourceSize: #:type _MTLSize (make-MTLSize w h 1)
-                           toTexture: #:type _pointer to destinationSlice: #:type _NSUInteger slice destinationLevel: #:type _NSUInteger level
-                           destinationOrigin: #:type _MTLOrigin (make-MTLOrigin l t 0))))
+                    (numbers! 3 l t 0) (numbers! 4 w h 1) (numbers! 8 l t 0)
+                    (tellv copy invokeWithTarget: encoder)))
                 (tellv encoder endEncoding)
                 (tellv work commit)
                 (tellv work waitUntilCompleted)
