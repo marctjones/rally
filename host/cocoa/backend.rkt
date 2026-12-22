@@ -633,6 +633,7 @@
     (make-system-look #:scheme (if (and name (regexp-match? #rx"Dark" name)) 'dark 'light)
                       #:high-contrast? (tell #:type _BOOL workspace accessibilityDisplayShouldIncreaseContrast)
                       #:reduced-motion? (tell #:type _BOOL workspace accessibilityDisplayShouldReduceMotion)
+                      #:reduced-transparency? (tell #:type _BOOL workspace accessibilityDisplayShouldReduceTransparency)
                       #:accent (accent-color))))
 (define (accent-color)
   (define c (tell (tell NSColor controlAccentColor) colorUsingColorSpace: (tell NSColorSpace sRGBColorSpace)))

@@ -44,6 +44,7 @@
   ("host/print.rkt" rally may-change)        ; the print dialog, and pages (#283): new
   ("pages.rkt" rally may-change)
   ("print-page.rkt" rally may-change)
+  ("host/application.rkt" rally may-change)  ; files from the desktop, one running copy, recent files (#344): new
   ("host/documents.rkt" rally may-change)    ; New, Open, Save, copies of unsaved work (#347): new
   ("settings.rkt" rally may-change)          ; signals kept on disk (#347): new
   ("theme.rkt" rally rally/element settled)
@@ -74,6 +75,7 @@
   ("picture.rkt" rally/draw may-change)    ; its exact shape is still open (#364)
   ("paint.rkt" rally/draw may-change)      ; gradients and shadows (#21, #260): new
   ("effect.rkt" rally/draw may-change)     ; filters (#358, #263): new
+  ("material.rkt" rally/draw may-change)   ; glass (#262): new
   ("icon.rkt" rally/draw settled)
   ("geom.rkt" rally/draw rally/element settled)
   ("text-layout.rkt" rally/draw settled)
@@ -125,6 +127,8 @@
  (names
   ;; a test keeps settings and copies in a folder of its own, and chooses how numbers are written
   ("platform-lib.rkt" "^(current-paths-backend|make-test-paths-backend|current-locale-backend|make-test-locale-backend)$" rally/test may-change)
+  ;; numbers, dates and plurals as the person writes them (#348), of rally/platform/locale: new
+  ("platform-lib.rkt" "^(current-format-locale|date-style[?]|first-day-of-week|format-date|format-number|locale-tag[?]|parse-number|plural)$" rally may-change)
   ;; never public: a struct's descriptor, the menu bar's built values
   ("*" "^struct:" internal)
   ;; an element's type is what inputs takes, so whoever gives a list's row as inputs names one (#336)
@@ -139,13 +143,16 @@
   ("layout.rkt" "^(grid|stack|wrap-row)-type$" rally rally/element may-change)
   ("layout.rkt" "^wrap-row" rally may-change)
   ("layout.rkt" "^(natural-size|layouts-run)$" internal)
-  ("theme.rkt" "^same-theme[?]$" internal)
+  ("theme.rkt" "^(same-theme[?]|theme-material)$" internal)
   ("font.rkt" "^(weight|slant)/c$" internal)
   ("color.rkt" "^color-string[?]$" internal)
   ;; surfaces over racket/draw's objects: Rally's own
   ("gfx.rkt" "^((render|read|write)-picture|write-pdf)$" rally/draw may-change)
   ("inspector.rkt" "^(inspect-on-key!|make-window-inspector|window-inspector.*)$" internal)
   ("menu-bar.rkt" "[*]" internal)
+  ("menu-bar.rkt" "^menu-bar-with-application$" internal)
+  ("host/window.rkt" "^(set-application-actions!|front-window)$" internal)
+  ("host/application.rkt" "^headless-" rally/test may-change)
   ("menu-bar.rkt" "^menu-label-text$" rally/element may-change)   ; an action's title as it is read (#362)
   ;; windows: what only a test uses
   ("host/native/watchdog.rkt" "watchdog(\\?|-.*!)$|^make-" internal)
@@ -191,6 +198,7 @@
   ("keys.rkt" "^(key/c|named-keys|sign[?]|key-chord|pressed-chord|key-lookup|keymap-lookup|key-mods-on)$" rally/element settled)
   ("words.rkt" "^word$" internal)
   ("theme.rkt" "^(theme-control-rules|theme-style-names|has-theme-source[?]|theme-value)$" rally/element settled)
+  ("material.rkt" "^(material-(shown|glass)|map-material)$" internal)
   ("effect.rkt" "^(filters-(opacity|reach|matrix)|picture-filters|matrix-(point|inverse|box)|filter-(alike[?]|at-rest))$" internal)
   ("motion.rkt" "^easing-span$" internal)
   ("motion.rkt" "^(interpolate|prop:interpolate|mixable[?]|ease|transition-for|transition-value/c|transition-(duration|easing|of)|cubic-bezier-[xy][12])$" rally/element may-change)
@@ -202,6 +210,7 @@
   ("items.rkt" "^items-(filter|sort|map|index-after|arriving)$" rally may-change)
   ("text-lib.rkt" "^(undo-queue|person-queue|history-queues)" rally/editor may-change)
   ("text-lib.rkt" "^(undo-plan|undo-at-transaction|history-(steps|undo-plan|undo-at|node-relies-on)|relies-on-annotation|change-depends[?]|changes-depend[?])" rally/editor may-change)
+  ("text-lib.rkt" "^(list-change|list-splice|list-changes-between|keyed-|value-change|parts-change)" rally/editor may-change)
   ("text-lib.rkt" "^(search-|text-search)" rally/editor may-change))
 
  (renames)

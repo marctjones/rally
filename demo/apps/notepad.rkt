@@ -182,8 +182,14 @@
 
 (module+ main
   (require racket/cmdline)
-  (define path (command-line #:program "notepad" #:args ([file #f]) file))
-  (set-app-name! "Notepad")
-  (void (call-now (lambda () (open-notepad path #:keep "Rally Notepad"))))
-  (offer-recovery! "Rally Notepad" (lambda (r) (open-notepad #:keep "Rally Notepad" #:recover r)))
-  (wait-for-windows))
+  (define paths (command-line #:program "notepad" #:args files files))
+  (define name "Rally Notepad")
+  (define first? #t)
+  ;; at the start, and again when the desktop or a second start has files to open
+  (define (open files)
+    (if (null? files) (open-notepad #:keep name) (for ([f (in-list files)]) (open-notepad f #:keep name)))
+    (when first?
+      (set! first? #f)
+      (offer-recovery! name (lambda (r) (open-notepad #:keep name #:recover r)))))
+  (keep-settings! name)
+  (void (run-application open #:id "org.rally.notepad" #:name name #:files paths)))

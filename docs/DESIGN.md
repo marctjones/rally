@@ -131,7 +131,7 @@ Rally's modules reach `rally-text` through `text-lib.rkt`, and Rackmac's by path
 editor states Rally's elements do not recognise.
 
 They reach `rally-platform` the same way, through `platform-lib.rkt`, which names only what Rally itself uses: folders for
-documents' copies and settings, and how numbers are written. `rally/platform/...` from the same checkout is the same module. From
+documents' copies and settings, and how numbers and dates are written, which `rally` gives a program too. `rally/platform/...` from the same checkout is the same module. From
 another copy it is a second one, whose parameters Rally does not see, so what a test sets is in `rally/test`.
 
 The split of the root into `rally-lib`, host packages and `rally-doc` is #1. Until then the root is the `rally`
@@ -145,13 +145,13 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 
 | Layer | What | Modules |
 | --- | --- | --- |
-| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `print-page.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/metal.rkt`, `private/shaped-text.rkt`, `cairo/`, `skia/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `platform-lib.rkt`, `private/recovery.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt` |
+| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `print-page.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/metal.rkt`, `private/shaped-text.rkt`, `cairo/`, `skia/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `platform-lib.rkt`, `private/recovery.rkt`, `private/one-copy.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt` |
 | 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, what a text's decorations say (section 11, C2), and what a host service is | `property.rkt`, `drag.rkt`, `host/service.rkt`, `host/print-service.rkt`, `clipboard.rkt`, `text-span.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `settings.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/look-properties.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `items.rkt`, `arriving.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `private/inspection.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `describe.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `private/text-drag.rkt`, `controls/description-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `controls/text-area.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/dialog.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens, and a tree as pages of paper | `theme/default.rkt`, `theme/fluent-tokens.rkt`, `pages.rkt` |
-| 8 Windows | the host facade, and what a program does with files and printers | `host/window.rkt`, `host/documents.rkt`, `host/print.rkt` |
+| 8 Windows | the host facade, and what a program does with files and printers | `host/window.rkt`, `host/application.rkt`, `host/documents.rkt`, `host/print.rkt` |
 | 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `live.rkt`, which runs an application while it is written, `inspector.rkt`, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/`, `demo/apps/` and `demo/tutorial/` |
 
 Layers 6 and 7 are unused. The test checks three more rules: the top-level modules (all but `main.rkt`,
@@ -401,7 +401,13 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   drawn at the size it shows, so its text is sharp.
 - Cairo draws the plain version: fades and moves, no blur, saturation or tint, and it keeps no picture.
 
-**Planned** (13.5): blur of what is already painted (#262), which widens damage by its reach.
+- **Materials** (`material.rkt`, #262): a `background` may be glass over what is painted under the element: a blur, a
+  saturation and a tint, always with a plain fallback. `material-shown` alone decides between them, by high contrast, reduced
+  transparency (`system-look`), the backend's feature `blur`, a popup of the host's, which has nothing under it, and a window
+  with three frames in a row over 40 ms. The root lays the glass and tells the painter through the look, which then has no
+  background; `theme-value` of a material is its fallback, so a painter that knows nothing of glass is right too.
+- Glass reads what the frame holds, so damage that meets a pane, or three sigma round it, grows to all of that (`with-glass`).
+  Glass in a group or a layer finds only what is drawn in that. The default theme has it behind a dialog only.
 
 **Input** (`input.rkt`): host-neutral transparent structs: `pointer-event`, `wheel-event`, `key-event`,
 `focus-event`, `text-event` (an input method's composition or commit), `edit-event` (Copy, Paste, Undo and the like,
@@ -911,6 +917,18 @@ what is higher than a page is cut through. What is outside a page is left out of
   page goes to the printer as a picture of at most 300 dots to the inch.
 - The dialog starts with the paper of the first page. The pages are made before it, so paper chosen in it scales them and does not lay them out again.
 
+**The application** (#344, `host/application.rkt`). `run-application` takes one procedure, called with the files to open: at the start, perhaps with none, and
+again when the desktop or a second start has some. It is called on the interface thread and never before the start has been handled.
+
+- macOS tells the application's delegate, which queues for `host/application.rkt` and not for the driver, since no window is concerned. `run-application` waits for
+  its word that launching is over, at most 0.3 s, so a file that was double-clicked is in the first call.
+- One running copy is a lock on a file, and what a second start was given is a file in a folder that the first one watches (`private/one-copy.rkt`). It is the same on every
+  system, in place of GApplication and a named mutex, and needs no port. The first deletes it, which tells the second that it arrived.
+- Recent files are a setting, and each is told to the system's own list too (`host/gtk/shell.rkt`, `host/win32/shell.rkt`).
+- Settings and About are actions. `menu-bar-with-application` places them: in the application menu on macOS, else where the program's bar has them, else at the end of
+  the first menu and in a Help menu.
+- An entry of a menu may be a signal of entries, which is how Open Recent follows the list.
+
 **Settings** (#347, `settings.rkt`) are signals that `keep-settings!` ties to a file. Until a program calls it, nothing is read or written, so a test
 that requires a module with settings touches no file.
 
@@ -1286,7 +1304,11 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   stored. The dependents go too (`'with`, for a history list), stay (`'only`), or stop it (`'refuse`, the default, for a
   program). A text property builds on a step when it is set only on what that typed, or over the same property it set.
   The time past 10,000 later steps has not been measured (budget 16 ms).
-- Next: lists, keyed values, whole values and dock layouts (#205); the history list element (#206).
+- **Data that is no text** (`data-changes.rkt`, #205): `list-change` for lists, with a text's own arithmetic and an item for
+  a character; `keyed-set` and `keyed-remove` for hashes by path, where the later of two settings stands; `value-change` for
+  anything as a whole, undone in order; `parts-change` for several of these side by side, such as a table's rows and cells.
+  A dock layout is a whole value, and `dock-drag` gives the edits of one drag their group.
+- Next: the history list element (#206).
 
 ### C2. The dock (#124, as amended)
 
@@ -1315,7 +1337,7 @@ As built (`dock-layout.rkt`, `private/dock-geometry.rkt`, `elements/dock.rkt`):
 - Every strip, pane and divider is the dock's own child, placed by the pure `dock-arrange`. A pane therefore keeps
   its element, with its scroll, caret and focus, wherever it moves: no move changes a parent.
 - Dragging a divider reports an edit for each step, so the layout value is always what is on the screen. An
-  application with undo joins the resize edits of one drag into one step.
+  application with undo joins the resize edits of one drag into one step (`dock-drag`).
 - The focus is not part of the layout value, so it is no edit (#185): `#:on-focus-pane` gets the id of a pane the
   focus comes into, and `dock-focus-pane!` puts it in one by id.
 

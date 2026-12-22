@@ -144,4 +144,82 @@
         #:gaps (list (gap 204 "Undo of an older step, chosen from all of them")
                      (gap 206 "A list of the steps to undo from") (gap 205 "Undo for lists, values and dock layouts"))))
 
-(define undo-pages (list undo-page))
+;; ---- a table ----------------------------------------------------------------------------------------
+
+;; Undo for data that is no text. The table is two values side by side: the rows, a list of numbers, and the cells, a hash
+;; of a hash for each row. A row put in or taken out is a list change beside a keyed one, and an edited cell is a keyed
+;; one, so an edit of one cell can be undone while others were edited, or rows moved, since.
+(struct sheet (table history))
+(define columns '#("Item" "Pieces" "Price"))
+(define first-table
+  (vector-immutable '(1 2 3) (hash 1 (hash 0 "Paper" 1 "10") 2 (hash 0 "Pencils" 1 "24") 3 (hash 0 "Rulers" 1 "3"))))
+(define (record s change source label)
+  (define-values (table _back) (change-apply change (sheet-table s)))
+  (sheet table (history-record (sheet-history s) change (sheet-table s) #:source source #:label label)))
+(define (move s go queue)
+  (define-values (history change _selection) (go (sheet-history s) (sheet-table s) #:queue queue))
+  (cond [history (define-values (table _back) (change-apply change (sheet-table s))) (sheet table history)]
+        [else s]))
+
+(define (table-view)
+  (define state (signal (sheet first-table (make-history #:queues (list person-queue helper-queue)))))
+  (define (rows) (vector-ref (sheet-table (signal-peek state)) 0))
+  (define (cells) (vector-ref (sheet-table (signal-peek state)) 1))
+  (define (do! change source label) (signal-update! state (lambda (s) (record s change source label))))
+  (define (cell r c) (if (zero? r) (vector-ref columns c) (hash-ref (hash-ref (cells) (list-ref (rows) (sub1 r))) c "")))
+  (define (put-cells range s)
+    (apply keyed-change
+           (for/list ([rc (in-list (grid-range-cells range))] #:when (positive? (car rc)))
+             (keyed-set (list (list-ref (rows) (sub1 (car rc))) (cdr rc)) s))))
+  (define grid
+    (data-grid #:key 'table #:grow 1 #:name "Order" #:frozen-rows 1
+               #:source (grid-source #:rows (lambda () (add1 (length (rows)))) #:columns (lambda () (vector-length columns)) #:cell cell
+                                     #:cell-kind (lambda (r c) (if (zero? r) 'header 'plain))
+                                     #:editable? (lambda (r c) (positive? r))
+                                     #:revision state)
+               #:on-edit (lambda (e) (do! (parts-change #f (put-cells (cell-edit-range e) (cell-edit-text e))) 'person "Change a cell"))
+               #:on-clear (lambda (range) (do! (parts-change #f (put-cells range "")) 'person "Clear cells"))))
+  (define (add-row!)
+    (define id (add1 (apply max 0 (append (rows) (hash-keys (cells))))))
+    (do! (parts-change (list-splice (rows) (length (rows)) (length (rows)) (list id)) (keyed-set (list id) (hash))) 'person "Add a row"))
+  (define (delete-first!)
+    (do! (parts-change (list-splice (rows) 0 1 '()) (keyed-remove (list (car (rows))))) 'person "Delete the first row"))
+  (define (price!)
+    (define prices
+      (for/list ([id (in-list (rows))] #:when (string=? (hash-ref (hash-ref (cells) id) 2 "") "")) (keyed-set (list id 2) "1.50")))
+    (when (pair? prices) (do! (parts-change #f (apply keyed-change prices)) 'helper "Fill in the prices")))
+  (define (side name queue id . before)
+    (define (can? test) (signal-map (lambda (s) (test (sheet-history s) #:queue queue)) state))
+    (apply row #:key id #:gap 8 #:align 'center
+           (append (list (text name #:style-class 'heading #:min-width 70)) before
+                   (list (button "Undo" #:key (list id 'undo) #:name (string-append "Undo, " name) #:enabled? (can? history-can-undo?)
+                                 #:action (lambda () (signal-update! state (lambda (s) (move s history-undo queue)))))
+                         (button "Redo" #:key (list id 'redo) #:name (string-append "Redo, " name) #:enabled? (can? history-can-redo?)
+                                 #:action (lambda () (signal-update! state (lambda (s) (move s history-redo queue)))))))))
+  (column #:gap 10 #:grow 1 #:padding 4
+          (text "Type in the cells, let the helper fill in prices, and undo either one's edits in any order." #:style-class 'secondary)
+          (side "You" person-queue 'you
+                (button "Add a row" #:key 'add-row #:action add-row!)
+                (button "Delete the first row" #:key 'delete-row #:action delete-first!
+                        #:enabled? (signal-map (lambda (s) (pair? (vector-ref (sheet-table s) 0))) state)))
+          (side "Helper" helper-queue 'helper (button "Fill in the prices" #:key 'price #:action price!))
+          (text (signal-map (lambda (s) (format "~a rows, ~a steps" (length (vector-ref (sheet-table s) 0)) (length (history-steps (sheet-history s))))) state)
+                #:key 'count #:style-class 'secondary)
+          grid))
+
+(define table-page
+  (page 'undo-table "Undo in a table" #:icon 'arrow-undo #:about "Undo for data that is no text: rows are changes to a list, cells to a hash."
+        #:view table-view
+        #:checks
+        (list
+         (check "a row taken out comes back with the price the helper put in it"
+                (lambda (hl el)
+                  (define (shown r c) (grid-source-cell (property (findf grid-view? (element-descendants el)) 'source) r c))
+                  (press-on! hl el 'price 'delete-row)
+                  (expect "the first row" (shown 1 0) "Pencils")
+                  (press-on! hl el '(you undo))
+                  (expect "it is back" (list (shown 1 0) (shown 1 2)) '("Paper" "1.50"))
+                  (press-on! hl el 'add-row '(helper undo))
+                  (expect "the prices are gone, the new row is not" (list (shown 1 2) (said el 'count)) '("" "4 rows, 1 steps")))))))
+
+(define undo-pages (list undo-page table-page))
