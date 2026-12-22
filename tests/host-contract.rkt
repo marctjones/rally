@@ -133,11 +133,8 @@
     (for-each close! (list nested modal owned least fixed)))
 
   (when clipboard?
-    (test-case (string-append label ": the clipboard gives back what it was given")
-      ((backend-set-clipboard-text! b) "naïve ✓\nline two")
-      (check-equal? ((backend-clipboard-text b)) "naïve ✓\nline two"))
-
     (test-case (string-append label ": the clipboard answers a request that does not wait")
+      ((backend-set-clipboard-text! b) "naïve ✓\nline two")
       (define got 'nothing-yet)
       ((backend-request-clipboard-text! b) (lambda (s) (set! got s)))
       (for ([_ (in-range 100)] #:when (eq? got 'nothing-yet))

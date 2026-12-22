@@ -665,6 +665,7 @@
                               (text-view-select! el (inside (car p)) (inside (cdr p))))))))
 
 (define-element text-view
+  #:keeps '(document view)
   #:properties (append look-properties
                 (properties [document (text-document) arrange paint accessibility #:contract editor-state?]
                             [decorations '() arrange paint accessibility #:contract (or/c decoration-source/c (listof decoration-source/c))]

@@ -107,6 +107,7 @@
                          'radio-button
                          (lambda (g w h look el mark) (draw-radio-mark g w h look #:checked? (property el 'checked?))) c))))
       (hash-set! (element-data el) 'radio-selection current)
+      (unless (signal? given) (own-signal! el 'selection current))
       el)))
 (define (radio-group? v) (and (element? v) (hash-ref (element-data v) 'radio-selection #f) #t))
 (define (radio-group-selection g) (signal-ref (hash-ref (element-data g) 'radio-selection)))

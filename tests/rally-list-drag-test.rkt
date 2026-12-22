@@ -179,7 +179,12 @@
   (drag! hl 40 (mid-row 1) 40 195 #:hold? #t)            ; held at the lower edge
   (headless-tick! hl 100) (headless-tick! hl 200) (headless-tick! hl 300)
   (check-true (> (list-view-top el) top) "the drag scrolled the list")
-  (define there (list-view-row-at el 40 195))            ; it scrolls by pixels, so the first row may show in part
+  ;; the list scrolls by pixels (#266), so the row at the pointer is the one whose rectangle holds it, the ninth or
+  ;; the tenth below the first row in view
+  (define there (list-view-row-at el 40 195))
+  (define there-rect (list-view-row-rect el there))
+  (check-true (<= (rect-y there-rect) 195 (+ (rect-y there-rect) (rect-h there-rect) -1)) "the row's rectangle holds the pointer")
+  (check-true (<= 9 (- there (list-view-top el)) 10))
   (headless-up! hl 40 195)
   (check-equal? (car heard) there "the row there now"))
 

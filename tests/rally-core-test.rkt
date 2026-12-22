@@ -8,6 +8,8 @@
          "../host/headless.rkt")
 
 ;; A fixed-size leaf for layout tests.
+;; what a paste would get: these clipboards answer at once
+(define (clip) (define got 'none) (call-with-clipboard-text (lambda (s) (set! got s))) got)
 (define-element boxy
   #:properties (properties [w 10 measure] [h 10 measure])
   #:intrinsic (lambda (el) (size (property el 'w) (property el 'h))))
@@ -240,7 +242,7 @@
   (check-equal? (car changes) "hello")
   (headless-key! hl 'left #:mods '(shift)) (headless-key! hl 'left #:mods '(shift))
   (headless-key! hl #\c #:mods (list (shortcut-mod)))
-  (check-equal? ((current-clipboard)) "lo")
+  (check-equal? (clip) "lo")
   (headless-key! hl 'end)
   (headless-key! hl #\v #:mods (list (shortcut-mod)))
   (check-equal? (text-field-value f) "hellolo")

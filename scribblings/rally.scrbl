@@ -18,7 +18,7 @@
                      racket/place rally/view-data rally/controls/data-view rally/controls/place-view
                      json (only-in ffi/unsafe ctype? cpointer? cast _fun _int _fpointer) rally/accessibility-bridge rally/host/native/backend (except-in rally/host/native/placement placement->datum datum->placement struct:placement placement placement? placement-screen placement-x placement-y placement-width placement-height placement-state) (except-in rally/host/native/driver set-event-wrapper!)
                      (except-in rally/host/native/test-backend current-file-choice current-choice-answer)
-                     rally/host/native/accesskit rally/host/native/callback rally/test))
+                     rally/host/native/accesskit rally/host/native/callback rally/test rally/reload rally/live))
 
 @(define ev (make-base-eval))
 @(ev '(require racket/contract/base rally/keys rally/words rally/edit-menu rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/progress rally/elements/reveal rally/motion rally/moving rally/controls/base
@@ -48,6 +48,8 @@
 @; The driver and the test backend, which need no window system.
 @(define drag-ev (make-base-eval))
 @(drag-ev '(require rally/test rally/drag rally/signal rally/layout rally/elements/text rally/elements/button rally/host/headless))
+@(define live-ev (make-base-eval))
+@(live-ev '(require racket/file rally/reload rally/signal rally/root rally/element rally/elements/text rally/host/headless rally/theme/default))
 @(define host-ev (make-base-eval))
 @(host-ev '(require rally/geom rally/layout rally/elements/button rally/elements/text rally/theme/default rally/root rally/signal
                     rally/accessibility rally/accessibility-bridge rally/host/native/backend rally/host/native/placement rally/host/native/driver
@@ -3320,7 +3322,10 @@ once. @racket[on-done] later gets the index of the button pressed, or @racket[#f
 on. Calls @racket[start] with a procedure, and runs the loop until that procedure is called; what it was given is the
 result. @racket[(wait-for-answer (lambda (done) (ask-choice w "Save?" '("Save" "Cancel") done)))] gives the index of the
 button. An action may call this, since the loop can run inside itself.}
-@defproc[(clipboard-text) (or/c #f string?)]{The text on the system's clipboard, or @racket[#f] when it holds none.}
+@defproc[(request-clipboard-text [on-text (-> (or/c #f string?) any)]) void?]{Asks for the text on the system's
+clipboard without waiting for it, since the program that owns it may take a while to hand it over: @racket[on-text] is
+called once with the text, or @racket[#f] when the clipboard holds none, at once or later from the host's loop. Code that
+must have it before going on asks with @racket[(wait-for-answer request-clipboard-text)].}
 @defproc[(set-clipboard-text! [text string?]) void?]{}
 @defproc[(system-appearance) (or/c 'light 'dark)]{The desktop's mode.}
 @defproc[(screens) (listof host-screen?)]{The displays, the main one first.}
@@ -3566,19 +3571,20 @@ does not have is @racket['()], the time now, or 0.}
 @defproc[(mod? [e event?] [m symbol?]) boolean?]{Whether modifier @racket[m] was held.}
 @deftogether[(@defthing[shortcut-mod symbol?] @defproc[(shortcut? [e event?]) boolean?])]{This system's modifier for
 shortcuts, @racket['meta] on macOS and @racket['control] elsewhere, and whether it was held.}
-@defparam[current-clipboard clip (case-> (-> (or/c #f string?)) (-> string? any))]{The clipboard that text fields and
-text views copy to and paste from: @racket[(clip)] is its text or @racket[#f], and @racket[(clip s)] sets it. At first it
-is the system's in a program with a window, and one in memory in a program without, such as a headless test. A program
-may set one of its own.}
-@defproc[(call-with-clipboard-text [on-text (-> (or/c #f string?) any)]) any]{Calls @racket[on-text] with the
-clipboard's text, or @racket[#f], without waiting for it. In a program with a window a paste goes this way, since the
-system may answer only after another program has handed over the text, so @racket[on-text] may run later, on the
-host's thread. With a clipboard the program set itself, or none from a system, @racket[on-text] runs at once. Paste in
-text fields, text views and a grid's cell editor uses it.}
-@defproc[(set-system-clipboard! [clip (case-> (-> (or/c #f string?)) (-> string? any))]
-                                [read (-> (-> (or/c #f string?) any) any) (lambda (on-text) (on-text (clip)))]) void?]{
-For a host: what @racket[current-clipboard] is at first goes to @racket[clip] from now on, and
-@racket[call-with-clipboard-text] to @racket[read].}
+@defstruct*[clipboard ([read (-> (-> (or/c #f string?) any) any)] [write (-> string? any)])]{Where text fields and text
+views copy to and paste from. @racket[(read on-text)] calls @racket[on-text] once with the text, or @racket[#f], at once
+or later; nothing reads a clipboard any other way, since a system may answer only after another program has handed over
+the text. @racket[(write s)] sets it.}
+@defproc[(memory-clipboard [text (or/c #f string?) #f]) clipboard?]{A clipboard that keeps its text in memory and
+answers at once, for a program or a test that wants its own.}
+@defparam[current-clipboard c clipboard?]{The clipboard in use. At first it is the system's in a program with a window,
+and one in memory in a program without, such as a headless test.}
+@defproc[(call-with-clipboard-text [on-text (-> (or/c #f string?) any)]) any]{Calls @racket[on-text] with the current
+clipboard's text, or @racket[#f]. In a program with a window @racket[on-text] may run later, on the host's thread. Paste
+in text fields, text views and a grid's cell editor uses it.}
+@defproc[(copy-to-clipboard! [text string?]) any]{Sets the current clipboard's text.}
+@defproc[(set-system-clipboard! [c clipboard?]) void?]{For a host: what @racket[current-clipboard] is at first uses
+@racket[c] from now on.}
 
 @subsection[#:tag "drag"]{Drag and drop}
 @defmodule[rally/drag]
@@ -3648,6 +3654,7 @@ input. A host makes one per window.
 @racket[root-frame!]. @racket[clock] gives the time in milliseconds, by which transitions run; with
 @racket[#f] every change shows at once.}
 @defproc[(root? [v any/c]) boolean?]{}
+@defproc[(all-roots) (listof root?)]{Every root that has not been closed, in no order. For tools that look at a whole program.}
 @defproc[(root-close! [r root?]) void?]{For a host whose window has closed: the tree and its popups leave the
 root, so their elements follow no signal and the work tied to them ends (@racket[while-attached!]). The
 tree can then go into another root.}
@@ -3864,6 +3871,110 @@ after the last input runs, such as a tooltip, and then a frame.}
 (void (headless-click! h 20 16))
 (signal-ref on)]
 
+@section[#:tag "live"]{Changing a running program}
+
+While you write an application, run it with
+
+@commandline{racket -l- rally/live app.rkt argument ...}
+
+instead of @exec{racket app.rkt argument ...}. Each time you save one of its files, the change shows in the open window, and
+what you typed, chose and scrolled to is kept. The files are those in the directory of @filepath{app.rkt} and
+below it; @DFlag{under} @italic{dir} adds another directory. What was loaded, and what is wrong with a file that does
+not load, is written to the error port. The old code stays until the file is right.
+
+@itemlist[
+@item{A changed @racket[define-element] applies to every element of that type.}
+@item{A changed view shows where it stands in a @racket[reloadable]. Put one around each call of a view that you want to see
+change, such as the content of the window, or each page of it.}
+@item{A changed function is what every caller calls from then on.}]
+
+The file is loaded again, and so is each of the application's that requires it, directly or not. The @racketid[main]
+submodule is not run again, so your windows stay. Definitions run again and get new values, except that:
+
+@itemlist[
+@item{a @racket[signal] keeps its value, whether it is defined in a module or in a view, until you edit its definition;}
+@item{what is defined with @racket[define-once], or kept with @racket[view-state], stays;}
+@item{a module's structure types stay the same types while their names and the number of their fields do. After you add or remove a field,
+start the application again.}]
+
+An application that is started as usual has none of this, and pays nothing for it.
+
+@subsection{Views and state that can be reloaded}
+@defmodule[rally/reload]
+
+@defform[(reloadable id body ...+)]{What @racket[body] makes, an element or an element's inputs, in a place of its own.
+The place is made again when code that the names in @racket[body] lead to has changed. It is laid out as the element in it
+would be, and nothing outside it is laid out or painted again unless its size changes. @racket[id] names it in the result
+of @racket[rally-reload!].
+
+The state of the elements before passes to those that take their places: what a person set, the focus, a text and its caret, a
+scroll position. An element is matched by its key, or else as the next one of its type.
+
+@racket[body] is best a call of a view function. The body itself is part of the code around it, so an edit of it shows when
+that code runs again. In a program that is not being developed the form is @racket[(let () body ...)].}
+
+@defproc[(view-state [key any/c] [make (-> any)]) any]{In a @racket[reloadable]'s body, or a view that it calls: the value of
+@racket[(make)] from the first time, each time that the place is made again. @racket[key] tells it from the others in the
+same place. A signal needs none of this when it is defined with @racket[(define name (signal v))]. Elsewhere it is
+@racket[(make)].}
+
+@defform[(define-once id expr)]{As @racket[(define id expr)] at a module's level, except that @racket[id] keeps its value when the
+module is loaded again, until this definition is edited. For a cache or a connection, say.}
+
+@subsection{Loading and reloading}
+@declare-exporting[rally/reload]
+
+These are what @exec{rally/live} is made of, for a program that reloads parts of itself, such as its extensions.
+
+@defproc[(live-require [path path-string?] [#:under dirs (listof path-string?) (list (code:comment "path's directory"))]) void?]{
+Runs the module in the file @racket[path], as @racket[(dynamic-require path #f)] does, so that it and the modules it requires
+from @racket[dirs] and below can be loaded again.}
+
+@defparam[current-live-redefinition? on? boolean?]{Whether the program is being developed: whether a @racket[reloadable] made
+now can be made again. On while @racket[live-require] runs the module; set it for the whole program, as @exec{rally/live}
+does, when views are made after that too. @racket[#f] unless set.}
+
+@defproc[(rally-reload!) reloaded?]{Loads the files that have changed since, and what requires them, and brings every element up
+to date. Call it on the interface thread. The windows show the change at their next frame.}
+
+@defstruct*[reloaded ([files (listof path?)] [types (listof symbol?)] [views list?] [problems list?]) #:transparent]{What a
+reload did: the files loaded, the names of the element types replaced, the ids of the @racket[reloadable]s made again, and
+the exceptions raised on the way. Each of those has gone to the @tech{invoker} as well.}
+
+@defproc[(element-sources [el element?]) (listof srcloc?)]{Where @racket[el] was made: the calls in the program's code that were
+going on then, the innermost first. A button's is the call of @racket[button], and then the call of the view that it is in.
+Empty for an element that code outside of @racket[live-require]'s directories made, and in a program that is not being developed.}
+
+@examples[#:eval live-ev
+(define dir (make-temporary-file "live~a" 'directory))
+(define file (build-path dir "hello.rkt"))
+(define (save! greeting)
+  (call-with-output-file file #:exists 'truncate
+    (lambda (out)
+      (fprintf out "#lang racket/base\n(require rally/reload rally/elements/text)\n")
+      (fprintf out "(provide app)\n(define (view) (text ~s))\n" greeting)
+      (fprintf out "(define (app) (reloadable 'hello (view)))\n"))))
+(save! "Hello")
+(current-live-redefinition? #t)
+(live-require file)
+(define page ((dynamic-require file 'app)))
+(define (shown) (property (car (element-children page)) 'text))
+(shown)
+(save! "Good morning")
+(reloaded-views (rally-reload!))
+(shown)
+(srcloc-line (car (element-sources (car (element-children page)))))
+(delete-directory/files dir)]
+
+@subsection{Running an application so}
+@defmodule[rally/live]
+
+@defproc[(run-live [path path-string?] [#:under dirs (listof path-string?) (list (code:comment "path's directory"))]
+                   [#:arguments arguments (listof string?) '()]) any]{
+What @exec{racket -l- rally/live} does: runs the application in the file @racket[path], its @racketid[main] submodule
+included, with @racket[arguments] as its command line, and calls @racket[rally-reload!] each time a file is saved.
+Returns when the @racketid[main] submodule does.}
+
 @section[#:tag "backends"]{Window backends}
 
 For whoever brings Rally to another window system, or embeds it in a program with a loop of its own. An application uses
@@ -3897,7 +4008,6 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                      [window-set-menu-bar! (-> any/c (or/c #f list?) any)]
                      [window-attach-accessibility! (-> any/c (-> accessibility-update?)
                                                        (or/c #f (-> accessibility-update? any)))]
-                     [clipboard-text (-> (or/c #f string?))]
                      [set-clipboard-text! (-> string? any)]
                      [appearance (-> (or/c 'light 'dark))]
                      [choose-file! (-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
@@ -4053,8 +4163,7 @@ This module also provides @racket[set-event-wrapper!], which @racketmodname[rall
                                                   [#:title title (or/c #f string?) #f] [#:detail detail (or/c #f string?) #f]
                                                   [#:default default (or/c #f exact-nonnegative-integer?) #f]) void?])]{The system's dialogs, over a window,
 or over none when a backend is given. @racket[on-done] gets the answer, or @racket[#f] when there is none.}
-@deftogether[(@defproc[(native-clipboard-text [b backend?]) (or/c #f string?)]
-              @defproc[(native-set-clipboard-text! [b backend?] [text string?]) void?]
+@deftogether[(@defproc[(native-set-clipboard-text! [b backend?] [text string?]) void?]
               @defproc[(native-screens [b backend?]) (listof host-screen?)])]{}
 @defproc[(native-request-clipboard-text [b backend?] [on-text (-> (or/c #f string?) any)]) void?]{Asks for the
 clipboard's text without waiting for it: @racket[on-text] is called once with the text, or @racket[#f] when the clipboard
