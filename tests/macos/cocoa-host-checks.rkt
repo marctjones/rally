@@ -6,7 +6,7 @@
 ;; typing Japanese with the system's input method) is listed in the findings for rally #52.
 (require rackunit racket/class racket/draw ffi/unsafe ffi/unsafe/objc
          "../../geom.rkt" "../../element.rkt" "../../layout.rkt" "../../root.rkt" "../../menu-bar.rkt"
-         "../../controls/simple.rkt" "../../elements/text-field.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string) "../../theme/default.rkt"
+         "../../controls/simple.rkt" "../../elements/text-field.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-handle native-window-frame-times open-windows)
          "../host-contract.rkt")
@@ -317,3 +317,111 @@
   (check-true (> (caret) (+ held 14)))
   (root-pointer! r 'pointer-up 40 200)
   (window-close! w2) (settle))
+
+;; ---- text for VoiceOver (#180) -----------------------------------------------------------------------
+
+(test-case "VoiceOver reads a text view's lines, finds its caret, and moves it"
+  (define NSRange-location (from "ffi.rkt" 'NSRange-location)) (define NSRange-length (from "ffi.rkt" 'NSRange-length))
+  (define (pair r) (cons (NSRange-location r) (NSRange-length r)))
+  (define words "a line that is long enough to be wrapped in two")
+  (define doc (string-append "one \U0001F600 x\n" words "\nlast"))
+  (define tv (text-view (text-document doc) #:grow 1 #:name "Text"
+                        #:decorations (decoration-set (list (virtual-text 3 ": hint")))))
+  (define w2 (open-window (column #:grow 1 tv) #:title "Rally text for VoiceOver" #:width 220 #:height 200 #:theme light-theme))
+  (define v2 (view-of (native-window-handle w2)))
+  (settle)
+  (root-focus! (window-root w2) tv) (settle)
+  (define p (tell v2 accessibilityFocusedUIElement))
+  (check-equal? (role p) "AXTextArea") (check-equal? (ax-label p) "Text")
+  (check-equal? (tell #:type _NSString p accessibilityValue) doc)
+  (check-equal? (tell #:type _NSInteger p accessibilityNumberOfCharacters) (add1 (string-length doc)) "an emoji is two units")
+  (define (line-range k) (tell #:type _NSRange p accessibilityRangeForLine: #:type _NSInteger k))
+  (define (string-for r) (tell #:type _NSString p accessibilityStringForRange: #:type _NSRange r))
+  (define (line k) (string-for (line-range k)))
+  (define (select! at len) (tellv p setAccessibilitySelectedTextRange: #:type _NSRange (make-NSRange at len)) (settle))
+  (define (selected) (pair (tell #:type _NSRange p accessibilitySelectedTextRange)))
+  (define (caret-line) (tell #:type _NSInteger p accessibilityInsertionPointLineNumber))
+  (check-equal? (line 0) "one \U0001F600 x\n")
+  (check-true (regexp-match? #rx"^a line that" (line 1)) (line 1))
+  (check-equal? (string-append (line 1) (line 2)) (string-append words "\n") "a wrapped line is two lines")
+  (check-equal? (line 3) "last")
+  (check-equal? (pair (line-range 9)) (cons (from "ffi.rkt" 'NSNotFound) 0))
+  ;; moving the caret by the selected range, in units, moves Rally's in characters
+  (select! 7 0)
+  (check-equal? (call-with-values (lambda () (text-view-selection tv)) cons) '(6 . 6))
+  (check-equal? (selected) '(7 . 0)) (check-equal? (caret-line) 0)
+  (select! 4 2)
+  (check-equal? (tell #:type _NSString p accessibilitySelectedText) "\U0001F600")
+  (select! (car (pair (line-range 2))) 0)
+  (check-equal? (caret-line) 2)
+  ;; where a range is on the screen, and what is at a place there
+  (define (frame at len) (tell #:type _NSRect p accessibilityFrameForRange: #:type _NSRange (make-NSRange at len)))
+  (define (corner f) (cons (NSPoint-x (NSRect-origin f)) (NSPoint-y (NSRect-origin f))))
+  (define f0 (frame 0 1)) (define f1 (frame 1 1)) (define last-frame (frame (- (add1 (string-length doc)) 4) 1))
+  (check-true (< (car (corner f0)) (car (corner f1)))) (check-true (> (cdr (corner f0)) (cdr (corner last-frame))) "y goes up")
+  (check-true (< 2 (NSSize-width (NSRect-size f0)) 30))
+  (check-equal? (pair (tell #:type _NSRange p accessibilityRangeForPosition:
+                            #:type _NSPoint (make-NSPoint (+ (car (corner f1)) 2.0) (+ (cdr (corner f1)) 4.0)))) '(1 . 1))
+  (check-equal? (pair (tell #:type _NSRange p accessibilityRangeForIndex: #:type _NSInteger 5)) '(4 . 2))
+  (check-equal? (ns->string (tell p accessibilityAttributedStringForRange: #:type _NSRange (make-NSRange 0 3))) "one")
+  ;; an edit is there at once, by the keyboard and by a client
+  (select! 0 0)
+  (tellv p setAccessibilitySelectedText: #:type _NSString "Now ") (settle)
+  (check-equal? (line 0) "Now one \U0001F600 x\n") (check-equal? (selected) '(4 . 0))
+  (check-equal? (map ax-label (children p)) '(": hint") "a hint is a child, not in the text (#179)")
+  (check-true (tell #:type _BOOL p isAccessibilitySelectorAllowed: #:type _SEL (selector setAccessibilityValue:)))
+  (window-close! w2) (settle))
+
+(test-case "a one-line field has its text and caret too"
+  (define fd (text-field #:value "ab \U0001F600 c"))
+  (define w2 (open-window (column fd (button "Go")) #:title "Rally field for VoiceOver" #:width 220 #:height 100 #:theme light-theme))
+  (define v2 (view-of (native-window-handle w2)))
+  (settle)
+  (root-focus! (window-root w2) fd) (settle)
+  (define p (tell v2 accessibilityFocusedUIElement))
+  (check-equal? (role p) "AXTextField")
+  (check-equal? (tell #:type _NSInteger p accessibilityNumberOfCharacters) 7)
+  (tellv p setAccessibilitySelectedTextRange: #:type _NSRange (make-NSRange 5 2)) (settle)
+  (check-equal? (tell #:type _NSString p accessibilitySelectedText) " c")
+  (define f (tell #:type _NSRect p accessibilityFrameForRange: #:type _NSRange (make-NSRange 0 1)))
+  (check-true (< 2 (NSSize-width (NSRect-size f)) 20))
+  (window-close! w2) (settle))
+
+;; The same through AXUIElement, the interface VoiceOver itself uses, which AppKit answers from the methods above. It may
+;; be asked about one's own process. Only the window's own children that are Rally's are read.
+(test-case "through the accessibility API: a text view offers lines, caret and selection, and a button does not"
+  (define hi (ffi-lib "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices"))
+  (define-syntax-rule (define-ax id name type) (define id (get-ffi-obj name hi type)))
+  (define-ax trusted? "AXIsProcessTrusted" (_fun -> _stdbool))
+  (define-ax app-of "AXUIElementCreateApplication" (_fun _int -> _pointer))
+  (define-ax value-of "AXUIElementCopyAttributeValue" (_fun _pointer _NSString (v : (_ptr o _id)) -> (e : _int) -> (and (zero? e) v)))
+  (define-ax answer-of "AXUIElementCopyParameterizedAttributeValue" (_fun _pointer _NSString _id (v : (_ptr o _id)) -> (e : _int) -> (and (zero? e) v)))
+  (define-ax questions-of "AXUIElementCopyParameterizedAttributeNames" (_fun _pointer (v : (_ptr o _id)) -> (e : _int) -> (and (zero? e) v)))
+  (define (items a) (if a (for/list ([i (in-range (tell #:type _NSUInteger a count))]) (tell a objectAtIndex: #:type _NSUInteger i)) '()))
+  (define tv (text-view (text-document "one\ntwo words\nthree") #:grow 1 #:name "Text"))
+  (define w2 (open-window (column #:grow 1 tv (button "Go")) #:title "Rally AX" #:width 260 #:height 160 #:theme light-theme))
+  (settle)
+  (root-focus! (window-root w2) tv) (text-view-select! tv 6 6) (settle)
+  (cond
+    [(not (trusted?)) (printf "cocoa host: the accessibility API was not asked: this process has no permission for it\n")]
+    [else
+     (define app (app-of ((get-ffi-obj "getpid" #f (_fun -> _int)))))
+     (define win (for/first ([x (in-list (items (value-of app "AXWindows")))] #:when (equal? (ns->string (value-of x "AXTitle")) "Rally AX")) x))
+     (check-not-false win)
+     (define-values (text go) (apply values (for/list ([x (in-list (items (value-of win "AXChildren")))] [_ 2]) x)))
+     (check-equal? (list (ns->string (value-of text "AXRole")) (ns->string (value-of go "AXRole"))) '("AXTextArea" "AXButton"))
+     (define asks (map ns->string (items (questions-of text))))
+     (for ([a '("AXLineForIndex" "AXRangeForLine" "AXStringForRange" "AXBoundsForRange" "AXRangeForPosition")]) (check-not-false (member a asks) a))
+     (check-false (member "AXLineForIndex" (map ns->string (items (questions-of go)))))
+     (define line (value-of text "AXInsertionPointLineNumber"))
+     (check-equal? (tell #:type _NSInteger line integerValue) 1)
+     (check-equal? (ns->string (answer-of text "AXStringForRange" (answer-of text "AXRangeForLine" line))) "two words\n" "the caret's line")])
+  (window-close! w2) (settle))
+
+(test-case "a client is told of an edit, and not of a scroll, as a changed text"
+  (define changed? (from "accessibility.rkt" 'text-changed?))
+  (define-values (text-run text-content) (values (dynamic-require (build-path cocoa 'up 'up "semantics.rkt") 'text-run) (dynamic-require (build-path cocoa 'up 'up "semantics.rkt") 'text-content)))
+  (define (content from strings) (text-content (let loop ([a from] [ss strings]) (if (null? ss) '() (cons (text-run a (car ss) #f) (loop (+ a (string-length (car ss))) (cdr ss))))) 0 0 30))
+  (check-false (changed? (content 0 '("one\n" "two\n")) (content 4 '("two\n" "three\n"))) "scrolled")
+  (check-false (changed? (content 0 '("one two\n")) (content 0 '("one " "two\n"))) "wrapped anew")
+  (check-true (changed? (content 0 '("one\n" "two\n")) (content 4 '("twa\n" "three\n")))))

@@ -20,7 +20,10 @@
 ;;          #:set-size #:shortcut #:row-index #:column-index #:children)
 ;;     a row: bounds in the element's coordinates; actions: name -> (arg -> any); presents and text as
 ;;     semantics have them; children: more vnodes (a grid's row holds its cells), each key unique
-;;     within the element
+;;     within the element. text-range: for what is shown in a text and is not in it, (cons from to), the
+;;     range of the text it stands for, both ends the same when it only stands at a place
+;;   (set-element-text-range! el r)   the same for an element shown in a text: the text's view, which lays
+;;     it out, says where it is. It comes back as el's extra property text-range
 ;;
 ;;   (accessibility-tree el)       -> (list role name value states children)   for snapshot tests
 ;;   (accessibility-tree* el)      -> (list role name value states actions extras children), extras an
@@ -35,21 +38,24 @@
 ;;   (accessibility-node-read-text n)     n's text now: its own, else its value, else its children's,
 ;;                                        a line each, else its name: what Copy of a region gives
 ;;   (accessibility-node-read-content n)  its text-content now, or #f
+;;   (accessibility-node-text-bounds n)   its semantics' text-bounds, in surface coordinates, or #f
 (require racket/contract/base racket/list racket/string "private/element.rkt" "geom.rkt" "semantics.rkt")
 (define index/c (or/c #f exact-nonnegative-integer?))
+(define text-range/c (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))
 (provide
  (contract-out
   [struct accessibility-node
     ([id exact-positive-integer?] [role symbol?] [name (or/c #f string?)] [value any/c] [states (listof symbol?)]
      [bounds rect?] [actions any/c] [extras (listof pair?)] [children list?]
-     [relations hash?] [live live/c] [presents any/c] [text semantic-text/c] [content any/c])]
+     [relations hash?] [live live/c] [presents any/c] [text semantic-text/c] [content any/c] [text-bounds any/c])]
   [vnode (->* (any/c symbol? (or/c #f string?))
               (#:value (or/c #f string? real?) #:states (listof symbol?) #:bounds rect?
                #:actions semantic-actions/c #:presents any/c #:text semantic-text/c
                #:level index/c #:position index/c #:set-size index/c #:shortcut (or/c #f string?)
-               #:row-index index/c #:column-index index/c #:children (listof vnode?))
+               #:row-index index/c #:column-index index/c #:text-range text-range/c #:children (listof vnode?))
               vnode?)]
   [vnode? (-> any/c boolean?)]
+  [set-element-text-range! (-> element? text-range/c any)]
   [element-semantics (-> element? semantics?)]
   [accessibility-tree (-> element? list?)]
   [accessibility-tree* (-> element? list?)]
@@ -61,7 +67,7 @@
   [accessibility-node-read-text (-> accessibility-node? string?)]
   [accessibility-node-read-content (-> accessibility-node? (or/c #f text-content?))]))
 
-(struct accessibility-node (id role name value states bounds actions extras children relations live presents text content)
+(struct accessibility-node (id role name value states bounds actions extras children relations live presents text content text-bounds)
   #:transparent)
 (struct virtual-node (key semantics bounds children))
 (define vnode? virtual-node?)
@@ -70,13 +76,15 @@
                #:actions [actions (hasheq)] #:presents [presents #f] #:text [text #f]
                #:level [level #f] #:position [position #f]
                #:set-size [set-size #f] #:shortcut [shortcut #f]
-               #:row-index [row-index #f] #:column-index [column-index #f] #:children [children '()])
+               #:row-index [row-index #f] #:column-index [column-index #f]
+               #:text-range [text-range #f] #:children [children '()])
   (virtual-node key
                 (semantics #:role role #:name name #:value value #:states states #:actions actions
                            #:presents presents #:text text
                            #:extras (filter cdr `((level . ,level) (position . ,position) (set-size . ,set-size)
                                                   (shortcut . ,shortcut) (row-index . ,row-index)
-                                                  (column-index . ,column-index))))
+                                                  (column-index . ,column-index)
+                                                  (text-range . ,text-range))))
                 bounds children))
 
 ;; ---- the one reading ------------------------------------------------------------------------------
@@ -111,7 +119,10 @@
              #:relations relations
              #:live (or (semantics-live own) (property el 'live))
              #:text-runs (semantics-text-runs own)
-             #:extras (semantics-extras own)))
+             #:text-bounds (semantics-text-bounds own)
+             #:extras (let ([r (hash-ref (element-data el) 'text-range #f)])
+                        (if r (cons (cons 'text-range r) (semantics-extras own)) (semantics-extras own)))))
+(define (set-element-text-range! el r) (hash-set! (element-data el) 'text-range r))
 
 (define (joined names)
   (define ns (filter (lambda (n) (and n (not (string=? n "")))) names))
@@ -167,7 +178,9 @@
                                   (element-id e)))]
                  #:unless (null? ids))
      (values rel ids))
-   (semantics-live s) (semantics-presents s) (semantics-text-source s) (semantics-text-runs s)))
+   (semantics-live s) (semantics-presents s) (semantics-text-source s) (semantics-text-runs s)
+   (let ([f (semantics-text-bounds s)])
+     (and f (lambda (from to) (for/list ([b (in-list (f from to))]) (rect-translate b (rect-x bounds) (rect-y bounds))))))))
 
 (define (virtual el origin v)
   (define b (virtual-node-bounds v))
@@ -178,7 +191,7 @@
    (rect (+ (rect-x origin) (rect-x b)) (+ (rect-y origin) (rect-y b)) (rect-w b) (rect-h b))
    (semantics-actions s) (semantics-extras s)
    (for/list ([c (in-list (virtual-node-children v))]) (virtual el origin c))
-   (hasheq) #f (semantics-presents s) (semantics-text-source s) #f))
+   (hasheq) #f (semantics-presents s) (semantics-text-source s) #f #f))
 
 ;; A node for el, or its children's nodes when el is a plain container with no name.
 (define (nodes-of el)

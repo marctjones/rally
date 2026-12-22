@@ -270,7 +270,15 @@
    #:role 'text-input #:value text #:text text
    #:text-runs (lambda ()
                  (define b (element-bounds el))
-                 (text-content (list (text-run 0 text (rect 0 0 (rect-w b) (rect-h b)))) (field-anchor st) (field-caret st)))
+                 (text-content (list (text-run 0 text (rect 0 0 (rect-w b) (rect-h b)))) (field-anchor st) (field-caret st) (string-length text)))
+   #:text-bounds (lambda (from to)
+                   (define l (lay (shown-text text) (font el)))
+                   (define n (string-length text))
+                   (define x (+ focus-margin box-pad-x (origin l (scroll-of el) (inner-w el))))
+                   (define h (rect-h (element-bounds el)))
+                   (define-values (a b) (values (min from n) (min to n)))
+                   (define spans (if (< a b) (text-layout-selection l a b) (list (text-layout-caret l a 'after))))
+                   (for/list ([s (in-list spans)]) (rect (+ x (rect-x s)) 0 (if (< a b) (rect-w s) 0) h)))
    #:actions
    (hasheq 'set-value (lambda (s) (insert! (field-select-all (state el)) (if (string? s) s "")))
            'replace-selection (lambda (s) (when (string? s) (insert! (state el) s)))

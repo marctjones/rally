@@ -406,8 +406,15 @@ spreading:
 value, states, bounds, actions and extra properties; plain unnamed containers flatten into their parent; a
 virtualised view gives the rows in view as virtual nodes whose ids stay stable per row key.
 `accessibility-bridge.rkt` diffs the tree after each frame that may have changed it and sends AccessKit's
-`TreeUpdate` shape; actions come back as host events and run as input would. Bridges: AccessKit on Cocoa, GTK and
-Win32 through `native/rally-accesskit` and `host/native/accesskit.rkt`.
+`TreeUpdate` shape; actions come back as host events and run as input would. Bridges: AccessKit on GTK and Win32
+through `native/rally-accesskit` and `host/native/accesskit.rkt`; on Cocoa Rally's own, `host/cocoa/accessibility.rkt`,
+one NSAccessibilityElement per node.
+
+A text's runs are the rows in view, so an update stays small. macOS's clients also ask about the rest: how long the text
+is, any range of it, any line, where a range is on the screen (#180). For those an update carries `live`, which gives a
+node as it was built, with its whole text and its `text-bounds` to be read when asked. `host/cocoa/ax-text.rkt` turns
+characters into the UTF-16 units clients count, and numbers the lines: rows where they are known, the text's own lines
+elsewhere.
 
 A type says what it means with one hook, `#:semantics`, which returns a `semantics` struct (section 11), and
 `#:merge-children?` or `#:exclude-children?`. A virtualised view adds `#:rows`, the rows in view as `vnode`s, and
@@ -524,7 +531,7 @@ Each element type may give one hook:
 
 - `semantics` is an immutable, contracted struct: `role`, `name`, `value`, `states`, `actions`, `presents`, `text`,
   and from #150 `relations` (labelled by, described by, ...), `live` (announce a change) and `text-runs` (text to
-  move through, with its selection).
+  move through, with its selection), and from #180 `text-bounds` (where a range of it is drawn).
 - `presents` is **opaque to Rally**: any value, carried and never inspected. `text` is a string, a thunk giving
   one, or `#f`. Rally defines no generic over the presented value and never requires the kernel's
   `gen:presentable`; Rackmac fills both fields from it when it builds an element.
@@ -643,6 +650,11 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   view makes, lays out and places those in view in its own layout, and lays the rows out again when one is another size
   than they were laid out with. They are children of a layer that clips at the text's edges. Out of view they leave the
   tree and are kept with their state, 500 of them; the one with the focus stays.
+- **What assistive technology is told** (#150, #179). The runs, the caret and the selection are of the document alone, so a
+  position means the same to a reader and to the text. What is shown and is not in it, a hint, a replacement or an image,
+  is a node under the view, as an element in the text is, and each has the extra property `text-range`, the range it
+  stands for. An image is named by its `#:description`; `""` leaves out one that only decorates. A node keeps its id
+  while edits move it. Line prefixes and the gutter are not told.
 - `demo/editor.rkt` (#125) is an application on Rally alone: a dock of text views, actions, a menu bar, folding and
   search. `tools/editor-bench.rkt` types into its whole window and fails when a median key is over 16 ms. On the owner's
   Mac, in a Cocoa window of 1000 by 700 at scale 2, from the key to the frame handed to the window system: 3 ms in a

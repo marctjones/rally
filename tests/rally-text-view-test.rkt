@@ -3,7 +3,7 @@
 ;; scrolling, two views of one text, an input method, folds, hints and the gutter (#123, #148).
 (require rackunit racket/list racket/string racket/class racket/draw "../geom.rkt" "../text-lib.rkt" "../text-flow.rkt" "../text-layout.rkt"
          "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../elements/text-view.rkt" "../element.rkt" "../layout.rkt"
-         "../root.rkt" "../gfx.rkt" "../elements/button.rkt" (only-in "../elements/text.rkt" text-type) "../elements/text-field.rkt" "../input.rkt" "../signal.rkt" "../semantics.rkt" "../accessibility.rkt" "../host/headless.rkt" "../theme/default.rkt")
+         "../root.rkt" "../gfx.rkt" "../elements/button.rkt" (only-in "../elements/text.rkt" text-type) "../elements/text-field.rkt" "../input.rkt" "../signal.rkt" "../semantics.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt" "../host/headless.rkt" "../theme/default.rkt")
 
 (define (show el #:width [w 400] #:height [h 200])
   (define hl (make-headless el #:width w #:height h #:theme light-theme))
@@ -279,7 +279,7 @@
   (check-true (> (rect-w before) 10))
   (define next-row (rect-y (caret-at hl el 15)))
   (check-true (>= next-row (rect-bottom before)) "the row is as tall as the button")
-  (check-equal? (accessibility-tree el) '(text-input #f #f (focused multiline) ((button "Go" #f () ()))))
+  (check-equal? (accessibility-tree el) '(text-input #f #f (focused multiline) ((image #f #f () ()) (button "Go" #f () ()))))
   (headless-click! hl (+ (rect-x before) 5) (+ (rect-y before) 5))
   (check-equal? pressed 1)
   (check-equal? (selection el) '(15 . 15) "a press on it leaves the caret")
@@ -350,3 +350,30 @@
   (define hl (show el))
   (define c (caret-at hl el 2))
   (check-equal? (pixel hl (+ (rect-x c) 3) (+ (rect-y c) 5)) '(0 255 0)))
+
+(test-case "assistive technology is told what is shown and is not in the text, and where, and it follows an edit (#179)"
+  (define el (text-view (text-document "see [img] here\nx = 1\nfold me") #:grow 1
+                        #:decorations (decoration-set (list (replace-range 4 9 (inline-image picture #:description "a red box"))
+                                                            (virtual-text 14 (inline-image picture #:description ""))
+                                                            (virtual-text 16 ": int" #:style 'hint)
+                                                            (virtual-text 20 (inline-view (inputs button-type #:key 'go (inputs text-type "Go"))))
+                                                            (virtual-text 20 ": int" #:joins 'after)
+                                                            (replace-range 21 25 "...")))))
+  (define hl (show el))
+  (define sent '())
+  (define session (attach-accessibility! (headless-root hl) (lambda (u) (set! sent (accessibility-update-nodes u)))))
+  (define (nodes) (accessibility-node-children (accessibility-root el)))
+  (define (told) (for/list ([n (in-list (nodes))])
+                   (list (accessibility-node-role n) (accessibility-node-name n) (cdr (assq 'text-range (accessibility-node-extras n))))))
+  (check-equal? (told) '((image "a red box" (4 . 9)) (label ": int" (16 . 16)) (label ": int" (20 . 20)) (label "..." (21 . 25)) (button "Go" (20 . 20))))
+  (define c (caret-at hl el 4))
+  (define image (accessibility-node-bounds (car (nodes))))
+  (check-= (rect-x image) (rect-x c) 1) (check-equal? (list (rect-w image) (rect-h image)) '(40 30))
+  (define ids (map accessibility-node-id (nodes)))
+  (text-view-select! el 0 0) (type! hl "go ")
+  (check-equal? (map third (told)) '((7 . 12) (19 . 19) (23 . 23) (24 . 28) (23 . 23)))
+  (check-equal? (map accessibility-node-id (nodes)) ids "each is the same node after an edit")
+  (check-true (and (memv (car ids) (map accessibility-node-id sent)) #t) "and the platform is sent its new place")
+  (define content ((semantics-text-runs (element-semantics el))))
+  (check-equal? (text-content-caret content) 3)
+  (check-equal? (string-append* (map text-run-text (text-content-runs content))) (doc-string el) "the runs are of the document alone"))

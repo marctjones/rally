@@ -376,6 +376,7 @@ and tests all read the same value.
                     [#:actions actions semantic-actions/c (hasheq)] [#:presents presents any/c #f]
                     [#:text text semantic-text/c #f] [#:relations relations hash? (hasheq)]
                     [#:live live live/c #f] [#:text-runs text-runs (or/c #f (-> text-content?)) #f]
+                    [#:text-bounds text-bounds (or/c #f (-> exact-nonnegative-integer? exact-nonnegative-integer? (listof rect?))) #f]
                     [#:extras extras (listof (cons/c symbol? any/c)) '()]) semantics?]{
 @itemlist[
 @item{@racket[role] is a name from AccessKit's vocabulary. Without a @racket[name], Rally uses the
@@ -386,7 +387,9 @@ and tests all read the same value.
 @item{@racket[text] may be a thunk; it runs only when something asks for the text.}
 @item{@racket[relations] maps a @racket[relation/c] to a list of elements or their @racket[#:key]s.}
 @item{@racket[live] has a change of the name or value announced.}
-@item{@racket[text-runs] gives text a person can move through, with its selection.}]}
+@item{@racket[text-runs] gives text a person can move through, with its selection.}
+@item{@racket[text-bounds] gives the rectangles, in the element's coordinates, where a range of that text is drawn, as far
+as it is in view. For two equal positions it gives the caret's place, of no width.}]}
 @deftogether[(@defproc[(semantics? [v any/c]) boolean?]
               @defproc[(semantics-role [s semantics?]) symbol?]
               @defproc[(semantics-name [s semantics?]) (or/c #f string?)]
@@ -399,12 +402,16 @@ and tests all read the same value.
               @defproc[(semantics-relations [s semantics?]) hash?]
               @defproc[(semantics-live [s semantics?]) live/c]
               @defproc[(semantics-text-runs [s semantics?]) (or/c #f (-> any))]
+              @defproc[(semantics-text-bounds [s semantics?]) (or/c #f procedure?)]
               @defproc[(semantics-extras [s semantics?]) (listof pair?)])]{@racket[semantics-text] runs
 a thunk; @racket[semantics-text-source] gives the thunk.}
 @defstruct*[text-run ([start exact-nonnegative-integer?] [text string?] [bounds (or/c #f rect?)]) #:transparent]{
 A line of text, or a part of one: where it starts in the whole text, and its rectangle.}
 @defstruct*[text-content ([runs (listof text-run?)] [anchor exact-nonnegative-integer?]
-                          [caret exact-nonnegative-integer?]) #:transparent]{Text and its selection.}
+                          [caret exact-nonnegative-integer?] [length exact-nonnegative-integer?]) #:transparent]{Text and its selection.
+@racket[length] is the whole text's, of which the runs may be only the part in view.
+The runs are of the text alone. What an element shows in it besides, such as a hint or a picture, is a node under the
+element's own with a @racket[text-range].}
 @deftogether[(@defthing[relation/c flat-contract?] @defthing[semantic-actions/c flat-contract?]
               @defthing[semantic-text/c flat-contract?] @defthing[live/c flat-contract?])]{
 @racket[relation/c] is @racket['labelled-by], @racket['described-by], @racket['controls],
@@ -431,13 +438,17 @@ name, value, states and children; and with actions and extras.}
                 [#:shortcut shortcut (or/c #f string?) #f]
                 [#:row-index row-index (or/c #f exact-nonnegative-integer?) #f]
                 [#:column-index column-index (or/c #f exact-nonnegative-integer?) #f]
+                [#:text-range text-range (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)) #f]
                 [#:children children (listof vnode?) '()]) vnode?]{A row that is not an element, for a
-@racket[#:rows] hook.}
+@racket[#:rows] hook. @racket[text-range] is for something shown in a text that is not in it: the range it stands for.}
+@defproc[(set-element-text-range! [el element?] [range (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))])
+         any]{The same for an element shown in a text, said by the element that lays it out there. The node has it as its
+extra property @racket[text-range].}
 @defproc[(vnode? [v any/c]) boolean?]{}
 @defstruct*[accessibility-node ([id exact-positive-integer?] [role symbol?] [name (or/c #f string?)]
                                 [value any/c] [states (listof symbol?)] [bounds rect?] [actions any/c]
                                 [extras (listof pair?)] [children list?] [relations hash?] [live live/c]
-                                [presents any/c] [text semantic-text/c] [content any/c])]{
+                                [presents any/c] [text semantic-text/c] [content any/c] [text-bounds any/c])]{
 An element or a row as a host's adapter reads it.}
 @deftogether[(@defproc[(accessibility-root [el element?]) accessibility-node?]
               @defproc[(accessibility-nodes [el element?]) (listof accessibility-node?)]
@@ -686,13 +697,16 @@ image or an element, in a range's place. The caret passes it in one step.}
                        [#:joins joins (or/c 'before 'after) 'before]) decoration?]{Shows something that is not in the
 document. @racket[joins] says which neighbour it stays with when something is typed at @racket[pos].}
 @deftogether[(@defproc[(inline-image [bitmap (is-a?/c bitmap%)] [#:width width (or/c #f (>/c 0)) #f]
-                                     [#:height height (or/c #f (>/c 0)) #f]) inline-image?]
+                                     [#:height height (or/c #f (>/c 0)) #f]
+                                     [#:description description (or/c #f string?) #f]) inline-image?]
               @defproc[(inline-image? [v any/c]) boolean?]
               @defproc[(inline-image-bitmap [i inline-image?]) (is-a?/c bitmap%)]
               @defproc[(inline-image-width [i inline-image?]) (>/c 0)]
-              @defproc[(inline-image-height [i inline-image?]) (>/c 0)])]{A picture in a line of text, standing on the
+              @defproc[(inline-image-height [i inline-image?]) (>/c 0)]
+              @defproc[(inline-image-description [i inline-image?]) (or/c #f string?)])]{A picture in a line of text, standing on the
 line. Given one of @racket[width] and @racket[height], the other keeps the picture's proportions. One wider than the
-text is made to fit.}
+text is made to fit. @racket[description] says what is in it, for a screen reader; give @racket[""] for a picture that
+only decorates.}
 @defstruct*[inline-view ([inputs (and/c inputs? inputs-key)])]{An element in a line of text, centred on it. It is given
 as @tech{inputs} with a key that no other in the view has, because a source makes its decorations again each time it is
 asked. The element is made when its row first comes into view and is a child of the view while it is there. Scrolled
@@ -704,7 +718,7 @@ away, it is kept with its state, up to some hundreds of them. Keys go to it whil
 (define letter
   (text-view (text-document "A [dot] and your name: .")
              #:decorations (decoration-set
-                            (list (replace-range 2 7 (inline-image dot))
+                            (list (replace-range 2 7 (inline-image dot #:description "a dot"))
                                   (virtual-text 23 (inline-view (inputs text-field-type #:key 'name #:width 80 "Marie")))))))
 (define letter-window (make-headless letter #:width 300 #:height 50 #:theme light-theme))
 (headless-paint-all! letter-window)
@@ -863,9 +877,11 @@ where the next one does.}
               @defstruct*[row-look ([style text-style?] [gutter (listof gutter-mark?)])])]{The parts of a row:
 the positions it holds, its size, how far down its letters stand, whether it is the first or the last of its line,
 whether its line reads from right to left, and what its line's decorations say of it.}
-@deftogether[(@defproc[(flow-row-boxes [row flow-row?]) (listof flow-box?)]
-              @defstruct*[flow-box ([content (or/c inline-image? inline-view?)] [bounds rect?])])]{The images and elements in
-a row, each with its place from the row's top and the text's left edge. @racket[draw-flow-row!] draws the images.}
+@deftogether[(@defproc[(flow-row-shown [row flow-row?]) (listof flow-shown?)]
+              @defstruct*[flow-shown ([content (or/c string? inline-image? inline-view?)] [from exact-nonnegative-integer?]
+                                      [to exact-nonnegative-integer?] [bounds rect?])])]{What a row shows that is not in
+the text, in its order: the range it stands for, empty for virtual content, and its place from the row's top and the
+text's left edge. @racket[draw-flow-row!] draws the strings and the images.}
 @deftogether[(@defproc[(flow-caret-x [flow text-flow?] [row flow-row?] [pos exact-nonnegative-integer?] [affinity affinity/c 'after]) real?]
               @defproc[(flow-hit [flow text-flow?] [row flow-row?] [x real?]) (values exact-nonnegative-integer? affinity/c)]
               @defproc[(flow-spans [flow text-flow?] [row flow-row?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])
