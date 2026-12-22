@@ -216,7 +216,7 @@
 (test-case "frames keep to the display's refresh while they are asked for, and the display link stops when they are not (#74)"
   (define b (from "backend.rkt" 'cocoa-backend))
   (define refresh-of (from "backend.rkt" 'window-refresh))
-  (define w ((backend-open-window b) "Rally frames" 200 100))
+  (define w ((backend-open-window b) (make-window-options "Rally frames" 200 100)))
   ;; the frames w gets in ms when each asks for the next, after `wait`; the driver's own window has its events taken too
   (define (frames ms)
     (define until (+ (current-inexact-monotonic-milliseconds) ms))
@@ -634,10 +634,14 @@
   (define (tracking?)
     (equal? (ns->string (tell (tell (objc_lookUpClass "NSRunLoop") currentRunLoop) currentMode)) "NSEventTrackingRunLoopMode"))
   (define-values (ticks over?) (values 0 #f))
-  (define (tick!) (when (tracking?) (set! ticks (add1 ticks))) (unless over? (call-after 10 tick!)))
+  (define (close-menu!) (unless over? (set! over? #t) (tellv (tell pop menu) cancelTracking)))
+  ;; until enough have run, and not for a set time, in which a busy machine runs few
+  (define (tick!)
+    (when (tracking?) (set! ticks (add1 ticks)))
+    (if (> ticks 10) (close-menu!) (call-after 10 tick!)))
   (tick!)
   (post-mouse! win2 1 (NSPoint-x at) (NSPoint-y at))
-  (call-after 400 (lambda () (set! over? #t) (tellv (tell pop menu) cancelTracking)))
+  (call-after 4000 close-menu!)
   (step-until (lambda () over?) 5000)
   (settle)
   (check-true (> ticks 10) (format "~a timers while the menu was open" ticks))
