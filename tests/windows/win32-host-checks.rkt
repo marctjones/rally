@@ -315,6 +315,19 @@
   (delete-directory/files dir)
   (for-each thread-wait (list person person2)))
 
+(check-case "choosing a folder shows a dialog for folders: it answers the one it opened in; cancelled, #f (rally #250)"
+  (define dir (make-temporary-directory))
+  (define person (answer-dialog-with! (lambda (dlg) (PostMessageW dlg WM_COMMAND IDOK 0))))
+  (define chosen (wait-for-answer (lambda (done) (choose-file w 'folder done #:title "Pick a folder" #:directory dir))))
+  (thread-wait person)
+  (check-equal? (and chosen (length chosen)) 1)
+  (when (and chosen (= 1 (length chosen)))
+    (check-equal? (file-or-directory-identity (car chosen)) (file-or-directory-identity dir)))
+  (delete-directory/files dir)
+  (define person2 (answer-dialog-with! (lambda (dlg) (PostMessageW dlg WM_COMMAND IDCANCEL 0))))
+  (check-false (wait-for-answer (lambda (done) (choose-file w 'folder done))))
+  (thread-wait person2))
+
 ;; ---- accessibility: UI Automation, asked from another process ----------------------------------------
 
 (define ak-lib (build-path here 'up 'up "native" "rally-accesskit" "target" "release" "rally_accesskit.dll"))

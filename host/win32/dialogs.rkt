@@ -1,10 +1,12 @@
 #lang racket/base
 ;; The Windows backend's dialogs (layer 3): open and save dialogs (comdlg32's GetOpenFileNameW and
-;; GetSaveFileNameW, which show the Explorer-style dialog) and alerts (comctl32 6's
-;; TaskDialogIndirect, which takes the buttons' own labels).
+;; GetSaveFileNameW, which show the Explorer-style dialog), the folder dialog (the shell's
+;; IFileOpenDialog, since comdlg32 has none; rally #250) and alerts (comctl32 6's TaskDialogIndirect, which
+;; takes the buttons' own labels).
 ;;
 ;;   (file-dialog hwnd mode title directory name filters multiple?) -> dialog
-;;       its answer: (listof path-string), or #f when cancelled
+;;       its answer: (listof path-string), or #f when cancelled. To choose a folder ('folder), name and
+;;       filters mean nothing
 ;;   (alert-dialog hwnd message detail buttons default title) -> dialog
 ;;       its answer: the 0-based index of the button, or #f when dismissed
 ;;   (open-dialog! d closed!)    shows d over hwnd (#f: over no window) and returns at once. closed! is
@@ -23,7 +25,7 @@
 ;; racket.exe's does not, so this makes one from comctl6.manifest (beside this module) and loads
 ;; comctl32 6 under it. Without it, alerts fall back to MessageBoxW,
 ;; whose buttons are Windows' own (OK, Cancel, Yes, No): the labels are lost, not the choice.
-(require (rename-in racket/contract/base [-> c:->]) racket/string racket/runtime-path ffi/unsafe ffi/unsafe/os-thread "ffi.rkt")
+(require (rename-in racket/contract/base [-> c:->]) racket/string racket/runtime-path ffi/unsafe ffi/unsafe/os-thread "ffi.rkt" "com.rkt")
 (define-runtime-path manifest "comctl6.manifest")
 (provide (contract-out
           [dialog? (c:-> any/c boolean?)]
@@ -78,6 +80,11 @@
 (define (string-utf-16-length s) (for/sum ([c (in-string s)]) (if (> (char->integer c) #xFFFF) 2 1)))
 
 (define (file-dialog hwnd mode title dir name filters multiple?)
+  (if (eq? mode 'folder)
+      (folder-dialog hwnd title dir multiple?)
+      (open-or-save-dialog hwnd mode title dir name filters multiple?)))
+
+(define (open-or-save-dialog hwnd mode title dir name filters multiple?)
   (define file (malloc (* 2 max-units) 'raw))
   (memset file 0 (* 2 max-units))
   (when name
@@ -117,6 +124,74 @@
             (list first)
             (for/list ([n (in-list rest)]) (path->string (build-path first n))))]))
    owned))
+
+;; ---- the folder dialog --------------------------------------------------------------------------------
+(define CLSID_FileOpenDialog (guid "DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7"))
+(define IID_IFileOpenDialog (guid "D57C7288-D4AD-4768-BE02-9D969532D960"))
+(define IID_IShellItem (guid "43826D1E-E718-42EE-BC55-A1E261C37BFE"))
+;; IFileOpenDialog's methods, IShellItemArray's and IShellItem's, by their places in shobjidl_core.h
+(define dialog-show (com-method 3 _HWND))
+(define dialog-set-options! (com-method 9 _DWORD))
+(define dialog-options (com-method 10 _pointer))
+(define dialog-set-folder! (com-method 12 _pointer))
+(define dialog-set-title! (com-method 17 _pointer))
+(define dialog-results (com-method 27 _pointer))
+(define items-count (com-method 7 _pointer))
+(define items-at (com-method 8 _DWORD _pointer))
+(define item-display-name (com-method 5 _uint32 _pointer))
+(define FOS_NOCHANGEDIR #x8) (define FOS_PICKFOLDERS #x20) (define FOS_FORCEFILESYSTEM #x40)
+(define FOS_ALLOWMULTISELECT #x200) (define FOS_PATHMUSTEXIST #x800)
+(define SIGDN_FILESYSPATH #x80058000)
+(define ERROR_CANCELLED (- #x800704C7 #x100000000))   ; as an HRESULT
+
+(define (folder-dialog hwnd title dir multiple?)
+  (define out (malloc 8 'raw))   ; where each call leaves its answer
+  (define title* (and title (wide-string title)))
+  ;; the shell reads no forward slashes
+  (define dir* (and dir (wide-string (string-replace dir "/" "\\"))))
+  (define options (bitwise-ior FOS_PICKFOLDERS FOS_FORCEFILESYSTEM FOS_NOCHANGEDIR FOS_PATHMUSTEXIST
+                               (if multiple? FOS_ALLOWMULTISELECT 0)))
+  ;; hr: what the call that leaves an object in out answered; use gets the object, which is then released.
+  ;; A failed call's hr is the value
+  (define (with-object hr use)
+    (cond [(negative? hr) hr]
+          [else (define object (ptr-ref out _pointer))
+                (begin0 (use object) (com-release! object))]))
+  (define (path-of item)
+    (define hr (item-display-name item SIGDN_FILESYSPATH out))
+    (if (negative? hr) hr (ptr-ref out _pointer)))
+  (define (paths-of items)
+    (define hr (items-count items out))
+    (if (negative? hr)
+        hr
+        (for/list ([i (in-range (ptr-ref out _uint32))]) (with-object (items-at items i out) path-of))))
+  (make-dialog
+   ;; result: an HRESULT, or for each folder its path (the shell's memory) or the HRESULT that kept it back
+   (lambda ()
+     (with-object
+      (CoCreateInstance CLSID_FileOpenDialog #f CLSCTX_INPROC_SERVER IID_IFileOpenDialog out)
+      (lambda (d)
+        (ptr-set! out _uint32 0)
+        (dialog-options d out)
+        (dialog-set-options! d (bitwise-ior options (ptr-ref out _uint32)))
+        (when title* (dialog-set-title! d title*))
+        ;; a folder that is not there: the dialog opens where it last did
+        (when dir*
+          (with-object (SHCreateItemFromParsingName dir* #f IID_IShellItem out) (lambda (item) (dialog-set-folder! d item))))
+        (define hr (dialog-show d hwnd))
+        (if (negative? hr) hr (with-object (dialog-results d out) paths-of)))))
+   (lambda (result)
+     (define (failed hr) (log-warning "rally win32: folder dialog failed: HRESULT ~a" (number->string (bitwise-and hr #xFFFFFFFF) 16)))
+     (cond
+       [(eqv? result ERROR_CANCELLED) #f]
+       [(number? result) (failed result) #f]
+       [else
+        (define paths
+          (for/fold ([acc '()] #:result (reverse acc)) ([p (in-list result)])
+            (cond [(number? p) (failed p) acc]
+                  [else (begin0 (cons (wide-z->string p) acc) (CoTaskMemFree p))])))
+        (and (pair? paths) paths)]))
+   (filter values (list out title* dir*))))
 
 ;; ---- alerts -----------------------------------------------------------------------------------------
 (define _TaskDialogIndirect

@@ -561,7 +561,8 @@ once, the next at the display's tick, or after 100 ms when the display does not 
 (`DwmFlush`) and posts the tick as a message; Cocoa does not use the clock yet (#74).
 
 **Dialogs on Windows** are calls that return when the person has answered, so each runs on an OS thread of its own, which makes
-only foreign calls and posts a message at its end (`host/win32/dialogs.rkt`).
+only foreign calls and posts a message at its end (`host/win32/dialogs.rkt`). Its COM calls, for the folder dialog, go through
+`host/win32/com.rkt`: `ffi/unsafe/com` keeps objects with custodians, which such a thread has not.
 
 Known gaps: frame pacing on Cocoa (#74); the Windows loops, dialogs and pacing above have not run on a Windows machine since they
 were rewritten (#54).

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The Win32 calls the Windows backend makes (layer 3), through Racket's FFI: user32 (windows,
 ;; messages, menus, the clipboard), gdi32 (the window's pixels), imm32 (input methods), comdlg32
-;; (file dialogs), comctl32's task dialog (alerts), ole32 (which the file dialogs need), dwmapi (the
+;; (file dialogs), comctl32's task dialog (alerts), ole32 and shell32 (the folder dialog), dwmapi (the
 ;; dark title bar, the compositor's refresh), advapi32 (the light/dark setting) and kernel32. 64-bit
 ;; Windows only (x64 and ARM64): handles are pointers, WPARAM and LPARAM pointer-sized integers.
 ;;
@@ -18,6 +18,7 @@
 (define imm32 (lib "imm32"))
 (define comdlg32 (lib "comdlg32"))
 (define ole32 (lib "ole32"))
+(define shell32 (lib "shell32"))
 (define dwmapi (lib "dwmapi"))
 (define advapi32 (lib "advapi32"))
 (define-ffi-definer define-user32 user32 #:default-make-fail make-not-available)
@@ -26,6 +27,7 @@
 (define-ffi-definer define-imm32 imm32 #:default-make-fail make-not-available)
 (define-ffi-definer define-comdlg32 comdlg32 #:default-make-fail make-not-available)
 (define-ffi-definer define-ole32 ole32 #:default-make-fail make-not-available)
+(define-ffi-definer define-shell32 shell32 #:default-make-fail make-not-available)
 (define-ffi-definer define-dwmapi dwmapi #:default-make-fail make-not-available)
 (define-ffi-definer define-advapi32 advapi32 #:default-make-fail make-not-available)
 
@@ -259,6 +261,12 @@
 (define-ole32 CoInitializeEx (_wfun _pointer _DWORD -> _HRESULT))
 (define-ole32 CoUninitialize (_wfun -> _void))
 (define COINIT_APARTMENTTHREADED 2)
+;; class, outer object, context, interface, where the object goes ('raw)
+(define-ole32 CoCreateInstance (_wfun #:blocking? #t _pointer _pointer _DWORD _pointer _pointer -> _HRESULT))
+(define-ole32 CoTaskMemFree (_wfun _pointer -> _void))
+(define CLSCTX_INPROC_SERVER 1)
+;; path (backslashes), binding context, interface, where the item goes ('raw)
+(define-shell32 SHCreateItemFromParsingName (_wfun #:blocking? #t _pointer _pointer _pointer _pointer -> _HRESULT))
 (define-dwmapi DwmSetWindowAttribute (_wfun _HWND _DWORD _pointer _DWORD -> _HRESULT))
 (define-advapi32 RegGetValueW (_wfun _intptr _LPCWSTR _LPCWSTR _DWORD _pointer _pointer _pointer -> _LONG))
 
