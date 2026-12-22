@@ -498,6 +498,17 @@
   (for* ([position (in-list (list (string-length lines) 1000000))] [early? '(#t #f)])
     (check-equal? (shown-at position early?) last-page)))
 
+(test-case "a selection made before the first layout shows as one made after it does"
+  (define (after-selecting line early?)
+    (define el (text-view (text-document lines) #:grow 1))
+    (define (select!) (text-view-select! el (line-at el line) (line-at el line)))
+    (when early? (select!))
+    (define hl (show el))
+    (unless early? (select!) (headless-frame! hl))
+    (list (top-of el) (text-view-state-offset (text-view-state-of el))))
+  (check-equal? (after-selecting 1 #t) '(0 0))
+  (check-equal? (after-selecting 100 #t) (after-selecting 100 #f)))
+
 (test-case "the pointer is an I-beam over the text, and an arrow over the gutter and the scroll bar (#64)"
   (define el (text-view (text-document (string-append* (for/list ([_ 100]) "a line of text\n"))) #:gutter '((numbers . 3))))
   (define hl (show el))
