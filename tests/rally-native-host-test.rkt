@@ -63,6 +63,18 @@
   (drain! b)
   (check-equal? (text-field-value field) "héll"))
 
+(test-case "the input method is on for a text field, and starts afresh in the next one (#44)"
+  (define-values (b ctl) (make-test-backend))
+  (define-values (ok one two) (values (button "OK") (text-field "") (text-field "")))
+  (define nw (open-native-window b (column ok one two) #:title "Input" #:width 300 #:height 200 #:theme light-theme))
+  (define h (car (ctl 'windows)))
+  (define (to! el) (root-focus! (native-window-root nw) el) (drain! b))
+  (to! ok)
+  (to! one)
+  (to! two)
+  (to! ok)
+  (check-equal? (ctl 'input h) '(#f #t #f #t #f)))
+
 (test-case "a resize and a fractional scale give a frame of the window's device pixels"
   (define-values (b ctl nw ok field pressed) (fixture))
   (define h (car (ctl 'windows)))

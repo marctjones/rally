@@ -441,10 +441,9 @@ phase of a scroll: `'began`, `'changed`, `'ended` for the fingers, then `'moment
 on. A gesture event is a pinch, a rotation or a swipe the system recognised (`root-gesture!`), and tells what changed since
 the one before.
 
-macOS says the phases and sends the gestures (#360).
-
-**Planned** (#360): touch and pens on every host, and phases and gestures on Linux and Windows. Until then those say `'mouse`
-and `#f`.
+macOS and GTK say the phases and send the gestures (#360, #383), and GTK tells fingers and pens (`host/gtk/pointer.rkt`). macOS
+itself lets a scroll run on; GTK leaves that to the toolkit, so its host makes the `'momentum` events.
+Pens on macOS are planned.
 
 **The root and the frame** (`root.rkt`): one root per window holds the tree and runs a frame in phases, each
 skipped when clean: style, layout, damage (at most six rectangles), then the accessibility update. Handlers only
