@@ -417,16 +417,23 @@
 ;; that is gone (rally #157).
 (define (still-in r el) (and el (eq? (element-root-of el) r) el))
 
+;; A press ends without its release: the pressed element left the tree, or a popup closed under the
+;; pointer. The element is pressed no more, and if it is still there it hears 'pointer-cancel, as do
+;; its ancestors: what was begun on the press (a drag, a held scroll bar) is given up, not finished.
+(define (release-capture! r)
+  (define cap (root-capture r))
+  (when cap
+    (set-root-capture! r #f)
+    (remove-state! cap 'pressed)
+    (when (still-in r cap) (route! r cap (make-pointer-event 'pointer-cancel)))))
+
 ;; Lets go of what has left the tree, once a frame's layout is done: an element taken out and put back
 ;; before then (a pane that moves) keeps the focus. One that lost it hears 'blur. This is also where a
 ;; focus given ahead of its element (root-focus!) is settled: the element is there by now, or it is let go.
 (define (let-go-of-gone! r)
   (set-root-focus-awaited?! r #f)
   (define (gone? el) (and el (not (still-in r el))))
-  (define capture (root-capture r))
-  (when (gone? capture)
-    (set-root-capture! r #f)
-    (remove-state! capture 'pressed))
+  (when (gone? (root-capture r)) (release-capture! r))
   (when (gone? (root-hover r)) (set-hover! r #f))
   (when (gone? (root-focus r)) (root-focus! r #f)))
 
@@ -601,7 +608,7 @@
     (define b (element-bounds el))
     (set-root-overlays! r (remq o (root-overlays r)))
     (set-root-damage! r (cons b (root-damage r)))
-    (when (root-capture r) (set-root-capture! r #f))
+    (release-capture! r)
     (set-hover! r #f)
     (set-element-owner! el #f)
     (set-root-accessibility-dirty?! r #t)

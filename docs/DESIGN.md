@@ -279,7 +279,10 @@ focus return), pointer capture, the overlay layer for popups, menus and tooltips
 drawn menu bar's shortcuts run before focus), time (`root-tick!`, deadlines) and the caret rectangle for input
 methods. An element that leaves the tree loses the focus, the hover and the pointer capture once the frame's layout
 is done (#157), so no container has to repair them; one that only moves keeps them. An element may be given the focus
-before the frame that adds it (#166): it has the keys from then, and loses them if that frame does not add it.
+before the frame that adds it (#166): it has the keys from then, and loses them if that frame does not add it. A press
+that ends with no release, because a popup closed under it, ends in one place (#178): the element is pressed no
+more and hears `'pointer-cancel`, on which it gives up what the press began (a drag, a held scroll bar) and finishes
+nothing.
 
 **Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes, paths, images, clips, translation, text) over
 `racket/draw`; the only module that sends to a `dc<%>`. Native hosts present the frame bitmap; Cairo stays the

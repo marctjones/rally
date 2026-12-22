@@ -175,6 +175,11 @@
        [(and (data t 'press) (tab-selected? t)) (data! d 'enter (pane-of t)) (invalidate! d '(measure))])
      (data! t 'press #f) (data! t 'closing? #f) (data! t 'middle? #f)
      #t]
+    ;; the press ended with no release: the tab is not dropped anywhere
+    [(pointer-cancel)
+     (when (data t 'drag) (end-drag! t))
+     (data! t 'press #f) (data! t 'closing? #f) (data! t 'middle? #f)
+     #f]
     [(key-down) (tab-key t e)]
     [else #f]))
 
@@ -327,7 +332,7 @@
      (when (and drag (has-state? v 'pressed))
        (set-divider! v (+ (cdr drag) (* (divider-spot-sign spot) (- (at) (car drag))))))
      #t]
-    [(pointer-up) (data! v 'drag #f) #t]
+    [(pointer-up pointer-cancel) (data! v 'drag #f) #t]
     [(key-down)
      (define step (* (divider-spot-sign spot) (if (mod? e 'shift) 1 10)))
      (define-values (less more) (if across? (values 'left 'right) (values 'up 'down)))

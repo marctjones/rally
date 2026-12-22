@@ -75,7 +75,7 @@
             #t]
            [else #f])]
     [(pointer-move) (and (has-state? el 'pressed) (scroll-bar-move! el (bar-of el) (event-y e)))]
-    [(pointer-up) (when (scroll-bar-release! el) (invalidate! el '(paint))) #f]
+    [(pointer-up pointer-cancel) (when (scroll-bar-release! el) (invalidate! el '(paint))) #f]
     [(focus)
      ;; the focused element: reveal it (the event bubbles here from it)
      (define r ((element-owner (element-root el)) 'root))

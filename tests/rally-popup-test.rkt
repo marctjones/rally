@@ -2,7 +2,7 @@
 ;; Rally MVP 2 (issue #17): popups that stay inside the window, context menus from the pointer and
 ;; the keyboard, and tooltips. Headless.
 (require rackunit racket/list
-         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../tooltip.rkt"
+         "../geom.rkt" (only-in "../input.rkt" event-type) "../element.rkt" "../layout.rkt" "../root.rkt" "../tooltip.rkt"
          "../controls/base.rkt" "../controls/simple.rkt" "../controls/menu.rkt" "../controls/choice.rkt"
          "../theme/default.rkt" "../host/headless.rkt")
 
@@ -259,3 +259,51 @@
   (headless-click! hl 290 190)
   (check-false (popup-shown? p))
   (check-false (property p 'open?)))
+
+;; ---- a press that ends with no release (rally #178) -------------------------------------------------------
+
+(test-case "a popup closing under a press ends the press: the element is pressed no more and hears pointer-cancel"
+  (define heard '())
+  (define kid (button "Press"))
+  (define c (catcher #:handler (lambda (e) (set! heard (cons (event-type e) heard)) #f) kid))
+  (define (pressed?) (or (has-state? c 'pressed) (has-state? kid 'pressed)))
+  (define ok (button "OK"))
+  (define hl (make-headless (column #:padding 8 #:gap 8 ok c) #:width 300 #:height 200 #:theme light-theme))
+  (define r (headless-root hl))
+  (headless-frame! hl)
+  (define-values (x y) (centre c))
+  (headless-down! hl x y)
+  (check-true (pressed?))
+  ;; a popup opens while the button is down, and closes again before it is let go
+  (define tip (button "A popup"))
+  (root-open-overlay! r tip 200 100)
+  (headless-frame! hl)
+  (check-true (pressed?) "opening a popup ends no press")
+  (root-close-overlay! r tip)
+  (headless-frame! hl)
+  (check-false (pressed?))
+  (check-equal? (car heard) 'pointer-cancel)
+  ;; the pointer is free: a move goes to what is under it, and the release that comes late is no click
+  (set! heard '())
+  (define-values (bx by) (centre ok))
+  (headless-move! hl bx by)
+  (headless-up! hl bx by)
+  (check-false (memq 'click heard))
+  (check-false (memq 'pointer-move heard) "the catcher holds the pointer no more")
+  (check-false (has-state? ok 'pressed)))
+
+(test-case "a pressed element that leaves the tree is pressed no more, and is told nothing"
+  (define heard '())
+  (define kid (button "Press"))
+  (define c (catcher #:handler (lambda (e) (set! heard (cons (event-type e) heard)) #f) kid))
+  (define (pressed?) (or (has-state? c 'pressed) (has-state? kid 'pressed)))
+  (define holder (column c))
+  (define hl (make-headless (column #:padding 8 holder) #:width 300 #:height 200 #:theme light-theme))
+  (headless-frame! hl)
+  (define-values (x y) (centre c))
+  (headless-down! hl x y)
+  (check-true (pressed?))
+  (set-children! holder '())
+  (headless-frame! hl)
+  (check-false (pressed?))
+  (check-false (memq 'pointer-cancel heard)))

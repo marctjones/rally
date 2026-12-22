@@ -5,7 +5,9 @@
 ;; ancestors (bubbling) until a handler answers #t.
 ;;
 ;;   (pointer-event type x y button clicks mods time)
-;;       type: 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'click 'context-menu
+;;       type: 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'click 'context-menu, and
+;;       'pointer-cancel: the press ended with no release (a popup closed under it); give up what the
+;;       press began. It has no position.
 ;;       x y: the position in the receiving element's coordinates (set as the event bubbles)
 ;;       button: 'left 'right 'middle or #f;  clicks: 1, 2 or 3
 ;;   (wheel-event x y dx dy mods time)          dx dy: wheel steps
