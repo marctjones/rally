@@ -584,7 +584,7 @@
           (root-gesture! r (host-gesture-type e) (host-gesture-x e) (host-gesture-y e) #:phase (host-gesture-phase e)
                          #:scale (host-gesture-scale e) #:angle (host-gesture-angle e)
                          #:direction (host-gesture-direction e) #:mods (host-gesture-mods e))]
-         [(host-key? e) (root-key! r (host-key-type e) (host-key-key e) #:mods (host-key-mods e))]
+         [(host-key? e) (root-key! r (host-key-type e) (host-key-key e) #:mods (host-key-mods e) #:unshifted (host-key-unshifted e))]
          [(host-text? e) (text-input! r e)]
          ;; a window that waits for a modal one takes no drop
          [(host-drag-over? e)

@@ -137,8 +137,7 @@
 (test-case "a key written wrongly is refused where it is written"
   (check-exn #rx"keys" (lambda () (column #:keys (hash '(#\s meta) void))))
   (check-exn #rx"keys" (lambda () (column #:keys (hash '(cmd #\s) void))))
-  (check-exn #rx"keys" (lambda () (column #:keys (hash '() void))))
-  (check-exn #rx"named-keys.*a sign without shift" (lambda () (column #:keys (hash '(meta shift #\=) void)))))
+  (check-exn #rx"keys" (lambda () (column #:keys (hash '() void)))))
 
 (test-case "a sign is heard whether or not the keyboard needs Shift for it; one key each time (#288)"
   (define ran '())

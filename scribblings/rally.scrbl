@@ -2267,12 +2267,14 @@ Keys as an application writes them and as a host sends them. A key is written as
 list of modifiers, in any order, ending in one: @racket['(meta shift #\z)]. @racket['meta] is the system's shortcut
 key: Command on macOS, and Control elsewhere, where a key written with @racket['meta] and the same key written with
 @racket['control] are one. A sign, such as @litchar{+}, is written as it is, without the Shift that a keyboard may need for it.
+A key written with Shift and a sign or a digit, such as @racket['(meta shift #\7)], names Shift and that key, whatever
+Shift makes it type: it is heard when @litchar{7} is what was typed, or what the key types without Shift in the layout in
+use. A menu shows it as Shift and 7. A key written without Shift is tried first.
 An element's @racket[#:keys], a menu bar's shortcuts and a described view's keys are all
 matched this way.
 
 @defthing[key-spec/c flat-contract?]{A key as an application may write it: a character, a name in @racket[named-keys], or a list of modifiers
-that ends in one. Shift with a sign is refused: no host sends
-@racket['(meta shift #\=)], since what Shift makes of @litchar{=} on that keyboard is what arrives.}
+that ends in one.}
 @defparam[current-key-os os (or/c 'macosx 'windows 'unix)]{The system whose conventions hold: this one, unless a
 test says otherwise.}
 
@@ -2297,10 +2299,10 @@ What matches a key-down with a key as written, for an element that takes keys it
 where it is written, since no host would send it.}
 @defthing[key/c flat-contract?]{A key without modifiers, as a host sends it: a character, or one of @racket[named-keys].}
 @defproc[(sign? [key any/c]) boolean?]{Whether a key is a character that is neither a letter nor a space. Shift does not
-count with one.}
+count with a key-down of one, unless the key is written with it.}
 @defproc[(key-chord [key key-spec/c] [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{
 The chord a key as written stands for on @racket[os]: the key alone, or the modifiers in a fixed order and then the
-key, a letter in lower case and a sign without Shift. Two keys are the same key when their chords are @racket[equal?].}
+key, a letter in lower case. Two keys are the same key when their chords are @racket[equal?].}
 @defproc[(pressed-chord [key key/c] [mods (listof symbol?)]
                         [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{The chord of a key-down.}
 @defproc[(key-mods-on [mods (listof symbol?)] [os (or/c 'macosx 'windows 'unix)]) (listof symbol?)]{The modifiers
@@ -3413,8 +3415,8 @@ Every element accepts these properties:
       of its descendants has the focus and nothing nearer takes the key. The modifiers are @racket['shift],
       @racket['control], @racket['alt] and @racket['meta], in any order; @racket['meta] is the system's shortcut key,
       Command on macOS and Control elsewhere, so @racket['(meta #\s)] is the same binding on each
-      (@racketmodname[rally]). A sign is written without the Shift that makes it, @racket['(meta #\+)]. A key written
-      any other way is refused;
+      (@racketmodname[rally]). A sign is written without the Shift that makes it, @racket['(meta #\+)], and Shift with a
+      digit or sign means the Shift key and that key (@racket['(meta shift #\7)]). A key written any other way is refused;
       @racket[#:context-menu], a list of actions, or a procedure that returns one, a menu or @racket[#f], and that takes
       nothing or the element; a text field and a text view have one of their own (@racket[edit-menu]);
       @racket[#:tooltip].}
@@ -4429,9 +4431,11 @@ element that was pressed for as long as the button is held.}
                         [#:direction direction swipe-direction/c #f]
                         [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) any]{A gesture at a place, to the element there
 and up from it, as a @racket[gesture-event].}
-@defproc[(root-key! [r root?] [type (or/c 'key-down 'key-up 'char)] [key key/c] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) any]{A
+@defproc[(root-key! [r root?] [type (or/c 'key-down 'key-up 'char)] [key key/c] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
+                    [#:unshifted unshifted (or/c #f char?) #f]) any]{A
 key, to the key hooks, then to the element with the focus and up from it. What nothing takes may still move the focus (Tab),
-close a popup (Escape) or open a context menu. The result is true when the key was used.}
+close a popup (Escape) or open a context menu. The result is true when the key was used. @racket[unshifted] is what
+the key types without Shift, which a shortcut written with Shift and a digit or sign is also heard by.}
 @deftogether[(@defproc[(root-text-input! [r root?] [type (or/c 'compose 'commit)] [text string?] [#:start start exact-nonnegative-integer? 0]
                                          [#:length length exact-nonnegative-integer? 0]) any]
               @defproc[(root-caret-rect [r root?]) (or/c #f rect?)])]{Text from an input method, for the element with the focus
@@ -4657,8 +4661,9 @@ no screen. Nothing happens until @racket[run-host-step!] or @racket[wait-for-win
 memory. The functions here whose names begin with @tt{headless} need that host. To test one tree without a window,
 use @racketmodname[rally/test].
 @defproc[(headless-window-key! [window window?] [key key/c]
-                               [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) void?]{A key pressed and
-released in the window.}
+                               [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
+                               [#:unshifted unshifted (or/c #f char?) #f]) void?]{A key pressed and released in the
+window. @racket[unshifted] is what it types without Shift.}
 @defproc[(headless-window-type! [window window?] [text string?]) void?]{Text typed in the window.}
 @defproc[(headless-close-box! [window window?]) void?]{The person closes the window.}
 @defproc[(headless-activate! [window window?] [on? boolean?]) void?]{The keyboard starts or stops going to the window.}

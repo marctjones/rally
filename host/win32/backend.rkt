@@ -559,7 +559,7 @@
 
 (define (deliver-key! w hwnd k mods)
   (define a (menu-shortcut-action (wwin-menu w) mods k))
-  (post! (if a (host-menu w a) (host-key w 'key-down k mods))))
+  (post! (if a (host-menu w a) (host-key w 'key-down k mods #f))))
 
 (define (alt-vk? vk) (memv vk (list VK_MENU #xA4 VK_RMENU)))
 ;; With no native menu bar, Rally draws its own (rally #37): Alt alone is a key it hears, and
@@ -571,7 +571,7 @@
   (define named (vk->named vk))
   (cond
     [(and (alt-vk? vk) (drawn-bar? w))
-     (unless (altgr?) (post! (host-key w 'key-down 'alt (remq 'alt mods))))
+     (unless (altgr?) (post! (host-key w 'key-down 'alt (remq 'alt mods) #f)))
      0]
     [(or (modifier-vk? vk) (= vk VK_PROCESSKEY)) #f]       ; a modifier alone; the input method's key
     ;; Alt-F4 closes the window, as everywhere on Windows (WM_CLOSE, so the program hears it)
@@ -586,10 +586,10 @@
 (define (key-up! w vk sys?)
   (define named (vk->named vk))
   (cond
-    [(and (alt-vk? vk) (drawn-bar? w)) (post! (host-key w 'key-up 'alt (remq 'alt (pointer-mods)))) 0]
+    [(and (alt-vk? vk) (drawn-bar? w)) (post! (host-key w 'key-up 'alt (remq 'alt (pointer-mods)) #f)) 0]
     [(modifier-vk? vk) #f]                                   ; with a native bar, Alt's release opens it
     [else (define k (or named (vk->char vk)))
-          (when k (post! (host-key w 'key-up k (pointer-mods))))
+          (when k (post! (host-key w 'key-up k (pointer-mods) #f)))
           0]))
 
 (define (char! w code)
@@ -602,7 +602,7 @@
                      [(<= #xD800 code #xDFFF) #f]
                      [(or (< code #x20) (= code #x7F)) #f]      ; control characters: their keys went as keys
                      [else (integer->char code)]))
-     (when c (post! (host-key w 'key-down c (if (key-down? VK_SHIFT) '(shift) '()))))
+     (when c (post! (host-key w 'key-down c (if (key-down? VK_SHIFT) '(shift) '()) #f)))
      0]))
 
 ;; ---- the input method (IMM32) ----------------------------------------------------------------------
