@@ -61,7 +61,7 @@
   (key! hl 'end M)
   (check-equal? (sel el) '(999999 199 999999 199) "Mod-End: the last cell")
   (check-true (< (- (current-inexact-milliseconds) t0) 500) "and it is quick")
-  (check-equal? (grid-view-top el) (- 1000000 (grid-view-visible-rows el)))
+  (check-true (<= 0 (- 1000000 (grid-view-visible-rows el) (grid-view-top el)) 1) "the first row may show in part")
   (check-true (< reads 400) (format "read ~a cells to jump to the end" reads)))
 
 (test-case "keys: arrows, Shift extends, Tab, Home and End, Mod-A"

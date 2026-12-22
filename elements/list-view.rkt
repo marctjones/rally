@@ -25,7 +25,8 @@
 ;;   (list-view-select! el key)  (list-view-scroll-to! el key)  (list-view-rows el)  (list-view-expand! el key open?)  (list-view-top el)
 ;;
 ;; A list or tree with no separators has rows of one height and is virtualized: only the rows in
-;; view are drawn or reported to assistive technology, so 100,000 rows cost what 30 do. A menu, a tab
+;; view are drawn or reported to assistive technology, so 100,000 rows cost what 30 do. It scrolls by
+;; pixels, so the first and the last row may show in part; the keys bring the selected row fully into view. A menu, a tab
 ;; strip, or a list with separators measures every row and shows them all. Selection and open rows
 ;; are keys, so they survive the source changing under them; closing a branch over the selection
 ;; moves it to the row that closed. Like every control, it reports changes through its callbacks
@@ -35,7 +36,7 @@
 ;; 'hover, 'selected-hover (row backgrounds and text), 'indicator (the selected row's accent mark),
 ;; 'expander (the chevron), 'detail (a shortcut), 'disabled (a disabled row's text).
 (require racket/contract/base racket/math racket/string racket/list
-         "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt"
+         "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt" "../behavior.rkt"
          "../item-source.rkt" "../items.rkt" (only-in "../signal.rkt" signal-observe!) "../drag.rkt" (only-in "../invoker.rkt" invoke-callback) "../icon.rkt" (only-in "../accessibility.rkt" vnode)
          (only-in "../look.rkt" text-size fit-text draw-label!)
          "../controls/base.rkt")
@@ -88,7 +89,6 @@
             ;; otherwise the list stays as far down as it was.
             (define was (hash-ref (element-data el) 'in-view #f))
             (define new (make!))
-            (define top (list-view-top el))
             (define (again key) (rows-index new key))
             (define survivors
               (if was
@@ -97,10 +97,13 @@
                   '()))
             (define order-kept? (and (pair? survivors) (apply < -1 (map cdr survivors))))
             (define selected (and was (cdr was) (again (cadr was))))
-            (set-top! el (cond
-                           [order-kept? (if (positive? top) (max 0 (- (cdar survivors) (caar survivors))) 0)]
-                           [selected (max 0 (- selected (cddr was)))]
-                           [else top]))
+            ;; the row that is first in view (how much of it is above the view stays as it was)
+            (define top (cond
+                          [order-kept? (and (not (at-start? el)) (max 0 (- (cdar survivors) (caar survivors))))]
+                          [selected (max 0 (- selected (cddr was)))]
+                          [else #f]))
+            (when top (hash-set! (element-data el) 'top top))
+            (keep-scroll! el)
             new]
            [else (changed! el changes) rs])]
     [else (make!)]))
@@ -117,7 +120,11 @@
              (define stops (for/list ([s (in-list signals)]) (signal-observe! s heard)))
              (lambda () (for-each (lambda (stop) (stop)) stops))))))
 
-;; A flat list's data changed. The row at the top stays there (unless the list is at its start, where what
+;; Whether the list is scrolled to its start.
+(define (at-start? el)
+  (and (zero? (hash-ref (element-data el) 'top 0)) (zero? (hash-ref (element-data el) 'shift 0))))
+
+;; A flat list's data changed. The row at the top stays where it is (unless the list is at its start, where what
 ;; is new at the start shows; and a top row that was moved away leaves the view where it is), the selected row
 ;; is found where it went, and so is the row under the pointer.
 (define (changed! el changes)
@@ -142,9 +149,10 @@
                   (lambda (before) (if (or (eq? updated #t) (eq? before #t)) #t (append updated before)))
                   '()))
   (define (follow i) (for/fold ([i i]) ([c (in-list changes)]) (and i (items-index-after i c))))
+  (define start? (at-start? el))
   (define top
     (for/fold ([t (hash-ref data 'top 0)]) ([c (in-list changes)])
-      (cond [(zero? t) 0]
+      (cond [start? 0]
             [(and (eq? (items-change-kind c) 'move) (< (- t (items-change-at c)) (items-change-count c)) (>= t (items-change-at c))) t]
             [else (or (items-index-after t c) (items-change-at c))])))
   (define hover (hash-ref data 'hover #f))
@@ -158,8 +166,8 @@
     (cond [(eq? at* 'unknown) (hash-remove! data 'selected-at)]
           [(or at* (not (cdr at))) (hash-set! data 'selected-at (cons (car at) at*))]
           [else (hash-remove! data 'selected-at)]))   ; its row is gone; the key may be another row's now
-  (unless (measured? el)
-    (hash-set! data 'top (max 0 (min top (max 0 (- (n-rows el) (rows-in-view el))))))))
+  (hash-set! data 'top top)
+  (keep-scroll! el))
 
 ;; Where a row with key is among the rows that changes put in or changed: its index now, #f, or 'unknown
 ;; when that is more rows than is worth reading one by one.
@@ -261,11 +269,28 @@
                               [else (row-h el)]))
                       (values (+ at e) (cons (cons at e) acc))))))))
 
-(define (list-view-top el) (if (measured? el) 0 (hash-ref (element-data el) 'top 0)))
+;; Where the list is scrolled to: 'top, the first row in view, and 'shift, how much of it is above the view, in
+;; pixels and parts of one (a trackpad moves by less than a pixel at a time). Kept by row, so that rows of
+;; another height, or rows put in above, leave the same row at the top. Both are read through scroll-offset, which
+;; keeps to what there is to scroll now; h is the list's height, for a layout that is about to give it another.
+(define (rows-room el [h (rect-h (element-bounds el))]) (max (row-h el) (- h (header-h el))))
+(define (scroll-offset el [h (rect-h (element-bounds el))])
+  (define rh (row-h el))
+  (define most (max 0 (- (* (n-rows el) rh) (rows-room el h))))
+  (min most (+ (* rh (hash-ref (element-data el) 'top 0)) (hash-ref (element-data el) 'shift 0))))
+;; What is drawn, and what the pointer is on, is at whole pixels.
+(define (shown-offset el [h (rect-h (element-bounds el))]) (exact-round (scroll-offset el h)))
+(define (list-view-top el) (if (measured? el) 0 (exact-floor (/ (shown-offset el) (row-h el)))))
+;; One past the last row that shows, in part or whole.
+(define (rows-end el [h (rect-h (element-bounds el))])
+  (if (measured? el)
+      (n-rows el)
+      (min (n-rows el) (exact-ceiling (/ (+ (shown-offset el h) (max 0 (- h (header-h el)))) (row-h el))))))
+;; How many rows fit whole: a page.
 (define (rows-in-view el)
   (if (measured? el)
       (n-rows el)
-      (max 1 (quotient (exact-floor (- (rect-h (element-bounds el)) (header-h el))) (row-h el)))))
+      (max 1 (exact-floor (/ (- (rect-h (element-bounds el)) (header-h el)) (row-h el))))))
 (define (list-view-visible-rows el) (rows-in-view el))
 ;; The selected row's index. It is remembered with its key (#f: no row has the key) and checked against the
 ;; row now there, so a change of the data that moved it (changed!) costs nothing, and only a key that is new
@@ -290,7 +315,7 @@
   (cond
     [(horizontal? el) (let ([e (vector-ref ex i)]) (rect (car e) 0 (cdr e) (rect-h b)))]
     [ex (let ([e (vector-ref ex i)]) (rect 0 (car e) (rect-w b) (cdr e)))]
-    [else (rect 0 (+ (header-h el) (* (- i (list-view-top el)) (row-h el))) (rect-w b) (row-h el))]))
+    [else (rect 0 (+ (header-h el) (- (* i (row-h el)) (shown-offset el))) (rect-w b) (row-h el))]))
 
 (define (list-view-row-rect el i) (row-rect el i))
 
@@ -303,25 +328,32 @@
      (for/first ([e (in-vector ex)] [i (in-naturals)] #:when (<= (car e) x* (+ (car e) (cdr e)))) i)]
     [ex (for/first ([e (in-vector ex)] [i (in-naturals)] #:when (and (<= (car e) y) (< y (+ (car e) (cdr e))))) i)]
     [(< y (header-h el)) #f]
-    [else (let ([i (+ (list-view-top el) (quotient (exact-floor (max 0 (- y (header-h el)))) (row-h el)))])
+    [else (let ([i (exact-floor (/ (+ (shown-offset el) (- y (header-h el))) (row-h el)))])
             (and (< i (n-rows el)) i))]))
 
 ;; ---- state changes ------------------------------------------------------------------------------
 
-(define (set-top! el t)
+(define (scroll-to! el offset)
   (unless (measured? el)
-    (define t* (max 0 (min t (max 0 (- (n-rows el) (rows-in-view el))))))
-    (unless (= t* (list-view-top el))
-      (hash-set! (element-data el) 'top t*)
-      (invalidate! el (shown-changed el)))))
+    (define before (shown-offset el))
+    (put-scroll! el (max 0 offset))
+    (unless (= before (shown-offset el)) (invalidate! el (shown-changed el)))))
+(define (put-scroll! el offset)
+  (define top (exact-floor (/ offset (row-h el))))
+  (hash-set! (element-data el) 'top top)
+  (hash-set! (element-data el) 'shift (- offset (* top (row-h el)))))
+;; After the rows changed: no further than there is to scroll.
+(define (keep-scroll! el) (unless (measured? el) (put-scroll! el (scroll-offset el))))
 
 ;; What a change of the rows in view, or of which is selected, asks for: a list whose rows are elements
 ;; (#:row) has them made and placed by its layout.
 (define (shown-changed el) (if (property el 'row) '(measure paint accessibility) '(paint accessibility)))
+;; As little as shows the whole of row i.
 (define (scroll-to-index! el i)
-  (define top (list-view-top el))
-  (cond [(< i top) (set-top! el i)]
-        [(>= i (+ top (rows-in-view el))) (set-top! el (add1 (- i (rows-in-view el))))]))
+  (define at (scroll-offset el)) (define y (* i (row-h el)))
+  (define least (- (+ y (row-h el)) (rows-room el)))
+  (cond [(< y at) (scroll-to! el y)]
+        [(> least at) (scroll-to! el least)]))
 (define (list-view-scroll-to! el key)
   (define i (rows-index (list-view-rows el) key))
   (when i (scroll-to-index! el i)))
@@ -344,25 +376,6 @@
   (define i (rows-index (list-view-rows el) key))
   (and i (enabled-row? el i) (begin (select-index! el i) #t)))
 
-;; From row i, |d| enabled rows forward (d > 0) or back: wrapping in a menu and a tab strip,
-;; stopping at the last enabled row otherwise.
-(define (step el i d)
-  (define n (n-rows el))
-  (define wrap? (memq (list-view-role el) '(menu tab-list)))
-  (define dir (if (> d 0) 1 -1))
-  (let loop ([j i] [k (abs d)] [best i] [tries 0])
-    (define nj (if wrap? (modulo (+ j dir) n) (+ j dir)))
-    (cond
-      [(or (zero? k) (>= tries n)) best]
-      [(and (not wrap?) (or (< nj 0) (>= nj n))) best]
-      [(enabled-row? el nj) (loop nj (sub1 k) nj (add1 tries))]
-      [else (loop nj k best (add1 tries))])))
-(define (step-to-end el d)
-  (define n (n-rows el))
-  (for/first ([j (if (> d 0) (in-range (sub1 n) -1 -1) (in-range n))] #:when (enabled-row? el j)) j))
-(define (first-enabled el)
-  (for/first ([j (in-range (n-rows el))] #:when (enabled-row? el j)) j))
-
 (define (list-view-expand! el key open?)
   (define ex (property el 'expanded))
   (unless (eq? (and (hash-ref ex key #f) #t) open?)
@@ -373,7 +386,7 @@
       (set-uncontrolled! el 'selected key))
     (set-uncontrolled! el 'expanded (if open? (hash-set ex key #t) (hash-remove ex key)))
     (invalidate! el '(measure paint accessibility))
-    (set-top! el (list-view-top el))
+    (keep-scroll! el)
     (when i (run-callback! el 'on-expand (source-row-item (rows-ref rs i)) open?))))
 
 (define (descends? rs i ancestor)
@@ -386,6 +399,15 @@
 (define (toggle! el i)
   (define r (rows-ref (list-view-rows el) i))
   (unless (eq? (source-row-kind r) 'leaf) (list-view-expand! el (source-row-key r) (eq? (source-row-kind r) 'collapsed))))
+
+;; Whether rows from to end have a column of icons before their labels: one has an icon, or a check mark's place (a
+;; checked menu item shows the mark there, an unchecked one keeps the room). Every one of them is then set in by it,
+;; which the list's own width reckons with too.
+(define (icon-column? el from end)
+  (define rs (list-view-rows el)) (define s (src el))
+  (for/or ([i (in-range from end)])
+    (define it (source-row-item (rows-ref rs i)))
+    (and (or (source-icon s it) (source-checked s it)) #t)))
 
 ;; ---- painting -----------------------------------------------------------------------------------
 
@@ -411,15 +433,11 @@
   (define sel (selected-index el)) (define hover (hash-ref (element-data el) 'hover #f))
   (define focused (and (focused? el) (not (menu? el))))
   (define top (list-view-top el))
-  ;; remembered for when the data changes by more than it can tell (list-view-rows)
-  (define end (min (rows-count rs) (+ top (rows-in-view el) (if (measured? el) 0 1))))
-  ;; (keys of the first rows in view . (selected key . its offset) or #f): see list-view-rows
-  ;; a check item's mark sits in the icon column: a checked menu item shows it, an unchecked one keeps the room
-  (define icons? (for/or ([i (in-range top end)])
-                   (define it (source-row-item (rows-ref rs i)))
-                   (or (source-icon s it) (source-checked s it))))
-  (define keys-in-view     ; of the first rows painted, read here where each row is read anyway
-   (for/list ([i (in-range top end)])
+  (define end (rows-end el))
+  (define icons? (icon-column? el top end))
+  ;; the keys of the first rows in view, noted as each row is read to be painted: see list-view-rows
+  (define first-keys (make-vector (max 0 (min 6 (- end top))) #f))
+  (define (paint-row i)
     (define r (rows-ref rs i)) (define it (source-row-item r))
     (define rr (row-rect el i))
     (define-values (rx ry rw rh)
@@ -502,10 +520,15 @@
            (if h?
                (draw-focus-ring* g (+ rx 1) 5 (- rw 2) (- rh 10) look)
                (draw-focus-ring* g 5 (+ ry 3) (- w 10) (- rh 6) look)))]))
-    (if (< (- i top) 6) (list (source-row-key r)) '())))
-  ;; (keys of the first rows in view . (selected key . its offset) or #f): see list-view-rows
+    (when (< (- i top) (vector-length first-keys)) (vector-set! first-keys (- i top) (source-row-key r))))
+  (define (paint-rows) (for ([i (in-range top end)]) (paint-row i)))
+  ;; a first row that shows in part is cut at the headings (the list's own bounds cut the last)
+  (if (positive? (header-h el))
+      (call-with-clip g 0 (header-h el) w (max 0 (- h (header-h el))) paint-rows)
+      (paint-rows))
+  ;; (keys of the first rows in view . (selected key . its offset) or #f)
   (hash-set! (element-data el) 'in-view
-             (cons (append* keys-in-view)
+             (cons (vector->list first-keys)
                    (and sel (<= top sel) (< sel end) (cons (property el 'selected) (- sel top)))))
   (paint-drop-mark! el g w looks)
   (when (positive? (header-h el))
@@ -546,40 +569,19 @@
   (and (eq? (list-view-role el) 'tree) (not (eq? (source-row-kind r) 'leaf))
        (<= (- x0 4) sx (+ x0 chevron 4))))
 
-(define type-ahead-ms 1000)
-(define (type-ahead! el ch time)
-  (define d (element-data el))
-  (define prev (hash-ref d 'typed #f))
-  (define prefix (string-downcase
-                  (if (and prev (< (- time (cdr prev)) type-ahead-ms)) (string-append (car prev) (string ch)) (string ch))))
-  (hash-set! d 'typed (cons prefix time))
-  (define rs (list-view-rows el)) (define n (rows-count rs))
-  (define from (or (selected-index el) -1))
-  ;; a longer prefix may still match the selected row; one letter moves on
-  (define start (if (> (string-length prefix) 1) (max from 0) (add1 from)))
-  (define hit
-    (for/first ([k (in-range n)]
-                #:when (let ([j (modulo (+ start k) n)])
-                         (and (enabled-row? el j)
-                              (string-prefix? (string-downcase (source-label (src el) (source-row-item (rows-ref rs j)))) prefix))))
-      (modulo (+ start k) n)))
-  (when hit (select-index! el hit)))
-
 (define (on-key el e)
   (define rs (list-view-rows el))
   (define sel (selected-index el))
   (define role (list-view-role el))
   (define rtl? (eq? (property el 'direction) 'rtl))
   (define k (let ([k (key-event-key e)]) (if rtl? (case k [(left) 'right] [(right) 'left] [else k]) k)))
-  (define-values (next prev) (if (horizontal? el) (values 'right 'left) (values 'down 'up)))
-  (define (go! j) (when j (select-index! el j)) #t)
+  (define n (rows-count rs))
+  (define (enabled? i) (enabled-row? el i))
+  (define (go! i) (select-index! el i))
   (cond
-    [(eq? k next) (go! (if sel (step el sel 1) (first-enabled el)))]
-    [(eq? k prev) (go! (if sel (step el sel -1) (first-enabled el)))]
-    [(eq? k 'home) (go! (step-to-end el -1))]
-    [(eq? k 'end) (go! (step-to-end el 1))]
-    [(and (memq k '(page-down next)) (not (measured? el))) (go! (step el (or sel 0) (rows-in-view el)))]
-    [(and (memq k '(page-up prior)) (not (measured? el))) (go! (step el (or sel 0) (- (rows-in-view el))))]
+    [(roving-behavior el e #:count n #:current sel #:select! go! #:axis (if (horizontal? el) 'horizontal 'vertical)
+                      #:enabled? enabled? #:wrap? (memq role '(menu tab-list)) #:page (and (not (measured? el)) (rows-in-view el)))
+     #t]
     [(and (eq? role 'tree) (eq? k 'right))
      (when sel
        (case (source-row-kind (rows-ref rs sel))
@@ -593,9 +595,8 @@
      #t]
     [(eq? k 'enter) (activate! el sel) #t]
     [(and (eqv? k #\space) (eq? role 'menu)) (activate! el sel) #t]
-    [(and (char? k) (or (char-alphabetic? k) (char-numeric? k)) (null? (remq 'shift (event-mods e))))
-     (type-ahead! el k (event-time e)) #t]
-    [else #f]))
+    [else (type-ahead-behavior el e #:count n #:current sel #:select! go! #:enabled? enabled?
+                               #:label (lambda (i) (source-label (src el) (source-row-item (rows-ref rs i)))))]))
 
 ;; Whether a pointer event that climbed to the list is on a control in a row's element (#:row): a button or a
 ;; field there takes its own presses, which then neither select nor activate the row.
@@ -745,7 +746,11 @@
 (define (on-own-event el e)
   (case (event-type e)
     [(key-down) (on-key el e)]
-    [(wheel) (set-top! el (+ (list-view-top el) (exact-round (wheel-event-dy e)))) #t]
+    [(wheel)
+     (scroll-to! el (+ (scroll-offset el) (* wheel-step (wheel-event-dy e))))
+     ;; other rows came under the pointer
+     (when (hash-ref (element-data el) 'hover #f) (hash-set! (element-data el) 'hover (row-at el (event-x e) (event-y e))))
+     #t]
     [(pointer-down)
      (define i (row-at el (event-x e) (event-y e)))
      (when (and i (not (menu? el)))
@@ -817,12 +822,9 @@
 
 (define (place-row-views! el make w h)
   (define rs (list-view-rows el))
-  (define n (rows-count rs))
   (define rh (row-h el))
-  (define in-view (max 1 (quotient (exact-floor (- h (header-h el))) rh)))
-  ;; the top as it will be at this size: the list may have grown, or lost rows
-  (define top (max 0 (min (hash-ref (element-data el) 'top 0) (max 0 (- n in-view)))))
-  (hash-set! (element-data el) 'top top)
+  ;; the rows in view as they will be at this size
+  (define offset (shown-offset el h))
   (define sel (selected-index el))
   (define kept (hash-ref (element-data el) 'row-views #f))
   (define tree? (eq? (list-view-role el) 'tree))
@@ -833,7 +835,7 @@
   (hash-set! (element-data el) 'row-views-by make)
   (hash-remove! (element-data el) 'row-views-stale)
   (define placed
-    (for/list ([i (in-range top (min n (+ top in-view 1)))])
+    (for/list ([i (in-range (exact-floor (/ offset rh)) (rows-end el h))])
       (define r (rows-ref rs i))
       (define key (source-row-key r)) (define it (source-row-item r)) (define sel? (eqv? i sel))
       (define old (and kept (hash-ref kept key #f)))
@@ -862,7 +864,7 @@
       (hash-set! now key entry)
       (define view (vector-ref entry 2))
       (define x (+ pad-x (* indent (source-row-depth r)) (if tree? (+ chevron gap) 0)))
-      (list view x (+ (header-h el) (* (- i top) rh)))))
+      (list view x (+ (header-h el) (- (* i rh) offset)))))
   (hash-set! (element-data el) 'row-views now)
   ;; the focus in a row that leaves the view, or whose element was replaced, comes to the list
   (define r (element-root-of el))
@@ -891,9 +893,9 @@
          (define it (source-row-item (rows-ref rs i)))
          (define-values (lw lh) (text-size (source-label s it) font))
          (define d (source-detail s it))
-         (max m (+ lw (if d (let-values ([(dw dh) (text-size d font)]) (+ dw 24)) 0)
-                   (if (or (source-icon s it) (source-checked s it)) (+ icon-size gap) 0)))))
-     (size (max 120 (exact-ceiling (+ widest (* 2 pad-x) 8)))
+         (max m (+ lw (if d (let-values ([(dw dh) (text-size d font)]) (+ dw 24)) 0)))))
+     (define icons (if (icon-column? el 0 (rows-count rs)) (+ icon-size gap) 0))
+     (size (max 120 (exact-ceiling (+ widest icons (* 2 pad-x) 8)))
            (+ (if (menu? el) menu-pad 0)
               (if (zero? (vector-length ex)) 0 (let ([e (vector-ref ex (sub1 (vector-length ex)))]) (+ (car e) (cdr e))))))]
     [else (size 200 (* 8 (row-h el)))]))
@@ -909,7 +911,7 @@
   (define top (list-view-top el))
   (define sel (selected-index el))
   (define w (rect-w (element-bounds el)))
-  (define shown (for/list ([i (in-range top (min (rows-count rs) (+ top (rows-in-view el))))]
+  (define shown (for/list ([i (in-range top (rows-end el))]
                            #:unless (sep? el i))
                   i))
   (define n-shown-set (if (measured? el) (length shown) (for/sum ([i (in-range (rows-count rs))]) 1)))
@@ -984,7 +986,7 @@
   #:drop drop-of
   #:on-event on-event
   #:focusable? #t
-  #:repaint-boundary? #t   ; the last row may show in part
+  #:repaint-boundary? #t   ; the first and the last row may show in part
   #:role 'list
   ;; 'select takes a row's key, so a row that is not in view can be chosen and shown
   #:semantics (lambda (el)

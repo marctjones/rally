@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Rally MVP 3 (issue #18): one list-view over a data source, for flat lists and trees. Headless.
 (require rackunit racket/list racket/string
-         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../item-source.rkt" "../accessibility.rkt"
+         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" "../item-source.rkt" "../accessibility.rkt" (only-in "../private/display-list.rkt" call-with-replay-check)
          "../controls/base.rkt" "../elements/list-view.rkt" "../theme/default.rkt" "../host/headless.rkt")
 
 ;; A file tree: an item is a path (a list of names); a folder is one with children.
@@ -83,7 +83,7 @@
 (test-case "type-ahead: a letter jumps to the next match; letters typed together add up"
   (define el (tree-view #:selected '("src") #:expanded (hash '("src") #t)))
   (define hl (setup el))
-  (define (pause!) (hash-remove! (element-data el) 'typed))   ; as if a second went by
+  (define (pause!) (hash-remove! (element-data el) 'type-ahead))   ; as if a second went by
   (headless-key! hl #\u)
   (check-equal? (property el 'selected) '("src" "util.rkt"))
   (pause!) (headless-key! hl #\r)
@@ -161,9 +161,54 @@
   (define top (list-view-top el))
   (root-pointer! (headless-root hl) 'wheel 50 50 #:dy 3)
   (headless-frame! hl)
-  (check-equal? (list-view-top el) (+ top 3))
+  ;; a notch is 48 px, two rows and eight pixels of the next: it shows in part, and a click below it finds its row
+  (check-equal? (list-view-top el) (+ top 2))
+  (check-equal? (rect-y (list-view-row-rect el (+ top 2))) -8)
   (headless-click! hl 50 45)
   (check-equal? (property el 'selected) (+ (list-view-top el) 2)))
+
+(test-case "a list scrolls by pixels: a slow trackpad adds up, the ends hold, and a key shows the whole row (#267)"
+  (define el (list-view #:row-height 20 #:grow 1 #:columns '(("Name" #f))
+                        #:source (list-source (build-vector 100 values) #:label number->string)))
+  (define hl (make-headless (column el) #:width 300 #:height 130 #:theme light-theme))   ; 110 px of rows: five and a half
+  (define (wheel! pixels) (root-pointer! (headless-root hl) 'wheel 50 50 #:dy (/ pixels wheel-step)) (headless-frame! hl))
+  (define (top-y) (- (rect-y (list-view-row-rect el 0)) 20))    ; the headings are a row high
+  (for ([i 40]) (wheel! 1/4))
+  (check-equal? (top-y) -10)
+  (check-equal? (list-view-top el) 0)
+  (wheel! 15)
+  (check-equal? (list-view-top el) 1)
+  (wheel! 100000)
+  (check-equal? (rect-bottom (list-view-row-rect el 99)) 130 "the last row ends at the bottom")
+  (wheel! -100000)
+  (check-equal? (top-y) 0)
+  ;; the row under the headings that shows in part is brought into view whole, by no more than that takes
+  (root-focus! (headless-root hl) el)
+  (list-view-select! el 5)
+  (check-equal? (top-y) -10 "row 5 was cut at the bottom")
+  (wheel! 25)
+  (list-view-select! el 1)
+  (check-equal? (rect-y (list-view-row-rect el 1)) 20 "row 1 was cut at the headings")
+  ;; what is on screen is what a full paint draws, part rows and all
+  (define-values (stale compared) (call-with-replay-check (lambda () (for ([i 12]) (wheel! 7)))))
+  (check-equal? stale '())
+  ;; the rows told to assistive technology are the ones that show, the first and the last in part
+  (wheel! -100000) (wheel! 10)
+  (check-equal? (map second (fifth (accessibility-tree el))) '("0" "1" "2" "3" "4" "5")))
+
+(test-case "a menu is as wide as its titles beside a column for check marks and icons (#266)"
+  (define (menu-of . checks)
+    (list-view #:role 'menu
+               #:source (list-source '("Cut the selection" "Wrap long lines") #:label values
+                                     #:detail (lambda (s) "Ctrl+X")
+                                     #:checked? (lambda (s) (and (equal? s "Wrap long lines") (pair? checks) (car checks))))))
+  (define (width el)
+    (define hl (make-headless (row el) #:width 600 #:height 200 #:theme light-theme))
+    (headless-frame! hl)
+    (rect-w (element-bounds el)))
+  (define plain (width (menu-of)))
+  (check-equal? (width (menu-of 'off)) (+ plain 22) "every row is set in, the longest one too")
+  (check-equal? (width (menu-of 'on)) (+ plain 22)))
 
 (test-case "every theme draws it: selection, hover, the chevron, right to left"
   (for ([th (list light-theme dark-theme high-contrast-theme)])

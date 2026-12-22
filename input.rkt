@@ -8,7 +8,8 @@
 ;;       type: 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'click 'context-menu
 ;;       x y: the position in the receiving element's coordinates (set as the event bubbles)
 ;;       button: 'left 'right 'middle or #f;  clicks: 1, 2 or 3
-;;   (wheel-event x y dx dy mods time)          dx dy: wheel steps
+;;   (wheel-event x y dx dy mods time)          dx dy: wheel steps, each wheel-step pixels to scroll, and
+;;       parts of one: a wheel's notch is wheel-notch steps, and a trackpad's pixels are divided by wheel-step
 ;;   (key-event type key mods time)
 ;;       type: 'key-down 'key-up 'char;  key: a char or a symbol ('tab 'enter 'escape 'left 'right
 ;;       'up 'down 'home 'end 'backspace 'delete 'space ...)
@@ -28,6 +29,8 @@
 (provide (struct-out pointer-event) (struct-out wheel-event) (struct-out key-event) (struct-out focus-event)
          (struct-out text-event) (struct-out edit-event)
          (contract-out
+          [wheel-step (and/c real? positive?)]
+          [wheel-notch (and/c real? positive?)]
           [event? (-> any/c boolean?)]
           [event-type (-> event? symbol?)]
           [event-mods (-> event? (listof symbol?))]
@@ -47,6 +50,10 @@
 (struct focus-event (type) #:transparent)
 (struct text-event (type text start length time) #:transparent)
 (struct edit-event (type time) #:transparent)
+
+;; A wheel's steps, the one measure of scrolling that hosts give and elements take.
+(define wheel-step 16)   ; pixels
+(define wheel-notch 3)   ; steps
 
 (define (now) (current-inexact-milliseconds))
 (define (make-pointer-event type #:x [x 0] #:y [y 0] #:button [button #f] #:clicks [clicks 1]

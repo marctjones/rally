@@ -179,9 +179,9 @@
   (drag! hl 40 (mid-row 1) 40 195 #:hold? #t)            ; held at the lower edge
   (headless-tick! hl 100) (headless-tick! hl 200) (headless-tick! hl 300)
   (check-true (> (list-view-top el) top) "the drag scrolled the list")
-  (define now-top (list-view-top el))
+  (define there (list-view-row-at el 40 195))       ; the list scrolls by pixels: the row there may show in part
   (headless-up! hl 40 195)
-  (check-equal? (car heard) (+ now-top 9) "the row there now"))
+  (check-equal? (car heard) there "the row there now"))
 
 (test-case "a plain row element that was kept for the press is asked for again when the press becomes a drag"
   (define selected (box #f))

@@ -30,7 +30,7 @@
 ;; it has the focus. It is made from its inputs when its row first shows, and kept, with its state, when it scrolls away.
 ;; Tab is not used, so the focus can leave; a program editor binds it in its keymap.
 (require racket/class racket/contract/base (only-in racket/draw make-color) racket/list racket/math racket/string
-         "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) "../text-lib.rkt"
+         "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) (only-in "../edit-menu.rkt" edit-menu edit-commands) "../text-lib.rkt"
          "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../pango-text.rkt"
          "../controls/base.rkt" "../private/scroll-bar.rkt" "../private/paste.rkt")
 (define position/c exact-nonnegative-integer?)
@@ -48,7 +48,6 @@
 
 (define pad-x 8) (define pad-y 4)
 (define column-gap 8)
-(define wheel-step 16)
 (define bar-width 8)
 (define hold-step scroll-hold-step)   ; ms between the steps of a selection held past the edge, as a held bar's
 
@@ -114,7 +113,7 @@
   (define-values (_x w) (text-column el))
   (define look (element-look el))
   (define sel-ink (look-ref (element-look el 'selection) 'foreground #f))
-  (define selection (and (has-state? el 'focused) (not (equal? sel-ink (look-ref look 'foreground))) (cons (view-selection-from s) (view-selection-to s))))
+  (define selection (and (active? el) (not (equal? sel-ink (look-ref look 'foreground))) (cons (view-selection-from s) (view-selection-to s))))
   (define key (list (text-view-document el) (text-view-state-preedit s) (and (text-view-state-preedit s) (view-selection-from s)) (and selection sel-ink selection)
                     (sources el) w (property el 'wrap?) (property el 'line-spacing) (font el) (look-ref look 'foreground) (element-theme el) (current-text-shaper) (ref el 'sizes 0)))
   (define memo (ref el 'flow))
@@ -236,6 +235,14 @@
 
 ;; ---- input ----------------------------------------------------------------------------------------
 
+;; It has the focus, or the menu that has it opened here.
+(define (active? el) (or (has-state? el 'focused) (has-state? el 'menu)))
+;; Its own menu: the editing commands of its keymap, and of a text that is only read those that leave it as it is.
+(define (own-menu el)
+  (define keymap (keymap-of el))
+  (define has (hash-values keymap))
+  (edit-menu #:keymap keymap
+             #:commands (filter (lambda (c) (memq c has)) (if (property el 'read-only?) '(copy select-all) edit-commands))))
 (define (keymap-of el) (or (property el 'keymap) (default-text-keymap)))
 (define (on-key el e)
   (define key (key-event-key e)) (define mods (key-event-mods e))
@@ -281,7 +288,7 @@
 ;; The row at y in the element, the last one when y is below it, and its top.
 (define (row-at-y el f y)
   (define s (view el))
-  (let loop ([r (flow-top-row f (text-view-state-top s))] [top (- pad-y (text-view-state-offset s))])
+  (let loop ([r (flow-top-row f (text-view-state-top s))] [top (- pad-y (exact-round (text-view-state-offset s)))])
     (define bottom (+ top (flow-row-height r)))
     (cond [(< y bottom) r]
           [(flow-row-after f r) => (lambda (n) (loop n bottom))]
@@ -531,7 +538,7 @@
 (define (rows-in-view el f)
   (define s (view el))
   (define h (full-height el))
-  (let loop ([r (flow-top-row f (min (text-view-state-top s) (text-length (text-flow-text f))))] [y (- pad-y (text-view-state-offset s))])
+  (let loop ([r (flow-top-row f (min (text-view-state-top s) (text-length (text-flow-text f))))] [y (- pad-y (exact-round (text-view-state-offset s)))])
     (cond [(not (and r (< y h))) '()]
           [(<= (+ y (flow-row-height r)) 0) (loop (flow-row-after f r) (+ y (flow-row-height r)))]
           [else (cons (cons r y) (loop (flow-row-after f r) (+ y (flow-row-height r))))])))
@@ -543,7 +550,7 @@
   (define-values (tx tw) (text-column el))
   (define x (- tx (text-view-state-scroll-x s)))
   (define rows (rows-in-view el f))
-  (define focused? (and (has-state? el 'focused) (element-enabled? el)))
+  (define focused? (and (active? el) (element-enabled? el)))
   (define from (view-selection-from s)) (define to (view-selection-to s))
   (define sel (look-ref (element-look el 'selection) 'background))
   (define caret-row (flow-row-at f (text-view-state-caret s) (text-view-state-affinity s)))
@@ -662,6 +669,7 @@
                 (properties [document (text-document) arrange paint accessibility #:contract editor-state?]
                             [decorations '() arrange paint accessibility #:contract (or/c decoration-source/c (listof decoration-source/c))]
                             [keymap #f #:contract (or/c #f text-keymap/c)]
+                            [context-menu own-menu #:contract (or/c #f list? (takes/c (-> (or/c #f list? element?))) (takes/c (-> element? (or/c #f list? element?))))]
                             [gutter '() arrange paint #:contract (listof (cons/c symbol? (>/c 0)))]
                             [wrap? #t arrange paint #:contract boolean?] [measure #f arrange paint #:contract (or/c #f (>/c 0))]
                             [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [read-only? #f accessibility #:contract boolean?]

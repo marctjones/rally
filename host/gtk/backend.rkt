@@ -18,7 +18,8 @@
 ;; Alt alone comes as the key 'alt, for the bar's Alt.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/schedule
-         "../native/backend.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt" "ffi.rkt")
+         "../native/backend.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt" (only-in "../../input.rkt" wheel-step wheel-notch)
+         "ffi.rkt")
 (provide (contract-out [gtk-backend backend?]
                        [gtk-available? (c:-> (or/c #t string?))]
                        [gtk-window-widget (c:-> any/c any/c)]
@@ -224,8 +225,11 @@
   (connect! motion "motion" xy-type (lambda (c x y data) (set-box! last-xy (cons x y))))
   (connect! scroll "scroll" scroll-type
             (lambda (c dx dy data)
-              ;; three lines a notch, as the racket/gui host gives
-              (post! (host-wheel gw (car (unbox last-xy)) (cdr (unbox last-xy)) (* 3 dx) (* 3 dy)
+              ;; a wheel's deltas are notches, a touchpad's are pixels (GTK 4.8 and later say which)
+              (define pixels? (and gtk_event_controller_scroll_get_unit
+                                   (= (gtk_event_controller_scroll_get_unit c) GDK_SCROLL_UNIT_SURFACE)))
+              (define (steps v) (if pixels? (/ v wheel-step) (* v wheel-notch)))
+              (post! (host-wheel gw (car (unbox last-xy)) (cdr (unbox last-xy)) (steps dx) (steps dy)
                                  (mods-of (gtk_event_controller_get_current_event_state c))))
               #t))
   (gtk_widget_add_controller area scroll)
