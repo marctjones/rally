@@ -18,9 +18,10 @@
 ;;       needs: (button "Copy" #:context-menu (list copy paste menu-separator select-all))
 ;;   (menu-submenu label entry ... #:enabled? #t)           a submenu: a row that
 ;;       shows a menu of its own beside it while it is highlighted. menu-bar.rkt's bar-submenu is one too
-;;       (the same value, holding actions and commands), so a menu bar's list serves a context menu. Right, Return, Space or a click goes into
-;;       that menu, and Left comes back out; a command chosen anywhere closes them all, as do Escape and a
-;;       press outside. Its entries are what a menu's are, so submenus nest.
+;;       (the same value, holding actions and commands), and a bar's menu-command is an entry, so a menu
+;;       bar's list serves a context menu. Right, Return, Space or a click goes into
+;;       that menu, and Left or Escape comes back out, one level; a command chosen anywhere closes them
+;;       all, as does a press outside. Its entries are what a menu's are, so submenus nest.
 ;;   menu-separator                                         a line between groups
 ;;   (menu entries #:on-close thunk #:keys hash)            the element; (menu-entries m) gives them
 ;;       back. on-close runs when an item runs, before its action. keys: more key bindings, as an
@@ -33,14 +34,20 @@
 ;; Escape closes (the root's).
 (require racket/contract/base "../private/element.rkt" "../action.rkt" "../root.rkt" "../item-source.rkt" (only-in "../icon.rkt" icon-name?)
          (only-in "../menu-bar.rkt" menu-label-text menu-label-mnemonic menu-separator shortcut->string
-                  bar-submenu* bar-submenu*? bar-submenu*-label bar-submenu*-items bar-submenu*-enabled?)
+                  bar-submenu* bar-submenu*? bar-submenu*-label bar-submenu*-items bar-submenu*-enabled?
+                  menu-command*? menu-command*-label menu-command*-action menu-command*-enabled?
+                  menu-command*-shortcut menu-command*-icon menu-command-check)
          (only-in racket/list flatten)
          "../geom.rkt"
          "../elements/list-view.rkt")
 (struct menu-item (label action enabled? shortcut check icon) #:transparent)
-(define entry/c (or/c menu-item? action? 'separator bar-submenu*?))
+;; What a menu takes: its own items, actions, a bar's commands, separators, and submenus of these.
+(define (menu-entry? v)
+  (or (menu-item? v) (action? v) (eq? v 'separator) (menu-command*? v)
+      (and (bar-submenu*? v) (andmap menu-entry? (bar-submenu*-items v)))))
+(define entry/c menu-entry?)
 (define entries/c (listof (or/c menu-item? 'separator bar-submenu*?)))
-(define given/c (listof (or/c menu-item? action? 'separator bar-submenu*?)))
+(define given/c (listof menu-entry?))
 (define keys/c (hash/c (or/c char? symbol? (listof (or/c char? symbol?))) (procedure-arity-includes/c 0)
                        #:flat? #t))
 (provide (contract-out
@@ -68,6 +75,10 @@
          (define keys (action-keys e))
          (menu-item (action-title e) e (action-enabled-now? e) (and (pair? keys) (shortcut->string (car keys)))
                     (action-check-now e) (action-icon e))]
+        [(menu-command*? e)
+         (define s (menu-command*-shortcut e))
+         (menu-item (menu-command*-label e) (menu-command*-action e) (menu-command*-enabled? e)
+                    (and s (shortcut->string s)) (menu-command-check e) (menu-command*-icon e))]
         [else e]))
 ;; menu-separator is menu-bar.rkt's, the same binding, so both modules can be required together
 
@@ -138,15 +149,17 @@
      (define child
        (menu (bar-submenu*-items sub)
              #:on-close (lambda () (hash-remove! (element-data el) 'menu-sub) (close-up! el))
-             ;; Left comes back out; what else the opener bound (a bar's Right) holds here too
-             #:keys (hash-set given 'left (lambda () (menu-close-submenu! el)))))
+             ;; Left and Escape come back out, one level; what else the opener bound (a bar's Right) holds
+             ;; here too
+             #:keys (let ([back (lambda () (menu-close-submenu! el))])
+                      (hash-set (hash-set given 'left back) 'escape back))))
      (hash-set! (element-data child) 'menu-parent el)
      (hash-set! (element-data el) 'menu-sub (cons i child))
      (define b (element-absolute-bounds el)) (define row (list-view-row-rect el i))
      (root-open-overlay! r child #f #f
                          #:anchor (rect (+ (rect-x b) (rect-x row)) (+ (rect-y b) (rect-y row)) (rect-w row) (rect-h row))
                          #:placement 'right #:modal? #t
-                         ;; Escape or a press outside: the whole chain goes
+                         ;; a press outside: the whole chain goes
                          #:on-dismiss (lambda () (hash-remove! (element-data el) 'menu-sub) (close-up! el)))
      child]))
 

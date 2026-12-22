@@ -12,12 +12,15 @@
 ;; of either is taken as its items, so one list of actions makes a toolbar, a menu and a context menu:
 ;; (toolbar (list save menu-separator close)). The button shows the action's icon, with its title as the
 ;; name and tooltip, or the title when it has no icon; an action that is on or off (#:checked?) is a toggle
-;; that shows its state, and pressing it runs the action, which is what changes the state.
+;; that shows its state, and pressing it runs the action, which is what changes the state. A submenu
+;; (bar-submenu, menu-submenu) in the list is a button with its title that opens its menu below it.
 ;;
 ;; It accepts every keyword of a stack. The element style 'toolbar styles its band (part 'band: the
 ;; background and the line on its edge) and 'toolbar-separator the divider between groups.
 (require racket/contract/base racket/list "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../layout.rkt"
-         "../action.rkt" (only-in "../menu-bar.rkt" menu-separator?)
+         "../action.rkt" (only-in "../menu-bar.rkt" menu-separator? menu-label-text bar-submenu*? bar-submenu*-label bar-submenu*-items
+                                   bar-submenu*-enabled?)
+         (only-in "../root.rkt" root-open-overlay!) (only-in "menu.rkt" menu)
          "../signal.rkt" "../elements/image.rkt" "../elements/button.rkt" "icon-button.rkt" "base.rkt")
 (provide toolbar
          (contract-out [toolbar? (-> any/c boolean?)]
@@ -40,9 +43,21 @@
              #:style 'toolbar #:role 'toolbar #:backdrop draw-band
              (for/list ([k (in-list (flatten kids))] #:when k)
                (cond [(action? k) (action-button k)]
+                     [(bar-submenu*? k) (submenu-button k)]
                      [(menu-separator? k)
                       (toolbar-separator #:orientation (if (eq? axis 'horizontal) 'vertical 'horizontal))]
                      [else k]))))))
+;; A submenu's button: its title, and a press opens its menu below it.
+(define (submenu-button s)
+  (define (open!)
+    (define o (element-owner (element-root b)))
+    (define r (and o (o 'root)))
+    (when r
+      (define m (menu (bar-submenu*-items s)))
+      (root-open-overlay! r m #f #f #:anchor (element-absolute-bounds b) #:placement 'below #:focus m)))
+  (define b (button (menu-label-text (bar-submenu*-label s)) #:action open! #:style-class 'subtle #:min-width 0
+                    #:enabled? (bar-submenu*-enabled? s)))
+  b)
 ;; An action's button. A check item's state is the action's alone: given as a signal, so that a press never
 ;; turns the button on by itself, only the action's own change does.
 (define (action-button a)

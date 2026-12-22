@@ -1,11 +1,11 @@
 #lang racket/base
 ;; Submenus (rally #79): a menu inside a menu, in a context menu and in the drawn menu bar. A highlighted
 ;; submenu row shows its menu beside it; Right, Return, Space or a click goes in, Left comes out; a command
-;; anywhere closes the chain; Escape and a press outside close it all. Headless.
+;; anywhere closes the chain, as does a press outside; Escape closes one level. Headless.
 (require rackunit racket/list
          "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../action.rkt" "../menu-bar.rkt"
          "../accessibility.rkt" "../controls/simple.rkt" "../controls/menu.rkt" "../elements/list-view.rkt"
-         "../elements/text-field.rkt" "../elements/menu-strip.rkt" "../theme/default.rkt" "../host/headless.rkt")
+         "../elements/text-field.rkt" "../elements/menu-strip.rkt" "../elements/button.rkt" "../controls/toolbar.rkt" "../theme/default.rkt" "../host/headless.rkt")
 
 (define ran '())
 (define (did what) (lambda () (set! ran (cons what ran))))
@@ -104,10 +104,16 @@
   (check-equal? ran '("Clear"))
   (check-equal? (root-overlays r) '()))
 
-(test-case "Escape and a press outside close the whole chain; a submenu that is not enabled does not open"
+(test-case "Escape closes one level, a press outside the whole chain; a submenu that is not enabled does not open"
   (define-values (hl r m) (context))
-  (key! hl 'down) (key! hl 'down) (key! hl 'right)
-  (check-equal? (length (root-overlays r)) 2)
+  (key! hl 'down) (key! hl 'down) (key! hl 'right) (key! hl 'down) (key! hl 'down) (key! hl 'right)
+  (check-equal? (length (root-overlays r)) 3)
+  (key! hl 'escape)
+  (check-equal? (length (root-overlays r)) 2 "out of the innermost")
+  (check-eq? (root-focused r) (menu-open-submenu m))
+  (key! hl 'escape)
+  (check-equal? (length (root-overlays r)) 1)
+  (check-eq? (root-focused r) m)
   (key! hl 'escape)
   (check-equal? (root-overlays r) '())
   (check-equal? ran '())
@@ -124,6 +130,62 @@
   (click-on! hl3 m3 2)
   (check-false (menu-open-submenu m3))
   (check-equal? (length (root-overlays r3)) 1))
+
+(test-case "a press on the menu behind an open submenu runs that command, and closes them all"
+  (define-values (hl r m) (context))
+  (key! hl 'down) (key! hl 'down) (key! hl 'right)
+  (check-eq? (root-focused r) (menu-open-submenu m))
+  (click-on! hl m 4)
+  (check-equal? ran '("Close"))
+  (check-equal? (root-overlays r) '())
+  ;; and with the pointer in the submenu first
+  (define-values (hl2 r2 m2) (context))
+  (move-to! hl2 m2 1) (move-to! hl2 (menu-open-submenu m2) 1)
+  (click-on! hl2 m2 0)
+  (check-equal? ran '("New"))
+  (check-equal? (root-overlays r2) '()))
+
+(test-case "one list for a menu bar, a context menu and a toolbar: a bar's submenu of commands and actions"
+  (set! ran '())
+  (define wrap (action 'wrap "Wrap" #:run (did 'wrap)))
+  (define items (list wrap (bar-submenu "&View" (menu-command "Zoom In" (did 'in) #:shortcut '(meta #\=)) wrap)
+                      (bar-submenu "Off" #:enabled? #f wrap)))
+  (check-true (menu-bar*? (menu-bar (bar-menu "Window" items))))
+  ;; the context menu
+  (define target (button "Target" #:context-menu items))
+  (define bar (toolbar items))
+  (define hl (make-headless (column #:padding 8 #:align 'start bar target) #:width 600 #:height 400 #:theme light-theme))
+  (define r (headless-root hl))
+  (headless-frame! hl)
+  (define b (element-absolute-bounds target))
+  (headless-right-click! hl (+ (rect-x b) 10) (+ (rect-y b) 10)) (headless-frame! hl)
+  (define m (last (root-overlays r)))
+  (key! hl 'down) (key! hl 'down) (key! hl 'right)
+  (define sub (menu-open-submenu m))
+  (check-equal? (labels sub) '("Zoom In" "Wrap"))
+  (check-true (string? (menu-item-shortcut (car (menu-entries sub)))) "a bar's command shows its shortcut")
+  (key! hl 'enter)
+  (check-equal? ran '(in))
+  (check-equal? (root-overlays r) '())
+  ;; the toolbar: the submenu is a button with its title that opens its menu below it
+  (define kids (element-children bar))
+  (check-equal? (length kids) 3)
+  (define view (cadr kids))
+  (check-true (button? view))
+  (check-equal? (cadr (accessibility-tree view)) "View")
+  (check-false (element-enabled? (caddr kids)) "a submenu that is not enabled is a button that is not")
+  (define vb (element-absolute-bounds view))
+  (headless-click! hl (+ (rect-x vb) 5) (+ (rect-y vb) 5)) (headless-frame! hl)
+  (define vm (last (root-overlays r)))
+  (check-true (menu? vm))
+  (check-eq? (root-focused r) vm)
+  (check-true (>= (rect-y (element-absolute-bounds vm)) (rect-bottom vb)) "below the button")
+  (key! hl 'down) (key! hl 'down) (key! hl 'enter)
+  (check-equal? ran '(wrap in))
+  (check-equal? (root-overlays r) '())
+  ;; what is not an entry is refused where it is given
+  (check-exn exn:fail:contract? (lambda () (bar-menu "File" (menu-submenu "Sub" (item "not a bar's")))))
+  (check-exn exn:fail:contract? (lambda () (menu (list (menu-submenu "Sub" (item "fine")) (bar-submenu* "Bad" (list 7) #t))))))
 
 (test-case "a mnemonic goes into its submenu, and assistive technology is told the row and the menu"
   (define-values (hl r m) (context))
@@ -214,8 +276,12 @@
   (key! hl #\f #:mods '(alt))
   (key! hl 'down) (key! hl 'right)
   (key! hl 'escape)
+  (check-equal? (length (root-overlays r)) 1 "Escape: out of the submenu")
+  (check-eqv? (menu-strip-open-index s) 0)
+  (key! hl 'escape)
   (check-equal? (root-overlays r) '())
-  (check-false (menu-strip-open-index s)))
+  (check-false (menu-strip-open-index s))
+  (check-eqv? (menu-strip-active-index s) 0 "then back to the title"))
 
 (test-case "the bar: a changed submenu updates in place while it is open"
   (define-values (hl r frame s field) (window))

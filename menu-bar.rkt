@@ -82,7 +82,11 @@
 (define (menu-bar . menus) (menu-bar* menus))
 (define (bar-menu label . items) (bar-menu* label (flatten items)))
 (define (bar-submenu label #:enabled? [enabled? #t] . items) (bar-submenu* label (flatten items) (and enabled? #t)))
-(define (bar-item? v) (or (action? v) (menu-command*? v) (menu-separator? v) (bar-submenu*? v)))
+;; a submenu's items are checked too: controls/menu.rkt makes the same struct around its own entries, which
+;; are not a bar's
+(define (bar-item? v)
+  (or (action? v) (menu-command*? v) (menu-separator? v)
+      (and (bar-submenu*? v) (andmap bar-item? (bar-submenu*-items v)))))
 (define (menu-command label action #:shortcut [shortcut #f] #:enabled? [enabled? #t] #:checked? [checked? #f]
                       #:checkable? [checkable? #f] #:icon [icon #f])
   (menu-command* label action shortcut (and enabled? #t) (and checked? #t) (and (or checkable? checked?) #t) icon))

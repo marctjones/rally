@@ -203,6 +203,43 @@
   (settle)
   (check-equal? ran 1 "a command's action runs on the driver's thread"))
 
+(test-case "submenus: nested to any depth, updated in place, commands inside run; one that is off disables its commands"
+  (define ran '())
+  (define (did what) (lambda () (set! ran (cons what ran))))
+  (define (bar n)
+    (menu-bar (bar-menu "File"
+                        (menu-command "New Thing" (did 'new))
+                        (bar-submenu "Open Recent"
+                                     (menu-command (format "recent ~a" n) (did 'recent) #:shortcut '(meta #\1))
+                                     (bar-submenu "Older" (menu-command "oldest" (did 'oldest)))
+                                     menu-separator
+                                     (menu-command "Clear Recent" (did 'clear) #:enabled? (even? n)))
+                        (bar-submenu "Off" #:enabled? #f (menu-command "inside off" (did 'off) #:shortcut '(meta #\9))))
+              (bar-menu "Edit" (menu-command "Undo" (did 'undo) #:shortcut '(meta #\z)))))
+  (set-menu-bar! (bar 0))
+  (define before (menu-bar-items))
+  ;; File, New, Open Recent (recent, Older (oldest), separator, Clear), Off (inside off), Edit, Undo
+  (check-equal? (length before) 12)
+  (for ([n (in-range 1 201)]) (set-menu-bar! (bar n)))
+  (define after (menu-bar-items))
+  (check-true (and (= (length before) (length after)) (andmap ptr-equal? before after)) "200 updates, the same NSMenuItems")
+  (check-equal? (menu-item-state "recent 200") (list #t #f "1"))
+  (check-equal? (menu-item-state "Clear Recent") (list #t #f ""))
+  (check-equal? (car (menu-item-state "inside off")) #f "disabled with its submenu, so its key equivalent does not run")
+  (perform-menu-command! "oldest") (perform-menu-command! "recent 200") (perform-menu-command! "Undo")
+  (settle)
+  (check-equal? ran '(undo recent oldest) "each command its own, at every depth")
+  ;; a position that changes kind: the submenu becomes a command, and back
+  (set-menu-bar! (menu-bar (bar-menu "File" (menu-command "New Thing" (did 'new)) (menu-command "Open Recent" (did 'flat)))
+                           (bar-menu "Edit" (menu-command "Undo" (did 'undo)))))
+  (check-equal? (length (menu-bar-items)) 5)
+  (perform-menu-command! "Open Recent") (settle)
+  (check-equal? (car ran) 'flat)
+  (set-menu-bar! (bar 2))
+  (check-equal? (length (menu-bar-items)) 12)
+  (perform-menu-command! "Clear Recent") (settle)
+  (check-equal? (car ran) 'clear))
+
 ;; ---- host services: the work queue, timers, the clipboard, the appearance, the file panels ----------
 
 (test-case "call-soon and call-after run on the driver's thread; a cancelled timer never runs"

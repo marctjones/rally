@@ -5,6 +5,9 @@
 ;; NSMenuItem and only has its title, shortcut, enabled state and check mark set; only a position
 ;; whose kind changed (a command became a separator) or that is new or gone allocates or frees an
 ;; item. So an application that relabels or disables its commands every keystroke allocates nothing.
+;; A submenu (bar-submenu) is an item with an NSMenu of its own, kept and updated the same way, to any
+;; depth. One that is not enabled is greyed, and its commands are disabled with it, so that their key
+;; equivalents do not run.
 ;; A chosen command's action is handed to on-action (the backend queues it for the driver). Its
 ;; shortcut is the item's key equivalent, which AppKit matches before the key reaches the window.
 ;;
@@ -66,47 +69,79 @@
       (values "" 0)))
 
 (define (command-item? it) (not (tell #:type _BOOL it isSeparatorItem)))
+;; what a position holds now, and what it is to hold
+(define (item-kind it)
+  (cond [(tell #:type _BOOL it isSeparatorItem) 'separator] [(tell it submenu) 'submenu] [else 'command]))
+(define (kind-of c) (cond [(menu-separator? c) 'separator] [(bar-submenu*? c) 'submenu] [else 'command]))
 
-;; Sets an existing command item to show c, touching only what differs.
-(define (update-command! it c tag)
+;; Sets an existing command item to show c, touching only what differs. off?: it is inside a submenu that
+;; is not enabled.
+(define (update-command! it c tag off?)
   (define label (menu-label-text (menu-command*-label c)))   ; macOS has no mnemonics
   (unless (equal? (tell #:type _NSString it title) label) (tellv it setTitle: #:type _NSString label))
   (define-values (key mask) (key-equivalent (menu-command*-shortcut c)))
   (unless (equal? (tell #:type _NSString it keyEquivalent) key) (tellv it setKeyEquivalent: #:type _NSString key))
   (unless (= (tell #:type _NSUInteger it keyEquivalentModifierMask) mask)
     (tellv it setKeyEquivalentModifierMask: #:type _NSUInteger mask))
-  (define on? (menu-command*-enabled? c))
+  (define on? (and (not off?) (menu-command*-enabled? c)))
   (unless (eq? (tell #:type _BOOL it isEnabled) on?) (tellv it setEnabled: #:type _BOOL on?))
   (define st (if (menu-command*-checked? c) 1 0))
   (unless (= (tell #:type _NSInteger it state) st) (tellv it setState: #:type _NSInteger st))
   (unless (= (tell #:type _NSInteger it tag) tag) (tellv it setTag: #:type _NSInteger tag))
   (hash-set! actions tag (menu-command*-action c)))
 
-(define (new-item c tag)
-  (cond
-    [(menu-separator? c) (tell NSMenuItem separatorItem)]
+;; Sets an existing submenu item to show c, its own menu's items in place.
+(define (update-submenu! it c next-tag! off?)
+  (define label (menu-label-text (bar-submenu*-label c)))
+  (define sub (tell it submenu))
+  (unless (equal? (tell #:type _NSString it title) label)
+    (tellv it setTitle: #:type _NSString label)
+    (tellv sub setTitle: #:type _NSString label))
+  (define on? (and (not off?) (bar-submenu*-enabled? c)))
+  (unless (eq? (tell #:type _BOOL it isEnabled) on?) (tellv it setEnabled: #:type _BOOL on?))
+  (update-menu! sub (bar-submenu*-items c) next-tag! (not on?)))
+
+(define (new-item c next-tag! off?)
+  (case (kind-of c)
+    [(separator) (tell NSMenuItem separatorItem)]
+    [(submenu)
+     (define label (menu-label-text (bar-submenu*-label c)))
+     (define it (tell (tell NSMenuItem alloc) init))
+     (tellv it setTitle: #:type _NSString label)
+     (define sub (tell (tell NSMenu alloc) initWithTitle: #:type _NSString label))
+     (tellv sub setAutoenablesItems: #:type _BOOL #f)
+     (tellv it setSubmenu: sub)
+     (tellv sub release)   ; the item holds it
+     (update-submenu! it c next-tag! off?)
+     (tellv it autorelease)
+     it]
     [else
      (define it (tell (tell NSMenuItem alloc) initWithTitle: #:type _NSString (menu-label-text (menu-command*-label c))
                       action: #:type _SEL (selector rallyMenuAction:) keyEquivalent: #:type _NSString ""))
      (tellv it setTarget: target)
-     (update-command! it c tag)
+     (update-command! it c (next-tag!) off?)
      (tellv it autorelease)
      it]))
 
 ;; ---- one menu ---------------------------------------------------------------------------------------
 
-;; Brings submenu's items in line with items, in place where the kind at a position is unchanged.
-(define (update-menu! sub items base-tag)
+;; Brings sub's items in line with items, in place where the kind at a position is unchanged. next-tag!
+;; gives each command a tag of its own, across the whole bar; off?: sub is inside a submenu that is not
+;; enabled.
+(define (update-menu! sub items next-tag! off?)
   (for ([c (in-list items)] [j (in-naturals)])
-    (define tag (+ base-tag j))
     (define n (tell #:type _NSInteger sub numberOfItems))
     (define it (and (< j n) (tell sub itemAtIndex: #:type _NSInteger j)))
     (cond
-      [(and it (menu-separator? c) (not (command-item? it))) (void)]
-      [(and it (not (menu-separator? c)) (command-item? it)) (update-command! it c tag)]
+      [(and it (eq? (item-kind it) (kind-of c)))
+       (case (kind-of c)
+         [(command) (update-command! it c (next-tag!) off?)]
+         [(submenu) (update-submenu! it c next-tag! off?)]
+         [else (void)])]
       [else
+       ;; removing an item with a submenu frees that menu and its items with it
        (when it (tellv sub removeItemAtIndex: #:type _NSInteger j))
-       (tellv sub insertItem: (new-item c tag) atIndex: #:type _NSInteger j)]))
+       (tellv sub insertItem: (new-item c next-tag! off?) atIndex: #:type _NSInteger j)]))
   (let loop ()
     (define n (tell #:type _NSInteger sub numberOfItems))
     (when (> n (length items))
@@ -119,6 +154,9 @@
     (ensure-main-menu!)
     (define menus (menu-bar*-menus mb))
     (hash-clear! actions)
+    ;; a command's tag is its place in the whole bar, counted through the submenus
+    (define tag 0)
+    (define (next-tag!) (set! tag (add1 tag)) tag)
     (for ([m (in-list menus)] [i (in-naturals)])
       (define label (menu-label-text (bar-menu*-label m)))
       (define slot (and (< i (length shown)) (list-ref shown i)))
@@ -136,7 +174,7 @@
       (unless (equal? (tell #:type _NSString sub title) label)
         (tellv sub setTitle: #:type _NSString label)
         (tellv bar-item setTitle: #:type _NSString label))
-      (update-menu! sub (bar-menu*-items m) (* 1000 (add1 i))))
+      (update-menu! sub (bar-menu*-items m) next-tag! #f))
     ;; menus that are gone
     (for ([slot (in-list (drop shown (min (length shown) (length menus))))])
       (tellv main-menu removeItem: (mcar slot))
@@ -144,11 +182,15 @@
     (set! shown (take shown (min (length shown) (length menus))))
     (void)))
 
+;; every item of menu, each submenu's own after it
+(define (items-in menu)
+  (for*/list ([j (in-range (tell #:type _NSInteger menu numberOfItems))]
+              [it (in-value (tell menu itemAtIndex: #:type _NSInteger j))]
+              [each (in-list (cons it (let ([sub (tell it submenu)]) (if sub (items-in sub) '()))))])
+    each))
 (define (all-items)
   (for*/list ([slot (in-list shown)]
-              [it (in-list (cons (mcar slot)
-                                 (for/list ([j (in-range (tell #:type _NSInteger (mcdr slot) numberOfItems))])
-                                   (tell (mcdr slot) itemAtIndex: #:type _NSInteger j))))])
+              [it (in-list (cons (mcar slot) (items-in (mcdr slot))))])
     it))
 (define (menu-bar-items) (all-items))
 
