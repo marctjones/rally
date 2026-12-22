@@ -5,7 +5,7 @@
 (require rackunit "pixels.rkt" racket/list racket/class racket/math (only-in "../color.rkt" parse-color rgba-red rgba-green rgba-blue) (only-in "../theme.rkt" theme-value) (only-in "../controls/base.rkt" element-look)
          "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt"
          "../menu-bar.rkt" "../controls/simple.rkt" "../controls/menu.rkt" "../elements/text-field.rkt"
-         "../elements/menu-strip.rkt" "../theme/default.rkt" "../host/headless.rkt")
+         "../elements/menu-strip.rkt" "../theme/default.rkt" "../host/headless.rkt" (only-in "../private/display-list.rkt" element-display-list))
 
 (define log '())
 (define (did! what) (lambda () (set! log (cons what log))))
