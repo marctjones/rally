@@ -27,7 +27,7 @@
 ;; the selection and underlined, with the caret at its selected part, until it is committed (inserted
 ;; as one edit) or emptied. The painter keeps the caret's rectangle under 'caret-rect in the
 ;; element's data, where the host finds it for the candidate window (root.rkt's root-caret-rect).
-(require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt"
+(require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt" "../private/paste.rkt"
          (only-in "../keys.rkt" default-text-keymap keymap-lookup)
          "../field-model.rkt" "../text-layout.rkt" "../pango-text.rkt"
          (only-in "../text-lib.rkt" grapheme-next grapheme-previous)
@@ -56,9 +56,8 @@
                              (or/c #f (>=/c 0)))]
                        [text-input-arrow (-> any/c key-event? string? any/c affinity/c (values any/c affinity/c))]
                        [line-break-symbols (-> string? string?)]
-                       [text-input-edit (->* (any/c edit/c) (#:line-breaks (or/c 'space 'keep)) any)]
-                       [text-input-key (->* (any/c key-event?) (#:line-breaks (or/c 'space 'keep))
-                                            any/c)]))
+                       [text-input-edit (-> any/c edit/c any)]
+                       [text-input-key (-> any/c key-event? any/c)]))
 
 (define min-box-width 120)
 
@@ -272,21 +271,20 @@
   (update! el (field-place (state el) pos #:extend? extend?) side))
 
 ;; One key on a field state, for any element that edits a line of text (this field, a grid's cell
-;; editor): the next state, #t when the key was used with no change of state (a copy), or #f when
-;; the key is not an editing key (Enter, Tab, Escape and the shortcuts it does not know are the
-;; element's). line-breaks: 'keep when pasted line breaks stay (field-model.rkt).
-(define (text-input-edit st edit #:line-breaks [mode 'space])
+;; editor): the next state, #t when the key was used with no change of state (a copy), 'paste when the
+;; element is to ask for the clipboard's text (paste-clipboard!), or #f when the key is not an editing
+;; key (Enter, Tab, Escape and the shortcuts it does not know are the element's).
+(define (text-input-edit st edit)
   (define-values (from to) (field-range st))
   (case edit
     [(select-all) (field-select-all st)]
     [(copy) (copy! st) #t]
     [(cut) (copy! st) (if (< from to) (field-delete st 'back) #t)]
-    [(paste) (define s ((current-clipboard)))
-             (if (and s (positive? (string-length s))) (field-insert st s #:event 'paste #:line-breaks mode) #t)]
+    [(paste) 'paste]
     [(undo) (field-undo st)]
     [(redo) (field-redo st)]))
 
-(define (text-input-key st e #:line-breaks [mode 'space])
+(define (text-input-key st e)
   (define k (key-event-key e))
   (define-values (command shift?) (keymap-lookup (default-text-keymap) k (key-event-mods e)))
   (define (move where) (field-move st where #:extend? shift?))
@@ -300,7 +298,7 @@
     [(delete-back) (delete 'back)] [(delete-forward) (delete 'forward)]
     [(delete-word-back) (delete 'word-back)] [(delete-word-forward) (delete 'word-forward)]
     [(delete-to-row-start) (delete 'to-start)]
-    [(select-all copy cut paste undo redo) (text-input-edit st command #:line-breaks mode)]
+    [(select-all copy cut paste undo redo) (text-input-edit st command)]
     [(#f) (cond [(or (mod? e 'control) (mod? e 'meta)) #f]
                 [(eq? k 'space) (insert " ")]
                 [(and (char? k) (not (char-iso-control? k))) (insert (string k))]
@@ -319,12 +317,18 @@
      #t]
     [else
      (define-values (moved side) (text-input-arrow (state el) e (shown-text (field-text (state el))) (font el) (affinity-of el)))
-     (define r (or moved (text-input-key (state el) e #:line-breaks (property el 'line-breaks))))
+     (define r (or moved (text-input-key (state el) e)))
      (take! el r (if moved side 'after))]))
-(define (on-edit el e) (take! el (text-input-edit (state el) (event-type e) #:line-breaks (property el 'line-breaks)) 'after))
-;; What text-input-key or text-input-edit answered: the field's new state, #t for used, #f for not.
+(define (on-edit el e) (take! el (text-input-edit (state el) (event-type e)) 'after))
+;; What text-input-key or text-input-edit answered: the field's new state, 'paste, #t for used, #f for not.
 (define (take! el r side)
-  (cond [(eq? r #t) #t] [r (update! el r side) #t] [else #f]))
+  (cond [(eq? r 'paste)
+         (paste-clipboard! el (lambda (s) (update! el (field-insert (state el) s #:event 'paste
+                                                                    #:line-breaks (property el 'line-breaks)) 'after)))
+         #t]
+        [(eq? r #t) #t]
+        [r (update! el r side) #t]
+        [else #f]))
 
 (define (copy! st)
   (define s (field-selected-text st))

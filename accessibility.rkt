@@ -30,6 +30,7 @@
 ;;                               association list of the extra properties that are set
 ;;   (accessibility-node-ids el)   ids of the nodes, in tree order
 ;;   (accessibility-nodes el)      the accessibility-node structs for el (a list: el flattened is its children)
+;;   (accessibility-element el id)   the element of a node under el, for a row the one that shows it, or #f
 ;;   (accessibility-root el)       el's node, kept even when it is a plain container
 ;;   (accessibility-focus-id el)   the node id that has the focus, given the focused element el
 ;;
@@ -62,6 +63,7 @@
   [accessibility-node-ids (-> element? (listof exact-positive-integer?))]
   [accessibility-nodes (-> element? (listof accessibility-node?))]
   [accessibility-root (-> element? accessibility-node?)]
+  [accessibility-element (-> element? exact-positive-integer? (or/c #f element?))]
   [accessibility-focus-id (-> (or/c #f element?) (or/c #f exact-positive-integer?))]
   [accessibility-node-action-names (-> accessibility-node? (listof symbol?))]
   [accessibility-node-read-text (-> accessibility-node? string?)]
@@ -161,6 +163,12 @@
 (define (virtual-id el key)
   (define ids (hash-ref! (element-data el) 'a11y-ids make-hash))
   (hash-ref! ids key fresh-element-id))
+
+(define (accessibility-element top id)
+  (for/first ([el (in-list (cons top (element-descendants top)))]
+              #:when (or (eqv? (element-id el) id)
+                         (for/or ([row (in-hash-values (element-datum el 'a11y-ids (hash)))]) (eqv? row id))))
+    el))
 
 (define (node-of el)
   (define t (element-type el))

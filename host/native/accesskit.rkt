@@ -205,7 +205,10 @@
                           (relation-props n)))]
                     #:when (cdr kv))
       (hash-set h (car kv) (if (eq? (cdr kv) 'false) #f (cdr kv)))))
-  (define role (if window? "window" (role->accesskit (accessibility-node-role n))))
+  (define role
+    (cond [window? "window"]
+          [(and (eq? (accessibility-node-role n) 'text-input) (memq 'multiline states)) "multilineTextInput"]
+          [else (role->accesskit (accessibility-node-role n))]))
   ;; a check box with no 'checked state is unchecked, not "no toggle"
   (define props* (if (and (equal? role "checkBox") (not (hash-ref props 'toggled #f))) (hash-set props 'toggled "false") props))
   (list (accessibility-node-id n)
