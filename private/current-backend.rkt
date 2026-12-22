@@ -1,5 +1,5 @@
 #lang racket/base
-;; The drawing backend in use (layer 0): on macOS Skia's where its library is, and Cairo's otherwise (rally #364). The environment
+;; The drawing backend in use (layer 0): Skia's where its library is, and Cairo's otherwise (rally #364, #382). The environment
 ;; variable RALLY_DRAWING, cairo or skia, says another, and so may a program. It is chosen before the first window, picture or paragraph and stays: what one backend shaped another cannot
 ;; draw.
 ;;
@@ -30,7 +30,7 @@
   (make-parameter
    (let ([asked (getenv "RALLY_DRAWING")])
      (case asked
-       [(#f "") (if (eq? (system-type 'os) 'macosx) (skia-or-cairo 'warning) (open-cairo))]
+       [(#f "") (skia-or-cairo 'warning)]
        [("cairo") (open-cairo)]
        [("skia") (skia-or-cairo 'error)]
        [else (say 'error "RALLY_DRAWING is ~s, and can be cairo or skia; drawing with Cairo" asked)

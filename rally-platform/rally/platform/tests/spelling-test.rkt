@@ -22,6 +22,21 @@
                         (check-spelling text #:language "en-US")))
   (check-equal? (spans found) '((8 . 11))))
 
+(test-case "words are split alike on every system (#97)"
+  (define (found text) (for/list ([m (in-list (check-spelling text #:language "en-US"))]) (substring text (misspelling-start m) (misspelling-end m))))
+  (check-equal? (found "a well-knwon either/or thign") '("knwon" "thign"))
+  (check-equal? (found "x2zq qzx.example.com file_nmae") '() "a digit, a full stop or an underscore: not a word to look up")
+  (check-equal? (found "日本語 the ไทย") '())
+  (check-equal? (found "don’t can't") '()))
+
+(test-case "a repeated word is told on every system, as a kind of its own (#98)"
+  (define found (check-spelling "I saw the the cat" #:language "en-US"))
+  (check-equal? (spans found) '((10 . 13)))
+  (check-equal? (misspelling-kind (first found)) 'repeated)
+  (check-equal? (misspelling-suggestions (first found)) '())
+  (define both (check-spelling "teh teh" #:language "en-US"))
+  (check-equal? (map misspelling-kind both) '(misspelled misspelled)))
+
 (test-case "the system's checker lists English among its languages"
   (check-not-false (for/or ([l (in-list (spelling-languages))]) (regexp-match? #rx"^en" l))))
 

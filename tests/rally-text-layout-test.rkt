@@ -116,7 +116,19 @@
   (check-equal? (length (text-layout-lines l)) 1)
   (check-true (> (text-layout-height l) 5))
   (check-true (> (rect-h (text-layout-caret l 0)) 5))
-  (check-equal? (walk l 0 'after 'right) '()))
+  (check-equal? (walk l 0 'after 'right) '())
+  (define wrapped (lay "" #:width 60 #:direction 'rtl))
+  (check-equal? (length (text-layout-lines wrapped)) 1)
+  (check-= (caret-x wrapped 0) 60 0.01 "right-to-left text starts at the right"))
+
+(test-case "the caret goes through the spaces a text ends in, away from its letters"
+  (for ([s '("ab" "\u05E9\u05DC")] [d '(ltr rtl)])
+    (define l (lay (string-append s "  ") #:direction d))
+    (define letters (text-layout-width (lay s #:direction d)))
+    (define (from-start p) (abs (- (caret-x l p (if (= p 4) 'before 'after)) (caret-x l 0))))
+    (check-= (from-start 2) letters 0.01)
+    (check-true (< (from-start 1) (from-start 2) (from-start 3) (from-start 4)))
+    (check-= (text-layout-width l) (from-start 4) 0.01)))
 
 (test-case "a line break is refused, and characters Pango stops at are not"
   (check-exn exn:fail:contract? (lambda () (lay "a\nb")))

@@ -41,6 +41,7 @@
  (only-in "grid-source.rkt" cell-edit cell-edit-range cell-edit-text cell-edit? cell-selection column-letters grid-range grid-range-bottom grid-range-cells grid-range-contains? grid-range-count grid-range-left grid-range-right grid-range-top grid-range? grid-selection grid-selection-clamp grid-selection-column grid-selection-contains? grid-selection-end-column grid-selection-end-row grid-selection-range grid-selection-row grid-selection-single? grid-selection? grid-source grid-source-align grid-source-cell grid-source-cell-kind grid-source-column-label grid-source-columns grid-source-editable? grid-source-presents grid-source-revision grid-source-row-label grid-source-rows grid-source? items-grid-source vector-grid-source)
  (only-in "host/app-progress.rkt" set-app-progress!)
  (only-in "host/application.rkt" application-id application-name application? current-application forget-recent-files! note-recent-file! quit-application! recent-files recent-files-menu run-application)
+ (only-in "host/document-set.rkt" document-set document-set-action document-set-close! document-set-front document-set-ids document-set-leave! document-set-menu document-set-new! document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set? open-document-set-window)
  (only-in "host/documents.rkt" document document-action document-check! document-close! document-kept document-leave! document-menu document-new! document-open! document-path document-recover! document-save! document-save-as! document-title document-unsaved document? leave-documents! offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!)
  (only-in "host/global-keys.rkt" remove-global-key! set-global-key!)
  (only-in "host/native/watchdog.rkt" current-watchdog-limit)
@@ -250,6 +251,19 @@
  document-recover!
  document-save!
  document-save-as!
+ document-set
+ document-set-action
+ document-set-close!
+ document-set-front
+ document-set-ids
+ document-set-leave!
+ document-set-menu
+ document-set-new!
+ document-set-open!
+ document-set-recover!
+ document-set-ref
+ document-set-tab-title
+ document-set?
  document-title
  document-unsaved
  document?
@@ -458,6 +472,7 @@
  number-field-text-field
  number-field?
  offer-recovery!
+ open-document-set-window
  open-document-window
  open-inspector
  open-window

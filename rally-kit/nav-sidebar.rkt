@@ -21,10 +21,11 @@
     (define (make i)
       (define p (tab-page (page-at i)))
       (if (element? p) p (p)))
-    (pass split-pane #:position (hash-ref opts '#:sidebar-width) #:min 120
+    (define name (or (hash-ref opts '#:name) (kit-word 'sections)))
+    (pass split-pane #:name name #:position (hash-ref opts '#:sidebar-width) #:min 120
           (list-view #:source (list-source (range (length pages))
                                            #:label (lambda (i) (tab-label (page-at i)))
                                            #:icon (lambda (i) (tab-icon (page-at i))))
-                     #:name (or (hash-ref opts '#:name) (kit-word 'sections))
+                     #:name name
                      #:selected current #:on-select choose!)
           (signal-view current make #:keep? #t))))

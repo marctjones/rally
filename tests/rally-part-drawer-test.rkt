@@ -10,7 +10,8 @@
          "../elements/menu-strip.rkt" "../elements/dock.rkt" "../elements/dialog.rkt"
          "../theme/default.rkt" "../host/headless.rkt")
 
-(define (mark! g x y w h look) (fill-rect! g "#FF00FF" x y w h))
+;; the ring of a split pane's divider goes round a box with no width
+(define (mark! g x y w h look) (fill-rect! g "#FF00FF" x y (max 1 w) (max 1 h)))
 ;; How many pixels of the picture are the drawer's colour.
 (define (marked hl)
   (define p (headless-picture hl))
@@ -27,7 +28,7 @@
 (define rows (list-source '("one" "two" "three") #:label values))
 (define cells
   (grid-source #:rows (lambda () 40) #:columns (lambda () 3) #:cell (lambda (r c) (format "~a:~a" r c))
-               #:cell-kind (lambda (r c) (case r [(0) 'header] [(1) 'section] [else (if (= c 0) 'row-header 'cell)]))))
+               #:cell-kind (lambda (r c) (case r [(0) 'header] [(1) 'section] [else (if (= c 0) 'row-header 'plain)]))))
 (define (tall) (column #:height 900))
 (define tabs (dock-layout (dock-tabs '(a b))))
 

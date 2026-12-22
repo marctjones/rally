@@ -70,6 +70,7 @@
                                      (_pointer = #f) (_pointer = #f) -> _void -> least))
 (define-gtk gtk_window_set_child (_fun _pointer _pointer -> _void))
 (define-gtk gtk_window_present (_fun _pointer -> _void))
+(define-gtk gtk_window_set_startup_id (_fun _pointer _string/utf-8 -> _void))
 (define-gtk gtk_window_destroy (_fun _pointer -> _void))
 (define-gtk gtk_drawing_area_new (_fun -> _pointer))
 (define-gtk gtk_drawing_area_set_draw_func (_fun _pointer _fpointer _pointer _pointer -> _void))
@@ -219,12 +220,12 @@
 (define-gtk gdk_drop_read_async (_fun _pointer _pointer _int _pointer _fpointer _intptr -> _void))
 (define-gtk gdk_drop_read_finish (_fun _pointer _pointer _pointer (_ptr io _pointer atomic-interior) -> _pointer))
 (define-gtk gdk_content_formats_contain_mime_type (_fun _pointer _string/utf-8 -> _gboolean))
-(define-gtk gdk_content_formats_get_mime_types (_fun _pointer (n : (_ptr o _size)) -> (all : _pointer) -> (values all n)))
+(define-gtk gdk_content_formats_get_mime_types (_fun _pointer (n : (_ptr o _size atomic-interior)) -> (all : _pointer) -> (values all n)))
 (define-gio g_memory_output_stream_new_resizable (_fun -> _pointer))
 (define-gio g_memory_output_stream_steal_as_bytes (_fun _pointer -> _pointer))
 (define-gio g_output_stream_splice_async (_fun _pointer _pointer _int _int _pointer _fpointer _intptr -> _void))
 (define-gio g_output_stream_splice_finish (_fun _pointer _pointer (_ptr io _pointer atomic-interior) -> _intptr))
-(define-glib g_bytes_get_data (_fun _pointer (n : (_ptr o _size)) -> (p : _pointer) -> (values p n)))
+(define-glib g_bytes_get_data (_fun _pointer (n : (_ptr o _size atomic-interior)) -> (p : _pointer) -> (values p n)))
 
 ;; ---- drag and drop (drag.rkt) --------------------------------------------------------------------
 (define-gtk gtk_gesture_is_active (_fun _pointer -> _gboolean))

@@ -13,7 +13,7 @@
 (provide notify-icon-show! notify-icon-hide! notify-icon-say! notify-icon-hush! on-notify-icon!)
 
 (define-shell32 Shell_NotifyIconW (_wfun _DWORD _pointer -> _BOOL))
-(define-shell32 ExtractIconExW (_wfun _pointer _int _pointer (small : (_ptr o _pointer)) _UINT -> _UINT -> small))
+(define-shell32 ExtractIconExW (_wfun _pointer _int _pointer (small : (_ptr o _pointer atomic-interior)) _UINT -> _UINT -> small))
 (define-user32 LoadIconW (_wfun _pointer _intptr -> _pointer))
 (define-kernel32 GetModuleFileNameW (_wfun _HINSTANCE _pointer _DWORD -> _DWORD))
 (define IDI_APPLICATION 32512)

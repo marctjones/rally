@@ -23,7 +23,7 @@
 ;; to a move over the window reaches GDK when it comes, and a drop is finished with what the driver then did.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/math (only-in "../../private/drawing-backend.rkt" frame-wide frame-high frame-scale frame-pointer frame-stride)
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/schedule
-         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "../../clipboard.rkt" "../../drag.rkt" "../native/clip-parts.rkt" "ffi.rkt" "clip.rkt" "drag.rkt" "print.rkt" (only-in "global-keys.rkt" gtk-global-keys) (only-in "notifications.rkt" gtk-notifications) (only-in "tray.rkt" gtk-tray) (only-in "app-progress.rkt" gtk-app-progress))
+         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt" "../../system-look.rkt" "../../clipboard.rkt" "../../drag.rkt" "../native/clip-parts.rkt" "ffi.rkt" "clip.rkt" "drag.rkt" "pointer.rkt" "print.rkt" (only-in "global-keys.rkt" gtk-global-keys) (only-in "notifications.rkt" gtk-notifications) (only-in "tray.rkt" gtk-tray) (only-in "app-progress.rkt" gtk-app-progress))
 (provide (contract-out [gtk-backend backend?]
                        [gtk-available? (c:-> (or/c #t string?))]
                        [gtk-window-widget (c:-> any/c any/c)]
@@ -31,6 +31,7 @@
                        [gtk-window-input-method (c:-> any/c any/c)]
                        [gtk-window-popup-frames (c:-> any/c (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? real?)))]
                        [gtk-set-app-name! (c:-> string? void?)]
+                       [gtk-set-activation-token! (c:-> string? void?)]
                        [gtk-window-draw-scale (c:-> any/c (or/c #f real?))]
                        [gtk-window-draw-times (c:-> any/c (listof real?))]))
 
@@ -133,7 +134,9 @@
               bar    ; the height GTK's own title bar adds to the content's
               click  ; the gesture that sees the buttons over the content: a drag begins from it
               [visit #:mutable]     ; the drag that is over the window, or was dropped and is not finished, or #f
-              [asked #:mutable])    ; what the driver has yet to answer, oldest first: (cons visit 'over or 'drop)
+              [asked #:mutable]     ; what the driver has yet to answer, oldest first: (cons visit 'over or 'drop)
+              [composing? #:mutable]   ; the input method has a composition
+              [muted? #:mutable])      ; what the input method says is for a field that has lost the focus
   #:authentic)
 ;; A drag from anywhere, over a window. data: a drag-data, 'own, 'reading, or #f for one with nothing we take.
 ;; reads: how many more of its forms are being read; done: #f until it is over the window no more, then a box of what was done
@@ -151,12 +154,6 @@
   (define ns (gwin-native-surface gw))
   (cond [(and ns (>= (gtk_get_minor_version) 12)) (gdk_surface_get_scale ns)]
         [else (gtk_widget_get_scale_factor (gwin-area gw))]))
-
-(define (mods-of state)
-  (append (if (positive? (bitwise-and state GDK_SHIFT_MASK)) '(shift) '())
-          (if (positive? (bitwise-and state GDK_CONTROL_MASK)) '(control) '())
-          (if (positive? (bitwise-and state GDK_ALT_MASK)) '(alt) '())
-          (if (positive? (bitwise-and state (bitwise-ior GDK_SUPER_MASK GDK_META_MASK))) '(meta) '())))
 
 (define named-keys
   (hash #xff0d 'enter #xff8d 'enter #xff08 'backspace #xff09 'tab #xfe20 'tab #xff1b 'escape
@@ -182,8 +179,6 @@
 (define tick-type (callback-type (_fun _pointer _pointer _pointer -> _gboolean) #f))
 (define closed-type (callback-type (_fun _pointer _pointer -> _void) (void)))
 (define layout-type (callback-type (_fun _pointer _int _int _pointer -> _void) (void)))
-(define xy-type (callback-type (_fun _pointer _double _double _pointer -> _void) (void)))
-(define scroll-type (callback-type (_fun _pointer _double _double _pointer -> _gboolean) #f))
 (define click-type (callback-type (_fun _pointer _int _double _double _pointer -> _void) (void)))
 (define key-type (callback-type (_fun _pointer _uint _uint _uint _pointer -> _gboolean) #f))
 (define key-up-type (callback-type (_fun _pointer _uint _uint _uint _pointer -> _void) (void)))
@@ -231,7 +226,7 @@
   (define im (gtk_im_multicontext_new))
   (define key (gtk_event_controller_key_new))
   (define click (gtk_gesture_click_new))
-  (define gw (gwin win area im key (new-store CAIRO_FORMAT_RGB24) (exact-round w) (exact-round h) #f #f #f #f #f #f callbacks '() '() bar click #f '()))
+  (define gw (gwin win area im key (new-store CAIRO_FORMAT_RGB24) (exact-round w) (exact-round h) #f #f #f #f #f #f callbacks '() '() bar click #f '() #f #f))
   ;; one frame-clock callback per window, made once: a callback made per frame would be kept forever
   (set-gwin-tick! gw (cb (lambda (w clock data) (set-gwin-tick-id! gw #f) (post! (host-frame gw)) #f) tick-type))
 
@@ -256,7 +251,10 @@
   (connect! win "close-request" close-type (lambda (wn data) (post! (host-close gw)) #t))
 
   ;; the pointer
-  (hear-pointer! gw area click (lambda () (values 0 0)) (lambda () (gtk_widget_grab_focus area)))
+  (hear-pointer! gw area click cb post! (lambda () (values 0 0))
+                 (lambda ()
+                   (end-composition! gw)
+                   (gtk_widget_grab_focus area)))
   ;; a press on the window's frame closes menus. One on a popup comes by here too, from the popup's own surface
   (define frame-press (gtk_gesture_click_new))
   (gtk_gesture_single_set_button frame-press 0)
@@ -301,27 +299,28 @@
   (gtk_widget_add_controller area key)
   (gtk_im_context_set_client_widget im area)
   (gtk_im_context_set_use_preedit im #t)
-  (connect! im "commit" commit-type (lambda (ctx s data) (post! (host-text gw 'commit s 0 0))))
+  (connect! im "commit" commit-type
+            (lambda (ctx s data) (unless (gwin-muted? gw) (set-gwin-composing?! gw #f) (post! (host-text gw 'commit s 0 0)))))
   ;; GTK ends a composition with an empty change and then an end: one empty 'compose says it
-  (define composing? #f)
-  (define (compose! s cursor)
-    (when (or composing? (not (string=? s "")))
-      (set! composing? (not (string=? s "")))
-      (post! (host-text gw 'compose s cursor 0))))
+  (define (compose! s start len)
+    (when (and (not (gwin-muted? gw)) (or (gwin-composing? gw) (not (string=? s ""))))
+      (set-gwin-composing?! gw (not (string=? s "")))
+      (post! (host-text gw 'compose s start len))))
   (connect! im "preedit-changed" void-type
             (lambda (ctx data)
               (define-values (p attrs cursor) (gtk_im_context_get_preedit_string ctx))
               (define s (cast p _pointer _string/utf-8))
               (g_free p)
+              (define-values (start len) (if attrs (clause attrs s cursor) (values cursor 0)))
               (when attrs (pango-attr-list-unref attrs))
-              (compose! s cursor)))
-  (connect! im "preedit-end" void-type (lambda (ctx data) (compose! "" 0)))
+              (compose! s start len)))
+  (connect! im "preedit-end" void-type (lambda (ctx data) (compose! "" 0 0)))
   (define focus (gtk_event_controller_focus_new))
   (connect! focus "enter" void-type (lambda (c data) (when (gwin-input? gw) (gtk_im_context_focus_in im)) (post! (host-focus gw #t)) (let ([a (bridge-of gw)]) (when a (accesskit-set-window-focused! a #t)))))
   (connect! focus "leave" void-type (lambda (c data) (when (gwin-input? gw) (gtk_im_context_focus_out im)) (post! (host-focus gw #f)) (let ([a (bridge-of gw)]) (when a (accesskit-set-window-focused! a #f)))))
   (gtk_widget_add_controller area focus)
 
-  (gtk_window_present win)
+  (present-window! win)
   (define ns (gtk_native_get_surface (gtk_widget_get_native area)))
   (set-gwin-native-surface! gw ns)
   (when ns
@@ -331,41 +330,6 @@
             (lambda (o p data) (post! (host-resize gw (gwin-w gw) (gwin-h gw) (scale-of gw)))))
   (gtk_widget_grab_focus area)
   gw)
-
-;; The pointer over area, the window's or a popup's, as the window's events: offset gives where area is in the window's
-;; content. press!: more to do at a press.
-(define (hear-pointer! gw area click offset press!)
-  (define last-xy (cons 0 0))
-  (define (at x y) (define-values (dx dy) (offset)) (set! last-xy (cons (+ x dx) (+ y dy))) (values (car last-xy) (cdr last-xy)))
-  (define (mods c) (mods-of (gtk_event_controller_get_current_event_state c)))
-  (define (move c x0 y0 data) (define-values (x y) (at x0 y0)) (post! (make-host-pointer gw 'pointer-move x y #:mods (mods c))))
-  (define motion (gtk_event_controller_motion_new))
-  (connect! motion "enter" xy-type move)
-  (connect! motion "motion" xy-type move)
-  (connect! motion "leave" void-type (lambda (c data) (post! (make-host-pointer gw 'pointer-leave 0 0))))
-  (gtk_widget_add_controller area motion)
-  (gtk_gesture_single_set_button click 0)
-  (define (button-of g) (case (gtk_gesture_single_get_current_button g) [(1) 'left] [(2) 'middle] [(3) 'right] [else 'left]))
-  (connect! click "pressed" click-type
-            (lambda (g n x0 y0 data)
-              (press!)
-              (define-values (x y) (at x0 y0))
-              (post! (make-host-pointer gw 'pointer-down x y #:button (button-of g) #:clicks n #:mods (mods g)))))
-  (connect! click "released" click-type
-            (lambda (g n x0 y0 data)
-              (define-values (x y) (at x0 y0))
-              (post! (make-host-pointer gw 'pointer-up x y #:button (button-of g) #:clicks n #:mods (mods g)))))
-  (gtk_widget_add_controller area click)
-  (define scroll (gtk_event_controller_scroll_new GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES))
-  (connect! scroll "scroll" scroll-type
-            (lambda (c dx dy data)
-              ;; a wheel's deltas are notches, a touchpad's are pixels (GTK 4.8 and later say which)
-              (define pixels? (and gtk_event_controller_scroll_get_unit
-                                   (= (gtk_event_controller_scroll_get_unit c) GDK_SCROLL_UNIT_SURFACE)))
-              (define (steps v) (if pixels? (/ v wheel-step) (* v wheel-notch)))
-              (post! (make-host-wheel gw (car last-xy) (cdr last-xy) #:dx (steps dx) #:dy (steps dy) #:mods (mods c)))
-              #t))
-  (gtk_widget_add_controller area scroll))
 
 ;; From the window to a popup of it GTK says leave and then enter: a leave with a move of the same window's after it is none.
 (define (without-crossings q)
@@ -443,7 +407,9 @@
        (gtk_widget_set_overflow (gtk_widget_get_parent area) GTK_OVERFLOW_VISIBLE)   ; the contents would cut the margins off
        (gtk_drawing_area_set_draw_func
         area (cb (lambda (a cr cw ch data) (when (store-surface (gpop-store p)) (draw-store (gpop-store p) cr))) draw-type) #f #f)
-       (hear-pointer! gw area (gtk_gesture_click_new) (lambda () (values (- (car (gpop-at p)) (car (gpop-margins p))) (- (cdr (gpop-at p)) (cadr (gpop-margins p))))) void)
+       (hear-pointer! gw area (gtk_gesture_click_new) cb post!
+                      (lambda () (values (- (car (gpop-at p)) (car (gpop-margins p))) (- (cdr (gpop-at p)) (cadr (gpop-margins p)))))
+                      (lambda () (end-composition! gw)))
        (connect! popover "closed" closed-type (lambda (w data) (when (gpop-open? p) (post! (host-popups-dismissed gw)))))
        (gtk_widget_set_parent popover (if parent (gpop-popover parent) (gwin-window gw)))
        (set-gwin-popups! gw (cons p (gwin-popups gw)))
@@ -564,12 +530,49 @@
        (unless (gtk_window_get_resizable (gwin-window gw)) (gtk_widget_set_size_request (gwin-area gw) dw dh))
        (gtk_window_set_default_size (gwin-window gw) dw (+ dh (gwin-bar gw)))))))
 (define (to-front! gw)
-  (unless (gwin-closed? gw) (call-as-atomic (lambda () (gtk_window_present (gwin-window gw))))))
+  (unless (gwin-closed? gw) (call-as-atomic (lambda () (present-window! (gwin-window gw))))))
+;; A desktop lets a program put a window in front only when a person asked for it. The one that starts a program gives it a
+;; token that says so; a second start hands its token over with its files (host/application.rkt), for the window that shows next.
+(define activation-token #f)
+(define (gtk-set-activation-token! s) (set! activation-token s))
+(define (present-window! win)
+  (when activation-token
+    (gtk_window_set_startup_id win activation-token)
+    (set! activation-token #f))
+  (gtk_window_present win))
 
 (define pango-attr-list-unref
   (let ([f (with-handlers ([exn:fail? (lambda (e) #f)])
              (get-ffi-obj "pango_attr_list_unref" (ffi-lib "libpango-1.0" '("0" "")) (_fun _pointer -> _void)))])
     (or f void)))
+
+;; The part of a composition that is being converted, as its start and length in characters: GTK says only the cursor, and
+;; the input methods show the clause by a background, or, on Wayland with an older GTK, in bold. One that is the whole
+;; composition is no part of it, and then the cursor says more: Korean marks the syllable it is making.
+(define-cstruct _PangoAttribute ([class _pointer] [start _uint] [end _uint]))
+(define-pango pango_attr_list_get_attributes (_fun _pointer -> _pointer))   ; a GSList of copies, ours
+(define-pango pango_attribute_destroy (_fun _pointer -> _void))
+(define PANGO_ATTR_WEIGHT 4) (define PANGO_ATTR_BACKGROUND 10)
+(define (clause attrs s cursor)
+  (define bytes (string->bytes/utf-8 s))
+  (define end (bytes-length bytes))
+  (define all (pango_attr_list_get_attributes attrs))
+  (define marks                    ; (list type from to), in bytes
+    (let loop ([l all])
+      (cond [l (define a (cast (ptr-ref l _pointer 0) _pointer _PangoAttribute-pointer))
+               (define mark (list (ptr-ref (PangoAttribute-class a) _int) (min end (PangoAttribute-start a)) (min end (PangoAttribute-end a))))
+               (pango_attribute_destroy a)
+               (cons mark (loop (ptr-ref l _pointer 1)))]
+            [else '()])))
+  (when all (g_slist_free all))
+  (define (range type)
+    (define those (filter (lambda (m) (and (= (car m) type) (< (cadr m) (caddr m)))) marks))
+    (and (pair? those) (cons (apply min (map cadr those)) (apply max (map caddr those)))))
+  (define r (or (range PANGO_ATTR_BACKGROUND) (range PANGO_ATTR_WEIGHT)))
+  (define (characters n) (bytes-utf-8-length bytes #\? 0 n))
+  (if (and r (not (equal? r (cons 0 end))))
+      (values (characters (car r)) (- (characters (cdr r)) (characters (car r))))
+      (values cursor 0)))
 
 (define (window-size gw)
   (define w (gtk_widget_get_width (gwin-area gw))) (define h (gtk_widget_get_height (gwin-area gw)))
@@ -654,9 +657,17 @@
      (lambda ()
        (cond [on? (gtk_event_controller_key_set_im_context (gwin-key gw) (gwin-im gw))
                   (gtk_im_context_focus_in (gwin-im gw))]
-             [else (gtk_im_context_reset (gwin-im gw))
+             [else ;; the field has lost the focus already, so what the input method still says would go to the next one
+                   (set-gwin-muted?! gw #t)
+                   (gtk_im_context_reset (gwin-im gw))
                    (gtk_im_context_focus_out (gwin-im gw))
-                   (gtk_event_controller_key_set_im_context (gwin-key gw) #f)])))))
+                   (gtk_event_controller_key_set_im_context (gwin-key gw) #f)
+                   (set-gwin-composing?! gw #f)
+                   (set-gwin-muted?! gw #f)])))))
+;; Before a press is told, as GTK's own text field does: the input method commits or gives up its composition while the field
+;; it is for still has the focus, and its events come before the press.
+(define (end-composition! gw)
+  (when (and (gwin-input? gw) (gwin-composing? gw)) (gtk_im_context_reset (gwin-im gw))))
 
 ;; An input method learns and suggests what is typed: it is told of a password (rally #339). An on-screen keyboard hears of
 ;; it too. Other programs do not see a window's keys on Wayland; on X11 there is no way to keep them out.

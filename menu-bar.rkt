@@ -90,7 +90,7 @@
   [menu-label-mnemonic (-> string? (or/c #f char?))]
   [menu-label-mnemonic-index (-> string? (or/c #f exact-nonnegative-integer?))]
   [assign-mnemonics (-> (listof string?) (listof (or/c #f char?)))]
-  [shortcut->string (->* (shortcut/c) (#:os os/c) string?)]
+  [shortcut->string (->* ((or/c #f key-spec/c)) (#:os os/c) string?)]
   [shortcut-matches? (->* (shortcut/c key/c mods/c) (#:os os/c) boolean?)]))
 
 (struct menu-bar* (menus) #:transparent)
@@ -262,8 +262,9 @@
   (cond
     [(not s) ""]
     [else
-     (define ms (os-mods (shortcut-mods s) os))
-     (define k (key-text (shortcut-key s) os))
+     (define keys (if (pair? s) s (list s)))   ; F5 by itself
+     (define ms (os-mods (shortcut-mods keys) os))
+     (define k (key-text (shortcut-key keys) os))
      (if (eq? os 'macosx)
          (string-append (apply string-append (for/list ([m (in-list '(control alt shift meta))] #:when (memq m ms))
                                                (case m [(control) "⌃"] [(alt) "⌥"] [(shift) "⇧"] [(meta) "⌘"])))
@@ -371,6 +372,7 @@
     (check-equal? (shortcut->string '(control meta #\f) #:os 'unix) "Ctrl+F")
     (check-equal? (shortcut->string '(alt f4) #:os 'windows) "Alt+F4")
     (check-equal? (shortcut->string '(meta page-down) #:os 'unix) "Ctrl+PgDn")
+    (check-equal? (shortcut->string 'f5) "F5")
     (check-equal? (shortcut->string #f) "")
     (check-true (shortcut-matches? '(meta #\o) #\o '(control) #:os 'unix))
     (check-true (shortcut-matches? '(meta shift #\z) #\Z '(shift control) #:os 'windows))

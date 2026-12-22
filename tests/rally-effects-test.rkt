@@ -129,11 +129,13 @@
 ;; ---- in a window --------------------------------------------------------------------------------------
 
 ;; After a frame, the window shows what painting all of it gives.
-(define (check-whole hl [what ""])
+;; off: how far of 255 a pixel may be off.
+(define (check-whole hl [what ""] #:off [off 0])
   (headless-frame! hl)
   (define parts (bytes-of (headless-picture hl)))
   (headless-paint-all! hl)
-  (check-false (differ parts (bytes-of (headless-picture hl))) what))
+  (define d (differ parts (bytes-of (headless-picture hl))))
+  (check-false (and d (> (third d) off) d) what))
 (define (covers? damage r) (for/or ([d (in-list damage)]) (let ([both (rect-intersect d r)]) (and (= (rect-w both) (rect-w r)) (= (rect-h both) (rect-h r))))))
 (define lift (shadow #:y 4 #:blur 8 #:color "black"))
 (define (box key #:shadow [s #f] . kids)
@@ -357,7 +359,7 @@
   (scroll-area-scroll-to! inner 8)
   (check-whole hl "scrolled partly under the edge")
   (check-false (ring-at? hl mx (- (rect-y (element-absolute-bounds inner)) 2)) "nothing above")
-  (check-true (ring-at? hl (- (rect-x b) 2) my) "still at the side")
+  (check-true (ring-at? hl (- (rect-x b) 2) (- my 8)) "still at the side, beside its middle")
   (scroll-area-scroll-to! inner 60)
   (check-whole hl "out of sight")
   (check-false (ring-at? hl (- (rect-x b) 2) my))
@@ -437,7 +439,9 @@
       [(2) (set-property! b 'width (+ 20 (random 50)))]
       [(3) (set-property! (list-ref rows (random 2)) 'clip-children? (zero? (random 2)))]
       [(4) (let ([p (element-parent b)]) (remove-child! p b) (append-child! (list-ref rows (random 2)) b))])
-    (check-whole hl (format "step ~a" i))))
+    ;; a picture that is turned or scaled is sampled in steps from where a row of it starts, so about one frame in 4,000 has
+    ;; a pixel 1 of 255 off
+    (check-whole hl (format "step ~a" i) #:off 1)))
 
 (test-case "the pointer finds an element where a filter puts it"
   (define b (column #:width 20 #:height 20 #:effects (list (shift-filter 50 0)) #:drag (lambda (x y) #f)))

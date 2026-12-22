@@ -74,6 +74,7 @@
                        gone                    ; a semaphore, posted when it has closed
                        place extent active     ; signals: its placement, its content's size (a pair), whether it has the keyboard
                        [kept #:auto #:mutable]      ; what its custodian knows it by
+                       [typed #:auto #:mutable]     ; the text input the input method was last on for, or #f
                        [secure #:auto #:mutable])   ; (cons focused secure?) as the backend was last told, or #f: not secure
   #:auto-value #f
   ;; what a program holds as its window (host/window.rkt's window?): opaque, and it prints as one
@@ -372,10 +373,10 @@
 ;; w and h are the root's whole points.
 (define (ensure-frame! nw w h s)
   (unless (frame-of? (native-window-frame nw) w h s)
-    (set-native-window-frame! nw (new-frame w h s (backend-frame-kinds (native-window-backend nw))))))
-;; A frame for w x h points, of a kind the backend shows.
-(define (new-frame w h s kinds #:transparent? [transparent? #f])
-  ((drawing-backend-make-frame (current-drawing-backend)) (pixels w s) (pixels h s) s transparent? kinds))
+    (set-native-window-frame! nw (new-frame w h s (backend-frame-kinds (native-window-backend nw)) #:old (native-window-frame nw)))))
+;; A frame for w x h points, of a kind the backend shows. old: one whose memory it may take over; a host copies what it presents.
+(define (new-frame w h s kinds #:transparent? [transparent? #f] #:old [old #f])
+  ((drawing-backend-make-frame (current-drawing-backend)) (pixels w s) (pixels h s) s transparent? kinds old))
 (define (pixels v s) (inexact->exact (ceiling (* s v))))
 (define (frame-of? f w h s) (and f (= (frame-wide f) (pixels w s)) (= (frame-high f) (pixels h s)) (= (frame-scale f) s)))
 ;; Paints damage on f and presents that, by (paint f damage) and (present f damage), which answer #f when the texture f is
@@ -445,6 +446,9 @@
   (define b (native-window-backend nw)) (define h (native-window-handle nw))
   (define f (root-focused (native-window-root nw)))
   (define text? (and f (eq? (element-type-role (element-type f)) 'text-input)))
+  ;; from one text input to another it is turned off and on, so that no composition goes along (rally #44)
+  (when (and text? (native-window-typed nw) (not (eq? f (native-window-typed nw)))) ((backend-window-set-input-enabled! b) h #f))
+  (set-native-window-typed! nw (and text? f))
   ((backend-window-set-input-enabled! b) h (and text? #t))
   (when text? ((backend-window-set-input-rect! b) h (or (root-caret-rect (native-window-root nw)) (element-absolute-bounds f)))))
 

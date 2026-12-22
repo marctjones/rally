@@ -20,6 +20,7 @@
 ;;            (control 'move! h x y [screen])  the person moves it, and host-move is queued: its corner in a display, the
 ;;                                                one it is in by default
 ;;            (control 'maximize! h on?)       the person maximizes it, or puts it back
+;;            (control 'input h)      whether the input method was to be on: each change of it, oldest first
 ;;            (control 'front)        the window that was opened, or brought to the front, last and is open still
 ;;   A window has no frame, and one with no place opens in the middle of the first display. 'resize! keeps to the
 ;;   smallest size, as a person's resizing does.
@@ -50,7 +51,7 @@
 (struct twin (id [title #:mutable] [w #:mutable] [h #:mutable] [scale #:mutable] [presents #:mutable]
               [updates #:mutable] [closed? #:mutable] [fullscreen #:mutable] [restore #:mutable] [cursor #:mutable]
               options [x #:mutable] [y #:mutable] [screen #:mutable] [maximized? #:mutable] [drag-answer #:mutable]
-              [edited? #:auto #:mutable] [file #:auto #:mutable]) #:transparent)
+              [edited? #:auto #:mutable] [file #:auto #:mutable] [input #:auto #:mutable]) #:transparent)
 
 ;; An open popup: its window, and the arguments that placed it.
 (struct pop (window [asked #:mutable] [presents #:mutable]))
@@ -129,7 +130,7 @@
              set-twin-title!
              (lambda (t) (set-twin-closed?! t #t) (set! pops (filter (lambda (p) (not (eq? (pop-window p) t))) pops)))
              (lambda (t) (post! (host-frame t)))
-             void void void
+             void (lambda (t on?) (unless (and (twin-input t) (eq? on? (car (twin-input t)))) (set-twin-input! t (keep-recent (cons on? (or (twin-input t) '())))))) void
              (lambda (t full)
                (and a11y? (lambda (u) (set-twin-updates! t (keep-recent (cons u (twin-updates t)))))))
              (lambda () look)
@@ -183,6 +184,7 @@
       [(title) (twin-title (car args))]
       [(edited?) (twin-edited? (car args))]
       [(file) (twin-file (car args))]
+      [(input) (reverse (or (twin-input (car args)) '()))]
       [(fullscreen) (twin-fullscreen (car args))]
       [(cursor) (twin-cursor (car args))]
       [(dragged-out) dragged]
