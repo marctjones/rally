@@ -381,7 +381,8 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
 - A recorded list has both as operations (`shadow` and `opacity`), so a later backend draws them its own way.
 - High contrast has no shadow and plain outlines, by its effects and not by a test in a painter. The default theme uses
   them lightly: an outline for buttons, a shadow for menus, lists in popups and tooltips. One rule in a theme turns a
-  popup's shadow off, for when a system's window throws its own (#253).
+  popup's shadow off. A popup on a native window of its own has it too: that window is larger than the popup by the
+  shadow's reach, and the backend leaves those margins out of the popup's place and its input (#330).
 - A transition may cover them ("Motion" below). A gradient is in the look a painter reads, like any colour. The root draws
   shadows and opacity itself, so it moves them itself, with the same step (`private/on-the-way.rkt`), and runs no painter
   for it.

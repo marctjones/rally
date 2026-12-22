@@ -51,7 +51,7 @@
         (list-view #:source (list-source (range (length entries))
                                      #:label (lambda (i) (tab-label (list-ref entries i)))
                                      #:icon (lambda (i) (tab-icon (list-ref entries i))))
-               #:role 'tab-list #:name (hash-ref opts '#:name #f) #:selected current #:on-select choose!))
+               #:role 'tab-list #:style 'tab-list #:name (hash-ref opts '#:name #f) #:selected current #:on-select choose!))
       (define page
         (signal-view current #:keep? #t #:grow 1
              (lambda (i)

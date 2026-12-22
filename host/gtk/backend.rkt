@@ -382,17 +382,36 @@
 ;; by popup-position's rules: flip, then slide. Its parent is the window and not the drawing area: what a popover hears,
 ;; its parents hear too, and the area would hear each press twice. A Wayland compositor takes no anchor outside the parent's
 ;; surface, so the parent of one whose anchor is on another popup, past the window's edge, is that popup.
-;; parent: a gpop, or #f for the window; at: where it is and size: how large, in the window's content.
-(struct gpop (window parent popover area store [at #:mutable] [size #:mutable] [open? #:mutable] callbacks) #:authentic)
+;; parent: a gpop, or #f for the window; at: where it is and size: how large, in the window's content; margins: how much
+;; further its area reaches on each side, (list left top right bottom).
+(struct gpop (window parent popover area store [at #:mutable] [size #:mutable] [margins #:mutable] [open? #:mutable] callbacks) #:authentic)
 (define (gtk-window-popup-widgets gw) (map gpop-popover (gwin-popups gw)))
 (define (gtk-window-popup-frames gw)
   (for/list ([p (in-list (gwin-popups gw))]) (let ([st (gpop-store p)]) (list (store-pw st) (store-ph st) (store-s st)))))
 
-(define (strip-popovers!)
+(define (strip-popovers!) (add-css! #"popover.rally-popup, popover.rally-popup > contents { background: none; border: none; box-shadow: none; outline: none; border-radius: 0; padding: 0; margin: 0; min-width: 0; min-height: 0; }"))
+(define (add-css! text)
   (define css (gtk_css_provider_new))
-  (gtk_css_provider_load_from_data css #"popover.rally-popup, popover.rally-popup > contents { background: none; border: none; box-shadow: none; outline: none; border-radius: 0; padding: 0; margin: 0; min-width: 0; min-height: 0; }")
+  (gtk_css_provider_load_from_data css text)
   (gtk_style_context_add_provider_for_display (gdk_display_get_default) css GTK_STYLE_PROVIDER_PRIORITY_USER)
   (g_object_unref css))
+;; The CSS class of a popover with margins. GTK makes the surface of a popover larger by the reach of its contents' box-shadow,
+;; which it leaves out of its place, its size for the compositor and its input. So the contents has a shadow that reaches as far
+;; as margins and is transparent, and the area, which draws the real one, reaches as far past the contents by its own margin.
+;; min-width and min-height keep its least size from being less than nothing.
+(define margin-classes (make-hash))
+(define (margin-class margins)
+  (hash-ref! margin-classes margins
+    (lambda ()
+      (define-values (left top right bottom) (apply values margins))
+      (define name (format "rally-margins-~a-~a-~a-~a" left top right bottom))
+      (define contents (format "popover.rally-popup.~a > contents" name))
+      (add-css! (string->bytes/utf-8
+                 (string-append
+                  (format "~a { box-shadow: -~apx -~apx transparent, ~apx ~apx transparent; } " contents left top right bottom)
+                  (format "~a > * { margin: -~apx -~apx -~apx -~apx; min-width: ~apx; min-height: ~apx; }"
+                          contents top right bottom left (+ left right) (+ top bottom)))))
+      name)))
 
 (define (popup-room gw)
   (define r (placement-screen (window-place gw)))
@@ -407,7 +426,7 @@
                    #:when (has? (car (gpop-at p)) (cdr (gpop-at p)) (car (gpop-size p)) (cdr (gpop-size p))))
          p)))
 
-(define (popup-open! gw anchor w h placement direction)
+(define (popup-open! gw anchor w h placement direction margins)
   (define callbacks (box '()))
   (parameterize ([current-keep callbacks])
     (call-as-atomic
@@ -415,19 +434,20 @@
        (define popover (gtk_popover_new))
        (define area (gtk_drawing_area_new))
        (define parent (parent-of gw anchor))
-       (define p (gpop gw parent popover area (new-store CAIRO_FORMAT_ARGB32) '(0 . 0) '(0 . 0) #t callbacks))
+       (define p (gpop gw parent popover area (new-store CAIRO_FORMAT_ARGB32) '(0 . 0) '(0 . 0) '(0 0 0 0) #t callbacks))
        (gtk_widget_add_css_class popover "rally-popup")
        (gtk_popover_set_autohide popover #f)
        (gtk_popover_set_has_arrow popover #f)
        (gtk_widget_set_can_focus popover #f)
        (gtk_popover_set_child popover area)
+       (gtk_widget_set_overflow (gtk_widget_get_parent area) GTK_OVERFLOW_VISIBLE)   ; the contents would cut the margins off
        (gtk_drawing_area_set_draw_func
         area (cb (lambda (a cr cw ch data) (when (store-surface (gpop-store p)) (draw-store (gpop-store p) cr))) draw-type) #f #f)
-       (hear-pointer! gw area (gtk_gesture_click_new) (lambda () (values (car (gpop-at p)) (cdr (gpop-at p)))) void)
+       (hear-pointer! gw area (gtk_gesture_click_new) (lambda () (values (- (car (gpop-at p)) (car (gpop-margins p))) (- (cdr (gpop-at p)) (cadr (gpop-margins p))))) void)
        (connect! popover "closed" closed-type (lambda (w data) (when (gpop-open? p) (post! (host-popups-dismissed gw)))))
        (gtk_widget_set_parent popover (if parent (gpop-popover parent) (gwin-window gw)))
        (set-gwin-popups! gw (cons p (gwin-popups gw)))
-       (aim! p anchor w h placement direction)
+       (aim! p anchor w h placement direction margins)
        (gtk_popover_popup popover)
        (note-place! p)
        (define s (gtk_native_get_surface popover))
@@ -442,10 +462,10 @@
                        (for-each note-place! popups)
                        (unless (equal? was (map gpop-at popups)) (post! (host-popup-moved gw)))))))
        p))))
-(define (popup-place! p anchor w h placement direction)
+(define (popup-place! p anchor w h placement direction margins)
   (when (gpop-open? p)
     (call-as-atomic (lambda ()
-                      (aim! p anchor w h placement direction)
+                      (aim! p anchor w h placement direction margins)
                       (gtk_popover_present (gpop-popover p))
                       (note-place! p)))))
 
@@ -454,11 +474,16 @@
   (define gw (gpop-window p)) (define parent (gpop-parent p))
   (cond
     [parent (define-values (left top) (gtk_widget_compute_point (gpop-area parent) (gpop-popover parent)))
-            (values (- left (car (gpop-at parent))) (- top (cdr (gpop-at parent))))]
+            (values (- (+ left (car (gpop-margins parent))) (car (gpop-at parent)))
+                    (- (+ top (cadr (gpop-margins parent))) (cdr (gpop-at parent))))]
     [else (gtk_widget_compute_point (gwin-area gw) (gwin-window gw))]))
 ;; Tells GTK where the popup goes and how large it is.
-(define (aim! p anchor w h placement direction)
+(define (aim! p anchor w h placement direction margins)
   (define popover (gpop-popover p))
+  (unless (equal? margins (gpop-margins p))
+    (gtk_widget_remove_css_class popover (margin-class (gpop-margins p)))
+    (gtk_widget_add_css_class popover (margin-class margins))
+    (set-gpop-margins! p margins))
   (define rtl? (eq? direction 'rtl))
   (define-values (left top) (content-corner p))
   (set-gpop-size! p (cons w h))
@@ -473,7 +498,7 @@
   (gtk_popover_set_position popover (cond [(not (eq? placement 'right)) GTK_POS_BOTTOM] [rtl? GTK_POS_LEFT] [else GTK_POS_RIGHT]))
   (gtk_widget_set_halign popover (if rtl? GTK_ALIGN_END GTK_ALIGN_START))
   (gtk_widget_set_valign popover GTK_ALIGN_START))
-;; Where GDK put it, in the window's content.
+;; Where GDK put it, in the window's content. A surface's place is that of its margins' corner.
 (define (note-place! p)
   (define popover (gpop-popover p)) (define parent (gpop-parent p))
   (define s (gtk_native_get_surface popover))
@@ -481,7 +506,8 @@
     (define-values (left top) (content-corner p))
     (define-values (sx sy) (gtk_native_get_surface_transform (if parent (gpop-popover parent) (gwin-window (gpop-window p)))))
     (define-values (px py) (gtk_native_get_surface_transform popover))
-    (set-gpop-at! p (cons (- (+ (gdk_popup_get_position_x s) px) sx left) (- (+ (gdk_popup_get_position_y s) py) sy top)))))
+    (set-gpop-at! p (cons (- (+ (gdk_popup_get_position_x s) px (car (gpop-margins p))) sx left)
+                          (- (+ (gdk_popup_get_position_y s) py (cadr (gpop-margins p))) sy top)))))
 
 (define (popup-present! p bm damage)
   (when (gpop-open? p) (keep-frame! (gpop-store p) (gpop-area p) bm damage)))

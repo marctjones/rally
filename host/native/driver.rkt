@@ -54,7 +54,7 @@
 ;; Frames: a root asks for a frame (its #:request-frame), the driver asks the backend once
 ;; (window-request-frame!), and the backend's frame clock answers with a host-frame event, so a
 ;; burst of input costs one frame per vsync.
-(require racket/contract/base racket/list racket/math ffi/unsafe/custodian (only-in "../../picture.rkt" picture?)
+(require racket/contract/base racket/list racket/match racket/math ffi/unsafe/custodian (only-in "../../picture.rkt" picture?)
          "../../private/interface-thread.rkt"
          "../../action.rkt" "../../invoker.rkt" "../../signal.rkt" "../../system-look.rkt" "../../geom.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt" "../../drag.rkt"
          (only-in "../../keys.rkt" current-key-os)
@@ -297,8 +297,8 @@
 (define (popup-host-of nw p)
   (define h (native-window-handle nw))
   (popup-host (lambda () ((popup-surfaces-room p) h))
-              (lambda (el anchor w ht placement direction)
-                (define asked (list anchor (points w) (points ht) placement direction))
+              (lambda (el anchor w ht placement direction margins)
+                (define asked (list anchor (points w) (points ht) placement direction margins))
                 (define s (hash-ref (native-window-popups nw) el #f))
                 (cond
                   [(not s) (set-native-window-popups! nw (hash-set (native-window-popups nw) el
@@ -395,14 +395,16 @@
   (for ([d (in-list (root-popup-damage r))])
     (define el (car d)) (define b (element-bounds el))
     (define p (hash-ref (native-window-popups nw) el))
-    (define-values (w h) (values (cadr (shown-asked p)) (caddr (shown-asked p))))
+    (match-define (list _ own-w own-h _ _ (list left top right bottom)) (shown-asked p))
+    (define-values (w h) (values (+ own-w left right) (+ own-h top bottom)))
+    (define-values (x y) (values (- (rect-x b) left) (- (rect-y b) top)))   ; the corner of the popup, in the window's points
     (define backend (native-window-backend nw))
     (define old? (frame-of? (shown-frame p) w h s))
     (define all (rect 0 0 w h))
-    (define damage (if old? (for/list ([c (in-list (cdr d))]) (rect-translate c (- (rect-x b)) (- (rect-y b)))) (list all)))
+    (define damage (if old? (for/list ([c (in-list (cdr d))]) (rect-translate c (- x) (- y))) (list all)))
     (set-shown-frame! p
       (paint-and-present (if old? (shown-frame p) (new-frame w h s (backend-frame-kinds backend) #:transparent? #t)) damage all
-                         (lambda (f rects) (root-paint-popup! r el f (for/list ([c (in-list rects)]) (rect-translate c (rect-x b) (rect-y b)))))
+                         (lambda (f rects) (root-paint-popup! r el f (for/list ([c (in-list rects)]) (rect-translate c x y))))
                          (lambda (f rects) ((popup-surfaces-present! (backend-popups backend)) (shown-handle p) f rects))))))
 
 ;; One frame: style, layout, paint the damage, present it.
