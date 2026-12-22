@@ -16,11 +16,18 @@
 
 ;; The subset: upstream asset folder names. Rally's name is the folder's in kebab case.
 (define chosen
-  '("Add" "Arrow Down" "Arrow Left" "Arrow Redo" "Arrow Right" "Arrow Undo" "Arrow Up"
+  '("Add" "Add Circle" "Alert" "Apps List" "Archive" "Arrow Clockwise" "Arrow Down" "Arrow Download"
+    "Arrow Left" "Arrow Maximize" "Arrow Redo" "Arrow Right" "Arrow Sort" "Arrow Sync" "Arrow Undo"
+    "Arrow Up" "Arrow Upload" "Attach" "Bookmark" "Calendar" "Camera" "Chat" "Checkbox Checked"
     "Checkmark" "Checkmark Circle" "Chevron Down" "Chevron Left" "Chevron Right" "Chevron Up"
-    "Copy" "Delete" "Dismiss" "Document" "Edit" "Error Circle" "Eye" "Eye Off" "Folder" "Info"
-    "Link" "Lock Closed" "More Horizontal" "Navigation" "Open" "Question Circle" "Save" "Search"
-    "Settings" "Subtract" "Text Bold" "Text Italic" "Warning"))
+    "Clipboard Paste" "Clock" "Cloud" "Code" "Copy" "Cut" "Database" "Delete" "Dismiss"
+    "Dismiss Circle" "Document" "Document Add" "Edit" "Error Circle" "Eye" "Eye Off" "Filter" "Flag"
+    "Folder" "Folder Add" "Folder Open" "Globe" "Grid" "Heart" "Home" "Image" "Info" "Key" "Link"
+    "Location" "Lock Closed" "Lock Open" "Mail" "Mic" "More Horizontal" "Navigation" "Open"
+    "Panel Left" "Pause" "People" "Person" "Phone" "Pin" "Play" "Print" "Question Circle" "Rename"
+    "Save" "Search" "Send" "Settings" "Share" "Star" "Stop" "Subtract" "Table" "Tag"
+    "Text Align Center" "Text Align Left" "Text Align Right" "Text Bold" "Text Bullet List"
+    "Text Italic" "Text Strikethrough" "Text Underline" "Warning" "Window Console" "Zoom In" "Zoom Out"))
 
 (define (snake s) (string-downcase (string-replace s " " "_")))
 (define (kebab s) (string->symbol (string-downcase (string-replace s " " "-"))))
