@@ -624,7 +624,7 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
   updates it in place; a toolbar shows a button that opens the menu. Windows shows the commands flat (#194).
   A pointer heading for an open submenu (inside the triangle from its last place to the submenu's near corners)
   leaves the highlight alone, and the row it stops on is taken after 300 ms (#197): the menu answers the list
-  view's `select-hold` and waits with `element-wake!`.
+  view at each pointer move and waits with `element-wake!`.
 - `#:keys` maps keys to actions; a context menu is a list of actions; the menu bar data in `menu-bar.rkt` is
   built from actions. Done when the menu bar, a toolbar and a context menu in one test come from one list of
   actions on every host.

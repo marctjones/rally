@@ -191,7 +191,8 @@
 ;; ---- the pointer on its way to a submenu (#197) -----------------------------------------------------------
 ;; A straight line from a submenu's row to an item lower in the submenu crosses the rows below it. So while a
 ;; submenu is open, a move that heads for it leaves the highlight where it is: one that lands inside the
-;; triangle from the pointer's last place to the two corners of the submenu's near edge. The row under the
+;; triangle from the pointer's last place to the two corners of the submenu's near edge (the list view asks
+;; aim-hold? at each move, through 'select-hold in the element's data). The row under the
 ;; pointer is taken up after aim-delay ms without the pointer reaching the submenu.
 ;; element-data: 'menu-aim, the pointer's last place as (cons x y); 'menu-aim-row, the row held back.
 
@@ -290,7 +291,7 @@
   (hash-set! (element-data el) 'menu-entries entries)
   (hash-set! (element-data el) 'menu-on-close on-close)
   (hash-set! (element-data el) 'menu-keys keys)
-  (set-property! el 'select-hold (lambda (i x y) (aim-hold? el i x y)))
+  (hash-set! (element-data el) 'select-hold (lambda (i x y) (aim-hold? el i x y)))
   (bind-keys! el)
   el)
 
