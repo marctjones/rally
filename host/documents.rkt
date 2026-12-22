@@ -31,6 +31,7 @@
   [document-path (-> document? signal?)]
   [document-unsaved (-> document? signal?)]
   [document-kept (-> document? signal?)]
+  [document-not-kept (-> document? signal?)]
   [document-action (-> document? (or/c 'new 'open 'save 'save-as 'close) action?)]
   [document-menu (-> document? (listof menu-entry?))]
   [document-new! (-> document? void?)]
@@ -48,14 +49,15 @@
 (define-logger rally-document)
 
 ;; path: the document's file, or #f until it is first saved. saved: the content that file has. stamp: what the file was
-;; when it was read or written here. kept: when the last copy of unsaved work was made, in seconds, or #f
-(struct standing (path saved stamp kept) #:transparent)
+;; when it was read or written here. kept: when the last copy of unsaved work was made, in seconds, or #f. not-kept: why the last try to make one
+;; failed, as a string, or #f
+(struct standing (path saved stamp kept not-kept) #:transparent)
 
 ;; Settings, then signals. slot: the folder of its copy, once it has one. timer: stops the wait for the next copy, or #f.
 ;; worker: the custodian of the thread that writes one, or #f. asking?: whether a question about it is open. custodian: that
 ;; of whoever made the document, whose end is taken as the program's: what was kept stays
 (struct document* (content new read write show! same? ready? file-name filters recovery autosave? after
-                   standing title path unsaved kept custodian
+                   standing title path unsaved kept not-kept custodian
                    [actions #:mutable] [window #:mutable] [slot #:mutable] [timer #:mutable] [worker #:mutable]
                    [asking? #:mutable] [closed? #:mutable] [stop #:mutable])
   #:property prop:custom-write
@@ -65,6 +67,7 @@
 (define document-path document*-path)
 (define document-unsaved document*-unsaved)
 (define document-kept document*-kept)
+(define document-not-kept document*-not-kept)
 
 (define (name-of p) (path->string (file-name-from-path p)))
 
@@ -75,7 +78,7 @@
   (unless (or show! (writable-signal? content))
     (raise-arguments-error 'document "a computed content needs #:show!, which puts another in its place" "content" content))
   (define first-content (signal-peek content))
-  (define st (signal (standing #f first-content #f #f) #:equal? eq?))
+  (define st (signal (standing #f first-content #f #f #f) #:equal? eq?))
   (define path (signal-map standing-path st))
   (define saved (signal-map standing-saved st #:equal? eq?))
   (define d
@@ -83,7 +86,7 @@
                same? ready? file-name filters recovery autosave? after
                st (signal-map (lambda (p) (if p (name-of p) (word 'untitled))) path) path
                (signal-map (lambda (then now) (not (same? then now))) saved content)
-               (signal-map standing-kept st) (current-custodian)
+               (signal-map standing-kept st) (signal-map standing-not-kept st) (current-custodian)
                #f window #f #f #f #f #f void))
   (define (act id keys run) (cons id (action id (word id) #:keys keys #:run run)))
   (set-document*-actions! d
@@ -166,7 +169,7 @@
 ;; The content that shows now is that of path, whose file was then stamp.
 (define (start! d path stamp)
   (drop-copy! d)
-  (signal-set! (document*-standing d) (standing path (signal-peek (document*-content d)) stamp #f)))
+  (signal-set! (document*-standing d) (standing path (signal-peek (document*-content d)) stamp #f #f)))
 
 (define (document-new! d)
   (with-transaction ((document*-show! d) ((document*-new d))) (start! d #f #f))
@@ -188,7 +191,7 @@
   (define v (signal-peek (document*-content d)))
   ((document*-write d) v p)
   (drop-copy! d)
-  (signal-set! (document*-standing d) (standing p v (stamp-of p) #f))
+  (signal-set! (document*-standing d) (standing p v (stamp-of p) #f #f))
   #t)
 (define (save-to! d p next)
   (when (attempt d 'not-saved p (lambda () (write-to! d p)))
@@ -280,22 +283,24 @@
       (set-document*-slot! d (parameterize ([current-custodian (document*-custodian d)]) (take-slot (document*-recovery d)))))
     (slot-write! (document*-slot d) #:extension extension #:path path #:stamp (standing-stamp st)
                  (lambda (file) ((document*-write d) v file)))
-    #t)
-  (define (done! kept?)
+    #f)
+  ;; why: what went wrong, or #f. Tried again after a while, since a full disk may have room then
+  (define (done! why)
     (when (eq? (document*-worker d) worker)          ; else the copy was dropped meanwhile
       (set-document*-worker! d #f)
       (custodian-shutdown-all worker)
-      (when kept?
-        (signal-update! (document*-standing d) (lambda (st) (struct-copy standing st [kept (current-seconds)]))))))
+      (signal-update! (document*-standing d)
+                      (lambda (st) (struct-copy standing st [kept (if why (standing-kept st) (current-seconds))] [not-kept why])))
+      (when why (keep-later! d))))
   (parameterize ([current-custodian worker])
     (void
      (thread
       (lambda ()
-        (define kept?
-          (with-handlers ([exn:fail? (lambda (e) (log-rally-document-warning "no copy of ~a is kept: ~a" d (exn-message e)) #f)])
+        (define why
+          (with-handlers ([exn:fail? (lambda (e) (log-rally-document-warning "no copy of ~a is kept: ~a" d (exn-message e)) (exn-message e))])
             (write-copy!)))
         (parameterize ([current-custodian (document*-custodian d)])
-          (call-soon (lambda () (done! kept?)))))))))
+          (call-soon (lambda () (done! why)))))))))
 
 ;; There is nothing unsaved any more, so no copy of it.
 (define (drop-copy! d)

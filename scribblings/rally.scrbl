@@ -2060,7 +2060,8 @@ not: call @racket[window-resize!].
 Given neither @racket[theme] nor @racket[follow], the window looks as the desktop asks for: light or dark, with its
 accent colour, contrast, font and text size (@racket[system-theme]). If the program called @racket[set-theme-source!]
 first, it has that theme. With @racket[follow], the window's theme is instead what @racket[follow] gives for the
-desktop's @racket[system-look], now and whenever that changes.
+desktop's @racket[system-look], now and whenever that changes or a @tech{signal} does that @racket[follow] asks, such as a
+@racket[setting] for a light or dark look.
 
 @racket[title] is the title bar's text. @racket[edited?] says whether there is something to save: macOS shows a dot in the close
 box, and elsewhere one comes before the title. @racket[file] is the file that the window shows, whose icon macOS puts beside the

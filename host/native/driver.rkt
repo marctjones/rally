@@ -62,7 +62,7 @@
          (only-in "../service.rkt" host-service?))
 
 (struct native-window (backend handle root [frame #:mutable] [pending? #:mutable]
-                       [closed? #:mutable] [times #:mutable] [session #:mutable] follow can-close? on-close on-activate
+                       [closed? #:mutable] [times #:mutable] [session #:mutable] can-close? on-close on-activate
                        owner modal?            ; the native-window it belongs to, or #f; whether that one waits for it
                        [cursor #:mutable]      ; the pointer's shape the backend was last given
                        [popups #:mutable]      ; element -> shown, the overlays that have a popup of the backend's
@@ -194,7 +194,12 @@
   (define displays ((backend-screens b)))
   (when (and screen (not placement) (>= screen (length displays)))
     (raise-arguments-error 'open-window "no display has this index" "screen" screen "displays" (length displays)))
-  (define t (if follow (follow (signal-peek (look-signal b))) theme))
+  ;; The theme that follow gives, again when the desktop's look or a signal that follow reads changes; #f when it fails. It is a
+  ;; computed signal's, and so runs in the settings of whoever asks: those of this call would hide what it reads.
+  (define followed
+    (and follow
+         (computed (lambda () (let ([look (signal-ref (look-signal b))]) (perform #:default #f follow look))) #:equal? eq?)))
+  (define t (if followed (signal-peek followed) theme))
   (define nw-box (box #f))
   ;; the root is there before its window, which may open at the size of what the root holds
   (define r (make-root tree #:theme t #:scale (if (pair? displays) (host-screen-scale (list-ref displays (or screen 0))) 1)
@@ -222,7 +227,7 @@
   (define-values (cw ch) ((backend-window-size b) handle))
   (define scale ((backend-window-scale b) handle))
   (root-resize! r (points cw) (points ch) scale)
-  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate owner modal? 'default (hasheq) (now title) (now edited?) '() (cons least-w least-h) #f (settings-now) (make-semaphore 0)
+  (define nw (native-window b handle r #f #f #f '() #f can-close? on-close on-activate owner modal? 'default (hasheq) (now title) (now edited?) '() (cons least-w least-h) #f (settings-now) (make-semaphore 0)
                             (signal ((backend-window-placement b) handle) #:name 'window-placement)
                             (signal (cons (points cw) (points ch)) #:name 'window-size) (signal #f #:name 'window-active)))
   (set-box! nw-box nw)
@@ -234,6 +239,7 @@
     (root-dismiss-overlays! (native-window-root owner))
     (let-go-of-pointer! (native-window-root owner)))
   (when (eq? state 'fullscreen) ((backend-window-set-fullscreen! b) handle (or screen1 0)))
+  (follow! nw followed (lambda (t) (when t (root-set-theme! r t))))
   (follow! nw title (lambda (s) (native-window-set-title! nw s)))
   (follow! nw edited? (lambda (on?) (set-native-window-edited?! nw (and on? #t)) (show-edited! nw)))
   (follow! nw file (lambda (path) (show-file! nw path)))
@@ -551,10 +557,7 @@
     ;; the look the windows already have is no change, whoever says so
     [(host-appearance? e)
      (unless (equal? (host-appearance-look e) (signal-peek (look-signal b)))
-       (signal-set! (look-signal b) (host-appearance-look e))
-       (for ([nw (in-hash-values windows)] #:when (and (eq? b (native-window-backend nw)) (native-window-follow nw)))
-         (define t (perform-for nw #:default #f (native-window-follow nw) (host-appearance-look e)))
-         (when t (root-set-theme! (native-window-root nw) t))))]
+       (signal-set! (look-signal b) (host-appearance-look e)))]
     [(host-drag-ended? e) (handed-back! (host-drag-ended-action e))]
     ;; a service's own news (host/service.rkt): the driver knows nothing of it
     [(host-call? e) ((host-call-thunk e))]
