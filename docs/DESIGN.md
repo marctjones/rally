@@ -1276,7 +1276,10 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   laid out. A view takes its own beside those the document's extensions provide. When an application has not made new
   ones after an edit, the view moves the old ones, so a fold does not slip off its text.
 - **Two views of one text** share a signal of the document. Each has its own caret; one given a document it did not make
-  maps its places through the difference between the two (`changes-between` in `rally-text`).
+  maps its places through the difference between the two (`changes-between` in `rally-text`). That is one replacement, so
+  an application that keeps the text itself may say what it did with `#:change`, a transaction (#391): the view uses it
+  when it leads from the text held to the text given, and takes its selection. The two properties arrive one after the
+  other, so the view looks after each is set and takes the change once they fit.
 - **Undo is the person's.** The view and the text fields sign what the person types, pastes and deletes with the source
   `'person`. The Undo key takes back the latest of those, also when a program or someone else has edited since, leaves
   the others' changes, and scrolls to the place ("Undo by source", below).
