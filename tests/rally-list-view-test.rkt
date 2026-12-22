@@ -83,7 +83,7 @@
 (test-case "type-ahead: a letter jumps to the next match; letters typed together add up"
   (define el (tree-view #:selected '("src") #:expanded (hash '("src") #t)))
   (define hl (setup el))
-  (define (pause!) (hash-remove! (element-data el) 'typed))   ; as if a second went by
+  (define (pause!) (hash-remove! (element-data el) 'type-ahead))   ; as if a second went by
   (headless-key! hl #\u)
   (check-equal? (property el 'selected) '("src" "util.rkt"))
   (pause!) (headless-key! hl #\r)
