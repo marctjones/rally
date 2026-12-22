@@ -158,13 +158,16 @@
                                      (size (+ main-total (* 2 pad)) (+ cross-size (* 2 pad))))))
   ;; place: along the main axis in order (right to left for a horizontal stack under 'rtl)
   (define rtl? (and (not v?) (eq? (property el 'direction) 'rtl)))
+  (define start-right? (and v? (eq? (property el 'direction) 'rtl)))
   (define inner-cross (- (if v? (size-w outer) (size-h outer)) (* 2 pad)))
   (for/fold ([at pad]) ([k (in-list kids)])
     (define s (hash-ref sizes k))
+    (define spare (- inner-cross (cross-of s)))
+    ;; across a column, the start is the right where the direction is right to left
     (define off (+ pad (case (a-of k)
-                         [(center) (/ (- inner-cross (cross-of s)) 2)]
-                         [(end) (- inner-cross (cross-of s))]
-                         [else 0])))
+                         [(center) (/ spare 2)]
+                         [(end) (if start-right? 0 spare)]
+                         [else (if start-right? spare 0)])))
     (cond [v? (place-child! k off at)]
           [rtl? (place-child! k (- (size-w outer) at (size-w s)) off)]
           [else (place-child! k at off)])

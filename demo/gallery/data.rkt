@@ -91,7 +91,7 @@
                   (expect "a match" (string-suffix? (person-name (source-row-item (rows-ref rows 0))) "Turing") #t)
                   (type! hl "zz")
                   (expect "none" (said el 'count) "0 rows"))))
-        #:gaps (list (gap 138 "Rows of different heights") (gap 137 "Rows made of any elements") (gap 153 "Rows that arrive over time"))))
+        #:gaps (list (gap 218 "Several rows chosen at once") (gap 219 "Sorting by a press on a heading") (gap 138 "Rows of different heights") (gap 137 "Rows made of any elements") (gap 153 "Rows that arrive over time"))))
 
 ;; ---- trees ------------------------------------------------------------------------------------------
 
