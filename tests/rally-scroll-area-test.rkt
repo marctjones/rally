@@ -267,3 +267,60 @@
   (headless-frame! hl2)
   (check-= (size-w (element-size small)) 300 0)
   (check-false (thumb-across area2)))
+
+(define (rtl-setup)
+  (define-values (hl area content clicked) (wide-setup))
+  (set-property! area 'direction 'rtl)
+  (headless-frame! hl)
+  (values hl area content clicked))
+
+(test-case "right to left: the bar is down the left side, and the view starts at the content's right end (#182)"
+  (define-values (hl area content clicked) (rtl-setup))
+  (define ab (element-absolute-bounds area))
+  (define (cb) (element-absolute-bounds content))
+  (check-equal? (scroll-area-offset-x area) 0)
+  (check-= (rect-right (cb)) (rect-right ab) 0 "the content's right end is at the view's")
+  (define down (for/first ([op (in-list (element-kept-display-list area))] #:when (and (eq? (car op) 'fill-rounded-rect) (= (list-ref op 4) 4))) op))
+  (check-true (< (list-ref down 2) 10))
+  ;; the thumb along the bottom starts at the right, and goes left as the view goes on
+  (define t (thumb-across area))
+  (check-true (> (cdr t) 290))
+  (pointer! hl 'pointer-down (- (cdr t) 5) 195)
+  (define xs (for/list ([x (in-range (- (cdr t) 5) -60 -5)]) (pointer! hl 'pointer-move x 195) (scroll-area-offset-x area)))
+  (check-equal? xs (sort xs <))
+  (check-= (rect-x (cb)) (+ (rect-x ab) 10) 0 "the end: the content's left end is at the view's, beside the bar")
+  (pointer! hl 'pointer-move 400 195)
+  (check-equal? (scroll-area-offset-x area) 0)
+  (pointer! hl 'pointer-up 400 195)
+  ;; beside the thumb: a view on
+  (pointer! hl 'pointer-down 40 195) (pointer! hl 'pointer-up 40 195)
+  (check-true (< 100 (scroll-area-offset-x area) 290))
+  (scroll-area-scroll-to! area 0 0) (headless-frame! hl)
+  ;; the wheel moves what is seen the way it is turned
+  (define x0 (rect-x (cb)))
+  (root-pointer! (headless-root hl) 'wheel (+ pad 40) (+ pad 40) #:dx -3) (headless-frame! hl)
+  (check-equal? (scroll-area-offset-x area) 48)
+  (check-= (rect-x (cb)) (+ x0 48) 0)
+  ;; the bar at the left is the bar's; the right edge is the content's
+  (pointer! hl 'pointer-down 4 150) (pointer! hl 'pointer-up 4 150)
+  (check-equal? (clicked) '())
+  (check-true (> (scroll-area-offset area) 0))
+  (define here (scroll-area-offset area))
+  (pointer! hl 'pointer-down 297 150) (pointer! hl 'pointer-up 297 150)
+  (check-equal? (scroll-area-offset area) here))
+
+(test-case "right to left: the focus moving to an element out of sight sideways scrolls it into view"
+  (define-values (hl area content clicked) (rtl-setup))
+  (define near (first (element-children (car (element-children content)))))
+  (define far (last (element-children (car (element-children content)))))
+  (for ([el (list far near far)])
+    (root-focus! (headless-root hl) el) (headless-frame! hl)
+    (define fb (element-absolute-bounds el)) (define ab (element-absolute-bounds area))
+    (check-true (<= (rect-right fb) (rect-right ab)))
+    (check-true (>= (rect-x fb) (+ (rect-x ab) 10)))))
+
+(test-case "an area at its end that grows shows the end of the content still, and no gap below it"
+  (define-values (hl area _clicked) (setup))
+  (scroll-area-scroll-to! area 1e9) (headless-frame! hl)
+  (headless-resize! hl (+ 300 (* 2 pad)) (+ 400 (* 2 pad))) (headless-frame! hl)
+  (check-= (scroll-area-offset area) (- (content-height area) 400) 0))

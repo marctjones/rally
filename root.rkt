@@ -40,7 +40,7 @@
 ;; t is a theme value (theme.rkt) or a thunk giving one (an application's source that follows light
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
-(require racket/contract/base racket/list "geom.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" (only-in "keys.rkt" current-key-os key-chord pressed-chord) "theme.rkt" "tooltip.rkt"
+(require racket/contract/base racket/list "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" (only-in "keys.rkt" current-key-os key-chord pressed-chord) "theme.rkt" "tooltip.rkt"
          (only-in "gfx.rkt" call-with-clip call-with-translation fill-rect!) (submod "gfx.rkt" recording) "private/display-difference.rkt")
 (define real/c (and/c real? (not/c negative?)))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
@@ -75,6 +75,7 @@
   [element-root-of (-> element? (or/c #f root?))]
   [root-focused (-> root? (or/c #f element?))]
   [root-hovered (-> root? (or/c #f element?))]
+  [root-cursor (-> root? cursor/c)]
   [root-hit (-> root? real? real? (or/c #f element?))]
   [focus-order (-> root? (listof element?))]
   [fire! (-> element? event? any)]
@@ -108,6 +109,7 @@
               [tip-pending #:mutable] [tip #:mutable]
               [accessibility-dirty? #:mutable] [frame-hooks #:mutable] [key-hooks #:mutable]
               [wakes #:mutable]     ; element -> (cons due-ms proc)
+              [pointer #:mutable]   ; where the pointer is, (cons x y), or #f when it is outside
               [settling #:mutable]))   ; thunks to run once layout is done, newest first
 
 ;; An overlay (a pop-up's menu, a context menu, a tooltip): an element tree of its own above the
@@ -122,7 +124,7 @@
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void])
   (check-free! 'make-root el)
-  (define r (root el w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) '()))
+  (define r (root el w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '()))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
@@ -309,7 +311,7 @@
                   (max 0 (min (overlay-y o) (- (root-height r) (size-h s)))))))
     (place-child! el x y)
     (define b (element-bounds el))
-    (unless (equal? b (hash-ref (element-data el) 'placed #f))
+    (unless (equal? b (element-datum el 'placed #f))
       (hash-set! (element-data el) 'placed b)
       (set-root-damage! r (cons b (root-damage r)))))
   (settle! r)            ; what the overlays' layout left
@@ -429,11 +431,14 @@
 ;; ---- hit testing ------------------------------------------------------------------------------------
 
 ;; The deepest visible element at (x, y) whose type claims the point; later children are on top.
-(define (root-hit r x y)
+(define (root-hit r x y) (root-find r x y claims?))
+(define (claims? el lx ly) ((element-type-hit (element-type el)) el lx ly))
+;; The deepest visible one at (x, y) that found? takes, given the point in the element.
+(define (root-find r x y found?)
   (define modal (filter overlay-modal? (root-overlays r)))
-  (or (for/or ([o (in-list modal)]) (hit-in (overlay-element o) x y))
-      (and (null? modal) (hit-in (root-element r) x y))))
-(define (hit-in top x y)
+  (or (for/or ([o (in-list modal)]) (find-in (overlay-element o) x y found?))
+      (and (null? modal) (find-in (root-element r) x y found?))))
+(define (find-in top x y found?)
   (let loop ([el top] [ox 0] [oy 0])
     (define b (element-bounds el))
     (define lx (- x ox (rect-x b))) (define ly (- y oy (rect-y b)))
@@ -443,7 +448,7 @@
          (or (and (or (not (element-clips? el)) (rect-contains? (element-clip-rect el) lx ly))
                   (for/or ([c (in-list (reverse (element-children el)))])
                     (loop c (+ ox (rect-x b)) (+ oy (rect-y b)))))
-             (and ((element-type-hit (element-type el)) el lx ly) el)))))
+             (and (found? el lx ly) el)))))
 
 ;; ---- routing ----------------------------------------------------------------------------------------
 
@@ -460,7 +465,7 @@
 ;; as written are one chord ('meta and 'control outside macOS), the one written without 'meta is the one meant.
 (define (bindings-by-chord target keys)
   (define os (current-key-os))
-  (define kept (hash-ref (element-data target) chords-key #f))
+  (define kept (element-datum target chords-key #f))
   (cond
     [(and kept (eq? (vector-ref kept 0) keys) (eq? (vector-ref kept 1) os)) (vector-ref kept 2)]
     [else
@@ -530,6 +535,24 @@
     (set-root-hover! r el)
     (when el (add-state! el 'hover))))
 
+;; The shape the pointer has where it is: what the element it is over says, else the nearest container that says. A
+;; press keeps the shape of what was pressed, so a divider's stays while it is dragged. Over a disabled element, the
+;; arrow. An element with a #:cursor of its own counts even where it takes no pointer events, as a label does not.
+(define (root-cursor r)
+  (define at (root-pointer r))
+  (define el (and at (or (still-in r (root-capture r)) 
+                         (root-find r (car at) (cdr at) (lambda (el x y) (or (claims? el x y) (and (property el 'cursor) #t)))))))
+  (cond
+    [(and el (element-enabled? el))
+     (define (of a)
+       (define b (element-absolute-bounds a))
+       (define-values (x y) (values (- (car at) (rect-x b)) (- (cdr at) (rect-y b))))
+       (define own (property a 'cursor))
+       (or (if (procedure? own) (perform own x y) own)
+           ((element-type-cursor (element-type a)) a x y)))
+     (or (for/or ([a (in-list (cons el (element-ancestors el)))]) (of a)) 'default)]
+    [else 'default]))
+
 ;; type: 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'wheel; x, y in surface coordinates.
 (define (focus-on-press? el)
   (or (not (type-property (element-type el) 'focus-on-press?)) (property el 'focus-on-press?)))
@@ -539,6 +562,7 @@
                 (wheel-event x y dx dy mods (current-inexact-milliseconds))
                 (make-pointer-event type #:x x #:y y #:button button #:clicks clicks #:mods mods)))
   (define target (and (not (eq? type 'pointer-leave)) (root-hit r x y)))
+  (set-root-pointer! r (and (not (eq? type 'pointer-leave)) (cons x y)))
   (case type
     [(pointer-leave) (set-hover! r #f) (hide-tooltip! r)]
     [(pointer-move)
@@ -594,7 +618,7 @@
   (filter (lambda (k) (and (element-focusable? k) (element-visible? k))) (element-descendants g)))
 (define (roving-current g)
   (define its (roving-items g))
-  (define last-one (hash-ref (element-data g) 'roving-current #f))
+  (define last-one (element-datum g 'roving-current #f))
   (if (and last-one (memq last-one its)) last-one (and (pair? its) (car its))))
 (define (roving-group el)
   (for/first ([a (in-list (element-ancestors el))] #:when (property a 'roving)) a))
@@ -680,7 +704,7 @@
 
 (define (root-caret-rect r)
   (define f (still-in r (root-focus r)))
-  (define c (and f (hash-ref (element-data f) 'caret-rect #f)))
+  (define c (and f (element-datum f 'caret-rect #f)))
   (and c (let ([a (element-absolute-bounds f)])
            (rect (+ (rect-x a) (rect-x c)) (+ (rect-y a) (rect-y c)) (rect-w c) (rect-h c)))))
 

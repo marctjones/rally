@@ -6,6 +6,7 @@
 (require rackunit racket/list racket/class racket/draw
          "../action.rkt" "../signal.rkt" "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../accessibility-bridge.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt"
+         "../elements/image.rkt" "../elements/split-pane.rkt"
          (only-in "../input.rkt" shortcut-mod current-clipboard) (only-in "../rally-text/state.rkt" editor-state-string)
          "../theme/default.rkt"
          "../host/native/backend.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt")
@@ -149,6 +150,34 @@
   (ctl 'post! (host-menu h undo))
   (drain! b)
   (check-equal? ran '(undo)))
+
+(test-case "the pointer has the shape of what it is over (#64)"
+  (define-values (b ctl) (make-test-backend))
+  (define name (text-field "ab")) (define off (text-field "off" #:enabled? #f))
+  (define tv (text-view (text-document "one two") #:height 40))
+  (define link (canvas (lambda (g w h look) (void)) #:width 50 #:height 20 #:cursor 'pointer))
+  (define halves (canvas (lambda (g w h look) (void)) #:width 50 #:height 20 #:cursor (lambda (x y) (and (< x 25) 'crosshair))))
+  (define split (split-pane (column) (column) #:position 100 #:height 40))
+  (define nw (open-native-window b (column #:align 'start name off tv link halves split) #:width 300 #:height 300 #:theme light-theme))
+  (define h (car (ctl 'windows)))
+  (define (send! type x y) (ctl 'post! (host-pointer h type x y (and (not (eq? type 'pointer-move)) 'left) 1 '())) (drain! b) (ctl 'cursor h))
+  (define (over el [dx #f] #:type [type 'pointer-move])
+    (define a (element-absolute-bounds el)) (define-values (x y) (centre el))
+    (send! type (if dx (+ (rect-x a) dx) x) y))
+  (drain! b)
+  (check-equal? (map over (list name off tv link)) '(text default text pointer))
+  (check-equal? (list (over halves 5) (over halves 45)) '(crosshair default))
+  (check-equal? (list (over split 20) (over split 103)) '(default col-resize))
+  ;; a press keeps it wherever the drag goes, until it ends
+  (over split 103 #:type 'pointer-down)
+  (check-equal? (over link) 'col-resize)
+  (check-equal? (over link #:type 'pointer-up) 'pointer)
+  ;; what comes under a pointer at rest gives it its shape with the next frame
+  (check-equal? (over name) 'text)
+  (set-property! name 'enabled? #f) (drain! b)
+  (check-equal? (ctl 'cursor h) 'default)
+  (check-equal? (send! 'pointer-leave 0 0) 'default)
+  (native-window-close! nw))
 
 (test-case "a signal posted from another thread is set on the host's thread, in one transaction"
   (define-values (b ctl) (make-test-backend))

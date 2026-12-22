@@ -366,6 +366,7 @@
             (draw-split-pane* g (rect 0 0 w h) (element-look v) #:focused? (focused? v)
                               #:horizontal? (eq? (divider-spot-axis (property v 'spot)) 'horizontal)))
   #:on-event divider-event
+  #:cursor (lambda (v x y) (if (eq? (divider-spot-axis (property v 'spot)) 'horizontal) 'col-resize 'row-resize))
   #:focusable? #t
   #:role 'splitter
   #:semantics (lambda (v)

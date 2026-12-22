@@ -296,7 +296,9 @@ element with the focus first (`root-perform!`), and runs the application's own p
 skipped when clean: style, layout, damage (at most six rectangles), then the accessibility update. Handlers only
 mark things dirty, so no observer sees a half-updated tree. What a layout finds must happen and may run application
 code, as when the dock moves the focus, waits until layout is done (`element-after-layout!`, #185): a change made to
-an element while it is being laid out would be lost with its flags. The root also owns focus (Tab order, roving groups,
+an element while it is being laid out would be lost with its flags. The root also finds the pointer's shape (`root-cursor`, #64): the element under the pointer says it, by its
+`#:cursor` or its type's, or its nearest container that does, and what is pressed keeps its own; the driver hands
+each change to the backend. The root also owns focus (Tab order, roving groups,
 focus return), pointer capture, the overlay layer for popups, menus and tooltips, context menus, key hooks (a
 drawn menu bar's shortcuts run before focus), time (`root-tick!`, deadlines) and the caret rectangle for input
 methods. An element that leaves the tree loses the focus, the hover and the pointer capture once the frame's layout
@@ -544,6 +546,10 @@ runs without a screen reader's support and `accesskit-available?` says why.
 
 ## 10. Tests and budgets
 
+- An element keeps its properties in an immutable table, and has a table for its own state (`element-data`) only once
+  something is kept there; engine code that looks at every element reads it with `element-datum`, which makes none
+  (#162). An element takes about 180 bytes when it is made and 530 once shown (`tools/engine-bench.rkt --only memory`;
+  680 and 950 before, macOS, 2026-12-21).
 - `tests/rally-manual-test.rkt` resolves both manuals together and fails when one names a binding of Rally's that
   neither documents, so a new public name used in the prose gets its entry in the same commit.
 - Everything runs headless; CI and agents never need a window. `raco test tests` (Linux: `xvfb-run -a raco test
@@ -694,7 +700,9 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   press beside it goes a page, again while it is held. The bar's behaviour is one module, `private/scroll-bar.rkt`
   (#176): an element says where its thumb is and how to scroll to a fraction and by a page, and hands the bar the
   pointer events on it, measured along the bar from its track's start. A bar has an axis, so an element may have one
-  each way and holds one at a time. The scroll area (#176, #177) and the data grid (#106) use the same one. A held
+  each way and holds one at a time. The scroll area (#176, #177) and the data grid (#106) use the same one. Under
+  direction `'rtl` all three put the bar for up and down on the left, and a scroll area counts its sideways offset, and
+  the bottom bar's track, from the right (#182); the grid's columns run from the left either way. A held
   page stops when a page moves nothing, so no clock runs at an end.
 - **Held past the edge**, a selection goes on every 50 ms, faster further out. The clock is the root's
   (`element-wake!`), so nothing runs unless an element asked for it.

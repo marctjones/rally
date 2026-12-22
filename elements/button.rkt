@@ -129,6 +129,7 @@
   ;; the button takes the pointer over its children too: a press on a button's label presses it
   #:hit (lambda (el x y) #t)
   #:on-event on-event
+  #:cursor (lambda (el x y) 'default)   ; also in a text
   #:states (lambda (el) (if (and (property el 'toggle?) (property el 'checked?)) '(checked) '()))
   #:focusable? #t
   #:role 'button
