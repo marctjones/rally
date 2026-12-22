@@ -74,6 +74,7 @@
                        gone                    ; a semaphore, posted when it has closed
                        place extent active     ; signals: its placement, its content's size (a pair), whether it has the keyboard
                        [kept #:auto #:mutable]      ; what its custodian knows it by
+                       [typed #:auto #:mutable]     ; the text input the input method was last on for, or #f
                        [secure #:auto #:mutable])   ; (cons focused secure?) as the backend was last told, or #f: not secure
   #:auto-value #f
   ;; what a program holds as its window (host/window.rkt's window?): opaque, and it prints as one
@@ -445,6 +446,9 @@
   (define b (native-window-backend nw)) (define h (native-window-handle nw))
   (define f (root-focused (native-window-root nw)))
   (define text? (and f (eq? (element-type-role (element-type f)) 'text-input)))
+  ;; from one text input to another it is turned off and on, so that no composition goes along (rally #44)
+  (when (and text? (native-window-typed nw) (not (eq? f (native-window-typed nw)))) ((backend-window-set-input-enabled! b) h #f))
+  (set-native-window-typed! nw (and text? f))
   ((backend-window-set-input-enabled! b) h (and text? #t))
   (when text? ((backend-window-set-input-rect! b) h (or (root-caret-rect (native-window-root nw)) (element-absolute-bounds f)))))
 

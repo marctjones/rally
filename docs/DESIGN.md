@@ -34,7 +34,7 @@ headless host for tests. It has signals for state, function views, layout, theme
 an accessibility tree bridged to screen readers through AccessKit, inline input-method composition, and data
 views (list, tree, grid) that virtualise their rows.
 
-Drawing goes through a replaceable backend (13.3): Skia on macOS where its library is, and otherwise `racket/draw`'s Cairo.
+Drawing goes through a replaceable backend (13.3): Skia where its library is, and otherwise `racket/draw`'s Cairo.
 
 Three facts bound everything else:
 
@@ -103,7 +103,7 @@ modules it covers (#154, #62).
 | `rally-kit` | `rally-kit/` | controls made of Rally's parts: the command palette, badges, cards, a console and more. All may change | the public modules of `rally` only |
 | `rally-racket-draw` | `rally-racket-draw/` | what Racket's own libraries make: `pict-view`, `plot-view`, and `lang-source`, which colours `#lang` code. All may change | the public modules of `rally`, `racket/draw`, `pict-lib`, `plot-lib`, `syntax-color-lib` |
 | `rally-accesskit-<platform>` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built for one platform, with the licences of what is linked into it | Rust and AccessKit |
-| `rally-skia-<platform>` | `native/rally-skia/` | Skia behind Rally's own C interface, on macOS with Metal, with the licences of what is linked into it. macOS only so far | Rust and Skia |
+| `rally-skia-<platform>` | `native/rally-skia/` | Skia behind Rally's own C interface, on macOS with Metal, with the licences of what is linked into it | Rust and Skia |
 | `rally-platform-sqlite-<platform>` | `rally-platform/rally/platform/tools/build-sqlite.rkt` | SQLite with FTS5, built for one platform | SQLite's source |
 
 `tools/native-packages.rkt` makes the last three, for Linux and Windows from any system and for macOS on a Mac. Each puts its
@@ -151,7 +151,7 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 | 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `private/inspection.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `describe.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `private/text-drag.rkt`, `controls/description-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `controls/text-area.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/dialog.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens, and a tree as pages of paper | `theme/default.rkt`, `theme/fluent-tokens.rkt`, `pages.rkt` |
-| 8 Windows | the host facade, and what a program does with files and printers | `host/window.rkt`, `host/application.rkt`, `host/documents.rkt`, `host/print.rkt`, the door for scripts `host/door.rkt` |
+| 8 Windows | the host facade, and what a program does with files and printers | `host/window.rkt`, `host/application.rkt`, `host/documents.rkt`, `host/document-set.rkt`, `host/print.rkt`, the door for scripts `host/door.rkt` |
 | 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `live.rkt`, which runs an application while it is written, `inspector.rkt`, the door's public modules `door.rkt` and `door-client.rkt`, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/`, `demo/apps/` and `demo/tutorial/` |
 
 Layers 6 and 7 are unused. The test checks three more rules: the top-level modules (all but `main.rkt`,
@@ -441,10 +441,9 @@ phase of a scroll: `'began`, `'changed`, `'ended` for the fingers, then `'moment
 on. A gesture event is a pinch, a rotation or a swipe the system recognised (`root-gesture!`), and tells what changed since
 the one before.
 
-macOS says the phases and sends the gestures (#360).
-
-**Planned** (#360): touch and pens on every host, and phases and gestures on Linux and Windows. Until then those say `'mouse`
-and `#f`.
+macOS and GTK say the phases and send the gestures (#360, #383), and GTK tells fingers and pens (`host/gtk/pointer.rkt`). macOS
+itself lets a scroll run on; GTK leaves that to the toolkit, so its host makes the `'momentum` events.
+Pens on macOS are planned.
 
 **The root and the frame** (`root.rkt`): one root per window holds the tree and runs a frame in phases, each
 skipped when clean: style, layout, damage (at most six rectangles), then the accessibility update. Handlers only
@@ -478,10 +477,10 @@ promised are written once they are dropped (#293). Over a window of the same pro
 **Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes, paths, images, clips, translation, text). They draw
 nothing: each is kept as an operation of a display list, plain data. One value, a `drawing-backend`
 (`private/drawing-backend.rkt`), does everything a rasteriser does: it shapes text, lays a list on a frame, reads and writes
-pictures, and writes a PDF. `private/current-backend.rkt` says which one is in use: on macOS Skia's where its library is, and otherwise Cairo's (`cairo/`, the only
+pictures, and writes a PDF. `private/current-backend.rkt` says which one is in use: Skia's where its library is, and otherwise Cairo's (`cairo/`, the only
 folder that requires `racket/draw`), unless `RALLY_DRAWING` is `cairo` or `skia` or a program calls `use-drawing-backend!`. Skia's (`skia/`) turns a list into numbers for a library of
-Rally's own (`native/rally-skia`), which draws on the processor or on the Mac's GPU. On Linux and Windows neither its modules nor the library are loaded until it is asked for;
-without the library the log says so and Cairo stays. Each element has a display list (#134): the root runs an element's painter on a
+Rally's own (`native/rally-skia`), which draws on the processor or on the Mac's GPU. Without the
+library the log says so and Cairo is used. Each element has a display list (#134): the root runs an element's painter on a
 `gfx`, keeps what it drew on the element, and replays it for as long as the element is clean, so damage
 that passes over an unchanged element runs none of its code. A painter runs again when its element was marked for
 paint, when its layout ran, or when an ancestor's painter ran after its own, since an element may draw by what is
@@ -530,7 +529,7 @@ first frame for a window decides whether the process uses the GPU, and the log s
 without a Metal device, or when Skia cannot use the one there is. A GPU that is lost is not tried again. Pictures, PDF, the
 headless host and a frame larger than 16,384 pixels a side are always drawn on the processor.
 
-**Planned** (13.3): Skia as the default on Linux and Windows too, and a few kept layers.
+**Planned** (13.3): a few kept layers.
 
 **Text layout** (`text-layout.rkt`, #149). A paragraph is laid out into lines of grapheme clusters, each with its
 place, width and direction, as immutable data. The caret, a click, a selection's rectangles and a step of the arrow
@@ -758,8 +757,10 @@ drops is no change, a changed sort key is a move), and takes its predicate or or
 or a column heading changes a list without resetting it. The source tells several changes at once and can only be
 read as it is at last, so a translator asks `items-index-after` where a changed item ended up. `item-source.rkt`
 (`list-source`, `tree-source`) says what a row tells of an item, as closures; its data is any items, read where it
-is. The list view brings a flat list's rows up to date by what changed: the row at the top stays there and the
-selected row is found where it went, at the cost of a page of rows. A tree's rows are walked again. When the data
+is. The list view brings its rows up to date by what changed: the row at the top stays there and the selected row
+is found where it went, at the cost of a page of rows. A tree's rows are kept with the open branch each is in, so a
+change of one branch's items is a stretch of rows put in, taken out, moved or made again (#221), and the rows of the
+other branches are not read; opening or closing a branch still walks them all. When the data
 says "read it all again" the list finds the reader's place from the rows that were in view: the first that is
 still there stays where it was when they kept their order (a search, a tree), and when they did not (a sort) the
 selected row stays where it was if it was in view, and otherwise the list stays as far down as it was.
@@ -928,6 +929,8 @@ any thread, so that only queues the close.
 Its size (`window-width`, `window-height`), its `window-placement` and `window-active?` are read-only signals, asked as `system-appearance` is: a
 function reads the signal, so a `computed` that calls it follows it. The first three answer what the system says at that moment, so they
 are right directly after `window-resize!`; the signal is set when the backend tells of a change, by `host-resize`, `host-move` or `host-focus`.
+
+**Several documents in one window** (#392, `host/document-set.rkt`). A document set makes documents, each with an id that a dock can have for a pane, and gives the File menu and the window's title, marks and questions for the one in front. The program keeps the layout: it shows an id and removes it when the set says so.
 
 **Documents** (#347, `host/documents.rkt`). A program gives a signal of its content, an immutable value, and how that is read and written.
 What the document is to the outside is one more immutable value in a signal, its `standing`: the file, the content that file has, what the file was
@@ -1276,7 +1279,10 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   laid out. A view takes its own beside those the document's extensions provide. When an application has not made new
   ones after an edit, the view moves the old ones, so a fold does not slip off its text.
 - **Two views of one text** share a signal of the document. Each has its own caret; one given a document it did not make
-  maps its places through the difference between the two (`changes-between` in `rally-text`).
+  maps its places through the difference between the two (`changes-between` in `rally-text`). That is one replacement, so
+  an application that keeps the text itself may say what it did with `#:change`, a transaction (#391): the view uses it
+  when it leads from the text held to the text given, and takes its selection. The two properties arrive one after the
+  other, so the view looks after each is set and takes the change once they fit.
 - **Undo is the person's.** The view and the text fields sign what the person types, pastes and deletes with the source
   `'person`. The Undo key takes back the latest of those, also when a program or someone else has edited since, leaves
   the others' changes, and scrolls to the place ("Undo by source", below).
@@ -1582,7 +1588,7 @@ It signs nothing and takes no identity; the manual says how to. A program that w
   decides whether Rally needs them.
 - gui-easy's operators in a later `rally/compat`, and contacting gui-easy's authors before Rally is announced.
 
-Open from section 13: the shape of the picture value (13.3); the release numbers and when 1.0 is (13.1); whether to
+Open from section 13: the shape of the picture value (13.3); when 1.0 is (13.1); whether to
 ask Racket's maintainers if a callback may end its atomic mode (13.4, section 9).
 
 ## 13. Planned: the next expansion (approved 2026-12-22; not built)
@@ -1597,8 +1603,7 @@ the alternatives; this section is what they decide.
 
 ### 13.1 The releases
 
-Change first what is expensive to change later. The numbers are placeholders. Each release is a milestone in the
-issue tracker.
+Change first what is expensive to change later.
 
 | Release | What it is | Breaks programs? |
 | --- | --- | --- |
@@ -1607,10 +1612,23 @@ issue tracker.
 | 0.4 | Batteries: formatted clipboard, documents, files, notifications, tray, numbers and dates, touch | Little |
 | 0.5 | The kit: composed controls, command palette, undo beyond text, console and text view additions | Little; the command palette moves |
 | 0.6 | A door for models and scripts, documentation, installers | Little |
-| Track | Proven on three systems: Windows, a real Linux desktop, accessibility | No |
+| 0.7 | Windows and Linux brought up to the Mac: Skia drawing there, the Windows host's gaps (drag and drop, popups past the window's edge, submenus, high contrast), touch and pens, installers | Little; pixels change on Linux and Windows |
+| 0.8 | Speed: frame time, memory and start time measured in a real window, the slow paths fixed, Cairo removed | `RALLY_DRAWING` and the dependency on `draw-lib` go |
+| 0.9 | Every native library ships built, so an install needs no compiler; the manual is published | No |
+| Before 1.0 | Accessibility on three systems, the public names frozen, Rally listed in the package catalog, checks that need a person or a real machine | Not decided |
 
-After 0.6, with the track finished, Rally is a release candidate. Whether that is 1.0 is Marc's decision. There is no
-phone work; input events, frames and host services are shaped so that it stays possible.
+0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and each is a milestone of that name;
+the last row is the milestone "Rally: before 1.0". After 0.9 comes 0.10: Rally stays beta, and 1.0 is Marc's decision.
+
+Until the names are frozen (#388), a public name changes only to fix a real problem, and each change gets a line in
+`docs/MIGRATION.md`. That is a habit and no promise, so that Rackmac can move onto Rally. The names already `settled` in
+`tools/surface.rktd` keep section 13.2's promise; #388 settles the rest.
+
+Windows is built and checked on GitHub's build service, started from a tag (#371); Linux runs there only with a
+release. Nothing runs on a push. What a build service cannot show (a real mouse, touch, a screen reader read aloud,
+an input method used by a person) stays not verified until before 1.0.
+
+There is no phone work; input events, frames and host services are shaped so that it stays possible.
 
 ### 13.2 When each part of the API becomes a promise
 
@@ -1662,8 +1680,8 @@ package, `rally-racket-draw` (#353, built; section 3). Icons stay names that Ral
 | 2 | Rally's own values replace `racket/draw` objects (done) | 0.2 |
 | 3 | Text as data (done) | 0.2 |
 | 4 | The backend interface; Cairo moves behind it (done) | 0.2 |
-| 5 | The Skia backend, through `rally-skia`, a small Rust library with a C interface Rally defines, built for each system so users build nothing (the backend is done; the Mac's libraries are packaged but not published, and there are none for Linux and Windows) | 0.3 |
-| 6 | Skia becomes the default (done on macOS, where its library is installed or built); Cairo stays selectable for one release | 0.3 |
+| 5 | The Skia backend, through `rally-skia`, a small Rust library with a C interface Rally defines, built for each system so users build nothing (the backend is done; the libraries for all three systems are packaged but not published) | 0.3 |
+| 6 | Skia becomes the default (done, where its library is installed or built); Cairo stays selectable for one release | 0.3 |
 | 7 | Glass, then the GPU only where a measurement shows a need | 0.3 |
 
 On Linux, GTK still loads Cairo and Pango for itself.

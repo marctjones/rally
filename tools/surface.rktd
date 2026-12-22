@@ -52,6 +52,7 @@
   ("host/notifications.rkt" rally may-change) ; what the desktop shows of the program (#361): new
   ("host/tray.rkt" rally may-change)         ; the icon of a program with no window (#361): new
   ("host/app-progress.rkt" rally may-change) ; progress on the Dock and taskbar icon (#361): new
+  ("host/document-set.rkt" rally may-change)    ; several documents in one window (#392): new
   ("host/documents.rkt" rally may-change)    ; New, Open, Save, copies of unsaved work (#347): new
   ("settings.rkt" rally may-change)          ; signals kept on disk (#347): new
   ("theme.rkt" rally rally/element settled)

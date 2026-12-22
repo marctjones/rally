@@ -113,20 +113,34 @@
    (lambda (keywords arguments d tree)
      (unless (document? d) (raise-argument-error 'open-document-window "document?" d))
      (unless (element? tree) (raise-argument-error 'open-document-window "element?" tree))
-     (define given (for/hasheq ([k (in-list keywords)] [a (in-list arguments)]) (values k a)))
-     (define on-close (hash-ref given '#:on-close (lambda () void)))
-     (define on-activate (hash-ref given '#:on-activate (lambda () void)))
-     (define all
-       (hash-set* (for/fold ([all given]) ([(k v) (in-hash (hasheq '#:title (document-title d) '#:edited? (document-unsaved d) '#:file (document-path d)
-                                                                   '#:can-close? (lambda (close!) (document-leave! d close!))))])
-                    (if (hash-has-key? all k) all (hash-set all k v)))
-                  '#:on-close (lambda () (on-close) (document-close! d))
-                  '#:on-activate (lambda (on?) (on-activate on?) (when on? (document-check! d)))))
-     (define names (sort (hash-keys all) keyword<?))
-     (define w (keyword-apply open-window names (for/list ([k (in-list names)]) (hash-ref all k)) (list tree)))
+     (define w
+       (open-window-saying keywords arguments tree
+                           (hasheq '#:title (document-title d) '#:edited? (document-unsaved d) '#:file (document-path d)
+                                   '#:can-close? (lambda (close!) (document-leave! d close!)))
+                           (lambda () (document-close! d))
+                           (lambda () (document-check! d))))
      (set-document*-window! d (lambda () w))
      w)
    (lambda _ (raise-arguments-error 'open-document-window "needs a document and an element"))))
+
+;; open-window with the caller's keywords, and with `usual`, a hash of others, for those the caller did not give. closed! is
+;; called when it has closed, and front! when it comes to the front, after what the caller gave for that.
+(define (open-window-saying keywords arguments tree usual closed! front!)
+  (define given (for/hasheq ([k (in-list keywords)] [a (in-list arguments)]) (values k a)))
+  (define on-close (hash-ref given '#:on-close (lambda () void)))
+  (define on-activate (hash-ref given '#:on-activate (lambda () void)))
+  (define all
+    (hash-set* (for/fold ([all usual]) ([(k v) (in-hash given)]) (hash-set all k v))
+               '#:on-close (lambda () (on-close) (closed!))
+               '#:on-activate (lambda (on?) (on-activate on?) (when on? (front!)))))
+  (define names (sort (hash-keys all) keyword<?))
+  (keyword-apply open-window names (for/list ([k (in-list names)]) (hash-ref all k)) (list tree)))
+;; For document-set.rkt. window-of-set: gives the set's window, or #f for the document's own.
+(module+ for-set
+  (provide open-window-saying document-in-window!)
+  (define (document-in-window! d window-of-set)
+    (define own (document*-window d))
+    (set-document*-window! d (lambda () (or (window-of-set) (own))))))
 
 ;; ---- its file -------------------------------------------------------------------------------------------
 

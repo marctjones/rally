@@ -13,8 +13,9 @@
 ;; Threads. A connection belongs to one place. Racket threads of that place may share it: each call
 ;; holds the connection's lock (re-entrant, so a transaction's procedure can query), and a
 ;; transaction holds it throughout, so other threads wait for it to finish. A wait on a database
-;; locked by another connection (#:busy-timeout) happens inside SQLite and pauses every Racket
-;; thread of the place, so keep writers short or give readers their own connection in WAL mode.
+;; locked by another connection (#:busy-timeout) is the calling thread's alone: it sleeps between
+;; tries, and the other threads run (rally #91). A statement's own work does hold them all up, one
+;; row at a time, since it is a call to C.
 ;; A thread killed while it holds the lock leaves the connection locked: stop such threads with
 ;; their custodian, which closes the connection too.
 (require racket/contract/base racket/list racket/string
@@ -71,7 +72,8 @@
 ;; ---- connections ----------------------------------------------------------------------------
 
 (struct sqlite-connection (api [db #:mutable] path statements lock [owner #:mutable]
-                               [depth #:mutable] [registration #:mutable]))
+                               [depth #:mutable] [registration #:mutable]
+                               busy-timeout busy-handler refused))   ; retry-while-busy
 
 (define (sqlite-library-path) (sqlite-api-path (load-sqlite-api)))
 (define (sqlite-library-version) (sqlite-api-version (load-sqlite-api)))
@@ -92,9 +94,12 @@
     (define msg (if db ((sqlite-api-errmsg api) db) "out of memory"))
     (when db ((sqlite-api-close api) db))
     (raise (exn:fail:sqlite (format "sqlite-open: ~a\n  file: ~a" msg name) (current-continuation-marks) rc)))
-  ((sqlite-api-busy-timeout api) db busy)
+  (define refused (box #f))
+  (define (busy-handler _ count) (set-box! refused #t) 0)
+  ((sqlite-api-busy-handler api) db busy-handler)
   (define conn (sqlite-connection api db (if (eq? where 'memory) 'memory name)
-                                  (make-hash) (make-semaphore 1) #f 0 #f))
+                                  (make-hash) (make-semaphore 1) #f 0 #f
+                                  busy busy-handler refused))
   ;; closed when the current custodian shuts down, or at exit
   (set-sqlite-connection-registration!
    conn (register-custodian-shutdown conn close-now! #:at-exit? #t))
@@ -142,6 +147,30 @@
                           (current-continuation-marks)
                           ((sqlite-api-extended-errcode api) db))))
 
+;; ---- a database that another connection has locked --------------------------------------------
+
+;; attempt's results, the first of them SQLite's code. When a lock another connection holds was in the way it is
+;; made again, after a sleep in which the other Racket threads run, until the connection's busy-timeout is over.
+;; SQLite would do the waiting itself, and all of Racket with it. Its busy handler is where it asks whether to: here
+;; that always answers no and notes the question (refused), so attempt returns SQLITE_BUSY. SQLite does not ask where
+;; waiting can't help (two transactions that wait for each other, or a snapshot that is out of date), and then the
+;; failure is told at once, as it was.
+;; attempt starts its statement from the beginning: one that was refused has changed nothing.
+(define (retry-while-busy who conn attempt)
+  (define refused (sqlite-connection-refused conn))
+  (define start (current-inexact-monotonic-milliseconds))
+  (let try ([delays '(1 2 5 10 15 20 25 25 25 50 50 100)])       ; milliseconds, SQLite's own; the last again and again
+    (set-box! refused #f)
+    (define results (call-with-values attempt list))
+    (define rc (car results))
+    (define left (- (+ start (sqlite-connection-busy-timeout conn)) (current-inexact-monotonic-milliseconds)))
+    (cond
+      [(and (= (bitwise-and rc #xFF) SQLITE_BUSY) (unbox refused) (positive? left))
+       (sleep (/ (min left (car delays)) 1000.0))
+       (live-db who conn)            ; its custodian may have closed it meanwhile
+       (try (if (null? (cdr delays)) delays (cdr delays)))]
+      [else (apply values results)])))
+
 ;; ---- statements -----------------------------------------------------------------------------
 
 ;; The statements of sql, one at a time: (each-statement who conn sql f) calls f with each prepared
@@ -164,7 +193,8 @@
      (define start (cast buf _pointer _intptr))
      ;; the next statement at offset: (values stmt-or-#f next-offset)
      (define (prepare-at offset)
-       (define-values (rc stmt tail) ((sqlite-api-prepare api) db (ptr-add buf offset) (- n offset)))
+       (define-values (rc stmt tail)        ; the first reads the schema, for which it needs a lock
+         (retry-while-busy who conn (lambda () ((sqlite-api-prepare api) db (ptr-add buf offset) (- n offset)))))
        (unless (= rc SQLITE_OK) (fail who conn rc sql))
        (values stmt (if tail (max (add1 offset) (- (cast tail _pointer _intptr) start)) n)))
      ;; whether only whitespace and comments follow offset (a later statement may not prepare yet)
@@ -241,15 +271,19 @@
         (dynamic-wind
          void
          (lambda ()
-           (let loop ([acc '()])
-             (define rc ((sqlite-api-step api) stmt))
-             (cond
-               [(= rc SQLITE_ROW)
-                (loop (cons (for/vector #:length ncols ([i (in-range ncols)]) (column-value api stmt i)) acc))]
-               [(= rc SQLITE_DONE) (reverse acc)]
-               [else (fail who conn rc sql)])))
-         ;; reset at once, so a finished read holds no lock on the database
-         (lambda () ((sqlite-api-reset api) stmt))))))))
+           (define-values (rc rows)
+             (retry-while-busy who conn
+              (lambda ()
+                ((sqlite-api-reset api) stmt)        ; from its start, with what was bound
+                (let loop ([acc '()])
+                  (define rc ((sqlite-api-step api) stmt))
+                  (if (= rc SQLITE_ROW)
+                      (loop (cons (for/vector #:length ncols ([i (in-range ncols)]) (column-value api stmt i)) acc))
+                      (values rc acc))))))
+           (if (= rc SQLITE_DONE) (reverse rows) (fail who conn rc sql)))
+         ;; reset at once, so a finished read holds no lock on the database; a connection that was closed
+         ;; meanwhile has finalized the statement
+         (lambda () (when (sqlite-connection-db conn) ((sqlite-api-reset api) stmt)))))))))
 
 (define (query-exec conn sql . args) (run 'query-exec conn sql args) (void))
 (define (query-rows conn sql . args) (run 'query-rows conn sql args))

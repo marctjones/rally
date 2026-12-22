@@ -39,7 +39,14 @@ impl Fonts {
     }
 }
 
-struct Line { from: usize, to: usize, x: f64, top: f64, width: f64, height: f64, baseline: f64 }
+/// shift: how far to the right of x Skia puts what the line holds (Part::unshift).
+struct Line { from: usize, to: usize, x: f64, top: f64, width: f64, height: f64, baseline: f64, spaces: Vec<Space>, shift: f64 }
+/// White space a line ends in, which Skia neither draws nor counts in the line's width: the byte it is at, and its place.
+struct Space { at: usize, x: f64, width: f64 }
+/// A tab: the byte it is at, how wide a space is in its font, and how much wider than that it is.
+struct Tab { at: usize, space: f64, wider: f64 }
+/// Something the caret passes: its line, the byte it starts at, x, width, and whether it is right to left.
+type Cluster = (usize, usize, f64, f64, bool);
 struct Style { bytes: Range<usize>, flags: u32, ink: Option<u32> }
 pub enum Mark { Glyphs(TextBlob), Bar(Rect) }
 /// Something to draw, of one line, where it is in the paragraph, in a colour of its own or in the drawing's.
@@ -60,6 +67,7 @@ impl Shaped {
         ps.set_apply_rounding_hack(false);     // or a line is as wide as whole units
         // with no width there is no right edge to set right-to-left text against
         if width < 0.0 { ps.set_text_align(TextAlign::Left); }
+        ps.set_letter_spacing_by_css_spec(true);     // or a tab beside Arabic text cannot be made wider
         ps.set_text_direction(if rtl { TextDirection::RTL } else { TextDirection::LTR });
         if let Some(r) = runs.first_chunk::<RUN>() {     // the height of a paragraph with no text
             ps.set_text_style(&style(r, families.get(..r[3] as usize).ok_or("a family's name runs past the end")?, false));
@@ -80,8 +88,9 @@ impl Shaped {
             fam += family.len();
         }
         if at != text.len() { return Err("text with no run".into()) }
-        // the text from a byte on, laid out in a width, or in none below 0
-        let lay = |from: usize, width: f64| {
+        // the text from a byte on, laid out in a width, or in none below 0; tabs: the byte of each tab, and what it is wider than
+        // a space by, which Skia is told as the space between letters
+        let lay = |from: usize, width: f64, tabs: &[Tab]| {
             let mut b = ParagraphBuilder::new(&ps, fonts.all.clone());
             for ((r, family), Style { bytes, flags, .. }) in told.iter().zip(&styles).filter(|(_, s)| s.bytes.end > from) {
                 if flags & 8 != 0 {
@@ -89,7 +98,18 @@ impl Shaped {
                     b.add_placeholder(&PlaceholderStyle::new(r[6] as f32, (r[7] + r[8]) as f32, PlaceholderAlignment::Baseline, TextBaseline::Alphabetic, r[7] as f32));
                     b.pop();
                 } else {
-                    for (piece, emoji) in by_emoji(&text[bytes.start.max(from)..bytes.end]) { b.push_style(&style(r, family, emoji)); b.add_text(piece); b.pop(); }
+                    let mut at = bytes.start.max(from);
+                    for part in text[at..bytes.end].split_inclusive('\t') {
+                        let letters = part.trim_end_matches('\t');
+                        for (piece, emoji) in by_emoji(letters) { b.push_style(&style(r, family, emoji)); b.add_text(piece); b.pop(); }
+                        at += part.len();
+                        if letters.len() < part.len() {
+                            let wider = tabs.binary_search_by_key(&(at - 1), |t| t.at).map_or(0.0, |t| tabs[t].wider);
+                            b.push_style(style(r, family, false).set_letter_spacing(wider as f32));
+                            b.add_text("\t");
+                            b.pop();
+                        }
+                    }
                 }
             }
             let mut para = b.build();
@@ -101,25 +121,45 @@ impl Shaped {
         let (first, others) = (indent.max(0.0), (-indent).max(0.0));
         let within = |by: f64| if width < 0.0 { width } else { (width - by).max(0.0) };
         let shift = |by: f64| if rtl { 0.0 } else { by };
-        let mut parts = vec![Part { para: lay(0, within(first)), from: 0, to: text.len(), line: 0, lines: usize::MAX, x: shift(first), y: 0.0 }];
-        let mut lines: Vec<Line> = Vec::new();
-        add_lines(&mut lines, &parts[0], 0, &units, width < 0.0);
-        if indent != 0.0 && lines.len() > 1 {
-            let (next, y) = (lines[1].from, lines[1].top);
-            let from = text.char_indices().nth(next).map_or(text.len(), |c| c.0);
-            lines.truncate(1);
-            (parts[0].to, parts[0].lines) = (from, 1);
-            parts.push(Part { para: lay(from, within(others)), from, to: text.len(), line: 1, lines: usize::MAX, x: shift(others), y });
-            add_lines(&mut lines, &parts[1], units.of_char(next), &units, false);
+        let place = |tabs: &[Tab]| {
+            let mut parts = vec![Part { para: lay(0, within(first), tabs), from: 0, to: text.len(), line: 0, lines: usize::MAX, x: shift(first), y: 0.0 }];
+            let mut lines: Vec<Line> = Vec::new();
+            add_lines(&mut lines, &mut parts[0], 0, &units, &text, rtl, within(first));
+            if indent != 0.0 && lines.len() > 1 {
+                let (next, y) = (lines[1].from, lines[1].top);
+                let from = text.char_indices().nth(next).map_or(text.len(), |c| c.0);
+                lines.truncate(1);
+                (parts[0].to, parts[0].lines) = (from, 1);
+                parts.push(Part { para: lay(from, within(others), tabs), from, to: text.len(), line: 1, lines: usize::MAX, x: shift(others), y });
+                add_lines(&mut lines, &mut parts[1], units.of_char(next), &units, &text, rtl, within(others));
+            }
+            if text.contains('\t') { for part in &mut parts { part.unshift(&mut lines, rtl) } }
+            (parts, lines)
+        };
+        let mut tabs: Vec<Tab> = text.match_indices('\t').map(|(at, _)| Tab { at, space: 0.0, wider: 0.0 }).collect();
+        let (mut parts, mut lines) = place(&tabs);
+        if !tabs.is_empty() {
+            for t in &mut tabs {
+                let part = parts.iter().rfind(|p| p.from <= t.at).unwrap_or(&parts[0]);
+                t.space = part.para.get_glyph_cluster_at(t.at - part.from).map_or(0.0, |c| c.bounds.width() as f64);
+            }
+            // A tab's width is from where it starts on its line to the next stop, and where the line ends follows from that. Each
+            // time round at least one more line is as it will stay.
+            for _ in 0..text.len() + 2 {
+                if !stop_tabs(&mut tabs, &clusters(&mut parts, &lines, &text, &boxes, rtl)) { break }
+                (parts, lines) = place(&tabs);
+            }
         }
         // Skia tells no line of a paragraph with no text. It has one, the line of a space with no width: the paragraph's own
-        // baseline is a fraction off that of a line with text.
+        // baseline is a fraction off that of a line with text. That line is laid out from the left: one set against a right edge
+        // that is nowhere is no line.
         if text.is_empty() {
+            ps.set_text_align(TextAlign::Left);
             let mut b = ParagraphBuilder::new(&ps, fonts.all.clone());
             b.add_text(" ");
             let mut space = b.build();
             space.layout(f32::INFINITY);
-            lines = space.get_line_metrics().iter().map(|l| Line { from: 0, to: 0, x: parts[0].x, top: 0.0, width: 0.0, height: l.height, baseline: l.baseline }).collect();
+            lines = space.get_line_metrics().iter().map(|l| Line { from: 0, to: 0, x: parts[0].x + if rtl { within(first).max(0.0) } else { 0.0 }, top: 0.0, width: 0.0, height: l.height, baseline: l.baseline, spaces: Vec::new(), shift: 0.0 }).collect();
         }
         Ok(Shaped { parts, text, styles, boxes, rtl, lines, pieces: None })
     }
@@ -135,31 +175,7 @@ impl Shaped {
     pub fn origin(&self, line: usize) -> Option<(f64, f64)> { self.lines.get(line).map(|l| (l.x, l.baseline)) }
 
     pub fn tell_clusters(&mut self, out: &mut [f64]) -> usize {
-        // glyphs, and boxes: line, byte, x, width
-        let mut all: Vec<(usize, usize, f64, f64)> = Vec::new();
-        for part in &mut self.parts {
-            let (from, dx, dy) = (part.from, part.x, part.y);
-            part.visit(|line, i| {
-                // positions are from the run's origin, and its advance is where it ends in the paragraph
-                let (ps, starts, x) = (i.positions(), i.utf8_starts(), i.origin().x);
-                for g in 0..i.count() {
-                    let next = if g + 1 < i.count() { ps[g + 1].x } else { i.advance_x() - x };
-                    let (byte, left, w) = (from + starts[g] as usize, dx + (x + ps[g].x) as f64, (next - ps[g].x) as f64);
-                    match all.last_mut() {
-                        Some(c) if c.0 == line && c.1 == byte => c.3 += w,      // a letter and its mark
-                        _ => all.push((line, byte, left, w)),
-                    }
-                }
-            });
-            for (b, at) in part.para.get_rects_for_placeholders().iter().zip(self.boxes.iter().filter(|at| **at >= from)) {
-                if *at >= part.to { break }
-                let line = self.lines.iter().rposition(|l| l.top <= dy + b.rect.center_y() as f64).unwrap_or(0);
-                all.push((line, *at, dx + b.rect.left as f64, b.rect.width() as f64));
-            }
-        }
-        all.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.total_cmp(&b.2)));
-        let level = if self.rtl { unicode_bidi::Level::rtl() } else { unicode_bidi::Level::ltr() };
-        let bidi = unicode_bidi::BidiInfo::new(&self.text, Some(level));
+        let all = clusters(&mut self.parts, &self.lines, &self.text, &self.boxes, self.rtl);
         let mut starts: Vec<usize> = all.iter().map(|c| c.1).collect();
         starts.sort_unstable();
         let char_at = |byte: usize| self.text[..byte].chars().count();
@@ -168,16 +184,15 @@ impl Shaped {
             let from = if ascii { c.1 } else { char_at(c.1) };
             let next = starts.partition_point(|s| *s <= c.1);
             let end = starts.get(next).map(|b| if ascii { *b } else { char_at(*b) }).unwrap_or(usize::MAX).min(self.lines[c.0].to).max(from);
-            let rtl = bidi.levels.get(c.1).is_some_and(|l| l.is_rtl());
-            to.copy_from_slice(&[c.0 as f64, from as f64, end as f64, c.2, c.3, rtl as u8 as f64]);
+            to.copy_from_slice(&[c.0 as f64, from as f64, end as f64, c.2, c.3, c.4 as u8 as f64]);
         }
         6 * all.len()
     }
 
     /// What draws the paragraph, made when it is first drawn: text that is only measured does not pay for it.
     pub fn pieces(&mut self) -> &[Piece] {
-        let Shaped { parts, text, styles, pieces, .. } = self;
-        pieces.get_or_insert_with(|| cut(parts, text, styles))
+        let Shaped { parts, text, styles, lines, pieces, .. } = self;
+        pieces.get_or_insert_with(|| cut(parts, lines, text, styles))
     }
 }
 impl Part {
@@ -186,28 +201,138 @@ impl Part {
         let (first, lines) = (self.line, self.lines);
         self.para.visit(|line, info| if let Some(i) = info { if line < lines { f(first + line, i) } });
     }
+    /// Skia moves a line right by half of what its first letter is spaced by, though it puts all of the space after the letter. A
+    /// tab is a letter with space here, so a line that starts with one would start inside the tab. This finds how far each is moved.
+    fn unshift(&mut self, lines: &mut [Line], rtl: bool) {
+        let (first, count, dx) = (self.line, self.lines, self.x);
+        let mut left = vec![f64::INFINITY; lines.len()];
+        self.para.extended_visit(|line, info| if let (true, Some(i)) = (line < count, info) {
+            if let Some(p) = i.positions().first() { left[first + line] = left[first + line].min(dx + (i.origin().x + p.x) as f64) }
+        });
+        for (l, left) in lines.iter_mut().zip(left).filter(|(_, left)| left.is_finite()) {
+            let spaces: f64 = if rtl { l.spaces.iter().map(|s| s.width).sum() } else { 0.0 };
+            l.shift = left - l.x - spaces;
+        }
+    }
+    /// Where the pen is at each glyph, from its run's origin, in the order of visit: line, glyph, x. What visit tells is where
+    /// the glyph is drawn, and a mark is drawn away from the pen, over a letter.
+    fn pens(&mut self) -> Vec<(usize, u16, f32)> {
+        let (first, lines) = (self.line, self.lines);
+        let mut out = Vec::new();
+        self.para.extended_visit(|line, info| if let Some(i) = info {
+            if line < lines { out.extend(i.glyphs().iter().zip(i.positions()).map(|(g, p)| (first + line, *g, p.x))) }
+        });
+        out
+    }
 }
-/// Puts a part's lines after those there are. start: the UTF-16 unit it starts at; unbroken: it was laid out in no width.
-fn add_lines(lines: &mut Vec<Line>, part: &Part, start: usize, units: &Units, unbroken: bool) {
+/// What a paragraph's lines hold, each line's from left to right.
+fn clusters(parts: &mut [Part], lines: &[Line], text: &str, boxes: &[usize], right_to_left: bool) -> Vec<Cluster> {
+    let level = if right_to_left { unicode_bidi::Level::rtl() } else { unicode_bidi::Level::ltr() };
+    let bidi = unicode_bidi::BidiInfo::new(text, Some(level));
+    let rtl = |byte: usize| if text.as_bytes()[byte] == b'\t' { right_to_left } else { bidi.levels[byte].is_rtl() };
+    // glyphs, boxes, and the spaces lines end in
+    let mut all: Vec<Cluster> = Vec::new();
+    for part in parts {
+        let (from, dx, dy) = (part.from, part.x, part.y);
+        let pens = part.pens();
+        let mut told = 0;
+        part.visit(|line, i| {
+            let (gs, starts, x) = (i.glyphs(), i.utf8_starts(), i.origin().x);
+            // the same glyphs come in the same order there, but for the boxes, which have none here
+            told += pens[told..].windows(gs.len().max(1)).position(|w| w.iter().zip(gs).all(|(p, g)| p.0 == line && p.1 == *g)).unwrap_or(0);
+            let ps = &pens[told..told + gs.len()];
+            told += gs.len();
+            // positions are from the run's origin, and its advance is where it ends in the paragraph
+            for g in 0..gs.len() {
+                let next = if g + 1 < gs.len() { ps[g + 1].2 } else { i.advance_x() - x };
+                let (byte, left, w) = (from + starts[g] as usize, dx - lines[line].shift + (x + ps[g].2) as f64, (next - ps[g].2) as f64);
+                match all.last_mut() {
+                    Some(c) if c.0 == line && c.1 == byte => c.3 += w,      // a letter and its mark
+                    _ => all.push((line, byte, left, w, rtl(byte))),
+                }
+            }
+        });
+        for (b, at) in part.para.get_rects_for_placeholders().iter().zip(boxes.iter().filter(|at| **at >= from)) {
+            if *at >= part.to { break }
+            let line = lines.iter().rposition(|l| l.top <= dy + b.rect.center_y() as f64).unwrap_or(0);
+            all.push((line, *at, dx - lines[line].shift + b.rect.left as f64, b.rect.width() as f64, rtl(*at)));
+        }
+    }
+    // they go the paragraph's way, as tabs do, whatever is before them (rule L1 of Unicode's bidirectional algorithm)
+    for (n, l) in lines.iter().enumerate() { all.extend(l.spaces.iter().map(|s| (n, s.at, s.x, s.width, right_to_left))) }
+    all.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.total_cmp(&b.2)));
+    all
+}
+/// Gives each tab the width that takes it to the next stop of its line. The stops are eight spaces apart, as Pango has them,
+/// from where the line's text starts, on the side its paragraph starts. -> whether any width changed
+fn stop_tabs(tabs: &mut [Tab], clusters: &[Cluster]) -> bool {
+    let apart = 8.0 * tabs[0].space;
+    if apart <= 0.0 { return false }
+    let mut read: Vec<(usize, usize, f64)> = clusters.iter().map(|c| (c.0, c.1, c.3)).collect();
+    read.sort_by_key(|c| (c.0, c.1));
+    let (mut line, mut pen, mut changed) = (0, 0.0, false);
+    for (l, at, width) in read {
+        if l != line { (line, pen) = (l, 0.0) }
+        pen = match tabs.binary_search_by_key(&at, |t| t.at) {
+            Err(_) => pen + width,
+            Ok(t) => {
+                let stop = apart * (((pen + 0.5) / apart).floor() + 1.0);     // not one a hair away
+                let wider = stop - pen - tabs[t].space;
+                changed |= (wider - tabs[t].wider).abs() > 0.01;
+                tabs[t].wider = wider;
+                stop
+            }
+        }
+    }
+    changed
+}
+/// Puts a part's lines after those there are. start: the UTF-16 unit it starts at; width: what it was laid out in, or below 0.
+///
+/// Skia leaves the white space a line ends in out of the line. The caret goes through it, so it has its width here, as far as
+/// there is room, and is part of the line's; but for the last of it where the line wraps, which has none.
+fn add_lines(lines: &mut Vec<Line>, part: &mut Part, start: usize, units: &Units, text: &str, rtl: bool, width: f64) {
     let mut top = part.y;
-    for l in part.para.get_line_metrics().iter() {
-        lines.push(Line { from: units.chars(start + l.start_index), to: units.chars(start + l.end_index), x: part.x + if unbroken { 0.0 } else { l.left },
-                          top, width: l.width, height: l.height, baseline: part.y + l.baseline });
+    let metrics = part.para.get_line_metrics();
+    for (n, l) in metrics.iter().enumerate() {
+        let (from, to, inked) = (units.chars(start + l.start_index), units.chars(start + l.end_index), units.chars(start + l.end_excluding_whitespaces));
+        let mut spaces: Vec<Space> = Vec::new();
+        let mut taken = 0.0;
+        if inked.max(from) < to {
+            let byte = |c: usize| text.char_indices().nth(c).map_or(text.len(), |c| c.0);
+            let (mut at, end) = (byte(inked.max(from)), byte(to));
+            let room = if width < 0.0 { f64::INFINITY } else { (width - l.width).max(0.0) };
+            while at < end {
+                let cluster = part.para.get_glyph_cluster_at(at - part.from);
+                let next = cluster.as_ref().map_or(0, |c| part.from + c.text_range.end).max(at + 1).min(end);
+                let next = (next..end).find(|b| text.is_char_boundary(*b)).unwrap_or(end);
+                let w = if next == end && n + 1 < metrics.len() { 0.0 } else { cluster.map_or(0.0, |c| c.bounds.width() as f64).min(room - taken) };
+                spaces.push(Space { at, x: taken, width: w });
+                taken += w;
+                at = next;
+            }
+        }
+        // in right-to-left text they are at the line's left; a line of no width starts at 0, and its letters move to make room
+        let before = if rtl { taken } else { 0.0 };
+        let x = part.x + if width < 0.0 { 0.0 } else { l.left - before };
+        if width < 0.0 { part.x += before }
+        for s in &mut spaces { s.x = if rtl { x + taken - s.x - s.width } else { x + l.width + s.x } }
+        lines.push(Line { from, to, x, top, width: l.width + taken, height: l.height, baseline: part.y + l.baseline, spaces, shift: 0.0 });
         top += l.height;
     }
 }
 
 /// The glyphs of a paragraph, cut where the colour or the lines through and under them change. They carry
 /// the text they stand for: a PDF is searched by it, and a joined Arabic letter's glyph alone does not say its letter.
-fn cut(parts: &mut [Part], text: &str, styles: &[Style]) -> Vec<Piece> {
+fn cut(parts: &mut [Part], lines: &[Line], text: &str, styles: &[Style]) -> Vec<Piece> {
     let mut out = Vec::new();
     let mut ends: Vec<usize> = Vec::new();     // where clusters start, and so where the ones before them end
     for part in &mut *parts { let from = part.from; part.visit(|_, i| ends.extend(i.utf8_starts()[..i.count()].iter().map(|b| from + *b as usize))); }
     ends.push(text.len());
     ends.sort_unstable();
     for part in parts {
-        let (start, at) = (part.from, Point::new(part.x as f32, part.y as f32));
+        let (start, dx, dy) = (part.from, part.x, part.y);
         part.visit(|line, i| {
+            let at = Point::new((dx - lines[line].shift) as f32, dy as f32);
             let (o, ps, gs) = (i.origin() + at, i.positions(), i.glyphs());
             let starts: Vec<usize> = i.utf8_starts()[..i.count()].iter().map(|b| start + *b as usize).collect();
             let of = |g: usize| styles.partition_point(|s| s.bytes.end <= starts[g]).min(styles.len() - 1);

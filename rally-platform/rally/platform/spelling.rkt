@@ -1,6 +1,7 @@
 #lang racket/base
 ;; Spelling (rally #51): the misspelled words of a text, with suggestions, from the system's own
-;; checker, so the words a user taught it in other applications count here too.
+;; checker, so the words a user taught it in other applications count here too; and the words that are there twice.
+;; What a word is is the same on every system (private/spelling-words.rkt), and so is what counts as repeated.
 ;;
 ;; One interface, a backend per OS (private/spelling-macos.rkt: NSSpellChecker; -windows.rkt: the
 ;; Spell Checking API, ISpellChecker; -unix.rkt: Enchant 2, usually over Hunspell dictionaries),
@@ -12,9 +13,18 @@
 (require racket/contract/base racket/list racket/lazy-require
          "private/os.rkt" "private/spelling-words.rkt")
 
+(define misspelling-kind/c (or/c 'misspelled 'repeated))
 (provide
- (struct-out misspelling)
  (contract-out
+  [misspelling (->i ([start exact-nonnegative-integer?] [end (start) (and/c exact-nonnegative-integer? (>=/c start))]
+                     [suggestions (listof string?)])
+                    (#:kind [kind misspelling-kind/c])
+                    [_ misspelling?])]
+  [misspelling? (-> any/c boolean?)]
+  [misspelling-start (-> misspelling? exact-nonnegative-integer?)]
+  [misspelling-end (-> misspelling? exact-nonnegative-integer?)]
+  [misspelling-suggestions (-> misspelling? (listof string?))]
+  [misspelling-kind (-> misspelling? misspelling-kind/c)]
   [check-spelling (->* (string?) (#:language (or/c #f string?)) (listof misspelling?))]
   [spelling-languages (-> (listof string?))]
   [learn-word! (->* (string?) (#:language (or/c #f string?)) void?)]
@@ -38,15 +48,10 @@
 
 ;; ---- data -----------------------------------------------------------------------------------
 
-;; text[start, end) is misspelled; suggestions are replacements, best first (possibly none).
-(struct misspelling (start end suggestions) #:transparent
-  #:guard (lambda (start end suggestions name)
-            (unless (exact-nonnegative-integer? start) (raise-argument-error name "exact-nonnegative-integer?" start))
-            (unless (and (exact-nonnegative-integer? end) (<= start end))
-              (raise-argument-error name "an end not before start" end))
-            (unless (and (list? suggestions) (andmap string? suggestions))
-              (raise-argument-error name "(listof string?)" suggestions))
-            (values start end suggestions)))
+;; text[start, end) is wrong. kind 'misspelled: suggestions are replacements, best first (possibly none).
+;; kind 'repeated: the word is the one before it again, to be taken out; it has no suggestions.
+(struct misspelling (start end suggestions kind) #:transparent #:constructor-name misspelling-of #:omit-define-syntaxes)
+(define (misspelling start end suggestions #:kind [kind 'misspelled]) (misspelling-of start end suggestions kind))
 
 (struct spelling-backend (name check languages learn! forget!))
 
@@ -76,7 +81,12 @@
   (for ([m (in-list found)])
     (unless (<= (misspelling-end m) (string-length text))
       (raise-result-error 'check-spelling "misspellings inside the text" found)))
-  (sort found < #:key misspelling-start))
+  ;; one of the two that is misspelled is said to be that alone
+  (define (found-there? from to) (for/or ([m (in-list found)]) (and (< (misspelling-start m) to) (< from (misspelling-end m)))))
+  (define repeated
+    (for/list ([sp (in-list (repeated-spans text))] #:unless (found-there? (car sp) (cdr sp)))
+      (misspelling (car sp) (cdr sp) '() #:kind 'repeated)))
+  (sort (append found repeated) < #:key misspelling-start))
 
 (define (spelling-languages)
   (sort (remove-duplicates ((spelling-backend-languages (backend)))) string<?))
@@ -132,4 +142,4 @@
   (check-equal? (edit-distance "teh" "the") 2)
   (check-equal? (edit-distance "kitten" "sitting") 3)
   (check-equal? (edit-distance "" "ab") 2)
-  (check-exn exn:fail:contract? (lambda () (misspelling 3 1 '()))))
+  (check-equal? (misspelling-kind (misspelling 0 3 '("the"))) 'misspelled))
