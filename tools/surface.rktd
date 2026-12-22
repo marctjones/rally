@@ -48,6 +48,7 @@
   ("print-page.rkt" rally may-change)
   ("host/application.rkt" rally may-change)  ; files from the desktop, one running copy, recent files (#344): new
   ("host/global-keys.rkt" rally may-change)  ; shortcuts that reach the program from others (#361): new
+  ("host/notifications.rkt" rally may-change) ; what the desktop shows of the program (#361): new
   ("host/documents.rkt" rally may-change)    ; New, Open, Save, copies of unsaved work (#347): new
   ("settings.rkt" rally may-change)          ; signals kept on disk (#347): new
   ("theme.rkt" rally rally/element settled)
@@ -123,6 +124,7 @@
   ("text-flow.rkt" internal)
   ("host/print-service.rkt" internal)   ; the print service (#283): host/print.rkt is what a program calls
   ("clipboard.rkt" rally may-change)       ; what is copied, in several forms (#43): new
+  ("host/backdrop.rkt" internal)        ; the system's glass, which a material names (#262)
   ("host/service.rkt" internal)         ; host services as values (#38): for a service's own module
   ("platform-lib.rkt" internal)         ; rally-platform's services, for Rally's own modules
   ("cairo/" internal)
@@ -145,6 +147,9 @@
   ("elements/text-view.rkt" "-type$" rally/editor rally/element may-change)
   ("elements/text-view.rkt" "^text-view-(position-rect|range-rects|position-at)$" rally/editor may-change)   ; where a position is on screen (#351): new
   ("elements/text-view.rkt" "^text-view-completion" rally/editor may-change)                                  ; a list at the caret (#352): new
+  ("elements/text-view.rkt" "^text-view-set-selection!$" rally/editor may-change)                             ; several selections at once (#355): new
+  ("text-view-state.rkt" "^view-(singles|composing)$" internal)
+  ("text-view-state.rkt" "^(at-each-caret|view-ranges|view-paste|text-view-state-others)$" rally/editor may-change)
   ("text-view-state.rkt" "^(completions?|completions?-.*|completions?[?]|word-completions)$" rally/editor may-change)
   ("elements/" "-type$" rally rally/element may-change)
   ("controls/" "-type$" rally rally/element may-change)
@@ -163,6 +168,8 @@
   ("host/application.rkt" "^headless-" rally/test may-change)
   ("host/global-keys.rkt" "^headless-" rally/test may-change)
   ("host/global-keys.rkt" "global-keys" internal)                 ; the service itself
+  ("host/notifications.rkt" "^headless-" rally/test may-change)
+  ("host/notifications.rkt" "^(make-|memory-)?notifications[?]?$" internal)
   ("host/service.rkt" "^host-offers[?]$" rally may-change)        ; whether the desktop has a tray, global shortcuts (#361): new
   ("menu-bar.rkt" "^menu-label-text$" rally/element may-change)   ; an action's title as it is read (#362)
   ;; windows: what only a test uses
@@ -179,7 +186,7 @@
   ;; a root: an application focuses and asks for the root; the rest is for element authors and tests
   ("root.rkt" "^(root-focused|element-root-of|root[?])$" rally rally/element rally/test settled)
   ("moving.rkt" "^(motion-value!|motion-takes-time[?])$" internal)
-  ("root.rkt" "^(element-may-move[?]|root-accessibility-dirty[?]|set-root-accessibility-dirty[?]!|all-roots|set-context-menu-maker!|root-set-drag-out!|element-shown-bounds)$" internal)
+  ("root.rkt" "^(element-may-move[?]|root-accessibility-dirty[?]|set-root-accessibility-dirty[?]!|all-roots|set-context-menu-maker!|root-set-drag-out!|root-set-backdrops!|element-shown-bounds)$" internal)
   ("root.rkt" "^(root-current-theme|root-renew-theme!|set-root-theme-maker!|set-root-made-hook!|root-watch!|root-damage!|(struct:)?(window-watcher|frame-work).*)$" internal)   ; reload.rkt's and inspector.rkt's
   ;; an element: what an application uses of one
   ("element.rkt" "^(while-attached!|element[?]|property|set-property!|inputs|element-children|set-children!|append-child!|insert-child!|remove-child!|invalidate!)$" rally rally/element settled)
@@ -210,7 +217,7 @@
   ("keys.rkt" "^(key/c|named-keys|sign[?]|key-chord|pressed-chord|key-lookup|keymap-lookup|key-mods-on)$" rally/element settled)
   ("words.rkt" "^word$" internal)
   ("theme.rkt" "^(theme-control-rules|theme-style-names|has-theme-source[?]|theme-value)$" rally/element settled)
-  ("material.rkt" "^(material-(shown|glass)|map-material)$" internal)
+  ("material.rkt" "^(material-(shown|glass)|map-material|backdrop.*|struct:backdrop)$" internal)
   ("effect.rkt" "^(filters-(opacity|reach|matrix)|picture-filters|matrix-(point|inverse|box)|filter-(alike[?]|at-rest))$" internal)
   ("motion.rkt" "^easing-span$" internal)
   ("motion.rkt" "^(interpolate|prop:interpolate|mixable[?]|ease|transition-for|transition-value/c|transition-(duration|easing|of)|cubic-bezier-[xy][12])$" rally/element may-change)

@@ -17,7 +17,7 @@
 ;;       merged children.
 ;;
 ;;   (vnode key role name #:value #:states #:bounds #:actions #:presents #:text #:level #:position
-;;          #:set-size #:shortcut #:row-index #:column-index #:children)
+;;          #:set-size #:shortcut #:row-index #:column-index #:live #:children)
 ;;     a row: bounds in the element's coordinates; actions: name -> (arg -> any); presents and text as
 ;;     semantics have them; children: more vnodes (a grid's row holds its cells), each key unique
 ;;     within the element. text-range: for what is shown in a text and is not in it, (cons from to), the
@@ -53,7 +53,7 @@
               (#:value (or/c #f string? real?) #:states (listof symbol?) #:bounds rect?
                #:actions semantic-actions/c #:presents any/c #:text semantic-text/c
                #:level index/c #:position index/c #:set-size index/c #:shortcut (or/c #f string?)
-               #:row-index index/c #:column-index index/c #:text-range text-range/c #:children (listof vnode?)
+               #:row-index index/c #:column-index index/c #:text-range text-range/c #:live live/c #:children (listof vnode?)
                #:element (or/c #f element?))
               vnode?)]
   [vnode? (-> any/c boolean?)]
@@ -80,10 +80,10 @@
                #:level [level #f] #:position [position #f]
                #:set-size [set-size #f] #:shortcut [shortcut #f]
                #:row-index [row-index #f] #:column-index [column-index #f]
-               #:text-range [text-range #f] #:children [children '()] #:element [element #f])
+               #:text-range [text-range #f] #:live [live #f] #:children [children '()] #:element [element #f])
   (virtual-node key
                 (semantics #:role role #:name name #:value value #:states states #:actions actions
-                           #:presents presents #:text text
+                           #:presents presents #:text text #:live live
                            #:extras (filter cdr `((level . ,level) (position . ,position) (set-size . ,set-size)
                                                   (shortcut . ,shortcut) (row-index . ,row-index)
                                                   (column-index . ,column-index)
@@ -224,7 +224,7 @@
    (if on? (semantics-actions s) (hasheq)) (semantics-extras s)
    (append (for/list ([c (in-list (virtual-node-children v))]) (virtual el origin c on?))
            (let ([shown (virtual-node-element v)]) (if shown (beyond-text (nodes-of shown)) '())))
-   (hasheq) #f (semantics-presents s) (semantics-text-source s) #f #f))
+   (hasheq) (semantics-live s) (semantics-presents s) (semantics-text-source s) #f #f))
 
 ;; The nodes under a row that its name does not already say: plain text is the row's name (the view gives it),
 ;; so only what can be acted on or has a meaning of its own is a node under the row.

@@ -7,6 +7,7 @@
 ;;   name           a symbol
 ;;   features       what it does that another may not, as symbols:
 ;;                    blur            a glass operation blurs what is under it; without, its tint alone is laid
+;;                    clear           a part of any frame can be made transparent, not only of one made so
 ;;                    font-features   a font's OpenType features work
 ;;                    system-font     the family 'system is the desktop's own interface font. On macOS that is San Francisco,
 ;;                                    which has no name of its own that can be asked for

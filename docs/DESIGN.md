@@ -100,7 +100,7 @@ modules it covers (#154, #62).
 | `rally` | the repository root (collection `rally`) | the toolkit | `base`, `draw-lib`, the text package, the platform services |
 | `rally-platform` | `rally-platform/` (collection `rally/platform`) | services with no GUI: files and watching, trash, processes, search over SQLite, paths, paper, credentials, spelling, numbers, dates and plurals | `racket/base` and the foreign interface |
 | `rally-text` | `rally-text/` | the text model: rope, changes, markers, decorations, range sets, several selections; and undo by source, for any kind of data | `racket/base` libraries only |
-| `rally-kit` | `rally-kit/` | controls made of Rally's parts: the command palette, badges, cards and more. All may change | the public modules of `rally` only |
+| `rally-kit` | `rally-kit/` | controls made of Rally's parts: the command palette, badges, cards, a console and more. All may change | the public modules of `rally` only |
 | `rally-racket-draw` | `rally-racket-draw/` | what Racket's own libraries make: `pict-view`, `plot-view`, and `lang-source`, which colours `#lang` code. All may change | the public modules of `rally`, `racket/draw`, `pict-lib`, `plot-lib`, `syntax-color-lib` |
 | `rally-accesskit-<platform>` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built for one platform, with the licences of what is linked into it | Rust and AccessKit |
 | `rally-skia-<platform>` | `native/rally-skia/` | Skia behind Rally's own C interface, on macOS with Metal, with the licences of what is linked into it. macOS only so far | Rust and Skia |
@@ -147,7 +147,7 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 | --- | --- | --- |
 | 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `print-page.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/metal.rkt`, `private/shaped-text.rkt`, `cairo/`, `skia/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `platform-lib.rkt`, `private/recovery.rkt`, `private/one-copy.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt`, the door's format and its client `private/door-wire.rkt`, `door-link.rkt` |
 | 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, what a text's decorations say (section 11, C2), and what a host service is | `property.rkt`, `drag.rkt`, `host/service.rkt`, `host/print-service.rkt`, `host/global-keys.rkt`, `clipboard.rkt`, `text-span.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `settings.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/look-properties.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
-| 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `items.rkt`, `arriving.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
+| 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows a text view's state, and what a program shows outside its windows | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `items.rkt`, `arriving.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `host/notifications.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `private/inspection.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `describe.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `private/text-drag.rkt`, `controls/description-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `controls/text-area.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/dialog.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens, and a tree as pages of paper | `theme/default.rkt`, `theme/fluent-tokens.rkt`, `pages.rkt` |
@@ -408,6 +408,12 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   background; `theme-value` of a material is its fallback, so a painter that knows nothing of glass is right too.
 - Glass reads what the frame holds, so damage that meets a pane, or three sigma round it, grows to all of that (`with-glass`).
   Glass in a group or a layer finds only what is drawn in that. The default theme has it behind a dialog only.
+- A material that is a name is the system's, of what is behind the window. It is a host service (`host/backdrop.rkt`): the
+  root clears the element's box in the frame, whatever was painted there (operation `clear`, a backend's feature), and after
+  each layout tells the host the boxes when they changed. macOS lays an `NSVisualEffectView` under each. An overlay inside
+  the window has the fallback, since a hole to the desktop over the window's own content would look broken; so the default
+  theme leaves menus plain, which would otherwise look one way inside the window and another past its edge, and has a
+  style `'sidebar` for a program's panels. Windows waits for a way to present with transparency, Linux for GTK.
 
 **Input** (`input.rkt`): host-neutral transparent structs: `pointer-event`, `wheel-event`, `gesture-event`, `key-event`,
 `focus-event`, `text-event` (an input method's composition or commit), `edit-event` (Copy, Paste, Undo and the like,
@@ -955,9 +961,12 @@ Linux is found out by asking. What it needs to know of the program, its id and n
 on without a window until `quit-application!` or the person's Quit.
 
 - Global shortcuts (`host/global-keys.rkt`) run an action. macOS: Carbon's hot keys, which need no permission, as an event tap would. Windows: `RegisterHotKey`, to a
-  message window the services share (`host/win32/service-window.rkt`). Linux: the GlobalShortcuts portal (`host/gtk/global-keys.rkt`, over `host/gtk/dbus.rkt`), where
+  hidden window the services share (`host/win32/service-window.rkt`). Linux: the GlobalShortcuts portal (`host/gtk/global-keys.rkt`, over `host/gtk/dbus.rkt`), where
   the person may choose other keys; it binds a session's shortcuts once, so a change opens a new session.
 - A key that types text is refused: it would be taken from every program.
+- Notifications (`host/notifications.rkt`): a click or a button comes back as one procedure with a choice, whatever the system. macOS: UNUserNotificationCenter,
+  which raises in a process without a bundle identifier, so a program started by `racket` has none. Linux: `org.freedesktop.Notifications`, and not GNotification,
+  which wants a GApplication. Windows: what an icon of the notification area says, which needs no installed shortcut as a toast does, but shows no buttons.
 
 **Settings** (#347, `settings.rkt`) are signals that `keep-settings!` ties to a file. Until a program calls it, nothing is read or written, so a test
 that requires a module with settings touches no file.
@@ -1290,6 +1299,14 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   so the focus and the input method stay with the text; the view passes it Up, Down, Page Up and Page Down, takes Return
   and Tab as accepting, and the root's Escape dismisses it. Accepting is one transaction with the event `'complete`.
   The chosen entry is the view's active row, which is what a screen reader follows.
+- **Several selections** (#355). A view's state holds the text package's selection value: sorted ranges that never overlap,
+  one of them the main one. `text-view-state-anchor` and `-caret` are the main range's, so code that knows one caret goes
+  on working. A movement is written for one caret and made one for all by `at-each-caret`; an edit goes through
+  `multi-transaction`, one change set and so one step of undo. Where each other caret is drawn and which x it keeps to
+  is in the state's `others`. A screen reader has the main range as the text's selection and a polite live node with the
+  number of them; the hosts' own ways to tell several selections are not used. Alt-click, Alt-drag, Alt-Shift-drag and
+  Alt-Mod-Up and -Down are bound by default; the two commands that select matches are not, since applications
+  use Mod-D and Mod-Shift-L for other things.
 
 ### C2. Undo by source (#203)
 

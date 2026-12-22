@@ -3,19 +3,25 @@
 ;; is an immutable value, a command is a function from where the view is to what comes next, and a keymap is a hash
 ;; from keys to commands. An element draws the state and applies what a command returns; tests need no element.
 ;;
-;;   (text-view-state top offset scroll-x anchor caret affinity goal-x preedit)
+;;   (text-view-state top offset scroll-x selection affinity goal-x others preedit)
 ;;       top, offset   the row at the top of the view, by a position in it, and how much of it is scrolled out
 ;;       scroll-x      how far unwrapped text is scrolled
-;;       anchor, caret the selection's fixed end and the end that moves; equal when nothing is selected
-;;       affinity      which side of the caret's position it is drawn on (text-layout.rkt)
-;;       goal-x        the x that Up and Down keep to, or #f
-;;       preedit       an input method's composition, or #f
+;;       selection     the text package's: one range or several (rally #355), one of them the main one. A range is a fixed
+;;                     end and the end that moves, its caret; equal when nothing is selected
+;;       affinity      which side of its position the main caret is drawn on (text-layout.rkt)
+;;       goal-x        the x that Up and Down keep the main caret to, or #f
+;;       others        the same two for the other carets, a hash from a caret's position to (cons affinity goal-x). One
+;;                     that is not there is drawn as the main one is, and has no x to keep to
+;;       preedit       an input method's composition, or #f; it is at the main caret
+;;   (text-view-state-anchor s) (text-view-state-caret s)   the main range's ends
 ;;
 ;;   a command: view-context -> a text-view-state (the caret moved), a transaction (the text changed),
 ;;              'paste (ask for the clipboard's text and insert it),
 ;;              'complete (ask the view's #:completions what could be typed here, and show it),
 ;;              #t (done, with nothing to change), or #f (not for this command: the key goes on)
 ;;   (view-context document state flow page extend? time)
+;;   (at-each-caret move)   the command that does for every range of the selection what move, a command that gives a state,
+;;                          does for one
 ;;   (key->command keymap key mods)   -> (values command extend?), or #f and #f
 ;;
 ;;   (completions from choices)       what a view's #:completions answers (rally #352): the text from `from` to the caret
@@ -25,14 +31,17 @@
 ;;
 ;; A keymap's command is a name from text-commands or a procedure. Its keys, and each system's own keymap, are
 ;; keys.rkt's.
-(require racket/contract/base racket/list "input.rkt" (only-in "keys.rkt" keymap-lookup key/c key-spec/c) "text-lib.rkt" "text-flow.rkt" "text-layout.rkt")
+(require racket/contract/base racket/list racket/string "input.rkt" (only-in "keys.rkt" keymap-lookup key/c key-spec/c) "text-lib.rkt" "text-flow.rkt" "text-layout.rkt")
 (define position/c exact-nonnegative-integer?)
 (define command/c (procedure-arity-includes/c 1))
+(define others/c (hash/c position/c (cons/c affinity/c (or/c #f real?)) #:immutable #t #:flat? #t))
 (define keymap/c (hash/c key-spec/c (or/c symbol? (procedure-arity-includes/c 1)) #:immutable #t #:flat? #t))
 (provide
  (contract-out
-  [struct text-view-state ([top position/c] [offset (>=/c 0)] [scroll-x (>=/c 0)] [anchor position/c] [caret position/c]
-                           [affinity affinity/c] [goal-x (or/c #f real?)] [preedit (or/c #f preedit?)])]
+  [struct text-view-state ([top position/c] [offset (>=/c 0)] [scroll-x (>=/c 0)] [selection selection?]
+                           [affinity affinity/c] [goal-x (or/c #f real?)] [others others/c] [preedit (or/c #f preedit?)])]
+  [text-view-state-anchor (-> text-view-state? position/c)]
+  [text-view-state-caret (-> text-view-state? position/c)]
   [struct preedit ([text string?] [start position/c] [length position/c])]
   [struct view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
                         [extend? boolean?] [time real?])]
@@ -40,8 +49,13 @@
   [view-selection-from (-> text-view-state? position/c)]
   [view-selection-to (-> text-view-state? position/c)]
   [view-move (->* (text-view-state? position/c) (affinity/c #:extend? any/c #:goal-x (or/c #f real?)) text-view-state?)]
+  [view-ranges (->* (text-view-state? (listof sel-range?) position/c) (affinity/c others/c) text-view-state?)]
+  [view-singles (-> text-view-state? (listof text-view-state?))]
+  [view-composing (-> text-view-state? position/c text-view-state?)]
+  [at-each-caret (-> (-> view-context? text-view-state?) (-> view-context? text-view-state?))]
   [view-map (-> text-view-state? changes? text-view-state?)]
   [view-replace (->* (view-context? string?) (#:from position/c #:to position/c #:event symbol?) transaction?)]
+  [view-paste (-> view-context? string? transaction?)]
   [view-drop (->* (view-context? string? position/c) (#:moved (or/c #f (cons/c position/c position/c))) transaction?)]
   [view-scroll (-> text-view-state? text-flow? real? (>=/c 0) text-view-state?)]
   [view-rows (-> text-flow? (or/c #f (>/c 0)) (>/c 0))]
@@ -58,22 +72,65 @@
 (define text-keymap/c keymap/c)
 
 (struct preedit (text start length) #:transparent)
-(struct text-view-state (top offset scroll-x anchor caret affinity goal-x preedit) #:transparent)
+(struct text-view-state (top offset scroll-x selection affinity goal-x others preedit) #:transparent)
 (struct view-context (document state flow page extend? time))
-(define initial-text-view-state (text-view-state 0 0 0 0 0 'after #f #f))
+(define no-others (hasheqv))
+(define initial-text-view-state (text-view-state 0 0 0 (selection-cursor 0) 'after #f no-others #f))
 
+(define (main-range s) (selection-main (text-view-state-selection s)))
+(define (text-view-state-anchor s) (sel-range-anchor (main-range s)))
+(define (text-view-state-caret s) (sel-range-head (main-range s)))
 (define (view-selection-from s) (min (text-view-state-anchor s) (text-view-state-caret s)))
 (define (view-selection-to s) (max (text-view-state-anchor s) (text-view-state-caret s)))
 (define (selected? s) (not (= (text-view-state-anchor s) (text-view-state-caret s))))
 
+;; The state with one range, the main one with its caret moved.
 (define (view-move s pos [affinity 'after] #:extend? [extend? #f] #:goal-x [goal-x #f])
-  (struct-copy text-view-state s [caret pos] [anchor (if extend? (text-view-state-anchor s) pos)] [affinity affinity] [goal-x goal-x]))
+  (struct-copy text-view-state s [selection (selection-single (if extend? (text-view-state-anchor s) pos) pos)]
+               [affinity affinity] [goal-x goal-x] [others no-others]))
 
 ;; The state after the text changed under it: every position moves with its character.
 (define (view-map s c)
   (define (to p side) (changes-map-pos c (min p (changes-length c)) #:side side))
-  (struct-copy text-view-state s [top (to (text-view-state-top s) 'before)] [goal-x #f]
-               [anchor (to (text-view-state-anchor s) 'before)] [caret (to (text-view-state-caret s) 'before)]))
+  (struct-copy text-view-state s [top (to (text-view-state-top s) 'before)] [goal-x #f] [others no-others]
+               [selection (selection-update (text-view-state-selection s)
+                                            (lambda (r _i) (sel-range (to (sel-range-anchor r) 'before) (to (sel-range-head r) 'before))))]))
+
+;; ---- several ranges (#355) ------------------------------------------------------------------------
+
+(define (several? s) (pair? (cdr (selection-ranges (text-view-state-selection s)))))
+;; The state with these ranges selected, the main one at that index.
+(define (view-ranges s ranges main [affinity 'before] [others no-others])
+  (struct-copy text-view-state s [selection (make-selection ranges main)] [affinity affinity] [goal-x #f] [others others]))
+;; For each range, in the text's order, the state as it would be with that range alone.
+(define (view-singles s)
+  (cond
+    [(several? s)
+     (define sel (text-view-state-selection s))
+     (for/list ([r (in-list (selection-ranges sel))] [i (in-naturals)])
+       (define place (if (= i (selection-main-index sel))
+                         (cons (text-view-state-affinity s) (text-view-state-goal-x s))
+                         (hash-ref (text-view-state-others s) (sel-range-head r) (lambda () (cons (text-view-state-affinity s) #f)))))
+       (struct-copy text-view-state s [selection (selection-single (sel-range-anchor r) (sel-range-head r))]
+                    [affinity (car place)] [goal-x (cdr place)] [others no-others]))]
+    [else (list s)]))
+;; One state of several with a range each, the main one at that index. It is scrolled as the main one is.
+(define (joined singles main)
+  (define m (list-ref singles main))
+  (struct-copy text-view-state m [selection (make-selection (map main-range singles) main)]
+               [others (for/hasheqv ([q (in-list singles)] #:unless (eq? q m))
+                         (values (text-view-state-caret q) (cons (text-view-state-affinity q) (text-view-state-goal-x q))))]))
+(define (view-each s f)
+  (if (several? s)
+      (joined (map f (view-singles s)) (selection-main-index (text-view-state-selection s)))
+      (f s)))
+(define (with-state c s) (struct-copy view-context c [state s]))
+(define ((at-each-caret move) c)
+  (view-each (view-context-state c) (lambda (s) (move (with-state c s)))))
+;; The state as it is drawn while an input method composes, with the main caret at pos.
+(define (view-composing s pos)
+  (define sel (text-view-state-selection s))
+  (view-ranges s (list-set (selection-ranges sel) (selection-main-index sel) (sel-range pos pos)) (selection-main-index sel)))
 
 ;; ---- scrolling ------------------------------------------------------------------------------------
 
@@ -253,13 +310,84 @@
 (define (row-end c) (to c (flow-row-end (row-now c)) 'before))
 (define (select-all c) (view-move (view-move (view-context-state c) 0) (rope-length (text-of c)) 'before #:extend? #t))
 
+;; ---- commands: more carets (#355) -----------------------------------------------------------------
+
+;; Another range, which becomes the main one; where the others are drawn is kept.
+(define (add-range s r affinity [goal-x #f])
+  (define singles (view-singles s))
+  (joined (append singles (list (struct-copy text-view-state s [selection (selection-single (sel-range-anchor r) (sel-range-head r))]
+                                             [affinity affinity] [goal-x goal-x] [others no-others])))
+          (length singles)))
+;; A caret in the row above the first one, or below the last one, at the x that one keeps to.
+(define ((caret-beside way) c)
+  (define s (view-context-state c)) (define f (view-context-flow c))
+  (define singles (view-singles s))
+  (define edge (if (eq? way 'above) (first singles) (last singles)))
+  (define r0 (flow-row-at f (text-view-state-caret edge) (text-view-state-affinity edge)))
+  (define r (if (eq? way 'above) (flow-row-before f r0) (flow-row-after f r0)))
+  (cond
+    [r (define x (or (text-view-state-goal-x edge) (flow-caret-x f r0 (text-view-state-caret edge) (text-view-state-affinity edge))))
+       (define-values (p side) (flow-hit f r x))
+       (add-range s (sel-range p p) side x)]
+    [else #t]))
+(define (select-word s t)
+  (define-values (from to) (word-range t (text-view-state-caret s)))
+  (view-move (view-move s from) to 'before #:extend? #t))
+;; With nothing selected at the main caret, the word at each caret; then the next place that has the main range's text,
+;; from the text's end on to its start, which becomes the main range.
+(define (select-next-match c)
+  (define s (view-context-state c)) (define t (text-of c))
+  (define ranges (selection-ranges (text-view-state-selection s)))
+  (define (taken? m) (for/or ([r (in-list ranges)]) (and (< (sel-range-from r) (cdr m)) (< (car m) (sel-range-to r)))))
+  (cond
+    [(selected? s)
+     (define what (text-search (rope-ref-string t (view-selection-from s) (view-selection-to s)) #:case? #t))
+     (define found
+       (let loop ([pos (view-selection-to s)] [wrapped? #f])
+         (define m (search-next what t pos))
+         (define wraps? (and m (< (car m) pos)))
+         (cond [(or (not m) (and wraps? wrapped?)) #f]
+               [(taken? m) (loop (cdr m) (or wraps? wrapped?))]
+               [else m])))
+     (if found (add-range s (sel-range (car found) (cdr found)) 'before) #t)]
+    [else (view-each s (lambda (q) (if (selected? q) q (select-word q t))))]))
+;; Every place that has the main range's text, or that is the word at the main caret.
+(define (select-all-matches c)
+  (define s (view-context-state c)) (define t (text-of c))
+  (define word? (not (selected? s)))
+  (define-values (from to) (if word? (word-range t (text-view-state-caret s)) (values (view-selection-from s) (view-selection-to s))))
+  (define sel (selection-select-matches t (rope-ref-string t from to) #:near from #:whole-word? word?))
+  (if sel (view-ranges s (selection-ranges sel) (selection-main-index sel)) #t))
+;; The main range alone; not for it when there is no other, so that Escape goes on.
+(define (one-selection c)
+  (define s (view-context-state c))
+  (and (several? s)
+       (view-move (view-move s (text-view-state-anchor s)) (text-view-state-caret s) (text-view-state-affinity s) #:extend? #t)))
+
 ;; ---- commands: editing ----------------------------------------------------------------------------
 
-;; The transaction that puts str in place of [from, to), the selection unless they are given, with the caret after it.
-(define (view-replace c str #:from [from (view-selection-from (view-context-state c))] #:to [to (view-selection-to (view-context-state c))]
-                      #:event [event 'typing])
+;; The transaction that puts str in place of [from, to), with the caret after it; unless they are given, in place of each
+;; range of the selection, with a caret after each.
+(define (view-replace c str #:from [from #f] #:to [to #f] #:event [event 'typing])
+  (define s (view-context-state c))
+  (if (or from to (not (several? s)))
+      (replace-one c str (or from (view-selection-from s)) (or to (view-selection-to s)) event)
+      (edit-each c (lambda (r _i) (list (sel-range-from r) (sel-range-to r) str)) event)))
+;; One edit for each range, all of them one transaction, so that Undo takes them back in one step and brings back every
+;; range. f: a range and its index -> (list from to string), or #f for a range that only moves with the text.
+(define (edit-each c f event) (multi-transaction (with-view-selection c) f #:annotations (signed c event)))
+(define (replace-one c str from to event)
   (make-transaction (with-view-selection c) #:changes (list (list from to str)) #:selection (selection-cursor (+ from (string-length str)))
                     #:annotations (signed c event)))
+;; The transaction that pastes str: a line to each range when there are as many of both, as copying them gave, else all of
+;; it at each.
+(define (view-paste c str)
+  (define n (selection-count (text-view-state-selection (view-context-state c))))
+  (define lines (and (> n 1) (list->vector (string-split (if (string-suffix? str "\n") (substring str 0 (sub1 (string-length str))) str)
+                                                         "\n" #:trim? #f))))
+  (if (and lines (= (vector-length lines) n))
+      (edit-each c (lambda (r i) (list (sel-range-from r) (sel-range-to r) (vector-ref lines i))) 'paste)
+      (view-replace c str #:event 'paste)))
 (define (signed c event)
   (list (cons source-annotation 'person) (cons user-event-annotation event) (cons time-annotation (view-context-time c))))
 ;; The transaction that puts str in at pos and selects it. moved: the range it was dragged from, which goes in the same
@@ -272,20 +400,33 @@
                     #:annotations (signed c 'drop)))
 ;; The document with the view's own selection, which undo then brings back.
 (define (with-view-selection c)
-  (define d (view-context-document c)) (define s (view-context-state c))
-  (define sel (selection-single (text-view-state-anchor s) (text-view-state-caret s)))
+  (define d (view-context-document c))
+  (define sel (text-view-state-selection (view-context-state c)))
   (if (equal? sel (editor-state-selection d)) d (apply-transaction d (make-transaction d #:selection sel))))
 
 (define ((delete-to where event) c)
+  (define singles (view-singles (view-context-state c)))
+  (delete-spans c (for/list ([s (in-list singles)]) (span-to-delete (with-state c s) where))
+                (if (andmap selected? singles) 'delete event)))
+;; What goes for the one range of c: its text, or with nothing selected what is between the caret and where that says.
+(define (span-to-delete c where)
   (define s (view-context-state c))
   (define caret (text-view-state-caret s))
   (cond
-    [(selected? s) (view-replace c "" #:event 'delete)]
+    [(selected? s) (span-of s)]
     [else
      (define p (where c caret))
      ;; what a fold hides beside the caret stays: only the character that shows goes
-     (define-values (from to) (if (< p caret) (values p (visible-end c p caret)) (values (visible-start c caret p) p)))
-     (if (= from to) #t (view-replace c "" #:from from #:to to #:event event))]))
+     (if (< p caret) (cons p (visible-end c p caret)) (cons (visible-start c caret p) p))]))
+(define (span-of s) (cons (view-selection-from s) (view-selection-to s)))
+;; The edit that takes out a span for each range, in their order; #t when all of them are empty.
+(define (delete-spans c spans event)
+  (define (empty-span? p) (= (car p) (cdr p)))
+  (cond
+    [(andmap empty-span? spans) #t]
+    [(null? (cdr spans)) (view-replace c "" #:from (caar spans) #:to (cdar spans) #:event event)]
+    [else (define by-index (list->vector spans))
+          (edit-each c (lambda (_r i) (define p (vector-ref by-index i)) (and (not (empty-span? p)) (list (car p) (cdr p) ""))) event)]))
 (define (visible-end c p caret) (if (= 1 (- caret p)) caret (let ([h (hidden c p caret)]) (if (and h (= (cdr h) caret)) (max p (car h)) caret))))
 (define (visible-start c caret p) (if (= 1 (- p caret)) caret (let ([h (hidden c caret p)]) (if (and h (= (car h) caret)) (min p (cdr h)) caret))))
 (define (hidden c from to)
@@ -294,15 +435,17 @@
 
 (define (move-history step)
   (lambda (c) (or (with-handlers ([exn:fail:contract? (lambda (e) #f)]) (step (view-context-document c))) #t)))
+;; What is selected, a line for each range where there are several; an empty one has none.
 (define (selected-text c)
-  (define s (view-context-state c))
-  (rope-ref-string (text-of c) (view-selection-from s) (view-selection-to s)))
+  (string-join (for/list ([s (in-list (view-singles (view-context-state c)))] #:when (selected? s))
+                 (rope-ref-string (text-of c) (view-selection-from s) (view-selection-to s)))
+               "\n"))
 (define (copy c)
-  (when (selected? (view-context-state c)) (copy-to-clipboard! (selected-text c)))
+  (when (ormap selected? (view-singles (view-context-state c))) (copy-to-clipboard! (selected-text c)))
   #t)
 (define (cut c)
   (copy c)
-  (if (selected? (view-context-state c)) (view-replace c "" #:event 'cut) #t))
+  (delete-spans c (map span-of (view-singles (view-context-state c))) 'cut))
 ;; the view asks for the clipboard's text, which the system may give only later (rally #61)
 (define (paste c) 'paste)
 ;; the view asks its #:completions, which answers on a thread of its own (rally #352)
@@ -310,14 +453,16 @@
 
 (define text-commands
   (hasheq
-   'left (arrow 'left) 'right (arrow 'right)
-   'up (rows-by (lambda (c) -1)) 'down (rows-by (lambda (c) 1))
-   'page-up (rows-by (lambda (c) (- (view-context-page c)))) 'page-down (rows-by view-context-page)
-   'word-back (lambda (c) (to c (word-back (text-of c) (text-view-state-caret (view-context-state c)))))
-   'word-forward (lambda (c) (to c (word-forward (text-of c) (text-view-state-caret (view-context-state c))) 'before))
-   'row-start row-start 'row-end row-end
+   'left (at-each-caret (arrow 'left)) 'right (at-each-caret (arrow 'right))
+   'up (at-each-caret (rows-by (lambda (c) -1))) 'down (at-each-caret (rows-by (lambda (c) 1)))
+   'page-up (at-each-caret (rows-by (lambda (c) (- (view-context-page c))))) 'page-down (at-each-caret (rows-by view-context-page))
+   'word-back (at-each-caret (lambda (c) (to c (word-back (text-of c) (text-view-state-caret (view-context-state c))))))
+   'word-forward (at-each-caret (lambda (c) (to c (word-forward (text-of c) (text-view-state-caret (view-context-state c))) 'before)))
+   'row-start (at-each-caret row-start) 'row-end (at-each-caret row-end)
    'text-start (lambda (c) (to c 0)) 'text-end (lambda (c) (to c (rope-length (text-of c)) 'before))
    'select-all select-all
+   'caret-above (caret-beside 'above) 'caret-below (caret-beside 'below)
+   'select-next-match select-next-match 'select-all-matches select-all-matches 'one-selection one-selection
    'delete-back (delete-to (lambda (c p) (flow-step (view-context-flow c) p 'back)) 'delete)
    'delete-forward (delete-to (lambda (c p) (flow-step (view-context-flow c) p 'forward)) 'delete)
    'delete-word-back (delete-to (lambda (c p) (word-back (text-of c) p)) 'delete-word)

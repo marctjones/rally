@@ -13,7 +13,7 @@
 ;; offered at the next start when the program ended without asking. The window opens where it was closed last, and Find is a
 ;; small window that stays in front of it.
 (require racket/contract/base racket/file racket/lazy-require racket/list racket/string
-         (only-in "../main.rkt" action action-id action? dock-close-edit-pane dock-close-edit? column keep-settings! dock dock-apply dock-find dock-first-group dock-insert dock-layout dock-panes dock-tab dock-tabs edit-menu row dock-select-edit-pane dock-select-edit? setting signal signal-map signal-peek signal-set! signal-update! signal? dock-split-edit text text-field text? toolbar with-transaction) "../editor.rkt" "../element.rkt" "../menu-bar.rkt" "../host/documents.rkt")
+         (only-in "../main.rkt" action action-id action? default-text-keymap dock-close-edit-pane dock-close-edit? column keep-settings! dock dock-apply dock-find dock-first-group dock-insert dock-layout dock-panes dock-tab dock-tabs edit-menu row dock-select-edit-pane dock-select-edit? setting signal signal-map signal-peek signal-set! signal-update! signal? dock-split-edit text text-field text? toolbar with-transaction) "../editor.rkt" "../element.rkt" "../menu-bar.rkt" "../host/documents.rkt")
 (provide
  (contract-out
   [make-editor (->* () (#:show-find (-> any) #:choose-path (-> (-> (or/c #f path-string?) any) any) #:keep (or/c #f string?)) editor?)]
@@ -108,6 +108,8 @@
   (define view
     (text-view (doc-state d) #:grow 1 #:name "Text" #:gutter '((numbers . 4))
                #:completions word-completions     ; the words of the text itself, in a list at the caret
+               ;; more carets, as other code editors have them; the view binds the rest of its keys itself
+               #:keymap (hash-set* (default-text-keymap) '(meta #\d) 'select-next-match '(meta shift #\l) 'select-all-matches)
                #:font (signal-map (lambda (z) (text-style #:size z)) (editor-zoom e))
                #:decorations (signal-map (lambda (marks query) (list marks (doc-colors d) (search-source (text-search query)) (line-number-source)))
                                          (doc-marks d) (editor-query e))

@@ -52,7 +52,7 @@
 ;; t is a theme value (theme.rkt) or a thunk giving one (an application's source that follows light
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
-(require racket/class racket/contract/base racket/list (only-in "color.rkt" color-with-alpha parse-color rgba-alpha) "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "drag.rkt" (only-in "keys.rkt" key-lookup key/c) "theme.rkt" "tooltip.rkt" "paint.rkt" "private/on-the-way.rkt" (only-in "motion.rkt" prop:interpolate transition-for)
+(require racket/class racket/contract/base racket/list (only-in "color.rkt" color-with-alpha parse-color relative-luminance rgba-alpha) "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "drag.rkt" (only-in "keys.rkt" key-lookup key/c) "theme.rkt" "tooltip.rkt" "paint.rkt" "private/on-the-way.rkt" (only-in "motion.rkt" prop:interpolate transition-for)
          (only-in "gfx.rkt" call-with-clip call-with-translation call-with-opacity draw-shadow! fill-rect! fill-rounded-rect! gfx?) (submod "gfx.rkt" recording)
          "effect.rkt" "material.rkt" "private/current-backend.rkt" "private/display-difference.rkt" "private/drawing-backend.rkt")
 (define real/c (and/c real? (not/c negative?)))
@@ -83,6 +83,7 @@
                       [place! (-> element? rect? real? real? symbol? (or/c 'ltr 'rtl) (values real? real?))]
                       [close! (-> element? any)])]
   [rename set-root-popups! root-set-popup-host! (-> root? (or/c #f popup-host?) void?)]
+  [root-set-backdrops! (-> root? (listof symbol?) (-> (listof backdrop?) any) void?)]
   [root-popup-damage (-> root? (listof (cons/c element? (listof rect?))))]
   [root-paint-popup! (-> root? element? frame? (listof rect?) boolean?)]
   [root-dismiss-overlays! (-> root? void?)]
@@ -155,7 +156,9 @@
 
 (struct root (element effects [effects-due #:mutable]
               [reshaped #:mutable]   ; those of effects whose filters blur or move them (reshapes?), element -> #t
-              [glazed #:mutable]     ; those of effects that have glass, element -> #t
+              [glazed #:mutable]     ; those of effects that have a glass or a behind under them, element -> which
+              [backdrops #:mutable]  ; what the host was last told to lay behind the window (tell-backdrops!)
+              [backdrop-host #:mutable]   ; what tells it, or #f, with the names it has: (cons names proc)
               [slow #:mutable]       ; how many frames with glass in a row were over budget; at slow-frames it stays (time-glass!)
               [width #:mutable] [height #:mutable] [scale #:mutable] [theme #:mutable] request
               [damage #:mutable] [differing #:mutable] [surface #:mutable] [focus #:mutable] [focus-awaited? #:mutable] [hover #:mutable] [capture #:mutable]
@@ -237,7 +240,7 @@
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void] #:clock [clock current-inexact-milliseconds])
   (check-free! 'make-root el)
-  (define r (root el (make-weak-hasheq) '() (hasheq) (hasheq) 0 w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) #t clock #f #f (hasheq) #f '() '() '() #f #f #f '() '() #f))
+  (define r (root el (make-weak-hasheq) '() (hasheq) (hasheq) '() #f 0 w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) #t clock #f #f (hasheq) #f '() '() '() #f #f #f '() '() #f))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
@@ -318,10 +321,12 @@
 ;; filters: resolved, without the fades, which are in opacity. moving?: opacity or filters are on their way, so its picture
 ;; is kept from frame to frame and drawn again only when what is in it is another (rally #303). offset: how far from its place it
 ;; is drawn while it moves there (rally #359); unlike a filter's shift, the pointer and assistive technology know nothing of it.
-;; under: what a material (material.rkt) puts under all that the element draws, a glass or a ground, or #f.
+;; under: what a material (material.rkt) puts under all that the element draws, a glass, a ground or a
+;; behind, or #f.
 (struct effect (shadows radius overflow opacity filters moving? offset under) #:transparent)
 (struct glass (radius sigma saturation tint) #:transparent)
 (struct ground (radius paint) #:transparent)
+(struct behind (radius name dark?) #:transparent)   ; the system's, behind the window, by name
 (define no-offset '(0 . 0))
 (define no-effect (effect '() 0 0 1 '() #f no-offset #f))
 (define (offset? fx) (not (equal? (effect-offset fx) no-offset)))
@@ -417,19 +422,27 @@
      (define radius
        (let ([v (theme-value t (if (type-property type 'radius) (property el 'radius) (hash-ref (element-style-map el) 'radius 0)))])
          (if (real? v) (max 0 v) 0)))
+     (define features (drawing-backend-features (current-drawing-backend)))
+     (define top (element-root el))
+     (define surfaced? (and (memq top (root-surfaced r)) #t))
      (case (material-shown m #:plain? (or (theme-axis t 'reduced-transparency?) (memq (theme-axis t 'scheme) '(high-contrast high-contrast-light)))
-                           #:system '()
+                           ;; over the window's own content the system's would show what is behind it all, like a hole
+                           #:system (if (and (root-backdrop-host r) (memq 'clear features) (or surfaced? (eq? top (root-element r))))
+                                        (car (root-backdrop-host r))
+                                        '())
                            ;; under what is in a popup of the host's there is nothing of the window's
-                           #:blurs? (and (memq 'blur (drawing-backend-features (current-drawing-backend)))
-                                         (not (memq (element-root el) (root-surfaced r))))
+                           #:blurs? (and (memq 'blur features) (not surfaced?))
                            #:slow? (>= (root-slow r) slow-frames))
        [(glass)
         (define-values (sigma saturation colour) (material-glass m))
         (glass radius sigma saturation (color-scaled (tint-color colour) (tint-amount colour)))]
+       [(system) (behind radius (material-source m) (dark-theme? t))]
        [else
         (define paint (and (not own?) (theme-value t (material-fallback m))))
         (and paint (ground radius paint))])]
     [else #f]))
+;; whether t is a dark theme: what the system lays is to be as dark, also when the system's own look is light
+(define (dark-theme? t) (< (relative-luminance (theme-color t 'window)) 1/5))
 (define (color-scaled c amount)
   (define ink (parse-color c))
   (color-with-alpha ink (* amount (rgba-alpha ink))))
@@ -511,18 +524,18 @@
 
 ;; el has other glass, or none any more, or another ground. Its painter asks for 'glass (controls/base.rkt's element-look).
 (define (note-under! r el under)
-  (define glass-now? (glass? under))
+  (define glass-now? (or (glass? under) (behind? under)))
+  (set-root-glazed! r (if glass-now? (hash-set (root-glazed r) el under) (hash-remove (root-glazed r) el)))
   (unless (eq? glass-now? (element-datum el 'glass #f))
     (if glass-now? (hash-set! (element-data el) 'glass #t) (hash-remove! (element-data el) 'glass))
-    (set-root-glazed! r (if glass-now? (hash-set (root-glazed r) el #t) (hash-remove (root-glazed r) el)))
     (invalidate! el '(paint)))
   (note-damage! r el))
 ;; Damage in the window, grown until each glass is in one of the rectangles, with its reach, or in none.
 (define (with-glass r rects window)
   (define panes
-    (for*/list ([el (in-hash-keys (root-glazed r))] #:when (element-shown? el)
+    (for*/list ([(el under) (in-hash (root-glazed r))] #:when (and (glass? under) (element-shown? el))
                 [shown (in-value (rect-intersect (carried r el (element-bounds el) #f) window))] #:unless (rect-empty? shown))
-      (rect-intersect (grown shown (* 3 (glass-sigma (effect-under (effect-of r el))))) window)))
+      (rect-intersect (grown shown (* 3 (glass-sigma under))) window)))
   (define (meets? q pane) (not (rect-empty? (rect-intersect q pane))))
   (define (holds? q pane)     ; but for what rounding leaves
     (define both (rect-intersect q pane))
@@ -535,6 +548,26 @@
             rects
             (cons (foldl rect-union pane touching) apart))))
     (if (eq? next rects) rects (grow (merge-damage next)))))
+;; The system's glass, which the host lays behind the window where the frame is clear (host/backdrop.rkt). names: what it has.
+(define (root-set-backdrops! r names show!)
+  (set-root-backdrop-host! r (cons names show!))
+  (root-theme-changed! r))
+(define (tell-backdrops! r)
+  (define host (root-backdrop-host r))
+  (when host
+    (define window (rect 0 0 (root-width r) (root-height r)))
+    (define now
+      (sort (for*/list ([(el under) (in-hash (root-glazed r))] #:when (and (behind? under) (element-shown? el))
+                        [popup? (in-value (and (memq (element-root el) (root-surfaced r)) #t))]
+                        [all (in-value (carried r el (element-bounds el) #f))]
+                        [shown (in-value (if popup? all (rect-intersect all window)))] #:unless (rect-empty? shown))
+              ;; in the window the frame is clear in the corners too, so the host fills them
+              (backdrop (behind-name under) shown (if popup? (behind-radius under) 0) (behind-dark? under) popup?))
+            (lambda (a b) (or (< (rect-y a) (rect-y b)) (and (= (rect-y a) (rect-y b)) (< (rect-x a) (rect-x b)))))
+            #:key backdrop-rect))
+    (unless (equal? now (root-backdrops r))
+      (set-root-backdrops! r now)
+      ((cdr host) now))))
 ;; ms: how long a frame with glass took to paint. After slow-frames of them in a row over budget the window has fallbacks.
 (define slow-frames 3)
 (define glass-budget 40)
@@ -875,6 +908,7 @@
   (end-drag! r #f)
   (for ([el (in-list (root-surfaced r))]) (leave-surface! r el))
   (set-root-overlays! r '())
+  (when (pair? (root-backdrops r)) (set-root-backdrops! r '()) ((cdr (root-backdrop-host r)) '()))
   (set-root-wakes! r (hasheq))
   (set-root-moving! r (hasheq))
   (settle! r)
@@ -956,6 +990,7 @@
   (settle-effects! r)
   (set-root-resized?! r #f)
   (settle-past-clips! r)
+  (tell-backdrops! r)
   (for ([h (in-list (root-frame-hooks r))]) (h r))
   (damage-differences! r)
   (define window (rect 0 0 (root-width r) (root-height r)))
@@ -1044,7 +1079,7 @@
   (in-frame r (lambda ()
     (define began (current-inexact-milliseconds))
     (define painted? (paint-on! frame (lambda (g) (paint-root! r g rects))))
-    (unless (hash-empty? (root-glazed r)) (time-glass! r (- (current-inexact-milliseconds) began)))
+    (when (for/or ([under (in-hash-values (root-glazed r))]) (glass? under)) (time-glass! r (- (current-inexact-milliseconds) began)))
     (end-work! r)
     painted?)))
 (define (paint-root! r g rects)
@@ -1173,6 +1208,7 @@
           (define-values (left top) (values (+ x (rect-x o)) (+ y (rect-y o))))
           (cond
             [(glass? under) (draw-glass! g left top (rect-w o) (rect-h o) (glass-radius under) (glass-sigma under) (glass-saturation under) (glass-tint under))]
+            [(behind? under) (draw-clear! g left top (rect-w o) (rect-h o))]
             [(zero? (ground-radius under)) (fill-rect! g (ground-paint under) left top (rect-w o) (rect-h o))]
             [else (fill-rounded-rect! g (ground-paint under) left top (rect-w o) (rect-h o) (ground-radius under))]))
         ;; damage is reckoned from bounds, so what an element that shows part of its content draws ends at its own (rally #199), or as far out as it says

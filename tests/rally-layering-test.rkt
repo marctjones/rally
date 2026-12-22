@@ -74,6 +74,7 @@
    "keys.rkt" 1
    "drag.rkt" 1
    "host/service.rkt" 1
+   "host/backdrop.rkt" 1
    "host/print-service.rkt" 1
    "host/global-keys.rkt" 1
    "clipboard.rkt" 1
@@ -101,6 +102,7 @@
    "item-source.rkt" 2
    "grid-source.rkt" 2
    "menu-bar.rkt" 2
+   "host/notifications.rkt" 2
    "edit-menu.rkt" 2
    "dock-layout.rkt" 2
    "private/dock-geometry.rkt" 2

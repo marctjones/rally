@@ -2574,6 +2574,7 @@ menu command, say. Where elements were made is known only in a program run with 
 inspector, or @racket[#f].}
 
 @include-section["application.scrbl"]
+@include-section["services.scrbl"]
 
 @section[#:tag "module-rally-editor"]{Editing text: @racketidfont{rally/editor}}
 @defmodule[rally/editor]
@@ -2625,7 +2626,7 @@ and @racket[scroll-bar].}
 @deftogether[(@defproc[(text-view-document [view text-view?]) editor-state?]
               @defproc[(text-view-selection [view text-view?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]
               @defproc[(text-view-state-of [view text-view?]) text-view-state?])]{What the view shows now. The selection
-is its fixed end and its caret, equal when nothing is selected.}
+is its fixed end and its caret, equal when nothing is selected; of several (@secref["text-selections"]) it is the main one.}
 @defproc[(text-view-select! [view text-view?] [anchor exact-nonnegative-integer?] [caret exact-nonnegative-integer?]) any]{
 Selects from @racket[anchor] to @racket[caret] and shows the caret.}
 @defproc[(text-view-scroll-to! [view text-view?] [position exact-nonnegative-integer?]) any]{
@@ -2659,6 +2660,7 @@ characters they were at, and so they do when that edit is undone.}
 
 @include-section["text-overlay.scrbl"]
 @include-section["text-completion.scrbl"]
+@include-section["text-selections.scrbl"]
 
 @subsection[#:tag "text-decorations"]{Decorating a text}
 @declare-exporting[rally/editor]
@@ -2809,7 +2811,8 @@ its own.
 @racket['row-start], @racket['row-end], @racket['text-start], @racket['text-end], @racket['select-all],
 @racket['delete-back], @racket['delete-forward], @racket['delete-word-back], @racket['delete-word-forward],
 @racket['delete-to-row-start], @racket['new-line], @racket['undo], @racket['redo], @racket['copy], @racket['cut],
-@racket['paste] and @racket['complete]. The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
+@racket['paste], @racket['complete], and those of @secref["text-selections"]: @racket['caret-above],
+@racket['caret-below], @racket['select-next-match], @racket['select-all-matches] and @racket['one-selection]. The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
 when @racket[call-with-clipboard-text] gives it. The @racket['complete] command returns @racket['complete]: the view then asks
 its @racket[#:completions] (@secref["text-completion"]). No key is bound to it.}
 @defstruct*[view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
@@ -2819,27 +2822,32 @@ text as laid out, the rows in a page, whether to extend the selection, and the e
 @racket[#f] (not for this command, so the key goes on).}
 @defproc[(view-replace [c view-context?] [text string?] [#:from from exact-nonnegative-integer? _selection-start]
                        [#:to to exact-nonnegative-integer? _selection-end] [#:event event symbol? 'typing]) transaction?]{
-The edit that puts @racket[text] in place of a range, the selection when none is given, and the caret after it.}
+The edit that puts @racket[text] in place of a range, and the caret after it. When none is given, it goes in place of each
+range of the selection, with a caret after each.}
 @defproc[(view-drop [c view-context?] [text string?] [pos exact-nonnegative-integer?]
                     [#:moved moved (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)) #f]) transaction?]{
 The edit that puts @racket[text] in at @racket[pos] and selects it. When it was dragged from this same text, @racket[moved] is
 the range it came from, which goes in the same edit; @racket[pos] is not inside it.}
 @defproc[(view-move [state text-view-state?] [pos exact-nonnegative-integer?] [affinity affinity/c 'after]
                     [#:extend? extend? any/c #f] [#:goal-x goal-x (or/c #f real?) #f]) text-view-state?]{The state with
-the caret at @racket[pos], and the selection's other end left behind when @racket[extend?].}
+the main caret at @racket[pos], its selection's other end left behind when @racket[extend?], and no other range.}
 @defproc[(key->command [keymap text-keymap/c] [key key/c] [mods (listof symbol?)])
          (values (or/c #f procedure?) boolean?)]{The command a key runs, and whether it extends the selection.}
 @defproc[(word-range [text rope?] [pos exact-nonnegative-integer?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]{
 The word at a position, or the run of spaces or other signs there.}
 @deftogether[(@defstruct*[text-view-state ([top exact-nonnegative-integer?] [offset (>=/c 0)] [scroll-x (>=/c 0)]
-                                           [anchor exact-nonnegative-integer?] [caret exact-nonnegative-integer?]
-                                           [affinity affinity/c] [goal-x (or/c #f real?)] [preedit (or/c #f preedit?)])]
+                                           [selection selection?] [affinity affinity/c] [goal-x (or/c #f real?)]
+                                           [others (hash/c exact-nonnegative-integer? (cons/c affinity/c (or/c #f real?)))]
+                                           [preedit (or/c #f preedit?)])]
+              @defproc[(text-view-state-anchor [state text-view-state?]) exact-nonnegative-integer?]
+              @defproc[(text-view-state-caret [state text-view-state?]) exact-nonnegative-integer?]
               @defstruct*[preedit ([text string?] [start exact-nonnegative-integer?] [length exact-nonnegative-integer?])]
               @defthing[initial-text-view-state text-view-state?])]{Where one view is: the row at its top, by a
-position in it and the distance scrolled past its start; how far it is scrolled sideways; the selection; the x that Up
-and Down keep to; and an input method's composition.}
+position in it and the distance scrolled past its start; how far it is scrolled sideways; the selection; the side
+of its position the main caret is drawn on, and the x that Up and Down keep it to; the same two for the other carets, by position;
+and an input method's composition. The anchor and the caret are the main range's.}
 @deftogether[(@defproc[(view-selection-from [state text-view-state?]) exact-nonnegative-integer?]
-              @defproc[(view-selection-to [state text-view-state?]) exact-nonnegative-integer?])]{The selection's ends in
+              @defproc[(view-selection-to [state text-view-state?]) exact-nonnegative-integer?])]{The main range's ends in
 the text's order.}
 @defproc[(view-map [state text-view-state?] [c changes?]) text-view-state?]{The state after the text changed under it.}
 @deftogether[(@defproc[(view-scroll [state text-view-state?] [flow text-flow?] [dy real?] [height (>=/c 0)]) text-view-state?]

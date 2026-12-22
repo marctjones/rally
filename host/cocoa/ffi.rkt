@@ -14,9 +14,12 @@
 ;;       block, and what it needs, live until it has run once
 ;;   (file-block proc)         a block for a reader of files: (proc path), path #f for one that failed, once for each file. It
 ;;       may be called while Racket waits for events. The block lives until proc has answered #f
+;;   (consent-block proc)      a block for a handler that takes a BOOL and an error, called from any thread: (proc yes? problem),
+;;       problem a string or #f
+;;   (call-block block type arg ...)   calls a block that AppKit gave; type: a _fun type whose first argument is the block
 (require ffi/unsafe ffi/unsafe/atomic ffi/unsafe/objc ffi/unsafe/define "../native/callback.rkt" (for-syntax racket/base))
 (provide (except-out (all-from-out ffi/unsafe/objc) define-objc-class objc-block)
-         guarded define-callback-class completion-block file-block
+         guarded define-callback-class completion-block file-block consent-block call-block
          define-appkit define-foundation define-cf define-cg define-carbon
          _CGFloat _NSInteger _NSUInteger
          (struct-out NSPoint) _NSPoint (struct-out NSSize) _NSSize (struct-out NSRect) _NSRect
@@ -108,6 +111,17 @@
                 (guarded (void)
                   (unless (proc (and url (not problem) (ns->string (tell url path)))) (hash-remove! blocks keep))))
               #:keep keep))
+(define (consent-block proc)
+  (define keep (box null))
+  (hash-set! blocks keep #t)
+  (objc-block (_fun #:atomic? #t #:async-apply (lambda (f) (f)) #:keep keep _pointer _BOOL _id -> _void)
+              (lambda (block yes? problem)
+                (hash-remove! blocks keep)
+                (guarded (void) (proc yes? (and problem (with-autorelease (ns->string (tell problem localizedDescription)))))))
+              #:keep keep))
+;; A block's function is its third word, after its class and its flags.
+(define (call-block block type . arguments)
+  (apply (cast (ptr-ref block _pointer 2) _pointer type) block arguments))
 
 ;; ---- keys -------------------------------------------------------------------------------------------
 

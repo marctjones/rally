@@ -253,6 +253,9 @@
    ;; its painter has its own colours (tooltip.rkt); this is its shadow
    'tooltip
    (element-style [shadow 'shadow-card shadow-radius 'radius-md])
+   ;; for a program's own panel at the side of a window, (column #:style 'sidebar ...): the system's glass, where it has any
+   'sidebar
+   (element-style [background (material 'sidebar #:fallback 'surface)])
    ;; a list in a popup (a choice's): a surface with a border
    'popup-list
    (element-style #:for popup-list

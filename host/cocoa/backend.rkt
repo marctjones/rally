@@ -14,7 +14,8 @@
 ;;
 ;; Instantiating this module opens AppKit, so only host/window.rkt loads it, on macOS.
 (require ffi/unsafe (only-in "../../private/current-backend.rkt" current-drawing-backend) (only-in "../../private/drawing-backend.rkt" drawing-backend-features frame-wide frame-high frame-scale)
-         "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt" "print.rkt" "drag.rkt" "pasteboard.rkt" (only-in "global-keys.rkt" cocoa-global-keys)
+         "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt" "print.rkt" "drag.rkt" "pasteboard.rkt" (only-in "global-keys.rkt" cocoa-global-keys) (only-in "notifications.rkt" cocoa-notifications)
+         "backdrop.rkt" (only-in "../../material.rkt" backdrop-rect backdrop-popup?)
          "../../geom.rkt" "../../system-look.rkt" "../../drag.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "../native/backend.rkt" "../native/placement.rkt" "../native/turns.rkt" "../native/frame-clock.rkt"
          (only-in ffi/unsafe/custodian register-custodian-shutdown) "secure-input.rkt")
 (provide cocoa-backend use-private-pasteboard! window-ns-view window-ns-window window-composition window-presented-argb
@@ -651,6 +652,17 @@
       (release-presenter! (popup-presenter p))
       (tellv panel release))))
 
+;; What a backdrop of w's lies behind: the window, or the popup that holds the middle of it.
+(define (place-of-backdrop w b)
+  (define r (backdrop-rect b))
+  (define-values (mx my) (values (+ (rect-x r) (/ (rect-w r) 2)) (+ (rect-y r) (/ (rect-h r) 2))))
+  (define p
+    (and (backdrop-popup? b)
+         (findf (lambda (p) (rect-contains? (rect (popup-x p) (popup-y p) (popup-w p) (popup-h p)) mx my)) (window-popups w))))
+  (cond [p (values (popup-ns-panel p) (popup-ns-view p) (popup-x p) (popup-y p))]
+        [(or (window-closed? w) (backdrop-popup? b)) (values #f #f #f #f)]
+        [else (values (window-ns-window w) (window-ns-view w) 0 0)]))
+
 ;; Each window has a clock of its own, since two may be on displays that refresh at different rates.
 (define (request-frame! w) (unless (window-closed? w) (clock-request! (window-clock w) w)))
 
@@ -859,5 +871,6 @@
              (with-autorelease
                (tellv (window-ns-window w) setRepresentedURL: (and path (tell NSURL fileURLWithPath: #:type _NSString path)))))
            resize! set-secure-input!
-           (list cocoa-clipboard cocoa-global-keys
+           (list cocoa-clipboard cocoa-global-keys cocoa-notifications
+                 (make-cocoa-backdrops place-of-backdrop)
                  (cocoa-print-service queue-event! (lambda (w) (and (not (window-closed? w)) (window-ns-window w)))))))
