@@ -232,6 +232,11 @@ then @racket[b]. @racket[(changes-new-length a)] must be @racket[(changes-length
 @defproc[(changes-compose* [len exact-nonnegative-integer?] [cs (listof changes?)]) changes?]{
 The composition of @racket[cs] in order, starting from a document of @racket[len] characters. With no
 change sets it is @racket[(changes-empty len)].}
+@defproc[(changes-rebase [a changes?] [b changes?]) (values changes? changes?)]{
+Two changes made to one document apart from each other, as when a program edits a text a person is editing: @racket[a]
+as a change of the document @racket[b] gives, and @racket[b] as a change of the document @racket[a] gives. Doing
+@racket[b] and then the first is doing @racket[a] and then the second. What both delete is deleted once, and
+what either inserts is kept, also inside what the other deletes. Of two insertions at one place @racket[a]'s comes first.}
 @defproc[(changes-map-pos [c changes?] [pos exact-nonnegative-integer?]
                           [#:side side (or/c 'before 'after) 'before]) exact-nonnegative-integer?]{
 Where the position @racket[pos] of the old document is in the new one. @racket[pos] must be at most
@@ -265,6 +270,11 @@ A replacement section: it deletes @racket[del] characters of the old document an
 (define b (changes-single 5 0 0 ">"))
 (text->string (changes-apply (changes-compose a b) (string->text "xyz")))
 (equal? (changes-compose* 3 (list a b)) (changes-compose a b))
+(define mine (changes-single 3 1 2 "MINE"))
+(define theirs (changes-single 3 3 3 " theirs"))
+(define-values (mine* theirs*) (changes-rebase mine theirs))
+(text->string (changes-apply mine* (changes-apply theirs (string->text "xyz"))))
+(text->string (changes-apply theirs* (changes-apply mine (string->text "xyz"))))
 (list (changes-touches? c 5) (changes-touches? c 12) (changes-empty? (changes-empty 4)))]
 
 @section[#:tag "markers"]{Markers and selections}
@@ -468,8 +478,9 @@ type of its own, and types are compared with @racket[eq?].}
 @defthing[user-event-annotation annotation-type?]{What the person did: @racket['typing],
 @racket['delete], @racket['paste], @racket['undo], @racket['redo], or the name of a command.}
 @defthing[add-to-history-annotation annotation-type?]{Whether the undo history is to record the
-transaction. With the value @racket[#f] the history extension does not record it. Because the steps
-recorded so far are then for another document, it forgets them as well.}
+transaction. With the value @racket[#f] it is no step, for a change the person did not make: a program's, or
+someone else's. Undo then takes back the person's own steps and leaves the change in the text. To load another
+document, make a new editor state, which starts with nothing to undo.}
 @defthing[time-annotation annotation-type?]{A time in milliseconds. The history extension uses it to
 join typing into one undo step. Without it no step joins the one before.}
 
@@ -549,37 +560,44 @@ The undo tree works on change sets. Undo applies the inverse of the last change,
 an undo starts a new branch instead of discarding the undone one. A @deftech{history} is an immutable
 value: a table of nodes by number, and the current node. Node 0 is the document as it was opened. Every
 other node holds the change from its parent's document to its own, the inverse, the selections before
-and after (any values), and a time. Each node remembers the child it was last left by, so redo after an
+and after, and a time. Each node remembers the child it was last left by, so redo after an
 undo goes back down the same branch, and a caller may name another child to take a different branch.
 
 Grouping, which makes consecutive typing one step, composes the new change into the current node. It is
 refused once the node has children, so a branch is never rewritten.
 
+A change that is no step, such as a program's, is given to @racket[history-map]. It becomes part of every
+node's document, and undo and redo leave it there. A step is then done and undone as far as it still can be: what
+a program deleted does not come back when the person's typing of it is redone, and a step with nothing left to do is passed over.
+
 @subsection{The tree}
 
 @defproc[(history? [v any/c]) boolean?]{Whether @racket[v] is a history.}
 @defthing[empty-history history?]{A history with only the root.}
-@defproc[(history-record [h history?] [c changes?] [inv changes?]
-                         [#:selection-before selection-before any/c #f]
-                         [#:selection-after selection-after any/c #f]
+@defproc[(history-record [h history?] [c changes?] [t text?]
+                         [#:selection-before selection-before (or/c selection? #f) #f]
+                         [#:selection-after selection-after (or/c selection? #f) #f]
                          [#:time time real? 0]
                          [#:group? group? any/c #f]) history?]{
-@racket[h] with the change @racket[c] and its inverse @racket[inv] made at the current node, as a new
-current node. With a true @racket[group?], and when the current node is not the root and has no
+@racket[h] with the change @racket[c] made to @racket[t], the current node's text, as a new current node. With a true @racket[group?], and when the current node is not the root and has no
 children, @racket[c] is added to that node's step instead. A change set that changes nothing is not
 recorded.}
-@defproc[(history-undo [h history?])
-         (values (or/c history? #f) (or/c changes? #f) any/c)]{
-The history one step up, the change to apply to undo the step, and the selection to restore. All three
-are @racket[#f] at the root.}
-@defproc[(history-redo [h history?] [child (or/c exact-nonnegative-integer? #f) #f])
-         (values (or/c history? #f) (or/c changes? #f) any/c)]{
-The history one step down, the change to apply, and the selection to restore. The step is to the
+@defproc[(history-map [h history?] [c changes?]) history?]{
+@racket[h] after the current node's text was changed by @racket[c], which is no step and is never undone. Each step is
+adjusted when undo or redo comes to it, so this costs little however many steps there are.}
+@defproc[(history-undo [h history?] [t text?])
+         (values (or/c history? #f) (or/c changes? #f) (or/c selection? #f))]{
+The history one step up, the change to apply to @racket[t], the current node's text, to undo the step, and the
+selection to restore. All three are @racket[#f] when there is nothing to undo.}
+@defproc[(history-redo [h history?] [t text?] [child (or/c exact-nonnegative-integer? #f) #f])
+         (values (or/c history? #f) (or/c changes? #f) (or/c selection? #f))]{
+The history one step down, the change to apply to @racket[t], the current node's text, and the selection to restore. The step is to the
 @racket[child] node, or, when it is @racket[#f], to the child the current node was last left by. All
 three are @racket[#f] when there is nothing to redo. Raises @racket[exn:fail:contract] when
 @racket[child] is not a child of the current node.}
-@defproc[(history-can-undo? [h history?]) boolean?]{Whether the current node is not the root.}
-@defproc[(history-can-redo? [h history?]) boolean?]{Whether the current node has children.}
+@defproc[(history-can-undo? [h history?]) boolean?]{Whether a step above the current node has something to undo.}
+@defproc[(history-can-redo? [h history?]) boolean?]{Whether a step below the current
+node, down the branch last left, has something to redo.}
 @defproc[(history-current [h history?]) exact-nonnegative-integer?]{The number of the current node.}
 @defproc[(history-children [h history?] [id exact-nonnegative-integer? (history-current h)])
          (listof exact-nonnegative-integer?)]{The children of node @racket[id], oldest first.}
@@ -591,15 +609,15 @@ included.}
 @examples[#:eval ev
 (define c1 (changes-single 0 0 0 "a"))
 (define c2 (changes-single 1 1 1 "b"))
-(define h1 (history-record empty-history c1 (changes-invert c1 empty-text)))
-(define h2 (history-record h1 c2 (changes-invert c2 (string->text "a"))))
+(define h1 (history-record empty-history c1 empty-text))
+(define h2 (history-record h1 c2 (string->text "a")))
 (list (history-current h2) (history-can-undo? h2) (history-can-redo? h2))
-(define-values (h-up undo-change sel) (history-undo h2))
+(define-values (h-up undo-change sel) (history-undo h2 (string->text "ab")))
 (list (history-current h-up) (history-can-redo? h-up))
-(define-values (h-down redo-change sel2) (history-redo h-up))
+(define-values (h-down redo-change sel2) (history-redo h-up (string->text "a")))
 (history-current h-down)
 (define c3 (changes-single 1 1 1 "c"))
-(define h3 (history-record h-up c3 (changes-invert c3 (string->text "a"))))
+(define h3 (history-record h-up c3 (string->text "a")))
 (history-children h-up)
 (history-node-count h3)]
 
@@ -643,7 +661,12 @@ is a step of its own however soon it comes.}
 (code:line (editor-state-string e2) (code:comment "one undo takes back all of them"))
 (undo-transaction e2)
 (define e3 (type (state-dispatch e2 (history-boundary-transaction e2)) "x" 0 400))
-(history-children (state-history e3) 0)]
+(history-children (state-history e3) 0)
+(code:comment "a program's change stays when the person's typing is undone")
+(define e4 (state-dispatch e1 (make-transaction e1 #:changes '((0 0 "# ") (2 2 "-"))
+                                                #:annotations (list (cons add-to-history-annotation #f)))))
+(editor-state-string e4)
+(editor-state-string (state-dispatch e4 (undo-transaction e4)))]
 
 @section[#:tag "properties"]{Text properties}
 @declare-exporting[rally/rally-text/main]

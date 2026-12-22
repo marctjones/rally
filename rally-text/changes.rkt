@@ -25,7 +25,7 @@
 (require racket/list "rope.rkt")
 (provide changes? changes changes-single changes-empty
          changes-between changes-length changes-new-length changes-empty?
-         changes-apply changes-invert changes-compose changes-compose*
+         changes-apply changes-invert changes-compose changes-compose* changes-rebase
          changes-map-pos changes-touches? changes-replacements changes-sections
          (struct-out rep))
 
@@ -179,6 +179,41 @@
        (loop ai (+ aoff* n) bi (+ boff* n) acc*)])))
 
 (define (changes-compose* len cs) (for/fold ([acc (changes-empty len)]) ([c (in-list cs)]) (changes-compose acc c)))
+
+;; ---- rebase ---------------------------------------------------------------------------------------
+
+;; a and b are two changes of one document. a as a change of the document b gives, and b as a change of the
+;; document a gives: b then a* and a then b* give the same text. What both delete is deleted once, what either
+;; inserts is kept, also inside what the other deletes, and of two insertions at one place a's comes first.
+;; Walks the document both start from, by the characters each keeps or deletes; a replacement's insertion is
+;; taken before its deletion.
+(define (changes-rebase a b)
+  (unless (= (changes-len a) (changes-len b))
+    (raise-arguments-error 'changes-rebase "the change sets are for documents of different lengths"
+                           "first" (changes-len a) "second" (changes-len b)))
+  ;; The sections left, with every insertion a section of its own (a string), and a deletion (rep n "" 0).
+  (define (parts c)
+    (for/fold ([acc '()] #:result (reverse acc)) ([s (in-vector (changes-sections-vec c))])
+      (cond [(not (rep? s)) (cons s acc)]
+            [else (define acc* (if (string=? (rep-ins s) "") acc (cons (rep-ins s) acc)))
+                  (if (zero? (rep-del s)) acc* (cons (rep (rep-del s) "" 0) acc*))])))
+  (define (size s) (if (rep? s) (rep-del s) s))
+  (define (less l n)     ; l without the first n characters of its first section
+    (define left (- (size (car l)) n))
+    (cond [(zero? left) (cdr l)] [(rep? (car l)) (cons (rep left "" 0) (cdr l))] [else (cons left (cdr l))]))
+  (let loop ([as (parts a)] [bs (parts b)] [a* '()] [b* '()])
+    (cond
+      [(and (pair? as) (string? (car as)))
+       (loop (cdr as) bs (add-rep a* 0 (car as)) (add-keep b* (string-length (car as))))]
+      [(and (pair? bs) (string? (car bs)))
+       (loop as (cdr bs) (add-keep a* (string-length (car bs))) (add-rep b* 0 (car bs)))]
+      [(null? as) (values (finish a*) (finish b*))]
+      [else
+       (define n (min (size (car as)) (size (car bs))))
+       (define a-del? (rep? (car as))) (define b-del? (rep? (car bs)))
+       (loop (less as n) (less bs n)
+             (cond [b-del? a*] [a-del? (add-rep a* n "")] [else (add-keep a* n)])
+             (cond [a-del? b*] [b-del? (add-rep b* n "")] [else (add-keep b* n)]))])))
 
 ;; ---- mapping --------------------------------------------------------------------------------------
 
