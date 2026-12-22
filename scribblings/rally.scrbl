@@ -1736,7 +1736,7 @@ controls, one stop in the Tab order; the arrow keys move along it. An @tech{acti
 that a narrow toolbar has no room for are in a menu behind a More button at its end. The button
 shows the action's icon, named by its title, or the title when it has none. An action that is on or off is a
 toggle that shows the action's state; pressing it runs the action. A press on an action's button leaves the focus where it
-is, so a Copy button copies from the text field the person is in. A submenu (@racket[submenu]) is a button
+is, so a Copy button copies from the text field the person is in, and is dimmed while that has nothing to copy. A submenu (@racket[submenu]) is a button
 with its title that opens its menu below it.}
 @defproc[(toolbar? [v any/c]) boolean?]{}
 @defproc[(toolbar-separator [#:orientation orientation (or/c 'vertical 'horizontal) 'vertical])
