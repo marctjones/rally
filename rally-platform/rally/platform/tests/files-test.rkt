@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The files service on the system's own backend (FSEvents, inotify or ReadDirectoryChangesW; the
 ;; Trash, the freedesktop trash or the Recycle Bin), the same checks on every OS, plus the test backend.
-(require rackunit racket/file racket/list racket/async-channel rally/platform/files)
+(require rackunit racket/file racket/list racket/async-channel net/url-string rally/platform/files)
 
 (define (temp-dir) (make-temporary-directory "rally-platform-~a"))
 
@@ -139,6 +139,26 @@
   (define f (make-temporary-file))
   (check-false (cloud-only? f))
   (delete-file f))
+
+(test-case "a document is opened; what would run is not, by path or by url"
+  (define-values (b ctl) (make-test-files-backend))
+  (parameterize ([current-files-backend b])
+    (define dir (temp-dir))
+    (define (file! name) (define f (build-path dir name)) (display-to-file "a" f) f)
+    (define note (file! "a note.txt"))
+    (define program (file! "program.jar"))             ; one that every system runs
+    (define (url f) (url->string (path->url f)))
+    (open-file note)
+    (open-url (url note))
+    (check-exn #rx"would run it" (lambda () (open-file program)))
+    (check-exn #rx"would run it" (lambda () (open-url (url program))))
+    (check-exn #rx"with its scheme" (lambda () (open-url (path->string program))))
+    (check-exn #rx"with its scheme" (lambda () (open-url "-a Terminal")))
+    (check-exn #rx"of this computer" (lambda () (open-url "file://elsewhere/share/a.txt")))
+    (check-true (runs-when-opened? program))
+    (check-false (runs-when-opened? note))
+    (check-equal? (test-files-calls ctl) (list (list 'open-file note) (list 'open-file note)))
+    (delete-directory/files dir)))
 
 (test-case "the test backend records calls and delivers changes"
   (define-values (b ctl) (make-test-files-backend))

@@ -2,7 +2,8 @@
 ;; File Manager (demo/apps/file-manager.rkt) in a window of the headless host, over a temporary folder: the tree, the list,
 ;; the orders, a folder that is slow and one that cannot be read. How it sorts and writes sizes is tested in the module.
 (void (putenv "RALLY_HOST" "headless"))
-(require rackunit racket/file "../demo/apps/file-manager.rkt" "../host/window.rkt" "../test.rkt" "../accessibility.rkt" "../drag.rkt" "../element.rkt")
+(require rackunit racket/file "../demo/apps/file-manager.rkt" "../host/window.rkt" "../test.rkt" "../accessibility.rkt" "../drag.rkt" "../element.rkt"
+         "../rally-platform/rally/platform/files.rkt")
 
 ;; top: letters (old (attic (box.txt)), new.txt), pictures (empty), big.bin, a.txt, .hidden
 (define (call-in-window proc #:read [read read-folder])
@@ -72,6 +73,24 @@
     (check-equal? (length (files w)) 5)
     (press! w '(meta #\c))
     (check-equal? (wait-for-answer request-clipboard-text) (path->string (simplify-path (build-path top "big.bin"))))))
+
+(test-case "a double click opens a document, and says why it does not run a program"
+  (define-values (system said) (make-test-files-backend))        ; a stand-in: nothing is opened
+  (parameterize ([current-files-backend system])
+    (with-files (w top)
+      (display-to-file "" (build-path top "tool.jar"))
+      (until w "the first folder" (lambda () (or (says? w "4 items") (says? w "5 items"))))
+      (press! w '(meta #\r))
+      (until w "the program too" (lambda () (says? w "5 items")))
+      (click! (file w "tool.jar") #:clicks 2)
+      (until w "the reason" (lambda () (says? w "tool.jar is a program, and is not run from here.")))
+      (check-equal? (test-files-calls said) '())
+      (click! (file w "a.txt") #:clicks 2)
+      (until w "the call" (lambda () (pair? (test-files-calls said))))
+      (check-equal? (test-files-calls said) (list (list 'open-file (simplify-path (build-path top "a.txt")))))
+      (check-true (says? w "a.txt, 1 byte") "the reason went with the next choice")
+      (press! w '(meta down))
+      (until w "the second call" (lambda () (= (length (test-files-calls said)) 2))))))
 
 (test-case "a file dragged out is the file, to be copied"
   (with-files (w top)
