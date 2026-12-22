@@ -7,7 +7,8 @@
 ;; `processes-backend`: plain procedures. `current-processes-backend` picks the one in use.
 ;;
 ;; Memory limits, by OS:
-;; - Linux and other Unix: RLIMIT_AS, set by /bin/sh's `ulimit -v` just before it execs the
+;; - Linux with systemd: a scope, whose control group has the limit. The kernel stops the worker, and systemd tells why.
+;; - Linux without it, and other Unix: RLIMIT_AS, set by /bin/sh's `ulimit -v` just before it execs the
 ;;   command, so the limit holds from the command's first instruction. An allocation past it fails
 ;;   in the worker; the OS does not say that this is why the worker stopped.
 ;; - Windows: a Job Object with JOB_OBJECT_LIMIT_PROCESS_MEMORY and KILL_ON_JOB_CLOSE; the job's
