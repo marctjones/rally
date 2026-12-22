@@ -24,7 +24,7 @@
  (only-in "edit-menu.rkt" edit-commands edit-menu)
  (only-in "elements/button.rkt" button-style-names button-text button-type)
  (only-in "elements/dialog.rkt" dialog dialog-layer-style-names dialog-shown? dialog?)
- (only-in "elements/dock.rkt" dock dock-dividers dock-focus-pane! dock-pane-element dock-tab dock-tab-element dock-tab-style-names dock-tab-type dock-tab? dock-type dock?)
+ (only-in "elements/dock.rkt" dock dock-dividers dock-drag dock-focus-pane! dock-pane-element dock-tab dock-tab-element dock-tab-style-names dock-tab-type dock-tab? dock-type dock?)
  (only-in "elements/grid-view.rkt" grid-view grid-view-active-cell grid-view-begin-edit! grid-view-cancel-edit! grid-view-cell-rect grid-view-column-width grid-view-commit! grid-view-draft grid-view-editing? grid-view-left grid-view-scroll-to! grid-view-select! grid-view-selection grid-view-set-draft! grid-view-style-names grid-view-top grid-view-type grid-view-visible-rows grid-view?)
  (only-in "elements/image.rkt" canvas canvas-type canvas? image image-type image?)
  (only-in "elements/list-view.rkt" column/c list-view list-view-expand! list-view-row-at list-view-row-rect list-view-rows list-view-scroll-to! list-view-select! list-view-style-names list-view-top list-view-type list-view-visible-rows list-view? popup-list-style-names row-drop row-drop? tab-list-style-names)
@@ -39,8 +39,10 @@
  (only-in "elements/stepper.rkt" stepper stepper-style-names stepper-type stepper?)
  (only-in "elements/text-field.rkt" invalid invalid-message invalid? parse-with set-text-field-value! text-field text-field-check! text-field-enter-value! text-field-pending? text-field-problem text-field-reset! text-field-select-all! text-field-style-names text-field-text text-field-type text-field-value text-field?)
  (only-in "grid-source.rkt" cell-edit cell-edit-range cell-edit-text cell-edit? cell-selection column-letters grid-range grid-range-bottom grid-range-cells grid-range-contains? grid-range-count grid-range-left grid-range-right grid-range-top grid-range? grid-selection grid-selection-clamp grid-selection-column grid-selection-contains? grid-selection-end-column grid-selection-end-row grid-selection-range grid-selection-row grid-selection-single? grid-selection? grid-source grid-source-align grid-source-cell grid-source-cell-kind grid-source-column-label grid-source-columns grid-source-editable? grid-source-presents grid-source-revision grid-source-row-label grid-source-rows grid-source? items-grid-source vector-grid-source)
+ (only-in "host/application.rkt" application-id application-name application? current-application forget-recent-files! note-recent-file! recent-files recent-files-menu run-application)
  (only-in "host/documents.rkt" document document-action document-check! document-close! document-kept document-leave! document-menu document-new! document-open! document-path document-recover! document-save! document-save-as! document-title document-unsaved document? leave-documents! offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!)
  (only-in "host/native/watchdog.rkt" current-watchdog-limit)
+ (only-in "host/print.rkt" print-pages!)
  (only-in "host/window.rkt" ask-choice call-after call-now call-soon choose-file datum->placement focus! host-screen host-screen-h host-screen-scale host-screen-w host-screen-work host-screen-x host-screen-y host-screen? open-window placement placement->datum placement-height placement-screen placement-state placement-width placement-x placement-y placement? request-clipboard-text screens set-app-name! set-clipboard-text! set-menu-bar! set-window-title! system-appearance wait-for-windows window-active? window-close! window-closed? window-content window-height window-placement window-request-close! window-resize! window-root window-set-fullscreen! window-to-front! window-width window?)
  (only-in "inspector.rkt" current-source-opener open-inspector)
  (only-in "item-source.rkt" item-source? list-source rows? tree-source)
@@ -50,6 +52,9 @@
  (only-in "live.rkt" run-live)
  (only-in "menu-bar.rkt" bar-menu menu-bar menu-separator? shortcut->string)
  (only-in "motion.rkt" cubic-bezier cubic-bezier? easing/c spring transition transition?)
+ (only-in "pages.rkt" paginate)
+ (only-in "platform-lib.rkt" current-format-locale date-style? first-day-of-week format-date format-number locale-tag? parse-number plural)
+ (only-in "print-page.rkt" pages->pdf print-page print-page-draw print-page-height print-page-width print-page?)
  (only-in "private/element-author.rkt" append-child! element-children element? inputs insert-child! invalidate! property remove-child! set-children! set-property! while-attached!)
  (only-in "reload.rkt" current-live-redefinition? define-once element-sources live-require rally-reload! reloadable reloaded reloaded-files reloaded-problems reloaded-types reloaded-views reloaded? view-state)
  (only-in "root.rkt" element-root-of root-focused root?)
@@ -72,6 +77,9 @@
  action-title
  action?
  append-child!
+ application-id
+ application-name
+ application?
  arriving-items
  arriving-items-state
  arriving-items?
@@ -136,7 +144,9 @@
  copy-to-clipboard!
  cubic-bezier
  cubic-bezier?
+ current-application
  current-clipboard
+ current-format-locale
  current-key-os
  current-live-redefinition?
  current-source-opener
@@ -148,6 +158,7 @@
  data-grid-cell-bar
  data-grid-view
  data-grid?
+ date-style?
  datum->placement
  default-axes
  default-control-themes
@@ -166,6 +177,7 @@
  dock-close-edit-pane
  dock-close-edit?
  dock-dividers
+ dock-drag
  dock-edit?
  dock-find
  dock-first-group
@@ -271,14 +283,18 @@
  element?
  english-words
  fetch-while-attached!
+ first-day-of-week
  fluent-theme
  focus!
+ forget-recent-files!
  form-entry
  form-entry-label
  form-entry-make
  form-entry?
  form-field
  form-field?
+ format-date
+ format-number
  fr
  fr-weight
  fr?
@@ -406,6 +422,7 @@
  list-view-visible-rows
  list-view?
  live-require
+ locale-tag?
  make-system-look
  make-theme
  memory-clipboard
@@ -422,6 +439,7 @@
  mutable-items
  mutable-items-treelist
  mutable-items?
+ note-recent-file!
  number->text
  number-entry
  number-field
@@ -431,6 +449,9 @@
  open-document-window
  open-inspector
  open-window
+ pages->pdf
+ paginate
+ parse-number
  parse-with
  placement
  placement->datum
@@ -441,12 +462,19 @@
  placement-x
  placement-y
  placement?
+ plural
  popup
  popup-content
  popup-list-style-names
  popup-shown?
  popup-type
  popup?
+ print-page
+ print-page-draw
+ print-page-height
+ print-page-width
+ print-page?
+ print-pages!
  progress
  progress-style-names
  progress-type
@@ -458,6 +486,8 @@
  radio-group-selection
  radio-group?
  rally-reload!
+ recent-files
+ recent-files-menu
  record-field
  record-form
  record-form-check!
@@ -491,6 +521,7 @@
  row-drop?
  row?
  rows?
+ run-application
  run-live
  screens
  scroll-area

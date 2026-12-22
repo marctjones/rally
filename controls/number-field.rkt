@@ -9,7 +9,9 @@
 ;; is at first, they are exact whole numbers; with more, inexact ones of at most so many decimals. What is typed is
 ;; checked as any field's is (elements/text-field.rkt), and stepping puts a new text in as if it were typed, so
 ;; undo takes it back.
-(require racket/contract/base racket/list "../private/element.rkt" (only-in "../private/range.rkt" decimal) "../layout.rkt" "../root.rkt" "../signal.rkt" "../elements/text-field.rkt" (only-in "../words.rkt" word)
+;;
+;; A number is written and read as the person's system writes one (rally #348): 2,5 in Germany, and 2.5 is refused there.
+(require racket/contract/base racket/list "../private/element.rkt" (only-in "../private/range.rkt" decimal) "../layout.rkt" "../root.rkt" "../signal.rkt" "../elements/text-field.rkt" (only-in "../platform-lib.rkt" format-number parse-number) (only-in "../words.rkt" word)
          "../elements/stepper.rkt" "base.rkt")
 (provide number-field
          (contract-out [number-field? (-> any/c boolean?)]
@@ -20,26 +22,26 @@
                                                                      #:decimals exact-nonnegative-integer?)
                                          rational?)]))
 
-;; A number's text and back. The zeros a number does not need are left off, so 2.5 is "2.5" with two decimals too.
+;; A number's text and back. The zeros a number does not need are left off, so 2.5 is "2.5" with two decimals too, and
+;; there are no group separators, which would move under the caret as a person types.
 (define (number->text n [decimals 0])
-  (define s (real->decimal-string (decimal n) decimals))
-  (regexp-replace (if (zero? decimals) #rx"[.]$" #rx"[.]?0+$") s ""))
+  (define x (to-decimals (decimal n) decimals))
+  (define needed (for/first ([k (in-inclusive-range 0 decimals)] #:when (integer? (* x (expt 10 k)))) k))
+  (format-number x #:decimals (min needed 100) #:grouping? #f))
+;; Zeros at the end do not count: with one decimal, 2.50 is 2.5.
 (define (text->number s [decimals 0])
-  (define t (regexp-replace* #rx"\u2212" (regexp-replace* #px"^\\s+|\\s+$" s "") "-"))
-  (define whole? (zero? decimals))
-  (cond
-    [(regexp-match? #px"^[-+]?\\d+$" t) (rounded (string->number t 10 'read 'decimal-as-exact) decimals)]
-    [whole? (invalid (word 'not-whole))]
-    [(regexp-match #px"^[-+]?(?:\\d+[.]?(\\d*)|[.](\\d+))$" t)
-     => (lambda (m)
-          (if (> (string-length (or (cadr m) (caddr m))) decimals)
-              (invalid (if (= decimals 1) (word 'one-decimal) (word 'too-many-decimals (number->string decimals))))
-              (rounded (string->number t 10 'read 'decimal-as-exact) decimals)))]
-    [else (invalid (word 'not-a-number))]))
+  (define n (parse-number s))
+  (cond [(not n) (invalid (word (if (zero? decimals) 'not-whole 'not-a-number)))]
+        [(= n (to-decimals n decimals)) (rounded n decimals)]
+        [(zero? decimals) (invalid (word 'not-whole))]
+        [(= decimals 1) (invalid (word 'one-decimal))]
+        [else (invalid (word 'too-many-decimals decimals))]))
 
-(define (rounded n decimals)
+(define (to-decimals n decimals)
   (define p (expt 10 decimals))
-  (define r (/ (round (* n p)) p))
+  (/ (round (* n p)) p))
+(define (rounded n decimals)
+  (define r (to-decimals n decimals))
   (if (zero? decimals) r (exact->inexact r)))
 
 ;; n and so many steps, kept in the range.
@@ -50,8 +52,9 @@
                      [else to]))
   (rounded kept decimals))
 
+;; The ends of the range are written with the decimals they have, whatever the field takes.
 (define (range-problem n low high)
-  (define (say name . ns) (apply word name (map number->string ns)))
+  (define (say name . ns) (apply word name (for/list ([n (in-list ns)]) (number->text n 15))))
   (cond [(<= low n high) #f]
         [(and (rational? low) (rational? high)) (say 'from-to low high)]
         [(rational? low) (say 'at-least low)]

@@ -84,5 +84,9 @@
           [(text-event? e) (brief (text-event-text e))]
           [(pointer-event? e) (format "~a, ~a" (num (pointer-event-x e)) (num (pointer-event-y e)))]
           [(wheel-event? e) (format "~a, ~a" (num (wheel-event-dx e)) (num (wheel-event-dy e)))]
+          [(gesture-event? e) (case (event-type e)
+                                [(pinch) (num (gesture-event-scale e))]
+                                [(rotate) (num (gesture-event-angle e))]
+                                [else (gesture-event-direction e)])]
           [else #f]))
   (string-join (append (list (~a (event-type e))) (if what (list (~a what)) '()) (map ~a (event-mods e))) " "))

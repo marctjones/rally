@@ -1,13 +1,13 @@
 #lang racket/base
 ;; A card file: people on cards, in a list to search and sort beside a form for the chosen one, with undo for everything.
-;; An example of a program over one immutable value, the list of cards: undo keeps the lists there were, whether there is
+;; An example of a program over one immutable value, the list of cards: undo is a history of whole values, whether there is
 ;; something to save is a comparison with the list in the file, and what the views show is computed from it.
 ;;
 ;;   racket demo/apps/cardfile.rkt [file]
 ;;
 ;; The file is JSON: a list of objects with a string for each field.
 (require racket/contract/base racket/list racket/match racket/string json
-         "../../main.rkt")
+         "../../main.rkt" "../../editor.rkt")
 (provide (contract-out [open-cardfile (->* () ((or/c #f path-string?)) any/c)]))
 
 ;; ---- cards ------------------------------------------------------------------------------------------
@@ -82,17 +82,20 @@
 
 ;; ---- undo -------------------------------------------------------------------------------------------
 
-;; past and future: the lists of cards before and after now, nearest first. step: what the last change was of. One of
-;; the same thing goes into the same step, so typing in a field is one.
-(struct history (past now future step))
-(define (change h cards step)
-  (history (if (and step (equal? step (history-step h))) (history-past h) (cons (history-now h) (history-past h))) cards '() step))
-(define (back h)
-  (match-define (history (cons before past) now future _) h)
-  (history past before (cons now future) #f))
-(define (forth h)
-  (match-define (history past now (cons after future) _) h)
-  (history (cons now past) after future #f))
+;; cards: the list as it is now. history: the steps that led to it. group: what the last change was of, with a mark of its
+;; own. The next change of the same thing gets the same group and so joins its step: typing in a field is one.
+(struct kept (cards history group))
+(define (keep cards) (kept cards empty-history #f))
+(define (change k cards what)
+  (match-define (kept now history group) k)
+  (define group* (and what (if (and group (equal? (car group) what)) group (cons what (gensym)))))
+  (kept cards (history-record history (value-change now cards) now #:group group*) group*))
+;; go: history-undo or history-redo
+(define ((moved go) k)
+  (match-define (kept now history _) k)
+  (define-values (after change _selection) (go history now))
+  (cond [after (define-values (cards _back) (change-apply change now)) (kept cards after #f)]
+        [else k]))
 
 ;; The first card of new that is not in old as it is, or #f when some only went.
 (define (first-changed old new) (findf (lambda (c) (not (member c old))) new))
@@ -102,19 +105,19 @@
 
 ;; Opens a window on the cards in the file at path, or on none, and returns it.
 (define (open-cardfile [path #f])
-  (define state (signal (history '() '() '() #f)))
+  (define state (signal (keep '())))
   (define chosen (signal #f))                     ; a card's id, or #f
   (define query (signal ""))
   (define order (signal 0))
 
-  (define cards (signal-map history-now state))
+  (define cards (signal-map kept-cards state))
   (define shown (signal-map (lambda (cs q i) (cards-shown cs q (list-ref orders i))) cards query order))
   (define current (signal-map (lambda (cs id) (findf (lambda (c) (equal? (card-id c) id)) cs)) cards chosen))
   (define chosen? (signal-map card? current))
 
   (define (choose! c)
     (signal-set! chosen (and c (card-id c)))
-    (signal-update! state (lambda (h) (struct-copy history h [step #f]))))
+    (signal-update! state (lambda (h) (struct-copy kept h [group #f]))))
   (define (change! new step) (signal-update! state (lambda (h) (change h new step))))
 
   ;; the form of the chosen card, and what is typed in it that is not right yet, which is in no card
@@ -157,7 +160,7 @@
 
   (define (show! cs)
     (with-transaction
-      (signal-set! state (history '() cs '() #f))
+      (signal-set! state (keep cs))
       (signal-set! query "")
       (signal-set! chosen (and (pair? cs) (card-id (first (signal-peek shown))))))
     (record-form-reset! form))
@@ -171,9 +174,9 @@
   (define add (action 'add "New &Card" #:icon 'add #:keys '((meta shift #\n)) #:run add!))
   (define delete (action 'delete "&Delete Card" #:icon 'delete #:enabled? chosen? #:run delete!))
   (define undo
-    (action 'undo "&Undo" #:icon 'arrow-undo #:keys '((meta #\z)) #:enabled? (signal-map (lambda (h) (pair? (history-past h))) state) #:run (step! back)))
+    (action 'undo "&Undo" #:icon 'arrow-undo #:keys '((meta #\z)) #:enabled? (signal-map (lambda (k) (history-can-undo? (kept-history k))) state) #:run (step! (moved history-undo))))
   (define redo
-    (action 'redo "&Redo" #:icon 'arrow-redo #:keys '((meta shift #\z)) #:enabled? (signal-map (lambda (h) (pair? (history-future h))) state) #:run (step! forth)))
+    (action 'redo "&Redo" #:icon 'arrow-redo #:keys '((meta shift #\z)) #:enabled? (signal-map (lambda (k) (history-can-redo? (kept-history k))) state) #:run (step! (moved history-redo))))
   (define find (action 'find "&Find" #:keys '((meta #\f)) #:run (lambda () (focus! search) (text-field-select-all! search))))
 
   ;; ---- the views

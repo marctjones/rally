@@ -17,7 +17,9 @@
   (rally/draw "draw.rkt" "what a canvas paints: the drawing layer, colours, icons, geometry, paragraphs of text")
   (rally/element "element.rkt" "someone who makes a new kind of element: define-element, layout, events, semantics, styles")
   (rally/test "test.rkt" "tests: the headless host, handles by role and name, the accessibility tree")
-  (rally/description "description.rkt" "an interface sent as data, and the views that show it"))
+  (rally/description "description.rkt" "an interface sent as data, and the views that show it")
+  (rally/door "door.rkt" "a program that lets scripts and models read its windows and act in them")
+  (rally/door-client "door-client.rkt" "a script outside the program: it finds a door, reads the windows and acts in them"))
 
  (moves
   ("main.rkt" "private/drawing-and-look.rkt")
@@ -41,6 +43,10 @@
   ("arriving.rkt" rally may-change)        ; rows that are still being fetched (#153): new
   ("grid-source.rkt" rally settled)
   ("host/window.rkt" rally settled)
+  ("host/print.rkt" rally may-change)        ; the print dialog, and pages (#283): new
+  ("pages.rkt" rally may-change)
+  ("print-page.rkt" rally may-change)
+  ("host/application.rkt" rally may-change)  ; files from the desktop, one running copy, recent files (#344): new
   ("host/documents.rkt" rally may-change)    ; New, Open, Save, copies of unsaved work (#347): new
   ("settings.rkt" rally may-change)          ; signals kept on disk (#347): new
   ("theme.rkt" rally rally/element settled)
@@ -94,6 +100,9 @@
   ("describe.rkt" rally/description may-change)
   ("controls/description-view.rkt" rally/description may-change)
   ("controls/place-view.rkt" rally/description may-change)
+  ;; the door for scripts and models (#366): new
+  ("host/door.rkt" rally/door may-change)
+  ("door-link.rkt" rally/door-client may-change)
   ;; Rally's own
   ("main.rkt" internal)                 ; replaced by the facade
   ("rally-text/" internal)              ; the text package: reached through rally/editor, and a package of its own later
@@ -111,6 +120,7 @@
   ("elements/toolbar-panel.rkt" internal)   ; controls/toolbar.rkt's own
   ("fonts.rkt" internal)
   ("text-flow.rkt" internal)
+  ("host/print-service.rkt" internal)   ; the print service (#283): host/print.rkt is what a program calls
   ("clipboard.rkt" rally may-change)       ; what is copied, in several forms (#43): new
   ("host/backdrop.rkt" internal)        ; the system's glass, which a material names (#262)
   ("host/service.rkt" internal)         ; host services as values (#38): for a service's own module
@@ -123,6 +133,8 @@
  (names
   ;; a test keeps settings and copies in a folder of its own, and chooses how numbers are written
   ("platform-lib.rkt" "^(current-paths-backend|make-test-paths-backend|current-locale-backend|make-test-locale-backend)$" rally/test may-change)
+  ;; numbers, dates and plurals as the person writes them (#348), of rally/platform/locale: new
+  ("platform-lib.rkt" "^(current-format-locale|date-style[?]|first-day-of-week|format-date|format-number|locale-tag[?]|parse-number|plural)$" rally may-change)
   ;; never public: a struct's descriptor, the menu bar's built values
   ("*" "^struct:" internal)
   ;; an element's type is what inputs takes, so whoever gives a list's row as inputs names one (#336)
@@ -132,6 +144,8 @@
   ("elements/toolbar-panel.rkt" "-type$" internal)
   ("elements/text-view.rkt" "-type$" rally/editor rally/element may-change)
   ("elements/text-view.rkt" "^text-view-(position-rect|range-rects|position-at)$" rally/editor may-change)   ; where a position is on screen (#351): new
+  ("elements/text-view.rkt" "^text-view-completion" rally/editor may-change)                                  ; a list at the caret (#352): new
+  ("text-view-state.rkt" "^(completions?|completions?-.*|completions?[?]|word-completions)$" rally/editor may-change)
   ("elements/" "-type$" rally rally/element may-change)
   ("controls/" "-type$" rally rally/element may-change)
   ("layout.rkt" "^(grid|stack|wrap-row)-type$" rally rally/element may-change)
@@ -144,9 +158,13 @@
   ("gfx.rkt" "^((render|read|write)-picture|write-pdf)$" rally/draw may-change)
   ("inspector.rkt" "^(inspect-on-key!|make-window-inspector|window-inspector.*)$" internal)
   ("menu-bar.rkt" "[*]" internal)
+  ("menu-bar.rkt" "^menu-bar-with-application$" internal)
+  ("host/window.rkt" "^(set-application-actions!|front-window)$" internal)
+  ("host/application.rkt" "^headless-" rally/test may-change)
   ("menu-bar.rkt" "^menu-label-text$" rally/element may-change)   ; an action's title as it is read (#362)
   ;; windows: what only a test uses
   ("host/native/watchdog.rkt" "watchdog(\\?|-.*!)$|^make-" internal)
+  ("host/print.rkt" "^current-print-answer$" rally/test may-change)
   ("clipboard.rkt" "^(text-clipboard|clip-part[?])$" internal)
   ("input.rkt" "clipboard" rally/element rally/test may-change)   ; the clipboard has forms now (#43)
   ("clipboard.rkt" "^set-system-clipboard!$" internal)
@@ -200,6 +218,7 @@
   ("items.rkt" "^items-(filter|sort|map|index-after|arriving)$" rally may-change)
   ("text-lib.rkt" "^(undo-queue|person-queue|history-queues)" rally/editor may-change)
   ("text-lib.rkt" "^(undo-plan|undo-at-transaction|history-(steps|undo-plan|undo-at|node-relies-on)|relies-on-annotation|change-depends[?]|changes-depend[?])" rally/editor may-change)
+  ("text-lib.rkt" "^(list-change|list-splice|list-changes-between|keyed-|value-change|parts-change)" rally/editor may-change)
   ("text-lib.rkt" "^(search-|text-search)" rally/editor may-change))
 
  (renames)

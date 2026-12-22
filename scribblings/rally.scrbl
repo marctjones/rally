@@ -920,8 +920,13 @@ child, and a split directly inside another of its axis joins it.}
 @constructor-entry[(rally/elements/dock dock) ()
                    element?]{Panes in splits, tab groups and side panels, as @racket[layout] says. The dock keeps no
 layout: what a person does is reported to @racket[on-edit], and shows once the application stores the
-layout @racket[dock-apply] makes of it. An application with undo can record the edits instead; dragging a
-divider reports an edit for each step, so it will want to join those of one drag.
+layout @racket[dock-apply] makes of it. Dragging a divider reports an edit for each step. An application with undo
+records the layouts as whole values, and with @racket[dock-drag] for the group the edits of one drag are one step:
+@racketblock[
+(define (edited edit)
+  (define new (dock-apply layout edit))
+  (set! history (history-record history (value-change layout new) layout #:group (dock-drag the-dock)))
+  (set! layout new))]
 
 @racket[pane] makes a pane's element from its @tech{pane id} the first time the pane shows, and
 @racket[tab] its tab. Both are kept while the id is in the layout, wherever it moves, so a pane keeps its
@@ -951,6 +956,7 @@ pane.}
 @defproc[(dock-pane-element [d dock?] [pane any/c]) (or/c #f element?)]{What @racket[pane] shows, once it
 has been made. For tests and tools, as are the next two.}
 @defproc[(dock-tab-element [d dock?] [pane any/c]) (or/c #f dock-tab?)]{}
+@defproc[(dock-drag [d dock?]) any/c]{While a divider is dragged, a value for that drag, equal to no other's; else @racket[#f].}
 @defproc[(dock-dividers [d dock?]) (listof element?)]{In reading order.}
 
 @examples[#:eval ev
@@ -1659,10 +1665,7 @@ Linux.
 @defproc[(menu-bar [menu bar-menu*?] ...) menu-bar*?]{A menu bar of these menus, from left to right.}
 @defproc[(bar-menu [label string?] [item (or/c menu-entry? (listof menu-entry?))] ...) bar-menu*?]{A menu
 of @tech{actions}, separators and submenus. A list of them, as a toolbar or a context menu takes,
-is spliced in.}
-
-
-
+is spliced in. An item may also be a signal of a list of them, which the menu follows, as Open Recent does.}
 @defthing[menu-separator 'separator]{A line between groups of a menu.}
 
 @defproc[(shortcut->string [s (or/c #f pair?)] [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)])
@@ -1743,7 +1746,8 @@ is asked about a number that is in the range.}
 @defproc[(number-field-text-field [f number-field?]) text-field?]{The field, for its text, its problem and the focus.}
 @deftogether[(@defproc[(number->text [n rational?] [decimals exact-nonnegative-integer? 0]) string?]
               @defproc[(text->number [s string?] [decimals exact-nonnegative-integer? 0]) (or/c rational? invalid?)])]{A
-number's text and back, as the field has them.}
+number's text and back, as the field has them: written as the person's system writes numbers
+(@racket[current-format-locale]), without group separators.}
 @defproc[(step-number [n rational?] [by exact-integer?] [#:step step (and/c rational? positive?) 1] [#:min min real? -inf.0]
                       [#:max max real? +inf.0] [#:decimals decimals exact-nonnegative-integer? 0]) rational?]{The number
 @racket[by] steps from @racket[n]. It counts in decimals, so ten steps of 0.1 from 0 are 1.0.}
@@ -2219,123 +2223,6 @@ on. Calls @racket[start] with a procedure, and runs the loop until that procedur
 result. @racket[(wait-for-answer (lambda (done) (ask-choice w "Save?" '("Save" "Cancel") done)))] gives the index of the
 button. An action may call this, since the loop can run inside itself.}
 
-@subsection[#:tag "documents"]{Documents}
-@declare-exporting[rally]
-@margin-note{Everything here may still change before the first stable release.}
-
-What a program that edits files does with them: New, Open, Save and Save As, asking before changes are lost, keeping a copy
-of unsaved work that outlives a crash, and noticing that another program changed the file. The program says what its
-content is and how it is read and written.
-
-@racketblock[
-(define notes (signal ""))
-(define file
-  (document notes #:read file->string
-            #:write (lambda (s path) (write-file! path (lambda (out) (write-string s out))))
-            #:recovery "Notes"))
-(open-document-window file (text-area notes #:on-change (lambda (s) (signal-set! notes s))))
-(set-menu-bar! (menu-bar (bar-menu "&File" (document-menu file))))
-(offer-recovery! "Notes" (lambda (r) (document-recover! file r)))]
-
-@defproc[(document [content signal?]
-                   [#:read read (-> path? any/c)]
-                   [#:write write (-> any/c path? any)]
-                   [#:new new (-> any/c) (lambda () first-content)]
-                   [#:show! show! (or/c #f (-> any/c any)) #f]
-                   [#:same? same? (-> any/c any/c any/c) equal?]
-                   [#:ready? ready? (-> any/c) (lambda () #t)]
-                   [#:file-name file-name string? "Untitled"]
-                   [#:filters filters (listof (list/c string? (listof string?))) '()]
-                   [#:window window (-> (or/c #f window?)) (lambda () #f)]
-                   [#:recovery recovery (or/c #f string?) #f]
-                   [#:autosave? autosave? boolean? #f]
-                   [#:autosave-after after (>=/c 0) 5000])
-         document?]{
-A document that is in no file yet. @racket[content] holds what the person edits, as an immutable value.
-@racket[read] gives the content of a file, and @racket[write] puts content in one. Either raises when it cannot, and the person is
-told. @racket[write] may run on a thread of its own, so it uses what it is given and reads no signals; @racket[write-file!]
-writes a file whole or not at all.
-
-@racket[show!] puts other content in place of what is there, as Open does. Without it @racket[content] is set, so it is
-needed for a computed signal. It gets what @racket[read] or @racket[new] returned, which may be of another form than what
-@racket[content] then holds. @racket[new] gives the content of a new document, at first the content there is now.
-
-There is something to save while @racket[(same? saved now)] is false. @racket[ready?] is asked before the person saves: with
-@racket[#f], which says that something typed is not right yet, nothing is saved. @racket[file-name] is what the dialog
-for saving proposes, and @racket[filters] is @racket[choose-file]'s. Questions are asked over @racket[window]'s window, which
-@racket[open-document-window] sets.
-
-With @racket[recovery], the name of the application, a copy of unsaved work is kept in its folder, @racket[after]
-milliseconds after a change; see @racket[recoveries]. With @racket[autosave?] the document is saved by itself in its own
-file then, once it has one, unless another program changed that file.}
-@defproc[(document? [v any/c]) boolean?]{}
-@defproc[(open-document-window [document document?] [tree element?] [option any/c] ...) window?]{As
-@racket[open-window], with the same options after their keywords. The window's title, its mark for unsaved changes and its file are the document's; closing it
-asks about unsaved changes; coming to the front looks whether another program changed the file; and closing it ends the document.
-A title, file or @racket[#:can-close?] that is given is used in place of the document's.}
-@deftogether[(@defproc[(document-title [document document?]) signal?]{}
-              @defproc[(document-path [document document?]) signal?]{}
-              @defproc[(document-unsaved [document document?]) signal?]{}
-              @defproc[(document-kept [document document?]) signal?]{})]{Signals: the file's name, or ``Untitled''; its path, or
-@racket[#f]; whether there is something to save; and when a copy of unsaved work was last kept, in seconds as
-@racket[current-seconds] counts them, or @racket[#f] when there is none.}
-@defproc[(document-menu [document document?]) (listof (or/c action? 'separator))]{New, Open, Save, Save As and Close, for a
-File menu.}
-@defproc[(document-action [document document?] [id (or/c 'new 'open 'save 'save-as 'close)]) action?]{One of them.}
-
-A program with several documents in a window, or that does other things as well, calls what the actions do:
-
-@deftogether[(@defproc[(document-new! [document document?]) void?]{}
-              @defproc[(document-open! [document document?] [path path-string?]) boolean?]{})]{Shows a new document, or the
-one in the file, without asking about what was there. @racket[document-open!] returns @racket[#f], and tells the person why, when the
-file cannot be read; nothing has changed then.}
-@deftogether[(@defproc[(document-save! [document document?] [next (-> any) void]) void?]{}
-              @defproc[(document-save-as! [document document?] [next (-> any) void]) void?]{})]{Saves the document, first
-asking for a file when it has none or another is wanted, and calls @racket[next] once it is saved. When another program has
-changed the file, the person is asked first.}
-@defproc[(document-leave! [document document?] [next (-> any)]) void?]{Calls @racket[next] once the person has saved the
-changes or given them up, at once when there are none. It is not called when they cancel.}
-@defproc[(leave-documents! [documents (listof document?)] [next (-> any)]) void?]{The same for several, one after another: for the
-@racket[#:can-close?] of a window that shows them all.}
-@defproc[(document-check! [document document?]) void?]{When another program has changed the file since it was read or
-written, asks whether to read it again. For @racket[open-window]'s @racket[#:on-activate].}
-@defproc[(document-close! [document document?]) void?]{Ends the document: the copy of unsaved work is deleted and no other is
-made. For when its tab or window has closed.}
-@defproc[(write-file! [path path-string?] [proc (-> output-port? any)]) void?]{All that @racket[proc] writes to the port
-becomes the file, or, when it raises, none of it. A link stays a link, and a file that was there keeps its permissions.}
-
-@subsubsection[#:style 'unnumbered]{Unsaved work after a crash}
-@margin-note{Everything here may still change before the first stable release.}
-
-@defproc[(offer-recovery! [application string?] [recover! (-> recovery? any)]) void?]{When there are copies of unsaved documents that
-no running program holds, asks whether to recover them, to discard them, or neither for now. @racket[recover!] is called
-with each. Call it when the program has started.}
-@defproc[(document-recover! [document document?] [recovery recovery?]) boolean?]{Makes @racket[document] the one that
-@racket[recovery] is a copy of, with its unsaved changes. @racket[#f] when that cannot be done.}
-@defproc[(recoveries [application string?]) (listof recovery?)]{The copies there are, the newest first. They are in the folder
-@filepath{Recovery} of the application's data. The program that made a copy holds it until it ends, however it ends.}
-@deftogether[(@defproc[(recovery? [v any/c]) boolean?]{}
-              @defproc[(recovery-path [recovery recovery?]) (or/c #f path?)]{}
-              @defproc[(recovery-time [recovery recovery?]) exact-integer?]{}
-              @defproc[(recovery-discard! [recovery recovery?]) void?]{})]{A copy: the file it is of, or @racket[#f]; when it was
-made, in seconds; and deleting it.}
-
-@subsection[#:tag "settings"]{Settings}
-@declare-exporting[rally]
-@margin-note{Everything here may still change before the first stable release.}
-
-@defproc[(setting [key symbol?] [default any/c] [#:contract contract flat-contract? any/c]) writable-signal?]{A signal that is
-kept on disk once @racket[keep-settings!] has been called, for what a person chooses once and finds again:
-@racketblock[
-(define font-size (setting 'font-size 14 #:contract (integer-in 6 72)))
-(keep-settings! "Notes")]
-Its value is data that @racket[write] writes and @racket[read] reads back: numbers, strings, symbols, lists, hashes. One
-key is one signal: asked for again, it is the same one.}
-@defproc[(keep-settings! [application string?]) void?]{From now on every setting is kept in the file
-@filepath{settings.rktd} of the application's configuration folder. Each takes the value that is there, unless it does not
-meet the contract, and each change is written soon after, or when the program ends. Until this is called no file is read
-or written, so a test can require a module that has settings.}
-
 @subsection{Keys}
 @declare-exporting[rally]
 
@@ -2434,7 +2321,9 @@ Every word that Rally itself shows, or tells a screen reader, is in one table. A
 Set it before the first window opens.}
 @defthing[english-words words/c]{All of Rally's words, each by its name.}
 @defthing[words/c flat-contract?]{An immutable hash from names in @racket[english-words] to strings. A text has @tt{~a} where
-the English one does: something is put in there, such as the application's name.}
+the English one does: something is put in there, such as the application's name. In place of a string there may be a procedure
+that takes what is put in and returns the text, for a language with more plurals than English: @racket['too-many-decimals] and
+@racket['recover-many] give it a whole number, for @racket[plural].}
 
 @examples[#:eval ev
 (hash-ref english-words 'select-all)
@@ -2643,6 +2532,8 @@ menu command, say. Where elements were made is known only in a program run with 
 @defparam[current-source-opener open (-> srcloc? (or/c #f string?))]{What opens a line of code. It gives a line to show in the
 inspector, or @racket[#f].}
 
+@include-section["application.scrbl"]
+
 @section[#:tag "module-rally-editor"]{Editing text: @racketidfont{rally/editor}}
 @defmodule[rally/editor]
 
@@ -2726,6 +2617,7 @@ scrolled into sight. When it sets none, as an edit by a program should not, the 
 characters they were at, and so they do when that edit is undone.}
 
 @include-section["text-overlay.scrbl"]
+@include-section["text-completion.scrbl"]
 
 @subsection[#:tag "text-decorations"]{Decorating a text}
 @declare-exporting[rally/editor]
@@ -2875,9 +2767,10 @@ its own.
 @racket['up], @racket['down], @racket['page-up], @racket['page-down], @racket['word-back], @racket['word-forward],
 @racket['row-start], @racket['row-end], @racket['text-start], @racket['text-end], @racket['select-all],
 @racket['delete-back], @racket['delete-forward], @racket['delete-word-back], @racket['delete-word-forward],
-@racket['delete-to-row-start], @racket['new-line], @racket['undo], @racket['redo], @racket['copy], @racket['cut] and
-@racket['paste]. The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
-when @racket[call-with-clipboard-text] gives it.}
+@racket['delete-to-row-start], @racket['new-line], @racket['undo], @racket['redo], @racket['copy], @racket['cut],
+@racket['paste] and @racket['complete]. The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
+when @racket[call-with-clipboard-text] gives it. The @racket['complete] command returns @racket['complete]: the view then asks
+its @racket[#:completions] (@secref["text-completion"]). No key is bound to it.}
 @defstruct*[view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
                           [extend? boolean?] [time real?])]{What a command is given: the document, the view's state, the
 text as laid out, the rows in a page, whether to extend the selection, and the event's time. A command returns a
@@ -3028,6 +2921,7 @@ What is between two of these values is @racket[interpolate]'s to say, and a @tec
 (gradient-stops (theme-value light-theme (linear-gradient '((0 . accent) (1 . "white")))))]
 
 @include-section["effects.scrbl"]
+@include-section["printing.scrbl"]
 @include-section["clipboard.scrbl"]
 @include-section["bundle.scrbl"]
 
@@ -4268,9 +4162,27 @@ coordinates. @racket[id] tells apart the fingers, or pens, that are down at once
                          [time real?] [phase wheel-phase/c])
             #:transparent #:omit-constructor]{A wheel turned, or fingers moved over a trackpad. The amounts are in steps of
 @racket[wheel-step] pixels, and may be parts of one: scroll by @racket[(* wheel-step (wheel-event-dy e))].}
-@defthing[wheel-phase/c flat-contract? #:value (or/c #f 'began 'changed 'ended 'momentum)]{Where in a scroll a
-@racket[wheel-event] is: the fingers began, moved on or let go, or what they started runs on without them. It is
-@racket[#f] for a wheel with notches, and today for every wheel and trackpad.}
+@defthing[wheel-phase/c flat-contract? #:value (or/c #f 'began 'changed 'ended 'momentum 'momentum-ended)]{Where in a scroll a
+@racket[wheel-event] is: the fingers began, moved on or let go. What they started may run on without them: then
+@racket['momentum] events follow @racket['ended], and the last is @racket['momentum-ended]. At @racket['ended] nobody knows
+yet whether any will, so what waits for the scroll to be over starts there, and gives way to a @racket['momentum]. An event
+that begins or ends something may scroll by 0. The phase is @racket[#f] for a wheel with notches, and today for every wheel
+and trackpad on Linux and Windows.}
+@defstruct*[gesture-event ([type gesture-type/c] [x real?] [y real?] [phase gesture-phase/c]
+                           [scale (and/c real? positive?)] [angle real?] [direction swipe-direction/c]
+                           [mods (listof symbol?)] [time real?])
+            #:transparent #:omit-constructor]{The system recognised a gesture on a trackpad, over this place in the element. Each
+event tells what changed since the one before it: @racket[scale] is what to multiply by in a @racket['pinch], over 1 as the
+fingers part, and @racket[angle] is the turn in a @racket['rotate], in degrees, clockwise. A @racket['swipe] is one event, and
+@racket[direction] is where the fingers went. What a gesture has no use for is 1, 0 or @racket[#f]. Only macOS sends them today.
+@racketblock[
+(match e
+  [(struct* gesture-event ([type 'pinch] [scale s])) (zoom-by! el s) #t]
+  [_ #f])]}
+@deftogether[(@defthing[gesture-type/c flat-contract? #:value (or/c 'pinch 'rotate 'swipe)]
+              @defthing[gesture-phase/c flat-contract? #:value (or/c #f 'began 'changed 'ended)]
+              @defthing[swipe-direction/c flat-contract? #:value (or/c #f 'left 'right 'up 'down)])]{The kinds of gesture; where in
+one an event is, with @racket['ended] also for one that was given up, and @racket[#f] for a swipe; and where a swipe went.}
 @deftogether[(@defthing[wheel-step (and/c real? positive?)]
               @defthing[wheel-notch (and/c real? positive?)])]{How many pixels a step of the wheel scrolls, and how many steps a
 notch of a wheel is. A host turns what its system reports into steps with these: notches times @racket[wheel-notch], a
@@ -4298,6 +4210,11 @@ input method. @racket['compose] is what is being written now, to show at the car
                                          [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
                                          [#:time time real? (current-inexact-milliseconds)]
                                          [#:phase phase wheel-phase/c #f]) wheel-event?]
+              @defproc[(make-gesture-event [type gesture-type/c] [#:x x real? 0] [#:y y real? 0] [#:phase phase gesture-phase/c #f]
+                                           [#:scale scale (and/c real? positive?) 1] [#:angle angle real? 0]
+                                           [#:direction direction swipe-direction/c #f]
+                                           [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
+                                           [#:time time real? (current-inexact-milliseconds)]) gesture-event?]
               @defproc[(make-key-event [type symbol?] [key key/c] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
                                        [#:time time real? (current-inexact-milliseconds)]) key-event?]
               @defproc[(make-focus-event [type (or/c 'focus 'blur)]) focus-event?]
@@ -4388,6 +4305,11 @@ Painting gives @racket[#f] when what the frame was on is lost, as a GPU's memory
                         [#:id id exact-nonnegative-integer? 0] [#:pressure pressure pressure/c #f]
                         [#:phase phase wheel-phase/c #f]) any]{The pointer did something. A move and a release go to the
 element that was pressed for as long as the button is held.}
+@defproc[(root-gesture! [r root?] [type gesture-type/c] [x real?] [y real?] [#:phase phase gesture-phase/c #f]
+                        [#:scale scale (and/c real? positive?) 1] [#:angle angle real? 0]
+                        [#:direction direction swipe-direction/c #f]
+                        [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) any]{A gesture at a place, to the element there
+and up from it, as a @racket[gesture-event].}
 @defproc[(root-key! [r root?] [type (or/c 'key-down 'key-up 'char)] [key key/c] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) any]{A
 key, to the key hooks, then to the element with the focus and up from it. What nothing takes may still move the focus (Tab),
 close a popup (Escape) or open a context menu. The result is true when the key was used.}
@@ -4990,6 +4912,8 @@ It is drawn at the next frame:
 (perform (property (signal-view-child remote) 'action))
 (place-channel-get theirs)]
 
+@include-section["door.scrbl"]
+
 @section[#:tag "not-public"]{Modules that are not public}
 
 What follows is required by path within the @racket[rally] collection: by Rally itself, by a window backend, or by a tool. None of it is in the six public modules, and any of it may change.
@@ -5366,12 +5290,19 @@ The driver keeps a modal window's owner from hearing input, and a backend only t
               @defproc[(make-host-wheel [window any/c] [x real?] [y real?] [#:dx dx real? 0] [#:dy dy real? 0]
                                         [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
                                         [#:phase phase wheel-phase/c #f]) host-wheel?]
+              @defstruct*[host-gesture ([window any/c] [type gesture-type/c] [x real?] [y real?] [phase gesture-phase/c]
+                                        [scale (and/c real? positive?)] [angle real?] [direction swipe-direction/c]
+                                        [mods (listof (or/c 'shift 'control 'alt 'meta))]) #:transparent #:omit-constructor]
+              @defproc[(make-host-gesture [window any/c] [type gesture-type/c] [x real?] [y real?]
+                                          [#:phase phase gesture-phase/c #f] [#:scale scale (and/c real? positive?) 1]
+                                          [#:angle angle real? 0] [#:direction direction swipe-direction/c #f]
+                                          [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) host-gesture?]
               @defstruct*[host-key ([window any/c] [type (or/c 'key-down 'key-up)] [key key/c] [mods (listof (or/c 'shift 'control 'alt 'meta))])
                           #:transparent]
               @defstruct*[host-text ([window any/c] [type (or/c 'compose 'commit)] [text string?] [start exact-nonnegative-integer?] [length exact-nonnegative-integer?])
                           #:transparent])]{Input. The amounts of a wheel are in steps, as
-@racket[wheel-event]'s, and a @racket[host-text] is as
-@racket[text-event]. The first two may get more fields, so they are made by keyword and matched by field, as
+@racket[wheel-event]'s, a gesture's are as @racket[gesture-event]'s, and a @racket[host-text] is as
+@racket[text-event]. The first three may get more fields, so they are made by keyword and matched by field, as
 @racket[pointer-event] is.}
 @deftogether[(@defstruct*[host-resize ([window any/c] [w real?] [h real?] [scale (and/c real? positive?)]) #:transparent]
               @defstruct*[host-move ([window any/c]) #:transparent]
