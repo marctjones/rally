@@ -148,6 +148,62 @@
   (items-append! in-src 'hidden)
   (check-equal? (headless-frame! hl) '() "a closed branch's data is not followed"))
 
+;; ---- a tree's rows by what changed (rally #221) ----------------------------------------------------------------
+
+(test-case "a file that comes into one of many open folders costs that file, and the rows in view stay"
+  (define asked 0)
+  (define folders (for/hasheqv ([f (in-range 100)]) (values f (mutable-items (for/list ([i (in-range 500)]) (+ 1000 (* f 1000) i))))))
+  (define src (tree-source (build-vector 100 values) (lambda (it) (hash-ref folders it '()))
+                           #:key (lambda (it) (set! asked (add1 asked)) it) #:leaf? (lambda (it) (>= it 1000))))
+  (define el (list-view #:row-height 20 #:grow 1 #:source src #:expanded (for/hash ([f (in-range 100)]) (values f #t))))
+  (define hl (shown el 300 200))
+  (list-view-scroll-to! el 50300)
+  (headless-frame! hl)
+  (define top-key (source-row-key (rows-ref (list-view-rows el) (list-view-top el))))
+  (define top (list-view-top el))
+  (set! asked 0)
+  (items-insert! (hash-ref folders 3) 7 999999)
+  (headless-frame! hl)
+  (check-equal? (list-view-top el) (add1 top))
+  (check-equal? (source-row-key (rows-ref (list-view-rows el) (list-view-top el))) top-key)
+  (check-true (< asked 200) (format "asked the source ~a times" asked)))
+
+(test-case "a tree tells what happened to its rows: a folder moves with what is open in it"
+  (define roots (mutable-items '(a b c)))
+  (define in-a (mutable-items '(a1 a2)))
+  (define rs (source-rows (tree-source roots (lambda (it) (if (eq? it 'a) in-a '()))) (hash 'a #t)))
+  (check-equal? (row-keys rs) '(a a1 a2 b c))
+  (items-move! roots 0 2)
+  (check-equal? (rows-changes! rs) (list (items-change 'move 0 3 2)))
+  (check-equal? (row-keys rs) '(b c a a1 a2))
+  (check-equal? (rows-parent-index rs 4) 2)
+  (items-remove! roots 2)
+  (check-equal? (rows-changes! rs) (list (items-change 'remove 2 3 #f)))
+  (check-equal? (length (rows-watch rs)) 1 "a folder that went is not watched")
+  (check-equal? (rows-changes! rs) '()))
+
+(test-case "an open folder that was empty is watched, and gets its chevron with its first file"
+  (define in-a (mutable-items '()))
+  (define rs (source-rows (tree-source '(a b) (lambda (it) (if (eq? it 'a) in-a '()))) (hash 'a #t)))
+  (check-equal? (source-row-kind (rows-ref rs 0)) 'leaf)
+  (items-append! in-a 'a1)
+  (check-equal? (rows-changes! rs) (list (items-change 'insert 1 1 #f) (items-change 'update 0 1 #f)))
+  (check-equal? (source-row-kind (rows-ref rs 0)) 'expanded)
+  (items-remove! in-a 0)
+  (rows-changes! rs)
+  (check-equal? (source-row-kind (rows-ref rs 0)) 'leaf))
+
+(test-case "children that don't say how they change are read again when their item changes, and only the difference is told"
+  (define files '(x y z))
+  (define roots (mutable-items '(a b)))
+  (define rs (source-rows (tree-source roots (lambda (it) (if (eq? it 'a) files '()))) (hash 'a #t)))
+  (set! files '(x new z))
+  (items-touch! roots 0)
+  (check-equal? (rows-changes! rs)
+                (list (items-change 'update 0 2 #f) (items-change 'remove 2 1 #f) (items-change 'insert 2 1 #f)
+                      (items-change 'update 3 1 #f)))
+  (check-equal? (row-keys rs) '(a x new z b)))
+
 (test-case "a view hears its data only while it is in a window, and catches up when it comes back"
   (define data (mutable-items '(a)))
   (define el (list-view #:grow 1 #:source (list-source data)))
@@ -453,3 +509,40 @@
      (define frozen (tree-source (items->list roots) (lambda (it) (items->list (children it)))
                                  #:leaf? (lambda (it) (not (hash-has-key? kids it)))))
      (check-equal? (row-keys (list-view-rows el)) (row-keys (source-rows frozen expanded))))))
+
+(test-case "property: what a tree tells takes its rows as they were to its rows as they are"
+  (check-property
+   (make-config #:tests 200)
+   (property* ([runs (gen:list (gen:list (gen:tuple gen:natural gen:op) #:max-length 6) #:max-length 6)])
+     ;; a is in the roots, b in a and c in b, each open and each with items that change
+     (define kids (hasheq 'a (mutable-items '(a1 b a2)) 'b (mutable-items '(b1 c)) 'c (mutable-items '(c1))))
+     (define roots (mutable-items '(r1 a r2)))
+     (define expanded (hash 'a #t 'b #t 'c #t))
+     (define src (tree-source roots (lambda (it) (hash-ref kids it '()))))
+     (define rs (source-rows src expanded))
+     (define (all rs) (for/list ([i (in-range (rows-count rs))]) (rows-ref rs i)))
+     (define (parents rs) (for/list ([i (in-range (rows-count rs))]) (rows-parent-index rs i)))
+     (for/fold ([before (all rs)]) ([ops (in-list runs)])
+       (for ([o (in-list ops)])
+         (apply-op! (list-ref (list roots (hash-ref kids 'a) (hash-ref kids 'b) (hash-ref kids 'c)) (modulo (first o) 4)) (second o)))
+       (define changes (rows-changes! rs))
+       (define scratch (source-rows src expanded))
+       (cond
+         [(eq? changes 'reset) (set! rs scratch)]
+         [else
+          (check-equal? (all rs) (all scratch))
+          (check-equal? (parents rs) (parents scratch))
+          ;; a row that no change names is the row that was there
+          (define followed
+            (for/fold ([rows before]) ([c (in-list changes)])
+              (define at (items-change-at c)) (define n (items-change-count c))
+              (case (items-change-kind c)
+                [(insert) (append (take rows at) (make-list n #f) (drop rows at))]
+                [(remove) (append (take rows at) (drop rows (+ at n)))]
+                [(update) (append (take rows at) (make-list n #f) (drop rows (+ at n)))]
+                [else
+                 (define without (append (take rows at) (drop rows (+ at n))))
+                 (append (take without (items-change-to c)) (take (drop rows at) n) (drop without (items-change-to c)))])))
+          (check-equal? (length followed) (rows-count rs))
+          (for ([was (in-list followed)] [is (in-list (all rs))] #:when was) (check-equal? was is))])
+       (all rs)))))

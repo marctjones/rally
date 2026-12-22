@@ -70,8 +70,8 @@
 ;; ---- rows and geometry --------------------------------------------------------------------------
 
 ;; The rows as the source's data is now. Rows are kept for a source and a set of open rows; where the data
-;; says how it changes (items.rkt), a flat list's rows are brought up to date by what changed, so that the
-;; rows in view and the selection stay where they are, and a tree's are made again (#137).
+;; says how it changes (items.rkt), they are brought up to date by what changed, a tree's too (#137, #221), so that
+;; the rows in view and the selection stay where they are.
 (define (list-view-rows el)
   (define src (property el 'source)) (define ex (property el 'expanded))
   (define c (hash-ref (element-data el) 'rows #f))
@@ -113,15 +113,19 @@
             (when top (hash-set! (element-data el) 'top top))
             (keep-scroll! el)
             new]
-           [else (changed! el changes) rs])]
+           [else
+            (changed! el changes)
+            ;; a branch that came or went is another signal to hear, or one fewer
+            (unless (eq? (rows-watch rs) (hash-ref (element-data el) 'follows '())) (follow! el rs))
+            rs])]
     [else (make!)]))
 
 ;; While el is in a window, a change of the data asks for a frame; the frame reads the rows, which catch up.
 (define (follow! el rs)
   (define signals (rows-watch rs))
   ;; data that never changes: nothing to hear, and the link for the rows before these ends
-  (when (or (pair? signals) (hash-ref (element-data el) 'follows? #f))
-    (hash-set! (element-data el) 'follows? (pair? signals))
+  (when (or (pair? signals) (pair? (hash-ref (element-data el) 'follows '())))
+    (hash-set! (element-data el) 'follows signals)
     (link! el 'rows
            (lambda ()
              ;; el is held weakly, as a bound property's observer holds it (private/element.rkt)
@@ -136,7 +140,7 @@
 (define (at-start? el)
   (and (zero? (hash-ref (element-data el) 'top 0)) (zero? (hash-ref (element-data el) 'shift 0))))
 
-;; A flat list's data changed. The row at the top stays where it is (unless the list is at its start, where what
+;; The data changed, and the rows with it. The row at the top stays where it is (unless the list is at its start, where what
 ;; is new at the start shows; and a top row that was moved away leaves the view where it is), the selected row
 ;; is found where it went, and so is the row under the pointer.
 (define (changed! el changes)
