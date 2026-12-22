@@ -1615,8 +1615,8 @@ Change first what is expensive to change later.
 the last row is the milestone "Rally: before 1.0". After 0.9 comes 0.10: Rally stays beta, and 1.0 is Marc's decision.
 
 Until the names are frozen (#388), a public name changes only to fix a real problem, and each change gets a line in
-`docs/MIGRATION.md`. That is a habit and no promise, so that Rackmac can move onto Rally; section 13.2's promises
-start when #388 is done.
+`docs/MIGRATION.md`. That is a habit and no promise, so that Rackmac can move onto Rally. The names already `settled` in
+`tools/surface.rktd` keep section 13.2's promise; #388 settles the rest.
 
 Windows is built and checked on GitHub's build service, started from a tag (#371); Linux runs there only with a
 release. Nothing runs on a push. What a build service cannot show (a real mouse, touch, a screen reader read aloud,
