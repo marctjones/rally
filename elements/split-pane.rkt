@@ -96,6 +96,7 @@
 (define (on-event el e)
   (case (event-type e)
     [(pointer-down)
+     (claim-press! el)
      (hash-set! (element-data el) 'drag
                 (cons (if (h? el) (event-x e) (event-y e)) (split-pane-position el)))
      #t]

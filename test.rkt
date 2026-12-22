@@ -17,6 +17,8 @@
 ;;   (act! h 'expand [arg])                   an action of the node, as assistive technology asks for it
 ;;   (semantics-snapshot t)                   the tree as a list to read and compare; (check-semantics-snapshot t list)
 ;;
+;;   (drag! from to #:at '(1/2 1/2))         presses from, moves to `to` and lets go there; #:at: where in what shows of it
+;;   (drop! to data)                          what is dragged in from another application is dropped on it; -> the action or #f
 ;;   (wait-until t ok? #:what "the answer" #:on evt)  frames, as things happen, until (ok?) holds; -> what it returned.
 ;;                                            It blocks on what can change the tree, and never polls. The timeout is a
 ;;                                            guard: running into it is an error
@@ -26,7 +28,7 @@
 (require racket/contract/base racket/list racket/pretty racket/string rackunit
          "geom.rkt" "accessibility.rkt" "accessibility-bridge.rkt" "keys.rkt" "private/element.rkt" "root.rkt"
          "host/headless.rkt" "host/window.rkt"
-         "signal.rkt" "theme.rkt" "fonts.rkt" (only-in "theme/default.rkt" fluent-theme)
+         "signal.rkt" "drag.rkt" "theme.rkt" "fonts.rkt" (only-in "theme/default.rkt" fluent-theme)
          (only-in "host/native/driver.rkt" native-window? native-window-handle)
          (only-in "host/native/backend.rkt" host-pointer))
 
@@ -52,6 +54,10 @@
   [press! (-> place/c key-spec/c void?)]
   [type! (-> place/c string? void?)]
   [act! (->* (handle? symbol?) (any/c) void?)]
+  [drag! (->* (handle? handle?) (#:at (list/c (real-in 0 1) (real-in 0 1)) #:mods (listof symbol?) #:drop? any/c) void?)]
+  [drop! (->* (handle? drag-data?) (#:at (list/c (real-in 0 1) (real-in 0 1)) #:actions (non-empty-listof drop-action/c)
+                                    #:mods (listof symbol?))
+              (or/c #f drop-action/c))]
   [wait-until (->* (target? (-> any/c)) (#:what string? #:timeout (>/c 0) #:on evt?) any/c)]
   [test-theme (-> theme?)]
   [semantics-snapshot (-> place/c list?)]))
@@ -148,7 +154,7 @@
     (pointer! t 'pointer-up x y button i mods)))
 
 ;; The middle of what shows of h, where a press must reach it: an error says why a person could not.
-(define (point-of h)
+(define (point-of h [part '(1/2 1/2)])
   (define r (root-now (handle-target h)))
   (define el (handle-element h))
   (define at (element-absolute-bounds el))
@@ -161,13 +167,30 @@
   (when (rect-empty? seen)
     (raise-arguments-error 'click! "it is out of view; scroll to it first" "handle" h
                            "bounds" (accessibility-node-bounds (handle-node h))))
-  (define x (+ (rect-x seen) (/ (rect-w seen) 2)))
-  (define y (+ (rect-y seen) (/ (rect-h seen) 2)))
+  (define x (+ (rect-x seen) (* (rect-w seen) (car part))))
+  (define y (+ (rect-y seen) (* (rect-h seen) (cadr part))))
   (define hit (root-hit r x y))
   ;; what is in it, or what holds it: a press on a label in a row is the row's
   (unless (and hit (or (eq? hit el) (memq hit (element-ancestors el)) (memq el (element-ancestors hit))))
     (raise-arguments-error 'click! "something else is in front of it" "handle" h "in front" (or hit 'nothing)))
   (values x y))
+
+(define (drag! from to #:at [at '(1/2 1/2)] #:mods [mods '()] #:drop? [drop? #t])
+  (define t (handle-target from))
+  (define-values (x0 y0) (point-of from))
+  (define-values (x y) (point-of to at))
+  (pointer! t 'pointer-move x0 y0 'left 1 mods)
+  (pointer! t 'pointer-down x0 y0 'left 1 mods)
+  (pointer! t 'pointer-move (+ x0 8) y0 'left 1 mods)
+  (pointer! t 'pointer-move x y 'left 1 mods)
+  (when drop? (pointer! t 'pointer-up x y 'left 1 mods)))
+(define (drop! to data #:at [at '(1/2 1/2)] #:actions [actions '(move copy)] #:mods [mods '()])
+  (define t (handle-target to))
+  (define-values (x y) (point-of to at))
+  (root-drag-over! (root-of t) x y data #:actions actions #:mods mods)
+  (settle! t)
+  (begin0 (root-drop! (root-of t) x y data #:actions actions #:mods mods)
+          (settle! t)))
 
 ;; The focus goes to h's element, unless it has it or holds what does.
 (define (focus! who h)

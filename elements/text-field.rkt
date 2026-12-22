@@ -270,6 +270,7 @@
     [(compose commit) (and (element-enabled? el) (on-text el e))]
     [(copy cut paste select-all undo redo) (and (element-enabled? el) (on-edit el e))]
     [(pointer-down)
+     (claim-press! el)
      (place-at! el (event-x e) (mod? e 'shift))
      #t]
     [(pointer-move)
