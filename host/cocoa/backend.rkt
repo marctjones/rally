@@ -14,7 +14,7 @@
 ;;
 ;; Instantiating this module opens AppKit, so only host/window.rkt loads it, on macOS.
 (require ffi/unsafe (only-in "../../private/drawing-backend.rkt" frame-wide frame-high frame-scale)
-         "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt" "drag.rkt" "pasteboard.rkt"
+         "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt" "print.rkt" "drag.rkt" "pasteboard.rkt"
          "../../geom.rkt" "../../system-look.rkt" "../../drag.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "../native/backend.rkt" "../native/placement.rkt" "../native/turns.rkt" "../native/frame-clock.rkt"
          (only-in ffi/unsafe/custodian register-custodian-shutdown) "secure-input.rkt")
 (provide cocoa-backend use-private-pasteboard! window-ns-view window-ns-window window-composition window-presented-argb
@@ -799,4 +799,5 @@
              (with-autorelease
                (tellv (window-ns-window w) setRepresentedURL: (and path (tell NSURL fileURLWithPath: #:type _NSString path)))))
            resize! set-secure-input!
-           (list cocoa-clipboard)))
+           (list cocoa-clipboard
+                 (cocoa-print-service queue-event! (lambda (w) (and (not (window-closed? w)) (window-ns-window w)))))))

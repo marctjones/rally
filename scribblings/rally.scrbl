@@ -2921,6 +2921,7 @@ What is between two of these values is @racket[interpolate]'s to say, and a @tec
 (gradient-stops (theme-value light-theme (linear-gradient '((0 . accent) (1 . "white")))))]
 
 @include-section["effects.scrbl"]
+@include-section["printing.scrbl"]
 @include-section["clipboard.scrbl"]
 @include-section["bundle.scrbl"]
 

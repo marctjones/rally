@@ -41,6 +41,9 @@
   ("arriving.rkt" rally may-change)        ; rows that are still being fetched (#153): new
   ("grid-source.rkt" rally settled)
   ("host/window.rkt" rally settled)
+  ("host/print.rkt" rally may-change)        ; the print dialog, and pages (#283): new
+  ("pages.rkt" rally may-change)
+  ("print-page.rkt" rally may-change)
   ("host/application.rkt" rally may-change)  ; files from the desktop, one running copy, recent files (#344): new
   ("host/documents.rkt" rally may-change)    ; New, Open, Save, copies of unsaved work (#347): new
   ("settings.rkt" rally may-change)          ; signals kept on disk (#347): new
@@ -112,6 +115,7 @@
   ("elements/toolbar-panel.rkt" internal)   ; controls/toolbar.rkt's own
   ("fonts.rkt" internal)
   ("text-flow.rkt" internal)
+  ("host/print-service.rkt" internal)   ; the print service (#283): host/print.rkt is what a program calls
   ("clipboard.rkt" rally may-change)       ; what is copied, in several forms (#43): new
   ("host/service.rkt" internal)         ; host services as values (#38): for a service's own module
   ("platform-lib.rkt" internal)         ; rally-platform's services, for Rally's own modules
@@ -154,6 +158,7 @@
   ("menu-bar.rkt" "^menu-label-text$" rally/element may-change)   ; an action's title as it is read (#362)
   ;; windows: what only a test uses
   ("host/native/watchdog.rkt" "watchdog(\\?|-.*!)$|^make-" internal)
+  ("host/print.rkt" "^current-print-answer$" rally/test may-change)
   ("clipboard.rkt" "^(text-clipboard|clip-part[?])$" internal)
   ("input.rkt" "clipboard" rally/element rally/test may-change)   ; the clipboard has forms now (#43)
   ("clipboard.rkt" "^set-system-clipboard!$" internal)
