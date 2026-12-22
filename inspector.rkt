@@ -17,7 +17,7 @@
          "elements/button.rkt" "elements/list-view.rkt" "elements/split-pane.rkt" "elements/text.rkt" "host/window.rkt")
 (provide
  (contract-out
-  [open-inspector (-> any/c void?)]
+  [open-inspector (-> (or/c window? root?) void?)]
   [inspect-on-key! (-> void?)]
   [make-window-inspector (->* (root?) (#:later (-> (-> any) any) #:on-close (-> any)) window-inspector?)]
   [window-inspector? (-> any/c boolean?)]

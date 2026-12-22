@@ -1878,9 +1878,9 @@ timer or an answer, runs on that thread. One that raises is reported on the erro
                       [#:min-width min-width (or/c (>=/c 0) 'content) 0]
                       [#:min-height min-height (or/c (>=/c 0) 'content) 0]
                       [#:resizable? resizable? boolean? #t]
-                      [#:owner owner any/c #f] [#:modal? modal? boolean? #f]
+                      [#:owner owner (or/c #f window?) #f] [#:modal? modal? boolean? #f]
                       [#:icon icon (or/c #f frame/c) #f])
-         any/c]{
+         window?]{
 Opens a window that shows @racket[tree], and returns it for the functions below. Its size is in logical pixels and
 does not count the title bar. @racket['content] for one of them is what the tree takes by itself, in the fonts it is shown in:
 @racketblock[(open-window form #:title "New contact" #:width 'content #:height 'content #:min-width 'content #:min-height 'content)
@@ -1937,7 +1937,12 @@ owner does; its @racket[on-close] runs then, and its @racket[can-close?] is not 
 owner takes no input and cannot be closed by the person while the window is open, and a click on the owner brings the
 window forward. The loop goes on as always, so timers run and @racket[open-window] returns at once. On macOS the menu bar is the
 application's, and its actions stay as they are: turn off with @racket[#:enabled?] those that should wait too.}
-@defproc[(window-placement [window any/c]) placement?]{Where @racket[window] is, to open it there again. Ask in its
+@defproc[(window? [v any/c]) boolean?]{Whether @racket[v] is a window that @racket[open-window] gave. It says no more of
+itself than its title, when it is printed.
+
+Closing a window that is closed does nothing. Every other function below that takes a window raises
+@racket[exn:fail:contract] for a closed one, but for @racket[window-closed?].}
+@defproc[(window-placement [window window?]) placement?]{Where @racket[window] is, to open it there again. Ask in its
 @racket[on-close], since a closed window has none.
 
 @racketblock[
@@ -1957,12 +1962,12 @@ size. For a window that is maximized or fills the display, these are what it goe
               @defproc[(datum->placement [v any/c]) (or/c #f placement?)])]{A placement as a value that @racket[write] and
 @racket[read] keep, and back. The second gives @racket[#f] for anything it does not know, so a damaged file opens the window in its
 usual place.}
-@defproc[(window-to-front! [window any/c]) void?]{Brings the window in front of the program's others and gives it the
+@defproc[(window-to-front! [window window?]) void?]{Brings the window in front of the program's others and gives it the
 keyboard. The desktop may refuse when another program is in use.}
-@defproc[(window-close! [window any/c]) any]{Closes the window. One that is closed stays so.}
-@defproc[(window-request-close! [window any/c]) void?]{Closes the window as its close box does, for a program's own Close command:
+@defproc[(window-close! [window window?]) any]{Closes the window, and the windows it owns.}
+@defproc[(window-request-close! [window window?]) void?]{Closes the window as its close box does, for a program's own Close command:
 @racket[open-window]'s @racket[can-close?] is asked, and its @racket[on-close] runs.}
-@defproc[(window-resize! [window any/c] [width (or/c #f (and/c real? positive?))] [height (or/c #f (and/c real? positive?))])
+@defproc[(window-resize! [window window?] [width (or/c #f (and/c real? positive?))] [height (or/c #f (and/c real? positive?))])
          void?]{Gives the window's content another size, also when the person may not resize the window. With @racket[#f] for one, it is
 what the content takes by itself: @racket[(window-resize! window #f #f)] fits a window to what it holds, and
 @racket[(window-resize! window 400 #f)] fits its height at that width.
@@ -1971,16 +1976,16 @@ The size is held between the smallest the window was opened with and what is fre
 the window would leave the display; on GNOME nothing can move a window, and on Wayland the size is a request that the desktop may
 answer otherwise, as when it tiles windows. A window that is maximized or fills the display stays so, and has the new size when it
 goes back.}
-@defproc[(window-closed? [window any/c]) boolean?]{}
-@defproc[(set-window-title! [window any/c] [title string?]) void?]{Changes the title of a window that was not given a signal for
+@defproc[(window-closed? [window window?]) boolean?]{Whether the window has closed, whoever closed it.}
+@defproc[(set-window-title! [window window?] [title string?]) void?]{Changes the title of a window that was not given a signal for
 one, which would change it again.}
-@defproc[(window-content [window any/c]) element?]{The tree the window was opened with.}
-@defproc[(focus! [el element?] [window any/c]) any]{Gives @racket[el] the keyboard focus. @racket[window] may be left out when the
+@defproc[(window-content [window window?]) element?]{The tree the window was opened with.}
+@defproc[(focus! [el element?] [window window?]) any]{Gives @racket[el] the keyboard focus. @racket[window] may be left out when the
 element is in a window. When a signal was set just now that is about to show the element, name the window: the
 element has the keys from now on, and loses the focus if the window's next frame does not add it.}
-@defproc[(window-root [window any/c]) root?]{The window's @tech{root}, for @racket[root-set-theme!]. Where Rally draws the menu bar, the root's element holds the bar and the content.}
+@defproc[(window-root [window window?]) root?]{The window's @tech{root}, for @racket[root-set-theme!]. Where Rally draws the menu bar, the root's element holds the bar and the content.}
 
-@defproc[(window-set-fullscreen! [window any/c] [on? boolean?] [#:screen screen exact-nonnegative-integer? 0])
+@defproc[(window-set-fullscreen! [window window?] [on? boolean?] [#:screen screen exact-nonnegative-integer? 0])
          void?]{Has the window fill the display at the index @racket[screen] of @racket[(screens)], or leave full
 screen. Raises @racket[exn:fail:contract] when there is no such display.}
 @defproc[(set-menu-bar! [bar menu-bar*?]) any]{Shows @racket[bar], made with @racket[menu-bar], as the application's
@@ -1992,9 +1997,9 @@ GTK files recent documents under it. Call it before the first window opens. It d
 @subsubsection[#:style 'unnumbered]{Windows, from @racketmodname[rally/test]}
 @declare-exporting[rally/test]
 
-@defproc[(window-menu-strip [window any/c]) (or/c #f element?)]{The menu bar Rally draws in the window, or
+@defproc[(window-menu-strip [window window?]) (or/c #f element?)]{The menu bar Rally draws in the window, or
 @racket[#f] when it draws none there.}
-@defproc[(window-run-frame! [window any/c]) any]{Draws what has changed now, not at the display's next frame.}
+@defproc[(window-run-frame! [window window?]) any]{Draws what has changed now, not at the display's next frame.}
 
 @subsection{The loop and timers}
 @declare-exporting[rally]
@@ -2024,7 +2029,7 @@ with a loop of its own: waits up to @racket[timeout] seconds for something to do
 @subsection{Dialogs, the clipboard and displays}
 @declare-exporting[rally]
 
-@defproc[(choose-file [window (or/c #f any/c)] [mode (or/c 'open 'save 'folder)]
+@defproc[(choose-file [window (or/c #f window?)] [mode (or/c 'open 'save 'folder)]
                       [on-done (-> (or/c #f (listof string?)) any)]
                       [#:title title (or/c #f string?) #f]
                       [#:directory directory (or/c #f path-string?) #f]
@@ -2036,7 +2041,7 @@ Shows the system's dialog for files to open, a file to save or a folder, over @r
 window for @racket[#f]. With no window open it stands alone. It returns at once. @racket[on-done] later gets the paths chosen, or @racket[#f] when the person
 cancels. @racket[directory] and @racket[name] are where the dialog starts. Each filter is a label and its patterns, as
 in @racket['(("Markdown" ("*.md" "*.markdown")))].}
-@defproc[(ask-choice [window (or/c #f any/c)] [message string?] [buttons (listof string?)]
+@defproc[(ask-choice [window (or/c #f window?)] [message string?] [buttons (listof string?)]
                      [on-done (-> (or/c #f exact-nonnegative-integer?) any)]
                      [#:title title (or/c #f string?) #f]
                      [#:detail detail (or/c #f string?) #f]
@@ -2369,7 +2374,7 @@ does not get that click. Your window shows an outline round it, and the pages on
 To open a line in your editor, set the environment variable @envvar{RALLY_EDITOR} to its command, with @litchar{~a} for the
 file and then for the line, such as @litchar{code -g ~a:~a}. Without it the file and line go to the clipboard.
 
-@defproc[(open-inspector [w any/c]) void?]{Opens the inspector for @racket[w], a window that @racket[open-window] gave or its root, or closes the one that is open, for a
+@defproc[(open-inspector [w (or/c window? root?)]) void?]{Opens the inspector for @racket[w], a window that @racket[open-window] gave or its root, or closes the one that is open, for a
 menu command, say. Where elements were made is known only in a program run with @exec{rally/live}.}
 @defparam[current-source-opener open (-> srcloc? (or/c #f string?))]{What opens a line of code. It gives a line to show in the
 inspector, or @racket[#f].}
@@ -4152,12 +4157,12 @@ With @envvar{RALLY_HOST} set to @tt{headless} before the first use of a window, 
 no screen. Nothing happens until @racket[run-host-step!] or @racket[wait-for-windows] runs, and the clipboard is in
 memory. The functions here whose names begin with @tt{headless} need that host. To test one tree without a window,
 use @racketmodname[rally/test].
-@defproc[(headless-window-key! [window any/c] [key key/c]
+@defproc[(headless-window-key! [window window?] [key key/c]
                                [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) void?]{A key pressed and
 released in the window.}
-@defproc[(headless-window-type! [window any/c] [text string?]) void?]{Text typed in the window.}
-@defproc[(headless-close-box! [window any/c]) void?]{The person closes the window.}
-@defproc[(headless-activate! [window any/c] [on? boolean?]) void?]{The keyboard starts or stops going to the window.}
+@defproc[(headless-window-type! [window window?] [text string?]) void?]{Text typed in the window.}
+@defproc[(headless-close-box! [window window?]) void?]{The person closes the window.}
+@defproc[(headless-activate! [window window?] [on? boolean?]) void?]{The keyboard starts or stops going to the window.}
 @defproc[(headless-control) procedure?]{The test host's control, for what the functions above do not cover. The comment
 at the top of @filepath{host/native/test-backend.rkt} lists the messages it takes.}
 @defparam[current-choice-answer answer (-> string? (listof string?) (or/c #f exact-nonnegative-integer?))]{How the
@@ -4964,6 +4969,7 @@ Everything here runs on the thread that runs the loop, except @racket[native-hos
                              [#:icon icon (or/c #f frame/c) #f]) native-window?]{Opens a window. The arguments are
 those of @racket[open-window] in @racketmodname[rally].}
 @deftogether[(@defproc[(native-window? [v any/c]) boolean?]
+              @defproc[(native-window-closed? [w native-window?]) boolean?]
               @defproc[(native-window-root [w native-window?]) root?]
               @defproc[(native-window-handle [w native-window?]) any/c]
               @defproc[(open-windows [b backend?]) (listof native-window?)])]{A window's root, what the backend knows it by, and the

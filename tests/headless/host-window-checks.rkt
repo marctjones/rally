@@ -116,12 +116,25 @@
     (ask-choice w "Save changes?" '("Save" "Don't Save" "Cancel") (lambda (i) (set! got i)) #:default 0))
   (check-eq? got 'none)
   (turns 2)
-  (check-equal? got 1)
-  ;; over a window that has closed, too: another open one takes it
-  (define gone (open-window (column (text "gone"))))
+  (check-equal? got 1))
+
+(test-case "a window is a value of its own, and one that is closed can only be closed again"
+  (check-true (window? w)) (check-false (window? (window-root w))) (check-false (window? #f))
+  (define gone (open-window (column (text "gone")) #:title "Gone"))
+  (define el (window-content gone))
+  (check-equal? (format "~a" gone) "#<window: \"Gone\">")
   (window-close! gone)
-  (parameterize ([current-choice-answer (lambda (message buttons) 0)])
-    (check-equal? (wait-for-answer (lambda (done) (ask-choice gone "Still?" '("Yes") done))) 0)))
+  (check-equal? (format "~a" gone) "#<window: \"Gone\" closed>")
+  (check-true (window-closed? gone))
+  (check-not-exn (lambda () (window-close! gone) (window-request-close! gone)))
+  (for ([use! (in-list (list window-root window-content window-menu-strip window-placement window-to-front! window-run-frame!
+                             (lambda (g) (window-resize! g 200 200)) (lambda (g) (set-window-title! g "x"))
+                             (lambda (g) (window-set-fullscreen! g #t)) (lambda (g) (focus! el g))
+                             (lambda (g) (open-window (column (text "z")) #:owner g))
+                             (lambda (g) (ask-choice g "Still?" '("Yes") void)) (lambda (g) (choose-file g 'open void))
+                             headless-close-box! (lambda (g) (headless-activate! g #t)) (lambda (g) (headless-window-type! g "a"))))])
+    (check-exn #rx"open-window[?].*\"Gone\" closed" (lambda () (use! gone))))
+  (check-exn exn:fail:contract? (lambda () (window-close! 'w))))
 
 (test-case "wait-for-answer runs the loop until the answer, and nests inside a handler"
   (define order '())
