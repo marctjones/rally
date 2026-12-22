@@ -325,7 +325,7 @@
   (define (title r) (if (recovery-path r) (name-of (recovery-path r)) (word 'untitled)))
   (unless (null? found)
     (ask-choice #f
-                (if (null? (cdr found)) (word 'recover-one (title (car found))) (word 'recover-many (number->string (length found))))
+                (if (null? (cdr found)) (word 'recover-one (title (car found))) (word 'recover-many (length found)))
                 (map word '(recover discard not-now))
                 #:detail (word 'recover-detail) #:default 0
                 (lambda (answer)

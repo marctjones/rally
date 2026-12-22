@@ -123,7 +123,7 @@ Rally's modules reach `rally-text` through `text-lib.rkt`, and Rackmac's by path
 editor states Rally's elements do not recognise.
 
 They reach `rally-platform` the same way, through `platform-lib.rkt`, which names only what Rally itself uses: folders for
-documents' copies and settings, and how numbers are written. `rally/platform/...` from the same checkout is the same module. From
+documents' copies and settings, and how numbers and dates are written, which `rally` gives a program too. `rally/platform/...` from the same checkout is the same module. From
 another copy it is a second one, whose parameters Rally does not see, so what a test sets is in `rally/test`.
 
 The split of the root into `rally-lib`, host packages and `rally-doc` is #1. Until then the root is the `rally`

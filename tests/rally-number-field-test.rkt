@@ -2,15 +2,25 @@
 ;; The number field and the stepper (controls/number-field.rkt, elements/stepper.rkt): rally #212.
 (require rackunit racket/list
          "../private/element-author.rkt" "../geom.rkt" "../layout.rkt" "../root.rkt" "../signal.rkt" "../accessibility.rkt" "../host/headless.rkt" "../theme/default.rkt"
-         "../host/native/accesskit.rkt" "../accessibility-bridge.rkt" "../elements/text-field.rkt" "../elements/stepper.rkt" "../controls/number-field.rkt")
+         "../host/native/accesskit.rkt" "../accessibility-bridge.rkt" "../platform-lib.rkt" "../elements/text-field.rkt" "../elements/stepper.rkt" "../controls/number-field.rkt")
 
+(current-format-locale "en-US")   ; whatever this computer is set to
 (test-case "numbers and their text"
   (check-equal? (map number->text '(80 -3 1e21)) '("80" "-3" "1000000000000000000000"))
   (check-equal? (map (lambda (n) (number->text n 2)) '(2.5 100 0.05 1/3 -0.5)) '("2.5" "100" "0.05" "0.33" "-0.5"))
   (check-equal? (map text->number '("80" " +7 " "-3" "\u22123" "007")) '(80 7 -3 -3 7))
   (check-equal? (map (lambda (s) (text->number s 2)) '("2.5" ".5" "3." "-0.05" "4")) '(2.5 0.5 3.0 -0.05 4.0))
   (for ([s '("" "-" "1.5" "1e3" "1/2" "#xff" "x")]) (check-pred invalid? (text->number s) s))
-  (for ([s '("" "." "1.234" "1,5" "+inf.0")]) (check-pred invalid? (text->number s 2) s)))
+  (for ([s '("" "." "1.234" "1,5" "+inf.0")]) (check-pred invalid? (text->number s 2) s))
+  (check-equal? (text->number "2.50" 1) 2.5 "zeros at the end are no decimals"))
+
+(test-case "numbers are written and read as the person writes them (#348)"
+  (parameterize ([current-format-locale "de-DE"])
+    (check-equal? (map (lambda (n) (number->text n 2)) '(2.5 -0.05 1234567)) '("2,5" "-0,05" "1234567"))
+    (check-equal? (map (lambda (s) (text->number s 2)) '("2,5" "1.234,5")) '(2.5 1234.5))
+    (check-pred invalid? (text->number "2.5" 2) "not twenty-five")
+    (define f (number-field 3 #:min 0.5 #:max 2.5 #:decimals 1))
+    (check-equal? (text-field-check! (number-field-text-field f)) "From 0,5 to 2,5")))
 
 (test-case "steps count in decimals and stay in the range"
   (check-equal? (for/fold ([n 0]) ([_ 10]) (step-number n 1 #:step 0.1 #:decimals 1)) 1.0)

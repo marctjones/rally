@@ -183,3 +183,27 @@ key is one signal: asked for again, it is the same one.}
 @filepath{settings.rktd} of the application's configuration folder. Each takes the value that is there, unless it does not
 meet the contract, and each change is written soon after, or when the program ends. Until this is called no file is read
 or written, so a test can require a module that has settings.}
+
+@section[#:tag "locale-formats"]{Numbers, dates and plurals}
+@declare-exporting[rally]
+@margin-note{Everything here may still change before the first stable release.}
+
+Numbers and dates the way the person writes them, which their system knows. A @racket[number-field] does this by itself. Values
+stay plain numbers and dates: only their text differs. These come from @racketidfont{rally/platform/locale}, which says more and
+has the backends.
+
+@defparam[current-format-locale tag (or/c #f locale-tag?)]{The locale the others here work in. With @racket[#f], as at first, it is
+the person's own, with the changes they made to it.}
+@defproc[(locale-tag? [v any/c]) boolean?]{Whether @racket[v] is a language tag, such as @racket["de"] or @racket["pt-BR"].}
+@defproc[(format-number [n rational?] [#:decimals decimals (or/c #f (integer-in 0 100)) #f] [#:grouping? grouping? any/c #t])
+         string?]{@racket[n] with the locale's separators and digits: with so many decimals, or with at most three and none that
+are not needed.}
+@defproc[(parse-number [text string?]) (or/c #f (and/c rational? exact?))]{The number that @racket[text] writes in the locale, or
+@racket[#f]. A group separator may be left out, but not be in the wrong place, so @racket["2.5"] is no number in Germany.}
+@defproc[(format-date [d date?] [style date-style? 'medium]) string?]{The day of @racket[d], without its time.}
+@defproc[(date-style? [v any/c]) boolean?]{One of @racket['short], @racket['medium], @racket['long] and @racket['full].}
+@defproc[(first-day-of-week) (integer-in 0 6)]{The day a calendar's week begins on; 0 is Sunday, as in @racket[date-week-day].}
+@defproc[(plural [n rational?] [one string?] [other string?] [#:zero zero (or/c #f string?) #f] [#:two two (or/c #f string?) #f]
+                 [#:few few (or/c #f string?) #f] [#:many many (or/c #f string?) #f]) string?]{The form that goes with
+@racket[n] by the rules of the person's language. One that the language asks for and that is not given is @racket[other]. It is
+the word alone, without the number.}

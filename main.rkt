@@ -50,6 +50,7 @@
  (only-in "live.rkt" run-live)
  (only-in "menu-bar.rkt" bar-menu menu-bar menu-separator? shortcut->string)
  (only-in "motion.rkt" cubic-bezier cubic-bezier? easing/c transition transition?)
+ (only-in "platform-lib.rkt" current-format-locale date-style? first-day-of-week format-date format-number locale-tag? parse-number plural)
  (only-in "private/element-author.rkt" append-child! element-children element? inputs insert-child! invalidate! property remove-child! set-children! set-property! while-attached!)
  (only-in "reload.rkt" current-live-redefinition? define-once element-sources live-require rally-reload! reloadable reloaded reloaded-files reloaded-problems reloaded-types reloaded-views reloaded? view-state)
  (only-in "root.rkt" element-root-of root-focused root?)
@@ -121,6 +122,7 @@
  cubic-bezier
  cubic-bezier?
  current-application
+ current-format-locale
  current-key-os
  current-live-redefinition?
  current-source-opener
@@ -132,6 +134,7 @@
  data-grid-cell-bar
  data-grid-view
  data-grid?
+ date-style?
  datum->placement
  default-axes
  default-control-themes
@@ -255,6 +258,7 @@
  element?
  english-words
  fetch-while-attached!
+ first-day-of-week
  fluent-theme
  focus!
  forget-recent-files!
@@ -264,6 +268,8 @@
  form-entry?
  form-field
  form-field?
+ format-date
+ format-number
  fr
  fr-weight
  fr?
@@ -391,6 +397,7 @@
  list-view-visible-rows
  list-view?
  live-require
+ locale-tag?
  make-system-look
  make-theme
  menu
@@ -416,6 +423,7 @@
  open-document-window
  open-inspector
  open-window
+ parse-number
  parse-with
  placement
  placement->datum
@@ -426,6 +434,7 @@
  placement-x
  placement-y
  placement?
+ plural
  popup
  popup-content
  popup-list-style-names

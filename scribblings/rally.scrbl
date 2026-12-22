@@ -1731,7 +1731,8 @@ is asked about a number that is in the range.}
 @defproc[(number-field-text-field [f number-field?]) text-field?]{The field, for its text, its problem and the focus.}
 @deftogether[(@defproc[(number->text [n rational?] [decimals exact-nonnegative-integer? 0]) string?]
               @defproc[(text->number [s string?] [decimals exact-nonnegative-integer? 0]) (or/c rational? invalid?)])]{A
-number's text and back, as the field has them.}
+number's text and back, as the field has them: written as the person's system writes numbers
+(@racket[current-format-locale]), without group separators.}
 @defproc[(step-number [n rational?] [by exact-integer?] [#:step step (and/c rational? positive?) 1] [#:min min real? -inf.0]
                       [#:max max real? +inf.0] [#:decimals decimals exact-nonnegative-integer? 0]) rational?]{The number
 @racket[by] steps from @racket[n]. It counts in decimals, so ten steps of 0.1 from 0 are 1.0.}
@@ -2305,7 +2306,9 @@ Every word that Rally itself shows, or tells a screen reader, is in one table. A
 Set it before the first window opens.}
 @defthing[english-words words/c]{All of Rally's words, each by its name.}
 @defthing[words/c flat-contract?]{An immutable hash from names in @racket[english-words] to strings. A text has @tt{~a} where
-the English one does: something is put in there, such as the application's name.}
+the English one does: something is put in there, such as the application's name. In place of a string there may be a procedure
+that takes what is put in and returns the text, for a language with more plurals than English: @racket['too-many-decimals] and
+@racket['recover-many] give it a whole number, for @racket[plural].}
 
 @examples[#:eval ev
 (hash-ref english-words 'select-all)
