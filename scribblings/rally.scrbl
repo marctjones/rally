@@ -3155,14 +3155,9 @@ now does. Without this it is Skia where Skia's library is there, and Cairo where
 @envvar{RALLY_DRAWING}, @tt{cairo} or @tt{skia}, says another. Cairo stays for one release. A program chooses
 before it opens a window, lays out text or makes a picture: text that one has laid out cannot be drawn by the other.
 
-Skia needs a library that Rally does not come with. To install it already built, give @exec{raco pkg install} the address of
-the file for your computer, here a Mac with Apple silicon:
-
-@commandline{raco pkg install https://github.com/marctjones/rally/releases/download/rally-native-0.7/rally-skia-aarch64-macosx.zip}
-
-The others end in @tt{x86_64-macosx}, @tt{x86_64-linux} and @tt{aarch64-linux} (both need glibc 2.35 or later),
-@tt{win32-x86_64} and @tt{win32-arm64}. To build it instead, run @exec{cargo build --release} in Rally's folder
-@filepath{native/rally-skia}; @envvar{RALLY_SKIA_LIB} can name one that is elsewhere. When it is not there, the log says so as an error and what was
+Skia's library is a package of its own, already built, that installing Rally brings for your computer: macOS, Linux with glibc 2.35 or
+later, or Windows, each on Intel, AMD or ARM. One that @exec{cargo build --release} makes in Rally's folder
+@filepath{native/rally-skia} goes before it, and @envvar{RALLY_SKIA_LIB} can name one that is elsewhere. When it is not there, the log says so as an error and what was
 in use stays. Skia draws OpenType features on every system.
 
 On macOS Skia draws windows on the GPU when it can, and the log, at the level @racket['info], says so or why not. With the environment
@@ -5702,8 +5697,7 @@ settings portal, and without one the mode is light. GTK 4 cannot share a process
 @bold{Windows.} It is for Windows 10 and 11. A window's scale follows the display it is on.
 A window has an icon of its own there, given as @racket[#:icon].
 
-On Linux and Windows a screen reader needs the library in @filepath{native/rally-accesskit}, which
-@exec{cargo build --release} makes in that folder, with Rust 1.89 or later. Without it the program runs as usual, and @racket[accesskit-available?] says
+On Linux and Windows a screen reader needs the AccessKit library, which installing Rally brings (@secref["accesskit"]). Without it the program runs as usual, and @racket[accesskit-available?] says
 what is missing.
 
 With @envvar{RALLY_NO_ACTIVATE} set to @tt{1}, a program on macOS or Windows opens its windows without taking the keyboard from the
@@ -5808,15 +5802,8 @@ node as last sent.}
 @defmodule[rally/host/native/accesskit]
 
 The bridge on Linux and Windows. It hands each update to @hyperlink["https://accesskit.dev"]{AccessKit}, through the library in
-@filepath{native/rally-accesskit}: the one built there, else one that is installed among Racket's libraries. macOS has a bridge of its own.
-
-To install it already built, give @exec{raco pkg install} the address of the file for your computer, here a Linux one on
-Intel or AMD:
-
-@commandline{raco pkg install https://github.com/marctjones/rally/releases/download/rally-native-0.7/rally-accesskit-x86_64-linux.zip}
-
-The others end in @tt{aarch64-linux}, @tt{win32-x86_64} and @tt{win32-arm64}. To build it instead, run
-@exec{cargo build --release} in @filepath{native/rally-accesskit}.
+@filepath{native/rally-accesskit}: the one that @exec{cargo build --release} makes there, else the package that installing Rally
+brings, already built. macOS has a bridge of its own.
 @defproc[(accesskit-available?) (or/c #t string?)]{@racket[#t], or why it cannot be used, such as that the library is not built.}
 @defproc[(make-accesskit-adapter [post-action! (-> exact-integer? symbol? any/c any)] [#:toolkit toolkit string? "Rally"]
                                  [#:window-name window-name (-> (or/c #f string?)) (lambda () #f)]

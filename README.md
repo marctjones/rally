@@ -3,7 +3,7 @@
 A widget toolkit for Racket: a retained element tree with properties, layout (row, column, grid),
 element styles, signals and keyed views, an accessibility tree, inline input-method composition, and
 elements such as a text field, a list view for 100,000 rows, a choice and a scroll area. It draws everything itself, with
-Skia on macOS where its library has been built and with Cairo elsewhere, in windows opened by its own native hosts (AppKit
+Skia, or with Cairo where Skia's library cannot be loaded, in windows opened by its own native hosts (AppKit
 on macOS, GTK 4 on Linux, Win32 on Windows), with a headless host for tests. It is developed for
 macOS, Windows and Linux (GNOME) and is the GUI framework of the [Rackmac](https://github.com/marctjones/rackmac)
 editor, but requires nothing of it.
@@ -41,16 +41,9 @@ That installs the `main` branch and builds the manual, which `raco docs rally` t
 another process reads a program's windows and acts in them, when the program opens a door). The manual has a section
 for each.
 
-Screen readers work on macOS as installed. On Linux and Windows they need a small library that is not shipped built
-yet. With Rust 1.89 or later, which [rustup](https://rustup.rs) installs (Ubuntu 24.04's own package is older), build it in
-the installed package, and again after each `raco pkg update`, which replaces the package's folder:
-
-```sh
-cd "$(racket -l racket/base -l pkg/lib -e '(display (pkg-directory "rally"))')/native/rally-accesskit"
-cargo build --release
-```
-
-Without it everything else works.
+The same command brings the libraries that Rally loads, built for your computer: Skia, which draws, and on Linux and Windows
+AccessKit, for screen readers. Nothing is compiled but Racket code. On Linux Skia needs glibc 2.35 or later (Ubuntu 22.04,
+Debian 12).
 
 To learn it, start with "Getting started" in the manual ([its source](scribblings/tutorial.scrbl)). It makes a small
 application in steps, whose programs are in [demo/tutorial](demo/tutorial), and has recipes for common tasks.
