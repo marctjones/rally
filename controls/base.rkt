@@ -11,7 +11,6 @@
 ;;
 ;;   look-properties                 the properties below, for a control's #:properties
 ;;   (element-look el [part])   the resolved look; with a part, that part's element-style rules
-;;   (resolve-look-value t v)   one value resolved against theme t
 (require racket/class racket/list racket/draw racket/contract/base "../gfx.rkt" (only-in "../look.rkt" text-size fit-text draw-label! focus-width) "../property.rkt" "../text-style.rkt" "../private/constructor.rkt" "../private/element.rkt" "../theme.rkt" "../style.rkt" "../root.rkt" "../moving.rkt")
 ;; Only that it is an immutable hash: a painter is handed one many times a frame.
 (define look/c (and/c hash? immutable?))
@@ -20,7 +19,6 @@
  (contract-out
   [look-properties (listof property-spec?)]
   [element-look (->* (element?) ((or/c #f symbol?)) look/c)]
-  [resolve-look-value (-> theme? any/c any/c)]
   [look-ref (->* (look/c symbol?) (any/c) any/c)]
   [draw-box* box-drawer/c]
   [draw-focus-ring* box-drawer/c]
@@ -28,7 +26,8 @@
   [focused? (-> element? boolean?)]
   [control-procedure (->* (symbol? element-type? (listof property-spec?) procedure?) (#:wraps? boolean?) constructor?)]))
 
-;; background, border, foreground: a colour role or a colour; radius: a metric name or a number;
+;; background, border: a paint, which is a colour or a gradient (paint.rkt), or the name of a role or an effect of the
+;; theme's; foreground: a colour role or a colour; radius: a metric name or a number;
 ;; font: #f for the theme's, 'bold for its bold font, or a type role ('caption 'body 'body-strong
 ;; 'subtitle 'title 'display), a font%, or a text-style laid over the theme's font, (text-style #:size 1.5) for one
 ;; half as large again; focus: the focus ring's colour; border-width in pixels;
@@ -48,12 +47,6 @@
          [padding-x 0 measure paint]))
 (define look-names (map property-spec-name look-properties))
 
-(define (resolve-look-value t v)
-  (cond
-    [(and (symbol? v) (hash-has-key? (theme-colors t) v)) (theme-color t v)]
-    [(and (symbol? v) (hash-has-key? (theme-metrics t) v)) (theme-metric t v)]
-    [else v]))
-
 ;; An element with 'look-from draws with its parent's look (or one part of it). What the style's 'transition covers is
 ;; on its way there (moving.rkt); reader is the element that asked, which is the one to draw again.
 (define (element-look el [part #f]) (look-for el part el))
@@ -69,11 +62,11 @@
        (resolve-look t (or (property el 'style) (element-type-name (element-type el))) part
                      (element-style-states el) (property el 'style-class)))
      (define m (for/fold ([m th]) ([(k v) (in-hash s)]) (hash-set m k v)))
-     (moving el part (for/hasheq ([(k v) (in-hash m)]) (values k (resolve-font t k (resolve-look-value t v)))) reader)]
+     (moving el part (for/hasheq ([(k v) (in-hash m)]) (values k (resolve-font t k (theme-value t v)))) reader)]
     [else
      (define look
        (for/hasheq ([n (in-list look-names)])
-         (values n (resolve-font t n (resolve-look-value t (property el n))))))
+         (values n (resolve-font t n (theme-value t (property el n))))))
      (define spec (hash-ref (element-style-map el) 'transition #f))   ; the style's to say: no property of an element
      (if spec (moving el #f (hash-set look 'transition spec) reader) look)]))
 (define (moving el part look reader)

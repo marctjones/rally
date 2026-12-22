@@ -3,7 +3,7 @@
 ;; theme in every scheme, and a theme switch on a live tree; with the density, OS, type and motion
 ;; axes and the bundled font. Headless: no window.
 (require rackunit syntax/macro-testing racket/class racket/draw racket/list racket/set
-         "../color.rkt" "../theme.rkt" "../text-style.rkt" "../style.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../signal.rkt"
+         "../color.rkt" "../paint.rkt" "../theme.rkt" "../text-style.rkt" "../style.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../signal.rkt"
          "../fonts.rkt" "../system-look.rkt" "../geom.rkt" "../icon.rkt" (only-in "../gfx.rkt" image-gfx)
          "../controls/base.rkt" "../controls/simple.rkt" "../elements/text-field.rkt"
          "../property.rkt" "../private/style-names.rkt" "../theme/default.rkt" "../theme/fluent-tokens.rkt" "../host/headless.rkt")
@@ -105,6 +105,25 @@
       (check-true (>= (contrast-ratio (theme-color t (car pair)) (theme-color t (cadr pair))) min)
                   (format "~a: ~a on ~a" (car p) (car pair) (cadr pair))))
     (check-true (>= (contrast-ratio (theme-color t 'accent) (theme-color t 'surface)) 3) "the focus ring")))
+
+;; ---- effects ---------------------------------------------------------------------------------------------
+
+(test-case "effects: a theme's names for gradients and shadows, with its roles as colours"
+  (define two (list (shadow #:y 2 #:blur 4) (shadow #:blur 1 #:color 'accent)))
+  (define t (make-theme #:colors (hasheq 'text "black" 'accent "#0000FF" 'shadow "#80000000")
+                        #:effects (hasheq 'edge (linear-gradient (list (cons 0 'accent) (cons 1 "red"))) 'lift two 'mark 'accent)))
+  (check-equal? (gradient-stops (theme-value t 'edge)) (list (cons 0 (parse-color "#0000FF")) (cons 1 (parse-color "red"))))
+  (check-equal? (map shadow-color (theme-value t 'lift)) (list (parse-color "#80000000") (parse-color "#0000FF")))
+  (check-equal? (theme-value t 'mark) (parse-color "#0000FF"))
+  (check-equal? (theme-value t two) (theme-value t 'lift) "one written in an element style resolves the same")
+  (check-equal? (theme-value t 'radius-sm) 3)
+  (check-equal? (theme-value t 'nothing) 'nothing)
+  (check-equal? (send (shadow-color (theme-value (make-theme #:colors (hasheq 'text "black")) (shadow))) alpha) 0.0
+                "a theme with no shadow role draws none"))
+
+(test-case "high contrast has flat lines and no shadows"
+  (for ([(name v) (in-hash (theme-effects high-contrast-theme))]) (check-true (or (null? v) (is-a? v color%)) (format "~a" name)))
+  (check-true (gradient? (theme-value light-theme 'control-line))))
 
 ;; ---- the theme switch ---------------------------------------------------------------------------------
 
@@ -273,8 +292,11 @@
 
 (test-case "the names element-style knows are the ones a theme and a look have"
   (define (same a b) (check-equal? (list->set a) (list->set b)))
-  (same (hash-keys style-properties) (cons 'transition (map property-spec-name look-properties)))   ; a rule's own
-  (same (hash-ref style-properties 'background) semantic-roles)
+  (same (hash-keys style-properties) (append '(transition shadow shadow-radius opacity) (map property-spec-name look-properties)))
+  (for ([p (in-list schemes)]) (same (hash-keys (theme-effects (cdr p))) effect-names))
+  (define shadows (hash-ref style-properties 'shadow))
+  (same (hash-ref style-properties 'background) (append semantic-roles (remove* shadows effect-names)))
+  (for ([(name v) (in-hash (theme-effects light-theme))]) (check-equal? (and (memq name shadows) #t) (list? v) (format "~a" name)))
   (same (hash-ref style-properties 'radius) (hash-keys default-metrics))
   (same (remq 'bold (hash-ref style-properties 'font)) (map car (hash->list type-sizes))))
 

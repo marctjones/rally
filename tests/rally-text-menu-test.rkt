@@ -1,11 +1,12 @@
 #lang racket/base
 ;; The menu a text field and a text view have of their own, and the words Rally says itself (rally #254). Headless.
 (require rackunit racket/class racket/list racket/file racket/path racket/runtime-path
-         "../action.rkt" "../edit-menu.rkt" "../element.rkt" "../geom.rkt" "../input.rkt" "../layout.rkt" "../root.rkt" "../semantics.rkt" "../words.rkt" "../accessibility.rkt"
+         "../action.rkt" "../edit-menu.rkt" "../element.rkt" "../geom.rkt" "../input.rkt" "../layout.rkt" "../root.rkt" "../semantics.rkt" "../style.rkt" "../theme.rkt" "../words.rkt" "../accessibility.rkt"
          "../controls/menu.rkt" "../controls/simple.rkt" "../controls/toolbar.rkt" "../elements/button.rkt" "../elements/menu-strip.rkt" "../menu-bar.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" "../elements/progress.rkt"
          (except-in "../text-lib.rkt" text?) "../host/headless.rkt" "../theme/default.rkt")
 
-(define (show el) (make-headless (column #:align 'stretch el (button "Elsewhere")) #:width 400 #:height 240 #:theme light-theme))
+(define (show el #:theme [theme light-theme])
+  (make-headless (column #:align 'stretch el (button "Elsewhere")) #:width 400 #:height 240 #:theme theme))
 (define (with-clipboard proc)
   (parameterize ([current-clipboard (memory-clipboard "")]) (proc)))
 ;; what a paste would get: this clipboard answers at once
@@ -43,9 +44,9 @@
 
 (test-case "the selection shows while the menu about it is open; a press off it puts the caret there"
   (define f (text-field "one two"))
-  (define hl (show f))
+  ;; the part of the field above the pointer, which the menu does not cover; its shadow would show there
+  (define hl (show f #:theme (theme-refine light-theme 'menu (element-style [shadow #f]))))
   (root-focus! (headless-root hl) f) (text-field-select-all! f) (headless-frame! hl)
-  ;; the part of the field above the pointer, which the menu does not cover
   (define (top-of-field)
     (define px (make-bytes (* 4 200 13)))
     (send (headless-bitmap hl) get-argb-pixels 0 0 200 13 px)

@@ -14,40 +14,13 @@
 ;; Called in a painter or a layout. The time is the frame's (element-frame-time), one for all of a frame. While something is
 ;; not there yet, d, the element that draws by it (el unless given), is marked for the next frame; one that is not
 ;; painted asks for none. Outside a frame, in a root with no clock, and under a theme with 'reduced-motion?, the answer is where it goes.
-(require racket/contract/base "motion.rkt" "theme.rkt" "style.rkt" "property.rkt" "private/element.rkt" "root.rkt")
+(require racket/contract/base "motion.rkt" "theme.rkt" "style.rkt" "property.rkt" "private/element.rkt" "private/on-the-way.rkt" "root.rkt")
 (define affects/c (listof (or/c 'measure 'arrange 'paint)))
 (provide
  (contract-out
   [moving-look (->* (element? (or/c #f symbol?) (and/c hash? immutable?)) (#:draws element?) (and/c hash? immutable?))]
   [motion-value (->* (element? symbol? any/c) (#:part (or/c #f symbol?) #:draws element? #:affects affects/c) any/c)]
   [motion-phase (->* (element? symbol?) (#:part (or/c #f symbol?) #:draws element?) (or/c #f real?))]))
-
-;; One change under way, from the time `start` for `ms`.
-(struct run (from to start ms easing))
-(define (run-over? r now) (>= now (+ (run-start r) (run-ms r))))
-(define (run-now r now)
-  (if (run-over? r now)
-      (run-to r)
-      (interpolate (run-from r) (run-to r) (ease (run-easing r) (max 0 (/ (- now (run-start r)) (run-ms r)))))))
-
-;; What a look was last seen going to, under which theme, and its runs by property.
-(struct track (theme target runs))
-(define still (hasheq))
-
-(define (duration-in theme t)
-  (define d (transition-duration t))
-  (cond [(theme-axis theme 'reduced-motion?) 0] [(symbol? d) (theme-metric theme d)] [else d]))
-
-;; The run for a property that went to `old` and now goes to `new`, or #f when it is there at once. A turn on the way
-;; starts from what is on screen.
-(define (next-run was old new theme spec name now)
-  (cond
-    [(equal? old new) (and was (not (run-over? was now)) was)]
-    [else
-     (define t (transition-for spec name))
-     (define ms (if t (duration-in theme t) 0))
-     (define from (if was (run-now was now) old))
-     (and (> ms 0) (mixable? from new) (run from new now ms (transition-easing t)))]))
 
 (define (table el key) (hash-ref! (element-data el) key make-hasheq))
 
@@ -57,19 +30,12 @@
   (cond
     [(not now) target]
     [else
-     (define theme (element-theme el))
      (define tracks (table el 'moving-looks))
-     (define was (hash-ref tracks part #f))
-     (define runs
-       (if (and was (eq? (track-theme was) theme))   ; a first showing and a new theme are at once
-           (for/fold ([runs still]) ([(name v) (in-hash target)])
-             (define r (next-run (hash-ref (track-runs was) name #f) (hash-ref (track-target was) name v) v theme spec name now))
-             (if r (hash-set runs name r) runs))
-           still))
-     (hash-set! tracks part (track theme target runs))
-     (for/fold ([look target]) ([(name r) (in-hash runs)])
-       (element-animate! d (affects-of el name))
-       (hash-set look name (run-now r now)))]))
+     (define t (track-toward (hash-ref tracks part #f) (element-theme el) target now))
+     (hash-set! tracks part t)
+     (define-values (look names) (track-now t now))
+     (for ([name (in-list names)]) (element-animate! d (affects-of el name)))
+     look]))
 
 ;; What a change of el's look property marks; one that only a part's rules name is the painter's.
 (define (affects-of el name)
@@ -90,12 +56,12 @@
     [(not now) v]
     [else
      (define tracks (table el 'moving-values))
-     (define was (hash-ref tracks name #f))
-     (define old (if was (track-target was) v))
-     (define old-run (and was (track-runs was)))
+     (define was (hash-ref tracks name #f))        ; where it was going, and its run
+     (define old (if was (car was) v))
+     (define old-run (and was (cdr was)))
      (define r (and (or old-run (not (equal? old v)))
-                    (next-run old-run old v (element-theme el) (transition-of-part el part name) name now)))
-     (unless (and was (not r) (not old-run) (equal? old v)) (hash-set! tracks name (track #f v r)))
+                    (run-toward old-run old v (element-theme el) (transition-of-part el part name) name now)))
+     (unless (and was (not r) (not old-run) (equal? old v)) (hash-set! tracks name (cons v r)))
      (cond [r (element-animate! d affects) (run-now r now)] [else v])]))
 
 (define (motion-phase el name #:part [part #f] #:draws [d el])

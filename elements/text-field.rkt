@@ -580,6 +580,9 @@
                               [context-menu own-menu #:contract (or/c #f list? (takes/c (-> (or/c #f list? element?))) (takes/c (-> element? (or/c #f list? element?))))]))
   #:content 'value
   #:intrinsic (lambda (el) (size (+ min-box-width (* 2 box-pad-x) (* 2 focus-margin)) (+ (hash-ref (element-look el) 'control-height) (* 2 focus-margin))))
+  #:outline (lambda (el w h)
+              (define box-height (look-ref (element-look el) 'control-height 22))
+              (rect focus-margin (floor (/ (- h box-height) 2)) (max 0 (- w (* 2 focus-margin))) box-height))
   #:paint (lambda (el g w h)
             (define st (state el))
             (define-values (from to) (field-range st))
