@@ -27,10 +27,10 @@
 ;; (§4.2 has the example, and the trade: separate touching sections would narrow this, at the cost
 ;; of equal? change sets). So anything that lives through edits (markers, selections, properties,
 ;; decorations) is mapped through each change in turn, and composition is used for text and undo.
-(require racket/list "rope.rkt" "change.rkt")
+(require racket/list (only-in racket/vector vector-append vector-copy) "rope.rkt" "change.rkt")
 (provide changes? changes changes-single changes-empty
          changes-between changes-alike? changes-length changes-new-length changes-empty?
-         changes-apply changes-invert changes-compose changes-compose* changes-compose-undo changes-rebase
+         changes-apply changes-invert changes-compose changes-compose* changes-compose-undo changes-rebase changes/any changes-invert/slice
          changes-map-pos changes-touches? changes-depend? changes-replacements changes-sections
          prop:mapped (struct-out rep))
 
@@ -74,6 +74,13 @@
 
 ;; ---- building, with the canonical merging ---------------------------------------------------------
 
+;; The new text of a replacement is a string. For a list (data-changes.rkt) it is a vector of items, each of which is to
+;; the list what a character is to a text; nothing below but these four tells them apart. "" is no items either.
+(define (size-of s) (if (string? s) (string-length s) (vector-length s)))
+(define (join-text a b) (cond [(zero? (size-of a)) b] [(zero? (size-of b)) a] [(string? a) (string-append a b)] [else (vector-append a b)]))
+(define (part-of s from [to (size-of s)]) (if (string? s) (substring s from to) (vector-copy s from to)))
+(define (none-of? s) (zero? (size-of s)))
+
 ;; A builder is a list of sections, newest first. A string port for the replacement being built
 ;; would be quicker for long compositions; lists of strings are enough here.
 (define (add-keep acc n)
@@ -81,11 +88,11 @@
         [(and (pair? acc) (exact-integer? (car acc))) (cons (+ n (car acc)) (cdr acc))]
         [else (cons n acc)]))
 (define (add-rep acc del ins)
-  (cond [(and (zero? del) (string=? ins "")) acc]
+  (cond [(and (zero? del) (none-of? ins)) acc]
         [(and (pair? acc) (rep? (car acc)))
          (define r (car acc))
-         (cons (rep (+ del (rep-del r)) (string-append (rep-ins r) ins) (+ (rep-ilen r) (string-length ins))) (cdr acc))]
-        [else (cons (rep del ins (string-length ins)) acc)]))
+         (cons (rep (+ del (rep-del r)) (join-text (rep-ins r) ins) (+ (rep-ilen r) (size-of ins))) (cdr acc))]
+        [else (cons (rep del (if (none-of? ins) "" ins) (size-of ins)) acc)]))
 (define (finish acc [placed #f])
   (define v (list->vector (reverse acc)))
   (make-changes v
@@ -129,9 +136,9 @@
           [else (values (reverse (cons (run-to (car ids) n) front)) (cons (run-from (car ids) n) (cdr ids)))])))
 
 (define (put-text acc make is? text ids text-of ids-of)
-  (cond [(string=? text "") acc]
+  (cond [(none-of? text) acc]
         [(and (pair? acc) (is? (car acc)))
-         (cons (make (string-append (text-of (car acc)) text) (join-ids (ids-of (car acc)) ids)) (cdr acc))]
+         (cons (make (join-text (text-of (car acc)) text) (join-ids (ids-of (car acc)) ids)) (cdr acc))]
         [else (cons (make text ids) acc)]))
 (define (put-ins acc text ids) (put-text acc ins ins? text ids ins-text ins-ids))
 (define (put-trace acc text ids) (put-text acc trace trace? text ids trace-text trace-ids))
@@ -162,14 +169,14 @@
   (finish secs (if (equal? placed (default-parts (in-list (reverse secs)))) #f placed)))
 ;; How much of the document it is for, and of the one it gives, a part takes up.
 (define (before-length p) (cond [(or (ins? p) (trace? p)) 0] [(del? p) (del-length p)] [else p]))
-(define (after-length p) (cond [(ins? p) (string-length (ins-text p))] [(or (del? p) (trace? p)) 0] [else p]))
+(define (after-length p) (cond [(ins? p) (size-of (ins-text p))] [(or (del? p) (trace? p)) 0] [else p]))
 ;; The first n characters of p, and p without them, #f when that is all of it.
 (define (split-part p n)
   (define size (max (before-length p) (after-length p)))
   (cond
     [(= n size) (values p #f)]
     [(ins? p) (define-values (a b) (split-ids (ins-ids p) n))
-              (values (ins (substring (ins-text p) 0 n) a) (ins (substring (ins-text p) n) b))]
+              (values (ins (part-of (ins-text p) 0 n) a) (ins (part-of (ins-text p) n) b))]
     [(del? p) (define-values (a b) (split-ids (del-ids p) n)) (values (del n a) (del (- size n) b))]
     [else (values n (- size n))]))
 (define (cons-rest p l) (if p (cons p l) l))
@@ -187,6 +194,9 @@
     (unless (and (list? s) (= (length s) 3) (exact-nonnegative-integer? (car s))
                  (exact-nonnegative-integer? (cadr s)) (string? (caddr s)))
       (raise-argument-error 'changes "a list of (list from to string)" specs)))
+  (changes/any len specs))
+;; The same for a list, with vectors for the strings; the caller has checked the specs' form.
+(define (changes/any len specs)
   (define sorted
     (sort specs (lambda (a b) (or (< (car a) (car b)) (and (= (car a) (car b)) (< (cadr a) (cadr b)))))))
   (let loop ([specs sorted] [at 0] [acc '()])
@@ -244,11 +254,14 @@
 ;; The change set that undoes c, given the text c was applied to.
 (define (changes-invert c t)
   (check-len 'changes-invert c t)
+  (changes-invert/slice c (lambda (from to) (rope-ref-string t from to))))
+;; slice: gives what the old document has from one place to another.
+(define (changes-invert/slice c slice)
   (define fresh (token))
   (finish-parts
    (for/fold ([acc '()] [at 0] #:result acc) ([p (in-list (parts c))])
      (values (cond [(ins? p) (put-del acc (after-length p) (ins-ids p))]
-                   [(del? p) (put-ins acc (rope-ref-string t at (+ at (del-length p))) (named (del-ids p) fresh at))]
+                   [(del? p) (put-ins acc (slice at (+ at (del-length p))) (named (del-ids p) fresh at))]
                    [else (put-keep acc p)])
              (+ at (before-length p))))))
 ;; ids with those of no token given names of `fresh`, by where they are in the document.
@@ -340,9 +353,9 @@
   (define (split p n)
     (cond [(zero? n) (values #f p)]
           [(ins? p) (split-part p n)]
-          [(= n (string-length (trace-text p))) (values p #f)]
+          [(= n (size-of (trace-text p))) (values p #f)]
           [else (define-values (a b) (split-ids (trace-ids p) n))
-                (values (trace (substring (trace-text p) 0 n) a) (trace (substring (trace-text p) n) b))]))
+                (values (trace (part-of (trace-text p) 0 n) a) (trace (part-of (trace-text p) n) b))]))
   (define (put-gone acc gone) (for/fold ([acc acc]) ([r (in-list (reverse gone))]) (put-del acc (run-length r) (list r))))
   (define (put-all acc l) (for/fold ([acc acc]) ([p (in-list l)]) (if p (put-part acc p) acc)))
   ;; gone: characters of old to delete, newest first, once what new has before the next one it knows is in
