@@ -89,6 +89,7 @@
           'list-inset 12       ; a flat list's text from its edge
           'list-indent 16      ; per tree level
           'list-marker 2       ; the selected row's accent marker
+          'mark-size 16        ; a check box, a radio button, a switch's height (it is twice as wide), a slider's thumb
           'control-height 22   ; a button's, a field's and a pop-up's box (density sets it in a Fluent theme)
           'motion-fast 150 'motion-normal 250 'motion-loop 2000)) ; how long a change takes, and once round, in ms
 

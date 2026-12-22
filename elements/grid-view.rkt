@@ -735,7 +735,7 @@
     (define r (grid-selection-row sel)) (define c (grid-selection-column sel))
     (define cr (cell-rect el r c))
     (when (and cr (not e))
-      (define ring (if (focused? el) (look-ref look 'focus) (look-ref active 'border (look-ref look 'focus))))
+      (define ring (if (active? el) (look-ref look 'focus) (look-ref active 'border (look-ref look 'focus))))
       (in-cells r (lambda () (stroke-rect! g ring 2 (+ (rect-x cr) 1) (+ (rect-y cr) 1) (- (rect-w cr) 2) (- (rect-h cr) 2))))))
   (when e
     (define cr (cell-rect el (vector-ref e 0) (vector-ref e 1)))
@@ -792,6 +792,9 @@
   (when (look-ref look 'border)
     (stroke-rect! g (look-ref look 'border) 1 0.5 0.5 (- w 1) (- h 1))))
 
+;; Whether typing goes to the grid.
+(define (active? el) (and (has-state? el 'focused) (element-enabled? el)))
+
 ;; The editor: a text box over the cell, as wide as its text needs up to the view's edge, in the
 ;; editor part's look over the grid's, its box as tall as the cell.
 (define (paint-editor! el g cr e editor-part w)
@@ -818,7 +821,7 @@
       (lambda ()
         (draw-text-input* g ew (rect-h cr) shown* scroll a b caret
                           box (element-look el 'editor-selection) box
-                          #:focused? (focused? el) #:marked marked #:affinity affinity))))
+                          #:focused? (active? el) #:marked marked #:affinity affinity))))
   (hash-set! (data el) 'caret-rect
              (rect (+ (view-x el) (rect-x cr) (rect-x caret-rect)) (+ (rect-y cr) (rect-y caret-rect))
                    (rect-w caret-rect) (rect-h caret-rect))))
