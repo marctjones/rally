@@ -11,12 +11,14 @@
 (define gobject-lib (lib "libgobject-2.0" '("0" "")))
 (define gio-lib (lib "libgio-2.0" '("0" "")))
 (define cairo-lib (lib "libcairo" '("2" "")))
+(define pango-lib (lib "libpango-1.0" '("0" "")))
 
 (define-ffi-definer define-gtk gtk-lib #:default-make-fail make-not-available)
 (define-ffi-definer define-glib glib-lib #:default-make-fail make-not-available)
 (define-ffi-definer define-gobject gobject-lib #:default-make-fail make-not-available)
 (define-ffi-definer define-gio gio-lib #:default-make-fail make-not-available)
 (define-ffi-definer define-cairo cairo-lib #:default-make-fail make-not-available)
+(define-ffi-definer define-pango pango-lib #:default-make-fail make-not-available)
 
 (define _gboolean (make-ctype _int (lambda (v) (if v 1 0)) (lambda (v) (not (zero? v)))))
 (define _GObject _pointer)
@@ -105,6 +107,16 @@
   (_fun _pointer (s : (_ptr o _pointer atomic-interior)) (attrs : (_ptr o _pointer atomic-interior)) (cursor : (_ptr o _int atomic-interior))
         -> _void -> (values s attrs cursor)))
 (define-gtk gtk_settings_get_default (_fun -> _pointer))
+;; One of the settings, of the C type type. A string is the caller's to free (g_free), so it is asked for as a _pointer.
+(define (gtk-setting settings name type)
+  ((get-ffi-obj "g_object_get" gobject-lib
+                (_fun #:varargs-after 2 _pointer _string/utf-8 (v : (_ptr o type atomic-interior)) (_pointer = #f) -> _void -> v))
+   settings name))
+(define-pango pango_font_description_from_string (_fun _pointer -> _pointer))
+(define-pango pango_font_description_get_family (_fun _pointer -> _string/utf-8))
+(define-pango pango_font_description_get_size (_fun _pointer -> _int))
+(define-pango pango_font_description_get_size_is_absolute (_fun _pointer -> _gboolean))
+(define-pango pango_font_description_free (_fun _pointer -> _void))
 
 ;; ---- popovers: a popup's native surface -----------------------------------------------------------
 (define-gtk gtk_popover_new (_fun -> _pointer))
@@ -195,8 +207,10 @@
 
 ;; ---- GIO: the desktop settings portal ------------------------------------------------------------
 (define-gio g_bus_get_sync (_fun _int _pointer (_ptr io _pointer atomic-interior) -> _pointer))
+;; -> the reply or #f, and the GError or #f, which is the caller's to free (g_error_free)
 (define-gio g_dbus_connection_call_sync
-  (_fun _pointer _string _string _string _string _pointer _pointer _int _int _pointer (_ptr io _pointer atomic-interior) -> _pointer))
+  (_fun _pointer _string _string _string _string _pointer _pointer _int _int _pointer
+        (e : (_ptr io _pointer atomic-interior) = #f) -> (reply : _pointer) -> (values reply e)))
 (define-gio g_dbus_connection_signal_subscribe
   (_fun _pointer _string _string _string _string _string _int _fpointer _pointer _pointer -> _uint))
 (define-glib g_variant_new_parsed (_fun _string -> _pointer))
@@ -205,6 +219,9 @@
 (define-glib g_variant_is_of_type (_fun _pointer _pointer -> _gboolean))
 (define-glib g_variant_get_type_string (_fun _pointer -> _string))
 (define-glib g_variant_get_uint32 (_fun _pointer -> _uint32))
+(define-glib g_variant_get_double (_fun _pointer -> _double))
+(define-glib g_error_free (_fun _pointer -> _void))
+(define-gio g_dbus_error_get_remote_error (_fun _pointer -> _pointer))   ; a string of the caller's
 (define-glib g_variant_get_string (_fun _pointer _pointer -> _string/utf-8))
 (define-glib g_variant_unref (_fun _pointer -> _void))
 (define-glib g_variant_ref_sink (_fun _pointer -> _pointer))

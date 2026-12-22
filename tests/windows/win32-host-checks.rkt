@@ -12,7 +12,7 @@
 (require rackunit racket/class racket/draw racket/list racket/file racket/port racket/system racket/string
          ffi/unsafe
          "../../geom.rkt" "../../element.rkt" "../../layout.rkt" "../../root.rkt" "../../menu-bar.rkt"
-         "../host-contract.rkt" "../../controls/simple.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt"
+         "../host-contract.rkt" "../../controls/simple.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt" "../../system-look.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-handle native-window-frame-times open-windows))
 
@@ -221,7 +221,7 @@
 (check-case "the clipboard is Windows' (CF_UNICODETEXT, CRLF lines); the appearance is the setting's"
   (set-clipboard-text! "rally on win32\nsecond line \U1F600")
   (check-equal? (wait-for-answer request-clipboard-text) "rally on win32\nsecond line \U1F600")
-  (check-not-false (memq (system-appearance) '(light dark))))
+  (check-pred system-look? (system-appearance)))
 
 ;; ---- loops Windows runs itself, and dialogs ------------------------------------------------------------
 ;; A Racket thread plays the person: it finds the dialog and answers it, which it can only do if
