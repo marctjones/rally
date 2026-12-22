@@ -22,7 +22,7 @@
 ;; Semantics: the role given (default 'button), its content merged into it, so its text names it;
 ;; actions 'press, or 'toggle for a toggle.
 (require racket/contract/base racket/list racket/math "../geom.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../layout.rkt"
-         "../root.rkt" "../input.rkt" "../behavior.rkt" (only-in "../look.rkt" focus-margin)
+         "../root.rkt" "../input.rkt" "../behavior.rkt"
          "../controls/base.rkt" "../signal.rkt" (only-in "../menu-bar.rkt" menu-label-text) "text.rkt")
 (provide (rename-out [make-button button]) button-type
          (contract-out [button? (-> any/c boolean?)] [button-text (-> element? (or/c #f string?))]))
@@ -40,7 +40,7 @@
 
 (define (intrinsic el)
   (define-values (w h) (row-size el))
-  (size (+ w (* 2 (pad-x el)) (* 2 focus-margin)) (+ (max h (box-h el)) (* 2 focus-margin))))
+  (size (+ w (* 2 (pad-x el))) (max h (box-h el))))
 
 ;; The row of children, centred in the box when the box is wider than they are; right to left, the
 ;; first child is at the right.
@@ -49,20 +49,20 @@
   (define w (if (infinite? (bc-max-w c)) (size-w nat) (max (bc-min-w c) (min (bc-max-w c) (size-w nat)))))
   (define h (if (infinite? (bc-max-h c)) (size-h nat) (max (bc-min-h c) (min (bc-max-h c) (size-h nat)))))
   (define-values (rw rh) (row-size el))
-  (define inner (- w (* 2 focus-margin) (* 2 (pad-x el))))
+  (define inner (- w (* 2 (pad-x el))))
   (define rtl? (eq? (property el 'direction) 'rtl))
   ;; room left over goes to the children that grow (a chooser's text), else centres the row
   (define spare (max 0 (- inner rw)))
   (define growing (filter (lambda (k) (> (property k 'grow) 0)) (in-row el)))
   (define weight (for/sum ([k (in-list growing)]) (property k 'grow)))
-  (define start (+ focus-margin (pad-x el)
+  (define start (+ (pad-x el)
                    (if (and (null? growing) (property el 'center?)) (floor (/ spare 2)) 0)))
   (for ([k (in-list (element-children el))] #:unless (element-in-flow? k))   ; a popup
     (layout-child! k (tight 0 0)) (place-child! k 0 0))
   (for/fold ([x start]) ([k (in-list (in-row el))])
     (define extra (if (memq k growing) (floor (* spare (/ (property k 'grow) weight))) 0))
     (define nat (size-w (intrinsic-size k)))
-    (define s (layout-child! k (bc (+ (if (memq k growing) nat 0) extra) (max 0 (- (+ focus-margin (pad-x el) inner) x)) 0 h)))
+    (define s (layout-child! k (bc (+ (if (memq k growing) nat 0) extra) (max 0 (- (+ (pad-x el) inner) x)) 0 h)))
     (define y (floor (/ (- h (size-h s)) 2)))
     (place-child! k (if rtl? (- w x (size-w s)) x) y)
     (+ x (size-w s) gap))
@@ -71,7 +71,7 @@
 ;; The box, at the box height, centred: the element style's background and border, and the focus ring around it.
 (define (outline el w h)
   (define bh (box-h el))
-  (rect focus-margin (floor (/ (- h bh) 2)) (max 0 (- w (* 2 focus-margin))) bh))
+  (rect 0 (floor (/ (- h bh) 2)) w bh))
 (define (paint el g w h)
   (define look (element-look el))
   (define box (outline el w h))
@@ -124,6 +124,7 @@
   #:layout layout
   #:paint paint
   #:outline outline
+  #:overflow ring-overflow
   ;; the button takes the pointer over its children too: a press on a button's label presses it
   #:hit (lambda (el x y) #t)
   #:on-event on-event

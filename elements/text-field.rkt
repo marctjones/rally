@@ -106,6 +106,9 @@
      (define now (- (origin l scroll inner-w)))
      (max 0 (min hidden (max (- x inner-w) (min now x))))]))
 
+;; Whether typing goes to el, or will again when its menu closes: it shows its caret and its ring.
+(define (active? el) (and (or (has-state? el 'focused) (has-state? el 'menu)) (element-enabled? el)))
+
 ;; look: the box and its text; sel-look: the 'selection part; ph-look: the 'placeholder part.
 ;; scroll: text-input-scroll's. affinity: the caret's side (text-layout.rkt).
 ;; marked: (cons a b), the characters of s that are an input method's composition, underlined.
@@ -114,12 +117,11 @@
                           #:placeholder [placeholder ""] #:focused? [focused? #f] #:marked [marked #f] #:affinity [affinity 'after])
   (define box-height (look-ref look 'control-height 22))
   (define font (look-ref look 'font)) (define ink (look-ref look 'foreground))
-  (define bx focus-margin) (define bw (max 0 (- w (* 2 focus-margin))))
   (define by (floor (/ (- h box-height) 2)))
   (define r (look-ref look 'radius 0))
-  (fill-rounded-rect! g (look-ref look 'background) bx by bw box-height r)
-  (stroke-rounded-rect! g (look-ref look 'border) 1 (+ bx 0.5) (+ by 0.5) (- bw 1) (- box-height 1) r)
-  (define inner-x (+ bx box-pad-x)) (define inner-w (max 0 (- bw (* 2 box-pad-x))))
+  (fill-rounded-rect! g (look-ref look 'background) 0 by w box-height r)
+  (stroke-rounded-rect! g (look-ref look 'border) 1 0.5 (+ by 0.5) (- w 1) (- box-height 1) r)
+  (define inner-x box-pad-x) (define inner-w (max 0 (- w (* 2 box-pad-x))))
   (define selected? (and focused? (< from to)))
   (define l (if selected? (lay s font ink from to (or (look-ref sel-look 'foreground) ink)) (lay s font ink)))
   (define tx (+ inner-x (origin l scroll inner-w)))
@@ -144,7 +146,7 @@
   (define caret-x (floor (+ tx (rect-x (text-layout-caret l caret affinity)))))
   (when (and focused? (= from to))
     (fill-rect! g ink caret-x (+ by 4) 1 (- box-height 8)))
-  (when focused? (draw-focus-ring* g bx by bw box-height look))
+  (when focused? (draw-focus-ring* g 0 by w box-height look))
   (rect caret-x (+ by 4) 1 (- box-height 8)))
 
 ;; Left or Right without a modifier but Shift, for any element that edits a line of text: the next state and the
@@ -268,7 +270,7 @@
 ;; keyboard (a find bar opening over a query) selects what is there so typing replaces it.
 (define (text-field-select-all! el) (update! el (field-select-all (state el))))
 
-(define (inner-w el) (max 0 (- (rect-w (element-bounds el)) (* 2 focus-margin) (* 2 box-pad-x))))
+(define (inner-w el) (max 0 (- (rect-w (element-bounds el)) (* 2 box-pad-x))))
 (define (font el) (hash-ref (element-look el) 'font))
 
 ;; A new state: scroll to the caret, repaint, and report a changed text. After an edit the caret stays by what was
@@ -314,13 +316,13 @@
 ;; The place in the text nearest x, and which side of it.
 (define (position-at el x)
   (define l (lay (shown-text el (field-text (state el))) (font el)))
-  (text-layout-hit l (- x focus-margin box-pad-x (origin l (scroll-of el) (inner-w el))) 0))
+  (text-layout-hit l (- x box-pad-x (origin l (scroll-of el) (inner-w el))) 0))
 ;; Whether x is on the selection as it was last drawn, which may be in two pieces. A field that had not the keyboard
 ;; showed none, though a press has given it the keyboard by the time it asks.
 (define (on-selection? el x)
   (define-values (from to) (field-range (state el)))
   (define l (lay (shown-text el (field-text (state el))) (font el)))
-  (define tx (- x focus-margin box-pad-x (origin l (scroll-of el) (inner-w el))))
+  (define tx (- x box-pad-x (origin l (scroll-of el) (inner-w el))))
   (and (< from to) (hash-ref (element-data el) 'selection-drawn? #f) (for/or ([s (in-list (text-layout-selection l from to))]) (<= (rect-x s) tx (rect-right s)))))
 ;; Its own menu: a password can be put in, but not taken out.
 (define (own-menu el) (edit-menu #:commands (if (property el 'obscured?) '(paste select-all) edit-commands)))
@@ -576,7 +578,7 @@
    #:text-bounds (lambda (from to)
                    (define l (lay shown (font el)))
                    (define n (string-length text))
-                   (define x (+ focus-margin box-pad-x (origin l (scroll-of el) (inner-w el))))
+                   (define x (+ box-pad-x (origin l (scroll-of el) (inner-w el))))
                    (define h (rect-h (element-bounds el)))
                    (define-values (a b) (values (min from n) (min to n)))
                    (define spans (if (< a b) (text-layout-selection l a b) (list (text-layout-caret l a 'after))))
@@ -607,14 +609,15 @@
                               [suggestions #f accessibility #:contract (or/c #f element?)]
                               [context-menu own-menu #:contract (or/c #f list? (takes/c (-> (or/c #f list? element?))) (takes/c (-> element? (or/c #f list? element?))))]))
   #:content 'value
-  #:intrinsic (lambda (el) (size (+ min-box-width (* 2 box-pad-x) (* 2 focus-margin)) (+ (hash-ref (element-look el) 'control-height) (* 2 focus-margin))))
+  #:intrinsic (lambda (el) (size (+ min-box-width (* 2 box-pad-x)) (hash-ref (element-look el) 'control-height)))
   #:outline (lambda (el w h)
               (define box-height (look-ref (element-look el) 'control-height 22))
-              (rect focus-margin (floor (/ (- h box-height) 2)) (max 0 (- w (* 2 focus-margin))) box-height))
+              (rect 0 (floor (/ (- h box-height) 2)) w box-height))
+  #:overflow (lambda (el) (if (active? el) focus-margin 0))
   #:paint (lambda (el g w h)
             (define st (state el))
             (define-values (from to) (field-range st))
-            (define focused? (and (or (has-state? el 'focused) (has-state? el 'menu)) (element-enabled? el)))
+            (define focused? (active? el))
             (define c (composition el))
             (define caret-rect
               (cond
@@ -635,8 +638,8 @@
             (define at (hash-ref (element-data el) 'drop-at #f))
             (when at
               (define l (lay (shown-text el (field-text st)) (font el)))
-              (define x (+ focus-margin box-pad-x (origin l (scroll-of el) (inner-w el)) (rect-x (text-layout-caret l (min (car at) (string-length (field-text st))) (cdr at)))))
-              (fill-rect! g (look-ref (element-look el) 'foreground) (floor (max (+ focus-margin box-pad-x) (min x (+ focus-margin box-pad-x (inner-w el)))))
+              (define x (+ box-pad-x (origin l (scroll-of el) (inner-w el)) (rect-x (text-layout-caret l (min (car at) (string-length (field-text st))) (cdr at)))))
+              (fill-rect! g (look-ref (element-look el) 'foreground) (floor (max (+ box-pad-x) (min x (+ box-pad-x (inner-w el)))))
                           (rect-y caret-rect) 1 (rect-h caret-rect)))
             (hash-set! (element-data el) 'caret-rect caret-rect))
   #:on-event on-event

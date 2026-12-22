@@ -50,7 +50,7 @@
 ;;     #:paint-over (el g w h)         what it draws above its children, where #:paint is below them: a mark of where a
 ;;                                      drop would go, a ring. It runs when #:paint does
 ;;     #:outline   (el w h -> rect)     the box its look draws, inside its w x h bounds, which its shadow follows;
-;;                                      without it, all of them. A button's leaves room for the focus ring
+;;                                      without it, all of them. A button taller than its box gives the box
 ;;     #:overflow  (el -> px)           how far outside its bounds its painter draws, on every side, by its properties,
 ;;                                      states and style: damage and clips take that in, layout and hits do not
 ;;

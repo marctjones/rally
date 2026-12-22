@@ -8,7 +8,7 @@
 ;; #:up? and #:down? say whether there is anywhere to go. The element style 'stepper has the box, and the parts half,
 ;; over, held and disabled for how a half looks.
 (require racket/contract/base "../geom.rkt" "../gfx.rkt" "../icon.rkt" "../private/element.rkt" "../input.rkt" "../behavior.rkt"
-         "../semantics.rkt" (only-in "../look.rkt" focus-margin) "../controls/base.rkt")
+         "../semantics.rkt" "../controls/base.rkt")
 (provide stepper stepper-type (contract-out [stepper? (-> any/c boolean?)]))
 
 (define width 18)
@@ -17,9 +17,9 @@
 
 (define (paint el g w h)
   (define look (element-look el))
-  (define y0 focus-margin) (define bh (- h (* 2 focus-margin))) (define mid (floor (/ h 2)))
-  (draw-box* g 0 y0 w bh look)
-  (for ([half (in-list '(up down))] [y (in-list (list y0 mid))] [half-h (in-list (list (- mid y0) (- (+ y0 bh) mid)))])
+  (define mid (floor (/ h 2)))
+  (draw-box* g 0 0 w h look)
+  (for ([half (in-list '(up down))] [y (in-list (list 0 mid))] [half-h (in-list (list mid (- h mid)))])
     (define on? (half-enabled? el half))
     (define over? (and on? (eq? half (element-datum el 'over #f))))
     (define part (element-look el (cond [(not on?) 'disabled]
@@ -47,7 +47,7 @@
   #:properties (append look-properties
                        (properties [on-step #f #:contract (or/c #f (takes/c (-> (or/c 1 -1) any)))]
                                    [up? #t paint #:contract boolean?] [down? #t paint #:contract boolean?]))
-  #:intrinsic (lambda (el) (size width (+ (look-ref (element-look el) 'control-height 24) (* 2 focus-margin))))
+  #:intrinsic (lambda (el) (size width (look-ref (element-look el) 'control-height 24)))
   #:paint paint
   #:on-event on-event
   #:cursor (lambda (el x y) 'default)
