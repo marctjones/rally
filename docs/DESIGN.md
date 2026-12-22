@@ -655,8 +655,13 @@ is open follow from them, so choices that arrive late open it by themselves.
 `host/window.rkt` is the facade every application uses. `RALLY_HOST` picks `cocoa`, `gtk`, `win32` or `headless`;
 the default is the native host of the OS. Only the chosen host's modules are instantiated.
 
-- `open-window tree #:title #:width #:height #:theme #:follow-appearance #:can-close? #:on-close #:on-activate #:menu-bar?`,
-  `window-root`, `window-content`, `window-close!`, `window-run-frame!`, `set-window-title!`, `set-app-name!`.
+- `open-window tree #:title #:edited? #:file #:width #:height #:theme #:follow-appearance #:can-close? #:on-close #:on-activate #:menu-bar?`,
+  `window-root`, `window-content`, `window-close!`, `window-request-close!`, `window-run-frame!`, `set-window-title!`, `set-app-name!`.
+- What a window says of its document (`#:title`, `#:edited?`, `#:file`) is a value or a signal, which the driver follows until it
+  closes (#281). Closing has one entry, `window-request-close!`, which the close box and a program's own Close command share; a
+  `#:can-close?` that has to ask the person is given what closes the window, and calls it with the answer (#282).
+- `window-resize!` gives a window another size, or its content's natural one (`root-natural-size`). The driver keeps a size asked for
+  while the window is maximized or full screen until it goes back, so no host has to (#300).
 - The loop: `wait-for-windows`, `run-host-step!`, `call-soon`, `call-after` (returns a cancel thunk),
   `set-event-wrapper!` (an application wraps every event, timer and tick: Rackmac runs them as commands).
 - The clipboard elements copy to (`current-clipboard`, `input.rkt`) is the backend's once the driver has started it, and
@@ -685,8 +690,10 @@ On a Mac whatever opens a window (the Cocoa checks, the packaged program, the be
 asks for it (`tests/on-screen.rkt`), so `raco test tests` opens none (#309). `RALLY_ON_SCREEN=1` runs it all as it is.
 `RALLY_HIDDEN=1` runs it, or a demo, with nothing to see: windows, popups, sheets and alerts are on their display with all that
 gives them (a display link, a scale, a work area), but transparent and open to the pointer beneath. It includes
-`RALLY_NO_ACTIVATE=1`, which only leaves the keyboard alone. Two things would show all the same: a native menu, whose check is in
-`tests/macos/native-menu-checks.rkt` and needs `RALLY_ON_SCREEN=1`, and a window made full screen, which no check does.
+`RALLY_NO_ACTIVATE=1`, which only leaves the keyboard alone. What may show all the same is in
+`tests/macos/visible-checks.rkt`, which needs `RALLY_ON_SCREEN=1`: a native menu, and one real open panel, on a folder of its own.
+Everywhere else a stand-in answers for the file panels, and what is asked of them is a value (`host/cocoa/file-panel.rkt`), tested
+on every OS. A window made full screen would show too; no check makes one.
 
 `backend.rkt` is a contract: it states each procedure, event and value a host gives, and that a frame is a
 `racket/draw` bitmap (the drawing seam, #134). `tests/host-contract.rkt` checks any backend's behaviour against it;

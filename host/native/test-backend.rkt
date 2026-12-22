@@ -11,6 +11,7 @@
 ;;            (control 'close! h)     the person closes h (its close box): queue host-close
 ;;            (control 'title h)      (control 'accessibility h) the updates the bridge was handed
 ;;            (control 'fullscreen h) the index of the screen h fills, or #f
+;;            (control 'edited? h)  (control 'file h)     what it says of its document
 ;;            (control 'cursor h)     the pointer's shape over h
 ;;            (control 'dragged-out)  (list h data actions picture), the last drag handed out, or #f
 ;;            (control 'drag-answer h)   what a drop over h would do, as the driver last answered
@@ -21,6 +22,7 @@
 ;;            (control 'front)        the window that was opened, or brought to the front, last and is open still
 ;;   A window has no frame, and one with no place opens in the middle of the first display. 'resize! keeps to the
 ;;   smallest size, as a person's resizing does.
+;;   #:edited-mark?: whether it has a mark of its own for unsaved changes (default #f, so the title has it)
 ;;            (control 'popups h)     its open popups, oldest first; 'presents takes one of them too
 ;;            (control 'popup-place p) (list x y w h), in the window's points
 ;;   #:popups?: whether it has popups of its own, placed in the work area of the window's display; default #f, so that a
@@ -35,12 +37,13 @@
 (provide current-file-choice current-choice-answer
          (contract-out
           [make-test-backend (->* () (#:scale (and/c real? positive?) #:appearance system-look?
-                                  #:accessibility? boolean? #:screens (listof host-screen?) #:popups? boolean?)
+                                  #:accessibility? boolean? #:screens (listof host-screen?) #:popups? boolean? #:edited-mark? boolean?)
                                   (values backend? procedure?))]))
 
 (struct twin (id [title #:mutable] [w #:mutable] [h #:mutable] [scale #:mutable] [presents #:mutable]
               [updates #:mutable] [closed? #:mutable] [fullscreen #:mutable] [restore #:mutable] [cursor #:mutable]
-              options [x #:mutable] [y #:mutable] [screen #:mutable] [maximized? #:mutable] [drag-answer #:mutable]) #:transparent)
+              options [x #:mutable] [y #:mutable] [screen #:mutable] [maximized? #:mutable] [drag-answer #:mutable]
+              [edited? #:auto #:mutable] [file #:auto #:mutable]) #:transparent)
 
 ;; An open popup: its window, and the arguments that placed it.
 (struct pop (window [asked #:mutable] [presents #:mutable]))
@@ -50,7 +53,7 @@
 
 (define (make-test-backend #:scale [scale0 1] #:appearance [look (make-system-look)] #:accessibility? [a11y? #t]
                            #:screens [screens (list (host-screen 0 0 1440 900 scale0 (rect 0 0 1440 900)))]
-                           #:popups? [popups? #f])
+                           #:popups? [popups? #f] #:edited-mark? [mark? #f])
   (define pops '())   ; the open popups, oldest first
   (define queue '())
   (define sema (make-semaphore 0))
@@ -146,7 +149,17 @@
              (lambda (t) (set! order (cons t (remq t order))) (post! (host-focus t #t)))
              (lambda (t data actions picture) (set! dragged (list t data actions picture)) #t)
              set-twin-drag-answer!
-             (and popups? surfaces)))
+             (and popups? surfaces)
+             (and mark? set-twin-edited?!)
+             set-twin-file!
+             ;; the corner stays where the window has room
+             (lambda (t w h)
+               (define o (twin-options t))
+               (define-values (x y w1 h1)
+                 (fit-window (twin-x t) (twin-y t) w h (host-screen-work (list-ref screens (twin-screen t)))
+                             #:min-width (window-options-min-width o) #:min-height (window-options-min-height o)))
+               (set-twin-x! t x) (set-twin-y! t y) (set-twin-w! t w1) (set-twin-h! t h1)
+               (post! (host-resize t w1 h1 (twin-scale t))))))
 
   (define (control msg . args)
     (case msg
@@ -157,6 +170,8 @@
       [(popups) (filter (lambda (p) (eq? (pop-window p) (car args))) pops)]
       [(popup-place) (pop-place (car args))]
       [(title) (twin-title (car args))]
+      [(edited?) (twin-edited? (car args))]
+      [(file) (twin-file (car args))]
       [(fullscreen) (twin-fullscreen (car args))]
       [(cursor) (twin-cursor (car args))]
       [(dragged-out) dragged]

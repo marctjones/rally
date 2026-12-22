@@ -4,7 +4,7 @@
 ;; the input method and VoiceOver are driven through the very methods they call on the view. What a
 ;; person must still check by hand (2x on a Retina display, VoiceOver speaking,
 ;; typing Japanese with the system's input method) is listed in the findings for rally #52.
-(require rackunit racket/class racket/draw racket/list ffi/unsafe ffi/unsafe/objc
+(require rackunit racket/class racket/draw racket/list (only-in racket/math exact-round) ffi/unsafe ffi/unsafe/objc
          "../../geom.rkt" "../../element.rkt" "../../signal.rkt" "../../layout.rkt" "../../root.rkt" "../../action.rkt" "../../menu-bar.rkt"
          "../../controls/simple.rkt" "../../controls/toolbar.rkt" "../../controls/choice.rkt" "../../drag.rkt" "../../system-look.rkt" (only-in "../../theme.rkt" theme-axis) "../../elements/popup.rkt" "../../elements/text.rkt" "../../elements/text-field.rkt" "../../elements/slider.rkt" "../../elements/progress.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
@@ -41,6 +41,16 @@
 (define _NSUInteger _ulong) (define _NSInteger _long)
 
 ((from "backend.rkt" 'use-private-pasteboard!))   ; the person's clipboard is left alone
+;; Nor is a panel with the person's files ever opened here: what stands in for it notes what was asked, and over which
+;; window, newest first, and answers. The real one is in visible-checks.rkt (#309).
+(define panels-asked '())
+(define panel-answers '())
+((from "panels.rkt" 'use-stand-in-panel!)
+ (lambda (req over done)
+   (set! panels-asked (cons (list req over) panels-asked))
+   (define answer (if (pair? panel-answers) (car panel-answers) #f))
+   (when (pair? panel-answers) (set! panel-answers (cdr panel-answers)))
+   (done answer)))
 
 ;; the backend meets the host contract, with a clipboard of the checks' own
 (check-host-contract (from "backend.rkt" 'cocoa-backend) #:clipboard? #t)
@@ -275,6 +285,21 @@
   (type! "*" 28 #:flags shift)
   (check-equal? heard 1))
 
+(test-case "a command's second key, which its menu does not show, runs it before the focused element hears it (#296)"
+  (define ran 0)
+  (set-menu-bar! (menu-bar (bar-menu "View" (menu-command "Zoom In" (lambda () (set! ran (add1 ran))) #:shortcut '((meta #\+) (meta #\=))))))
+  (define before (text-field-value name))
+  (root-focus! r name)
+  (type! "=" 24 #:flags (arithmetic-shift 1 20))
+  (settle)
+  (check-equal? ran 1)
+  (check-equal? (text-field-value name) before)
+  (set-menu-bar! (menu-bar (bar-menu "View" (menu-command "Zoom In" (lambda () (set! ran (add1 ran))) #:enabled? #f
+                                                          #:shortcut '((meta #\+) (meta #\=))))))
+  (type! "=" 24 #:flags (arithmetic-shift 1 20))
+  (settle)
+  (check-equal? ran 1 "one that is off is not run"))
+
 (test-case "a command's icon is in the menu bar, one image for each name, and goes when the command has none (#189)"
   (define (bar . icons)
     (menu-bar (bar-menu "File" (for/list ([i icons] [n (in-naturals)]) (menu-command (format "Item ~a" n) void #:icon i)))))
@@ -418,31 +443,19 @@
   (appear! #f)
   (window-close! w2))
 
-(test-case "a panel's file types come from the filters' *.ext globs"
-  (define-values (exts any?) ((from "panels.rkt" 'filter-extensions) '(("Text" ("*.md" "*.txt")) ("All" ("*.*")))))
-  (check-equal? exts '("md" "txt"))
-  (check-true any?))
-
-(test-case "an open panel is a sheet on the window; cancelling it answers #f"
-  (define got 'none)
-  (choose-file w 'open (lambda (ps) (set! got ps)) #:title "Pick a note" #:filters '(("Markdown" ("*.md"))))
-  (for ([_ (in-range 50)] #:break (tell nswin attachedSheet)) (run-host-step! #:timeout 0.02))
-  (define sheet (tell nswin attachedSheet))
-  (check-not-false sheet "the panel is attached to the window")
-  (when sheet (tellv sheet cancel: #f))
-  (for ([_ (in-range 50)] #:break (not (eq? got 'none))) (run-host-step! #:timeout 0.02))
-  (check-false got)
-  (define saved 'none)
-  (choose-file w 'save (lambda (ps) (set! saved ps)) #:name "note.md" #:filters '(("Markdown" ("*.md"))))
-  (for ([_ (in-range 50)] #:break (tell nswin attachedSheet)) (run-host-step! #:timeout 0.02))
-  (define save-sheet (tell nswin attachedSheet))
-  (check-not-false save-sheet)
-  (when save-sheet
-    (check-equal? (ns->string (tell save-sheet nameFieldStringValue)) "note.md")
-    (check-equal? (tell #:type _long (tell save-sheet allowedContentTypes) count) 1 "the filter's type, as content types (#76)")
-    (tellv save-sheet cancel: #f))
-  (for ([_ (in-range 50)] #:break (not (eq? saved 'none))) (run-host-step! #:timeout 0.02))
-  (check-false saved))
+(test-case "a file panel is asked for over the window, and its answer comes back (what is asked: tests/rally-file-panel-test.rkt)"
+  (define (choose mode answer)
+    (define got 'none)
+    (set! panel-answers (list answer))
+    (choose-file w mode (lambda (paths) (set! got paths)) #:name "new.md" #:filters '(("Markdown" ("*.md"))))
+    (check-eq? got 'none "the answer is the loop's to give")
+    (settle)
+    got)
+  (check-equal? (choose 'open '("/notes/a.md" "/notes/b.md")) '("/notes/a.md" "/notes/b.md"))
+  (check-equal? (cadr (car panels-asked)) nswin)
+  (check-false (choose 'open #f) "cancelled")
+  (check-equal? (choose 'save '("/notes/new.md")) '("/notes/new.md"))
+  (check-equal? (length panels-asked) 3))
 
 (test-case "an alert is a sheet on the window; wait-for-answer gets the button chosen"
   (call-after 50 (lambda ()
@@ -521,6 +534,40 @@
   (check-= (- (placement-y f1) (placement-y o1)) (- (placement-y f) (placement-y o)) 1)
   (window-close! owner)
   (check-true (window-closed? find)))
+
+(test-case "a window gets another size, its corner staying, and a zoomed one when it goes back (#300)"
+  (define w2 (open-window (column #:align 'start (column #:width 260 #:height 90)) #:title "Rally size" #:width 300 #:height 200
+                          #:x 400 #:y 120 #:theme light-theme))
+  (settle)
+  (define r (window-root w2))
+  (define (now) (settle) (list (root-width r) (root-height r)))
+  (define before (window-placement w2))
+  (window-resize! w2 360 240)
+  (check-equal? (map exact-round (now)) '(360 240))
+  (check-= (placement-x (window-placement w2)) (placement-x before) 1)
+  (check-= (placement-y (window-placement w2)) (placement-y before) 1)
+  (window-resize! w2 #f #f)
+  (check-equal? (map exact-round (now)) '(260 90))
+  (define n (nswin-of (native-window-handle w2)))
+  (tellv n zoom: #f) (settle)
+  (check-equal? (placement-state (window-placement w2)) 'maximized)
+  (window-resize! w2 380 250) (settle)
+  (check-equal? (placement-state (window-placement w2)) 'maximized)
+  (tellv n zoom: #f)
+  (check-equal? (map exact-round (now)) '(380 250))
+  (window-close! w2) (settle))
+
+(test-case "the close box has the dot for unsaved changes, and the title the file's icon (#281)"
+  (define unsaved? (signal #f))
+  (define here (path->complete-path (find-system-path 'run-file)))
+  (define w2 (open-window (column (text "x")) #:title "Notes" #:edited? unsaved? #:file here #:theme light-theme))
+  (define n (nswin-of (native-window-handle w2)))
+  (check-false (tell #:type _BOOL n isDocumentEdited))
+  (signal-set! unsaved? #t)
+  (check-true (tell #:type _BOOL n isDocumentEdited))
+  (check-equal? (ns->string (tell n title)) "Notes")
+  (check-equal? (ns->string (tell (tell n representedURL) path)) (path->string here))
+  (window-close! w2) (settle))
 
 (test-case "a choice in a small window opens in a panel past its edge, and is used there (#253)"
   (define chosen #f)
@@ -648,7 +695,7 @@
   (check-true (and (pair? painted) (not (ormap values painted))) "no signal was computed in atomic mode")
   (window-close! w2) (settle))
 
-;; While a native menu is open: native-menu-checks.rkt, apart, because a menu shows on the screen (#309).
+;; While a native menu is open: visible-checks.rkt, apart, because a menu shows on the screen (#309).
 
 ;; ---- nothing on the screen (#309) ---------------------------------------------------------------------
 
