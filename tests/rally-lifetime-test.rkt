@@ -4,7 +4,7 @@
 ;; another in a view's new inputs (rally #63).
 (require rackunit racket/list racket/place
          "../element.rkt" "../signal.rkt" "../invoker.rkt" "../layout.rkt" "../root.rkt" "../dock-layout.rkt" "../view-data.rkt"
-         "../elements/dock.rkt" "../elements/popup.rkt" "../elements/signal-view.rkt" "../elements/text.rkt"
+         "../elements/dock.rkt" "../elements/popup.rkt" "../elements/signal-view.rkt" "../elements/text.rkt" "../elements/text-field.rkt"
          "../controls/data-grid.rkt" "../controls/place-view.rkt" "../grid-source.rkt" "../host/headless.rkt" "../theme/default.rkt")
 
 (define (show . kids) (make-headless (apply column kids) #:theme light-theme))
@@ -182,10 +182,10 @@
 (test-case "a data grid's cell bar catches up with it, and what watches the grid goes with it"
   (define cell (signal "one")) (define revision (signal 0))
   (define (make)
-    (data-grid #:source (grid-source #:rows (lambda () 1) #:columns (lambda () 1) #:ref (lambda (r c) (signal-peek cell)))
+    (data-grid #:source (grid-source #:rows (lambda () 1) #:columns (lambda () 1) #:cell (lambda (r c) (signal-peek cell)))
                #:revision revision #:selection (grid-selection 0 0 0 0)))
   (define hl (show (text "stays")))
-  (define (bar-text dg) (property (data-grid-cell-bar dg) 'text))
+  (define (bar-text dg) (text-field-value (data-grid-cell-bar dg)))
   (define gone
     (let ([dg (make)])
       (append-child! (top hl) dg) (headless-frame! hl)
