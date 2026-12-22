@@ -1335,7 +1335,8 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   A dock layout is a whole value, and `dock-drag` gives the edits of one drag their group.
 - **Looking back**: `change-places` of an `undo-plan-change` says where a step's text is now, so nothing is stored for it.
   `history-past` is a lazy stream of the values on the way to the current one, each worked out from the one after it.
-  In `rally-kit`: `history-list` with its Undo button and `history-marks` for the text (#206).
+  In `rally-kit`: `history-list` with its Undo button and `history-marks` for the text (#206), and `history-slider` over
+  `history-past` (#362).
 
 ### C2. The dock (#124, as amended)
 
