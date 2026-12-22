@@ -138,7 +138,7 @@
          [max-width +inf.0 measure #:contract (>=/c 0)] [max-height +inf.0 measure #:contract (>=/c 0)]
          [style-class #f style #:contract (or/c #f symbol?)]
          [theme #f #:inherits style paint measure #:contract (or/c #f theme? (procedure-arity-includes/c 0))]
-         [direction 'ltr #:inherits measure #:contract (or/c 'ltr 'rtl)]
+         [direction 'ltr #:inherits measure paint accessibility #:contract (or/c 'ltr 'rtl)]
          [scale 1 #:inherits measure #:contract (>/c 0)]
          ;; attached: read by the parent
          [grow 0 measure #:contract (>=/c 0)] [align-self #f measure #:contract (or/c #f 'start 'center 'end 'stretch)]
