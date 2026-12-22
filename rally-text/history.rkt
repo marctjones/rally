@@ -47,10 +47,13 @@
 (define person-queue (undo-queue 'person (lambda (source) (eq? source 'person))))
 
 ;; kind: 'edit, 'undo or 'redo, and #f for the root. targets: the edits an 'undo or a 'redo is about.
+;; split?: whether other nodes have its source and group.
 ;; pending: what the background did at the step's end nearer the current node, newest first.
-(struct hnode (parent kind changes inverse sel-before sel-after time source label group targets children last-child pending)
+(struct hnode (parent kind changes inverse sel-before sel-after time source label group split? targets children last-child pending)
   #:transparent)
-(struct history (nodes current next root queues limit) #:transparent)
+;; groups: the newest node of each source and group, so that a step whose group is spread over several nodes is known.
+(struct history (nodes current next root queues limit groups) #:transparent)
+(define (group-key n) (cons (hnode-source n) (hnode-group n)))
 
 (define (make-history #:queues [queues (list person-queue)] #:limit [limit 10000])
   (unless (and (pair? queues) (list? queues) (andmap undo-queue? queues))
@@ -58,7 +61,7 @@
   (when (check-duplicates queues eq? #:key undo-queue-name)
     (raise-arguments-error 'make-history "two queues have one name" "queues" (map undo-queue-name queues)))
   (unless (or (not limit) (exact-positive-integer? limit)) (raise-argument-error 'make-history "(or/c exact-positive-integer? #f)" limit))
-  (history (hasheqv 0 (hnode #f #f #f #f #f #f 0 #f #f #f '() '() #f '())) 0 1 0 queues limit))
+  (history (hasheqv 0 (hnode #f #f #f #f #f #f 0 #f #f #f #f '() '() #f '())) 0 1 0 queues limit (hash)))
 (define empty-history (make-history))
 
 (define (node h id) (hash-ref (history-nodes h) id))
@@ -261,8 +264,22 @@
   (define down (steps-down h queue))
   (define p (and (not down) (plan-redo h queue)))
   (cond [down (last down)] [(and p (plan-change p)) (last (plan-ids p))] [else #f]))
-(define (history-can-undo? h #:queue [q #f]) (and (history-undo-step h #:queue q) #t))
-(define (history-can-redo? h #:queue [q #f]) (and (history-redo-step h #:queue q) #t))
+;; Asked after every frame, by a menu bar for one, so the usual answer, that the current step is the queue's own and
+;; there is something to it, walks no path.
+(define (history-can-undo? h #:queue [q #f])
+  (define queue (queue-of 'history-can-undo? h q))
+  (or (and (own-step? h queue)
+           (let*-values ([(n) (node h (history-current h))] [(go _) (pass (hnode-inverse n) (reverse (hnode-pending n)))])
+             (and go (not (change-empty? go)) (not (hnode-split? n)))))
+      (and (history-undo-step h #:queue queue) #t)))
+(define (history-can-redo? h #:queue [q #f])
+  (define queue (queue-of 'history-can-redo? h q))
+  (if (and (own-step? h queue) (not (hnode-last-child (node h (history-current h)))))
+      #f
+      (and (history-redo-step h #:queue queue) #t)))
+(define (own-step? h q)
+  (define n (node h (history-current h)))
+  (and (eq? (hnode-kind n) 'edit) (wants? q (hnode-source n))))
 ;; The step that keeps Undo of the queue from its next step, because the kind of change cannot tell the two apart:
 ;; its number, 'background when it is no step, or #f when nothing does.
 (define (history-obstacle h #:queue [q #f])
@@ -277,7 +294,8 @@
   (define c (node h cur))
   (define id (history-next h))
   (define nodes (hash-set (history-nodes h) cur (struct-copy hnode c [children (cons id (hnode-children c))] [last-child id])))
-  (fold-oldest (struct-copy history h [nodes (hash-set nodes id (struct-copy hnode n [parent cur]))] [current id] [next (add1 id)])))
+  (fold-oldest (struct-copy history h [nodes (hash-set nodes id (struct-copy hnode n [parent cur]))] [current id] [next (add1 id)]
+                            [groups (if (hnode-group n) (hash-set (history-groups h) (group-key n) id) (history-groups h))])))
 
 ;; Over the limit, the oldest step becomes part of the value at the start, and the branches beside it go.
 (define (fold-oldest h)
@@ -293,8 +311,10 @@
          (for/fold ([nodes nodes]) ([id (in-list ids)])
            (drop (hash-remove nodes id) (hnode-children (hash-ref nodes id))))))
      (define n (hash-ref nodes next))
+     (define groups (history-groups h))
      (fold-oldest
       (struct-copy history h [root next]
+                   [groups (if (and (hnode-group n) (eqv? next (hash-ref groups (group-key n) #f))) (hash-remove groups (group-key n)) groups)]
                    [nodes (hash-set nodes next (struct-copy hnode n [parent #f] [kind #f] [changes #f] [inverse #f] [sel-before #f]
                                                             [targets '()] [pending '()]))]))]))
 
@@ -303,7 +323,7 @@
 (define (lay-out h v)
   (define (undo-of id n)
     (hnode #f 'undo (hnode-inverse n) (hnode-changes n) (hnode-sel-after n) (hnode-sel-before n) (hnode-time n)
-           (hnode-source n) (hnode-label n) #f (list id) '() #f '()))
+           (hnode-source n) (hnode-label n) #f #f (list id) '() #f '()))
   (let down ([h h] [v v] [laid '()])
     (define id (hnode-last-child (node h (history-current h))))
     (define settled (and id (settle h id #f v)))
@@ -332,7 +352,8 @@
      (define-values (_v inverse) (change-apply c v))
      (if (change-empty? inverse)     ; it changed nothing, such as taking away a property that was not there
          h
-         (add-step (if keep-redo? (lay-out h v) h) (hnode #f 'edit c inverse sb sa time source label group '() '() #f '())))]))
+         (add-step (if keep-redo? (lay-out h v) h) (hnode #f 'edit c inverse sb sa time source label group
+                                                                  (and group (hash-has-key? (history-groups h) (cons source group))) '() '() #f '())))]))
 
 ;; The change y of v as change-apply gives changes, without what a composed one may carry of the changes it is made of.
 (define (plain y v)
@@ -365,7 +386,7 @@
         (carry-selection h path (last ids) #t (hnode-sel-before oldest) y)
         (carry-selection h path (car ids) #f (hnode-sel-after newest) y)))
   (values (add-step (if (hnode-last-child (node h (history-current h))) (lay-out h v) h)
-                    (hnode #f kind y inverse #f sel (hnode-time newest) (hnode-source newest) (hnode-label newest) #f ids '() #f '()))
+                    (hnode #f kind y inverse #f sel (hnode-time newest) (hnode-source newest) (hnode-label newest) #f #f ids '() #f '()))
           y sel))
 
 ;; Three #f when the queue has nothing to undo (or history-obstacle says what is in the way); otherwise the history
