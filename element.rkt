@@ -26,7 +26,7 @@
  (only-in "elements/text-field.rkt" draw-text-input! line-break-symbols text-field-type text-input-arrow text-input-drag text-input-edit text-input-key text-input-press text-input-scroll)
  (only-in "elements/text-view.rkt" text-view-type)
  (only-in "geom.rkt" constraints constraints-bounded-h? constraints-bounded-w? constraints-clamp constraints-deflate constraints-max-h constraints-max-w constraints-min-h constraints-min-w constraints-tight? constraints-with-max constraints? loose max-damage merge-damage place-rect popup-position rect rect-bottom rect-contains? rect-empty? rect-h rect-intersect rect-right rect-translate rect-union rect-w rect-x rect-y rect? round-edge size size-h size-w size? tight unbounded)
- (only-in "input.rkt" call-with-clipboard-text clipboard clipboard-read clipboard-write clipboard? copy-to-clipboard! current-clipboard edit-event edit-event-time edit-event-type edit-event? event-at event-mods event-time event-type event-x event-y event? focus-event focus-event-type focus-event? key-event key-event-key key-event-mods key-event-time key-event-type key-event? make-key-event make-pointer-event memory-clipboard mod? pointer-event pointer-event-button pointer-event-clicks pointer-event-mods pointer-event-time pointer-event-type pointer-event-x pointer-event-y pointer-event? set-system-clipboard! shortcut-mod shortcut? text-event text-event-length text-event-start text-event-text text-event-time text-event-type text-event? wheel-event wheel-event-dx wheel-event-dy wheel-event-mods wheel-event-time wheel-event-x wheel-event-y wheel-event? wheel-notch wheel-step)
+ (only-in "input.rkt" call-with-clipboard-text clipboard clipboard-read clipboard-write clipboard? copy-to-clipboard! current-clipboard device/c edit-event edit-event-time edit-event-type edit-event? event-at event-mods event-time event-type event-x event-y event? focus-event focus-event-type focus-event? key-event key-event-key key-event-mods key-event-time key-event-type key-event? make-edit-event make-focus-event make-key-event make-pointer-event make-text-event make-wheel-event memory-clipboard mod? pointer-event pointer-event-button pointer-event-clicks pointer-event-device pointer-event-id pointer-event-mods pointer-event-pressure pointer-event-time pointer-event-type pointer-event-x pointer-event-y pointer-event? pressure/c set-system-clipboard! shortcut-mod shortcut? text-event text-event-length text-event-start text-event-text text-event-time text-event-type text-event? wheel-event wheel-event-dx wheel-event-dy wheel-event-mods wheel-event-phase wheel-event-time wheel-event-x wheel-event-y wheel-event? wheel-notch wheel-phase/c wheel-step)
  (only-in "invoker.rkt" current-invoker direct-invoker guarded-invoker invoke-callback invoker/c)
  (only-in "item-source.rkt" rows-arriving? rows-changes! rows-count rows-index rows-parent-index rows-ref rows-watch source-cells source-checked source-children source-detail source-dimmed? source-enabled? source-has-children? source-has-separators? source-icon source-key source-label source-popup source-presents source-roots source-row source-row-depth source-row-item source-row-key source-row-kind source-row? source-rows source-separator? source-text source-tree?)
  (only-in "keys.rkt" key-chord key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign?)
@@ -118,6 +118,7 @@
  default-theme
  define-element
  define-element-style
+ device/c
  direct-invoker
  dock-tab-type
  dock-type
@@ -255,10 +256,14 @@
  look-properties
  look-ref
  loose
+ make-edit-event
+ make-focus-event
  make-key-event
  make-pointer-event
  make-root
+ make-text-event
  make-theme
+ make-wheel-event
  max-damage
  memory-clipboard
  merge-damage
@@ -277,7 +282,10 @@
  pointer-event
  pointer-event-button
  pointer-event-clicks
+ pointer-event-device
+ pointer-event-id
  pointer-event-mods
+ pointer-event-pressure
  pointer-event-time
  pointer-event-type
  pointer-event-x
@@ -292,6 +300,7 @@
  popup-type
  press-behavior
  pressed-chord
+ pressure/c
  progress-type
  properties
  property
@@ -507,10 +516,12 @@
  wheel-event-dx
  wheel-event-dy
  wheel-event-mods
+ wheel-event-phase
  wheel-event-time
  wheel-event-x
  wheel-event-y
  wheel-event?
  wheel-notch
+ wheel-phase/c
  wheel-step
  while-attached!)

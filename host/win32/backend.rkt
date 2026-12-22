@@ -419,13 +419,13 @@
 (define (button-down! w hwnd button lp)
   (define-values (x y) (point-of w lp))
   (SetCapture hwnd)
-  (post! (host-pointer w 'pointer-down x y button (click-count! w button x y) (pointer-mods)))
+  (post! (make-host-pointer w 'pointer-down x y #:button button #:clicks (click-count! w button x y) #:mods (pointer-mods)))
   0)
 (define (button-up! w button wp lp)
   (define-values (x y) (point-of w lp))
   (when (zero? (bitwise-and wp (bitwise-ior MK_LBUTTON MK_RBUTTON MK_MBUTTON))) (ReleaseCapture))
   (define last (wwin-last-down w))
-  (post! (host-pointer w 'pointer-up x y button (if last (vector-ref last 4) 1) (pointer-mods)))
+  (post! (make-host-pointer w 'pointer-up x y #:button button #:clicks (if last (vector-ref last 4) 1) #:mods (pointer-mods)))
   0)
 
 (define (wheel! w hwnd wp lp horizontal?)
@@ -435,8 +435,8 @@
   ;; WHEEL_DELTA (120) a notch, a precision touchpad's messages parts of one; up (away) is negative
   (define notches (/ (signed16 (HIWORD wp)) 120.0))
   (post! (if horizontal?
-             (host-wheel w (/ (POINT-x p) s) (/ (POINT-y p) s) (* wheel-notch notches) 0 (pointer-mods))
-             (host-wheel w (/ (POINT-x p) s) (/ (POINT-y p) s) 0 (* -1 wheel-notch notches) (pointer-mods))))
+             (make-host-wheel w (/ (POINT-x p) s) (/ (POINT-y p) s) #:dx (* wheel-notch notches) #:mods (pointer-mods))
+             (make-host-wheel w (/ (POINT-x p) s) (/ (POINT-y p) s) #:dy (* -1 wheel-notch notches) #:mods (pointer-mods))))
   0)
 
 (define (handle w hwnd m wp lp)
@@ -497,16 +497,16 @@
        (set-wwin-tracking?! w #t)
        (TrackMouseEvent (make-TRACKMOUSEEVENT (ctype-sizeof _TRACKMOUSEEVENT) TME_LEAVE hwnd 0)))
      (define-values (x y) (point-of w lp))
-     (post! (host-pointer w 'pointer-move x y #f 0 (pointer-mods)))
+     (post! (make-host-pointer w 'pointer-move x y #:mods (pointer-mods)))
      0]
     ;; asked at every move: over the client area the shape is Rally's, over the frame Windows' own
     [(and (= m WM_SETCURSOR) (= (LOWORD lp) HTCLIENT)) (SetCursor (win-cursor (wwin-cursor w))) 1]
     ;; a press on a window that waits for a modal one comes only as this. The driver brings the modal one forward
     [(and (= m WM_SETCURSOR) (positive? (wwin-waits w)) (= (signed16 (LOWORD lp)) HTERROR)
           (memv (HIWORD lp) (list WM_LBUTTONDOWN WM_RBUTTONDOWN WM_MBUTTONDOWN)))
-     (post! (host-pointer w 'pointer-down 0 0 'left 1 '()))
+     (post! (make-host-pointer w 'pointer-down 0 0 #:button 'left))
      #f]
-    [(= m WM_MOUSELEAVE) (set-wwin-tracking?! w #f) (post! (host-pointer w 'pointer-leave 0 0 #f 0 '())) 0]
+    [(= m WM_MOUSELEAVE) (set-wwin-tracking?! w #f) (post! (make-host-pointer w 'pointer-leave 0 0)) 0]
     [(= m WM_LBUTTONDOWN) (button-down! w hwnd 'left lp)]
     [(= m WM_RBUTTONDOWN) (button-down! w hwnd 'right lp)]
     [(= m WM_MBUTTONDOWN) (button-down! w hwnd 'middle lp)]

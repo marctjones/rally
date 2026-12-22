@@ -333,11 +333,11 @@
   (define last-xy (cons 0 0))
   (define (at x y) (define-values (dx dy) (offset)) (set! last-xy (cons (+ x dx) (+ y dy))) (values (car last-xy) (cdr last-xy)))
   (define (mods c) (mods-of (gtk_event_controller_get_current_event_state c)))
-  (define (move c x0 y0 data) (define-values (x y) (at x0 y0)) (post! (host-pointer gw 'pointer-move x y #f 0 (mods c))))
+  (define (move c x0 y0 data) (define-values (x y) (at x0 y0)) (post! (make-host-pointer gw 'pointer-move x y #:mods (mods c))))
   (define motion (gtk_event_controller_motion_new))
   (connect! motion "enter" xy-type move)
   (connect! motion "motion" xy-type move)
-  (connect! motion "leave" void-type (lambda (c data) (post! (host-pointer gw 'pointer-leave 0 0 #f 0 '()))))
+  (connect! motion "leave" void-type (lambda (c data) (post! (make-host-pointer gw 'pointer-leave 0 0))))
   (gtk_widget_add_controller area motion)
   (gtk_gesture_single_set_button click 0)
   (define (button-of g) (case (gtk_gesture_single_get_current_button g) [(1) 'left] [(2) 'middle] [(3) 'right] [else 'left]))
@@ -345,11 +345,11 @@
             (lambda (g n x0 y0 data)
               (press!)
               (define-values (x y) (at x0 y0))
-              (post! (host-pointer gw 'pointer-down x y (button-of g) n (mods g)))))
+              (post! (make-host-pointer gw 'pointer-down x y #:button (button-of g) #:clicks n #:mods (mods g)))))
   (connect! click "released" click-type
             (lambda (g n x0 y0 data)
               (define-values (x y) (at x0 y0))
-              (post! (host-pointer gw 'pointer-up x y (button-of g) n (mods g)))))
+              (post! (make-host-pointer gw 'pointer-up x y #:button (button-of g) #:clicks n #:mods (mods g)))))
   (gtk_widget_add_controller area click)
   (define scroll (gtk_event_controller_scroll_new GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES))
   (connect! scroll "scroll" scroll-type
@@ -358,7 +358,7 @@
               (define pixels? (and gtk_event_controller_scroll_get_unit
                                    (= (gtk_event_controller_scroll_get_unit c) GDK_SCROLL_UNIT_SURFACE)))
               (define (steps v) (if pixels? (/ v wheel-step) (* v wheel-notch)))
-              (post! (host-wheel gw (car last-xy) (cdr last-xy) (steps dx) (steps dy) (mods c)))
+              (post! (make-host-wheel gw (car last-xy) (cdr last-xy) #:dx (steps dx) #:dy (steps dy) #:mods (mods c)))
               #t))
   (gtk_widget_add_controller area scroll))
 

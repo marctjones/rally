@@ -85,7 +85,8 @@
   [root-dismiss-overlays! (-> root? void?)]
   [root-pointer! (->* (root? (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'wheel) real? real?)
                       (#:button (or/c 'left 'right 'middle) #:clicks exact-positive-integer? #:mods mods/c
-                       #:dx real? #:dy real?)
+                       #:dx real? #:dy real? #:device device/c #:id exact-nonnegative-integer? #:pressure pressure/c
+                       #:phase wheel-phase/c)
                       any)]
   [root-key! (->* (root? (or/c 'key-down 'key-up 'char) key/c) (#:mods mods/c) any)]
   [root-text-input! (->* (root? (or/c 'compose 'commit) string?)
@@ -1012,10 +1013,12 @@
 (define (focus-on-press? el)
   (or (not (type-property (element-type el) 'focus-on-press?)) (property el 'focus-on-press?)))
 (define (root-pointer! r type x y #:button [button 'left] #:clicks [clicks 1] #:mods [mods '()]
-                       #:dx [dx 0] #:dy [dy 0])
+                       #:dx [dx 0] #:dy [dy 0] #:device [device 'mouse] #:id [id 0] #:pressure [pressure #f]
+                       #:phase [phase #f])
   (define e (if (eq? type 'wheel)
-                (wheel-event x y dx dy mods (current-inexact-milliseconds))
-                (make-pointer-event type #:x x #:y y #:button button #:clicks clicks #:mods mods)))
+                (make-wheel-event #:x x #:y y #:dx dx #:dy dy #:mods mods #:phase phase)
+                (make-pointer-event type #:x x #:y y #:button button #:clicks clicks #:mods mods
+                                    #:device device #:id id #:pressure pressure)))
   (define watched? (let ([w (root-watcher r)]) (and w (perform #:default #f (window-watcher-on-pointer w) type x y))))
   (unless watched? (pointer-in! r type x y button mods e))
   (void))
@@ -1252,7 +1255,7 @@
              (let* ([b (element-damage-bounds a)] [o (element-absolute-bounds a)]
                     [dx (way x (rect-x b) (rect-w b))] [dy (way y (rect-y b) (rect-h b))])
                (or (and (not (and (zero? dx) (zero? dy))) (element-enabled? a)
-                        ((element-type-on-event (element-type a)) a (wheel-event (- x (rect-x o)) (- y (rect-y o)) dx dy '() now)))
+                        ((element-type-on-event (element-type a)) a (make-wheel-event #:x (- x (rect-x o)) #:y (- y (rect-y o)) #:dx dx #:dy dy #:time now)))
                    (up (element-parent a)))))))
     ;; what is under it may be something else now
     (when scrolled?
@@ -1266,7 +1269,7 @@
 (define (root-perform! r f #:from [from #f])
   (define edit (and (action? f) (action-edit f)))
   (define el (or (still-in r from) (root-focused r)))
-  (unless (and edit el (route! r el (edit-event edit (current-inexact-milliseconds))))
+  (unless (and edit el (route! r el (make-edit-event edit)))
     (perform f)))
 
 ;; The editing commands that elements take now, as root-perform! offers them, each with whether there is anything
@@ -1345,13 +1348,13 @@
     (define old (root-focus r))
     (set-root-focus! r el)
     (root-accessibility-changed! r)
-    (when old (remove-state! old 'focused) (remove-state! old 'focus-visible) (route! r old (focus-event 'blur)))
+    (when old (remove-state! old 'focused) (remove-state! old 'focus-visible) (route! r old (make-focus-event 'blur)))
     (when el
       (for ([a (in-list (element-ancestors el))] #:when (property a 'roving))
         (hash-set! (element-data a) 'roving-current el))
       (add-state! el 'focused)
       (when (root-keyboard? r) (add-state! el 'focus-visible))
-      (route! r el (focus-event 'focus)))
+      (route! r el (make-focus-event 'focus)))
     (dismiss-suggestions! r el)))
 
 ;; The person used the keyboard, or the pointer. The focus shows its ring ('focus-visible) to who is moving it with
@@ -1409,7 +1412,7 @@
 (define (root-text-input! r type text #:start [start 0] #:length [len 0])
   (hide-tooltip! r)
   (define f (let ([f (root-focused r)]) (and f (element-focusable? f) f)))
-  (and (route! r (or f (unfocused-target r)) (text-event type text start len (current-inexact-milliseconds))) #t))
+  (and (route! r (or f (unfocused-target r)) (make-text-event type text #:start start #:length len)) #t))
 
 (define (root-caret-rect r)
   (define f (still-in r (root-focus r)))
@@ -1520,8 +1523,9 @@
 ;; 'context-menu to el; when nothing takes it, the nearest 'context-menu property builds a menu,
 ;; opened at (x, y) in surface coordinates. #t when a menu opened or a handler took it.
 (define (context-menu! r el x y e)
-  (define ce (make-pointer-event 'context-menu #:x x #:y y #:mods (event-mods e)
-                                 #:button (and (pointer-event? e) (pointer-event-button e))))
+  (define ce (if (pointer-event? e)
+                 (struct-copy pointer-event e [type 'context-menu] [x x] [y y] [clicks 1])
+                 (make-pointer-event 'context-menu #:x x #:y y #:mods (event-mods e))))
   (cond
     [(route! r el ce) #t]
     [(for/or ([a (in-list (cons el (element-ancestors el)))])

@@ -97,9 +97,10 @@
 ;;       backend gives it the last one it was told; the pointer's next move brings a newer one
 ;;
 ;; Host events (all transparent structs; window is a handle):
-;;   (host-pointer window type x y button clicks mods)   type: 'pointer-down 'pointer-up
-;;                                                       'pointer-move 'pointer-leave
-;;   (host-wheel window x y dx dy mods)                  dx dy in wheel steps (input.rkt)
+;;   (make-host-pointer window type x y ...)             type: 'pointer-down 'pointer-up 'pointer-move 'pointer-leave
+;;                                                       and by keyword button clicks mods device id pressure, as input.rkt's
+;;   (make-host-wheel window x y ...)                    by keyword dx dy, in wheel steps (input.rkt), mods phase
+;;       these two may get more fields, so they are made by keyword and matched by field (private/event-struct.rkt, #360)
 ;;   (host-key window type key mods)                     type: 'key-down 'key-up; key as input.rkt
 ;;   (host-text window type text start length)           type: 'compose (the composition so far, ""
 ;;                                                       ends it; start/length its selected part,
@@ -122,6 +123,7 @@
 ;;                                                       keyboard is a host-focus, and need not come as this too
 (require racket/contract/base racket/class (only-in racket/draw bitmap%)
          "placement.rkt" "../../geom.rkt" "../../system-look.rkt" "../../cursor.rkt" "../../drag.rkt" (only-in "../../menu-bar.rkt" menu-bar*?) (only-in "../../keys.rkt" key/c)
+         (only-in "../../input.rkt" device/c pressure/c wheel-phase/c) "../../private/event-struct.rkt"
          (only-in "../../accessibility-bridge.rkt" accessibility-update?))
 
 (define point/c real?)
@@ -133,8 +135,14 @@
 ;; What the driver draws a frame in and a backend shows.
 (define frame/c (is-a?/c bitmap%))
 
-(struct host-pointer (window type x y button clicks mods) #:transparent)
-(struct host-wheel (window x y dx dy mods) #:transparent)
+(define-event-struct host-pointer (window type x y button clicks mods device id pressure)
+  #:constructor pointer #:make make-host-pointer)
+(define (make-host-pointer window type x y #:button [button #f] #:clicks [clicks 1] #:mods [mods '()]
+                           #:device [device 'mouse] #:id [id 0] #:pressure [pressure #f])
+  (pointer window type x y button clicks mods device id pressure))
+(define-event-struct host-wheel (window x y dx dy mods phase) #:constructor wheel #:make make-host-wheel)
+(define (make-host-wheel window x y #:dx [dx 0] #:dy [dy 0] #:mods [mods '()] #:phase [phase #f])
+  (wheel window x y dx dy mods phase))
 (struct host-key (window type key mods) #:transparent)
 (struct host-text (window type text start length) #:transparent)
 (struct host-resize (window w h scale) #:transparent)
@@ -197,10 +205,11 @@
 
 (provide
  (contract-out
-  [struct host-pointer ([window any/c] [type (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave)]
-                        [x real?] [y real?] [button (or/c #f 'left 'middle 'right)]
-                        [clicks exact-nonnegative-integer?] [mods mods/c])]
-  [struct host-wheel ([window any/c] [x real?] [y real?] [dx real?] [dy real?] [mods mods/c])]
+  [make-host-pointer (->* (any/c (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave) real? real?)
+                          (#:button (or/c #f 'left 'middle 'right) #:clicks exact-nonnegative-integer? #:mods mods/c
+                           #:device device/c #:id exact-nonnegative-integer? #:pressure pressure/c)
+                          host-pointer?)]
+  [make-host-wheel (->* (any/c real? real?) (#:dx real? #:dy real? #:mods mods/c #:phase wheel-phase/c) host-wheel?)]
   [struct host-key ([window any/c] [type (or/c 'key-down 'key-up)] [key key/c] [mods mods/c])]
   [struct host-text ([window any/c] [type (or/c 'compose 'commit)] [text string?]
                      [start exact-nonnegative-integer?] [length exact-nonnegative-integer?])]

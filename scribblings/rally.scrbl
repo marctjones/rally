@@ -3815,13 +3815,34 @@ it. An element's @racket[#:cursor] takes one.}
 @subsection{Events}
 @declare-exporting[rally/test rally/element]
 
-A canvas's actions receive events as structs.
+A canvas's actions and an element's @racket[#:on-event] receive events as structs. An event may get more fields in a
+later release, so match one by field, with @racket[struct*], and make one with the function of its kind, which takes
+keywords. A pattern or a call that goes by position does not compile, and the error names the fields.
+@examples[#:eval ev
+(require rally/input racket/match)
+(define (where e)
+  (match e
+    [(struct* pointer-event ([type 'click] [x x] [y y])) (list x y)]
+    [_ #f]))
+(where (make-pointer-event 'click #:x 12 #:y 30))
+(eval:error (match (make-pointer-event 'click) [(pointer-event 'click x y) x]))]
 @defstruct*[pointer-event ([type symbol?] [x real?] [y real?] [button (or/c #f symbol?)]
                            [clicks exact-nonnegative-integer?] [mods (listof symbol?)]
-                           [time real?])]{}
+                           [time real?] [device device/c] [id exact-nonnegative-integer?] [pressure pressure/c])
+            #:transparent #:omit-constructor]{What the pointer did: @racket['pointer-down], @racket['pointer-up],
+@racket['pointer-move], @racket['pointer-leave], @racket['click] or @racket['context-menu], at a place in the element's own
+coordinates. @racket[id] tells apart the fingers, or pens, that are down at once; a mouse's is 0. Every window says
+@racket['mouse], 0 and @racket[#f] for the last three today: touch and pens are not built yet.}
+@deftogether[(@defthing[device/c flat-contract? #:value (or/c 'mouse 'touch 'pen)]
+              @defthing[pressure/c flat-contract? #:value (or/c #f (real-in 0 1))])]{What pointed, a trackpad being a
+@racket['mouse], and how hard it pressed: from 0 to 1, or @racket[#f] from a device that does not measure it.}
 @defstruct*[wheel-event ([x real?] [y real?] [dx real?] [dy real?] [mods (listof symbol?)]
-                         [time real?])]{A wheel turned, or fingers moved over a trackpad. The amounts are in steps of
+                         [time real?] [phase wheel-phase/c])
+            #:transparent #:omit-constructor]{A wheel turned, or fingers moved over a trackpad. The amounts are in steps of
 @racket[wheel-step] pixels, and may be parts of one: scroll by @racket[(* wheel-step (wheel-event-dy e))].}
+@defthing[wheel-phase/c flat-contract? #:value (or/c #f 'began 'changed 'ended 'momentum)]{Where in a scroll a
+@racket[wheel-event] is: the fingers began, moved on or let go, or what they started runs on without them. It is
+@racket[#f] for a wheel with notches, and today for every wheel and trackpad.}
 @deftogether[(@defthing[wheel-step (and/c real? positive?)]
               @defthing[wheel-notch (and/c real? positive?)])]{How many pixels a step of the wheel scrolls, and how many steps a
 notch of a wheel is. A host turns what its system reports into steps with these: notches times @racket[wheel-notch], a
@@ -3830,20 +3851,33 @@ trackpad's pixels over @racket[wheel-step].
 (require rally/input)
 (* wheel-notch wheel-step)]}
 @defstruct*[key-event ([type symbol?] [key key/c] [mods (listof symbol?)]
-                       [time real?])]{}
-@defstruct*[edit-event ([type edit/c] [time real?])]{An editing command chosen from a menu (@racket[action]'s
+                       [time real?]) #:transparent #:omit-constructor]{A key went down (@racket['key-down]) or up
+(@racket['key-up]).}
+@defstruct*[edit-event ([type edit/c] [time real?]) #:transparent #:omit-constructor]{An editing command chosen from a menu (@racket[action]'s
 @racket[#:edit]), for the element with the focus and up from it. An element that edits text does it and answers
 @racket[#t].}
-@defstruct*[focus-event ([type (or/c 'focus 'blur)])]{The element got the focus, or lost it.}
-@defstruct*[text-event ([type (or/c 'compose 'commit)] [text string?] [start exact-nonnegative-integer?] [length exact-nonnegative-integer?] [time real?])]{Text from an
+@defstruct*[focus-event ([type (or/c 'focus 'blur)]) #:transparent #:omit-constructor]{The element got the focus, or lost it.}
+@defstruct*[text-event ([type (or/c 'compose 'commit)] [text string?] [start exact-nonnegative-integer?] [length exact-nonnegative-integer?] [time real?])
+            #:transparent #:omit-constructor]{Text from an
 input method. @racket['compose] is what is being written now, to show at the caret and not yet to insert, with the part from
 @racket[start] of that @racket[length] selected; an empty text ends it. @racket['commit] is text to insert.}
-@defproc[(make-pointer-event [type symbol?] [#:x x real? 0] [#:y y real? 0] [#:button button (or/c #f symbol?) #f]
-                             [#:clicks clicks exact-nonnegative-integer? 1] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
-                             [#:time time real? (current-inexact-milliseconds)]) pointer-event?]{}
-@defproc[(make-key-event [type symbol?] [key key/c]
-                         [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
-                         [#:time time real? (current-inexact-milliseconds)]) key-event?]{}
+@deftogether[(@defproc[(make-pointer-event [type symbol?] [#:x x real? 0] [#:y y real? 0] [#:button button (or/c #f symbol?) #f]
+                                           [#:clicks clicks exact-nonnegative-integer? 1] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
+                                           [#:time time real? (current-inexact-milliseconds)]
+                                           [#:device device device/c 'mouse] [#:id id exact-nonnegative-integer? 0]
+                                           [#:pressure pressure pressure/c #f]) pointer-event?]
+              @defproc[(make-wheel-event [#:x x real? 0] [#:y y real? 0] [#:dx dx real? 0] [#:dy dy real? 0]
+                                         [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
+                                         [#:time time real? (current-inexact-milliseconds)]
+                                         [#:phase phase wheel-phase/c #f]) wheel-event?]
+              @defproc[(make-key-event [type symbol?] [key key/c] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
+                                       [#:time time real? (current-inexact-milliseconds)]) key-event?]
+              @defproc[(make-focus-event [type (or/c 'focus 'blur)]) focus-event?]
+              @defproc[(make-text-event [type (or/c 'compose 'commit)] [text string?] [#:start start exact-nonnegative-integer? 0]
+                                        [#:length length exact-nonnegative-integer? 0]
+                                        [#:time time real? (current-inexact-milliseconds)]) text-event?]
+              @defproc[(make-edit-event [type symbol?] [#:time time real? (current-inexact-milliseconds)]) edit-event?])]{An
+event of each kind, for a test, or for @racket[fire!].}
 @defproc[(event? [v any/c]) boolean?]{Whether @racket[v] is any of these.}
 @defproc[(event-type [e event?]) symbol?]{}
 @deftogether[(@defproc[(event-mods [e event?]) (listof symbol?)] @defproc[(event-time [e event?]) real?]
@@ -3931,7 +3965,9 @@ holds it: its natural width, or @racket[width], and its height at that width, so
 @defproc[(root-pointer! [r root?] [type (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'wheel)]
                         [x real?] [y real?] [#:button button (or/c 'left 'right 'middle) 'left]
                         [#:clicks clicks exact-positive-integer? 1] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
-                        [#:dx dx real? 0] [#:dy dy real? 0]) any]{The pointer did something. A move and a release go to the
+                        [#:dx dx real? 0] [#:dy dy real? 0] [#:device device device/c 'mouse]
+                        [#:id id exact-nonnegative-integer? 0] [#:pressure pressure pressure/c #f]
+                        [#:phase phase wheel-phase/c #f]) any]{The pointer did something. A move and a release go to the
 element that was pressed for as long as the button is held.}
 @defproc[(root-key! [r root?] [type (or/c 'key-down 'key-up 'char)] [key key/c] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) any]{A
 key, to the key hooks, then to the element with the focus and up from it. What nothing takes may still move the focus (Tab),
@@ -4891,14 +4927,25 @@ The driver keeps a modal window's owner from hearing input, and a backend only t
 @defproc[(host-event? [v any/c]) boolean?]{Whether @racket[v] is one of the events below.}
 @deftogether[(@defstruct*[host-pointer ([window any/c] [type (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave)]
                                         [x real?] [y real?] [button (or/c #f 'left 'middle 'right)] [clicks exact-nonnegative-integer?]
-                                        [mods (listof (or/c 'shift 'control 'alt 'meta))]) #:transparent]
-              @defstruct*[host-wheel ([window any/c] [x real?] [y real?] [dx real?] [dy real?] [mods (listof (or/c 'shift 'control 'alt 'meta))]) #:transparent]
+                                        [mods (listof (or/c 'shift 'control 'alt 'meta))] [device device/c]
+                                        [id exact-nonnegative-integer?] [pressure pressure/c]) #:transparent #:omit-constructor]
+              @defproc[(make-host-pointer [window any/c] [type (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave)]
+                                          [x real?] [y real?] [#:button button (or/c #f 'left 'middle 'right) #f]
+                                          [#:clicks clicks exact-nonnegative-integer? 1] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
+                                          [#:device device device/c 'mouse] [#:id id exact-nonnegative-integer? 0]
+                                          [#:pressure pressure pressure/c #f]) host-pointer?]
+              @defstruct*[host-wheel ([window any/c] [x real?] [y real?] [dx real?] [dy real?] [mods (listof (or/c 'shift 'control 'alt 'meta))]
+                                      [phase wheel-phase/c]) #:transparent #:omit-constructor]
+              @defproc[(make-host-wheel [window any/c] [x real?] [y real?] [#:dx dx real? 0] [#:dy dy real? 0]
+                                        [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
+                                        [#:phase phase wheel-phase/c #f]) host-wheel?]
               @defstruct*[host-key ([window any/c] [type (or/c 'key-down 'key-up)] [key key/c] [mods (listof (or/c 'shift 'control 'alt 'meta))])
                           #:transparent]
               @defstruct*[host-text ([window any/c] [type (or/c 'compose 'commit)] [text string?] [start exact-nonnegative-integer?] [length exact-nonnegative-integer?])
                           #:transparent])]{Input. The amounts of a wheel are in steps, as
 @racket[wheel-event]'s, and a @racket[host-text] is as
-@racket[text-event].}
+@racket[text-event]. The first two may get more fields, so they are made by keyword and matched by field, as
+@racket[pointer-event] is.}
 @deftogether[(@defstruct*[host-resize ([window any/c] [w real?] [h real?] [scale (and/c real? positive?)]) #:transparent]
               @defstruct*[host-frame ([window any/c]) #:transparent]
               @defstruct*[host-close ([window any/c]) #:transparent]
@@ -5089,8 +5136,8 @@ index of the display it fills, or @racket[#f].}
 (define window (car (control 'windows)))
 (define (settle) (native-host-step! b #:timeout 0) (native-host-step! b #:timeout 0))
 (settle)
-(control 'post! (host-pointer window 'pointer-down 20 10 'left 1 '()))
-(control 'post! (host-pointer window 'pointer-up 20 10 'left 1 '()))
+(control 'post! (make-host-pointer window 'pointer-down 20 10 #:button 'left))
+(control 'post! (make-host-pointer window 'pointer-up 20 10 #:button 'left))
 (settle)
 (signal-ref presses)
 (length (control 'presents window))]

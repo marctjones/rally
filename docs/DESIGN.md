@@ -128,7 +128,7 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 
 | Layer | What | Modules |
 | --- | --- | --- |
-| 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `gfx.rkt`, `color.rkt`, `paint.rkt`, `private/shadow-tile.rkt`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `pango-text.rkt`, `text-style.rkt`, `private/style-names.rkt`, `private/range.rkt`, `private/row-scroll.rkt` |
+| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `color.rkt`, `paint.rkt`, `private/shadow-tile.rkt`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `pango-text.rkt`, `text-style.rkt`, `private/style-names.rkt`, `private/range.rkt`, `private/row-scroll.rkt` |
 | 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, and what a text's decorations say (section 11, C2) | `property.rkt`, `drag.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `items.rkt`, `arriving.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `private/inspection.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
@@ -162,7 +162,7 @@ An element type is an immutable descriptor, made by `define-element`:
   #:focusable? #t
   #:intrinsic (λ (el) (size 48.0 48.0))
   #:paint (λ (el g w h) (draw-dial g w h (element-style-states el) (property el 'value)))
-  #:on-event (λ (el e) (match e [(pointer-event 'pointer-move x y _ _ _ _) ... #t] [_ #f])))
+  #:on-event (λ (el e) (match e [(struct* pointer-event ([type 'pointer-move] [x x] [y y])) ... #t] [_ #f])))
 ```
 
 The options are `#:properties`, `#:content` (the property a first positional argument sets), `#:intrinsic`
@@ -363,7 +363,12 @@ Applications pass actions, bind keys with `#:keys` (a key to an action or a thun
 list of actions. An action that is a standard editing command says so (`#:edit 'copy`): a menu offers it to the
 element with the focus first (`root-perform!`), and runs the application's own procedure when no element takes it.
 
-**Planned** (13.5, #360): events are matched by field name and have room for the device, pressure and phase.
+An event may get more fields later, so it is matched by field, `(struct* pointer-event ([type 'click] [x x]))`, and made
+with a function that takes keywords (`make-pointer-event`). One matched or made by position does not compile, and the
+error says what to write (`private/event-struct.rkt`, #360). The host's `host-pointer` and `host-wheel` are the same. A
+pointer event has the device, which finger or pen, and the pressure; a wheel event has the phase of a scroll.
+
+**Planned** (#360): no host fills those in yet. All say `'mouse` and `#f` until touch, pen and gestures are built.
 
 **The root and the frame** (`root.rkt`): one root per window holds the tree and runs a frame in phases, each
 skipped when clean: style, layout, damage (at most six rectangles), then the accessibility update. Handlers only

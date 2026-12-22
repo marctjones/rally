@@ -113,13 +113,13 @@
   (define (go! i) (set-property! el 'at i) #t)
   (define (act! name i) ((property el name) i) #t)
   (match e
-    [(pointer-event 'pointer-down x y button _ _ _)
+    [(struct* pointer-event ([type 'pointer-down] [x x] [y y] [button button]))
      (define i (square-at el x y))
      (when i (go! i) (when (eq? button 'right) (act! 'on-flag i)))
      (eq? button 'right)]
     ;; a press that is let go over another square opens neither
-    [(pointer-event 'click x y _ _ _ _) (and (eqv? (square-at el x y) at) (act! 'on-open at))]
-    [(key-event 'key-down key '() _)
+    [(struct* pointer-event ([type 'click] [x x] [y y])) (and (eqv? (square-at el x y) at) (act! 'on-open at))]
+    [(struct* key-event ([type 'key-down] [key key] [mods '()]))
      (define-values (row column) (quotient/remainder at (field-columns f)))
      (match key
        ['left (go! (if (zero? column) at (sub1 at)))]

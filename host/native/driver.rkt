@@ -481,11 +481,12 @@
          [(host-pointer? e)
           (root-pointer! r (host-pointer-type e) (host-pointer-x e) (host-pointer-y e)
                          #:button (or (host-pointer-button e) 'left) #:clicks (max 1 (host-pointer-clicks e))
-                         #:mods (host-pointer-mods e))
+                         #:mods (host-pointer-mods e) #:device (host-pointer-device e) #:id (host-pointer-id e)
+                         #:pressure (host-pointer-pressure e))
           (update-cursor! nw)]
          [(host-wheel? e)
           (root-pointer! r 'wheel (host-wheel-x e) (host-wheel-y e) #:dx (host-wheel-dx e) #:dy (host-wheel-dy e)
-                         #:mods (host-wheel-mods e))]
+                         #:mods (host-wheel-mods e) #:phase (host-wheel-phase e))]
          [(host-key? e) (root-key! r (host-key-type e) (host-key-key e) #:mods (host-key-mods e))]
          [(host-text? e) (text-input! r e)]
          ;; a window that waits for a modal one takes no drop
