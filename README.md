@@ -38,7 +38,8 @@ racket demo/editor.rkt README.md
 
 [demo/gallery.rkt](demo/gallery.rkt) has a page for each of Rally's main features. Each page can be used, checked and
 timed, and lists what is still missing there; the first page sums it up. With `--report` it writes the same as text,
-without a window, and fails if a check does.
+without a window, and fails if a check does. [tools/gallery-gaps.rkt](tools/gallery-gaps.rkt) compares what it lists as
+missing with the open issues.
 
 ```sh
 racket demo/gallery.rkt

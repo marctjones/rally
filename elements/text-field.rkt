@@ -22,9 +22,18 @@
          (only-in "../text-lib.rkt" grapheme-next grapheme-previous)
          (only-in "../action.rkt" edit/c) (only-in "../look.rkt" focus-margin box-pad-x text-pad-y)
          "../controls/base.rkt")
-(provide text-field text-field-type text-field? text-field-value set-text-field-value! text-field-select-all!
-         draw-text-input*
-         (contract-out [text-input-scroll
+(provide text-field text-field-type text-field?
+         (contract-out [text-field-value (-> text-field? string?)]
+                       [set-text-field-value! (-> text-field? string? any)]
+                       [text-field-select-all! (-> text-field? any)]
+                       [draw-text-input*
+                        (->* (gfx? real? real? string? (or/c #f (>=/c 0)) exact-nonnegative-integer? exact-nonnegative-integer?
+                                   exact-nonnegative-integer? hash? hash? hash?)
+                             (#:placeholder string? #:focused? any/c
+                              #:marked (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))
+                              #:affinity affinity/c)
+                             rect?)]
+                       [text-input-scroll
                         (->* (string? any/c (or/c #f (>=/c 0)) exact-nonnegative-integer? (>=/c 0)) (affinity/c)
                              (or/c #f (>=/c 0)))]
                        [text-input-arrow (-> any/c key-event? string? any/c affinity/c (values any/c affinity/c))]

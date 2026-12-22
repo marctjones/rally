@@ -91,8 +91,7 @@
                   (expect "a match" (string-suffix? (person-name (source-row-item (rows-ref rows 0))) "Turing") #t)
                   (type! hl "zz")
                   (expect "none" (said el 'count) "0 rows"))))
-        #:gaps (list (gap 138 "Rows of different heights") (gap 137 "Rows made of any elements") (gap 153 "Rows that arrive over time")
-                     (gap 199 "The last row, when partly shown, is drawn past the list's edge"))))
+        #:gaps (list (gap 138 "Rows of different heights") (gap 137 "Rows made of any elements") (gap 153 "Rows that arrive over time"))))
 
 ;; ---- trees ------------------------------------------------------------------------------------------
 
@@ -170,11 +169,9 @@
   (column #:gap 8 #:grow 1
           (text (signal-map (lambda (h) (format "~a cells, ~a changed" (count-text (* grid-rows grid-columns)) (hash-count h))) edits)
                 #:key 'count #:style-class 'secondary)
-          ;; the grid's keywords go to the grid inside it, #:grow too, so a panel gives it the room
-          (grid #:grow 1 #:columns (list (fr 1)) #:rows (list (fr 1))
-                (data-grid #:name "Sales" #:source source #:revision edits #:frozen-rows 1
-                           #:on-edit (lambda (e) (put! (cell-edit-range e) (cell-edit-text e)))
-                           #:on-clear (lambda (range) (put! range ""))))))
+          (data-grid #:grow 1 #:name "Sales" #:source source #:revision edits #:frozen-rows 1
+                     #:on-edit (lambda (e) (put! (cell-edit-range e) (cell-edit-text e)))
+                     #:on-clear (lambda (range) (put! range "")))))
 (define (the-grid el) (findf grid-view? (element-descendants el)))
 
 (define grid-page
@@ -211,8 +208,7 @@
                   (define g (the-grid el))
                   (grid-view-scroll-to! g (sub1 grid-rows) 0) (headless-frame! hl)
                   (expect "at the end" (> (grid-view-top g) (- grid-rows 60)) #t))))
-        #:gaps (list (gap 199 "The last row, when partly shown, is drawn past the grid's edge") (gap 201 "The grid's place in a panel is not set by its own keywords")
-                     (gap 107 "Move columns by dragging, a menu on headings, a line to add a row") (gap 105 "Merged cells, and a look for one cell")
+        #:gaps (list (gap 107 "Move columns by dragging, a menu on headings, a line to add a row") (gap 105 "Merged cells, and a look for one cell")
                      (gap 110 "What a workbook needs: frozen columns, row heights, kinds of value") (gap 108 "VoiceOver's own table commands"))))
 
 (define data-pages (list lists trees grid-page))

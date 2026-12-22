@@ -444,7 +444,9 @@ spreading:
   that affects `arrange`. A text view does when it scrolls or its text changes, since elements in the text move
   (#174). In an element that is no boundary it is the same as `measure`.
 - An element type may declare itself a boundary in `define-element` (`#:relayout-boundary?`,
-  `#:repaint-boundary?`, `#:child-boundaries?`). Otherwise the rules above decide. Applications do not set
+  `#:repaint-boundary?`, `#:child-boundaries?`). One that is a repaint boundary by its type has what it draws itself
+  clipped too, since damage is reckoned from its bounds: a list, a grid and a text view show a last row in part (#199).
+  Otherwise the rules above decide. Applications do not set
   boundaries.
 - Display lists (#134) stay internal. They are how the engine replays a clean subtree, and they are not public
   API. Tests read them through a test-only module.
@@ -709,6 +711,11 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   direction `'rtl` all three put the bar for up and down on the left, and a scroll area counts its sideways offset, and
   the bottom bar's track, from the right (#182); the grid's columns run from the left either way. A held
   page stops when a page moves nothing, so no clock runs at an end.
+- **An overlay** is a tree of its own under the window, so it would read as the window does, not as the part of
+  the window it belongs to. `root-open-overlay!` takes `#:from`, the element it opens for, and gives the overlay that
+  element's theme and direction unless it was given its own (#195): a context menu, a popup, a toolbar's menu, a
+  submenu and a tooltip all pass it. Right to left, a submenu opens to the left, the arrows that go in and out
+  swap, as do the bar's arrows between menus, and a text wider than its string starts at the right (#200).
 - **Held past the edge**, a selection goes on every 50 ms, faster further out. The clock is the root's
   (`element-wake!`), so nothing runs unless an element asked for it.
 - **Shown and written.** A piece keeps which characters shown stand for which in the text. The caret passes a replaced
@@ -743,6 +750,20 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   Mac, in a Cocoa window of 1000 by 700 at scale 2, from the key to the frame handed to the window system: 3 ms in a
   page of prose and in 60,000 lines, 6 ms with the text shown twice, 7 ms with 1,000 styled ranges in view, 9 ms in one
   line of 100,000 characters (medians, 2026-12-21). GTK and Windows are still to be run.
+
+### C2. Undo by source (#203; agreed 2026-12-22, not built)
+
+Any number of undo queues over one record of changes, for any kind of data. The design, with a worked example and the
+costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
+
+- It is in `rally-text/`, with nothing of Rally's elements, so that Rackmac's kernel can use it without a window.
+- Each step carries its source, any immutable value. A queue is a name and a test on the source, and holds no state.
+  Changes no queue wants are the background, which is what `history-map` carries today.
+- The Undo key takes back the person's latest change and leaves everyone else's.
+- Undoing a step with others after it is recorded as a step itself; Redo undoes it. The tree is never rewritten.
+- A kind of data joins with a `racket/generic` change interface: apply, rebase, compose, empty.
+- After the first stable release: any older step, with the steps that build on it (#204; a history list shows them, then
+  undoes them together); lists, keyed values, whole values and dock layouts (#205); the history list element (#206).
 
 ### C2. The dock (#124, as amended)
 

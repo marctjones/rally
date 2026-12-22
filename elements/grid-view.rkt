@@ -890,6 +890,7 @@
                   [(current el) (hasheq 'select-all #t)]
                   [else (hasheq)]))
   #:focusable? #t
+  #:repaint-boundary? #t   ; the last row and column may show in part
   #:role 'grid
   ;; 'select takes a key as the rows' nodes have them: '(cell r c), or '(row r) for the whole row
   #:semantics (lambda (el)
