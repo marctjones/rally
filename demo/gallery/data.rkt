@@ -4,7 +4,7 @@
 (require racket/contract/base racket/list racket/string
          "page.rkt" "../../element.rkt" "../../geom.rkt" "../../signal.rkt" "../../layout.rkt" "../../item-source.rkt" "../../items.rkt" "../../elements/button.rkt" "../../elements/text.rkt" "../../grid-source.rkt" "../../root.rkt"
          "../../controls/simple.rkt" "../../controls/tree.rkt" "../../controls/data-grid.rkt"
-         "../../elements/list-view.rkt" "../../elements/grid-view.rkt" "../../elements/text-field.rkt" "../../host/headless.rkt")
+         "../../elements/list-view.rkt" "../../drag.rkt" "../../elements/grid-view.rkt" "../../elements/text-field.rkt" "../../host/headless.rkt")
 (provide (contract-out [data-pages (listof page?)]))
 
 (define (count-text n) (regexp-replaces (number->string n) '([#px"(\\d)(\\d{3})$" "\\1,\\2"] [#px"(\\d)(\\d{3}),(\\d{3})$" "\\1,\\2,\\3"])))
@@ -240,11 +240,19 @@
                (text (signal-map (lambda (n) (string-append (count-text n) " tasks")) count) #:key 'count #:style-class 'secondary))
           (list-view #:key 'tasks #:grow 1 #:name "Tasks" #:row-height 36
                      #:source (list-source tasks #:key task-number #:label task-title)
-                     #:row task-row)))
+                     #:row task-row
+                     ;; a task is put in another place by dragging it: the list says which row the drop is at
+                     ;; and whether before or after it; a drop on a row is refused, so it goes to the nearer edge
+                     #:drag-row (lambda (t) (drag (drag-data #:value t #:text (task-title t)) #:actions '(move) #:within-window? #t))
+                     #:drop-row (row-drop #:over (lambda (e t place) (and (task? (drag-data-value (drop-event-data e))) (not (eq? place 'on)) 'move))
+                                          #:on-drop (lambda (e action t place)
+                                                      (define from (where (drag-data-value (drop-event-data e))))
+                                                      (define to (+ (where t) (if (eq? place 'after) 1 0)))
+                                                      (when from (items-move! tasks from (if (< from to) (sub1 to) to))))))))
 
 (define rows-page
   (page 'rows "Rows as views" #:icon 'navigation
-        #:about "A row can hold any elements: here a checkbox, a text and a button. The list follows its data as tasks come and go."
+        #:about "A row can hold any elements: here a checkbox, a text and a button. The list follows its data as tasks come and go. Drag a task to put it elsewhere."
         #:view rows-view
         #:checks
         (list
@@ -259,6 +267,16 @@
                   (define-values (rx ry) (middle (part (last (element-children l)) 'remove)))
                   (headless-click! hl rx ry)
                   (expect "three again" (said el 'count) "3 tasks")))
+         (check "a task dragged below another goes after it"
+                (lambda (hl el)
+                  (define l (part el 'tasks))
+                  (define (titles) (for/list ([r (in-list (element-children l))]) (property (second (element-children r)) 'text)))
+                  (define first-title (first (titles)))
+                  (define b (element-absolute-bounds l))
+                  (define x (+ (rect-x b) 120))
+                  (headless-down! hl x (+ (rect-y b) 18)) (headless-move! hl (+ x 10) (+ (rect-y b) 18))
+                  (headless-move! hl x (+ (rect-y b) 36 30)) (headless-up! hl x (+ (rect-y b) 36 30))
+                  (expect "second now" (second (titles)) first-title)))
          (check "a row's checkbox changes its task, and the row's element stays"
                 (lambda (hl el)
                   (define l (part el 'tasks))
