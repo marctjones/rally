@@ -26,6 +26,7 @@
                      (only-in rally/system-look usual-text-size unit-rgb->hex)
                      (only-in rally/menu-bar menu-label-mnemonic-index bar-items-commands bar-items-flat menu-bar-commands action->command menu-command-ready? menu-bar-ready menu-command-check menu-bar* menu-bar*? menu-bar*-menus bar-menu* bar-menu*? bar-menu*-label bar-menu*-items menu-command* menu-command*? menu-command*-label menu-command*-action menu-command*-shortcuts menu-command*-enabled? menu-command*-checked? menu-command*-checkable? menu-command*-icon bar-submenu* bar-submenu*? bar-submenu*-label bar-submenu*-items bar-submenu*-enabled? menu-label-text menu-label-mnemonic assign-mnemonics)
                      (only-in rally/host/window current-host set-event-wrapper!)
+                     (only-in rally/layout natural-size)
                      (only-in rally/root root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots set-context-menu-maker!)))
 
 @(define ev (make-base-eval))
@@ -630,6 +631,15 @@ Which way it goes in right-to-left text is @racket[current-caret-order]'s to say
                             [width (>=/c 0)] [affinity affinity/c 'after]) (or/c #f (>=/c 0))]{How much of a line too
 long for @racket[width] to hide at its left so that the caret shows, moving as little as it can from @racket[scroll].
 It is @racket[#f] when the whole line fits.}
+@deftogether[(@defproc[(text-input-press [state any/c] [shown string?] [font any/c] [scroll (or/c #f (>=/c 0))] [width (>=/c 0)]
+                                         [x real?] [clicks exact-positive-integer?] [#:obscured? obscured? any/c #f])
+                       (values any/c list? affinity/c)]
+              @defproc[(text-input-drag [state any/c] [press list?] [shown string?] [font any/c] [scroll (or/c #f (>=/c 0))]
+                                        [width (>=/c 0)] [x real?]) (values any/c affinity/c)])]{The pointer on such a line, drawn as
+@racket[shown] with this @racket[scroll] in a room @racket[width] wide, @racket[x] from where the room starts. A press
+puts the caret there; the second click in a row selects the word and the third all of the text. It gives the next state, the
+press, and the caret's @tech{affinity}. Until the button is let go, @racket[text-input-drag] takes that press and gives the
+state whose selection reaches to @racket[x].}
 
 @defproc[(draw-text-input* [g gfx?] [w real?] [h real?] [s string?] [scroll (or/c #f (>=/c 0))] [from exact-nonnegative-integer?]
                            [to exact-nonnegative-integer?] [caret exact-nonnegative-integer?] [look hash?] [selected-look hash?] [placeholder-look hash?]
@@ -1626,7 +1636,8 @@ assistive technology reads and which is its tooltip; given an @tech{action}, its
 @constructor-entry[(rally/controls/toolbar toolbar) ([child (or/c #f element? action? 'separator bar-submenu*? (listof any/c))] ...)
                    element?]{A band of
 controls, one stop in the Tab order; the arrow keys move along it. An @tech{action} becomes a button,
-@racket['separator] a line, and a list is spliced in, so a menu's list of actions makes a toolbar. The button
+@racket['separator] a line, and a list is spliced in, so a menu's list of actions makes a toolbar. The actions and submenus
+that a narrow toolbar has no room for are in a menu behind a More button at its end. The button
 shows the action's icon, named by its title, or the title when it has none. An action that is on or off is a
 toggle that shows the action's state; pressing it runs the action. A press on an action's button leaves the focus where it
 is, so a Copy button copies from the text field the person is in. A submenu (@racket[bar-submenu]) is a button
@@ -1886,8 +1897,8 @@ timer or an answer, runs on that thread. One that raises is reported on the erro
                       [#:title title (or/c string? signal?) ""]
                       [#:edited? edited? (or/c boolean? signal?) #f]
                       [#:file file (or/c #f path-string? signal?) #f]
-                      [#:width width (and/c real? positive?) 480]
-                      [#:height height (and/c real? positive?) 320]
+                      [#:width width (or/c (and/c real? positive?) 'content) 480]
+                      [#:height height (or/c (and/c real? positive?) 'content) 320]
                       [#:theme theme (or/c #f theme/c) #f]
                       [#:follow-appearance follow (or/c #f (-> system-look? (or/c #f theme/c))) #f]
                       [#:can-close? can-close? (or/c (-> any/c) (-> (-> any) any)) (lambda () #t)]
@@ -1897,13 +1908,20 @@ timer or an answer, runs on that thread. One that raises is reported on the erro
                       [#:x x (or/c #f rational?) #f] [#:y y (or/c #f rational?) #f]
                       [#:screen screen (or/c #f exact-nonnegative-integer?) #f]
                       [#:placement placement (or/c #f placement?) #f]
-                      [#:min-width min-width (>=/c 0) 0] [#:min-height min-height (>=/c 0) 0]
+                      [#:min-width min-width (or/c (>=/c 0) 'content) 0]
+                      [#:min-height min-height (or/c (>=/c 0) 'content) 0]
                       [#:resizable? resizable? boolean? #t]
                       [#:owner owner any/c #f] [#:modal? modal? boolean? #f]
                       [#:icon icon (or/c #f frame/c) #f])
          any/c]{
 Opens a window that shows @racket[tree], and returns it for the functions below. Its size is in logical pixels and
-does not count the title bar.
+does not count the title bar. @racket['content] for one of them is what the tree takes by itself, in the fonts it is shown in:
+@racketblock[(open-window form #:title "New contact" #:width 'content #:height 'content #:min-width 'content #:min-height 'content)
+             (open-window message #:width 400 #:height 'content)]
+The second is as high as the message needs at that width. Text that wraps is one long line when it is measured without
+a width, so give a window of such text one. A window opened so gets no larger than what is free of its display, and
+opens in the middle of the display if it is told no place and has no owner. If the content changes later, the window does
+not: call @racket[window-resize!].
 
 Given neither @racket[theme] nor @racket[follow], the window looks as the desktop asks for: light or dark, with its
 accent colour, contrast, font and text size (@racket[system-theme]). If the program called @racket[set-theme-source!]
@@ -1942,7 +1960,8 @@ none of the three, a window with an owner opens over the owner's middle, and ano
 is brought wholly into what bars and docks leave free of the display, and gets smaller if it must. GTK 4 lets no program
 place a window, on X11 or Wayland, so on Linux only the size and the state count.
 
-@racket[min-width] and @racket[min-height] are the smallest size that the person can give the content;
+@racket[min-width] and @racket[min-height] are the smallest size that the person can give the content, and
+@racket['content] is what the tree takes by itself when the window opens;
 @racket[resizable?] says whether the person can resize the window at all. @racket[icon] is the window's icon on Windows. macOS
 and GNOME show the program's icon, and there it does nothing.
 
@@ -3126,7 +3145,8 @@ not all of them, as in a button that is taller than its box. The element's shado
 
 @racket[#:overflow] says how far outside its bounds the painter draws, on every side, as for a ring round what has the focus.
 It is @racket[0] unless given, and may depend on the element's properties, states and style. Rally then repaints that far out. The
-element takes no more room and no more of the pointer for it, and a container that clips cuts it.
+element takes no more room and no more of the pointer for it, and past the edge of a container that clips
+it shows only on the sides where the element's own bounds end inside that container.
 
 @racket[#:drag] and @racket[#:drop] are for a type that drags or takes something by itself, as a dock's tabs do
 (@secref["drag"]). They give a @racket[drag] and a @racket[drop-target], or @racket[#f]. The keywords of the same names, which every
@@ -4516,7 +4536,7 @@ theme every time it is used.}
 @deftogether[(@defthing[box-height real?] @defthing[box-pad-x real?] @defthing[text-pad-y real?] @defthing[focus-width real?]
               @defthing[focus-margin real?])]{Measures that no theme changes: a small control's height, the room beside its
 text and the least room below it, the width of the focus ring, and how far
-outside a box that ring reaches. A container that clips cuts it, so give one that much @racket[#:padding] when controls are at its edge.}
+outside a box that ring reaches. The window's edge cuts it, so give a container that much @racket[#:padding] when controls are at that edge.}
 
 @examples[#:eval ev
 (define-values (w h) (text-size "Quarterly report"))
@@ -5148,6 +5168,12 @@ and 1.}
 @declare-exporting[rally/look]
 
 @defproc[(text-ink [state cstate?] [role symbol? 'text]) any/c]{See @racket[ink].}
+
+@subsection{@racketidfont{rally/layout}: what is not public}
+@defmodule[rally/layout]
+
+@defproc[(natural-size [el element?]) size?]{@racket[intrinsic-size] as if @racket[el] were visible: for a container that hides
+a child it has no room for, and has to know when there is room again.}
 
 @subsection{@racketidfont{rally/menu-bar}: what is not public}
 @defmodule[rally/menu-bar]

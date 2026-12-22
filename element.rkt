@@ -22,8 +22,9 @@
  (only-in "elements/slider.rkt" draw-slider* slider-type)
  (only-in "elements/split-pane.rkt" draw-split-pane* split-pane-type)
  (only-in "elements/stepper.rkt" stepper-type)
- (only-in "elements/text-field.rkt" draw-text-input* text-field-type text-input-arrow text-input-edit text-input-key text-input-scroll)
+ (only-in "elements/text-field.rkt" draw-text-input* text-field-type text-input-arrow text-input-drag text-input-edit text-input-key text-input-press text-input-scroll)
  (only-in "elements/text-view.rkt" text-view-type)
+ (only-in "elements/toolbar-panel.rkt" toolbar-panel-type)
  (only-in "geom.rkt" bc bc-bounded-h? bc-bounded-w? bc-constrain bc-deflate bc-max-h bc-max-w bc-min-h bc-min-w bc-tight? bc-with-max bc? loose max-damage merge-damage place-rect popup-position rect rect-bottom rect-contains? rect-empty? rect-h rect-intersect rect-right rect-translate rect-union rect-w rect-x rect-y rect? round-edge size size-h size-w size? tight unbounded)
  (only-in "input.rkt" call-with-clipboard-text clipboard clipboard-read clipboard-write clipboard? copy-to-clipboard! current-clipboard edit-event edit-event-time edit-event-type edit-event? event-at event-mods event-time event-type event-x event-y event? focus-event focus-event-type focus-event? key-event key-event-key key-event-mods key-event-time key-event-type key-event? make-key-event make-pointer-event memory-clipboard mod? pointer-event pointer-event-button pointer-event-clicks pointer-event-mods pointer-event-time pointer-event-type pointer-event-x pointer-event-y pointer-event? set-system-clipboard! shortcut-mod shortcut? text-event text-event-length text-event-start text-event-text text-event-time text-event-type text-event? wheel-event wheel-event-dx wheel-event-dy wheel-event-mods wheel-event-time wheel-event-x wheel-event-y wheel-event? wheel-notch wheel-step)
  (only-in "invoker.rkt" current-invoker direct-invoker guarded-invoker invoke-callback invoker/c)
@@ -442,8 +443,10 @@
  text-event?
  text-field-type
  text-input-arrow
+ text-input-drag
  text-input-edit
  text-input-key
+ text-input-press
  text-input-scroll
  text-run
  text-run-bounds
@@ -471,6 +474,7 @@
  theme/c
  theme?
  tight
+ toolbar-panel-type
  tooltip-delay
  transition
  transition-duration

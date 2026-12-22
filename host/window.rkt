@@ -32,6 +32,7 @@
 ;;       #:x #:y: its top left corner in the display #:screen (an index into (screens), default the main one), in
 ;;       points; #f is the middle. With none of them the system finds it a place, or it is over its owner's middle.
 ;;       #:placement: where a window was (window-placement), or #f; it wins over those and the size
+;;       #:width #:height #:min-width #:min-height: also 'content, what the tree takes by itself
 ;;       #:min-width #:min-height: the smallest size its content can be given; #:resizable? #f: none at all
 ;;       #:owner: a window this one stays in front of, and closes with. #:modal? #t: the owner takes no input until then
 ;;       #:icon: a bitmap% or #f, on Windows; macOS and GNOME show the program's icon
@@ -98,6 +99,7 @@
          (only-in "../elements/menu-strip.rkt" menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-content
                   menu-bar-frame-strip))
 (define size/c (and/c real? positive?))
+(define least/c (or/c (>=/c 0) 'content))
 (define filters/c (listof (list/c string? (listof string?))))
 (define paths/c (or/c #f (listof string?)))
 (provide
@@ -109,11 +111,11 @@
   [window-set-fullscreen! (->* (any/c boolean?) (#:screen exact-nonnegative-integer?) void?)]
   [current-host (-> (or/c 'cocoa 'gtk 'win32 'headless))]
   [open-window (->* (element?) (#:title (or/c string? signal?) #:edited? (or/c boolean? signal?) #:file (or/c #f path-string? signal?)
-                                #:width size/c #:height size/c #:theme (or/c #f theme/c)
+                                #:width (or/c size/c 'content) #:height (or/c size/c 'content) #:theme (or/c #f theme/c)
                                 #:follow-appearance (or/c #f (-> system-look? (or/c #f theme/c))) #:can-close? can-close/c #:on-close (-> any)
                                 #:on-activate (-> boolean? any) #:menu-bar? boolean?
                                 #:x (or/c #f rational?) #:y (or/c #f rational?) #:screen (or/c #f exact-nonnegative-integer?)
-                                #:placement (or/c #f placement?) #:min-width (>=/c 0) #:min-height (>=/c 0) #:resizable? boolean?
+                                #:placement (or/c #f placement?) #:min-width least/c #:min-height least/c #:resizable? boolean?
                                 #:owner any/c #:modal? boolean? #:icon (or/c #f frame/c))
                     any/c)]
   [window-placement (-> any/c placement?)]

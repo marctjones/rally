@@ -92,6 +92,10 @@
      (define off-x (held-to (offset-x el) (- (size-w s) vw)))
      (hash-set! (data el) 'offset off)
      (hash-set! (data el) 'offset-x off-x)
+     ;; content that grew in place moves the thumbs, which are the area's own to paint
+     (define bars (list (and down (list vh (size-h s) off)) (and across (list vw (size-w s) off-x))))
+     (unless (equal? bars (hash-ref (data el) 'bars bars)) (invalidate! el '(paint)))
+     (hash-set! (data el) 'bars bars)
      (place-child! kid (if (rtl? el) (+ left (round (- vw (size-w s))) off-x) (- off-x)) (- off))
      outer]))
 

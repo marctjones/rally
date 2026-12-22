@@ -62,6 +62,7 @@
           'icon (lambda (f) (f 'folder))
           'switch (lambda (f) (f "a"))
           'toolbar (lambda (f) (f (button "a") 'separator (checkbox "b")))
+          'toolbar-panel (lambda (f) (f (button "a") (checkbox "b")))
           'data-grid (lambda (f) (f #:source (hash-ref sources 'grid) #:grow 1))
           'data-view (lambda (f) (f (column/data (field/data "a" #:label "A") (field/data #t #:kind 'check #:label "B") (field/data "x" #:kind 'choice #:choices '(("x" . "X") ("y" . "Y")) #:label "C"))))
           'record-form (lambda (f) (f entry-fields '("Ada" 5 . #f)))))

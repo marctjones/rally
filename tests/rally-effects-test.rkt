@@ -4,7 +4,7 @@
 (require rackunit racket/class racket/draw racket/list racket/math
          "../color.rkt" "../paint.rkt" "../motion.rkt" "../geom.rkt" "../theme.rkt" "../style.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording)
          "../private/display-difference.rkt" "../private/shadow-tile.rkt" "../private/element.rkt" "../layout.rkt" "../root.rkt"
-         "../elements/button.rkt" "../elements/scroll-area.rkt" "../elements/text.rkt" "../elements/popup.rkt" "../theme/default.rkt" "../host/headless.rkt")
+         (only-in "../controls/base.rkt" element-look) "../elements/button.rkt" "../elements/scroll-area.rkt" "../elements/text.rkt" "../elements/popup.rkt" "../elements/text-field.rkt" "../controls/text-area.rkt" "../theme/default.rkt" "../host/headless.rkt")
 
 (define black (parse-color "black"))
 (define (alpha-of c) (send c alpha))
@@ -330,3 +330,79 @@
     beside)
   (define plain (open-with (theme-refine light-theme 'menu (element-style [shadow #f]))))
   (check-true (< (open-with light-theme) plain)))
+
+;; ---- a focus ring past the edge of what clips (#319) ----------------------------------------------------
+
+(define (ring-at? hl x y)
+  (define bm (headless-bitmap hl)) (define px (make-bytes 4))
+  (send bm get-argb-pixels (inexact->exact (floor x)) (inexact->exact (floor y)) 1 1 px)
+  (define ring (parse-color (theme-value light-theme (hash-ref (element-look (root-focused (headless-root hl))) 'focus))))
+  (equal? (subbytes px 1) (bytes (send ring red) (send ring green) (send ring blue))))
+(define (middle el) (define b (element-absolute-bounds el)) (values b (+ (rect-x b) (/ (rect-w b) 2)) (+ (rect-y b) (/ (rect-h b) 2))))
+
+(test-case "a control at the edge of a scroll area shows its whole ring, and what is scrolled away none"
+  (define buttons (for/list ([i 8]) (button (format "Button ~a" i))))
+  (define inner (scroll-area #:height 70 (apply column #:align 'stretch buttons)))
+  (define outer (scroll-area #:width 160 #:height 110 (column #:align 'stretch inner (text "below"))))
+  (define hl (make-headless (column #:padding 20 #:align 'start outer) #:width 220 #:height 160 #:theme light-theme))
+  (headless-frame! hl)
+  (define first-button (car buttons))
+  (root-focus! (headless-root hl) first-button)
+  (check-whole hl "focused")
+  (define-values (b mx my) (middle first-button))
+  (check-true (ring-at? hl mx (- (rect-y b) 2)) "above, outside both")
+  (check-true (ring-at? hl (- (rect-x b) 2) my) "left")
+  (check-true (ring-at? hl (+ (rect-right b) 1) my) "right")
+  (check-false (eq? (root-hit (headless-root hl) (- (rect-x b) 2) my) first-button) "and no press reaches it there")
+  (scroll-area-scroll-to! inner 8)
+  (check-whole hl "scrolled partly under the edge")
+  (check-false (ring-at? hl mx (- (rect-y (element-absolute-bounds inner)) 2)) "nothing above")
+  (check-true (ring-at? hl (- (rect-x b) 2) my) "still at the side")
+  (scroll-area-scroll-to! inner 60)
+  (check-whole hl "out of sight")
+  (check-false (ring-at? hl (- (rect-x b) 2) my))
+  (scroll-area-scroll-to! inner 0)
+  (check-whole hl)
+  (set-property! outer 'width 120) (check-whole hl "narrower")
+  (set-property! outer 'opacity 1/2) (check-whole hl "in a group")
+  (set-property! outer 'opacity 1) (set-property! inner 'opacity 1/2) (check-whole hl "a group inside")
+  (set-property! inner 'visible? #f) (check-whole hl "hidden")
+  (set-property! inner 'visible? #t) (set-property! inner 'opacity 1) (check-whole hl "shown")
+  (set-children! outer (list (text "other"))) (check-whole hl "gone"))
+
+(test-case "random focus, scrolling and sizes in nested scroll areas: the window is always whole"
+  (define buttons (for/list ([i 8]) (button (format "Button ~a" i))))
+  (define inner (scroll-area #:height 70 (apply column #:align 'stretch buttons)))
+  (define outer (scroll-area #:width 160 #:height 100 (column #:align 'stretch inner (button "below"))))
+  (define hl (make-headless (column #:padding 20 #:align 'start outer) #:width 220 #:height 160 #:theme light-theme))
+  (headless-frame! hl)
+  (for ([i 60])
+    (case (random 5)
+      [(0) (root-focus! (headless-root hl) (list-ref buttons (random 8)))]
+      [(1) (scroll-area-scroll-to! inner (random 200))]
+      [(2) (scroll-area-scroll-to! outer (random 40))]
+      [(3) (set-property! outer 'width (+ 100 (random 60)))]
+      [(4) (set-property! inner 'height (+ 40 (random 60)))])
+    (check-whole hl (format "step ~a" i))))
+
+(test-case "a text area's box and text line up with a text field's, and its ring is outside (#332)"
+  (define field (text-field "Line")) (define area (text-area "Line" #:lines 2))
+  (define hl (make-headless (column #:padding 20 #:gap 20 #:align 'stretch field area) #:width 220 #:height 160 #:theme light-theme))
+  (check-whole hl)
+  ;; the columns from the element's left where the rows of one line, without the box's top and bottom, have something drawn
+  (define (columns el)
+    (define b (element-absolute-bounds el))
+    (for/list ([x (in-range 60)]
+               #:when (for/or ([y (in-range 7 17)])
+                        (define px (grey (headless-bitmap hl) (exact-round (+ (rect-x b) x)) (exact-round (+ (rect-y b) y))))
+                        (not (= px (grey (headless-bitmap hl) (exact-round (+ (rect-x b) 100)) (exact-round (+ (rect-y b) y)))))))
+      x))
+  (check-equal? (car (columns area)) 0 "the box starts at the element's edge")
+  (check-equal? (take (columns area) 2) (take (columns field) 2) "and the first letter's stem is where the field's is")
+  (define-values (b mx my) (middle area))
+  (root-focus! (headless-root hl) area)
+  (check-whole hl "focused")
+  (check-true (ring-at? hl (- (rect-x b) 2) my))
+  (root-focus! (headless-root hl) field)
+  (check-whole hl "and not")
+  (check-false (ring-at? hl (- (rect-x b) 2) my)))

@@ -95,6 +95,7 @@
   ("property.rkt" internal)
   ("view.rkt" internal)
   ("tooltip.rkt" internal)
+  ("elements/toolbar-panel.rkt" internal)   ; controls/toolbar.rkt's own
   ("fonts.rkt" internal)
   ("text-flow.rkt" internal)
   ("pango-text.rkt" internal)
@@ -110,6 +111,7 @@
   ("elements/" "-type$" rally rally/element may-change)
   ("controls/" "-type$" rally rally/element may-change)
   ("layout.rkt" "^(grid|stack)-type$" rally rally/element may-change)
+  ("layout.rkt" "^natural-size$" internal)
   ("menu-bar.rkt" "[*]" internal)
   ;; windows: what only a test uses
   ("host/window.rkt" "^headless-" rally/test settled)

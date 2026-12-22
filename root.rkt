@@ -153,7 +153,8 @@
               [moving #:mutable]     ; element -> what to mark in the next frame
               [popups #:mutable]      ; the host's popup-host, or #f
               [surfaced #:mutable]    ; the overlays' elements that have a popup of the host's
-              [popup-damage #:mutable]))  ; the last frame's: (cons element rects) for each of those with any
+              [popup-damage #:mutable]  ; the last frame's: (cons element rects) for each of those with any
+              [past-clips #:mutable]))  ; the last frame's: what showed past the edge of what clips it (past-clip structs)
 
 ;; Popups that may reach past the window's edge, for a host that has them (native windows of their own). One stays an
 ;; overlay of this root, and its place stays in surface coordinates, only that it may lie outside the surface; so
@@ -186,7 +187,7 @@
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void] #:clock [clock current-inexact-milliseconds])
   (check-free! 'make-root el)
-  (define r (root el (make-weak-hasheq) '() w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) #t clock #f #f (hasheq) #f '() '()))
+  (define r (root el (make-weak-hasheq) '() w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) #t clock #f #f (hasheq) #f '() '() '()))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
@@ -320,11 +321,83 @@
      (define o (outline-of el))
      (rect-with (drawn r el)
                 (rect (+ (rect-x b) (rect-x o) (- left)) (+ (rect-y b) (rect-y o) (- top)) (+ (rect-w o) left right) (+ (rect-h o) top bottom)))]))
-;; The same two in the surface's, cut by what clips el.
-(define (drawn-ink r el) (cut-by-ancestors el (drawn r el)))
+;; The same two in the surface's, cut by what clips el; what el's painter draws may show past that (drawn-reach).
+(define (drawn-ink r el) (define-values (ink clipper) (drawn-reach r el)) ink)
 (define (effect-ink r el)
   (define cover (effect-cover r el))
-  (if (rect-empty? cover) cover (cut-by-ancestors el cover)))
+  (if (rect-empty? cover) cover (rect-with (cut-by-ancestors el cover) (drawn-ink r el))))
+
+;; What el's painter draws outside its bounds (#:overflow) also shows past an ancestor that clips, on each side where the
+;; bounds end inside it: a control at the edge of a scroll area keeps its whole focus ring, and one that is scrolled
+;; partly out of sight shows nothing past the edge it goes under (rally #319).
+;; -> where el's painter shows, in the surface's coordinates, and the outermost ancestor that clips, or #f.
+(define (drawn-reach r el)
+  (let climb ([e el] [b (element-bounds el)] [ink (drawn r el)] [clipper #f])   ; b, ink: in the coordinates of e's parent
+    (define p (element-parent e))
+    (cond
+      [(not p) (values ink clipper)]
+      [else
+       (define pb (element-bounds p))
+       (define boundary (and (element-type-child-boundaries? (element-type p)) (element-bounds e)))
+       (define view (and (element-clips? p) (element-clip-rect p)))
+       (define clip (if (and boundary view) (rect-intersect boundary view) (or boundary view)))
+       (define (up q) (rect-translate q (rect-x pb) (rect-y pb)))
+       (climb p (up b) (up (if clip (cut-past ink b clip) ink)) (if clip p clipper))])))
+;; ink cut by clip, but only on the sides where b goes past it.
+(define (cut-past ink b clip)
+  (cond
+    [(rect-empty? (rect-intersect b clip)) (rect-intersect ink clip)]
+    [else
+     (define x0 (if (>= (rect-x b) (rect-x clip)) (rect-x ink) (max (rect-x ink) (rect-x clip))))
+     (define y0 (if (>= (rect-y b) (rect-y clip)) (rect-y ink) (max (rect-y ink) (rect-y clip))))
+     (define x1 (if (<= (rect-right b) (rect-right clip)) (rect-right ink) (min (rect-right ink) (rect-right clip))))
+     (define y1 (if (<= (rect-bottom b) (rect-bottom clip)) (rect-bottom ink) (min (rect-bottom ink) (rect-bottom clip))))
+     (rect x0 y0 (max 0 (- x1 x0)) (max 0 (- y1 y0)))]))
+;; a without b, which is in it, as rectangles that do not overlap.
+(define (rect-minus a b)
+  (if (rect-empty? b)
+      (list a)
+      (filter (lambda (q) (not (rect-empty? q)))
+              (list (rect (rect-x a) (rect-y a) (rect-w a) (- (rect-y b) (rect-y a)))
+                    (rect (rect-x a) (rect-bottom b) (rect-w a) (- (rect-bottom a) (rect-bottom b)))
+                    (rect (rect-x a) (rect-y b) (- (rect-x b) (rect-x a)) (rect-h b))
+                    (rect (rect-right b) (rect-y b) (- (rect-right a) (rect-right b)) (rect-h b))))))
+
+;; What element shows past the edge of clipper, the outermost ancestor that clips: rects, in the surface's coordinates.
+;; The clipper draws it, once what is in it is painted.
+(struct past-clip (element clipper rects) #:transparent)
+(define (find-past-clips r)
+  (for*/list ([(el fx) (in-hash (root-effects r))] #:when (and (positive? (effect-overflow fx)) (element-shown? el)))
+    (define-values (ink clipper) (drawn-reach r el))
+    (past-clip el clipper (if (or (not clipper) (rect-empty? ink)) '() (rect-minus ink (cut-by-ancestors el (drawn r el)))))))
+;; They change with the layout of any ancestor, whose own damage ends at its bounds.
+(define (settle-past-clips! r)
+  (define was (root-past-clips r)) (define now (find-past-clips r))
+  (set-root-past-clips! r now)
+  (define (damage-new! these those)
+    (for* ([p (in-list these)] #:unless (member p those) [q (in-list (past-clip-rects p))]) (add-damage! r q)))
+  (damage-new! was now)
+  (damage-new! now was))
+(define (paint-past-clip! p g clip)
+  (define el (past-clip-element p))
+  (define at (element-absolute-bounds el))
+  ;; the clipper's own opacity is in force already
+  (define opacity
+    (let up ([e el] [o 1]) (if (eq? e (past-clip-clipper p)) o (up (element-parent e) (* o (property e 'opacity))))))
+  (define rects (filter (lambda (q) (not (rect-empty? q))) (map (lambda (q) (rect-intersect clip q)) (past-clip-rects p))))
+  (unless (or (null? rects) (zero? opacity))
+    (define (paint!)
+      (define what (record-element el g))
+      (for ([q (in-list rects)])
+        (define (draw!)
+          (call-with-translation g (rect-x at) (rect-y at)
+            (lambda ()
+              (define within (rect-translate q (- (rect-x at)) (- (rect-y at))))
+              (replay! g (painted-under what) #:within within)
+              (replay! g (painted-over what) #:within within))))
+        (call-with-clip g (rect-x q) (rect-y q) (rect-w q) (rect-h q)
+          (lambda () (if (= opacity 1) (draw!) (call-with-opacity g opacity (rect-x q) (rect-y q) (rect-w q) (rect-h q) draw!))))))
+    (call-with-theme (element-theme el) paint!)))
 ;; Damages what el and the elements in it show outside their bounds.
 (define (note-effects! r el)
   (for ([(e fx) (in-hash (root-effects r))] #:when (spills? fx))
@@ -334,9 +407,15 @@
   (for ([el (in-list (hash-keys (root-effects r)))] #:unless (still-in r el)) (hash-remove! (root-effects r) el)))
 
 ;; For a paint: each element whose subtree shows outside its bounds -> what that covers in the surface, up to the first
-;; ancestor that clips. A paint goes into an element when the damage meets its bounds or this.
-(define (effect-covers r)
-  (for*/fold ([covers (hasheq)]) ([(el fx) (in-hash (root-effects r))] #:when (spills? fx))
+;; ancestor that clips, or to the top for what shows past those. A paint goes into an element when the damage meets its
+;; bounds or this.
+(define (effect-covers r past)
+  (define (cover-up covers e rects)
+    (if e
+        (cover-up (hash-update covers e (lambda (c) (foldl rect-with c rects)) nothing) (element-parent e) rects)
+        covers))
+  (for*/fold ([covers (for/fold ([covers (hasheq)]) ([p (in-list past)] #:when (pair? (past-clip-rects p)))
+                        (cover-up covers (past-clip-clipper p) (past-clip-rects p)))]) ([(el fx) (in-hash (root-effects r))] #:when (spills? fx))
     (define ink (effect-ink r el))
     (if (rect-empty? ink)
         covers
@@ -531,6 +610,7 @@
   (settle! r)            ; what the overlays' layout left
   (let-go-of-gone! r)
   (settle-effects! r)
+  (settle-past-clips! r)
   (for ([h (in-list (root-frame-hooks r))]) (h r))
   (damage-differences! r)
   (define window (rect 0 0 (root-width r) (root-height r)))
@@ -589,8 +669,9 @@
   (define ground (theme-color (element-theme (root-element r)) 'window))
   (set-root-surface! r g)   ; what damage-differences! measures as
   (define all (rect 0 0 (root-width r) (root-height r)))
-  (define covers (effect-covers r))
-  (define (paint! el g clip) (paint-element el g clip 0 0 #f (root-effects r) covers))
+  (define past (find-past-clips r))
+  (define covers (effect-covers r past))
+  (define (paint! el g clip) (paint-element el g clip 0 0 #f (root-effects r) covers past))
   (for ([clip (in-list (or rects (list all)))])
     (call-with-clip g (rect-x clip) (rect-y clip) (rect-w clip) (rect-h clip)
                     (lambda ()
@@ -607,13 +688,14 @@
 ;; which are in surface coordinates, as root-popup-damage gives them. Its corners may be round, so the ground is clear.
 (define (root-paint-popup! r el g rects)
   (define b (element-bounds el))
-  (define covers (effect-covers r))
+  (define past (find-past-clips r))
+  (define covers (effect-covers r past))
   (define (paint!)
     (call-with-translation g (- (rect-x b)) (- (rect-y b))
       (lambda ()
         (for ([c (in-list rects)])
           (clear-rect! g (rect-x c) (rect-y c) (rect-w c) (rect-h c))
-          (call-with-clip g (rect-x c) (rect-y c) (rect-w c) (rect-h c) (lambda () (paint-element el g c 0 0 #f (root-effects r) covers)))))))
+          (call-with-clip g (rect-x c) (rect-y c) (rect-w c) (rect-h c) (lambda () (paint-element el g c 0 0 #f (root-effects r) covers past)))))))
   (in-frame r paint!)
   (void))
 
@@ -659,8 +741,8 @@
 
 ;; under: the theme the element's parent was painted with (#f at the top): the drawing theme is set
 ;; where a subtree's theme differs, and holds for the subtree. above: the newest stamp among the
-;; ancestors' painters. effects, covers: root-effects and effect-covers.
-(define (paint-element el g clip ox oy under effects covers [above 0])
+;; ancestors' painters. effects, covers, past: root-effects, effect-covers and find-past-clips.
+(define (paint-element el g clip ox oy under effects covers past [above 0])
   (when (element-visible? el)
     (define b (element-bounds el))
     (define x (+ ox (rect-x b))) (define y (+ oy (rect-y b)))
@@ -715,13 +797,14 @@
              (define inner (rect-intersect clip (rect (+ x (rect-x cb)) (+ y (rect-y cb)) (rect-w cb) (rect-h cb))))
              (unless (rect-empty? inner)
                (call-with-clip g (rect-x inner) (rect-y inner) (rect-w inner) (rect-h inner)
-                               (lambda () (paint-element c g inner x y t effects covers below)))))]
+                               (lambda () (paint-element c g inner x y t effects covers past below)))))]
           [(element-clips? el)
            (define inner (rect-intersect clip (rect-translate (element-clip-rect el) x y)))
            (call-with-clip g (rect-x inner) (rect-y inner) (rect-w inner) (rect-h inner)
-                           (lambda () (for ([c (in-list kids)]) (paint-element c g inner x y t effects covers below))))]
-          [else (for ([c (in-list kids)]) (paint-element c g clip x y t effects covers below))])
-        (draw! (painted-over drawn)))
+                           (lambda () (for ([c (in-list kids)]) (paint-element c g inner x y t effects covers past below))))]
+          [else (for ([c (in-list kids)]) (paint-element c g clip x y t effects covers past below))])
+        (draw! (painted-over drawn))
+        (for ([p (in-list past)] #:when (eq? (past-clip-clipper p) el)) (paint-past-clip! p g clip)))
       (define (themed!) (if (eq? t under) (paint!) (call-with-theme t paint!)))
       (if (= opacity 1)
           (themed!)
@@ -995,7 +1078,7 @@
   (define b (element-bounds el))
   ;; el is an overlay's: its bounds are in the surface's coordinates, as what the effects cover is
   (call-with-translation g (- (rect-x b)) (- (rect-y b))
-    (lambda () (paint-element el g b 0 0 #f (root-effects r) (effect-covers r))))
+    (lambda () (paint-element el g b 0 0 #f (root-effects r) (effect-covers r '()) '())))
   (void))
 (define (root-element-overlay r el) (findf (lambda (o) (eq? (overlay-element o) el)) (root-overlays r)))
 ;; What shows what is dragged goes clear of the pointer.

@@ -4,7 +4,7 @@
          "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../icon.rkt" "../theme.rkt" "../color.rkt"
          "../controls/base.rkt" "../controls/simple.rkt" "../controls/icon-button.rkt"
          "../controls/toolbar.rkt" "../controls/tabs.rkt" "../elements/split-pane.rkt" "../controls/tree.rkt" "../elements/list-view.rkt" "../semantics.rkt" "../item-source.rkt"
-         "../theme/default.rkt" "../host/headless.rkt" "../signal.rkt")
+         "../theme/default.rkt" "../host/headless.rkt" "../signal.rkt" "../action.rkt" (only-in racket/math exact-ceiling))
 
 (define (center el)
   (define b (element-absolute-bounds el))
@@ -235,3 +235,48 @@
   (signal-set! roots '("c" "b" "d")) (headless-frame! hl)
   (check-equal? (rows-count (list-view-rows t)) 3)
   (check-equal? (property t 'selected) "b"))
+
+(test-case "toolbar: what it has no room for is in a menu behind a button at its end (#322)"
+  (define ran '())
+  (define (act name) (action (string->symbol name) name #:run (lambda () (set! ran (cons name ran)))))
+  (define names (for/list ([i 12]) (format "Action ~a" i)))
+  (define find (icon-button 'search #:name "Find"))
+  (define tb (toolbar (map act (take names 6)) 'separator (map act (drop names 6)) find))
+  (define hl (make-headless (column tb) #:width 300 #:height 300 #:theme light-theme))
+  (define r (headless-root hl))
+  (define (named) (for/list ([k (in-list (element-children tb))] #:when (and (element-visible? k) (element-focusable? k)))
+                    (second (accessibility-tree k))))
+  (define (inside?) (for/and ([k (in-list (element-children tb))] #:when (element-visible? k))
+                      (define b (element-absolute-bounds k))
+                      (and (positive? (rect-w b)) (<= 0 (rect-x b)) (<= (rect-right b) (root-width r)))))
+  (headless-frame! hl)
+  (check-true (inside?))
+  (define shown (length (filter (lambda (n) (member n names)) (named))))
+  (check-true (< 0 shown 6))
+  (check-equal? (take-right (named) 2) '("Find" "More") "an element stays, and the button is last")
+  ;; the button's menu has the rest, and runs it
+  (define (more) (last (element-children tb)))
+  (click-on! hl (more))
+  (headless-frame! hl)
+  (check-equal? (length (root-overlays r)) 1)
+  (headless-key! hl 'end) (headless-key! hl 'enter)
+  (check-equal? ran '("Action 11"))
+  ;; the arrows reach it, and it keeps its size when all of it is asked for
+  (root-focus! r (car (element-children tb)))
+  (headless-key! hl 'end)
+  (check-eq? (root-focused r) (more))
+  (define natural (size-w (intrinsic-size tb)))
+  (check-true (> natural 600))
+  ;; with room for all, the button goes, and the focus that it had stays in the bar
+  (headless-resize! hl (add1 (exact-ceiling natural)) 300)
+  (headless-frame! hl)
+  (check-equal? (named) (append names '("Find")))
+  (check-eq? (root-focused r) find)
+  (check-equal? (size-w (intrinsic-size tb)) natural)
+  ;; a control that leaves gives the focus to the button
+  (root-focus! r (list-ref (element-children tb) 11))
+  (headless-resize! hl 300 300)
+  (headless-frame! hl)
+  (check-true (inside?))
+  (check-equal? (length (filter (lambda (n) (member n names)) (named))) shown)
+  (check-eq? (root-focused r) (more)))

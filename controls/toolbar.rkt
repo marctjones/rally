@@ -16,13 +16,15 @@
 ;; where it is, so a toolbar's Copy copies from the text field the person is in. A submenu (bar-submenu,
 ;; menu-submenu) in the list is a button with its title that opens its menu below it.
 ;;
+;; What a bar has no room for goes in a menu behind a button at its end (elements/toolbar-panel.rkt).
+;;
 ;; It accepts every keyword of a stack. The element style 'toolbar styles its band (part 'band: the
 ;; background and the line on its edge) and 'toolbar-separator the divider between groups.
-(require racket/contract/base racket/list "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../layout.rkt"
+(require racket/contract/base racket/list "../gfx.rkt" "../private/element.rkt"
          "../action.rkt" (only-in "../menu-bar.rkt" menu-separator? menu-label-text bar-submenu*? bar-submenu*-label bar-submenu*-items
                                    bar-submenu*-enabled?)
          (only-in "../root.rkt" element-root-of root-open-overlay!) (only-in "menu.rkt" menu)
-         "../signal.rkt" "../elements/image.rkt" "../elements/button.rkt" "icon-button.rkt" "base.rkt")
+         "../signal.rkt" "../words.rkt" "../elements/image.rkt" "../elements/button.rkt" "../elements/toolbar-panel.rkt" "icon-button.rkt" "base.rkt")
 (provide toolbar
          (contract-out [toolbar? (-> any/c boolean?)]
                        [toolbar-separator (->* () (#:orientation (or/c 'vertical 'horizontal)) element?)]))
@@ -36,32 +38,47 @@
   (when line (fill-rect! g line 0 (if (eq? (property el 'style-class) 'status) 0 (- h 1)) w 1)))
 
 (define toolbar
-  (control-procedure 'toolbar stack-type
+  (control-procedure 'toolbar toolbar-panel-type
     (properties [orientation 'horizontal #:contract (or/c 'horizontal 'vertical)])
     (lambda (opts pass . kids)
       ;; it roves along its own axis, whichever the caller chose
       (define axis (hash-ref opts '#:orientation 'horizontal))
-      (apply pass stack #:orientation axis #:roving axis #:gap 4 #:padding 4 #:align 'center
-             #:style 'toolbar #:role 'toolbar #:backdrop draw-band
-             (for/list ([k (in-list (flatten kids))] #:when k)
-               (cond [(action? k) (action-button k)]
-                     [(bar-submenu*? k) (submenu-button k)]
-                     [(menu-separator? k)
-                      (toolbar-separator #:orientation (if (eq? axis 'horizontal) 'vertical 'horizontal))]
-                     [else k]))))))
-;; A submenu's button: its title, and a press opens its menu below it.
-(define (submenu-button s)
+      (define made
+        (for/list ([k (in-list (flatten kids))] #:when k)
+          (cond [(action? k) (cons (action-button k) k)]
+                [(bar-submenu*? k) (cons (submenu-button k) k)]
+                [(menu-separator? k)
+                 (cons (toolbar-separator #:orientation (if (eq? axis 'horizontal) 'vertical 'horizontal)) 'separator)]
+                [else (cons k #f)])))
+      (define el
+        (apply pass toolbar-panel #:orientation axis #:roving axis #:gap 4 #:padding 4 #:align 'center
+               #:style 'toolbar #:role 'toolbar #:backdrop draw-band (map car made)))
+      (define leaving (for/hasheq ([p (in-list made)] #:when (cdr p)) (values (car p) (cdr p))))
+      (when (for/or ([item (in-hash-values leaving)]) (not (eq? item 'separator)))
+        (toolbar-panel-may-leave! el leaving
+          (menu-button (lambda () (toolbar-panel-left el))
+                       (lambda (open! open?)
+                         (icon-button 'more-horizontal #:name (word 'more) #:action open! #:has-popup? #t #:expanded? open?)))))
+      el)))
+;; A button whose press opens a menu of (items) below it. make: (open! open? -> button), open? a signal, for assistive
+;; technology: whether the menu is open.
+(define (menu-button items make)
   (define (open!)
     (define r (element-root-of b))
     (when r
-      (define m (menu (bar-submenu*-items s) #:on-close (lambda () (signal-set! open? #f))))
+      (define m (menu (items) #:on-close (lambda () (signal-set! open? #f))))
       (signal-set! open? #t)
       (root-open-overlay! r m #:anchor (element-absolute-bounds b) #:placement 'below #:focus m #:from b
                           #:on-dismiss (lambda () (signal-set! open? #f)))))
-  (define open? (signal #f))   ; for assistive technology: whether its menu is open
-  (define b (button (menu-label-text (bar-submenu*-label s)) #:action open! #:style-class 'subtle #:min-width 0
-                    #:enabled? (bar-submenu*-enabled? s) #:has-popup? #t #:expanded? open?))
+  (define open? (signal #f))
+  (define b (make open! open?))
   b)
+;; A submenu's button: its title.
+(define (submenu-button s)
+  (menu-button (lambda () (bar-submenu*-items s))
+               (lambda (open! open?)
+                 (button (menu-label-text (bar-submenu*-label s)) #:action open! #:style-class 'subtle #:min-width 0
+                         #:enabled? (bar-submenu*-enabled? s) #:has-popup? #t #:expanded? open?))))
 ;; An action's button. A check item's state is the action's alone: given as a signal, so that a press never
 ;; turns the button on by itself, only the action's own change does.
 (define (action-button a)
@@ -72,7 +89,7 @@
         [icon (icon-button icon #:action a #:focus-on-press? #f)]
         [on (button #:action a #:focus-on-press? #f #:style-class 'subtle #:min-width 0 #:toggle? #t #:checked? on #:role 'toggle-button)]
         [else (button #:action a #:focus-on-press? #f #:style-class 'subtle #:min-width 0)]))
-(define (toolbar? v) (and (stack? v) (eq? (property v 'style) 'toolbar)))
+(define (toolbar? v) (toolbar-panel? v))
 
 ;; A thin divider between groups of a toolbar; decorative.
 (define (toolbar-separator #:orientation [orientation 'vertical])
