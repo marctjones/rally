@@ -444,7 +444,9 @@ spreading:
   that affects `arrange`. A text view does when it scrolls or its text changes, since elements in the text move
   (#174). In an element that is no boundary it is the same as `measure`.
 - An element type may declare itself a boundary in `define-element` (`#:relayout-boundary?`,
-  `#:repaint-boundary?`, `#:child-boundaries?`). Otherwise the rules above decide. Applications do not set
+  `#:repaint-boundary?`, `#:child-boundaries?`). One that is a repaint boundary by its type has what it draws itself
+  clipped too, since damage is reckoned from its bounds: a list, a grid and a text view show a last row in part (#199).
+  Otherwise the rules above decide. Applications do not set
   boundaries.
 - Display lists (#134) stay internal. They are how the engine replays a clean subtree, and they are not public
   API. Tests read them through a test-only module.
@@ -631,6 +633,8 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
   `(el arg)`, `#:keys` thunks, context-menu thunks) become actions and value callbacks.
 - A key is written with its modifiers in any order, and `'meta` is the system's shortcut key; `keys.rkt` turns a
   key as written and a key as pressed into one chord, for `#:keys`, the menu bar and described views alike (#163).
+  What the keys do in a text is one table per system there (`default-text-keymap`, #40), which the text field, the
+  grid's cell editor and the text view share. `current-key-os` is the one place that says whose conventions hold.
 - A submenu (#79) is data too: `(bar-submenu label item ...)`, to any depth, an item wherever an action or a
   command is one. In a drawn menu its row shows a menu of its own, an overlay beside the row, while it is
   highlighted; Right, Return or a click goes in, Left or Escape comes out one level, and a command at any depth
@@ -740,6 +744,20 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   Mac, in a Cocoa window of 1000 by 700 at scale 2, from the key to the frame handed to the window system: 3 ms in a
   page of prose and in 60,000 lines, 6 ms with the text shown twice, 7 ms with 1,000 styled ranges in view, 9 ms in one
   line of 100,000 characters (medians, 2026-12-21). GTK and Windows are still to be run.
+
+### C2. Undo by source (#203; agreed 2026-12-22, not built)
+
+Any number of undo queues over one record of changes, for any kind of data. The design, with a worked example and the
+costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
+
+- It is in `rally-text/`, with nothing of Rally's elements, so that Rackmac's kernel can use it without a window.
+- Each step carries its source, any immutable value. A queue is a name and a test on the source, and holds no state.
+  Changes no queue wants are the background, which is what `history-map` carries today.
+- The Undo key takes back the person's latest change and leaves everyone else's.
+- Undoing a step with others after it is recorded as a step itself; Redo undoes it. The tree is never rewritten.
+- A kind of data joins with a `racket/generic` change interface: apply, rebase, compose, empty.
+- After the first stable release: any older step, with the steps that build on it (#204; a history list shows them, then
+  undoes them together); lists, keyed values, whole values and dock layouts (#205); the history list element (#206).
 
 ### C2. The dock (#124, as amended)
 

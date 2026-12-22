@@ -35,8 +35,9 @@
 ;;     #:relayout-boundary? #t: its size does not follow its content, so a size change below it is
 ;;                                      laid out from it and climbs no further (docs/DESIGN.md §6).
 ;;                                      Without it, an element laid out under tight constraints is one
-;;     #:repaint-boundary?  #t: it clips its children to its bounds, whatever clip-children? says,
-;;                                      so a paint change inside it damages nothing outside them
+;;     #:repaint-boundary?  #t: what it draws and its children are clipped to its bounds, whatever
+;;                                      clip-children? says, so a paint change inside it damages nothing outside
+;;                                      them: for an element that shows part of its content
 ;;     #:child-boundaries?  #t: it clips each child to that child's bounds (a split pane's panes)
 ;;     #:damage-differences? #t: marked for paint, it is repainted only where what it draws differs from
 ;;                                      what it drew last (docs/DESIGN.md §6 "Drawing"): for a painter that

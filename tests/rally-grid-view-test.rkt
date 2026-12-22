@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Rally M7 (issue #16): the data grid. grid-view over a grid source, and data-grid's cell bar. Headless.
 (require rackunit racket/list racket/string
-         "../geom.rkt" "../signal.rkt" "../element.rkt" "../root.rkt" "../input.rkt" "../grid-source.rkt" "../accessibility.rkt"
+         "../geom.rkt" "../signal.rkt" "../element.rkt" "../layout.rkt" (only-in "../private/element.rkt" element-shown?) "../root.rkt" "../input.rkt" "../grid-source.rkt" "../accessibility.rkt"
          "../elements/grid-view.rkt" "../elements/text-field.rkt" "../controls/data-grid.rkt"
          "../theme/default.rkt" "../host/headless.rkt")
 
@@ -45,7 +45,7 @@
 (define (sel el) (let ([s (grid-view-selection el)]) (and s (list (grid-selection-row s) (grid-selection-column s)
                                                                     (grid-selection-end-row s) (grid-selection-end-column s)))))
 (define (key! hl k . mods) (headless-key! hl k #:mods mods))
-(define M shortcut-mod)
+(define M (shortcut-mod))
 
 (test-case "a million rows: a frame reads only the cells in view"
   (define reads 0)
@@ -321,3 +321,19 @@
   (define heading (for/list ([x (in-range 0 200)]) (at x 5)))
   (check-equal? (remove-duplicates heading) '(default col-resize) "over the headings, both")
   (check-equal? (remove-duplicates (for/list ([x (in-range 0 200)]) (at x 60))) '(default) "over the cells, the arrow"))
+
+(test-case "data-grid: what places it, or holds for a subtree, is the whole control's; the rest is the grid's (#201)"
+  (define t (people))
+  (define shown (signal #t))
+  (define dg (data-grid #:source (source-of t) #:key 'sheet #:grow 1 #:min-height 50 #:visible? shown #:enabled? #f #:direction 'rtl
+                        #:name "Sheet" #:frozen-rows 1))
+  (define gv (data-grid-view dg))
+  (check-equal? (list (element-key dg) (property dg 'grow) (property dg 'min-height)) '(sheet 1 50))
+  (check-equal? (list (element-key gv) (property gv 'name) (property gv 'frozen-rows)) '(#f "Sheet" 1))
+  (define hl (make-headless (column dg) #:width 400 #:height 300 #:theme light-theme))
+  (check-equal? (rect-h (element-bounds dg)) 300 "it fills its column")
+  (check-true (> (rect-h (element-bounds gv)) 200) "and the grid fills it")
+  (check-equal? (list (property (data-grid-cell-bar dg) 'direction) (element-enabled? (data-grid-cell-bar dg)) (element-enabled? gv)) '(rtl #f #f))
+  (signal-set! shown #f)
+  (headless-frame! hl)
+  (check-false (element-shown? (data-grid-cell-bar dg)) "hidden, bar and all"))

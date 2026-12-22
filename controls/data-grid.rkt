@@ -8,7 +8,8 @@
 ;;   (data-grid #:source src #:on-edit (lambda (edit) ...) #:frozen-rows 1)
 ;;   (data-grid-view dg)                 the grid-view inside, for grid-view-... calls
 ;;
-;; It accepts every keyword of grid-view, plus #:cell-bar? (#t: #f leaves only the grid). The bar follows
+;; It accepts every keyword of grid-view, plus #:cell-bar? (#t: #f leaves only the grid). Those that place it, and
+;; those for a whole subtree, are the data grid's own (base.rkt's #:wraps?); the rest are the grid-view's. The bar follows
 ;; the grid's source, revision and selection, whoever changes them: a new #:revision, as grid-view takes,
 ;; says that the data changed. It keeps line breaks (they show as symbols), so editing a cell there never changes text it did not touch.
 (require racket/contract/base "../private/element.rkt" "../layout.rkt" "../root.rkt" "../input.rkt"
@@ -39,8 +40,8 @@
     (set-property! bar 'enabled? (and a (property gv 'on-edit) (grid-source-editable? src (car a) (cdr a)) #t))))
 
 (define data-grid
-  (control-procedure 'data-grid grid-view-type '(#:cell-bar? #:on-draft)
-    (lambda (opts pass . kids)
+  (control-procedure 'data-grid grid-view-type '(#:cell-bar? #:on-draft) #:wraps? #t
+    (lambda (opts pass place . kids)
       (define on-draft (hash-ref opts '#:on-draft #f))
       (define dg-box (box #f))
       (define (dg) (unbox dg-box))
@@ -58,7 +59,7 @@
                          #:on-enter (lambda (t)
                                       (when (grid-view-set-draft! gv t) (grid-view-commit! gv))
                                       (back-to-grid!))
-                         #:keys (hash (list shortcut-mod 'enter)
+                         #:keys (hash '(meta enter)
                                       (lambda ()
                                         (when (grid-view-set-draft! gv (text-field-value (data-grid-cell-bar (dg))))
                                           (grid-view-commit! gv #:all? #t))
@@ -67,8 +68,8 @@
                                       (lambda () (grid-view-cancel-edit! gv) (sync-bar! (dg)) (back-to-grid!))))))
       (define el
         (if bar
-            (column #:gap 4 (row #:gap 6 #:align 'center name bar) gv)
-            (column gv)))
+            (place column #:gap 4 (row #:gap 6 #:align 'center name bar) gv)
+            (place column gv)))
       (hash-set! (element-data el) 'data-grid (vector gv bar name))
       (set-box! dg-box el)
       (watch-properties! gv '(source revision selection on-edit) (lambda () (sync-bar! el)))
