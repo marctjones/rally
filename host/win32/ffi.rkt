@@ -134,7 +134,7 @@
 (define SRCCOPY #x00CC0020) (define BI_RGB 0) (define DIB_RGB_COLORS 0)
 (define TME_LEAVE 2)
 (define MK_SHIFT 4) (define MK_CONTROL 8) (define MK_LBUTTON 1) (define MK_RBUTTON 2) (define MK_MBUTTON #x10)
-(define VK_SHIFT #x10) (define VK_CONTROL #x11) (define VK_MENU #x12) (define VK_LWIN #x5B) (define VK_RWIN #x5C)
+(define VK_LBUTTON 1) (define VK_SHIFT #x10) (define VK_CONTROL #x11) (define VK_MENU #x12) (define VK_LWIN #x5B) (define VK_RWIN #x5C)
 (define VK_PROCESSKEY #xE5) (define VK_F4 #x73) (define VK_F10 #x79) (define VK_RMENU #xA5)
 (define MAPVK_VK_TO_CHAR 2)
 (define GCS_COMPSTR #x0008) (define GCS_COMPATTR #x0010) (define GCS_CURSORPOS #x0080) (define GCS_RESULTSTR #x0800)

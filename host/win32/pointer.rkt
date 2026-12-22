@@ -62,7 +62,7 @@
     [(or (= m WM_MOUSEWHEEL) (= m WM_MOUSEHWHEEL))
      (define steps (* wheel-notch (/ (signed16 (HIWORD wp)) 120.0)))
      (define-values (dx dy) (if (= m WM_MOUSEHWHEEL) (values steps 0) (values 0 (- steps))))
-     (told from-screen (lambda (x y) ((pointer-post! p) (make-host-wheel (pointer-window p) x y #:dx dx #:dy dy #:mods (held-mods)))))]
+     (told from-screen (lambda (x y) ((pointer-post! p) (make-host-wheel (pointer-window p) x y #:dx dx #:dy dy #:mods (wheel-mods wp)))))]
     [(memv m (list WM_POINTERDOWN WM_POINTERUPDATE WM_POINTERUP WM_POINTERLEAVE WM_POINTERCAPTURECHANGED))
      (define number (LOWORD wp))
      (define kind (pointer-kind number))
@@ -70,6 +70,9 @@
            [(= kind PT_PEN) (told from-screen (lambda (x y) (pen! p hwnd m number (HIWORD wp) x y)))]
            [else #f])]
     [else #f]))
+
+;; A pinch on a touchpad comes as a wheel with Control held, which the message says and the keyboard may not.
+(define (wheel-mods wp) (if (bitwise-bit-set? wp 3) (cons 'control (remq 'control (held-mods))) (held-mods)))
 
 (define (tell! p type x y #:button [button #f] #:clicks [clicks 1] #:device [device 'mouse] #:id [id 0] #:pressure [pressure #f])
   ((pointer-post! p) (make-host-pointer (pointer-window p) type x y #:button button #:clicks clicks #:mods (held-mods)

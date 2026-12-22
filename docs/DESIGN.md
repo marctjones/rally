@@ -515,7 +515,8 @@ mode ends with the clip or translation it was set in. Text that a clip cuts is d
 part copied, because Cairo holds a cut line to extents that leave out the letters' faintest pixels on macOS. And
 `root-paint!` lays the ground of each damaged rectangle as it paints it, since two may overlap. Skia reckons a
 smoothed edge from where the clip's bounds cut the shape, so on pixels in memory `native/rally-skia/src/frame.rs` holds the clip
-itself: it lays it round one drawing at a time, as a region with the bounds of the whole canvas. What is left is a shade in a slanted
+itself: it lays it round one drawing at a time, as a region with the bounds of the whole canvas. Its paints of one colour ask for
+dither, which keeps Skia from the older way of drawing it has on Windows and Linux, where an edge is rounded otherwise in runs than in pairs. What is left is a shade in a slanted
 edge's pixels at the clip on Cairo, and 1 of 255 in a pixel, seldom, of a picture that is turned or scaled.
 
 An element that does not clip shows children that its layout put past its edge. `layout.rkt` keeps which those are
@@ -885,7 +886,7 @@ the default is the native host of the OS. Only the chosen host's modules are ins
   form is wanted. A `clipboard` is three procedures that never wait (#61) and is a host service: `current-clipboard` is the
   backend's once the driver has started it, and in memory in a tree with no window; one a program sets itself wins. macOS
   has every form; so have GTK (`host/gtk/clip.rkt`, whose drags
-  carry the same) and Win32 (`host/win32/clip.rkt`; its drags are #311). `host/native/clip-parts.rkt` is what they share:
+  carry the same) and Win32 (`host/win32/clip.rkt`, whose drags read and write the same formats, `host/win32/drag.rkt`, #311). `host/native/clip-parts.rkt` is what they share:
   a clip's values are made before the system is touched, since a program that quits would lose what is made only when
   asked for. A drop on GTK is finished once the forms its target asked for have been read, as the other program stops
   answering then.
@@ -1072,7 +1073,8 @@ display the window is on and is paused while no frame is wanted (macOS 14 and la
 
 **Dialogs on Windows** are calls that return when the person has answered, so each runs on an OS thread of its own, which makes
 only foreign calls and posts a message at its end (`host/win32/dialogs.rkt`). Its COM calls, for the folder dialog, go through
-`host/win32/com.rkt`: `ffi/unsafe/com` keeps objects with custodians, which such a thread has not.
+`host/win32/com.rkt`: `ffi/unsafe/com` keeps objects with custodians, which such a thread has not. Objects that
+Racket makes itself, such as a window's `IDropTarget`, come from `host/win32/com-object.rkt`, and live on the thread that has the windows.
 
 Known gaps: the Windows loops, dialogs and pacing above have not run on a Windows machine since they
 were rewritten (#54).
@@ -1593,7 +1595,7 @@ that system's application, with `raco exe` and the steps of `raco distribute`, a
 - **Linux:** a folder laid out as `/usr` is, and a Flatpak of it. Flatpak and not AppImage, because GNOME's runtime brings the GTK 4
   that Rally needs, and because the desktop then learns the file types and the icon by itself. The executable is called by the
   application's identifier, which GTK gives as the window's application id.
-- **Windows:** a folder with the `.exe`, and an installer by Inno Setup, for one person and without an administrator. Its script is left
+- **Windows:** a folder with the `.exe`, which gets a manifest of its own in place of racket.exe's (`exe-manifest.rkt`, #103), and an installer by Inno Setup, for one person and without an administrator. Its script is left
   beside the folder, so that who signs the `.exe` makes the installer again.
 
 It signs nothing and takes no identity; the manual says how to. A program that wants to tell of a new version asks

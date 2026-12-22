@@ -386,6 +386,7 @@
 (define (window-active? w) (native-window-active? w))
 (define (window-to-front! w)
   (check-interface-thread 'window-to-front!)
+  (set! front w)                   ; the system says later that it is the active one
   (native-window-to-front! w))
 
 ;; The system's own menu bar hears the one key a command shows. Its others come to the window as any key does, and are heard
@@ -404,7 +405,7 @@
     (define now (root-edits (native-window-root w)))
     (unless (equal? now (signal-peek edits)) (call-soon (lambda () (signal-set! edits now))))))
 
-;; The window the person used last, or the oldest that is open.
+;; The window the person used last or the program put in front since, or the oldest that is open.
 (define (all-windows) (open-windows (backend)))
 (define (front-window)
   (define open (open-windows (backend)))

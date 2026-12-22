@@ -67,6 +67,7 @@ impl Shaped {
         ps.set_apply_rounding_hack(false);     // or a line is as wide as whole units
         // with no width there is no right edge to set right-to-left text against
         if width < 0.0 { ps.set_text_align(TextAlign::Left); }
+        ps.set_replace_tab_characters(true);     // to spaces, once lines may break at them: a font's own tab has any width, or none
         ps.set_letter_spacing_by_css_spec(true);     // or a tab beside Arabic text cannot be made wider
         ps.set_text_direction(if rtl { TextDirection::RTL } else { TextDirection::LTR });
         if let Some(r) = runs.first_chunk::<RUN>() {     // the height of a paragraph with no text

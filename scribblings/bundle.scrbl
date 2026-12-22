@@ -52,6 +52,9 @@ opens or chooses. A program that needs more says so with @tt{flatpak} clauses, w
 A tray icon needs @tt{--talk-name=org.kde.StatusNotifierWatcher}, and progress on the icon in the dock
 @tt{--talk-name=com.canonical.Unity}.
 
+On Windows the program's file gets a manifest of its own, which says that it draws its own pixels on every monitor and takes today's
+dialogs, UTF-8 and long paths.
+
 The Windows installer is for the person who runs it, and asks for no administrator's password. An administrator installs for
 everybody with @tt{/ALLUSERS}. Inno Setup's makers ask those who use it for business to buy a licence.
 

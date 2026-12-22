@@ -44,7 +44,7 @@
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/math racket/string
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/os-thread ffi/unsafe/schedule 
          "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../keys.rkt" sign?) (only-in "../../clipboard.rkt" clipboard) "clip.rkt"
-         "ffi.rkt" (only-in "look.rkt" read-look) "displays.rkt" "surface.rkt" "pointer.rkt" "popups.rkt" "dialogs.rkt" "print.rkt" "ime.rkt" "icon.rkt" (only-in "global-keys.rkt" win32-global-keys) (only-in "notifications.rkt" win32-notifications) (only-in "tray.rkt" win32-tray) (only-in "app-progress.rkt" win32-app-progress) (only-in "../../private/interface-thread.rkt" host-custodian))
+         "ffi.rkt" (only-in "look.rkt" read-look) "displays.rkt" "surface.rkt" "pointer.rkt" "popups.rkt" "drag.rkt" "dialogs.rkt" "print.rkt" "ime.rkt" "icon.rkt" (only-in "global-keys.rkt" win32-global-keys) (only-in "notifications.rkt" win32-notifications) (only-in "tray.rkt" win32-tray) (only-in "app-progress.rkt" win32-app-progress) (only-in "../../private/interface-thread.rkt" host-custodian))
 (provide (contract-out [win32-backend backend?]
                        [win32-available? (c:-> (or/c #t string?))]
                        [win32-handle-counts (c:-> (hash/c symbol? exact-nonnegative-integer?))]
@@ -121,6 +121,7 @@
 
 (define WM_RALLY_ACCESSKIT (+ WM_APP 1))
 (define WM_RALLY_TICK (+ WM_APP 2))      ; to the message window: the compositor's refresh
+(define WM_RALLY_DRAG (+ WM_APP 4))      ; to the message window: a drag of ours begins
 (define WM_RALLY_DIALOG (+ WM_APP 3))    ; to the message window: a dialog closed; wParam its number
 
 (define (start!)
@@ -141,6 +142,7 @@
                                     (LoadCursorW #f IDC_ARROW) #f #f class-name #f))
        (when (zero? (RegisterClassExW wc)) (error 'win32-backend "RegisterClassExW failed: ~a" (GetLastError)))
        (set! message-window (CreateWindowExW 0 class-name (wide-string "" 'atomic-interior) 0 0 0 0 0 HWND_MESSAGE #f hinstance #f))
+       (start-drags!)
        (set! look (read-look))))
     (start-refresh-thread! message-window)
     (start-pump!)
@@ -163,6 +165,7 @@
 (struct wwin (hwnd [title #:mutable]
               [surface #:mutable]            ; what it shows, or #f before its first frame
               [pointer #:mutable] [popups #:mutable]
+              [target #:mutable]             ; what hears of drags over it (drag.rkt)
               [shown? #:mutable] [closed? #:mutable] [sizing? #:mutable]
               [input? #:mutable] [input-rect #:mutable] [composition #:mutable]
               [high-surrogate #:mutable]
@@ -251,11 +254,12 @@
                         CW_USEDEFAULT CW_USEDEFAULT CW_USEDEFAULT CW_USEDEFAULT
                         (if the-owner (hwnd-key (wwin-hwnd the-owner)) 0) #f hinstance #f))))
   (unless hwnd (error 'win32-backend "CreateWindowExW failed: ~a" (GetLastError)))
-  (define ww (wwin hwnd title #f #f #f #f #f #f #f #f #f #f #f #f #f
+  (define ww (wwin hwnd title #f #f #f #f #f #f #f #f #f #f #f #f #f #f
                    o (and (window-options-icon o) (picture->icon (window-options-icon o))) 0))
   (define (scale) (scale-of ww))
   (set-wwin-pointer! ww (make-pointer ww hwnd scale post! (lambda (h) (popups-own? (wwin-popups ww) h))))
   (set-wwin-popups! ww (make-popups ww hwnd scale (wwin-pointer ww) post!))
+  (set-wwin-target! ww (make-target ww hwnd scale post! (lambda () (wwin-closed? ww))))
   (hash-set! windows (hwnd-key hwnd) ww)
   (call-as-atomic
    (lambda ()
@@ -336,6 +340,7 @@
        ;; AccessKit's subclass comes off before the window goes
        (when (wwin-ak w) (accesskit-close! (wwin-ak w)) (set-wwin-ak! w #f))
        (close-popups! (wwin-popups w))
+       (target-closes! (wwin-target w))
        (hash-remove! windows (hwnd-key hwnd))
        ;; before this window goes: Windows then gives the keyboard to the owner, and to another program's window if
        ;; the owner is disabled still
@@ -358,6 +363,8 @@
     (cond [w (guarded #f (handle w hwnd m wp lp))]
           [(= m WM_RALLY_TICK) (guarded 0 (clock-tick! clock) 0)]
           [(= m WM_RALLY_DIALOG) (guarded 0 (dialog-closed! wp) 0)]
+          [(= m WM_RALLY_DRAG) (guarded 0 (waiting-drag!) 0)]
+          [(and (= m WM_TIMER) (= wp turn-timer)) (guarded 0 (give-turns) 0)]
           [else #f]))   ; a message that failed gets Windows' own handling
   (or r (DefWindowProcW hwnd m wp lp)))
 (define the-wndproc (foreign-callback wndproc wndproc-type))
@@ -641,6 +648,22 @@
     (for ([w (in-hash-values windows)]) (set-dark-title-bar! (wwin-hwnd w)))
     (post! (host-appearance now))))
 
+;; ---- drags with other applications (drag.rkt) -----------------------------------------------------------
+;; The drag runs inside the message that asks for it, as a native menu does, with turns from the same timer.
+(define waiting-drag! void)
+(define (hand-over-drag! w data actions picture)
+  (define prepared (and (not (wwin-closed? w)) (begin-drag! data)))
+  (when prepared
+    (set! waiting-drag!
+          (lambda ()
+            (set! waiting-drag! void)
+            (start-turns! message-window)
+            (define done (guarded #f (run-drag! prepared (wwin-hwnd w) actions picture (scale-of w))))
+            (stop-turns! message-window)
+            (post! (host-drag-ended w done))))
+    (PostMessageW message-window WM_RALLY_DRAG 0 0))
+  (and prepared #t))
+
 ;; ---- accessibility: AccessKit's UI Automation adapter, one per window ------------------------------------
 (define (attach-accessibility w full)
   (cond
@@ -745,8 +768,7 @@
            choose-file! ask-choice!
            screens set-fullscreen! set-cursor!
            window-place to-front!
-           ;; dragging to and from other applications: rally #311
-           (lambda (w data actions picture) #f) void
+           hand-over-drag! (lambda (w action) (answer-drag! (wwin-target w) action))
            (popup-surfaces (lambda (w) (popups-room (wwin-popups w)))
                            (lambda (w . asked) (apply popup-open! (wwin-popups w) asked))
                            popup-place! popup-position-of popup-present! popup-close!)
