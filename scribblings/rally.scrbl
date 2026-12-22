@@ -3056,7 +3056,8 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                                       (or/c #f string?) any/c any)]
                      [screens (-> (listof host-screen?))]
                      [window-set-fullscreen! (-> any/c (or/c #f exact-nonnegative-integer?) any)]
-                     [window-set-cursor! (-> any/c cursor/c any)])]{
+                     [window-set-cursor! (-> any/c cursor/c any)]
+                     [request-clipboard-text! (-> (-> (or/c #f string?) any) any)])]{
 The fields, in order:
 @itemlist[
 @item{@racket[start!] connects to the system; @racket[event-evt] is ready when there may be events; @racket[pump!] runs what the
@@ -3079,7 +3080,9 @@ detail, the buttons' labels, the index of the default one and a title.}
 @item{@racket[screens] gives the displays, the main one first, and @racket[window-set-fullscreen!] fills the one with that index,
 or leaves full screen for @racket[#f].}
 @item{@racket[window-set-cursor!] gives the pointer its shape over the window's content. It is called only when the shape
-changes.}]}
+changes.}
+@item{@racket[request-clipboard-text!] asks for the clipboard's text without waiting for it: it calls its argument once, with
+the text or @racket[#f], at once or later from the host's loop. A paste uses it.}]}
 
 @defthing[frame/c contract?]{What a frame is drawn in: a @racket[bitmap%] of @racketmodname[racket/draw].}
 @defstruct*[host-screen ([x real?] [y real?] [w real?] [h real?] [scale (and/c real? positive?)]) #:transparent]{A display, in the
@@ -3154,6 +3157,9 @@ or over none when a backend is given. @racket[on-done] gets the answer, or @rack
 @deftogether[(@defproc[(native-clipboard-text [b backend?]) (or/c #f string?)]
               @defproc[(native-set-clipboard-text! [b backend?] [text string?]) void?]
               @defproc[(native-screens [b backend?]) (listof host-screen?)])]{}
+@defproc[(native-request-clipboard-text [b backend?] [on-text (-> (or/c #f string?) any)]) void?]{Asks for the
+clipboard's text without waiting for it: @racket[on-text] is called once with the text, or @racket[#f] when the clipboard
+holds none, at once or later from the host's loop. A paste uses it.}
 
 @subsection{The test backend}
 @defmodule[rally/host/native/test-backend]
