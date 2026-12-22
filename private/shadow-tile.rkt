@@ -35,12 +35,13 @@
   (define edge (+ out corner))          ; from the box's side to where nothing changes any more
   (define (fit n) (min n (+ edge edge plain)))
   (define (pieces n)
-    (if (= (fit n) n)
-        (list (list 0 (+ n (* 2 out)) (- out) (+ n (* 2 out))))
-        (let ([end (+ out edge)])
-          (list (list 0 end (- out) end)
-                (list (+ end 1) 1 edge (- n (* 2 edge)))
-                (list (+ end plain) end (- n edge) end)))))
+    (cond
+      [(= (fit n) n) (list (list 0 (+ n (* 2 out)) (- out) (+ n (* 2 out))))]
+      [else
+       (define end (+ out edge))
+       (list (list 0 end (- out) end)
+             (list (+ end 1) 1 edge (- n (* 2 edge)))
+             (list (+ end plain) end (- n edge) end))]))
   (define shape (list half corner (fit w) (fit h)))
   (define ink (list (send color red) (send color green) (send color blue) (send color alpha)))
   (define image
