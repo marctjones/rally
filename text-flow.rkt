@@ -42,8 +42,8 @@
   [flow-row-baseline (-> flow-row? real?)]
   [flow-row-rtl? (-> flow-row? boolean?)]
   [flow-row-look (-> flow-row? row-look?)]
-  [flow-row-boxes (-> flow-row? (listof flow-box?))]
-  [struct flow-box ([content (or/c inline-image? inline-view?)] [bounds rect?])]
+  [flow-row-shown (-> flow-row? (listof flow-shown?))]
+  [struct flow-shown ([content (or/c string? inline-image? inline-view?)] [from position/c] [to position/c] [bounds rect?])]
   [struct row-look ([style text-style?] [gutter (listof mark?)])]
   [flow-row-at (->* (text-flow? position/c) (affinity/c) flow-row?)]
   [flow-top-row (-> text-flow? exact-nonnegative-integer? flow-row?)]
@@ -139,9 +139,10 @@
 
 ;; segs: what is shown, in the text's order. next: the next piece's start, or #f at the end of the text.
 ;; joined?: the next piece goes on in the same line. shift: where the text's left edge is.
-(struct piece (start end next joined? first? layout segs paints rows look shift prefix wrap-prefix boxes))
-;; something shown that is no text: at a place in the shown string, from its baseline up and down
-(struct box-spot (at content width ascent height) #:transparent)
+(struct piece (start end next joined? first? layout segs paints rows look shift prefix wrap-prefix spots))
+;; content shown that is not in the text, for [from, to] of it: its characters [at, end) in the shown string, and for an
+;; image or an element (box?) its size, from its baseline up and down
+(struct spot (content from to at end box? width ascent height) #:transparent)
 (struct seg (kind from to shown-from shown-to) #:transparent)
 ;; what is painted with a run and is not its glyphs: a background, a line under it or through it
 (struct paint (from to style ink) #:transparent)
@@ -224,7 +225,7 @@
   (define w2 (prefix-width f wrap-prefix))
   (define shift (min w1 w2))
   (define width (and (text-flow-width f) (max 20 (- (text-flow-width f) shift))))
-  (define-values (segs runs paints boxes) (shown f start end decorations (row-look-style look) width))
+  (define-values (segs runs paints spots) (shown f start end decorations (row-look-style look) width))
   (define direction (line-direction t start))
   (define key (list runs width direction (- w1 w2) (text-flow-shaper f)))
   (define layout (cache-ref! (text-flow-cache f) key
@@ -244,13 +245,13 @@
       (define-values (a _a) (if (= i 0) (values start 'after) (shown->text segs start (layout-line-from ln) 'after)))
       (define-values (b _b) (cond [(= i (sub1 kept)) (values (if complete? end next) 'before)]
                                   [else (shown->text segs start (layout-line-from (list-ref lines (add1 i))) 'after)]))
-      (define box? (for/or ([b (in-list boxes)]) (and (<= (layout-line-from ln) (box-spot-at b)) (< (box-spot-at b) (layout-line-to ln)))))
+      (define box? (for/or ([s (in-list spots)]) (and (spot-box? s) (<= (layout-line-from ln) (spot-at s)) (< (spot-at s) (layout-line-to ln)))))
       (define h (max (layout-line-height ln) (if (or box? (= (layout-line-from ln) (layout-line-to ln))) (layout-line-height base) 0)))
       ;; the spacing is of the text: a tall image is not given a share of its own height
       (define full (ceiling (+ h (* (sub1 (text-flow-spacing f)) (if box? (layout-line-height base) h)))))
       (list i ln a b full (floor (/ (- full h) 2)))))
   (define p (piece start end next (and next (not (and complete? (after-break t end) #t))) first? layout segs paints (make-vector kept #f) look shift
-                   prefix wrap-prefix boxes))
+                   prefix wrap-prefix spots))
   (for ([r (in-vector rows)]) (vector-set! (piece-rows p) (car r) (apply flow-row p r)))
   p)
 (define (grapheme-end t p)
@@ -279,7 +280,7 @@
       (list->string (for/list ([c (in-string s)]) (case c [(#\return) #\u240D] [(#\u2028 #\u2029) #\u23CE] [else c])))
       s))
 
-;; -> segments, styled runs (at least one), paints and boxes, for the text in [start, end], in rows of width.
+;; -> segments, styled runs (at least one), paints and spots, for the text in [start, end], in rows of width.
 (define (shown f start end decorations line-style width)
   (define t (text-flow-text f))
   (define str (text-ref-string t start end))
@@ -293,7 +294,7 @@
           (lambda (a b) (or (< (decoration-from a) (decoration-from b))
                             (and (= (decoration-from a) (decoration-from b)) (eq? (decoration-side a) 'before) (eq? (decoration-side b) 'after))))))
   (define styles (style-runs f start end decorations line-style))
-  (define segs '()) (define runs '()) (define paints '()) (define boxes '()) (define at 0)
+  (define segs '()) (define runs '()) (define paints '()) (define spots '()) (define at 0)
   (define (add-run! s st) (add! (styled-run s (font-of f st) (ink-of f st)) st))
   (define (add! run st)
     (define n (string-length (styled-run-text run))) (define ink (styled-run-ink run))
@@ -307,9 +308,9 @@
       (define st (merge-text-styles line-style (style-of f (shown-as-style spec))))
       (define c (shown-as-content spec))
       (cond
-        [(string? c) (add-run! c st)]
+        [(string? c) (add-run! c st) (set! spots (cons (spot c from to a at #f 0 0 0) spots))]
         [else (define-values (w ascent h) (box-place f c width))
-              (set! boxes (cons (box-spot at c w ascent h) boxes))
+              (set! spots (cons (spot c from to a (add1 a) #t w ascent h) spots))
               (add! (make-box-run (font-of f st) (ink-of f st) w ascent (- h ascent)) st)]))
     (set! segs (cons (seg (if (and (eq? kind 'replaced) (= a at)) 'hidden kind) from to a at) segs)))
   (define (add-text! from to)
@@ -339,7 +340,7 @@
   (values (reverse segs)
           (if (null? runs) (list (styled-run "" (font-of f line-style) (ink-of f line-style))) (reverse runs))
           (reverse paints)
-          (reverse boxes)))
+          (reverse spots)))
 (define (visible? spec) (and spec (not (equal? (shown-as-content spec) ""))))
 ;; -> width, how far it stands over the baseline, height. No wider than a row; an image keeps its proportions.
 (define (box-place f c width)
@@ -511,14 +512,20 @@
         (cons (+ (piece-shift p) (rect-x s)) (rect-w s)))
       '()))
 
-;; What row r shows that is no text, an image or an element: where it is, from the row's left end and top.
-(struct flow-box (content bounds) #:transparent)
-(define (flow-row-boxes r)
+;; What row r shows that is not in the text, in its order: a string, an image or an element, the range of the text it
+;; stands for (from = to when it stands for none), and where it is, from the row's left end and top. A string that goes on
+;; in the next row is told of once, in the row where it starts.
+(struct flow-shown (content from to bounds) #:transparent)
+(define (flow-row-shown r)
   (define p (flow-row-piece r)) (define ln (flow-row-line r))
-  (for/list ([b (in-list (piece-boxes p))] #:when (and (<= (layout-line-from ln) (box-spot-at b)) (< (box-spot-at b) (layout-line-to ln))))
-    (define span (shown-spans p r (box-spot-at b) (add1 (box-spot-at b))))
-    (flow-box (box-spot-content b)
-              (rect (if (pair? span) (car (car span)) 0) (- (flow-row-baseline r) (box-spot-ascent b)) (box-spot-width b) (box-spot-height b)))))
+  (for/list ([s (in-list (piece-spots p))] #:when (and (<= (layout-line-from ln) (spot-at s)) (< (spot-at s) (layout-line-to ln))))
+    (define spans (shown-spans p r (spot-at s) (spot-end s)))
+    (define x (if (null? spans) 0 (apply min (map car spans))))
+    (define right (if (null? spans) 0 (apply max (map (lambda (sp) (+ (car sp) (cdr sp))) spans))))
+    (flow-shown (spot-content s) (spot-from s) (spot-to s)
+                (if (spot-box? s)
+                    (rect x (- (flow-row-baseline r) (spot-ascent s)) (spot-width s) (spot-height s))
+                    (rect x 0 (- right x) (flow-row-height r))))))
 
 ;; ---- the caret's steps ------------------------------------------------------------------------------
 
@@ -597,8 +604,8 @@
   (define prefix (if (flow-row-first? r) (piece-prefix p) (piece-wrap-prefix p)))
   (when (and (string? prefix) (not (string=? prefix ""))) (draw-flow-text! g f prefix 'dim x baseline #:right? #f))
   (draw-text-layout-line! g (piece-layout p) (flow-row-index r) (+ x (piece-shift p)) top)
-  (for ([b (in-list (flow-row-boxes r))])
-    (define c (flow-box-content b)) (define at (flow-box-bounds b))
+  (for ([b (in-list (flow-row-shown r))])
+    (define c (flow-shown-content b)) (define at (flow-shown-bounds b))
     (when (inline-image? c)
       (draw-image! g (inline-image-bitmap c) (+ x (rect-x at)) (+ y (rect-y at)) #:size (cons (rect-w at) (rect-h at)))))
   (for ([pt (in-list (piece-paints p))])

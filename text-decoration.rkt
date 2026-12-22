@@ -23,11 +23,12 @@
 (provide
  (contract-out
   [struct styled ([style style/c] [priority real?])]
-  [inline-image (->* ((is-a?/c bitmap%)) (#:width (or/c #f (>/c 0)) #:height (or/c #f (>/c 0))) inline-image?)]
+  [inline-image (->* ((is-a?/c bitmap%)) (#:width (or/c #f (>/c 0)) #:height (or/c #f (>/c 0)) #:description (or/c #f string?)) inline-image?)]
   [inline-image? (-> any/c boolean?)]
   [inline-image-bitmap (-> inline-image? (is-a?/c bitmap%))]
   [inline-image-width (-> inline-image? (>/c 0))]
   [inline-image-height (-> inline-image? (>/c 0))]
+  [inline-image-description (-> inline-image? (or/c #f string?))]
   [struct inline-view ([inputs (and/c inputs? inputs-key)])]
   [struct shown-as ([content content/c] [style (or/c #f style/c)])]
   [struct line-look ([prefix (or/c shown/c (>=/c 0))] [wrap-prefix (or/c shown/c (>=/c 0))] [gutter (listof gutter-mark?)]
@@ -49,10 +50,11 @@
 (struct styled (style priority) #:transparent)
 (struct shown-as (content style) #:transparent)
 ;; A picture in the line, standing on its baseline. Given one of width and height, the other keeps its proportion.
-(struct inline-image (bitmap width height) #:transparent #:constructor-name image-of #:omit-define-syntaxes)
-(define (inline-image b #:width [w #f] #:height [h #f])
+(struct inline-image (bitmap width height description) #:transparent #:constructor-name image-of #:omit-define-syntaxes)
+;; description is what assistive technology says of it; "" is for one that only decorates, which is passed over.
+(define (inline-image b #:width [w #f] #:height [h #f] #:description [description #f])
   (define bw (send b get-width)) (define bh (send b get-height))
-  (image-of b (or w (if h (* bw (/ h bh)) bw)) (or h (if w (* bh (/ w bw)) bh))))
+  (image-of b (or w (if h (* bw (/ h bh)) bw)) (or h (if w (* bh (/ w bw)) bh)) description))
 ;; An element in the line, centred on it. A source makes its decorations anew each time it is asked, so the element is
 ;; given as inputs (element.rkt), and their key, one in a view, says which element it was.
 (struct inline-view (inputs) #:transparent)

@@ -26,8 +26,8 @@
 ;; An element in the text (inline-view in text-decoration.rkt) is a child of the view while its row is in view, or while
 ;; it has the focus. It is made from its inputs when its row first shows, and kept, with its state, when it scrolls away.
 ;; Tab is not used, so the focus can leave; a program editor binds it in its keymap.
-(require racket/class racket/contract/base (only-in racket/draw make-color) racket/list racket/math
-         "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt" "../text-lib.rkt"
+(require racket/class racket/contract/base (only-in racket/draw make-color) racket/list racket/math racket/string
+         "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" "../text-lib.rkt"
          "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../pango-text.rkt"
          "../controls/base.rkt" "../private/scroll-bar.rkt")
 (define position/c exact-nonnegative-integer?)
@@ -391,15 +391,17 @@
   #:on-event (lambda (el e) (eq? (event-type e) 'pointer-down))
   #:repaint-boundary? #t)
 
-;; Those in the rows in view, as (cons inline-view rect), each key once: the first is the one shown.
-(define (spots el)
+;; What the rows in view show that is not in the text, in its order: flow-shown, with bounds in the view.
+(define (shown-in-view el)
   (define-values (f drawn) (shown el))
   (define-values (tx _w) (text-column el))
   (define x (- tx (text-view-state-scroll-x (or drawn (view el)))))
-  (remove-duplicates
-   (for*/list ([r+y (in-list (rows-in-view el f))] [b (in-list (flow-row-boxes (car r+y)))] #:when (inline-view? (flow-box-content b)))
-     (cons (flow-box-content b) (rect-translate (flow-box-bounds b) x (cdr r+y))))
-   #:key (lambda (s) (view-key (car s)))))
+  (for*/list ([r+y (in-list (rows-in-view el f))] [s (in-list (flow-row-shown (car r+y)))])
+    (struct-copy flow-shown s [bounds (rect-translate (flow-shown-bounds s) x (cdr r+y))])))
+;; The elements among them, each key once: the first is the one shown.
+(define (spots el)
+  (remove-duplicates (filter (lambda (s) (inline-view? (flow-shown-content s))) (shown-in-view el))
+                     #:key (lambda (s) (view-key (flow-shown-content s)))))
 
 ;; Makes, lays out and places the elements of the rows in view. One that turns out another size than the rows were laid
 ;; out with moves the rows, and so may bring others into view: it goes round until none does.
@@ -414,20 +416,20 @@
        (define layer (or (ref el 'layer) (let ([l (text-inlines)]) (put! el 'layer l) (append-child! el l) l)))
        (define kids
          (for/list ([s (in-list now)])
-           (define k (hash-ref table (view-key (car s)) #f))
-           (define i (inline-view-inputs (car s)))
+           (define k (hash-ref table (view-key (flow-shown-content s)) #f))
+           (define i (inline-view-inputs (flow-shown-content s)))
            (cond [k (define e (update-element! (inline-element k) i))
                     (unless (eq? e (inline-element k)) (set-inline-element! k e))
                     e]
                  [else (define e (inputs->element i))
-                       (hash-set! table (view-key (car s)) (inline e (size 60 20)))
+                       (hash-set! table (view-key (flow-shown-content s)) (inline e (size 60 20)))
                        e])))
        (define away (for/first ([k (in-list (element-children layer))] #:when (and (not (memq k kids)) (holds-focus? el k))) k))
        (define all (if away (append kids (list away)) kids))
        (unless (and (= (length all) (length (element-children layer))) (andmap eq? all (element-children layer))) (set-children! layer all))
        (define changed?
          (for/fold ([changed? #f]) ([s (in-list now)] [e (in-list kids)])
-           (define k (hash-ref table (view-key (car s))))
+           (define k (hash-ref table (view-key (flow-shown-content s))))
            (define s1 (layout-child! e (bc 0 (max 1 (min tw (size-w (intrinsic-size e)))) 0 +inf.0)))
            (cond [(equal? s1 (inline-size k)) changed?] [else (set-inline-size! k s1) #t])))
        (cond
@@ -440,8 +442,12 @@
           (define left (- tx 2))
           (layout-child! layer (bc 0 (+ tw 4 pad-x) 0 (full-height el)))
           (place-child! layer left 0)
-          (for ([s (in-list now)] [e (in-list kids)]) (place-child! e (- (rect-x (cdr s)) left) (rect-y (cdr s))))
+          (for ([s (in-list now)] [e (in-list kids)])
+            (define at (flow-shown-bounds s))
+            (set-element-text-range! e (cons (flow-shown-from s) (flow-shown-to s)))
+            (place-child! e (- (rect-x at) left) (rect-y at)))
           (when away
+            (set-element-text-range! away #f)
             (layout-child! away (bc 0 tw 0 +inf.0))
             (place-child! away 0 (- -10 (size-h (element-size away)))))
           (when (> (hash-count table) inlines-kept)
@@ -502,8 +508,8 @@
             (when (< from to)
               (define covered (flow-spans f r from to))
               (define tint (let ([c (parse-color sel)]) (make-color (send c red) (send c green) (send c blue) 0.5)))
-              (for ([b (in-list (flow-row-boxes r))] #:when (inline-image? (flow-box-content b)))
-                (define at (flow-box-bounds b))
+              (for ([b (in-list (flow-row-shown r))] #:when (inline-image? (flow-shown-content b)))
+                (define at (flow-shown-bounds b))
                 (when (for/or ([sp (in-list covered)]) (<= (car sp) (+ (rect-x at) 0.5) (+ (car sp) (cdr sp))))
                   (fill-rect! g tint (+ x (rect-x at)) (+ y (rect-y at)) (rect-w at) (rect-h at)))))
             (when (eq? r caret-row)
@@ -527,6 +533,22 @@
     (fill-rounded-rect! g (look-ref (element-look el 'scroll-bar) 'background) (- w bar-width -2) (+ (car place) 2) 4 (- (cdr place) 4) 2)))
 
 ;; ---- what it means --------------------------------------------------------------------------------
+
+;; Three things make up the text as assistive technology has it. The runs, caret and selection are of the document. What
+;; is shown and is not in it, a hint, an image, an element, is a node under the view, whose text-range says where it stands.
+;; An element is one by being a child; these are the others. One keeps its id while an edit moves it: its key is what it
+;; shows and which of its like it is.
+(define (shown-nodes el)
+  (define seen (make-hash))
+  (for*/list ([s (in-list (shown-in-view el))]
+              [c (in-value (flow-shown-content s))]
+              [name (in-value (cond [(string? c) (string-trim c)] [(inline-image? c) (inline-image-description c)] [else ""]))]
+              #:unless (equal? name ""))
+    (define role (if (string? c) 'label 'image))
+    (define n (hash-ref seen (cons role name) 0))
+    (hash-set! seen (cons role name) (add1 n))
+    (vnode (list role name n) role name #:bounds (flow-shown-bounds s)
+           #:text-range (cons (flow-shown-from s) (flow-shown-to s)))))
 
 ;; The rows in view are its runs, with places counted in the whole text; the text itself is read only when asked for.
 (define (text-view-semantics el)
@@ -572,4 +594,5 @@
   #:relayout-boundary? #t
   #:repaint-boundary? #t
   #:role 'text-input
-  #:semantics text-view-semantics)
+  #:semantics text-view-semantics
+  #:rows shown-nodes)
