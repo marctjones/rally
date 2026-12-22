@@ -9,7 +9,8 @@
 ;;   (mask->actions m) (actions->mask as) (action->operation a)
 ;;   (begin-session! view event data picture x y)
 ;;                                     picture: a picture or #f, its top left at (x, y) in the view. From the pump's thread
-(require ffi/unsafe racket/list "ffi.rkt" (only-in "present.rkt" picture->ns-image) (only-in "../../picture.rkt" picture-size) "../../drag.rkt")
+(require ffi/unsafe racket/list "ffi.rkt" (only-in "present.rkt" picture->ns-image) (only-in "../../picture.rkt" picture-size) "../../drag.rkt"
+         (only-in "pasteboard.rkt" pasteboard-files))
 (provide accept-drags! pasteboard-data drag-items mask->actions actions->mask action->operation begin-session!)
 
 (import-class NSArray NSPasteboardItem NSDraggingItem NSURL)
@@ -39,12 +40,7 @@
                  count: #:type _NSUInteger 3))))
 
 (define (pasteboard-data pb)
-  (define files
-    (for*/list ([item (in-list (items-of (tell pb pasteboardItems)))]
-                [s (in-value (tell item stringForType: NSPasteboardTypeFileURL))] #:when s
-                [url (in-value (tell NSURL URLWithString: s))] #:when url
-                [path (in-value (ns->string (tell url path)))] #:when path)   ; a file reference is resolved
-      path))
+  (define files (pasteboard-files pb))
   (define text (ns->string (tell pb stringForType: NSPasteboardTypeString)))
   (and (or text (pair? files)) (drag-data #:text text #:files files)))
 

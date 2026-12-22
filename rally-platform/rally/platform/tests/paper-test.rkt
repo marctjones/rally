@@ -17,19 +17,21 @@
 
 (when (eq? (system-type) 'unix)
   (local-require rally/platform/private/paper-unix)
-  (test-case "Linux: LC_PAPER first, then /etc/papersize, then the locale's country, then A4"
+  (test-case "Linux: the printer's first, then LC_PAPER, then /etc/papersize, then the locale's country, then A4"
     (define none (lambda () #f))
     (define file (make-temporary-file))
     (display-to-file "# comment\n\nletter\n" file #:exists 'truncate)
     (define (env h) (lambda (k) (hash-ref h k #f)))
-    (check-equal? (unix-paper-size #:locale-paper (lambda () paper-a3) #:papersize-file file) paper-a3)
-    (check-equal? (unix-paper-size #:locale-paper none #:papersize-file file #:getenv (env (hash "LANG" "de_DE.UTF-8")))
+    (check-equal? (unix-paper-size #:printer-paper none #:locale-paper (lambda () paper-a3) #:papersize-file file) paper-a3)
+    (check-equal? (unix-paper-size #:printer-paper none #:locale-paper none #:papersize-file file #:getenv (env (hash "LANG" "de_DE.UTF-8")))
                   paper-letter)
-    (check-equal? (unix-paper-size #:locale-paper none #:papersize-file "/no/such/file"
+    (check-equal? (unix-paper-size #:printer-paper none #:locale-paper none #:papersize-file "/no/such/file"
                                    #:getenv (env (hash "LANG" "de_DE.UTF-8" "LC_PAPER" "en_US.UTF-8")))
                   paper-letter)
-    (check-equal? (unix-paper-size #:locale-paper none #:papersize-file "/no/such/file" #:getenv (env (hash "LANG" "C.UTF-8")))
+    (check-equal? (unix-paper-size #:printer-paper none #:locale-paper none #:papersize-file "/no/such/file" #:getenv (env (hash "LANG" "C.UTF-8")))
                   paper-a4)
+    (check-equal? (unix-paper-size #:printer-paper (lambda () paper-legal) #:locale-paper (lambda () paper-a3)) paper-legal
+                  "the printer's own comes first")
     (delete-file file))
   (test-case "Linux: glibc's LC_PAPER of an installed locale"
     ;; en_US and de_DE are generated in CI (locale-gen). setlocale reads the process's own
