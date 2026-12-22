@@ -210,6 +210,8 @@ which closes the notice and calls it. @racket[time] is how long it stays, in mil
 @racket[#:most] places, or more than there is width for, the first and the last ones show, and the others are in a menu
 between them.}
 
+@include-section["console.scrbl"]
+
 @section{Pages}
 
 @constructor-entry[(rally/rally-kit/nav-sidebar nav-sidebar) ([pages (listof tab?)])

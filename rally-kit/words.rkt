@@ -47,6 +47,8 @@
    'history "History" 'beginning "The beginning" 'undone "Undo of ~a"
    ;; an accent picker's first swatch, and a preview of a theme
    'usual "Usual" 'preview "Preview" 'an-option "An option"
+   ;; a console, and a picture in it
+   'console "Console" 'picture "Picture"
    ;; a calendar; the names of months and days are here until rally/platform/locale has them (#348)
    'calendar "Calendar" 'days "Days" 'previous-month "Previous month" 'next-month "Next month" 'choose-date "Choose a date"
    'month-year "~a ~a"
