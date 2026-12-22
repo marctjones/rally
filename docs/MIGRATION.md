@@ -9,3 +9,10 @@ What a program that uses Rally has to change. One line for each change; the manu
 - On a closed window, only `window-close!`, `window-request-close!` and `window-closed?` may be called. `window-resize!`,
   `set-window-title!` and `window-to-front!` did nothing there, and `ask-choice` and `choose-file` took another window; now
   they raise a contract error, as everything else does. Ask `window-closed?` first where a window may have closed meanwhile.
+- A callback sees the parameters of the code that gave it, and no longer those of the thread that runs the loop: a window's
+  callbacks those of its `open-window` call; a thunk, a timer or a dialog's answer those of the call it was given to. Put
+  `parameterize` around that call.
+- `set-event-wrapper!` is gone. `current-event-wrapper` is a parameter: set it before the first window opens, or around
+  `open-window`.
+- In a test, set `current-choice-answer` and `current-file-choice` around the turns of the loop, where the dialog is answered,
+  and not around the call that opens it alone.

@@ -351,9 +351,9 @@
   (define view (text-view (text-document "from a view")))
   (define nw (open-native-window b (column field view) #:width 300 #:height 200 #:theme light-theme))
   (define h (car (ctl 'windows)))
-  (define (press! el key)
+  (define (press! el key [nw nw])
     (root-focus! (native-window-root nw) el)
-    (ctl 'post! (host-key h 'key-down key (list (shortcut-mod)))) (drain! b))
+    (ctl 'post! (host-key (native-window-handle nw) 'key-down key (list (shortcut-mod)))) (drain! b))
   (drain! b)
   (press! field #\a) (press! field #\c)
   (check-equal? (clipboard-of b) "from a field")
@@ -364,9 +364,11 @@
   (check-equal? (text-field-value field) "from another program")
   (press! view #\a) (press! view #\v)
   (check-equal? (editor-state-string (text-view-document view)) "from another program")
-  (parameterize ([current-clipboard (memory-clipboard "the program's own")])
-    (press! field #\a) (press! field #\v)
-    (check-equal? (text-field-value field) "the program's own")))
+  (define own (text-field ""))
+  (define nw2 (parameterize ([current-clipboard (memory-clipboard "the program's own")])
+                (open-native-window b (column own) #:theme light-theme)))
+  (press! own #\v nw2)
+  (check-equal? (text-field-value own) "the program's own" "of the code that opened the window"))
 
 (test-case "the clipboard and file dialogs go through the backend"
   (define-values (b ctl nw ok field pressed) (fixture))
@@ -375,9 +377,9 @@
   (define got 'none)
   (parameterize ([current-file-choice (lambda (mode title dir name filters multiple?)
                                         (and (eq? mode 'save) (list (string-append "/tmp/" name))))])
-    (native-window-choose-file! nw 'save (lambda (p) (set! got p)) #:name "notes.md" #:filters '(("Markdown" ("*.md")))))
-  (check-equal? got 'none "the answer comes back as an event, on the host's thread")
-  (drain! b)
+    (native-window-choose-file! nw 'save (lambda (p) (set! got p)) #:name "notes.md" #:filters '(("Markdown" ("*.md"))))
+    (check-equal? got 'none "the answer comes back as an event, on the host's thread")
+    (drain! b))
   (check-equal? got '("/tmp/notes.md"))
   (native-window-choose-file! nw 'open (lambda (p) (set! got p)))
   (drain! b)
@@ -389,8 +391,8 @@
   (parameterize ([current-choice-answer (lambda (message buttons) 1)]
                  [current-file-choice (lambda _ (list "/tmp/a.md"))])
     (native-window-ask-choice! b "Try again?" '("Yes" "No") (lambda (i) (set! got (cons i got))))
-    (native-window-choose-file! b 'open (lambda (p) (set! got (cons p got)))))
-  (drain! b)
+    (native-window-choose-file! b 'open (lambda (p) (set! got (cons p got))))
+    (drain! b))
   (check-equal? got '(("/tmp/a.md") 1)))
 
 (test-case "the displays, and full screen on one of them: the root takes the display's size, and back"
@@ -637,7 +639,7 @@
   (let loop ([n 0]) (if (sync/timeout 0.05 r) (loop (add1 n)) n)))
 (test-case "work on the loop's thread that lasts too long is reported, and waiting is not"
   (define-values (b ctl nw ok field pressed) (fixture))
-  (drain! b)
+  (parameterize ([current-watchdog-limit #f]) (drain! b))   ; what has begun under one limit is watched by it
   (check-equal? (stuck-reports (lambda () (native-host-queue! b (lambda () (sleep 0.15))) (drain! b))) 1)
   (check-equal? (stuck-reports (lambda () (native-host-step! b #:timeout 0.15) (sleep 0.1))) 0 "nor is the program's own work between turns")
   (check-equal? (stuck-reports

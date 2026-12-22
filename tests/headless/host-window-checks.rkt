@@ -2,9 +2,9 @@
 ;; host/window.rkt on the headless host (RALLY_HOST=headless), run in its own process by
 ;; tests/rally-headless-host-test.rkt: the host services an application uses, with no OS and
 ;; no racket/gui.
-(require rackunit racket/list "../../host/window.rkt" "../../controls/simple.rkt" "../../layout.rkt"
+(require rackunit racket/list syntax/macro-testing "../../host/window.rkt" "../../controls/simple.rkt" "../../layout.rkt"
          "../../theme/default.rkt" "../../system-look.rkt" (only-in "../../private/test-kit.rkt" wait-until) (only-in "../../theme.rkt" set-theme-source! theme-axis) (only-in "../../controls/base.rkt" element-look look-ref) "../../menu-bar.rkt" "../../root.rkt" "../../geom.rkt" "../../private/element-author.rkt"
-         "../../elements/menu-strip.rkt" "../../host/native/backend.rkt" (except-in "../../host/native/driver.rkt" set-event-wrapper!)
+         "../../elements/menu-strip.rkt" "../../host/native/backend.rkt" (except-in "../../host/native/driver.rkt" current-event-wrapper)
          (only-in "../../elements/text-field.rkt" text-field text-field-value)
          (only-in "../../signal.rkt" signal signal-set!) (only-in "../../elements/signal-view.rkt" signal-view))
 
@@ -37,9 +37,9 @@
   (define got 'none)
   (parameterize ([current-file-choice (lambda (mode title dir name filters multiple?)
                                         (list (format "~a:~a:~a" mode name (caar filters))))])
-    (choose-file w 'save (lambda (ps) (set! got ps)) #:name "a.md" #:filters '(("Markdown" ("*.md")))))
-  (check-eq? got 'none)
-  (for ([_ (in-range 10)] #:break (not (eq? got 'none))) (run-host-step! #:timeout 0.05))
+    (choose-file w 'save (lambda (ps) (set! got ps)) #:name "a.md" #:filters '(("Markdown" ("*.md"))))
+    (check-eq? got 'none)
+    (for ([_ (in-range 10)] #:break (not (eq? got 'none))) (run-host-step! #:timeout 0.05)))
   (check-equal? got '("save:a.md:Markdown"))
   (define cancelled 'none)
   (choose-file #f 'open (lambda (ps) (set! cancelled ps)))
@@ -72,8 +72,8 @@
   (define got 'none)
   (parameterize ([current-file-choice (lambda (mode title dir name filters multiple?)
                                         (list (format "~a:~a:~a" mode dir multiple?)))])
-    (choose-file w 'folder (lambda (ps) (set! got ps)) #:directory "/tmp" #:multiple? #t))
-  (for ([_ (in-range 10)] #:break (not (eq? got 'none))) (run-host-step! #:timeout 0.05))
+    (choose-file w 'folder (lambda (ps) (set! got ps)) #:directory "/tmp" #:multiple? #t)
+    (for ([_ (in-range 10)] #:break (not (eq? got 'none))) (run-host-step! #:timeout 0.05)))
   ;; one folder only: #:multiple? is an open dialog's
   (check-equal? got '("folder:/tmp:#f")))
 
@@ -113,9 +113,9 @@
 (test-case "ask-choice answers from current-choice-answer, later"
   (define got 'none)
   (parameterize ([current-choice-answer (lambda (message buttons) (index-of buttons "Don't Save"))])
-    (ask-choice w "Save changes?" '("Save" "Don't Save" "Cancel") (lambda (i) (set! got i)) #:default 0))
-  (check-eq? got 'none)
-  (turns 2)
+    (ask-choice w "Save changes?" '("Save" "Don't Save" "Cancel") (lambda (i) (set! got i)) #:default 0)
+    (check-eq? got 'none)
+    (turns 2))
   (check-equal? got 1))
 
 (test-case "a window is a value of its own, and one that is closed can only be closed again"
@@ -269,21 +269,50 @@
   (check-equal? (text-field-value field) "hi" "the shortcut typed nothing")
   (window-close! w7))
 
-(test-case "set-event-wrapper!: every event, queued thunk and timer runs inside the application's wrapper"
+(test-case "current-event-wrapper: every event, queued thunk and timer runs inside the application's wrapper"
   (define inside (make-parameter #f))
   (define seen '())
-  (set-event-wrapper! (lambda (thunk) (parameterize ([inside #t]) (thunk))))
-  (define w8 (open-window (column (text "w")) #:width 100 #:height 50 #:theme light-theme))
-  (call-soon (lambda () (set! seen (cons (list 'soon (inside)) seen))))
-  (call-after 1 (lambda () (set! seen (cons (list 'after (inside)) seen))))
+  (define w8
+    (parameterize ([current-event-wrapper (lambda (thunk) (parameterize ([inside #t]) (thunk)))])
+      (call-soon (lambda () (set! seen (cons (list 'soon (inside)) seen))))
+      (call-after 1 (lambda () (set! seen (cons (list 'after (inside)) seen))))
+      (open-window (column (text "w")) #:width 100 #:height 50 #:theme light-theme)))
   (set-menu-bar! (menu-bar (bar-menu "File" (menu-command "Go" (lambda () (set! seen (cons (list 'menu (inside)) seen)))
                                                           #:shortcut '(meta #\g)))))
   (headless-window-key! w8 #\g #:mods (list (if (eq? (system-type 'os) 'macosx) 'meta 'control)))
   (wait-until w8 (lambda () (= (length seen) 3)) #:what "the queued thunk, the timer and the command")
-  (set-event-wrapper! (lambda (thunk) (thunk)))
   (check-equal? (sort (map car seen) symbol<?) '(after menu soon))
   (check-true (andmap cadr seen) "each ran inside the wrapper")
   (window-close! w8))
+
+(test-case "a callback sees the parameters of the code that gave it, on whatever thread the loop runs"
+  (define who (make-parameter 'nobody))
+  (define seen (make-hasheq))
+  (define (note! k) (hash-set! seen k (who)) #t)
+  (define ((note k) . _) (note! k))
+  (define ok (button "OK" #:action (note 'action)))
+  (define owned #f)
+  (define w9
+    (parameterize ([who 'opener])
+      (ask-choice #f "Yes?" '("Yes") (note 'answer))
+      (call-soon (note 'soon)) (call-after 0 (note 'after)) (request-clipboard-text (note 'clipboard))
+      (open-window (column ok) #:can-close? (lambda () (note! 'can-close?)) #:on-close (note 'on-close) #:on-activate (note 'on-activate)
+                   #:follow-appearance (lambda (look) (hash-set! seen 'follow (who)) #f))))
+  (parameterize ([who 'owned]) (set! owned (open-window (column (text "o")) #:owner w9 #:on-close (note 'owned-close))))
+  (hash-remove! seen 'follow)
+  (headless-activate! w9 #t)
+  ((headless-control) 'appearance! (make-system-look #:scheme 'dark))
+  (turns 2)
+  (focus! ok) (headless-window-key! w9 'enter)
+  (turns 3)
+  (parameterize ([who 'closer]) (window-request-close! w9))
+  (check-equal? (hash-ref seen 'owned-close) 'owned)
+  (hash-remove! seen 'owned-close)
+  (check-equal? (sort (hash-keys seen) symbol<?) '(action after answer can-close? clipboard follow on-activate on-close soon))
+  (for ([(k v) (in-hash seen)]) (check-equal? v 'opener (symbol->string k)))
+  (window-close! owned)
+  (check-exn #rx"set-event-wrapper!.*current-event-wrapper"
+             (lambda () (convert-syntax-error (set-event-wrapper! void)))))
 
 (test-case "racket/gui was never loaded"
   (check-false (module-declared? 'racket/gui/base #f)))
