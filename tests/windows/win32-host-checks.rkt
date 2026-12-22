@@ -144,7 +144,14 @@
   (key! VK_BACK)
   (check-equal? (text-field-value name) "ab")
   (with-keys-down (list VK_CONTROL) (lambda () (key! (char->integer #\Z))))
-  (check-equal? (text-field-value name) "abc" "Control-Z reaches the field as z with control"))
+  (check-equal? (text-field-value name) "abc" "Control-Z reaches the field as z with control")
+  (set-property! name 'obscured? #t) (settle)
+  (check-false (input-enabled? h) "no input method for a password (#339)")
+  (char! #\d)
+  (check-equal? (text-field-value name) "abcd" "it types all the same")
+  (key! VK_BACK)
+  (set-property! name 'obscured? #f) (settle)
+  (check-true (input-enabled? h)))
 
 (check-case "a key posted to the window goes through the message loop: TranslateMessage makes its character"
   (define before (text-field-value name))

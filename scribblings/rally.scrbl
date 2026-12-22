@@ -566,7 +566,8 @@ step for Undo (@secref["drag"]). A password's field takes text and gives none. A
 in, and the field's own @racket[#:drag] and @racket[#:drop], when given, come first.
 
 While a password's field has the focus on macOS, no other program sees what is typed, as in the system's own password fields.
-That ends when the focus, the window or the application changes.
+That ends when the focus, the window or the application changes. On Linux the input method is told that the field holds a
+password, and on Windows the field has no input method, so that none learns or suggests it.
 
 A field can hold a value that is not text. @racket[#:format] gives a value's text, and @racket[#:parse] a text's value, or
 an @racket[invalid] when it is none. @racket[#:validate] says what is wrong with a value, or @racket[#f]. Then
@@ -4818,7 +4819,7 @@ call that tells of the drag, so a backend may answer them with what it was last 
 driver then puts a dot before the title. @racket[window-set-file!] shows the icon of a window's file, or is @racket[#f].}
 @item{@racket[window-resize!] gives the content of a window that is neither maximized nor full screen another size.}
 @item{@racket[window-set-secure-input!] says whether a password field has the focus. While it has, and the window has the
-keyboard, no other program should see the keys. The backend stops that by itself as soon as the window or the application
+keyboard, no other program should see the keys and no input method learn them, as far as the system allows. The backend stops that by itself as soon as the window or the application
 loses the keyboard. It is @racket[#f] where a system has no such thing.}]}
 
 @defstruct*[popup-surfaces ([room (-> any/c (values real? real?))]
