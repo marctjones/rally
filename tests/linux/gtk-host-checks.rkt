@@ -8,17 +8,19 @@
 ;;   appearance       python3 with Gio, to stand in for the desktop settings portal
 ;; A missing GTK 4 or display skips everything.
 (require rackunit racket/list racket/string racket/system racket/port racket/file racket/math racket/runtime-path
+         (only-in ffi/unsafe _fun _void _pointer _string/utf-8 _int get-ffi-obj) (only-in "../../host/gtk/ffi.rkt" gtk_settings_get_default gobject-lib)
          (only-in xml read-xml) racket/logging
          (only-in racket/os getpid)
          "../../host/native/driver.rkt" "../../host/native/placement.rkt" "../../host/native/accesskit.rkt" "../../host/gtk/backend.rkt"
          "../../accessibility.rkt" "../../semantics.rkt" "../../root.rkt" "../../input.rkt" "../../element.rkt" "../../geom.rkt" "../../layout.rkt"
-         "../host-contract.rkt" "../../controls/simple.rkt" "../../controls/menu.rkt" "../../elements/scroll-area.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt"
+         "../host-contract.rkt" "../../controls/simple.rkt" "../../controls/menu.rkt" "../../elements/scroll-area.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt" "../../system-look.rkt"
          "../../elements/text-view.rkt" (only-in "../../rally-text/state.rkt" editor-state-string)
          "../../elements/slider.rkt" "../../elements/progress.rkt")
 (define-runtime-path atspi-check "atspi-check.py")
 (define-runtime-path atspi-text-check "atspi-text-check.py")
 (define-runtime-path atspi-controls-check "atspi-controls-check.py")
 (define-runtime-path fake-portal "fake-settings-portal.py")
+(define (system-look-now) (native-system-look gtk-backend))
 
 (define (skip why) (printf "skipped: ~a\n" why))
 (define (run ms)
@@ -69,7 +71,7 @@
    (define (scroll-y) (scroll-area-offset wheeled))
    (define nw (open-native-window gtk-backend (column #:padding 8 #:gap 8 ok field target wheeled)
                                   #:title "Rally GTK checks" #:width 320 #:height 220 #:theme light-theme
-                                  #:follow-appearance (lambda (m) (if (eq? m 'dark) dark-theme light-theme))))
+                                  #:follow-appearance (lambda (look) (if (eq? (system-look-scheme look) 'dark) dark-theme light-theme))))
    (define r (native-window-root nw))
    (run 1000)
    (printf "GTK 4 host on ~a: ~a x ~a points at scale ~a\n" (if x11? "X11" "Wayland") (root-width r) (root-height r) (root-scale r))
@@ -445,7 +447,30 @@
         (define (theme) (element-theme (root-element r)))
         (check-eq? (theme) dark-theme "the portal said dark at start")
         (sh "pkill -USR1 -f fake-settings-portal.py") (run 800)
-        (check-eq? (theme) light-theme "SettingChanged to light"))])
+        (check-eq? (theme) light-theme "SettingChanged to light")
+        (check-equal? (system-look-accent (system-look-now)) #f "a colour out of range is none")
+        (sh "pkill -USR2 -f fake-settings-portal.py") (run 800)
+        (check-equal? (list (system-look-accent (system-look-now)) (system-look-high-contrast? (system-look-now))) '("#9933CC" #t))
+        (sh "pkill -USR2 -f fake-settings-portal.py") (run 800)
+        (check-equal? (list (system-look-accent (system-look-now)) (system-look-high-contrast? (system-look-now))) '(#f #f)))])
+
+   (test-case "the interface font, its size, the text's resolution and animations are GTK's settings, as they change (#41, #274)"
+     (define settings (gtk_settings_get_default))
+     (define (set-setting! name type v)
+       ((get-ffi-obj "g_object_set" gobject-lib
+                     (_fun #:varargs-after 2 _pointer _string/utf-8 type (_pointer = #f) -> _void))
+        settings name v))
+     (set-setting! "gtk-xft-dpi" _int (* 96 1024))
+     (set-setting! "gtk-font-name" _string/utf-8 "DejaVu Sans, Sans Bold 21")
+     (set-setting! "gtk-enable-animations" _int 0)
+     (run 100)
+     (define large (system-look-now))
+     (check-equal? (list (system-look-font-face large) (system-look-text-scale large) (system-look-reduced-motion? large))
+                   '("DejaVu Sans" 2 #t) "21 points at 96 dots an inch are 28 pixels, twice Rally's 14")
+     (set-setting! "gtk-xft-dpi" _int (* 144 1024))
+     (set-setting! "gtk-enable-animations" _int 1)
+     (run 100)
+     (check-equal? (list (system-look-text-scale (system-look-now)) (system-look-reduced-motion? (system-look-now))) '(3 #f)))
 
    (native-window-close! nw)
    (run 100)

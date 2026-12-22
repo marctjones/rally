@@ -45,7 +45,7 @@
         (record-field card phone "Phone" (text-entry #:parse text->phone))
         (record-field card email "Email" (text-entry #:parse text->email))
         (record-field card birthday "Birthday" (text-entry #:parse text->day #:placeholder "Year-month-day"))
-        (record-field card note "Note")))
+        (record-field card note "Note" (text-area-entry #:lines 4))))
 
 (define orders (list (cons "Name" card-name) (cons "Group" card-group) (cons "Birthday" card-birthday)))
 
@@ -112,7 +112,6 @@
   (define order (signal 0))
 
   (define cards (signal-map history-now state))
-  (define unsaved? (signal-map (lambda (now saved) (not (equal? now saved))) cards saved))
   (define shown (signal-map (lambda (cs q i) (cards-shown cs q (list-ref orders i))) cards query order))
   (define current (signal-map (lambda (cs id) (findf (lambda (c) (equal? (card-id c) id)) cs)) cards chosen))
   (define chosen? (signal-map card? current))
@@ -122,6 +121,12 @@
     (signal-set! chosen (and c (card-id c)))
     (signal-update! state (lambda (h) (struct-copy history h [step #f]))))
   (define (change! new step) (signal-update! state (lambda (h) (change h new step))))
+
+  ;; the form of the chosen card, and what is typed in it that is not right yet, which is in no card
+  (define form
+    (record-form fields (signal-map (lambda (c) (or c blank)) current) #:name "Card" #:visible? chosen? #:on-change (lambda (new) (edit! new))))
+  (define unsaved?
+    (signal-map (lambda (now saved typed) (not (and (equal? now saved) (null? typed)))) cards saved (record-form-pending form)))
 
   ;; ---- what a person can do
   (define (add!)
@@ -143,11 +148,12 @@
     (define before (takef (signal-peek shown) (lambda (other) (not (eq? other c)))))
     (with-transaction
       (change! (remq c (signal-peek cards)) #f)
-      (choose! (cond [(pair? after) (first after)] [(pair? before) (last before)] [else #f]))))
-  ;; back or forth, to the card that it changes. What is typed and not yet right is in no card: that goes first.
+      (choose! (cond [(pair? after) (first after)] [(pair? before) (last before)] [else #f])))
+    (record-form-reset! form))
+  ;; back or forth, to the card that it changes. What is typed and not yet right goes first.
   (define ((step! go))
     (cond
-      [(right?)
+      [(null? (signal-peek (record-form-pending form)))
        (define old (signal-peek cards))
        (with-transaction
          (signal-update! state go)
@@ -155,7 +161,7 @@
          (when c (choose! c)))]
       [else (record-form-reset! form)]))
   ;; Whether every field of the form is right; the first that is not says why and has the focus.
-  (define (right?) (or (not (signal-peek chosen?)) (null? (record-form-check! form))))
+  (define (right?) (or (null? (signal-peek (record-form-pending form))) (null? (record-form-check! form))))
 
   (define (show! cs)
     (with-transaction
@@ -192,8 +198,6 @@
                ;; a field that is not right yet keeps its card
                #:on-select (lambda (c) (when (right?) (choose! c)))
                #:on-activate (lambda (c) (focus! (record-form-control form 'name)))))
-  (define form
-    (record-form fields (signal-map (lambda (c) (or c blank)) current) #:name "Card" #:visible? chosen? #:on-change edit!))
   (define status
     (toolbar #:name "Status" #:style-class 'status
              (text (signal-map (lambda (all some)

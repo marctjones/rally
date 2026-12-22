@@ -32,6 +32,10 @@
 (define (rows w) (map (lambda (h) (accessibility-node-name (handle-node h))) (find-all (find w #:role 'list #:name "Cards") #:role 'list-item)))
 (define (field w name) (find (find w #:role 'form) #:name name #:role 'text-input))
 (define (field-text w name) (accessibility-node-value (handle-node (field w name))))
+(define (choose! w menu item)
+  (click! (find w #:role 'menu-item #:name menu))
+  (click! (find (find w #:role 'menu) #:name item))
+  (turns))
 (define (put! w name text) (press! (field w name) '(meta #\a)) (type! w text) (turns))
 (define (key! w key) (press! w key) (turns))
 (define (row! w name) (click! (find (find w #:role 'list #:name "Cards") #:role 'list-item #:name name)) (turns))
@@ -86,6 +90,7 @@
   (define p (people-file "typed.json"))
   (with-cardfile (w p)
     (put! w "Birthday" "soon")
+    (check-equal? (title-of w) "\u2022 typed.json")
     (button! w "New Card") (key! w '(meta #\s))
     (check-equal? (length (rows w)) 3)
     (check-equal? (field-text w "Birthday") "soon")
@@ -105,6 +110,21 @@
     (key! w '(meta #\z))
     (check-equal? (field-text w "Name") "Grace")
     (check-equal? (title-of w) "delete.json")))
+
+(test-case "what is typed and wrong goes with its card"
+  (with-cardfile (w (people-file "gone.json"))
+    (row! w "Mary") (put! w "Email" "mary") (row! w "ada")
+    (check-equal? (field-text w "Name") "Mary")
+    (choose! w "Card" "Delete Card")
+    (check-not-equal? (field-text w "Name") "Mary")
+    (check-equal? (field-text w "Email") "" "the next card has none either")))
+
+(test-case "a note has lines"
+  (define p (people-file "note.json"))
+  (with-cardfile (w p)
+    (put! w "Note" "one") (key! w 'enter) (type! w "two") (key! w '(meta #\s)))
+  (check-equal? (hash-ref (first (call-with-input-file p read-json)) 'note) "Tea on Sundays")
+  (check-not-false (member "one\ntwo" (map (lambda (h) (hash-ref h 'note)) (call-with-input-file p read-json)))))
 
 (test-case "what is saved is read back, and closing asks about changes"
   (define p (file "saved.json"))

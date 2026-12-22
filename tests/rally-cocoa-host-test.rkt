@@ -5,11 +5,11 @@
 ;; nothing. It needs RALLY_ON_SCREEN=1, or RALLY_HIDDEN=1, with which its windows are not seen (on-screen.rkt).
 (require rackunit racket/system racket/runtime-path compiler/find-exe "on-screen.rkt")
 (define-runtime-path checks "macos/cocoa-host-checks.rkt")
-(define-runtime-path menu-checks "macos/native-menu-checks.rkt")
+(define-runtime-path visible-checks "macos/visible-checks.rkt")
 (define-runtime-path facade "../host/window.rkt")
 
 (define run? (and (eq? (system-type 'os) 'macosx) (on-screen? "the Cocoa host's checks")))
-(define run-menus? (and (eq? (system-type 'os) 'macosx) (on-screen? "the check of an open native menu" #:hidden? #f)))
+(define run-visible? (and (eq? (system-type 'os) 'macosx) (on-screen? "the check of a native menu and an open panel" #:hidden? #f)))
 ;; Whether the checks in file pass, on the Cocoa host in a process of their own, which never takes the keyboard.
 (define (passes? file)
   (define env (environment-variables-copy (current-environment-variables)))
@@ -22,9 +22,9 @@
   (test-case "the Cocoa host's checks pass in a process of their own"
     (check-true (passes? checks))))
 
-(when run-menus?
-  (test-case "timers and threads run while a native menu is open, in a process of its own"
-    (check-true (passes? menu-checks))))
+(when run-visible?
+  (test-case "a native menu and an open panel, in a process of their own"
+    (check-true (passes? visible-checks))))
 
 (when run?
   (test-case "with RALLY_HOST unset and no racket/gui loaded, macOS gets the Cocoa host"

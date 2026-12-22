@@ -76,7 +76,7 @@
 ;;       labels, the first the rightmost (macOS) or the affirmative one; default the index of the
 ;;       button Return presses, or #f; detail and title strings or #f. When it closes the backend
 ;;       posts (host-choice-made window token index), index 0-based, or #f when dismissed
-;;   (appearance) -> 'light or 'dark     changes come as host-appearance events
+;;   (appearance) -> system-look.rkt's value, all the desktop says of looks; changes come as host-appearance events
 ;;   (screens) -> (listof host-screen)   the displays, the main one (with the menu bar) first: x y, where it is
 ;;                                       in the desktop; w h, its size in its own points; its scale; and
 ;;                                       work, the rectangle of it that menu bars, docks and task bars
@@ -102,7 +102,7 @@
 ;;                                                       ends it; start/length its selected part,
 ;;                                                       in chars) or 'commit
 ;;   (host-resize window w h scale)  (host-frame window)  (host-close window)
-;;   (host-focus window in?)  (host-appearance mode)  (host-menu window id)
+;;   (host-focus window in?)  (host-appearance look)  (host-menu window id)
 ;;   (host-accessibility-action window id action arg)    an assistive technology asks for an action
 ;;   (host-file-chosen window token paths)               a file dialog closed (choose-file!)
 ;;   (host-choice-made window token index)               an alert closed (ask-choice!)
@@ -118,7 +118,7 @@
 ;;   (host-drag-ended window action)                     the drag that window handed out is over; action: what the
 ;;                                                       other application did, or #f. After the host-drop, if any
 (require racket/contract/base racket/class (only-in racket/draw bitmap%)
-         "placement.rkt" "../../geom.rkt" "../../cursor.rkt" "../../drag.rkt" (only-in "../../menu-bar.rkt" menu-bar*?)
+         "placement.rkt" "../../geom.rkt" "../../system-look.rkt" "../../cursor.rkt" "../../drag.rkt" (only-in "../../menu-bar.rkt" menu-bar*?)
          (only-in "../../accessibility-bridge.rkt" accessibility-update?))
 
 (define point/c real?)
@@ -138,7 +138,7 @@
 (struct host-frame (window) #:transparent)
 (struct host-close (window) #:transparent)
 (struct host-focus (window in?) #:transparent)
-(struct host-appearance (mode) #:transparent)
+(struct host-appearance (look) #:transparent)
 (struct host-menu (window id) #:transparent)
 (struct host-accessibility-action (window id action arg) #:transparent)
 (struct host-file-chosen (window token paths) #:transparent)
@@ -203,7 +203,7 @@
   [struct host-frame ([window any/c])]
   [struct host-close ([window any/c])]
   [struct host-focus ([window any/c] [in? boolean?])]
-  [struct host-appearance ([mode (or/c 'light 'dark)])]
+  [struct host-appearance ([look system-look?])]
   [struct host-menu ([window any/c] [id any/c])]
   [struct host-accessibility-action ([window any/c] [id exact-integer?] [action symbol?] [arg any/c])]
   [struct host-file-chosen ([window any/c] [token any/c] [paths (or/c #f (listof string?))])]
@@ -254,7 +254,7 @@
      [window-set-menu-bar! (-> any/c (or/c #f menu-bar*?) any)]
      [window-attach-accessibility! (-> any/c (-> accessibility-update?) (or/c #f (-> accessibility-update? any)))]
      [set-clipboard-text! (-> string? any)]
-     [appearance (-> (or/c 'light 'dark))]
+     [appearance (-> system-look?)]
      [choose-file! (-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
                        (listof (list/c string? (listof string?))) boolean? any/c any)]
      [ask-choice! (-> any/c string? (or/c #f string?) (listof string?) (or/c #f exact-nonnegative-integer?)

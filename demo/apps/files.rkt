@@ -7,8 +7,8 @@
 ;;   (open-window ... #:title (files-name files) #:edited? unsaved? #:file (files-path files) #:can-close? (files-leave! files))
 ;;
 ;; The application knows what a document is. read! and write! take a path and raise when it cannot be done, which the person
-;; is told; read! then has changed nothing. After either, unsaved? is #f. ready? is asked before saving and before leaving:
-;; #f says that something typed is not in the document yet, so it is not saved, and is not left without asking.
+;; is told; read! then has changed nothing. After either, unsaved? is #f. ready? is asked before saving: #f
+;; says that something typed is not right yet, which the application has shown, and nothing is saved.
 (require racket/contract/base racket/file racket/list racket/path
          "../../action.rkt" "../../host/window.rkt" "../../signal.rkt")
 (provide
@@ -55,7 +55,7 @@
       (if (signal-peek path) (save-to! (signal-peek path) next) (save-as! next))))
   ;; Goes on to next once the changes are saved or given up.
   (define (leave! next)
-    (if (or (signal-peek unsaved?) (not (ready?)))
+    (if (signal-peek unsaved?)
         (ask-choice (get-window) (format "Save the changes to \u201C~a\u201D?" (signal-peek name)) '("Save" "Don\u2019t Save" "Cancel")
                     #:detail "They are lost if you don\u2019t save them." #:default 0
                     (lambda (answer) (case answer [(0) (save! next)] [(1) (next)] [else (void)])))

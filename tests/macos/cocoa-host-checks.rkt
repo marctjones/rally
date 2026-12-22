@@ -6,11 +6,12 @@
 ;; typing Japanese with the system's input method) is listed in the findings for rally #52.
 (require rackunit racket/class racket/draw racket/list (only-in racket/math exact-round) ffi/unsafe ffi/unsafe/objc
          "../../geom.rkt" "../../element.rkt" "../../signal.rkt" "../../layout.rkt" "../../root.rkt" "../../action.rkt" "../../menu-bar.rkt"
-         "../../controls/simple.rkt" "../../controls/toolbar.rkt" "../../controls/choice.rkt" "../../drag.rkt" "../../elements/popup.rkt" "../../elements/text.rkt" "../../elements/text-field.rkt" "../../elements/slider.rkt" "../../elements/progress.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt"
+         "../../controls/simple.rkt" "../../controls/toolbar.rkt" "../../controls/choice.rkt" "../../drag.rkt" "../../elements/popup.rkt" "../../elements/text.rkt" "../../elements/text-field.rkt" "../../elements/slider.rkt" "../../elements/progress.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt" "../../system-look.rkt" (only-in "../../theme.rkt" theme-axis)
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-ask-choice! native-window-handle native-window-frame-times open-windows)
          "../on-screen.rkt" "../host-contract.rkt" "../../host/native/backend.rkt" "support.rkt")
 
+(import-class NSApplication NSAppearance NSNotificationCenter NSWorkspace)
 
 (unless (on-screen? "the Cocoa host's checks") (exit 0))
 (check-eq? (current-host) 'cocoa "RALLY_HOST=cocoa selects the Cocoa host")
@@ -40,6 +41,16 @@
 (define _NSUInteger _ulong) (define _NSInteger _long)
 
 ((from "backend.rkt" 'use-private-pasteboard!))   ; the person's clipboard is left alone
+;; Nor is a panel with the person's files ever opened here: what stands in for it notes what was asked, and over which
+;; window, newest first, and answers. The real one is in visible-checks.rkt (#309).
+(define panels-asked '())
+(define panel-answers '())
+((from "panels.rkt" 'use-stand-in-panel!)
+ (lambda (req over done)
+   (set! panels-asked (cons (list req over) panels-asked))
+   (define answer (if (pair? panel-answers) (car panel-answers) #f))
+   (when (pair? panel-answers) (set! panel-answers (cdr panel-answers)))
+   (done answer)))
 
 ;; the backend meets the host contract, with a clipboard of the checks' own
 (check-host-contract (from "backend.rkt" 'cocoa-backend) #:clipboard? #t)
@@ -392,33 +403,44 @@
   (type! "!" 18) (command! "a" 0) (command! "c" 8)
   (check-equal? (wait-for-answer request-clipboard-text) "rally on cocoa!")
   (set-text-field-value! name held)
-  (check-not-false (memq (system-appearance) '(light dark))))
+  (check-regexp-match #px"^#[0-9A-F]{6}$" (system-look-accent (system-appearance)) "the accent NSColor answers"))
 
-(test-case "a panel's file types come from the filters' *.ext globs"
-  (define-values (exts any?) ((from "panels.rkt" 'filter-extensions) '(("Text" ("*.md" "*.txt")) ("All" ("*.*")))))
-  (check-equal? exts '("md" "txt"))
-  (check-true any?))
+(test-case "a window that follows the desktop is told of NSApp's appearance as it changes, and of nothing when nothing did"
+  (define looks '())       ; what it was told, newest first
+  (define w2 (open-window (column (text "follows")) #:width 200 #:height 100
+                          #:follow-appearance (lambda (look) (set! looks (cons look looks)) (system-theme look))))
+  (define (scheme) (theme-axis (element-theme (root-element (window-root w2))) 'scheme))
+  (define (appear! name)
+    (tellv (tell NSApplication sharedApplication) setAppearance:
+           (and name (tell NSAppearance appearanceNamed: #:type _NSString name)))
+    (for ([_ (in-range 5)]) (run-host-step! #:timeout 0.02))
+    (list (system-look-scheme (system-appearance)) (scheme)))
+  (unless (system-look-high-contrast? (system-appearance))
+    (check-equal? (appear! "NSAppearanceNameDarkAqua") '(dark dark))
+    (check-equal? (appear! "NSAppearanceNameAqua") '(light light))
+    ;; an unchanged look is no event
+    (set! looks '())
+    (tellv (tell NSNotificationCenter defaultCenter) postNotificationName: #:type _NSString "NSSystemColorsDidChangeNotification" object: #f)
+    (tellv (tell (tell NSWorkspace sharedWorkspace) notificationCenter)
+           postNotificationName: #:type _NSString "NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification" object: #f)
+    (for ([_ (in-range 5)]) (run-host-step! #:timeout 0.02))
+    (check-equal? looks '()))
+  (appear! #f)
+  (window-close! w2))
 
-(test-case "an open panel is a sheet on the window; cancelling it answers #f"
-  (define got 'none)
-  (choose-file w 'open (lambda (ps) (set! got ps)) #:title "Pick a note" #:filters '(("Markdown" ("*.md"))))
-  (for ([_ (in-range 50)] #:break (tell nswin attachedSheet)) (run-host-step! #:timeout 0.02))
-  (define sheet (tell nswin attachedSheet))
-  (check-not-false sheet "the panel is attached to the window")
-  (when sheet (tellv sheet cancel: #f))
-  (for ([_ (in-range 50)] #:break (not (eq? got 'none))) (run-host-step! #:timeout 0.02))
-  (check-false got)
-  (define saved 'none)
-  (choose-file w 'save (lambda (ps) (set! saved ps)) #:name "note.md" #:filters '(("Markdown" ("*.md"))))
-  (for ([_ (in-range 50)] #:break (tell nswin attachedSheet)) (run-host-step! #:timeout 0.02))
-  (define save-sheet (tell nswin attachedSheet))
-  (check-not-false save-sheet)
-  (when save-sheet
-    (check-equal? (ns->string (tell save-sheet nameFieldStringValue)) "note.md")
-    (check-equal? (tell #:type _long (tell save-sheet allowedContentTypes) count) 1 "the filter's type, as content types (#76)")
-    (tellv save-sheet cancel: #f))
-  (for ([_ (in-range 50)] #:break (not (eq? saved 'none))) (run-host-step! #:timeout 0.02))
-  (check-false saved))
+(test-case "a file panel is asked for over the window, and its answer comes back (what is asked: tests/rally-file-panel-test.rkt)"
+  (define (choose mode answer)
+    (define got 'none)
+    (set! panel-answers (list answer))
+    (choose-file w mode (lambda (paths) (set! got paths)) #:name "new.md" #:filters '(("Markdown" ("*.md"))))
+    (check-eq? got 'none "the answer is the loop's to give")
+    (settle)
+    got)
+  (check-equal? (choose 'open '("/notes/a.md" "/notes/b.md")) '("/notes/a.md" "/notes/b.md"))
+  (check-equal? (cadr (car panels-asked)) nswin)
+  (check-false (choose 'open #f) "cancelled")
+  (check-equal? (choose 'save '("/notes/new.md")) '("/notes/new.md"))
+  (check-equal? (length panels-asked) 3))
 
 (test-case "an alert is a sheet on the window; wait-for-answer gets the button chosen"
   (call-after 50 (lambda ()
@@ -430,7 +452,7 @@
                                             #:detail "Your changes will be lost." #:default 0)))
                 1))
 
-(import-class NSButton NSApplication)
+(import-class NSButton)
 (define (press-alert-button! alert-window title)
   (let look ([v (tell alert-window contentView)])
     (define kids (tell v subviews))
@@ -658,7 +680,7 @@
   (check-true (and (pair? painted) (not (ormap values painted))) "no signal was computed in atomic mode")
   (window-close! w2) (settle))
 
-;; While a native menu is open: native-menu-checks.rkt, apart, because a menu shows on the screen (#309).
+;; While a native menu is open: visible-checks.rkt, apart, because a menu shows on the screen (#309).
 
 ;; ---- nothing on the screen (#309) ---------------------------------------------------------------------
 

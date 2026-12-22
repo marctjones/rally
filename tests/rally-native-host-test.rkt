@@ -8,7 +8,7 @@
          "../controls/simple.rkt" "../controls/menu.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt"
          "../elements/image.rkt" "../elements/split-pane.rkt"
          (only-in "../input.rkt" shortcut-mod current-clipboard memory-clipboard) (only-in "../rally-text/state.rkt" editor-state-string)
-         "../theme/default.rkt"
+         "../theme/default.rkt" "../system-look.rkt" (only-in "../theme.rkt" theme-metric theme-axis)
          "../host/native/backend.rkt" "../host/native/driver.rkt" "../host/native/placement.rkt" "../host/native/test-backend.rkt")
 
 (define (fixture #:scale [scale 1] #:follow? [follow? #f])
@@ -18,7 +18,7 @@
   (define field (text-field ""))
   (define nw (open-native-window b (column #:padding 8 #:gap 8 ok field) #:title "Test" #:width 300 #:height 200
                                  #:theme (if follow? #f light-theme)
-                                 #:follow-appearance (and follow? (lambda (m) (if (eq? m 'dark) dark-theme light-theme)))))
+                                 #:follow-appearance (and follow? (lambda (look) (if (eq? (system-look-scheme look) 'dark) dark-theme light-theme)))))
   (values b ctl nw ok field (lambda () pressed)))
 
 (define (drain! b) (native-host-step! b #:timeout 0) (native-host-step! b #:timeout 0))
@@ -92,10 +92,34 @@
   (drain! b)
   (define r (native-window-root nw))
   (check-eq? (element-theme (root-element r)) light-theme)
-  (ctl 'appearance! 'dark)
+  (ctl 'appearance! (make-system-look #:scheme 'dark))
   (drain! b)
   (check-eq? (element-theme (root-element r)) dark-theme)
   (check-equal? (cadr (car (ctl 'presents h))) (list (rect 0 0 300 200)) "the whole window is repainted"))
+
+(test-case "the desktop's look is a signal: what is computed from it follows it, before a window and after"
+  (define-values (b ctl) (make-test-backend #:appearance (make-system-look #:accent "#112233")))
+  (define accent (computed (lambda () (system-look-accent (native-system-look b)))))
+  (define label (text accent))
+  (check-equal? (property label 'text) "#112233")
+  (define nw (open-native-window b (column label) #:width 100 #:height 60 #:follow-appearance system-theme))
+  (define-values (b2 ctl2) (make-test-backend))
+  (define other (open-native-window b2 (column) #:width 100 #:height 60 #:follow-appearance system-theme))
+  (define (window-theme w) (element-theme (root-element (native-window-root w))))
+  (define others (window-theme other))
+  (drain! b)
+  (define height (rect-h (element-bounds label)))
+  (ctl 'appearance! (make-system-look #:accent "#445566" #:text-scale 2 #:reduced-motion? #t))
+  (drain! b)
+  (check-equal? (property label 'text) "#445566")
+  (check-equal? (theme-metric (window-theme nw) 'control-height) 48)
+  (check-true (theme-axis (window-theme nw) 'reduced-motion?))
+  (check-= (rect-h (element-bounds label)) (* 2 height) 2 "laid out again, twice as tall")
+  (define styled (window-theme nw))
+  (ctl 'appearance! (make-system-look #:accent "#445566" #:text-scale 2 #:reduced-motion? #t))
+  (drain! b)
+  (check-eq? (window-theme nw) styled "the same look again restyles nothing")
+  (check-eq? (window-theme other) others "another backend's windows do not hear of it"))
 
 (test-case "a context menu opened and closed 500 times leaves no overlay, element or frame behind"
   (define-values (b ctl) (make-test-backend))

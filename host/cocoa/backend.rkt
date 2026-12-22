@@ -16,13 +16,13 @@
 ;; Instantiating this module opens AppKit, so only host/window.rkt loads it, on macOS.
 (require ffi/unsafe racket/class racket/draw
          "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt" "drag.rkt"
-         "../../geom.rkt" "../../drag.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "../native/backend.rkt" "../native/placement.rkt" "../native/turns.rkt" "../native/frame-clock.rkt")
+         "../../geom.rkt" "../../system-look.rkt" "../../drag.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "../native/backend.rkt" "../native/placement.rkt" "../native/turns.rkt" "../native/frame-clock.rkt")
 (provide cocoa-backend use-private-pasteboard! window-ns-view window-ns-window window-composition window-presented-argb
          window-present-path window-accessibility window-closed? window-cursor window-popups popup-ns-panel popup-ns-view
          popup-presented-argb window-refresh
          start-session! session?)
 
-(import-class NSObject NSView NSWindow NSPanel NSColor NSArray NSTrackingArea NSPasteboard NSEvent NSScreen NSCursor NSRunLoop NSURL)
+(import-class NSWorkspace NSNotificationCenter NSColor NSColorSpace NSObject NSView NSWindow NSPanel NSArray NSTrackingArea NSPasteboard NSEvent NSScreen NSCursor NSRunLoop NSURL)
 
 ;; ---- a window's state -----------------------------------------------------------------------------
 
@@ -632,21 +632,34 @@
     (tellv pb clearContents)
     (void (tell #:type _BOOL pb setString: #:type _NSString s forType: NSPasteboardTypeString))))
 
+;; What the Mac says of looks (system-look.rkt). It has no setting for the text of all applications, and its interface
+;; font, San Francisco, has no name that Racket's Pango finds.
 (define (appearance)
   (with-autorelease
     (define name (tell #:type _NSString (tell app effectiveAppearance) name))
-    (if (and name (regexp-match? #rx"Dark" name)) 'dark 'light)))
+    (define workspace (tell NSWorkspace sharedWorkspace))
+    (make-system-look #:scheme (if (and name (regexp-match? #rx"Dark" name)) 'dark 'light)
+                      #:high-contrast? (tell #:type _BOOL workspace accessibilityDisplayShouldIncreaseContrast)
+                      #:reduced-motion? (tell #:type _BOOL workspace accessibilityDisplayShouldReduceMotion)
+                      #:accent (accent-color))))
+(define (accent-color)
+  (define c (tell (tell NSColor controlAccentColor) colorUsingColorSpace: (tell NSColorSpace sRGBColorSpace)))
+  (and c (unit-rgb->hex (tell #:type _CGFloat c redComponent) (tell #:type _CGFloat c greenComponent)
+                        (tell #:type _CGFloat c blueComponent))))
 
-;; The system's light or dark mode changing: NSApp's effectiveAppearance, observed (key-value
-;; observing), becomes a host-appearance event when the mode it names changes.
+;; Any of it changing becomes one host-appearance event: NSApp's effectiveAppearance is observed (key-value observing),
+;; and the accent colour and the display options for accessibility come as notifications.
 (define-callback-class RallyAppearanceObserver NSObject
   [last]
   [-a _void (observeValueForKeyPath: [_id path] ofObject: [_id obj] change: [_id change] context: [_pointer ctx])
-      (guarded (void)
-        (define now (appearance))
-        (unless (eq? now last)
-          (set! last now)
-          (queue-event! (host-appearance now))))])
+      (guarded (void) (look-again! self))]
+  [-a _void (rallyLookChanged: [_id notification])
+      (guarded (void) (look-again! self))])
+(define (look-again! observer)
+  (define now (appearance))
+  (unless (equal? now (get-ivar observer last))
+    (set-ivar! observer last now)
+    (queue-event! (host-appearance now))))
 (define appearance-observer #f)
 (define (observe-appearance!)
   (unless appearance-observer
@@ -655,7 +668,12 @@
       (set-ivar! o last (appearance))
       (set! appearance-observer o)
       (tellv app addObserver: o forKeyPath: #:type _NSString "effectiveAppearance"
-             options: #:type _NSUInteger 1 context: #:type _pointer #f))))
+             options: #:type _NSUInteger 1 context: #:type _pointer #f)
+      (define (hear! center name)
+        (tellv center addObserver: o selector: #:type _SEL (selector rallyLookChanged:) name: #:type _NSString name object: #f))
+      (hear! (tell NSNotificationCenter defaultCenter) "NSSystemColorsDidChangeNotification")
+      (hear! (tell (tell NSWorkspace sharedWorkspace) notificationCenter)
+             "NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification"))))
 
 ;; Alerts, as a sheet on the window: the answer comes back as a host-choice-made event.
 ;; With no window it is one of its own, and an application whose first window that is comes to the front.

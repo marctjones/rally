@@ -11,7 +11,7 @@
 ;; measured on the page shown, by the input its exercise gives, so it is what the window takes.
 (require racket/contract/base racket/list racket/string
          "../action.rkt" "../element.rkt" "../item-source.rkt" "../layout.rkt" "../menu-bar.rkt" "../reload.rkt" "../root.rkt" "../signal.rkt" "../theme.rkt"
-         "../theme/default.rkt" "../controls/choice.rkt" "../controls/simple.rkt" "../controls/tabs.rkt" "../elements/list-view.rkt" "../elements/signal-view.rkt"
+         "../system-look.rkt" "../theme/default.rkt" "../controls/choice.rkt" "../controls/simple.rkt" "../controls/tabs.rkt" "../elements/list-view.rkt" "../elements/signal-view.rkt"
          "../host/headless.rkt"
          "gallery/page.rkt" "gallery/data.rkt" "gallery/forms.rkt" "gallery/live.rkt" "gallery/values.rkt" "gallery/parts.rkt" "gallery/looks.rkt" "gallery/menus.rkt" "gallery/motion.rkt" "gallery/panels.rkt" "gallery/text.rkt" "gallery/undo.rkt" "gallery/dragging.rkt" "gallery/described.rkt")
 (provide
@@ -24,8 +24,8 @@
   [gallery-view (-> gallery? element?)]
   [gallery-menu-bar (-> gallery? menu-bar*?)]
   [gallery-action (-> gallery? symbol? action?)]
-  [gallery-attach! (->* (gallery? root? #:frame! (-> any) #:soon (-> (-> any) any)) (#:appearance (-> (or/c 'light 'dark))) void?)]
-  [gallery-theme (-> gallery? (or/c 'light 'dark) theme?)]
+  [gallery-attach! (->* (gallery? root? #:frame! (-> any) #:soon (-> (-> any) any)) (#:appearance (-> system-look?)) void?)]
+  [gallery-theme (-> gallery? system-look? theme?)]
   [gallery-show! (-> gallery? symbol? void?)]
   [gallery-current (-> gallery? symbol?)]
   [gallery-page-element (-> gallery? element?)]
@@ -61,7 +61,7 @@
   (set-gallery-view! g (whole-view g))
   g)
 
-(define (gallery-attach! g root #:frame! frame! #:soon soon #:appearance [appearance (lambda () 'light)])
+(define (gallery-attach! g root #:frame! frame! #:soon soon #:appearance [appearance make-system-look])
   (set-box! (gallery-place* g) (place root frame! soon appearance)))
 (define (here g)
   (or (unbox (gallery-place* g)) (raise-arguments-error 'gallery "it is in no window yet: call gallery-attach!")))
@@ -74,10 +74,10 @@
 (define (page-of g id) (findf (lambda (p) (eq? (page-id p) id)) (gallery-pages-of g)))
 (define (gallery-page-element g) (signal-view-child (unbox (gallery-shown g))))
 
-(define (gallery-theme g mode)
+(define (gallery-theme g look)
   (case (signal-peek (gallery-look g))
     [(light) light-theme] [(dark) dark-theme] [(high-contrast) high-contrast-theme]
-    [else (if (eq? mode 'dark) dark-theme light-theme)]))
+    [else (system-theme look)]))
 (define (look! g look)
   (signal-set! (gallery-look g) look)
   (define h (here g))
@@ -286,7 +286,7 @@
      (define g (make-gallery))
      (set-app-name! "Rally Gallery")
      (define w (open-window (gallery-view g) #:title "Rally Gallery" #:width 1040 #:height 760
-                            #:follow-appearance (lambda (mode) (gallery-theme g mode))))
+                            #:follow-appearance (lambda (look) (gallery-theme g look))))
      (gallery-attach! g (window-root w) #:frame! (lambda () (window-run-frame! w)) #:soon call-soon #:appearance system-appearance)
      (set-menu-bar! (gallery-menu-bar g))
      (wait-for-windows)]))
