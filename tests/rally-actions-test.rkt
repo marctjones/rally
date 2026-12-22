@@ -341,3 +341,16 @@
      (define-values (x2 y2) (center (second (element-children bar))))
      (headless-click! hl x2 y2)
      (check-eq? (root-focused r) (second (element-children bar)) "a button of the program's own takes it, as anywhere"))))
+
+(test-case "a toolbar's editing command is dimmed while neither the focused element nor the application has a use for it"
+  (define can-undo? (signal #f))
+  (define field (text-field "word"))
+  (define bar (toolbar (list (action 'copy "Copy" #:edit 'copy) (action 'undo "Undo" #:edit 'undo #:enabled? can-undo? #:run void))))
+  (define hl (make-headless (column field bar) #:width 300 #:height 100 #:theme light-theme))
+  (define r (headless-root hl))
+  (define (enabled) (headless-frame! hl) (map element-enabled? (element-children bar)))
+  (check-equal? (enabled) '(#f #f) "nothing has the focus")
+  (signal-set! can-undo? #t)
+  (check-equal? (enabled) '(#f #t))
+  (root-focus! r field) (text-field-select-all! field)
+  (check-equal? (enabled) '(#t #f) "the field has a selection, and nothing of its own to undo"))
