@@ -443,6 +443,22 @@
   (for* ([position (in-list (list (string-length lines) 1000000))] [early? '(#t #f)])
     (check-equal? (shown-at position early?) last-page)))
 
+(test-case "the pointer is an I-beam over the text, and an arrow over the gutter and the scroll bar (#64)"
+  (define el (text-view (text-document (string-append* (for/list ([_ 100]) "a line of text\n"))) #:gutter '((numbers . 3))))
+  (define hl (show el))
+  (define r (headless-root hl))
+  (define b (element-absolute-bounds el))
+  (define (at x) (root-pointer! r 'pointer-move (+ (rect-x b) x) (+ (rect-y b) 20)) (root-cursor r))
+  (check-equal? (map at (list 10 100 (- (rect-w b) 3))) '(default text default))
+  (set-property! el 'direction 'rtl) (headless-frame! hl)
+  (check-equal? (map at (list 3 (- (rect-w b) 3))) '(default text) "right to left, the bar is on the left")
+  (set-property! el 'direction 'ltr) (headless-frame! hl)
+  ;; a selection dragged over the gutter is still one of text
+  (at 100) (root-pointer! r 'pointer-down (+ (rect-x b) 100) (+ (rect-y b) 20))
+  (check-equal? (at 10) 'text)
+  (root-pointer! r 'pointer-up (+ (rect-x b) 10) (+ (rect-y b) 20))
+  (check-equal? (at 10) 'default))
+
 (test-case "right to left: the scroll bar is down the left side, and the gutter and the text start after it (#182)"
   (define lines (string-join (for/list ([i 200]) (format "line ~a" i)) "\n"))
   (define v (text-view (text-document lines) #:direction 'rtl #:gutter '((numbers . 4)) #:decorations (line-number-source)))

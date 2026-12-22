@@ -16,6 +16,8 @@
 ;;                                      layout runs, or an ancestor's painter runs
 ;;     #:hit       (el x y -> boolean)  whether a point (element coordinates) is the element's
 ;;     #:on-event  (el ev -> boolean)   the type's own handling of a routed event; #t stops it
+;;     #:cursor    (el x y -> cursor/c or #f)   the pointer's shape at a point (element coordinates); #f, the
+;;                                      default, leaves it to the container. A #:cursor property comes first
 ;;     #:edits     (el -> hasheq)       the editing commands (action.rkt's edit/c) it takes, each with whether there
 ;;                                      is anything for it to do now: menus show Copy enabled by it. Its #:on-event
 ;;                                      handles the edit-event of each
@@ -60,11 +62,11 @@
 ;; Each element has a process-unique id, also its accessibility node id, and a key for the view
 ;; layer's matching. The tree belongs to the interface thread.
 (require racket/list racket/string racket/contract/base (for-syntax racket/base racket/syntax)
-         "../property.rkt" "../geom.rkt" (only-in "../theme.rkt" theme?) "../signal.rkt" "../invoker.rkt" "../action.rkt" "../semantics.rkt")
+         "../property.rkt" "../geom.rkt" "../cursor.rkt" (only-in "../theme.rkt" theme?) "../signal.rkt" "../invoker.rkt" "../action.rkt" "../semantics.rkt")
 (provide define-element properties (struct-out element-type-struct) base-type element-types run-callback!
          element? element-id element-type element-key set-element-key! element-parent element-children
          element-size element-bounds set-element-size! set-element-bounds! element-last-c set-element-last-c!
-         element-intrinsic set-element-intrinsic! element-flags element-data element-states
+         element-intrinsic set-element-intrinsic! element-flags element-data element-datum element-states
          element-style-map (rename-out [set-style-map! set-element-style-map!])
          element-owner (rename-out [set-owner! set-element-owner!]) check-free!
          while-attached! settle-life! link!
@@ -86,7 +88,7 @@
 
 (struct element-type (name source props content intrinsic layout paint hit on-event focusable? states
                       role semantics merge-children? exclude-children? rows active-row out-of-flow?
-                      relayout-boundary? repaint-boundary? child-boundaries? damage-differences? edits)
+                      relayout-boundary? repaint-boundary? child-boundaries? damage-differences? edits cursor)
   #:name element-type-struct #:constructor-name element-type*)
 
 (define (type-property c name) (hash-ref (element-type-props c) name #f))
@@ -157,6 +159,9 @@
          ;; of actions and separators, or a thunk that gives such a list, a menu element or #f
          [tooltip #f #:contract (or/c #f string?)]
          [context-menu #f #:contract (or/c #f list? (procedure-arity-includes/c 0))]
+         ;; the pointer's shape over the element and what is in it, or (x y -> shape or #f) for one that differs
+         ;; from place to place; #f: the type's own, or the container's
+         [cursor #f paint #:contract (or/c #f cursor/c (procedure-arity-includes/c 2))]
          ;; what assistive technology, Find and tests are told, beyond the type's own semantics: a
          ;; name; the elements (or their #:key) that label and describe it; whether changes in the
          ;; subtree are announced; the value it stands for, opaque to Rally
@@ -194,7 +199,7 @@
 (define base-type
   (element-type* 'element #f (for/hasheq ([p (in-list base-properties)]) (values (property-spec-name p) p)) #f
           default-intrinsic default-layout (lambda (el g w h) (void)) (lambda (el x y) #t)
-          (lambda (el ev) #f) #f (lambda (el) '()) 'generic-container #f #f #f #f #f #f #f #f #f #f (lambda (el) (hasheq))))
+          (lambda (el ev) #f) #f (lambda (el) '()) 'generic-container #f #f #f #f #f #f #f #f #f #f (lambda (el) (hasheq)) (lambda (el x y) #f)))
 
 ;; An element type: its own properties over the base properties every element has, and its hooks,
 ;; each defaulting to the base's. Element types do not inherit from one another: behaviour two types
@@ -207,13 +212,13 @@
                            #:rows [rows #f] #:active-row [active-row #f] #:out-of-flow? [out-of-flow? #f]
                            #:relayout-boundary? [relayout-boundary? #f] #:repaint-boundary? [repaint-boundary? #f]
                            #:child-boundaries? [child-boundaries? #f] #:damage-differences? [damage-differences? #f]
-                           #:edits [edits #f])
+                           #:edits [edits #f] #:cursor [cursor #f])
   (define (hook who v arity)
     (unless (or (not v) (procedure-arity-includes? v arity))
       (raise-argument-error name (format "a procedure of ~a argument~a for ~a" arity (if (= arity 1) "" "s") who) v)))
   (hook '#:intrinsic intrinsic 1) (hook '#:layout layout 2) (hook '#:paint paint 4) (hook '#:hit hit 3)
   (hook '#:on-event on-event 2) (hook '#:states states 1) (hook '#:semantics semantics 1)
-  (hook '#:edits edits 1) (hook '#:rows rows 1) (hook '#:active-row active-row 1)
+  (hook '#:edits edits 1) (hook '#:cursor cursor 3) (hook '#:rows rows 1) (hook '#:active-row active-row 1)
   (when (procedure? focusable?) (hook '#:focusable? focusable? 1))
   (define base base-type)
   (element-type* name source
@@ -225,7 +230,7 @@
                  focusable? (or states (element-type-states base))
                  (or role (element-type-role base)) semantics merge? exclude? rows active-row out-of-flow?
                  (and relayout-boundary? #t) (and repaint-boundary? #t) (and child-boundaries? #t) (and damage-differences? #t)
-                 (or edits (element-type-edits base))))
+                 (or edits (element-type-edits base)) (or cursor (element-type-cursor base))))
 
 (define-syntax (define-element stx)
   (syntax-case stx ()
@@ -242,10 +247,12 @@
 ;; ---- elements -------------------------------------------------------------------------------------
 
 (struct element (id type [key #:mutable] [parent #:mutable] [kids #:mutable] [appended #:mutable]
-                 locals [style-map #:mutable]
+                 ;; locals: the properties set on it, an immutable table: most elements set two or three
+                 [locals #:mutable] [style-map #:mutable]
                  [states #:mutable] [flags #:mutable]
                  [size #:mutable] [bounds #:mutable] [last-c #:mutable] [intrinsic #:mutable]
-                 [owner #:mutable] data
+                 ;; data*: #f until something is kept of the element (element-data)
+                 [owner #:mutable] [data* #:mutable]
                  [context-cache #:mutable] [boundary? #:mutable]
                  ;; #f, or (cons stamp display-list): what its painter drew when it last ran (root.rkt)
                  [painted #:mutable])
@@ -259,6 +266,17 @@
     (when (string? label) (fprintf port " ~s" (if (> (string-length label) 40) (string-append (substring label 0 40) "...") label)))
     (write-string ">" port)))
 
+;; What is kept of an element besides its properties, by the element's own type and by the engine: a mutable table,
+;; made when it is first asked for. element-datum reads it without making one; what looks at every element uses that,
+;; since most keep nothing (rally #162).
+(define (element-data el)
+  (or (element-data* el)
+      (let ([made (make-hasheq)]) (set-element-data*! el made) made)))
+(define (element-datum el key default)
+  (define data (element-data* el))
+  (if data (hash-ref data key default) default))
+(define (set-local! el name v) (set-element-locals! el (hash-set (element-locals el) name v)))
+
 (define (element-is? v c) (and (element? v) (eq? (element-type v) c)))
 
 (define next-id 0)
@@ -267,8 +285,10 @@
 (define (fresh-element-id) (set! next-id (add1 next-id)) next-id)
 (define (make-element c #:key [key #f])
   (set! next-id (add1 next-id))
-  (element next-id c key #f '() '() (make-hasheq) (hasheq) (seteq*) all-kinds
-           (size 0 0) (rect 0 0 0 0) #f #f #f (make-hasheq) #f #f #f))
+  (element next-id c key #f '() '() (hasheq) (hasheq) (seteq*) all-kinds
+           no-size no-bounds #f #f #f #f #f #f #f))
+(define no-size (size 0 0))
+(define no-bounds (rect 0 0 0 0))
 (define (seteq*) '())
 
 ;; A value given for property name of type c, or a signal's current value, meets the property's
@@ -297,7 +317,7 @@
          (cond
            [(eq? name 'key) (set-element-key! el v)]
            [(and (type-property c name) (signal? v)) (check! name v) (bind-property! el name v)]
-           [(type-property c name) (check! name v) (hash-set! (element-locals el) name v)]
+           [(type-property c name) (check! name v) (set-local! el name v)]
            [else (raise-arguments-error (element-type-name c) (format "no property ~a" name))]))
        (define rest
          (cond
@@ -305,7 +325,7 @@
             (check! (element-type-content c) (car args))
             (if (signal? (car args))
                 (bind-property! el (element-type-content c) (car args))
-                (hash-set! (element-locals el) (element-type-content c) (car args)))
+                (set-local! el (element-type-content c) (car args)))
             (cdr args)]
            [else args]))
        (for ([ch (in-list rest)] #:when ch)
@@ -323,7 +343,7 @@
 ;; without being closed.
 (define (bind-property! el name o)
   (define p (the-property el name))
-  (hash-set! (element-locals el) name (signal-ref o))
+  (set-local! el name (signal-ref o))
   (hash-set! (hash-ref! (element-data el) 'bindings make-hasheq) name o)
   (define wb (make-weak-box el))
   (define (follow! v)
@@ -347,7 +367,7 @@
      (format "the signal bound to #:~a took a value the property does not accept" (property-spec-name p))
      "expected" (unquoted-printing-string (format "~a" (contract-name (property-spec-contract p))))
      "given" v "signal" o)))
-(define (element-binding el name) (hash-ref (hash-ref (element-data el) 'bindings (hasheq)) name #f))
+(define (element-binding el name) (hash-ref (element-datum el 'bindings (hasheq)) name #f))
 ;; A control's own change to a property (a checkbox's checked?, a field's text): it takes effect when
 ;; the property is not bound to a signal (an uncontrolled control). A bound one shows what the
 ;; signal says, so the change shows once the caller's callback stores it.
@@ -439,7 +459,7 @@
      (context-changed!)
      (invalidate-subtree! el (property-spec-affects p))]
     [else (invalidate! el (property-spec-affects p))])
-  (define watchers (hash-ref (element-data el) 'watchers #f))
+  (define watchers (element-datum el 'watchers #f))
   (when watchers
     (for ([w (in-list watchers)] #:when (memq (property-spec-name p) (car w))) ((cdr w)))))
 ;; Runs proc after each change of a property of el's own that names has, however it came (a set, a signal, a
@@ -450,12 +470,12 @@
 (define (set-property! el name v)
   (define p (the-property el name))
   (unless (equal? (hash-ref (element-locals el) name none) v)
-    (hash-set! (element-locals el) name v)
+    (set-local! el name v)
     (changed! el p)))
 (define (clear-property! el name)
   (define p (the-property el name))
   (when (hash-has-key? (element-locals el) name)
-    (hash-remove! (element-locals el) name)
+    (set-element-locals! el (hash-remove (element-locals el) name))
     (changed! el p)))
 
 ;; What a callback property (or a key binding) holds, called through the invoker, exactly once: an
@@ -577,7 +597,7 @@
   (hash-set! (hash-ref! (element-data el) 'links make-hasheq) key l)
   (when (attached? el) (start-link! l)))
 (define (unlink! el key)
-  (define links (hash-ref (element-data el) 'links #f))
+  (define links (element-datum el 'links #f))
   (define l (and links (hash-ref links key #f)))
   (when l (hash-remove! links key) (stop-link! l)))
 (define (start-link! l) (unless (link-stop l) (set-link-stop! l ((link-start l)))))
@@ -588,9 +608,9 @@
 ;; el's subtree joined, or left, a tree that owner holds.
 (define ((through-subtree change-link!) el owner)
   (let walk ([e el])
-    (define links (hash-ref (element-data e) 'links #f))
+    (define links (element-datum e 'links #f))
     (when links (for-each change-link! (hash-values links)))
-    (when (hash-ref (element-data e) 'lives #f) (owner 'life e))
+    (when (element-datum e 'lives #f) (owner 'life e))
     (for-each walk (element-children e))))
 (define join! (through-subtree start-link!))
 (define leave! (through-subtree stop-link!))
@@ -613,7 +633,7 @@
   el)
 ;; For the root, once layout is done: brings el's work in line with whether el is attached.
 (define (settle-life! el)
-  (for ([l (in-list (hash-ref (element-data el) 'lives '()))])
+  (for ([l (in-list (element-datum el 'lives '()))])
     (define running (life-running l))
     (cond
       [(and (attached? el) (not running)) (invoke-callback start-life! l)]
@@ -686,12 +706,12 @@
          (and (not (eq? new none)) (property-same? (type-property c name) v new)))))
 
 ;; The inputs el was last given, or #f for an element its constructor made.
-(define (element-inputs el) (hash-ref (element-data el) 'inputs #f))
+(define (element-inputs el) (element-datum el 'inputs #f))
 
 (define (inputs->element i [within #f])
   (define el (make-element (inputs-type i) #:key (inputs-key i)))
   (for ([(name v) (in-hash (inputs-arguments i))])
-    (if (signal? v) (bind-property! el name v) (hash-set! (element-locals el) name v)))
+    (if (signal? v) (bind-property! el name v) (set-local! el name v)))
   (for ([k (in-list (inputs-children i))])
     (append-child! el (cond [(inputs? k) (inputs->element k within)] [else (release! k within) k])))
   (hash-set! (element-data el) 'inputs i)
@@ -726,7 +746,7 @@
                          (bind-property! el name v)
                          (unless (property-same? p before (signal-ref v)) (changed! el p))]
             [(property-spec-comparable? p) (set-property! el name v)]
-            [else (hash-set! (element-locals el) name v) (changed! el p)]))))
+            [else (set-local! el name v) (changed! el p)]))))
 (define (unbind! el name)
   (when (element-binding el name)
     (hash-remove! (hash-ref (element-data el) 'bindings) name)
@@ -824,7 +844,7 @@
 (define (element-clip-rect el)
   (define b (element-bounds el))
   (define all (rect 0 0 (rect-w b) (rect-h b)))
-  (define part (hash-ref (element-data el) clip-key #f))
+  (define part (element-datum el clip-key #f))
   (if part (rect-intersect all part) all))
 (define (set-element-clip-rect! el r)
   (if r (hash-set! (element-data el) clip-key r) (hash-remove! (element-data el) clip-key)))

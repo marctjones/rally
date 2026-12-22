@@ -11,6 +11,7 @@
 ;;            (control 'close! h)     the person closes h (its close box): queue host-close
 ;;            (control 'title h)      (control 'accessibility h) the updates the bridge was handed
 ;;            (control 'fullscreen h) the index of the screen h fills, or #f
+;;            (control 'cursor h)     the pointer's shape over h
 ;;   #:screens: the displays (screens answers them); default one 1440 x 900 display
 ;;   current-file-choice: what a file dialog answers, a procedure
 ;;       (mode title directory name filters multiple? -> (listof path-string) or #f); default: cancelled
@@ -25,7 +26,7 @@
                                   (values backend? procedure?))]))
 
 (struct twin (id [title #:mutable] [w #:mutable] [h #:mutable] [scale #:mutable] [presents #:mutable]
-              [updates #:mutable] [closed? #:mutable] [fullscreen #:mutable] [restore #:mutable]) #:transparent)
+              [updates #:mutable] [closed? #:mutable] [fullscreen #:mutable] [restore #:mutable] [cursor #:mutable]) #:transparent)
 
 ;; The newest records only, so a long test holds no growing history.
 (define (keep-recent l) (if (> (length l) 64) (take l 64) l))
@@ -46,7 +47,7 @@
                (for ([_ (in-list q)]) (semaphore-try-wait? sema))
                q)
              (lambda (title w h render-now)
-               (define t (twin (length wins) title w h scale0 '() '() #f #f #f))
+               (define t (twin (length wins) title w h scale0 '() '() #f #f #f 'default))
                (set! wins (append wins (list t)))
                t)
              (lambda (t bm damage) (set-twin-presents! t (keep-recent (cons (list bm damage) (twin-presents t)))))
@@ -76,7 +77,8 @@
                        (set-twin-w! t (host-screen-w sc)) (set-twin-h! t (host-screen-h sc))]
                    [else (set-twin-w! t (car (twin-restore t))) (set-twin-h! t (cdr (twin-restore t)))])
                  (set-twin-fullscreen! t i)
-                 (post! (host-resize t (twin-w t) (twin-h t) (twin-scale t)))))))
+                 (post! (host-resize t (twin-w t) (twin-h t) (twin-scale t)))))
+             set-twin-cursor!))
   (define (control msg . args)
     (case msg
       [(post!) (post! (car args))]
@@ -85,6 +87,7 @@
       [(presents) (twin-presents (car args))]
       [(title) (twin-title (car args))]
       [(fullscreen) (twin-fullscreen (car args))]
+      [(cursor) (twin-cursor (car args))]
       [(accessibility) (twin-updates (car args))]
       [(appearance!) (set! mode (car args)) (post! (host-appearance mode))]
       [(resize!)
