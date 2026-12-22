@@ -45,7 +45,7 @@
 ;;       (it gets the keyboard: the app came to the front, or the person clicked it), #f when it stops
 ;;       #:menu-bar? (default #t): whether the window shows the drawn menu bar where the host draws
 ;;       one; #f for a palette or a dialog. On macOS the bar is the application's: ignored there
-;;   (set-app-name! s)       the application's name in the menu bar and the Dock (macOS); call it
+;;   (set-app-name! s)       the application's name: the menu bar and Dock (macOS), recent files (GTK); call it
 ;;                           before the first window opens
 ;;   (window-root w)  (window-close! w)  (window-closed? w)  (window-run-frame! w)
 ;;   (window-placement w)             where w is, for #:placement; in a file with placement->datum and
@@ -224,10 +224,12 @@
   ((headless-control) 'post! (host-text (native-window-handle w) 'commit text 0 0))
   (void))
 
-;; The application's name, before the first window: on Cocoa the process's name (menu bar, Dock);
-;; elsewhere the window titles carry the name
+;; The application's name, before the first window: on Cocoa the process's name (menu bar, Dock), on
+;; GTK the name recent documents are filed under; on Windows the window titles carry it
 (define (set-app-name! s)
-  (when (eq? host 'cocoa) ((dynamic-require cocoa-app-module 'set-app-name!) s))
+  (case host
+    [(cocoa) ((dynamic-require cocoa-app-module 'set-app-name!) s)]
+    [(gtk) ((dynamic-require gtk-backend-module 'gtk-set-app-name!) s)])
   (void))
 
 ;; The headless host's control (test-backend.rkt): post host events, read its windows' presents.

@@ -3270,8 +3270,8 @@ screen. Raises @racket[exn:fail:contract] when there is no such display.}
 @defproc[(set-menu-bar! [bar menu-bar*?]) any]{Shows @racket[bar], made with @racket[menu-bar], as the application's
 menu bar: the system's own on macOS, and one that Rally draws in each window elsewhere. The bar follows the
 @racket[enabled?] signals of its actions. Set another bar to change it.}
-@defproc[(set-app-name! [name string?]) void?]{The name that macOS shows in the menu bar and the Dock. Call it before
-the first window opens. It does nothing on other hosts.}
+@defproc[(set-app-name! [name string?]) void?]{The application's name: macOS shows it in the menu bar and the Dock, and
+GTK files recent documents under it. Call it before the first window opens. It does nothing on Windows.}
 @defproc[(current-host) (or/c 'cocoa 'gtk 'win32 'headless)]{}
 
 @subsection{The loop and timers}
