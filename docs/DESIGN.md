@@ -401,7 +401,13 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   drawn at the size it shows, so its text is sharp.
 - Cairo draws the plain version: fades and moves, no blur, saturation or tint, and it keeps no picture.
 
-**Planned** (13.5): blur of what is already painted (#262), which widens damage by its reach.
+- **Materials** (`material.rkt`, #262): a `background` may be glass over what is painted under the element: a blur, a
+  saturation and a tint, always with a plain fallback. `material-shown` alone decides between them, by high contrast, reduced
+  transparency (`system-look`), the backend's feature `blur`, a popup of the host's, which has nothing under it, and a window
+  with three frames in a row over 40 ms. The root lays the glass and tells the painter through the look, which then has no
+  background; `theme-value` of a material is its fallback, so a painter that knows nothing of glass is right too.
+- Glass reads what the frame holds, so damage that meets a pane, or three sigma round it, grows to all of that (`with-glass`).
+  Glass in a group or a layer finds only what is drawn in that. The default theme has it behind a dialog only.
 
 **Input** (`input.rkt`): host-neutral transparent structs: `pointer-event`, `wheel-event`, `key-event`,
 `focus-event`, `text-event` (an input method's composition or commit), `edit-event` (Copy, Paste, Undo and the like,
