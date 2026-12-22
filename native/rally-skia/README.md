@@ -19,6 +19,13 @@ Apple M5, macOS 27, one thread, 3840 x 2160 pixels at scale 2, medians, Mac 94% 
 
 GPU figures are from a second run on a busier Mac, off screen, without presenting to a window.
 
+## Windows (GitHub's windows-latest, x64, tag skia-trial-1)
+
+The build took 45 s with the ready Rust and Microsoft compiler there and the prebuilt Skia, nothing else installed.
+`rally_skia.dll` is 11.2 MB (5.6 MB compressed). Racket 9.3 loaded it, shaped mixed Latin, Hebrew and Chinese text in
+Segoe UI, drew it and wrote a PDF (`trial/windows.rkt`); a label took 19 us on that machine. Not tried: Windows on ARM,
+Rally itself on it, and a PC without Microsoft's C++ runtime.
+
 ## What it says about the interface
 
 - One call per frame works: `rs_paint(pixels, size, stride, scale, words, count, damage)`. The list is one buffer of f64
