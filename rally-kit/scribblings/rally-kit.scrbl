@@ -96,6 +96,10 @@ them. @racket[value] is a value or a signal of one, and it says what the field i
 a number a number field, or a slider with @racket[#:slider?]; with @racket[#:choices] it is a choice among those. A change by the
 person calls @racket[#:on-change].}
 
+@constructor-entry[(rally/rally-kit/color-picker color-picker) () element?]{Swatches, a slider for each of red, green and
+blue, and the hexadecimal value, all of one colour. @racket[#:value] is a colour or a signal of one, and @racket[#:on-change]
+gets @racket["#RRGGBB"]. @racket[#:colors] gives other swatches, each a name and a colour.}
+
 @section{Messages and places}
 
 @constructor-entry[(rally/rally-kit/info-bar info-bar) ([message (or/c string? signal?)])
