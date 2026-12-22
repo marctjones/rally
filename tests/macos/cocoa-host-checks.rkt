@@ -9,12 +9,10 @@
          "../../controls/simple.rkt" "../../controls/toolbar.rkt" "../../controls/choice.rkt" "../../drag.rkt" "../../elements/popup.rkt" "../../elements/text.rkt" "../../elements/text-field.rkt" "../../elements/slider.rkt" "../../elements/progress.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-ask-choice! native-window-handle native-window-frame-times open-windows)
-         "../host-contract.rkt" "../../host/native/backend.rkt")
+         "../on-screen.rkt" "../host-contract.rkt" "../../host/native/backend.rkt" "support.rkt")
 
-(define cocoa (build-path (let-values ([(d n _) (split-path (variable-reference->module-source (#%variable-reference)))]) d)
-                          'up 'up "host" "cocoa"))
-(define (from file name) (dynamic-require (build-path cocoa file) name))
 
+(unless (on-screen? "the Cocoa host's checks") (exit 0))
 (check-eq? (current-host) 'cocoa "RALLY_HOST=cocoa selects the Cocoa host")
 
 (define _NSPoint (from "ffi.rkt" '_NSPoint))
@@ -42,7 +40,6 @@
 (define _NSUInteger _ulong) (define _NSInteger _long)
 
 ((from "backend.rkt" 'use-private-pasteboard!))   ; the person's clipboard is left alone
-(define (settle [n 6]) (for ([_ (in-range n)]) (run-host-step! #:timeout 0.02)))
 
 ;; the backend meets the host contract, with a clipboard of the checks' own
 (check-host-contract (from "backend.rkt" 'cocoa-backend) #:clipboard? #t)
@@ -339,6 +336,9 @@
   (set-menu-bar! (menu-bar (bar-menu "Edit" edit plain)))
   (define other (text-field "second"))
   (define w3 (open-window (column other) #:width 200 #:height 80 #:theme light-theme))
+  ;; A command is for the window with the keyboard, and for the one in front only while none has it: somebody clicked
+  ;; on a window of the checks, say, so this program is active (#276)
+  (when (tell (tell (objc_lookUpClass "NSApplication") sharedApplication) keyWindow) (tellv (nswin-of (native-window-handle w3)) makeKeyWindow))
   (root-focus! (window-root w3) other) (settle)
   (define (state t open?) (car (menu-item-state t #:open? open?)))
   (check-true (state "cut" #f) "its key is taken, though the application's own is not enabled")
@@ -592,20 +592,6 @@
   (window-close! again))
 
 (define in-atomic-mode? (dynamic-require 'ffi/unsafe/atomic 'in-atomic-mode?))
-;; Mouse events in a window's own coordinates, put in AppKit's queue as the window server puts them, so the loop
-;; AppKit runs while the button is down takes the later ones
-(define (post-mouse! win type x y)
-  (tellv (tell (objc_lookUpClass "NSApplication") sharedApplication) postEvent:
-         (tell NSEvent mouseEventWithType: #:type _NSUInteger type location: #:type _NSPoint (make-NSPoint (exact->inexact x) (exact->inexact y))
-               modifierFlags: #:type _NSUInteger 0 timestamp: #:type _double (/ (current-inexact-monotonic-milliseconds) 1000.0)
-               windowNumber: #:type _NSInteger (tell #:type _NSInteger win windowNumber) context: #f
-               eventNumber: #:type _NSInteger 0 clickCount: #:type _NSInteger 1 pressure: #:type _float 1.0)
-         atStart: #:type _BOOL #f))
-;; Turns the loop until done?, for at most ms
-(define (step-until done? ms)
-  (define limit (+ (current-inexact-monotonic-milliseconds) ms))
-  (let loop () (unless (or (done?) (> (current-inexact-monotonic-milliseconds) limit)) (run-host-step! #:timeout 0.02) (loop))))
-
 ;; Before #155 this never ended: the loop's timers post the events that end the drag.
 (test-case "while a window's edge is dragged, timers and threads run, and the content is drawn at each size (#155)"
   (define painted '())   ; whether each paint of it was in atomic mode
@@ -638,42 +624,45 @@
   (check-true (and (pair? painted) (not (ormap values painted))) "no signal was computed in atomic mode")
   (window-close! w2) (settle))
 
-(test-case "while a native menu is open, timers and threads run (#155)"
-  (define w2 (open-window (column #:grow 1 (text "menu")) #:title "Rally menu" #:width 200 #:height 120 #:theme light-theme))
-  (define v2 (view-of (native-window-handle w2))) (define win2 (nswin-of (native-window-handle w2)))
-  (settle)
-  (define frame ((from "ffi.rkt" 'make-NSRect) (make-NSPoint 20.0 60.0) ((from "ffi.rkt" 'make-NSSize) 120.0 26.0)))
-  (define pop (tell (tell (objc_lookUpClass "NSPopUpButton") alloc) initWithFrame: #:type _NSRect frame pullsDown: #:type _BOOL #f))
-  (for ([s '("One" "Two")]) (tellv pop addItemWithTitle: #:type _NSString s))
-  (tellv v2 addSubview: pop)
-  (define at (tell #:type _NSPoint v2 convertPoint: #:type _NSPoint (make-NSPoint 40.0 72.0) toView: #f))
-  (define (tracking?)
-    (equal? (ns->string (tell (tell (objc_lookUpClass "NSRunLoop") currentRunLoop) currentMode)) "NSEventTrackingRunLoopMode"))
-  (define-values (ticks over?) (values 0 #f))
-  (define (close-menu!) (unless over? (set! over? #t) (tellv (tell pop menu) cancelTracking)))
-  ;; until enough have run, and not for a set time, in which a busy machine runs few
-  (define (tick!)
-    (when (tracking?) (set! ticks (add1 ticks)))
-    (if (> ticks 10) (close-menu!) (call-after 10 tick!)))
-  (tick!)
-  (post-mouse! win2 1 (NSPoint-x at) (NSPoint-y at))
-  (call-after 4000 close-menu!)
-  (step-until (lambda () over?) 5000)
-  (settle)
-  (check-true (> ticks 10) (format "~a timers while the menu was open" ticks))
-  ;; again with the program idle: this thread waits, so the only other one is asleep whenever a turn comes
-  (settle 30)   ; the first menu has faded
-  (define woken 0)
-  (define other (thread (lambda ()
-                          (let loop ()
-                            (sleep 0.01)
-                            (when (tracking?) (set! woken (add1 woken)))
-                            (when (< woken 20) (loop)))
-                          (tellv (tell pop menu) cancelTracking))))
-  (post-mouse! win2 1 (NSPoint-x at) (NSPoint-y at))
-  (check-not-false (sync/timeout 5 other) "a sleeping thread woke while the menu was open")
-  (settle)
-  (window-close! w2) (settle))
+;; While a native menu is open: native-menu-checks.rkt, apart, because a menu shows on the screen (#309).
+
+;; ---- nothing on the screen (#309) ---------------------------------------------------------------------
+
+;; Under RALLY_HIDDEN=1 a window has all that one on the screen has, but shows nothing.
+(when (equal? (getenv "RALLY_HIDDEN") "1")
+  (test-case "RALLY_HIDDEN: windows, popups and sheets are on the display, transparent, and get frames (#309)"
+    (define c (choice '("One" "Two" "Three" "Four" "Five" "Six" "Seven" "Eight") #:name "Pick"))
+    (define w2 (open-window (column #:padding 8 #:align 'start c (progress #:name "Busy" #:value #f)) #:title "Rally hidden"
+                            #:width 200 #:height 60 #:theme light-theme))
+    (define win2 (nswin-of (native-window-handle w2)))
+    (define NSApp (tell (objc_lookUpClass "NSApplication") sharedApplication))
+    (define (shown)
+      (define all (tell NSApp windows))
+      (for*/list ([i (in-range (tell #:type _NSUInteger all count))]
+                  [n (in-value (tell all objectAtIndex: #:type _NSUInteger i))]
+                  #:when (tell #:type _BOOL n isVisible))
+        n))
+    (define (check-hidden what)
+      (for ([n (in-list (shown))])
+        (check-true (< 0 (tell #:type _double n alphaValue) 0.01) (format "~a: ~a" what (ns->string (tell n className))))
+        (check-true (tell #:type _BOOL n ignoresMouseEvents) what)))
+    (settle)
+    (check-hidden "a window")
+    (check-not-false (tell win2 screen) "it is on a display")
+    (check-true (bitwise-bit-set? (tell #:type _NSUInteger win2 occlusionState) 1) "AppKit counts it as visible")
+    (define before (length (native-window-frame-times w2)))
+    (settle 60)
+    (check-true (> (length (native-window-frame-times w2)) (+ before 10)) "what moves goes on")
+    (root-focus! (window-root w2) c) (root-key! (window-root w2) 'key-down #\space) (settle)
+    (check-equal? (length (popups-of (native-window-handle w2))) 1)
+    (check-hidden "a popup")
+    (root-key! (window-root w2) 'key-down 'escape) (settle)
+    (ask-choice w2 "Hidden?" '("OK") void)
+    (settle 20)
+    (check-not-false (tell win2 attachedSheet))
+    (check-hidden "a sheet")
+    (tellv win2 endSheet: (tell win2 attachedSheet)) (settle 20)
+    (window-close! w2) (settle)))
 
 ;; ---- the text view (#123) ----------------------------------------------------------------------------
 

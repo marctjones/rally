@@ -403,14 +403,12 @@
     (set-ivar! nswin owner w)
     (set! windows (cons w windows))
     (promote-to-gui!)
-    (bring-forward! nswin)
+    (show! nswin)
     ;; once it is on the screen: Stage Manager moves a window as it appears, and one moved is no longer zoomed
     (when (window-options-maximized? o) (tellv nswin zoom: #f))
-    (when owner
-      (tellv (window-ns-window owner) addChildWindow: nswin ordered: #:type _NSInteger NSWindowAbove))
+    (when owner (show-child! nswin (window-ns-window owner)))
     (tellv nswin makeFirstResponder: view)
     w))
-(define NSWindowAbove 1)
 ;; A RallyView as nswin's content.
 (define (add-view! nswin frame)
   (define view (tell (tell RallyView alloc) initWithFrame: #:type _NSRect frame))
@@ -426,10 +424,8 @@
   (tellv view addTrackingArea: ta)
   (tellv ta release)
   view)
-(define (bring-forward! nswin)
-  (if no-activate? (tellv nswin orderFrontRegardless) (tellv nswin makeKeyAndOrderFront: #f)))
 (define (to-front! w)
-  (unless (window-closed? w) (with-autorelease (bring-forward! (window-ns-window w)))))
+  (unless (window-closed? w) (with-autorelease (show! (window-ns-window w)))))
 
 ;; AppKit's y goes up from the main display's bottom left; a place is from its own display's top left, y down.
 (define (place! nswin o)
@@ -566,7 +562,7 @@
     (present-bitmap! (popup-presenter p) bm damage)
     (unless (popup-on? p)
       (set-popup-on?! p #t)
-      (tellv (window-ns-window (popup-window p)) addChildWindow: (popup-ns-panel p) ordered: #:type _NSInteger NSWindowAbove))))
+      (show-child! (popup-ns-panel p) (window-ns-window (popup-window p))))))
 (define (popup-close! p)
   (define w (popup-window p))
   (when (memq p (window-popups w))

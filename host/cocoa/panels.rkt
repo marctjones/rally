@@ -14,7 +14,7 @@
 ;;       first rightmost; default the index of the button Return presses (or #f for none); done is
 ;;       called once with the chosen index (or #f, which a sheet ended without a button gives)
 ;;   (filter-extensions filters) -> (values extensions any-allowed?)   (pure; tested on every OS)
-(require ffi/unsafe racket/list racket/string "ffi.rkt" (only-in "app.rkt" no-activate?))
+(require ffi/unsafe racket/list racket/string "ffi.rkt" (only-in "app.rkt" show! show-panel!))
 (provide begin-file-panel! begin-alert! filter-extensions)
 
 (import-class NSObject NSOpenPanel NSSavePanel NSURL NSArray NSAlert)
@@ -79,10 +79,7 @@
                    (let ([p (url->path-string (tell panel URL))]) (and p (list p)))))))
       (release panel)
       (done (and (pair? paths) paths)))
-    (define handler (completion-block finished))
-    (if ns-window
-        (tellv panel beginSheetModalForWindow: ns-window completionHandler: #:type _pointer handler)
-        (tellv panel beginWithCompletionHandler: #:type _pointer handler))))
+    (show-panel! panel panel ns-window (completion-block finished))))
 
 (define NSAlertFirstButtonReturn 1000)
 
@@ -103,9 +100,7 @@
       (done (and (<= 0 i) (< i (length buttons)) i)))
     (cond
       [ns-window
-       (tellv alert beginSheetModalForWindow: ns-window
-              completionHandler: #:type _pointer
-              (completion-block finished))]
+       (show-panel! alert (tell alert window) ns-window (completion-block finished))]
       [else
        ;; No window to attach a sheet to: the alert's own window is shown as any window is, so the host's loop
        ;; goes on, where runModal would run AppKit's until the answer (#75). Its buttons answer to us.
@@ -123,7 +118,7 @@
          (tellv b setAction: #:type _SEL (selector answered:)))
        (tellv alert layout)
        (tellv ns-window center)
-       (if no-activate? (tellv ns-window orderFrontRegardless) (tellv ns-window makeKeyAndOrderFront: #f))])))
+       (show! ns-window)])))
 
 ;; The alerts standing in windows of their own: the target of the buttons -> what a response does.
 (define standing (make-hash))
