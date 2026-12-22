@@ -20,7 +20,7 @@
 ;; Each element is made from inputs (private/element.rkt) of the type private/view-kinds.rkt names, so it is the
 ;; element the constructor would make. Two kinds of field, 'check and 'choice, are controls made of
 ;; several elements (checkbox, choice); their constructors make those.
-(require racket/contract/base racket/list
+(require racket/contract/base racket/list racket/set
          "../action.rkt" "../input.rkt" "../item-source.rkt" "../layout.rkt" "../property.rkt" "../signal.rkt"
          "../private/element.rkt" "../private/view-values.rkt" "../private/view-kinds.rkt"
          "../elements/button.rkt" "../elements/image.rkt" "../elements/signal-view.rkt"
@@ -179,12 +179,16 @@
 ;; What v asks of a property a person can change too: the 'same as the last description did; an 'echo
 ;; of a value reported, which is no request; or to 'set it.
 (define (asks was v self name)
-  (define x (given v name unset))
+  (define x (asked v name))
   (define waiting (member x (hash-ref (live-reported self) name '())))
-  (cond [(and was (equal? x (given (node-description was) name unset))) 'same]
+  (cond [(and was (equal? x (asked (node-description was) name))) 'same]
         [waiting (hash-set! (live-reported self) name (cdr waiting)) 'echo]
         [else (hash-remove! (live-reported self) name) 'set]))
 (define unset (string->uninterned-symbol "unset"))
+;; What v gives for a property, to compare: the keys of the rows chosen are a set, whatever their order.
+(define (asked v name)
+  (define x (given v name unset))
+  (if (and (eq? name 'selected-keys) (list? x)) (list->set x) x))
 
 ;; ---- from a description's properties to an element's arguments -------------------------------------------
 
@@ -201,13 +205,22 @@
   (define list? (memq k '(list table)))
   (define (report id value) (on-event (view-event id key value)))
   (define (changed id name x) (reported! self name x) (report id x))
-  ;; what an action or a key in a list is about: the selected row
-  (define (report-selection id) (report id (and list? (property (live-element self) 'selected))))
+  ;; what an action or a key in a list is about: the selected row, or the rows chosen where several can be
+  (define (report-selection id)
+    (define el (live-element self))
+    (report id (cond [(not list?) #f]
+                     [(eq? (property el 'selection) 'many) (set->list (property el 'selected-keys))]
+                     [else (property el 'selected)])))
   (define (callback name id)
     (case name
       [(action) (lambda () (report id #f))]
       [(on-select) (lambda (it) (changed id 'selected (item-key it)))]
+      [(on-select-keys) (lambda (keys)
+                          (reported! self 'selected-keys keys)
+                          (report id (set->list keys)))]
       [(on-activate) (lambda (it) (report id (item-key it)))]
+      ;; as #:sorted takes it, so a description can give it back as it is
+      [(on-sort) (lambda (column direction) (report id (cons column direction)))]
       [(on-expand) (lambda (it open?)
                      (reported! self 'expanded (property (live-element self) 'expanded))
                      (report id (list (item-key it) open?)))]
@@ -240,6 +253,7 @@
               [(choice) args]                      ; its selection, in render-control
               [(check) (hash-set args 'checked? (shared name 'checked? (lambda () x)))]
               [else (hash-set args 'value (shared name 'value (lambda () (cond [(not x) ""] [number-field? (number->string x)] [else x]))))])]
+           [(selected-keys) (hash-set args name (shared name name (lambda () (list->set x))))]
            [(checked? selected expanded) (hash-set args name (shared name name (lambda () x)))]
            [else (hash-set args name x)])])))
   (define keys (given v 'keys (hash))) (define actions (given v 'actions '()))

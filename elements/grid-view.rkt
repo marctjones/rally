@@ -32,7 +32,8 @@
 ;;   Return, Shift-Return        commit and move down or up;  Tab, Shift-Tab: commit, move right, left
 ;;   Mod-Return                  commit the text to every selected cell
 ;;   Alt-Return                  a line break in the cell;  Escape: cancel
-;;   the pointer in it           the caret, a word, all of it at a third click, a selection by dragging
+;;   the pointer in it           the caret, a word, all of it at a third click, a selection by dragging; a press on
+;;                               the selection drags its text, and text dropped there goes in (rally #337)
 ;;   the field's keys            text-field.rkt's: the caret, the selection, Mod-C, Mod-V, Mod-Z ...
 ;; A shortcut the editor does not use commits the edit and goes on to the application (Mod-S saves
 ;; what was typed). A click elsewhere, or the focus leaving the grid, commits too.
@@ -56,10 +57,10 @@
 ;; 'cell nodes (and 'column-header and 'row-header ones), each with its row and column index, the
 ;; actions 'select and, when editable, 'set-value.
 (require racket/contract/base racket/match racket/math racket/string racket/list
-         "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../root.rkt" "../input.rkt" "../private/paste.rkt"
+         "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../root.rkt" "../input.rkt" "../private/paste.rkt" "../private/text-drag.rkt"
          "../grid-source.rkt" (only-in "../signal.rkt" signal-observe! signal-peek) "../field-model.rkt" (only-in "../accessibility.rkt" vnode) "../private/scroll-bar.rkt"
          (only-in "../look.rkt" text-size fit-text draw-label! box-pad-x)
-         "../controls/base.rkt" (only-in "text-field.rkt" draw-text-input! text-input-edit text-input-key text-input-arrow text-input-scroll text-input-press text-input-drag line-break-symbols))
+         "../controls/base.rkt" (only-in "text-field.rkt" draw-text-input! text-input-edit text-input-key text-input-arrow text-input-scroll text-input-hit text-input-on-selection? text-input-press text-input-drag line-break-symbols))
 (define index/c exact-nonnegative-integer?)
 (provide grid-view grid-view-type
          (contract-out
@@ -410,7 +411,7 @@
 (define (set-edit! el v)
   (define before (grid-view-draft el))
   (if v (hash-set! (data el) 'edit v) (hash-remove! (data el) 'edit))
-  (unless v (hash-remove! (data el) 'composition) (hash-remove! (data el) 'edit-scroll))
+  (unless v (hash-remove! (data el) 'composition) (hash-remove! (data el) 'edit-scroll) (forget-drags! el))
   (invalidate! el '(paint accessibility))
   (define after (grid-view-draft el))
   (unless (equal? before after)
@@ -597,9 +598,12 @@
                      (if (eq? (grid-source-cell-kind (src el) r c) 'header) bold font)))))))
 
 (define (on-pointer-down el e)
-  (claim-press! el)
   (define x (view-x-of el e)) (define y (event-y e))
-  (cond [(on-bar? el x y) (when (eq? (pointer-event-button e) 'left) (bar-press! el x y)) #t]
+  (define held? (and (eq? (pointer-event-button e) 'left) (= (pointer-event-clicks e) 1) (not (mod? e 'shift)) (on-draft-selection? el x y)))
+  (release-selection! el)
+  (unless held? (claim-press! el))
+  (cond [held? (hold-selection! el) #t]
+        [(on-bar? el x y) (when (eq? (pointer-event-button e) 'left) (bar-press! el x y)) #t]
         [else (on-cell-pointer-down el e x y)]))
 (define (on-cell-pointer-down el e x y)
   (define shift? (mod? e 'shift))
@@ -678,13 +682,15 @@
     [(copy cut paste select-all undo redo) (and (element-enabled? el) (on-edit-command el e))]
     [(pointer-down) (on-pointer-down el e)]
     [(pointer-move) (on-pointer-move el e)]
-    [(pointer-up) (hash-remove! (data el) 'drag) (when (scroll-bar-release! el) (invalidate! el '(paint))) #t]
+    [(pointer-up) (when (release-selection! el) (press-editor! el (view-x-of el e) 1 #f))
+                  (hash-remove! (data el) 'drag) (when (scroll-bar-release! el) (invalidate! el '(paint))) #t]
     [(click) (on-click el e)]
     [(wheel)
      (scroll-to-y! el (+ (scroll-y el) (* wheel-step (wheel-event-dy e))))
      (scroll-to-x! el (+ (scroll-x el) (* wheel-step (wheel-event-dx e))))
      #t]
-    [(blur) (grid-view-commit! el) (invalidate! el '(paint)) #f]
+    ;; a draft whose text is on its way elsewhere waits for the end of that: line-of
+    [(blur) (unless (dragged-out? el) (grid-view-commit! el)) (invalidate! el '(paint)) #f]
     [(focus) (invalidate! el '(paint)) #f]
     [else #f]))
 
@@ -835,6 +841,21 @@
   (when cr
     (proc (vector-ref e 2) s font (hash-ref (data el) 'edit-scroll #f)
           (max 0 (- (editor-width el s font cr) (* 2 box-pad-x))) (- x (rect-x cr) box-pad-x))))
+;; Whether (x, y) is on the draft's selection as it was last drawn.
+(define (on-draft-selection? el x y)
+  (and (element-enabled? el) (not (on-bar? el x y)) (on-editor? el x y) (hash-ref (data el) 'selection-drawn? #f)
+       (in-editor el x text-input-on-selection?)))
+;; The draft, for dragging its text and dropping text on it: private/text-drag.rkt.
+(define (line-of el)
+  (text-line (lambda () (let ([e (edit el)]) (and e (vector-ref e 2))))
+             (lambda (x) (in-editor el (- x (view-x el)) (lambda (st s font scroll w x) (text-input-hit s font scroll w x))))
+             (lambda (st) (place-in-editor! el st 'before))
+             (lambda () (hash-ref (data el) 'composition #f))
+             'keep
+             (lambda () (grid-view-commit! el))))
+(define (drop-of el)
+  (and (grid-view-editing? el)
+       (text-line-drop el (line-of el) #:at? (lambda (x y) (let ([x (- x (view-x el))]) (and (not (on-bar? el x y)) (on-editor? el x y)))))))
 (define (place-in-editor! el st side)
   (hash-set! (data el) 'affinity side)
   (update-draft! el st))
@@ -882,7 +903,9 @@
       (lambda ()
         (draw-text-input! g ew (rect-h cr) shown* scroll a b caret
                           box (element-look el 'editor-selection) box
-                          #:focused? (active? el) #:marked marked #:affinity affinity))))
+                          #:focused? (active? el) #:marked marked #:affinity affinity
+                          #:drop-at (and (not comp) (drop-mark el))))))
+  (hash-set! (data el) 'selection-drawn? (and (active? el) (not comp) (< from to)))
   (hash-set! (data el) 'caret-rect
              (rect (+ (view-x el) (rect-x cr) (rect-x caret-rect)) (+ (rect-y cr) (rect-y caret-rect))
                    (rect-w caret-rect) (rect-h caret-rect))))
@@ -980,10 +1003,14 @@
   #:intrinsic intrinsic
   #:paint paint
   #:on-event on-event
+  #:drag (lambda (el x y) (drag-selection el (line-of el)))
+  #:drop drop-of
   #:cursor (lambda (el x y)
              (define d (and (has-state? el 'pressed) (hash-ref (data el) 'drag #f)))
              (cond [d (case (vector-ref d 0) [(resize) 'col-resize] [(text) 'text] [else 'default])]
-                   [(and (not (on-bar? el x y)) (on-editor? el (- x (view-x el)) y)) 'text]
+                   [(selection-held? el) 'default]
+                   [(and (not (on-bar? el x y)) (on-editor? el (- x (view-x el)) y))
+                    (if (on-draft-selection? el (- x (view-x el)) y) 'default 'text)]
                    [(and (< y (heading-h el)) (not (on-bar? el x y)) (edge-at el x)) 'col-resize]
                    [else 'default]))
   #:edits (lambda (el)

@@ -41,7 +41,7 @@
                      rally/dock-layout rally/elements/dock))
 @; Its own evaluator: rally/describe's item and the names of the other examples stay apart.
 @(define data-ev (make-base-eval))
-@(data-ev '(require racket/place rally/signal rally/action rally/invoker rally/element rally/elements/signal-view
+@(data-ev '(require racket/place racket/match racket/list rally/signal rally/action rally/invoker rally/element rally/elements/signal-view
                     rally/host/headless rally/theme/default
                     rally/describe rally/controls/description-view rally/controls/place-view))
 @; Its own evaluator too, and environment: the host is chosen from RALLY_HOST the first time it is used.
@@ -655,9 +655,11 @@ state whose selection reaches to @racket[x].}
                            [to exact-nonnegative-integer?] [caret exact-nonnegative-integer?] [look hash?] [selected-look hash?] [placeholder-look hash?]
                            [#:placeholder placeholder string? ""] [#:focused? focused? any/c #f]
                            [#:marked marked (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)) #f]
-                           [#:affinity affinity affinity/c 'after]) rect?]{The painter of a line being edited: @racket[s]
+                           [#:affinity affinity affinity/c 'after]
+                           [#:drop-at drop-at (or/c #f (cons/c exact-nonnegative-integer? affinity/c)) #f]) rect?]{The painter of a line being edited: @racket[s]
 with the characters from @racket[from] to @racket[to] selected. @racket[scroll] is what @racket[text-input-scroll] gave.
-@racket[marked] is the part an input method is still composing, which is underlined. The result is the caret's place, which an
+@racket[marked] is the part an input method is still composing, which is underlined. @racket[drop-at] is where text dragged over the line would go, a position and its
+@tech{affinity}, which is marked as a caret is. The result is the caret's place, which an
 element keeps under @racket['caret-rect] in its @racket[element-data] for the input method's window.}
 
 @subsection{Steppers}
@@ -1306,7 +1308,8 @@ shortcut modifier with an arrow goes to the edge of the data; Home, End, Page Up
 and the shortcut modifier with A select as in a spreadsheet. Return edits the active cell keeping
 its text, and typing (or an input method) edits it replacing its text, in an editor over the cell.
 While editing, Return and Tab commit and move, the shortcut modifier with Return commits to every
-selected cell, Alt-Return breaks the line and Escape cancels. Delete reports the selection to
+selected cell, Alt-Return breaks the line and Escape cancels. The editor's selected text can be dragged to another
+place in it, or out of it, and text dropped on the editor goes in there; a cell that is not being edited takes none. Delete reports the selection to
 @racket[on-clear].
 
 The grid changes no data: an edit is a @racket[cell-edit] handed to @racket[on-edit], which
@@ -4311,6 +4314,9 @@ assistive technology reads.}
 @deftogether[(@defproc[(list/data [items (listof item?)] [#:key key plain-data? #f]
                                   [#:selected selected plain-data? #f]
                                   [#:on-select on-select (or/c #f symbol?) #f]
+                                  [#:selection selection (or/c 'one 'many) 'one]
+                                  [#:selected-keys selected-keys (listof plain-data?) '()]
+                                  [#:on-select-keys on-select-keys (or/c #f symbol?) #f]
                                   [#:on-activate on-activate (or/c #f symbol?) #f]
                                   [#:expanded expanded any/c]
                                   [#:on-expand on-expand (or/c #f symbol?) #f]
@@ -4319,12 +4325,25 @@ assistive technology reads.}
                                    [#:columns columns (listof (or/c string? column/c))]
                                    [#:selected selected plain-data? #f]
                                    [#:on-select on-select (or/c #f symbol?) #f]
+                                   [#:selection selection (or/c 'one 'many) 'one]
+                                   [#:selected-keys selected-keys (listof plain-data?) '()]
+                                   [#:on-select-keys on-select-keys (or/c #f symbol?) #f]
                                    [#:on-activate on-activate (or/c #f symbol?) #f]
+                                   [#:sorted sorted (or/c #f (cons/c exact-nonnegative-integer? (or/c 'ascending 'descending))) #f]
+                                   [#:on-sort on-sort (or/c #f symbol?) #f]
                                    [#:actions actions (listof action-data?) '()]) description?])]{
 A @racket[list-view] of @racket[items]; a tree when an item has children. A table shows each item's
 label and cells under @racket[columns], each a title, or a title, a width and how it is aligned, as @racket[column/c] has them. Items are named by their
 keys: @racket[selected] is one, and so is the value of an event. @racket[actions] are the context menu,
-and their shortcuts work while the list has the focus.}
+and their shortcuts work while the list has the focus.
+
+With @racket[on-sort] a table can be sorted by a press on a heading. The event's value is a pair of the column's index and
+@racket['ascending] or @racket['descending]. The table does not sort: sort the items, and describe the table again with
+them and with that pair as @racket[sorted], which puts the mark after the heading.
+
+With @racket['many] for @racket[selection] several rows can be chosen, as in a @racket[list-view]. @racket[selected-keys]
+is a list of their keys, and so is the value of an @racket[on-select-keys] event; the order means nothing. The value of an
+event from @racket[actions] or @racket[#:keys] is then such a list too, in place of the one selected row's key.}
 @defproc[(form/data [#:key key plain-data? #f] [field description?] ...) description?]{Fields, one below the
 other, with their labels in a column of their own.}
 
@@ -4346,7 +4365,8 @@ copying the row gives; without it, the label.}
               @defproc[(item-children [i item?]) any/c])]{What the item was given.}
 @defproc[(action-data [id symbol?] [title string?] [#:keys keys list? '()] [#:enabled? enabled? boolean? #t]
                       [#:checked? checked? (or/c 'none boolean?) 'none] [#:icon icon (or/c #f icon-name?) #f])
-         action-data?]{Something to do with the selected row. Its event's value is that row's key. With a boolean
+         action-data?]{Something to do with the selected row. Its event's value is that row's key, or a list of keys where
+several rows can be chosen. With a boolean
 for @racket[checked?] it is a check item in the row's menu, on or off: the description says which, and a new
 description changes it. @racket[icon] is shown before its title.}
 @deftogether[(@defproc[(action-data? [v any/c]) boolean?]
@@ -4412,6 +4432,30 @@ every common property.}
 (void (signal-set! described (boxes 4)))
 (eq? new-message (cadr (element-children (signal-view-child view))))
 (eval:error (render-view (text/data 7)))]
+
+A table that is sorted by its headings:
+
+@examples[#:eval data-ev
+(define (people by)
+  (define rows '(("Ada" 36) ("Bob" 7) ("Cy" 52)))
+  (define sorted
+    (match by
+      [#f rows]
+      [(cons 0 _) (sort rows string<? #:key car)]
+      [(cons 1 _) (sort rows < #:key cadr)]))
+  (table/data (for/list ([r (if (and by (eq? (cdr by) 'descending)) (reverse sorted) sorted)])
+                (item (car r) (car r) #:cells (list (number->string (cadr r)))))
+              #:columns '("Name" ("Age" 60 end)) #:row-height 20
+              #:sorted by #:on-sort 'sort))
+(define by (signal #f))
+(define table
+  (description-view (signal-map people by)
+             #:on-event (lambda (e) (match e [(view-event 'sort _ value) (signal-set! by value)]))))
+(define table-window (make-headless table #:width 200 #:height 100 #:theme light-theme))
+(code:comment "a click on the second heading")
+(void (headless-click! table-window 170 10))
+(signal-peek by)
+(map item-key (hash-ref (description-properties (people (signal-peek by))) 'items))]
 
 @subsection{Showing a view from another place}
 @declare-exporting[rally/description]

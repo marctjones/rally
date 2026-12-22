@@ -912,8 +912,7 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
   key as written and a key as pressed into one chord, for `#:keys`, the menu bar and described views alike (#163).
   What the keys do in a text is one table per system there (`default-text-keymap`, #40), which the text field, the
   grid's cell editor and the text view share. `current-key-os` is the one place that says whose conventions hold.
-- A submenu (#79) is data too: `(submenu label item ...)`, to any depth, an item wherever an action or a
-  command is one. In a drawn menu its row shows a menu of its own, an overlay beside the row, while it is
+- A submenu (#79) is data too: `(submenu label item ...)`, to any depth, an item wherever an action is one. In a drawn menu its row shows a menu of its own, an overlay beside the row, while it is
   highlighted; Right, Return or a click goes in, Left or Escape comes out one level, and a command at any depth
   closes the chain, each menu telling its opener. The macOS menu bar keeps a nested `NSMenu` per submenu and
   updates it in place; a toolbar shows a button that opens the menu. Windows shows the commands flat (#194).
@@ -1155,7 +1154,11 @@ Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to bu
   a `list-view` with columns, not a `grid-view`: its rows are items, and editing a cell is not in the vocabulary.
 - `controls/description-view.rkt` draws a description, or a signal of them, through inputs (section 6, #146), matching
   children by key and then by order. An equal description touches nothing. What happens comes back as
-  `(view-event id key value)`; for a list's actions and keys the value is the selected row's key.
+  `(view-event id key value)`; for a list's actions and keys the value is the selected row's key, or with
+  `#:selection 'many` a list of the chosen rows' keys.
+- **Sorting and choosing several rows** (#291) divide the work as `list-view` does. A press on a table's heading is an
+  event whose value is `(column . direction)`, what `#:sorted` takes; the description's author sorts the items and
+  describes the table again. `#:selected-keys` is a list, since a set is not plain data, and is compared as a set.
 - **A malformed description changes nothing.** The whole of it is checked first; the error names where it is wrong
   and goes to the invoker, and the last good view stays.
 - **A late answer does not undo typing.** What a person changes shows at once and is reported. A description that
@@ -1201,7 +1204,7 @@ are as sections 4 and 5 say, and `tools/engine-bench.rkt` gives the same times a
 
 They are in section 3's table.
 
-### The first stable release (#29, decided by Marc 2026-12-22; not built)
+### The first stable release (#29, decided by Marc 2026-12-22; built)
 
 - **What is promised.** Only the settled parts: they stay the same until the next major version. The newest parts, views
   as data and undo queues, are in the release and marked "may still change".
@@ -1220,7 +1223,12 @@ They are in section 3's table.
   one of them where it requires it.
 - **The text package** is called `rally-text`.
 
-The renames and the split into those modules are listed on #29.
+- **What `rally` holds** (#341). What an application gives, makes or asks for. What only the author of a control reads of an
+  action, a key, a transition or a drag is in `rally/element`; what only a host or a menu itself uses is internal. A contract
+  is exported where an entry of the manual needs its name.
+- **How names are made** (#341). A painter is `draw-<what>!`. A value for one area whose own word is general says the area:
+  `dock-split-edit`, `color-over`, `gutter-mark`, `style-rule`. A menu bar, a drawn menu, a toolbar and a submenu take the
+  same entries: actions, `menu-separator` and `submenu`. The old and new names are listed on #341.
 
 ## 12. Open
 

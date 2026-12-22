@@ -130,6 +130,7 @@
   ;; the shared painters and the parts of a text input are an author's
   ("controls/" "^draw-" rally/element settled)
   ("elements/" "^draw-" rally/element settled)
+  ("elements/text-field.rkt" "^text-input-(hit|on-selection[?])$" internal)   ; for private/text-drag.rkt's lines
   ("elements/text-field.rkt" "^text-input-" rally/element settled)
   ;; a canvas that draws text as the controls do (demo/apps/minesweeper.rkt): until the painters have one home
   ("look.rkt" "^(draw-label!|text-size|fit-text|ink)$" rally/draw may-change)

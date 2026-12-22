@@ -5,7 +5,8 @@
 (require rackunit racket/list "../../host/window.rkt" "../../controls/simple.rkt" "../../layout.rkt"
          "../../theme/default.rkt" "../../system-look.rkt" (only-in "../../private/test-kit.rkt" wait-until) (only-in "../../theme.rkt" set-theme-source! theme-axis) (only-in "../../controls/base.rkt" element-look look-ref) "../../menu-bar.rkt" "../../root.rkt" "../../geom.rkt" "../../private/element-author.rkt"
          "../../elements/menu-strip.rkt" "../../host/native/backend.rkt" (except-in "../../host/native/driver.rkt" set-event-wrapper!)
-         (only-in "../../elements/text-field.rkt" text-field text-field-value))
+         (only-in "../../elements/text-field.rkt" text-field text-field-value)
+         (only-in "../../signal.rkt" signal signal-set!) (only-in "../../elements/signal-view.rkt" signal-view))
 
 (check-eq? (current-host) 'headless)
 (define w (open-window (column (text "x")) #:title "headless" #:width 200 #:height 100 #:theme light-theme))
@@ -44,6 +45,23 @@
   (choose-file #f 'open (lambda (ps) (set! cancelled ps)))
   (for ([_ (in-range 10)] #:break (not (eq? cancelled 'none))) (run-host-step! #:timeout 0.05))
   (check-false cancelled))
+
+(test-case "focus! finds the element's window, and is told the window of an element that is not shown yet"
+  (define more? (signal #f))
+  (define first (text-field "a"))
+  (define second (text-field "b"))
+  (define fw (open-window (column first (signal-view more? (lambda (on?) (if on? second (text "none"))))) #:title "focus" #:theme light-theme))
+  (turns 2)
+  (focus! first)
+  (check-eq? (root-focused (window-root fw)) first)
+  (check-exn #rx"in no window yet" (lambda () (focus! second)))
+  (signal-set! more? #t)
+  (focus! second fw)
+  (headless-window-type! fw "x")
+  (turns 2)
+  (check-eq? (root-focused (window-root fw)) second)
+  (check-equal? (list (text-field-value first) (text-field-value second)) '("a" "bx"))
+  (window-close! fw))
 
 (test-case "set-window-title! changes the title bar's text"
   (set-window-title! w "notes.md")
