@@ -370,8 +370,10 @@
 ;; ---- popups ---------------------------------------------------------------------------------------
 ;; A GtkPopover without its look, its arrow and its own idea of when to close. GDK places it, on Wayland the compositor,
 ;; by popup-position's rules: flip, then slide. Its parent is the window and not the drawing area: what a popover hears,
-;; its parents hear too, and the area would hear each press twice.
-(struct gpop (window popover area store [at #:mutable] [open? #:mutable] callbacks) #:authentic)
+;; its parents hear too, and the area would hear each press twice. A Wayland compositor takes no anchor outside the parent's
+;; surface, so the parent of one whose anchor is on another popup, past the window's edge, is that popup.
+;; parent: a gpop, or #f for the window; at: where it is and size: how large, in the window's content.
+(struct gpop (window parent popover area store [at #:mutable] [size #:mutable] [open? #:mutable] callbacks) #:authentic)
 (define (gtk-window-popup-widgets gw) (map gpop-popover (gwin-popups gw)))
 
 (define (strip-popovers!)
@@ -384,6 +386,15 @@
   (define r (placement-screen (window-place gw)))
   (values (rect-w r) (rect-h r)))
 
+;; The popup that has the anchor when the window's content does not: the newest, which is on top.
+(define (parent-of gw anchor)
+  (define (has? x y w h)   ; to the point: GDK places in whole points
+    (and (<= (- x 1) (rect-x anchor)) (<= (rect-right anchor) (+ x w 1)) (<= (- y 1) (rect-y anchor)) (<= (rect-bottom anchor) (+ y h 1))))
+  (and (not (has? 0 0 (gwin-w gw) (gwin-h gw)))
+       (for/first ([p (in-list (gwin-popups gw))]
+                   #:when (has? (car (gpop-at p)) (cdr (gpop-at p)) (car (gpop-size p)) (cdr (gpop-size p))))
+         p)))
+
 (define (popup-open! gw anchor w h placement direction)
   (define callbacks (box '()))
   (parameterize ([current-keep callbacks])
@@ -391,7 +402,8 @@
      (lambda ()
        (define popover (gtk_popover_new))
        (define area (gtk_drawing_area_new))
-       (define p (gpop gw popover area (new-store CAIRO_FORMAT_ARGB32) '(0 . 0) #t callbacks))
+       (define parent (parent-of gw anchor))
+       (define p (gpop gw parent popover area (new-store CAIRO_FORMAT_ARGB32) '(0 . 0) '(0 . 0) #t callbacks))
        (gtk_widget_add_css_class popover "rally-popup")
        (gtk_popover_set_autohide popover #f)
        (gtk_popover_set_has_arrow popover #f)
@@ -401,7 +413,7 @@
         area (cb (lambda (a cr cw ch data) (when (store-surface (gpop-store p)) (draw-store (gpop-store p) cr))) draw-type) #f #f)
        (hear-pointer! gw area (gtk_gesture_click_new) (lambda () (values (car (gpop-at p)) (cdr (gpop-at p)))) void)
        (connect! popover "closed" closed-type (lambda (w data) (when (gpop-open? p) (post! (host-popups-dismissed gw)))))
-       (gtk_widget_set_parent popover (gwin-window gw))
+       (gtk_widget_set_parent popover (if parent (gpop-popover parent) (gwin-window gw)))
        (set-gwin-popups! gw (cons p (gwin-popups gw)))
        (aim! p anchor w h placement direction)
        (gtk_popover_popup popover)
@@ -412,21 +424,32 @@
          (connect! s "layout" layout-type
                    (lambda (s w h data)
                      (when (gpop-open? p)
-                       (define was (gpop-at p))
-                       (note-place! p)
-                       (unless (equal? was (gpop-at p)) (post! (host-popup-moved gw)))))))
+                       ;; those on it move with it, and an older one is noted before what is on it
+                       (define popups (reverse (gwin-popups gw)))
+                       (define was (map gpop-at popups))
+                       (for-each note-place! popups)
+                       (unless (equal? was (map gpop-at popups)) (post! (host-popup-moved gw)))))))
        p))))
 (define (popup-place! p anchor w h placement direction)
-  (call-as-atomic (lambda ()
-                    (aim! p anchor w h placement direction)
-                    (gtk_popover_present (gpop-popover p))
-                    (note-place! p))))
+  (when (gpop-open? p)
+    (call-as-atomic (lambda ()
+                      (aim! p anchor w h placement direction)
+                      (gtk_popover_present (gpop-popover p))
+                      (note-place! p)))))
 
+;; Where the content's corner is in the widget the popup belongs to, in that widget's points.
+(define (content-corner p)
+  (define gw (gpop-window p)) (define parent (gpop-parent p))
+  (cond
+    [parent (define-values (left top) (gtk_widget_compute_point (gpop-area parent) (gpop-popover parent)))
+            (values (- left (car (gpop-at parent))) (- top (cdr (gpop-at parent))))]
+    [else (gtk_widget_compute_point (gwin-area gw) (gwin-window gw))]))
 ;; Tells GTK where the popup goes and how large it is.
 (define (aim! p anchor w h placement direction)
-  (define gw (gpop-window p)) (define popover (gpop-popover p))
+  (define popover (gpop-popover p))
   (define rtl? (eq? direction 'rtl))
-  (define-values (left top) (gtk_widget_compute_point (gwin-area gw) (gwin-window gw)))
+  (define-values (left top) (content-corner p))
+  (set-gpop-size! p (cons w h))
   ;; a rectangle has at least one point's extent: for a pointer, the point whose corner is the pointer's
   (define-values (x y aw ah)
     (if (eq? placement 'pointer)
@@ -440,11 +463,11 @@
   (gtk_widget_set_valign popover GTK_ALIGN_START))
 ;; Where GDK put it, in the window's content.
 (define (note-place! p)
-  (define gw (gpop-window p)) (define popover (gpop-popover p))
+  (define popover (gpop-popover p)) (define parent (gpop-parent p))
   (define s (gtk_native_get_surface popover))
   (when s
-    (define-values (left top) (gtk_widget_compute_point (gwin-area gw) (gwin-window gw)))
-    (define-values (sx sy) (gtk_native_get_surface_transform (gwin-window gw)))
+    (define-values (left top) (content-corner p))
+    (define-values (sx sy) (gtk_native_get_surface_transform (if parent (gpop-popover parent) (gwin-window (gpop-window p)))))
     (define-values (px py) (gtk_native_get_surface_transform popover))
     (set-gpop-at! p (cons (- (+ (gdk_popup_get_position_x s) px) sx left) (- (+ (gdk_popup_get_position_y s) py) sy top)))))
 
@@ -454,6 +477,7 @@
   (when (gpop-open? p)
     (set-gpop-open?! p #f)
     (define gw (gpop-window p))
+    (for ([q (in-list (gwin-popups gw))] #:when (eq? (gpop-parent q) p)) (popup-close! q))   ; GTK wants them gone first
     (set-gwin-popups! gw (remq p (gwin-popups gw)))
     (call-as-atomic (lambda ()
                       (gtk_popover_popdown (gpop-popover p))
