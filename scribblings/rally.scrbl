@@ -3150,7 +3150,7 @@ before it opens a window, lays out text or makes a picture: text that one has la
 Skia needs a library that Rally does not come with. To install it already built, give @exec{raco pkg install} the address of
 the file for your computer, here a Mac with Apple silicon:
 
-@commandline{raco pkg install https://github.com/marctjones/rally/releases/download/libraries-0.2/rally-skia-aarch64-macosx.zip}
+@commandline{raco pkg install https://github.com/marctjones/rally/releases/download/rally-native-0.6.1/rally-skia-aarch64-macosx.zip}
 
 The others end in @tt{x86_64-macosx}, @tt{x86_64-linux} and @tt{aarch64-linux} (both need glibc 2.35 or later),
 @tt{win32-x86_64} and @tt{win32-arm64}. To build it instead, run @exec{cargo build --release} in Rally's folder
@@ -5778,7 +5778,7 @@ The bridge on Linux and Windows. It hands each update to @hyperlink["https://acc
 To install it already built, give @exec{raco pkg install} the address of the file for your computer, here a Linux one on
 Intel or AMD:
 
-@commandline{raco pkg install https://github.com/marctjones/rally/releases/download/libraries-0.2/rally-accesskit-x86_64-linux.zip}
+@commandline{raco pkg install https://github.com/marctjones/rally/releases/download/rally-native-0.6.1/rally-accesskit-x86_64-linux.zip}
 
 The others end in @tt{aarch64-linux}, @tt{win32-x86_64} and @tt{win32-arm64}. To build it instead, run
 @exec{cargo build --release} in @filepath{native/rally-accesskit}.
