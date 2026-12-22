@@ -16,7 +16,7 @@
 ;; for a preview that follows typing.
 (require racket/contract/base
          "../element.rkt" "../signal.rkt" "../invoker.rkt" "../elements/signal-view.rkt" "base.rkt")
-(provide (contract-out [task-view (unconstrained-domain-> signal-view?)]))
+(provide task-view)
 
 ;; kind: 'pending, 'done (value: what the work gave) or 'failed (value: what it raised)
 (struct outcome (kind value) #:transparent)
@@ -24,19 +24,18 @@
 (define no-input (string->uninterned-symbol "no-input"))
 
 (define task-view
-  (control-procedure 'task-view signal-view-type '(#:pending #:done #:failed #:keep-last?)
+  (control-procedure 'task-view signal-view-type
+    (properties [pending #f #:required #:contract (takes/c (-> (or/c element? inputs?)))]
+                [done #f #:required #:contract (takes/c (-> any/c (or/c element? inputs?)))]
+                [failed #f #:required #:contract (takes/c (-> any/c (or/c element? inputs?)))]
+                [keep-last? #f])
     (lambda (opts pass input work)
-      (define (option kw arity)
-        (define v (hash-ref opts kw (lambda () (raise-arguments-error 'task-view (format "needs ~a, a procedure that gives a view" kw)))))
-        (unless (and (procedure? v) (procedure-arity-includes? v arity))
-          (raise-arguments-error 'task-view (format "~a takes ~a argument~a" kw arity (if (= arity 1) "" "s")) "given" v))
-        v)
       (unless (signal? input) (raise-argument-error 'task-view "signal?" 0 input work))
       (unless (and (procedure? work) (procedure-arity-includes? work 1))
         (raise-argument-error 'task-view "(-> any/c any/c)" 1 input work))
-      (define pending (option '#:pending 0))
-      (define done (option '#:done 1))
-      (define failed (option '#:failed 1))
+      (define pending (hash-ref opts '#:pending))
+      (define done (hash-ref opts '#:done))
+      (define failed (hash-ref opts '#:failed))
       (define keep-last? (hash-ref opts '#:keep-last? #f))
       ;; the last run that finished: (cons its input, its outcome)
       (define finished (signal (cons no-input waiting) #:equal? eq?))

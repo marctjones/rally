@@ -140,7 +140,7 @@ An element type is an immutable descriptor, made by `define-element`:
 ```racket
 (define-element dial
   #:properties (properties [value 0.0 paint accessibility #:contract (real-in 0 1)]
-                           [on-change #f #:contract (callback/c 1)])
+                           [on-change #f #:contract (or/c #f (takes/c (-> real? any)))])
   #:role 'slider
   #:focusable? #t
   #:intrinsic (λ (el) (size 48.0 48.0))
@@ -159,9 +159,12 @@ type's properties and hooks.
 The constructor takes properties as keywords and children as positional arguments; `#f` children are dropped, a
 non-element first argument sets the content property, and an unknown keyword is an error. Each value, or a
 signal's current value, is checked against its property's flat contract, blaming the caller. Because the
-constructor is a `make-keyword-procedure` wrapper, DrRacket, the language server and Scribble see only
-`(arity-at-least 0)`. #34 and the review make `define-element` emit a real keyword function with a generated
-`->*` contract through `contract-out`, from the same property table.
+constructor is a `make-keyword-procedure` wrapper, DrRacket and the language server see only
+`(arity-at-least 0)`. It carries its contract instead (`private/constructor.rkt`, #34): a `->*` with every keyword, made
+from the property table, which `value-contract` gives. It is not wrapped around the constructor, which checks each value
+against the same property contracts itself. A control's own keywords are properties too, so `control-procedure`
+makes the same kind of constructor. The manual's entry for a constructor is made from it
+(`scribblings/constructor-entry.rkt`), so its keywords, contracts and defaults are the code's.
 
 ### Properties: three sources and context
 
