@@ -145,17 +145,17 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 
 | Layer | What | Modules |
 | --- | --- | --- |
-| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `print-page.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/metal.rkt`, `private/shaped-text.rkt`, `cairo/`, `skia/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `platform-lib.rkt`, `private/recovery.rkt`, `private/one-copy.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt` |
+| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `print-page.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/metal.rkt`, `private/shaped-text.rkt`, `cairo/`, `skia/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `platform-lib.rkt`, `private/recovery.rkt`, `private/one-copy.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt`, the door's format and its client `private/door-wire.rkt`, `door-link.rkt` |
 | 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, what a text's decorations say (section 11, C2), and what a host service is | `property.rkt`, `drag.rkt`, `host/service.rkt`, `host/print-service.rkt`, `clipboard.rkt`, `text-span.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `settings.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/look-properties.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `items.rkt`, `arriving.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `private/inspection.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `describe.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `private/text-drag.rkt`, `controls/description-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `controls/text-area.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/dialog.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens, and a tree as pages of paper | `theme/default.rkt`, `theme/fluent-tokens.rkt`, `pages.rkt` |
-| 8 Windows | the host facade, and what a program does with files and printers | `host/window.rkt`, `host/application.rkt`, `host/documents.rkt`, `host/print.rkt` |
-| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `live.rkt`, which runs an application while it is written, `inspector.rkt`, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/`, `demo/apps/` and `demo/tutorial/` |
+| 8 Windows | the host facade, and what a program does with files and printers | `host/window.rkt`, `host/application.rkt`, `host/documents.rkt`, `host/print.rkt`, the door for scripts `host/door.rkt` |
+| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `live.rkt`, which runs an application while it is written, `inspector.rkt`, the door's public modules `door.rkt` and `door-client.rkt`, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/`, `demo/apps/` and `demo/tutorial/` |
 
 Layers 6 and 7 are unused. The test checks three more rules: the top-level modules (all but `main.rkt`,
-`info.rkt`, `test.rkt`, `live.rkt` and `inspector.rkt`) never require `host/`; nothing in the repository, tests and tools included, requires racket/gui (GTK 4
+`info.rkt`, `test.rkt`, `live.rkt`, `inspector.rkt` and `door.rkt`) never require `host/`; nothing in the repository, tests and tools included, requires racket/gui (GTK 4
 cannot share a process with racket/gui's GTK 3); and `controls/` defines no element type.
 
 The modules the redesign adds get their layers in section 11.
@@ -1625,3 +1625,27 @@ the host the regions. Rally draws the glass over its own content; only a backend
 more opaque tint. High contrast, reduced transparency, a host or backend without the effect, or frames repeatedly over
 budget select the fallback, by one pure function. A tint keeps a text contrast of 4.5:1 over black and over white. Until
 a measurement at 4K holds the typing budget, the default theme uses Rally's glass only over still content.
+
+### 13.6 The door for scripts and models (#366; built, never run)
+
+`host/door.rkt` (public as `rally/door`) lets a program open a door: a script or a model in another process reads the
+windows' semantic trees and runs their actions. `door-link.rkt` (public as `rally/door-client`) is a client that loads
+nothing else of Rally. The manual's chapter (`scribblings/door.scrbl`) has the format and says what a client can do.
+
+- **One source.** A door serves `window-node`, the tree the accessibility bridge sends, and runs that tree's actions.
+  A client can see and do what a person with a screen reader can. There is no second description of a control.
+- **Off unless opened.** Nothing listens until the program calls `open-door` with the windows it shows. No
+  environment variable or setting opens one.
+- **The same person, the same machine.** The door listens on `127.0.0.1` only, and the first line must carry a token of
+  256 random bits, kept in a file that is its owner's alone from the moment it exists. This is one way for macOS,
+  Linux and Windows; a Unix socket would not exist on Windows and is not in Racket's base. The format is lines of JSON
+  and not HTTP, so a page in a browser cannot speak it.
+- **Passwords.** For a node with the state `protected` the door sends no value, text, selection or length, and leaves
+  it out of the text of what is above it. The door enforces this itself and does not rely on the field's dots, which
+  say how many characters there are. Such a field can be set. What a node presents is never sent.
+- **Versioned.** `door-version` is in the door's file, the hello and every tree. A door refuses a version it does not
+  speak and says which it does.
+- **On the interface thread.** Each request runs in `call-now`, so it reads a whole tree.
+
+Not built: telling a client that something changed (it reads the tree again), keys and the pointer (only actions), and
+an adapter that offers a door to a model as tools.

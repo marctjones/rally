@@ -17,7 +17,9 @@
   (rally/draw "draw.rkt" "what a canvas paints: the drawing layer, colours, icons, geometry, paragraphs of text")
   (rally/element "element.rkt" "someone who makes a new kind of element: define-element, layout, events, semantics, styles")
   (rally/test "test.rkt" "tests: the headless host, handles by role and name, the accessibility tree")
-  (rally/description "description.rkt" "an interface sent as data, and the views that show it"))
+  (rally/description "description.rkt" "an interface sent as data, and the views that show it")
+  (rally/door "door.rkt" "a program that lets scripts and models read its windows and act in them")
+  (rally/door-client "door-client.rkt" "a script outside the program: it finds a door, reads the windows and acts in them"))
 
  (moves
   ("main.rkt" "private/drawing-and-look.rkt")
@@ -98,6 +100,9 @@
   ("describe.rkt" rally/description may-change)
   ("controls/description-view.rkt" rally/description may-change)
   ("controls/place-view.rkt" rally/description may-change)
+  ;; the door for scripts and models (#366): new
+  ("host/door.rkt" rally/door may-change)
+  ("door-link.rkt" rally/door-client may-change)
   ;; Rally's own
   ("main.rkt" internal)                 ; replaced by the facade
   ("rally-text/" internal)              ; the text package: reached through rally/editor, and a package of its own later

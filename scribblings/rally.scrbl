@@ -4928,6 +4928,8 @@ It is drawn at the next frame:
 (perform (property (signal-view-child remote) 'action))
 (place-channel-get theirs)]
 
+@include-section["door.scrbl"]
+
 @section[#:tag "not-public"]{Modules that are not public}
 
 What follows is required by path within the @racket[rally] collection: by Rally itself, by a window backend, or by a tool. None of it is in the six public modules, and any of it may change.
