@@ -118,6 +118,8 @@
      [(not xdotool?) (skip "pointer and keys: xdotool is not installed (or this is Wayland)")]
      [else
       (define wid (sh "xdotool search --name 'Rally GTK checks' | head -1"))
+      ;; without a window manager nothing gives the keyboard back to this window when a test above closes one of its own
+      (sh "xdotool windowfocus ~a" wid) (run 200)
       (test-case "real pointer and key events reach the tree"
         (define-values (bx by) (centre ok))
         (sh "xdotool mousemove --window ~a ~a ~a click 1" wid bx by) (run 300)

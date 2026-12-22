@@ -296,7 +296,7 @@
   (headless-click! hl 30 10)
   (headless-click! hl 30 10)
   (headless-click! hl 180 10)
-  (headless-click! hl 130 10)                ; a column with no heading asks nothing
+  (headless-click! hl 118 10)                ; a column with no heading asks nothing (it spans 108 to 128)
   (check-equal? (reverse asked) '((0 ascending) (0 descending) (2 ascending)))
   ;; the headings are told, the sorted one with its direction, and can be pressed
   (define headings (filter (lambda (n) (eq? (first n) 'column-header)) (fifth (accessibility-tree el))))

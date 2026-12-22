@@ -48,9 +48,14 @@
                   (properties [draw #f paint #:incomparable #:contract (or/c #f (takes/c (-> gfx? real? real? hash? any)))]
                               [on-pointer #f #:contract (or/c #f (takes/c (-> event? any)))]
                               [on-key #f #:contract (or/c #f (takes/c (-> key-event? any)))]
-                              [focus-ring? #t paint #:contract boolean?]))
+                              [focus-ring? #t paint #:contract boolean?]
+                              [aspect #f measure #:contract (or/c #f (>/c 0))]))
   #:content 'draw
-  #:intrinsic (lambda (el) (size 16 16))
+  ;; with an aspect, as high as its style's control-height, so that a theme sizes it, and that many times as wide
+  #:intrinsic (lambda (el)
+                (define aspect (property el 'aspect))
+                (define h (if aspect (look-ref (element-look el) 'control-height) 16))
+                (size (* (or aspect 1) h) h))
   #:paint (lambda (el g w h)
             (define d (property el 'draw))
             (when d (perform d g w h (element-look el)))
