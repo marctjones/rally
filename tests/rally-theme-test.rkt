@@ -122,7 +122,7 @@
                 "a theme with no shadow role draws none"))
 
 (test-case "high contrast has flat lines and no shadows"
-  (for ([(name v) (in-hash (theme-effects high-contrast-theme))]) (check-true (or (null? v) (is-a? v color%)) (format "~a" name)))
+  (for* ([t (in-list (list high-contrast-theme (fluent-theme #:scheme 'high-contrast-light)))] [(name v) (in-hash (theme-effects t))]) (check-true (or (null? v) (is-a? v color%)) (format "~a" name)))
   (check-true (gradient? (theme-value light-theme 'control-line))))
 
 ;; ---- the theme switch ---------------------------------------------------------------------------------

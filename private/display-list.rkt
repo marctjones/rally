@@ -3,7 +3,7 @@
 ;; internal to Rally: how the root replays an element that did not change. A test asserts on what an
 ;; element draws by reading its list here, as data, instead of on pixels.
 ;;
-;;   (element-display-list el)  what el's painter draws now, at its size, under its theme: a list of
+;;   (element-display-list el)  what el draws now, below its children and then above, at its size, under its theme: a list of
 ;;                              operations, each a list that starts with its name (gfx.rkt lists them).
 ;;                              A colour is a string "#rrggbb" (with a fourth pair for an alpha below
 ;;                              1), a gradient or a shadow a list of its fields, a font is (font face size weight), an image is the symbol image,
@@ -26,7 +26,7 @@
 
 (define (element-kept-display-list el)
   (define kept (element-painted el))
-  (and kept (map readable (cdr kept))))
+  (and kept (map readable (painted-ops kept))))
 
 (define (call-with-replay-check thunk)
   (define stale '())
@@ -45,21 +45,14 @@
           [else v])))
 
 (define (element-display-list el)
-  (define b (element-bounds el))
-  (define recorder (recording-gfx (measure-gfx)))
-  (call-with-theme (element-theme el)
-                   (lambda ()
-                     (define bd (property el 'backdrop))
-                     (when bd (bd el recorder (rect-w b) (rect-h b)))
-                     ((element-type-paint (element-type el)) el recorder (rect-w b) (rect-h b))))
-  (map readable (recorded recorder)))
+  (map readable (painted-ops (call-with-theme (element-theme el) (lambda () (record-element el (measure-gfx)))))))
 
 (define (element-replayed? el)
   (and (element-painted el) (not (flag? el 'paint)) (not (flag? el 'repaint))
        (let up ([a (element-parent el)])
          (or (not a)
              (and (element-painted a) (not (flag? a 'paint))
-                  (>= (car (element-painted el)) (car (element-painted a)))
+                  (>= (painted-stamp (element-painted el)) (painted-stamp (element-painted a)))
                   (up (element-parent a)))))))
 
 (define (readable op [path (lambda (p) 'path)])

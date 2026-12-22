@@ -621,9 +621,7 @@
                (draw-focus-ring* g (+ rx 1) 5 (- rw 2) (- rh 10) look)
                (draw-focus-ring* g 5 (+ ry 3) (- w 10) (- rh 6) look)))]))
     (when (< (- i top) (vector-length first-keys)) (vector-set! first-keys (- i top) (source-row-key r))))
-  (define (paint-rows)
-    (for ([i (in-range top end)]) (paint-row i))
-    (paint-drop-mark! el g w looks))
+  (define (paint-rows) (for ([i (in-range top end)]) (paint-row i)))
   ;; a first row that shows in part is cut at the headings (the list's own bounds cut the last)
   (if (positive? (header-h el))
       (call-with-clip g 0 (header-h el) w (max 0 (- h (header-h el))) paint-rows)
@@ -847,14 +845,19 @@
                       (invoke-callback (row-drop-on-drop d) e action
                                        (and (car at) (source-row-item (rows-ref (list-view-rows el) (car at)))) (cadr at)))))))
 
-;; The mark of where a drop would go: a line between rows, from the row's indent, or a frame round the row.
-(define (paint-drop-mark! el g w looks)
-  (define at (hash-ref (element-data el) 'drop-at #f))
+;; The mark of where a drop would go, above the rows' own elements: a line between rows, from the row's indent, or a
+;; frame round the row, cut below the headings.
+(define (paint-drop-mark el g w h)
+  (define at (element-datum el 'drop-at #f))
+  (when at
+    (define color (look-ref (element-look el 'indicator) 'background (look-ref (element-look el) 'foreground)))
+    (define top (header-h el))
+    (if (car at)
+        (call-with-clip g 0 top w (max 0 (- h top)) (lambda () (mark-row el g w at color)))
+        (stroke-rounded-rect! g color 2 3 3 (- w 6) (- h 6) 4))))
+(define (mark-row el g w at color)
   (define rs (list-view-rows el))
-  (define color (look-ref (hash-ref looks 'indicator) 'background (look-ref (hash-ref looks 'look) 'foreground)))
   (cond
-    [(not at) (void)]
-    [(not (car at)) (stroke-rounded-rect! g color 2 3 3 (- w 6) (- (rect-h (element-bounds el)) 6) 4)]
     [(and (< (car at) (rows-count rs)) (< (caddr at) (rows-count rs)))
      (define rr (row-rect el (caddr at)))
      (define x0 (+ 4 (* indent (source-row-depth (rows-ref rs (car at))))))
@@ -1142,6 +1145,7 @@
   #:intrinsic intrinsic
   #:layout layout
   #:paint paint
+  #:paint-over paint-drop-mark
   #:drag drag-at
   #:drop drop-of
   #:on-event on-event
