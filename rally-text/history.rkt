@@ -60,8 +60,9 @@
 ;; groups: the newest node of each source and group, so that a step whose group is spread over several nodes is known.
 ;; memo: the plans known for it.
 (struct history (nodes current next root queues limit groups memo) #:transparent)
-;; A change and the one that takes it back, #f where that is no longer known.
-(struct held (change back) #:transparent)
+;; A change and the one that takes it back, #f where that is no longer known. count: how
+;; many changes it is composed of.
+(struct held (change back count) #:transparent)
 ;; What Undo of a queue, or Redo, would do. ids: the edits, newest first. change: what to apply to the current value.
 ;; empty: edits newer than those, not undone, with nothing left to do. obstacle: the step in the way, and then no change.
 (struct plan (ids change empty obstacle) #:transparent)
@@ -107,22 +108,26 @@
 
 ;; ---- carrying the steps through the background ------------------------------------------------------
 
-;; pending, newest first, with o after it. The two newest become one where that loses nothing (change-joins?), such as
-;; what a program types. So that a program may edit all day, of more than `most-pending` the two oldest become one in any
-;; case; without its reverse, for that would have to hold all it is made of. It is then passed as well as it can be.
+;; pending, newest first, with o after it. Two become one where that loses nothing (change-joins?), such as what a program
+;; types; but only two of like size, so that however many there have been, a change is composed with few of them and few
+;; are left. So that a program may edit all day, of twice `most-pending` the older half becomes one in any case; without
+;; its reverse, for that would have to hold all it is made of. It is then passed as well as it can be.
 (define most-pending 100)
 (define (pend pending o)
   (match pending
-    [(list* (held c0 (? values back0)) older)
-     #:when (and (held-back o) (change-joins? c0 (held-change o)) (change-joins? (held-back o) back0))
+    [(list* (held c0 (? values back0) n0) older)
+     #:when (and (<= n0 (held-count o)) (held-back o) (change-joins? c0 (held-change o)) (change-joins? (held-back o) back0))
      (define c (change-compose c0 (held-change o)))
      (define back (change-compose (held-back o) back0 (held-change o)))
      (cond [(not (and c back)) (cons o pending)]
            [(and (change-empty? c) (change-empty? back)) older]
-           [else (cons (held c back) older)])]
-    [_ (define-values (newer oldest) (if (>= (length pending) most-pending) (split-at-right (cons o pending) 2) (values '() '())))
-       (define c (and (pair? oldest) (change-compose (held-change (cadr oldest)) (held-change (car oldest)))))
-       (if c (append newer (list (held c #f))) (cons o pending))]))
+           [else (pend older (held c back (+ n0 (held-count o))))])]
+    [_ (define all (cons o pending))
+       (define-values (newer older) (if (>= (length all) (* 2 most-pending)) (split-at all most-pending) (values all '())))
+       ;; the oldest, which may be long, is composed last
+       (define c (and (pair? older)
+                      (for/fold ([c (held-change (car older))]) ([o (in-list (cdr older))]) (and c (change-compose (held-change o) c)))))
+       (if c (append newer (list (held c #f (for/sum ([o (in-list older)]) (held-count o))))) all)]))
 
 ;; id's value changed by what os hold, oldest first: the steps that meet there hold them, but for the step to `except`.
 (define (hold h id os except)
@@ -141,8 +146,8 @@
      (cond
        [(change-empty? back) h]     ; it changed nothing, as in history-record
        [else
-        (define h2 (hold h (history-current h) (list (held c back)) #f))
-        (define (carry known again) (carry-plans h2 known (held c back) v* 'background (lambda (q) #f) again))
+        (define h2 (hold h (history-current h) (list (held c back 1)) #f))
+        (define (carry known again) (carry-plans h2 known (held c back 1) v* 'background (lambda (q) #f) again))
         (with-plans h2 (carry (memo-undos (history-memo h)) plan-undo) (carry (memo-redos (history-memo h)) plan-redo))])]))
 
 ;; c, moved past what os hold, oldest first, and each of those changes as it is after c; #f and #f when that cannot be
@@ -191,8 +196,8 @@
          [v (define-values (across* back) (change-apply passed v))
             ;; without what it may carry of the changes it was made from
             (define-values (_v c*) (change-apply back across*))
-            (loop c* back later across* (cons (held o* o-back) far))]
-         [else (loop passed #f later #f (cons (held o* o-back) far))])])))
+            (loop c* back later across* (cons (held o* o-back (held-count o)) far))]
+         [else (loop passed #f later #f (cons (held o* o-back (held-count o)) far))])])))
 (define (value-after c v) (let-values ([(v* _) (change-apply c v)]) v*))
 
 ;; ---- the path, and what on it is undone -------------------------------------------------------------
@@ -350,7 +355,7 @@
       (define n (and id (node h id)))
       (define-values (go far*) (if n (pass (hnode-changes n) (append (reverse (hnode-pending n)) far)) (values #f #f)))
       (cond [(not go) #f]
-            [(change-empty? go) (loop (next (struct-copy history h [current id])) (map (lambda (c) (held c #f)) far*) (cons id taken))]
+            [(change-empty? go) (loop (next (struct-copy history h [current id])) (map (lambda (c) (held c #f 1)) far*) (cons id taken))]
             [else (reverse (cons id taken))])))
   (if (eq? v no-value) (estimated) (from-value)))
 
@@ -447,7 +452,7 @@
        (define id (history-current h2))
        (define last-step (node h2 id))
        (define (own? q) (wants? q source))
-       (define (carry known again) (if laid? (hasheq) (carry-plans h2 known (held c inverse) v* id own? again)))
+       (define (carry known again) (if laid? (hasheq) (carry-plans h2 known (held c inverse 1) v* id own? again)))
        (define-values (undos redos)
          (for/fold ([undos (carry (memo-undos (history-memo h)) plan-undo)] [redos (carry (memo-redos (history-memo h)) plan-redo)])
                    ([q (in-list (history-queues h))] #:when (own? q))
@@ -569,5 +574,7 @@
 
 ;; For the tests: h as if no plan had been asked for.
 (module+ private
-  (provide without-plans)
+  (provide without-plans waiting)
+  ;; how many changes in the background wait at the current step
+  (define (waiting h) (length (hnode-pending (node h (history-current h)))))
   (define (without-plans h) (with-plans h)))

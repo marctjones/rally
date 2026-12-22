@@ -228,6 +228,21 @@
 
 ;; ---- editor states: sources, groups, labels and text properties --------------------------------------
 
+;; #329: a program that edits all day, in one place or in many, leaves little to pass.
+(test-case "few changes wait for the next undo, however many a program made"
+  (define (program n edit-at)     ; -> the document after the person typed "me" and the program made n edits
+    (for/fold ([d (edit (start (make-string 5000 #\a) #:queues (list mine)) 'person 0 0 "me")]) ([i (in-range n)])
+      (define-values (from to new) (edit-at i))
+      (edit d 'program from to new)))
+  (for ([edit-at (list (lambda (i) (values (+ 10 i) (+ 10 i) "x")) (lambda (i) (define p (+ 10 (* 3 i))) (values p p "x"))
+                       (lambda (i) (values 10 11 "")) (lambda (i) (define p (+ 10 (* 3 i))) (values p (add1 p) "bc")))]
+        [most '(11 11 11 200)])
+    (define d (program 1000 edit-at))
+    (check-true (<= 1 (waiting (doc-h d)) most) (format "~a wait" (waiting (doc-h d))))
+    (define u (undo d))
+    (check-equal? (str u) (substring (str d) 2))
+    (check-equal? (str (redo u)) (str d))))
+
 ;; #223: a menu bar asks after every frame, while others' steps come. rebases: how many were asked of the kind.
 (define rebases 0)
 (struct counted (n)
