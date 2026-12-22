@@ -571,6 +571,8 @@ runs without a screen reader's support and `accesskit-available?` says why.
   `rally/test` (`test.rkt`), for Rally's tests and an application's. It reads the tree the accessibility bridge sends, and
   clicks through the pointer's own hit test, so a test cannot press what is scrolled away or covered. It acts alike on the
   offscreen host and on a window of the headless window host. New tests of controls use it, not coordinates.
+  Its `wait-until` blocks on what can change the tree (posted signals, deadlines, the host's events), so no test sleeps or
+  polls to see something come; `test-theme` has the bundled Inter and one system's measures, for tests of sizes (#45).
 
 ## 11. The core redesign's changes
 

@@ -17,10 +17,16 @@
 ;;   (act! h 'expand [arg])                   an action of the node, as assistive technology asks for it
 ;;   (semantics-snapshot t)                   the tree as a list to read and compare; (check-semantics-snapshot t list)
 ;;
+;;   (wait-until t ok? #:what "the answer" #:on evt)  frames, as things happen, until (ok?) holds; -> what it returned.
+;;                                            It blocks on what can change the tree, and never polls. The timeout is a
+;;                                            guard: running into it is an error
+;;   test-theme                               a #:theme whose fonts and measures are the same on every system
+;;
 ;; Each act runs the frames it asks for before it returns.
 (require racket/contract/base racket/list racket/pretty racket/string rackunit
          "geom.rkt" "accessibility.rkt" "accessibility-bridge.rkt" "keys.rkt" "private/element.rkt" "root.rkt"
          "host/headless.rkt" "host/window.rkt"
+         "signal.rkt" "theme.rkt" "fonts.rkt" (only-in "theme/default.rkt" fluent-theme)
          (only-in "host/native/driver.rkt" native-window? native-window-handle)
          (only-in "host/native/backend.rkt" host-pointer))
 
@@ -46,6 +52,8 @@
   [press! (-> place/c key-spec/c void?)]
   [type! (-> place/c string? void?)]
   [act! (->* (handle? symbol?) (any/c) void?)]
+  [wait-until (->* (target? (-> any/c)) (#:what string? #:timeout (>/c 0) #:on evt?) any/c)]
+  [test-theme (-> theme?)]
   [semantics-snapshot (-> place/c list?)]))
 
 ;; said: the node as it was found, for the message when it is gone
@@ -200,6 +208,40 @@
   (define f (hash-ref actions action))
   (if f (f arg) (root-focus! (root-of (handle-target h)) (handle-element h)))
   (settle! (handle-target h)))
+
+
+;; ---- waiting ----------------------------------------------------------------------------------------
+
+(define (wait-until t ok? #:what [what "what the test waits for"] #:timeout [timeout 10] #:on [on never-evt])
+  (define end (+ (current-inexact-milliseconds) (* 1000 timeout)))
+  (define (sleep-until-something! seconds)
+    (cond
+      [(headless? t)
+       (define due (root-next-deadline (headless-root t)))
+       (sync/timeout seconds signals-posted-evt on (if due (alarm-evt due) never-evt))
+       (root-tick! (headless-root t) (current-inexact-milliseconds))]
+      [else
+       ;; the host's loop waits on its own events; the test's is told to it as work
+       (define ear (thread (lambda () (sync on) (call-soon void))))
+       (run-host-step! #:timeout seconds)
+       (kill-thread ear)]))
+  (let loop ()
+    (settle! t)
+    (define left (/ (- end (current-inexact-milliseconds)) 1000))
+    (cond
+      [(ok?) => values]
+      [(positive? left) (sleep-until-something! left) (loop)]
+      [else (raise-arguments-error 'wait-until "it did not come" "waited for" (unquoted-printing-string what)
+                                   "seconds" timeout "there is" (unquoted-printing-string (tree-text t)))])))
+
+;; ---- the same on every system -----------------------------------------------------------------------
+
+(define the-test-theme #f)
+(define (test-theme)
+  (unless the-test-theme
+    (unless (ensure-inter!) (error 'test-theme "the bundled font, Inter, cannot be used on this system"))
+    (set! the-test-theme (fluent-theme #:os 'linux #:font-face "Inter" #:reduced-motion? #t)))
+  the-test-theme)
 
 ;; ---- snapshots --------------------------------------------------------------------------------------
 

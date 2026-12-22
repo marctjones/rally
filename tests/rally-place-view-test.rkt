@@ -3,7 +3,7 @@
 (require rackunit racket/list racket/match racket/place syntax/location
          "../controls/place-view.rkt" "../view-data.rkt" "../element.rkt" "../signal.rkt" "../layout.rkt" "../root.rkt" "../geom.rkt"
          "../invoker.rkt" (only-in "../private/element.rkt" fresh-element-id)
-         "../elements/signal-view.rkt" "../elements/text-field.rkt" "../host/headless.rkt" "../theme/default.rkt")
+         "../elements/signal-view.rkt" "../elements/text-field.rkt" "../host/headless.rkt" "../theme/default.rkt" (only-in "../test.rkt" wait-until))
 
 ;; The other place: a to-do list. It sends the view after every event, whether or not it changed.
 (module guest racket/base
@@ -24,14 +24,9 @@
         [(view-event 'chosen 'todo _) (loop draft items)]
         ['garbage (place-channel-put ch (vector 'not 'a 'view)) (loop draft items)]))))
 
-;; Runs frames until ready? holds, for at most ten seconds.
+;; Runs frames, as messages come, until ready? holds.
 (define (frames-until! hl ready?)
-  (define end (+ (current-inexact-milliseconds) 10000))
-  (let loop ()
-    (headless-frame! hl)
-    (cond [(ready?) #t]
-          [(> (current-inexact-milliseconds) end) #f]
-          [else (sleep 0.01) (loop)])))
+  (wait-until hl ready?))
 
 (test-case "a view described in one place is drawn in another, and its events come back"
   (define cust (make-custodian))

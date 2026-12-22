@@ -3,7 +3,7 @@
 ;; on the headless host and on a window of the headless window host.
 (void (putenv "RALLY_HOST" "headless"))
 (require rackunit racket/list
-         "../test.rkt" "../signal.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../item-source.rkt"
+         "../test.rkt" "../signal.rkt" "../geom.rkt" "../element.rkt" "../keys.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../item-source.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../elements/text.rkt" "../elements/text-field.rkt"
          "../elements/list-view.rkt" "../elements/scroll-area.rkt" "../elements/signal-view.rkt"
          "../theme/default.rkt" "../host/headless.rkt" "../host/window.rkt")
@@ -99,3 +99,46 @@
   (define l (find t #:role 'label))
   (signal-set! label "after")
   (check-equal? (accessibility-node-name (handle-node l)) "after"))
+
+(define ((waiting-works show))
+  (define answer (signal "nothing"))
+  (define t (show (text answer)))
+  (thread (lambda () (sleep 0.02) (signal-post! answer "here")))
+  (wait-until t (lambda () (pair? (find-all t #:name "here"))))
+  ;; what no signal tells: the test names the event
+  (define done? #f) (define done (make-semaphore 0))
+  (thread (lambda () (sleep 0.02) (set! done? 'yes) (semaphore-post done)))
+  (check-eq? (wait-until t (lambda () done?) #:on done) 'yes)
+  (check-exn #rx"did not come.*the moon.*label \"here\"" (lambda () (wait-until t (lambda () #f) #:what "the moon" #:timeout 0.05))))
+(test-case "waiting for what another thread does, on the headless host" ((waiting-works headless-of)))
+(test-case "waiting for what another thread does, in a window" ((waiting-works window-of)))
+
+(test-case "a wait blocks between looks"
+  (define looks 0)
+  (define t (headless-of (text "still")))
+  (check-exn #rx"did not come" (lambda () (wait-until t (lambda () (set! looks (add1 looks)) #f) #:timeout 0.2)))
+  (check-equal? looks 2 "at the start and at the end"))
+
+(test-case "a tooltip comes when its time does"
+  (define t (headless-of (column (button "Save" #:tooltip "Keep it"))))
+  (root-pointer! (headless-root t) 'pointer-move 10 10)
+  (wait-until t (lambda () (pair? (find-all t #:name "Keep it")))))
+
+(test-case "keys are written as elements write them, for the system there is"
+  (for ([os '(macosx windows unix)] [mods '((meta) (control) (control))])
+    (parameterize ([current-key-os os])
+      (define seen #f)
+      (define t (headless-of (column (button "a"))))
+      (root-add-key-hook! (headless-root t) (lambda (type key ms) (when (eq? type 'key-down) (set! seen (cons key ms))) #f))
+      (press! t '(meta #\s))
+      (check-equal? seen (cons #\s mods)))))
+
+;; The widths are Inter's own, so they hold on every system; a scale changes none of them.
+(test-case "test-theme measures the same at every scale"
+  (define (sizes scale)
+    (define l (text "Quarterly report")) (define b (button "Save changes"))
+    (make-headless (column #:align 'start l b) #:scale scale #:theme test-theme)
+    (map (lambda (e) (list (size-w (element-size e)) (size-h (element-size e)))) (list l b)))
+  (check-equal? (sizes 1) (sizes 2))
+  (check-equal? (sizes 1) (sizes 1.5))
+  (check-equal? (sizes 1) '((106.0 19.0) (127.0 30.0))))

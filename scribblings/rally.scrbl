@@ -43,7 +43,7 @@
 
 @; rally/test's names are plain words: find, click!.
 @(define test-ev (make-base-eval))
-@(test-ev '(require rally/test rally/signal rally/layout rally/controls/simple rally/elements/text-field rally/theme/default
+@(test-ev '(require rally/test rally/signal rally/layout rally/elements/text rally/controls/simple rally/elements/text-field rally/theme/default
                     rally/host/headless))
 @; The driver and the test backend, which need no window system.
 @(define host-ev (make-base-eval))
@@ -104,6 +104,7 @@ they change only once, after the last one, in a consistent state.}
 
 A host, or a program that runs without one, uses two more:
 @defproc[(run-posted-signals!) void?]{Makes the changes @racket[signal-post!] has queued.}
+@defthing[signals-posted-evt evt?]{Ready while something is posted, for a loop that waits with @racket[sync].}
 @defproc[(set-signal-wake! [wake (-> any)]) void?]{Has @racket[wake] called, on the posting thread,
 whenever something is posted.}
 @defproc[(signal-observer-count [s signal?]) exact-nonnegative-integer?]{How many observers and
@@ -2807,6 +2808,15 @@ time. Given a handle, the focus goes there first; given a target, it stays where
 @defproc[(act! [h handle?] [action symbol?] [arg any/c #f]) void?]{Runs an action of the node, as assistive technology asks for it.
 It needs nothing to be in view.}
 
+@defproc[(wait-until [t target?] [ok? (-> any/c)] [#:what what string? "what the test waits for"]
+                     [#:timeout timeout (>/c 0) 10] [#:on evt evt? never-evt]) any/c]{Runs frames, as things happen, until
+@racket[ok?] returns a true value, which is the result. Between its looks it sleeps, until another thread posts to a signal, a timer
+of the interface is due, the window host has an event, or @racket[evt] is ready. Give an @racket[evt] for what no signal tells, such
+as a file that changes. The timeout, in seconds, is only a guard: when it runs out, the error says what was awaited and what there
+is.}
+@defproc[(test-theme) theme?]{A light theme for a test's @racket[#:theme], whose sizes are the same on every system: the bundled Inter
+font, one system's measures, and no motion.}
+
 @defproc[(semantics-snapshot [in (or/c target? handle?)]) list?]{The tree, as a list to read: a node is
 @racket[(_role _name #:value _value #:states (_state ...) _child ...)], without the parts that it does not have.}
 @defform[(check-semantics-snapshot in expected)]{A check, of @racketmodname[rackunit], that the snapshot of @racket[in] is
@@ -2822,7 +2832,11 @@ It needs nothing to be in view.}
 (type! (find t #:name "Your name") "Ann")
 (semantics-snapshot t)
 (click! (find t #:role 'button #:name "Join"))
-(eval:error (find t #:name "Leave"))]
+(eval:error (find t #:name "Leave"))
+(define answer (signal "asking"))
+(define t2 (make-headless (column (text answer)) #:theme test-theme))
+(void (thread (lambda () (signal-post! answer "found it"))))
+(find t2 #:role 'label #:name (wait-until t2 (lambda () (and (pair? (find-all t2 #:name "found it")) "found it"))))]
 
 @subsection{Keys}
 @defmodule[rally/keys]

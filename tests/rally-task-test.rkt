@@ -2,18 +2,15 @@
 ;; Slow work and events tied to a view (rally #140): subscribe! and task-view.
 (require rackunit racket/list
          "../element.rkt" "../signal.rkt" "../invoker.rkt" "../subscribe.rkt" "../layout.rkt" "../root.rkt" "../elements/signal-view.rkt" "../elements/text.rkt"
-         "../controls/task-view.rkt" "../host/headless.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt" "../theme/default.rkt")
+         "../controls/task-view.rkt" "../host/headless.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt" "../theme/default.rkt" (only-in "../test.rkt" wait-until))
 
 (define (show . kids) (make-headless (apply column kids) #:theme light-theme))
 (define (top hl) (root-element (headless-root hl)))
 (define (take-out! el) (remove-child! (element-parent el) el))
 ;; Runs frames until (ok?), as a host's loop would while other threads post.
 (define (frames-until hl ok?)
-  (define end (+ (current-inexact-milliseconds) 10000))
-  (let loop ()
-    (headless-frame! hl)
-    (cond [(ok?) #t] [(> (current-inexact-milliseconds) end) #f] [else (sleep 0.002) (loop)])))
-(define-check (check-comes hl ok?) (unless (frames-until hl ok?) (fail-check "did not come")))
+  (wait-until hl ok?))
+(define-check (check-comes hl ok?) (check-not-exn (lambda () (frames-until hl ok?))))
 ;; Long enough for a thread to have done what it should not.
 (define (frames-for hl ms) (for ([_ (in-range (quotient ms 5))]) (sleep 0.005) (headless-frame! hl)))
 
