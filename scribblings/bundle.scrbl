@@ -1,10 +1,11 @@
 #lang scribble/manual
+@(require (for-label racket/base rally rally/platform/updates))
 
 @title{An application people can install}
 
-@tt{raco rally-bundle} makes a macOS application and a disk image of a program, from a file that says what the
-application is. Racket goes inside the application, so the person who gets it needs none. It runs on macOS only; there is
-no Windows or Linux installer yet.
+@tt{raco rally-bundle} makes an application of a program, and a file that people install it from: a disk image on macOS, a
+Flatpak on Linux, an installer on Windows. A file says what the application is. Racket goes inside, so the person who gets it
+needs none. The command makes what fits the system and the kind of processor it runs on, so run it once on each.
 
 @section{The description}
 
@@ -14,35 +15,54 @@ The file is data, read and never run. Paths in it are relative to its folder.
  (name       "Tasks")               ; the application's name, and its file name
  (identifier "org.example.tasks")   ; a reverse domain name that stays the same from version to version
  (version    "1.0")                 ; one to three numbers
- (icon       "tasks.icns")          ; optional
- (file-type  "Task list" "tasks"))  ; optional, once for each type: a title, then extensions without the dot}|
+ (icon       "tasks.icns" "tasks.ico" "tasks.svg")  ; optional: macOS, Windows, Linux
+ (file-type  "Task list" "tasks")   ; optional, once for each type: a title, then extensions without the dot
+ (file-type  "Plain text" "text/plain" "txt" "text")  ; with a MIME type first, for a type that others have too
+ (flatpak    "--share=network"))    ; optional: what more the Flatpak may do}|
+
+@itemlist[
+@item{@bold{Identifier.} Give @racket[run-application] the same one, as its @racket[#:id].}
+@item{@bold{Icons.} Each system takes the file made for it: @tt{.icns}, @tt{.ico}, and on Linux @tt{.svg} or a square @tt{.png} of at
+most 512 pixels. One that is not there leaves the application with Racket's icon, or on Linux with none. macOS makes an
+@tt{.icns} file from a folder of PNG files named as Apple asks, with @tt{iconutil -c icns Tasks.iconset}.}
+@item{@bold{File types.} The system offers the application for files of these types, and hands it the ones a person opens.
+@racket[run-application] gives them to the program. On Linux a type without a MIME type gets one of the application's own.}]
 
 @section{Making it}
 
-@verbatim|{raco rally-bundle tasks.rktd              # writes dist/Tasks.app and dist/Tasks-1.0.dmg
-raco rally-bundle -o out tasks.rktd       # into another folder
-raco rally-bundle --no-image tasks.rktd   # the application alone}|
+@verbatim|{raco rally-bundle tasks.rktd                 # into the folder dist
+raco rally-bundle -o out tasks.rktd          # into another folder
+raco rally-bundle --no-installer tasks.rktd  # the application alone}|
 
-@filepath{demo/apps/notepad-bundle.rktd} is an example. The application is made for the kind of Mac the command runs on.
-The libraries Rally uses are copied in when they are built or installed at that moment (Skia, AccessKit).
+@tabular[#:sep @hspace[2] #:row-properties '(bottom-border ()) #:style 'boxed
+(list (list @bold{System} @bold{The application} @bold{What people install} @bold{Needs})
+      (list "macOS" @filepath{Tasks.app} @filepath{Tasks-1.0.dmg} "nothing more")
+      (list "Linux" @elem{@filepath{Tasks}, laid out as @filepath{/usr} is} @filepath{Tasks-1.0.flatpak} @tt{flatpak})
+      (list "Windows" @elem{@filepath{Tasks}, with @filepath{Tasks.exe}} @filepath{Tasks-1.0-setup.exe} "Inno Setup 6.3 or later"))]
 
-Declaring a file type makes the system offer the application for files of that kind. Rally does not yet hand a
-double-clicked file to the program.
+@filepath{demo/apps/notepad-bundle.rktd} is an example. The libraries Rally uses are copied in when they are built or installed
+at that moment (Skia, AccessKit).
 
-An icon is an @tt{.icns} file. macOS makes one from a folder of PNG files named as Apple asks, with
-@tt{iconutil -c icns Tasks.iconset}.
+The Flatpak takes GTK 4 from GNOME's runtime, which is downloaded from Flathub when the person has it not yet. It runs apart from
+the rest of the system: it may show windows, draw on the graphics card and send notifications, and gets the files that a person
+opens or chooses. A program that needs more says so with @tt{flatpak} clauses, whose strings are options of
+@tt{flatpak build-finish}: @tt{--share=network}, @tt{--filesystem=home}, or @tt{--talk-name=org.freedesktop.secrets} for passwords.
+
+The Windows installer is for the person who runs it, and asks for no administrator's password. An administrator installs for
+everybody with @tt{/ALLUSERS}. Inno Setup's makers ask those who use it for business to buy a licence.
+
+None of the three has been run yet.
 
 @section{Signing it yourself}
 
-The application and the disk image are unsigned. A Mac that downloads them says it cannot check them, and by default
-does not open them. To give an application to other people, sign it with your own certificate from the Apple Developer
-Program, and have Apple notarize it. The certificate and the password stay in your keychain, never in the description or
-the repository.
+What the command makes is unsigned, and it takes no certificate and no password: they stay in your keychain or your system's
+store, never in the description or the repository. These steps have not been tried.
 
-Sign the application, then make the image again from the signed application, sign the image, send it to Apple and attach
-the answer:
+@bold{macOS.} A Mac that downloads an unsigned application says it cannot check it, and by default does not open it. Sign it with a
+certificate from the Apple Developer Program, make the image again from the signed application, sign the image, send it to Apple
+and attach the answer:
 
-@verbatim|{raco rally-bundle --no-image tasks.rktd
+@verbatim|{raco rally-bundle --no-installer tasks.rktd
 codesign --force --deep --options runtime --timestamp \
          --sign "Developer ID Application: Your Name (TEAMID)" dist/Tasks.app
 hdiutil create -ov -format UDZO -volname Tasks -srcfolder dist/Tasks.app dist/Tasks-1.0.dmg
@@ -52,5 +72,20 @@ xcrun stapler staple dist/Tasks-1.0.dmg}|
 
 @tt{xcrun notarytool store-credentials your-profile} saves the password once. Racket's compiler makes machine code while
 a program runs, so with the hardened runtime the application may also need the entitlement
-@tt{com.apple.security.cs.allow-unsigned-executable-memory}, given to @tt{codesign} with @tt{--entitlements}. These steps
-have not been tried.
+@tt{com.apple.security.cs.allow-unsigned-executable-memory}, given to @tt{codesign} with @tt{--entitlements}.
+
+@bold{Windows.} Windows warns of an unsigned installer that few people have run. With a code signing certificate in the system's store,
+sign the program, make the installer again from the script beside it, and sign the installer:
+
+@verbatim|{raco rally-bundle --no-installer tasks.rktd
+signtool sign /a /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 dist\Tasks\Tasks.exe
+ISCC dist\Tasks.iss
+signtool sign /a /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 dist\Tasks-1.0-setup.exe}|
+
+@bold{Linux.} A Flatpak file needs no signature to be installed. One that comes from a repository, such as Flathub, is signed there.
+
+@section{New versions}
+
+Installing a newer version replaces the older one and keeps the person's settings, as long as the identifier is the same. To tell
+people that there is one, a program asks @racketmodname[rally/platform/updates] and shows the page to get it from. The Flatpak needs
+@tt{--share=network} for that; one from a repository is updated by the system.

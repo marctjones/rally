@@ -98,7 +98,7 @@ modules it covers (#154, #62).
 | Package | Where | What it holds | May require |
 | --- | --- | --- | --- |
 | `rally` | the repository root (collection `rally`) | the toolkit | `base`, `draw-lib`, the text package, the platform services |
-| `rally-platform` | `rally-platform/` (collection `rally/platform`) | services with no GUI: files and watching, trash, processes, search over SQLite, paths, paper, credentials, spelling, numbers, dates and plurals | `racket/base` and the foreign interface |
+| `rally-platform` | `rally-platform/` (collection `rally/platform`) | services with no GUI: files and watching, trash, processes, search over SQLite, paths, paper, credentials, spelling, numbers, dates and plurals, news of updates | `racket/base`, `json`, `net/url` and the foreign interface |
 | `rally-text` | `rally-text/` | the text model: rope, changes, markers, decorations, range sets, several selections; and undo by source, for any kind of data | `racket/base` libraries only |
 | `rally-kit` | `rally-kit/` | controls made of Rally's parts: the command palette, badges, cards, a console and more. All may change | the public modules of `rally` only |
 | `rally-racket-draw` | `rally-racket-draw/` | what Racket's own libraries make: `pict-view`, `plot-view`, and `lang-source`, which colours `#lang` code. All may change | the public modules of `rally`, `racket/draw`, `pict-lib`, `plot-lib`, `syntax-color-lib` |
@@ -1529,12 +1529,21 @@ They are in section 3's table.
   `dock-split-edit`, `color-over`, `gutter-mark`, `style-rule`. A menu bar, a drawn menu, a toolbar and a submenu take the
   same entries: actions, `menu-separator` and `submenu`. The old and new names are listed on #341.
 
-### The macOS application bundle (#349, built; unsigned)
+### Applications people can install (#349, built; unsigned)
 
 `rally-bundle/` is a command beside Rally, `raco rally-bundle description.rktd`, that nothing in Rally requires. The
-description is data: program, name, identifier, version, icon and file types. It runs `raco exe --gui`, assembles the
-distribution as `raco distribute` does, rewrites the Info.plist and makes a disk image with `hdiutil`. It signs nothing
-and takes no identity; the manual says how to. Windows and Linux installers and updates are not made.
+description is data: program, name, identifier, version, icons, file types, and what a Flatpak may do. On each system it makes
+that system's application, with `raco exe` and the steps of `raco distribute`, and then a file to install it from:
+
+- **macOS:** an `.app` with its Info.plist rewritten, and a disk image made with `hdiutil`.
+- **Linux:** a folder laid out as `/usr` is, and a Flatpak of it. Flatpak and not AppImage, because GNOME's runtime brings the GTK 4
+  that Rally needs, and because the desktop then learns the file types and the icon by itself. The executable is called by the
+  application's identifier, which GTK gives as the window's application id.
+- **Windows:** a folder with the `.exe`, and an installer by Inno Setup, for one person and without an administrator. Its script is left
+  beside the folder, so that who signs the `.exe` makes the installer again.
+
+It signs nothing and takes no identity; the manual says how to. A program that wants to tell of a new version asks
+`rally/platform/updates`, which reads a small file on the publisher's site; nothing installs a version by itself.
 
 ## 12. Open
 

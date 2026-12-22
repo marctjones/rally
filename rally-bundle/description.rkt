@@ -6,19 +6,27 @@
 ;;    (name       "Tasks")
 ;;    (identifier "org.example.tasks")
 ;;    (version    "1.0")
-;;    (icon       "tasks.icns")            ; optional
-;;    (file-type  "Task list" "tasks"))    ; optional, and as often as there are types
-(require racket/contract/base racket/list "../platform-lib.rkt")
+;;    (icon       "tasks.icns" "tasks.ico" "tasks.svg")   ; optional: macOS's, Windows' and Linux's, those there are
+;;    (file-type  "Task list" "tasks")     ; optional, and as often as there are types
+;;    (file-type  "Plain text" "text/plain" "txt")        ; with a MIME type, for a type that others have too
+;;    (flatpak    "--share=network"))      ; optional: what more the Flatpak may do, as flatpak build-finish takes it
+(require racket/contract/base racket/list racket/path "../platform-lib.rkt")
 (provide
  (contract-out
-  [struct file-type ([title string?] [extensions (non-empty-listof string?)])]
-  [struct app ([program path?] [name app-name?] [identifier string?] [version string?] [icon (or/c #f path?)]
-               [file-types (listof file-type?)])]
+  [struct file-type ([title string?] [mime (or/c #f string?)] [extensions (non-empty-listof string?)])]
+  [struct app ([program path?] [name app-name?] [identifier string?] [version string?] [icons (listof path?)]
+               [file-types (listof file-type?)] [flatpak-options (listof string?)])]
+  [app-icon (-> app? string? (or/c #f path?))]
   [read-app-description (-> path-string? app?)]
   [datum->app (-> any/c (and/c path? complete-path?) app?)]))
 
-(struct file-type (title extensions) #:transparent)
-(struct app (program name identifier version icon file-types) #:transparent)
+(struct file-type (title mime extensions) #:transparent)
+(struct app (program name identifier version icons file-types flatpak-options) #:transparent)
+
+;; The icon file with this extension, or #f
+(define (app-icon a extension)
+  (findf (lambda (file) (has-extension? file extension)) (app-icons a)))
+(define (has-extension? file extension) (path-has-extension? file (string-append "." extension)))
 
 (define (read-app-description file)
   (define path (path->complete-path file))
@@ -30,32 +38,43 @@
   (unless (and (list? datum) (andmap (lambda (c) (and (pair? c) (symbol? (car c)) (list? c))) datum))
     (fail "expected a list of clauses, each a list that starts with its name, got ~e" datum))
   (for ([clause (in-list datum)])
-    (unless (memq (car clause) '(program name identifier version icon file-type))
+    (unless (memq (car clause) '(program name identifier version icon file-type flatpak))
       (fail "unknown clause ~e" clause)))
-  (define (one key ok? what #:required? [required? #t])
-    (define found (filter (lambda (c) (eq? (car c) key)) datum))
-    (cond [(and (null? found) (not required?)) #f]
-          [(and (= (length found) 1) (= (length (car found)) 2) (ok? (cadar found))) (cadar found)]
+  (define (all key) (filter (lambda (c) (eq? (car c) key)) datum))
+  (define (one key ok? what)
+    (define found (all key))
+    (cond [(and (= (length found) 1) (= (length (car found)) 2) (ok? (cadar found))) (cadar found)]
           [else (fail "expected one (~a ~a) clause, got ~e" key what found)]))
-  (define (file key #:required? [required? #t])
-    (define given (one key path-string? "\"file\"" #:required? required?))
-    (and given
-         (let ([path (path->complete-path given folder)])
-           (unless (file-exists? path) (fail "the ~a file does not exist: ~a" key path))
-           path)))
-  (app (file 'program)
+  (define (file key given)
+    (define path (path->complete-path given folder))
+    (unless (file-exists? path) (fail "the ~a file does not exist: ~a" key path))
+    path)
+  (app (file 'program (one 'program path-string? "\"file\""))
        (one 'name app-name? "\"a file name\"")
        (one 'identifier identifier? "\"org.example.name\"")
        (one 'version version-number? "\"1.2.3\"")
-       (file 'icon #:required? #f)
-       (for/list ([clause (in-list datum)] #:when (eq? (car clause) 'file-type))
-         (unless (and (>= (length clause) 3) (andmap string? (cdr clause)) (andmap extension? (cddr clause)))
+       (for*/list ([clause (in-list (all 'icon))] [given (in-list (cdr clause))])
+         (unless (and (path-string? given) (ormap (lambda (e) (has-extension? given e)) '("icns" "ico" "png" "svg")))
+           (fail "expected an icon file that ends in .icns, .ico, .png or .svg, got ~e" given))
+         (file 'icon given))
+       (for/list ([clause (in-list (all 'file-type))])
+         (unless (and (>= (length clause) 3) (andmap string? (cdr clause)))
            (fail "expected (file-type \"title\" \"extension\" ...), got ~e" clause))
-         (file-type (cadr clause) (cddr clause)))))
+         (define mime (and (mime-type? (caddr clause)) (caddr clause)))
+         (define extensions (if mime (cdddr clause) (cddr clause)))
+         (unless (and (pair? extensions) (andmap extension? extensions))
+           (fail "expected extensions without their dot, got ~e in ~e" extensions clause))
+         (file-type (cadr clause) mime extensions))
+       (for*/list ([clause (in-list (all 'flatpak))] [option (in-list (cdr clause))])
+         (unless (and (string? option) (regexp-match? #rx"^--" option))
+           (fail "expected an option of flatpak build-finish, such as \"--share=network\", got ~e" option))
+         option)))
 
 ;; Reverse domain name, in the characters macOS takes in a bundle identifier.
 (define (identifier? v) (and (string? v) (regexp-match? #px"^[A-Za-z0-9-]+([.][A-Za-z0-9-]+)+$" v)))
 (define (version-number? v) (and (string? v) (regexp-match? #px"^[0-9]+([.][0-9]+){0,2}$" v)))
+;; It has a slash, which no extension has.
+(define (mime-type? s) (regexp-match? #px"^[a-z]+/[A-Za-z0-9.+_-]+$" s))
 ;; Without the dot, as macOS lists them.
 (define (extension? v) (regexp-match? #px"^[A-Za-z0-9_-]+$" v))
 
