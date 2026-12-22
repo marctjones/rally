@@ -25,15 +25,8 @@
 ;;
 ;; Two actions are equal? when their fields are, the procedure and an enabled? signal by identity:
 ;; giving an element the same action again is no change.
-(require racket/contract/base "invoker.rkt" "signal.rkt" (only-in "icon.rkt" icon-name?))
-(define key/c (or/c char? symbol?))
-(define modifier/c (or/c 'shift 'control 'alt 'meta))
-(define (key-list? v)
-  (and (list? v) (pair? v)
-       (let ([r (reverse v)])
-         (and ((or/c char? symbol?) (car r))
-              (for/and ([m (in-list (cdr r))]) (and (memq m '(shift control alt meta)) #t))))))
-(define shortcut/c (or/c key/c key-list?))
+(require racket/contract/base "invoker.rkt" "signal.rkt" (only-in "keys.rkt" key-spec/c) (only-in "icon.rkt" icon-name?))
+(define shortcut/c key-spec/c)
 (define edit/c (or/c 'copy 'cut 'paste 'select-all 'undo 'redo))
 (define edits/c (hash/c edit/c boolean? #:immutable #t #:flat? #t))
 (provide
@@ -46,7 +39,7 @@
   [action? (-> any/c boolean?)]
   [action-id (-> action? symbol?)]
   [action-title (-> action? string?)]
-  [action-keys (-> action? (listof key-list?))]
+  [action-keys (-> action? (listof (and/c pair? shortcut/c)))]
   [action-enabled? (-> action? (or/c boolean? signal?))]
   [action-enabled-now? (-> action? boolean?)]
   [action-checked? (-> action? (or/c 'none boolean? signal?))]

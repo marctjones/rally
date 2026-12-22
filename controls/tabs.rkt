@@ -59,6 +59,7 @@
                (cond [(procedure? p) (p)] [p] [else (column)]))))
       (define el (pass stack #:style 'tabs strip page))
       (hash-set! (element-data el) 'tabs (vector strip page current))
+      (unless (signal? given) (own-signal! el 'selected current))
       el)))
 
 (define (tabs-part el i) (vector-ref (hash-ref (element-data el) 'tabs) i))
