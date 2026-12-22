@@ -8,7 +8,7 @@
                      rally/host/headless rally/host/window
                      rally/elements/text rally/elements/image rally/elements/button
                      rally/elements/text-field rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow
-                     (except-in rally/rally-text/main text?) rally/text-layout rally/pango-text rally/elements/scroll-area rally/elements/split-pane rally/elements/slider rally/elements/progress rally/elements/reveal rally/motion rally/moving
+                     rally/rally-text/main rally/text-layout rally/pango-text rally/elements/scroll-area rally/elements/split-pane rally/elements/slider rally/elements/progress rally/elements/reveal rally/motion rally/moving
                      rally/elements/popup rally/elements/list-view rally/elements/signal-view
                      rally/controls/simple rally/controls/choice rally/controls/menu
                      rally/controls/icon-button rally/controls/toolbar rally/controls/tabs rally/controls/record-form rally/controls/number-field rally/controls/combo-box rally/controls/text-area rally/elements/stepper rally/behavior
@@ -27,7 +27,7 @@
                rally/elements/list-view rally/item-source rally/items rally/arriving rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
                rally/controls/simple rally/controls/record-form rally/controls/number-field rally/controls/combo-box rally/controls/text-area rally/behavior rally/host/headless rally/theme/default rally/root
                rally/grid-source rally/elements/grid-view rally/controls/data-grid rally/elements/text-field
-               rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow (except-in rally/text-lib text?)
+               rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow rally/text-lib
                rally/menu-bar rally/elements/menu-strip
                      rally/dock-layout rally/elements/dock))
 @; Its own evaluator: rally/view-data's item and the names of the other examples stay apart.
@@ -1355,7 +1355,7 @@ height it was given are not drawn. @racket[#:align] places each line on its own.
 (define narrow (make-headless (column note) #:width 160 #:height 120 #:theme light-theme))
 (> (rect-h (element-bounds note)) 40)]
 @deftogether[(@defproc[(text? [v any/c]) boolean?] @defthing[text-type element-type?])]{Whether @racket[v] is such an
-element, and its type. The @racket[text?] of @racketmodname[rally/rally-text/main] is another: an editor's text.}
+element, and its type. An editor's text is a @racket[rope?].}
 @defproc[(draw-text* [g gfx?] [w real?] [h real?] [s string?] [look (and/c hash? immutable?)]
                      [#:direction direction (or/c 'ltr 'rtl) 'ltr]
                      [#:align align (or/c 'start 'center 'end) 'start]) any]{A text's painter, in a box of that size. It
@@ -1788,7 +1788,7 @@ the range it came from, which goes in the same edit; @racket[pos] is not inside 
 the caret at @racket[pos], and the selection's other end left behind when @racket[extend?].}
 @defproc[(key->command [keymap text-keymap/c] [key key/c] [mods (listof symbol?)])
          (values (or/c #f procedure?) boolean?)]{The command a key runs, and whether it extends the selection.}
-@defproc[(word-range [text text?] [pos exact-nonnegative-integer?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]{
+@defproc[(word-range [text rope?] [pos exact-nonnegative-integer?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]{
 The word at a position, or the run of spaces or other signs there.}
 @deftogether[(@defstruct*[text-view-state ([top exact-nonnegative-integer?] [offset (>=/c 0)] [scroll-x (>=/c 0)]
                                            [anchor exact-nonnegative-integer?] [caret exact-nonnegative-integer?]
@@ -1821,7 +1821,7 @@ its decorations and a width, and answers where things are. It lays out only the 
 
 @examples[#:eval ev #:label "Rows of a text 80 wide:"
 (define flow
-  (make-text-flow (string->text "some words that wrap\nand a line")
+  (make-text-flow (string->rope "some words that wrap\nand a line")
                   #:shaper (current-text-shaper) #:theme light-theme #:font (make-font #:size 12) #:ink "black"
                   #:width 80))
 (let loop ([row (flow-row-at flow 0)])
@@ -1829,14 +1829,14 @@ its decorations and a width, and answers where things are. It lays out only the 
       (cons (cons (flow-row-start row) (flow-row-end row)) (loop (flow-row-after flow row)))
       '()))]
 
-@defproc[(make-text-flow [text text?] [#:shaper shaper text-shaper?] [#:theme theme theme?] [#:font font (is-a?/c font%)]
+@defproc[(make-text-flow [text rope?] [#:shaper shaper text-shaper?] [#:theme theme theme?] [#:font font (is-a?/c font%)]
                          [#:ink ink color/c] [#:width width (or/c #f (>=/c 0)) #f]
                          [#:sources sources (listof decoration-source/c) '()] [#:spacing spacing (>=/c 1) 1.25]
                          [#:cache cache flow-cache? (make-flow-cache)]
                          [#:view-size view-size (-> inline-view? (values (>=/c 0) (>=/c 0))) (lambda (v) (values 16 16))])
          text-flow?]{A text to be shown, wrapped to
 @racket[width] or not at all. @racket[view-size] says how wide and high an element shown in it is. Flows made one after another with the same @racket[cache] lay out only what changed.}
-@deftogether[(@defproc[(text-flow? [v any/c]) boolean?] @defproc[(text-flow-text [flow text-flow?]) text?]
+@deftogether[(@defproc[(text-flow? [v any/c]) boolean?] @defproc[(text-flow-text [flow text-flow?]) rope?]
               @defproc[(make-flow-cache) flow-cache?] @defproc[(flow-cache? [v any/c]) boolean?])]{A flow's text, and
 the store it shares with the next ones.}
 @deftogether[(@defproc[(flow-row-at [flow text-flow?] [pos exact-nonnegative-integer?] [affinity affinity/c 'after]) flow-row?]

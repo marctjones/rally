@@ -323,7 +323,7 @@
   (case n
     [(1) (values p p)]
     [(2) (word-range t p)]
-    [else (define line (text-offset->line t p)) (values (text-line->offset t line) (min (text-length t) (add1 (text-line-end t line))))]))
+    [else (define line (rope-offset->line t p)) (values (rope-line->offset t line) (min (rope-length t) (add1 (rope-line-end t line))))]))
 (define (on-bar? el x)
   (and (if (bar-left? el) (< x scroll-bar-reach) (>= x (- (view-width el) scroll-bar-reach))) (bar-place el) #t))
 (define (on-pointer-down el e)
@@ -342,7 +342,7 @@
   (cond
     [column
      (define t (editor-state-text (text-view-document el)))
-     (run-callback! el 'on-gutter column (text-offset->line t (flow-row-start (row-at-y el (flow-of el) y))))]
+     (run-callback! el 'on-gutter column (rope-offset->line t (flow-row-start (row-at-y el (flow-of el) y))))]
     [(mod? e 'shift) (put! el 'drag (list 1 (text-view-state-anchor (view el)) (text-view-state-anchor (view el)))) (drag-to! el p side)]
     ;; the other button keeps a selection it is pressed on, for a context menu about it
     [(and (eq? (pointer-event-button e) 'right) (< (view-selection-from (view el)) (view-selection-to (view el)))
@@ -403,7 +403,7 @@
 (define (drag-of el x y)
   (and (ref el 'pressed-on)
        (let* ([s (view el)] [from (view-selection-from s)] [to (view-selection-to s)]
-              [data (drag-data #:text (text-ref-string (editor-state-text (text-view-document el)) from to))])
+              [data (drag-data #:text (rope-ref-string (editor-state-text (text-view-document el)) from to))])
          (put! el 'pressed-on #f)
          (put! el 'dragged (dragged data from to))
          (text-drag data #:actions (if (accepts? el (view-replace (context el) "" #:event 'drop)) '(move copy) '(copy))
@@ -416,7 +416,7 @@
   (define g (ref el 'dragged))
   (put! el 'dragged #f)
   (when (and g (eq? action 'move) (<= (dragged-from g) (dragged-to g))
-             (string=? (drag-data-text (dragged-data g)) (text-ref-string (editor-state-text d) (dragged-from g) (dragged-to g))))
+             (string=? (drag-data-text (dragged-data g)) (rope-ref-string (editor-state-text d) (dragged-from g) (dragged-to g))))
     (dispatch! el (view-replace (context el) "" #:from (dragged-from g) #:to (dragged-to g) #:event 'drop))))
 
 (define (set-drop-at! el at)
@@ -632,7 +632,7 @@
 (define (rows-in-view el f)
   (define s (view el))
   (define h (full-height el))
-  (let loop ([r (flow-top-row f (min (text-view-state-top s) (text-length (text-flow-text f))))] [y (- (pad-y el) (exact-round (text-view-state-offset s)))])
+  (let loop ([r (flow-top-row f (min (text-view-state-top s) (rope-length (text-flow-text f))))] [y (- (pad-y el) (exact-round (text-view-state-offset s)))])
     (cond [(not (and r (< y h))) '()]
           [(<= (+ y (flow-row-height r)) 0) (loop (flow-row-after f r) (+ y (flow-row-height r)))]
           [else (cons (cons r y) (loop (flow-row-after f r) (+ y (flow-row-height r))))])))
@@ -649,7 +649,7 @@
   (define sel (look-ref (element-look el 'selection) 'background))
   (define caret-row (flow-row-at f (text-view-state-caret s) (text-view-state-affinity s)))
   (hash-remove! (element-data el) 'caret-rect)
-  (define drop-at (let ([at (ref el 'drop-at)]) (and at (<= (car at) (text-length (text-flow-text f))) at)))
+  (define drop-at (let ([at (ref el 'drop-at)]) (and at (<= (car at) (rope-length (text-flow-text f))) at)))
   (define drop-row (and drop-at (flow-row-at f (car drop-at) (cdr drop-at))))
   (define (paint-row r y)
     (define rh (flow-row-height r))
@@ -749,16 +749,16 @@
   (define (inside p) (max 0 (min p (editor-state-length (text-view-document el)))))
   (define (insert! s) (dispatch! el (view-replace (context el) s #:event 'paste)))
   (semantics
-   #:role 'text-input #:text (lambda () (text->string t))
+   #:role 'text-input #:text (lambda () (rope->string t))
    #:states (if (property el 'read-only?) '(multiline read-only) '(multiline))
    #:text-runs
    (lambda ()
      (define f (flow-of el))
      (define-values (tx _w) (text-column el))
-     (define n (text-length (text-flow-text f)))
+     (define n (rope-length (text-flow-text f)))
      (text-content (for/list ([r+y (in-list (rows-in-view el f))])
                      (define r (car r+y)) (define a (flow-row-start r))
-                     (text-run a (text-ref-string (text-flow-text f) a (let ([next (and (flow-row-last? r) (flow-row-after f r))]) (if next (flow-row-start next) (flow-row-end r))))
+                     (text-run a (rope-ref-string (text-flow-text f) a (let ([next (and (flow-row-last? r) (flow-row-after f r))]) (if next (flow-row-start next) (flow-row-end r))))
                                (rect tx (cdr r+y) (flow-row-width r) (flow-row-height r))))
                    (min n (text-view-state-anchor (view el))) (min n (text-view-state-caret (view el))) n))
    #:text-bounds (lambda (from to) (range-bounds el from to))

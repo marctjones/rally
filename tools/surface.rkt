@@ -20,7 +20,7 @@
   [rally-root path?]
   [read-table (-> table?)]
   [table? (-> any/c boolean?)]
-  [table-without-rename (-> table? string? symbol? table?)]
+  [table-with-rename (-> table? string? symbol? symbol? table?)]
   [facades-written? (-> table? boolean?)]
   [candidate-modules (-> (listof string?))]
   [module-exports (-> string? (listof export?))]
@@ -83,8 +83,8 @@
          (for/hash ([r (in-list (section 'renames))]) (values (cons (car r) (cadr r)) (caddr r)))
          (section 'shadows-racket-base)))
 
-;; The table with one rename taken out: for the test that a clash is seen.
-(define (table-without-rename t module name) (struct-copy table t [renames (hash-remove (table-renames t) (cons module name))]))
+;; The table with one more rename: for the test that a clash is seen.
+(define (table-with-rename t module name new) (struct-copy table t [renames (hash-set (table-renames t) (cons module name) new)]))
 ;; Whether the public modules are this tool's (after the change), not yet the hand-written ones.
 (define (facades-written? t)
   (for/and ([f (in-list (table-facades t))])

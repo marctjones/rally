@@ -25,12 +25,12 @@
   [text-search? (-> any/c boolean?)]
   [text-search-query (-> text-search? string?)]
   [search-error (-> text-search? (or/c #f string?))]
-  [search-next (-> text-search? text? position/c (or/c #f match/c))]
-  [search-previous (-> text-search? text? position/c (or/c #f match/c))]
-  [search-matches (->* (text-search? text?) (#:from position/c #:to position/c) (listof match/c))]
-  [search-count (->* (text-search? text?) (#:from position/c #:to position/c) exact-nonnegative-integer?)]
-  [search-match? (-> text-search? text? position/c position/c boolean?)]
-  [search-replacements (->* (text-search? text? string?) (#:from position/c #:to position/c)
+  [search-next (-> text-search? rope? position/c (or/c #f match/c))]
+  [search-previous (-> text-search? rope? position/c (or/c #f match/c))]
+  [search-matches (->* (text-search? rope?) (#:from position/c #:to position/c) (listof match/c))]
+  [search-count (->* (text-search? rope?) (#:from position/c #:to position/c) exact-nonnegative-integer?)]
+  [search-match? (-> text-search? rope? position/c position/c boolean?)]
+  [search-replacements (->* (text-search? rope? string?) (#:from position/c #:to position/c)
                             (listof (list/c position/c position/c string?)))]))
 
 ;; pattern: the regular expression, or #f for plain text or a pattern that is none; error: then why, or #f.
@@ -64,7 +64,7 @@
   (define query (search-query s))
   (define n (string-length query))
   (define read-to (min to (+ end n -1)))
-  (define str (text-ref-string t at read-to))
+  (define str (rope-ref-string t at read-to))
   ;; one character for one, so a place in what is compared is a place in the text
   (define same? (if (search-case? s) char=? (lambda (a b) (or (char=? a b) (char=? (char-foldcase a) (char-foldcase b))))))
   (define first-char (string-ref query 0))
@@ -81,12 +81,12 @@
 ;; How much of a very long line is read on each side of the part asked about.
 (define reach 10000)
 (define (pattern-stretch s t at end to)
-  (for*/list ([line (in-list (text-lines-in t at end))]
+  (for*/list ([line (in-list (rope-lines-in t at end))]
               [start (in-value (max at (vector-ref line 1)))]
               #:when (< start (min end (vector-ref line 2)))
               [before (in-value (max (vector-ref line 1) (- start reach)))]
               [after (in-value (min (vector-ref line 2) (+ (max start end) reach)))]
-              [str (in-value (text-ref-string t before after))]
+              [str (in-value (rope-ref-string t before after))]
               [groups (in-list (regexp-match-positions* (search-pattern s) str (- start before) #f
                                                         (string->bytes/utf-8 (substring str 0 (- start before))) #:match-select values))]
               [from (in-value (+ before (caar groups)))]
@@ -98,7 +98,7 @@
 ;; Whether neither end of a range is inside a word: letters, digits, marks and _, of any script.
 (define (whole-word? t from to)
   (define (word-char? c) (or (char-alphabetic? c) (char-numeric? c) (char=? c #\_) (memq (char-general-category c) '(mn mc me))))
-  (define (inside? pos) (and (< 0 pos (text-length t)) (word-char? (text-char-ref t (sub1 pos))) (word-char? (text-char-ref t pos))))
+  (define (inside? pos) (and (< 0 pos (rope-length t)) (word-char? (rope-char-ref t (sub1 pos))) (word-char? (rope-char-ref t pos))))
   (not (or (inside? from) (inside? to))))
 
 ;; ---- the whole text, a stretch at a time ----------------------------------------------------------------
@@ -109,7 +109,7 @@
 
 ;; Calls (f hits acc) for each stretch of [from, to].
 (define (fold-stretches s t from to f init)
-  (define end (min to (text-length t)))
+  (define end (min to (rope-length t)))
   (let loop ([at from] [width longest] [acc init])
     (cond [(>= at end) acc]
           [else (define-values (hits next) (stretch s t at (min end (+ at width)) end))
@@ -120,7 +120,7 @@
   (let loop ([at from] [width shortest])
     (cond
       [(< at until)
-       (define-values (hits next) (stretch s t at (min until (+ at width)) (text-length t)))
+       (define-values (hits next) (stretch s t at (min until (+ at width)) (rope-length t)))
        (if (pair? hits) (car hits) (loop next (longer width)))]
       [else #f])))
 
@@ -131,7 +131,7 @@
     (cond
       [(> end 0)
        (define near (max 0 (- end width)))
-       (define line (text-line->offset t (text-offset->line t near)))
+       (define line (rope-line->offset t (rope-offset->line t near)))
        (define at (if (< (- near line) reach) line near))
        (define-values (hits _next) (stretch s t at end to))
        (if (pair? hits) (last hits) (loop at (longer width)))]
@@ -139,18 +139,18 @@
 
 (define (place h) (and h (cons (hit-from h) (hit-to h))))
 (define (search-next s t pos)
-  (define len (text-length t))
+  (define len (rope-length t))
   (place (or (first-hit s t (min pos len) len) (first-hit s t 0 (min pos len)))))
 (define (search-previous s t pos)
-  (define len (text-length t))
+  (define len (rope-length t))
   (place (or (last-hit s t (min pos len)) (last-hit s t len))))
 
-(define (hits-in s t from to) (append* (reverse (fold-stretches s t from (or to (text-length t)) cons '()))))
+(define (hits-in s t from to) (append* (reverse (fold-stretches s t from (or to (rope-length t)) cons '()))))
 (define (search-matches s t #:from [from 0] #:to [to #f]) (map place (hits-in s t from to)))
 (define (search-count s t #:from [from 0] #:to [to #f])
-  (fold-stretches s t from (or to (text-length t)) (lambda (hits n) (+ n (length hits))) 0))
+  (fold-stretches s t from (or to (rope-length t)) (lambda (hits n) (+ n (length hits))) 0))
 (define (search-match? s t from to)
-  (and (< from to (add1 (text-length t)))
+  (and (< from to (add1 (rope-length t)))
        (equal? (place (first-hit s t from (add1 from))) (cons from to))))
 
 (define (search-replacements s t with #:from [from 0] #:to [to #f])

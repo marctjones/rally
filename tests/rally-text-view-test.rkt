@@ -351,8 +351,8 @@
 (test-case "elements in a long text: only those in view are in the tree, each keeps its state, and Tab reaches it"
   (define text (string-join (for/list ([i 300]) (format "line ~a" i)) "\n"))
   (define (source t from to)
-    (for/list ([line (in-range (text-offset->line t from) (add1 (text-offset->line t to)))])
-      (virtual-text (text-line->offset t line) (inline-view (inputs text-field-type #:key line #:width 60)) #:joins 'after)))
+    (for/list ([line (in-range (rope-offset->line t from) (add1 (rope-offset->line t to)))])
+      (virtual-text (rope-line->offset t line) (inline-view (inputs text-field-type #:key line #:width 60)) #:joins 'after)))
   (define el (text-view (text-document text) #:grow 1 #:decorations source))
   (define hl (show el))
   (define (fields) (filter (lambda (e) (eq? (element-type e) text-field-type)) (element-descendants el)))
@@ -449,7 +449,7 @@
   (check-equal? pressed 1))
 
 (define (top-of el) (text-view-state-top (text-view-state-of el)))
-(define (line-at el n) (text-line->offset (editor-state-text (text-view-document el)) n))
+(define (line-at el n) (rope-line->offset (editor-state-text (text-view-document el)) n))
 (define (window-bytes hl)
   (define bm (headless-bitmap hl))
   (define bs (make-bytes (* 4 (send bm get-width) (send bm get-height))))

@@ -75,7 +75,7 @@
   (check-exn #rx"not empty" (lambda () (decoration-mark 3 3 'x))))
 
 (test-case "decorations-in and decorations-on-line"
-  (define t (string->text "one\ntwo\r\nthree"))
+  (define t (string->rope "one\ntwo\r\nthree"))
   (define set (decoration-set (list (decoration-mark 0 3 'a) (decoration-line 4 'second) (decoration-widget 9 'w)
                                     (decoration-line 0 'first) (decoration-replace 4 7 'fold))))
   (check-equal? (map decoration-spec (decorations-in set 3 4)) '(second) "the mark only touches 3..4; the line decoration at 4 meets it")
@@ -84,7 +84,7 @@
   (check-equal? (map decoration-spec (decorations-on-line set t 2)) '(second))
   (check-equal? (decorations-on-line set t 3) '())
   ;; Deleting the line break before line 2 moves its decoration onto the line the two became.
-  (define c (changes (text-length t) '((3 4 ""))))
+  (define c (changes (rope-length t) '((3 4 ""))))
   (define t2 (changes-apply c t))
   (check-equal? (map decoration-spec (decorations-on-line (decoration-set-map set c) t2 1)) '(first second)))
 

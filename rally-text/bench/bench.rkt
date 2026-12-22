@@ -45,7 +45,7 @@
   (define-values (load len lines pos->line line->pos type!)
     (case engine
       [("rope" "state")
-       (parameterize ([text-chunk-max chunk]) (rope-engine engine file))]
+       (parameterize ([rope-chunk-max chunk]) (rope-engine engine file))]
       [else (error 'bench "no engine ~a" engine)]))
   (define-values (doc load-ms) (ms load))
   (define m1 (mem))
@@ -57,7 +57,7 @@
   (define-values (_b l->p-ms) (ms (lambda () (for ([l (in-list line-nos)]) (line->pos doc l)))))
   ;; Typing: one character at a time at the end; the slowest keystroke too.
   (define-values (doc2 worst type-ms)
-    (parameterize ([text-chunk-max chunk])
+    (parameterize ([rope-chunk-max chunk])
       (let loop ([doc doc] [i 0] [worst 0.0] [total 0.0])
         (if (= i keystrokes)
             (values doc worst total)
@@ -71,17 +71,17 @@
   (void doc2))
 
 (define (rope-engine engine file)
-  (define (load-text) (bytes->text (file->bytes file)))
+  (define (load-text) (bytes->rope (file->bytes file)))
   (cond
     [(equal? engine "rope")
-     (values load-text text-length text-line-count text-offset->line text-line->offset
-             (lambda (t s) (text-insert t (text-length t) s)))]
+     (values load-text rope-length rope-line-count rope-offset->line rope-line->offset
+             (lambda (t s) (rope-insert t (rope-length t) s)))]
     [else
      (define t-start (current-inexact-milliseconds))
      (values (lambda () (make-editor-state (load-text) #:extensions (list history-field)))
-             editor-state-length (lambda (s) (text-line-count (editor-state-text s)))
-             (lambda (s p) (text-offset->line (editor-state-text s) p))
-             (lambda (s l) (text-line->offset (editor-state-text s) l))
+             editor-state-length (lambda (s) (rope-line-count (editor-state-text s)))
+             (lambda (s p) (rope-offset->line (editor-state-text s) p))
+             (lambda (s l) (rope-line->offset (editor-state-text s) l))
              (lambda (s str)
                (define n (editor-state-length s))
                (apply-transaction s (make-transaction s #:changes (list (list n n str))

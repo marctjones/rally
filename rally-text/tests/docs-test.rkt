@@ -56,7 +56,7 @@
 (test-case "every name edits.rkt exports is documented"
   (check-equal? (missing "edits.rkt") '()))
 (test-case "the check finds the entries it should (guards against a reader that matches nothing)"
-  (check-true (and (memq 'text-replace documented) #t))
+  (check-true (and (memq 'rope-replace documented) #t))
   (check-true (and (memq 'marker-side documented) #t))
   (check-true (and (memq 'edit-text documented) #t))
   (check-true (> (length documented) 200)))
