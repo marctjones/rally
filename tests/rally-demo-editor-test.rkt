@@ -46,6 +46,25 @@
   (run! e hl 'unfold)
   (check-equal? (map rows (editor-text-views e)) '(4 4)))
 
+(test-case "Find's own view shows what is looked for, goes to the next match on Return, and Escape closes it"
+  (define shown 0)
+  (define closed 0)
+  (define e (make-editor #:show-find (lambda () (set! shown (add1 shown)))))
+  (editor-open! e #:text "ab c ab")
+  ((editor-action e 'find))
+  (check-equal? shown 1)
+  (define main (make-headless (editor-view e) #:width 900 #:height 500 #:theme light-theme))
+  (define find (make-find-view e #:on-close (lambda () (set! closed (add1 closed)))))
+  (define hl (make-headless find #:width 340 #:height 56 #:theme light-theme))
+  (root-focus! (headless-root hl) (car (element-children find))) (headless-frame! hl)
+  (type! hl "ab")
+  (check-equal? (signal-ref (editor-query e)) "ab")
+  (headless-key! hl 'enter) (headless-key! hl 'enter)
+  (define-values (from to) (text-view-selection (editor-text-view e)))
+  (check-equal? (list from to) '(5 7))
+  (headless-key! hl 'escape)
+  (check-equal? closed 1))
+
 (test-case "Find Next selects each match and goes round"
   (define-values (e hl) (open "ab x ab y AB"))
   (signal-set! (editor-query e) "ab")

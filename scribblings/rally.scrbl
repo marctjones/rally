@@ -16,7 +16,7 @@
                      rally/menu-bar rally/elements/menu-strip
                      rally/dock-layout rally/elements/dock
                      racket/place rally/view-data rally/controls/data-view rally/controls/place-view
-                     json (only-in ffi/unsafe ctype? cpointer? cast _fun _int _fpointer) rally/accessibility-bridge rally/host/native/backend (except-in rally/host/native/driver set-event-wrapper!)
+                     json (only-in ffi/unsafe ctype? cpointer? cast _fun _int _fpointer) rally/accessibility-bridge rally/host/native/backend (except-in rally/host/native/placement placement->datum datum->placement struct:placement placement placement? placement-screen placement-x placement-y placement-width placement-height placement-state) (except-in rally/host/native/driver set-event-wrapper!)
                      (except-in rally/host/native/test-backend current-file-choice current-choice-answer)
                      rally/host/native/accesskit rally/host/native/callback rally/test))
 
@@ -50,7 +50,7 @@
 @(drag-ev '(require rally/test rally/drag rally/signal rally/layout rally/elements/text rally/elements/button rally/host/headless))
 @(define host-ev (make-base-eval))
 @(host-ev '(require rally/geom rally/layout rally/elements/button rally/elements/text rally/theme/default rally/root rally/signal
-                    rally/accessibility rally/accessibility-bridge rally/host/native/backend rally/host/native/driver
+                    rally/accessibility rally/accessibility-bridge rally/host/native/backend rally/host/native/placement rally/host/native/driver
                     rally/host/native/test-backend rally/host/native/accesskit rally/host/native/callback ffi/unsafe))
 
 @title{Rally: a GUI framework for Racket}
@@ -3031,7 +3031,14 @@ timer or an answer, runs on that thread. One that raises is reported on the erro
                       [#:can-close? can-close? (-> any/c) (lambda () #t)]
                       [#:on-close on-close (-> any) void]
                       [#:on-activate on-activate (-> boolean? any) void]
-                      [#:menu-bar? menu-bar? boolean? #t])
+                      [#:menu-bar? menu-bar? boolean? #t]
+                      [#:x x (or/c #f rational?) #f] [#:y y (or/c #f rational?) #f]
+                      [#:screen screen (or/c #f exact-nonnegative-integer?) #f]
+                      [#:placement placement (or/c #f placement?) #f]
+                      [#:min-width min-width (>=/c 0) 0] [#:min-height min-height (>=/c 0) 0]
+                      [#:resizable? resizable? boolean? #t]
+                      [#:owner owner any/c #f] [#:modal? modal? boolean? #f]
+                      [#:icon icon (or/c #f frame/c) #f])
          any/c]{
 Opens a window that shows @racket[tree], and returns it for the functions below. Its size is in logical pixels and
 does not count the title bar.
@@ -3047,7 +3054,46 @@ window closes. @racket[window-close!] calls neither.
 
 @racket[on-activate] gets @racket[#t] when the keyboard starts going to the window, and @racket[#f] when it stops.
 @racket[menu-bar?] says whether the window shows the menu bar on hosts where Rally draws it; a palette or a dialog
-gives @racket[#f].}
+gives @racket[#f].
+
+@racket[x] and @racket[y] are the window's top left corner, in logical pixels from the top left corner of the display at
+the index @racket[screen] of @racket[(screens)], the main one by default. @racket[#f] for one of them is the middle. With
+none of the three, a window with an owner opens over the owner's middle, and another where the system puts it.
+@racket[placement], from @racket[window-placement], wins over them and over the size. A window that is told where to open
+is brought wholly into what bars and docks leave free of the display, and gets smaller if it must. Wayland lets no program
+place a window, so on GNOME only the size and the state count.
+
+@racket[min-width] and @racket[min-height] are the smallest size that the person can give the content;
+@racket[resizable?] says whether the person can resize the window at all. @racket[icon] is the window's icon on Windows. macOS
+and GNOME show the program's icon, and there it does nothing.
+
+A window with an @racket[owner], another window, stays in front of it, has no place of its own in the task bar, and closes when the
+owner does; its @racket[on-close] runs then, and its @racket[can-close?] is not asked. With @racket[modal?] too, the
+owner takes no input and cannot be closed by the person while the window is open, and a click on the owner brings the
+window forward. The loop goes on as always, so timers run and @racket[open-window] returns at once. On macOS the menu bar is the
+application's, and its actions stay as they are: turn off with @racket[#:enabled?] those that should wait too.}
+@defproc[(window-placement [window any/c]) placement?]{Where @racket[window] is, to open it there again. Ask in its
+@racket[on-close], since a closed window has none.
+
+@racketblock[
+(define places (build-path (find-system-path 'pref-dir) "my-app.rktd"))
+(define window
+  (open-window tree #:title "Notes"
+               #:placement (datum->placement (get-preference 'window (lambda () #f) 'timestamp places))
+               #:on-close (lambda ()
+                            (put-preferences '(window) (list (placement->datum (window-placement window)))
+                                             void places))))]}
+@defstruct*[placement ([screen rect?] [x (or/c #f rational?)] [y (or/c #f rational?)]
+                       [width (and/c rational? positive?)] [height (and/c rational? positive?)]
+                       [state (or/c 'normal 'maximized 'fullscreen)]) #:transparent]{A window's place: the rectangle of its
+display, by which the display is found again; its corner in that display, @racket[#f] where the system does not tell; and its content's
+size. For a window that is maximized or fills the display, these are what it goes back to.}
+@deftogether[(@defproc[(placement->datum [placement placement?]) list?]
+              @defproc[(datum->placement [v any/c]) (or/c #f placement?)])]{A placement as a value that @racket[write] and
+@racket[read] keep, and back. The second gives @racket[#f] for anything it does not know, so a damaged file opens the window in its
+usual place.}
+@defproc[(window-to-front! [window any/c]) void?]{Brings the window in front of the program's others and gives it the
+keyboard. The desktop may refuse when another program is in use.}
 @defproc[(window-close! [window any/c]) any]{Closes the window. One that is closed stays so.}
 @defproc[(window-closed? [window any/c]) boolean?]{}
 @defproc[(set-window-title! [window any/c] [title string?]) void?]{}
@@ -3113,8 +3159,9 @@ button. An action may call this, since the loop can run inside itself.}
 @defproc[(set-clipboard-text! [text string?]) void?]{}
 @defproc[(system-appearance) (or/c 'light 'dark)]{The desktop's mode.}
 @defproc[(screens) (listof host-screen?)]{The displays, the main one first.}
-@defstruct*[host-screen ([x real?] [y real?] [w real?] [h real?] [scale (and/c real? positive?)]) #:transparent]{A
-display's place and size in the desktop's coordinates, and how many device pixels a logical pixel is.}
+@defstruct*[host-screen ([x real?] [y real?] [w real?] [h real?] [scale (and/c real? positive?)] [work rect?])
+            #:transparent]{A display: its corner in the desktop, its size in its own logical pixels, how many device pixels one of
+those is, and what menu bars, docks and task bars leave free, measured from its own top left corner.}
 
 @subsection{Testing an application's windows}
 @declare-exporting[rally/host/window]
@@ -3649,7 +3696,7 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                      [start! (-> any)]
                      [event-evt (-> evt?)]
                      [pump! (-> (listof host-event?))]
-                     [open-window (-> string? real? real? (-> any) any/c)]
+                     [open-window (-> window-options? any/c)]
                      [window-present! (-> any/c frame/c (listof rect?) any)]
                      [window-size (-> any/c (values real? real?))]
                      [window-scale (-> any/c (and/c real? positive?))]
@@ -3671,14 +3718,14 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                      [screens (-> (listof host-screen?))]
                      [window-set-fullscreen! (-> any/c (or/c #f exact-nonnegative-integer?) any)]
                      [window-set-cursor! (-> any/c cursor/c any)]
-                     [request-clipboard-text! (-> (-> (or/c #f string?) any) any)])]{
+                     [request-clipboard-text! (-> (-> (or/c #f string?) any) any)]
+                     [window-placement (-> any/c placement?)]
+                     [window-to-front! (-> any/c any)])]{
 The fields, in order:
 @itemlist[
 @item{@racket[start!] connects to the system; @racket[event-evt] is ready when there may be events; @racket[pump!] runs what the
 system's loop has ready, and returns the queued events, the oldest first.}
-@item{@racket[open-window] is given a title, a width, a height and a procedure that draws a frame at once. A backend calls that
-procedure only where the system lets no Racket thread run, as while a person drags the window's edge. It runs in atomic mode
-then.}
+@item{@racket[open-window] is given what the window is to be, a @racket[window-options].}
 @item{@racket[window-present!] is given a frame, at the window's scale, and the rectangles that changed. It copies what it needs
 before it returns, since the driver draws in the same bitmap again.}
 @item{@racket[window-request-frame!] is answered by one @racket[host-frame] event at the display's next refresh.}
@@ -3696,11 +3743,29 @@ or leaves full screen for @racket[#f].}
 @item{@racket[window-set-cursor!] gives the pointer its shape over the window's content. It is called only when the shape
 changes.}
 @item{@racket[request-clipboard-text!] asks for the clipboard's text without waiting for it: it calls its argument once, with
-the text or @racket[#f], at once or later from the host's loop. A paste uses it.}]}
+the text or @racket[#f], at once or later from the host's loop. A paste uses it.}
+@item{@racket[window-placement] says where a window is, so that @racket[open-window] puts another there, and
+@racket[window-to-front!] brings one forward, with the keyboard.}]}
+
+@defproc[(make-window-options [title string?] [width (and/c rational? positive?)] [height (and/c rational? positive?)]
+                              [#:x x (or/c #f rational?) #f] [#:y y (or/c #f rational?) #f]
+                              [#:screen screen (or/c #f exact-nonnegative-integer?) #f] [#:maximized? maximized? boolean? #f]
+                              [#:min-width min-width (>=/c 0) 0] [#:min-height min-height (>=/c 0) 0]
+                              [#:resizable? resizable? boolean? #t] [#:owner owner any/c #f] [#:modal? modal? boolean? #f]
+                              [#:icon icon (or/c #f frame/c) #f]) window-options?]{What a backend opens a window from. The names mean what they
+do for @racket[open-window] in @racketmodname[rally/host/window]; @racket[owner] is a window as the backend knows it.
+The driver keeps a modal window's owner from hearing input, and a backend only tells the system, if that has a way.}
+@defstruct*[window-options ([title string?] [width (and/c rational? positive?)] [height (and/c rational? positive?)]
+                            [x (or/c #f rational?)] [y (or/c #f rational?)] [screen (or/c #f exact-nonnegative-integer?)]
+                            [maximized? boolean?] [min-width (>=/c 0)] [min-height (>=/c 0)] [resizable? boolean?]
+                            [owner any/c] [modal? boolean?] [icon (or/c #f frame/c)])
+            #:transparent #:omit-constructor]{Made with @racket[make-window-options].}
+@defproc[(window-options-place? [o window-options?]) boolean?]{Whether the program said where: @racket[x], @racket[y] or
+@racket[screen]. The system finds a place otherwise.}
 
 @defthing[frame/c contract?]{What a frame is drawn in: a @racket[bitmap%] of @racketmodname[racket/draw].}
-@defstruct*[host-screen ([x real?] [y real?] [w real?] [h real?] [scale (and/c real? positive?)]) #:transparent]{A display, in the
-desktop's coordinates.}
+@defstruct*[host-screen ([x real?] [y real?] [w real?] [h real?] [scale (and/c real? positive?)] [work rect?])
+            #:transparent]{A display, as @racketmodname[rally/host/window] describes it.}
 
 @defproc[(host-event? [v any/c]) boolean?]{Whether @racket[v] is one of the events below.}
 @deftogether[(@defstruct*[host-pointer ([window any/c] [type (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave)]
@@ -3725,6 +3790,26 @@ or no longer does; and the desktop turned light or dark.}
               @defstruct*[host-choice-made ([window any/c] [token any/c] [index (or/c #f exact-nonnegative-integer?)]) #:transparent])]{A menu item was
 chosen; assistive technology asks an element for an action; and a dialog closed, with @racket[#f] when nothing was chosen.}
 
+@subsection{Where a window opens}
+@defmodule[rally/host/native/placement]
+This module also provides @racket[placement], @racket[placement->datum] and @racket[datum->placement], which
+@racketmodname[rally/host/window] describes. It makes no system call: a backend gives the sizes that only it knows.
+@defproc[(fit-window [x (or/c #f rational?)] [y (or/c #f rational?)] [width (and/c rational? positive?)]
+                     [height (and/c rational? positive?)] [work rect?]
+                     [#:frame-width frame-width (>=/c 0) 0] [#:frame-height frame-height (>=/c 0) 0]
+                     [#:min-width min-width (>=/c 0) 0] [#:min-height min-height (>=/c 0) 0])
+         (values rational? rational? rational? rational?)]{The place and the content's size of a window brought wholly into
+@racket[work]. The corner is that of its frame, which adds @racket[frame-width] and @racket[frame-height] to the content.}
+@defproc[(placement-screen-index [p placement?] [screens (listof rect?)]) exact-nonnegative-integer?]{Which of the displays'
+rectangles is @racket[p]'s: the same one, or else the first.}
+@defproc[(centred-in [p placement?] [width (and/c rational? positive?)] [height (and/c rational? positive?)])
+         (values (or/c #f rational?) (or/c #f rational?))]{The corner of a window of that size over the middle of the window at
+@racket[p], or @racket[#f] twice when that one is maximized, fills its display or has no known place.}
+
+@examples[#:eval host-ev
+(define work (rect 0 25 1440 875))
+(eval:check (call-with-values (lambda () (fit-window 1400 -50 400 300 work #:frame-height 28)) list) '(1040 25 400 300))]
+
 @subsection{The driver}
 @defmodule[rally/host/native/driver]
 Everything here runs on the thread that runs the loop, except @racket[native-host-queue!], which any thread may call.
@@ -3732,7 +3817,14 @@ Everything here runs on the thread that runs the loop, except @racket[native-hos
                              [#:height height real? 480] [#:theme theme (or/c #f theme/c) #f]
                              [#:follow-appearance follow (or/c #f (-> (or/c 'light 'dark) (or/c #f theme/c))) #f]
                              [#:can-close? can-close? (-> any/c) (lambda () #t)] [#:on-close on-close (-> any) void]
-                             [#:on-activate on-activate (-> boolean? any) void]) native-window?]{Opens a window. The arguments are
+                             [#:on-activate on-activate (-> boolean? any) void]
+                             [#:x x (or/c #f rational?) #f] [#:y y (or/c #f rational?) #f]
+                             [#:screen screen (or/c #f exact-nonnegative-integer?) #f]
+                             [#:placement placement (or/c #f placement?) #f]
+                             [#:min-width min-width (>=/c 0) 0] [#:min-height min-height (>=/c 0) 0]
+                             [#:resizable? resizable? boolean? #t]
+                             [#:owner owner (or/c #f native-window?) #f] [#:modal? modal? boolean? #f]
+                             [#:icon icon (or/c #f frame/c) #f]) native-window?]{Opens a window. The arguments are
 those of @racket[open-window] in @racketmodname[rally/host/window].}
 @deftogether[(@defproc[(native-window? [v any/c]) boolean?]
               @defproc[(native-window-root [w native-window?]) root?]
@@ -3743,6 +3835,9 @@ windows of a backend that are open.}
               @defproc[(native-window-set-title! [w native-window?] [title string?]) void?]
               @defproc[(native-window-render! [w native-window?]) void?])]{Closes a window, without asking @racket[can-close?] or
 calling @racket[on-close]; changes its title; and draws what changed now, not at the display's next refresh.}
+@deftogether[(@defproc[(native-window-placement [w native-window?]) placement?]
+              @defproc[(native-window-to-front! [w native-window?]) void?])]{As @racket[window-placement] and
+@racket[window-to-front!].}
 @defproc[(native-window-frame-times [w native-window?]) (listof real?)]{How many milliseconds each of the last frames took, the
 newest first.}
 
@@ -3782,7 +3877,7 @@ the part of the system. This module also provides @racket[current-file-choice] a
 @racketmodname[rally/host/window] describes.
 @defproc[(make-test-backend [#:scale scale (and/c real? positive?) 1] [#:appearance appearance (or/c 'light 'dark) 'light]
                             [#:accessibility? accessibility? boolean? #t]
-                            [#:screens screens (listof host-screen?) (list (host-screen 0 0 1440 900 scale))])
+                            [#:screens screens (listof host-screen?) (list (host-screen 0 0 1440 900 scale (rect 0 0 1440 900)))])
          (values backend? procedure?)]{A backend, and a procedure @racket[_control] for the test, which takes one of these, with a
 @racket[_window] as the backend knows it:
 @itemlist[
@@ -3791,6 +3886,10 @@ the part of the system. This module also provides @racket[current-file-choice] a
 @item{@racket['resize!], a window, a width, a height and perhaps a scale: the person resizes it.}
 @item{@racket['close!] and a window: the person closes it.}
 @item{@racket['appearance!] and @racket['light] or @racket['dark]: the desktop changes.}
+@item{@racket['move!], a window, x, y and perhaps a display's index, and @racket['maximize!], a window and whether it is: the
+person does so.}
+@item{@racket['front]: the window opened or brought to the front last.}
+@item{@racket['options] and a window: the @racket[window-options] it was opened with.}
 @item{@racket['title], @racket['cursor], @racket['presents], @racket['accessibility] or @racket['fullscreen], and a window: its
 title; the pointer's shape over it; the last
 frames shown, each a list of the bitmap and the rectangles that changed, the newest first; the last accessibility updates; and the

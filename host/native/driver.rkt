@@ -11,6 +11,12 @@
 ;;       is a thunk run (on the host's thread) when the person closes the window, before it closes;
 ;;       native-window-close! does not run it. #:on-activate gets #t when the window becomes the one
 ;;       the keyboard goes to (the key window) and #f when it stops being it, on the host's thread.
+;;       #:x #:y #:screen: its corner in that display; #:placement: where a window was (placement.rkt), which wins
+;;       over them and the size; #:min-width #:min-height, of the content; #:resizable?; #:icon.
+;;       #:owner: a window this one stays in front of and closes with (its on-close runs then; can-close? is not
+;;       asked). #:modal?: until it closes, its owner takes no input, and a click there brings this one forward.
+;;       That is a rule for the owner's events (blocker, below): the loop goes on as always
+;;   (native-window-placement w)      where w is; (native-window-to-front! w)
 ;;   (native-window-root w)  (native-window-close! w)  (native-window-render! w)
 ;;   (native-window-set-title! w s)   the title bar's text
 ;;   (native-host-run! b)    runs the loop on this thread until b's last window closes
@@ -36,10 +42,11 @@
 ;; burst of input costs one frame per vsync.
 (require racket/contract/base racket/list racket/math racket/class racket/draw
          "../../action.rkt" "../../invoker.rkt" "../../signal.rkt" "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt"
-         "../../accessibility-bridge.rkt" (only-in "../../input.rkt" set-system-clipboard!) "backend.rkt")
+         "../../accessibility-bridge.rkt" (only-in "../../input.rkt" set-system-clipboard!) "backend.rkt" "placement.rkt")
 
 (struct native-window (backend handle root [bitmap #:mutable] [pending? #:mutable]
                        [closed? #:mutable] [times #:mutable] [session #:mutable] follow can-close? on-close on-activate
+                       owner modal?            ; the native-window it belongs to, or #f; whether that one waits for it
                        [cursor #:mutable]))   ; the pointer's shape the backend was last given
 
 (provide
@@ -47,8 +54,13 @@
   [open-native-window (->* (backend? element?)
                            (#:title string? #:width real? #:height real? #:theme (or/c #f theme/c)
                             #:follow-appearance (or/c #f (-> (or/c 'light 'dark) (or/c #f theme/c)))
-                            #:can-close? (-> any/c) #:on-close (-> any) #:on-activate (-> boolean? any))
+                            #:can-close? (-> any/c) #:on-close (-> any) #:on-activate (-> boolean? any)
+                            #:x (or/c #f rational?) #:y (or/c #f rational?) #:screen (or/c #f exact-nonnegative-integer?)
+                            #:placement (or/c #f placement?) #:min-width (>=/c 0) #:min-height (>=/c 0)
+                            #:resizable? boolean? #:owner (or/c #f native-window?) #:modal? boolean? #:icon (or/c #f frame/c))
                            native-window?)]
+  [native-window-placement (-> native-window? placement?)]
+  [native-window-to-front! (-> native-window? void?)]
   [native-window? (-> any/c boolean?)]
   [set-event-wrapper! (-> (-> (-> any) any) void?)]
   [native-window-root (-> native-window? root?)]
@@ -102,21 +114,71 @@
 (define (open-native-window b tree #:title [title "Rally"] #:width [w 640] #:height [h 480]
                             #:theme [theme #f] #:follow-appearance [follow #f] #:can-close? [can-close? (lambda () #t)]
                             #:on-close [on-close void]
-                            #:on-activate [on-activate void])
+                            #:on-activate [on-activate void]
+                            #:x [x #f] #:y [y #f] #:screen [screen #f] #:placement [placement #f]
+                            #:min-width [min-width 0] #:min-height [min-height 0] #:resizable? [resizable? #t]
+                            #:owner [owner #f] #:modal? [modal? #f] #:icon [icon #f])
+  (when (and owner (native-window-closed? owner))
+    (raise-arguments-error 'open-window "the owner is closed" "owner" owner))
+  (when (and modal? (not owner))
+    (raise-arguments-error 'open-window "a modal window needs an owner" "modal?" modal?))
   (ensure-started! b)
+  (define displays ((backend-screens b)))
+  (when (and screen (not placement) (>= screen (length displays)))
+    (raise-arguments-error 'open-window "no display has this index" "screen" screen "displays" (length displays)))
+  (define-values (w1 h1) (if placement (values (placement-width placement) (placement-height placement)) (values w h)))
+  (define-values (x1 y1 screen1)
+    (cond [placement (values (placement-x placement) (placement-y placement) (screen-of placement displays))]
+          [(or x y screen) (values x y screen)]
+          ;; with no place of its own, over the middle of its owner
+          [owner (define at (native-window-placement owner))
+                 (define-values (ox oy) (centred-in at w1 h1))
+                 (values ox oy (screen-of at displays))]
+          [else (values #f #f #f)]))
+  (define state (if placement (placement-state placement) 'normal))
   (define nw-box (box #f))
-  (define handle ((backend-open-window b) title w h))
+  (define handle
+    ((backend-open-window b)
+     (make-window-options title w1 h1 #:x x1 #:y y1 #:screen screen1 #:maximized? (eq? state 'maximized)
+                          #:min-width min-width #:min-height min-height #:resizable? resizable?
+                          #:owner (and owner (native-window-handle owner)) #:modal? modal? #:icon icon)))
   (define-values (cw ch) ((backend-window-size b) handle))
   (define scale ((backend-window-scale b) handle))
   (define t (if follow (follow ((backend-appearance b))) theme))
   (define r (make-root tree #:width (points cw) #:height (points ch) #:scale scale #:theme t
                        #:request-frame (lambda () (request! (unbox nw-box)))))
-  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate 'default))
+  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate owner modal? 'default))
   (set-box! nw-box nw)
   (hash-set! windows handle nw)
   (attach-bridge! nw)
+  (when modal? (let-go-of-pointer! (native-window-root owner)))
+  (when (eq? state 'fullscreen) ((backend-window-set-fullscreen! b) handle (or screen1 0)))
   (request! nw)
   nw)
+
+;; Ends what the pointer is doing in a window that is to hear no more of it: a release outside every element, which ends
+;; a press or a drag and makes no click, and then the pointer is gone.
+(define (let-go-of-pointer! r)
+  (root-pointer! r 'pointer-up -1 -1)
+  (root-pointer! r 'pointer-leave -1 -1))
+
+(define (screen-of p displays)
+  (placement-screen-index p (for/list ([s (in-list displays)])
+                              (rect (host-screen-x s) (host-screen-y s) (host-screen-w s) (host-screen-h s)))))
+(define (native-window-placement nw)
+  (when (native-window-closed? nw) (raise-arguments-error 'window-placement "the window is closed" "window" nw))
+  ((backend-window-placement (native-window-backend nw)) (native-window-handle nw)))
+(define (native-window-to-front! nw)
+  (unless (native-window-closed? nw)
+    ((backend-window-to-front! (native-window-backend nw)) (native-window-handle nw)))
+  (void))
+
+;; The open windows that belong to nw, and the one it waits for, or #f: a modal one of its own, or the one that waits for.
+(define (owned-by nw)
+  (for/list ([w (in-list (hash-values windows))] #:when (eq? (native-window-owner w) nw)) w))
+(define (blocker nw)
+  (define m (findf native-window-modal? (owned-by nw)))
+  (and m (or (blocker m) m)))
 
 (define (request! nw)
   (when (and nw (not (native-window-pending? nw)) (not (native-window-closed? nw)))
@@ -189,6 +251,10 @@
 (define (native-window-close! nw)
   (unless (native-window-closed? nw)
     (set-native-window-closed?! nw #t)
+    ;; what belongs to it goes first, while it is still there
+    (for ([w (in-list (owned-by nw))] #:unless (native-window-closed? w))
+      (perform (native-window-on-close w))
+      (native-window-close! w))
     (define s (native-window-session nw))
     (when s (detach-accessibility! s))
     (root-close! (native-window-root nw))
@@ -225,7 +291,9 @@
      (define nw (window-of (event-window e)))
      (when nw
        (define r (native-window-root nw))
+       (define waits-for (blocker nw))
        (cond
+         [(and waits-for (or (asks-for-window? e) (input? e))) (when (asks-for-window? e) (native-window-to-front! waits-for))]
          [(host-frame? e) (render! nw)]
          [(host-resize? e) (request! nw)]
          ;; the person closes it (close box, Command-W, Quit): it stays when the program says no, or fails to
@@ -245,7 +313,9 @@
                          #:mods (host-wheel-mods e))]
          [(host-key? e) (root-key! r (host-key-type e) (host-key-key e) #:mods (host-key-mods e))]
          [(host-text? e) (text-input! r e)]
-         [(host-focus? e) (perform (native-window-on-activate nw) (host-focus-in? e))]
+         [(host-focus? e)
+          (when (and waits-for (host-focus-in? e)) (native-window-to-front! waits-for))
+          (perform (native-window-on-activate nw) (host-focus-in? e))]
          [(host-accessibility-action? e)
           (define s (native-window-session nw))
           ;; AccessKit's click is press, toggle or select, whichever the node has
@@ -253,6 +323,13 @@
           (when s
             (for/or ([act (in-list (if (memq a '(press click)) '(press toggle select) (list a)))])
               (accessibility-action! s (host-accessibility-action-id e) act (host-accessibility-action-arg e))))]))]))
+
+;; What a window that waits for a modal one does not hear: input, and the person's wish to close it. A press, a key and a
+;; wish to have the window at all are answered with the modal one.
+(define (input? e) (or (host-pointer? e) (host-wheel? e) (host-key? e) (host-text? e) (host-accessibility-action? e)))
+(define (asks-for-window? e)
+  (or (host-close? e) (and (host-pointer? e) (eq? (host-pointer-type e) 'pointer-down))
+      (and (host-key? e) (eq? (host-key-type e) 'key-down))))
 
 (define (event-window e)
   (cond [(host-pointer? e) (host-pointer-window e)] [(host-wheel? e) (host-wheel-window e)]

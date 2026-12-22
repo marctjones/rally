@@ -389,6 +389,39 @@ PS
   (check-= (root-width r) (+ w0 80) 1)
   (check-= (root-height r) (+ h0 40) 1))
 
+(defu IsWindowEnabled (_wfun _pointer -> _int))
+(defu GetWindowLongPtrW (_wfun _pointer _int -> _intptr))
+(check-case "Windows is told what a window is allowed, whose it is, and what waits for it (#252)"
+  (define (hwnd-of* w) (hwnd-of (native-window-handle w)))
+  (define owner (open-window (column (button "Owner")) #:title "Rally owner" #:width 400 #:height 300 #:x 200 #:y 120 #:theme light-theme
+                             #:min-width 250 #:min-height 150 #:icon (make-bitmap 32 32)))
+  (define find (open-window (column (button "Find")) #:title "Rally owned" #:width 200 #:height 100 #:theme light-theme
+                            #:owner owner #:resizable? #f))
+  (settle)
+  (check-true (ptr-equal? (GetWindow (hwnd-of* find) 4) (hwnd-of* owner)) "GW_OWNER")
+  (check-equal? (bitwise-and #x70000 (GetWindowLongPtrW (hwnd-of* find) -16)) 0 "no sizing border, minimize or maximize box")
+  (check-equal? (bitwise-and #x40000 (GetWindowLongPtrW (hwnd-of* find) -20)) 0 "not in the task bar")
+  (check-false (zero? (SendMessageW (hwnd-of* owner) #x7F 1 0)) "WM_GETICON")
+  (define-values (o f) (values (window-placement owner) (window-placement find)))
+  (check-= (placement-x o) 200 1) (check-= (placement-y o) 120 1)
+  (check-= (- (placement-x f) (placement-x o)) 100 1.5)
+  ;; the sizing border's least size, as Windows asks for it
+  (SetWindowPos (hwnd-of* owner) #f 0 0 10 10 (bitwise-ior 2 4 16))
+  (settle)
+  (check-= (placement-width (window-placement owner)) 250 1)
+  (check-= (placement-height (window-placement owner)) 150 1)
+  ;; a modal window: its owner is disabled, and a press there brings the modal one forward
+  (define ask (open-window (column (button "Ask")) #:title "Rally modal" #:width 200 #:height 100 #:theme light-theme #:owner owner #:modal? #t))
+  (settle)
+  (check-equal? (IsWindowEnabled (hwnd-of* owner)) 0)
+  (check-false (zero? (IsWindowEnabled (hwnd-of* find))) "the owner alone waits")
+  (SendMessageW (hwnd-of* owner) #x20 0 (lparam -2 WM_LBUTTONDOWN))
+  (settle)
+  (window-close! ask)
+  (check-false (zero? (IsWindowEnabled (hwnd-of* owner))))
+  (window-close! owner)
+  (check-true (window-closed? find)))
+
 (check-case "many windows opened, drawn, given menu bars and closed leave no GDI, USER or kernel handle behind"
   (define bar (menu-bar (bar-menu "File" (menu-command "Close" void #:shortcut '(control #\w))) (bar-menu "Help" (menu-command "About" void))))
   (define (cycle!)
