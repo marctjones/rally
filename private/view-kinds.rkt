@@ -56,10 +56,11 @@
                             [choices '() #:contract (listof choice-pair/c)])
                 ;; procedures that answer, which no event's id can stand for
                 '(format parse validate on-problem on-step range))
-   ;; (sorting by a heading, rally #219, is not in the data views yet: rally #291)
-   'list (kind list-view-type 'items #f list-own '(source columns sorted on-sort))
+   ;; (sorting by a heading, rally #219, and choosing several rows, rally #218, are not in the data views yet:
+   ;; rally #291)
+   'list (kind list-view-type 'items #f list-own '(source columns sorted on-sort selection selected-keys on-select-keys))
    'table (kind list-view-type 'items #f
-                (append list-own (properties [columns '("") #:contract columns/c])) '(source expanded on-expand sorted on-sort))
+                (append list-own (properties [columns '("") #:contract columns/c])) '(source expanded on-expand sorted on-sort selection selected-keys on-select-keys))
    'form (kind grid-type #f #t '() '(columns rows))))
 (define view-kinds '(row column text button field list table form))
 

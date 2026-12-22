@@ -547,6 +547,11 @@ says "read it all again" the list finds the reader's place from the rows that we
 still there stays where it was when they kept their order (a search, a tree), and when they did not (a sort) the
 selected row stays where it was if it was in view, and otherwise the list stays as far down as it was.
 
+Choosing several rows (#218): `#:selection 'many` adds a set of keys (`#:selected-keys`, `#:on-select-keys`)
+beside `#:selected`, which stays the current row's key in both modes, so nothing written for one row changes.
+The set is by key, so it needs no upkeep as rows move; a range is read from the rows between the anchor and the
+row. "Selected", for a row's look, its `#:row` element and assistive technology, means in the set.
+
 Sorting by a heading (#219) is the same division: `#:on-sort` tells a click on a heading with the direction it
 asks for, `#:sorted` says what the rows are sorted by and draws the mark, and the sorting is `items-sort` under
 the source with its order a signal. The list holds no order of its own.

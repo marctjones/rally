@@ -1,6 +1,6 @@
 #lang scribble/manual
 @(require scribble/example "constructor-entry.rkt"
-          (for-label rally/words rally/edit-menu racket/base racket/contract/base (only-in racket/list first) racket/draw racket/treelist racket/generic
+          (for-label rally/words rally/edit-menu racket/base racket/contract/base (only-in racket/list first) racket/draw racket/treelist racket/generic racket/set
                      rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/controls/base
                      rally/element rally/subscribe rally/controls/task-view rally/semantics
                      rally/accessibility rally/style rally/theme rally/theme/default rally/geom rally/gfx rally/view
@@ -1841,6 +1841,32 @@ field: whatever takes the focus) takes its own presses, which neither select nor
 changes (@racket[items-set!], @racket[items-touch!]) only its row is asked for again. The source's label stays the row's name for assistive technology, type-ahead and Find, and
 what in the row can be acted on (a button, a field) is told under the row. A menu, a tab strip, a list
 with separators and one with @racket[#:columns] draw their own rows and refuse @racket[row].
+
+With @racket[#:selection 'many] several rows can be chosen (rally #218). @racket[#:selected] stays what it is with
+@racket['one]: the key of the current row, the one the keyboard moves and assistive technology calls active.
+@racket[#:selected-keys] is the immutable set of the keys of the rows chosen, and @racket[#:on-select-keys] hears the
+new set; given a signal the set is the application's, and changes only when it sets it. A click chooses one row. The
+shortcut modifier (Command on macOS, Control elsewhere) with a click adds a row or takes it away. Shift with a click, an
+arrow, Page Up or Down, Home or End chooses the rows from the anchor to that row, the anchor being the row last
+clicked, added or taken away. The shortcut modifier with A chooses every row that can be chosen, and Space adds or takes
+away the current row. A press on one of several chosen rows leaves them chosen until its click, so that
+@racket[#:drag-row] can give them all. A row is drawn selected, and told so to @racket[#:row]'s function and to
+assistive technology, when it is in the set. A key stays in the set when its row goes; rows that cannot be chosen
+are never in it. Menus, tab strips and lists with separators choose one.
+
+@(ev '(require racket/set))
+@examples[#:eval ev
+(define picked (signal (set "b")))
+(define several
+  (list-view #:source (list-source '("a" "b" "c" "d")) #:row-height 20 #:selection 'many
+             #:selected-keys picked #:on-select-keys (lambda (keys) (signal-set! picked keys))))
+(define several-window (make-headless several #:width 200 #:height 100 #:theme light-theme))
+(code:comment "a click on a, then Shift with Down twice")
+(void (headless-click! several-window 30 10)
+      (headless-key! several-window 'down #:mods '(shift))
+      (headless-key! several-window 'down #:mods '(shift)))
+(sort (set->list (signal-peek picked)) string<?)
+(property several 'selected)]
 
 A list with @racket[#:columns] can be sorted by a press on a heading (rally #219). The application sorts; the list
 tells the press and shows the mark. @racket[#:on-sort] is called with the column's index and @racket['ascending] or
