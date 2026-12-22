@@ -34,6 +34,7 @@
               (for/and ([m (in-list (cdr r))]) (and (memq m '(shift control alt meta)) #t))))))
 (define shortcut/c (or/c key/c key-list?))
 (define edit/c (or/c 'copy 'cut 'paste 'select-all 'undo 'redo))
+(define edits/c (hash/c edit/c boolean? #:immutable #t #:flat? #t))
 (provide
  (contract-out
   [action (->* (symbol? string? #:run (-> any))
@@ -52,6 +53,8 @@
   [action-icon (-> action? (or/c #f icon-name?))]
   [action-edit (-> action? (or/c #f edit/c))]
   [action-offered? (-> action? boolean?)]
+  [action-ready? (-> action? edits/c boolean?)]
+  [edits/c flat-contract?]
   [edit/c flat-contract?]
   [shortcut/c flat-contract?]
   [perform (->* (procedure?) (#:default any/c) #:rest list? any)]))
@@ -78,9 +81,14 @@
   (define e (action*-enabled? a))
   (and (if (signal? e) (signal-ref e) e) #t))
 
-;; Whether a menu lets the person choose a now. An editing command always: the element with the focus may take it
-;; when the application's own command cannot run, and macOS gives a disabled item's shortcut to nobody.
+;; Whether a's shortcut in a menu bar, or its button, may run it now. An editing command always: the element with the
+;; focus may take it when the application's own command cannot run.
 (define (action-offered? a) (or (and (action-edit a) #t) (action-enabled-now? a)))
+
+;; Whether a would do anything now, as a menu shows it, where the element that hears editing commands takes edits
+;; (root.rkt's root-edits). One that no element takes is the application's.
+(define (action-ready? a edits)
+  (hash-ref edits (action-edit a) (lambda () (action-enabled-now? a))))
 
 ;; a's check as a menu shows one: #f when it is not a check item, else 'off or 'on. Inside a computed signal
 ;; this follows a's checked? signal.

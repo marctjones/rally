@@ -36,6 +36,7 @@
   [field-place (->* (editor-state? exact-integer?) (#:extend? any/c) editor-state?)]
   [field-select-all (-> editor-state? editor-state?)]
   [field-set-text (-> editor-state? string? editor-state?)]
+  [field-edits (-> editor-state? (hash/c symbol? boolean? #:immutable #t))]
   [field-undo (-> editor-state? editor-state?)]
   [field-redo (-> editor-state? editor-state?)]
   [field-word-left (-> string? pos/c pos/c)]
@@ -130,5 +131,12 @@
 ;; A new text from outside (a caller's set-value): a fresh state, so undo never steps back across it.
 (define (field-set-text st s) (make-field-state s))
 
+;; The editing commands, each with whether there is anything for it to do. Paste: a look at the clipboard is the
+;; system's to answer and may be slow, so it always may.
+(define (field-edits st)
+  (define-values (from to) (field-range st))
+  (define h (state-history st))
+  (hasheq 'copy (< from to) 'cut (< from to) 'paste #t 'select-all (positive? (string-length (field-text st)))
+          'undo (history-can-undo? h) 'redo (history-can-redo? h)))
 (define (field-undo st) (let ([tr (undo-transaction st)]) (if tr (or (state-dispatch st tr) st) st)))
 (define (field-redo st) (let ([tr (redo-transaction st)]) (if tr (or (state-dispatch st tr) st) st)))

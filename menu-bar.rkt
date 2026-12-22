@@ -20,6 +20,9 @@
 ;;       its first shortcut, whether it is enabled, its check and its icon. Hosts and the drawn bar show this; inside a computed
 ;;       signal it follows the actions' enabled? signals (host/window.rkt keeps a shown bar current so)
 ;;   (action->command a)                       one action as a command
+;;   (menu-command-ready? c edits)             whether it would do anything now, where the element that hears
+;;       editing commands takes edits (root.rkt's root-edits). enabled? alone says that of any other command
+;;   (menu-bar-ready mb edits)                 a bar of commands with enabled? so
 ;;
 ;; Labels may mark a mnemonic with "&" before its letter ("&File", "Save &As…"); "&&" is a literal
 ;; "&". A drawn bar (Windows, Linux) underlines it and opens the menu on Alt+letter; macOS has no
@@ -35,7 +38,7 @@
 ;;   (shortcut->string s #:os os) -> "Ctrl+Shift+Z" (os 'windows or 'unix), "⇧⌘Z" (os 'macosx)
 ;;   (shortcut-matches? s key mods #:os os) -> whether a key-down of key with mods is shortcut s
 (require racket/contract/base racket/list racket/string
-         (only-in "action.rkt" action action? action-title action-keys action-offered? action-check-now action-icon)
+         (only-in "action.rkt" action action? action-title action-keys action-offered? action-ready? action-edit edits/c action-check-now action-icon)
          (only-in "icon.rkt" icon-name?)
          (only-in "keys.rkt" os/c current-key-os key-chord pressed-chord key-mods-on))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
@@ -48,6 +51,8 @@
   [bar-menu (-> string? (or/c bar-item? (listof bar-item?)) ... bar-menu*?)]
   [bar-item? (-> any/c boolean?)]
   [menu-bar-commands (-> menu-bar*? menu-bar*?)]
+  [menu-command-ready? (-> menu-command*? edits/c boolean?)]
+  [menu-bar-ready (-> menu-bar*? edits/c menu-bar*?)]
   [action->command (-> action? menu-command*?)]
   [menu-command (->* (string? (-> any))
                      (#:shortcut shortcut/c #:enabled? any/c #:checked? any/c #:checkable? any/c #:icon (or/c #f icon-name?))
@@ -83,6 +88,14 @@
   (define check (action-check-now a))
   (menu-command (action-title a) a #:shortcut (and (pair? keys) (car keys)) #:enabled? (action-offered? a)
                 #:checked? (eq? check 'on) #:checkable? (and check #t) #:icon (action-icon a)))
+(define (menu-command-ready? c edits)
+  (define a (menu-command*-action c))
+  (if (and (action? a) (action-edit a)) (action-ready? a edits) (menu-command*-enabled? c)))
+(define (menu-bar-ready mb edits)
+  (menu-bar* (for/list ([m (in-list (menu-bar*-menus mb))])
+               (bar-menu* (bar-menu*-label m)
+                          (for/list ([c (in-list (bar-menu*-items m))])
+                            (if (menu-command*? c) (struct-copy menu-command* c [enabled? (menu-command-ready? c edits)]) c))))))
 (define (menu-bar-commands mb)
   (define (has-action? m) (ormap action? (bar-menu*-items m)))
   (if (ormap has-action? (menu-bar*-menus mb))
