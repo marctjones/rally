@@ -220,7 +220,6 @@
  root-remove-key-hook!
  root-resize!
  root-scale
- root-set-backdrops!
  root-set-popup-host!
  root-set-theme!
  root-text-input!
