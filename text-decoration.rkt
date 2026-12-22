@@ -11,7 +11,7 @@
 ;;   (line-decoration pos #:prefix #:wrap-prefix #:gutter #:style)   for the line that holds pos
 ;;   (gutter-mark 'numbers "12")                    what a line shows in one column of the gutter
 ;;
-;;   (text-style-source properties)      shows a property set's bold, italic, links and so on (rally-text's styled-text.rkt)
+;;   (styled-text-source properties)      shows a property set's bold, italic, links and so on (rally-text's styled-text.rkt)
 ;;
 ;; A view takes them in decoration sets, or as a source: a procedure (text from to) -> decorations, asked only about
 ;; the lines in view, for what follows from the text itself (line-number-source, and search-source, which marks what a
@@ -50,7 +50,7 @@
                         decoration?)]
   [line-number-source (->* () (#:column symbol? #:style style/c) source/c)]
   [search-source (->* (text-search?) (#:style style/c #:priority real?) source/c)]
-  [text-style-source (-> property-set? source/c)]
+  [styled-text-source (-> property-set? source/c)]
   [decoration-source/c contract?]))
 (define decoration-source/c source/c)
 
@@ -96,9 +96,9 @@
     (style-range (car m) (cdr m) style #:priority priority)))
 
 ;; The names of styled text (rally #380) as styles, under what other decorations say.
-(define ((text-style-source properties) t from to)
+(define ((styled-text-source properties) t from to)
   (for*/list ([r (in-list (property-set-in properties from to))]
-              [style (in-value (and (style-property? (caddr r) (cadddr r)) (property-style (caddr r) (cadddr r))))]
+              [style (in-value (and (styled-text-property? (caddr r) (cadddr r)) (property-style (caddr r) (cadddr r))))]
               #:when style)
     (style-range (car r) (cadr r) style #:priority -1)))
 (define (property-style key value)

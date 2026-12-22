@@ -336,7 +336,7 @@
 ;; Whether an element with this one shows elsewhere than in its bounds.
 (define (spills? fx) (or (pair? (effect-shadows fx)) (positive? (effect-overflow fx)) (reshapes? fx)))
 (define (reshapes? fx) (or (offset? fx) (filters-reshape? fx)))
-(define (filters-reshape? fx) (for/or ([f (in-list (effect-filters fx))]) (not (or (tint? f) (saturate? f)))))
+(define (filters-reshape? fx) (for/or ([f (in-list (effect-filters fx))]) (not (or (tint-filter? f) (saturate-filter? f)))))
 (define (layered? fx) (or (effect-moving? fx) (pair? (effect-filters fx))))
 (define (effect-of r el) (hash-ref (root-effects r) el no-effect))
 
@@ -375,7 +375,7 @@
          (with-fades (effect-shadows goal) (effect-radius goal) (effect-overflow goal) (effect-opacity goal) (effect-filters goal) #f no-offset (effect-under goal)))]))
 ;; A fade is opacity by another name, and blurs and colours come out the same before it as after.
 (define (with-fades shadows radius overflow opacity filters moving? offset under)
-  (effect shadows radius overflow (* opacity (filters-opacity filters)) (filter-not fade? filters) moving? offset under))
+  (effect shadows radius overflow (* opacity (filters-opacity filters)) (filter-not fade-filter? filters) moving? offset under))
 ;; Where an element is in its parent, as a value a transition can cover.
 (struct place (x y) #:transparent
   #:property prop:interpolate
@@ -437,7 +437,7 @@
                            #:slow? (>= (root-slow r) slow-frames))
        [(glass)
         (define-values (sigma saturation colour) (material-glass m))
-        (glass radius sigma saturation (color-scaled (tint-color colour) (tint-amount colour)))]
+        (glass radius sigma saturation (color-scaled (tint-filter-color colour) (tint-filter-amount colour)))]
        [(system) (behind radius (material-source m) (dark-theme? t))]
        [else
         (define paint (and (not own?) (theme-value t (material-fallback m))))
@@ -1280,7 +1280,7 @@
          (define keeper (and (effect-moving? fx) (keeper-for el ops box)))
          (define filters (effect-filters fx))
          (draw-layer! g keeper (if keeper (layer-keeper-version keeper) 0)
-                      (if (= opacity 1) (picture-filters filters) (append (picture-filters filters) (list (fade opacity))))
+                      (if (= opacity 1) (picture-filters filters) (append (picture-filters filters) (list (fade-filter opacity))))
                       (filters-matrix filters (rect x y (rect-w b) (rect-h b)))
                       (rect-x box) (rect-y box) (rect-w box) (rect-h box) ops)]
         ;; on its way to its place: all of it is drawn there, since the damage and the covers of what is in it are not reckoned one by one

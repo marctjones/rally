@@ -63,7 +63,7 @@
 (define tray? #f)
 (define (show-everywhere!)
   (set! tray? (set-tray! (tray #:icon 'clock #:title "Timer" #:menu (list show menu-separator starts stop menu-separator quit))))
-  (global-key! '(meta alt #\t) show))
+  (set-global-key! '(meta alt #\t) show))
 
 ;; ---- the window ------------------------------------------------------------------------------------------
 

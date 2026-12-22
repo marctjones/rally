@@ -2,7 +2,7 @@
 ;; The slider, the progress bar, the switch, radio buttons and a password's field: input, state, and what
 ;; assistive technology is told.
 (require rackunit racket/list "../private/element-author.rkt" "../layout.rkt" "../signal.rkt" "../geom.rkt" "../root.rkt" "../semantics.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt"
-         "../host/headless.rkt" "../host/native/accesskit.rkt" "../controls/simple.rkt" "../elements/slider.rkt" "../elements/progress.rkt" "../elements/text-field.rkt" "../input.rkt" "../theme/default.rkt")
+         "../host/headless.rkt" "../host/native/accesskit.rkt" "../controls/simple.rkt" "../elements/slider.rkt" "../elements/progress.rkt" "../elements/text-field.rkt" "../input.rkt" (only-in "../clipboard.rkt" current-clipboard memory-clipboard clipboard-read) "../theme/default.rkt")
 
 (define (open el #:width [w 300] #:height [h 200]) (make-headless (column #:align 'start el) #:width w #:height h #:theme light-theme))
 (define (focus! hl el) (root-focus! (headless-root hl) el) (headless-frame! hl))

@@ -395,8 +395,8 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   for it.
 
 - **Filters** (`effect.rkt`, #358, #263): the property `effects` is a list of immutable values from a closed set, or the
-  theme's name for one: `blur`, `saturate`, `tint` and `fade` change the picture of the element and all in it, then `shift`,
-  `scale` and `rotate` move it. A fade is folded into the element's opacity. The root's one table holds them with the shadows,
+  theme's name for one: `blur-filter`, `saturate-filter`, `tint-filter` and `fade-filter` change the picture of the element and all in it, then
+  `shift-filter`, `scale-filter` and `rotate-filter` move it. A fade is folded into the element's opacity. The root's one table holds them with the shadows,
   and one display list operation, `layer`, draws them. Layout knows nothing of them.
 - What a blur or a matrix touches is painted as a whole: a change anywhere in it damages all that the outermost such
   element shows. A point goes back through the matrices for hits and events, and what assistive technology, a popup and an
@@ -1305,7 +1305,7 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   its type's `#:paint-over`, so it is recorded with the view's own painting and is drawn again whenever that is.
 - **Styled text** (#380). Seven text properties have agreed names (`rally-text/styled-text.rkt`): bold, italic, underline,
   strike, code, link and heading. They say what a word is; there is none for a colour, a font or a size. The view shows its
-  document's with `text-style-source`. Copy and a drag give HTML and RTF beside the text when something has a style;
+  document's with `styled-text-source`. Copy and a drag give HTML and RTF beside the text when something has a style;
   `#:styled? #t` lets a paste and a drop take them, and without it pasted text takes the style around it, which suits a
   program's source. `rally-text/html.rkt` and `rtf.rkt` convert, in Racket alone. What they read is not trusted: nothing is
   loaded, hidden text is dropped, links are of four kinds, and past the limits in `text-runs.rkt` the answer is `#f` and the
@@ -1523,17 +1523,17 @@ They are in section 3's table.
 
 - **What is promised.** Only the settled parts: they stay the same until the next major version. The newest parts, views
   as data and undo queues, are in the release and marked "may still change".
-  A program requires one of six modules, never a file by path: `rally` (an application), `rally/editor` (the text view
+  A program requires one or more of eight modules, never a file by path: `rally` (an application), `rally/editor` (the text view
   and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/element` (a new kind
-  of element), `rally/test` and `rally/description` (an interface as data). They are written by a tool, as re-exports,
+  of element), `rally/test`, `rally/description` (an interface as data), `rally/door` and `rally/door-client`. They are written by a tool, as re-exports,
   from a table; Rally's own modules go on requiring each other by path.
   The table is `tools/surface.rktd` (#29): every module outside `private/` has a rule, the public module its names
   go to and whether they are settled, or internal, with exceptions by name and the renames. `racket tools/surface.rkt
   check` holds the table against what the modules export today, and `tests/rally-surface-test.rkt` fails when a module
-  has no rule or a public name means two things. `list` prints the names, `facades` writes the six public modules as
+  has no rule or a public name means two things. `list` prints the names, `facades` writes the public modules as
   re-exports (moving aside the files whose paths they take), and `rewrite FILE ...` puts a program's requires on them.
-- **What a program requires.** `rally` for ordinary applications, and five modules more: text editors, drawing, making new
-  controls, testing, and views as data. Everything else is internal.
+- **What a program requires.** `rally` for ordinary applications, and seven modules more: text editors, drawing, making new
+  controls, testing, views as data, and the two sides of the door. Everything else is internal.
 - **Names** stay short, without a prefix for each area. Where a short name meets another library's, the program renames
   one of them where it requires it.
 - **The text package** is called `rally-text`.
@@ -1542,7 +1542,8 @@ They are in section 3's table.
   action, a key, a transition or a drag is in `rally/element`; what only a host or a menu itself uses is internal. A contract
   is exported where an entry of the manual needs its name.
 - **How names are made** (#341). A painter is `draw-<what>!`. A value for one area whose own word is general says the area:
-  `dock-split-edit`, `color-over`, `gutter-mark`, `style-rule`. A menu bar, a drawn menu, a toolbar and a submenu take the
+  `dock-split-edit`, `color-over`, `gutter-mark`, `style-rule`, `blur-filter`, `history-moment`. What may get more fields one
+  day (`completion`, `undo-plan`) is public without its structure's constructor (#369). A menu bar, a drawn menu, a toolbar and a submenu take the
   same entries: actions, `menu-separator` and `submenu`. The old and new names are listed on #341.
 
 ### Applications people can install (#349, built; unsigned)
@@ -1602,7 +1603,8 @@ phone work; input events, frames and host services are shaped so that it stays p
 ### 13.2 When each part of the API becomes a promise
 
 A promised name, its arguments and its behaviour do not change without a deprecation that lasts one release. A promise
-is made at the end of the release named and tested by `tools/surface.rktd`. The host backend's internals and anything
+is made at the end of the release named, by making the part `settled` in `tools/surface.rktd`; until then it is `may-change`,
+and the manual says so (#369). A settled name that goes is listed there under `gone`, so a program that uses it is told what to write. The host backend's internals and anything
 under `private/` are never promised.
 
 | Part | Promised at the end of |

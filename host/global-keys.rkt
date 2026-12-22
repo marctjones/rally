@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Global shortcuts (layer 1; rally #361): keys that call the program while another one has the keyboard.
 ;;
-;;   (global-key! '(meta shift #\n) capture-note)    -> #t, or #f when the host cannot have it
+;;   (set-global-key! '(meta shift #\n) capture-note)    -> #t, or #f when the host cannot have it
 ;;   (remove-global-key! '(meta shift #\n))
 ;;   (host-offers? 'global-keys)
 ;;
@@ -28,7 +28,7 @@
                                          (lambda (spec) (not (types-text? spec))))))
 (provide
  (contract-out
-  [global-key! (-> global-key/c action? boolean?)]
+  [set-global-key! (-> global-key/c action? boolean?)]
   [remove-global-key! (-> global-key/c void?)]
   [make-global-keys (->* ((-> any/c string? (-> any) boolean?) (-> any/c any)) ((-> boolean?)) global-keys?)]
   [memory-global-keys (-> global-keys?)]
@@ -48,7 +48,7 @@
   (when run (run))
   (and run #t))
 
-(define (global-key! spec act)
+(define (set-global-key! spec act)
   (define g (host-service global-keys? #:start? #t))
   (define chord (key-chord spec))
   (cond

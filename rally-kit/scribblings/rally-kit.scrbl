@@ -296,7 +296,7 @@ change; a line stands where it would only put text back.}
                    element?]{A slider back through the changes, from the start at its left end to the present at its right, with who
 made the change it is at and what it was. A recorded undo is a change like another here.
 
-@racket[#:on-show] is called with the @racket[moment] to show, or @racket[#f] for the present. Its @racket[moment-value] is an
+@racket[#:on-show] is called with the @racket[history-moment] to show, or @racket[#f] for the present. Its @racket[history-moment-value] is an
 earlier editor state, or an earlier value for other data, and is to look at: the slider changes nothing. While the past is shown
 others may go on editing. The slider then stays at its change, unless an undo takes that away, which brings back the present.
 @racket[#:who] and @racket[#:when] are as for @racket[history-list].
@@ -304,11 +304,11 @@ others may go on editing. The slider then stays at its change, unless an undo ta
 @racketblock[
 (define then (signal #f))
 (column (history-slider document #:on-show (lambda (m) (signal-set! then m)))
-        (text-view (signal-map (lambda (d m) (if m (moment-value m) d)) document then)
-                   #:read-only? (signal-map moment? then)
+        (text-view (signal-map (lambda (d m) (if m (history-moment-value m) d)) document then)
+                   #:read-only? (signal-map history-moment? then)
                    #:overlay (signal-map (lambda (m)
-                                           (and m (moment-back m)
-                                                (mark-places (change-places (moment-back m)))))
+                                           (and m (history-moment-back m)
+                                                (mark-places (change-places (history-moment-back m)))))
                                          then)
                    #:on-change (lambda (d tr) (signal-set! document d))))]}
 

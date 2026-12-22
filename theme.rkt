@@ -185,7 +185,7 @@
   (define (color-of c) (if (symbol? c) (role->color c) c))
   (cond
     [(material? v) (map-material v color-of (lambda (p) (if (gradient? p) (resolve-roles p role->color) p)))]
-    [(and (pair? v) (filters? v)) (for/list ([f (in-list v)]) (if (tint? f) (tint (color-of (tint-color f)) (tint-amount f)) f))]
+    [(and (pair? v) (filters? v)) (for/list ([f (in-list v)]) (if (tint-filter? f) (tint-filter (color-of (tint-filter-color f)) (tint-filter-amount f)) f))]
     [else (resolve-roles v role->color)]))
 (define (roles-in v)
   (define found '())

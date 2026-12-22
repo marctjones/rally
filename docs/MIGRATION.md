@@ -75,5 +75,7 @@ or `(use-drawing-backend! 'cairo)` before the first window or text, goes back to
 
 - A `clipboard` has three procedures and holds clips: `(read wanted on-answer)` calls `(on-answer form value)`, `(write clip)`,
   and `(forms on-forms)`. One written for text only answers `'text` and `#f` for the rest, or use `memory-clipboard`.
-- `copy-to-clipboard!`, `call-with-clipboard-text`, `set-clipboard-text!` and `request-clipboard-text` work as before.
+- Plain text is `set-clipboard-text!` and `request-clipboard-text`, of `rally`, which now use `current-clipboard`; `copy-to-clipboard!`
+  and `call-with-clipboard-text` did the same and are gone from the public modules. A clipboard of a program's own is a
+  `memory-clipboard`: making one from procedures is for a host.
 - A backend has no `set-clipboard-text!` and `request-clipboard-text!` fields: its clipboard is a `clipboard` in `services`.

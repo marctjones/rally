@@ -1,5 +1,5 @@
 #lang scribble/manual
-@; Included by rally.scrbl after "Filters"
+@; Included by rally.scrbl
 @(require (for-label racket/base racket/contract/base rally rally/draw))
 
 @title[#:tag "clipboard"]{The clipboard}
@@ -53,15 +53,9 @@ current clipboard for the first of @racket[wanted] that it holds. @racket[on-ans
 its value, or with @racket[#f] twice.}
 @defproc[(request-clipboard-forms [on-forms (-> (listof clip-form/c) any)]) any]{Asks which forms the current clipboard
 holds, best first. A form of another program's own is listed when its name is a reverse domain name.}
-@defproc[(copy-to-clipboard! [text string?]) any]{Puts plain text on the current clipboard.}
-@defproc[(call-with-clipboard-text [on-text (-> (or/c #f string?) any)]) any]{Asks the current clipboard for plain text:
-@racket[on-text] gets the string, or @racket[#f]. Paste in text fields, text views and a grid's cell editor uses it.}
+For plain text alone there are @racket[set-clipboard-text!] and @racket[request-clipboard-text].
 
-@defstruct*[clipboard ([read (-> (listof clip-form/c) (-> (or/c #f clip-form/c) any/c any) any)]
-                       [write (-> clip? any)]
-                       [forms (-> (-> (listof clip-form/c) any) any)])]{A clipboard: three procedures, none of which
-waits. @racket[read] and @racket[forms] call what they are given once, at once or later. Each host has one for its
-system as a host service.}
+@defproc[(clipboard? [v any/c]) boolean?]{Whether @racket[v] is a clipboard.}
 @defproc[(memory-clipboard [content (or/c #f string? clip?) #f]) clipboard?]{A clipboard that keeps its clip in memory
 and answers at once, for a program or a test that wants its own. The headless host has one.}
 @defparam[current-clipboard c clipboard?]{The clipboard in use. At first it is the system's in a program with a window,

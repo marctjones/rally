@@ -9,44 +9,44 @@
 A filter is a value that says what is done to the picture of an element and all that is in it, before that is laid on what is
 behind. The property @racket[#:effects] of every element takes a list of them, or a name that a theme gives such a list
 with the @racket[#:effects] of @racket[make-theme]:
-@racketblock[(column #:effects (list (blur 6) (fade 0.6)) (text "Not yet"))]
-@racket[blur], @racket[saturate], @racket[tint] and @racket[fade] change the picture, in the order given; then
-@racket[shift], @racket[scale] and @racket[rotate] move it, in theirs. Layout goes on as if there were none, so nothing makes
+@racketblock[(column #:effects (list (blur-filter 6) (fade-filter 0.6)) (text "Not yet"))]
+@racket[blur-filter], @racket[saturate-filter], @racket[tint-filter] and @racket[fade-filter] change the picture, in the order given; then
+@racket[shift-filter], @racket[scale-filter] and @racket[rotate-filter] move it, in theirs. Layout goes on as if there were none, so nothing makes
 room. The pointer finds an element where it is drawn. A @racket[transition] that covers @racket['effects] takes one list to
 another filter by filter; two lists that do not go alike pass through doing nothing. Drawn by Cairo, an element is faded and
 moved, and neither blurred nor coloured.
 
-@defproc[(blur [sigma (and/c rational? (>=/c 0))]) blur?]{Blurred, which spreads it over about three times @racket[sigma]
+@defproc[(blur-filter [sigma (and/c rational? (>=/c 0))]) blur-filter?]{Blurred, which spreads it over about three times @racket[sigma]
 logical pixels on each side.}
-@defproc[(saturate [amount (and/c rational? (>=/c 0))]) saturate?]{Its colours so many times as strong: 0 is grey, 1 as they are.}
-@defproc[(tint [color (or/c symbol? color/c)] [amount (real-in 0 1) 1]) tint?]{A colour, or a theme's role for one, laid over
+@defproc[(saturate-filter [amount (and/c rational? (>=/c 0))]) saturate-filter?]{Its colours so many times as strong: 0 is grey, 1 as they are.}
+@defproc[(tint-filter [color (or/c symbol? color/c)] [amount (real-in 0 1) 1]) tint-filter?]{A colour, or a theme's role for one, laid over
 what is drawn, at @racket[amount] of its own opacity.}
-@defproc[(fade [opacity (real-in 0 1)]) fade?]{As @racket[#:opacity], by which it is multiplied.}
-@defproc[(shift [x rational?] [y rational?]) shift?]{Drawn so far to the right of its place and below it.}
-@defproc[(scale [x rational?] [y rational? x] [#:origin origin (cons/c rational? rational?) '(1/2 . 1/2)]) scale?]{Drawn so many
+@defproc[(fade-filter [opacity (real-in 0 1)]) fade-filter?]{As @racket[#:opacity], by which it is multiplied.}
+@defproc[(shift-filter [x rational?] [y rational?]) shift-filter?]{Drawn so far to the right of its place and below it.}
+@defproc[(scale-filter [x rational?] [y rational? x] [#:origin origin (cons/c rational? rational?) '(1/2 . 1/2)]) scale-filter?]{Drawn so many
 times as wide and as high. The point that stays where it is, is given in parts of the element's width and height.}
-@defproc[(rotate [degrees rational?] [#:origin origin (cons/c rational? rational?) '(1/2 . 1/2)]) rotate?]{Turned clockwise about
+@defproc[(rotate-filter [degrees rational?] [#:origin origin (cons/c rational? rational?) '(1/2 . 1/2)]) rotate-filter?]{Turned clockwise about
 such a point.}
 @deftogether[(@defproc[(filter-value? [v any/c]) boolean?]
-              @defproc[(blur? [v any/c]) boolean?]
-              @defproc[(blur-sigma [f blur?]) (and/c rational? (>=/c 0))]
-              @defproc[(saturate? [v any/c]) boolean?]
-              @defproc[(saturate-amount [f saturate?]) (and/c rational? (>=/c 0))]
-              @defproc[(tint? [v any/c]) boolean?]
-              @defproc[(tint-color [f tint?]) (or/c symbol? color/c)]
-              @defproc[(tint-amount [f tint?]) (real-in 0 1)]
-              @defproc[(fade? [v any/c]) boolean?]
-              @defproc[(fade-opacity [f fade?]) (real-in 0 1)]
-              @defproc[(shift? [v any/c]) boolean?]
-              @defproc[(shift-x [f shift?]) rational?]
-              @defproc[(shift-y [f shift?]) rational?]
-              @defproc[(scale? [v any/c]) boolean?]
-              @defproc[(scale-x [f scale?]) rational?]
-              @defproc[(scale-y [f scale?]) rational?]
-              @defproc[(scale-origin [f scale?]) (cons/c rational? rational?)]
-              @defproc[(rotate? [v any/c]) boolean?]
-              @defproc[(rotate-degrees [f rotate?]) rational?]
-              @defproc[(rotate-origin [f rotate?]) (cons/c rational? rational?)])]{Whether a value is a filter, or one of a kind, and
+              @defproc[(blur-filter? [v any/c]) boolean?]
+              @defproc[(blur-filter-sigma [f blur-filter?]) (and/c rational? (>=/c 0))]
+              @defproc[(saturate-filter? [v any/c]) boolean?]
+              @defproc[(saturate-filter-amount [f saturate-filter?]) (and/c rational? (>=/c 0))]
+              @defproc[(tint-filter? [v any/c]) boolean?]
+              @defproc[(tint-filter-color [f tint-filter?]) (or/c symbol? color/c)]
+              @defproc[(tint-filter-amount [f tint-filter?]) (real-in 0 1)]
+              @defproc[(fade-filter? [v any/c]) boolean?]
+              @defproc[(fade-filter-opacity [f fade-filter?]) (real-in 0 1)]
+              @defproc[(shift-filter? [v any/c]) boolean?]
+              @defproc[(shift-filter-x [f shift-filter?]) rational?]
+              @defproc[(shift-filter-y [f shift-filter?]) rational?]
+              @defproc[(scale-filter? [v any/c]) boolean?]
+              @defproc[(scale-filter-x [f scale-filter?]) rational?]
+              @defproc[(scale-filter-y [f scale-filter?]) rational?]
+              @defproc[(scale-filter-origin [f scale-filter?]) (cons/c rational? rational?)]
+              @defproc[(rotate-filter? [v any/c]) boolean?]
+              @defproc[(rotate-filter-degrees [f rotate-filter?]) rational?]
+              @defproc[(rotate-filter-origin [f rotate-filter?]) (cons/c rational? rational?)])]{Whether a value is a filter, or one of a kind, and
 what it was made from.}
 
 @section[#:tag "materials"]{Materials}
@@ -54,7 +54,7 @@ what it was made from.}
 A material is a ground that lets through, blurred, what is behind it. An element style gives one where it gives a paint, as the
 @racket[background], and a theme may name one among its @racket[#:effects]:
 @racketblock[(theme-refine light-theme 'toolbar
-               (element-style [background (material (list (blur 24) (saturate 1.6) (tint 'surface 0.72))
+               (element-style [background (material (list (blur-filter 24) (saturate-filter 1.6) (tint-filter 'surface 0.72))
                                                     #:fallback 'surface)]))]
 It always says what is there instead, the @racket[#:fallback], for glass is not always to be had: not in high contrast, nor for a
 person who asked the desktop for less transparency, nor drawn by Cairo, which cannot blur, nor in a window whose frames
@@ -66,7 +66,7 @@ an @racket[#:opacity], glass lets through only what is drawn in that element. Te
 strong enough to read it by is the theme's to choose, against black and against white. The default theme has glass behind
 a dialog only, where there is no text on it.
 
-@defproc[(material [source (or/c 'window 'sidebar 'menu 'popover 'hud 'titlebar (listof (or/c blur? saturate? tint?)))]
+@defproc[(material [source (or/c 'window 'sidebar 'menu 'popover 'hud 'titlebar (listof (or/c blur-filter? saturate-filter? tint-filter?)))]
                    [#:fallback fallback (or/c #f symbol? color/c gradient?)]) material?]{Glass made with filters, each kind once at
 most: a blur, then a saturation, then a tint, in whatever order they are given. A fallback of @racket[#f] is nothing at all.
 

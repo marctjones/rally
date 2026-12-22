@@ -50,9 +50,9 @@
    (define then (signal #f))     ; a moment, or #f for the present
    (column #:gap 10 #:grow 1
            (history-slider document #:key 'slider #:on-show (lambda (m) (signal-set! then m)))
-           (text-view (signal-map (lambda (d m) (if m (moment-value m) d)) document then) #:key 'letter #:name "Letter" #:grow 1
-                      #:read-only? (signal-map moment? then)
-                      #:overlay (signal-map (lambda (m) (and m (moment-back m) (mark-places (change-places (moment-back m))))) then)
+           (text-view (signal-map (lambda (d m) (if m (history-moment-value m) d)) document then) #:key 'letter #:name "Letter" #:grow 1
+                      #:read-only? (signal-map history-moment? then)
+                      #:overlay (signal-map (lambda (m) (and m (history-moment-back m) (mark-places (change-places (history-moment-back m))))) then)
                       #:on-change (lambda (d _tr) (signal-set! document d))))))
 
 (define entries

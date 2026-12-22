@@ -307,7 +307,7 @@
     (init-fields (editor-state (document-text d) (selection-cursor 0) (document-properties d) (hasheq) looking) (config-fields looking) (hasheq)))
   (define now (state-document s))
   (for/stream ([m (in-stream (history-past (history-of 'state-past s) now))])
-    (struct-copy moment m [value (if (eq? (moment-value m) now) s (look-at (moment-value m)))])))
+    (history-moment-with-value m (if (eq? (history-moment-value m) now) s (look-at (history-moment-value m))))))
 ;; A transaction that redoes the queue's step last undone (or child, another branch), or #f.
 (define (redo-transaction s [child #f] #:queue [q #f])
   (move-transaction 'redo-transaction s (lambda (h d) (history-redo h d child #:queue q)) 'redo))

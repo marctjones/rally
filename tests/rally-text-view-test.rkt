@@ -3,10 +3,10 @@
 ;; scrolling, two views of one text, an input method, folds, hints and the gutter (#123, #148).
 (require rackunit "pixels.rkt" racket/list racket/string racket/class racket/draw "../geom.rkt" "../text-lib.rkt" "../text-flow.rkt" "../text-layout.rkt"
          "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../elements/text-view.rkt" "../private/element-author.rkt" "../layout.rkt"
-         "../root.rkt" "../gfx.rkt" "../elements/button.rkt" (only-in "../elements/text.rkt" text-type) "../elements/text-field.rkt" "../input.rkt" (only-in "../keys.rkt" current-key-os default-text-keymap) "../signal.rkt" "../semantics.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt" "../host/headless.rkt" "../theme/default.rkt" "../private/display-list.rkt")
+         "../root.rkt" "../gfx.rkt" "../elements/button.rkt" (only-in "../elements/text.rkt" text-type) "../elements/text-field.rkt" "../input.rkt" (only-in "../clipboard.rkt" request-clipboard set-clipboard! [clip c:clip] [as-text c:as-text]) (only-in "../keys.rkt" current-key-os default-text-keymap) "../signal.rkt" "../semantics.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt" "../host/headless.rkt" "../theme/default.rkt" "../private/display-list.rkt")
 
 ;; what a paste would get: these clipboards answer at once
-(define (clip) (define got 'none) (call-with-clipboard-text (lambda (s) (set! got s))) got)
+(define (clip) (define got 'none) (request-clipboard '(text) (lambda (form s) (set! got s))) got)
 (define (show el #:width [w 400] #:height [h 200])
   (define hl (make-headless el #:width w #:height h #:theme light-theme))
   (root-focus! (headless-root hl) el) (headless-frame! hl) hl)
@@ -60,7 +60,7 @@
   (text-view-dispatch! el (undo-transaction (text-view-document el) #:queue program))
   (check-equal? (doc-string el) (string-append "mine" lines))
   ;; a paste is the person's too
-  (copy-to-clipboard! "pasted ")
+  (set-clipboard! (c:clip (c:as-text "pasted ")))
   (text-view-select! el 0 0)
   (key! hl #\v (shortcut-mod))
   (check-equal? (history-node-source (state-history (text-view-document el))) 'person)

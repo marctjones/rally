@@ -4,12 +4,12 @@
 ;; property is a list of them, or the name a theme has for one. The vocabulary is closed, so that a display list stays data
 ;; that any backend can draw and compare; it is open by composition, as named lists in a theme.
 ;;
-;;   (blur sigma)             spread over about three sigma on each side, in logical pixels
-;;   (saturate k)             colours k times as strong: 0 is grey, 1 as they are
-;;   (tint colour [k])        the colour laid over what is there, k of its own opacity (1). A theme's role may be the colour
-;;   (fade opacity)           0 to 1
-;;   (shift dx dy)            drawn so far from its place
-;;   (scale kx [ky])  (rotate degrees)   about #:origin, a pair of parts of the element's width and height: the middle
+;;   (blur-filter sigma)             spread over about three sigma on each side, in logical pixels
+;;   (saturate-filter k)             colours k times as strong: 0 is grey, 1 as they are
+;;   (tint-filter colour [k])        the colour laid over what is there, k of its own opacity (1). A theme's role may be the colour
+;;   (fade-filter opacity)           0 to 1
+;;   (shift-filter dx dy)            drawn so far from its place
+;;   (scale-filter kx [ky])  (rotate-filter degrees)   about #:origin, a pair of parts of the element's width and height: the middle
 ;;                            when it is not given. Rotation is clockwise. The pointer finds the element where it is drawn
 ;;
 ;; The first four change the picture, in the order given; then the others move it, in theirs. Layout knows of none of it.
@@ -28,16 +28,16 @@
 (provide
  (contract-out
   [filter-value? (-> any/c boolean?)]
-  [struct blur ([sigma (and/c rational? (>=/c 0))])]
-  [struct saturate ([amount (and/c rational? (>=/c 0))])]
-  [struct fade ([opacity (real-in 0 1)])]
-  [struct shift ([x rational?] [y rational?])]
-  [rename make-tint tint (->* ((or/c symbol? color/c)) ((real-in 0 1)) tint?)]
-  [tint? (-> any/c boolean?)] [tint-color (-> tint? (or/c symbol? color/c))] [tint-amount (-> tint? (real-in 0 1))]
-  [rename make-scale scale (->* (rational?) (rational? #:origin origin/c) scale?)]
-  [scale? (-> any/c boolean?)] [scale-x (-> scale? rational?)] [scale-y (-> scale? rational?)] [scale-origin (-> scale? origin/c)]
-  [rename make-rotate rotate (->* (rational?) (#:origin origin/c) rotate?)]
-  [rotate? (-> any/c boolean?)] [rotate-degrees (-> rotate? rational?)] [rotate-origin (-> rotate? origin/c)]
+  [struct blur-filter ([sigma (and/c rational? (>=/c 0))])]
+  [struct saturate-filter ([amount (and/c rational? (>=/c 0))])]
+  [struct fade-filter ([opacity (real-in 0 1)])]
+  [struct shift-filter ([x rational?] [y rational?])]
+  [rename make-tint-filter tint-filter (->* ((or/c symbol? color/c)) ((real-in 0 1)) tint-filter?)]
+  [tint-filter? (-> any/c boolean?)] [tint-filter-color (-> tint-filter? (or/c symbol? color/c))] [tint-filter-amount (-> tint-filter? (real-in 0 1))]
+  [rename make-scale-filter scale-filter (->* (rational?) (rational? #:origin origin/c) scale-filter?)]
+  [scale-filter? (-> any/c boolean?)] [scale-filter-x (-> scale-filter? rational?)] [scale-filter-y (-> scale-filter? rational?)] [scale-filter-origin (-> scale-filter? origin/c)]
+  [rename make-rotate-filter rotate-filter (->* (rational?) (#:origin origin/c) rotate-filter?)]
+  [rotate-filter? (-> any/c boolean?)] [rotate-filter-degrees (-> rotate-filter? rational?)] [rotate-filter-origin (-> rotate-filter? origin/c)]
   [filters-opacity (-> filters/c (real-in 0 1))]
   [picture-filters (-> filters/c filters/c)]
   [filters-reach (-> filters/c (>=/c 0))]
@@ -49,23 +49,23 @@
   [filter-at-rest (-> filter-value? filter-value?)]))
 
 (struct visual-filter () #:transparent)
-(struct blur visual-filter (sigma) #:transparent)
-(struct saturate visual-filter (amount) #:transparent)
-(struct tint visual-filter (color amount) #:transparent)
-(struct fade visual-filter (opacity) #:transparent)
+(struct blur-filter visual-filter (sigma) #:transparent)
+(struct saturate-filter visual-filter (amount) #:transparent)
+(struct tint-filter visual-filter (color amount) #:transparent)
+(struct fade-filter visual-filter (opacity) #:transparent)
 (struct mover visual-filter () #:transparent)
-(struct shift mover (x y) #:transparent)
-(struct scale mover (x y origin) #:transparent)
-(struct rotate mover (degrees origin) #:transparent)
+(struct shift-filter mover (x y) #:transparent)
+(struct scale-filter mover (x y origin) #:transparent)
+(struct rotate-filter mover (degrees origin) #:transparent)
 (define (filter-value? v) (visual-filter? v))
 (define middle '(1/2 . 1/2))
-(define (make-tint color [amount 1]) (tint color amount))
-(define (make-scale x [y x] #:origin [origin middle]) (scale x y origin))
-(define (make-rotate degrees #:origin [origin middle]) (rotate degrees origin))
+(define (make-tint-filter color [amount 1]) (tint-filter color amount))
+(define (make-scale-filter x [y x] #:origin [origin middle]) (scale-filter x y origin))
+(define (make-rotate-filter degrees #:origin [origin middle]) (rotate-filter degrees origin))
 
-(define (filters-opacity fs) (for/product ([f (in-list fs)] #:when (fade? f)) (fade-opacity f)))
-(define (picture-filters fs) (filter-not (lambda (f) (or (fade? f) (mover? f))) fs))
-(define (filters-reach fs) (* 3 (for/sum ([f (in-list fs)] #:when (blur? f)) (blur-sigma f))))
+(define (filters-opacity fs) (for/product ([f (in-list fs)] #:when (fade-filter? f)) (fade-filter-opacity f)))
+(define (picture-filters fs) (filter-not (lambda (f) (or (fade-filter? f) (mover? f))) fs))
+(define (filters-reach fs) (* 3 (for/sum ([f (in-list fs)] #:when (blur-filter? f)) (blur-filter-sigma f))))
 
 (define (filters-matrix fs r)
   (for/fold ([m #f]) ([f (in-list fs)] #:when (mover? f))
@@ -77,11 +77,11 @@
     (define x (+ (rect-x r) (* (car origin) (rect-w r)))) (define y (+ (rect-y r) (* (cdr origin) (rect-h r))))
     (vector-immutable a b c d (- x (* a x) (* c y)) (- y (* b x) (* d y))))
   (cond
-    [(shift? f) (vector-immutable 1 0 0 1 (shift-x f) (shift-y f))]
-    [(scale? f) (about (scale-origin f) (scale-x f) 0 0 (scale-y f))]
+    [(shift-filter? f) (vector-immutable 1 0 0 1 (shift-filter-x f) (shift-filter-y f))]
+    [(scale-filter? f) (about (scale-filter-origin f) (scale-filter-x f) 0 0 (scale-filter-y f))]
     [else
-     (define angle (degrees->radians (rotate-degrees f)))
-     (about (rotate-origin f) (cos angle) (sin angle) (- (sin angle)) (cos angle))]))
+     (define angle (degrees->radians (rotate-filter-degrees f)))
+     (about (rotate-filter-origin f) (cos angle) (sin angle) (- (sin angle)) (cos angle))]))
 (define (parts m) (vector->values m))
 ;; first m, then n
 (define (matrix-then m n)
@@ -104,7 +104,7 @@
   (rect x y (- (apply max xs) x) (- (apply max ys) y)))
 
 (define (filter-alike? a b)
-  (for/or ([kind? (in-list (list blur? saturate? tint? fade? shift? scale? rotate?))]) (and (kind? a) (kind? b))))
+  (for/or ([kind? (in-list (list blur-filter? saturate-filter? tint-filter? fade-filter? shift-filter? scale-filter? rotate-filter?))]) (and (kind? a) (kind? b))))
 (define (filter-at-rest f)
-  (cond [(blur? f) (blur 0)] [(saturate? f) (saturate 1)] [(tint? f) (tint (tint-color f) 0)] [(fade? f) (fade 1)]
-        [(shift? f) (shift 0 0)] [(scale? f) (scale 1 1 (scale-origin f))] [else (rotate 0 (rotate-origin f))]))
+  (cond [(blur-filter? f) (blur-filter 0)] [(saturate-filter? f) (saturate-filter 1)] [(tint-filter? f) (tint-filter (tint-filter-color f) 0)] [(fade-filter? f) (fade-filter 1)]
+        [(shift-filter? f) (shift-filter 0 0)] [(scale-filter? f) (scale-filter 1 1 (scale-filter-origin f))] [else (rotate-filter 0 (rotate-filter-origin f))]))

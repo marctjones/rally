@@ -27,7 +27,7 @@
 ;; A translucent token is flattened onto the window's ground, but for smoke, which dims what is under it.
 ;; High contrast is Rally's own: every token maps to one of eight system colours, modelled on
 ;; Windows' "High Contrast Black" and "High Contrast White", so a test can hold its text to 7:1.
-(require "../theme.rkt" "../font.rkt" "../style.rkt" "../motion.rkt" "../color.rkt" "../paint.rkt" (only-in "../effect.rkt" blur) "../material.rkt" "../fonts.rkt" "../system-look.rkt" "fluent-tokens.rkt"
+(require "../theme.rkt" "../font.rkt" "../style.rkt" "../motion.rkt" "../color.rkt" "../paint.rkt" (only-in "../effect.rkt" blur-filter) "../material.rkt" "../fonts.rkt" "../system-look.rkt" "fluent-tokens.rkt"
          (only-in "../elements/slider.rkt" slider-style-names) (only-in "../elements/progress.rkt" progress-style-names)
          (only-in "../elements/text-field.rkt" text-field-style-names) (only-in "../elements/stepper.rkt" stepper-style-names)
          (only-in "../elements/text-view.rkt" text-view-style-names) (only-in "../elements/menu-strip.rkt" menu-strip-style-names)
@@ -247,7 +247,7 @@
    (element-style [shadow 'shadow-flyout shadow-radius 'radius-md])
    'dialog-layer
    ;; glass over the window, which is still while the dialog is open, and the scrim on it
-   (element-style #:for dialog-layer [background (material (list (blur 8)) #:fallback #f)]
+   (element-style #:for dialog-layer [background (material (list (blur-filter 8)) #:fallback #f)]
                   [#:part scrim background 'smoke]
                   [#:part box background 'window border 'stroke foreground 'text radius 'radius-md])
    ;; its painter has its own colours (tooltip.rkt); this is its shadow

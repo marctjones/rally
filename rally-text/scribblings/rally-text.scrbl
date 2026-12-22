@@ -699,7 +699,8 @@ build on it: @racket['with] undoes them too, @racket['only] leaves them, and @ra
 Does what @racket[history-undo-plan] says, with the results of @racket[history-undo]; three @racket[#f] when it says
 nothing or has no change. @racket[source] is who undoes it: the Redo of a queue that wants it gives the steps back.}
 @defstruct*[undo-plan ([steps (listof exact-nonnegative-integer?)] [dependents (listof exact-nonnegative-integer?)]
-                       [change (or/c change? #f)] [obstacle (or/c exact-nonnegative-integer? 'background #f)])]{
+                       [change (or/c change? #f)] [obstacle (or/c exact-nonnegative-integer? 'background #f)])
+            #:omit-constructor]{What undoing a step comes to.
 @racket[steps] are the nodes of the steps that go, newest first; the rest of a step's group goes with it.
 @racket[dependents] are those that build on the step, whether they go or stay. @racket[change] is what to apply to the
 value, @racket[#f] when nothing is to be done, and @racket[obstacle] is as in @racket[history-obstacle].}
@@ -718,17 +719,18 @@ value, @racket[#f] when nothing is to be done, and @racket[obstacle] is as in @r
 @defproc[(history-path [h history?]) (listof exact-nonnegative-integer?)]{The nodes that led to the current value, newest
 first, with recorded undos and redos, and the start last.}
 @defproc[(history-past [h history?] [v any/c]) stream?]{
-The @racket[moment]s of @racket[history-path], with @racket[v], the current value, first. A value is worked out when it is
+The @racket[history-moment]s of @racket[history-path], with @racket[v], the current value, first. A value is worked out when it is
 looked at, from the one after it, and then kept, so going back and forth costs little. What changed in the @tech{background}
 is in all of them. The stream ends early at a step that the kind of change cannot tell from what the background did since,
 which never happens for text.}
-@defstruct*[moment ([step exact-nonnegative-integer?] [value any/c] [back (or/c change? #f)])]{
+@defstruct*[history-moment ([step exact-nonnegative-integer?] [value any/c] [back (or/c change? #f)])
+            #:omit-constructor]{
 A value on the way to the current one, the node of the step that gave it, and the change that takes that step back from it,
 @racket[#f] at the start.}
 @defproc[(change-places [c change?]) (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]{
 Where in a text the @tech{change} @racket[c], a change set or an editor state's, does something: the ranges it takes out or
 sets a property on, first to last, and an empty one where it only puts something in. Of an @racket[undo-plan-change], that is
-where the step's text is now; of a @racket[moment-back], what the step did.}
+where the step's text is now; of a @racket[history-moment-back], what the step did.}
 
 @subsection{The tree}
 
@@ -893,7 +895,7 @@ nothing to do. Its user event is @racket['undo].}
          (or/c undo-plan? #f)]{
 What @racket[undo-at-transaction] would do, before it is done, as @racket[history-undo-plan] says it.}
 @defproc[(state-past [s editor-state?]) stream?]{The states that led to @racket[s], newest first, as the
-@racket[moment]s of @racket[history-past]. An earlier one is to look at: it has the text and the properties of then, and the
+@racket[history-moment]s of @racket[history-past]. An earlier one is to look at: it has the text and the properties of then, and the
 fields and providers of @racket[s] as they start with those, but an empty history, and no filters or listeners.}
 @defproc[(redo-transaction [s editor-state?] [child (or/c exact-nonnegative-integer? #f) #f]
                            [#:queue queue (or/c undo-queue? #f) #f])
@@ -1001,8 +1003,8 @@ They say what a word is and not what it looks like, so there is none for a colou
 program takes the look of the text it is put into. A property that does not hold is absent and never @racket[#f]. A
 program's own properties have other keys. They stay with the text and are left out of HTML and RTF.
 
-@defthing[style-properties (listof symbol?)]{The keys above.}
-@defproc[(style-property? [key any/c] [value any/c]) boolean?]{Whether @racket[key] is one of them and @racket[value] is a
+@defthing[styled-text-keys (listof symbol?)]{The keys above.}
+@defproc[(styled-text-property? [key any/c] [value any/c]) boolean?]{Whether @racket[key] is one of them and @racket[value] is a
 value it can have.}
 
 @defstruct*[styled-text ([string string?] [properties list?])]{A stretch of text with its properties, which are ranges as

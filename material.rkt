@@ -2,7 +2,7 @@
 ;; Materials: a ground that lets through, blurred, what is behind it (layer 0; docs/DESIGN.md §6 "Paints, shadows and
 ;; opacity"; rally #262). A value, given where a paint is, as an element style's `background`; the root lays it.
 ;;
-;;   (material (list (blur 24) (saturate 1.6) (tint 'surface 0.72)) #:fallback 'surface)
+;;   (material (list (blur-filter 24) (saturate-filter 1.6) (tint-filter 'surface 0.72)) #:fallback 'surface)
 ;;       Rally's own glass: what the window shows under the element, through these filters (effect.rkt): a blur, a saturate and
 ;;       a tint, each once at most, laid in this order however they are given
 ;;   (material 'sidebar #:fallback 'surface)      the system's, of what is behind the window: one of system-materials
@@ -21,9 +21,9 @@
 (require racket/contract/base racket/list "color.rkt" "effect.rkt" "geom.rkt" "paint.rkt")
 (define system-materials '(window sidebar menu popover hud titlebar))
 (define system-material/c (apply or/c system-materials))
-(define glass-kinds (list blur? saturate? tint?))
+(define glass-kinds (list blur-filter? saturate-filter? tint-filter?))
 (define glass-filters/c
-  (and/c (listof (or/c blur? saturate? tint?))
+  (and/c (listof (or/c blur-filter? saturate-filter? tint-filter?))
          (flat-named-contract 'each-kind-once (lambda (fs) (for/and ([kind? (in-list glass-kinds)]) (<= (count kind? fs) 1))))))
 (define source/c (or/c system-material/c glass-filters/c))
 (define fallback/c (or/c #f symbol? color/c gradient?))
@@ -35,7 +35,7 @@
   [material-source (-> material? source/c)]
   [material-fallback (-> material? fallback/c)]
   [material-shown (-> material? #:plain? any/c #:system (listof symbol?) #:blurs? any/c #:slow? any/c (or/c 'system 'glass 'plain))]
-  [material-glass (-> (and/c material? (lambda (m) (list? (material-source m)))) (values (>=/c 0) (>=/c 0) tint?))]
+  [material-glass (-> (and/c material? (lambda (m) (list? (material-source m)))) (values (>=/c 0) (>=/c 0) tint-filter?))]
   [struct backdrop ([name system-material/c] [rect rect?] [radius (>=/c 0)] [dark? boolean?] [popup? boolean?])]
   [map-material (-> material? (-> (or/c symbol? color/c) (or/c symbol? color/c)) (-> fallback/c fallback/c) material?)]))
 
@@ -51,15 +51,15 @@
     [(and blurs? (not slow?)) 'glass]
     [else 'plain]))
 
-(define no-tint (tint "#00000000"))
+(define no-tint (tint-filter "#00000000"))
 (define (material-glass m)
   (define fs (material-source m))
   (define (the kind? of default) (let ([f (findf kind? fs)]) (if f (of f) default)))
-  (values (the blur? blur-sigma 0) (the saturate? saturate-amount 1) (the tint? values no-tint)))
+  (values (the blur-filter? blur-filter-sigma 0) (the saturate-filter? saturate-filter-amount 1) (the tint-filter? values no-tint)))
 
 (define (map-material m of-colour of-fallback)
   (define source (material-source m))
   (material (if (symbol? source)
                 source
-                (for/list ([f (in-list source)]) (if (tint? f) (tint (of-colour (tint-color f)) (tint-amount f)) f)))
+                (for/list ([f (in-list source)]) (if (tint-filter? f) (tint-filter (of-colour (tint-filter-color f)) (tint-filter-amount f)) f)))
             (of-fallback (material-fallback m))))

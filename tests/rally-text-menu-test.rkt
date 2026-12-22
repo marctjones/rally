@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The menu a text field and a text view have of their own, and the words Rally says itself (rally #254). Headless.
 (require rackunit "pixels.rkt" racket/class racket/list racket/file racket/path racket/runtime-path
-         "../action.rkt" "../edit-menu.rkt" "../private/element-author.rkt" "../geom.rkt" "../input.rkt" "../layout.rkt" "../root.rkt" "../semantics.rkt" "../style.rkt" "../theme.rkt" "../words.rkt" "../accessibility.rkt"
+         "../action.rkt" "../edit-menu.rkt" "../private/element-author.rkt" "../geom.rkt" "../input.rkt" (only-in "../clipboard.rkt" current-clipboard memory-clipboard request-clipboard) "../layout.rkt" "../root.rkt" "../semantics.rkt" "../style.rkt" "../theme.rkt" "../words.rkt" "../accessibility.rkt"
          "../controls/menu.rkt" "../controls/simple.rkt" "../controls/toolbar.rkt" "../elements/button.rkt" "../elements/menu-strip.rkt" "../menu-bar.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" "../elements/progress.rkt"
          "../text-lib.rkt" "../host/headless.rkt" "../theme/default.rkt")
 
@@ -10,7 +10,7 @@
 (define (with-clipboard proc)
   (parameterize ([current-clipboard (memory-clipboard "")]) (proc)))
 ;; what a paste would get: this clipboard answers at once
-(define (clip) (define got 'none) (call-with-clipboard-text (lambda (s) (set! got s))) got)
+(define (clip) (define got 'none) (request-clipboard '(text) (lambda (form s) (set! got s))) got)
 (define (right-press! hl el dx)
   (define b (element-absolute-bounds el))
   (root-pointer! (headless-root hl) 'pointer-down (+ (rect-x b) dx) (+ (rect-y b) 14) #:button 'right)

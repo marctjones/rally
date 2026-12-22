@@ -12,8 +12,9 @@
          (only-in "rangeset.rkt" ent ent? ent-from ent-to ent-value rangeset? empty-rangeset list->rangeset sorted-list->rangeset rangeset->list
                   rangeset-map rangeset-overlapping rangeset-remove-starting rangeset-insert rangeset-at))
 (provide (except-out (all-from-out "changes.rkt") prop:mapped changes-compose-undo changes-alike? changes/any changes-invert/slice)   ; for undo's own use
-         (all-from-out "rope.rkt" "change.rkt" "data-changes.rkt" "markers.rkt" "history.rkt" "properties.rkt"
+         (all-from-out "rope.rkt" "change.rkt" "data-changes.rkt" "markers.rkt" "properties.rkt"
                        "decorations.rkt" "state.rkt" "multi.rkt" "graphemes.rkt" "search.rkt" "html.rkt" "rtf.rkt")
+         (except-out (all-from-out "history.rkt") history-moment-with-value)   ; for state-past
          (except-out (all-from-out "styled-text.rkt") styled-text-lines)   ; the writers' own
          change-places
          ;; the interval tree, for a client's own disjoint runs (the engine's text-style runs, #698)

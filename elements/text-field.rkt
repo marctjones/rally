@@ -40,7 +40,7 @@
 ;; the selection and underlined, with the caret at its selected part, until it is committed (inserted
 ;; as one edit) or emptied. The painter keeps the caret's rectangle under 'caret-rect in the
 ;; element's data, where the host finds it for the candidate window (root.rkt's root-caret-rect).
-(require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../signal.rkt" "../root.rkt" "../input.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt"
+(require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../signal.rkt" "../root.rkt" "../input.rkt" (only-in "../clipboard.rkt" set-clipboard! clip as-text) "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt"
          (only-in "../keys.rkt" default-text-keymap keymap-lookup)
          "../field-model.rkt" "../text-layout.rkt"
          (only-in "../text-lib.rkt" grapheme-next grapheme-previous editor-state-text) (only-in "../text-view-state.rkt" word-range)
@@ -480,7 +480,7 @@
 
 (define (copy! st)
   (define s (field-selected-text st))
-  (unless (string=? s "") (copy-to-clipboard! s)))
+  (unless (string=? s "") (set-clipboard! (clip (as-text s)))))
 
 ;; The composition in progress: (vector text start length), or #f.
 (define (composition el) (hash-ref (element-data el) 'composition #f))

@@ -7,7 +7,7 @@
          "../action.rkt" "../signal.rkt" "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../accessibility-bridge.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt"
          "../elements/image.rkt" "../elements/split-pane.rkt"
-         (only-in "../input.rkt" shortcut-mod current-clipboard memory-clipboard) (only-in "../rally-text/state.rkt" editor-state-string)
+         (only-in "../input.rkt" shortcut-mod) (only-in "../clipboard.rkt" current-clipboard memory-clipboard) (only-in "../rally-text/state.rkt" editor-state-string)
          "../theme/default.rkt" "../system-look.rkt" (only-in "../theme.rkt" theme-metric theme-axis)
          "../host/native/backend.rkt" "../host/native/driver.rkt" "../host/native/placement.rkt" "../host/native/test-backend.rkt" (only-in "../host/native/watchdog.rkt" current-watchdog-limit))
 

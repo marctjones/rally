@@ -70,8 +70,14 @@
   [text-keymap/c contract?]
   [key->command (-> keymap/c key/c (listof symbol?) (values (or/c #f procedure?) boolean?))]
   [word-range (-> rope? position/c (values position/c position/c))]
-  [struct completions ([from position/c] [choices (listof (or/c string? completion?))])]
-  [struct completion ([label string?] [text string?])]
+  [rename make-completions completions (-> position/c (listof (or/c string? completion?)) completions?)]
+  [completions? (-> any/c boolean?)]
+  [completions-from (-> completions? position/c)]
+  [completions-choices (-> completions? (listof (or/c string? completion?)))]
+  [rename make-completion completion (-> string? string? completion?)]
+  [completion? (-> any/c boolean?)]
+  [completion-label (-> completion? string?)]
+  [completion-text (-> completion? string?)]
   [word-completions (->* (editor-state? position/c) (#:least exact-positive-integer? #:most exact-positive-integer?) (or/c #f completions?))]))
 (define text-keymap/c keymap/c)
 
@@ -256,8 +262,11 @@
 
 ;; ---- completions (#352) ---------------------------------------------------------------------------
 
+;; What a program calls is a procedure, so that a choice can say more one day (a kind, a detail) by a keyword.
 (struct completions (from choices) #:transparent)
 (struct completion (label text) #:transparent)
+(define (make-completions from choices) (completions from choices))
+(define (make-completion label text) (completion label text))
 
 ;; The words of d's text that go on from the word that ends at pos, in order, at most `most` of them; #f when that word
 ;; has fewer than `least` characters, goes on after pos, or nothing in the text goes on from it.

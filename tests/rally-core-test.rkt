@@ -3,13 +3,13 @@
 ;; (the proving slice's first half, design §5, §6 and §12). No window: everything runs headless.
 (require rackunit "pixels.rkt" racket/class racket/draw racket/list (only-in racket/math exact-round)
          "../color.rkt" "../geom.rkt" "../private/element.rkt" "../layout.rkt" "../style.rkt"
-         "../theme.rkt" "../root.rkt" "../input.rkt"
+         "../theme.rkt" "../root.rkt" "../input.rkt" (only-in "../clipboard.rkt" request-clipboard)
          "../controls/base.rkt" "../controls/simple.rkt" (only-in "../elements/text-field.rkt" text-field) "../theme/default.rkt"
          "../host/headless.rkt")
 
 ;; A fixed-size leaf for layout tests.
 ;; what a paste would get: these clipboards answer at once
-(define (clip) (define got 'none) (call-with-clipboard-text (lambda (s) (set! got s))) got)
+(define (clip) (define got 'none) (request-clipboard '(text) (lambda (form s) (set! got s))) got)
 (define-element boxy
   #:properties (properties [w 10 measure] [h 10 measure])
   #:intrinsic (lambda (el) (size (property el 'w) (property el 'h))))

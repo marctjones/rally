@@ -3,11 +3,11 @@
 ;;
 ;;   (define then (signal #f))     ; a moment, or #f for the present
 ;;   (history-slider document #:on-show (lambda (m) (signal-set! then m)))
-;;   (text-view (signal-map (lambda (d m) (if m (moment-value m) d)) document then)
-;;              #:read-only? (signal-map moment? then) ...)
+;;   (text-view (signal-map (lambda (d m) (if m (history-moment-value m) d)) document then)
+;;              #:read-only? (signal-map history-moment? then) ...)
 ;;
 ;; Its right end is the present and its left end the start. #:on-show is given the moment to show: its value is an editor
-;; state, or whatever the history is of, and mark-places of the change-places of its moment-back marks what was done then.
+;; state, or whatever the history is of, and mark-places of the change-places of its history-moment-back marks what was done then.
 ;; It changes nothing itself: the past is to look at, and the application goes on with the present.
 ;;
 ;; A recorded undo is a change like another here, since what was shown then is what it left. While the past is shown others
@@ -16,7 +16,7 @@
 (provide history-slider)
 
 (define-control history-slider stack-type #:without '(orientation)
-  (properties [on-show #f #:required #:contract (takes/c (-> (or/c #f moment?) any))]
+  (properties [on-show #f #:required #:contract (takes/c (-> (or/c #f history-moment?) any))]
               [who source-name #:contract (takes/c (-> any/c string?))]
               [when #f #:contract (or/c #f (takes/c (-> real? string?)))])
   (lambda (opts pass current)
@@ -40,7 +40,7 @@
     (define (show! place)
       (define k (- (last-place (signal-peek path)) place))
       (define m (and (positive? k) (moment-back-by k)))
-      (signal-set! at (and m (moment-step m)))
+      (signal-set! at (and m (history-moment-step m)))
       (on-show m))
     ;; Who and what, for the change k back; no change made the start.
     (define (describe v steps k)
