@@ -65,7 +65,7 @@
 ;;   watch-properties!                                 runs a procedure after a change of an element's own properties
 ;;   run-callback!                                     calls what a callback property holds, through the invoker
 ;;   element-children  append-child!  remove-child!  element-ancestors  element-root
-;;   add-state!  remove-state!  has-state?               'hover 'pressed 'focused 'disabled 'checked ...
+;;   add-state!  remove-state!  has-state?               'hover 'pressed 'focused 'focus-visible 'disabled 'checked ...
 ;;   carry-state!  own-signal!                           the person's state, from an element to the one made in its place
 ;;   while-attached!                                     threads and subscriptions that live while el is in a root
 ;;   invalidate!                                         flags: 'measure 'arrange 'paint 'accessibility 'style
@@ -84,7 +84,7 @@
          while-attached! settle-life! link!
          type-property type-properties element-is?
          property set-property! clear-property! property-source watch-properties!
-         append-child! insert-child! remove-child! set-children! element-ancestors element-root
+         append-child! insert-child! remove-child! set-children! replace-children! element-ancestors element-root
          element-absolute-bounds element-descendants
          add-state! remove-state! has-state? set-state! claim-press!
          invalidate! invalidate-subtree! clear-flag! flag?
@@ -409,7 +409,7 @@
           [else signal-drop]))
   (link! el name
          (lambda ()
-           (begin0 (signal-observe! o follow!)
+           (begin0 (signal-observe-weakly! o follow!)
                    (invoke-callback (lambda ()
                                       (define v (signal-peek o))
                                       (unless (equal? v (hash-ref (element-locals el) name none)) (follow! v))))))))
@@ -608,9 +608,17 @@
   (invalidate! parent '(measure accessibility)))
 ;; parent's children become exactly `children`, in one pass: those that leave are let go, those that
 ;; arrive are adopted, and those that stay keep everything, wherever they now stand (the parent is
-;; laid out again and places them). #:more? #t: a layout that has to have its children to know which it wants is still
-;; gathering them, and what carry-state! has for them waits until it has them all.
-(define (set-children! parent children #:more? [more? #f])
+;; laid out again and places them).
+(define (set-children! parent children)
+  (replace-children! parent children)
+  ;; children that are made only when they are laid out, of an element that carry-state! found without any
+  (define from (and (pair? children) (element-datum parent 'carry-from #f)))
+  (when from
+    (hash-remove! (element-data parent) 'carry-from)
+    (carry-children! (car from) children (cdr from))))
+;; The same for a layout that is still gathering its children, since it has to have them to know which it wants: what
+;; carry-state! has for them waits until it has them all, and says so with set-children!.
+(define (replace-children! parent children)
   (define old (element-children parent))
   (unless (and (= (length old) (length children)) (andmap eq? old children))
     (define staying (for/hasheq ([c (in-list children)]) (values c #t)))
@@ -621,12 +629,7 @@
     (for ([c (in-list old)] #:unless (hash-ref staying c #f)) (orphan! c))
     (set-element-children! parent children)
     (for ([c (in-list arriving)]) (adopt! parent c))
-    (invalidate! parent '(measure accessibility)))
-  ;; children that are made only when they are laid out, of an element that carry-state! found without any
-  (define from (and (not more?) (pair? children) (element-datum parent 'carry-from #f)))
-  (when from
-    (hash-remove! (element-data parent) 'carry-from)
-    (carry-children! (car from) children (cdr from))))
+    (invalidate! parent '(measure accessibility))))
 
 (define (element-ancestors el) (let loop ([p (element-parent el)]) (if p (cons p (loop (element-parent p))) '())))
 (define (element-root el) (let loop ([e el]) (if (element-parent e) (loop (element-parent e)) e)))

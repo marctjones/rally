@@ -12,7 +12,7 @@
 ;; The divider is focusable: Left and Right (Up and Down when vertical) move it 10 px, with Shift
 ;; 1 px; Home and End go to the limits. Its accessibility role is 'splitter with the position as
 ;; its value and a set-value action. Element style 'split: 'background is the divider's line, the 'hover
-;; and 'pressed states darken it, 'focused draws the ring.
+;; and 'pressed states darken it, 'focus-visible draws the ring.
 (require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../layout.rkt" "../root.rkt" "../input.rkt"
          "../controls/base.rkt" (only-in "../look.rkt" focus-margin))
 (provide split-pane split-pane-type
@@ -138,7 +138,7 @@
   #:paint (lambda (el g w h)
             (when (first-shown? el)
               (draw-split-pane* g (divider el) (element-look el)
-                            #:focused? (and (has-state? el 'focused) (element-enabled? el))
+                            #:focused? (focused? el)
                             #:horizontal? (h? el))))
   ;; only the divider is the split's own; the panes take the pointer elsewhere
   #:hit on-divider?

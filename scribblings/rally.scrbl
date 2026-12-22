@@ -99,7 +99,21 @@ marks it, and the thunk runs once, when something next needs the value.}
 A read-only signal of @racket[f] applied to the values of the @racket[s]s.}
 @defproc[(signal-observe! [s signal?] [f (-> any/c any/c)]) (-> void?)]{Calls @racket[f] with each
 new value of @racket[s]; the result stops observing. @racket[f] is called through the
-@tech{invoker}, so an observer that raises does not stop the others.}
+@tech{invoker}, so an observer that raises does not stop the others.
+
+An observation lasts until it is stopped. The program need keep neither @racket[s] nor the result: while a
+@racket[computed] signal is observed, the signals it read keep it, and so does each signal in between. A computed signal
+that nobody observes is kept only by the program, and is collected once the program lets go of it. An observation that
+is to end with a view goes in @racket[while-attached!].}
+@defproc[(signal-observe-weakly! [s signal?] [f (-> any/c any/c)]) (-> void?)]{Observes @racket[s] without keeping it, for
+a view that may be dropped without a word, as Rally's own elements do. The observation lasts while the program keeps the
+result or @racket[s].}
+
+@examples[#:eval ev
+(define document (signal "Untitled"))
+(void (signal-observe! (signal-map string-upcase document) displayln))
+(collect-garbage)
+(signal-set! document "letter")]
 
 @defform[(with-transaction body ...+)]{Runs the @racket[body]s so that observers see the signals
 they change only once, after the last one, in a consistent state.}
@@ -133,7 +147,7 @@ An @deftech{action} is one command, wherever it shows. A button, a toolbar, a me
 menu and a key binding all take the same value, so its title, its keys and whether it can run now are
 said once.
 
-@defproc[(action [id symbol?] [title string?] [#:run run (-> any)]
+@defproc[(action [id symbol?] [title string?] [#:run run (-> any) #f]
                  [#:keys keys (listof shortcut/c) '()]
                  [#:enabled? enabled? (or/c boolean? signal?) #t]
                  [#:checked? checked? (or/c 'none boolean? signal?) 'none]
@@ -152,7 +166,8 @@ with the title as the button's name, and before the title in a menu.
 
 A standard editing command says which one it is with @racket[edit]. Chosen from a menu, or by its shortcut in the
 menu bar, it goes first to the element with the focus: Copy copies from the text field the person is in, and
-@racket[run] is for when no element there takes it. In a context menu the element is the one the menu opened at.
+@racket[run] is for when no element there takes it, and may be left out: the command is then not enabled there. Any other
+action needs a @racket[run]. @racket[edit-menu] makes the usual ones. In a context menu the element is the one the menu opened at.
 A menu shows such a command as enabled while that element has something for it to do, so Copy is grey until something is
 selected. @racket[enabled?] says so only when no element takes the command.
 
@@ -1004,7 +1019,9 @@ With no theme given it is the one from @racket[set-theme-source!], or else @rack
 @deftogether[(@defthing[default-theme theme?] @defthing[default-metrics hash?] @defthing[default-axes hash?]
               @defthing[default-text-styles hash?])]{What
 @racket[make-theme] starts from. The axes are what a theme was made
-for, such as @racket['scheme] and @racket['density].}
+for, such as @racket['scheme] and @racket['density]. Among the metrics are @racket['control-height], a button's or a field's;
+@racket['mark-size], how high a check box, a radio button, a switch and a slider's thumb are; and @racket['list-inset], how far a
+list's or a menu's text is from its sides.}
 @defproc[(set-theme-source! [source (or/c #f (-> theme?))]) void?]{Sets the theme of every window and drawing that is
 given none. @racket[source] is asked each time the theme is read; @racket[#f] takes it away.}
 @defproc[(has-theme-source?) boolean?]{Whether the program has set one.}
@@ -1218,7 +1235,8 @@ icon by name, or a bitmap. Decorative to assistive technology unless it has a @r
                    element?]{Runs @racket[(draw g w h look)] to paint its box. With @racket[on-pointer], it
 takes the pointer events over it, in its own coordinates; with @racket[on-key], it can take the
 focus and receives its keys. A ring just inside the box shows that it has the focus; give @racket[#:focus-ring? #f]
-when the drawing shows that itself.}
+when the drawing shows that itself. Without a @racket[#:width] and @racket[#:height] it is 16 by 16 or, with
+@racket[#:aspect], as high as its element style's @racket[control-height] and that many times as wide, so that a theme sizes it.}
 @constructor-entry[(rally/elements/image icon) #:content (picture) ([name (or/c icon-name? signal?)])
                    element?]{The same as @racket[image].}
 @deftogether[(@defproc[(image? [v any/c]) boolean?] @defproc[(canvas? [v any/c]) boolean?]
@@ -1519,6 +1537,17 @@ style, whose background fills the row.}
               @defproc[(gutter-mark? [v any/c]) boolean?])]{What a line shows in one column of the gutter.}
 @defproc[(line-number-source [#:column column symbol? 'numbers] [#:style style (or/c symbol? text-style?) 'line-number])
          decoration-source/c]{Numbers the lines in a column of the gutter.}
+@defproc[(search-source [search text-search?] [#:style style (or/c symbol? text-style?) 'match] [#:priority priority real? 1])
+         decoration-source/c]{Marks every match of a @racket[text-search] that is in view. The searching itself, with
+@racket[search-next], @racket[search-count] and @racket[search-replacements], is in the text package.}
+@examples[#:eval ev
+(define fish (text-document "one fish, two fish"))
+(define a-search (text-search "fish"))
+(define found (text-view fish #:decorations (search-source a-search)))
+(define next (search-next a-search (editor-state-text fish) 5))
+(text-view-select! found (car next) (cdr next))
+(define found-window (make-headless found #:width 200 #:height 40 #:theme light-theme))
+(headless-bitmap found-window)]
 @defthing[decoration-source/c contract?]{A @racket[decoration-set?] or a procedure of a text and two positions that
 returns a list of decorations.}
 @deftogether[(@defstruct*[styled ([style (or/c symbol? text-style?)] [priority real?])]
@@ -2905,7 +2934,10 @@ what is no name of the theme's is returned as it is.}
                                      [look (and/c hash? immutable?)] [#:center? center? any/c #f] [#:end? end? any/c #f]) any])]{Draws a box,
 the ring outside one, and a line of text in one, cut with an ellipsis when it is too long. The text is at the left, in the
 middle, or with @racket[end?] at the right, where a right-to-left text starts.}
-@defproc[(focused? [el element?]) boolean?]{Whether to draw @racket[el]'s focus ring: it has the focus and is enabled.}
+@defproc[(focused? [el element?]) boolean?]{Whether to draw @racket[el]'s focus ring: it has the focus, the
+person last used the keyboard and not the pointer, and it is enabled. A press gives the focus without a ring, and the next
+key shows it. What marks where typing goes, such as a caret or a field's edge, goes by the state @racket['focused] instead, which
+an element with the focus has either way.}
 
 @examples[#:eval ev
 (define-element tag
@@ -3572,22 +3604,25 @@ is the key itself, extending.}
 (keymap-lookup (default-text-keymap #:os 'macosx) 'left '(alt shift) #:os 'macosx)
 (keymap-lookup (default-text-keymap #:os 'windows) 'left '(control) #:os 'windows)]
 
-@subsection{The menu of a text}
+@subsection{The editing commands}
 @defmodule[rally/edit-menu]
-A text field and a text view open this menu at a right press, at the Menu key and at Shift-F10.
+The usual commands of an Edit menu, made once: a list for a menu of a menu bar, a @racket[toolbar] or a
+@racket[#:context-menu]. A text field and a text view open it at a right press, at the Menu key and at Shift-F10.
 
 @defproc[(edit-menu [#:commands commands (listof edit/c) edit-commands]
                     [#:keymap keymap (and/c hash? immutable?) (default-text-keymap)]) (listof (or/c action? 'separator))]{The
-standard editing commands as a list of @tech{actions} for a @racket[#:context-menu]: those in @racket[commands], in the
-usual order whatever theirs is, in Rally's words (@racket[word]), each with the key @racket[keymap] has for it. The element that
-the menu opens at runs them, and a command is grey when that element has nothing for it to do. Put more before it or after it
+standard editing commands as a list of @tech{actions} and separators: those in @racket[commands], in the
+usual order whatever theirs is, in Rally's words (@racket[word]), each with the key @racket[keymap] has for it. The element with
+the focus runs them, or the one that a context menu opens at, and a command is grey when that element has nothing for it to do. Put more before it or after it
 for a menu that has both.}
 @defthing[edit-commands (listof edit/c)]{All of them, in the order of the menu.}
 
 @examples[#:eval ev
 (define spelling (list (action 'fix "receive" #:run void) menu-separator))
 (define note (text-field "recieve" #:context-menu (lambda () (append spelling (edit-menu #:commands '(cut copy paste))))))
-(map (lambda (entry) (if (action? entry) (action-title entry) entry)) (edit-menu))]
+(map (lambda (entry) (if (action? entry) (action-title entry) entry)) (edit-menu))
+(define find (action 'find "&Find" #:keys '((meta #\f)) #:run void))
+(define bar (menu-bar (bar-menu "&Edit" (edit-menu) menu-separator find)))]
 
 @subsection{Rally's own words}
 @defmodule[rally/words]
@@ -3871,7 +3906,8 @@ entries given as @racket[#:context-menu] becomes a menu. @racketmodname[rally/co
 @defmodule[rally/behavior]
 Element types do not inherit from each other. What many of them do with an event is a procedure that a type's
 @racket[#:on-event] calls. Each one takes the element and the event, and answers whether it used the event. It draws nothing;
-a painter reads the element's states @racket['hover], @racket['pressed] and @racket['focused]. The children of a panel need none
+a painter reads the element's states @racket['hover], @racket['pressed], @racket['focused] and
+@racket['focus-visible] (@racket[focused?]). The children of a panel need none
 of these for the arrow keys: give the panel @racket[#:roving].
 
 @defproc[(press-behavior [el element?] [e event?] [press! (-> any)] [#:return? return? any/c #t]) boolean?]{A click, Space or
