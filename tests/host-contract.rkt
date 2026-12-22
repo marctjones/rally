@@ -8,7 +8,7 @@
 ;;                                             clipboard, which on a person's machine is theirs. m?: whether
 ;;                                             a window can be maximized: not on X11 with no window manager
 (require rackunit "pixels.rkt" "../geom.rkt" "../system-look.rkt" "../host/native/backend.rkt" "../host/native/placement.rkt" "../accessibility-bridge.rkt"
-         (only-in "../clipboard.rkt" clipboard? clipboard-read clipboard-write clip as-text))
+         (only-in "../clipboard.rkt" [clipboard? clipboard-service?] clipboard-read clipboard-write clip as-text))
 (provide check-host-contract)
 
 (define (check-host-contract b #:clipboard? [clipboard? #f] #:maximizes? [maximizes? #t])
@@ -177,7 +177,7 @@
 
   (when clipboard?
     (test-case (string-append label ": the clipboard answers a request that does not wait")
-      (define c (backend-service b clipboard?))
+      (define c (backend-service b clipboard-service?))
       ((clipboard-write c) (clip (as-text "naïve ✓\nline two")))
       (define got 'nothing-yet)
       ((clipboard-read c) '(text) (lambda (form s) (set! got s)))

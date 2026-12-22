@@ -17,15 +17,15 @@
 (define-carbon InstallEventHandler (_fun _pointer _fpointer _ulong _EventTypeSpec-pointer _pointer _pointer -> _OSStatus))
 (define-carbon GetEventParameter (_fun _pointer _uint32 _uint32 _pointer _ulong _pointer _EventHotKeyID-pointer -> _OSStatus))
 (define-carbon RegisterEventHotKey
-  (_fun _uint32 _uint32 _EventHotKeyID _pointer _uint32 (ref : (_ptr o _pointer)) -> (status : _OSStatus) -> (and (zero? status) ref)))
+  (_fun _uint32 _uint32 _EventHotKeyID _pointer _uint32 (ref : (_ptr o _pointer atomic-interior)) -> (status : _OSStatus) -> (and (zero? status) ref)))
 (define-carbon UnregisterEventHotKey (_fun _pointer -> _OSStatus))
 (define-carbon TISCopyCurrentASCIICapableKeyboardLayoutInputSource (_fun -> _pointer))
 (define-carbon TISGetInputSourceProperty (_fun _pointer _pointer -> _pointer))
 (define-carbon kTISPropertyUnicodeKeyLayoutData _pointer)
 (define-carbon LMGetKbdType (_fun -> _uint8))
 (define-carbon UCKeyTranslate
-  (_fun _pointer _uint16 _uint16 _uint32 _uint32 _uint32 (dead : (_ptr io _uint32) = 0) (_ulong = 4)
-        (n : (_ptr o _ulong)) (units : _pointer = (malloc 4 _uint16 'atomic-interior)) -> (status : _OSStatus)
+  (_fun _pointer _uint16 _uint16 _uint32 _uint32 _uint32 (dead : (_ptr io _uint32 atomic-interior) = 0) (_ulong = 4)
+        (n : (_ptr o _ulong atomic-interior)) (units : _pointer = (malloc 4 _uint16 'atomic-interior)) -> (status : _OSStatus)
         -> (and (zero? status) (= n 1) (let ([u (ptr-ref units _uint16 0)]) (and (not (<= #xD800 u #xDFFF)) (integer->char u))))))
 (define-cf CFDataGetBytePtr (_fun _pointer -> _pointer))
 (define-cf CFRelease (_fun _pointer -> _void))

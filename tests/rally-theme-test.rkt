@@ -3,7 +3,7 @@
 ;; theme in every scheme, and a theme switch on a live tree; with the density, OS, type and motion
 ;; axes and the bundled font. Headless: no window.
 (require rackunit "pixels.rkt" syntax/macro-testing racket/class racket/draw racket/list racket/set
-         "../color.rkt" "../font.rkt" "../paint.rkt" "../theme.rkt" "../text-style.rkt" "../style.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../signal.rkt"
+         "../color.rkt" "../font.rkt" "../paint.rkt" "../theme.rkt" "../text-style.rkt" "../material.rkt" "../style.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../signal.rkt"
          "../fonts.rkt" "../system-look.rkt" "../geom.rkt" "../icon.rkt"
          "../controls/base.rkt" "../controls/simple.rkt" "../elements/text-field.rkt"
          "../property.rkt" "../theme/default.rkt" "../theme/fluent-tokens.rkt" "../host/headless.rkt")
@@ -67,7 +67,10 @@
 (define (resolved t cls part states sc)
   (define-values (style th) (resolve-look t cls part states sc))
   (for/fold ([m th]) ([(k v) (in-hash style)]) (hash-set m k v)))
-(define (ink t v) (and v (if (symbol? v) (theme-color t v) (parse-color v))))
+;; What a material falls back to is what stands behind the text where the system draws none.
+(define (ink t v)
+  (cond [(material? v) (ink t (material-fallback v))]
+        [else (and v (if (symbol? v) (theme-color t v) (parse-color v)))]))
 
 (test-case "contrast matrix: every element style, part, style class and state, in every scheme"
   (define checked 0)
@@ -310,7 +313,7 @@
 (test-case "a theme has every name that its rules and effects give (#357)"
   (define (refuses rx thunk) (check-exn (lambda (x) (and (exn:fail:contract? x) (regexp-match? rx (exn-message x)))) thunk))
   (define (refine . kvs) (lambda () (theme-refine light-theme 'dial (list (apply style-rule kvs)))))
-  (refuses #rx"theme-refine:.*surfaec.*surface" (refine 'background 'surfaec))
+  (refuses #rx"theme-refine:.*name: 'surfaec.*property: 'background.*names it has" (refine 'background 'surfaec))
   (refuses #rx"radius" (refine 'radius 'surface))
   (refuses #rx"font" (refine 'font 'surface))
   (refuses #rx"shadow" (refine 'shadow 'shadow-crad))

@@ -64,33 +64,39 @@
 ;; ---- lines ----------------------------------------------------------------------------------------------------------
 ;; A page is laid out as text while it is read: what stands between two words is known only when the second one comes.
 
-;; breaks: line breaks before the next text. line?: the line has text. gap: spaces since the last text, of which the first
-;; `kept` count at a line's end too, since one of them is a no-break space; soft?: the last is one that others run into.
+;; breaks: line breaks before the next text. line?: the line has text. gap: the style of each space since the last text, the
+;; newest first. kept: those that count at a line's end too, up to the last no-break space, as the same list or a tail of it.
+;; soft?: the last is one that others run into.
 ;; prefix: what the next text's line starts with, a list item's bullet, or #f.
 ;; cell: how many cells the row has so far; row-breaks, row-length: breaks, and the length of the text, where it began.
+;; cell-start: the length of the text where the cell began, after its tab, or #f.
 (struct page (runs [breaks #:mutable] [line? #:mutable] [gap #:mutable] [kept #:mutable] [soft? #:mutable]
-                   [prefix #:mutable] [cell #:mutable] [row-breaks #:mutable] [row-length #:mutable]))
-(define (make-page) (page (make-runs) 0 #f 0 0 #f #f 0 0 0))
+                   [prefix #:mutable] [cell #:mutable] [row-breaks #:mutable] [row-length #:mutable] [cell-start #:mutable]))
+(define (make-page) (page (make-runs) 0 #f '() '() #f #f 0 0 0 #f))
 
 (define (no-gap! p)
-  (set-page-gap! p 0)
-  (set-page-kept! p 0)
+  (set-page-gap! p '())
+  (set-page-kept! p '())
   (set-page-soft?! p #f))
-(define (hard-space! p)
-  (set-page-gap! p (add1 (page-gap p)))
+(define (hard-space! p style)
+  (set-page-gap! p (cons style (page-gap p)))
   (set-page-kept! p (page-gap p))
   (set-page-soft?! p #f))
-(define (soft-space! p)
-  (unless (or (page-soft? p) (and (not (page-line? p)) (= (page-gap p) 0)))
-    (set-page-gap! p (add1 (page-gap p)))
+(define (soft-space! p style)
+  (unless (or (page-soft? p) (and (not (page-line? p)) (null? (page-gap p))))
+    (set-page-gap! p (cons style (page-gap p)))
     (set-page-soft?! p #t)))
+(define (put-spaces! p styles) (for ([style (in-list (reverse styles))]) (runs-char! (page-runs p) #\space style)))
 (define (end-line! p)
-  (when (page-line? p) (runs-string! (page-runs p) (make-string (page-kept p) #\space) (runs-style (page-runs p))))
+  (when (page-line? p) (put-spaces! p (page-kept p)))
   (no-gap! p)
   (set-page-line?! p #f)
   (set-page-breaks! p (add1 (page-breaks p))))
-;; Where a block starts or ends: a new line, if there is anything on this one.
-(define (block-edge! p) (if (page-line? p) (end-line! p) (no-gap! p)))
+;; Where a block starts or ends: a new line, if there is anything on this one. A no-break space alone makes an empty line, as
+;; word processors write one. What starts or ends right after a cell's tab stays on the row's line, but for the row itself.
+(define (block-edge! p name)
+  (define in-cell? (and (eqv? (page-cell-start p) (runs-length (page-runs p))) (not (member name '("tr" "table")))))
+  (if (and (not in-cell?) (or (page-line? p) (pair? (page-kept p)))) (end-line! p) (no-gap! p)))
 (define (put-char! p ch style)
   (define r (page-runs p))
   (unless (page-line? p)
@@ -100,13 +106,13 @@
       (runs-string! r (page-prefix p) plain-style)
       (set-page-prefix! p #f))
     (set-page-line?! p #t))
-  (when (> (page-gap p) 0)
-    (runs-string! r (make-string (page-gap p) #\space) style)
-    (no-gap! p))
+  (put-spaces! p (page-gap p))
+  (no-gap! p)
   (set-page-soft?! p #f)
   (runs-char! r ch style))
 (define (start-row! p)
-  (block-edge! p)
+  (block-edge! p "tr")
+  (set-page-cell-start! p #f)
   (set-page-cell! p 0)
   (set-page-row-breaks! p (page-breaks p))
   (set-page-row-length! p (runs-length (page-runs p))))
@@ -117,7 +123,8 @@
     (set-page-prefix! p #f)
     (unless (page-line? p)
       (set-page-breaks! p (if (= (runs-length (page-runs p)) (page-row-length p)) (page-row-breaks p) 0)))
-    (put-char! p #\tab plain-style))
+    (put-char! p #\tab plain-style)
+    (set-page-cell-start! p (runs-length (page-runs p))))
   (set-page-cell! p (add1 (page-cell p))))
 ;; The last line needs no line break after it.
 (define (page-result p)
@@ -220,11 +227,11 @@
     (unless (context-hidden? c)
       (define pre? (context-pre? c))
       (case ch
-        [(#\u00A0) (hard-space! p)]
-        [(#\newline #\u2028 #\u2029) (if (or pre? (not (char=? ch #\newline))) (end-line! p) (soft-space! p))]
-        [(#\space #\page) (if pre? (hard-space! p) (soft-space! p))]
-        [(#\tab) (if pre? (put-char! p ch (context-style c)) (soft-space! p))]
-        [(#\return) (unless pre? (soft-space! p))]
+        [(#\u00A0) (hard-space! p (context-style c))]
+        [(#\newline #\u2028 #\u2029) (if (or pre? (not (char=? ch #\newline))) (end-line! p) (soft-space! p (context-style c)))]
+        [(#\space #\page) ((if pre? hard-space! soft-space!) p (context-style c))]
+        [(#\tab) ((if pre? (lambda (p style) (put-char! p ch style)) soft-space!) p (context-style c))]
+        [(#\return) (unless pre? (soft-space! p (context-style c)))]
         [(#\uFEFF) (void)]
         [else (unless (char-iso-control? ch) (put-char! p ch (context-style c)))])))
   ;; at: the index in s. open: the open elements, the innermost first, depth of them. c: the context there
@@ -232,7 +239,7 @@
     (define (close-to name more) ; ends the open elements up to the innermost called name, and goes on with (more open depth c)
       (let pop ([open open] [depth depth])
         (define e (car open))
-        (when (block? (opened-name e)) (block-edge! p))
+        (when (block? (opened-name e)) (block-edge! p (opened-name e)))
         (when (equal? (opened-name e) "li") (set-page-prefix! p #f))
         (if (equal? (opened-name e) name) (more (cdr open) (sub1 depth) (opened-outside e)) (pop (cdr open) (sub1 depth)))))
     (cond
@@ -262,7 +269,7 @@
           (cond
             [(member name skipped-names) (loop (if closed? after (after-element s after n name)) open depth c)]
             [(equal? name "br") (unless (context-hidden? c) (end-line! p)) (loop after open depth c)]
-            [(member name empty-names) (when (equal? name "hr") (block-edge! p)) (loop after open depth c)]
+            [(member name empty-names) (when (equal? name "hr") (block-edge! p name)) (loop after open depth c)]
             [(and closed? (string-contains? name ":")) (loop after open depth c)]   ; Word's <o:p/>
             [else
              (define-values (ends barriers) (ended-by name))
@@ -275,7 +282,7 @@
                (define inside (context-inside name attributes c))
                (cond [(equal? name "tr") (start-row! p)]
                      [(member name '("td" "th")) (start-cell! p)]
-                     [(block? name) (block-edge! p)])
+                     [(block? name) (block-edge! p name)])
                (when (equal? name "li") (set-page-prefix! p (and (not (context-hidden? inside)) (item-prefix (context-numbering inside)))))
                ;; a line break right after <pre> is the source's own
                (define from (if (and (equal? name "pre") (< after n) (char=? (string-ref s after) #\newline)) (add1 after) after))

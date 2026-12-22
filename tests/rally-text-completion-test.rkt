@@ -18,6 +18,8 @@
 (define (view) (text-view (text-document words) #:completions word-completions))
 (define (at-end! hl el) (text-view-select! el (string-length words) (string-length words)) (headless-frame! hl))
 
+(define (root-focused? hl el) (eq? (root-focused (headless-root hl)) el))
+
 (test-case "word-completions: the words that go on from the one before the caret"
   (define d (make-editor-state "price total printer pr"))
   (check-equal? (word-completions d 22) (completions 20 '("price" "printer")))
@@ -39,7 +41,6 @@
   (type! hl "in")
   (wait-until hl (lambda () (and (open? el) (equal? (labels el) '("printer")))))
   (check-equal? (doc-string el) (string-append words "prin")))
-(define (root-focused? hl el) (eq? (root-focused (headless-root hl)) el))
 
 (test-case "Down and Up move in the list, Return puts the choice in as one step of undo"
   (define el (view)) (define hl (show el))

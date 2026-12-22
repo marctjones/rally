@@ -8,7 +8,7 @@
 (require ffi/unsafe "ffi.rkt" (only-in "com.rkt" guid) "../app-progress.rkt")
 (provide win32-app-progress)
 
-(define-ole32 CoCreateInstance/plain (_wfun _pointer _pointer _DWORD _pointer (object : (_ptr o _pointer)) -> (result : _HRESULT)
+(define-ole32 CoCreateInstance/plain (_wfun _pointer _pointer _DWORD _pointer (object : (_ptr o _pointer atomic-interior)) -> (result : _HRESULT)
                                             -> (and (not (negative? result)) object))
   #:c-id CoCreateInstance)
 (define CLSID_TaskbarList (guid "56FDF344-FD6D-11D0-958A-006097C9A090"))

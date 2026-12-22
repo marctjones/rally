@@ -17,7 +17,8 @@
                 p))
   (check-true (>= (length top) 4))
   (for ([p (in-list top)])
-    (check-false (regexp-match? #rx"\"host/" (code-of p))
+    ;; host/service.rkt is how a module asks for a host's service and names none: layer 1
+    (check-false (regexp-match? #rx"\"host/(?!service[.]rkt)" (code-of p))
                  (format "~a requires a module of host/" (file-name-from-path p)))))
 
 ;; The design's layers (§5): 0 drawing, 1 tree, 2 mechanisms, 3 runtime and the headless host,
@@ -123,6 +124,7 @@
    "host/native/callback.rkt" 3
    "host/native/placement.rkt" 3
    "host/native/backend.rkt" 3
+   "host/native/clip-parts.rkt" 3
    "host/native/turns.rkt" 3
    "host/native/watchdog.rkt" 3
    "host/native/frame-clock.rkt" 3
@@ -196,22 +198,24 @@
    "info.rkt" 9))
 (define (layer-of rel)
   ;; a native backend (host/gtk/, host/cocoa/, host/win32/) is OS calls under the driver's interface: layer 3
-  ;; and the gallery's pages (demo/gallery/), the example applications (demo/apps/) and the tutorial's programs (demo/tutorial/): layer 9
+  ;; and the gallery's pages (demo/gallery/), the example applications (demo/apps/), the tutorial's programs (demo/tutorial/) and the moved ones (demo/moved/): layer 9
   (cond [(hash-ref layers rel #f)]
         [(or (string-prefix? rel "cairo/") (string-prefix? rel "skia/")) 0]
         [(string-prefix? rel "demo/gallery/") 9]
         [(string-prefix? rel "demo/apps/") 9]
         [(string-prefix? rel "demo/tutorial/") 9]
+        [(string-prefix? rel "demo/moved/") 9]
         [(string-prefix? rel "scribblings/") 9]
         [(or (string-prefix? rel "host/gtk/") (string-prefix? rel "host/cocoa/") (string-prefix? rel "host/win32/")) 3]
         [else #f]))
 
 ;; Rally's hosts own their windows, and on Linux GTK 4 cannot even share a process with racket/gui's GTK 3. The
 ;; tests and tools are held to it too. The files are read as code, so a comment or a string may name racket/gui, and
-;; so may the question whether a program loaded it: (module-declared? 'racket/gui/base #f), as host/window.rkt asks.
+;; so may the question whether a program loaded it: (module-declared? 'racket/gui/base #f), as host/window.rkt asks. So may
+;; the documentation: @racketmodname[racket/gui].
 (define (names-racket/gui? form)
   (cond [(symbol? form) (and (memq form '(racket/gui racket/gui/base racket/gui/dynamic mred)) #t)]
-        [(pair? form) (and (not (eq? (car form) 'module-declared?))
+        [(pair? form) (and (not (memq (car form) '(module-declared? racketmodname)))
                            (or (names-racket/gui? (car form)) (names-racket/gui? (cdr form))))]
         [else #f]))
 (define (read-forms p)
@@ -263,7 +267,7 @@
                             #:when (regexp-match? #rx"[.]rkt$" (path->string p))
                             ;; "/"-separated on every platform, as the table names them
                             [rel (in-value (string-join (map path->string (explode-path (find-relative-path rally (simple-form-path p)))) "/"))]
-                            #:unless (regexp-match? #rx"(^|/)(compiled|tests|tools|[.]git)/|^rally-(platform|text|kit|racket-draw|bundle)/" rel))
+                            #:unless (regexp-match? #rx"(^|/)(compiled|tests|tools|native/rally-skia|[.]git)/|^rally-(platform|text|kit|racket-draw|bundle)/" rel))
                   rel))
   (check-true (> (length files) 20) "the listing finds the modules")
   (for ([rel (in-list files)])

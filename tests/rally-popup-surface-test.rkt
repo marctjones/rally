@@ -249,7 +249,7 @@
   (ctl 'post! (host-drag-ended h #f)) (drain! b)
   (native-window-close! nw))
 
-(test-case "an overlay throws its shadow in the window, and none in a popup, which would cut it off (#330)"
+(test-case "an overlay throws its shadow in the window and in a popup (#330)"
   ;; how much ink a note with nothing but its shadow puts on its own corner, in the window or in a popup
   (define (corner y)
     (define note (column #:shadow 'shadow-flyout #:width 80 #:height 40))
@@ -260,11 +260,12 @@
     (define bm (car (last (ctl 'presents (if (pair? pop) (car pop) h)))))
     (define at (bounds-of note))
     (define px (make-bytes 4))
-    (get-argb-pixels bm (if (pair? pop) 40 (exact-floor (+ (car at) 40))) (if (pair? pop) 39 (exact-floor (+ (cadr at) 39))) 1 1 px)
+    (define-values (x y0) (if (pair? pop) (apply values (take (ctl 'popup-margins (car pop)) 2)) (values (car at) (cadr at))))
+    (get-argb-pixels bm (exact-floor (+ x 40)) (exact-floor (+ y0 39)) 1 1 px)
     (native-window-close! nw)
     (list (pair? pop) (if (pair? pop) (positive? (bytes-ref px 0)) (< (bytes-ref px 1) 235))))
   (check-equal? (corner 40) '(#f #t))
-  (check-equal? (corner 140) '(#t #f)))
+  (check-equal? (corner 140) '(#t #t)))
 
 (test-case "the inspector's outline is drawn in a popup too, and a frame counts what is drawn there"
   (define c (choice fruits #:name "Fruit"))
@@ -287,7 +288,8 @@
   (drain! b)
   (define bm (car (car (ctl 'presents p))))
   (define px (make-bytes 4))
-  (get-argb-pixels bm 25 (inexact->exact (floor (- (rect-h at) 25))) 1 1 px)
+  (define-values (left top) (apply values (take (ctl 'popup-margins p) 2)))
+  (get-argb-pixels bm (exact-floor (+ left 25)) (exact-floor (+ top (- (rect-h at) 25))) 1 1 px)
   (check-equal? (bytes->list px) '(255 255 0 0))
   (check-equal? (length works) (add1 count-before))
   (check-equal? (frame-work-damage (car works)) (list outlined)))

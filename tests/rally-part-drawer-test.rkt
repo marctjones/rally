@@ -10,7 +10,8 @@
          "../elements/menu-strip.rkt" "../elements/dock.rkt" "../elements/dialog.rkt"
          "../theme/default.rkt" "../host/headless.rkt")
 
-(define (mark! g x y w h look) (fill-rect! g "#FF00FF" x y w h))
+;; the ring of a split pane's divider goes round a box with no width
+(define (mark! g x y w h look) (fill-rect! g "#FF00FF" x y (max 1 w) (max 1 h)))
 ;; How many pixels of the picture are the drawer's colour.
 (define (marked hl)
   (define p (headless-picture hl))
@@ -20,14 +21,14 @@
   (for/sum ([i (in-range 0 (bytes-length bs) 4)])
     (if (equal? (subbytes bs i (+ i 4)) (bytes 255 255 0 255)) 1 0)))
 (define (keyboard! hl el)
-  (headless-key! hl 'shift)               ; so that the ring shows: the person uses the keyboard
+  (headless-key! hl 'f24)                 ; so that the ring shows: the person uses the keyboard
   (root-focus! (headless-root hl) el)
   (headless-frame! hl))
 
 (define rows (list-source '("one" "two" "three") #:label values))
 (define cells
   (grid-source #:rows (lambda () 40) #:columns (lambda () 3) #:cell (lambda (r c) (format "~a:~a" r c))
-               #:cell-kind (lambda (r c) (case r [(0) 'header] [(1) 'section] [else (if (= c 0) 'row-header 'cell)]))))
+               #:cell-kind (lambda (r c) (case r [(0) 'header] [(1) 'section] [else (if (= c 0) 'row-header 'plain)]))))
 (define (tall) (column #:height 900))
 (define tabs (dock-layout (dock-tabs '(a b))))
 
@@ -52,8 +53,8 @@
    (list 'stepper 'disabled (lambda () (stepper #:up? #f)) nothing)
    (list 'text-field 'selection (lambda () (text-field "some text")) select-text)
    (list 'text-field 'focus-ring (lambda () (text-field "some text")) keyboard!)
-   (list 'list-view 'selected (lambda () (list-view #:source rows #:selected 0)) nothing)
-   (list 'list-view 'indicator (lambda () (list-view #:source rows #:selected 0)) nothing)
+   (list 'list-view 'selected (lambda () (list-view #:source rows #:selected "one")) nothing)
+   (list 'list-view 'indicator (lambda () (list-view #:source rows #:selected "one")) nothing)
    (list 'list-view 'hover (lambda () (list-view #:source rows)) (over 20 12))
    (list 'grid-view 'gridline (lambda () (grid-view #:source cells)) nothing)
    (list 'grid-view 'heading (lambda () (grid-view #:source cells)) nothing)

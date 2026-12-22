@@ -51,7 +51,7 @@
                              (signal-update! layout (lambda (l) (change l e))))))))
 
 (define entries
-  (list (list 'sidebar "Navigation sidebar" "Choosing a section shows its page, and each page keeps its state." sidebar)
+  (list (list 'sections "Navigation sidebar" "Choosing a section shows its page, and each page keeps its state." sidebar)
         (list 'turning "Pager" "The buttons, the dots and Page Up and Page Down go to the same pages." turning)
         (list 'steps "Wizard steps" "Next waits until the step is complete, and Back keeps what was entered." steps)
         (list 'focusing "Focus mode" "One pane alone, or the others dimmed. Leaving it brings all back as it was." focusing)))
@@ -66,7 +66,7 @@
         (list
          (check "a section is chosen by the pointer and by the arrows"
                 (lambda (hl el)
-                  (define x (show! hl el 'sidebar))
+                  (define x (show! hl el 'sections))
                   (define split (part x 'sidebar))
                   (define sections (car (element-children split)))
                   (define (shown) (property (signal-view-child (cadr (element-children split))) 'name))

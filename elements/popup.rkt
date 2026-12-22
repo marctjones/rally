@@ -65,7 +65,7 @@
                          #:kind (property el 'kind) #:from el
                          #:focus (and (memq (property el 'kind) '(menu modal))
                                       ((element-datum content 'first-focus
-                                                      (lambda () (lambda () (findf element-focusable? (cons content (element-descendants content))))))))
+                                                      (lambda () (findf element-focusable? (cons content (element-descendants content)))))))
                          #:on-dismiss (lambda () (dismissed! el)))]
     [(and shown (not want?)) (hide! el)]))
 ;; What it is beside, in the window's coordinates, wherever that is by now.

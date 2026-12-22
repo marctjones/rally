@@ -2026,6 +2026,12 @@
 (define (unfocused-target r)
   (define top (or (root-modal r) (root-element r)))
   (element-datum top 'content top))
+;; Where a key goes when the element with the focus takes none now, as a button that its own press disabled: to what it is
+;; in, whose keys go on working. Not when that is behind a modal overlay.
+(define (around-focused r)
+  (define target (unfocused-target r))
+  (define f (root-focused r))
+  (if (and f (memq target (element-ancestors f))) (element-parent f) target))
 ;; The element of the topmost modal overlay, or #f.
 (define (root-modal r)
   (define o (findf (of-kind? 'modal) (root-overlays r)))
@@ -2047,7 +2053,7 @@
                     (and (for/or ([h (in-list (root-key-hooks r))]) (and (h type key mods) #t))
                          ;; a shortcut: no element got it
                          (let ([w (root-watcher r)]) (when w ((perform #:default void (window-watcher-on-event w) e #f) #t)) #t))
-                    (route! r (or f (unfocused-target r)) e)))
+                    (route! r (or f (around-focused r)) e)))
   (cond
     [taken #t]
     [(and (eq? type 'key-down) (eq? key 'escape) (findf (of-kind? 'menu 'suggestions) (root-overlays r)))

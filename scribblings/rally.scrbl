@@ -1708,7 +1708,7 @@ of @tech{actions}, separators and submenus. A list of them, as a toolbar or a co
 is spliced in. An item may also be a signal of a list of them, which the menu follows, as Open Recent does.}
 @defthing[menu-separator 'separator]{A line between groups of a menu.}
 
-@defproc[(shortcut->string [s (or/c #f pair?)] [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)])
+@defproc[(shortcut->string [s (or/c #f key-spec/c)] [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)])
          string?]{The shortcut as a menu shows it on @racket[os].}
 
 @examples[#:eval ev
@@ -2680,7 +2680,8 @@ The selection can be dragged, and dropped text goes in where the pointer is, as 
 @racket[read-only?], or whose document's filters refuse the edit, takes no drop, and what is dragged out of it is a copy.}
 @defproc[(text-document [text string? ""] [#:extensions extensions list? '()]) editor-state?]{A document with undo. A
 program's own edits are kept out of undo with @tt{add-to-history-annotation} (@tt{rally-text}): Undo then takes back what the
-person did and leaves the program's. A new @racket[text-document], for another text, starts with nothing to undo.}
+person did and leaves the program's. A @tt{history-extension} among the @racket[extensions] takes the place of the usual
+one, for undo queues or a limit of the program's own. A new @racket[text-document], for another text, starts with nothing to undo.}
 @defproc[(text-view? [v any/c]) boolean?]{Whether @racket[v] is a text view.}
 @defidform[text-view-style-names]{For @racket[element-style]'s @racket[#:for] (@secref["style-names"]): the parts @racket[selection]
 and @racket[scroll-bar].}

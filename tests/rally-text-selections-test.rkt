@@ -109,7 +109,7 @@
   (check-equal? (doc-string el) "one two")
   (set-clipboard! (c:clip (c:as-text "z")))
   (text-view-run! el 'paste)
-  (check-equal? (doc-string el) "z z"))
+  (check-equal? (doc-string el) "onez twoz" "with nothing selected, one line goes in at each"))
 
 (test-case "an input method composes at the main caret and commits at each"
   (define el (text-view (text-document "ab ab"))) (define hl (show el))
@@ -127,6 +127,7 @@
   (text-view-dispatch! el (make-transaction (text-view-document el) #:changes '((0 0 "xx"))))
   (check-equal? (ranges el) '((3 . 3) (6 . 6))))
 
+(define (flatten-nodes n) (cons n (append-map flatten-nodes (accessibility-node-children n))))
 (test-case "a screen reader has the main selection, and is told how many there are"
   (define el (text-view (text-document "ab ab"))) (define hl (show el))
   (define (told) (filter values (for/list ([n (in-list (flatten-nodes (accessibility-root el)))]) (and (accessibility-node-live n) (accessibility-node-name n)))))
@@ -136,4 +137,4 @@
   (check-equal? (told) '("2 selections"))
   (define c (accessibility-node-read-content (accessibility-root el)))
   (check-equal? (cons (text-content-anchor c) (text-content-caret c)) '(3 . 5)))
-(define (flatten-nodes n) (cons n (append-map flatten-nodes (accessibility-node-children n))))
+

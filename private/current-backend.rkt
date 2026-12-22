@@ -23,7 +23,7 @@
 ;; Skia's, or Cairo's where there is none, which the log tells of at this level
 (define (skia-or-cairo level)
   (define skia (open-skia))
-  (cond [(string? skia) (say level "Rally draws with Cairo, and not Skia: ~a" skia) (open-cairo)]
+  (cond [(string? skia) (say level "drawing with Cairo, and not Skia: ~a" skia) (open-cairo)]
         [else skia]))
 
 (define current-drawing-backend
@@ -33,14 +33,14 @@
        [(#f "") (skia-or-cairo 'warning)]
        [("cairo") (open-cairo)]
        [("skia") (skia-or-cairo 'error)]
-       [else (say 'error "RALLY_DRAWING is ~s, and can be cairo or skia. Rally draws with cairo" asked)
+       [else (say 'error "RALLY_DRAWING is ~s, and can be cairo or skia; drawing with Cairo" asked)
              (open-cairo)]))))
 
 (define (use-drawing-backend! name)
   (define was (current-drawing-backend))
   (define backend (if (eq? name 'skia) (open-skia) (open-cairo)))
   (cond
-    [(string? backend) (say 'error "Rally cannot draw with Skia: ~a. It goes on with ~a" backend (drawing-backend-name was))]
+    [(string? backend) (say 'error "cannot draw with Skia: ~a; going on with ~a" backend (drawing-backend-name was))]
     [(not (eq? backend was))
      (current-drawing-backend backend)
      ;; a theme has its fonts read as it loads, which may be before a program can choose

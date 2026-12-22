@@ -104,7 +104,9 @@
 (define hold-step scroll-hold-step)   ; ms between the steps of a selection held past the edge, as a held bar's
 
 (define (text-document [text ""] #:extensions [extensions '()])
-  (make-editor-state text #:extensions (cons (history-extension) extensions)))
+  ;; a history among the extensions, with queues or a limit of its own, takes the place of the usual one
+  (define history? (for/or ([e (in-list (flatten extensions))]) (and (state-field? e) (eq? (state-field-name e) 'history))))
+  (make-editor-state text #:extensions (if history? extensions (cons (history-extension) extensions))))
 
 ;; ---- what the element keeps -------------------------------------------------------------------------
 

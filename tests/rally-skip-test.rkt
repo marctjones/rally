@@ -60,7 +60,7 @@
   (check-equal? (work hl (lambda () (update-element! c (inputs canvas-type paint)))) '(0 (canvas) 0)))
 
 (test-case "inputs take what the constructor takes, and are checked as its arguments are"
-  (check-exn #rx"text: contract violation.*string[?] for #:text" (lambda () (inputs text-type 3)))
+  (check-exn #rx"text: contract violation.*text-content/c for #:text" (lambda () (inputs text-type 3)))
   (check-exn #rx"no property colour" (lambda () (inputs text-type "a" #:colour 1)))
   (check-exn #rx"two children have one key" (lambda () (inputs stack-type (inputs text-type #:key 1) (inputs text-type #:key 1))))
   (define el (inputs->element (inputs stack-type #:gap 4 #:key 'k (inputs text-type "a") #f (text "b"))))
