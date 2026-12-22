@@ -41,7 +41,8 @@
 ;;       request-frame: the backend answers with one host-frame event at its next frame-clock tick
 ;;   (window-set-input-rect! h r)        the caret, in points, so the input method's candidate
 ;;                                       window sits beside it; r a geom rect or #f
-;;   (window-set-input-enabled! h on?)   a text field has the focus: route keys through the input method
+;;   (window-set-input-enabled! h on?)   a text field has the focus: route keys through the input method. Turned off, a
+;;                                       composition is given up; it goes off and on between two text fields
 ;;   (window-set-secure-input! h on?)    a password field has the focus: while the window has the keyboard, no other program
 ;;                                       may see the keys, and no input method learn them, as far as the system can do that. Told only when it changes; the backend lets go by itself when the
 ;;                                       window loses the keyboard. The field is #f where a system has no such thing
