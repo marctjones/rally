@@ -24,7 +24,7 @@
 (require racket/contract/base racket/list racket/math "../geom.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../layout.rkt"
          "../root.rkt" "../input.rkt" "../behavior.rkt"
          "../controls/base.rkt" "../signal.rkt" (only-in "../menu-bar.rkt" menu-label-text) "text.rkt")
-(provide (rename-out [make-button button]) button-type
+(provide (rename-out [make-button button]) button-type button-style-names
          (contract-out [button? (-> any/c boolean?)] [button-text (-> element? (or/c #f string?))]))
 
 (define gap 6)
@@ -76,7 +76,7 @@
   (define look (element-look el))
   (define box (outline el w h))
   (draw-box! g (rect-x box) (rect-y box) (rect-w box) (rect-h box) look)
-  (when (focused? el) (draw-focus-ring! g (rect-x box) (rect-y box) (rect-w box) (rect-h box) look)))
+  (when (focused? el) (draw-ring! g el (rect-x box) (rect-y box) (rect-w box) (rect-h box) look)))
 
 (define (toggle! el)
   (define on? (not (property el 'checked?)))
@@ -104,6 +104,7 @@
   (and (pair? texts) (apply string-append (add-between texts " "))))
 
 (define-element button
+  #:style-names (#:states (checked))
   #:properties (append look-properties
                   (properties [action #f #:contract (or/c #f (takes/c (-> any)))]
                          [toggle? #f accessibility #:contract boolean?]

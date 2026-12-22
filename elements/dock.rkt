@@ -35,7 +35,7 @@
          "../semantics.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" "../behavior.rkt" (only-in "../drag.rkt" drag drag-data drag-data-value drop-event-data drop-event-x drop-event-y [drop-target make-drop-target]) "../icon.rkt" "../dock-layout.rkt"
          "../private/dock-geometry.rkt" (only-in "../look.rkt" text-size) "../controls/base.rkt"
          (only-in "split-pane.rkt" draw-split-pane!))
-(provide dock dock-type dock-tab dock-tab-type
+(provide dock dock-type dock-tab dock-tab-type dock-tab-style-names
          (contract-out
           [dock? (-> any/c boolean?)]
           [dock-tab? (-> any/c boolean?)]
@@ -76,7 +76,7 @@
 
 ;; The tab's look with a part's rules over it: what the part does not set, its font say, is the tab's.
 (define (part-look t part)
-  (for/fold ([look (element-look t)]) ([(k v) (in-hash (if part (element-look t part) (hasheq)))]) (hash-set look k v)))
+  (if part (look-over (element-look t) (element-look t part)) (element-look t)))
 
 (define (tab-intrinsic t)
   ;; measured in the selected font, the wider, so selecting a tab moves no other
@@ -93,9 +93,9 @@
 (define (tab-paint t g w h)
   (define selected? (tab-selected? t)) (define hover? (has-state? t 'hover))
   (define look (part-look t (cond [selected? 'selected] [hover? 'hover] [else #f])))
-  (define radius (max 0.01 (look-ref look 'radius 0)))
-  (define bg (look-ref look 'background)) (define ink (look-ref look 'foreground))
-  (when bg (fill-rounded-rect! g bg 1 3 (- w 2) (- h 6) radius))
+  (define radius (look-ref look 'radius 0))
+  (define ink (look-ref look 'foreground))
+  (draw-look! g 1 3 (- w 2) (- h 6) look (fill-ground radius))
   (define icon (property t 'icon))
   (define before (+ pad (if icon (+ icon-size gap) 0)))
   (define after (if (property t 'closable?) (+ gap close-size gap) pad))
@@ -105,12 +105,11 @@
   (draw-text-in! g (property t 'title) (if (rtl? t) after before) 0 (max 0 (- w before after)) h look)
   (when (and (property t 'closable?) (or selected? hover?))
     (define c (close-rect t))
-    (define over (and (data t 'over-close?) (look-ref (element-look t 'close-hover) 'background)))
-    (when over (fill-rounded-rect! g over (rect-x c) (rect-y c) (rect-w c) (rect-h c) radius))
+    (when (data t 'over-close?)
+      (draw-look! g (rect-x c) (rect-y c) (rect-w c) (rect-h c) (element-look t 'close-hover) (fill-ground radius)))
     (draw-icon! g 'dismiss (+ (rect-x c) 2) (+ (rect-y c) 2) (- close-size 4) ink))
-  (define mark (and selected? (look-ref (element-look t 'indicator) 'background)))
-  (when mark (fill-rounded-rect! g mark pad (- h 3) (max 0 (- w (* 2 pad))) 3 1.5))
-  (when (focused? t) (draw-focus-ring! g 4 4 (- w 8) (- h 8) look)))
+  (when selected? (draw-look! g pad (- h 3) (max 0 (- w (* 2 pad))) 3 (element-look t 'indicator) (fill-ground 1.5)))
+  (when (focused? t) (draw-ring! g t 4 4 (- w 8) (- h 8) look)))
 
 (define (strip-tabs t) (element-children (element-parent t)))
 ;; Shows a tab's pane; the tab takes the focus, unless the application kept its layout.
@@ -213,6 +212,7 @@
                 [else (far (list-ref others (sub1 index)))])))
 
 (define-element dock-tab
+  #:style-names (#:parts (hover selected close-hover indicator))
   #:properties (append look-properties
                        (properties [title "" measure paint accessibility #:contract string?]
                                    [icon #f measure paint #:contract (or/c #f icon-name?)]
@@ -372,7 +372,7 @@
 (define-element dock-divider
   #:properties (append look-properties (properties [spot #f paint accessibility #:contract (or/c #f divider-spot?)]))
   #:paint (lambda (v g w h)
-            (draw-split-pane! g (rect 0 0 w h) (element-look v) #:focused? (focused? v)
+            (draw-split-pane! g (rect 0 0 w h) (element-look v) #:focused? (focused? v) #:ring (ring-look v (element-look v))
                               #:horizontal? (eq? (divider-spot-axis (property v 'spot)) 'horizontal)))
   #:on-event divider-event
   #:cursor (lambda (v x y) (if (eq? (divider-spot-axis (property v 'spot)) 'horizontal) 'col-resize 'row-resize))

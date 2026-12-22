@@ -9,7 +9,7 @@
 ;; over, held and disabled for how a half looks.
 (require racket/contract/base "../geom.rkt" "../gfx.rkt" "../icon.rkt" "../private/element.rkt" "../input.rkt" "../behavior.rkt"
          "../semantics.rkt" "../controls/base.rkt")
-(provide stepper stepper-type (contract-out [stepper? (-> any/c boolean?)]))
+(provide stepper stepper-type stepper-style-names (contract-out [stepper? (-> any/c boolean?)]))
 
 (define width 18)
 (define (half-at el y) (if (< y (/ (rect-h (element-bounds el)) 2)) 'up 'down))
@@ -26,8 +26,7 @@
                                         [(and over? (has-state? el 'pressed)) 'held]
                                         [over? 'over]
                                         [else 'half])))
-    (define bg (look-ref part 'background))
-    (when bg (fill-rounded-rect! g bg 1 (+ y 1) (- w 2) (- half-h 2) (max 0.01 (- (look-ref look 'radius 0) 1))))
+    (draw-look! g 1 (+ y 1) (- w 2) (- half-h 2) part (fill-ground (- (look-ref look 'radius 0) 1)))
     (draw-icon! g (if (eq? half 'up) 'chevron-up 'chevron-down) (/ (- w 10) 2) (+ y (floor (/ (- half-h 10) 2))) 10
                 (look-ref part 'foreground (look-ref look 'foreground)))))
 
@@ -44,6 +43,7 @@
       (when (and half (half-enabled? el half)) (run-callback! el 'on-step (if (eq? half 'up) 1 -1))))))
 
 (define-element stepper
+  #:style-names (#:parts (half over held disabled))
   #:properties (append look-properties
                        (properties [on-step #f #:contract (or/c #f (takes/c (-> (or/c 1 -1) any)))]
                                    [up? #t paint #:contract boolean?] [down? #t paint #:contract boolean?]))

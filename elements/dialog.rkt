@@ -13,7 +13,7 @@
 (require racket/contract/base racket/list "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../root.rkt" "../layout.rkt" "../input.rkt"
          "../action.rkt" "../signal.rkt" "../theme.rkt" (only-in "../words.rkt" word)
          "../controls/base.rkt" "button.rkt" "popup.rkt" "text.rkt")
-(provide dialog
+(provide dialog dialog-layer-style-names
          (contract-out [dialog? (-> any/c boolean?)]
                        [dialog-shown? (-> dialog? boolean?)]))
 
@@ -43,13 +43,13 @@
          [else #f])))
 
 (define-element dialog-layer
+  #:style-names (#:parts (scrim box))
   #:properties (append look-properties
                        (properties [on-escape #f #:contract (or/c #f (takes/c (-> any)))]
                                    [on-enter #f #:contract (or/c #f action?)]))
   #:layout layout-layer
   #:paint (lambda (layer g w h)
-            (define dim (look-ref (element-look layer 'scrim) 'background))
-            (when dim (fill-rect! g dim 0 0 w h)))
+            (draw-part! g layer 'scrim 0 0 w h (fill-ground #f)))
   ;; all of the window is the layer's, so nothing behind it is hit
   #:hit (lambda (layer x y) #t)
   #:on-event layer-key!
@@ -57,7 +57,7 @@
 
 ;; The box's look is the layer's part 'box. The box throws the shadow, by its own style.
 (define ((draw-behind layer) box g w h)
-  (draw-box! g 0 0 w h (element-look layer 'box)))
+  (draw-part! g layer 'box 0 0 w h))
 
 ;; The buttons at the end edge, in the order of the theme's axis 'dialog-buttons: the default one last, or first as on
 ;; Windows, where Cancel is last. others stand at the start edge.

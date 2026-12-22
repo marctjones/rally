@@ -18,7 +18,7 @@
 ;;   (scroll-area-offset el)  (scroll-area-offset-x el)  (scroll-area-scroll-to! el y [x])
 (require racket/contract/base racket/math racket/list "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../layout.rkt"
          "../root.rkt" "../input.rkt" "../controls/base.rkt" "../private/scroll-bar.rkt")
-(provide scroll-area scroll-area-type
+(provide scroll-area scroll-area-type scroll-area-style-names
          (contract-out
           [scroll-area? (-> any/c boolean?)]
           [scroll-area-offset (-> scroll-area? real?)]
@@ -123,12 +123,12 @@
   (define look (element-look el))
   (define ink (or (look-ref look 'border) (look-ref look 'foreground)))
   (define down ((scroll-bar-place (bar-down el))))
-  (when down (fill-rounded-rect! g ink (if (rtl? el) 3 (- w gutter -3)) (+ (car down) 2) 4 (- (cdr down) 4) 2))
+  (when down (draw-scroll-thumb! g el (if (rtl? el) 3 (- w gutter -3)) (+ (car down) 2) 4 (- (cdr down) 4) ink))
   (define across ((scroll-bar-place (bar-across el))))
   (define view (element-clip-rect el))
   (when across
     (define x (if (rtl? el) (- (rect-right view) (car across) (cdr across)) (+ (rect-x view) (car across))))
-    (fill-rounded-rect! g ink (+ x 2) (- h gutter -3) (- (cdr across) 4) 4 2)))
+    (draw-scroll-thumb! g el (+ x 2) (- h gutter -3) (- (cdr across) 4) 4 ink)))
 
 ;; Page Up, Page Down, Home and End, when nothing inside took the key: -> whether the content moved, so
 ;; that at its end the key goes on to an area outside this one.
@@ -187,6 +187,7 @@
     [else #f]))
 
 (define-element scroll-area
+  #:style-names (#:parts (scroll-bar))
   #:keeps '(offset offset-x)
   #:properties (append look-properties (properties [clip-children? #t paint]
                                                    [scroll 'vertical measure paint #:contract (or/c 'vertical 'both)]))

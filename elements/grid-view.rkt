@@ -62,7 +62,7 @@
          (only-in "../look.rkt" text-size fit-text draw-label! box-pad-x)
          "../controls/base.rkt" (only-in "text-field.rkt" draw-text-input! text-input-edit text-input-key text-input-arrow text-input-scroll text-input-hit text-input-on-selection? text-input-press text-input-drag line-break-symbols))
 (define index/c exact-nonnegative-integer?)
-(provide grid-view grid-view-type
+(provide grid-view grid-view-type grid-view-style-names
          (contract-out
           [grid-view? (-> any/c boolean?)]
           [grid-view-selection (-> grid-view? (or/c #f grid-selection?))]
@@ -716,6 +716,7 @@
   (define font (look-ref look 'font))
   (define ink (look-ref look 'foreground))
   (define line (look-ref lines 'border (look-ref look 'border)))
+  (define (line! x y w h) (draw-look! g x y w h lines (lambda (g x y w h look) (when line (fill-rect! g line x y w h)))))
   (define s (src el))
   (define rh (row-h el))
   (define gw (gutter-w el))
@@ -747,16 +748,14 @@
       (define kind (grid-source-cell-kind s r c))
       (define kl (case kind [(header) header] [(row-header) row-header] [(section) section] [else #f]))
       (define in? (and range (grid-range-contains? range r c)))
-      (define cell-bg (cond [in? (look-ref selected 'background)] [kl (look-ref kl 'background)] [else #f]))
-      (when cell-bg (fill-rect! g cell-bg x y cw rh))
+      (when (or in? kl) (draw-look! g x y cw rh (if in? selected kl) (fill-ground #f)))
       (unless (and e (= r (vector-ref e 0)) (= c (vector-ref e 1)))
         (text-in! (grid-source-cell s r c) x y cw
                   (look-ref (or kl look) 'font font)
                   (cond [in? (look-ref selected 'foreground ink)] [kl (look-ref kl 'foreground ink)] [else ink])
                   (grid-source-align s r c)))
-      (when line
-        (fill-rect! g line (+ x cw -1) y 1 rh)
-        (fill-rect! g line x (+ y rh -1) cw 1))))
+      (line! (+ x cw -1) y 1 rh)
+      (line! x (+ y rh -1) cw 1)))
   (for ([rs (in-list (list body-rows frozen-rows))] #:when (pair? rs))
     (in-cells (car rs) (lambda () (for-each paint-row rs))))
   ;; the line under the frozen rows
@@ -768,28 +767,29 @@
     (define cr (cell-rect el r c))
     (when (and cr (not e))
       (define ring (if (active? el) (look-ref look 'focus) (look-ref active 'border (look-ref look 'focus))))
-      (in-cells r (lambda () (stroke-rect! g ring 2 (+ (rect-x cr) 1) (+ (rect-y cr) 1) (- (rect-w cr) 2) (- (rect-h cr) 2))))))
+      (define (draw-active! g x y w h look) (stroke-rect! g ring 2 (+ x 1) (+ y 1) (- w 2) (- h 2)))
+      (in-cells r (lambda () (draw-look! g (rect-x cr) (rect-y cr) (rect-w cr) (rect-h cr) active draw-active!)))))
   (when e
     (define cr (cell-rect el (vector-ref e 0) (vector-ref e 1)))
     (when cr (in-cells (vector-ref e 0) (lambda () (paint-editor! el g cr e editor)))))
   ;; the headings: letters across the top, numbers down the side, the corner
   (when (headings? el)
-    (define hbg (look-ref heading 'background))
     (define hink (look-ref heading 'foreground ink))
     (define hline (look-ref heading 'border line))
-    (when hbg (fill-rect! g hbg 0 0 w hh) (fill-rect! g hbg 0 0 gw h))
+    (draw-look! g 0 0 w hh heading (fill-ground #f))
+    (draw-look! g 0 0 gw h heading (fill-ground #f))
     (define (paint-letters)
       (for ([p (in-list cols)])
         (define c (car p)) (define x (cdr p)) (define cw (col-w el c))
         (define on? (and range (<= (grid-range-left range) c (grid-range-right range))))
-        (when (and on? (look-ref heading-sel 'background)) (fill-rect! g (look-ref heading-sel 'background) x 0 cw hh))
+        (when on? (draw-look! g x 0 cw hh heading-sel (fill-ground #f)))
         (text-in! (grid-source-column-label s c) x 0 cw font (if on? (look-ref heading-sel 'foreground hink) hink) 'center)
         (when hline (fill-rect! g hline (+ x cw -1) 0 1 hh))))
     (call-with-clip g gw 0 (max 0 (- w gw)) hh paint-letters)
     (define (paint-number r)
       (define y (row-y el r))
       (define on? (and range (<= (grid-range-top range) r (grid-range-bottom range))))
-      (when (and on? (look-ref heading-sel 'background)) (fill-rect! g (look-ref heading-sel 'background) 0 y gw rh))
+      (when on? (draw-look! g 0 y gw rh heading-sel (fill-ground #f)))
       (text-in! (grid-source-row-label s r) 0 y gw font (if on? (look-ref heading-sel 'foreground hink) hink) 'end)
       (when hline (fill-rect! g hline 0 (+ y rh -1) gw 1)))
     (call-with-clip g 0 top gw (max 0 (- h top)) (lambda () (for-each paint-number body-rows)))
@@ -813,14 +813,14 @@
     (when strip (fill-rect! g strip side 0 bar-size h))
     (when line (fill-rect! g line (if (> left 0) (sub1 left) side) 0 1 h))
     (define place ((scroll-bar-place (down-bar el))))
-    (when (and place thumb)
-      (fill-rounded-rect! g thumb (+ side 3) (+ (body-top el) (car place) 2) 4 (max 0 (- (cdr place) 4)) 2)))
+    (when place
+      (draw-scroll-thumb! g el (+ side 3) (+ (body-top el) (car place) 2) 4 (max 0 (- (cdr place) 4)) thumb)))
   (when (bar-across? el)
     (when strip (fill-rect! g strip 0 vh w bar-size))
     (when line (fill-rect! g line 0 vh w 1))
     (define place ((scroll-bar-place (across-bar el))))
-    (when (and place thumb)
-      (fill-rounded-rect! g thumb (+ left (gutter-w el) (car place) 2) (+ vh 3) (max 0 (- (cdr place) 4)) 4 2)))
+    (when place
+      (draw-scroll-thumb! g el (+ left (gutter-w el) (car place) 2) (+ vh 3) (max 0 (- (cdr place) 4)) 4 thumb)))
   (when (look-ref look 'border)
     (stroke-rect! g (look-ref look 'border) 1 0.5 0.5 (- w 1) (- h 1))))
 
@@ -903,7 +903,7 @@
       (lambda ()
         (draw-text-input! g ew (rect-h cr) shown* scroll a b caret
                           box (element-look el 'editor-selection) box
-                          #:focused? (active? el) #:marked marked #:affinity affinity
+                          #:ring (ring-look el box) #:focused? (active? el) #:marked marked #:affinity affinity
                           #:drop-at (and (not comp) (drop-mark el))))))
   (hash-set! (data el) 'selection-drawn? (and (active? el) (not comp) (< from to)))
   (hash-set! (data el) 'caret-rect
@@ -982,6 +982,7 @@
                         (for/list ([p (in-list cols)]) (cell-node r (car p) (cdr p) y)))))))
 
 (define-element grid-view
+  #:style-names (#:parts (gridline heading heading-selected header row-header section selected active editor editor-selection scroll-bar))
   #:keeps '(top left down across edit)
   #:properties (append look-properties
                   (properties [source (vector-grid-source '()) measure paint accessibility #:contract grid-source?]

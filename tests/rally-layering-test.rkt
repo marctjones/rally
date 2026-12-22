@@ -28,6 +28,7 @@
   (hash
    "private/drawing-backend.rkt" 0
    "private/current-backend.rkt" 0
+   "private/metal.rkt" 0
    "geom.rkt" 0
    "private/renamed.rkt" 0
    "private/interface-thread.rkt" 0
@@ -73,7 +74,9 @@
    "private/view-values.rkt" 1
    "private/element-author.rkt" 1
    "subscribe.rkt" 1
-   "private/style-names.rkt" 0
+   "private/style-declaration.rkt" 0
+   "private/style-rule.rkt" 0
+   "private/look-properties.rkt" 1
    "private/range.rkt" 0
    "private/display-difference.rkt" 0
    "layout.rkt" 2

@@ -41,6 +41,10 @@ fn with<R>(bad: R, f: impl FnOnce(&mut State) -> Result<R, String>) -> R {
 /// n values at p; none when n is 0, whatever p is.
 unsafe fn many<'a, T>(p: *const T, n: usize) -> &'a [T] { if n == 0 || p.is_null() { &[] } else { slice::from_raw_parts(p, n) } }
 
+/// The number of this interface. It goes up when a function here takes or answers something else, so that a caller made for
+/// another one can tell.
+#[no_mangle]
+pub extern "C" fn rs_interface() -> c_int { 2 }
 /// Why this thread's last call that could not do its work could not: the bytes are kept until the next such call. -> their count
 #[no_mangle]
 pub unsafe extern "C" fn rs_error(out: *mut *const u8) -> usize { ERROR.with(|e| { let e = e.borrow(); *out = e.as_ptr(); e.len() }) }
@@ -54,14 +58,15 @@ pub unsafe extern "C" fn rs_font(bytes: *const u8, len: usize, family: *const u8
 /// The families text can be drawn in, a line each. The bytes are kept as rs_pdf's are. -> their count
 #[no_mangle]
 pub unsafe extern "C" fn rs_families(out: *mut *const u8) -> usize { with(0, |s| Ok(keep(s.fonts.names().join("\n").into_bytes(), out))) }
-/// Shapes a paragraph (text.rs says what the words are). -> its id, or 0
+/// Shapes a paragraph (text.rs says what the words are), wrapped at a width, or not with one below 0. indent: how far its first
+/// line is set in, or, below 0, its other lines. -> its id, or 0
 #[no_mangle]
 pub unsafe extern "C" fn rs_shape(bytes: *const u8, len: usize, runs: *const f64, nruns: usize, families: *const u8, families_len: usize,
-                                  width: f64, direction: c_int, out: *mut f64, room: usize) -> u32 {
+                                  width: f64, indent: f64, direction: c_int, out: *mut f64, room: usize) -> u32 {
     let (bytes, runs, families) = (many(bytes, len), many(runs, nruns.saturating_mul(text::RUN)), many(families, families_len));
     let out = slice::from_raw_parts_mut(out, room);
     with(0, |s| {
-        let t = text::Shaped::new(&s.fonts, bytes, runs, families, width, direction)?;
+        let t = text::Shaped::new(&s.fonts, bytes, runs, families, width, indent, direction)?;
         t.tell_lines(out);
         let id = s.id();
         s.texts.insert(id, t);

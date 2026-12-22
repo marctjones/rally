@@ -1,21 +1,25 @@
 #lang racket/base
-;; Showing a frame of pixels (private/drawing-backend.rkt) in a Cocoa view (layer 3, macOS only). The view is layer-backed; its
+;; Showing a frame (private/drawing-backend.rkt) in a Cocoa view (layer 3, macOS only). The view is layer-backed; its
 ;; layer's contents are an IOSurface that Core Animation composites without a copy. Two surfaces
-;; alternate, so the one being written is never the one on screen, and only the rows of the damage
-;; rectangles are copied from the frame's memory; each surface remembers what
-;; it has not received yet (the other one's updates). A new CGImage per frame instead costs Core
+;; alternate, so the one being written is never the one on screen, and only the damage rectangles are copied to it: from a
+;; frame of pixels their rows, by the processor, and from a texture by the GPU (private/metal.rkt), which writes the surface's
+;; own memory, so that nothing is read back (rally #374). Each surface remembers what it has not received yet (the other
+;; one's updates). A CAMetalLayer instead would hand out its own textures, up to a second late, and need care of its own
+;; to stay in step with a window being resized. A new CGImage per frame instead costs Core
 ;; Animation a full copy at commit (about 5 ms for a 1600x1200-pixel window, measured on the
 ;; racket-gui skia branch this comes from), so CGImage is only the fallback when IOSurface is missing.
 ;;
 ;;   (make-presenter view) -> presenter
-;;   (present-frame! p frame damage)   damage: geom.rkt rects in points, or #f for all of it
+;;   (present-frame! p frame damage)   damage: geom.rkt rects in points, or #f for all of it. -> #f, with the view as it was,
+;;                                 when the frame is a texture and the GPU did not copy it
+;;   presentable-kinds             the kinds of frame it shows besides pixels
 ;;   (presented-argb p x y)        (list a r g b) at device pixel x, y of what the layer shows (tests)
 ;;   (presenter-path p)            'iosurface or 'cgimage
 ;;   (picture->ns-image picture)   a retained NSImage of it, at its scale
 ;;   (release-presenter! p)        lets its surfaces go; what the layer shows stays with the layer
 ;;   (refresh-layer! p)            set the layer's contents again (AppKit's updateLayer)
-(require ffi/unsafe "ffi.rkt" "../../geom.rkt" "../../picture.rkt" (submod "../../picture.rkt" stored) "../../private/drawing-backend.rkt")
-(provide make-presenter present-frame! presented-argb presenter-path refresh-layer! picture->ns-image release-presenter!)
+(require ffi/unsafe "ffi.rkt" "../../geom.rkt" "../../picture.rkt" (submod "../../picture.rkt" stored) "../../private/drawing-backend.rkt" "../../private/metal.rkt")
+(provide presentable-kinds make-presenter present-frame! presented-argb presenter-path refresh-layer! picture->ns-image release-presenter!)
 
 ;; ---- IOSurface ------------------------------------------------------------------------------------
 
@@ -35,6 +39,8 @@
 ;; RALLY_PRESENT=cgimage selects the fallback (to compare the two)
 (define use-iosurface? (and IOSurfaceCreate (not (equal? (getenv "RALLY_PRESENT") "cgimage"))))
 
+(define presentable-kinds (if use-iosurface? '(metal) '()))
+
 (define (make-iosurface pw ph)
   (define (key n) (get-ffi-obj n iosurface-lib _pointer))
   (define (num n) (tell NSNumber numberWithLong: #:type _long n))
@@ -47,6 +53,29 @@
            forKeys: (tell NSArray arrayWithObjects: #:type (_list i _pointer)
                           (map key '("kIOSurfaceWidth" "kIOSurfaceHeight" "kIOSurfaceBytesPerElement" "kIOSurfacePixelFormat"))
                           count: #:type _NSUInteger 4)))))
+
+;; One of a view's two: an IOSurface or #f; a texture that is its memory, once a frame on the GPU was shown on it; and what it
+;; has not received, as rectangles of pixels.
+(struct buffer (surface [texture #:mutable] [owed #:mutable]))
+(define (make-buffer pw ph) (buffer (make-iosurface pw ph) #f (list (vector 0 0 pw ph))))
+(define (free-buffer! b)
+  (when (buffer-texture b) (release-texture! (buffer-texture b)))
+  (when (buffer-surface b) (CFRelease (buffer-surface b))))
+;; Copies rectangles of a frame to it. -> whether it could
+(define (write-buffer! b f rects)
+  (define pw (frame-wide f)) (define ph (frame-high f)) (define surface (buffer-surface b))
+  (cond
+    [(not surface) #f]
+    [(frame-stride f) (copy-rects! surface (frame-pointer f) (frame-stride f) pw ph rects)]
+    [else
+     (unless (buffer-texture b) (set-buffer-texture! b (surface-texture surface pw ph)))
+     (and (buffer-texture b) (copy-texture! (frame-pointer f) (buffer-texture b) (within rects pw ph)))]))
+(define (within rects pw ph)
+  (for*/list ([r (in-list rects)]
+              [l (in-value (max 0 (vector-ref r 0)))] [t (in-value (max 0 (vector-ref r 1)))]
+              [rr (in-value (min pw (vector-ref r 2)))] [b (in-value (min ph (vector-ref r 3)))]
+              #:when (and (< l rr) (< t b)))
+    (vector l t rr b)))
 
 ;; rects: device-pixel #(l t r b); copies those rows of src into surf, within what both really hold
 ;; (their own strides and heights, not only the size asked for). #f, and nothing written, when the
@@ -129,7 +158,7 @@
 
 ;; ---- the presenter ----------------------------------------------------------------------------------
 
-;; bufs: #f or a vector of two (mcons surface pending-rects); front: the index on screen;
+;; bufs: #f or a vector of two buffers; front: the index on screen;
 ;; contents: what the layer shows (an IOSurface or a CGImage); image: a CGImage to release
 (struct presenter (view [bufs #:mutable] [pw #:mutable] [ph #:mutable] [front #:mutable]
                         [contents #:mutable] [image #:mutable] [scale #:mutable]))
@@ -148,17 +177,14 @@
 (define (present-frame! p f damage)
   (define s (frame-scale f))
   (define pw (frame-wide f)) (define ph (frame-high f))
-  (define src (frame-pointer f))
-  (define stride (frame-stride f))
-  (define all (vector 0 0 pw ph))
   (define dev
     (if damage
         (for/list ([r (in-list damage)])
           (vector (exact-floor (* s (rect-x r))) (exact-floor (* s (rect-y r)))
                   (exact-ceiling (* s (rect-right r))) (exact-ceiling (* s (rect-bottom r)))))
-        (list all)))
+        (list (vector 0 0 pw ph))))
   (define (present-image!)
-    (define img (cgimage src stride pw ph))
+    (define img (cgimage (frame-pointer f) (frame-stride f) pw ph))
     (define old (presenter-image p))
     (set-contents! p img s)
     (set-presenter-image! p img)
@@ -166,33 +192,43 @@
   (cond
     [use-iosurface?
      (unless (and (presenter-bufs p) (= pw (presenter-pw p)) (= ph (presenter-ph p)))
-       (when (presenter-bufs p) (for ([b (in-vector (presenter-bufs p))] #:when (mcar b)) (CFRelease (mcar b))))
-       (set-presenter-bufs! p (vector (mcons (make-iosurface pw ph) (list all)) (mcons (make-iosurface pw ph) (list all))))
+       (free-buffers! p)
+       (set-presenter-bufs! p (vector (make-buffer pw ph) (make-buffer pw ph)))
        (set-presenter-pw! p pw) (set-presenter-ph! p ph))
      (define back-i (- 1 (presenter-front p)))
      (define back (vector-ref (presenter-bufs p) back-i))
      (define front (vector-ref (presenter-bufs p) (presenter-front p)))
      ;; the back surface also lacks what went to the front one since it was last written
-     (define missing (merge (mcdr back) dev))
-     (set-mcdr! front (merge (mcdr front) dev))
+     (define missing (merge (buffer-owed back) dev))
+     (set-buffer-owed! front (merge (buffer-owed front) dev))
      (cond
-       [(and (mcar back) (copy-rects! (mcar back) src stride pw ph missing))
-        (set-mcdr! back '())
+       [(write-buffer! back f missing)
+        (set-buffer-owed! back '())
         (set-presenter-front! p back-i)
-        (set-contents! p (mcar back) s)
-        (when (presenter-image p) (CGImageRelease (presenter-image p)) (set-presenter-image! p #f))]
+        (set-contents! p (buffer-surface back) s)
+        (when (presenter-image p) (CGImageRelease (presenter-image p)) (set-presenter-image! p #f))
+        #t]
+       [(not (frame-stride f))   ; the driver paints it again, in memory, and presents that
+        (set-buffer-owed! back missing)
+        (lose-metal!)
+        #f]
        [else   ; no surface, or it would not lock: this frame as an image, and the surface still owes it
         (log-warning "rally/host/cocoa: no writable IOSurface of ~ax~a pixels; presenting an image" pw ph)
-        (set-mcdr! back missing)
-        (present-image!)])]
+        (set-buffer-owed! back missing)
+        (present-image!)
+        #t])]
     [else
      (set-presenter-pw! p pw) (set-presenter-ph! p ph)
-     (present-image!)]))
+     (present-image!)
+     #t]))
+(define (free-buffers! p)
+  (when (presenter-bufs p) (for ([b (in-vector (presenter-bufs p))]) (free-buffer! b)))
+  (set-presenter-bufs! p #f))
 
 (define (release-presenter! p)
-  (when (presenter-bufs p) (for ([b (in-vector (presenter-bufs p))] #:when (mcar b)) (CFRelease (mcar b))))
+  (free-buffers! p)
   (when (presenter-image p) (CGImageRelease (presenter-image p)))
-  (set-presenter-bufs! p #f) (set-presenter-image! p #f) (set-presenter-contents! p #f))
+  (set-presenter-image! p #f) (set-presenter-contents! p #f))
 
 (define (presenter-path p) (if use-iosurface? 'iosurface 'cgimage))
 

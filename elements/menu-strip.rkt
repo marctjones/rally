@@ -33,7 +33,7 @@
                   menu-close-submenu!)
          "popup.rkt")
 (define os/c (or/c 'macosx 'windows 'unix))
-(provide menu-strip-type menu-bar-frame-type
+(provide menu-strip-type menu-strip-style-names menu-bar-frame-type
          (contract-out
           [menu-bar-frame (->* (element?) (#:bar (or/c #f menu-bar*?) #:os os/c) element?)]
           [menu-bar-frame? (-> any/c boolean?)]
@@ -310,10 +310,9 @@
     (define r (menu-strip-title-rect el i))
     (define part (cond [(eqv? i open) 'open] [(or (eqv? i active) (eqv? i hover)) 'hover] [else #f]))
     (define pl (if part (element-look el part) look))
-    (define hb (and part (look-ref pl 'background)))
-    (when hb (fill-rounded-rect! g hb (rect-x r) (rect-y r) (rect-w r) (rect-h r) (max 0.01 radius)))
+    (when part (draw-look! g (rect-x r) (rect-y r) (rect-w r) (rect-h r) pl (fill-ground radius)))
     (when (and (eqv? i active) (not open) (focused? el))
-      (draw-focus-ring! g (rect-x r) (rect-y r) (rect-w r) (rect-h r) look))
+      (draw-ring! g el (rect-x r) (rect-y r) (rect-w r) (rect-h r) look))
     (define text (menu-label-text (bar-menu*-label m)))
     (define ink (look-ref pl 'foreground (look-ref look 'foreground)))
     (define-values (tw th) (text-size text font))
@@ -356,6 +355,7 @@
            #:presents m #:text t #:position (add1 i) #:set-size n)))
 
 (define-element menu-strip
+  #:style-names (#:parts (hover open))
   #:properties (append look-properties
                        (properties [bar #f measure paint accessibility #:contract (or/c #f menu-bar*?)]
                                    [os (this-os) measure paint #:contract os/c]))

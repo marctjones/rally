@@ -3,8 +3,7 @@
 ;; clusters.
 ;;
 ;;   engine                                 the name in the shaped text it can draw
-;;   (shape runs width direction indent)    the backend's shape (private/drawing-backend.rkt). The library has no first-line
-;;                                          indent (rally #377): it is passed over
+;;   (shape runs width direction indent)    the backend's shape (private/drawing-backend.rkt)
 ;;   (handle-id handle)                     the library's id of shaped text, good while the handle is held
 ;;   (color-word c)                         a colour as the library takes it
 (require racket/contract/base racket/list racket/promise racket/string ffi/vector
@@ -62,7 +61,7 @@
   (define id
     (rs-shape (string->bytes/utf-8 (apply string-append (map styled-run-text runs)))
               (list->f64vector (append-map run-words runs names)) (length runs) (apply bytes-append names)
-              (if width (real->double-flonum width) -1.0) (case direction [(ltr) 0] [(rtl) 1] [else -1]) out))
+              (if width (real->double-flonum width) -1.0) (real->double-flonum indent) (case direction [(ltr) 0] [(rtl) 1] [else -1]) out))
   (define handle (keep id))
   (define (whole v i) (inexact->exact (f64vector-ref v i)))
   (define n (whole out 0))

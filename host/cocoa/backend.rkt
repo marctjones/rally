@@ -578,10 +578,11 @@
            (make-NSRect corner (make-NSSize (exact->inexact pw) (exact->inexact ph))) display: #:type _BOOL #f)))
 (define (popup-present! p f damage)
   (with-autorelease
-    (present-frame! (popup-presenter p) f damage)
-    (unless (popup-on? p)
+    (define shown? (present-frame! (popup-presenter p) f damage))
+    (unless (or (popup-on? p) (not shown?))
       (set-popup-on?! p #t)
-      (show-child! (popup-ns-panel p) (window-ns-window (popup-window p))))))
+      (show-child! (popup-ns-panel p) (window-ns-window (popup-window p))))
+    shown?))
 (define (popup-close! p)
   (define w (popup-window p))
   (when (memq p (window-popups w))
@@ -600,8 +601,10 @@
 
 ;; Whole, as far as AppKit's own drawing of the layer (updateLayer) can see
 (define (present! w f damage)
-  (with-autorelease (present-frame! (window-presenter w) f damage))
-  (set-window-shown! w (cons (exact->inexact (/ (frame-wide f) (frame-scale f))) (exact->inexact (/ (frame-high f) (frame-scale f))))))
+  (define shown? (with-autorelease (present-frame! (window-presenter w) f damage)))
+  (when shown?
+    (set-window-shown! w (cons (exact->inexact (/ (frame-wide f) (frame-scale f))) (exact->inexact (/ (frame-high f) (frame-scale f))))))
+  shown?)
 
 ;; The menu bar is the application's, whichever window it was set for: an action comes back as a host-menu event
 ;; for the window that has the keyboard, or is in front, now. Its id is the action itself.
@@ -790,7 +793,7 @@
              (and on? (tell NSArray arrayWithObject: NSAllRomanInputSourcesLocaleIdentifier))))))
 
 (define cocoa-backend
-  (backend 'cocoa '() (lambda () (start!) (observe-appearance!)) event-evt pump!
+  (backend 'cocoa presentable-kinds (lambda () (start!) (observe-appearance!)) event-evt pump!
            open-window present! size-of scale-of
            (lambda (w s) (with-autorelease (tellv (window-ns-window w) setTitle: #:type _NSString s)))
            window-close! request-frame!

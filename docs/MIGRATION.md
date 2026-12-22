@@ -53,3 +53,20 @@ Colours, fonts, paths and pictures are values of Rally's own: they cannot change
 - `headless-picture` in place of `headless-bitmap`, and a window's icon is a picture.
 - `lay-out-text` and `make-text-flow` take no shaper: `text-shaper` and `current-text-shaper` are gone, and `rally/pango-text` with them.
 - `register-font-file!` takes the family's name too.
+
+On macOS Rally draws with Skia where its library is installed or built (`native/rally-skia`), and with Cairo elsewhere. Lines of text
+can be slightly less high, `'monospace` is Menlo and not Courier New, and `'system` is the system's own font. `RALLY_DRAWING=cairo`,
+or `(use-drawing-backend! 'cairo)` before the first window or text, goes back to Cairo for one more release.
+
+## Themes
+
+- An element style that names a part, or a state or a property of a type's own, says for which type: `(element-style #:for slider
+  [#:part thumb ...])`. The name after `#:for` needs `slider-style-names`, which comes from `rally` with `slider`.
+- `#:with-states`, `#:with-properties` and `#:with-names` are gone. An element type declares its names with `define-element`'s
+  `#:style-names`, a control's own element style with `define-style-names`. The names of a theme of your own need no declaring.
+- `make-theme`, `theme-refine` and `theme-set-control` raise when a rule names a role, a metric, a type role or an effect that
+  the theme lacks. It drew the colour of `'text`, or nothing. They take only rules (`element-style`, `style-rule`) in the lists.
+- The element style of an icon is `'image`; `'icon` styled nothing. A status bar's background and line are the part `band` of
+  `'toolbar`, class `status`; the default theme now draws them.
+- A checkbox, a switch and a radio button have a part `mark` for what is in their box. Without rules for it, it looks as before.
+- `opacity`, `shadow` and `shadow-radius` are refused in a rule for a part, where they did nothing.

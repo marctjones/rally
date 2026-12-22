@@ -121,7 +121,9 @@
   ;; never public: a struct's descriptor, the menu bar's built values
   ("*" "^struct:" internal)
   ;; an element's type is what inputs takes, so whoever gives a list's row as inputs names one (#336)
+  ("controls/base.rkt" "^(draw-look!|draw-ring!|draw-scroll-thumb!|look-over|ring-look|fill-ground)$" internal)   ; draw-part! is what an author needs
   ("elements/menu-strip.rkt" "-type$" internal)
+  ("elements/menu-strip.rkt" "-style-names$" rally may-change)
   ("elements/toolbar-panel.rkt" "-type$" internal)
   ("elements/text-view.rkt" "-type$" rally/editor rally/element may-change)
   ("elements/" "-type$" rally rally/element may-change)

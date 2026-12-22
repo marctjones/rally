@@ -11,15 +11,24 @@
 ;;
 ;;   look-properties                 the properties below, for a control's #:properties
 ;;   (element-look el [part])   the resolved look; with a part, that part's element-style rules
-(require racket/list racket/contract/base "../font.rkt" "../gfx.rkt" (only-in "../look.rkt" text-size fit-text draw-label! focus-width focus-margin) "../property.rkt" "../text-style.rkt" "../private/constructor.rkt" "../private/element.rkt" "../private/kept-look.rkt" "../theme.rkt" "../style.rkt" "../root.rkt" "../moving.rkt")
+;;   (draw-part! g el part x y w h [drawer])   draws a part: with the drawer that the theme gives it (its look's 'draw,
+;;                              rally #356), or with this one. A painter that has the part's look calls draw-look!
+(require racket/list racket/contract/base "../font.rkt" "../gfx.rkt" (only-in "../look.rkt" text-size fit-text draw-label! focus-width focus-margin) "../property.rkt" "../text-style.rkt" "../private/constructor.rkt" "../private/element.rkt" "../private/kept-look.rkt" "../private/look-properties.rkt" "../theme.rkt" "../style.rkt" "../root.rkt" "../moving.rkt")
 ;; Only that it is an immutable hash: a painter is handed one many times a frame.
 (define look/c (and/c hash? immutable?))
 (define box-drawer/c (-> gfx? real? real? real? real? look/c any))
 (provide
  (contract-out
   [look-properties (listof property-spec?)]
-  [element-look (->* (element?) ((or/c #f symbol?)) look/c)]
+  [element-look (->* (element?) ((or/c #f symbol?) #:draws element?) look/c)]
   [look-ref (->* (look/c symbol?) (any/c) any/c)]
+  [draw-part! (->* (gfx? element? symbol? real? real? real? real?) (box-drawer/c) any)]
+  [draw-look! (->* (gfx? real? real? real? real? look/c) (procedure?) any)]
+  [draw-ring! (->* (gfx? element? real? real? real? real?) (look/c) any)]
+  [draw-scroll-thumb! (-> gfx? element? real? real? real? real? any/c any)]
+  [look-over (-> look/c look/c look/c)]
+  [ring-look (-> element? look/c look/c)]
+  [fill-ground (-> (or/c #f real?) procedure?)]
   [draw-box! box-drawer/c]
   [draw-focus-ring! box-drawer/c]
   [draw-text-in! (->* (gfx? string? real? real? real? real? look/c) (#:center? any/c #:end? any/c) any)]
@@ -27,34 +36,15 @@
   [ring-overflow (-> element? real?)]
   [control-procedure (->* (symbol? element-type? (listof property-spec?) procedure?) (#:wraps? boolean? #:without (listof symbol?)) constructor?)]))
 
-;; background, border: a paint, which is a colour or a gradient (paint.rkt), or the name of a role or an effect of the
-;; theme's; foreground: a colour role or a colour; radius: a metric name or a number;
-;; font: #f for the theme's, 'bold for its bold font, or a type role ('caption 'body 'body-strong
-;; 'subtitle 'title 'display), a font, or a text-style laid over the theme's font, (text-style #:size 1.5) for one
-;; half as large again; focus: the focus ring's colour; border-width in pixels;
-;; control-height: a box's height (a metric name, so density sets it).
-;; Of a text-style only what makes a font means anything here; the others are refused and not dropped in silence.
-(define (font-style? v)
-  (and (text-style? v)
-       (not (or (text-style-color v) (text-style-background v) (text-style-underline v) (text-style-strike v)))))
-(define font-value/c
-  (flat-named-contract '(or/c #f symbol? font? text-style?)
-                       (lambda (v) (or (not v) (symbol? v) (font? v) (font-style? v)))))
-(define look-properties
-  (properties [background #f paint] [border #f paint] [foreground 'text paint] [focus 'accent paint]
-         [radius 0 paint] [border-width 1 paint] [font #f measure paint #:contract font-value/c]
-         [control-height 'control-height measure paint]
-         ;; padding-x: the inset of a button's content from its box's sides
-         [padding-x 0 measure paint]))
 (define look-names (map property-spec-name look-properties))
 
 ;; An element with 'look-from draws with its parent's look (or one part of it). What the style's 'transition covers is
-;; on its way there (moving.rkt); reader is the element that asked, which is the one to draw again.
+;; on its way there (moving.rkt); reader (#:draws) is the element that asked, which is the one to draw again.
 ;; A theme need have no rule for a type or a part (rally #318). An element's look has every property all the same, with #f
 ;; for a background or a border that is not drawn. A part's has what its rules give, and its element's font and
 ;; control-height where they give none and it has them. It may lack a foreground, which its painter answers for: selected text without one
 ;; keeps its own colours. An element that draws with its parent's part has nobody to ask, so it gets the parent's.
-(define (element-look el [part #f]) (look-for el part el))
+(define (element-look el [part #f] #:draws [reader el]) (look-for el part reader))
 (define (look-for el part reader)
   (define t (element-theme el))
   (define from (property el 'look-from))
@@ -90,6 +80,32 @@
   (cond [(not (eq? k 'font)) v] [(not v) (theme-font t)] [(eq? v 'bold) (theme-bold-font t)]
         [(symbol? v) (theme-type t v)] [(text-style? v) (text-style-font (theme-font t) v)] [else v]))
 (define (look-ref look k [default #f]) (hash-ref look k default))
+
+;; ---- a part, which a theme may draw -------------------------------------------------------------
+
+;; A part's look may hold a drawer, 'draw, a box-drawer/c: a theme's own. Without one the type's draws it.
+(define (draw-look! g x y w h look [drawer draw-box!])
+  ((or (look-ref look 'draw) drawer) g x y w h look))
+(define (draw-part! g el part x y w h [drawer (if (eq? part 'focus-ring) draw-focus-ring! draw-box!)])
+  (draw-look! g x y w h (if (eq? part 'focus-ring) (ring-look el (element-look el)) (element-look el part)) drawer))
+
+;; What a part's look sets, over another look; the other's drawer is not the part's.
+(define (look-over under part)
+  (for/fold ([look (hash-remove under 'draw)]) ([(k v) (in-hash part)]) (hash-set look k v)))
+
+;; Every element has the part 'focus-ring, whose look is its rules over that of what the ring goes round.
+(define (ring-look el look) (look-over look (element-look el 'focus-ring)))
+(define (draw-ring! g el x y w h [look (element-look el)])
+  (draw-look! g x y w h (ring-look el look) draw-focus-ring!))
+
+;; A drawer that fills a part's background, with corners of this radius, or square ones for #f.
+(define ((fill-ground radius) g x y w h look)
+  (define c (look-ref look 'background))
+  (when c (if radius (fill-rounded-rect! g c x y w h (max 0.01 radius)) (fill-rect! g c x y w h))))
+
+;; The part 'scroll-bar, a thumb: in ink where its rules give no background.
+(define (draw-scroll-thumb! g el x y w h ink)
+  (draw-look! g x y w h (look-over (hasheq 'background ink) (element-look el 'scroll-bar)) (fill-ground 2)))
 
 ;; ---- the parts controls draw ------------------------------------------------------------------
 

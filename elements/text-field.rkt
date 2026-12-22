@@ -46,7 +46,7 @@
          (only-in "../text-lib.rkt" grapheme-next grapheme-previous editor-state-text) (only-in "../text-view-state.rkt" word-range)
          (only-in "../action.rkt" edit/c) (only-in "../edit-menu.rkt" edit-menu edit-commands) (only-in "../look.rkt" focus-margin box-pad-x text-pad-y)
          "../controls/base.rkt")
-(provide (rename-out [make-text-field text-field]) text-field-type text-field?
+(provide (rename-out [make-text-field text-field]) text-field-type text-field-style-names text-field?
          (contract-out [text-field-value (-> text-field? any/c)]
                        [text-field-text (-> text-field? string?)]
                        [set-text-field-value! (-> text-field? any/c any)]
@@ -64,7 +64,7 @@
                              (#:placeholder string? #:focused? any/c
                               #:marked (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))
                               #:affinity affinity/c
-                              #:drop-at (or/c #f (cons/c exact-nonnegative-integer? affinity/c)))
+                              #:drop-at (or/c #f (cons/c exact-nonnegative-integer? affinity/c)) #:ring (and/c hash? immutable?))
                              rect?)]
                        [text-input-scroll
                         (->* (string? any/c (or/c #f (>=/c 0)) exact-nonnegative-integer? (>=/c 0)) (affinity/c)
@@ -118,18 +118,18 @@
 ;; Whether typing goes to el, or will again when its menu closes: it shows its caret and its ring.
 (define (active? el) (and (or (has-state? el 'focused) (has-state? el 'menu)) (element-enabled? el)))
 
-;; look: the box and its text; sel-look: the 'selection part; ph-look: the 'placeholder part.
+;; look: the box and its text; sel-look: the 'selection part; ph-look: the 'placeholder part; ring: the 'focus-ring part (ring-look).
 ;; scroll: text-input-scroll's. affinity: the caret's side (text-layout.rkt).
 ;; marked: (cons a b), the characters of s that are an input method's composition, underlined.
 ;; drop-at: (cons position side), where text dragged over it would go, marked as a caret is; or #f.
 ;; -> the caret's rectangle, in the element's coordinates.
 (define (draw-text-input! g w h s scroll from to caret look sel-look ph-look
                           #:placeholder [placeholder ""] #:focused? [focused? #f] #:marked [marked #f] #:affinity [affinity 'after]
-                          #:drop-at [drop-at #f])
+                          #:drop-at [drop-at #f] #:ring [ring (hash-remove look 'draw)])
   (define box-height (look-ref look 'control-height 22))
   (define font (look-ref look 'font)) (define ink (look-ref look 'foreground))
   (define by (floor (/ (- h box-height) 2)))
-  (draw-box! g 0 by w box-height look)
+  (draw-look! g 0 by w box-height look)
   (define inner-x box-pad-x) (define inner-w (max 0 (- w (* 2 box-pad-x))))
   (define selected? (and focused? (< from to)))
   (define l (if selected? (lay s font ink from to (or (look-ref sel-look 'foreground) ink)) (lay s font ink)))
@@ -143,9 +143,8 @@
     (for ([span (in-list (text-layout-selection l a b))]) (proc (+ tx (rect-x span)) (rect-w span))))
   (call-with-clip g inner-x by inner-w box-height
     (lambda ()
-      (define ground (look-ref sel-look 'background))
-      (when (and selected? ground)
-        (each-span from to (lambda (x sw) (fill-rect! g ground x (+ by text-pad-y) sw (- box-height (* 2 text-pad-y))))))
+      (when selected?
+        (each-span from to (lambda (x sw) (draw-look! g x (+ by text-pad-y) sw (- box-height (* 2 text-pad-y)) sel-look (fill-ground #f)))))
       (cond
         [(and (string=? s "") (not (string=? placeholder "")))
          (define p (lay (line-break-symbols placeholder) font (look-ref ph-look 'foreground ink)))
@@ -160,7 +159,7 @@
   (when drop-at
     (define x (x-of (min (car drop-at) (string-length s)) (cdr drop-at)))
     (fill-rect! g ink (max inner-x (min x (+ inner-x inner-w))) (+ by 4) 1 (- box-height 8)))
-  (when focused? (draw-focus-ring! g 0 by w box-height look))
+  (when focused? (draw-look! g 0 by w box-height ring draw-focus-ring!))
   (rect caret-x (+ by 4) 1 (- box-height 8)))
 
 ;; Left or Right without a modifier but Shift, for any element that edits a line of text: the next state and the
@@ -577,6 +576,7 @@
                                                        #:extend? #t))))))))
 
 (define-element text-field
+  #:style-names (#:parts (selection placeholder) #:states (invalid))
   #:keeps '(state for edited? problem scroll affinity)
   #:properties (append look-properties
                   (properties [value "" style paint accessibility] [obscured? #f paint accessibility #:contract boolean?] [line-breaks 'space paint #:contract (or/c 'space 'keep)] [placeholder "" paint accessibility #:contract string?]
@@ -602,6 +602,7 @@
             (define st (state el))
             (define-values (from to) (field-range st))
             (define focused? (active? el))
+            (define ring (ring-look el (element-look el)))
             (define c (composition el))
             (define caret-rect
               (cond
@@ -613,11 +614,11 @@
                  (define scroll (text-input-scroll shown (font el) (scroll-of el) caret (inner-w el) 'before))
                  (draw-text-input! g w h shown scroll caret caret caret
                                    (element-look el) (element-look el 'selection) (element-look el 'placeholder)
-                                   #:focused? focused? #:affinity 'before #:marked (cons from (+ from (string-length t))))]
+                                   #:focused? focused? #:affinity 'before #:marked (cons from (+ from (string-length t))) #:ring ring)]
                 [else
                  (draw-text-input! g w h (shown-text el (field-text st)) (scroll-of el) from to (field-caret st)
                                    (element-look el) (element-look el 'selection) (element-look el 'placeholder)
-                                   #:placeholder (property el 'placeholder) #:focused? focused? #:affinity (affinity-of el) #:drop-at (drop-mark el))]))
+                                   #:placeholder (property el 'placeholder) #:focused? focused? #:affinity (affinity-of el) #:drop-at (drop-mark el) #:ring ring)]))
             (hash-set! (element-data el) 'selection-drawn? (and focused? (not c) (< from to)))
             (hash-set! (element-data el) 'caret-rect caret-rect))
   #:on-event on-event

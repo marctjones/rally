@@ -54,6 +54,10 @@
 ;;     #:overflow  (el -> px)           how far outside its bounds its painter draws, on every side, by its properties,
 ;;                                      states and style: damage and clips take that in, layout and hits do not
 ;;
+;;     #:style-names (#:parts (knob) #:states (open) #:properties (needle))   what an element style for the type may name
+;;                                      besides what every element has, for element-style's #:for (style.rkt). It is bound,
+;;                                      as syntax, to name-style-names, which the module provides beside name. Also
+;;                                      #:from other: all that the element style `other` may name
 ;;     #:keeps (key ...)    what of the person's own, kept in element-data under these keys (a caret, how far it is
 ;;                          scrolled), goes along when a view is made again from changed code (carry-state!)
 ;;
@@ -78,7 +82,7 @@
 ;;
 ;; Each element has a process-unique id, also its accessibility node id, and a key for the view
 ;; layer's matching. The tree belongs to the interface thread.
-(require racket/list racket/string racket/contract/base (for-syntax racket/base racket/syntax)
+(require racket/list racket/string racket/contract/base (for-syntax racket/base racket/syntax "style-declaration.rkt")
          "../property.rkt" "../geom.rkt" "../cursor.rkt" (only-in "../drag.rkt" drag? drop-target?) (only-in "../theme.rkt" theme?) (only-in "../paint.rkt" shadow?) "../signal.rkt" "../invoker.rkt" "../action.rkt" (only-in "../keys.rkt" key-spec/c) "../semantics.rkt" "constructor.rkt" "interface-thread.rkt")
 (provide define-element properties (struct-out element-type-struct) base-type element-types run-callback!
          current-live-redefinition? element-type-replaced? refresh-type! set-element-made-hook! carry-state! own-signal!
@@ -278,12 +282,23 @@
                  (or drag (element-type-drag base)) (or drop (element-type-drop base))
                  (or min-content (element-type-min-content base)) paint-over (or outline (element-type-outline base)) (or overflow (element-type-overflow base)) keeps))
 
+(begin-for-syntax
+  ;; define-element's options -> what follows #:style-names, or #f, and the other options
+  (define (split-style-names options)
+    (define after (memf (lambda (o) (eq? (syntax-e o) '#:style-names)) options))
+    (cond [(and after (pair? (cdr after)))
+           (define before (for/list ([o (in-list options)] #:break (eq? o (car after))) o))
+           (list* (cadr after) (append before (cddr after)))]
+          [else (cons #f options)])))
 (define-syntax (define-element stx)
   (syntax-case stx ()
-    [(_ name opt ...)
-     (with-syntax ([cls (format-id #'name "~a-type" #'name)]
-                   [pred (format-id #'name "~a?" #'name)])
+    [(_ name given ...)
+     (with-syntax* ([cls (format-id #'name "~a-type" #'name)]
+                    [pred (format-id #'name "~a?" #'name)]
+                    [(names opt ...) (split-style-names (syntax->list #'(given ...)))]
+                    [(declaration ...) (if (syntax-e #'names) (list (define-declaration #'name #'names stx)) '())])
        #'(begin
+           declaration ...
            (define cls
              (register-element-type!
               (make-element-type 'name #:source (variable-reference->module-source (#%variable-reference)) opt ...)))

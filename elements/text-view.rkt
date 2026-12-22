@@ -39,7 +39,7 @@
          "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt"
          "../controls/base.rkt" "../private/scroll-bar.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt")
 (define position/c exact-nonnegative-integer?)
-(provide text-view text-view-type
+(provide text-view text-view-type text-view-style-names
          (contract-out
           [text-view? (-> any/c boolean?)]
           [text-document (->* () (string? #:extensions list?) editor-state?)]
@@ -645,7 +645,8 @@
   (define rows (rows-in-view el f))
   (define focused? (typing? el))
   (define from (view-selection-from s)) (define to (view-selection-to s))
-  (define sel (look-ref (element-look el 'selection) 'background))
+  (define sel-look (element-look el 'selection))
+  (define sel (look-ref sel-look 'background))
   (define caret-row (flow-row-at f (text-view-state-caret s) (text-view-state-affinity s)))
   (hash-remove! (element-data el) 'caret-rect)
   (define drop-at (let ([at (ref el 'drop-at)]) (and at (<= (car at) (rope-length (text-flow-text f))) at)))
@@ -659,11 +660,11 @@
       (lambda ()
         (draw-flow-row! g f r x y
           #:under (lambda ()
-                    (when (and sel (< from to))
-                      (for ([sp (in-list (flow-spans f r from to))]) (fill-rect! g sel (+ x (car sp)) y (cdr sp) rh))
+                    (when (< from to)
+                      (for ([sp (in-list (flow-spans f r from to))]) (draw-look! g (+ x (car sp)) y (cdr sp) rh sel-look (fill-ground #f)))
                       ;; a line break that is selected shows as a little more than the line
                       (when (and (flow-row-last? r) (<= from (flow-row-end r)) (> to (flow-row-end r)))
-                        (fill-rect! g sel (+ x (if (flow-row-rtl? r) -6 (flow-row-width r))) y 6 rh)))))
+                        (draw-look! g (+ x (if (flow-row-rtl? r) -6 (flow-row-width r))) y 6 rh sel-look (fill-ground #f))))))
         ;; an image covers what is under it, so a selected one is tinted
         (when (and sel (< from to))
           (define covered (flow-spans f r from to))
@@ -681,7 +682,7 @@
   (define edge (if (boxed? el) 1 0))
   (when (boxed? el)
     (draw-box! g 0 0 w h look)
-    (when focused? (draw-focus-ring! g 0 0 w h look)))
+    (when focused? (draw-ring! g el 0 0 w h look)))
   (call-with-clip g edge edge (max 0 (- w edge edge)) (max 0 (- h edge edge))
     (lambda ()
       (when (and (look-ref look 'background) (not (boxed? el))) (fill-rect! g (look-ref look 'background) 0 0 w h))
@@ -705,8 +706,8 @@
 (define (paint-bar el g f rows w h)
   (define place (bar-place el f rows))
   (when place
-    (define ink (look-ref (element-look el 'scroll-bar) 'background (look-ref (element-look el) 'foreground)))
-    (fill-rounded-rect! g ink (if (bar-left? el) 2 (- w bar-width -2)) (+ (car place) 2) 4 (- (cdr place) 4) 2)))
+    (draw-scroll-thumb! g el (if (bar-left? el) 2 (- w bar-width -2)) (+ (car place) 2) 4 (- (cdr place) 4)
+                        (look-ref (element-look el) 'foreground))))
 
 ;; ---- what it means --------------------------------------------------------------------------------
 
@@ -767,6 +768,7 @@
                               (text-view-select! el (inside (car p)) (inside (cdr p))))))))
 
 (define-element text-view
+  #:style-names (#:parts (selection scroll-bar))
   #:keeps '(document view)
   #:properties (append look-properties
                 (properties [document (text-document) arrange paint accessibility #:contract editor-state?]

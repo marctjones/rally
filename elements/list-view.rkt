@@ -40,8 +40,8 @@
          "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt" "../behavior.rkt"
          "../item-source.rkt" "../items.rkt" (only-in "../signal.rkt" signal-observe-weakly! signal-drop) "../drag.rkt" (only-in "../invoker.rkt" invoke-callback) "../icon.rkt" (only-in "../accessibility.rkt" vnode)
          (only-in "../look.rkt" text-size fit-text draw-label!) "../private/row-scroll.rkt" "../private/scroll-bar.rkt"
-         "../controls/base.rkt")
-(provide list-view list-view-type list-view?
+         "../style.rkt" "../controls/base.rkt")
+(provide list-view list-view-type list-view-style-names popup-list-style-names tab-list-style-names list-view?
          column/c
          (contract-out [list-view-rows (-> list-view? rows?)]
                        [list-view-role (-> list-view? symbol?)]
@@ -517,8 +517,8 @@
 (define (paint-bar el g w)
   (define at ((scroll-bar-place (bar-of el))))
   (when at
-    (fill-rounded-rect! g (look-ref (element-look el 'scroll-bar) 'background (look-ref (element-look el) 'foreground))
-                        (if (eq? (property el 'direction) 'rtl) 2 (- w bar-width -2)) (+ (header-h el) (car at) 2) 4 (- (cdr at) 4) 2)))
+    (draw-scroll-thumb! g el (if (eq? (property el 'direction) 'rtl) 2 (- w bar-width -2)) (+ (header-h el) (car at) 2) 4 (- (cdr at) 4)
+                        (look-ref (element-look el) 'foreground))))
 
 ;; What a change of the rows in view, or of which is selected, asks for: a list whose rows are elements
 ;; (#:row) has them made and placed by its layout.
@@ -701,16 +701,14 @@
          (define rl (hash-ref looks (cond [(not on?) 'disabled] [(and sel? hov?) 'selected-hover]
                                           [sel? 'selected] [hov? 'hover] [else 'look])))
          (define dim? (and on? (source-dimmed? s it)))
-         (define rbg (and on? (or sel? hov?) (look-ref rl 'background)))
-         (when rbg (fill-rounded-rect! g rbg (+ rx (if h? 0 4)) (+ ry (if h? 4 2)) (- rw (if h? 0 8)) (- rh (if h? 8 4))
-                                       (max 0.01 radius)))
+         (when (or (not on?) sel? hov?)
+           (draw-look! g (+ rx (if h? 0 4)) (+ ry (if h? 4 2)) (- rw (if h? 0 8)) (- rh (if h? 8 4)) rl (fill-ground radius)))
          (when sel?
-           (define bar (look-ref (hash-ref looks 'indicator) 'background))
-           (when bar
-             (if h?
-                 (let ([bw (min 16 (- rw 8))])
-                   (fill-rounded-rect! g bar (+ rx (floor (/ (- rw bw) 2))) (- rh 4) bw 3 1.5))
-                 (fill-rounded-rect! g bar (if rtl? (- w 7) 4) (+ ry (quotient rh 4)) 3 (- rh (* 2 (quotient rh 4))) 1.5))))
+           (define (bar! x y w h) (draw-look! g x y w h (hash-ref looks 'indicator) (fill-ground 1.5)))
+           (define bw (min 16 (- rw 8)))
+           (if h?
+               (bar! (+ rx (floor (/ (- rw bw) 2))) (- rh 4) bw 3)
+               (bar! (if rtl? (- w 7) 4) (+ ry (quotient rh 4)) 3 (- rh (* 2 (quotient rh 4))))))
          (define row-ink (look-ref rl 'foreground (look-ref look 'foreground)))
          (define ink (if dim? (look-ref (hash-ref looks 'disabled) 'foreground row-ink) row-ink))
          (define rfont (look-ref rl 'font font))
@@ -765,8 +763,8 @@
                           (if on? (look-ref (hash-ref looks 'detail) 'foreground ink) ink)))])])
          (when (and current? focused (not (heading-on el)))
            (if h?
-               (draw-focus-ring! g (+ rx 1) 5 (- rw 2) (- rh 10) look)
-               (draw-focus-ring! g 5 (+ ry 3) (- w 10) (- rh 6) look)))]))
+               (draw-ring! g el (+ rx 1) 5 (- rw 2) (- rh 10) look)
+               (draw-ring! g el 5 (+ ry 3) (- w 10) (- rh 6) look)))]))
     (when (< (- i top) (vector-length first-keys)) (vector-set! first-keys (- i top) (source-row-key r))))
   (define (paint-rows) (for ([s (in-list shown)]) (paint-row (car s) (cdr s))))
   ;; a first row that shows in part is cut at the headings (the list's own bounds cut the last)
@@ -795,7 +793,7 @@
       (when mark
         (draw-icon! g mark (x-of (+ x cw 4) chevron) (floor (/ (- hh chevron) 2)) chevron ink))
       (when (and focused (eqv? i (heading-on el)))
-        (draw-focus-ring! g (- (x-of (car span) (cdr span)) 4) 4 (- (cdr span) 2) (- hh 8) look)))
+        (draw-ring! g el (- (x-of (car span) (cdr span)) 4) 4 (- (cdr span) 2) (- hh 8) look)))
     (define line (look-ref look 'border #f))
     (when line (fill-rect! g line 0 (- hh 1) w 1)))
   (define nothing (and (zero? (rows-count rs))
@@ -1332,6 +1330,7 @@
            #:level (and tree? (add1 (source-row-depth r))) #:position pos #:set-size size))))
 
 (define-element list-view
+  #:style-names (#:parts (hover selected selected-hover indicator scroll-bar expander detail disabled))
   #:keeps '(top shift anchor)
   #:properties (append look-properties
                   (properties [source (list-source '()) measure paint accessibility #:contract item-source?]
@@ -1378,3 +1377,6 @@
   #:active-row (lambda (el)
                  (define on (heading-on el))
                  (if on (heading-key on) (property el 'selected))))
+;; The element styles of a list in a popup and of a strip of tabs name the same parts.
+(define-style-names popup-list #:from list-view)
+(define-style-names tab-list #:from list-view)

@@ -26,7 +26,8 @@
 ;; A frame is what a window, a popup or a picture is drawn on, wide x high of its own pixels, `scale` of them to a unit.
 ;; kind 'pixels: pointer is memory that holds premultiplied BGRA, stride bytes from one row to the next. Every backend
 ;; can make it, and does when it knows none of the kinds asked for. Any other kind is a texture on a GPU, which
-;; pointer names in that system's own way, and stride is #f. The backend made it, and lets go of it when nothing holds
+;; pointer names in that system's own way, and stride is #f: for 'metal, on macOS, a MTLTexture of the device in
+;; private/metal.rkt, drawn on through the queue there. The backend made it, and lets go of it when nothing holds
 ;; the frame any more. own: the backend's, for nobody else to read.
 (require racket/contract/base (only-in ffi/unsafe cpointer? memcpy ptr-add) "../geom.rkt" "../picture.rkt" (submod "../picture.rkt" stored) "shaped-text.rkt")
 (define count/c exact-positive-integer?)

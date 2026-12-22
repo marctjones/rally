@@ -2,7 +2,7 @@
 ;; A display list (gfx.rkt) as the words the Skia library draws it by (layer 0); native/rally-skia/src/frame.rs says what they
 ;; are.
 ;;
-;;   (make-words)              an empty buffer of them
+;;   (make-words)              an empty buffer of them, a words?
 ;;   (words-count ws)          how many it holds; (words-data ws) the f64vector they are at the start of
 ;;   (put-clear! ws r)         makes a rectangle transparent
 ;;   (put-list! ws ops)        draws a list. The words name shaped text and pictures by ids that are good while ops is held
@@ -10,6 +10,7 @@
          "../color.rkt" "../geom.rkt" "../paint.rkt" "../path.rkt" "../picture.rkt" (submod "../picture.rkt" stored)
          "../private/shaped-text.rkt" "library.rkt" "kept.rkt" "text.rkt")
 (provide (contract-out
+          [words? (-> any/c boolean?)]
           [make-words (-> words?)]
           [words-count (-> words? exact-nonnegative-integer?)]
           [words-data (-> words? f64vector?)]

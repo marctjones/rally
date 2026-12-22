@@ -6,7 +6,7 @@
  (only-in "accessibility.rkt" accessibility-element accessibility-focus-id accessibility-node accessibility-node-action-names accessibility-node-actions accessibility-node-bounds accessibility-node-children accessibility-node-content accessibility-node-extras accessibility-node-id accessibility-node-ids accessibility-node-live accessibility-node-name accessibility-node-presents accessibility-node-read-content accessibility-node-read-text accessibility-node-relations accessibility-node-role accessibility-node-states accessibility-node-text accessibility-node-text-bounds accessibility-node-value accessibility-node? accessibility-nodes accessibility-root accessibility-tree accessibility-tree* element-semantics set-element-text-range! vnode vnode?)
  (only-in "action.rkt" action-check-now action-enabled-now? action-offered? action-ready? edits/c perform)
  (only-in "behavior.rkt" hold-behavior press-behavior roving-behavior roving-step type-ahead-behavior)
- (only-in "controls/base.rkt" control-procedure draw-box! draw-focus-ring! draw-text-in! element-look focused? look-properties look-ref ring-overflow)
+ (only-in "controls/base.rkt" control-procedure draw-box! draw-focus-ring! draw-part! draw-text-in! element-look focused? look-properties look-ref ring-overflow)
  (only-in "controls/simple.rkt" draw-check-mark! draw-radio-mark! draw-switch-mark! draw-text! text-type)
  (only-in "cursor.rkt" cursor/c)
  (only-in "drag.rkt" drag drag-actions drag-data drag-data-files drag-data-text drag-data-value drag-data? drag-dragged drag-on-end drag-preview drag-within-window? drag? drop-action/c drop-event drop-event-action drop-event-actions drop-event-data drop-event-mods drop-event-x drop-event-y drop-event? drop-target drop-target-on-drop drop-target-on-leave drop-target-over drop-target?)
@@ -37,7 +37,7 @@
  (only-in "private/element-author.rkt" add-state! append-child! claim-press! clear-property! constructor-own-properties constructor-properties constructor? define-element element-absolute-bounds element-ancestors element-binding element-bounds element-children element-data element-descendants element-enabled? element-focusable? element-id element-inputs element-key element-owner element-parent element-root element-size element-type element-type-has-rows? element-type-has-semantics? element-type-name element-type-properties element-type? element-visible? element? focus-in focus-in-element focus-in? has-state? inputs inputs->element inputs-arguments inputs-children inputs-key inputs-type inputs? insert-child! invalidate! properties property property-source remove-child! remove-state! run-callback! same-inputs? set-children! set-property! set-state! set-uncontrolled! takes/c update-element! while-attached!)
  (only-in "root.rkt" element-after-layout! element-animate! element-frame-time element-root-of element-theme element-wake! fire! focus-order make-root overlay-kind/c popup-host popup-host-close! popup-host-place! popup-host-room popup-host? root-accessibility-changed! root-add-frame-hook! root-add-key-hook! root-caret-rect root-close! root-close-overlay! root-cursor root-dismiss-overlay! root-dismiss-overlays! root-drag-ended! root-drag-leave! root-drag-over! root-drag-preview root-dragged root-drop! root-edits root-element root-focus! root-focused root-frame! root-height root-hit root-hovered root-key! root-modal root-natural-size root-needs-frame? root-next-deadline root-open-overlay! root-overlays root-paint! root-paint-element! root-paint-popup! root-perform! root-pointer! root-popup-damage root-remove-frame-hook! root-remove-key-hook! root-resize! root-scale root-set-popup-host! root-set-theme! root-text-input! root-theme-changed! root-tick! root-tooltip root-width root? tooltip-delay)
  (only-in "semantics.rkt" live/c normalize-actions read-text semantic-actions/c semantic-text/c semantics semantics-actions semantics-extras semantics-live semantics-name semantics-presents semantics-relations semantics-role semantics-states semantics-text semantics-text-bounds semantics-text-runs semantics-text-source semantics-value semantics? text-content text-content-anchor text-content-caret text-content-length text-content-runs text-content? text-run text-run-bounds text-run-start text-run-text text-run?)
- (only-in "style.rkt" apply-style! clear-style-cache! define-element-style element-style resolve-look style-rule style-rule-class style-rule-part style-rule-states style-rule-values style-rule?)
+ (only-in "style.rkt" apply-style! clear-style-cache! define-element-style define-style-names element-style resolve-look style-rule style-rule-class style-rule-part style-rule-states style-rule-values style-rule?)
  (only-in "theme.rkt" call-with-theme current-theme default-axes default-metrics default-text-styles default-theme has-theme-source? make-theme set-theme-source! theme-axes theme-axis theme-bold-font theme-color theme-colors theme-control-rules theme-effects theme-font theme-metric theme-metrics theme-refine theme-set-control theme-style-names theme-text-style theme-type theme-value theme/c theme?))
 (provide
  accessibility-element
@@ -118,6 +118,7 @@
  default-theme
  define-element
  define-element-style
+ define-style-names
  device/c
  direct-invoker
  dock-tab-type
@@ -137,6 +138,7 @@
  draw-box!
  draw-check-mark!
  draw-focus-ring!
+ draw-part!
  draw-picture!
  draw-progress!
  draw-radio-mark!

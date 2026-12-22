@@ -364,11 +364,11 @@
   ((drawing-backend-make-frame (current-drawing-backend)) (pixels w s) (pixels h s) s transparent? kinds))
 (define (pixels v s) (inexact->exact (ceiling (* s v))))
 (define (frame-of? f w h s) (and f (= (frame-wide f) (pixels w s)) (= (frame-high f) (pixels h s)) (= (frame-scale f) s)))
-;; Paints damage on f and presents that, by (paint f damage) and (present f damage). When what f was on is lost, all is
-;; painted on a frame of pixels in memory, which stays. -> the frame that was presented
+;; Paints damage on f and presents that, by (paint f damage) and (present f damage), which answer #f when the texture f is
+;; on is lost, as memory never is: then all is painted on a frame of pixels in memory, which stays. -> the frame that was presented
 (define (paint-and-present f damage all paint present)
   (cond
-    [(paint f damage) (present f damage) f]
+    [(and (paint f damage) (or (present f damage) (frame-stride f))) f]
     [else
      (define in-memory (new-frame (rect-w all) (rect-h all) (frame-scale f) '() #:transparent? (frame-transparent? f)))
      (paint in-memory (list all))
