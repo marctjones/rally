@@ -2,7 +2,7 @@
 ;; The drawn menu bar (rally #37): the strip Rally draws on Windows and Linux from set-menu-bar!'s
 ;; data, its menus in popups, the keyboard (Alt, F10, mnemonics, arrows), shortcuts in Mod terms,
 ;; updates in place, and its accessibility nodes. Headless.
-(require rackunit racket/list
+(require rackunit racket/list racket/class racket/math (only-in "../color.rkt" parse-color) (only-in "../theme.rkt" theme-value) (only-in "../controls/base.rkt" element-look)
          "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt"
          "../menu-bar.rkt" "../controls/simple.rkt" "../controls/menu.rkt" "../elements/text-field.rkt"
          "../elements/menu-strip.rkt" "../theme/default.rkt" "../host/headless.rkt")
@@ -265,3 +265,25 @@
   (key! hl #\5)
   (key! hl #\s #:mods '(control))
   (check-equal? log '(save five)))
+
+(test-case "a title shows a focus ring for the keyboard, and none after a press (#325)"
+  (define-values (hl r frame s field) (setup))
+  (define ring (parse-color (theme-value light-theme (hash-ref (element-look s) 'focus))))
+  (define (ring?)
+    (define bm (headless-bitmap hl))
+    (define a (element-absolute-bounds s)) (define k (/ (send bm get-width) 480))
+    (define-values (w h) (values (exact-ceiling (* k (rect-w a))) (exact-ceiling (* k (rect-h a)))))
+    (define px (make-bytes (* 4 w h)))
+    (send bm get-argb-pixels 0 0 w h px)
+    (for/or ([at (in-range 0 (bytes-length px) 4)])
+      (equal? (subbytes px (+ at 1) (+ at 4)) (bytes (send ring red) (send ring green) (send ring blue)))))
+  (key! hl 'f10)
+  (check-true (ring?) "F10")
+  (define-values (x y) (title-center s 1))
+  (headless-click! hl x y) (headless-frame! hl)
+  (headless-click! hl x y) (headless-frame! hl)     ; opened and closed: the bar is still in use
+  (check-eqv? (menu-strip-active-index s) 1)
+  (check-false (menu-strip-open-index s))
+  (check-false (ring?) "a press")
+  (key! hl 'right)
+  (check-true (ring?) "and a key again"))

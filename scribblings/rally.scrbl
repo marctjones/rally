@@ -3161,7 +3161,8 @@ not all of them, as in a button that is taller than its box. The element's shado
 
 @racket[#:overflow] says how far outside its bounds the painter draws, on every side, as for a ring round what has the focus.
 It is @racket[0] unless given, and may depend on the element's properties, states and style. Rally then repaints that far out. The
-element takes no more room and no more of the pointer for it, and a container that clips cuts it.
+element takes no more room and no more of the pointer for it, and past the edge of a container that clips
+it shows only on the sides where the element's own bounds end inside that container.
 
 @racket[#:drag] and @racket[#:drop] are for a type that drags or takes something by itself, as a dock's tabs do
 (@secref["drag"]). They give a @racket[drag] and a @racket[drop-target], or @racket[#f]. The keywords of the same names, which every
@@ -4499,7 +4500,7 @@ theme every time it is used.}
 @deftogether[(@defthing[box-height real?] @defthing[box-pad-x real?] @defthing[text-pad-y real?] @defthing[focus-width real?]
               @defthing[focus-margin real?])]{Measures that no theme changes: a small control's height, the room beside its
 text and the least room below it, the width of the focus ring, and how far
-outside a box that ring reaches. A container that clips cuts it, so give one that much @racket[#:padding] when controls are at its edge.}
+outside a box that ring reaches. The window's edge cuts it, so give a container that much @racket[#:padding] when controls are at that edge.}
 
 @examples[#:eval ev
 (define-values (w h) (text-size "Quarterly report"))

@@ -323,7 +323,9 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   has the focus, #272). The same table holds it, so damage, a repaint boundary's clip and a group take it in.
 - A control's size is its box's, and its focus ring is drawn outside it by that same rule (`ring-overflow` in
   `controls/base.rkt`, #272). So boxes, labels and headings in a column share an edge, and a `#:gap` is what shows between two
-  boxes. A container that clips cuts the ring of a control at its edge, so it needs a padding of `focus-margin`.
+  boxes. What `#:overflow` allows also shows past a container that clips, on each side where the control's own box ends inside
+  it (#319): the outermost such container draws that part once its content is painted, and hits, layout and the content's
+  clip stay as they are. The window's edge still cuts a ring, so controls there need a padding of `focus-margin`.
 - A recorded list has both as operations (`shadow` and `opacity`), so a later backend draws them its own way.
 - High contrast has no shadow and plain outlines, by its effects and not by a test in a painter. The default theme uses
   them lightly: an outline for buttons, a shadow for menus, lists in popups and tooltips. One rule in a theme turns a

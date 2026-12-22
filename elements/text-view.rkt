@@ -52,11 +52,9 @@
           [text-view-run! (-> text-view? (or/c symbol? procedure?) boolean?)]))
 
 (define pad 4)
-;; A view with a border has it inside a margin for the focus ring, as every box to type in has.
+;; A view with a border is a box to type in, with the box and the text at the same places as a text field's.
 (define (boxed? el) (and (look-ref (element-look el) 'border #f) #t))
-(define (margin el) (if (boxed? el) focus-margin 0))
-(define (pad-x el) (+ (margin el) (if (boxed? el) box-pad-x 8)))
-(define (pad-y el) (+ (margin el) pad))
+(define (pad-x el) (if (boxed? el) box-pad-x 8))
 (define column-gap 8)
 (define bar-width 8)
 (define hold-step scroll-hold-step)   ; ms between the steps of a selection held past the edge, as a held bar's
@@ -110,7 +108,7 @@
   (for/sum ([c (in-list (property el 'gutter))]) (+ (ceiling (* (cdr c) (digit el))) column-gap)))
 (define (view-width el) (let ([s (ref el 'laying)]) (if s (size-w s) (rect-w (element-bounds el)))))
 (define (full-height el) (let ([s (ref el 'laying)]) (if s (size-h s) (rect-h (element-bounds el)))))
-(define (view-height el) (max 1 (- (full-height el) (* 2 (pad-y el)))))
+(define (view-height el) (max 1 (- (full-height el) (* 2 pad))))
 ;; The scroll bar is down the right side, or under direction 'rtl the left, where the gutter starts after it.
 (define (bar-left? el) (eq? (property el 'direction) 'rtl))
 (define (gutter-left el) (+ (pad-x el) (if (bar-left? el) bar-width 0)))
@@ -254,6 +252,7 @@
 
 ;; It has the focus, or the menu that has it opened here.
 (define (active? el) (or (has-state? el 'focused) (has-state? el 'menu)))
+(define (typing? el) (and (active? el) (element-enabled? el)))
 ;; Its own menu: the editing commands of its keymap, and of a text that is only read those that leave it as it is.
 (define (own-menu el)
   (define keymap (keymap-of el))
@@ -305,7 +304,7 @@
 ;; The row at y in the element, the last one when y is below it, and its top.
 (define (row-at-y el f y)
   (define s (view el))
-  (let loop ([r (flow-top-row f (text-view-state-top s))] [top (- (pad-y el) (exact-round (text-view-state-offset s)))])
+  (let loop ([r (flow-top-row f (text-view-state-top s))] [top (- pad (exact-round (text-view-state-offset s)))])
     (define bottom (+ top (flow-row-height r)))
     (cond [(< y bottom) r]
           [(flow-row-after f r) => (lambda (n) (loop n bottom))]
@@ -620,7 +619,7 @@
 (define (natural-size el)
   (define lines (property el 'lines))
   (define-values (_w line) (text-size "0" (font el)))
-  (size 200 (if lines (+ (* 2 (pad-y el)) (* lines (ceiling (* line (property el 'line-spacing))))) 100)))
+  (size 200 (if lines (+ (* 2 pad) (* lines (ceiling (* line (property el 'line-spacing))))) 100)))
 (define (lay-out el c)
   (define s (bc-constrain c (natural-size el)))
   (dynamic-wind (lambda () (put! el 'laying s)) (lambda () (settle-scroll! el) (lay-inlines! el)) (lambda () (put! el 'laying #f)))
@@ -632,7 +631,7 @@
 (define (rows-in-view el f)
   (define s (view el))
   (define h (full-height el))
-  (let loop ([r (flow-top-row f (min (text-view-state-top s) (rope-length (text-flow-text f))))] [y (- (pad-y el) (exact-round (text-view-state-offset s)))])
+  (let loop ([r (flow-top-row f (min (text-view-state-top s) (rope-length (text-flow-text f))))] [y (- pad (exact-round (text-view-state-offset s)))])
     (cond [(not (and r (< y h))) '()]
           [(<= (+ y (flow-row-height r)) 0) (loop (flow-row-after f r) (+ y (flow-row-height r)))]
           [else (cons (cons r y) (loop (flow-row-after f r) (+ y (flow-row-height r))))])))
@@ -644,7 +643,7 @@
   (define-values (tx tw) (text-column el))
   (define x (- tx (text-view-state-scroll-x s)))
   (define rows (rows-in-view el f))
-  (define focused? (and (active? el) (element-enabled? el)))
+  (define focused? (typing? el))
   (define from (view-selection-from s)) (define to (view-selection-to s))
   (define sel (look-ref (element-look el 'selection) 'background))
   (define caret-row (flow-row-at f (text-view-state-caret s) (text-view-state-affinity s)))
@@ -679,12 +678,10 @@
           (define cx (floor (+ x (flow-caret-x f r (text-view-state-caret s) (text-view-state-affinity s)))))
           (put! el 'caret-rect (rect cx y 1 rh))
           (when (and focused? (= from to)) (fill-rect! g (look-ref look 'foreground) cx (+ y 1) 1 (- rh 2)))))))
-  (define m (margin el))
-  (define edge (if (boxed? el) (add1 m) 0))
+  (define edge (if (boxed? el) 1 0))
   (when (boxed? el)
-    (define-values (bw bh) (values (max 0 (- w m m)) (max 0 (- h m m))))
-    (draw-box* g m m bw bh look)
-    (when focused? (draw-focus-ring* g m m bw bh look)))
+    (draw-box* g 0 0 w h look)
+    (when focused? (draw-focus-ring* g 0 0 w h look)))
   (call-with-clip g edge edge (max 0 (- w edge edge)) (max 0 (- h edge edge))
     (lambda ()
       (when (and (look-ref look 'background) (not (boxed? el))) (fill-rect! g (look-ref look 'background) 0 0 w h))
@@ -709,7 +706,7 @@
   (define place (bar-place el f rows))
   (when place
     (define ink (look-ref (element-look el 'scroll-bar) 'background (look-ref (element-look el) 'foreground)))
-    (fill-rounded-rect! g ink (if (bar-left? el) (+ (margin el) 2) (- w (margin el) bar-width -2)) (+ (car place) 2) 4 (- (cdr place) 4) 2)))
+    (fill-rounded-rect! g ink (if (bar-left? el) 2 (- w bar-width -2)) (+ (car place) 2) 4 (- (cdr place) 4) 2)))
 
 ;; ---- what it means --------------------------------------------------------------------------------
 
@@ -799,6 +796,7 @@
   #:relayout-boundary? #t
   #:repaint-boundary? #t
   #:damage-differences? #t
+  #:overflow (lambda (el) (if (and (boxed? el) (typing? el)) focus-margin 0))   ; the ring
   #:role 'text-input
   #:semantics text-view-semantics
   #:rows shown-nodes)
