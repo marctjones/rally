@@ -89,7 +89,7 @@
                   (define-values (x y) (middle (part el 'press)))
                   (headless-move! hl x y) (headless-tick! hl (+ tooltip-delay 100))
                   (expect "a tooltip" (length (root-overlays (headless-root hl))) 1))))
-        #:gaps (list (gap 21 "Animation and shadows") (gap 64 "The pointer's shape over text and links"))))
+        #:gaps (list (gap 21 "Animation and shadows"))))
 
 ;; ---- a form -----------------------------------------------------------------------------------------
 

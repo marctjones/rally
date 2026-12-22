@@ -127,7 +127,6 @@
                   (focus! hl v) (text-view-select! v 0 0)
                   (define seen (for/list ([_ (in-range 60)]) (headless-key! hl 'left) (let-values ([(a c) (text-view-selection v)]) c)))
                   (expect "the next line" (> (apply max seen) (string-length mixed)) #t))))
-        #:gaps (list (gap 195 "Submenus open on the wrong side") (gap 182 "Scroll bars stay on the right")
-                     (gap 200 "A heading over a right to left panel stays at the left"))))
+        #:gaps (list (gap 195 "Submenus open on the wrong side") (gap 200 "A heading over a right to left panel stays at the left"))))
 
 (define look-pages (list themes rtl))
