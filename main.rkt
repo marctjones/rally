@@ -14,6 +14,7 @@
 ;;   signal.rkt, action.rkt, semantics.rkt, invoker.rkt   state, what a person can do, what things mean,
 ;;                    and the one way an application's code is called
 ;;   element.rkt      element types and elements, for an element's author (private/element.rkt is Rally's own)
+;;   subscribe.rkt    events heard for as long as a view is shown
 ;;   layout.rkt, elements/, controls/, theme/default.rkt, style.rkt, view.rkt   what a window is made of
 ;;   accessibility.rkt, input.rkt, root.rkt, host/headless.rkt   the tree as read, events, frames, tests
 ;;   host/window.rkt  windows, on the operating system's own host

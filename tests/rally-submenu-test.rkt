@@ -374,3 +374,71 @@
   (define m (last (root-overlays r)))
   (key! hl 'down)
   (check-equal? (map menu-item-enabled? (menu-entries (menu-open-submenu m))) '(#f #t)))
+
+;; ---- the pointer on its way to a submenu (#197) ---------------------------------------------------------------
+
+(define (aim-menu)
+  (set! ran '())
+  (define target (button "Target" #:context-menu
+                         (list (item "A")
+                               (menu-submenu "Sub" (item "s1") (item "s2") (item "s3") (item "s4") (item "s5") (item "s6"))
+                               (item "B") (item "C") (item "D") (item "E"))))
+  (define hl (make-headless (column #:padding 8 #:align 'start target) #:width 600 #:height 400 #:theme light-theme))
+  (define r (headless-root hl))
+  (headless-frame! hl)
+  (define b (element-absolute-bounds target))
+  (headless-right-click! hl (+ (rect-x b) 10) (+ (rect-y b) 10)) (headless-frame! hl)
+  (define m (last (root-overlays r)))
+  (move-to! hl m 1)
+  (values hl r m (menu-open-submenu m)))
+;; the point a fraction t of the way from row i of m to row j of sub
+(define (toward m i sub j t)
+  (define-values (x0 y0) (row-center m i)) (define-values (x1 y1) (row-center sub j))
+  (values (+ x0 (* t (- x1 x0))) (+ y0 (* t (- y1 y0)))))
+
+(test-case "a diagonal move toward an item of the submenu crosses the rows below without closing it"
+  (define-values (hl r m sub) (aim-menu))
+  (define crossed
+    (for/list ([t (in-list '(0.2 0.35 0.5 0.65))])
+      (define-values (x y) (toward m 1 sub 5 t))
+      (headless-move! hl x y) (headless-frame! hl)
+      (check-equal? (menu-highlight m) 1 "the highlight stays on the submenu's row")
+      (check-eq? (menu-open-submenu m) sub)
+      (let* ([b (element-absolute-bounds m)]
+             [row (for/first ([i (in-range 6)] #:when (rect-contains? (list-view-row-rect m i) (- x (rect-x b)) (- y (rect-y b)))) i)])
+        row)))
+  (check-not-false (for/or ([row (in-list crossed)]) (and row (> row 1))) "the path did cross a row below")
+  (move-to! hl sub 5)
+  (check-equal? (menu-highlight sub) 5)
+  (headless-tick! hl 1000)
+  (check-eq? (menu-open-submenu m) sub "and nothing closes it once the pointer is in it")
+  (check-equal? (menu-highlight m) 1)
+  (click-on! hl sub 5)
+  (check-equal? ran '("s6")))
+
+(test-case "a move straight down to another row takes it at once; one that heads for the submenu and stops takes it after the delay"
+  (define-values (hl r m sub) (aim-menu))
+  (move-to! hl m 3)
+  (check-equal? (menu-highlight m) 3)
+  (check-false (menu-open-submenu m))
+  ;; heading for the submenu, then stopping over a row below
+  (define-values (hl2 r2 m2 sub2) (aim-menu))
+  (define-values (x y) (toward m2 1 sub2 5 0.4))
+  (headless-move! hl2 x y) (headless-frame! hl2)
+  (check-equal? (menu-highlight m2) 1)
+  (headless-tick! hl2 100)
+  (check-equal? (menu-highlight m2) 1 "not yet")
+  (headless-tick! hl2 400)
+  (define b (element-absolute-bounds m2))
+  (define under (for/first ([i (in-range 6)] #:when (rect-contains? (list-view-row-rect m2 i) (- x (rect-x b)) (- y (rect-y b)))) i))
+  (check-true (> under 1))
+  (check-equal? (menu-highlight m2) under "the row under the pointer")
+  (check-false (menu-open-submenu m2))
+  ;; a key while a row is held back: the key's choice stands
+  (define-values (hl3 r3 m3 sub3) (aim-menu))
+  (define-values (x3 y3) (toward m3 1 sub3 5 0.4))
+  (headless-move! hl3 x3 y3) (headless-frame! hl3)
+  (key! hl3 'up)
+  (check-equal? (menu-highlight m3) 0)
+  (headless-tick! hl3 1000)
+  (check-equal? (menu-highlight m3) 0))

@@ -40,7 +40,8 @@
          "../../accessibility-bridge.rkt" (only-in "../../input.rkt" set-system-clipboard!) "backend.rkt")
 
 (struct native-window (backend handle root [bitmap #:mutable] [pending? #:mutable]
-                       [closed? #:mutable] [times #:mutable] [session #:mutable] follow can-close? on-close on-activate))
+                       [closed? #:mutable] [times #:mutable] [session #:mutable] follow can-close? on-close on-activate
+                       [cursor #:mutable]))   ; the pointer's shape the backend was last given
 
 (provide
  (contract-out
@@ -112,7 +113,7 @@
   (define t (if follow (follow ((backend-appearance b))) theme))
   (define r (make-root tree #:width (points cw) #:height (points ch) #:scale scale #:theme t
                        #:request-frame (lambda () (request! (unbox nw-box)))))
-  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate))
+  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate 'default))
   (set-box! nw-box nw)
   (hash-set! windows handle nw)
   (attach-bridge! nw)
@@ -158,7 +159,16 @@
       (root-paint! r (image-gfx (native-window-bitmap nw)) damage)
       ((backend-window-present! b) h (native-window-bitmap nw) damage)
       (set-native-window-times! nw (take-up-to (cons (- (current-inexact-milliseconds) t0) (native-window-times nw)) 240)))
-    (update-input-method! nw)))
+    (update-input-method! nw)
+    (update-cursor! nw)))
+
+;; After the pointer's own events, and after a frame, which may have put something else under a pointer at rest.
+(define (update-cursor! nw)
+  (unless (native-window-closed? nw)
+    (define shape (root-cursor (native-window-root nw)))
+    (unless (eq? shape (native-window-cursor nw))
+      (set-native-window-cursor! nw shape)
+      ((backend-window-set-cursor! (native-window-backend nw)) (native-window-handle nw) shape))))
 
 ;; The input method is on while a text input has the focus, its candidate window beside the caret
 ;; (root-caret-rect), or beside the element when it keeps no caret rectangle.
@@ -230,7 +240,8 @@
          [(host-pointer? e)
           (root-pointer! r (host-pointer-type e) (host-pointer-x e) (host-pointer-y e)
                          #:button (or (host-pointer-button e) 'left) #:clicks (max 1 (host-pointer-clicks e))
-                         #:mods (host-pointer-mods e))]
+                         #:mods (host-pointer-mods e))
+          (update-cursor! nw)]
          [(host-wheel? e)
           (root-pointer! r 'wheel (host-wheel-x e) (host-wheel-y e) #:dx (host-wheel-dx e) #:dy (host-wheel-dy e)
                          #:mods (host-wheel-mods e))]
@@ -262,45 +273,48 @@
 
 ;; ---- work for the host's thread: queued thunks, timers, file dialogs ---------------------------
 
-;; per backend: thunks to run at the next turn, and timers (due-ms . thunk), with a semaphore that
-;; wakes the loop when either is added from another thread
-(struct work ([queue #:mutable] [timers #:mutable] wake lock))
-(define works (make-hasheq))
-(define works-lock (make-semaphore 1))
+;; per backend: boxes of the thunks to run at the next turn, newest first, and of the timers
+;; (due-ms . thunk), with a semaphore that wakes the loop when either is added from another thread.
+;; Each box is swapped whole. A lock would be left held by a thread that is killed inside it, as a
+;; view's threads are when it leaves its window (rally #140), and the loop would wait for it for ever.
+(struct work (queue timers wake))
+(define works (box (hasheq)))
 (define (work-of b)
-  (call-with-semaphore works-lock (lambda () (hash-ref! works b (lambda () (work '() '() (make-semaphore 0) (make-semaphore 1)))))))
-(define (locked w f) (call-with-semaphore (work-lock w) f))
+  (or (hash-ref (unbox works) b #f)
+      (begin (swap! works (lambda (h) (if (hash-ref h b #f) h (hash-set h b (work (box '()) (box '()) (make-semaphore 0))))))
+             (work-of b))))
+;; Puts (f v) in place of v, and gives v.
+(define (swap! bx f)
+  (define old (unbox bx))
+  (if (box-cas! bx old (f old)) old (swap! bx f)))
 
 (define (native-host-queue! b thunk)
   (define w (work-of b))
-  (locked w (lambda () (set-work-queue! w (append (work-queue w) (list thunk)))))
+  (swap! (work-queue w) (lambda (q) (cons thunk q)))
   (semaphore-post (work-wake w)))
 
 (define (native-host-after! b ms thunk)
   (define w (work-of b))
   (define t (mcons (+ (current-inexact-milliseconds) ms) thunk))
-  (locked w (lambda () (set-work-timers! w (cons t (work-timers w)))))
+  (swap! (work-timers w) (lambda (ts) (cons t ts)))
   (semaphore-post (work-wake w))
-  (lambda () (locked w (lambda () (set-work-timers! w (remq t (work-timers w))))) (void)))
+  (lambda () (swap! (work-timers w) (lambda (ts) (remq t ts))) (void)))
 
 (define (run-work! b)
   (define w (work-of b))
   (let drain () (when (semaphore-try-wait? (work-wake w)) (drain)))
   (let loop ()
-    (define q (locked w (lambda () (begin0 (work-queue w) (set-work-queue! w '())))))
+    (define q (reverse (swap! (work-queue w) (lambda (_) '()))))
     (unless (null? q)
       (for ([f (in-list q)]) (event-wrapper (lambda () (perform f))))
       (loop)))
   (define now (current-inexact-milliseconds))
-  (define-values (due later)
-    (locked w (lambda ()
-                (define-values (due later) (partition (lambda (t) (<= (mcar t) now)) (work-timers w)))
-                (set-work-timers! w later)
-                (values due later))))
+  (define (due? t) (<= (mcar t) now))
+  (define due (filter due? (swap! (work-timers w) (lambda (ts) (filter-not due? ts)))))
   (for ([t (in-list (sort due < #:key mcar))]) (event-wrapper (lambda () (perform (mcdr t))))))
 
 (define (next-timer b)
-  (for/fold ([d #f]) ([t (in-list (let ([w (work-of b)]) (locked w (lambda () (work-timers w)))))])
+  (for/fold ([d #f]) ([t (in-list (unbox (work-timers (work-of b))))])
     (if (or (not d) (< (mcar t) d)) (mcar t) d)))
 
 (define (native-clipboard-text b) ((backend-clipboard-text b)))
@@ -361,7 +375,7 @@
 (define (native-host-step! b #:timeout [timeout #f])
   (define d (let ([a (next-deadline b)] [t (next-timer b)]) (if (and a t) (min a t) (or a t))))
   (define w (work-of b))
-  (sync/timeout (if (pair? (work-queue w)) 0 timeout)
+  (sync/timeout (if (pair? (unbox (work-queue w))) 0 timeout)
                 ((backend-event-evt b))
                 (semaphore-peek-evt (work-wake w))
                 (if d (alarm-evt d) never-evt))

@@ -112,10 +112,10 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 | Layer | What | Modules |
 | --- | --- | --- |
 | 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), text styles (section 11, C2) | `geom.rkt`, `gfx.rkt`, `color.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `pango-text.rkt`, `text-style.rkt`, `private/style-names.rkt` |
-| 1 Tree | properties, the invoker, signals, actions, semantics, elements, and what a text's decorations say (section 11, C2) | `property.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/view-values.rkt`, `element.rkt` |
+| 1 Tree | properties, the invoker, signals, actions, semantics, elements, and what a text's decorations say (section 11, C2) | `property.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/view-values.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, function views, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `view.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
-| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
+| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
 | 8 Windows | the host facade | `host/window.rkt` |
 | 9 Entry | the collection's entry and its info, and the demo editor | `main.rkt`, `info.rkt`, `demo/editor.rkt` |
@@ -257,7 +257,15 @@ An element is attached while a root holds its tree, as the window's tree or as a
 - An element is in one container, and an error names both when a second is to take it (#63). In a view's new inputs an
   element may stand elsewhere than before, and moves.
 
-Still to come: `task-view` and `subscribe!` over `while-attached!`, with results through `signal-post!` (#140).
+- **`subscribe!`** (`subscribe.rkt`, layer 1; #140) hears any Racket event for as long as its element is in a root. A
+  thread waits for the event and the callback runs on the interface thread. Each value taken is heard, in order; at
+  most 100 wait for the interface thread, and beyond that the source is not asked for more.
+- **`task-view`** (`controls/task-view.rkt`; #140) shows the result of work on a parallel thread, with a view for the
+  meantime and one for a failure. A new input, or leaving the root, shuts the run's custodian down. Each run posts to a
+  signal of its own, so an answer that was already on its way when the run was cancelled reaches nobody. What the view
+  shows is computed from the last finished run and the input there is now, so a result is never shown for another input.
+- Threads are killed as a matter of course here, so nothing an application's thread calls may hold a lock while it
+  runs: `signal-post!` and the native host's queue swap a box whole.
 
 ## 6. Layout, styles, input and the frame
 
@@ -288,7 +296,9 @@ element with the focus first (`root-perform!`), and runs the application's own p
 skipped when clean: style, layout, damage (at most six rectangles), then the accessibility update. Handlers only
 mark things dirty, so no observer sees a half-updated tree. What a layout finds must happen and may run application
 code, as when the dock moves the focus, waits until layout is done (`element-after-layout!`, #185): a change made to
-an element while it is being laid out would be lost with its flags. The root also owns focus (Tab order, roving groups,
+an element while it is being laid out would be lost with its flags. The root also finds the pointer's shape (`root-cursor`, #64): the element under the pointer says it, by its
+`#:cursor` or its type's, or its nearest container that does, and what is pressed keeps its own; the driver hands
+each change to the backend. The root also owns focus (Tab order, roving groups,
 focus return), pointer capture, the overlay layer for popups, menus and tooltips, context menus, key hooks (a
 drawn menu bar's shortcuts run before focus), time (`root-tick!`, deadlines) and the caret rectangle for input
 methods. An element that leaves the tree loses the focus, the hover and the pointer capture once the frame's layout
@@ -615,6 +625,9 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
   highlighted; Right, Return or a click goes in, Left or Escape comes out one level, and a command at any depth
   closes the chain, each menu telling its opener. The macOS menu bar keeps a nested `NSMenu` per submenu and
   updates it in place; a toolbar shows a button that opens the menu. Windows shows the commands flat (#194).
+  A pointer heading for an open submenu (inside the triangle from its last place to the submenu's near corners)
+  leaves the highlight alone, and the row it stops on is taken after 300 ms (#197): the menu answers the list
+  view at each pointer move and waits with `element-wake!`.
 - `#:keys` maps keys to actions; a context menu is a list of actions; the menu bar data in `menu-bar.rkt` is
   built from actions. Done when the menu bar, a toolbar and a context menu in one test come from one list of
   actions on every host.
@@ -678,7 +691,9 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   press beside it goes a page, again while it is held. The bar's behaviour is one module, `private/scroll-bar.rkt`
   (#176): an element says where its thumb is and how to scroll to a fraction and by a page, and hands the bar the
   pointer events on it, measured along the bar from its track's start. A bar has an axis, so an element may have one
-  each way and holds one at a time. The scroll area (#176, #177) and the data grid (#106) use the same one. A held
+  each way and holds one at a time. The scroll area (#176, #177) and the data grid (#106) use the same one. Under
+  direction `'rtl` all three put the bar for up and down on the left, and a scroll area counts its sideways offset, and
+  the bottom bar's track, from the right (#182); the grid's columns run from the left either way. A held
   page stops when a page moves nothing, so no clock runs at an end.
 - **Held past the edge**, a selection goes on every 50 ms, faster further out. The clock is the root's
   (`element-wake!`), so nothing runs unless an element asked for it.

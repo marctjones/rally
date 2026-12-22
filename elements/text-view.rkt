@@ -98,10 +98,13 @@
 (define (view-width el) (let ([s (ref el 'laying)]) (if s (size-w s) (rect-w (element-bounds el)))))
 (define (full-height el) (let ([s (ref el 'laying)]) (if s (size-h s) (rect-h (element-bounds el)))))
 (define (view-height el) (max 1 (- (full-height el) (* 2 pad-y))))
+;; The scroll bar is down the right side, or under direction 'rtl the left, where the gutter starts after it.
+(define (bar-left? el) (eq? (property el 'direction) 'rtl))
+(define (gutter-left el) (+ pad-x (if (bar-left? el) bar-width 0)))
 ;; (values x width): where the text's column starts, and how wide it is
 (define (text-column el)
-  (define left (+ pad-x (gutter-width el)))
-  (define room (max 20 (- (view-width el) left pad-x bar-width)))
+  (define left (+ (gutter-left el) (gutter-width el)))
+  (define room (max 20 (- (view-width el) left pad-x (if (bar-left? el) 0 bar-width))))
   (define most (and (property el 'measure) (* (property el 'measure) (digit el))))
   (if (and most (< most room)) (values (+ left (floor (/ (- room most) 2))) most) (values left room)))
 
@@ -291,8 +294,10 @@
     [(1) (values p p)]
     [(2) (word-range t p)]
     [else (define line (text-offset->line t p)) (values (text-line->offset t line) (min (text-length t) (add1 (text-line-end t line))))]))
+(define (on-bar? el x)
+  (and (if (bar-left? el) (< x scroll-bar-reach) (>= x (- (view-width el) scroll-bar-reach))) (bar-place el) #t))
 (define (on-pointer-down el e)
-  (cond [(and (eq? (pointer-event-button e) 'left) (>= (event-x e) (- (view-width el) scroll-bar-reach)) (bar-place el))
+  (cond [(and (eq? (pointer-event-button e) 'left) (on-bar? el (event-x e)))
          (scroll-bar-press! el (bar-of el) (event-y e))]
         [else (text-down! el e)]))
 (define (text-down! el e)
@@ -382,7 +387,7 @@
 
 ;; The gutter column at x, or #f.
 (define (gutter-column el x)
-  (for/fold ([left pad-x] [found #f] #:result found) ([c (in-list (property el 'gutter))])
+  (for/fold ([left (gutter-left el)] [found #f] #:result found) ([c (in-list (property el 'gutter))])
     (define right (+ left (ceiling (* (cdr c) (digit el))) column-gap))
     (values right (or found (and (<= left x) (< x right) (car c))))))
 
@@ -490,7 +495,7 @@
          [else
           (define left (- tx 2))
           ;; no further than where a press is on the scroll bar
-          (layout-child! layer (bc 0 (max 0 (min (+ tw 4 pad-x) (- (view-width el) scroll-bar-reach left))) 0 (full-height el)))
+          (layout-child! layer (bc 0 (max 0 (min (+ tw 4 pad-x) (- (view-width el) (if (bar-left? el) 0 scroll-bar-reach) left))) 0 (full-height el)))
           (place-child! layer left 0)
           (for ([s (in-list now)] [e (in-list kids)])
             (define at (flow-shown-bounds s))
@@ -576,7 +581,7 @@
 (define (paint-gutter el g f r y)
   (when (flow-row-first? r)
     (define marks (row-look-gutter (flow-row-look r)))
-    (for/fold ([left pad-x]) ([c (in-list (property el 'gutter))])
+    (for/fold ([left (gutter-left el)]) ([c (in-list (property el 'gutter))])
       (define right (+ left (ceiling (* (cdr c) (digit el)))))
       (for ([m (in-list marks)] #:when (eq? (mark-column m) (car c)))
         (draw-flow-text! g f (mark-text m) (or (mark-style m) 'line-number) right (+ y (flow-row-baseline r)) #:right? #t))
@@ -585,7 +590,7 @@
 (define (paint-bar el g f rows w h)
   (define place (bar-place el f rows))
   (when place
-    (fill-rounded-rect! g (look-ref (element-look el 'scroll-bar) 'background) (- w bar-width -2) (+ (car place) 2) 4 (- (cdr place) 4) 2)))
+    (fill-rounded-rect! g (look-ref (element-look el 'scroll-bar) 'background) (if (bar-left? el) 2 (- w bar-width -2)) (+ (car place) 2) 4 (- (cdr place) 4) 2)))
 
 ;; ---- what it means --------------------------------------------------------------------------------
 
@@ -661,6 +666,10 @@
   #:paint paint
   #:on-event on-event
   #:edits edits-of
+  #:cursor (lambda (el x y)
+             (cond [(ref el 'drag) 'text]            ; a selection being dragged, wherever it has got to
+                   [(or (scroll-bar-dragged el) (on-bar? el x) (gutter-column el x)) 'default]
+                   [else 'text]))
   #:focusable? #t
   #:relayout-boundary? #t
   #:repaint-boundary? #t

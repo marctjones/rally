@@ -8,16 +8,16 @@
 ;;
 ;;   cocoa-backend          the backend value; host/native/driver.rkt drives it
 ;;   (window-ns-view h) (window-ns-window h) (window-composition h) (window-presented-argb h x y)
-;;   (window-present-path h) (window-accessibility h)   for tests
+;;   (window-present-path h) (window-accessibility h) (window-cursor h)   for tests
 ;;
 ;; Instantiating this module opens AppKit, so only host/window.rkt loads it, on macOS.
 (require ffi/unsafe racket/class racket/draw
          "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt"
          "../../geom.rkt" "../native/backend.rkt")
 (provide cocoa-backend window-ns-view window-ns-window window-composition window-presented-argb
-         window-present-path window-accessibility window-closed?)
+         window-present-path window-accessibility window-closed? window-cursor)
 
-(import-class NSObject NSView NSWindow NSArray NSTrackingArea NSPasteboard NSEvent NSScreen)
+(import-class NSObject NSView NSWindow NSArray NSTrackingArea NSPasteboard NSEvent NSScreen NSCursor)
 
 ;; ---- a window's state -----------------------------------------------------------------------------
 
@@ -25,7 +25,8 @@
                 [caret #:mutable]          ; the caret (points, y down) the driver last set, or #f
                 [composition #:mutable]    ; (vector text start length) or #f
                 [accessibility #:mutable]  ; accessibility.rkt's bridge, or #f
-                [frame-queued? #:mutable] [closed? #:mutable]))
+                [frame-queued? #:mutable] [closed? #:mutable]
+                [cursor #:mutable]))       ; the pointer's shape over the view, a cursor.rkt name
 
 (define windows '())
 
@@ -149,6 +150,10 @@
   [-a _void (rightMouseDragged: [_id e]) (guarded (void) (mouse self e 'pointer-move 'right))]
   [-a _void (otherMouseDown: [_id e]) (guarded (void) (mouse self e 'pointer-down 'middle))]
   [-a _void (otherMouseUp: [_id e]) (guarded (void) (mouse self e 'pointer-up 'middle))]
+  [-a _void (resetCursorRects)
+      (guarded (void)
+        (define w (owner-of self))
+        (when w (tellv self addCursorRect: #:type _NSRect (tell #:type _NSRect self visibleRect) cursor: (ns-cursor (window-cursor w)))))]
   [-a _void (scrollWheel: [_id e]) (guarded (void) (wheel self e))]
   [-a _void (keyDown: [_id e]) (guarded (void) (key-down self e))]
   [-a _void (keyUp: [_id e]) (guarded (void) (key self e 'key-up))]
@@ -253,7 +258,7 @@
     (tellv view addTrackingArea: ta)
     (tellv ta release)
     (tellv nswin center)
-    (define w (window nswin view (make-presenter view) render-now #f #f #f #f #f))
+    (define w (window nswin view (make-presenter view) render-now #f #f #f #f #f 'default))
     (set-ivar! view owner w)
     (set-ivar! nswin owner w)
     (set! windows (cons w windows))
@@ -389,6 +394,34 @@
        (tellv nsw toggleFullScreen: #:type _pointer #f)]
       [(fullscreen? nsw) (tellv nsw toggleFullScreen: #:type _pointer #f)])))
 
+;; The pointer's shape: the whole view is one cursor rectangle, so AppKit keeps it while the window is key and gives
+;; the arrow back outside. It looks at the rectangles again only later, and not during a drag, so a shape that
+;; changes under the pointer is also set at once.
+(define (set-cursor! w shape)
+  (with-autorelease
+    (define nsw (window-ns-window w)) (define view (window-ns-view w))
+    (set-window-cursor! w shape)
+    (tellv nsw invalidateCursorRectsForView: view)
+    (define p (tell #:type _NSPoint view convertPoint: #:type _NSPoint (tell #:type _NSPoint nsw mouseLocationOutsideOfEventStream)
+                    fromView: #f))
+    (define-values (vw vh) (size-of w))
+    (when (and (tell #:type _BOOL nsw isKeyWindow) (<= 0 (NSPoint-x p) vw) (<= 0 (NSPoint-y p) vh))
+      (tellv (ns-cursor shape) set))))
+;; macOS 15 has cursors for columns and rows; before it, the ones for resizing.
+(define (ns-cursor shape)
+  (define-syntax-rule (newer sel old)
+    (if (tell #:type _BOOL NSCursor respondsToSelector: #:type _SEL (selector sel)) (tell NSCursor sel) (tell NSCursor old)))
+  (case shape
+    [(text) (tell NSCursor IBeamCursor)]
+    [(pointer) (tell NSCursor pointingHandCursor)]
+    [(col-resize) (newer columnResizeCursor resizeLeftRightCursor)]
+    [(row-resize) (newer rowResizeCursor resizeUpDownCursor)]
+    [(crosshair) (tell NSCursor crosshairCursor)]
+    [(grab) (tell NSCursor openHandCursor)]
+    [(grabbing) (tell NSCursor closedHandCursor)]
+    [(not-allowed) (tell NSCursor operationNotAllowedCursor)]
+    [else (tell NSCursor arrowCursor)]))
+
 ;; Quit (Command-Q, the application menu): each window gets a close, as its close box would give.
 (add-quit-hook! (lambda () (for ([w (in-list windows)]) (queue-event! (host-close w)))))
 
@@ -401,6 +434,6 @@
            (lambda (w on?) (void)) ; every typing key goes through the input method already
            set-menu-bar-for! attach-accessibility!
            clipboard-text set-clipboard-text! appearance choose-file! ask-choice!
-           screens set-fullscreen!
+           screens set-fullscreen! set-cursor!
            ;; the system answers at once
            (lambda (on-text) (on-text (clipboard-text)))))

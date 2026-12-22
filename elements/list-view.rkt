@@ -433,7 +433,12 @@
     [(pointer-move)
      (define i (row-at el (event-x e) (event-y e)))
      (cond
-       [(menu? el) (when (enabled-row? el i) (select-index! el i))]
+       ;; a menu may hold its selection while the pointer is on its way to an open submenu: controls/menu.rkt
+       ;; leaves a procedure under 'select-hold in the element's data, asked at each move with the row (or #f)
+       ;; and the place; a true answer leaves the selection where it is. Not a property: it is no event of a
+       ;; list, and a description (data-view.rkt) has nothing to say about it.
+       [(menu? el) (unless (let ([hold (hash-ref (element-data el) 'select-hold #f)]) (and hold (hold i (event-x e) (event-y e))))
+                     (when (enabled-row? el i) (select-index! el i)))]
        [(not (eqv? i (hash-ref (element-data el) 'hover #f)))
         (hash-set! (element-data el) 'hover i) (invalidate! el '(paint))])
      #f]

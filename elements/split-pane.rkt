@@ -138,6 +138,8 @@
   ;; only the divider is the split's own; the panes take the pointer elsewhere
   #:hit on-divider?
   #:on-event on-event
+  #:cursor (lambda (el x y)
+             (and (or (has-state? el 'pressed) (on-divider? el x y)) (if (h? el) 'col-resize 'row-resize)))
   #:focusable? first-shown?
   #:role 'splitter
   #:semantics (lambda (el)

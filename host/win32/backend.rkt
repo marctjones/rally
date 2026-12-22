@@ -130,7 +130,8 @@
               [shown? #:mutable] [closed? #:mutable] [sizing? #:mutable]
               [input? #:mutable] [input-rect #:mutable] [composition #:mutable]
               [tracking? #:mutable] [high-surrogate #:mutable] [last-down #:mutable]
-              [ak #:mutable] [ak-pump #:mutable])
+              [ak #:mutable] [ak-pump #:mutable]
+              [cursor #:mutable])            ; the pointer's shape over the client area, a cursor.rkt name
   #:authentic)
 (define (win32-window-hwnd w) (wwin-hwnd w))
 (define (win32-window-menu-state w) (wwin-menu w))
@@ -161,7 +162,7 @@
        (CreateWindowExW WS_EX_APPWINDOW class-name (wide-string title 'atomic-interior) WS_OVERLAPPEDWINDOW
                         CW_USEDEFAULT CW_USEDEFAULT CW_USEDEFAULT CW_USEDEFAULT 0 #f hinstance #f))))
   (unless hwnd (error 'win32-backend "CreateWindowExW failed: ~a" (GetLastError)))
-  (define ww (wwin hwnd title render-now (make-menu-state) #f #f #f #f 0 0 #f #f #f #f #f #f #f #f #f #f #f))
+  (define ww (wwin hwnd title render-now (make-menu-state) #f #f #f #f 0 0 #f #f #f #f #f #f #f #f #f #f #f 'default))
   (hash-set! windows (hwnd-key hwnd) ww)
   (call-as-atomic
    (lambda ()
@@ -360,6 +361,8 @@
      (define-values (x y) (point-of w lp))
      (post! (host-pointer w 'pointer-move x y #f 0 (pointer-mods)))
      0]
+    ;; asked at every move: over the client area the shape is Rally's, over the frame Windows' own
+    [(and (= m WM_SETCURSOR) (= (LOWORD lp) HTCLIENT)) (SetCursor (win-cursor (wwin-cursor w))) 1]
     [(= m WM_MOUSELEAVE) (set-wwin-tracking?! w #f) (post! (host-pointer w 'pointer-leave 0 0 #f 0 '())) 0]
     [(= m WM_LBUTTONDOWN) (button-down! w hwnd 'left lp)]
     [(= m WM_RBUTTONDOWN) (button-down! w hwnd 'right lp)]
@@ -663,6 +666,17 @@
                (SetWindowPos hwnd HWND_TOP (RECT-left r) (RECT-top r) (- (RECT-right r) (RECT-left r))
                              (- (RECT-bottom r) (RECT-top r)) (bitwise-ior SWP_FRAMECHANGED SWP_NOZORDER)))])))))
 
+;; The pointer's shape: kept for the next WM_SETCURSOR, and shown at once while the pointer is over the window.
+(define (set-cursor! w shape)
+  (set-wwin-cursor! w shape)
+  (when (and (not (wwin-closed? w)) (wwin-tracking? w))
+    (call-as-atomic (lambda () (SetCursor (win-cursor shape))))))
+;; Windows has no open or closed hand of its own: grab is the link's hand, grabbing the four arrows.
+(define (win-cursor shape)
+  (LoadCursorW #f (case shape
+                    [(text) IDC_IBEAM] [(pointer grab) IDC_HAND] [(col-resize) IDC_SIZEWE] [(row-resize) IDC_SIZENS]
+                    [(crosshair) IDC_CROSS] [(grabbing) IDC_SIZEALL] [(not-allowed) IDC_NO] [else IDC_ARROW])))
+
 ;; ---- the backend ------------------------------------------------------------------------------------
 (define win32-backend
   (backend 'win32 start!
@@ -681,6 +695,6 @@
            clipboard-text set-clipboard-text!
            (lambda () (start!) mode)
            choose-file! ask-choice!
-           screens set-fullscreen!
+           screens set-fullscreen! set-cursor!
            ;; the system answers at once
            (lambda (on-text) (on-text (clipboard-text)))))
