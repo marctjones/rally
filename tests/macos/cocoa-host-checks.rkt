@@ -40,6 +40,16 @@
 (define _NSUInteger _ulong) (define _NSInteger _long)
 
 ((from "backend.rkt" 'use-private-pasteboard!))   ; the person's clipboard is left alone
+;; Nor is a panel with the person's files ever opened here: what stands in for it notes what was asked, and over which
+;; window, newest first, and answers. The real one is in visible-checks.rkt (#309).
+(define panels-asked '())
+(define panel-answers '())
+((from "panels.rkt" 'use-stand-in-panel!)
+ (lambda (req over done)
+   (set! panels-asked (cons (list req over) panels-asked))
+   (define answer (if (pair? panel-answers) (car panel-answers) #f))
+   (when (pair? panel-answers) (set! panel-answers (cdr panel-answers)))
+   (done answer)))
 
 ;; the backend meets the host contract, with a clipboard of the checks' own
 (check-host-contract (from "backend.rkt" 'cocoa-backend) #:clipboard? #t)
@@ -394,31 +404,19 @@
   (set-text-field-value! name held)
   (check-not-false (memq (system-appearance) '(light dark))))
 
-(test-case "a panel's file types come from the filters' *.ext globs"
-  (define-values (exts any?) ((from "panels.rkt" 'filter-extensions) '(("Text" ("*.md" "*.txt")) ("All" ("*.*")))))
-  (check-equal? exts '("md" "txt"))
-  (check-true any?))
-
-(test-case "an open panel is a sheet on the window; cancelling it answers #f"
-  (define got 'none)
-  (choose-file w 'open (lambda (ps) (set! got ps)) #:title "Pick a note" #:filters '(("Markdown" ("*.md"))))
-  (for ([_ (in-range 50)] #:break (tell nswin attachedSheet)) (run-host-step! #:timeout 0.02))
-  (define sheet (tell nswin attachedSheet))
-  (check-not-false sheet "the panel is attached to the window")
-  (when sheet (tellv sheet cancel: #f))
-  (for ([_ (in-range 50)] #:break (not (eq? got 'none))) (run-host-step! #:timeout 0.02))
-  (check-false got)
-  (define saved 'none)
-  (choose-file w 'save (lambda (ps) (set! saved ps)) #:name "note.md" #:filters '(("Markdown" ("*.md"))))
-  (for ([_ (in-range 50)] #:break (tell nswin attachedSheet)) (run-host-step! #:timeout 0.02))
-  (define save-sheet (tell nswin attachedSheet))
-  (check-not-false save-sheet)
-  (when save-sheet
-    (check-equal? (ns->string (tell save-sheet nameFieldStringValue)) "note.md")
-    (check-equal? (tell #:type _long (tell save-sheet allowedContentTypes) count) 1 "the filter's type, as content types (#76)")
-    (tellv save-sheet cancel: #f))
-  (for ([_ (in-range 50)] #:break (not (eq? saved 'none))) (run-host-step! #:timeout 0.02))
-  (check-false saved))
+(test-case "a file panel is asked for over the window, and its answer comes back (what is asked: tests/rally-file-panel-test.rkt)"
+  (define (choose mode answer)
+    (define got 'none)
+    (set! panel-answers (list answer))
+    (choose-file w mode (lambda (paths) (set! got paths)) #:name "new.md" #:filters '(("Markdown" ("*.md"))))
+    (check-eq? got 'none "the answer is the loop's to give")
+    (settle)
+    got)
+  (check-equal? (choose 'open '("/notes/a.md" "/notes/b.md")) '("/notes/a.md" "/notes/b.md"))
+  (check-equal? (cadr (car panels-asked)) nswin)
+  (check-false (choose 'open #f) "cancelled")
+  (check-equal? (choose 'save '("/notes/new.md")) '("/notes/new.md"))
+  (check-equal? (length panels-asked) 3))
 
 (test-case "an alert is a sheet on the window; wait-for-answer gets the button chosen"
   (call-after 50 (lambda ()
@@ -624,7 +622,7 @@
   (check-true (and (pair? painted) (not (ormap values painted))) "no signal was computed in atomic mode")
   (window-close! w2) (settle))
 
-;; While a native menu is open: native-menu-checks.rkt, apart, because a menu shows on the screen (#309).
+;; While a native menu is open: visible-checks.rkt, apart, because a menu shows on the screen (#309).
 
 ;; ---- nothing on the screen (#309) ---------------------------------------------------------------------
 
