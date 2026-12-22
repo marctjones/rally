@@ -35,7 +35,7 @@
          "../semantics.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" "../behavior.rkt" (only-in "../drag.rkt" drag drag-data drag-data-value drop-event-data drop-event-x drop-event-y [drop-target make-drop-target]) "../icon.rkt" "../dock-layout.rkt"
          "../private/dock-geometry.rkt" (only-in "../look.rkt" text-size) "../controls/base.rkt"
          (only-in "split-pane.rkt" draw-split-pane!))
-(provide dock dock-type dock-tab dock-tab-type
+(provide dock dock-type dock-tab dock-tab-type dock-tab-style-names
          (contract-out
           [dock? (-> any/c boolean?)]
           [dock-tab? (-> any/c boolean?)]
@@ -213,6 +213,7 @@
                 [else (far (list-ref others (sub1 index)))])))
 
 (define-element dock-tab
+  #:style-names (#:parts (hover selected close-hover indicator))
   #:properties (append look-properties
                        (properties [title "" measure paint accessibility #:contract string?]
                                    [icon #f measure paint #:contract (or/c #f icon-name?)]

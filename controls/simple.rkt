@@ -12,9 +12,10 @@
 ;; Each of the others accepts, besides its own keywords, every keyword of a button (#:name, #:enabled?,
 ;; #:tooltip, #:style-class, #:grow ...). The element styles 'checkbox, 'switch and 'radio-button style them.
 (require racket/contract/base "../geom.rkt" "../gfx.rkt" "../signal.rkt" "../layout.rkt" "../private/element.rkt" "../elements/text.rkt"
-         "../elements/button.rkt" "../elements/image.rkt" "../moving.rkt" "base.rkt")
+         "../elements/button.rkt" "../elements/image.rkt" "../moving.rkt" "../style.rkt" "base.rkt")
 (provide text text-type text? draw-text!
          button button? checkbox switch radio-group draw-focus-ring! draw-box!
+         checkbox-style-names switch-style-names radio-button-style-names
          (contract-out
           [checkbox? (-> any/c boolean?)]
           [switch? (-> any/c boolean?)]
@@ -23,6 +24,10 @@
           [draw-switch-mark! (-> gfx? real? real? (and/c hash? immutable?) #:on real? #:from-end? any/c any)]
           [draw-radio-mark! (-> gfx? real? real? (and/c hash? immutable?) #:checked? any/c any)]
           [draw-check-mark! (-> gfx? real? real? (and/c hash? immutable?) #:checked? any/c any)]))
+
+(define-style-names checkbox #:from button #:parts (box))
+(define-style-names switch #:from checkbox)
+(define-style-names radio-button #:from checkbox)
 
 ;; ---- checkbox -------------------------------------------------------------------------------------
 

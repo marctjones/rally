@@ -10,7 +10,7 @@
 ;; Element style 'progress: the part 'track is the whole bar, 'fill the part done. The fill's 'transition may cover 'value,
 ;; the way to a new value, and 'busy, one trip along the bar.
 (require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" (only-in "../words.rkt" word) "../moving.rkt" "../controls/base.rkt")
-(provide progress progress-type
+(provide progress progress-type progress-style-names
          (contract-out
           [progress? (-> any/c boolean?)]
           [draw-progress! (->* (gfx? real? real? (or/c #f (real-in 0 1)) (and/c hash? immutable?) (and/c hash? immutable?)) (#:from-end? any/c #:phase (or/c #f (real-in 0 1))) any)]))
@@ -33,6 +33,7 @@
         [else (bar fill (round third) (round third))]))
 
 (define-element progress
+  #:style-names (#:parts (track fill))
   #:properties (append look-properties (properties [value 0 paint accessibility #:contract (or/c #f (real-in 0 1))]))
   #:intrinsic (lambda (el) (size 160 (+ thickness 2)))
   #:paint (lambda (el g w h)

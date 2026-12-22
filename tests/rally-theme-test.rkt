@@ -6,7 +6,7 @@
          "../color.rkt" "../font.rkt" "../paint.rkt" "../theme.rkt" "../text-style.rkt" "../style.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../signal.rkt"
          "../fonts.rkt" "../system-look.rkt" "../geom.rkt" "../icon.rkt"
          "../controls/base.rkt" "../controls/simple.rkt" "../elements/text-field.rkt"
-         "../property.rkt" "../private/style-names.rkt" "../theme/default.rkt" "../theme/fluent-tokens.rkt" "../host/headless.rkt")
+         "../property.rkt" "../theme/default.rkt" "../theme/fluent-tokens.rkt" "../host/headless.rkt")
 
 (define (exact-round* x) (inexact->exact (round x)))
 (define schemes (list (cons 'light light-theme) (cons 'dark dark-theme) (cons 'high-contrast high-contrast-theme)
@@ -276,29 +276,47 @@
   (check-true (> (ink-at 'arrow-left 'ltr 8 20) 128))
   (check-true (> (ink-at 'arrow-left 'rtl 32 20) 128)))
 
-(test-case "element-style checks its names while it compiles, and gives style-rule's rules"
-  (define-element-style s
-    #:with-names (brand) #:with-states (open)
-    [background 'surface radius 2]
-    [#:states (hover open) #:part knob #:class accent background 'brand font 'title])
-  (check-equal? s (list (style-rule 'background 'surface 'radius 2)
-                        (style-rule #:states '(hover open) #:part 'knob #:class 'accent 'background 'brand 'font 'title)))
-  (define-syntax-rule (refuses rx clause) (check-exn rx (lambda () (convert-compile-time-error (element-style clause)))))
-  (refuses #rx"unknown state" [#:states (hovered) background 'surface])
-  (refuses #rx"unknown style property" [backgruond 'surface])
-  (refuses #rx"unknown theme name for background" [background 'surfaec])
-  (refuses #rx"unknown theme name for font" [font 'surface])
-  (refuses #rx"twice" [radius 1 radius 2]))
+(define-element dial
+  #:style-names (#:parts (knob track) #:states (open) #:properties (needle))
+  #:properties (append look-properties (properties [needle 'accent paint])))
+(define-style-names big-dial #:from dial #:parts (rim))
 
-(test-case "the names element-style knows are the ones a theme and a look have"
-  (define (same a b) (check-equal? (list->set a) (list->set b)))
-  (same (hash-keys style-properties) (append '(transition shadow shadow-radius opacity) (map property-spec-name look-properties)))
-  (for ([p (in-list schemes)]) (same (hash-keys (theme-effects (cdr p))) effect-names))
-  (define shadows (hash-ref style-properties 'shadow))
-  (same (hash-ref style-properties 'background) (append semantic-roles (remove* shadows effect-names)))
-  (for ([(name v) (in-hash (theme-effects light-theme))]) (check-equal? (and (memq name shadows) #t) (list? v) (format "~a" name)))
-  (same (hash-ref style-properties 'radius) (hash-keys default-metrics))
-  (same (remq 'bold (hash-ref style-properties 'font)) (map car (hash->list type-sizes))))
+(test-case "element-style checks its names while it compiles, and gives style-rule's rules"
+  (define-element-style s #:for dial
+    [background 'surface radius 2 needle 'accent]
+    [#:states (hover open) #:part knob #:class accent background 'brand font 'title])
+  (check-equal? s (list (style-rule 'background 'surface 'radius 2 'needle 'accent)
+                        (style-rule #:states '(hover open) #:part 'knob #:class 'accent 'background 'brand 'font 'title)))
+  (check-equal? (element-style #:for big-dial [#:part rim border 'stroke] [#:part knob border 'stroke])
+                (list (style-rule #:part 'rim 'border 'stroke) (style-rule #:part 'knob 'border 'stroke)))
+  (define-syntax-rule (refuses rx form) (check-exn rx (lambda () (convert-compile-time-error form))))
+  (refuses #rx"unknown state" (element-style [#:states (hovered) background 'surface]))
+  (refuses #rx"unknown state" (element-style [#:states (open) background 'surface]))
+  (refuses #rx"unknown style property" (element-style [backgruond 'surface]))
+  (refuses #rx"unknown part.*knob" (element-style #:for dial [#:part nob background 'surface]))
+  (refuses #rx"unknown part" (element-style [#:part knob background 'surface]))
+  (refuses #rx"gauge-style-names is not defined" (element-style #:for gauge [background 'surface]))
+  (refuses #rx"twice" (element-style [radius 1 radius 2])))
+
+(test-case "a theme has every name that its rules and effects give (#357)"
+  (define (refuses rx thunk) (check-exn (lambda (x) (and (exn:fail:contract? x) (regexp-match? rx (exn-message x)))) thunk))
+  (define (refine . kvs) (lambda () (theme-refine light-theme 'dial (list (apply style-rule kvs)))))
+  (refuses #rx"theme-refine:.*surfaec.*surface" (refine 'background 'surfaec))
+  (refuses #rx"radius" (refine 'radius 'surface))
+  (refuses #rx"font" (refine 'font 'surface))
+  (refuses #rx"shadow" (refine 'shadow 'shadow-crad))
+  (refuses #rx"no colour for a role.*acent" (refine 'shadow (shadow #:color 'acent)))
+  (check-pred theme? ((refine 'background 'control-line 'shadow 'shadow-card 'font 'bold 'radius 'radius-sm)))
+  (check-pred theme? ((refine 'needle 'pointed)) "a property of the type's own may hold any symbol")
+  (refuses #rx"theme-set-control:" (lambda () (theme-set-control light-theme 'dial (element-style [border 'brand]))))
+  (refuses #rx"make-theme:" (lambda () (make-theme #:colors (hasheq 'text "black") #:controls (hasheq 'dial (element-style [border 'brand])))))
+  (refuses #rx"make-theme:.*accent" (lambda () (make-theme #:colors (hasheq 'text "black") #:effects (hasheq 'edge 'accent))))
+  (check-pred theme? (make-theme #:colors (hasheq 'text "black" 'brand "red") #:controls (hasheq 'dial (element-style [border 'brand])))))
+
+(test-case "two themes with other effects are not the same"
+  (define (with-edge c) (make-theme #:colors (hasheq 'text "black") #:effects (hasheq 'edge c)))
+  (check-true (same-theme? (with-edge "red") (with-edge "red")))
+  (check-false (same-theme? (with-edge "red") (with-edge "blue"))))
 
 (test-case "contrast: every named text style on a text's ground, and on a search match"
   (for* ([s (in-list schemes)] [(name style) (in-hash default-text-styles)] [ground '(surface match)])

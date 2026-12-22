@@ -128,8 +128,8 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 
 | Layer | What | Modules |
 | --- | --- | --- |
-| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/shaped-text.rkt`, `cairo/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-names.rkt`, `private/range.rkt`, `private/row-scroll.rkt` |
-| 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, and what a text's decorations say (section 11, C2) | `property.rkt`, `drag.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
+| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/shaped-text.rkt`, `cairo/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt` |
+| 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, and what a text's decorations say (section 11, C2) | `property.rkt`, `drag.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/look-properties.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `items.rkt`, `arriving.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `private/inspection.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `describe.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `private/text-drag.rkt`, `controls/description-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `controls/text-area.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
@@ -312,8 +312,18 @@ a theme set later may never have heard of an extension's style. `resolve-look` i
 one state share one map. Lookup never walks to another element type. The default theme is Fluent-inspired, with
 tokens imported from a pinned Avalonia release by `tools/import-fluent-tokens.rkt` and icons by
 `tools/import-fluent-icons.rkt`; licences are in `THIRD-PARTY-NOTICES.md`. Rules are written with `element-style` or
-`define-element-style`, which check state, property and theme names at expansion; `style-rule` builds one at run time,
-unchecked. Gap: a theme's axes and roles have no schema (#33).
+`define-element-style`; `style-rule` builds one at run time.
+
+**What a style may name** (#357). A type declares its parts, and the states and properties of its own that a style may use, with
+`define-element`'s `#:style-names`; a control that has an element style of its own (`'checkbox`) does with `define-style-names`. Either
+binds a compile-time value to `slider-style-names`, beside `slider`, and `(element-style #:for slider ...)` reads it, so a
+misspelt part is a syntax error for another author's type as for Rally's. It is a name of its own, and `slider` stays an ordinary
+variable that `dynamic-require` and live redefinition can use. Without `#:for` a style may name what every element
+has: the states the root sets, the look properties (`private/look-properties.rkt`, one definition for both phases) and a few of
+every element's properties. What a rule gives as a value is a name in a theme, which exists only at run time: `make-theme`,
+`theme-refine` and `theme-set-control` check that the theme has every role, metric, type role and effect that the rules
+name, once, and raise with the names there are. A type's own property is left alone there, since its symbols may mean anything.
+The default theme requires the controls' modules for the names. Gap: a theme's axes have no schema.
 
 **Paints, shadows and opacity** (`paint.rkt`, #21, #260, #261). A paint is a colour or a gradient, and a shadow is
 CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whose colours may be roles.
@@ -1442,9 +1452,7 @@ A theme may then hold functions, so it is no longer only data.
 1. **A drawer for a part** (#356). A theme names a function that draws one part of a control, given a rectangle and the
    part's resolved look. The control keeps its structure, layout, hit testing, keys and semantics. Control templates
    stay out (#264).
-2. **A type declares what a theme may style** (#357). `define-element` records its parts, states and style properties
-   where `element-style` can read them while a module compiles, `private/style-names.rkt` goes away, and a theme is
-   checked when it is made.
+2. **A type declares what a theme may style** (#357): built, see section 6.
 3. **Effects as values** (#358). An effect is a list of immutable filters from a closed set (blur, saturate, tint,
    fade, shift, scale), each saying how far it reaches. `shadow`, `shadow-radius` and `opacity` become shorthand. The
    display list gains two operations: a kept layer, and a filter of what is behind.

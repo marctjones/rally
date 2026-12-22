@@ -8,33 +8,33 @@
  (only-in "controls/choice.rkt" choice choice-open? choice-selection choice?)
  (only-in "controls/combo-box.rkt" combo-box combo-box-open? combo-box-text-field combo-box? has-the-words?)
  (only-in "controls/data-grid.rkt" data-grid data-grid-cell-bar data-grid-view data-grid?)
- (only-in "controls/icon-button.rkt" icon icon-button icon-button?)
- (only-in "controls/menu.rkt" menu menu-entry? menu-separator menu-set-entries! menu? submenu)
+ (only-in "controls/icon-button.rkt" icon icon-button icon-button-style-names icon-button?)
+ (only-in "controls/menu.rkt" menu menu-entry? menu-separator menu-set-entries! menu-style-names menu? submenu)
  (only-in "controls/number-field.rkt" number->text number-field number-field-text-field number-field? step-number text->number)
  (only-in "controls/record-form.rkt" check-entry choice-entry form-entry form-entry-label form-entry-make form-entry? form-field form-field? number-entry record-field record-form record-form-check! record-form-control record-form-pending record-form-reset! record-form? text-area-entry text-entry)
- (only-in "controls/simple.rkt" button button? checkbox checkbox? radio-group radio-group-selection radio-group? switch switch? text text-type text?)
+ (only-in "controls/simple.rkt" button button? checkbox checkbox-style-names checkbox? radio-button-style-names radio-group radio-group-selection radio-group? switch switch-style-names switch? text text-type text?)
  (only-in "controls/tabs.rkt" tab tab-icon tab-label tab-page tab? tabs tabs-current-page tabs-selected tabs-strip tabs?)
  (only-in "controls/task-view.rkt" task-view)
  (only-in "controls/text-area.rkt" text-area text-area-text)
- (only-in "controls/toolbar.rkt" toolbar toolbar-separator toolbar?)
+ (only-in "controls/toolbar.rkt" toolbar toolbar-separator toolbar-style-names toolbar?)
  (only-in "controls/tree.rkt" tree tree?)
  (only-in "dock-layout.rkt" dock-apply dock-close-edit dock-close-edit-pane dock-close-edit? dock-edit? dock-find dock-first-group dock-insert dock-layout dock-layout-center dock-layout-sides dock-layout? dock-move-tab-edit dock-move-tab-edit-index dock-move-tab-edit-pane dock-move-tab-edit-path dock-move-tab-edit? dock-node-at dock-node? dock-panes dock-path/c dock-resize-edit dock-resize-edit-path dock-resize-edit-weights dock-resize-edit? dock-resize-side-edit dock-resize-side-edit-side dock-resize-side-edit-size dock-resize-side-edit? dock-select-edit dock-select-edit-pane dock-select-edit? dock-selected? dock-set-side-open dock-side dock-side-content dock-side-of dock-side-open? dock-side-side dock-side-size dock-side? dock-split dock-split-axis dock-split-children dock-split-edit dock-split-edit-edge dock-split-edit-pane dock-split-edit-path dock-split-edit? dock-split-weights dock-split? dock-tabs dock-tabs-panes dock-tabs-selected dock-tabs?)
  (only-in "drag.rkt" drag drag-data drag-data-files drag-data-text drag-data-value drag-data? drag? drop-action/c drop-event drop-event-action drop-event-actions drop-event-data drop-event-mods drop-event-x drop-event-y drop-event? drop-target drop-target?)
  (only-in "edit-menu.rkt" edit-commands edit-menu)
- (only-in "elements/button.rkt" button-text button-type)
- (only-in "elements/dock.rkt" dock dock-dividers dock-focus-pane! dock-pane-element dock-tab dock-tab-element dock-tab-type dock-tab? dock-type dock?)
- (only-in "elements/grid-view.rkt" grid-view grid-view-active-cell grid-view-begin-edit! grid-view-cancel-edit! grid-view-cell-rect grid-view-column-width grid-view-commit! grid-view-draft grid-view-editing? grid-view-left grid-view-scroll-to! grid-view-select! grid-view-selection grid-view-set-draft! grid-view-top grid-view-type grid-view-visible-rows grid-view?)
+ (only-in "elements/button.rkt" button-style-names button-text button-type)
+ (only-in "elements/dock.rkt" dock dock-dividers dock-focus-pane! dock-pane-element dock-tab dock-tab-element dock-tab-style-names dock-tab-type dock-tab? dock-type dock?)
+ (only-in "elements/grid-view.rkt" grid-view grid-view-active-cell grid-view-begin-edit! grid-view-cancel-edit! grid-view-cell-rect grid-view-column-width grid-view-commit! grid-view-draft grid-view-editing? grid-view-left grid-view-scroll-to! grid-view-select! grid-view-selection grid-view-set-draft! grid-view-style-names grid-view-top grid-view-type grid-view-visible-rows grid-view?)
  (only-in "elements/image.rkt" canvas canvas-type canvas? image image-type image?)
- (only-in "elements/list-view.rkt" column/c list-view list-view-expand! list-view-row-at list-view-row-rect list-view-rows list-view-scroll-to! list-view-select! list-view-top list-view-type list-view-visible-rows list-view? row-drop row-drop?)
+ (only-in "elements/list-view.rkt" column/c list-view list-view-expand! list-view-row-at list-view-row-rect list-view-rows list-view-scroll-to! list-view-select! list-view-style-names list-view-top list-view-type list-view-visible-rows list-view? popup-list-style-names row-drop row-drop? tab-list-style-names)
  (only-in "elements/popup.rkt" popup popup-content popup-shown? popup-type popup?)
- (only-in "elements/progress.rkt" progress progress-type progress?)
+ (only-in "elements/progress.rkt" progress progress-style-names progress-type progress?)
  (only-in "elements/reveal.rkt" reveal reveal-type reveal?)
  (only-in "elements/scroll-area.rkt" scroll-area scroll-area-offset scroll-area-offset-x scroll-area-scroll-to! scroll-area-type scroll-area?)
  (only-in "elements/signal-view.rkt" keyed-view signal-view signal-view-child signal-view-type signal-view?)
- (only-in "elements/slider.rkt" slider slider-type slider-value slider?)
+ (only-in "elements/slider.rkt" slider slider-style-names slider-type slider-value slider?)
  (only-in "elements/split-pane.rkt" split-pane split-pane-position split-pane-type split-pane?)
- (only-in "elements/stepper.rkt" stepper stepper-type stepper?)
- (only-in "elements/text-field.rkt" invalid invalid-message invalid? parse-with set-text-field-value! text-field text-field-check! text-field-enter-value! text-field-pending? text-field-problem text-field-reset! text-field-select-all! text-field-text text-field-type text-field-value text-field?)
+ (only-in "elements/stepper.rkt" stepper stepper-style-names stepper-type stepper?)
+ (only-in "elements/text-field.rkt" invalid invalid-message invalid? parse-with set-text-field-value! text-field text-field-check! text-field-enter-value! text-field-pending? text-field-problem text-field-reset! text-field-select-all! text-field-style-names text-field-text text-field-type text-field-value text-field?)
  (only-in "grid-source.rkt" cell-edit cell-edit-range cell-edit-text cell-edit? cell-selection column-letters grid-range grid-range-bottom grid-range-cells grid-range-contains? grid-range-count grid-range-left grid-range-right grid-range-top grid-range? grid-selection grid-selection-clamp grid-selection-column grid-selection-contains? grid-selection-end-column grid-selection-end-row grid-selection-range grid-selection-row grid-selection-single? grid-selection? grid-source grid-source-align grid-source-cell grid-source-cell-kind grid-source-column-label grid-source-columns grid-source-editable? grid-source-presents grid-source-revision grid-source-row-label grid-source-rows grid-source? items-grid-source vector-grid-source)
  (only-in "host/native/watchdog.rkt" current-watchdog-limit)
  (only-in "host/window.rkt" ask-choice call-after call-now call-soon choose-file datum->placement focus! host-screen host-screen-h host-screen-scale host-screen-w host-screen-work host-screen-x host-screen-y host-screen? open-window placement placement->datum placement-height placement-screen placement-state placement-width placement-x placement-y placement? request-clipboard-text screens set-app-name! set-clipboard-text! set-menu-bar! set-window-title! system-appearance wait-for-windows window-active? window-close! window-closed? window-content window-height window-placement window-request-close! window-resize! window-root window-set-fullscreen! window-to-front! window-width window?)
@@ -73,6 +73,7 @@
  auto
  bar-menu
  button
+ button-style-names
  button-text
  button-type
  button?
@@ -91,6 +92,7 @@
  cell-selection
  check-entry
  checkbox
+ checkbox-style-names
  checkbox?
  choice
  choice-entry
@@ -185,6 +187,7 @@
  dock-split?
  dock-tab
  dock-tab-element
+ dock-tab-style-names
  dock-tab-type
  dock-tab?
  dock-tabs
@@ -281,6 +284,7 @@
  grid-view-select!
  grid-view-selection
  grid-view-set-draft!
+ grid-view-style-names
  grid-view-top
  grid-view-type
  grid-view-visible-rows
@@ -298,6 +302,7 @@
  host-screen?
  icon
  icon-button
+ icon-button-style-names
  icon-button?
  image
  image-type
@@ -347,6 +352,7 @@
  list-view-rows
  list-view-scroll-to!
  list-view-select!
+ list-view-style-names
  list-view-top
  list-view-type
  list-view-visible-rows
@@ -360,6 +366,7 @@
  menu-separator
  menu-separator?
  menu-set-entries!
+ menu-style-names
  menu?
  motion-durations
  mutable-items
@@ -384,14 +391,17 @@
  placement?
  popup
  popup-content
+ popup-list-style-names
  popup-shown?
  popup-type
  popup?
  progress
+ progress-style-names
  progress-type
  progress?
  property
  px
+ radio-button-style-names
  radio-group
  radio-group-selection
  radio-group?
@@ -457,6 +467,7 @@
  signal-view?
  signal?
  slider
+ slider-style-names
  slider-type
  slider-value
  slider?
@@ -469,11 +480,13 @@
  stack?
  step-number
  stepper
+ stepper-style-names
  stepper-type
  stepper?
  submenu
  subscribe!
  switch
+ switch-style-names
  switch?
  system-appearance
  system-look
@@ -488,6 +501,7 @@
  tab
  tab-icon
  tab-label
+ tab-list-style-names
  tab-page
  tab?
  tabs
@@ -509,6 +523,7 @@
  text-field-problem
  text-field-reset!
  text-field-select-all!
+ text-field-style-names
  text-field-text
  text-field-type
  text-field-value
@@ -532,6 +547,7 @@
  theme?
  toolbar
  toolbar-separator
+ toolbar-style-names
  toolbar?
  transition
  transition?

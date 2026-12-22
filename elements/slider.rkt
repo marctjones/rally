@@ -13,7 +13,7 @@
 ;; Element style 'slider: the part 'track is the line, 'fill the line up to the thumb, 'thumb the thumb and its dot.
 (require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../private/range.rkt"
          "../semantics.rkt" "../input.rkt" "../controls/base.rkt")
-(provide slider slider-type
+(provide slider slider-type slider-style-names
          (contract-out
           [slider? (-> any/c boolean?)]
           [slider-value (-> slider? rational?)]
@@ -104,6 +104,7 @@
   (dot (look-ref knob 'foreground) (/ thumb 2)))
 
 (define-element slider
+  #:style-names (#:parts (track fill thumb))
   #:properties (append look-properties
                   (properties [value 0 paint accessibility #:contract rational?]
                               [min 0 paint accessibility #:contract rational?] [max 100 paint accessibility #:contract rational?]

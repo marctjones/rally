@@ -13,8 +13,10 @@
 ;; and it is the tooltip unless #:tooltip says otherwise. The element style 'icon-button styles it;
 ;; a toggle shows 'checked to its rules and reads as a toggle button.
 (require racket/contract/base "../private/element.rkt" "../action.rkt" (only-in "../menu-bar.rkt" menu-label-text) "../elements/text.rkt" "../elements/image.rkt"
-         "../elements/button.rkt" "base.rkt")
-(provide icon icon-button (contract-out [icon-button? (-> any/c boolean?)]))
+         "../elements/button.rkt" "../style.rkt" "base.rkt")
+(provide icon icon-button icon-button-style-names (contract-out [icon-button? (-> any/c boolean?)]))
+
+(define-style-names icon-button #:from button)
 
 (define icon-button
   (control-procedure 'icon-button button-type

@@ -46,7 +46,7 @@
          (only-in "../text-lib.rkt" grapheme-next grapheme-previous editor-state-text) (only-in "../text-view-state.rkt" word-range)
          (only-in "../action.rkt" edit/c) (only-in "../edit-menu.rkt" edit-menu edit-commands) (only-in "../look.rkt" focus-margin box-pad-x text-pad-y)
          "../controls/base.rkt")
-(provide (rename-out [make-text-field text-field]) text-field-type text-field?
+(provide (rename-out [make-text-field text-field]) text-field-type text-field-style-names text-field?
          (contract-out [text-field-value (-> text-field? any/c)]
                        [text-field-text (-> text-field? string?)]
                        [set-text-field-value! (-> text-field? any/c any)]
@@ -575,6 +575,7 @@
                                                        #:extend? #t))))))))
 
 (define-element text-field
+  #:style-names (#:parts (selection placeholder) #:states (invalid))
   #:keeps '(state for edited? problem scroll affinity)
   #:properties (append look-properties
                   (properties [value "" style paint accessibility] [obscured? #f paint accessibility #:contract boolean?] [line-breaks 'space paint #:contract (or/c 'space 'keep)] [placeholder "" paint accessibility #:contract string?]
