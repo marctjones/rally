@@ -2028,6 +2028,54 @@ their rows are drawn again.}
 @defproc[(items-reset! [m mutable-items?] [seq (or/c list? vector? treelist?)]) void?]{Replaces all
 the items.}
 
+@subsubsection{Items made from other items}
+What other toolkits call a filter or sort model. Each of these gives @tech{items} that follow their source: it tells
+its own changes from the source's, so a list over it keeps its selection and its place while the data is searched,
+sorted or added to. Nothing is computed until something reads the result, and they chain (rally #255).
+
+@defproc[(items-filter [keep? (or/c signal? (-> any/c any/c))] [xs items?]) items?]{The items of @racket[xs] that
+@racket[keep?] says yes to. An insert asks @racket[keep?] of the new items only, and one that keeps none is no change;
+an update that makes an item kept is an insert, and one that drops it a remove. @racket[keep?] may be a signal of a
+procedure (the text of a search field, mapped): when it changes every item is asked once, and what left and what came
+is told as removes and inserts, or, past 128 of them, as "read it all again". A list view then looks for the row that
+was at its top by its key, so a search leaves the reader where they were when that row is still there; the selection,
+a key, is kept in either case. A @racket[keep?] that raises leaves the result to be made again at the next read.
+
+@examples[#:eval ev
+(define numbers (mutable-items '(1 2 3 4)))
+(define evens (items-filter even? numbers))
+(items->list evens)
+(items-insert! numbers 0 6 7)
+(items->list evens)
+(items-changes-since evens 0)]}
+@defproc[(items-sort [less? (or/c signal? (-> any/c any/c any/c))] [xs items?] [#:key key (-> any/c any/c) values])
+         items?]{The items of @racket[xs] in the order of @racket[less?] on each one's @racket[(key item)]; equal ones
+are in the source's order. An insert goes to its place by binary search, an update whose key changed is a move, and
+a move in the source moves an item only among its equals. A change of more than 64 items at once is sorted again and
+told as "read it all again". @racket[less?] may be a signal of a procedure (a column heading's order): when it
+changes the items are sorted again.
+
+@examples[#:eval ev
+(define fruit (mutable-items '("pear" "apple")))
+(define sorted (items-sort string<? fruit))
+(items-append! fruit "fig")
+(items->list sorted)
+(items-changes-since sorted 0)]}
+@defproc[(items-map [f (-> any/c any/c)] [xs items?]) items?]{@racket[(f item)] for each item of @racket[xs], applied
+each time one is read. Its changes are the source's. Since two readings give two values, a list over it wants a
+@racket[#:key] that is the same for both.
+
+@examples[#:eval ev
+(items->list (items-map add1 (vector 1 2 3)))]}
+@defproc[(items-index-after [i exact-nonnegative-integer?] [change items-change?]) (or/c #f exact-nonnegative-integer?)]{
+Where the item that was at @racket[i] is after @racket[change], or @racket[#f] when the change removed it. For the
+author of a view or of items made from others, who is told several changes at once and reads the items as they are at
+last.
+
+@examples[#:eval ev
+(items-index-after 5 (items-change 'insert 2 3 #f))
+(items-index-after 5 (items-change 'remove 4 2 #f))]}
+
 @subsection{Grids}
 @defmodule[rally/elements/grid-view]
 @constructor-entry[(rally/elements/grid-view grid-view) ()
