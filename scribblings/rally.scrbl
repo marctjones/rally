@@ -1940,6 +1940,11 @@ application's, and its actions stay as they are: turn off with @racket[#:enabled
 @defproc[(window? [v any/c]) boolean?]{Whether @racket[v] is a window that @racket[open-window] gave. It says no more of
 itself than its title, when it is printed.
 
+A window is also an event for @racket[sync]. It is ready once the
+window has closed, whoever closed it, and its result is the window, so that any thread can wait for it alone or among other
+events: @racket[(sync window)], or @racket[(sync/timeout 5 window)] for five seconds at most. The thread that runs the loop
+must not wait so, since no window can close meanwhile.
+
 Closing a window that is closed does nothing. Every other function below that takes a window raises
 @racket[exn:fail:contract] for a closed one, but for @racket[window-closed?].}
 @defproc[(window-placement [window window?]) placement?]{Where @racket[window] is, to open it there again. Ask in its

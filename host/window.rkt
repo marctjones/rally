@@ -24,7 +24,7 @@
 ;; Windows are driven while wait-for-windows (or run-host-step!) runs on the thread that opened them.
 ;;
 ;; A window is a value of its own type, window?, which prints with its title. Closing one that is closed does nothing;
-;; every other operation on it is an error of whoever asks.
+;; every other operation on it is an error of whoever asks. It is an event, ready once the window has closed.
 ;;
 ;;   (current-host) -> 'cocoa, 'gtk, 'win32 or 'headless
 ;;   (set-event-wrapper! wrap)   each event, call-soon thunk, timer and tick runs as (wrap thunk): an

@@ -60,9 +60,12 @@
                        [following #:mutable]    ; what stops following its signals: thunks
                        least                    ; the smallest content it was opened with, a pair
                        [wanted #:mutable]      ; the size to get once it is neither maximized nor full screen, a pair, or #f
+                       gone                    ; a semaphore, posted when it has closed
                        [secure #:auto #:mutable])   ; (cons focused secure?) as the backend was last told, or #f: not secure
   #:auto-value #f
   ;; what a program holds as its window (host/window.rkt's window?): opaque, and it prints as one
+  ;; as an event it is ready once it has closed, for any number of threads, and gives itself
+  #:property prop:evt (lambda (nw) (wrap-evt (semaphore-peek-evt (native-window-gone nw)) (lambda (_) nw)))
   #:property prop:custom-write
   (lambda (nw out mode) (fprintf out "#<window: ~s~a>" (native-window-title nw) (if (native-window-closed? nw) " closed" ""))))
 ;; A popup of the backend's: its handle, what it was last placed by, its size and its frame bitmap.
@@ -189,7 +192,7 @@
   (define-values (cw ch) ((backend-window-size b) handle))
   (define scale ((backend-window-scale b) handle))
   (root-resize! r (points cw) (points ch) scale)
-  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate owner modal? 'default (hasheq) (now title) (now edited?) '() (cons least-w least-h) #f))
+  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate owner modal? 'default (hasheq) (now title) (now edited?) '() (cons least-w least-h) #f (make-semaphore 0)))
   (set-box! nw-box nw)
   (when (backend-popups b) (root-set-popup-host! r (popup-host-of nw (backend-popups b))))
   (hash-set! windows handle nw)
@@ -421,7 +424,8 @@
     (when s (detach-accessibility! s))
     (root-close! (native-window-root nw))
     ((backend-window-close! (native-window-backend nw)) (native-window-handle nw))
-    (hash-remove! windows (native-window-handle nw)))
+    (hash-remove! windows (native-window-handle nw))
+    (semaphore-post (native-window-gone nw)))
   (void))
 
 ;; As the person closes it (close box, Command-W, Quit). It stays when the program says no, or fails to say; else the

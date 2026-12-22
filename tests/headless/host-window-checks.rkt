@@ -136,6 +136,14 @@
     (check-exn #rx"open-window[?].*\"Gone\" closed" (lambda () (use! gone))))
   (check-exn exn:fail:contract? (lambda () (window-close! 'w))))
 
+(test-case "a window is an event that is ready once it has closed"
+  (define a (open-window (column (text "a")))) (define b (open-window (column (text "b")) #:owner a))
+  (define heard (for/list ([w (list a a b)]) (thread (lambda () (sync w)))))
+  (check-false (sync/timeout 0 a b))
+  (headless-close-box! a) (turns 2)
+  (check-eq? (sync/timeout 0 a) a) (check-eq? (sync/timeout 0 a) a) (check-eq? (sync/timeout 0 b) b)
+  (for ([t heard]) (check-not-false (sync/timeout 5 t))))
+
 (test-case "wait-for-answer runs the loop until the answer, and nests inside a handler"
   (define order '())
   (define outer
