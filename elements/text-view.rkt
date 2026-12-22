@@ -270,6 +270,8 @@
     (define-values (new tr*) (state-dispatch/filtered (transaction-start tr) tr))
     (when new
       (define before (view el))
+      (define old-sources (ref el 'sources))
+      (define old-dragged (ref el 'dragged))
       (define c (transaction-changes tr*))
       (moved! el c)
       (put! el 'document new)
@@ -285,10 +287,27 @@
       ;; the application hears of it before the caret is revealed, since new decorations may move the rows
       (set-uncontrolled! el 'document new)
       (run-callback! el 'on-change new tr*)
+      ;; What it stored may be another document than the edit made (#390). With the edit's text, the edit stands; with the
+      ;; text from before it, it was refused, and the view is as it was; with any other, the caret is where
+      ;; text-view-document's look at it has moved it.
+      (define text-now (editor-state-text (text-view-document el)))
+      (define outcome
+        (cond [(same-text? text-now (editor-state-text new)) 'taken]
+              [(same-text? text-now (editor-state-text (transaction-start tr*))) 'refused]
+              [else 'changed]))
+      (define next
+        (case outcome
+          [(taken) s]
+          [(refused)
+           (put! el 'sources old-sources)
+           (put! el 'dragged old-dragged)
+           (if sel (struct-copy text-view-state before [preedit #f]) before)]
+          [else (view el)]))
       (put! el 'view (struct-copy text-view-state before
-                                  [selection (selection-within (text-view-state-selection before) (editor-state-length (text-view-document el)))]))
-      (set-view! el s #:reveal? (and sel #t) #:edit? #t)
-      (completions-after-edit! el tr*))))
+                                  [selection (selection-within (text-view-state-selection before) (rope-length text-now))]))
+      (set-view! el next #:reveal? (and sel (not (eq? outcome 'refused))) #:edit? #t)
+      (unless (eq? outcome 'refused) (completions-after-edit! el tr*)))))
+(define (same-text? a b) (or (eq? a b) (and (= (rope-length a) (rope-length b)) (changes-empty? (changes-between a b)))))
 
 (define (text-view-dispatch! el tr) (dispatch! el tr))
 (define (text-view-select! el anchor caret)

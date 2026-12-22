@@ -2619,7 +2619,8 @@ either direction, and screen readers read its rows.
                    element?]{A view of @racket[document]. Each edit is reported to @racket[on-change] with the new document and the
 transaction that made it. Given a signal, the view shows the signal, so the caller stores the new document. Two views of
 one signal edit one text, each with its own caret, selection and scroll: a view given a document that it did not make
-moves its places by what changed.
+moves its places by what changed. A caller that does not store the new document has refused the edit, and the caret, the
+selection and the scroll are as they were before it.
 
 @racket[decorations] are this view's own (see @secref["text-decorations"]); what the document's extensions provide is
 shown in every view of it. Decorations that the application has not made anew after an edit move with the text

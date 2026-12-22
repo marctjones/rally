@@ -1582,7 +1582,7 @@ It signs nothing and takes no identity; the manual says how to. A program that w
   decides whether Rally needs them.
 - gui-easy's operators in a later `rally/compat`, and contacting gui-easy's authors before Rally is announced.
 
-Open from section 13: the shape of the picture value (13.3); the release numbers and when 1.0 is (13.1); whether to
+Open from section 13: the shape of the picture value (13.3); when 1.0 is (13.1); whether to
 ask Racket's maintainers if a callback may end its atomic mode (13.4, section 9).
 
 ## 13. Planned: the next expansion (approved 2026-12-22; not built)
@@ -1597,8 +1597,7 @@ the alternatives; this section is what they decide.
 
 ### 13.1 The releases
 
-Change first what is expensive to change later. The numbers are placeholders. Each release is a milestone in the
-issue tracker.
+Change first what is expensive to change later.
 
 | Release | What it is | Breaks programs? |
 | --- | --- | --- |
@@ -1607,10 +1606,23 @@ issue tracker.
 | 0.4 | Batteries: formatted clipboard, documents, files, notifications, tray, numbers and dates, touch | Little |
 | 0.5 | The kit: composed controls, command palette, undo beyond text, console and text view additions | Little; the command palette moves |
 | 0.6 | A door for models and scripts, documentation, installers | Little |
-| Track | Proven on three systems: Windows, a real Linux desktop, accessibility | No |
+| 0.7 | Windows and Linux brought up to the Mac: Skia drawing there, the Windows host's gaps (drag and drop, popups past the window's edge, submenus, high contrast), touch and pens, installers | Little; pixels change on Linux and Windows |
+| 0.8 | Speed: frame time, memory and start time measured in a real window, the slow paths fixed, Cairo removed | `RALLY_DRAWING` and the dependency on `draw-lib` go |
+| 0.9 | Every native library ships built, so an install needs no compiler; the manual is published | No |
+| Before 1.0 | Accessibility on three systems, the public names frozen, Rally listed in the package catalog, checks that need a person or a real machine | Not decided |
 
-After 0.6, with the track finished, Rally is a release candidate. Whether that is 1.0 is Marc's decision. There is no
-phone work; input events, frames and host services are shaped so that it stays possible.
+0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and each is a milestone of that name;
+the last row is the milestone "Rally: before 1.0". After 0.9 comes 0.10: Rally stays beta, and 1.0 is Marc's decision.
+
+Until the names are frozen (#388), a public name changes only to fix a real problem, and each change gets a line in
+`docs/MIGRATION.md`. That is a habit and no promise, so that Rackmac can move onto Rally. The names already `settled` in
+`tools/surface.rktd` keep section 13.2's promise; #388 settles the rest.
+
+Windows is built and checked on GitHub's build service, started from a tag (#371); Linux runs there only with a
+release. Nothing runs on a push. What a build service cannot show (a real mouse, touch, a screen reader read aloud,
+an input method used by a person) stays not verified until before 1.0.
+
+There is no phone work; input events, frames and host services are shaped so that it stays possible.
 
 ### 13.2 When each part of the API becomes a promise
 
