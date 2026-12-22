@@ -5,7 +5,7 @@
 (require
  (only-in "accessibility.rkt" accessibility-element accessibility-focus-id accessibility-node accessibility-node-action-names accessibility-node-actions accessibility-node-bounds accessibility-node-children accessibility-node-content accessibility-node-extras accessibility-node-id accessibility-node-ids accessibility-node-live accessibility-node-name accessibility-node-presents accessibility-node-read-content accessibility-node-read-text accessibility-node-relations accessibility-node-role accessibility-node-states accessibility-node-text accessibility-node-text-bounds accessibility-node-value accessibility-node? accessibility-nodes accessibility-root accessibility-tree accessibility-tree* element-semantics set-element-text-range! vnode vnode?)
  (only-in "action.rkt" action-check-now action-enabled-now? action-offered? action-ready? edits/c perform)
- (only-in "behavior.rkt" hold-behavior press-behavior roving-behavior roving-step type-ahead-behavior)
+ (only-in "behavior.rkt" hold-behavior press-behavior roving-behavior roving-step type-ahead-behavior zoom-behavior)
  (only-in "controls/base.rkt" control-procedure define-control draw-box! draw-focus-ring! draw-part! draw-text-in! element-look focused? look-properties look-ref ring-overflow)
  (only-in "controls/simple.rkt" draw-check-mark! draw-radio-mark! draw-switch-mark! draw-text! text-type)
  (only-in "cursor.rkt" cursor/c)
@@ -551,4 +551,5 @@
  wheel-phase/c
  wheel-step
  while-attached!
- wrap-row-type)
+ wrap-row-type
+ zoom-behavior)
