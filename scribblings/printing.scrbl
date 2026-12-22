@@ -1,0 +1,60 @@
+#lang scribble/manual
+@; Pages, PDF and the print dialog (rally #283). Included by rally.scrbl.
+@(require (for-label racket/base racket/contract/base rally rally/draw rally/test))
+
+@title[#:tag "printing"]{Printing}
+@declare-exporting[rally]
+@margin-note{Everything here may still change before the first stable release.}
+
+A tree of elements becomes pages of paper with @racket[paginate], and the system's own print dialog takes them:
+
+@racketblock[
+(define (print! w lines)
+  (define pages
+    (paginate (apply column (for/list ([l lines]) (text l #:wrap? #t)))
+              #:footer (lambda (n count) (text (format "~a of ~a" n count) #:align 'center))))
+  (unless (print-pages! w pages #:title "Report")
+    (write-file! "report.pdf" (lambda (out) (write-bytes (pages->pdf pages) out)))))]
+
+What is printed is a tree of its own, made for paper, and not the one in the window: an element has one place, and a page has no
+scroll bars. A view of rows that makes only the ones in sight, such as @racket[list-view], prints only those.
+
+@defproc[(paginate [view element?]
+                   [#:paper paper (or/c 'default 'a4 'a3 'a5 'letter 'legal (cons/c (and/c rational? positive?) (and/c rational? positive?))) 'default]
+                   [#:margins margins (and/c rational? (>=/c 0)) 54]
+                   [#:theme theme theme? light-theme]
+                   [#:header header (or/c #f (-> exact-positive-integer? exact-positive-integer? (or/c #f element?))) #f]
+                   [#:footer footer (or/c #f (-> exact-positive-integer? exact-positive-integer? (or/c #f element?))) #f])
+         (listof print-page?)]{The pages that @racket[view] fills. It is laid out as wide as the paper is between its margins and as
+high as it gets. A page ends above a line of text, a picture or a small shape that would not fit whole; only what is higher than
+a page is cut.
+
+A unit of the tree is a point, 72 to the inch, so text of the usual size is large on paper. @racket['default] is the size the print
+system starts with. A pair is a width and a height in points; the wider first makes a page that lies on its side. The margins are
+in points too, the same on every side. @racket[header] and @racket[footer] are given the number of a page, from 1, and how many
+there are, and what they answer goes in the middle of the upper and the lower margin.
+
+@racket[view] may be in no window, now; afterwards it may go in one. Pages are immutable values, so
+@racket[(append (paginate a) (paginate b))] starts @racket[b] on a new page.}
+
+@defproc[(print-pages! [window window?] [pages (and/c (listof print-page?) pair?)]
+                       [#:title title string? ""] [#:then then (-> boolean? any) void]) boolean?]{Shows the system's print dialog over
+@racket[window] and returns at once: @racket[#t], or @racket[#f] when the system has no such dialog, and then nothing happens. The
+dialog of GTK needs GTK 4.14. When the person has decided, @racket[then] is called with whether the pages were printed or
+saved. @racket[title] is the name of the job in the printer's queue.
+
+The dialog starts with the paper of the first page. Other paper chosen there makes the pages smaller, and does not lay them out again. On
+Windows a page goes to the printer as a picture, at most 300 dots to the inch.}
+
+@defproc[(pages->pdf [pages (and/c (listof print-page?) pair?)] [#:title title string? ""]) bytes?]{The bytes of a PDF with these
+pages, whose text can be searched and copied.}
+
+@defstruct*[print-page ([width (and/c rational? positive?)] [height (and/c rational? positive?)] [draw (-> gfx? any)])]{A page, in points.
+@racket[draw] paints it, with a unit of the @racket[gfx?] a point and the page's upper left corner at 0, 0. A program can make
+pages of its own, and mix them with those of @racket[paginate].}
+
+@section[#:tag "printing-in-a-test"]{In a test}
+@declare-exporting[rally/test]
+
+@defparam[current-print-answer answer (-> string? (listof print-page?) boolean?)]{What the
+headless host's print dialog answers for a title and pages. By default it is @racket[#f], as when the person cancels.}
