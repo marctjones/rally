@@ -29,6 +29,7 @@
                (column #:gap 6 (text-field "Inter") (text-field "12") (text-field "UTF-8")))
           the-list))
 
+(current-host-loop 'stepped)
 (define w (open-window tree #:title "Rally frame bench" #:width 900 #:height 640 #:theme light-theme))
 (define r (window-root w))
 

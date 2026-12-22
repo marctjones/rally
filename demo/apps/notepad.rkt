@@ -173,5 +173,5 @@
   (require racket/cmdline)
   (define path (command-line #:program "notepad" #:args ([file #f]) file))
   (set-app-name! "Notepad")
-  (void (open-notepad path))
+  (void (call-now (lambda () (open-notepad path))))
   (wait-for-windows))

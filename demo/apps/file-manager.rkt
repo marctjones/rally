@@ -241,7 +241,7 @@
   (define start (command-line #:program "file-manager" #:args ([folder (find-system-path 'home-dir)]) folder))
   (unless (directory-exists? start) (raise-user-error 'file-manager "there is no folder ~a" start))
   (set-app-name! "File Manager")
-  (void (open-file-manager start))
+  (void (call-now (lambda () (open-file-manager start))))
   (wait-for-windows))
 
 (module+ test

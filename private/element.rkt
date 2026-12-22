@@ -79,7 +79,7 @@
 ;; Each element has a process-unique id, also its accessibility node id, and a key for the view
 ;; layer's matching. The tree belongs to the interface thread.
 (require racket/list racket/string racket/contract/base (for-syntax racket/base racket/syntax)
-         "../property.rkt" "../geom.rkt" "../cursor.rkt" (only-in "../drag.rkt" drag? drop-target?) (only-in "../theme.rkt" theme?) (only-in "../paint.rkt" shadow?) "../signal.rkt" "../invoker.rkt" "../action.rkt" (only-in "../keys.rkt" key-spec/c) "../semantics.rkt" "constructor.rkt")
+         "../property.rkt" "../geom.rkt" "../cursor.rkt" (only-in "../drag.rkt" drag? drop-target?) (only-in "../theme.rkt" theme?) (only-in "../paint.rkt" shadow?) "../signal.rkt" "../invoker.rkt" "../action.rkt" (only-in "../keys.rkt" key-spec/c) "../semantics.rkt" "constructor.rkt" "interface-thread.rkt")
 (provide define-element properties (struct-out element-type-struct) base-type element-types run-callback!
          current-live-redefinition? element-type-replaced? refresh-type! set-element-made-hook! carry-state! own-signal!
          element? element-id (rename-out [type-of element-type]) element-key set-element-key! element-parent element-children
@@ -547,11 +547,13 @@
 (define (set-property! el name v)
   (define p (the-property el name))
   (unless (equal? (hash-ref (element-locals el) name none) v)
+    (check-thread! 'set-property! el)
     (set-local! el name v)
     (changed! el p)))
 (define (clear-property! el name)
   (define p (the-property el name))
   (when (hash-has-key? (element-locals el) name)
+    (check-thread! 'clear-property! el)
     (set-element-locals! el (hash-remove (element-locals el) name))
     (changed! el p)))
 
@@ -607,6 +609,7 @@
   (when owner (leave! child owner)))
 
 (define (insert-child! parent child i)
+  (check-thread! 'insert-child! parent)
   (check-free! 'insert-child! child parent)
   (define-values (before after) (split-at (element-children parent) i))
   (set-element-children! parent (append before (cons child after)))
@@ -614,11 +617,13 @@
   (invalidate! parent '(measure accessibility)))
 (define (append-child! parent child) (add-child! 'append-child! parent child))
 (define (add-child! who parent child)
+  (check-thread! who parent)
   (check-free! who child parent)
   (set-element-appended! parent (cons child (element-appended parent)))
   (adopt! parent child)
   (invalidate! parent '(measure accessibility)))
 (define (remove-child! parent child)
+  (check-thread! 'remove-child! parent)
   (unless (eq? (element-parent child) parent)
     (raise-arguments-error 'remove-child! "the element is not in that container" "element" child "container" parent))
   (orphan! child)
@@ -637,6 +642,7 @@
 ;; The same for a layout that is still gathering its children, since it has to have them to know which it wants: what
 ;; carry-state! has for them waits until it has them all, and says so with set-children!.
 (define (replace-children! parent children)
+  (check-thread! 'set-children! parent)
   (define old (element-children parent))
   (unless (and (= (length old) (length children)) (andmap eq? old children))
     (define staying (for/hasheq ([c (in-list children)]) (values c #t)))
@@ -674,6 +680,9 @@
 ;; be up to date before it is laid out. An application's work (while-attached!) waits until the
 ;; frame's layout is done, so an element that was only moved never notices.
 (define (attached? el) (and (element-owner (element-root el)) #t))
+;; A tree that shows somewhere is changed on the interface thread alone. One that is still being built is its maker's.
+(define (check-thread! who el)
+  (unless (or (on-interface-thread?) (not (attached? el))) (check-interface-thread who)))
 
 ;; start: begins what el follows under this key and gives the procedure that ends it.
 (struct link (start [stop #:mutable]))

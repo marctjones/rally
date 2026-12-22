@@ -228,5 +228,5 @@
   (require racket/cmdline)
   (define path (command-line #:program "cardfile" #:args ([file #f]) file))
   (set-app-name! "Cardfile")
-  (void (open-cardfile path))
+  (void (call-now (lambda () (open-cardfile path))))
   (wait-for-windows))

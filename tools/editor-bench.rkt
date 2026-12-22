@@ -57,6 +57,7 @@
 (define (percentile l p) (list-ref l (min (sub1 (length l)) (inexact->exact (floor (* p (length l)))))))
 (define (now) (current-inexact-milliseconds))
 
+(current-host-loop 'stepped)
 (define (run name text part prepare)
   (define e (make-editor))
   (editor-open! e #:text text)

@@ -132,7 +132,7 @@
   ("host/native/watchdog.rkt" "watchdog(\\?|-.*!)$|^make-" internal)
   ("host/window.rkt" "^headless-" rally/test settled)
   ("host/window.rkt" "^current-(choice-answer|file-choice)$" rally/test settled)
-  ("host/window.rkt" "^(run-host-step!|window-run-frame!|wait-for-answer)$" rally/test settled)
+  ("host/window.rkt" "^(current-host-loop|run-host-step!|window-run-frame!|wait-for-answer)$" rally/test settled)
   ("host/window.rkt" "^(set-event-wrapper!|current-event-wrapper|current-host|root-window-title)$" internal)
   ;; a root: an application focuses and asks for the root; the rest is for element authors and tests
   ("root.rkt" "^(root-focused|element-root-of|root[?])$" rally rally/element rally/test settled)

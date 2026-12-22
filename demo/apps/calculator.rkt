@@ -155,7 +155,7 @@
 
 (module+ main
   (set-app-name! "Calculator")
-  (void (open-calculator))
+  (void (call-now open-calculator))
   (wait-for-windows))
 
 (module+ test

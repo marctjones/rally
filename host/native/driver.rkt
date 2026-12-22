@@ -24,8 +24,15 @@
 ;;   (native-window-set-title! w s)   the title bar's text
 ;;   (native-window-resize! w width height)   its content's size; #f for one is what the tree takes by itself (root.rkt's
 ;;       root-natural-size). One that is maximized or fills the display gets it when it goes back
-;;   (native-host-run! b)    runs the loop on this thread until b's last window closes
+;;   The loop. One thread turns it, the interface thread (private/interface-thread.rkt). By default that is whoever calls the
+;;   next two; after native-host-own-loop! it is a thread of the driver's
+;;   (native-host-run! b)    returns when b's last window has closed: runs the loop on this thread till then, or, where the
+;;       loop has a thread of its own, waits
 ;;   (native-host-step! b #:timeout s)  one turn of it;  (open-windows b)
+;;   (native-host-own-loop! b)   from now on b's loop runs on a thread of its own, which native-host-call starts when it is
+;;       first needed. What a callback raises there is reported, and the loop goes on
+;;   (native-host-call b thunk) -> what thunk returns   thunk runs on the interface thread: at once if this is that thread, or
+;;       can be; else at the loop's next turn, with this thread's parameters, while this thread waits. What it raises is raised here
 ;;   (native-host-queue! b thunk)   run thunk on the host's thread at the loop's next turn, or a later one when
 ;;                                  what was queued before it takes that turn's share
 ;;   (native-host-after! b ms thunk) -> cancel   run thunk once, ms from now (cancel: a thunk)
@@ -39,14 +46,15 @@
 ;;       dismissed, on the host's thread. For w a backend, it stands alone, as a dialog does
 ;;   (native-host-wait b start) -> v   start: (done -> any); runs b's loop until (done v) is
 ;;       called, then returns v. The modal pattern (an alert's answer, before Quit goes on); it may
-;;       be called from a handler the loop is running, and nests.
+;;       be called from a handler the loop is running, and nests. On another thread it waits, and start runs in the loop
 ;;   (native-window-frame-times w)  milliseconds of the last frames (style, layout, paint, present),
 ;;                                  newest first, for the frame-time comparison
 ;;
 ;; Frames: a root asks for a frame (its #:request-frame), the driver asks the backend once
 ;; (window-request-frame!), and the backend's frame clock answers with a host-frame event, so a
 ;; burst of input costs one frame per vsync.
-(require racket/contract/base racket/list racket/math racket/class racket/draw
+(require racket/contract/base racket/list racket/math racket/class racket/draw ffi/unsafe/custodian
+         "../../private/interface-thread.rkt"
          "../../action.rkt" "../../invoker.rkt" "../../signal.rkt" "../../system-look.rkt" "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt" "../../drag.rkt"
          (only-in "../../keys.rkt" current-key-os)
          "../../accessibility-bridge.rkt" (only-in "../../accessibility.rkt" element-semantics) (only-in "../../semantics.rkt" semantics-states) (only-in "../../input.rkt" set-system-clipboard! clipboard) "../../private/surface-bitmap.rkt" "backend.rkt" "placement.rkt" "watchdog.rkt")
@@ -60,8 +68,9 @@
                        [following #:mutable]    ; what stops following its signals: thunks
                        least                    ; the smallest content it was opened with, a pair
                        [wanted #:mutable]      ; the size to get once it is neither maximized nor full screen, a pair, or #f
-                       settings                ; the parameterization it was opened with, which its callbacks run in
+                       settings                ; the parameters it was opened with, which its callbacks run in
                        gone                    ; a semaphore, posted when it has closed
+                       [kept #:auto #:mutable]      ; what its custodian knows it by
                        [secure #:auto #:mutable])   ; (cons focused secure?) as the backend was last told, or #f: not secure
   #:auto-value #f
   ;; what a program holds as its window (host/window.rkt's window?): opaque, and it prints as one
@@ -103,6 +112,8 @@
   [native-host-run! (->* (backend?) (#:until (-> boolean?)) void?)]
   [native-host-step! (->* (backend?) (#:timeout (or/c #f (>=/c 0))) void?)]
   [open-windows (-> backend? (listof native-window?))]
+  [native-host-own-loop! (-> backend? void?)]
+  [native-host-call (-> backend? (-> any) any)]
   [native-host-queue! (-> backend? (-> any) void?)]
   [native-host-after! (-> backend? (>=/c 0) (-> any) (-> void?))]
   [native-screens (-> backend? (listof host-screen?))]
@@ -126,8 +137,8 @@
 ;; the whole view.
 (define (points v) (max 1 (exact-ceiling v)))
 
-;; handle -> native-window, for the windows open in this process
-(define windows (make-hasheq))
+;; handle -> native-window, for the windows open in this process. Replaced whole, by the interface thread; any may read it.
+(define windows (hasheq))
 (define started (make-hasheq))   ; backend -> #t once started
 
 ;; What the desktop says of looks: backend -> a signal of it, so what is computed from it follows its changes.
@@ -193,10 +204,10 @@
   (define-values (cw ch) ((backend-window-size b) handle))
   (define scale ((backend-window-scale b) handle))
   (root-resize! r (points cw) (points ch) scale)
-  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate owner modal? 'default (hasheq) (now title) (now edited?) '() (cons least-w least-h) #f (current-parameterization) (make-semaphore 0)))
+  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate owner modal? 'default (hasheq) (now title) (now edited?) '() (cons least-w least-h) #f (settings-now) (make-semaphore 0)))
   (set-box! nw-box nw)
   (when (backend-popups b) (root-set-popup-host! r (popup-host-of nw (backend-popups b))))
-  (hash-set! windows handle nw)
+  (set! windows (hash-set windows handle nw))
   (root-set-drag-out! r (lambda (d) (hand-out! nw d)))
   (attach-bridge! nw)
   (when modal?
@@ -209,7 +220,18 @@
   (when (native-window-edited? nw) (show-edited! nw))
   (when (now file) (show-file! nw (now file)))
   (request! nw)
+  (keep-in-custodian! nw)
   nw)
+
+;; A window is its opener's custodian's, whose shutdown closes it. That is told in atomic mode, on any thread, so it only
+;; queues the close.
+(define (keep-in-custodian! nw)
+  (define (close-soon! nw) (queue! (native-window-backend nw) (job #f (lambda () (native-window-close! nw)))))
+  (define kept (register-custodian-shutdown nw close-soon!))
+  (unless kept
+    (native-window-close! nw)
+    (raise-arguments-error 'open-window "the custodian is shut down" "custodian" (current-custodian)))
+  (set-native-window-kept! nw kept))
 
 ;; The size to open at and the smallest, where 'content is what r's tree takes by itself: at the width that is given, if one
 ;; is. No more than is free of the display; what has no end of its own, as a drawing that takes all there is, gets the usual size.
@@ -425,7 +447,8 @@
     (when s (detach-accessibility! s))
     (root-close! (native-window-root nw))
     ((backend-window-close! (native-window-backend nw)) (native-window-handle nw))
-    (hash-remove! windows (native-window-handle nw))
+    (set! windows (hash-remove windows (native-window-handle nw)))
+    (when (native-window-kept nw) (unregister-custodian-shutdown nw (native-window-kept nw)))
     (semaphore-post (native-window-gone nw)))
   (void))
 
@@ -594,22 +617,24 @@
 ;; Each box is swapped whole. A lock would be left held by a thread that is killed inside it, as a
 ;; view's threads are when it leaves its window (rally #140), and the loop would wait for it for ever.
 ;; ready: the thunks a turn took and had no time for, oldest first. Only the host's thread has to do with it.
-;; watchdog: told when that thread works and when it waits. settings: while the loop turns, the parameterization that it was
-;; entered in; a loop inside a callback turns in it too.
-;; A thunk is kept as a job, which also has the settings of who gave it, or #f for the loop's own work.
+;; watchdog: told when that thread works and when it waits. settings: while the loop turns, the parameters that it was
+;; entered with; a loop inside a callback turns in them too. own?: whether the loop has a thread of its own.
+;; A thunk is kept as a job, which also has the settings of who gave it, or #f for the loop's own work. A call is a job
+;; whose giver waits for it, as if it ran there: no event, so not wrapped, and it catches what is raised itself.
 (struct job (settings thunk))
-(struct work (queue timers wake [ready #:mutable] watchdog [settings #:mutable]))
+(struct call job ())
+(struct work (queue timers wake [ready #:mutable] watchdog [settings #:mutable] [own? #:mutable]))
 (define works (box (hasheq)))
 (define (work-of b)
   (or (hash-ref (unbox works) b #f)
-      (begin (swap! works (lambda (h) (if (hash-ref h b #f) h (hash-set h b (work (box '()) (box '()) (make-semaphore 0) '() (make-watchdog) #f)))))
+      (begin (swap! works (lambda (h) (if (hash-ref h b #f) h (hash-set h b (work (box '()) (box '()) (make-semaphore 0) '() (make-watchdog) #f #f)))))
              (work-of b))))
 ;; Puts (f v) in place of v, and gives v.
 (define (swap! bx f)
   (define old (unbox bx))
   (if (box-cas! bx old (f old)) old (swap! bx f)))
 
-(define (native-host-queue! b thunk) (queue! b (job (current-parameterization) thunk)))
+(define (native-host-queue! b thunk) (queue! b (job (settings-now) thunk)))
 (define (queue! b j)
   (define w (work-of b))
   (swap! (work-queue w) (lambda (q) (cons j q)))
@@ -617,7 +642,7 @@
 
 (define (native-host-after! b ms thunk)
   (define w (work-of b))
-  (define t (mcons (+ (current-inexact-milliseconds) ms) (job (current-parameterization) thunk)))
+  (define t (mcons (+ (current-inexact-milliseconds) ms) (job (settings-now) thunk)))
   (swap! (work-timers w) (lambda (ts) (cons t ts)))
   (semaphore-post (work-wake w))
   (lambda () (swap! (work-timers w) (lambda (ts) (remq t ts))) (void)))
@@ -648,13 +673,16 @@
   (let loop ()
     (define j (next-work! w))
     (when j
-      (run-job j)
+      (run-job w j)
       (when (< (current-inexact-milliseconds) until) (loop))))
   (define now (current-inexact-milliseconds))
   (define (due? t) (<= (mcar t) now))
   (define due (filter due? (swap! (work-timers w) (lambda (ts) (filter-not due? ts)))))
-  (for ([t (in-list (sort due < #:key mcar))]) (run-job (mcdr t))))
-(define (run-job j) (run-event (job-settings j) (lambda () (perform (job-thunk j)))))
+  (for ([t (in-list (sort due < #:key mcar))]) (run-job w (mcdr t))))
+(define (run-job w j)
+  (if (call? j)
+      (in-settings (job-settings j) (job-thunk j))
+      (run-event w (job-settings j) (lambda () (perform (job-thunk j))))))
 
 (define (next-timer b)
   (for/fold ([d #f]) ([t (in-list (unbox (work-timers (work-of b))))])
@@ -665,7 +693,7 @@
 ;; thunk that whoever asked had queued.
 (define (native-request-clipboard-text b on-text)
   (define asking? #t)
-  (define settings (current-parameterization))
+  (define settings (settings-now))
   ((backend-request-clipboard-text! b)
    (lambda (s) (if asking? (on-text s) (queue! b (job settings (lambda () (on-text s)))))))
   (set! asking? #f))
@@ -673,20 +701,22 @@
 ;; token -> on-done, for the dialogs that are open, each to run in the settings of who asked
 (define choosers (make-hasheq))
 (define (await-answer! token on-done)
-  (define settings (current-parameterization))
+  (define settings (settings-now))
   (hash-set! choosers token (lambda (v) (in-settings settings (lambda () (perform on-done v))))))
 (define (answer! token v)
   (define k (hash-ref choosers token void))
   (hash-remove! choosers token)
   (k v))
 (define (dialog-owner w)
+  ;; it may have closed since the thread that asks looked
+  (when (and (native-window? w) (native-window-closed? w)) (raise-arguments-error 'dialog "the window is closed" "window" w))
   (cond [(native-window? w) (values (native-window-backend w) (native-window-handle w))]
         [else (ensure-started! w) (values w #f)]))
 (define (native-window-choose-file! w mode on-done #:title [title #f] #:directory [dir #f] #:name [name #f]
                                     #:filters [filters '()] #:multiple? [multiple? #f])
   (define token (gensym 'choose))
-  (await-answer! token on-done)
   (define-values (b handle) (dialog-owner w))
+  (await-answer! token on-done)
   ((backend-choose-file! b) handle mode title (and dir (path->string (path->complete-path dir))) name filters
                             (and multiple? (eq? mode 'open)) token)
   (void))
@@ -696,24 +726,74 @@
   (unless (<= 1 (length buttons) 3)
     (raise-argument-error 'native-window-ask-choice! "a list of 1 to 3 button labels" buttons))
   (define token (gensym 'ask))
-  (await-answer! token on-done)
   (define-values (b handle) (dialog-owner w))
+  (await-answer! token on-done)
   ((backend-ask-choice! b) handle message detail buttons (and default (< default (length buttons)) default) title token)
   (void))
 
-;; A nested loop: each turn may run handlers that call native-host-wait again; each returns when
+;; On the interface thread a nested loop: each turn may run handlers that call native-host-wait again; each returns when
 ;; its own done has been called, innermost first.
 (define (native-host-wait b start)
   (define answer #f)
-  (define answered? #f)
-  (start (lambda (v) (set! answer v) (set! answered? #t) (void)))
-  (let loop ()
-    (unless answered?
-      (native-host-step! b #:timeout 0.05)
-      (loop)))
+  (define answered (make-semaphore 0))
+  (define (done v) (set! answer v) (semaphore-post answered))
+  (cond
+    [(here? b)
+     (start done)
+     (let loop ()
+       (unless (semaphore-try-wait? answered)
+         (native-host-step! b #:timeout 0.05)
+         (loop)))]
+    [else
+     (native-host-call b (lambda () (start done)))
+     (semaphore-wait answered)])
   answer)
 
 ;; ---- the loop -------------------------------------------------------------------------------
+
+;; Whether this thread is the interface thread, or becomes it by asking: where a program turns the loop itself, the first
+;; thread to use the host is.
+(define (here? b)
+  (if (work-own? (work-of b))
+      (eq? (interface-thread) (current-thread))
+      (claim-interface-thread!)))
+
+(define (native-host-own-loop! b) (set-work-own?! (work-of b) #t))
+
+;; Of several that are started at once one gets to be the interface thread, and the others end. It has the parameters of
+;; whoever needed it first, and no program's custodian.
+(define (start-loop! b)
+  (parameterize ([current-custodian host-custodian])
+    (thread (lambda ()
+              (when (claim-interface-thread!)
+                (let loop ()
+                  (reporting (lambda () (native-host-step! b)))
+                  (loop))))))
+  (void))
+;; What thunk raises is reported as an error in a thread is, and goes no further.
+(define (reporting thunk) (call-with-continuation-prompt thunk))
+
+(define (native-host-call b thunk)
+  (cond
+    [(here? b) (thunk)]
+    [else
+     (unless (interface-thread) (start-loop! b))
+     (define state (box 'waiting))      ; then 'taken, or 'given-up when the caller was broken off before that
+     (define answered (make-semaphore 0))
+     (define answer (lambda () (error 'call-now "the thunk was jumped out of")))
+     (define (run!)
+       (when (box-cas! state 'waiting 'taken)
+         (dynamic-wind
+          void
+          (lambda ()
+            (set! answer (with-handlers ([void (lambda (e) (lambda () (raise e #t)))])
+                           (call-with-values thunk (lambda vs (lambda () (apply values vs)))))))
+          (lambda () (semaphore-post answered)))))
+     (queue! b (call (settings-now) run!))
+     (dynamic-wind void
+                   (lambda () (semaphore-wait answered))
+                   (lambda () (box-cas! state 'waiting 'given-up)))
+     (answer)]))
 
 (define (next-deadline b)
   (for/fold ([d #f]) ([nw (in-list (open-windows b))])
@@ -723,11 +803,17 @@
 ;; One turn: wait for the backend or the earliest deadline (or timeout seconds), then run both.
 (define (native-host-step! b #:timeout [timeout #f])
   (define w (work-of b))
+  (unless (interface-thread) (set-work-settings! w #f))   ; the thread that turned it may have been killed at it
   (define outer (work-settings w))
+  (unless (eq? (interface-thread) (current-thread))
+    (when (or (work-own? w) outer)
+      (raise-arguments-error 'run-host-step! (if (work-own? w) "the host's loop has a thread of its own" "another thread turns the loop")
+                             "this thread" (current-thread)))
+    (take-interface-thread!))
   (if outer
       (in-settings outer (lambda () (turn! b w timeout #:within? #t)))
       (dynamic-wind
-       (lambda () (set-work-settings! w (current-parameterization)))
+       (lambda () (set-work-settings! w (settings-now)))
        (lambda () (turn! b w timeout #:within? #f))
        (lambda () (set-work-settings! w #f)))))
 ;; within?: whether this turn is inside another's work (native-host-wait)
@@ -746,12 +832,12 @@
 (define (take-turn! b w)
   (for ([e (in-list ((backend-pump! b)))])
     (define nw (window-of (event-window e)))
-    (run-event (and nw (native-window-settings nw)) (lambda () (dispatch! b e))))
+    (run-event w (and nw (native-window-settings nw)) (lambda () (dispatch! b e))))
   (run-work! b)
   (define now (current-inexact-milliseconds))
   (for ([nw (in-list (open-windows b))])
     (define x (root-next-deadline (native-window-root nw)))
-    (when (and x (<= x now)) (run-event (native-window-settings nw) (lambda () (root-tick! (native-window-root nw) now)))))
+    (when (and x (<= x now)) (run-event w (native-window-settings nw) (lambda () (root-tick! (native-window-root nw) now)))))
   (for ([nw (in-list (open-windows b))]) (update-secure-input! nw)))
 
 ;; ---- in whose settings a callback runs ------------------------------------------------------
@@ -759,20 +845,46 @@
 ;; A callback sees the parameters of the code that gave it, not those of the thread that runs the loop: a window's are those
 ;; that open-window was called in; a queued thunk's, a timer's and a dialog's answer those of the call that gave them. The
 ;; loop's own work has the loop's.
+;;
+;; A parameterization says which cell each parameter is in, and what a cell holds is each thread's own. The giver may be
+;; another thread than the loop's, so the settings have what its cells held as well. What a callback itself sets, without
+;; parameterize, stays set for the callbacks that have the same settings.
 
-(define (in-settings settings thunk) (if settings (call-with-parameterization settings thunk) (thunk)))
+(struct settings (parameters [cells #:mutable]))
+(define (settings-now) (settings (current-parameterization) (current-preserved-thread-cell-values)))
+(define (in-settings s thunk)
+  (define here #f)
+  (if s
+      (dynamic-wind
+       (lambda ()
+         (set! here (current-preserved-thread-cell-values))
+         (current-preserved-thread-cell-values (settings-cells s)))
+       (lambda () (call-with-parameterization (settings-parameters s) thunk))
+       (lambda ()
+         (set-settings-cells! s (current-preserved-thread-cell-values))
+         (current-preserved-thread-cell-values here)))
+      (thunk)))
 (define (perform-for nw #:default [default (void)] f . args)
   (in-settings (native-window-settings nw) (lambda () (apply perform #:default default f args))))
 
 ;; How each event, queued thunk, timer and animation tick runs: ((current-event-wrapper) thunk), with the parameter as it is
 ;; in those settings. An application sets it to run them outside whatever its own code was doing when it entered the loop: a
-;; command that waits on a dialog runs the loop, and a click then is the person's, not that command's.
+;; command that waits on a dialog runs the loop, and a click then is the person's, not that command's. What one raises ends a
+;; loop that a program turns, and is that program's; a loop on a thread of its own reports it and goes on.
 (define current-event-wrapper (make-parameter (lambda (thunk) (thunk)) #f 'current-event-wrapper))
-(define (run-event settings thunk) (in-settings settings (lambda () ((current-event-wrapper) thunk))))
+(define (run-event w s thunk)
+  (define (run) (in-settings s (lambda () ((current-event-wrapper) thunk))))
+  (if (work-own? w) (reporting run) (run)))
 
 (define (open-windows b)
   (for/list ([nw (in-hash-values windows)] #:when (eq? (native-window-backend nw) b)) nw))
 (define (native-host-run! b #:until [done? (lambda () (null? (open-windows b)))])
+  (if (or (here? b) (not (work-own? (work-of b))))
+      (turn-until! b done?)
+      (let loop ()
+        (define open (open-windows b))
+        (unless (or (null? open) (done?)) (apply sync open) (loop)))))
+(define (turn-until! b done?)
   (dynamic-wind
    void
    (lambda () (let loop () (unless (done?) (native-host-step! b) (loop))))

@@ -10,7 +10,7 @@
 ;;   (watchdog-work! d) (watchdog-rest! d)    the calling thread begins a stretch of work, or waits for events from now on
 ;;
 ;; It sees what Racket's scheduler can see. A foreign call that does not return stops this thread too, and is not reported.
-(require racket/contract/base racket/string ffi/unsafe/custodian)
+(require racket/contract/base racket/string "../../private/interface-thread.rkt")
 (provide (contract-out
           [current-watchdog-limit (parameter/c (or/c #f (and/c real? positive?)))]
           [make-watchdog (-> watchdog?)]
@@ -38,7 +38,7 @@
   (when limit
     (unless (watchdog-watcher d)
       ;; of no program's custodian: it outlives whoever opened the first window
-      (set-watchdog-watcher! d (parameterize ([current-custodian (make-custodian-at-root)]) (thread (lambda () (watch d))))))
+      (set-watchdog-watcher! d (parameterize ([current-custodian host-custodian]) (thread (lambda () (watch d))))))
     (when (watchdog-asleep? d)
       (set-watchdog-asleep?! d #f)
       (semaphore-post (watchdog-wake d)))))

@@ -159,5 +159,5 @@
 
 (module+ main
   (set-app-name! "Tasks")
-  (void (open-tasks))
+  (void (call-now open-tasks))
   (wait-for-windows))

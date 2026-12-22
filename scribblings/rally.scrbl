@@ -16,7 +16,7 @@
                      (only-in rally/pango-text current-text-shaper pango-shaper)
                      (only-in rally/host/native/backend backend backend? backend-name backend-start! backend-event-evt backend-pump! backend-open-window backend-window-present! backend-window-size backend-window-scale backend-window-set-title! backend-window-close! backend-window-request-frame! backend-window-set-input-rect! backend-window-set-input-enabled! backend-window-set-menu-bar! backend-window-attach-accessibility! backend-set-clipboard-text! backend-appearance backend-choose-file! backend-ask-choice! backend-screens backend-window-set-fullscreen! backend-window-set-cursor! backend-request-clipboard-text! backend-window-placement backend-window-to-front! backend-window-begin-drag! backend-window-answer-drag! backend-popups backend-window-set-edited! backend-window-set-file! backend-window-resize! popup-surfaces popup-surfaces? popup-surfaces-room popup-surfaces-open! popup-surfaces-place! popup-surfaces-position popup-surfaces-present! popup-surfaces-close! make-window-options window-options window-options? window-options-title window-options-width window-options-height window-options-x window-options-y window-options-screen window-options-maximized? window-options-min-width window-options-min-height window-options-resizable? window-options-owner window-options-modal? window-options-icon window-options-place? frame/c host-event? host-pointer host-pointer? host-pointer-window host-pointer-type host-pointer-x host-pointer-y host-pointer-button host-pointer-clicks host-pointer-mods host-wheel host-wheel? host-wheel-window host-wheel-x host-wheel-y host-wheel-dx host-wheel-dy host-wheel-mods host-key host-key? host-key-window host-key-type host-key-key host-key-mods host-text host-text? host-text-window host-text-type host-text-text host-text-start host-text-length host-resize host-resize? host-resize-window host-resize-w host-resize-h host-resize-scale host-frame host-frame? host-frame-window host-close host-close? host-close-window host-focus host-focus? host-focus-window host-focus-in? host-appearance host-appearance? host-appearance-look host-menu host-menu? host-menu-window host-menu-id host-accessibility-action host-accessibility-action? host-accessibility-action-window host-accessibility-action-id host-accessibility-action-action host-accessibility-action-arg host-file-chosen host-file-chosen? host-file-chosen-window host-file-chosen-token host-file-chosen-paths host-choice-made host-choice-made? host-choice-made-window host-choice-made-token host-choice-made-index host-drag-over host-drag-over? host-drag-over-window host-drag-over-x host-drag-over-y host-drag-over-data host-drag-over-actions host-drag-over-mods host-drag-leave host-drag-leave? host-drag-leave-window host-drop host-drop? host-drop-window host-drop-x host-drop-y host-drop-data host-drop-actions host-drop-mods host-drag-ended host-drag-ended? host-drag-ended-window host-drag-ended-action host-popup-moved host-popup-moved? host-popup-moved-window host-popups-dismissed host-popups-dismissed? host-popups-dismissed-window)
                      (only-in rally/host/native/placement fit-window placement-screen-index centred-in)
-                     (only-in rally/host/native/driver open-native-window native-window? native-window-root native-window-handle open-windows can-close/c native-window-request-close! native-window-resize! native-window-close! native-window-title native-window-set-title! native-window-render! native-window-placement native-window-to-front! native-window-frame-times native-host-run! native-host-step! native-host-wait native-host-queue! native-host-after! native-window-choose-file! native-window-ask-choice! native-set-clipboard-text! native-screens native-system-look native-request-clipboard-text)
+                     (only-in rally/host/native/driver open-native-window native-window? native-window-root native-window-handle open-windows can-close/c native-window-request-close! native-window-resize! native-window-close! native-window-title native-window-set-title! native-window-render! native-window-placement native-window-to-front! native-window-frame-times native-host-run! native-host-own-loop! native-host-call native-host-step! native-host-wait native-host-queue! native-host-after! native-window-choose-file! native-window-ask-choice! native-set-clipboard-text! native-screens native-system-look native-request-clipboard-text)
                      (only-in rally/host/native/test-backend make-test-backend)
                      (only-in rally/accessibility-bridge attach-accessibility! detach-accessibility! accessibility-session? accessibility-update accessibility-update? accessibility-update-nodes accessibility-update-removed accessibility-update-focus accessibility-update-root accessibility-update-announcements accessibility-update-live window-node accessibility-session-node accessibility-action!)
                      (only-in rally/host/native/accesskit accesskit-available? make-accesskit-adapter accesskit-set-window-focused! accesskit-close! update->json role->accesskit action-argument)
@@ -111,7 +111,7 @@ observers of @racket[s], unless @racket[v] is the same as the value it replaces.
 @racket[(f (signal-peek s))].}
 @defproc[(signal-post! [s writable-signal?] [v any/c]) void?]{Sets @racket[s] from another thread:
 the change is queued, and the interface's thread makes what is queued as one transaction. Of several values posted to one
-signal before that, the last counts, so a thread may post as fast as it likes. The other procedures here belong to the interface's thread.}
+signal before that, the last counts, so a thread may post as fast as it likes. The other procedures here belong to the interface's thread: once a window is open, setting a signal on another thread is an error that says so.}
 @defproc[(computed [thunk (-> any/c)] [#:name name (or/c #f symbol? string?) #f]
                    [#:equal? same? (-> any/c any/c any/c) equal?]) signal?]{A read-only signal whose
 value is @racket[(thunk)]. It depends on exactly the signals the last call read. It is lazy: a change
@@ -1850,8 +1850,32 @@ environment variable @envvar{RALLY_HOST} names another than the default. The hos
 and only its modules are loaded. The native hosts on macOS and Windows cannot run in a process that has loaded
 @tt{racket/gui}, and say so.
 
-Open the windows and then call @racket[wait-for-windows], on one thread. Everything a host calls, such as an action, a
-timer or an answer, runs on that thread. One that raises is reported on the error port, and the program goes on.
+The first window starts Rally's loop on a thread of its own, the @deftech{interface thread}. A window lives from
+@racket[open-window] on, while the program goes on: at a prompt of @exec{racket}, which stays free, or in a server. Everything a
+host calls, such as an action, a timer or an answer, runs on the interface thread. One that raises is reported on the error
+port, and the loop goes on. Racket exits when the program's main thread is done, so a program ends with
+@racket[(wait-for-windows)].
+
+Any thread may open and close windows, show a dialog, and look at a window or a signal. What changes an interface that shows is
+the interface thread's alone: a signal, an element in a window, a window's title or size, the menu bar. On another thread it
+raises @racket[exn:fail:contract]. There, set a signal with @racket[signal-post!], or give the work to the interface thread
+with @racket[call-soon] or @racket[call-now]:
+
+@racketblock[
+(code:comment "at a prompt")
+(define name (text-field ""))
+(define window (open-window (column name) #:title "Contact"))
+(call-soon (lambda () (focus! name)))]
+
+A window's callbacks may run before @racket[open-window] has returned to another thread. A program whose callbacks use
+the window itself opens it on the interface thread, where they wait until the whole of @racket[_open-notes] is done:
+
+@racketblock[
+(call-now open-notes)
+(wait-for-windows)]
+
+A window belongs to the @racket[current-custodian] that it was opened under, as a thread or a port does: shutting that down closes
+the window, without asking @racket[can-close?].
 
 A callback runs with the parameters of the code that gave it, whatever thread the loop runs on. A window keeps those that
 @racket[open-window] was called with, for its actions, its painters and its @racket[on-close]. What is given to
@@ -1861,8 +1885,9 @@ A callback runs with the parameters of the code that gave it, whatever thread th
 (parameterize ([current-output-port log])
   (open-window (invoice-form)))]
 
-Here every action of the form prints to @racket[log]. Set a parameter with @racket[parameterize] around the call; one that is set by
-calling it, as in @racket[(current-output-port log)], is set for that thread alone, as everywhere in Racket.
+Here every action of the form prints to @racket[log]. What they hold is what they held then: setting one
+later, as in @racket[(current-output-port log)], changes nothing for a window that is open. A callback that sets one that way sets it for the
+callbacks of that window.
 
 @racketblock[
 (require rally/host/window rally/elements/text rally/theme/default)
@@ -1952,8 +1977,8 @@ itself than its title, when it is printed.
 
 A window is also an event for @racket[sync]. It is ready once the
 window has closed, whoever closed it, and its result is the window, so that any thread can wait for it alone or among other
-events: @racket[(sync window)], or @racket[(sync/timeout 5 window)] for five seconds at most. The thread that runs the loop
-must not wait so, since no window can close meanwhile.
+events: @racket[(sync window)], or @racket[(sync/timeout 5 window)] for five seconds at most. A callback
+must not wait so: it is on the @tech{interface thread}, and no window can close meanwhile.
 
 Closing a window that is closed does nothing. Every other function below that takes a window raises
 @racket[exn:fail:contract] for a closed one, but for @racket[window-closed?].}
@@ -2019,11 +2044,15 @@ GTK files recent documents under it. Call it before the first window opens. It d
 @subsection{The loop and timers}
 @declare-exporting[rally]
 
-@defproc[(wait-for-windows) any]{Runs the windows, and returns when all of them are closed.}
+@defproc[(wait-for-windows) any]{Returns when all windows are closed. On the @racket['headless] host it also runs the loop, on
+the thread that calls it.}
 
-@defproc[(call-soon [thunk (-> any)]) void?]{Runs @racket[thunk] at the loop's next turn. Another thread may call this,
-to have something done on the windows' thread. Thunks run in the order they were given. When they take more than a few
+@defproc[(call-soon [thunk (-> any)]) void?]{Runs @racket[thunk] at the loop's next turn. Any thread may call this,
+to have something done on the @tech{interface thread}. Thunks run in the order they were given. When they take more than a few
 milliseconds, the rest wait for the turns after, so that the windows still paint and hear input.}
+@defproc[(call-now [thunk (-> any)]) any]{Runs @racket[thunk] on the @tech{interface thread} and returns what it returns, or raises
+what it raises. On that thread it is a plain call. Another thread waits until the loop has come to it, so the interface
+thread must not be waiting for that other thread. Before the first window it starts the loop.}
 @defproc[(call-after [ms (>=/c 0)] [thunk (-> any)]) (-> void?)]{Runs @racket[thunk] once, @racket[ms] milliseconds
 from now. Call the result before then to stop it.}
 @defparam[current-watchdog-limit ms (or/c #f (and/c real? positive?))]{How long the windows' thread may work without
@@ -2037,9 +2066,12 @@ not return stops the whole of Racket, and so this too.}
 @subsubsection[#:style 'unnumbered]{The loop and timers, from @racketmodname[rally/test]}
 @declare-exporting[rally/test]
 
-@defproc[(run-host-step! [#:timeout timeout (or/c #f (>=/c 0)) 0]) any]{One turn of the loop, for a test or a program
-with a loop of its own: waits up to @racket[timeout] seconds for something to do, or for as long as it takes with
-@racket[#f], and does what there is.}
+@defproc[(run-host-step! [#:timeout timeout (or/c #f (>=/c 0)) 0]) any]{One turn of the loop, for a test: waits up to @racket[timeout] seconds for something to do, or for as long as it takes with
+@racket[#f], and does what there is. The thread that calls it is the @tech{interface thread} from then on. It is an error where the
+loop has a thread of its own.}
+@defparam[current-host-loop loop (or/c #f 'own 'stepped)]{Who turns the loop: @racket['own], a thread that Rally starts, or
+@racket['stepped], the program, with @racket[run-host-step!] or @racket[wait-for-windows]. @racket[#f] is @racket['stepped] on
+the @racket['headless] host and @racket['own] on the others. It is looked at once, when the host is first used, so set it before that.}
 
 @subsection{Dialogs, the clipboard and displays}
 @declare-exporting[rally]
@@ -5070,7 +5102,8 @@ rectangles is @racket[p]'s: the same one, or else the first.}
 @subsection{The driver}
 @defmodule[rally/host/native/driver]
 
-Everything here runs on the thread that runs the loop, except @racket[native-host-queue!], which any thread may call.
+Everything here runs on the @tech{interface thread}, except @racket[native-host-queue!], @racket[native-host-after!], @racket[native-host-call],
+@racket[native-host-wait] and @racket[native-host-run!], which any thread may call.
 @defproc[(open-native-window [b backend?] [el element?] [#:title title (or/c string? signal?) "Rally"]
                              [#:edited? edited? (or/c boolean? signal?) #f] [#:file file (or/c #f path-string? signal?) #f]
                              [#:width width real? 640]
@@ -5112,7 +5145,10 @@ newest first.}
               @defproc[(native-host-wait [b backend?] [start (-> (-> any/c void?) any)]) any/c])]{Runs the loop until
 @racket[done?]; runs one turn of it, which waits for something to happen for as many seconds as @racket[timeout], or without end;
 and runs it until the procedure that @racket[start] is given is called, whose argument is the result. The last may be used in a
-callback, to wait for an answer.}
+callback, to wait for an answer. Where the loop has a thread of its own, the first and the last wait when another thread calls them.}
+@deftogether[(@defproc[(native-host-own-loop! [b backend?]) void?]
+              @defproc[(native-host-call [b backend?] [thunk (-> any)]) any])]{Has the loop run on a thread of its own, which starts
+when it is first needed; and runs @racket[thunk] on the interface thread, as @racket[call-now].}
 @deftogether[(@defproc[(native-host-queue! [b backend?] [thunk (-> any)]) void?]
               @defproc[(native-host-after! [b backend?] [ms (>=/c 0)] [thunk (-> any)]) (-> void?)])]{Has the loop run
 @racket[thunk] at its next turn, or @racket[ms] milliseconds from now; the second returns a procedure that cancels it.}
