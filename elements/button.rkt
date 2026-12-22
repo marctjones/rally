@@ -110,6 +110,8 @@
                          [checked? #f style paint accessibility #:contract boolean?]
                          [on-change #f #:contract (or/c #f (takes/c (-> boolean? any)))]
                          [focus-on-press? #t #:contract boolean?]
+                         ;; #f: it never takes the focus, for a button whose work the keys do elsewhere
+                         [tab-stop? #t #:contract boolean?]
                          [center? #t measure #:contract boolean?]
                          ;; for assistive technology: a value (a chooser's choice), whether it is
                          ;; expanded ('n/a when it opens nothing), and actions beyond its press
@@ -127,7 +129,7 @@
   #:on-event on-event
   #:cursor (lambda (el x y) 'default)   ; also in a text
   #:states (lambda (el) (if (and (property el 'toggle?) (property el 'checked?)) '(checked) '()))
-  #:focusable? #t
+  #:focusable? (lambda (el) (property el 'tab-stop?))
   #:role 'button
   #:semantics (lambda (el)
                 (semantics #:role 'button

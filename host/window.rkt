@@ -26,8 +26,15 @@
 ;;   (current-host) -> 'cocoa, 'gtk, 'win32 or 'headless
 ;;   (set-event-wrapper! wrap)   each event, call-soon thunk, timer and tick runs as (wrap thunk): an
 ;;       application runs them outside whatever it was doing when it entered the loop (rackmac: a command)
-;;   (open-window tree #:title #:width #:height #:theme #:follow-appearance #:can-close? #:on-close #:on-activate #:menu-bar?)
+;;   (open-window tree #:title #:width #:height #:theme #:follow-appearance #:can-close? #:on-close #:on-activate #:menu-bar?
+;;                     #:x #:y #:screen #:placement #:min-width #:min-height #:resizable? #:owner #:modal? #:icon)
 ;;       -> a window
+;;       #:x #:y: its top left corner in the display #:screen (an index into (screens), default the main one), in
+;;       points; #f is the middle. With none of them the system finds it a place, or it is over its owner's middle.
+;;       #:placement: where a window was (window-placement), or #f; it wins over those and the size
+;;       #:min-width #:min-height: the smallest size its content can be given; #:resizable? #f: none at all
+;;       #:owner: a window this one stays in front of, and closes with. #:modal? #t: the owner takes no input until then
+;;       #:icon: a bitmap% or #f, on Windows; macOS and GNOME show the program's icon
 ;;       #:follow-appearance: ('light or 'dark -> theme); the window follows the desktop's mode. With neither
 ;;       this nor #:theme, it does so with light-theme and dark-theme, or has the app's theme source (theme.rkt)
 ;;       #:can-close?: a thunk asked when the person closes the window (close box, Command-W, Quit). On
@@ -41,6 +48,9 @@
 ;;   (set-app-name! s)       the application's name in the menu bar and the Dock (macOS); call it
 ;;                           before the first window opens
 ;;   (window-root w)  (window-close! w)  (window-closed? w)  (window-run-frame! w)
+;;   (window-placement w)             where w is, for #:placement; in a file with placement->datum and
+;;                                    datum->placement (native/placement.rkt). Ask in #:on-close to open it there again
+;;   (window-to-front! w)             in front of the program's others, with the keyboard
 ;;   (set-window-title! w s)          the title bar's text, e.g. the document now shown
 ;;   (window-content w)      the tree open-window was given (window-root's element on cocoa; below
 ;;                           the drawn menu bar elsewhere)
@@ -52,15 +62,16 @@
 ;; Services, on the host's thread (the loop wait-for-windows or run-host-step! runs):
 ;;   (call-soon thunk)                 at the host's next turn
 ;;   (call-after ms thunk) -> cancel   once, after ms milliseconds; (cancel) before then stops it
-;;   (clipboard-text) -> string or #f  (set-clipboard-text! s)      plain text
+;;   (request-clipboard-text on-text)  (set-clipboard-text! s)      plain text; on-text gets the string or #f
+;;                                     once it has come, from the host's loop or at once
 ;;   (choose-file w mode on-done #:title #:directory #:name #:filters #:multiple?)
 ;;       the OS's open (mode 'open), save ('save) or choose-a-folder ('folder) dialog, attached to
 ;;       window w where the OS can;
 ;;       it does not block: (on-done paths) runs later, paths a list of path strings or #f if
 ;;       cancelled. filters: (list (list label (list glob ...)) ...), e.g. '(("Markdown" ("*.md")))
 ;;   (system-appearance) -> 'light or 'dark
-;;   (screens) -> (listof host-screen)   the displays, the main one first: host-screen-x -y -w -h
-;;                                       (points, desktop coordinates) and host-screen-scale
+;;   (screens) -> (listof host-screen)   the displays, the main one first: host-screen-x -y (in the desktop) -w -h,
+;;                                       in its own points, -scale, and -work, what bars and docks leave free of it
 ;;   (window-set-fullscreen! w on? #:screen i)   w fills display i (default: the main one), or leaves
 ;;                                       full screen; the window hears of its new size as a resize
 ;;   (ask-choice w message buttons on-done #:title #:detail #:default)
@@ -76,7 +87,8 @@
          (only-in "../theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" light-theme dark-theme) (only-in "../root.rkt" root? root-element root-edits root-add-frame-hook!) "native/driver.rkt" "native/test-backend.rkt"
          (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-appearance backend-screens
                   backend-window-set-fullscreen! host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
-                  host-screen-w host-screen-h host-screen-scale)
+                  host-screen-w host-screen-h host-screen-scale host-screen-work frame/c)
+         "native/placement.rkt"
          (only-in "../elements/menu-strip.rkt" menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-content
                   menu-bar-frame-strip))
 (define size/c (and/c real? positive?))
@@ -85,15 +97,21 @@
 (define paths/c (or/c #f (listof string?)))
 (provide
  current-file-choice current-choice-answer
- host-screen host-screen? host-screen-x host-screen-y host-screen-w host-screen-h host-screen-scale
+ host-screen host-screen? host-screen-x host-screen-y host-screen-w host-screen-h host-screen-scale host-screen-work
+ (struct-out placement) placement->datum datum->placement
  (contract-out
   [screens (-> (listof host-screen?))]
   [window-set-fullscreen! (->* (any/c boolean?) (#:screen exact-nonnegative-integer?) void?)]
   [current-host (-> (or/c 'cocoa 'gtk 'win32 'headless))]
   [open-window (->* (element?) (#:title string? #:width size/c #:height size/c #:theme (or/c #f theme/c)
                                 #:follow-appearance (or/c #f (-> mode/c (or/c #f theme/c))) #:can-close? (-> any/c) #:on-close (-> any)
-                                #:on-activate (-> boolean? any) #:menu-bar? boolean?)
+                                #:on-activate (-> boolean? any) #:menu-bar? boolean?
+                                #:x (or/c #f rational?) #:y (or/c #f rational?) #:screen (or/c #f exact-nonnegative-integer?)
+                                #:placement (or/c #f placement?) #:min-width (>=/c 0) #:min-height (>=/c 0) #:resizable? boolean?
+                                #:owner any/c #:modal? boolean? #:icon (or/c #f frame/c))
                     any/c)]
+  [window-placement (-> any/c placement?)]
+  [window-to-front! (-> any/c void?)]
   [window-root (-> any/c root?)]
   [window-content (-> any/c element?)]
   [window-menu-strip (-> any/c (or/c #f element?))]
@@ -106,7 +124,7 @@
   [run-host-step! (->* () (#:timeout (or/c #f (>=/c 0))) any)]
   [call-soon (-> (-> any) void?)]
   [call-after (-> (>=/c 0) (-> any) (-> void?))]
-  [clipboard-text (-> (or/c #f string?))]
+  [request-clipboard-text (-> (-> (or/c #f string?) any) void?)]
   [set-clipboard-text! (-> string? void?)]
   [choose-file (->* ((or/c #f any/c) (or/c 'open 'save 'folder) (-> paths/c any))
                     (#:title (or/c #f string?) #:directory (or/c #f path-string?)
@@ -234,11 +252,16 @@
 (define (open-window tree #:title [title ""] #:width [width 480] #:height [height 320] #:theme [theme #f]
                      #:follow-appearance [follow #f] #:can-close? [can-close? (lambda () #t)]
                      #:on-close [on-close void] #:on-activate [on-activate void]
-                     #:menu-bar? [bar? #t])
+                     #:menu-bar? [bar? #t]
+                     #:x [x #f] #:y [y #f] #:screen [screen #f] #:placement [placement #f]
+                     #:min-width [min-width 0] #:min-height [min-height 0] #:resizable? [resizable? #t]
+                     #:owner [owner #f] #:modal? [modal? #f] #:icon [icon #f])
   (define frame (and bar? (draws-menu-bar?) (menu-bar-frame tree #:bar current-bar)))
   (define w (open-native-window (backend) (or frame tree) #:title title #:width width #:height height
                                 #:theme theme #:follow-appearance (or follow (and (not theme) (not (has-theme-source?)) default-look))
                                 #:can-close? can-close? #:on-close on-close
+                                #:x x #:y y #:screen screen #:placement placement #:min-width min-width #:min-height min-height
+                                #:resizable? resizable? #:owner owner #:modal? modal? #:icon icon
                                 #:on-activate (lambda (in?) (when in? (set! front w) (note-edits! w)) (on-activate in?))))
   (unless (draws-menu-bar?) (root-add-frame-hook! (native-window-root w) (lambda (r) (note-edits! w))))
   (cond [frame (hash-set! frames w frame)]
@@ -259,6 +282,8 @@
 (define (set-window-title! w s) (native-window-set-title! w s))
 (define (window-closed? w) (not (memq w (open-windows (backend)))))
 (define (window-run-frame! w) (native-window-render! w))
+(define (window-placement w) (native-window-placement w))
+(define (window-to-front! w) (native-window-to-front! w))
 
 ;; A bar that is the application's shows what the editing commands can do in the window at the front (root-edits).
 ;; Looked at after each of its frames, which every change of focus or selection asks for, and shown at the loop's
@@ -296,7 +321,7 @@
 (define (call-after ms thunk)
   (define cancel (native-host-after! (backend) ms thunk))
   (lambda () (cancel) (void)))
-(define (clipboard-text) (native-clipboard-text (backend)))
+(define (request-clipboard-text on-text) (native-request-clipboard-text (backend) on-text))
 (define (set-clipboard-text! s) (native-set-clipboard-text! (backend) s) (void))
 (define (choose-file w mode on-done #:title [title #f] #:directory [dir #f] #:name [name #f]
                      #:filters [filters '()] #:multiple? [multiple? #f])

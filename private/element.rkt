@@ -34,7 +34,8 @@
 ;;                                      fold into the element's (a button's label and icon)
 ;;     #:exclude-children?  #t: its children are not nodes at all (decoration)
 ;;     #:rows       (el -> list of vnode)  the rows in view of a virtualised view (accessibility.rkt)
-;;     #:active-row (el -> key or #f)   the row that has the focus when the element has it
+;;     #:active-row (el -> key, focus-in or #f)   the row that has the focus when the element has it; (focus-in other),
+;;                                      when the keys move a row of another element, that one's active row
 ;;     #:out-of-flow? #t: a panel gives it no room; its content shows above the tree (a popup)
 ;;     #:relayout-boundary? #t: its size does not follow its content, so a size change below it is
 ;;                                      laid out from it and climbs no further (docs/DESIGN.md §6).
@@ -87,7 +88,7 @@
          invalidate! invalidate-subtree! clear-flag! flag?
          element-painted set-element-painted! mark-repaint! damage!
          element-boundary? set-element-boundary?! element-clips? element-clip-rect set-element-clip-rect! element-damage-bounds element-clip-bounds cut-by-ancestors element-shown?
-         element-focusable? element-visible? element-enabled? element-style-states
+         element-focusable? element-visible? element-enabled? element-style-states (struct-out focus-in)
          make-element bind-property! check-bound-values? element-binding set-uncontrolled! fresh-element-id
          size/c takes/c key-spec/c element-constructor-of element-in-flow?
          (rename-out [make-inputs inputs]) checked-inputs inputs? inputs-type inputs-key inputs-arguments inputs-children
@@ -99,6 +100,8 @@
                       role semantics merge-children? exclude-children? rows active-row out-of-flow?
                       relayout-boundary? repaint-boundary? child-boundaries? damage-differences? edits cursor drag drop min-content outline overflow)
   #:name element-type-struct #:constructor-name element-type*)
+
+(struct focus-in (element))
 
 (define (type-property c name) (hash-ref (element-type-props c) name #f))
 (define (type-properties c) (hash-values (element-type-props c)))

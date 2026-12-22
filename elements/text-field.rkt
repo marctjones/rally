@@ -27,6 +27,10 @@
 ;; A, C, X, V, Z and Shift-Z. Enter calls on-enter. The pointer places the caret; a drag selects.
 ;; A right press, on the selection or off it, opens a menu of the editing commands (edit-menu.rkt); #:context-menu gives
 ;; another, and #f none.
+;; #:suggestions is a list-view that a popup of the kind 'suggestions shows while the field is typed in, as
+;; controls/combo-box.rkt does. While it is open Up, Down and the paging keys move in it, Return chooses its row, and
+;; assistive technology follows that row. While it is closed the field leaves Up and Down to whoever would open it.
+;; #:on-edit gets the text after each edit, right or wrong, where #:on-change gets right values.
 ;; Labels are separate elements beside it (a grid row), so this has no label of its own.
 ;; Input methods (input.rkt's text-event): a composition is drawn inline at the caret, in place of
 ;; the selection and underlined, with the caret at its selected part, until it is committed (inserted
@@ -268,7 +272,23 @@
        (unless (equal? v (property el 'value))
          (hash-set! (element-data el) 'for v)
          (set-uncontrolled! el 'value v)
-         (run-callback! el 'on-change v))])))
+         (run-callback! el 'on-change v))])
+    (run-callback! el 'on-edit (field-text new))))
+
+;; Its suggestions, while they are open, or #f.
+(define (open-suggestions el)
+  (define s (property el 'suggestions)) (define r (element-root-of el))
+  (and s r (memq s (root-overlays r)) s))
+;; What a key does to the suggestions: #t when it was theirs, 'leave when the field is to leave it alone, #f when it is
+;; the field's.
+(define (suggestions-key! el e)
+  (define s (open-suggestions el))
+  (define k (key-event-key e))
+  (cond
+    [(not (and (property el 'suggestions) (null? (event-mods e)))) #f]
+    [(and s (memq k '(up down page-up prior page-down next))) (fire! s e) #t]
+    [(and s (eq? k 'enter)) (and (property s 'selected) (begin (fire! s e) #t))]
+    [else (and (memq k '(up down)) 'leave)]))
 
 ;; The place in the text nearest x, and which side of it.
 (define (position-at el x)
@@ -334,8 +354,10 @@
        (case (key-event-key e) [(up) 1] [(down) -1] [(page-up prior) 10] [(page-down next) -10] [else #f])))
 (define (on-key el e)
   (cond
+    [(suggestions-key! el e) => (lambda (whose) (eq? whose #t))]
     [(and (property el 'on-step) (key-step e)) => (lambda (by) (run-callback! el 'on-step by) #t)]
     [(and (eq? (key-event-key e) 'enter) (not (shortcut? e)) (not (mod? e 'control)) (not (mod? e 'meta)))
+     (let ([s (open-suggestions el)]) (when s (root-dismiss-overlay! (element-root-of el) s)))
      (unless (text-field-check! el) (run-callback! el 'on-enter (read-value el (text-field-text el))))
      #t]
     [else
@@ -355,7 +377,7 @@
 
 (define (copy! st)
   (define s (field-selected-text st))
-  (unless (string=? s "") ((current-clipboard) s)))
+  (unless (string=? s "") (copy-to-clipboard! s)))
 
 ;; The composition in progress: (vector text start length), or #f.
 (define (composition el) (hash-ref (element-data el) 'composition #f))
@@ -414,7 +436,9 @@
   (define (inside p) (max 0 (min p (string-length (field-text (state el))))))
   (semantics
    #:role 'text-input #:value text #:text text
-   #:states (append (if (text-field-problem el) '(invalid) '()) (if (property el 'obscured?) '(protected) '()))
+   #:states (append (cond [(not (property el 'suggestions)) '()] [(open-suggestions el) '(expanded)] [else '(collapsed)])
+                    (if (text-field-problem el) '(invalid) '()) (if (property el 'obscured?) '(protected) '()))
+   #:relations (let ([s (open-suggestions el)]) (if s (hasheq 'controls (list s)) (hasheq)))
    #:extras (append (let ([p (text-field-problem el)]) (if p (list (cons 'description p)) '()))
                     (number-extras el))
    #:text-runs (lambda ()
@@ -449,6 +473,8 @@
                               [on-step #f accessibility #:contract (or/c #f (takes/c (-> exact-integer? any)))]
                               [range #f accessibility #:contract (or/c #f (cons/c real? real?))]
                               [on-problem #f #:contract (or/c #f (takes/c (-> (or/c #f string?) any)))]
+                              [on-edit #f #:contract (or/c #f (takes/c (-> string? any)))]
+                              [suggestions #f accessibility #:contract (or/c #f element?)]
                               [context-menu own-menu #:contract (or/c #f list? (takes/c (-> (or/c #f list? element?))) (takes/c (-> element? (or/c #f list? element?))))]))
   #:content 'value
   #:intrinsic (lambda (el) (size (+ min-box-width (* 2 box-pad-x) (* 2 focus-margin)) (+ (hash-ref (element-look el) 'control-height) (* 2 focus-margin))))
@@ -479,6 +505,7 @@
   #:on-event on-event
   #:cursor (lambda (el x y) 'text)
   #:states (lambda (el) (if (text-field-problem el) '(invalid) '()))
+  #:active-row (lambda (el) (let ([s (open-suggestions el)]) (and s (property s 'selected) (focus-in s))))
   #:edits (lambda (el) (cond [(not (element-enabled? el)) (hasheq)]
                         [(property el 'obscured?) (hash-set* (field-edits (state el)) 'copy #f 'cut #f)]
                         [else (field-edits (state el))]))

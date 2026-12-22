@@ -122,7 +122,7 @@
   (define b (element-absolute-bounds l))
   (headless-move! hl 100 (- (rect-bottom b) 4))
   (for ([i 3]) (headless-tick! hl (* 1000 (+ i 2))))
-  (check-equal? (list-view-top l) 3)
+  (check-equal? (rect-y (list-view-row-rect l 0)) (* -3 wheel-step) "a step of the wheel at a time")
   (check-true (has-state? l 'drop-target)))
 
 (test-case "the host takes over a drag that leaves the window, and says how it ended"

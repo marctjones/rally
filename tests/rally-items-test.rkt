@@ -185,8 +185,8 @@
                                 (set! made (cons (cons item selected?) made))
                                 (text (format "~a~a" item (if selected? "!" ""))))))
   (define hl (shown el 300 100))
-  (check-equal? (texts-under el) '("0" "1" "2!" "3" "4" "5") "five rows and the one that shows in part")
-  (check-equal? (length made) 6 "no row out of view is made")
+  (check-equal? (texts-under el) '("0" "1" "2!" "3" "4") "the five rows that show")
+  (check-equal? (length made) 5 "no row out of view is made")
   (check-equal? (rect-y (element-bounds (third (element-children el)))) 40)
   (check-equal? (rect-h (element-bounds (third (element-children el)))) 20)
   ;; nothing changes: nothing is made
@@ -199,20 +199,20 @@
   (headless-key! hl 'down)
   (check-equal? (sort made < #:key car) '((2 . #f) (3 . #t)))
   (check-eq? (first (element-children el)) kept)
-  (check-equal? (texts-under el) '("0" "1" "2" "3!" "4" "5"))
+  (check-equal? (texts-under el) '("0" "1" "2" "3!" "4"))
   ;; scrolling: the rows that come into view are made, those that stay are the same elements
   (set! made '())
   (define was-4 (fifth (element-children el)))
   (list-view-scroll-to! el 8)
   (headless-frame! hl)
-  (check-equal? (texts-under el) '("4" "5" "6" "7" "8" "9"))
+  (check-equal? (texts-under el) '("4" "5" "6" "7" "8"))
   (check-eq? (first (element-children el)) was-4)
-  (check-equal? (sort (map car made) <) '(6 7 8 9))
+  (check-equal? (sort (map car made) <) '(5 6 7 8))
   ;; the data changes: an insert makes one row; an update makes that row again
   (set! made '())
   (items-insert! data 6 'new)
   (headless-frame! hl)
-  (check-equal? (texts-under el) '("4" "5" "new" "6" "7" "8"))
+  (check-equal? (texts-under el) '("4" "5" "new" "6" "7"))
   (check-equal? (map car made) '(new))
   (set! made '())
   (items-touch! data 5)
@@ -222,7 +222,7 @@
   (set! made '())
   (set-property! el 'selected 5)
   (headless-frame! hl)
-  (check-equal? (texts-under el) '("4" "5!" "new" "6" "7" "8")))
+  (check-equal? (texts-under el) '("4" "5!" "new" "6" "7")))
 
 (test-case "#:row: a press on a row's plain content selects the row; a control in a row takes its own presses"
   (define pressed '()) (define activated '())
@@ -379,7 +379,7 @@
        (headless-frame! hl)
        (define top (list-view-top el))
        (check-equal? (texts-under el)
-                     (for/list ([j (in-range top (min n (+ top (list-view-visible-rows el) 1)))]) (format "~a" (items-ref data j))))))))
+                     (for/list ([j (in-range top (min n (+ top (list-view-visible-rows el))))]) (format "~a" (items-ref data j))))))))
 
 (test-case "property: a tree's rows after any run of changes are the rows made from scratch"
   (check-property

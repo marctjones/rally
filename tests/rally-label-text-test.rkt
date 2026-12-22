@@ -56,7 +56,7 @@
   (headless-frame! hl)
   (check-equal? (drawn-strings (car (element-children b))) (list salaam))
   (check-equal? (drawn-strings lst) (list salaam "two"))
-  (root-open-overlay! (headless-root hl) m 10 10)
+  (root-open-overlay! (headless-root hl) m #:anchor (rect 10 10 0 0) #:placement 'pointer)
   (headless-frame! hl)
   (check-equal? (drawn-strings m) (list salaam "Close"))
   ;; the button is as wide as the joined word asks
@@ -156,8 +156,8 @@
     (define tip (make-tooltip "A tip of a few words" light-theme))
     (define hl (make-headless (column (apply row buttons) (apply column texts) (apply column boxes) rows tabs cells d)
                               #:width 1200 #:height 900 #:scale scale #:theme light-theme))
-    (root-open-overlay! (headless-root hl) m 10 10)
-    (root-open-overlay! (headless-root hl) tip 400 10)
+    (root-open-overlay! (headless-root hl) m #:anchor (rect 10 10 0 0) #:placement 'pointer)
+    (root-open-overlay! (headless-root hl) tip #:anchor (rect 400 10 0 0) #:placement 'pointer)
     (headless-frame! hl)
     (for ([el (in-list (append (list rows tabs cells m tip) texts
                                (for*/list ([c (in-list (append buttons boxes))] [k (in-list (element-descendants c))]) k)
