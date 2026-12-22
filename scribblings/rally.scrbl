@@ -5138,6 +5138,8 @@ and 1.}
 @defthing[stack-type element-type?]{The type of a @racket[row] and a @racket[column], for a theme's rules or
 @racket[inputs].}
 
+@defproc[(natural-size [el element?]) size?]{@racket[intrinsic-size] as if @racket[el] were visible: for a container that hides
+a child it has no room for, and has to know when there is room again.}
 @defthing[grid-type element-type?]{}
 
 @subsection{@racketidfont{rally/elements/text}: what is not public}
