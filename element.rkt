@@ -38,6 +38,8 @@
   [insert-child! (-> element? element? exact-nonnegative-integer? any)]
   [remove-child! (-> element? element? any)]
   [set-children! (-> element? (listof element?) any)]
+  ;; threads and subscriptions that live while it is in a root
+  [while-attached! (-> element? (-> any) element?)]
   ;; what an element is made from, as a value; rebuilding one from new inputs
   [inputs (unconstrained-domain-> inputs?)]
   [inputs? (-> any/c boolean?)]

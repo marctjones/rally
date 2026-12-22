@@ -164,6 +164,18 @@
   (check-equal? seen (list (cons "two" (current-thread))))
   (native-window-close! nw))
 
+(test-case "closing the window ends what lives in its views"
+  (define-values (b ctl) (make-test-backend))
+  (define s (signal "one")) (define reader #f)
+  (define v (while-attached! (button s) (lambda () (set! reader (thread (lambda () (sync never-evt)))))))
+  (define nw (open-native-window b (column v) #:width 200 #:height 100 #:theme light-theme))
+  (drain! b)
+  (check-true (thread-running? reader))
+  (check-equal? (signal-observer-count s) 1)
+  (native-window-close! nw)
+  (check-true (thread-dead? reader))
+  (check-equal? (signal-observer-count s) 0))
+
 (test-case "closing the window detaches it"
   (define-values (b ctl nw ok field pressed) (fixture))
   (define h (car (ctl 'windows)))
