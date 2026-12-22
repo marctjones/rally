@@ -17,6 +17,11 @@
 ;;       #:read-only?    the caret and the selection work and edits do nothing
 ;;       #:on-selection  (lambda (from to) ...) after either changes
 ;;       #:on-scroll     (lambda (position) ...) after another row is the top one: where in the text it starts
+;;       #:completions   (lambda (document position) ...) says what could be typed at the caret: a (completions from
+;;                       choices) of text-view-state.rkt, or #f. It is asked as the person types a word, and by the command
+;;                       'complete, on a thread of its own; an answer for a text or a caret that has changed since
+;;                       is dropped. The choices show in a list at the caret, which leaves the keys with the text: only
+;;                       Up, Down, Page Up, Page Down, Return, Tab and Escape are the list's while it is open (#352)
 ;;       #:overlay       (lambda (g where) ...) draws over the text and what is in it, each time the view is painted, and
 ;;                       so as it scrolls and as the text changes (#351). (where position) is text-view-position-rect of
 ;;                       this view and (where from to) its text-view-range-rects. It is cut at the text's column, takes no
@@ -28,6 +33,8 @@
 ;;                                     allows; before the view is first laid out too
 ;;   (text-view-run! el 'undo)         runs a command, as its key would
 ;;   (text-view-dispatch! el tr)       applies a transaction made from text-view-document, as an edit of this view's
+;;   (text-view-completions el)        the completions whose list is open at the caret, or #f; (text-view-completion-list el)
+;;                                     is that list, a list-view, or #f
 ;;   (text-view-position-rect el position [affinity])   where the caret would be drawn at a position, in the view's own
 ;;                                     coordinates, one pixel wide and as high as its row; #f when the position is inside
 ;;                                     a fold, in a row that is not in view, or the view has not been laid out
@@ -45,6 +52,7 @@
 ;; #:drag and #:drop come first.
 ;; Tab is not used, so the focus can leave; a program editor binds it in its keymap.
 (require racket/contract/base racket/list racket/math racket/string
+         "../signal.rkt" "../invoker.rkt" "../item-source.rkt" "list-view.rkt"
          "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) (only-in "../edit-menu.rkt" edit-menu edit-commands) "../text-lib.rkt"
          "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt"
          "../controls/base.rkt" "../private/scroll-bar.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt")
@@ -62,7 +70,9 @@
           [text-view-run! (-> text-view? (or/c symbol? procedure?) boolean?)]
           [text-view-position-rect (->* (text-view? position/c) (affinity/c) (or/c #f rect?))]
           [text-view-range-rects (-> text-view? position/c position/c (listof rect?))]
-          [text-view-position-at (-> text-view? real? real? (or/c #f position/c))]))
+          [text-view-position-at (-> text-view? real? real? (or/c #f position/c))]
+          [text-view-completions (-> text-view? (or/c #f completions?))]
+          [text-view-completion-list (-> text-view? (or/c #f element?))]))
 
 (define pad 4)
 ;; A view with a border is a box to type in, with the box and the text at the same places as a text field's.
@@ -176,8 +186,11 @@
   (view-context (text-view-document el) (view el) f (max 1 (sub1 (exact-floor (/ (view-height el) (max 1 row))))) extend? time))
 
 ;; A new state, with the caret in sight unless only the scroll changed.
-(define (set-view! el s #:reveal? [reveal? #t])
+(define (set-view! el s #:reveal? [reveal? #t] #:edit? [edit? #f])
   (define old (view el))
+  (unless (or edit? (and (= (text-view-state-anchor old) (text-view-state-anchor s)) (= (text-view-state-caret old) (text-view-state-caret s))
+                         (eq? (text-view-state-preedit old) (text-view-state-preedit s))))
+    (close-completions! el))
   (put! el 'view s)
   (put! el 'revealed? reveal?)
   (put! el 'unsettled? (and reveal? (not (laid-out? el)) 'reveal))   ; with no size yet, there is no telling what is in sight
@@ -239,7 +252,8 @@
       (run-callback! el 'on-change new tr*)
       (put! el 'view (struct-copy text-view-state before [anchor (min (text-view-state-anchor before) (editor-state-length (text-view-document el)))]
                                   [caret (min (text-view-state-caret before) (editor-state-length (text-view-document el)))]))
-      (set-view! el s #:reveal? (and r #t)))))
+      (set-view! el s #:reveal? (and r #t) #:edit? #t)
+      (completions-after-edit! el tr*))))
 
 (define (text-view-dispatch! el tr) (dispatch! el tr))
 (define (text-view-select! el anchor caret)
@@ -251,6 +265,7 @@
   (cond [(text-view-state? r) (set-view! el r) #t]
         [(transaction? r) (dispatch! el r) #t]
         [(eq? r 'paste) (paste-clipboard! el (lambda (s) (dispatch! el (paste-transaction (context el) s)))) #t]
+        [(eq? r 'complete) (and (property el 'completions) (begin (ask-completions! el) #t))]
         [else (and r #t)]))
 (define (paste-transaction c s)
   (view-replace c (line-breaks-of s) #:event 'paste))
@@ -278,6 +293,7 @@
   (define-values (command extend?) (key->command (keymap-of el) key mods))
   (define ch (and (char? key) key))
   (cond
+    [(completion-key! el e) #t]
     [(and command (perform! el (command (context el #:extend? extend? #:time (event-time e))))) #t]
     [(and ch (not (char-iso-control? ch)) (not (memq 'control mods)) (not (memq 'meta mods)))
      (dispatch! el (view-replace (context el #:time (event-time e)) (string ch)))
@@ -533,6 +549,7 @@
     [(focus) (invalidate! el '(paint)) #f]
     [(blur)
      (let-go! el)
+     (close-completions! el)
      (put! el 'view (struct-copy text-view-state (view el) [preedit #f]))
      (invalidate! el '(arrange paint)) #f]
     [else #f]))
@@ -722,6 +739,123 @@
     (draw-scroll-thumb! g el (if (bar-left? el) 2 (- w bar-width -2)) (+ (car place) 2) 4 (- (cdr place) 4)
                         (look-ref (element-look el) 'foreground))))
 
+;; ---- a list of what could be typed, at the caret (#352) ----------------------------------------------
+;; 'completer, in the element's data, once the view has asked: the list, what it shows and which of it is chosen.
+;; cancel: stops the question that is out, so that its answer never arrives. shown: the completions that are open, or #f.
+;; at: where the list was last put.
+(struct completer (list choices chosen [cancel #:mutable] [shown #:mutable] [at #:mutable]))
+(define (choice-label c) (if (string? c) c (completion-label c)))
+(define (choice-text c) (if (string? c) c (completion-text c)))
+(define (completer-of el)
+  (or (ref el 'completer)
+      (let* ([choices (signal (vector) #:equal? eq?)]
+             [chosen (signal #f)]
+             [items (list-view #:source (signal-map (lambda (cs) (list-source (range (vector-length cs)) #:label (lambda (i) (choice-label (vector-ref cs i))))) choices)
+                               #:role 'list-box #:style 'popup-list #:min-width 160
+                               #:selected chosen
+                               #:on-select (lambda (i) (signal-set! chosen i) (invalidate! el '(accessibility)))
+                               #:on-activate (lambda (i) (accept-completion! el i)))]
+             [c (completer items choices chosen void #f #f)])
+        (put! el 'completer c)
+        c)))
+(define (open-completions el) (let ([c (ref el 'completer)]) (and c (completer-shown c) c)))
+(define (text-view-completions el) (let ([c (open-completions el)]) (and c (completer-shown c))))
+(define (text-view-completion-list el) (let ([c (open-completions el)]) (and c (completer-list c))))
+
+;; Runs (work) on a thread of its own, under a custodian of its own, and calls tell! with what it gave on the interface
+;; thread. Gives the procedure that cancels it, after which nothing arrives. As controls/task-view.rkt runs its work.
+(define (start-work work tell!)
+  (define c (make-custodian))
+  (define answer (signal #f #:equal? eq?))
+  (define (end!) (stop) (custodian-shutdown-all c))
+  (define stop (signal-observe! answer (lambda (b) (end!) (tell! (unbox b)))))
+  (parameterize ([current-custodian c] [current-subprocess-custodian-mode 'kill])
+    (thread #:pool 'own (lambda () (signal-post! answer (box (invoke-callback #:default #f work))))))
+  end!)
+
+;; Asks what could be typed at the caret. The list that is open stays until the answer is there.
+(define (ask-completions! el)
+  (define source (property el 'completions))
+  (define s (view el))
+  (define c (ref el 'completer))
+  (when c ((completer-cancel c)) (set-completer-cancel! c void))
+  (cond
+    [(and source (typing? el) (not (property el 'read-only?)) (not (text-view-state-preedit s))
+          (= (text-view-state-anchor s) (text-view-state-caret s)))
+     (define d (text-view-document el)) (define pos (text-view-state-caret s))
+     (set-completer-cancel! (completer-of el) (start-work (lambda () (source d pos)) (lambda (v) (completions-arrived! el d pos v))))]
+    [else (close-completions! el)]))
+;; The answer for d with the caret at pos. It may be late: the text or the caret may be another by now.
+(define (completions-arrived! el d pos v)
+  (define c (completer-of el)) (define s (view el))
+  (set-completer-cancel! c void)
+  (define r (element-root-of el))
+  (cond
+    [(and r (completions? v) (pair? (completions-choices v)) (<= (completions-from v) pos)
+          (eq? d (text-view-document el)) (typing? el) (not (text-view-state-preedit s))
+          (= pos (text-view-state-anchor s) (text-view-state-caret s)))
+     (define was (completer-shown c))
+     (signal-set! (completer-choices c) (list->vector (completions-choices v)))
+     (signal-set! (completer-chosen c) 0)
+     (set-completer-shown! c v)
+     (unless was
+       (root-open-overlay! r (completer-list c) #:anchor (lambda () (completion-anchor el)) #:placement 'below #:kind 'suggestions #:from el
+                           ;; Escape, or a press elsewhere
+                           #:on-dismiss (lambda () (completions-closed! el))))
+     (invalidate! el '(accessibility))]
+    [else (close-completions! el)]))
+;; Below the start of what a choice would replace, in the window's coordinates; where it was, once that is out of view.
+(define (completion-anchor el)
+  (define c (completer-of el)) (define v (completer-shown c))
+  (define b (element-absolute-bounds el))
+  (define at (and v (text-view-position-rect el (completions-from v))))
+  (define a (cond [at (rect-translate at (rect-x b) (rect-y b))] [(completer-at c)] [else (rect (rect-x b) (rect-y b) 1 1)]))
+  (set-completer-at! c a)
+  a)
+(define (completions-closed! el)
+  (define c (ref el 'completer))
+  (when c
+    ((completer-cancel c)) (set-completer-cancel! c void)
+    (when (completer-shown c)
+      (set-completer-shown! c #f) (set-completer-at! c #f)
+      (invalidate! el '(accessibility)))))
+(define (close-completions! el)
+  (define c (ref el 'completer))
+  (when c
+    (define r (element-root-of el))
+    (when (and r (completer-shown c)) (root-close-overlay! r (completer-list c)))
+    (completions-closed! el)))
+;; The choice goes in, in place of what was typed of it, as one edit.
+(define (accept-completion! el i)
+  (define c (open-completions el))
+  (define v (and c (completer-shown c)))
+  (when (and v (< -1 i (length (completions-choices v))))
+    (define to (view-selection-to (view el)))
+    (close-completions! el)
+    (dispatch! el (view-replace (context el) (choice-text (list-ref (completions-choices v) i))
+                                #:from (min (completions-from v) to) #:to to #:event 'complete))))
+;; What a key does while the list is open: #t when it was the list's.
+(define (completion-key! el e)
+  (define c (open-completions el))
+  (and c (null? (key-event-mods e))
+       (case (key-event-key e)
+         [(up down page-up page-down) (fire! (completer-list c) e) #t]
+         [(enter tab) (define i (signal-peek (completer-chosen c))) (and i (begin (accept-completion! el i) #t))]
+         [else #f])))
+;; After an edit of this view's: typing a word asks, and so does deleting while the list is open; any other edit closes it.
+(define (completions-after-edit! el tr)
+  (when (property el 'completions)
+    (define c (open-completions el))
+    (define event (transaction-annotation tr user-event-annotation))
+    (define s (view el))
+    (define caret (text-view-state-caret s))
+    (define (after-word?)
+      (and (> caret 0) (let ([ch (rope-char-ref (editor-state-text (text-view-document el)) (sub1 caret))]) (or (char-alphabetic? ch) (char-numeric? ch) (char=? ch #\_)))))
+    (cond
+      [(and c (< caret (completions-from (completer-shown c)))) (close-completions! el)]
+      [(or (and (eq? event 'typing) (or c (after-word?))) (and c (memq event '(delete delete-word)))) (ask-completions! el)]
+      [else (close-completions! el)])))
+
 ;; ---- where a position is on screen (#351) -------------------------------------------------------------
 
 ;; The flow that is drawn has an input method's composition in place of the selection, so what follows it has moved.
@@ -820,7 +954,9 @@
   (define (insert! s) (dispatch! el (view-replace (context el) s #:event 'paste)))
   (semantics
    #:role 'text-input #:text (lambda () (rope->string t))
-   #:states (if (property el 'read-only?) '(multiline read-only) '(multiline))
+   #:states (append (if (property el 'read-only?) '(multiline read-only) '(multiline))
+                    (cond [(not (property el 'completions)) '()] [(open-completions el) '(expanded)] [else '(collapsed)]))
+   #:relations (let ([c (open-completions el)]) (if c (hasheq 'controls (list (completer-list c))) (hasheq)))
    #:text-runs
    (lambda ()
      (define f (flow-of el))
@@ -854,6 +990,7 @@
                             [on-selection #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? exact-nonnegative-integer? any)))]
                             [on-scroll #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? any)))]
                             [on-gutter #f #:contract (or/c #f (takes/c (-> symbol? exact-positive-integer? any)))]
+                            [completions #f accessibility #:contract (or/c #f (takes/c (-> editor-state? exact-nonnegative-integer? any/c)))]
                             [overlay #f paint #:contract (or/c #f (takes/c (-> gfx? procedure? any)))]))
   #:content 'document
   #:intrinsic natural-size
@@ -875,4 +1012,6 @@
   #:overflow (lambda (el) (if (and (boxed? el) (typing? el)) focus-margin 0))   ; the ring
   #:role 'text-input
   #:semantics text-view-semantics
-  #:rows shown-nodes)
+  #:rows shown-nodes
+  ;; the choice in the list at the caret is what a screen reader is on, though the keys stay with the text
+  #:active-row (lambda (el) (let ([c (open-completions el)]) (and c (signal-peek (completer-chosen c)) (focus-in (completer-list c))))))

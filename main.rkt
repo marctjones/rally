@@ -24,7 +24,7 @@
  (only-in "edit-menu.rkt" edit-commands edit-menu)
  (only-in "elements/button.rkt" button-style-names button-text button-type)
  (only-in "elements/dialog.rkt" dialog dialog-layer-style-names dialog-shown? dialog?)
- (only-in "elements/dock.rkt" dock dock-dividers dock-focus-pane! dock-pane-element dock-tab dock-tab-element dock-tab-style-names dock-tab-type dock-tab? dock-type dock?)
+ (only-in "elements/dock.rkt" dock dock-dividers dock-drag dock-focus-pane! dock-pane-element dock-tab dock-tab-element dock-tab-style-names dock-tab-type dock-tab? dock-type dock?)
  (only-in "elements/grid-view.rkt" grid-view grid-view-active-cell grid-view-begin-edit! grid-view-cancel-edit! grid-view-cell-rect grid-view-column-width grid-view-commit! grid-view-draft grid-view-editing? grid-view-left grid-view-scroll-to! grid-view-select! grid-view-selection grid-view-set-draft! grid-view-style-names grid-view-top grid-view-type grid-view-visible-rows grid-view?)
  (only-in "elements/image.rkt" canvas canvas-type canvas? image image-type image?)
  (only-in "elements/list-view.rkt" column/c list-view list-view-expand! list-view-row-at list-view-row-rect list-view-rows list-view-scroll-to! list-view-select! list-view-style-names list-view-top list-view-type list-view-visible-rows list-view? popup-list-style-names row-drop row-drop? tab-list-style-names)
@@ -43,7 +43,7 @@
  (only-in "host/documents.rkt" document document-action document-check! document-close! document-kept document-leave! document-menu document-new! document-open! document-path document-recover! document-save! document-save-as! document-title document-unsaved document? leave-documents! offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!)
  (only-in "host/global-keys.rkt" global-key! remove-global-key!)
  (only-in "host/native/watchdog.rkt" current-watchdog-limit)
- (only-in "host/service.rkt" host-offers?)
+ (only-in "host/print.rkt" print-pages!)
  (only-in "host/window.rkt" ask-choice call-after call-now call-soon choose-file datum->placement focus! host-screen host-screen-h host-screen-scale host-screen-w host-screen-work host-screen-x host-screen-y host-screen? open-window placement placement->datum placement-height placement-screen placement-state placement-width placement-x placement-y placement? request-clipboard-text screens set-app-name! set-clipboard-text! set-menu-bar! set-window-title! system-appearance wait-for-windows window-active? window-close! window-closed? window-content window-height window-placement window-request-close! window-resize! window-root window-set-fullscreen! window-to-front! window-width window?)
  (only-in "inspector.rkt" current-source-opener open-inspector)
  (only-in "item-source.rkt" item-source? list-source rows? tree-source)
@@ -53,7 +53,9 @@
  (only-in "live.rkt" run-live)
  (only-in "menu-bar.rkt" bar-menu menu-bar menu-separator? shortcut->string)
  (only-in "motion.rkt" cubic-bezier cubic-bezier? easing/c spring transition transition?)
+ (only-in "pages.rkt" paginate)
  (only-in "platform-lib.rkt" current-format-locale date-style? first-day-of-week format-date format-number locale-tag? parse-number plural)
+ (only-in "print-page.rkt" pages->pdf print-page print-page-draw print-page-height print-page-width print-page?)
  (only-in "private/element-author.rkt" append-child! element-children element? inputs insert-child! invalidate! property remove-child! set-children! set-property! while-attached!)
  (only-in "reload.rkt" current-live-redefinition? define-once element-sources live-require rally-reload! reloadable reloaded reloaded-files reloaded-problems reloaded-types reloaded-views reloaded? view-state)
  (only-in "root.rkt" element-root-of root-focused root?)
@@ -176,6 +178,7 @@
  dock-close-edit-pane
  dock-close-edit?
  dock-dividers
+ dock-drag
  dock-edit?
  dock-find
  dock-first-group
@@ -449,6 +452,8 @@
  open-document-window
  open-inspector
  open-window
+ pages->pdf
+ paginate
  parse-number
  parse-with
  placement
@@ -467,6 +472,12 @@
  popup-shown?
  popup-type
  popup?
+ print-page
+ print-page-draw
+ print-page-height
+ print-page-width
+ print-page?
+ print-pages!
  progress
  progress-style-names
  progress-type

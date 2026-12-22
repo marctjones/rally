@@ -145,17 +145,17 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 
 | Layer | What | Modules |
 | --- | --- | --- |
-| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/metal.rkt`, `private/shaped-text.rkt`, `cairo/`, `skia/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `platform-lib.rkt`, `private/recovery.rkt`, `private/one-copy.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt` |
-| 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, what a text's decorations say (section 11, C2), and what a host service is | `property.rkt`, `drag.rkt`, `host/service.rkt`, `host/global-keys.rkt`, `clipboard.rkt`, `text-span.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `settings.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/look-properties.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
+| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `print-page.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/metal.rkt`, `private/shaped-text.rkt`, `cairo/`, `skia/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `platform-lib.rkt`, `private/recovery.rkt`, `private/one-copy.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt`, the door's format and its client `private/door-wire.rkt`, `door-link.rkt` |
+| 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, what a text's decorations say (section 11, C2), and what a host service is | `property.rkt`, `drag.rkt`, `host/service.rkt`, `host/print-service.rkt`, `host/global-keys.rkt`, `clipboard.rkt`, `text-span.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `settings.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/look-properties.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `items.rkt`, `arriving.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `private/inspection.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `describe.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `private/text-drag.rkt`, `controls/description-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `controls/text-area.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/dialog.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
-| 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
-| 8 Windows | the host facade, and what a program does with files | `host/window.rkt`, `host/application.rkt`, `host/documents.rkt` |
-| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `live.rkt`, which runs an application while it is written, `inspector.rkt`, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/`, `demo/apps/` and `demo/tutorial/` |
+| 5 Theme | the default theme and its imported tokens, and a tree as pages of paper | `theme/default.rkt`, `theme/fluent-tokens.rkt`, `pages.rkt` |
+| 8 Windows | the host facade, and what a program does with files and printers | `host/window.rkt`, `host/application.rkt`, `host/documents.rkt`, `host/print.rkt`, the door for scripts `host/door.rkt` |
+| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `live.rkt`, which runs an application while it is written, `inspector.rkt`, the door's public modules `door.rkt` and `door-client.rkt`, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/`, `demo/apps/` and `demo/tutorial/` |
 
 Layers 6 and 7 are unused. The test checks three more rules: the top-level modules (all but `main.rkt`,
-`info.rkt`, `test.rkt`, `live.rkt` and `inspector.rkt`) never require `host/`; nothing in the repository, tests and tools included, requires racket/gui (GTK 4
+`info.rkt`, `test.rkt`, `live.rkt`, `inspector.rkt` and `door.rkt`) never require `host/`; nothing in the repository, tests and tools included, requires racket/gui (GTK 4
 cannot share a process with racket/gui's GTK 3); and `controls/` defines no element type.
 
 The modules the redesign adds get their layers in section 11.
@@ -409,7 +409,7 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
 - Glass reads what the frame holds, so damage that meets a pane, or three sigma round it, grows to all of that (`with-glass`).
   Glass in a group or a layer finds only what is drawn in that. The default theme has it behind a dialog only.
 
-**Input** (`input.rkt`): host-neutral transparent structs: `pointer-event`, `wheel-event`, `key-event`,
+**Input** (`input.rkt`): host-neutral transparent structs: `pointer-event`, `wheel-event`, `gesture-event`, `key-event`,
 `focus-event`, `text-event` (an input method's composition or commit), `edit-event` (Copy, Paste, Undo and the like,
 chosen from a menu, #83). Hosts normalise once: a wheel's
 notches and a trackpad's pixels both come as steps of `wheel-step` pixels, or parts of one, and everything that scrolls
@@ -421,10 +421,16 @@ element with the focus first (`root-perform!`), and runs the application's own p
 
 An event may get more fields later, so it is matched by field, `(struct* pointer-event ([type 'click] [x x]))`, and made
 with a function that takes keywords (`make-pointer-event`). One matched or made by position does not compile, and the
-error says what to write (`private/event-struct.rkt`, #360). The host's `host-pointer` and `host-wheel` are the same. A
-pointer event has the device, which finger or pen, and the pressure; a wheel event has the phase of a scroll.
+error says what to write (`private/event-struct.rkt`, #360). The host's `host-pointer`, `host-wheel` and
+`host-gesture` are the same. A pointer event has the device, which finger or pen, and the pressure; a wheel event has the
+phase of a scroll: `'began`, `'changed`, `'ended` for the fingers, then `'momentum` and at last `'momentum-ended` if it runs
+on. A gesture event is a pinch, a rotation or a swipe the system recognised (`root-gesture!`), and tells what changed since
+the one before.
 
-**Planned** (#360): no host fills those in yet. All say `'mouse` and `#f` until touch, pen and gestures are built.
+macOS says the phases and sends the gestures (#360).
+
+**Planned** (#360): touch and pens on every host, and phases and gestures on Linux and Windows. Until then those say `'mouse`
+and `#f`.
 
 **The root and the frame** (`root.rkt`): one root per window holds the tree and runs a frame in phases, each
 skipped when clean: style, layout, damage (at most six rectangles), then the accessibility update. Handlers only
@@ -907,6 +913,16 @@ when it was read or written, and when a copy was last kept. Unsaved is a compari
 - The person's own file is written only by Save, or by itself with `#:autosave?`, and never over what another program wrote without a question.
 - Every question goes through `ask!`, one at a time for each document.
 
+**Printing** (#283). A page is a value, `print-page`: its size in points and a procedure that draws on a `gfx`. `paginate` (`pages.rkt`) makes pages of
+a tree: a root of its own lays the tree out as wide as the paper leaves and as high as it gets, and the display list it draws is cut into pages. So
+no element knows of paper. A page ends where nothing small is cut: a paragraph's lines, pictures, and shapes up to a quarter of a page keep whole, and only
+what is higher than a page is cut through. What is outside a page is left out of its list, so the text of a PDF is in it once.
+
+- `print-pages!` (`host/print.rkt`) shows the system's dialog over a window, through the host service of `host/print-service.rkt`. macOS and GTK get the pages as
+  a PDF (PDFKit's print operation, `GtkPrintDialog` from GTK 4.14) and draw the preview and the paper themselves. Windows prints no PDF, so after `PrintDlgW` each
+  page goes to the printer as a picture of at most 300 dots to the inch.
+- The dialog starts with the paper of the first page. The pages are made before it, so paper chosen in it scales them and does not lay them out again.
+
 **The application** (#344, `host/application.rkt`). `run-application` takes one procedure, called with the files to open: at the start, perhaps with none, and
 again when the desktop or a second start has some. It is called on the interface thread and never before the start has been handled.
 
@@ -1253,6 +1269,12 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   `text-view-position-at` answer from the rows in view, in the view's coordinates, with document positions even while an
   input method composes; a position in a fold or out of view has no rectangle. `#:overlay` is a painter the view runs as
   its type's `#:paint-over`, so it is recorded with the view's own painting and is drawn again whenever that is.
+- **A list of choices at the caret** (#352). `#:completions` is a function of the document and the caret, run on a thread
+  and under a custodian of its own, as `task-view` runs its work; a new question or a caret that moves cancels the one
+  that is out, and an answer for another text or caret is dropped. The list is an overlay of the kind `'suggestions`,
+  so the focus and the input method stay with the text; the view passes it Up, Down, Page Up and Page Down, takes Return
+  and Tab as accepting, and the root's Escape dismisses it. Accepting is one transaction with the event `'complete`.
+  The chosen entry is the view's active row, which is what a screen reader follows.
 
 ### C2. Undo by source (#203)
 
@@ -1303,7 +1325,11 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   stored. The dependents go too (`'with`, for a history list), stay (`'only`), or stop it (`'refuse`, the default, for a
   program). A text property builds on a step when it is set only on what that typed, or over the same property it set.
   The time past 10,000 later steps has not been measured (budget 16 ms).
-- Next: lists, keyed values, whole values and dock layouts (#205); the history list element (#206).
+- **Data that is no text** (`data-changes.rkt`, #205): `list-change` for lists, with a text's own arithmetic and an item for
+  a character; `keyed-set` and `keyed-remove` for hashes by path, where the later of two settings stands; `value-change` for
+  anything as a whole, undone in order; `parts-change` for several of these side by side, such as a table's rows and cells.
+  A dock layout is a whole value, and `dock-drag` gives the edits of one drag their group.
+- Next: the history list element (#206).
 
 ### C2. The dock (#124, as amended)
 
@@ -1332,7 +1358,7 @@ As built (`dock-layout.rkt`, `private/dock-geometry.rkt`, `elements/dock.rkt`):
 - Every strip, pane and divider is the dock's own child, placed by the pure `dock-arrange`. A pane therefore keeps
   its element, with its scroll, caret and focus, wherever it moves: no move changes a parent.
 - Dragging a divider reports an edit for each step, so the layout value is always what is on the screen. An
-  application with undo joins the resize edits of one drag into one step.
+  application with undo joins the resize edits of one drag into one step (`dock-drag`).
 - The focus is not part of the layout value, so it is no edit (#185): `#:on-focus-pane` gets the id of a pane the
   focus comes into, and `dock-focus-pane!` puts it in one by id.
 
@@ -1604,3 +1630,27 @@ the host the regions. Rally draws the glass over its own content; only a backend
 more opaque tint. High contrast, reduced transparency, a host or backend without the effect, or frames repeatedly over
 budget select the fallback, by one pure function. A tint keeps a text contrast of 4.5:1 over black and over white. Until
 a measurement at 4K holds the typing budget, the default theme uses Rally's glass only over still content.
+
+### 13.6 The door for scripts and models (#366; built, never run)
+
+`host/door.rkt` (public as `rally/door`) lets a program open a door: a script or a model in another process reads the
+windows' semantic trees and runs their actions. `door-link.rkt` (public as `rally/door-client`) is a client that loads
+nothing else of Rally. The manual's chapter (`scribblings/door.scrbl`) has the format and says what a client can do.
+
+- **One source.** A door serves `window-node`, the tree the accessibility bridge sends, and runs that tree's actions.
+  A client can see and do what a person with a screen reader can. There is no second description of a control.
+- **Off unless opened.** Nothing listens until the program calls `open-door` with the windows it shows. No
+  environment variable or setting opens one.
+- **The same person, the same machine.** The door listens on `127.0.0.1` only, and the first line must carry a token of
+  256 random bits, kept in a file that is its owner's alone from the moment it exists. This is one way for macOS,
+  Linux and Windows; a Unix socket would not exist on Windows and is not in Racket's base. The format is lines of JSON
+  and not HTTP, so a page in a browser cannot speak it.
+- **Passwords.** For a node with the state `protected` the door sends no value, text, selection or length, and leaves
+  it out of the text of what is above it. The door enforces this itself and does not rely on the field's dots, which
+  say how many characters there are. Such a field can be set. What a node presents is never sent.
+- **Versioned.** `door-version` is in the door's file, the hello and every tree. A door refuses a version it does not
+  speak and says which it does.
+- **On the interface thread.** Each request runs in `call-now`, so it reads a whole tree.
+
+Not built: telling a client that something changed (it reads the tree again), keys and the pointer (only actions), and
+an adapter that offers a door to a model as tools.

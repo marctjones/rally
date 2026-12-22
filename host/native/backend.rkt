@@ -108,7 +108,9 @@
 ;;   (make-host-pointer window type x y ...)             type: 'pointer-down 'pointer-up 'pointer-move 'pointer-leave
 ;;                                                       and by keyword button clicks mods device id pressure, as input.rkt's
 ;;   (make-host-wheel window x y ...)                    by keyword dx dy, in wheel steps (input.rkt), mods phase
-;;       these two may get more fields, so they are made by keyword and matched by field (private/event-struct.rkt, #360)
+;;   (make-host-gesture window type x y ...)             type: 'pinch 'rotate 'swipe; by keyword phase scale angle direction
+;;                                                       mods, as input.rkt's gesture-event
+;;       these three may get more fields, so they are made by keyword and matched by field (private/event-struct.rkt, #360)
 ;;   (host-key window type key mods)                     type: 'key-down 'key-up; key as input.rkt
 ;;   (host-text window type text start length)           type: 'compose (the composition so far, ""
 ;;                                                       ends it; start/length its selected part,
@@ -134,7 +136,7 @@
 ;;                                                       keyboard is a host-focus, and need not come as this too
 (require racket/contract/base (only-in "../../picture.rkt" picture?) (only-in "../../private/drawing-backend.rkt" frame?)
          "placement.rkt" "../../geom.rkt" "../../system-look.rkt" "../../cursor.rkt" "../../drag.rkt" (only-in "../../menu-bar.rkt" menu-bar*?) (only-in "../../keys.rkt" key/c)
-         (only-in "../../input.rkt" device/c pressure/c wheel-phase/c) "../../private/event-struct.rkt"
+         (only-in "../../input.rkt" device/c pressure/c wheel-phase/c gesture-type/c gesture-phase/c swipe-direction/c) "../../private/event-struct.rkt"
          (only-in "../../accessibility-bridge.rkt" accessibility-update?)
          (only-in "../service.rkt" host-service? find-host-service))
 
@@ -153,6 +155,11 @@
 (define-event-struct host-wheel (window x y dx dy mods phase) #:constructor wheel #:make make-host-wheel)
 (define (make-host-wheel window x y #:dx [dx 0] #:dy [dy 0] #:mods [mods '()] #:phase [phase #f])
   (wheel window x y dx dy mods phase))
+(define-event-struct host-gesture (window type x y phase scale angle direction mods)
+  #:constructor gesture #:make make-host-gesture)
+(define (make-host-gesture window type x y #:phase [phase #f] #:scale [scale 1] #:angle [angle 0]
+                           #:direction [direction #f] #:mods [mods '()])
+  (gesture window type x y phase scale angle direction mods))
 (struct host-key (window type key mods) #:transparent)
 (struct host-text (window type text start length) #:transparent)
 (struct host-resize (window w h scale) #:transparent)
@@ -191,7 +198,7 @@
   (and (or (window-options-x o) (window-options-y o) (window-options-screen o)) #t))
 
 (define (host-event? v)
-  (or (host-pointer? v) (host-wheel? v) (host-key? v) (host-text? v) (host-resize? v) (host-move? v) (host-frame? v)
+  (or (host-pointer? v) (host-wheel? v) (host-gesture? v) (host-key? v) (host-text? v) (host-resize? v) (host-move? v) (host-frame? v)
       (host-close? v) (host-focus? v) (host-appearance? v) (host-menu? v) (host-accessibility-action? v)
       (host-file-chosen? v) (host-choice-made? v)
       (host-drag-over? v) (host-drag-leave? v) (host-drop? v) (host-drag-ended? v)
@@ -223,6 +230,10 @@
                            #:device device/c #:id exact-nonnegative-integer? #:pressure pressure/c)
                           host-pointer?)]
   [make-host-wheel (->* (any/c real? real?) (#:dx real? #:dy real? #:mods mods/c #:phase wheel-phase/c) host-wheel?)]
+  [make-host-gesture (->* (any/c gesture-type/c real? real?)
+                          (#:phase gesture-phase/c #:scale (and/c real? positive?) #:angle real?
+                           #:direction swipe-direction/c #:mods mods/c)
+                          host-gesture?)]
   [struct host-key ([window any/c] [type (or/c 'key-down 'key-up)] [key key/c] [mods mods/c])]
   [struct host-text ([window any/c] [type (or/c 'compose 'commit)] [text string?]
                      [start exact-nonnegative-integer?] [length exact-nonnegative-integer?])]

@@ -1,0 +1,184 @@
+#lang racket/base
+;; A tree as pages of paper (layer 5; docs/DESIGN.md §9 "Printing", rally #283).
+;;
+;;   (paginate view #:paper 'default #:margins 54 #:theme light-theme #:header #f #:footer #f) -> (listof print-page?)
+;;       lays view out as wide as the paper is between its margins, as high as it gets, and cuts what it draws into pages.
+;;       A page ends above a line of text, a picture, or a small shape such as a button that would not fit whole, and
+;;       within one only where it is higher than a page. A unit of the tree is a point, 72 to the inch.
+;;       #:paper      'default, the size the print system starts with; 'a4, 'letter and so on; or (cons width height)
+;;                    in points, the wider first for a page on its side
+;;       #:margins    in points, on every side; #:header and #:footer go in the middle of the upper and lower one:
+;;                    (n count -> element or #f), for page n, from 1, of count
+;;   Pages are immutable values: (append (paginate a) (paginate b)) starts b on a page of its own.
+;;
+;; view is in no window, and may go in one afterwards. It is drawn once, as it is now, with nothing moving.
+(require racket/contract/base racket/list racket/match racket/math
+         "print-page.rkt" "platform-lib.rkt" "root.rkt" (submod "root.rkt" printing) "theme.rkt" "path.rkt" "picture.rkt"
+         "gfx.rkt" (submod "gfx.rkt" recording) "private/element-author.rkt" "private/current-backend.rkt"
+         "private/drawing-backend.rkt" "private/shaped-text.rkt" "theme/default.rkt")
+(define points/c (and/c rational? positive?))
+(define paper/c (or/c 'default 'a4 'a3 'a5 'letter 'legal (cons/c points/c points/c)))
+(define edge/c (or/c #f (-> exact-positive-integer? exact-positive-integer? (or/c #f element?))))
+(provide
+ (contract-out
+  [paginate (->* (element?) (#:paper paper/c #:margins (and/c rational? (>=/c 0)) #:theme theme? #:header edge/c #:footer edge/c)
+                 (listof print-page?))]))
+
+(define (paginate view #:paper [paper 'default] #:margins [margin 54] #:theme [theme light-theme] #:header [header #f] #:footer [footer #f])
+  (define-values (w h) (paper-points paper))
+  (define-values (room-w room-h) (values (exact-floor (- w (* 2 margin))) (- h (* 2 margin))))
+  (unless (and (positive? room-w) (positive? room-h))
+    (raise-arguments-error 'paginate "the margins leave no room on the paper" "margins" margin "width" w "height" h))
+  (define-values (ops high) (tree-drawing view room-w theme))
+  (define lines (by-line ops))
+  (define slices
+    (let ([all (for/list ([s (in-list (page-spans (unbroken lines 0 room-h) high room-h))])
+                 (cons (car s) (slice lines (car s) (cdr s))))])
+      ;; room under the last thing drawn takes no page, but a tree that draws nothing is one page
+      (or (let ([shown (dropf-right all (lambda (s) (null? (cdr s))))]) (and (pair? shown) shown)) (list (car all)))))
+  (define count (length slices))
+  ;; what a header or a footer draws, and where: in the middle of the margin that starts at top
+  (define (edge make n top)
+    (define el (and make (make n count)))
+    (cond [el (define-values (ops high) (tree-drawing el room-w theme))
+              (list ops (+ top (/ (- margin high) 2)))]
+          [else #f]))
+  (for/list ([s (in-list slices)] [n (in-naturals 1)])
+    (define edges (filter values (list (edge header n 0) (edge footer n (- h margin)))))
+    (print-page w h
+                (lambda (g)
+                  (for ([e (in-list edges)]) (draw-list! g (car e) margin (cadr e)))
+                  ;; as wide as the paper, so a shadow or a slanted letter at the side is whole
+                  (call-with-clip g 0 margin w room-h
+                    (lambda () (draw-list! g (cdr s) margin (- margin (car s)))))))))
+
+(define (paper-points paper)
+  (cond [(pair? paper) (values (car paper) (cdr paper))]
+        [else (define size (if (eq? paper 'default) (default-paper-size) (paper-size-by-name paper)))
+              (values (paper-size-width size) (paper-size-height size))]))
+
+;; What el draws at this width, and how high it is then. Places go by quarters of a point, finer than a screen's.
+(define (tree-drawing el width theme)
+  (define r (make-root el #:width width #:height 1 #:scale 4 #:theme theme #:clock #f))
+  (dynamic-wind
+   void
+   (lambda ()
+     (define-values (_ high) (root-natural-size r width))
+     (root-resize! r width (max 1 (exact-ceiling high)))
+     (void (root-frame! r))
+     (define g (make-gfx width (root-height r) 4))
+     (root-draw-tree! r g)
+     (values (recorded g) (root-height r)))
+   (lambda () (root-close! r))))
+
+;; ---- what a drawing covers, from top to bottom --------------------------------------------------------
+;; gfx.rkt says what the operations are. A span is (cons top bottom).
+
+;; Two lines of text can overlap by a little, and a sum of heights can be off by one: that much is not a cut.
+(define slack 0.5)
+
+(define (shaped-lines t)
+  (define-values (rtl? lines handle)
+    ((drawing-backend-shape (current-drawing-backend)) (shaped-text-runs t) (shaped-text-width t) (shaped-text-direction t) (shaped-text-indent t)))
+  lines)
+
+;; The list with each paragraph drawn a line at a time, each with its span: #(line top bottom operation).
+(define (by-line ops)
+  (append-map
+   (lambda (op)
+     (match op
+       [(vector 'text shaped line x y ink)
+        (for/list ([ln (in-list (shaped-lines shaped))] [i (in-naturals)] #:when (or (not line) (= i line)))
+          (define-values (left baseline)
+            (if line (values x y) (values (+ x (layout-line-x ln)) (+ y (layout-line-baseline ln)))))
+          (define top (+ (- baseline (layout-line-baseline ln)) (layout-line-top ln)))
+          (vector 'line top (+ top (layout-line-height ln)) (vector 'text shaped i left baseline ink)))]
+       [(vector 'translate dx dy inner) (list (vector 'translate dx dy (by-line inner)))]
+       [(vector 'clip x y w h inner) (list (vector 'clip x y w h (by-line inner)))]
+       [(vector 'opacity alpha x y w h inner) (list (vector 'opacity alpha x y w h (by-line inner)))]
+       [_ (list op)]))
+   ops))
+
+;; The span of an operation that is no group of others moved; #f when it draws nothing.
+(define (span op)
+  (match op
+    [(vector 'line top bottom _) (cons top bottom)]
+    [(vector 'fill-rect _ _ y _ h) (cons y (+ y h))]
+    [(vector 'fill-rounded-rect _ _ y _ h _) (cons y (+ y h))]
+    [(vector (or 'stroke-rect 'stroke-rounded-rect) _ width _ y _ h _ ...) (cons (- y (/ width 2)) (+ y h (/ width 2)))]
+    [(vector 'stroke-line _ width _ y0 _ y1) (cons (- (min y0 y1) (/ width 2)) (+ (max y0 y1) (/ width 2)))]
+    [(vector 'fill-path _ outline _ dy)
+     (define ys (append-map (match-lambda [(list 'close) '()] [(list _ xys ...) (every-other (cdr xys))]) (path-steps outline)))
+     (and (pair? ys) (cons (+ dy (apply min ys)) (+ dy (apply max ys))))]
+    [(vector 'image img _ y part size)
+     (define-values (_w h) (picture-size img))
+     (cons y (+ y (cond [size (cdr size)] [part (cadddr part)] [else h])))]
+    [(vector 'image-scaled _ _ y _ h) (cons y (+ y h))]
+    [(vector 'shadow _ _ y _ h _) (cons y (+ y h))]
+    [(vector 'glass _ y _ h _ ...) (cons y (+ y h))]
+    [(vector 'clip _ y _ h _) (cons y (+ y h))]
+    [(vector 'opacity _ _ y _ h _) (cons y (+ y h))]
+    [(vector 'layer _ _ _ _ _ y _ h _) (cons y (+ y h))]
+    [(vector 'smoothing _) #f]))
+(define (every-other l) (if (null? l) '() (cons (car l) (if (null? (cdr l)) '() (every-other (cddr l))))))
+
+;; The spans no page should end in, dy further down: of lines, pictures and layers up to a page high, and of shapes up to a
+;; quarter of one, since a taller shape is the ground of other things.
+(define (unbroken ops dy page)
+  (append-map
+   (lambda (op)
+     (define (whole most)
+       (match (span op)
+         [(cons top bottom) #:when (<= (- bottom top) most) (list (cons (+ top dy) (+ bottom dy)))]
+         [_ '()]))
+     (match op
+       [(vector 'translate _ by inner) (unbroken inner (+ dy by) page)]
+       [(vector 'opacity _ _ _ _ _ inner) (unbroken inner dy page)]
+       [(vector 'clip _ y _ h inner)
+        (for*/list ([s (in-list (unbroken inner dy page))]
+                    [top (in-value (max (car s) (+ y dy)))] [bottom (in-value (min (cdr s) (+ y dy h)))] #:when (< top bottom))
+          (cons top bottom))]
+       [(vector (or 'line 'image 'image-scaled 'layer) _ ...) (whole page)]
+       [(vector (or 'shadow 'glass 'smoothing) _ ...) '()]
+       [_ (whole (/ page 4))]))
+   ops))
+
+;; Where each page starts and ends, for a drawing `high` high.
+(define (page-spans kept high page)
+  (let loop ([from 0] [kept kept])
+    (define full (+ from page))
+    (cond [(<= high (+ full slack)) (list (cons from full))]
+          [else (define to (page-end kept from full))
+                (cons (cons from to) (loop to (filter (lambda (s) (> (cdr s) to)) kept)))])))
+;; The lowest place down to full that cuts none of the kept spans. Moving up out of one may be into another.
+(define (page-end kept from full)
+  (let up ([at full])
+    (define clear
+      (for/fold ([top at]) ([s (in-list kept)] #:when (and (> (- at (car s)) slack) (> (- (cdr s) at) slack))) (min top (car s))))
+    (cond [(= clear at) at]
+          [(<= clear (+ from slack)) full]   ; nothing fits: what is there is higher than a page, or fills it
+          [else (up clear)])))
+
+;; What of ops shows from `from` to `to`, as operations gfx.rkt knows. The page's clip cuts what reaches past them; what is
+;; wholly outside is left out, so that a PDF does not hold it, for its text could be found and copied.
+(define (slice ops from to)
+  (define (shows? s)
+    (and s
+         (let ([high (- (cdr s) (car s))] [shown (- (min (cdr s) to) (max (car s) from))])
+           (if (zero? high) (and (<= from (car s)) (< (car s) to)) (> shown (min slack (/ high 2)))))))
+  (define (group inner from to make)
+    (define shown (slice inner from to))
+    (and (pair? shown) (make shown)))
+  (define shown
+    (filter-map
+     (lambda (op)
+       (match op
+         [(vector 'smoothing _) op]
+         [(vector 'translate dx dy inner) (group inner (- from dy) (- to dy) (lambda (l) (vector 'translate dx dy l)))]
+         [_ #:when (not (shows? (span op))) #f]
+         [(vector 'clip x y w h inner) (group inner from to (lambda (l) (vector 'clip x y w h l)))]
+         [(vector 'opacity alpha x y w h inner) (group inner from to (lambda (l) (vector 'opacity alpha x y w h l)))]
+         [(vector 'line _ _ text) text]
+         [_ op]))
+     ops))
+  (if (andmap (lambda (op) (eq? (vector-ref op 0) 'smoothing)) shown) '() shown))

@@ -574,6 +574,10 @@
          [(host-wheel? e)
           (root-pointer! r 'wheel (host-wheel-x e) (host-wheel-y e) #:dx (host-wheel-dx e) #:dy (host-wheel-dy e)
                          #:mods (host-wheel-mods e) #:phase (host-wheel-phase e))]
+         [(host-gesture? e)
+          (root-gesture! r (host-gesture-type e) (host-gesture-x e) (host-gesture-y e) #:phase (host-gesture-phase e)
+                         #:scale (host-gesture-scale e) #:angle (host-gesture-angle e)
+                         #:direction (host-gesture-direction e) #:mods (host-gesture-mods e))]
          [(host-key? e) (root-key! r (host-key-type e) (host-key-key e) #:mods (host-key-mods e))]
          [(host-text? e) (text-input! r e)]
          ;; a window that waits for a modal one takes no drop
@@ -608,13 +612,14 @@
 
 ;; What a window that waits for a modal one does not hear: input, and the person's wish to close it. A press, a key and a
 ;; wish to have the window at all are answered with the modal one.
-(define (input? e) (or (host-pointer? e) (host-wheel? e) (host-key? e) (host-text? e) (host-accessibility-action? e)))
+(define (input? e) (or (host-pointer? e) (host-wheel? e) (host-gesture? e) (host-key? e) (host-text? e) (host-accessibility-action? e)))
 (define (asks-for-window? e)
   (or (host-close? e) (and (host-pointer? e) (eq? (host-pointer-type e) 'pointer-down))
       (and (host-key? e) (eq? (host-key-type e) 'key-down))))
 
 (define (event-window e)
   (cond [(host-pointer? e) (host-pointer-window e)] [(host-wheel? e) (host-wheel-window e)]
+        [(host-gesture? e) (host-gesture-window e)]
         [(host-key? e) (host-key-window e)] [(host-text? e) (host-text-window e)]
         [(host-resize? e) (host-resize-window e)] [(host-move? e) (host-move-window e)] [(host-frame? e) (host-frame-window e)]
         [(host-close? e) (host-close-window e)] [(host-focus? e) (host-focus-window e)]

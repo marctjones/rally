@@ -920,8 +920,13 @@ child, and a split directly inside another of its axis joins it.}
 @constructor-entry[(rally/elements/dock dock) ()
                    element?]{Panes in splits, tab groups and side panels, as @racket[layout] says. The dock keeps no
 layout: what a person does is reported to @racket[on-edit], and shows once the application stores the
-layout @racket[dock-apply] makes of it. An application with undo can record the edits instead; dragging a
-divider reports an edit for each step, so it will want to join those of one drag.
+layout @racket[dock-apply] makes of it. Dragging a divider reports an edit for each step. An application with undo
+records the layouts as whole values, and with @racket[dock-drag] for the group the edits of one drag are one step:
+@racketblock[
+(define (edited edit)
+  (define new (dock-apply layout edit))
+  (set! history (history-record history (value-change layout new) layout #:group (dock-drag the-dock)))
+  (set! layout new))]
 
 @racket[pane] makes a pane's element from its @tech{pane id} the first time the pane shows, and
 @racket[tab] its tab. Both are kept while the id is in the layout, wherever it moves, so a pane keeps its
@@ -951,6 +956,7 @@ pane.}
 @defproc[(dock-pane-element [d dock?] [pane any/c]) (or/c #f element?)]{What @racket[pane] shows, once it
 has been made. For tests and tools, as are the next two.}
 @defproc[(dock-tab-element [d dock?] [pane any/c]) (or/c #f dock-tab?)]{}
+@defproc[(dock-drag [d dock?]) any/c]{While a divider is dragged, a value for that drag, equal to no other's; else @racket[#f].}
 @defproc[(dock-dividers [d dock?]) (listof element?)]{In reading order.}
 
 @examples[#:eval ev
@@ -2611,6 +2617,7 @@ scrolled into sight. When it sets none, as an edit by a program should not, the 
 characters they were at, and so they do when that edit is undone.}
 
 @include-section["text-overlay.scrbl"]
+@include-section["text-completion.scrbl"]
 
 @subsection[#:tag "text-decorations"]{Decorating a text}
 @declare-exporting[rally/editor]
@@ -2760,9 +2767,10 @@ its own.
 @racket['up], @racket['down], @racket['page-up], @racket['page-down], @racket['word-back], @racket['word-forward],
 @racket['row-start], @racket['row-end], @racket['text-start], @racket['text-end], @racket['select-all],
 @racket['delete-back], @racket['delete-forward], @racket['delete-word-back], @racket['delete-word-forward],
-@racket['delete-to-row-start], @racket['new-line], @racket['undo], @racket['redo], @racket['copy], @racket['cut] and
-@racket['paste]. The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
-when @racket[call-with-clipboard-text] gives it.}
+@racket['delete-to-row-start], @racket['new-line], @racket['undo], @racket['redo], @racket['copy], @racket['cut],
+@racket['paste] and @racket['complete]. The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
+when @racket[call-with-clipboard-text] gives it. The @racket['complete] command returns @racket['complete]: the view then asks
+its @racket[#:completions] (@secref["text-completion"]). No key is bound to it.}
 @defstruct*[view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
                           [extend? boolean?] [time real?])]{What a command is given: the document, the view's state, the
 text as laid out, the rows in a page, whether to extend the selection, and the event's time. A command returns a
@@ -2913,6 +2921,7 @@ What is between two of these values is @racket[interpolate]'s to say, and a @tec
 (gradient-stops (theme-value light-theme (linear-gradient '((0 . accent) (1 . "white")))))]
 
 @include-section["effects.scrbl"]
+@include-section["printing.scrbl"]
 @include-section["clipboard.scrbl"]
 @include-section["bundle.scrbl"]
 
@@ -4153,9 +4162,27 @@ coordinates. @racket[id] tells apart the fingers, or pens, that are down at once
                          [time real?] [phase wheel-phase/c])
             #:transparent #:omit-constructor]{A wheel turned, or fingers moved over a trackpad. The amounts are in steps of
 @racket[wheel-step] pixels, and may be parts of one: scroll by @racket[(* wheel-step (wheel-event-dy e))].}
-@defthing[wheel-phase/c flat-contract? #:value (or/c #f 'began 'changed 'ended 'momentum)]{Where in a scroll a
-@racket[wheel-event] is: the fingers began, moved on or let go, or what they started runs on without them. It is
-@racket[#f] for a wheel with notches, and today for every wheel and trackpad.}
+@defthing[wheel-phase/c flat-contract? #:value (or/c #f 'began 'changed 'ended 'momentum 'momentum-ended)]{Where in a scroll a
+@racket[wheel-event] is: the fingers began, moved on or let go. What they started may run on without them: then
+@racket['momentum] events follow @racket['ended], and the last is @racket['momentum-ended]. At @racket['ended] nobody knows
+yet whether any will, so what waits for the scroll to be over starts there, and gives way to a @racket['momentum]. An event
+that begins or ends something may scroll by 0. The phase is @racket[#f] for a wheel with notches, and today for every wheel
+and trackpad on Linux and Windows.}
+@defstruct*[gesture-event ([type gesture-type/c] [x real?] [y real?] [phase gesture-phase/c]
+                           [scale (and/c real? positive?)] [angle real?] [direction swipe-direction/c]
+                           [mods (listof symbol?)] [time real?])
+            #:transparent #:omit-constructor]{The system recognised a gesture on a trackpad, over this place in the element. Each
+event tells what changed since the one before it: @racket[scale] is what to multiply by in a @racket['pinch], over 1 as the
+fingers part, and @racket[angle] is the turn in a @racket['rotate], in degrees, clockwise. A @racket['swipe] is one event, and
+@racket[direction] is where the fingers went. What a gesture has no use for is 1, 0 or @racket[#f]. Only macOS sends them today.
+@racketblock[
+(match e
+  [(struct* gesture-event ([type 'pinch] [scale s])) (zoom-by! el s) #t]
+  [_ #f])]}
+@deftogether[(@defthing[gesture-type/c flat-contract? #:value (or/c 'pinch 'rotate 'swipe)]
+              @defthing[gesture-phase/c flat-contract? #:value (or/c #f 'began 'changed 'ended)]
+              @defthing[swipe-direction/c flat-contract? #:value (or/c #f 'left 'right 'up 'down)])]{The kinds of gesture; where in
+one an event is, with @racket['ended] also for one that was given up, and @racket[#f] for a swipe; and where a swipe went.}
 @deftogether[(@defthing[wheel-step (and/c real? positive?)]
               @defthing[wheel-notch (and/c real? positive?)])]{How many pixels a step of the wheel scrolls, and how many steps a
 notch of a wheel is. A host turns what its system reports into steps with these: notches times @racket[wheel-notch], a
@@ -4183,6 +4210,11 @@ input method. @racket['compose] is what is being written now, to show at the car
                                          [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
                                          [#:time time real? (current-inexact-milliseconds)]
                                          [#:phase phase wheel-phase/c #f]) wheel-event?]
+              @defproc[(make-gesture-event [type gesture-type/c] [#:x x real? 0] [#:y y real? 0] [#:phase phase gesture-phase/c #f]
+                                           [#:scale scale (and/c real? positive?) 1] [#:angle angle real? 0]
+                                           [#:direction direction swipe-direction/c #f]
+                                           [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
+                                           [#:time time real? (current-inexact-milliseconds)]) gesture-event?]
               @defproc[(make-key-event [type symbol?] [key key/c] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
                                        [#:time time real? (current-inexact-milliseconds)]) key-event?]
               @defproc[(make-focus-event [type (or/c 'focus 'blur)]) focus-event?]
@@ -4273,6 +4305,11 @@ Painting gives @racket[#f] when what the frame was on is lost, as a GPU's memory
                         [#:id id exact-nonnegative-integer? 0] [#:pressure pressure pressure/c #f]
                         [#:phase phase wheel-phase/c #f]) any]{The pointer did something. A move and a release go to the
 element that was pressed for as long as the button is held.}
+@defproc[(root-gesture! [r root?] [type gesture-type/c] [x real?] [y real?] [#:phase phase gesture-phase/c #f]
+                        [#:scale scale (and/c real? positive?) 1] [#:angle angle real? 0]
+                        [#:direction direction swipe-direction/c #f]
+                        [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) any]{A gesture at a place, to the element there
+and up from it, as a @racket[gesture-event].}
 @defproc[(root-key! [r root?] [type (or/c 'key-down 'key-up 'char)] [key key/c] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) any]{A
 key, to the key hooks, then to the element with the focus and up from it. What nothing takes may still move the focus (Tab),
 close a popup (Escape) or open a context menu. The result is true when the key was used.}
@@ -4875,6 +4912,8 @@ It is drawn at the next frame:
 (perform (property (signal-view-child remote) 'action))
 (place-channel-get theirs)]
 
+@include-section["door.scrbl"]
+
 @section[#:tag "not-public"]{Modules that are not public}
 
 What follows is required by path within the @racket[rally] collection: by Rally itself, by a window backend, or by a tool. None of it is in the six public modules, and any of it may change.
@@ -5251,12 +5290,19 @@ The driver keeps a modal window's owner from hearing input, and a backend only t
               @defproc[(make-host-wheel [window any/c] [x real?] [y real?] [#:dx dx real? 0] [#:dy dy real? 0]
                                         [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
                                         [#:phase phase wheel-phase/c #f]) host-wheel?]
+              @defstruct*[host-gesture ([window any/c] [type gesture-type/c] [x real?] [y real?] [phase gesture-phase/c]
+                                        [scale (and/c real? positive?)] [angle real?] [direction swipe-direction/c]
+                                        [mods (listof (or/c 'shift 'control 'alt 'meta))]) #:transparent #:omit-constructor]
+              @defproc[(make-host-gesture [window any/c] [type gesture-type/c] [x real?] [y real?]
+                                          [#:phase phase gesture-phase/c #f] [#:scale scale (and/c real? positive?) 1]
+                                          [#:angle angle real? 0] [#:direction direction swipe-direction/c #f]
+                                          [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) host-gesture?]
               @defstruct*[host-key ([window any/c] [type (or/c 'key-down 'key-up)] [key key/c] [mods (listof (or/c 'shift 'control 'alt 'meta))])
                           #:transparent]
               @defstruct*[host-text ([window any/c] [type (or/c 'compose 'commit)] [text string?] [start exact-nonnegative-integer?] [length exact-nonnegative-integer?])
                           #:transparent])]{Input. The amounts of a wheel are in steps, as
-@racket[wheel-event]'s, and a @racket[host-text] is as
-@racket[text-event]. The first two may get more fields, so they are made by keyword and matched by field, as
+@racket[wheel-event]'s, a gesture's are as @racket[gesture-event]'s, and a @racket[host-text] is as
+@racket[text-event]. The first three may get more fields, so they are made by keyword and matched by field, as
 @racket[pointer-event] is.}
 @deftogether[(@defstruct*[host-resize ([window any/c] [w real?] [h real?] [scale (and/c real? positive?)]) #:transparent]
               @defstruct*[host-move ([window any/c]) #:transparent]

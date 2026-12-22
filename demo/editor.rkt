@@ -107,6 +107,7 @@
   (define d (doc-of e pane))
   (define view
     (text-view (doc-state d) #:grow 1 #:name "Text" #:gutter '((numbers . 4))
+               #:completions word-completions     ; the words of the text itself, in a list at the caret
                #:font (signal-map (lambda (z) (text-style #:size z)) (editor-zoom e))
                #:decorations (signal-map (lambda (marks query) (list marks (doc-colors d) (search-source (text-search query)) (line-number-source)))
                                          (doc-marks d) (editor-query e))
