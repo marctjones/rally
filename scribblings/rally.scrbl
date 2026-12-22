@@ -350,11 +350,11 @@ that gives one. When what the procedure gives has changed, call @racket[root-set
                      [#:axes axes (hash/c symbol? any/c) (hasheq)]
                      [#:controls controls (hash/c symbol? (listof style-rule?)) (hasheq)]
                      [#:text-styles text-styles (hash/c symbol? text-style?) (hasheq)]
-                     [#:effects effects (hash/c symbol? (or/c symbol? color/c gradient? shadow? (listof shadow?))) (hasheq)])
+                     [#:effects effects (hash/c symbol? (or/c symbol? color/c gradient? shadow? (listof shadow?) (listof filter-value?) material?)) (hasheq)])
          theme?]{A theme from its
 parts. @racket[controls] gives each element type's rules (@racket[element-style]) by the type's name.
 @racket[effects] names what an element style may name where one colour is not enough: gradients, for a
-@racket[background] or a @racket[border], and shadows. A role in them, or in place of one, is this theme's.
+@racket[background] or a @racket[border], shadows, filters (@secref["filters"]) and materials (@secref["materials"]). A role in them, or in place of one, is this theme's.
 Metrics, axes and text styles go over the defaults below. Most applications
 change one of @racketmodname[rally]'s with @racket[theme-refine].
 
@@ -405,10 +405,12 @@ given none. @racket[source] is asked each time the theme is read; @racket[#f] ta
                        [#:density density (or/c 'compact 'normal 'touch) 'compact]
                        [#:os os (or/c 'macos 'windows 'linux) (theme-axis default-theme 'os)]
                        [#:reduced-motion? reduced-motion? boolean? #f]
+                       [#:reduced-transparency? reduced-transparency? boolean? #f]
                        [#:font-face font-face (or/c #f string?) #f]
                        [#:text-scale text-scale (>/c 0) 1]) theme?]{Rally's own theme. @racket[text-scale] makes all text,
 and the controls that hold it, so many times as large. With
-@racket[reduced-motion?] nothing in it takes time, for a person who asked for less motion.}
+@racket[reduced-motion?] nothing in it takes time, for a person who asked for less motion; with @racket[reduced-transparency?]
+every material shows its fallback.}
 @defproc[(system-theme [look system-look?] [#:density density (or/c 'compact 'normal 'touch) 'compact]) theme?]{That theme as
 the desktop asks for it, which a window has when the program gives it none. High contrast has colours of its own and wins
 over the accent. The accent is made darker, or lighter in a dark scheme, until text on it can be read, whatever colour the
@@ -438,17 +440,19 @@ its movements take, in milliseconds.}
 @margin-note{May still change before the first stable release: @racket[system-look], @racket[make-system-look].}
 
 @defstruct*[system-look ([scheme (or/c 'light 'dark)] [high-contrast? boolean?] [accent (or/c #f string?)]
-                         [font-face (or/c #f string?)] [text-scale (real-in 1/2 4)] [reduced-motion? boolean?])
+                         [font-face (or/c #f string?)] [text-scale (real-in 1/2 4)] [reduced-motion? boolean?]
+                         [reduced-transparency? boolean?])
             #:transparent #:omit-constructor]{What a desktop says of how things look. @racket[accent] is the colour the person
 chose, as @racket["#RRGGBB"], and @racket[font-face] the name of the interface font; each is @racket[#f] where the desktop
 gives none that can be used. @racket[text-scale] is how much larger than usual text is to be. A program gets one from
 @racket[system-appearance] or in @racket[#:follow-appearance] and mostly hands it to @racket[system-theme].
 
-What each desktop tells: macOS the scheme, the contrast, the accent and the motion; GNOME and others with GTK all six; Windows
+What each desktop tells: macOS the scheme, the contrast, the accent, the motion and the transparency; GNOME and others with GTK all but the transparency; Windows
 the scheme, the accent and the text size.}
 @defproc[(make-system-look [#:scheme scheme (or/c 'light 'dark) 'light] [#:high-contrast? high-contrast? boolean? #f]
                            [#:accent accent (or/c #f string?) #f] [#:font-face font-face (or/c #f string?) #f]
-                           [#:text-scale text-scale (real-in 1/2 4) 1] [#:reduced-motion? reduced-motion? boolean? #f])
+                           [#:text-scale text-scale (real-in 1/2 4) 1] [#:reduced-motion? reduced-motion? boolean? #f]
+                           [#:reduced-transparency? reduced-transparency? boolean? #f])
          system-look?]{One made by hand, for a test or a backend. Two that say the same are @racket[equal?].}
 
 @subsection{Layout}

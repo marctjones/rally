@@ -56,7 +56,7 @@
  (only-in "settings.rkt" keep-settings! setting)
  (only-in "signal.rkt" call-with-transaction computed signal signal-drop signal-map signal-observe! signal-observe-weakly! signal-peek signal-post! signal-ref signal-set! signal-update! signal? with-transaction writable-signal?)
  (only-in "subscribe.rkt" subscribe!)
- (only-in "system-look.rkt" make-system-look system-look system-look-accent system-look-font-face system-look-high-contrast? system-look-reduced-motion? system-look-scheme system-look-text-scale system-look?)
+ (only-in "system-look.rkt" make-system-look system-look system-look-accent system-look-font-face system-look-high-contrast? system-look-reduced-motion? system-look-reduced-transparency? system-look-scheme system-look-text-scale system-look?)
  (only-in "text-span.rkt" text-content-string text-content/c text-link text-span text-span-action text-span-style text-span-text text-span?)
  (only-in "theme.rkt" call-with-theme current-theme default-axes default-metrics default-text-styles default-theme make-theme set-theme-source! theme-axes theme-axis theme-bold-font theme-color theme-colors theme-effects theme-font theme-metric theme-metrics theme-refine theme-set-control theme-text-style theme-type theme/c theme?)
  (only-in "theme/default.rkt" dark-theme default-control-themes effect-names fluent-theme high-contrast-theme light-theme motion-durations semantic-roles system-theme type-sizes)
@@ -558,6 +558,7 @@
  system-look-font-face
  system-look-high-contrast?
  system-look-reduced-motion?
+ system-look-reduced-transparency?
  system-look-scheme
  system-look-text-scale
  system-look?
