@@ -1285,6 +1285,8 @@ out every child in each run of the hook, also one that gets no room.}
 @defproc[(place-child! [child element?] [x real?] [y real?]) any]{Puts @racket[child], once it is laid out, in the
 element's own coordinates. Its edges are moved to whole device pixels.}
 @defproc[(in-flow-children [el element?]) (listof element?)]{The children that take room: not a popup.}
+@defproc[(natural-size [el element?]) size?]{@racket[intrinsic-size] as if @racket[el] were visible: for a container that hides
+a child it has no room for, and has to know when there is room again.}
 @defproc[(intrinsic-size [el element?]) size?]{The size @racket[el] would have with all the room it wants. It is what a type's
 @racket[#:intrinsic] hook gives, within the element's own @racket[#:width], @racket[#:height] and least sizes, and is kept
 until something in @racket[el] changes.}
