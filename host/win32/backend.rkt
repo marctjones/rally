@@ -681,4 +681,6 @@
            clipboard-text set-clipboard-text!
            (lambda () (start!) mode)
            choose-file! ask-choice!
-           screens set-fullscreen!))
+           screens set-fullscreen!
+           ;; the system answers at once
+           (lambda (on-text) (on-text (clipboard-text)))))

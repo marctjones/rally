@@ -73,7 +73,10 @@
 
 ;; The platform's shortcut modifier: Command ('meta) on macOS, Control elsewhere.
 (provide shortcut-mod shortcut? current-clipboard
-         (contract-out [set-system-clipboard! (-> (case-> (-> (or/c #f string?)) (-> string? any)) void?)]))
+         (contract-out [set-system-clipboard! (->* ((case-> (-> (or/c #f string?)) (-> string? any)))
+                                                   ((-> (-> (or/c #f string?) any) any))
+                                                   void?)]
+                       [call-with-clipboard-text (-> (-> (or/c #f string?) any) any)]))
 (define shortcut-mod (if (eq? (system-type 'os) 'macosx) 'meta 'control))
 (define (shortcut? e) (mod? e shortcut-mod))
 
@@ -81,9 +84,18 @@
 ;; sets it. A program or a test may set its own. The one it has at first goes to the system's clipboard
 ;; once a host has installed that (set-system-clipboard!, when the host starts, rally #184), and before
 ;; then, as in a tree with no window, keeps the text in memory.
+;; A paste asks with call-with-clipboard-text, since a system may only answer later (rally #61): the
+;; host's reader, when it gave one, else (clip) at once. A program's own clipboard is asked directly.
 (define system-clipboard
   (let ([text #f])
     (case-lambda [() text] [(s) (set! text s)])))
-(define (set-system-clipboard! clip) (set! system-clipboard clip))
-(define current-clipboard
-  (make-parameter (case-lambda [() (system-clipboard)] [(s) (system-clipboard s)])))
+(define (read-now on-text) (on-text (system-clipboard)))
+(define system-read read-now)
+(define (set-system-clipboard! clip [read #f])
+  (set! system-clipboard clip)
+  (set! system-read (or read read-now)))
+(define initial-clipboard (case-lambda [() (system-clipboard)] [(s) (system-clipboard s)]))
+(define current-clipboard (make-parameter initial-clipboard))
+(define (call-with-clipboard-text on-text)
+  (define clip (current-clipboard))
+  (if (eq? clip initial-clipboard) (system-read on-text) (on-text (clip))))

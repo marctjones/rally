@@ -354,6 +354,9 @@
 
 ;; ---- the clipboard --------------------------------------------------------------------------------
 (define (clipboard) (gdk_display_get_clipboard (gdk_display_get_default)))
+;; A paste does not wait (rally #61): request-clipboard-text! asks, and the answer reaches on-text from
+;; the pump once GTK has it, however long the clipboard's owner takes. The callback runs atomically
+;; inside a GLib iteration, so it only files the answer.
 ;; A GAsyncReadyCallback whose user data is a number: which request it answers.
 (define async-type (callback-type (_fun _pointer _pointer _intptr -> _void) (void)))
 ;; Each read has a number. One that took too long answers later, to a number no longer waited for, so
@@ -361,10 +364,40 @@
 (define reading 0)
 (define read-done #f) (define read-text #f)
 (define read-cb (cb (lambda (src res n)
-                      (define p (gdk_clipboard_read_text_finish src res #f))
-                      (define text (and p (begin0 (cast p _pointer _string/utf-8) (g_free p))))
+                      (define text (finish-read src res))
                       (when (= n reading) (set! read-text text) (set! read-done #t)))
                     async-type))
+(define (finish-read source result)
+  (define p (gdk_clipboard_read_text_finish source result #f))
+  (and p (begin0 (cast p _pointer _string/utf-8) (g_free p))))
+
+(define requests (make-hasheqv)) ; number -> on-text, until the answer comes
+(define requested 0)
+(define answers '())             ; (on-text . text), newest first
+(define answers-sema (make-semaphore 0))
+(define answer-cb (cb (lambda (source result n)
+                        (define text (finish-read source result))
+                        (define on-text (hash-ref requests n #f))
+                        (when on-text
+                          (hash-remove! requests n)
+                          (set! answers (cons (cons on-text text) answers))
+                          (semaphore-post answers-sema)))
+                      async-type))
+(define (request-clipboard-text! on-text)
+  (call-as-atomic
+   (lambda ()
+     (set! requested (add1 requested))
+     (hash-set! requests requested on-text)
+     (gdk_clipboard_read_text_async (clipboard) #f answer-cb requested))))
+(define (deliver-clipboard-answers!)
+  (define ready (reverse answers))
+  (set! answers '())
+  (for ([a (in-list ready)])
+    (semaphore-try-wait? answers-sema)
+    ((car a) (cdr a))))
+
+;; Reading for a program's own call has to return the text, so it runs GLib until the answer comes, a
+;; second at the most. A paste uses request-clipboard-text! instead.
 (define (clipboard-text)
   (set! reading (add1 reading))
   (set! read-done #f) (set! read-text #f)
@@ -548,11 +581,13 @@
 
 (define gtk-backend
   (backend 'gtk start!
-           (lambda () (apply choice-evt the-glib-evt (semaphore-peek-evt queue-sema) (map cadr bridges)))
+           (lambda () (apply choice-evt the-glib-evt (semaphore-peek-evt queue-sema) (semaphore-peek-evt answers-sema)
+                               (map cadr bridges)))
            (lambda ()
              (define closed retired)
              (run-ready!)
              (set! retired (remq* closed retired))
+             (deliver-clipboard-answers!)
              (for ([b (in-list bridges)]) ((caddr b)))
              (define q (reverse queue))
              (set! queue '())
@@ -567,4 +602,5 @@
            (lambda () mode)
            choose-file!
            ask-choice!
-           screens set-fullscreen!))
+           screens set-fullscreen!
+           request-clipboard-text!))

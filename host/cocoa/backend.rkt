@@ -395,4 +395,6 @@
            (lambda (w on?) (void)) ; every typing key goes through the input method already
            set-menu-bar-for! attach-accessibility!
            clipboard-text set-clipboard-text! appearance choose-file! ask-choice!
-           screens set-fullscreen!))
+           screens set-fullscreen!
+           ;; the system answers at once
+           (lambda (on-text) (on-text (clipboard-text)))))

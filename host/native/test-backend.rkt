@@ -76,7 +76,8 @@
                        (set-twin-w! t (host-screen-w sc)) (set-twin-h! t (host-screen-h sc))]
                    [else (set-twin-w! t (car (twin-restore t))) (set-twin-h! t (cdr (twin-restore t)))])
                  (set-twin-fullscreen! t i)
-                 (post! (host-resize t (twin-w t) (twin-h t) (twin-scale t)))))))
+                 (post! (host-resize t (twin-w t) (twin-h t) (twin-scale t)))))
+             (lambda (on-text) (on-text clip))))
   (define (control msg . args)
     (case msg
       [(post!) (post! (car args))]

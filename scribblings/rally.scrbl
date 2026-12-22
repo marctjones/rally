@@ -768,10 +768,9 @@ that are pasted or set, drawn as symbols (@racket[line-break-symbols]); by defau
 caret to the end and does not call @racket[#:on-change].}
 @defproc[(line-break-symbols [s string?]) string?]{@racket[s] with each line break and tab as a
 symbol, one character for one, so a position in @racket[s] is a position in what is drawn.}
-@defproc[(text-input-key [state any/c] [e key-event?] [#:line-breaks line-breaks (or/c 'space 'keep) 'space])
-         any/c]{One key on a field state, for an element that edits a line of text (a text field,
+@defproc[(text-input-key [state any/c] [e key-event?]) any/c]{One key on a field state, for an element that edits a line of text (a text field,
 a grid's cell editor): the next state, @racket[#t] when the key was used without changing the state
-(a copy), or @racket[#f] when it is not an editing key. Enter, Tab and Escape are the element's.}
+(a copy), @racket['paste] when the element should insert what @racket[call-with-clipboard-text] gives it, or @racket[#f] when it is not an editing key. Enter, Tab and Escape are the element's.}
 @defproc[(text-input-arrow [state any/c] [e key-event?] [shown string?] [font any/c] [affinity affinity/c])
          (values any/c affinity/c)]{Left or Right, alone or with Shift, on a field state whose text is drawn as
 @racket[shown]: the next state and the caret's @tech{affinity}, or @racket[#f] and @racket[affinity] for another key.
@@ -991,7 +990,8 @@ selection.
 @racket['row-start], @racket['row-end], @racket['text-start], @racket['text-end], @racket['select-all],
 @racket['delete-back], @racket['delete-forward], @racket['delete-word-back], @racket['delete-word-forward],
 @racket['delete-to-row-start], @racket['new-line], @racket['undo], @racket['redo], @racket['copy], @racket['cut] and
-@racket['paste].}
+@racket['paste]. The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
+when @racket[call-with-clipboard-text] gives it.}
 @defstruct*[view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
                           [extend? boolean?] [time real?])]{What a command is given: the document, the view's state, the
 text as laid out, the rows in a page, whether to extend the selection, and the event's time. A command returns a
@@ -2143,8 +2143,15 @@ A canvas's actions receive events as structs.
 text views copy to and paste from: @racket[(clip)] is its text or @racket[#f], and @racket[(clip s)] sets it. At first it
 is the system's in a program with a window, and one in memory in a program without, such as a headless test. A program
 may set one of its own.}
-@defproc[(set-system-clipboard! [clip (case-> (-> (or/c #f string?)) (-> string? any))]) void?]{For a host: what
-@racket[current-clipboard] is at first goes to @racket[clip] from now on.}
+@defproc[(call-with-clipboard-text [on-text (-> (or/c #f string?) any)]) any]{Calls @racket[on-text] with the
+clipboard's text, or @racket[#f], without waiting for it. In a program with a window a paste goes this way, since the
+system may answer only after another program has handed over the text, so @racket[on-text] may run later, on the
+host's thread. With a clipboard the program set itself, or none from a system, @racket[on-text] runs at once. Paste in
+text fields, text views and a grid's cell editor uses it.}
+@defproc[(set-system-clipboard! [clip (case-> (-> (or/c #f string?)) (-> string? any))]
+                                [read (-> (-> (or/c #f string?) any) any) (lambda (on-text) (on-text (clip)))]) void?]{
+For a host: what @racket[current-clipboard] is at first goes to @racket[clip] from now on, and
+@racket[call-with-clipboard-text] to @racket[read].}
 
 @subsection{Roots}
 @defmodule[rally/root]
