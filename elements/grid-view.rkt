@@ -88,8 +88,7 @@
 (define (src el) (property el 'source))
 ;; While the grid is in a window, a change of its source's data (the source's revision, grid-source.rkt) asks for
 ;; a frame, which reads the cells in view again. Called where the source is read for a frame, so a new source
-;; is followed in place of the old. 'data-changed in the element's data: a procedure a control built on the grid
-;; leaves there to hear of the same change (controls/data-grid.rkt's cell bar).
+;; is followed in place of the old.
 (define (follow! el)
   (define source (src el))
   (unless (eq? source (hash-ref (element-data el) 'followed #f))
@@ -98,9 +97,7 @@
     (define (seen!) (hash-set! (element-data el) 'seen-revision (and revision (signal-peek revision))))
     (define (heard _)
       (seen!)
-      (invalidate! el '(measure paint accessibility))
-      (define tell (hash-ref (element-data el) 'data-changed #f))
-      (when tell (tell)))
+      (invalidate! el '(measure paint accessibility)))
     (seen!)
     (link! el 'source
            (lambda ()
@@ -452,9 +449,11 @@
     (define s (grid-view-selection el))
     (define range (if (and all? s) (grid-selection-range s) (grid-range r c r c)))
     (define f (property el 'on-edit))
+    ;; a cell that went from under its editor (the rows changed), or may no longer be edited, takes no text:
+    ;; the edit ends as a cancelled one does
+    (define there? (and (< r (nrows el)) (< c (ncols el)) (grid-source-editable? (src el) r c)))
     ;; the application has the edit before the draft ends, so on-draft's #f finds the new text
-    (when (and f (or all? (not (and (< r (nrows el)) (< c (ncols el))
-                                    (string=? text (grid-source-cell (src el) r c))))))
+    (when (and f there? (or all? (not (string=? text (grid-source-cell (src el) r c)))))
       (perform f (cell-edit range text)))
     (set-edit! el #f)))
 

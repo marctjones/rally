@@ -2340,7 +2340,8 @@ selected cell, Alt-Return breaks the line and Escape cancels. Delete reports the
 
 The grid changes no data: an edit is a @racket[cell-edit] handed to @racket[on-edit], which
 updates the application's model and changes the source's @racket[#:revision] signal, which the grid
-follows while it is in a window. With no
+follows while it is in a window. An edit whose cell went from under it, because the rows changed, ends
+without writing anything. With no
 @racket[on-edit] the grid is read-only. A key the grid does not use goes to @racket[on-key] (an
 application's keymap), which answers whether it used it.
 
@@ -2462,7 +2463,8 @@ source's data did, or @racket[#f].}
 @defstruct*[grid-range ([top exact-nonnegative-integer?] [left exact-nonnegative-integer?]
                         [bottom exact-nonnegative-integer?] [right exact-nonnegative-integer?])]{Cells
 from @racket[top] to @racket[bottom] and @racket[left] to @racket[right], inclusive. A range whose top
-is past its bottom, or its left past its right, is refused.
+is past its bottom, or its left past its right, is refused where it is made; so is a selection or a range
+with an index that is not a natural number, and an edit whose text is not a string.
 @examples[#:eval ev (eval:error (grid-range 3 0 1 0))]}
 @defstruct*[grid-selection ([row exact-nonnegative-integer?] [column exact-nonnegative-integer?]
                             [end-row exact-nonnegative-integer?] [end-column exact-nonnegative-integer?])]{The

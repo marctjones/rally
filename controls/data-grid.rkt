@@ -12,7 +12,7 @@
 ;; those for a whole subtree, are the data grid's own (base.rkt's #:wraps?); the rest are the grid-view's. The bar follows
 ;; the grid's source and selection, whoever changes them, and the source's data: the source's #:revision
 ;; says that the data changed (grid-source.rkt). It keeps line breaks (they show as symbols), so editing a cell there never changes text it did not touch.
-(require racket/contract/base "../private/element.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" (only-in "../words.rkt" word)
+(require racket/contract/base (only-in "../signal.rkt" signal-observe!) "../private/element.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" (only-in "../words.rkt" word)
          "../grid-source.rkt" "../elements/grid-view.rkt" "../elements/text-field.rkt" "../elements/text.rkt"
          "base.rkt")
 (provide data-grid
@@ -72,8 +72,17 @@
             (place column gv)))
       (hash-set! (element-data el) 'data-grid (vector gv bar name))
       (set-box! dg-box el)
+      ;; The bar follows the source's data too (its revision, grid-source.rkt) while the data grid is in a window,
+      ;; and catches up as it joins one; a new source is followed in place of the old.
+      (define (follow-source!)
+        (define revision (grid-source-revision (property gv 'source)))
+        (link! el 'cell-bar
+               (lambda ()
+                 (sync-bar! el)
+                 (define stop (and revision (signal-observe! revision (lambda (_) (sync-bar! el)))))
+                 (lambda () (when stop (stop))))))
+      (watch-properties! gv '(source) follow-source!)
       (watch-properties! gv '(source selection on-edit) (lambda () (sync-bar! el)))
-      ;; and the source's data, which the grid follows (grid-view.rkt's follow!)
-      (hash-set! (element-data gv) 'data-changed (lambda () (sync-bar! el)))
+      (follow-source!)
       (sync-bar! el)
       el)))

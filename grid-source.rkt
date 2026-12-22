@@ -44,12 +44,10 @@
 
 (provide
  kind/c align/c
+ ;; Checked where they are made, by the structs' guards: a grid reads their fields for every cell it paints, and a
+ ;; contract on each read cost two thirds of a frame (rally #110).
+ (struct-out grid-range) (struct-out grid-selection) (struct-out cell-edit)
  (contract-out
-  ;; a range's top and left are not past its bottom and right (the struct's guard); a selection's corner may be
-  ;; on either side of its active cell
-  [struct grid-range ([top index/c] [left index/c] [bottom index/c] [right index/c])]
-  [struct grid-selection ([row index/c] [column index/c] [end-row index/c] [end-column index/c])]
-  [struct cell-edit ([range grid-range?] [text string?])]
   [grid-source (->* (#:rows (-> index/c) #:columns (-> index/c) #:cell (-> index/c index/c string?))
                     (#:column-label (-> index/c string?) #:row-label (-> index/c string?)
                      #:cell-kind (-> index/c index/c kind/c) #:align (-> index/c index/c align/c)
@@ -135,14 +133,30 @@
 
 ;; ---- selections -----------------------------------------------------------------------------------
 
+(define (check-indexes! name . labelled)
+  (let loop ([l labelled])
+    (unless (null? l)
+      (unless (exact-nonnegative-integer? (cadr l))
+        (raise-argument-error name (format "exact-nonnegative-integer? for ~a" (car l)) (cadr l)))
+      (loop (cddr l)))))
+;; A range's top and left are not past its bottom and right; a selection's corner may be on either side of its
+;; active cell.
 (struct grid-range (top left bottom right) #:transparent
   #:guard (lambda (top left bottom right name)
-            (unless (and (real? top) (real? bottom) (real? left) (real? right) (<= top bottom) (<= left right))
+            (check-indexes! name "top" top "left" left "bottom" bottom "right" right)
+            (unless (and (<= top bottom) (<= left right))
               (raise-arguments-error name "a range's top and left are not past its bottom and right"
                                      "top" top "left" left "bottom" bottom "right" right))
             (values top left bottom right)))
-(struct grid-selection (row column end-row end-column) #:transparent)
-(struct cell-edit (range text) #:transparent)
+(struct grid-selection (row column end-row end-column) #:transparent
+  #:guard (lambda (row column end-row end-column name)
+            (check-indexes! name "row" row "column" column "end-row" end-row "end-column" end-column)
+            (values row column end-row end-column)))
+(struct cell-edit (range text) #:transparent
+  #:guard (lambda (range text name)
+            (unless (grid-range? range) (raise-argument-error name "grid-range?" range))
+            (unless (string? text) (raise-argument-error name "string?" text))
+            (values range text)))
 
 (define (cell-selection r c) (grid-selection r c r c))
 (define (grid-selection-range s)

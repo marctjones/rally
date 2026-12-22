@@ -359,15 +359,24 @@
 (test-case "rows that go from under a selection, or under a cell being edited, leave what still exists"
   (define data (mutable-items (list (vector "a" "1") (vector "b" "2") (vector "c" "3"))))
   (define el (grid-view #:source (items-grid-source data #:columns 2 #:cell (lambda (row c) (vector-ref row c)))
-                        #:selection (grid-selection 2 1 2 1) #:on-edit void))
+                        #:selection (grid-selection 2 1 2 1) #:on-edit (lambda (e) (set! edits (cons e edits)))))
+  (define edits '())
   (define hl (make-headless el #:width 420 #:height 200 #:theme light-theme))
   (root-focus! (headless-root hl) el)
-  (grid-view-begin-edit! el)
+  (grid-view-begin-edit! el "typed")
   (check-true (grid-view-editing? el))
   (items-remove! data 1 2)
   (headless-frame! hl)
   (check-equal? (sel el) '(0 1 0 1))
-  (check-equal? (grid-view-active-cell el) '(0 . 1)))
+  (check-equal? (grid-view-active-cell el) '(0 . 1))
+  (grid-view-commit! el)
+  (check-false (grid-view-editing? el))
+  (check-equal? edits '() "the cell is gone: its text goes nowhere")
+  ;; and Mod-Return's commit to the whole selection does not write either
+  (grid-view-begin-edit! el "again")
+  (items-remove! data 0 1)
+  (grid-view-commit! el #:all? #t)
+  (check-equal? edits '()))
 
 (test-case "a grid over items follows them: a filter whose predicate is a signal, and a sort"
   (define data (mutable-items '(3 1 2)))
@@ -423,3 +432,33 @@
   (check-exn #rx"top and left are not past" (lambda () (grid-range 3 0 1 0)))
   (check-exn exn:fail:contract? (lambda () (grid-selection -1 0 0 0)))
   (check-equal? (grid-selection-range (grid-selection 3 4 1 6)) (grid-range 1 4 3 6)))
+
+(test-case "a table with no rows, no columns or one cell: the keys and the pointer select what there is and raise nothing"
+  (for ([rows (in-list '(() (()) (("only"))))])
+    (define-values (el hl log) (setup (table rows)))
+    (for ([k (in-list '(down up left right home end page-down page-up tab delete))])
+      (key! hl k) (key! hl k 'shift) (key! hl k 'meta) (key! hl k 'control) (key! hl k 'shift 'meta) (key! hl k 'shift 'control))
+    (key! hl #\a 'meta) (key! hl #\a 'control)
+    (headless-down! hl 5 5) (headless-up! hl 5 5)                 ; the corner
+    (headless-down! hl 80 5) (headless-move! hl 400 5) (headless-up! hl 400 5)      ; a column heading, dragged past the end
+    (headless-down! hl 5 40) (headless-move! hl 5 190) (headless-up! hl 5 190)      ; a row heading
+    (headless-down! hl 80 40) (headless-move! hl 410 190) (headless-up! hl 410 190) ; cells
+    (headless-frame! hl)
+    (check-equal? (and (grid-view-selection el) #t) (and (pair? rows) (pair? (car rows))))))
+
+(test-case "data-grid: the bar hears of a change made before the first frame, and of a new source's"
+  (define t (people))
+  (define changed (signal 0))
+  (define dg (data-grid #:source (source-of t #:revision changed) #:selection (grid-selection 1 0 1 0)))
+  (define bar (data-grid-cell-bar dg))
+  (define hl (make-headless dg #:width 420 #:height 240 #:theme light-theme))
+  (vector-set! (vector-ref t 1) 0 "Augusta")
+  (signal-update! changed add1)
+  (check-equal? (text-field-value bar) "Augusta")
+  (define other (signal 0))
+  (set-property! (data-grid-view dg) 'source (source-of t #:revision other))
+  (vector-set! (vector-ref t 1) 0 "Countess")
+  (signal-update! changed add1)
+  (check-equal? (text-field-value bar) "Augusta" "the old source's signal says nothing now")
+  (signal-update! other add1)
+  (check-equal? (text-field-value bar) "Countess"))
