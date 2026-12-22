@@ -67,6 +67,7 @@
   [element-animate! (-> element? (listof (or/c 'measure 'arrange 'paint)) void?)]
   [root? (-> any/c boolean?)]
   [root-close! (-> root? void?)]
+  [all-roots (-> (listof root?))]
   [root-element (-> root? element?)]
   [root-width (-> root? real/c)]
   [root-height (-> root? real/c)]
@@ -178,7 +179,11 @@
   (set-element-owner! el (root-owner r))
   (for ([e (in-list (cons el (element-descendants el)))]) (set-root-style-dirty! r (cons e (root-style-dirty r))))
   (invalidate! el '(measure paint))
+  (hash-set! roots r #t)
   r)
+;; The roots there are, for a tool that looks at everything on screen.
+(define roots (make-weak-hasheq))
+(define (all-roots) (hash-keys roots))
 
 (define (root-theme* r)
   (define t (root-theme r))
@@ -314,6 +319,7 @@
 
 ;; For a host whose window closed. An element of r's may go into another root afterwards.
 (define (root-close! r)
+  (hash-remove! roots r)
   (for ([el (in-list (cons (root-element r) (map overlay-element (root-overlays r))))]) (set-element-owner! el #f))
   (end-drag! r #f)
   (set-root-overlays! r '())
@@ -944,6 +950,12 @@
     (dismiss-suggestions! r el)))
 
 ;; type: 'key-down 'key-up 'char. A key nothing takes: Tab and Shift-Tab move the focus.
+;; Where a key goes while nothing has the focus: the application's own tree. An element that Rally puts around that one,
+;; as the drawn menu bar's frame, names it under 'content in its element-data, and hears what it leaves.
+(define (unfocused-target r)
+  (define top (root-element r))
+  (element-datum top 'content top))
+
 (define (root-key! r type key #:mods [mods '()])
   (define e (make-key-event type key #:mods mods))
   (define f (let ([f (root-focused r)]) (and f (element-focusable? f) f)))
@@ -951,14 +963,14 @@
   (define dragged (let ([d (root-dragging r)]) (and d (not (dragging-out? d)) (dragging-source d))))
   (define taken (or (and dragged (begin (when (and (eq? key 'escape) (eq? type 'key-down)) (end-drag! r #f)) #t))
                     (for/or ([h (in-list (root-key-hooks r))]) (and (h type key mods) #t))
-                    (route! r (or f (root-element r)) e)))
+                    (route! r (or f (unfocused-target r)) e)))
   (cond
     [taken #t]
     [(and (eq? type 'key-down) (eq? key 'escape) (findf (of-kind? 'menu 'suggestions) (root-overlays r)))
      => (lambda (o) (dismiss! r o) #t)]
     [(and (eq? type 'key-down) (or (eq? key 'menu) (and (eq? key 'f10) (equal? mods '(shift)))))
      ;; the keyboard's context menu: under the focused element's caret, else at its lower left
-     (define el (or f (root-element r)))
+     (define el (or f (unfocused-target r)))
      (define caret (root-caret-rect r))
      (define at (and caret (rect-intersect caret (element-absolute-bounds el))))
      (define b (if (and at (not (rect-empty? at))) (rect-translate at -4 0) (element-absolute-bounds el)))
@@ -978,7 +990,7 @@
 (define (root-text-input! r type text #:start [start 0] #:length [len 0])
   (hide-tooltip! r)
   (define f (let ([f (root-focused r)]) (and f (element-focusable? f) f)))
-  (and (route! r (or f (root-element r)) (text-event type text start len (current-inexact-milliseconds))) #t))
+  (and (route! r (or f (unfocused-target r)) (text-event type text start len (current-inexact-milliseconds))) #t))
 
 (define (root-caret-rect r)
   (define f (still-in r (root-focus r)))

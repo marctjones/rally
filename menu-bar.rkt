@@ -46,9 +46,9 @@
 (require racket/contract/base racket/list racket/string
          (only-in "action.rkt" action action? action-title action-keys action-offered? action-ready? action-edit edits/c action-check-now action-icon)
          (only-in "icon.rkt" icon-name?) (only-in "words.rkt" word)
-         (only-in "keys.rkt" os/c current-key-os key-chord pressed-chord key-mods-on))
+         (only-in "keys.rkt" os/c current-key-os key-spec/c key-chord pressed-chord key-mods-on))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
-(define shortcut/c (or/c #f (and/c pair? (lambda (l) (let ([k (car (reverse l))]) (or (char? k) (symbol? k)))))))
+(define shortcut/c (or/c #f (and/c pair? key-spec/c)))
 (provide
  menu-separator
  (struct-out menu-bar*) (struct-out bar-menu*) (struct-out menu-command*) (struct-out bar-submenu*)

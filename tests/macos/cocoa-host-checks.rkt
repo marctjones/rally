@@ -213,7 +213,7 @@
 (test-case "frames keep to the display's refresh while they are asked for, and the display link stops when they are not (#74)"
   (define b (from "backend.rkt" 'cocoa-backend))
   (define refresh-of (from "backend.rkt" 'window-refresh))
-  (define w ((backend-open-window b) "Rally frames" 200 100))
+  (define w ((backend-open-window b) (make-window-options "Rally frames" 200 100)))
   ;; the frames w gets in ms when each asks for the next, after `wait`; the driver's own window has its events taken too
   (define (frames ms)
     (define until (+ (current-inexact-monotonic-milliseconds) ms))
@@ -257,6 +257,22 @@
   (perform-menu-command! "Open 1000")
   (settle)
   (check-equal? ran 1 "a command's action runs on the driver's thread"))
+
+(test-case "AppKit runs a command whose key is a sign when the sign is typed with Shift, and a view hears it too (#288)"
+  (define ran 0)
+  (set-menu-bar! (menu-bar (bar-menu "View" (menu-command "Zoom In" (lambda () (set! ran (add1 ran))) #:shortcut '(meta #\+)))))
+  (define NSApp (tell (objc_lookUpClass "NSApplication") sharedApplication))
+  (define-values (command shift) (values (arithmetic-shift 1 20) (arithmetic-shift 1 17)))
+  (define (menu-takes? e) (begin0 (tell #:type _BOOL (tell NSApp mainMenu) performKeyEquivalent: e) (settle)))
+  (check-true (menu-takes? (key-event "+" 24 #:flags (+ command shift))) "the main keyboard")
+  (check-true (menu-takes? (key-event "+" 69 #:flags command)) "the number pad")
+  (check-equal? ran 2)
+  (check-false (menu-takes? (key-event "=" 24 #:flags command)) "the same key without Shift is another sign")
+  (define heard 0)
+  (set-property! (car (element-ancestors name)) 'keys (hash #\* (lambda () (set! heard (add1 heard)))))
+  (root-focus! r ok)
+  (type! "*" 28 #:flags shift)
+  (check-equal? heard 1))
 
 (test-case "a command's icon is in the menu bar, one image for each name, and goes when the command has none (#189)"
   (define (bar . icons)

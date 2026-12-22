@@ -15,7 +15,7 @@
 ;; view-data.rkt reads this module while it compiles, to write the constructors; the renderer
 ;; (controls/data-view.rkt) reads it as it runs, to check a description.
 (require racket/contract/base racket/list
-         "element.rkt" "view-values.rkt" "../property.rkt" "../layout.rkt" "../action.rkt" "../icon.rkt" "../controls/base.rkt"
+         "element.rkt" "view-values.rkt" "../property.rkt" "../layout.rkt" "../action.rkt" (only-in "../keys.rkt" key-spec/c) "../icon.rkt" "../controls/base.rkt"
          "../elements/text.rkt" "../elements/button.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt")
 (provide
  (contract-out

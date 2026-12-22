@@ -18,7 +18,7 @@
                      racket/place rally/view-data rally/controls/data-view rally/controls/place-view
                      json (only-in ffi/unsafe ctype? cpointer? cast _fun _int _fpointer) rally/accessibility-bridge rally/host/native/backend (except-in rally/host/native/placement placement->datum datum->placement struct:placement placement placement? placement-screen placement-x placement-y placement-width placement-height placement-state) (except-in rally/host/native/driver set-event-wrapper!)
                      (except-in rally/host/native/test-backend current-file-choice current-choice-answer)
-                     rally/host/native/accesskit rally/host/native/callback rally/test))
+                     rally/host/native/accesskit rally/host/native/callback rally/test rally/reload rally/live))
 
 @(define ev (make-base-eval))
 @(ev '(require racket/contract/base rally/keys rally/words rally/edit-menu rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/progress rally/elements/reveal rally/motion rally/moving rally/controls/base
@@ -48,6 +48,8 @@
 @; The driver and the test backend, which need no window system.
 @(define drag-ev (make-base-eval))
 @(drag-ev '(require rally/test rally/drag rally/signal rally/layout rally/elements/text rally/elements/button rally/host/headless))
+@(define live-ev (make-base-eval))
+@(live-ev '(require racket/file rally/reload rally/signal rally/root rally/element rally/elements/text rally/host/headless rally/theme/default))
 @(define host-ev (make-base-eval))
 @(host-ev '(require rally/geom rally/layout rally/elements/button rally/elements/text rally/theme/default rally/root rally/signal
                     rally/accessibility rally/accessibility-bridge rally/host/native/backend rally/host/native/placement rally/host/native/driver
@@ -254,7 +256,8 @@ Every element accepts these properties:
       of its descendants has the focus and nothing nearer takes the key. The modifiers are @racket['shift],
       @racket['control], @racket['alt] and @racket['meta], in any order; @racket['meta] is the system's shortcut key,
       Command on macOS and Control elsewhere, so @racket['(meta #\s)] is the same binding on each
-      (@racketmodname[rally/keys]). A key written any other way is refused;
+      (@racketmodname[rally/keys]). A sign is written without the Shift that makes it, @racket['(meta #\+)]. A key written
+      any other way is refused;
       @racket[#:context-menu], a list of actions, or a procedure that returns one, a menu or @racket[#f], and that takes
       nothing or the element; a text field and a text view have one of their own (@racket[edit-menu]);
       @racket[#:tooltip].}
@@ -448,8 +451,7 @@ and controls in this manual are made from them too.}
 (eval:error (row #:gap 'wide))]
 
 @deftogether[(@defthing[size/c flat-contract?]
-              @defform[(takes/c (-> argument ... result))]
-              @defthing[key-spec/c flat-contract?])]{Contracts for properties: a size or @racket[#f]; a procedure; a key.
+              @defform[(takes/c (-> argument ... result))])]{Contracts for properties: a size or @racket[#f]; a procedure.
 A property's contract is flat, so all that @racket[takes/c] checks of a procedure is how many arguments it takes. What they
 are is for the reader of an error or of a manual: @racket[(or/c #f (takes/c (-> string? any)))].}
 
@@ -1089,15 +1091,20 @@ sample]
 @section{Layout}
 @defmodule[rally/layout]
 
-@constructor-entry[(rally/layout row) ([child (or/c #f element?)] ...)
+@constructor-entry[(rally/layout row) ([child (or/c #f element? list?)] ...)
                    element?]{Lays its children out left to right (right to left when the direction is
 @racket['rtl]). Children with a @racket[#:grow] share the space left over in proportion. Accepts
-every common property.}
-@constructor-entry[(rally/layout column) ([child (or/c #f element?)] ...)
+every common property.
+
+Among the children of any element, @racket[#f] is no child, and a list is the children in it, to any depth:}
+@examples[#:eval ev
+(define choices (row (text "Size") (for/list ([s '("S" "M" "L")]) (button s))))
+(map button-text (cdr (element-children choices)))]
+@constructor-entry[(rally/layout column) ([child (or/c #f element? list?)] ...)
                    element?]{Lays its children out top to bottom.}
 @defthing[stack-type element-type?]{The type of a @racket[row] and a @racket[column], for a theme's rules or
 @racket[inputs].}
-@constructor-entry[(rally/layout grid) ([child (or/c #f element?)] ...)
+@constructor-entry[(rally/layout grid) ([child (or/c #f element? list?)] ...)
                    element?]{Places each child in the cell named by its @racket[#:grid-row] and
 @racket[#:grid-column]. A track is a size in pixels (@racket[px]), @racket[auto] (its content's
 size), or a share of what is left (@racket[fr]).}
@@ -1109,7 +1116,7 @@ size), or a share of what is left (@racket[fr]).}
 @defproc[(row? [v any/c]) boolean?]{}
 @defproc[(column? [v any/c]) boolean?]{}
 @defproc[(grid? [v any/c]) boolean?]{}
-@constructor-entry[(rally/layout stack) ([child (or/c #f element?)] ...)
+@constructor-entry[(rally/layout stack) ([child (or/c #f element? list?)] ...)
                    element?]{A @racket[column] or a @racket[row], for a control that can be either.}
 @defproc[(stack? [v any/c]) boolean?]{Whether @racket[v] is a row or a column.}
 @defthing[grid-type element-type?]{}
@@ -1185,11 +1192,12 @@ that compose them.
 @constructor-entry[(rally/elements/text text) #:content (text) ([content (or/c string? signal?)])
                    element?]{A line or paragraph of text, in the
 element style's font and colour. Accepts every common property. Given more width than its text needs, it draws at the
-start edge: the left, or the right where its @racket[#:direction] is @racket['rtl].
+start edge: the left, or the right where its @racket[#:direction] is @racket['rtl]. With @racket[#:align] it draws in the
+middle, or at the other edge, as a column of amounts does.
 
 A label is one line, cut with an ellipsis, unless @racket[#:wrap?] is true: then it goes over as many lines as its
 width needs and keeps the line breaks it has. It goes no narrower than its longest word. Lines that do not fit in a
-height it was given are not drawn.}
+height it was given are not drawn. @racket[#:align] places each line on its own.}
 @examples[#:eval ev #:label "A paragraph that follows the window's width:"
 (define note (text "A paragraph in a dialog goes onto as many lines as its width needs." #:wrap? #t))
 (define narrow (make-headless (column note) #:width 160 #:height 120 #:theme light-theme))
@@ -1197,8 +1205,9 @@ height it was given are not drawn.}
 @deftogether[(@defproc[(text? [v any/c]) boolean?] @defthing[text-type element-type?])]{Whether @racket[v] is such an
 element, and its type. The @racket[text?] of @racketmodname[rally/rally-text/main] is another: an editor's text.}
 @defproc[(draw-text* [g gfx?] [w real?] [h real?] [s string?] [look (and/c hash? immutable?)]
-                     [#:direction direction (or/c 'ltr 'rtl) 'ltr]) any]{A text's painter, in a box of that size: at its
-left, or at its right when the direction is @racket['rtl].}
+                     [#:direction direction (or/c 'ltr 'rtl) 'ltr]
+                     [#:align align (or/c 'start 'center 'end) 'start]) any]{A text's painter, in a box of that size. It
+starts at the left, or at the right when the direction is @racket['rtl].}
 
 @subsection{Images and drawing}
 @defmodule[rally/elements/image]
@@ -3510,15 +3519,20 @@ font, one system's measures, and no motion.}
 Keys as an application writes them and as a host sends them. A key is written as a character or a symbol, or as a
 list of modifiers, in any order, ending in one: @racket['(meta shift #\z)]. @racket['meta] is the system's shortcut
 key: Command on macOS, and Control elsewhere, where a key written with @racket['meta] and the same key written with
-@racket['control] are one. An element's @racket[#:keys], a menu bar's shortcuts and a described view's keys are all
+@racket['control] are one. A sign, such as @litchar{+}, is written as it is, without the Shift that a keyboard may need for it.
+An element's @racket[#:keys], a menu bar's shortcuts and a described view's keys are all
 matched this way.
 
+@defthing[key-spec/c flat-contract?]{A key as an application may write it. Shift with a sign is refused: no host sends
+@racket['(meta shift #\=)], since what Shift makes of @litchar{=} on that keyboard is what arrives.}
+@defproc[(sign? [key any/c]) boolean?]{Whether a key is a character that is neither a letter nor a space. Shift does not
+count with one.}
 @defthing[os/c contract? #:value (or/c 'macosx 'windows 'unix)]{A system, as far as its keys go.}
 @defparam[current-key-os os (or/c 'macosx 'windows 'unix)]{The system whose conventions hold: this one, unless a
 test says otherwise.}
 @defproc[(key-chord [key (or/c char? symbol? list?)] [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{
 The chord a key as written stands for on @racket[os]: the key alone, or the modifiers in a fixed order and then the
-key, a letter in lower case. Two keys are the same key when their chords are @racket[equal?].}
+key, a letter in lower case and a sign without Shift. Two keys are the same key when their chords are @racket[equal?].}
 @defproc[(pressed-chord [key (or/c char? symbol?)] [mods (listof symbol?)]
                         [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{The chord of a key-down.}
 @defproc[(key-mods-on [mods (listof symbol?)] [os (or/c 'macosx 'windows 'unix)]) (listof symbol?)]{The modifiers
@@ -3712,6 +3726,7 @@ input. A host makes one per window.
 @racket[root-frame!]. @racket[clock] gives the time in milliseconds, by which transitions run; with
 @racket[#f] every change shows at once.}
 @defproc[(root? [v any/c]) boolean?]{}
+@defproc[(all-roots) (listof root?)]{Every root that has not been closed, in no order. For tools that look at a whole program.}
 @defproc[(root-close! [r root?]) void?]{For a host whose window has closed: the tree and its popups leave the
 root, so their elements follow no signal and the work tied to them ends (@racket[while-attached!]). The
 tree can then go into another root.}
@@ -3926,6 +3941,110 @@ after the last input runs, such as a tooltip, and then a frame.}
 (define h (make-headless (column #:padding 8 box) #:theme light-theme))
 (void (headless-click! h 20 16))
 (signal-ref on)]
+
+@section[#:tag "live"]{Changing a running program}
+
+While you write an application, run it with
+
+@commandline{racket -l- rally/live app.rkt argument ...}
+
+instead of @exec{racket app.rkt argument ...}. Each time you save one of its files, the change shows in the open window, and
+what you typed, chose and scrolled to is kept. The files are those in the directory of @filepath{app.rkt} and
+below it; @DFlag{under} @italic{dir} adds another directory. What was loaded, and what is wrong with a file that does
+not load, is written to the error port. The old code stays until the file is right.
+
+@itemlist[
+@item{A changed @racket[define-element] applies to every element of that type.}
+@item{A changed view shows where it stands in a @racket[reloadable]. Put one around each call of a view that you want to see
+change, such as the content of the window, or each page of it.}
+@item{A changed function is what every caller calls from then on.}]
+
+The file is loaded again, and so is each of the application's that requires it, directly or not. The @racketid[main]
+submodule is not run again, so your windows stay. Definitions run again and get new values, except that:
+
+@itemlist[
+@item{a @racket[signal] keeps its value, whether it is defined in a module or in a view, until you edit its definition;}
+@item{what is defined with @racket[define-once], or kept with @racket[view-state], stays;}
+@item{a module's structure types stay the same types while their names and the number of their fields do. After you add or remove a field,
+start the application again.}]
+
+An application that is started as usual has none of this, and pays nothing for it.
+
+@subsection{Views and state that can be reloaded}
+@defmodule[rally/reload]
+
+@defform[(reloadable id body ...+)]{What @racket[body] makes, an element or an element's inputs, in a place of its own.
+The place is made again when code that the names in @racket[body] lead to has changed. It is laid out as the element in it
+would be, and nothing outside it is laid out or painted again unless its size changes. @racket[id] names it in the result
+of @racket[rally-reload!].
+
+The state of the elements before passes to those that take their places: what a person set, the focus, a text and its caret, a
+scroll position. An element is matched by its key, or else as the next one of its type.
+
+@racket[body] is best a call of a view function. The body itself is part of the code around it, so an edit of it shows when
+that code runs again. In a program that is not being developed the form is @racket[(let () body ...)].}
+
+@defproc[(view-state [key any/c] [make (-> any)]) any]{In a @racket[reloadable]'s body, or a view that it calls: the value of
+@racket[(make)] from the first time, each time that the place is made again. @racket[key] tells it from the others in the
+same place. A signal needs none of this when it is defined with @racket[(define name (signal v))]. Elsewhere it is
+@racket[(make)].}
+
+@defform[(define-once id expr)]{As @racket[(define id expr)] at a module's level, except that @racket[id] keeps its value when the
+module is loaded again, until this definition is edited. For a cache or a connection, say.}
+
+@subsection{Loading and reloading}
+@declare-exporting[rally/reload]
+
+These are what @exec{rally/live} is made of, for a program that reloads parts of itself, such as its extensions.
+
+@defproc[(live-require [path path-string?] [#:under dirs (listof path-string?) (list (code:comment "path's directory"))]) void?]{
+Runs the module in the file @racket[path], as @racket[(dynamic-require path #f)] does, so that it and the modules it requires
+from @racket[dirs] and below can be loaded again.}
+
+@defparam[current-live-redefinition? on? boolean?]{Whether the program is being developed: whether a @racket[reloadable] made
+now can be made again. On while @racket[live-require] runs the module; set it for the whole program, as @exec{rally/live}
+does, when views are made after that too. @racket[#f] unless set.}
+
+@defproc[(rally-reload!) reloaded?]{Loads the files that have changed since, and what requires them, and brings every element up
+to date. Call it on the interface thread. The windows show the change at their next frame.}
+
+@defstruct*[reloaded ([files (listof path?)] [types (listof symbol?)] [views list?] [problems list?]) #:transparent]{What a
+reload did: the files loaded, the names of the element types replaced, the ids of the @racket[reloadable]s made again, and
+the exceptions raised on the way. Each of those has gone to the @tech{invoker} as well.}
+
+@defproc[(element-sources [el element?]) (listof srcloc?)]{Where @racket[el] was made: the calls in the program's code that were
+going on then, the innermost first. A button's is the call of @racket[button], and then the call of the view that it is in.
+Empty for an element that code outside of @racket[live-require]'s directories made, and in a program that is not being developed.}
+
+@examples[#:eval live-ev
+(define dir (make-temporary-file "live~a" 'directory))
+(define file (build-path dir "hello.rkt"))
+(define (save! greeting)
+  (call-with-output-file file #:exists 'truncate
+    (lambda (out)
+      (fprintf out "#lang racket/base\n(require rally/reload rally/elements/text)\n")
+      (fprintf out "(provide app)\n(define (view) (text ~s))\n" greeting)
+      (fprintf out "(define (app) (reloadable 'hello (view)))\n"))))
+(save! "Hello")
+(current-live-redefinition? #t)
+(live-require file)
+(define page ((dynamic-require file 'app)))
+(define (shown) (property (car (element-children page)) 'text))
+(shown)
+(save! "Good morning")
+(reloaded-views (rally-reload!))
+(shown)
+(srcloc-line (car (element-sources (car (element-children page)))))
+(delete-directory/files dir)]
+
+@subsection{Running an application so}
+@defmodule[rally/live]
+
+@defproc[(run-live [path path-string?] [#:under dirs (listof path-string?) (list (code:comment "path's directory"))]
+                   [#:arguments arguments (listof string?) '()]) any]{
+What @exec{racket -l- rally/live} does: runs the application in the file @racket[path], its @racketid[main] submodule
+included, with @racket[arguments] as its command line, and calls @racket[rally-reload!] each time a file is saved.
+Returns when the @racketid[main] submodule does.}
 
 @section[#:tag "backends"]{Window backends}
 
