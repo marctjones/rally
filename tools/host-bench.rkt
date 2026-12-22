@@ -2,7 +2,7 @@
 ;; Frame time on the host RALLY_HOST names (rally #52): the same tree and inputs on every host.
 ;; The racket/gui host it was first compared with is gone; its numbers are in rally #52.
 ;;
-;;   RALLY_HOST=cocoa racket tools/host-bench.rkt [frames]
+;;   RALLY_HOST=cocoa RALLY_ON_SCREEN=1 racket tools/host-bench.rkt [frames]
 ;;
 ;; The window is 1200x800 points: a form of 24 rows (a label, a text field, a checkbox each) beside a
 ;; list of 10,000 rows. Each scenario runs its frames after 20 warm-up frames:
@@ -18,7 +18,8 @@
 (require racket/list racket/format racket/class
          "../private/element.rkt" "../layout.rkt" "../root.rkt" "../geom.rkt" "../item-source.rkt"
          "../controls/simple.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt"
-         "../theme/default.rkt" "../host/window.rkt")
+         "../theme/default.rkt" "../host/window.rkt" "../tests/on-screen.rkt")
+(when (eq? (current-host) 'cocoa) (unless (on-screen? "host-bench") (exit 0)))
 
 (define frames (let ([a (current-command-line-arguments)]) (if (> (vector-length a) 0) (string->number (vector-ref a 0)) 200)))
 

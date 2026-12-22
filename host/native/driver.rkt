@@ -6,7 +6,7 @@
 ;;
 ;;   (open-native-window b tree #:title s #:width w #:height h #:theme t) -> native-window
 ;;       t: a theme or a thunk giving one, as make-root takes; with #:follow-appearance a procedure
-;;       ('light or 'dark -> theme), the window follows the desktop's light and dark mode. #:can-close?
+;;       (system-look.rkt's look -> theme), the window follows what the desktop says of looks. #:can-close?
 ;;       is a thunk asked first when the person closes the window: on #f, or a raise, it stays. #:on-close
 ;;       is a thunk run (on the host's thread) when the person closes the window, before it closes;
 ;;       native-window-close! does not run it. #:on-activate gets #t when the window becomes the one
@@ -41,7 +41,7 @@
 ;; (window-request-frame!), and the backend's frame clock answers with a host-frame event, so a
 ;; burst of input costs one frame per vsync.
 (require racket/contract/base racket/list racket/math racket/class racket/draw
-         "../../action.rkt" "../../invoker.rkt" "../../signal.rkt" "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt" "../../drag.rkt"
+         "../../action.rkt" "../../invoker.rkt" "../../signal.rkt" "../../system-look.rkt" "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt" "../../drag.rkt"
          (only-in "../../keys.rkt" current-key-os)
          "../../accessibility-bridge.rkt" (only-in "../../input.rkt" set-system-clipboard! clipboard) "backend.rkt" "placement.rkt")
 
@@ -54,7 +54,7 @@
  (contract-out
   [open-native-window (->* (backend? element?)
                            (#:title string? #:width real? #:height real? #:theme (or/c #f theme/c)
-                            #:follow-appearance (or/c #f (-> (or/c 'light 'dark) (or/c #f theme/c)))
+                            #:follow-appearance (or/c #f (-> system-look? (or/c #f theme/c)))
                             #:can-close? (-> any/c) #:on-close (-> any) #:on-activate (-> boolean? any)
                             #:x (or/c #f rational?) #:y (or/c #f rational?) #:screen (or/c #f exact-nonnegative-integer?)
                             #:placement (or/c #f placement?) #:min-width (>=/c 0) #:min-height (>=/c 0)
@@ -76,6 +76,7 @@
   [native-host-queue! (-> backend? (-> any) void?)]
   [native-host-after! (-> backend? (>=/c 0) (-> any) (-> void?))]
   [native-screens (-> backend? (listof host-screen?))]
+  [native-system-look (-> backend? system-look?)]
   [native-set-clipboard-text! (-> backend? string? void?)]
   [native-request-clipboard-text (-> backend? (-> (or/c #f string?) any) void?)]
   [native-window-ask-choice! (->* ((or/c native-window? backend?) string? (listof string?) (-> (or/c #f exact-nonnegative-integer?) any))
@@ -98,10 +99,18 @@
 ;; handle -> native-window, for the windows open in this process
 (define windows (make-hasheq))
 (define started (make-hasheq))   ; backend -> #t once started
+
+;; What the desktop says of looks: backend -> a signal of it, so what is computed from it follows its changes.
+;; Asking starts no window system; what is known without one is the answer until the first window starts it.
+(define looks (make-weak-hasheq))
+(define (look-signal b) (hash-ref! looks b (lambda () (signal ((backend-appearance b)) #:name 'system-look))))
+(define (native-system-look b) (signal-ref (look-signal b)))
+
 (define (ensure-started! b)
   (unless (hash-ref started b #f)
     ((backend-start! b))
     (hash-set! started b #t)
+    (signal-set! (look-signal b) ((backend-appearance b)))
     ;; a signal written from another thread (signal-post!) is set here, on the host's thread
     (set-signal-wake! (lambda () (native-host-queue! b run-posted-signals!)))
     ;; what elements copy and paste is the system's clipboard
@@ -144,7 +153,7 @@
                           #:owner (and owner (native-window-handle owner)) #:modal? modal? #:icon icon)))
   (define-values (cw ch) ((backend-window-size b) handle))
   (define scale ((backend-window-scale b) handle))
-  (define t (if follow (follow ((backend-appearance b))) theme))
+  (define t (if follow (follow (signal-peek (look-signal b))) theme))
   (define r (make-root tree #:width (points cw) #:height (points ch) #:scale scale #:theme t
                        #:request-frame (lambda () (request! (unbox nw-box)))))
   (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate owner modal? 'default))
@@ -267,7 +276,7 @@
 
 (define (window-of handle) (hash-ref windows handle #f))
 
-(define (dispatch! e)
+(define (dispatch! b e)
   (cond
     ;; even when the window closed meanwhile, the caller hears how its dialog ended
     [(host-file-chosen? e)
@@ -284,10 +293,13 @@
      (define a (host-menu-id e))
      (define nw (window-of (host-menu-window e)))
      (when (procedure? a) (if nw (root-perform! (native-window-root nw) a) (perform a)))]
+    ;; the look the windows already have is no change, whoever says so
     [(host-appearance? e)
-     (for ([nw (in-hash-values windows)] #:when (native-window-follow nw))
-       (define t (perform #:default #f (native-window-follow nw) (host-appearance-mode e)))
-       (when t (root-set-theme! (native-window-root nw) t)))]
+     (unless (equal? (host-appearance-look e) (signal-peek (look-signal b)))
+       (signal-set! (look-signal b) (host-appearance-look e))
+       (for ([nw (in-hash-values windows)] #:when (and (eq? b (native-window-backend nw)) (native-window-follow nw)))
+         (define t (perform #:default #f (native-window-follow nw) (host-appearance-look e)))
+         (when t (root-set-theme! (native-window-root nw) t))))]
     [(host-drag-ended? e) (handed-back! (host-drag-ended-action e))]
     [else
      (define nw (window-of (event-window e)))
@@ -511,7 +523,7 @@
                 ((backend-event-evt b))
                 (semaphore-peek-evt (work-wake w))
                 (if d (alarm-evt d) never-evt))
-  (for ([e (in-list ((backend-pump! b)))]) (event-wrapper (lambda () (dispatch! e))))
+  (for ([e (in-list ((backend-pump! b)))]) (event-wrapper (lambda () (dispatch! b e))))
   (run-work! b)
   (define now (current-inexact-milliseconds))
   (for ([nw (in-list (open-windows b))])

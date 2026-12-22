@@ -33,6 +33,7 @@
           'button (lambda (f) (f "OK"))
           'text-field (lambda (f) (f "some text that is a good deal longer than the field is wide, so it scrolls"))
           'text-view (lambda (f) (f (text-document (string-join names "\n"))))
+          'text-area (lambda (f) (f "a note\nof several\nlines"))
           'scroll-area (lambda (f) (f (apply column (rows-of 12))))
           'split-pane (lambda (f) (f #:position 100 (text-field "a") (text-field "b")))
           'popup (lambda (f) (f #:open? #f (text "a")))
