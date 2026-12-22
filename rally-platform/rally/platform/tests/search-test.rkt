@@ -154,3 +154,39 @@
     (check-exn (lambda (e) (and (exn:fail:unsupported? e)
                                 (regexp-match? #rx"rally/platform/tools/build-sqlite" (exn-message e))))
                (lambda () (sqlite-open 'memory)))))
+
+(test-case "a wait for a database that another connection has locked leaves the other threads running"
+  (with-temp-db
+   (lambda (file)
+     (define a (sqlite-open file))
+     (define b (sqlite-open file #:busy-timeout 5000))
+     (define impatient (sqlite-open file #:busy-timeout 0))
+     (query-exec a "CREATE TABLE t (n INTEGER)")
+     (query-exec a "BEGIN IMMEDIATE")
+     (query-exec a "INSERT INTO t VALUES (1)")
+     (check-exn exn:fail:sqlite? (lambda () (query-exec impatient "INSERT INTO t VALUES (0)")))
+     ;; b waits for a, whose transaction ends on this thread: were the wait inside SQLite this would never get to it
+     (define done (make-channel))
+     (void (thread (lambda () (channel-put done (query-list b "INSERT INTO t VALUES (2) RETURNING n")))))
+     (sleep 0.05)
+     (check-false (sync/timeout 0 done))
+     (query-exec a "COMMIT")
+     (check-equal? (sync/timeout 4 done) '(2))
+     (check-equal? (query-list a "SELECT n FROM t ORDER BY n") '(1 2))
+     (for-each sqlite-close (list a b impatient)))))
+
+(test-case "a wait that is broken off leaves the connection fit for use"
+  (with-temp-db
+   (lambda (file)
+     (define a (sqlite-open file))
+     (define b (sqlite-open file))
+     (query-exec a "CREATE TABLE t (n INTEGER)")
+     (query-exec a "BEGIN IMMEDIATE")
+     (define waiting (thread (lambda () (with-handlers ([exn:break? void]) (query-exec b "INSERT INTO t VALUES (2)")))))
+     (sleep 0.05)
+     (break-thread waiting)
+     (check-not-false (sync/timeout 2 waiting))
+     (query-exec a "COMMIT")
+     (query-exec b "INSERT INTO t VALUES (3)")
+     (check-equal? (query-list b "SELECT n FROM t") '(3))
+     (for-each sqlite-close (list a b)))))

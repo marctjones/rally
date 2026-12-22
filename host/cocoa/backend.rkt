@@ -838,6 +838,12 @@
 ;; Quit (Command-Q, the application menu): each window gets a close, as its close box would give.
 (add-quit-hook! (lambda () (for ([w (in-list windows)]) (queue-event! (host-close w)))))
 
+;; Every typing key goes through the input method anyway; what ends with a field is its composition.
+(define (set-input-enabled! w on?)
+  (when (and (not on?) (not (window-closed? w)) (window-composition w))
+    (set-window-composition! w #f)
+    (with-autorelease (tellv (tell (window-ns-view w) inputContext) discardMarkedText))))
+
 ;; ---- passwords -----------------------------------------------------------------------------------------
 
 (define-carbon EnableSecureEventInput (_fun -> _int32))
@@ -862,7 +868,7 @@
            (lambda (w s) (with-autorelease (tellv (window-ns-window w) setTitle: #:type _NSString s)))
            window-close! request-frame!
            (lambda (w r) (set-window-caret! w r))
-           (lambda (w on?) (void)) ; every typing key goes through the input method already
+           set-input-enabled!
            set-menu-bar-for! attach-accessibility!
            appearance choose-file! ask-choice!
            screens set-fullscreen! set-cursor!

@@ -46,8 +46,10 @@ per connection and kept, and transactions roll back on an exception.
 @bold{Threads.} A connection belongs to one place. Racket threads of that place may share it: each
 call holds the connection's lock (re-entrant, so a transaction's procedure can query), and a
 transaction holds it throughout. A wait on a database that another connection has locked
-(@racket[#:busy-timeout]) happens inside SQLite and pauses every Racket thread of the place, so keep
-write transactions short, or give readers their own connection in WAL mode. A thread killed while it
+(@racket[#:busy-timeout]) is the calling thread's alone: the place's other threads run meanwhile,
+except those that want the same connection. Do such work on a thread of its own, not on the one that
+draws the window, and keep write transactions short, or give readers their own connection in WAL
+mode. The work of a statement itself is a call to C and does hold up the place's other threads. A thread killed while it
 holds the lock leaves the connection locked; stop such threads with their custodian, which also
 closes the connection.
 

@@ -4278,8 +4278,9 @@ keywords. A pattern or a call that goes by position does not compile, and the er
                            [time real?] [device device/c] [id exact-nonnegative-integer?] [pressure pressure/c])
             #:transparent #:omit-constructor]{What the pointer did: @racket['pointer-down], @racket['pointer-up],
 @racket['pointer-move], @racket['pointer-leave], @racket['click] or @racket['context-menu], at a place in the element's own
-coordinates. @racket[id] tells apart the fingers, or pens, that are down at once; a mouse's is 0. Every window says
-@racket['mouse], 0 and @racket[#f] for the last three today: touch and pens are not built yet.}
+coordinates. @racket[id] tells apart the fingers, or pens, that are down at once; a mouse's is 0. Fingers and pens are told
+on Linux; elsewhere a window may say @racket['mouse], 0 and @racket[#f] for the last three, whatever points. A touch that the
+system takes for itself ends with a @racket['pointer-up] outside the window, so it clicks nothing.}
 @deftogether[(@defthing[device/c flat-contract? #:value (or/c 'mouse 'touch 'pen)]
               @defthing[pressure/c flat-contract? #:value (or/c #f (real-in 0 1))])]{What pointed, a trackpad being a
 @racket['mouse], and how hard it pressed: from 0 to 1, or @racket[#f] from a device that does not measure it.}
