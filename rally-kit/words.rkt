@@ -3,24 +3,44 @@
 ;; that the application did not give it.
 ;;
 ;;   (kit-word 'dismiss)     "Dismiss"
+;;   (kit-word 'of "3" "5")  "3 of 5": where the text has ~a, what is given goes in, in order
 ;;   (current-kit-words)     a parameter: a table from a word's name to its text, for the words that are to be others
-(require racket/contract/base)
+(require racket/contract/base racket/string)
 (provide (contract-out
           [english-kit-words kit-words/c]
           [kit-words/c flat-contract?]
           [current-kit-words (parameter/c kit-words/c)]
-          [kit-word (-> (lambda (v) (hash-has-key? english-kit-words v)) string?)]))
+          [kit-word (->i ([name (lambda (v) (hash-has-key? english-kit-words v))])
+                         #:rest [what (listof string?)]
+                         #:pre/name (name what) "a string for each ~a in the text"
+                         (= (length what) (places (hash-ref english-kit-words name)))
+                         [_ string?])]))
 
 (define english-kit-words
-  (hasheq 'commands "Commands" 'find-command "Find a command" 'no-commands "No command has that name"))
+  (hasheq
+   ;; the command palette
+   'commands "Commands" 'find-command "Find a command" 'no-commands "No command has that name"
+   ;; an info bar: its kinds, which only a screen reader says, and its button
+   'info "Information" 'success "Done" 'caution "Warning" 'error "Error" 'dismiss "Dismiss"
+   ;; a breadcrumb: itself, the place shown, and the button for the places left out
+   'path "Path" 'current "~a, current" 'more-places "More places"
+   ;; a star rating
+   'of "~a of ~a"))
+
+(define (places text) (length (regexp-match* #rx"~a" text)))
 
 (define kit-words/c
   (flat-named-contract
    'kit-words/c
    (lambda (v)
      (and (hash? v) (immutable? v)
-          (for/and ([(name text) (in-hash v)]) (and (hash-has-key? english-kit-words name) (string? text)))))))
+          (for/and ([(name text) (in-hash v)]) 
+            (define english (hash-ref english-kit-words name #f))
+            (and english (string? text) (= (places text) (places english))))))))
 
 (define current-kit-words (make-parameter english-kit-words))
-(define (kit-word name)
-  (hash-ref (current-kit-words) name (lambda () (hash-ref english-kit-words name))))
+(define (kit-word name . what)
+  (define text (hash-ref (current-kit-words) name (lambda () (hash-ref english-kit-words name))))
+  ;; between the pieces, so a ~a in what is given stays
+  (string-append* (let next ([pieces (string-split text "~a" #:trim? #f)] [what what])
+                    (if (null? what) pieces (list* (car pieces) (car what) (next (cdr pieces) (cdr what)))))))

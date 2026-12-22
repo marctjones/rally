@@ -11,7 +11,7 @@
 ;; measured on the page shown, by the input its exercise gives, so it is what the window takes.
 (require racket/contract/base racket/list racket/string
          (only-in "../main.rkt" action action-id action? button checkbox choice column dark-theme high-contrast-theme light-theme list-source list-view make-system-look reloadable root-focused root? row signal signal-map signal-peek signal-set! signal-update! signal-view signal-view-child system-look? system-theme tab tabs text theme? with-transaction) (only-in "../test.rkt" dark-theme headless-frame! headless-root high-contrast-theme light-theme root-close! root-focus! root-focused root-set-theme! root? system-theme) "../element.rkt" "../menu-bar.rkt"
-         "gallery/page.rkt" "gallery/data.rkt" "gallery/forms.rkt" "gallery/live.rkt" "gallery/values.rkt" "gallery/parts.rkt" "gallery/kit.rkt" "gallery/looks.rkt" "gallery/menus.rkt" "gallery/motion.rkt" "gallery/panels.rkt" "gallery/text.rkt" "gallery/undo.rkt" "gallery/dragging.rkt" "gallery/described.rkt")
+         "gallery/page.rkt" "gallery/data.rkt" "gallery/forms.rkt" "gallery/live.rkt" "gallery/values.rkt" "gallery/parts.rkt" "gallery/kit.rkt" "gallery/kit-bars.rkt" "gallery/looks.rkt" "gallery/menus.rkt" "gallery/motion.rkt" "gallery/panels.rkt" "gallery/text.rkt" "gallery/undo.rkt" "gallery/dragging.rkt" "gallery/described.rkt")
 (provide
  (contract-out
   [gallery-pages (listof page?)]
@@ -32,7 +32,7 @@
   [gallery-status (-> gallery? string?)]
   [report (->* ((listof page?)) (output-port?) boolean?)]))
 
-(define gallery-pages (append data-pages form-pages value-pages part-pages kit-pages menu-pages panel-pages text-pages undo-pages drag-pages look-pages motion-pages described-pages live-pages))
+(define gallery-pages (append data-pages form-pages value-pages part-pages kit-pages kit-bar-pages menu-pages panel-pages text-pages undo-pages drag-pages look-pages motion-pages described-pages live-pages))
 
 ;; What is missing that belongs to no one page. tools/gallery-gaps.rkt compares these and the pages' with the issues.
 (define general-gaps
