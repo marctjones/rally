@@ -11,7 +11,7 @@
                      (except-in rally/rally-text/main text?) rally/text-layout rally/pango-text rally/elements/scroll-area rally/elements/split-pane rally/elements/slider rally/elements/progress rally/elements/reveal rally/motion rally/moving
                      rally/elements/popup rally/elements/list-view rally/elements/signal-view
                      rally/controls/simple rally/controls/choice rally/controls/menu
-                     rally/controls/icon-button rally/controls/toolbar rally/controls/tabs rally/controls/record-form rally/controls/number-field rally/controls/combo-box rally/elements/stepper rally/behavior
+                     rally/controls/icon-button rally/controls/toolbar rally/controls/tabs rally/controls/record-form rally/controls/number-field rally/controls/combo-box rally/controls/text-area rally/elements/stepper rally/behavior
                      rally/controls/tree rally/grid-source rally/elements/grid-view rally/controls/data-grid
                      rally/menu-bar rally/elements/menu-strip
                      rally/dock-layout rally/elements/dock
@@ -25,7 +25,7 @@
                rally/element rally/subscribe rally/controls/task-view rally/semantics
                rally/accessibility rally/style rally/system-look rally/theme rally/geom rally/gfx rally/layout
                rally/elements/list-view rally/item-source rally/items rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
-               rally/controls/simple rally/controls/record-form rally/controls/number-field rally/controls/combo-box rally/behavior rally/host/headless rally/theme/default rally/root
+               rally/controls/simple rally/controls/record-form rally/controls/number-field rally/controls/combo-box rally/controls/text-area rally/behavior rally/host/headless rally/theme/default rally/root
                rally/grid-source rally/elements/grid-view rally/controls/data-grid rally/elements/text-field
                rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow (except-in rally/text-lib text?)
                rally/menu-bar rally/elements/menu-strip
@@ -1331,6 +1331,9 @@ puts a value's text in as if it were typed: it is checked and reported, and undo
 @deftogether[(@defproc[(text-field-problem [f text-field?]) (or/c #f string?)]
               @defproc[(text-field-check! [f text-field?]) (or/c #f string?)])]{What the field shows to be wrong, and the same
 after checking what is typed now, for a dialog's OK button.}
+@defproc[(text-field-pending? [f text-field?]) signal?]{A read-only signal: whether what is typed is no value, and so is in the
+field and nowhere else. It is @racket[#t] before the field shows a problem, while a person is still typing, and asking changes
+nothing. A program that asks before unsaved work is lost counts it as unsaved.}
 @defstruct*[invalid ([message string?]) #:transparent]{What a @racket[#:parse] answers for a text that is no value.}
 @defproc[(parse-with [proc (-> string? any/c)] [message string?]) (-> string? any/c)]{A @racket[#:parse] from a procedure
 that answers @racket[#f] for a text it cannot read.}
@@ -1457,7 +1460,7 @@ moves its places by what changed.
 shown in every view of it. Decorations that the application has not made anew after an edit move with the text
 meanwhile. @racket[gutter] lists the columns at the left, each a name and a width in digits, and @racket[on-gutter]
 is called with the column and the line, counted from 1, when one is clicked. @racket[measure] is the widest a row may be,
-in digits; the text is centred then. Without @racket[wrap?] the view scrolls sideways. In a @racket[read-only?] view the
+in digits; the text is centred then. @racket[lines] is the height it asks for, in lines of its font. Without @racket[wrap?] the view scrolls sideways. In a @racket[read-only?] view the
 caret and the selection work, and edits do nothing.}
 @defproc[(text-document [text string? ""] [#:extensions extensions list? '()]) editor-state?]{A document with undo. A
 program's own edits are kept out of undo with @tt{add-to-history-annotation} (@tt{rally-text}): Undo then takes back what the
@@ -2834,6 +2837,25 @@ no other, use @racket[choice].}
 (signal-ref city)
 (has-the-words? "yo ne" "New York")]
 
+@subsection{A field of several lines}
+@defmodule[rally/controls/text-area]
+@constructor-entry[(rally/controls/text-area text-area) ([value (or/c string? signal?) ""]) element?]{A @racket[text-view] over a
+string, with the look of a text field. Return starts a line, long lines wrap, and the height is that of @racket[#:lines] lines
+unless one is given. It takes a string or a signal of one, and gives @racket[#:on-change] each new string. A caller that stores
+what it is given changes nothing in the field, which keeps its caret and its undo; another string starts a new text, with
+nothing to undo.}
+@defproc[(text-area-text [area text-view?]) string?]{What is typed in it now.}
+
+@examples[#:eval ev
+(define note (signal "Tea"))
+(define area (text-area note #:name "Note" #:lines 3 #:on-change (lambda (s) (signal-set! note s))))
+(define h (make-headless (column area) #:width 240 #:height 120 #:theme light-theme))
+(root-focus! (headless-root h) area)
+(headless-key! h 'end)
+(headless-key! h 'enter)
+(for ([c "on Sundays"]) (headless-key! h c))
+(signal-ref note)]
+
 @subsection{Forms over a record}
 @defmodule[rally/controls/record-form]
 A settings dialog is a list of fields over one immutable value. Each field is a label and a control for a part of the record.
@@ -2849,21 +2871,28 @@ shows below it, when @racket[text-field] says so.}
 @defproc[(form-field? [v any/c]) boolean?]{}
 @deftogether[(@defproc[(text-entry [#:format format (-> any/c string?)] [#:parse parse (-> string? any/c)]
                                    [#:validate validate (-> any/c (or/c #f string?))] [#:placeholder placeholder string? ""]) form-entry?]
+              @defproc[(text-area-entry [#:lines lines exact-positive-integer? 4]) form-entry?]
               @defproc[(number-entry [#:min min real? -inf.0] [#:max max real? +inf.0] [#:step step (and/c rational? positive?) 1]
                                      [#:decimals decimals exact-nonnegative-integer? 0]) form-entry?]
               @defproc[(check-entry) form-entry?]
               @defproc[(choice-entry [options (listof any/c)] [#:label label (-> any/c string?) (lambda (v) (format "~a" v))])
-                       form-entry?])]{The controls for a field: a @racket[text-field], a @racket[number-field], a
+                       form-entry?])]{The controls for a field: a @racket[text-field], a
+@racket[text-area] for a string of several lines, a @racket[number-field], a
 @racket[checkbox], or a @racket[choice] of @racket[options], where the field's value is one of them.}
-@defstruct*[form-entry ([make (-> signal? string? (-> any/c any) (-> (or/c #f string?) any) element?)] [labels-itself? boolean?])]{An
+@defstruct*[form-entry ([make (-> signal? string? (-> any/c any) (-> (or/c #f string?) any) element?)] [label (or/c 'beside 'top 'itself)])]{An
 entry of an application's own. @racket[make] gets a signal of the field's value, the label, a procedure to report a new value
-with, and one to say what is wrong. When it @racket[labels-itself?], as a checkbox does, the form shows no label beside it.}
+with, and one to say what is wrong. @racket[label] is where the form shows the label: beside the middle of the control, beside
+its first line (@racket['top]), or nowhere, when the control shows it itself, as a checkbox does.}
 @defproc[(record-form? [v any/c]) boolean?]{}
 @defproc[(record-form-control [form record-form?] [key any/c]) (or/c #f element?)]{The control of the field with that key.}
 @defproc[(record-form-check! [form record-form?]) (listof (cons/c string? string?))]{Shows what is wrong with each field and
 gives the first wrong one the focus. The result has each one's label and message; it is empty when the form is right.}
 @defproc[(record-form-reset! [form record-form?]) any]{Puts back the text of the value each field has, for a Cancel or Clear
-button, since a wrong text is in no record.}
+button, since a wrong text is in no record. Call it too when the form is given another record: a form cannot tell that from a
+change of the one it has, and a wrong text stays while the field's value is the same.}
+@defproc[(record-form-pending [form record-form?]) signal?]{A read-only signal of the labels of the fields where what is typed
+is no value (@racket[text-field-pending?]), and so is not in the record. It is empty when the record has all that was typed.
+Unlike @racket[record-form-check!] it shows nothing, so a title or a question on closing can follow it.}
 
 @examples[#:eval ev
 (struct server (name port secure?) #:transparent)
@@ -2879,6 +2908,7 @@ button, since a wrong text is in no record.}
 (for ([c "80"]) (headless-key! h c))
 (signal-ref current)
 (headless-key! h #\x)
+(signal-ref (record-form-pending form))
 (record-form-check! form)]
 
 @subsection{Data grids}

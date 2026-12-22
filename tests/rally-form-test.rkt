@@ -1,10 +1,10 @@
 #lang racket/base
 ;; Fields that parse and check what is typed (elements/text-field.rkt) and forms over a record (controls/record-form.rkt):
 ;; rally #139.
-(require rackunit racket/string
+(require rackunit racket/string "../geom.rkt"
          "../element.rkt" (only-in "../private/element.rkt" element-style-states) "../layout.rkt" "../root.rkt" "../signal.rkt" "../accessibility-bridge.rkt" "../host/headless.rkt"
          "../theme/default.rkt" "../host/native/accesskit.rkt" "../elements/text-field.rkt" "../elements/button.rkt"
-         "../controls/simple.rkt" "../controls/choice.rkt" "../controls/record-form.rkt")
+         "../controls/simple.rkt" "../controls/choice.rkt" "../controls/record-form.rkt" "../controls/text-area.rkt" "../elements/text-view.rkt")
 
 (define (type! hl s) (for ([c (in-string s)]) (headless-key! hl c)))
 (define (focus! hl el) (root-focus! (headless-root hl) el) (headless-frame! hl))
@@ -181,3 +181,84 @@
   (signal-update! current (lambda (r) (struct-copy settings r [port 81]))) (headless-frame! hl)
   (check-equal? (complaints form) '() "another value from outside ends the problem")
   (check-equal? (record-form-check! form) '()))
+
+;; ---- what is typed and in no value (rally #301) -------------------------------------------------------
+
+(test-case "a field says that what is typed is no value, before it calls it wrong"
+  (define value (signal 80))
+  (define-values (f b hl changes problems entered) (port-field value #:on-change (lambda (v) (signal-set! value v))))
+  (define pending (text-field-pending? f))
+  (define heard '())
+  (signal-observe! pending (lambda (v) (set! heard (cons v heard))))
+  (check-false (signal-ref pending))
+  (type! hl "x")
+  (check-true (signal-ref pending))
+  (check-false (text-field-problem f) "nothing shows yet")
+  (headless-key! hl 'backspace)
+  (check-false (signal-ref pending))
+  (type! hl "x") (text-field-reset! f)
+  (check-false (signal-ref pending))
+  (type! hl "x") (signal-set! value 90)
+  (check-false (signal-ref pending) "another value from outside takes its place")
+  (type! hl "x") (text-field-check! f)
+  (check-true (signal-ref pending) "showing the problem does not change that")
+  (check-equal? heard '(#t #f #t #f #t #f #t)))
+
+(struct person (name age note) #:transparent)
+(define (person-form p #:on-change [on-change void])
+  (record-form (list (record-field person name "Name" (text-entry #:parse (lambda (s) (if (string=? s "") (invalid "A name") s))))
+                     (record-field person age "Age" (number-entry #:min 0))
+                     (record-field person note "Note" (text-area-entry #:lines 3)))
+               p #:on-change on-change))
+
+(test-case "a form says which fields hold what is not in the record"
+  (define who (signal (person "" 36 "")))
+  (define form (person-form who #:on-change (lambda (new) (signal-set! who new))))
+  (define hl (make-headless form #:width 400 #:height 300 #:theme light-theme))
+  (define pending (record-form-pending form))
+  (check-equal? (signal-ref pending) '() "an empty name that was there is not typed")
+  (focus! hl (car (filter text-field? (element-descendants (record-form-control form 'age)))))
+  (type! hl "x")
+  (check-equal? (signal-ref pending) '("Age") "in a control made of parts too")
+  (focus! hl (record-form-control form 'name)) (type! hl "A") (headless-key! hl 'backspace)
+  (check-equal? (signal-ref pending) '("Name" "Age"))
+  (record-form-reset! form)
+  (check-equal? (signal-ref pending) '()))
+
+;; ---- a field of several lines (rally #302) ------------------------------------------------------------
+
+(test-case "a text area edits a string, and keeps its caret and undo while the string is its own"
+  (define s (signal "one"))
+  (define area (text-area s #:name "Note" #:on-change (lambda (new) (signal-set! s new))))
+  (define hl (make-headless (column #:align 'start area) #:width 400 #:height 300 #:theme light-theme))
+  (focus! hl area)
+  (headless-key! hl 'end) (headless-key! hl 'enter) (type! hl "two")
+  (check-equal? (signal-ref s) "one\ntwo")
+  (define-values (_a caret) (text-view-selection area))
+  (check-equal? caret 7)
+  (text-view-run! area 'undo)
+  (check-not-equal? (signal-ref s) "one\ntwo")
+  (check-equal? (signal-ref s) (text-area-text area))
+  (signal-set! s "another") (headless-frame! hl)
+  (check-equal? (text-area-text area) "another")
+  (text-view-run! area 'undo)
+  (check-equal? (signal-ref s) "another" "another text has nothing to undo"))
+
+(test-case "a text area without a signal keeps what is typed, and is as high as its lines"
+  (define said '())
+  (define (area lines) (text-area "" #:lines lines #:on-change (lambda (v) (set! said (cons v said)))))
+  (define a (area 2)) (define b (area 5))
+  (define hl (make-headless (column #:align 'start a b) #:width 400 #:height 400 #:theme light-theme))
+  (focus! hl a) (type! hl "ab")
+  (check-equal? said '("ab" "a"))
+  (check-equal? (text-area-text a) "ab")
+  (define (height el) (rect-h (element-bounds el)))
+  (check-true (< (height a) (height b)))
+  (check-true (integer? (/ (- (height b) (height a)) 3))))
+
+(test-case "a form's text area is a part of its record"
+  (define form (person-form (person "Ada" 36 "one") #:on-change (lambda (new) (set! got new))))
+  (define got #f)
+  (define hl (make-headless form #:width 400 #:height 300 #:theme light-theme))
+  (focus! hl (record-form-control form 'note)) (headless-key! hl 'end) (headless-key! hl 'enter)
+  (check-equal? got (person "Ada" 36 "one\n")))
