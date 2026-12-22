@@ -13,7 +13,7 @@
          "../action.rkt" "../element.rkt" "../item-source.rkt" "../layout.rkt" "../menu-bar.rkt" "../reload.rkt" "../root.rkt" "../signal.rkt" "../theme.rkt"
          "../theme/default.rkt" "../controls/choice.rkt" "../controls/simple.rkt" "../controls/tabs.rkt" "../elements/list-view.rkt" "../elements/signal-view.rkt"
          "../host/headless.rkt"
-         "gallery/page.rkt" "gallery/data.rkt" "gallery/forms.rkt" "gallery/values.rkt" "gallery/parts.rkt" "gallery/looks.rkt" "gallery/menus.rkt" "gallery/motion.rkt" "gallery/panels.rkt" "gallery/text.rkt" "gallery/undo.rkt" "gallery/described.rkt")
+         "gallery/page.rkt" "gallery/data.rkt" "gallery/forms.rkt" "gallery/live.rkt" "gallery/values.rkt" "gallery/parts.rkt" "gallery/looks.rkt" "gallery/menus.rkt" "gallery/motion.rkt" "gallery/panels.rkt" "gallery/text.rkt" "gallery/undo.rkt" "gallery/dragging.rkt" "gallery/described.rkt")
 (provide
  (contract-out
   [gallery-pages (listof page?)]
@@ -34,16 +34,14 @@
   [gallery-status (-> gallery? string?)]
   [report (->* ((listof page?)) (output-port?) boolean?)]))
 
-(define gallery-pages (append data-pages form-pages value-pages part-pages menu-pages panel-pages text-pages undo-pages look-pages motion-pages described-pages))
+(define gallery-pages (append data-pages form-pages value-pages part-pages menu-pages panel-pages text-pages undo-pages drag-pages look-pages motion-pages described-pages live-pages))
 
 ;; What is missing that belongs to no one page. tools/gallery-gaps.rkt compares these and the pages' with the issues.
 (define general-gaps
-  (list (gap 16 "Dragging things between views and to other applications") (gap 21 "Shadows")
+  (list (gap 21 "Shadows")
         (gap 39 "The system's accent colour, followed as it changes") (gap 41 "The system's own fonts and text size")
-        (gap 101 "Frames in step with the display, on Windows, still to be tried")
         (gap 64 "The pointer's shape on Linux, still to be tried") (gap 60 "Details of keys and pointers on Linux")
-        (gap 58 "Sharp text on Linux at scales such as 125%") (gap 100 "Other work going on while a file dialog is open, on Windows, still to be tried")
-        (gap 104 "Other work going on while a window is resized, on Windows, still to be tried") (gap 15 "An inspector, and themes that reload as they are edited")))
+        (gap 58 "Sharp text on Linux at scales such as 125%") (gap 15 "An inspector, and themes that reload as they are edited")))
 ;; The general ones and the pages', each issue once.
 (define (all-gaps pages) (remove-duplicates (append general-gaps (append-map page-gaps pages)) #:key gap-issue))
 
