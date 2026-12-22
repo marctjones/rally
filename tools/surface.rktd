@@ -136,7 +136,7 @@
   ;; the menu bar: what a host reads of it
   ("menu-bar.rkt" "^(assign-mnemonics|bar-items-commands|bar-items-flat|action->command|menu-label-|menu-bar-commands|menu-bar-ready|menu-command-ready[?]|menu-command-check)" internal)
   ;; newest
-  ("items.rkt" "^items-(filter|sort|map|index-after)$" rally may-change)
+  ("items.rkt" "^items-(filter|sort|map|index-after|arriving)$" rally may-change)
   ("text-lib.rkt" "^(undo-queue|person-queue|history-queues)" rally/editor may-change)
   ("text-lib.rkt" "^(search-|text-search)" rally/editor may-change))
 

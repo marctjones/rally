@@ -13,7 +13,7 @@
 ;;
 ;; The work runs as task-view's does: on a parallel thread, under a custodian of its own, so that stopping it ends its
 ;; thread, ports and processes. arrive! puts items in a buffer; the interface's thread takes all there is as one change,
-;; however often it was called. (Work that never pauses can still hold up a window: rally #320.)
+;; however often it was called.
 (require racket/contract/base racket/generic racket/list "element.rkt" "items.rkt" "signal.rkt")
 (define work/c (-> (->* () #:rest list? void?) any))
 (provide (contract-out

@@ -287,6 +287,61 @@
   (native-host-step! b #:timeout 2)
   (check-equal? ran '(from-thread)))
 
+(define (busy! ms) (define until (+ (current-inexact-milliseconds) ms)) (let loop () (when (< (current-inexact-milliseconds) until) (loop))))
+
+(test-case "queued work that takes long is spread over turns, in order, and no turn sleeps before it is done (#320)"
+  (define-values (b ctl nw ok field pressed) (fixture))
+  (drain! b)
+  (define ran '())
+  (for ([i 6]) (native-host-queue! b (lambda () (busy! 9) (set! ran (cons i ran)))))   ; each is more than a turn's share
+  (native-host-step! b #:timeout 0)
+  (check-equal? ran '(0))
+  (native-host-queue! b (lambda () (set! ran (cons 'later ran))))
+  (define t0 (current-inexact-milliseconds))
+  (let loop () (unless (memq 'later ran) (native-host-step! b #:timeout 20) (loop)))
+  (check-equal? (reverse ran) '(0 1 2 3 4 5 later))
+  (check-true (< (- (current-inexact-milliseconds) t0) 15000)))
+
+(test-case "a loop inside a queued thunk goes on with what was queued after it"
+  (define-values (b ctl nw ok field pressed) (fixture))
+  (define ran '())
+  (define done void)
+  (native-host-queue! b (lambda () (native-host-wait b (lambda (answer) (set! done answer))) (set! ran (cons 'first ran))))
+  (native-host-queue! b (lambda () (set! ran (cons 'second ran)) (done #t)))
+  (native-host-after! b 3000 (lambda () (done #f)))                  ; a loop that never gets there fails, and does not hang
+  (native-host-step! b #:timeout 0)
+  (check-equal? (reverse ran) '(second first)))
+
+;; make-flood: given work!, which keeps the window's thread busy, what a thread does again and again without a pause. Both
+;; end after a while, so that a loop that is held up fails the test and does not hang it.
+(define (check-lives-through b ctl nw ok pressed make-flood)
+  (drain! b)
+  (define over? #f)
+  (define give-up (+ (current-inexact-milliseconds) 5000))
+  (define flood (make-flood (lambda () (when (< (current-inexact-milliseconds) give-up) (busy! 2)))))
+  (define t (thread (lambda () (let loop () (unless (or over? (> (current-inexact-milliseconds) give-up)) (flood) (loop))))))
+  (for ([_ 5]) (native-host-step! b #:timeout 0))
+  (define h (car (ctl 'windows)))
+  (define painted (length (ctl 'presents h)))
+  (define-values (x y) (centre ok))
+  (ctl 'post! (host-pointer h 'pointer-down x y 'left 1 '())) (ctl 'post! (host-pointer h 'pointer-up x y 'left 1 '()))
+  (for ([_ 5]) (native-host-step! b #:timeout 0))
+  (check-equal? (pressed) 1 "the click is heard")
+  (check-true (> (length (ctl 'presents h)) painted) "the window paints")
+  (check-true (thread-running? t) "while the thread goes on")
+  (set! over? #t)
+  (thread-wait t))
+
+(test-case "a window hears a click and paints while a thread posts or queues without a pause (#320)"
+  (let-values ([(b ctl nw ok field pressed) (fixture)])
+    (check-lives-through b ctl nw ok pressed
+                         (lambda (work!)
+                           (define s (signal 0)) (define n 0)
+                           (signal-observe! s (lambda (_) (work!)))
+                           (lambda () (set! n (add1 n)) (signal-post! s n)))))
+  (let-values ([(b ctl nw ok field pressed) (fixture)])
+    (check-lives-through b ctl nw ok pressed (lambda (work!) (lambda () (native-host-queue! b work!))))))
+
 ;; the test backend answers at once
 (define (clipboard-of b) (define got 'none) (native-request-clipboard-text b (lambda (s) (set! got s))) got)
 

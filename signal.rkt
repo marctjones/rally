@@ -271,9 +271,11 @@
 
 ;; ---- other threads ----------------------------------------------------------------------------------
 
-;; What other threads posted, newest first, and the host's procedure that wakes its loop. One process
-;; has one interface thread, so there is one queue; a box swapped whole needs no lock.
-(define posted (box '()))
+;; What other threads posted, and the host's procedure that wakes its loop. One process has one interface thread, so
+;; there is one box; swapped whole, it needs no lock. Signal -> (place . value): the last value posted, which is all that
+;; anybody would hear of, so that a thread that posts faster than the loop looks costs it nothing (rally #320); place is
+;; the order in which the signals were first posted to.
+(define posted (box (hasheq)))
 (define wake void)
 (define (set-signal-wake! f) (set! wake f))
 ;; Ready while something is posted, for a loop that waits without a host's (rally/test). Taking what was posted empties
@@ -282,10 +284,11 @@
 (define signals-posted-evt (semaphore-peek-evt waiting))
 
 (define (signal-post! s v)
-  (define write (cons s v))
   (let loop ()
     (define old (unbox posted))
-    (unless (box-cas! posted old (cons write old)) (loop)))
+    (define before (hash-ref old s #f))
+    (define place (if before (car before) (hash-count old)))
+    (unless (box-cas! posted old (hash-set old s (cons place v))) (loop)))
   (semaphore-post waiting)
   (wake)
   (void))
@@ -295,9 +298,10 @@
   (define writes
     (let loop ()
       (define old (unbox posted))
-      (if (box-cas! posted old '()) (reverse old) (loop))))
-  (unless (null? writes)
-    (with-transaction (for ([w (in-list writes)]) (signal-set! (car w) (cdr w)))))
+      (if (box-cas! posted old (hasheq)) old (loop))))
+  (unless (hash-empty? writes)
+    (with-transaction
+      (for ([w (in-list (sort (hash->list writes) < #:key cadr))]) (signal-set! (car w) (cddr w)))))
   (void))
 
 (module+ test
@@ -489,4 +493,14 @@
     (check-equal? woken 2)
     (check-equal? (signal-ref a) 0 "nothing changes until the interface thread runs it")
     (run-posted-signals!)
-    (check-equal? told '((1 2)))))
+    (check-equal? told '((1 2))))
+
+  (test-case "of what is posted to a signal between two looks the last value counts; signals change in the order first posted to"
+    (define told '()) (define (note! x) (lambda (v) (set! told (cons (cons x v) told))))
+    (define a (signal 0)) (define b (signal 0)) (define c (signal 0))
+    (for ([s (list a b c)] [x '(a b c)]) (signal-observe! s (note! x)))
+    (for ([s (list b a c b a c)] [v '(1 2 3 4 5 0)]) (signal-post! s v))
+    (run-posted-signals!)
+    (check-equal? (reverse told) '((b . 4) (a . 5)) "c is as it was, so nobody is told")
+    (run-posted-signals!)
+    (check-equal? (length told) 2)))

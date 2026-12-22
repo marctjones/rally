@@ -26,7 +26,8 @@
 ;;       root-natural-size). One that is maximized or fills the display gets it when it goes back
 ;;   (native-host-run! b)    runs the loop on this thread until b's last window closes
 ;;   (native-host-step! b #:timeout s)  one turn of it;  (open-windows b)
-;;   (native-host-queue! b thunk)   run thunk on the host's thread at the loop's next turn
+;;   (native-host-queue! b thunk)   run thunk on the host's thread at the loop's next turn, or a later one when
+;;                                  what was queued before it takes that turn's share
 ;;   (native-host-after! b ms thunk) -> cancel   run thunk once, ms from now (cancel: a thunk)
 ;;   (native-set-clipboard-text! b s)   sets the system clipboard, plain text
 ;;   (native-request-clipboard-text b on-text)   (on-text text-or-#f), once it has come
@@ -130,7 +131,7 @@
     (hash-set! started b #t)
     (signal-set! (look-signal b) ((backend-appearance b)))
     ;; a signal written from another thread (signal-post!) is set here, on the host's thread
-    (set-signal-wake! (lambda () (native-host-queue! b run-posted-signals!)))
+    (set-signal-wake! (posted-signals-wake b))
     ;; what elements copy and paste is the system's clipboard
     (set-system-clipboard! (clipboard (lambda (on-text) (native-request-clipboard-text b on-text))
                                       (lambda (s) (native-set-clipboard-text! b s))))))
@@ -542,11 +543,12 @@
 ;; (due-ms . thunk), with a semaphore that wakes the loop when either is added from another thread.
 ;; Each box is swapped whole. A lock would be left held by a thread that is killed inside it, as a
 ;; view's threads are when it leaves its window (rally #140), and the loop would wait for it for ever.
-(struct work (queue timers wake))
+;; ready: the thunks a turn took and had no time for, oldest first. Only the host's thread has to do with it.
+(struct work (queue timers wake [ready #:mutable]))
 (define works (box (hasheq)))
 (define (work-of b)
   (or (hash-ref (unbox works) b #f)
-      (begin (swap! works (lambda (h) (if (hash-ref h b #f) h (hash-set h b (work (box '()) (box '()) (make-semaphore 0))))))
+      (begin (swap! works (lambda (h) (if (hash-ref h b #f) h (hash-set h b (work (box '()) (box '()) (make-semaphore 0) '())))))
              (work-of b))))
 ;; Puts (f v) in place of v, and gives v.
 (define (swap! bx f)
@@ -565,14 +567,34 @@
   (semaphore-post (work-wake w))
   (lambda () (swap! (work-timers w) (lambda (ts) (remq t ts))) (void)))
 
+;; What signal-post! does to have its signals set: it queues one look at what was posted, however many posts come
+;; before that look.
+(define (posted-signals-wake b)
+  (define asked? (box #f))
+  (define (look!) (set-box! asked? #f) (run-posted-signals!))   ; in this order: a post after the first asks again
+  (lambda () (when (box-cas! asked? #f #t) (native-host-queue! b look!))))
+
+;; The oldest queued thunk, taken from the queue, or #f. It is taken before it runs, so that a loop inside it
+;; (native-host-wait) goes on with the next.
+(define (next-work! w)
+  (when (null? (work-ready w)) (set-work-ready! w (reverse (swap! (work-queue w) (lambda (_) '())))))
+  (define q (work-ready w))
+  (and (pair? q) (begin (set-work-ready! w (cdr q)) (car q))))
+(define (work-waits? w) (or (pair? (work-ready w)) (pair? (unbox (work-queue w)))))
+
+;; Queued thunks run in the order they were queued, those queued meanwhile too, until their share of the turn is used
+;; up. The rest wait for the next turn, which does not sleep: a window paints and hears input in between, however fast
+;; other threads queue (rally #320). One thunk always runs.
+(define work-share 8)                                                ; ms, half a frame at 60 a second
 (define (run-work! b)
   (define w (work-of b))
   (let drain () (when (semaphore-try-wait? (work-wake w)) (drain)))
+  (define until (+ (current-inexact-milliseconds) work-share))
   (let loop ()
-    (define q (reverse (swap! (work-queue w) (lambda (_) '()))))
-    (unless (null? q)
-      (for ([f (in-list q)]) (event-wrapper (lambda () (perform f))))
-      (loop)))
+    (define f (next-work! w))
+    (when f
+      (event-wrapper (lambda () (perform f)))
+      (when (< (current-inexact-milliseconds) until) (loop))))
   (define now (current-inexact-milliseconds))
   (define (due? t) (<= (mcar t) now))
   (define due (filter due? (swap! (work-timers w) (lambda (ts) (filter-not due? ts)))))
@@ -639,7 +661,7 @@
 (define (native-host-step! b #:timeout [timeout #f])
   (define d (let ([a (next-deadline b)] [t (next-timer b)]) (if (and a t) (min a t) (or a t))))
   (define w (work-of b))
-  (sync/timeout (if (pair? (unbox (work-queue w))) 0 timeout)
+  (sync/timeout (if (work-waits? w) 0 timeout)
                 ((backend-event-evt b))
                 (semaphore-peek-evt (work-wake w))
                 (if d (alarm-evt d) never-evt))
