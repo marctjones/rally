@@ -8,6 +8,8 @@
 (require rackunit racket/runtime-path racket/path racket/port
          "../private/display-list.rkt" "../private/element.rkt")
 (define-runtime-path here ".")
+;; every other suite in one process: over five minutes on GitHub's Windows machine
+(module config info (define timeout 1200))
 
 (define left-out
   '("rally-replay-check-test.rkt"   ; this one

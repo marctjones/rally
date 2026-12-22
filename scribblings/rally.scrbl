@@ -5194,6 +5194,10 @@ same @racket[x], @racket[y], @racket[font] and @racket[color]: the letter that c
 text and the least room below it, the width of the focus ring, and how far
 outside a box that ring reaches. The window's edge cuts it, so give a container that much @racket[#:padding] when controls are at that edge.}
 
+@defproc[(box-top [h real?] [inner real?]) real?]{Where a box @racket[inner] high starts in a height of @racket[h] to be in its
+middle: a whole number, and @racket[0] when the box is up to half a unit higher than @racket[h], as an element made for it can be
+at a scale such as 1.75.}
+
 @examples[#:eval ev
 (define-values (w h) (text-size "Quarterly report"))
 (fit-text "Quarterly report" (* 2/3 w))

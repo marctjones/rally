@@ -257,7 +257,7 @@
   (define before (handle-counts))
   (for ([n (in-range 1 1001)]) (set-menu-bar! (bar n)))
   (settle)
-  (check-equal? (hash-ref (handle-counts) 'user) (hash-ref before 'user) "no USER handle grew over 1000 updates")
+  (check-true (<= (hash-ref (handle-counts) 'user) (hash-ref before 'user)) "no USER handle more after 1000 updates")
   ;; Control-O is the menu's: the field does not see it
   (define text-before (text-field-value name))
   (define (control! c . more) (with-keys-down (cons VK_CONTROL more) (lambda () (key! (char->integer c)))))

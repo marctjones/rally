@@ -425,6 +425,8 @@
   (check-exn exn:fail? (lambda () (make-theme #:colors (hasheq 'text "black") #:effects (hasheq 'sunk (list (tint-filter 'accnt 1/2)))))))
 
 (test-case "random filters: the window is always whole"
+  (define seed (random 1000000))     ; told with a failure, to have the same steps again
+  (random-seed seed)
   (define ((pick . xs)) (list-ref xs (random (length xs))))
   (define filters (pick #f #f (list (blur-filter 2)) (list (saturate-filter 0)) (list (tint-filter 'accent 1/2)) (list (fade-filter 1/2)) (list (shift-filter 9 -4)) (list (scale-filter 3/2 1/2))
                         (list (rotate-filter 30)) (list (blur-filter 1) (fade-filter 1/2) (rotate-filter -90 #:origin '(0 . 0)))))
@@ -441,7 +443,7 @@
       [(4) (let ([p (element-parent b)]) (remove-child! p b) (append-child! (list-ref rows (random 2)) b))])
     ;; a picture that is turned or scaled is sampled in steps from where a row of it starts, so about one frame in 4,000 has
     ;; a pixel 1 of 255 off
-    (check-whole hl (format "step ~a" i) #:off 1)))
+    (check-whole hl (format "step ~a, seed ~a" i seed) #:off 1)))
 
 (test-case "the pointer finds an element where a filter puts it"
   (define b (column #:width 20 #:height 20 #:effects (list (shift-filter 50 0)) #:drag (lambda (x y) #f)))
