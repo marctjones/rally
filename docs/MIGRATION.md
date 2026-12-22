@@ -40,7 +40,7 @@ to write instead; any other old name is simply unbound.
   `text-view-state-caret` give the ends of the main one.
 
 A program that followed `develop` after 0.1 may have names that no release had: `blur`, `saturate`, `tint`, `fade`, `shift`, `scale`
-and `rotate` are `blur-filter` and so on; `moment` is `history-moment`; `style-properties` and `style-property?` are `styled-text-keys` and
+and `rotate` are `blur-filter` and so on; `moment?` and its fields begin with `history-`; `style-properties` and `style-property?` are `styled-text-keys` and
 `styled-text-property?`; `text-style-source` is `styled-text-source`; `view-styles` is `view-context-styles`; `global-key!` is
 `set-global-key!`.
 
