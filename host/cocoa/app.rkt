@@ -2,10 +2,10 @@
 ;; The Cocoa backend's application and event loop (layer 3, macOS only), with no racket/gui.
 ;;
 ;; AppKit wants its events pulled on the main OS thread; every Racket thread of the main place runs
-;; there. The driver's thread (host/native/driver.rkt) syncs on event-evt: ready when AppKit has an
-;; event (a poller over nextEventMatchingMask: without dequeuing) or a callback queued a host event.
-;; It then calls pump!, which sends the ready AppKit events to their windows (sendEvent:) and returns
-;; the host events their callbacks queued. When no Racket thread can run, Racket's scheduler sleeps
+;; there. The pump is a Racket thread of its own: it waits until AppKit has an event (a poller over
+;; nextEventMatchingMask: without dequeuing) and sends the ready ones to their windows (sendEvent:), whose
+;; callbacks queue host events. The driver's thread (host/native/driver.rkt) syncs on event-evt, ready
+;; when one is queued, and takes them with pump!. When no Racket thread can run, Racket's scheduler sleeps
 ;; inside AppKit (sleep-until-event, installed with unsafe-set-sleep-in-thread!), so the process
 ;; waits for either an OS event or a Racket wakeup: the scheduler writes to a pipe, and a CFSocket on
 ;; its other end posts an application-defined event that ends AppKit's wait. This is racket/gui's
@@ -13,13 +13,15 @@
 ;;
 ;; Objective-C callbacks (a view's mouseDown:, the input method's setMarkedText:) run inside
 ;; sendEvent:, in atomic mode: they translate the event and queue it (queue-event!), never run Rally
-;; code. One exception is the backend's: AppKit's live-resize loop runs inside the mouse-down's
-;; sendEvent:, where no Racket thread runs, so a resize calls the driver's render-now right there.
+;; code. AppKit can stay inside a sendEvent: for as long as a mouse button is down (a window's edge
+;; dragged, a menu open): a run-loop timer then gives Racket's other threads turns (native/turns.rkt),
+;; so the driver, timers and the network go on. That needs the pump to be a thread that does nothing
+;; else: it is the one that waits under AppKit.
 ;;
 ;;   (start!)  (event-evt) -> evt  (pump!) -> host events, oldest first  (queue-event! e)
 ;;   (promote-to-gui!)   a regular application: a Dock icon, the menu bar, in front
 ;;   app  no-activate?  (add-quit-hook! thunk)   Quit (Command-Q) runs the hooks
-(require ffi/unsafe ffi/unsafe/schedule ffi/unsafe/atomic "ffi.rkt" "../native/callback.rkt")
+(require ffi/unsafe ffi/unsafe/schedule ffi/unsafe/atomic "ffi.rkt" "../native/callback.rkt" "../native/turns.rkt")
 (provide set-app-name! app start! event-evt pump! queue-event! promote-to-gui! post-dummy-event no-activate? frontmost-window)
 
 (import-class NSObject NSApplication NSEvent NSDate NSUserDefaults NSDictionary NSArray NSRunLoop
@@ -144,14 +146,31 @@
 ;; Racket's scheduler, with no thread to run, waits here for an AppKit event or its own wakeup.
 (define (sleep-until-event) (with-autorelease (next-event #t #f)) (void))
 
-;; Sends every ready event to its window, on the driver's thread; each sendEvent: is a foreign call
-;; whose callbacks only queue (and, during a live resize, render).
+;; A timer on the main run loop, in the common modes, so it fires in the loops AppKit runs to track the
+;; mouse too. It is set only while an event is being sent: an idle program does not wake for it.
+(define _CFTimeInterval _double)
+(define-cf CFAbsoluteTimeGetCurrent (_fun -> _CFTimeInterval))
+(define-cf CFRunLoopTimerCreate (_fun _pointer _CFTimeInterval _CFTimeInterval _ulong _CFIndex _fpointer _pointer -> _pointer))
+(define-cf CFRunLoopAddTimer (_fun _pointer _pointer _pointer -> _void))
+(define-cf CFRunLoopTimerSetNextFireDate (_fun _pointer _CFTimeInterval -> _void))
+(define turn-interval 0.008)
+(define never 1e11)   ; seconds after 2001
+(define turn-callback
+  (foreign-callback (lambda (timer info) (give-turns)) (callback-type (_fun #:atomic? #t _pointer _pointer -> _void) (void))))
+(define turn-timer (CFRunLoopTimerCreate #f never turn-interval 0 0 turn-callback #f))
+(CFRunLoopAddTimer (CFRunLoopGetMain) turn-timer kCFRunLoopCommonModes)
+
+;; Sends every ready event to its window; each sendEvent: is a foreign call whose callbacks only queue.
 (define (dispatch-ready!)
   (let loop ()
     (define more?
       (with-autorelease
         (define e (next-event #f #t))
-        (and e (begin (send-event! e) #t))))
+        (when e
+          (CFRunLoopTimerSetNextFireDate turn-timer (+ (CFAbsoluteTimeGetCurrent) turn-interval))
+          (call-dispatching (lambda () (send-event! e)))
+          (CFRunLoopTimerSetNextFireDate turn-timer never))
+        (and e #t)))
     (when more? (loop))))
 
 ;; A key event reaches the key window. When the application is not active it has none, and AppKit
@@ -198,9 +217,15 @@
   (end-atomic)
   l)
 
-(define the-event-evt (choice-evt appkit-evt (semaphore-peek-evt queued-sema)))
+(define the-event-evt (semaphore-peek-evt queued-sema))
 (define (event-evt) the-event-evt)
-(define (pump!) (dispatch-ready!) (take-queued!))
+(define (pump!) (take-queued!))
+
+;; The pump's thread lives as long as the host, whichever thread opened the first window.
+(define home (current-custodian))
+(define (start-pump!)
+  (parameterize ([current-custodian home])
+    (thread (lambda () (let loop () (sync appkit-evt) (dispatch-ready!) (loop))))))
 
 (define started? #f)
 (define (start!)
@@ -213,4 +238,5 @@
       (tellv app setActivationPolicy: #:type _NSInteger NSApplicationActivationPolicyRegular))
     (tellv app finishLaunching)
     (post-dummy-event) ; nextEventMatchingMask: can hang on its first call without one (racket/gui's note)
-    (unsafe-set-sleep-in-thread! sleep-until-event write-fd)))
+    (unsafe-set-sleep-in-thread! sleep-until-event write-fd)
+    (start-pump!)))
