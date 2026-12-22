@@ -274,7 +274,9 @@ list of actions.
 
 **The root and the frame** (`root.rkt`): one root per window holds the tree and runs a frame in phases, each
 skipped when clean: style, layout, damage (at most six rectangles), then the accessibility update. Handlers only
-mark things dirty, so no observer sees a half-updated tree. The root also owns focus (Tab order, roving groups,
+mark things dirty, so no observer sees a half-updated tree. What a layout finds must happen and may run application
+code, as when the dock moves the focus, waits until layout is done (`element-after-layout!`, #185): a change made to
+an element while it is being laid out would be lost with its flags. The root also owns focus (Tab order, roving groups,
 focus return), pointer capture, the overlay layer for popups, menus and tooltips, context menus, key hooks (a
 drawn menu bar's shortcuts run before focus), time (`root-tick!`, deadlines) and the caret rectangle for input
 methods. An element that leaves the tree loses the focus, the hover and the pointer capture once the frame's layout
@@ -460,10 +462,12 @@ change events and a row view function, so a row can hold any element (#137); row
 `host/window.rkt` is the facade every application uses. `RALLY_HOST` picks `cocoa`, `gtk`, `win32` or `headless`;
 the default is the native host of the OS. Only the chosen host's modules are instantiated.
 
-- `open-window tree #:title #:width #:height #:theme #:follow-appearance #:on-close #:on-activate #:menu-bar?`,
+- `open-window tree #:title #:width #:height #:theme #:follow-appearance #:can-close? #:on-close #:on-activate #:menu-bar?`,
   `window-root`, `window-content`, `window-close!`, `window-run-frame!`, `set-window-title!`, `set-app-name!`.
 - The loop: `wait-for-windows`, `run-host-step!`, `call-soon`, `call-after` (returns a cancel thunk),
   `set-event-wrapper!` (an application wraps every event, timer and tick: Rackmac runs them as commands).
+- The clipboard elements copy to (`current-clipboard`, `input.rkt`) is the backend's once the driver has started it, and
+  in memory in a tree with no window. One a program sets itself wins.
 - Services: `set-menu-bar!` (native on macOS, drawn elsewhere), `clipboard-text`, `set-clipboard-text!`,
   `choose-file`, `ask-choice`, `wait-for-answer`, `system-appearance`. Headless answers come from parameters such
   as `current-file-choice` and `current-choice-answer`.
@@ -693,6 +697,8 @@ As built (`dock-layout.rkt`, `private/dock-geometry.rkt`, `elements/dock.rkt`):
   its element, with its scroll, caret and focus, wherever it moves: no move changes a parent.
 - Dragging a divider reports an edit for each step, so the layout value is always what is on the screen. An
   application with undo joins the resize edits of one drag into one step.
+- The focus is not part of the layout value, so it is no edit (#185): `#:on-focus-pane` gets the id of a pane the
+  focus comes into, and `dock-focus-pane!` puts it in one by id.
 
 ### C2. Delete host/gui (#77)
 
