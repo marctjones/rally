@@ -13,7 +13,7 @@
 (test-case "rally's top-level modules never require a host"
   (define top (for/list ([p (in-list (directory-list rally #:build? #t))]
                          #:when (regexp-match? #rx"[.]rkt$" (path->string p))
-                         #:unless (member (path->string (file-name-from-path p)) '("main.rkt" "info.rkt" "test.rkt" "live.rkt" "inspector.rkt")))
+                         #:unless (member (path->string (file-name-from-path p)) '("main.rkt" "info.rkt" "test.rkt" "live.rkt" "inspector.rkt" "door.rkt")))
                 p))
   (check-true (>= (length top) 4))
   (for ([p (in-list top)])
@@ -156,6 +156,7 @@
    "theme/fluent-tokens.rkt" 5
    "host/window.rkt" 8
    "host/documents.rkt" 8
+   "private/door-wire.rkt" 0 "door-link.rkt" 0 "host/door.rkt" 8
    "demo/editor.rkt" 9
    "demo/gallery.rkt" 9
    "test.rkt" 9
@@ -167,6 +168,8 @@
    "editor.rkt" 9
    "draw.rkt" 9
    "description.rkt" 9
+   "door.rkt" 9
+   "door-client.rkt" 9
    "private/test-kit.rkt" 9
    "private/drawing-and-look.rkt" 9
    "info.rkt" 9))

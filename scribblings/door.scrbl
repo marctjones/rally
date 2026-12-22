@@ -1,0 +1,224 @@
+#lang scribble/manual
+@; The door for scripts and models (rally #366): the application's side, the client's, the format, and what a client
+@; can and cannot do. Nothing here is evaluated: opening a door listens on the machine that makes the manual.
+@(require (for-label racket/base racket/contract/base json rally rally/test rally/door rally/door-client))
+
+@title[#:tag "door"]{A door for scripts and models}
+
+A program can open a @deftech{door}: one documented way for another process, a script or a model, to read what its
+windows mean and to do in them what a person could. A door serves the tree that assistive technology is given, the
+one @racket[find] searches in a test, and runs the actions that tree offers. So a client sees and does what a person
+with a screen reader can, and nothing else.
+
+@margin-note{Everything here is new in 0.6 and may still change before the first stable release.}
+
+@section[#:tag "door-safety"]{What a client can do, and who can be one}
+
+There is no door until the program opens one. Requiring @racketmodname[rally/door] listens to nothing, and no
+environment variable or setting opens a door: the program calls @racket[open-door], or there is none.
+
+@bold{Who can connect.} A program of the same person, on the same machine.
+
+@itemlist[
+ @item{The door listens on the loopback address, @litchar{127.0.0.1}, only. Nothing on another machine reaches it.}
+ @item{A connection's first line must carry the door's token: 256 random bits, made anew for each door. The token is
+       in the door's file, which only the person who runs the program can read, from the moment the file exists. A
+       connection that has not said the token within five seconds is closed.}
+ @item{On macOS and Linux the file and its folder are closed to everyone else by their modes. On Windows the folder is
+       in the person's profile, which the system keeps from other people; Rally sets nothing more there.}
+ @item{The format is not HTTP, so a page in a web browser cannot speak it.}]
+
+A program that runs as the same person can read the file, as it can read that person's other files. The door does
+not defend against it, and nothing running as that person could.
+
+@bold{What a client with the token can do.}
+
+@itemlist[
+ @item{List the windows the program named, with their titles and sizes.}
+ @item{Read each window's tree: every node's role, name, value, states, bounds and the names of its actions. That
+       includes all text that is in view, and through a node's text, the whole text of a document that a text view shows.}
+ @item{Run any action a node offers: press a button, choose a row, set a field's text, open a menu, give something the
+       focus. It can do whatever a person could do in the window with these, and so whatever the program does in answer:
+       save, delete, send.}]
+
+@bold{What it never gets.}
+
+@itemlist[
+ @item{The contents of a password's field. For a node whose states have @racket['protected], which a
+       @racket[text-field] with @racket[#:obscured?] has, the door sends no value, no text, no selection and no length:
+       not even how many characters there are. A client may set such a field's text, as a person can type into it,
+       and cannot read it back. An element of your own that holds a secret gives the state @racket['protected] in
+       its semantics, and is kept the same way.}
+ @item{What a node presents (@racket[#:presents]): the application's own value stays in the application.}
+ @item{The clipboard, the pixels of a window, files, or a window the program did not name.}
+ @item{Anything from an element that is disabled: it offers no actions.}]
+
+With @racket[#:act? #f] a client reads and can do nothing.
+
+@section[#:tag "module-rally-door"]{Opening a door: @racketidfont{rally/door}}
+@defmodule[rally/door]
+
+A program that lets scripts and models read its windows and act in them.
+
+@racketblock[
+(define window (open-window (column (button "Save" #:on-click save!)) #:title "Tasks"))
+(define door (open-door (list window) #:name "Tasks"))]
+
+@defproc[(open-door [windows (or/c (listof window?) (-> (listof window?)))]
+                    [#:name name string? "rally"]
+                    [#:act? act? boolean? #t]
+                    [#:directory directory path-string? (door-directory)])
+         door?]{
+Opens a door to @racket[windows]: a list, or a procedure that gives the list as it is now, for a program whose windows
+come and go. The procedure runs on the interface thread. A closed window in the list is left out.
+
+@racket[name] is what clients call the program; it need not be unique. With @racket[act?] as @racket[#f] a client can
+read and run no action. The door's file is written in @racket[directory]: by default the folder of this person's
+doors, @racket[(door-directory)].
+
+The door closes with @racket[door-close!], and when the custodian that was current here is shut down. Its file is
+removed when the door is closed and when the program exits. A program that is killed leaves its file; a client
+that tries it is told that the program is gone.
+
+Each request runs on the interface thread, at one of its turns, as @racket[call-now] runs a procedure. An action
+that waits for a person, such as one that shows the system's alert, answers the client only when it returns.}
+
+@defproc[(door? [v any/c]) boolean?]{Whether @racket[v] is a door. A door prints with its name and port, and never
+with its token.}
+@defproc[(door-close! [door door?]) void?]{Closes the door and every connection to it, and removes its file. Closing
+a closed door does nothing.}
+@defproc[(door-file [door door?]) path?]{The door's file, which holds its port and its token.}
+@defproc[(door-port [door door?]) exact-positive-integer?]{The port it listens on, on @litchar{127.0.0.1}.}
+@defthing[door-version exact-positive-integer?]{The number of the format this Rally speaks: @racket[1]. It goes up
+when a client written for the old format would misread the new one.}
+
+@section[#:tag "module-rally-door-client"]{A script's side: @racketidfont{rally/door-client}}
+@defmodule[rally/door-client]
+
+A script outside the program: it finds a door, reads the windows and acts in them. The module loads nothing of
+Rally's windows or drawing, so a script starts as fast as Racket does.
+
+@racketblock[
+(define c (door-connect "Tasks"))
+(define w (car (door-windows c)))
+(door-act! c w (door-find c w #:role 'text-input #:name "New task") 'set-value "Buy milk")
+(door-act! c w (door-find c w #:role 'button #:name "Add") 'press)
+(door-disconnect! c)]
+
+A window is given as its number or as the hash @racket[door-windows] gave; a node as its id or as its hash. What a
+door sends is JSON, so a node's role, states and actions are strings: @racket["button"], not @racket['button]. A
+value that is not there is @racket[(json-null)].
+
+@defproc[(door-directory) path?]{The folder of the files of this person's doors, where @racket[open-door] writes
+unless it is told another: @filepath{~/Library/Application Support/Rally/doors} on macOS, @filepath{Rally\doors} under
+@envvar{LOCALAPPDATA} on Windows, and @filepath{rally/doors} under @envvar{XDG_RUNTIME_DIR} on Linux, or under
+@envvar{XDG_STATE_HOME}, which is @filepath{~/.local/state} unless set, where there is no such folder.}
+@defproc[(door-addresses [#:directory directory path-string? (door-directory)]) (listof door-address?)]{The doors
+that this person's programs have open, read from the files in @racket[directory], in the order of the files' names.}
+@defproc[(door-address? [v any/c]) boolean?]{Whether @racket[v] is a door's address. It prints without its token.}
+@defproc[(door-address-name [address door-address?]) string?]{The name the program gave its door.}
+@defproc[(door-address-pid [address door-address?]) exact-nonnegative-integer?]{The program's process id.}
+@defproc[(door-address-port [address door-address?]) exact-positive-integer?]{The port the door listens on.}
+@defproc[(door-address-file [address door-address?]) path?]{The file the address was read from.}
+
+@defproc[(door-connect [to (or/c #f string? door-address?) #f]
+                       [#:directory directory path-string? (door-directory)])
+         door-connection?]{
+Connects to a door and says its token: the door at an address, the one door whose program gave the name @racket[to],
+or with @racket[#f] the only door there is. None, or more than one, raises @racket[exn:fail:door] with the code
+@racket["no-door"], and so does a file whose program is gone.}
+@defproc[(door-connection? [v any/c]) boolean?]{Whether @racket[v] is a connection to a door.}
+@defproc[(door-disconnect! [connection door-connection?]) void?]{Closes the connection.}
+
+@defproc[(door-windows [connection door-connection?]) (listof hash?)]{The program's windows, a hash for each:
+@racket['window], its number, which stays the same while the window is open; @racket['title]; @racket['active],
+whether it has the keyboard; @racket['width] and @racket['height].}
+
+@defproc[(door-tree [connection door-connection?] [window (or/c exact-positive-integer? hash?)]) hash?]{The window's
+root node as it is now. A node is a hash: @racket['id], which stays the same for as long as the node is there;
+@racket['role]; @racket['name]; @racket['value], a string, a number or null; @racket['states] and @racket['actions],
+lists of strings; @racket['bounds], a list of x, y, width and height in the window; @racket['extras], a hash of what
+else is known, such as @racket['description] and @racket['shortcut]; and @racket['children], its nodes. Open menus
+and dialogs are the last children of the root.}
+
+@defproc[(door-find [connection door-connection?] [window (or/c exact-positive-integer? hash?)]
+                    [#:role role (or/c #f symbol? string?) #f]
+                    [#:name name (or/c #f string? regexp?) #f]
+                    [#:value value (or/c #f string? real? regexp?) #f]
+                    [#:states states (listof (or/c symbol? string?)) '()])
+         any]{
+The one node of the window that matches all that is given, as @racket[find] does in a test. None, or several, raises
+@racket[exn:fail:door] with the code @racket["not-found"] and a message that says what there is. The tree is read
+anew on each call.}
+@defproc[(door-find-all [connection door-connection?] [window (or/c exact-positive-integer? hash?)]
+                        [#:role role (or/c #f symbol? string?) #f]
+                        [#:name name (or/c #f string? regexp?) #f]
+                        [#:value value (or/c #f string? real? regexp?) #f]
+                        [#:states states (listof (or/c symbol? string?)) '()])
+         any]{Every node that matches, in the tree's order.}
+
+@defproc[(door-text [connection door-connection?] [window (or/c exact-positive-integer? hash?)]
+                    [node (or/c exact-positive-integer? hash?)])
+         (or/c #f string?)]{
+The node's text now: its own, else its value, else its children's, a line each, else its name. @racket[#f] for a
+password's field; a password's field under the node adds nothing to its text.}
+
+@defproc[(door-act! [connection door-connection?] [window (or/c exact-positive-integer? hash?)]
+                    [node (or/c exact-positive-integer? hash?)] [action (or/c symbol? string?)]
+                    [arg (or/c #f string? real? boolean? (cons/c exact-integer? exact-integer?)) #f])
+         void?]{
+Runs an action the node offers, one of its @racket['actions], as assistive technology would: @racket['press],
+@racket['toggle], @racket['select], @racket['expand], @racket['focus], and for a field @racket['set-value] with the
+new text, @racket['replace-selection] with a string and @racket['set-selection] with a pair of positions. It returns
+when the action has run. An action the node does not have raises @racket[exn:fail:door] with the code
+@racket["no-such-action"] and the names of those it has; a door opened with @racket[#:act? #f] answers
+@racket["not-allowed"].}
+
+@defproc[(door-request [connection door-connection?] [op string?] [fields (and/c hash? immutable?) (hasheq)]) hash?]{
+One request as the format has it, and its reply: for what no function here does, such as a part of a tree
+(@racket["tree"] with a @racket['node]) or a text's selection (@racket["text"]).}
+
+@defstruct[(exn:fail:door exn:fail) ([code string?])]{What is raised when a door refuses or is not there.
+@racket[code] is the door's own, listed with the format below, or one of the client's: @racket["no-door"],
+@racket["not-found"], @racket["closed"].}
+
+@section[#:tag "door-format"]{The format}
+
+A client in any language needs only this. Find the door: its file is JSON with @litchar{"rally-door"} (the format's
+number), @litchar{"name"}, @litchar{"pid"}, @litchar{"port"} and @litchar{"token"}. Connect to that port on
+@litchar{127.0.0.1}. Then send requests and read replies: each is one JSON object on one line, in UTF-8, ended by a
+newline. A reply follows its request, in order, and gives back the request's @litchar{"id"} when it had one. A line
+may be 4 MiB at most.
+
+@tabular[#:sep @hspace[2] #:style 'boxed
+ (list (list @bold{Request} @bold{Reply})
+       (list @litchar|{{"op":"hello","version":1,"token":T}}|
+             @litchar|{{"ok":true,"version":1,"application":NAME,"can":["read","act"]}}|)
+       (list @litchar|{{"op":"windows"}}|
+             @litchar|{{"ok":true,"windows":[{"window":N,"title":S,"active":B,"width":W,"height":H}]}}|)
+       (list @litchar|{{"op":"tree","window":N}}|
+             @litchar|{{"ok":true,"version":1,"window":N,"focus":ID,"root":NODE}}|)
+       (list @litchar|{{"op":"text","window":N,"node":ID}}|
+             @litchar|{{"ok":true,"text":S,"protected":B,"selection":[A,C],"length":L}}|)
+       (list @litchar|{{"op":"act","window":N,"node":ID,"action":S,"arg":V}}|
+             @litchar|{{"ok":true}}|))]
+
+@itemlist[
+ @item{The first request must be the hello. With a wrong token, or anything else first, the door answers
+       @litchar{refused} and closes. With a version it does not speak it answers @litchar{version}, with the ones
+       it speaks in @litchar{"versions"}, and closes.}
+ @item{@litchar{NODE} is @litchar|{{"id":ID,"role":S,"name":S,"value":V,"states":[S],"actions":[S],"bounds":[X,Y,W,H],"extras":{},"children":[NODE]}}|.
+       A name or value that is not there is @litchar{null}. A tree request may name a @litchar{"node"}, and then the
+       root of the reply is that node.}
+ @item{In a text reply, @litchar{"selection"} and @litchar{"length"} are there for text a person can move through:
+       the selection's two ends, equal when nothing is selected, and the length of the whole text. For a
+       password's field @litchar{"text"} is @litchar{null}, @litchar{"protected"} is @litchar{true} and the other
+       two are left out.}
+ @item{An action's @litchar{"arg"} is a string, a number, @litchar{true}, @litchar{false}, @litchar{null}, or a
+       list of two whole numbers, which the action gets as a pair.}
+ @item{A failure is @litchar|{{"ok":false,"error":{"code":S,"message":S}}}|. The codes: @litchar{refused},
+       @litchar{version}, @litchar{bad-request}, @litchar{unknown-op}, @litchar{no-such-window},
+       @litchar{no-such-node}, @litchar{no-such-action}, @litchar{not-allowed}, and @litchar{failed}, when the
+       action itself raised. After a line that is not a JSON object the door answers @litchar{bad-request} and
+       closes.}
+ @item{A door does not tell a client that something changed. A client reads the tree again.}]
