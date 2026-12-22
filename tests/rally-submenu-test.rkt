@@ -3,7 +3,7 @@
 ;; submenu row shows its menu beside it; Right, Return, Space or a click goes in, Left comes out; a command
 ;; anywhere closes the chain, as does a press outside; Escape closes one level. Headless.
 (require rackunit racket/list
-         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../action.rkt" "../menu-bar.rkt"
+         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../action.rkt" "../menu-bar.rkt" "../signal.rkt"
          "../accessibility.rkt" "../controls/simple.rkt" "../controls/menu.rkt" "../elements/list-view.rkt"
          "../elements/text-field.rkt" "../elements/menu-strip.rkt" "../elements/button.rkt" "../controls/toolbar.rkt" "../theme/default.rkt" "../host/headless.rkt")
 
@@ -322,3 +322,35 @@
   (open!)
   (key! hl 'down) (key! hl 'enter)
   (check-equal? ran '(plain)))
+
+(test-case "the bar goes while a submenu is open: no menu is left over the window"
+  (define-values (hl r frame s field) (window))
+  (key! hl #\f #:mods '(alt))
+  (key! hl 'down) (key! hl 'right)
+  (check-equal? (length (root-overlays r)) 2)
+  (menu-bar-frame-set-bar! frame #f)
+  (headless-frame! hl)
+  (check-equal? (root-overlays r) '()))
+
+(test-case "a submenu has its menu's theme"
+  (set! ran '())
+  (define target (button "Target" #:context-menu (entries)))
+  (define hl (make-headless (column #:padding 8 #:align 'start #:theme dark-theme target) #:width 600 #:height 400 #:theme light-theme))
+  (define r (headless-root hl))
+  (headless-frame! hl)
+  (define b (element-absolute-bounds target))
+  (headless-right-click! hl (+ (rect-x b) 10) (+ (rect-y b) 10)) (headless-frame! hl)
+  (define m (last (root-overlays r)))
+  (key! hl 'down) (key! hl 'down) (headless-frame! hl)
+  (check-eq? (element-theme (menu-open-submenu m)) (element-theme m)))
+
+(test-case "an action inside a submenu that changes state shows it when the entries are given again"
+  (define on (signal #f))
+  (define wrap (action 'wrap "Wrap" #:checked? on #:run void))
+  (define given (list (bar-submenu "View" wrap)))
+  (define m (menu given))
+  (define (check-of m) (menu-item-check (car (bar-submenu*-items (car (menu-entries m))))))
+  (check-eq? (check-of m) 'off)
+  (signal-set! on #t)
+  (menu-set-entries! m given)
+  (check-eq? (check-of m) 'on))

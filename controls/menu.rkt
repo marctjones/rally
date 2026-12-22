@@ -80,6 +80,8 @@
          (define s (menu-command*-shortcut e))
          (menu-item (menu-command*-label e) (menu-command*-action e) (menu-command*-enabled? e)
                     (and s (shortcut->string s)) (menu-command-check e) (menu-command*-icon e))]
+        ;; a submenu's entries are items too, so that new entries are compared as what they show
+        [(bar-submenu*? e) (bar-submenu* (bar-submenu*-label e) (map as-item (bar-submenu*-items e)) (bar-submenu*-enabled? e))]
         [else e]))
 ;; menu-separator is menu-bar.rkt's, the same binding, so both modules can be required together
 
@@ -202,7 +204,8 @@
      ;; an editing command goes to the element with the focus, or to what the menu opened at
      (if r
          (root-perform! r (menu-item-action e) #:from from)
-         (perform (menu-item-action e)))])
+         (perform (menu-item-action e)))]
+    [else (void)])
   (void))
 
 ;; The letters the entries mark, each bound to run its entry; extra bindings (a bar's) are kept. Right goes
