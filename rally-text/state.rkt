@@ -252,8 +252,9 @@
        (define start (transaction-start tr))
        (undo-state (history-record h change (state-document start) #:source source #:group group
                                    #:label (transaction-annotation tr label-annotation)
-                                   #:selection-before (editor-state-selection start)
-                                   #:selection-after (editor-state-selection new-state)
+                                   ;; a change that sets no selection has none to bring back: undoing it maps the one there is
+                                   #:selection-before (and (transaction-selection tr) (editor-state-selection start))
+                                   #:selection-after (transaction-selection tr)
                                    #:time (or time 0))
                    (if (token? group) (hash-set runs source (run ev time group)) (hash-remove runs source)))])))
 

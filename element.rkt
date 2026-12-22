@@ -75,6 +75,7 @@
   [add-state! (-> element? symbol? any)]
   [remove-state! (-> element? symbol? any)]
   [set-state! (-> element? symbol? any/c any)]
+  [claim-press! (-> element? void?)]
   [invalidate! (-> element? (listof kind/c) any)]))
 
 ;; What a tool can ask of a type: its properties' names, sorted, and which hooks it gives.

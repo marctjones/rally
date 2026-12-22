@@ -36,6 +36,7 @@
 (define task-dialog? (from "backend.rkt" 'win32-task-dialog-available?))
 (define menu-state-handles (from "menu.rkt" 'menu-state-handles))
 (define menu-item-text (from "menu.rkt" 'menu-item-text))
+(define menu-item-icon (from "menu.rkt" 'menu-item-icon))
 
 ;; test-only Win32 calls
 (define user32 (ffi-lib "user32"))
@@ -174,7 +175,7 @@
                         menu-separator
                         (menu-command "Save" (lambda () (set! saved (add1 saved))) #:enabled? (even? n) #:checked? (odd? n)
                                       #:shortcut '(control #\s)))
-              (bar-menu "Edit & Go" (menu-command "Undo" void #:shortcut '(control #\z)))))
+              (bar-menu "Edit & Go" (menu-command "Undo" void #:shortcut '(control #\z) #:enabled? (even? n) #:icon 'add))))
   (set-menu-bar! (bar 0))
   (settle)
   (check-not-false (GetMenu hwnd) "the window has a menu bar")
@@ -188,6 +189,7 @@
   (check-equal? (hash-ref after 'user) (hash-ref before 'user) "no USER handle grew over 1000 updates")
   (check-equal? (menu-item-text st 0 0) "Open 1000\tCtrl+O")
   (check-equal? (menu-item-text st 0 1) 'separator)
+  (check-equal? (menu-item-icon st 1 0) 'add "its icon is a bitmap made once, and once greyed (#189)")
   ;; a shape change replaces one menu's items, not its HMENU
   (set-menu-bar! (menu-bar (bar-menu "File" (menu-command "Only" void)) (bar-menu "Edit & Go" (menu-command "Undo" void))))
   (check-equal? (menu-state-handles st) handles)
