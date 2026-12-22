@@ -6,6 +6,7 @@
 ;;
 ;;   gtk-backend          the backend value (GTK starts on the first window)
 ;;   (gtk-window-widget h)  (gtk-window-popup-widgets h)   its GtkWindow, and the GtkPopovers open on it, for tests
+;;   (gtk-window-input-method h)   its GtkIMContext, for tests
 ;;   (gtk-window-popup-frames h)   the device pixels, across and down, and the scale of what each of those shows, for tests
 ;;   (gtk-available?)     #t, or a string saying why not (no display, GTK 4 missing, GTK 3 loaded)
 ;;
@@ -27,6 +28,7 @@
                        [gtk-available? (c:-> (or/c #t string?))]
                        [gtk-window-widget (c:-> any/c any/c)]
                        [gtk-window-popup-widgets (c:-> any/c (listof any/c))]
+                       [gtk-window-input-method (c:-> any/c any/c)]
                        [gtk-window-popup-frames (c:-> any/c (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? real?)))]
                        [gtk-set-app-name! (c:-> string? void?)]
                        [gtk-window-draw-scale (c:-> any/c (or/c #f real?))]
@@ -136,6 +138,7 @@
 ;; A drag from anywhere, over a window. data: a drag-data, 'own, 'reading, or #f for one with nothing we take.
 (struct visit (drop [data #:mutable] [x #:mutable] [y #:mutable] [dropped? #:mutable] [answer #:mutable]) #:authentic)
 (define (gtk-window-widget gw) (gwin-window gw))
+(define (gtk-window-input-method gw) (gwin-im gw))
 ;; The device scale of the Cairo target GTK last gave the draw function: equal to the frame's scale
 ;; when the frame reaches the screen without resampling.
 (define (gtk-window-draw-scale gw) (gwin-draw-scale gw))
@@ -630,6 +633,17 @@
                    (gtk_im_context_focus_out (gwin-im gw))
                    (gtk_event_controller_key_set_im_context (gwin-key gw) #f)])))))
 
+;; An input method learns and suggests what is typed: it is told of a password (rally #339). An on-screen keyboard hears of
+;; it too. Other programs do not see a window's keys on Wayland; on X11 there is no way to keep them out.
+(define GTK_INPUT_PURPOSE_FREE_FORM 0) (define GTK_INPUT_PURPOSE_PASSWORD 8)
+(define GTK_INPUT_HINT_NONE 0) (define GTK_INPUT_HINT_PRIVATE 2048)
+(define (set-secure-input! gw on?)
+  (unless (gwin-closed? gw)
+    (call-as-atomic
+     (lambda ()
+       (set-int-property! (gwin-im gw) "input-purpose" (if on? GTK_INPUT_PURPOSE_PASSWORD GTK_INPUT_PURPOSE_FREE_FORM))
+       (set-int-property! (gwin-im gw) "input-hints" (if on? GTK_INPUT_HINT_PRIVATE GTK_INPUT_HINT_NONE))))))
+
 ;; ---- the clipboard --------------------------------------------------------------------------------
 (define (clipboard) (gdk_display_get_clipboard (gdk_display_get_default)))
 ;; A paste does not wait (rally #61): request-clipboard-text! asks, and the answer reaches on-text from
@@ -1012,4 +1026,4 @@
            window-place to-front! begin-drag! answer-drag!
            (popup-surfaces popup-room popup-open! popup-place! (lambda (p) (values (car (gpop-at p)) (cdr (gpop-at p))))
                            popup-present! popup-close!)
-           #f #f resize! #f))
+           #f #f resize! set-secure-input!))

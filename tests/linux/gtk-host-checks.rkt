@@ -9,7 +9,7 @@
 ;;   appearance       python3 with Gio, to stand in for the desktop settings portal
 ;; A missing GTK 4 or display skips everything.
 (require rackunit racket/list racket/string racket/system racket/port racket/file racket/math racket/runtime-path
-         (only-in ffi/unsafe _fun _void _pointer _string/utf-8 _int get-ffi-obj) (only-in "../../host/gtk/ffi.rkt" gtk_settings_get_default gobject-lib)
+         (only-in ffi/unsafe _fun _void _pointer _string/utf-8 _int get-ffi-obj) (only-in "../../host/gtk/ffi.rkt" gtk_settings_get_default gobject-lib gtk-setting)
          (only-in xml read-xml) racket/logging
          (only-in racket/os getpid) compiler/find-exe "../../drag.rkt"
          "../../host/native/driver.rkt" "../../host/native/placement.rkt" "../../host/native/accesskit.rkt" "../../host/gtk/backend.rkt"
@@ -117,6 +117,22 @@
      (check-true (pair? (native-window-frame-times nw)) "a frame was presented")
      (check-true (> (rect-w (element-bounds ok)) 0))
      (check-true (positive? (root-scale r))))
+
+   (test-case "the input method is told of a password while its field has the focus (#339)"
+     (define secret (text-field "" #:obscured? #t))
+     (define plain (text-field ""))
+     (define w (open-native-window gtk-backend (column secret plain) #:width 200 #:height 80 #:theme light-theme))
+     (define wr (native-window-root w))
+     (define im (gtk-window-input-method (native-window-handle w)))
+     (define (told) (run 100) (list (gtk-setting im "input-purpose" _int) (gtk-setting im "input-hints" _int)))
+     (define password '(8 2048)) (define anything '(0 0))   ; GTK_INPUT_PURPOSE_PASSWORD, GTK_INPUT_HINT_PRIVATE
+     (root-focus! wr plain) (check-equal? (told) anything)
+     (root-focus! wr secret) (check-equal? (told) password)
+     (set-property! secret 'obscured? #f) (check-equal? (told) anything "the password is shown")
+     (set-property! secret 'obscured? #t) (check-equal? (told) password)
+     (root-focus! wr plain) (check-equal? (told) anything)
+     (native-window-close! w)
+     (run 100))
 
    ;; GTK draws from a timer of its frame clock: the loop has to wake for it, or the last thing typed
    ;; stays unseen until the next event

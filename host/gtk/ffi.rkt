@@ -113,6 +113,9 @@
   ((get-ffi-obj "g_object_get" gobject-lib
                 (_fun #:varargs-after 2 _pointer _string/utf-8 (v : (_ptr o type atomic-interior)) (_pointer = #f) -> _void -> v))
    settings name))
+;; An int property of an object, as an enumeration's or a set of flags is.
+(define (set-int-property! o name v)
+  ((get-ffi-obj "g_object_set" gobject-lib (_fun #:varargs-after 2 _pointer _string/utf-8 _int (_pointer = #f) -> _void)) o name v))
 (define-pango pango_font_description_from_string (_fun _pointer -> _pointer))
 (define-pango pango_font_description_get_family (_fun _pointer -> _string/utf-8))
 (define-pango pango_font_description_get_size (_fun _pointer -> _int))

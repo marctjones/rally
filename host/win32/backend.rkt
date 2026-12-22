@@ -176,12 +176,14 @@
               [cursor #:mutable]             ; the pointer's shape over the client area, a cursor.rkt name
               options                        ; the window-options it was opened with
               [icon #:mutable]               ; its HICON, or #f
-              [waits #:mutable])             ; how many modal windows it waits for, disabled meanwhile
+              [waits #:mutable]              ; how many modal windows it waits for, disabled meanwhile
+              [secure? #:auto #:mutable])    ; a password field has the focus: no input method then
   #:authentic)
 (define (win32-window-hwnd w) (wwin-hwnd w))
 (define (win32-window-menu-state w) (wwin-menu w))
 (define (win32-window-composition w) (wwin-composition w))
-(define (win32-window-input-enabled? w) (wwin-input? w))
+;; Whether keys go through the input method: a text field has the focus, and it is not for a password.
+(define (win32-window-input-enabled? w) (and (wwin-input? w) (not (wwin-secure? w))))
 
 (define windows (make-hash))   ; HWND address -> wwin
 (define (hwnd-key h) (cast h _pointer _intptr))
@@ -658,12 +660,19 @@
 (define (set-input-rect! w r)
   (unless (equal? r (wwin-input-rect w))
     (set-wwin-input-rect! w r)
-    (when (wwin-input? w) (call-as-atomic (lambda () (place-input-method! w)))))
+    (when (win32-window-input-enabled? w) (call-as-atomic (lambda () (place-input-method! w)))))
   (void))
 
-(define (set-input-enabled! w on?)
-  (unless (eq? on? (wwin-input? w))
-    (set-wwin-input?! w on?)
+(define (set-input-enabled! w on?) (change-input! w (lambda () (set-wwin-input?! w on?))))
+;; An input method learns and suggests what is typed: a password field's window has none (rally #339), as Windows' own
+;; password boxes have none. The keys still type.
+(define (set-secure-input! w on?)
+  (unless (wwin-closed? w) (change-input! w (lambda () (set-wwin-secure?! w on?)))))
+(define (change-input! w change!)
+  (define was? (win32-window-input-enabled? w))
+  (change!)
+  (define on? (win32-window-input-enabled? w))
+  (unless (eq? on? was?)
     (call-as-atomic
      (lambda ()
        (cond [on? (ImmAssociateContextEx (wwin-hwnd w) #f IACE_DEFAULT) (place-input-method! w)]
@@ -907,4 +916,4 @@
            window-place to-front!
            ;; dragging to and from other applications: rally #311
            (lambda (w data actions picture) #f) void
-           #f #f #f resize! #f))
+           #f #f #f resize! set-secure-input!))

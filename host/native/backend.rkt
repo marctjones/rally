@@ -40,7 +40,7 @@
 ;;                                       window sits beside it; r a geom rect or #f
 ;;   (window-set-input-enabled! h on?)   a text field has the focus: route keys through the input method
 ;;   (window-set-secure-input! h on?)    a password field has the focus: while the window has the keyboard, no other program
-;;                                       may see the keys. Told only when it changes; the backend lets go by itself when the
+;;                                       may see the keys, and no input method learn them, as far as the system can do that. Told only when it changes; the backend lets go by itself when the
 ;;                                       window loses the keyboard. The field is #f where a system has no such thing
 ;;   (window-set-menu-bar! h menus)      menus: rally/menu-bar data, or #f; replaced in place
 ;;   (window-set-cursor! h shape)        the pointer's shape while it is over the window's content, a
