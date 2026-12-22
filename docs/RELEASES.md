@@ -15,7 +15,8 @@ Windows and Linux brought up to the Mac. Nearly all of what 0.6 listed as never 
 - Windows was tried on GitHub's machines, with the whole test suite, real windows and made-up input. Nobody has used it there by hand.
 - Linux was tried on GNOME Shell 46 and KDE's KWin 5.27, in a virtual machine without a real screen or a graphics card. The whole test suite has
   not run on Linux with Skia.
-- TO FILL IN at the release: the results of the test suite on the Mac and of the last Windows run, with the commit each ran on; and whether
+- The test suite passes on a Mac with the headless host, which opens no windows: 126 files, on 3981f74. Six files were left out, as in 0.6.1.
+- TO FILL IN at the release: what of the Mac suite ran again after that commit; the result of the last Windows run and its commit; and whether
   contrast themes and animations passed there (#306), which failed in run 6.
 
 ### New
@@ -88,7 +89,8 @@ Fixes for what the test suite found in 0.6, and for a freeze found on the way.
 - Skia, the screen reader library and the search library can be installed ready built, from
   [rally-native-0.6.1](https://github.com/marctjones/rally/releases/tag/rally-native-0.6.1). The manual says how. Rally draws with
   Skia wherever its library is installed.
-- The test suite passes: 130 files, on a Mac with the headless host, which opens no windows. Six files were left out: those of
+- The test suite passes: 124 files, on a Mac with the headless host, which opens no windows. (These notes first said 130, which counted six
+  helper files.) Two files were not run by mistake, the tutorial's and the search test of `rally-text`; both pass in 0.7. Six more were left out: those of
   the three window systems, two that would use the person's own keychain and Trash, and the search test of `rally-platform`, which
   needs the search library installed.
 
