@@ -20,7 +20,7 @@
           [switch? (-> any/c boolean?)]
           [radio-group? (-> any/c boolean?)]
           [radio-group-selection (-> radio-group? (or/c #f exact-nonnegative-integer?))]
-          [draw-switch-mark (-> gfx? real? real? (and/c hash? immutable?) #:on (real-in 0 1) #:from-end? any/c any)]
+          [draw-switch-mark (-> gfx? real? real? (and/c hash? immutable?) #:on real? #:from-end? any/c any)]
           [draw-radio-mark (-> gfx? real? real? (and/c hash? immutable?) #:checked? any/c any)]
           [draw-check-mark (-> gfx? real? real? (and/c hash? immutable?) #:checked? any/c any)]))
 
@@ -63,8 +63,8 @@
 ;; ---- switch ---------------------------------------------------------------------------------------
 
 (define-values (switch-w switch-h) (values 30 16))
-;; A pill with a knob: on says how far the knob is from the start, where it is off, to the end. The look's 'size is
-;; the knob's.
+;; A pill with a knob: on says how far the knob is from the start, where it is off (0), to the end (1), or a little
+;; past them, where a transition's curve goes. The look's 'size is the knob's.
 (define (draw-switch-mark g w h look #:on on #:from-end? from-end?)
   (define r (/ h 2))
   (draw-box* g 0 0 w h (hash-set look 'radius r))

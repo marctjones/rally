@@ -36,9 +36,10 @@
   #:properties (append look-properties (properties [value 0 paint accessibility #:contract (or/c #f (real-in 0 1))]))
   #:intrinsic (lambda (el) (size 160 (+ thickness 2)))
   #:paint (lambda (el g w h)
-            (define v (motion-value el 'value (property el 'value) #:part 'fill))
+            (define (within x) (and x (max 0 (min 1 x))))   ; a transition's curve may go past its end
+            (define v (within (motion-value el 'value (property el 'value) #:part 'fill)))
             (draw-progress* g w h v (element-look el 'track) (element-look el 'fill)
-                            #:phase (and (not v) (motion-phase el 'busy #:part 'fill))
+                            #:phase (and (not v) (within (motion-phase el 'busy #:part 'fill)))
                             #:from-end? (eq? (property el 'direction) 'rtl)))
   #:hit (lambda (el x y) (and (property el 'tooltip) #t))
   #:role 'progress

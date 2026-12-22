@@ -8,7 +8,7 @@
                      rally/host/headless rally/host/window
                      rally/elements/text rally/elements/image rally/elements/button
                      rally/elements/text-field rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow
-                     (except-in rally/rally-text/main text?) rally/text-layout rally/pango-text rally/elements/scroll-area rally/elements/split-pane rally/elements/slider rally/elements/progress
+                     (except-in rally/rally-text/main text?) rally/text-layout rally/pango-text rally/elements/scroll-area rally/elements/split-pane rally/elements/slider rally/elements/progress rally/elements/reveal rally/motion rally/moving
                      rally/elements/popup rally/elements/list-view rally/elements/signal-view
                      rally/controls/simple rally/controls/choice rally/controls/menu
                      rally/controls/icon-button rally/controls/toolbar rally/controls/tabs
@@ -21,7 +21,7 @@
                      rally/host/native/accesskit rally/host/native/callback rally/test))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/keys rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/progress rally/controls/base
+@(ev '(require racket/contract/base rally/keys rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/progress rally/elements/reveal rally/motion rally/moving rally/controls/base
                rally/element rally/subscribe rally/controls/task-view rally/semantics
                rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/layout
                rally/elements/list-view rally/item-source rally/items rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
@@ -682,7 +682,7 @@ and a style class, and the last match wins.
                     [match (code:line #:states (state ...)) (code:line #:part part) (code:line #:class class)])]{
 A list of rules. A quoted @racket[value] is a name of the theme's: a colour role, a metric or a type
 role. States, properties and theme names are checked when the module is compiled; names of your own
-are declared first.}
+are declared first. The properties are those of a @tech{look}, and @racket['transition] (@secref["motion"]).}
 @defform[(define-element-style name own ... clause ...)]{Defines @racket[name] as
 @racket[(element-style own ... clause ...)].}
 @defproc[(rule* [#:states states (listof symbol?) '()] [#:part part (or/c #f symbol?) #f]
@@ -704,6 +704,94 @@ rules set, and what the theme's do.}
 (define-values (own theirs) (resolve-look my-theme 'button #f '(hover) 'danger))
 (hash-ref own 'background)
 (eval:error (element-style [backgruond 'error]))]
+
+@subsection[#:tag "motion"]{Transitions}
+@defmodule[rally/motion]
+
+A look changes at once unless the style says that it takes time. The property @racket['transition] of a rule says so: its value
+is a @deftech{transition}, or a list of them, of which the first that covers a property counts.
+Numbers and colours go from the old value to the new one. A change on the way turns
+back from what is on the screen. The first showing and a change of theme are at once, and so is everything
+in a theme for reduced motion (@racket[fluent-theme]). The window draws only while something moves, and only that.
+
+@defproc[(transition [duration (or/c symbol? (>=/c 0))] [#:of of (or/c #t (listof symbol?)) #t]
+                     [#:easing easing easing/c 'decelerate]) transition?]{The properties named in @racket[of], or all of them, take
+@racket[duration]: milliseconds, or the name of a metric of the theme's. Rally's themes have @racket['motion-faster] (83 ms),
+@racket['motion-fast] (167), @racket['motion-normal] (250) and @racket['motion-slow] (500).}
+@deftogether[(@defproc[(transition? [v any/c]) boolean?]
+              @defproc[(transition-duration [t transition?]) (or/c symbol? (>=/c 0))]
+              @defproc[(transition-of [t transition?]) (or/c #t (listof symbol?))]
+              @defproc[(transition-easing [t transition?]) easing/c])]{What it was made from.}
+
+@examples[#:eval ev #:label "Buttons of the class soft whose colours fade:"
+(define-element-style soft-style
+  [#:class soft transition (transition 'motion-fast #:of '(background foreground) #:easing 'linear)]
+  [#:class soft #:states (hover) background 'accent foreground 'on-accent])
+(define now 0)
+(define soft-window
+  (make-headless (column (button "Soft" #:key 'soft #:style-class 'soft)) #:width 80 #:height 30
+                 #:theme (theme-refine light-theme 'button soft-style) #:clock (lambda () now)))
+(void (headless-move! soft-window 20 10))
+(set! now 80)
+(void (headless-frame! soft-window))
+(headless-bitmap soft-window)
+(set! now 200)
+(void (headless-frame! soft-window))
+(headless-bitmap soft-window)
+(root-needs-frame? (headless-root soft-window))]
+
+@defthing[easing/c flat-contract?]{How a change goes along in its time: @racket['linear]; @racket['ease], slow at both ends;
+@racket['accelerate]; @racket['decelerate], fast and then slow, which suits what answers a person; or a @racket[cubic-bezier].}
+@defstruct*[cubic-bezier ([x1 (real-in 0 1)] [y1 real?] [x2 (real-in 0 1)] [y2 real?]) #:transparent]{A curve by its two middle
+points, as in CSS. One whose @racket[y1] or @racket[y2] is outside 0 to 1 may go past the end and come back.}
+@defproc[(ease [easing easing/c] [t (real-in 0 1)]) real?]{How far along the change is at the fraction @racket[t] of its time.}
+@deftogether[(@defproc[(mixable? [a any/c] [b any/c]) boolean?]
+              @defproc[(interpolate [a any/c] [b any/c] [t real?]) any/c])]{Whether there is anything between two values, and what
+is there: numbers, and colours, of which @racket[#f] is none at all. A value that cannot be mixed is @racket[b] at once.}
+@deftogether[(@defthing[transition-value/c flat-contract?]
+              @defproc[(transition-for [value transition-value/c] [name symbol?]) (or/c #f transition?)])]{What a rule may give for
+@racket['transition], and the one in it that covers a property.}
+
+@examples[#:eval ev
+(ease 'decelerate 1/4)
+(interpolate 10 20 (ease 'linear 1/4))
+(mixable? 'left 'right)]
+
+@subsection{Moving an element's own parts}
+@defmodule[rally/moving]
+For authors of elements. A painter that reads its look with @racket[element-look] has done all that a style's transitions ask. These
+are for what no style's property says, such as where a knob is. Call them in a @racket[#:paint] or @racket[#:layout] hook. They
+answer for the time of the frame, and while something is still on its way they have the element drawn again in the next.
+@defproc[(motion-value [el element?] [name symbol?] [v any/c] [#:part part (or/c #f symbol?) #f] [#:draws draws element? el]
+                       [#:affects affects (listof (or/c 'measure 'arrange 'paint)) '(paint)]) any/c]{@racket[v], on the way from what it was in
+the last frame. The transition is the one in @racket[el]'s style, or in its @racket[part]'s, that covers @racket[name]; without one it is
+@racket[v] at once. @racket[draws] is the element to draw again, when @racket[el] is not the one that draws, and
+@racket[affects] what to do with it: a layout that uses the value gives @racket['(measure)].}
+@defproc[(motion-phase [el element?] [name symbol?] [#:part part (or/c #f symbol?) #f] [#:draws draws element? el]) (or/c #f real?)]{For
+what goes round for as long as it shows: from 0 to 1 in the transition's time, and again. It is @racket[#f] when
+nothing may move, and the painter draws a picture that stands still.}
+@defproc[(moving-look [el element?] [part (or/c #f symbol?)] [look (and/c hash? immutable?)] [#:draws draws element? el])
+         (and/c hash? immutable?)]{A @tech{look} on its way there, by its @racket['transition]. @racket[element-look] calls it.}
+
+@examples[#:eval ev #:label "A lamp whose light grows:"
+(define-element lamp
+  #:properties (append look-properties (properties [lit? #f paint]))
+  #:intrinsic (lambda (el) (size 60 20))
+  #:paint (lambda (el g w h)
+            (define lit (motion-value el 'light (if (property el 'lit?) 1 0)))
+            (fill-rect! g (look-ref (element-look el) 'background) 0 0 (* w lit) h)))
+(define-element-style lamp-style
+  [background 'accent transition (transition 100 #:easing 'linear)])
+(define now 0)
+(define a-lamp (lamp))
+(define lamp-window
+  (make-headless (row a-lamp) #:width 60 #:height 20 #:theme (theme-refine light-theme 'lamp lamp-style)
+                 #:clock (lambda () now)))
+(set-property! a-lamp 'lit? #t)
+(void (headless-frame! lamp-window))
+(set! now 50)
+(void (headless-frame! lamp-window))
+(headless-bitmap lamp-window)]
 
 @section[#:tag "drawing"]{Drawing}
 
@@ -902,7 +990,8 @@ given none. @racket[source] is asked each time the theme is read; @racket[#f] ta
                        [#:density density (or/c 'compact 'normal 'touch) 'compact]
                        [#:os os (or/c 'macos 'windows 'linux) (theme-axis default-theme 'os)]
                        [#:reduced-motion? reduced-motion? boolean? #f]
-                       [#:font-face font-face (or/c #f string?) #f]) theme?]{Rally's own theme.}
+                       [#:font-face font-face (or/c #f string?) #f]) theme?]{Rally's own theme. With
+@racket[reduced-motion?] nothing in it takes time, for a person who asked for less motion.}
 @deftogether[(@defthing[light-theme theme?] @defthing[dark-theme theme?] @defthing[high-contrast-theme theme?])]{It, with the
 default accent, compact, for this system.}
 @defthing[default-control-themes (hash/c symbol? list?)]{Its rules for each element type, by the type's name, to give
@@ -1556,7 +1645,7 @@ three parts; the least is at the right or the bottom with @racket[from-end?].}
 @defmodule[rally/elements/progress]
 @constructor-entry[(rally/elements/progress progress) ()
                    element?]{How far work has come, from 0 to 1, or @racket[#f] while that is not known. It takes no input. Give it
-a @racket[#:name].}
+a @racket[#:name]. While it is not known a part of the bar goes along it, or stands still in a theme for reduced motion.}
 
 @examples[#:eval ev #:label #f
 (define copied (signal 0))
@@ -1564,7 +1653,26 @@ a @racket[#:name].}
 (signal-set! copied 1/2)]
 @deftogether[(@defproc[(progress? [v any/c]) boolean?] @defthing[progress-type element-type?]
               @defproc[(draw-progress* [g gfx?] [w real?] [h real?] [value (or/c #f (real-in 0 1))] [track (and/c hash? immutable?)] [fill (and/c hash? immutable?)]
-                                       [#:from-end? from-end? any/c #f]) any])]{The last is its painter.}
+                                       [#:from-end? from-end? any/c #f] [#:phase phase (or/c #f (real-in 0 1)) #f]) any])]{The last is its painter.
+With no @racket[value], @racket[phase] is how far the moving part has come, or @racket[#f] for one that stands still.}
+
+@subsection{Content that opens and closes}
+@defmodule[rally/elements/reveal]
+@constructor-entry[(rally/elements/reveal reveal) ([child (or/c #f element?)] ...)
+                   element?]{A column of the children that shows while @racket[#:open?] is true: the inside of an expander, or a line that says what
+is wrong. It slides out from under what is above it, and what is below makes room. While it is closed it takes no room, and
+neither Tab nor a screen reader comes to it. The transition of the element style @racket['reveal] that covers
+@racket['open] says how long it takes.}
+
+@examples[#:eval ev #:label "An expander:"
+(define more? (signal #f))
+(define options
+  (column (button "Options" #:expanded? more? #:action (lambda () (signal-update! more? not)))
+          (reveal #:open? more? #:gap 4 (checkbox "Keep a copy") (checkbox "Tell me when it is done"))))
+(define h (make-headless options #:width 200 #:height 100 #:theme light-theme))
+(void (headless-click! h 20 10))
+(headless-bitmap h)]
+@deftogether[(@defproc[(reveal? [v any/c]) boolean?] @defthing[reveal-type element-type?])]{}
 
 @subsection{Split panes}
 @defmodule[rally/elements/split-pane]
@@ -2130,9 +2238,10 @@ reads as a switch; a checkbox suits a choice that waits for a button such as Sav
 @deftogether[(@defproc[(radio-group? [v any/c]) boolean?]
               @defproc[(radio-group-selection [g radio-group?]) (or/c #f exact-nonnegative-integer?)])]{The last is which one is chosen.}
 
-@deftogether[(@defproc[(draw-switch-mark [g gfx?] [w real?] [h real?] [look (and/c hash? immutable?)] [#:checked? checked? any/c] [#:from-end? from-end? any/c]) any]
+@deftogether[(@defproc[(draw-switch-mark [g gfx?] [w real?] [h real?] [look (and/c hash? immutable?)] [#:on on real?] [#:from-end? from-end? any/c]) any]
               @defproc[(draw-radio-mark [g gfx?] [w real?] [h real?] [look (and/c hash? immutable?)] [#:checked? checked? any/c]) any])]{The painters
-of a switch's pill, whose off side is the right with @racket[from-end?], and a radio button's circle.}
+of a switch's pill and a radio button's circle. @racket[on] is how far the switch's knob is from the side for off, 0, to the side
+for on, 1; the off side is the right with @racket[from-end?]. The look's @racket['size] is the diameter of the knob or the dot.}
 
 @subsection{Choices}
 @defmodule[rally/controls/choice]
@@ -2404,7 +2513,8 @@ among its siblings or hold for all that is in it, such as @racket[#:grow] and @r
 @racket[font], @racket[control-height] and @racket[padding-x]. Give them, with an element's own, to @racket[#:properties].}
 @defproc[(element-look [el element?] [part (or/c #f symbol?) #f]) (and/c hash? immutable?)]{The @deftech{look} of an element
 now, or of one of its parts, such as a list's @racket['selected] rows: a hash from the names above to values. The names of a
-theme's colours, metrics and fonts are already replaced by what they stand for.}
+theme's colours, metrics and fonts are already replaced by what they stand for. In a painter, what the style has a
+@tech{transition} for is on its way (@secref["motion"]).}
 @deftogether[(@defproc[(look-ref [look (and/c hash? immutable?)] [name symbol?] [default any/c #f]) any/c]
               @defproc[(resolve-look-value [t theme?] [v any/c]) any/c])]{A value of a look, and what a name stands for in a theme;
 what is no name of the theme's is returned as it is.}
@@ -3062,8 +3172,11 @@ A @deftech{root} owns one element tree in one surface: it runs frames, paints da
 input. A host makes one per window.
 @defproc[(make-root [el element?] [#:width width real? 400] [#:height height real? 300]
                     [#:scale scale real? 1] [#:theme theme (or/c #f theme/c) #f]
-                    [#:request-frame request-frame (-> any) void])
-         root?]{@racket[el] may not be in a container or another root.}
+                    [#:request-frame request-frame (-> any) void]
+                    [#:clock clock (or/c #f (-> real?)) current-inexact-milliseconds])
+         root?]{@racket[el] may not be in a container or another root. @racket[request-frame] is called when something waits for
+@racket[root-frame!]. @racket[clock] gives the time in milliseconds, by which transitions run; with
+@racket[#f] every change shows at once.}
 @defproc[(root? [v any/c]) boolean?]{}
 @defproc[(root-close! [r root?]) void?]{For a host whose window has closed: the tree and its popups leave the
 root, so their elements follow no signal and the work tied to them ends (@racket[while-attached!]). The
@@ -3090,6 +3203,12 @@ takes it by answering true: a drawn menu bar's shortcuts and Alt.}
 milliseconds after @racket[from], with the time it is then, unless @racket[el] has left the tree. It is for what goes on
 while a button is held. An element has one call to come: a later one takes its place, and @racket[#f] takes it back. A
 @racket[proc] that wants another call asks again, from the time it was given.}
+
+@defproc[(element-frame-time [el element?]) (or/c #f real?)]{The time of the frame that is being laid out or painted, in
+milliseconds: one for all that is in it. It is @racket[#f] outside a frame, and in a root with no clock.}
+@defproc[(element-animate! [el element?] [kinds (listof (or/c 'measure 'arrange 'paint))]) void?]{@racket[el] shows something
+that is not there yet: asks for another frame, and marks @racket[el] in it. Call it in every frame until it is there; when no
+element does, no frame follows. @racketmodname[rally/moving] does this for a value that changes.}
 
 @deftogether[(@defproc[(element-root-of [el element?]) (or/c #f root?)]
               @defproc[(element-theme [el element?]) any/c])]{The root that @racket[el] is in, and the theme it is drawn with: its
@@ -3176,8 +3295,10 @@ entries given as @racket[#:context-menu] becomes a menu. @racketmodname[rally/co
 @defmodule[rally/host/headless]
 Runs a tree into a bitmap with no window, for tests.
 @defproc[(make-headless [el element?] [#:width width real? 400] [#:height height real? 300]
-                        [#:scale scale real? 1] [#:theme theme (or/c #f theme/c) #f])
-         headless?]{}
+                        [#:scale scale real? 1] [#:theme theme (or/c #f theme/c) #f]
+                        [#:clock clock (or/c #f (-> real?)) #f])
+         headless?]{With no @racket[clock] every change shows at once. To test a transition, give one that the test
+sets, and run a frame at each time to look at.}
 @defproc[(headless? [v any/c]) boolean?]{}
 @defproc[(headless-root [h headless?]) root?]{}
 @defproc[(headless-bitmap [h headless?]) (is-a?/c bitmap%)]{What the window would show. A resize makes another.}

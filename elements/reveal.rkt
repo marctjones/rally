@@ -15,7 +15,7 @@
 ;; The content has the height it asks for all the time, and shows its lower part: only its place changes on the way.
 (define (layout el c)
   (define k (content el))
-  (define open (motion-value el 'open (if (property el 'open?) 1 0) #:affects '(measure)))
+  (define open (max 0 (motion-value el 'open (if (property el 'open?) 1 0) #:affects '(measure))))
   (define s (layout-child! k (bc (bc-min-w c) (bc-max-w c) 0 +inf.0)))
   (define h (* open (size-h s)))
   (place-child! k 0 (- h (size-h s)))
