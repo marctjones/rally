@@ -101,6 +101,7 @@ modules it covers (#154, #62).
 | `rally-platform` | `rally-platform/` (collection `rally/platform`) | services with no GUI: files and watching, trash, processes, search over SQLite, paths, paper, credentials, spelling, numbers, dates and plurals | `racket/base` and the foreign interface |
 | `rally-text` | `rally-text/` | the text model: rope, changes, markers, decorations, range sets, several selections; and undo by source, for any kind of data | `racket/base` libraries only |
 | `rally-kit` | `rally-kit/` | controls made of Rally's parts: the command palette, badges, cards and more. All may change | the public modules of `rally` only |
+| `rally-racket-draw` | `rally-racket-draw/` | what Racket's own libraries make: `pict-view`, `plot-view`, and `lang-source`, which colours `#lang` code. All may change | the public modules of `rally`, `racket/draw`, `pict-lib`, `plot-lib`, `syntax-color-lib` |
 | `rally-accesskit-<platform>` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built for one platform, with the licences of what is linked into it | Rust and AccessKit |
 | `rally-skia-<platform>` | `native/rally-skia/` | Skia behind Rally's own C interface, on macOS with Metal, with the licences of what is linked into it. macOS only so far | Rust and Skia |
 | `rally-platform-sqlite-<platform>` | `rally-platform/rally/platform/tools/build-sqlite.rkt` | SQLite with FTS5, built for one platform | SQLite's source |
@@ -114,7 +115,14 @@ neither `rally` nor `rally-platform` depends on them (#338, #90).
 demos do. A program requires `rally/rally-kit/main`. The layering test holds it to the public modules. Its words are its own
 table (`current-kit-words`).
 
-**Planned** (13.3): `rally-racket-draw` and font packages. `rally` stops requiring `draw-lib` once Skia is the default and Cairo has had one more
+`rally-racket-draw/` (#353) ships and loads Rally the same way, and a program requires `rally/rally-racket-draw/pict`, `plot` or
+`lang`, each alone, since `plot` is slow to load. `rally` does not depend on the libraries it needs, so `rally`'s `info.rkt` leaves
+the folder out of what it compiles, and until the split Racket compiles it where it is used. A pict or a plot is drawn by
+`racket/draw` on a bitmap of the display's own resolution and comes in as a picture; it never sees a `gfx`. `lang-source` keeps its
+tokens in chunks with the lexer's mode at each end, and after an edit reads on only until it meets an old chunk in the
+mode that chunk was read in.
+
+**Planned** (13.3): font packages. `rally` stops requiring `draw-lib` once Skia is the default and Cairo has had one more
 release.
 
 Rally's modules reach `rally-text` through `text-lib.rkt`, and Rackmac's by path inside this repository
@@ -1499,8 +1507,8 @@ Rally's own values replace `racket/draw`'s in every public name. All are immutab
 readably: `rgba` (colour strings are still accepted), `font` (families in order of preference, size in logical pixels,
 weight, slant, features), `path` (`drawing-path?`, because `path?` is about files) and `picture` (opaque pixels with a size).
 A name that went gives an error that says what to write instead (the `gone` part of `tools/surface.rktd`). To come: `paragraph` (text with styled
-runs, alignment, direction and inline boxes). Pictures from `racket/draw`, `pict` and `plot` come in through a separate
-package, `rally-racket-draw` (#353). Icons stay names that Rally draws as outlines.
+runs, alignment, direction and inline boxes). Pictures from `pict` and `plot` come in through a separate
+package, `rally-racket-draw` (#353, built; section 3). Icons stay names that Rally draws as outlines.
 
 | Step | What changes | Release |
 | --- | --- | --- |
