@@ -9,5 +9,27 @@
   },
   "enabledPlugins": {
     "racket-lsp@rally-tools": true
+  },
+  "permissions": {
+    "allow": [
+      "Bash(nice raco make *)",
+      "Bash(raco make *)",
+      "Bash(raco test *)",
+      "Bash(git fetch *)",
+      "Bash(git push origin claude/*)",
+      "Bash(git push -u origin claude/*)",
+      "Bash(git push origin HEAD:develop)",
+      "Bash(git push origin develop)",
+      "Bash(gh issue *)"
+    ],
+    "deny": [
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git push --force-with-lease *)",
+      "Bash(git push * main)",
+      "Bash(git push * HEAD:main)",
+      "Bash(gh pr create *)",
+      "Bash(gh workflow run *)"
+    ]
   }
 }
