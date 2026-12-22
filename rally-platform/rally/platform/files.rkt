@@ -14,7 +14,8 @@
 ;; custodian; `stop-watch!` shuts it down, which frees the OS resources whatever state they are in.
 ;; `live-watch-count` counts watches started and not yet stopped, so tests check behaviour, not how
 ;; one OS implements it (rackmac #712).
-(require racket/contract/base racket/list racket/match racket/lazy-require "private/os.rkt")
+(require racket/contract/base racket/list racket/match racket/lazy-require net/url-string net/url-structs "private/os.rkt"
+         (prefix-in system: "private/programs.rkt"))
 
 (provide
  (struct-out file-change)
@@ -23,6 +24,7 @@
   [reveal! (-> path-string? void?)]
   [open-file (-> path-string? void?)]
   [open-url (-> string? void?)]
+  [runs-when-opened? (-> path-string? boolean?)]
   [cloud-only? (-> path-string? boolean?)]
   [watch-folder (->* (path-string? (-> (listof file-change?) any))
                      (#:debounce (>=/c 0) #:max-delay (>=/c 0))
@@ -108,8 +110,29 @@
   (void))
 
 (define (reveal! p) ((files-backend-reveal! (backend)) (full p)) (void))
-(define (open-file p) ((files-backend-open-file (backend)) (full p)) (void))
-(define (open-url u) ((files-backend-open-url (backend)) u) (void))
+
+;; The system would run a program or a script as gladly as show a document, mostly without a word, so neither goes
+;; to a backend, a test's included.
+(define (runs-when-opened? p) (system:runs-when-opened? (full p)))
+(define (open-file p)
+  (define f (full p))
+  (when (runs-when-opened? f)
+    (raise-arguments-error 'open-file "opening this file would run it" "path" f))
+  ((files-backend-open-file (backend)) f)
+  (void))
+;; A url with no scheme is a path to `open` and to ShellExecute, and a file: one is a file.
+(define (open-url u)
+  (unless (regexp-match? #px"^[a-zA-Z][a-zA-Z0-9+.-]+:" u)       ; one letter is a disk of Windows
+    (raise-argument-error 'open-url "a url with its scheme" u))
+  (if (regexp-match? #rx"^(?i:file):" u)
+      (open-file (file-of u))
+      ((files-backend-open-url (backend)) u))
+  (void))
+(define (file-of u)
+  (define parsed (with-handlers ([exn:fail? (lambda (_) #f)]) (string->url u)))
+  (unless (and parsed (member (url-host parsed) '(#f "" "localhost")))
+    (raise-argument-error 'open-url "a file: url of this computer" u))
+  (url->path parsed))
 (define (cloud-only? p) (and ((files-backend-cloud-only? (backend)) (full p)) #t))
 
 ;; ---- folding a batch ------------------------------------------------------------------------

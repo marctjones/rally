@@ -62,7 +62,7 @@
                      #:key 'chosen)
                (text (signal-map (lambda (ks) (if (> (set-count ks) 1) (format "~a chosen" (count-text (set-count ks))) "")) several)
                      #:key 'several #:style-class 'secondary))
-          (list-view #:key 'list #:grow 1 #:name "People" #:source source #:columns '(("Name" #f) ("City" 160) ("Number" 90))
+          (list-view #:key 'list #:grow 1 #:name "People" #:source source #:columns '(("Name" #f) ("City" 160) ("Number" 90 end))
                      #:empty "No one has that name"
                      #:selection 'many #:selected-keys several #:on-select-keys (lambda (ks) (signal-set! several ks))
                      #:sorted sorted #:on-sort (lambda (column direction) (signal-set! sorted (cons column direction)))
@@ -104,6 +104,13 @@
                   (expect "the other way" (property l 'sorted) (cons 0 'descending))
                   (expect "no A first" (string-prefix? (first-name) "A") #f)
                   (expect "still chosen" (said el 'chosen) chosen)))
+         (check "the keyboard sorts too: Up from the first row, Right to the next heading, Space"
+                (lambda (hl el)
+                  (define l (part el 'list))
+                  (focus! hl l) (headless-key! hl 'home) (headless-key! hl 'up)
+                  (headless-key! hl 'left) (headless-key! hl 'left) (headless-key! hl 'right)
+                  (headless-key! hl #\space)
+                  (expect "sorted by city" (car (property l 'sorted)) 1)))
          (check "Shift with Down chooses a second row, and the shortcut with A all of them"
                 (lambda (hl el)
                   (define l (part el 'list))

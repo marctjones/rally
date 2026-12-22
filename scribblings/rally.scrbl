@@ -2032,6 +2032,11 @@ refuse @racket['many].
 (sort (set->list (signal-peek picked)) string<?)
 (property several 'selected)]
 
+Each of a list's @racket[#:columns] is a @racket[column/c]: a heading and a width, @racket[#f] for what the others leave, and
+where wanted @racket['start], @racket['center] or @racket['end] for its heading and what is under it. The first shows the
+source's label, after its icon, and the others the source's cells. Numbers are compared by their ends, so give a column of them
+@racket['end]: @racket['(("Name" #f) ("Size" 80 end))]. The start and the end follow the direction of the writing.
+
 A list with @racket[#:columns] can be sorted by a press on a heading (rally #219). The application sorts; the list
 tells the press and shows the mark. @racket[#:on-sort] is called with the column's index and @racket['ascending] or
 @racket['descending] when a heading is clicked: the sorted column's heading asks for the other direction, another's for
@@ -2039,7 +2044,10 @@ tells the press and shows the mark. @racket[#:on-sort] is called with the column
 now, and puts a mark after that heading. The list keeps no order of its own: the application sets @racket[#:sorted]
 from what it hears, and sorts with @racket[items-sort] under the source, its order a signal. With @racket[#:on-sort]
 each heading is told to assistive technology as a @racket['column-header] that can be pressed, the sorted one with the
-state @racket['sorted-ascending] or @racket['sorted-descending].
+state @racket['sorted-ascending] or @racket['sorted-descending]. The keyboard reaches the headings too (rally #292): Up from the
+first row, or with no row chosen, goes to the sorted column's heading, or else the first; there Left and Right move among the headings, Space
+or Return presses one, and Down or Escape goes back to the rows. The selection stays as it is meanwhile, the heading has
+the focus ring, and assistive technology is told the heading as the focused node.
 
 When its data changes by more than it can tell (a search over many rows, another order, any change under a tree), the
 list finds the reader's place again from the rows that were in view. When those still there are in the order they
@@ -2080,6 +2088,7 @@ at its start stays at its start.
 (length (element-children todo))
 (list-ref (accessibility-tree todo) 4)]}
 @defproc[(list-view? [v any/c]) boolean?]{}
+@defthing[column/c contract?]{A column of a list: @racket[(list heading width)] or @racket[(list heading width align)].}
 @defproc[(list-view-select! [l list-view?] [key any/c]) boolean?]{Selects the row with that key, as a
 click would, and scrolls to it, on screen or not; @racket[#f] when there is no such row.}
 @defproc[(list-view-expand! [l list-view?] [key any/c] [open? boolean?]) any]{Opens or closes a branch. When the selected
@@ -2991,13 +3000,13 @@ assistive technology reads.}
                                   [#:on-expand on-expand (or/c #f symbol?) #f]
                                   [#:actions actions (listof action-data?) '()]) view-data?]
               @defproc[(table/data [items (listof item?)] [#:key key plain-data? #f]
-                                   [#:columns columns (listof (or/c string? (list/c string? (or/c #f (>/c 0)))))]
+                                   [#:columns columns (listof (or/c string? column/c))]
                                    [#:selected selected plain-data? #f]
                                    [#:on-select on-select (or/c #f symbol?) #f]
                                    [#:on-activate on-activate (or/c #f symbol?) #f]
                                    [#:actions actions (listof action-data?) '()]) view-data?])]{
 A @racket[list-view] of @racket[items]; a tree when an item has children. A table shows each item's
-label and cells under @racket[columns], each a title, or a title and a width. Items are named by their
+label and cells under @racket[columns], each a title, or a title, a width and how it is aligned, as @racket[column/c] has them. Items are named by their
 keys: @racket[selected] is one, and so is the value of an event. @racket[actions] are the context menu,
 and their shortcuts work while the list has the focus.}
 @defproc[(form/data [#:key key plain-data? #f] [field view-data?] ...) view-data?]{Fields, one below the
