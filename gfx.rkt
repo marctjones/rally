@@ -13,7 +13,9 @@
 ;;   strokes    stroke-line!  stroke-rect!  stroke-rounded-rect!
 ;;   paths      make-path  path-move-to!  path-line-to!  path-curve-to!  path-close!  path-scale!
 ;;   images     make-image  draw-image!
+;;   shadows    draw-shadow!
 ;;   clipping   call-with-clip  call-with-translation
+;;   groups     call-with-opacity
 ;;   text       none here: a text shaper draws it (text-layout.rkt), onto the image gfx-bitmap-target names, or in
 ;;              paths and images where there is none (a printer, a PDF)
 ;;
@@ -25,11 +27,12 @@
 ;; Values: a color is a color% or a color name (what ui/tokens.rkt's `token` returns); a font is a
 ;; font% (what theme.rkt's `ui-font` returns); an image is a bitmap%. These are racket/draw's
 ;; descriptions, plain data with no drawing in them; another backend reads their fields (rgb,
-;; face, size, weight; pixels) rather than replacing them. A path is this module's own value.
+;; face, size, weight; pixels) rather than replacing them. A path is this module's own value. A paint is a
+;; color or a gradient (paint.rkt), which runs over the shape it fills; a shadow is paint.rkt's too.
 ;;
 ;; Requires racket/draw only, never racket/gui: a canvas is reached by sending it `get-dc`, which
 ;; every racket/gui canvas answers.
-(require racket/class racket/draw racket/contract/base (only-in "color.rkt" color/c) "geom.rkt")
+(require racket/class racket/draw racket/contract/base racket/math (only-in "color.rkt" color/c parse-color) "geom.rkt" "paint.rkt" "private/shadow-tile.rkt")
 (define dim/c (and/c real? (not/c negative?)))
 (define font/c (is-a?/c font%))
 (define image/c (is-a?/c bitmap%))
@@ -43,12 +46,12 @@
   [gfx-size (-> gfx? (values real? real?))]
   [gfx-bitmap-target (-> gfx? (values (or/c #f image/c) real? real? (or/c #f (list/c real? real? real? real?))))]
   [gfx-set-smoothing! (-> gfx? (or/c 'aligned 'smoothed 'unsmoothed) void?)]
-  [fill-rect! (-> gfx? color/c real? real? real? real? void?)]
-  [fill-rounded-rect! (-> gfx? color/c real? real? real? real? real? void?)]
-  [fill-path! (-> gfx? color/c gfx-path? real? real? void?)]
+  [fill-rect! (-> gfx? paint/c real? real? real? real? void?)]
+  [fill-rounded-rect! (-> gfx? paint/c real? real? real? real? real? void?)]
+  [fill-path! (-> gfx? paint/c gfx-path? real? real? void?)]
   [stroke-line! (-> gfx? color/c dim/c real? real? real? real? void?)]
-  [stroke-rect! (-> gfx? color/c dim/c real? real? real? real? void?)]
-  [stroke-rounded-rect! (-> gfx? color/c dim/c real? real? real? real? real? void?)]
+  [stroke-rect! (-> gfx? paint/c dim/c real? real? real? real? void?)]
+  [stroke-rounded-rect! (-> gfx? paint/c dim/c real? real? real? real? real? void?)]
   [gfx-path? (-> any/c boolean?)]
   [make-path (-> gfx-path?)]
   [path-move-to! (-> gfx-path? real? real? void?)]
@@ -59,6 +62,8 @@
   [make-image (->* (exact-positive-integer? exact-positive-integer?) (#:scale (and/c real? positive?) #:opaque? any/c) image/c)]
   [draw-image! (->* (gfx? image/c real? real?) (#:part (or/c #f (list/c real? real? dim/c dim/c)) #:size (or/c #f (cons/c dim/c dim/c))) any)]
   [draw-image-scaled! (-> gfx? image/c real? real? dim/c dim/c any)]
+  [draw-shadow! (-> gfx? shadows/c real? real? real? real? dim/c void?)]
+  [call-with-opacity (-> gfx? (real-in 0 1) real? real? real? real? (-> any) any)]
   [call-with-clip (-> gfx? real? real? real? real? (-> any) any)]
   [call-with-translation (-> gfx? real? real? (-> any) any)]))
 
@@ -66,8 +71,9 @@
 
 ;; clip: the rectangle drawing is held to, as a list x y w h in the surface's own units whatever the origin, or #f.
 ;; Kept here because a dc's region cannot say it: the bounding box of an intersection is that of the union.
+;; dc: changed only while a group is drawn on an image of its own (call-with-opacity).
 ;; ops: #f for a surface that draws; for one that records (below), what was recorded so far, newest first.
-(struct gfx (dc [clip #:mutable] [ops #:mutable]))
+(struct gfx ([dc #:mutable] [clip #:mutable] [ops #:mutable]))
 (define (surface dc) (gfx dc #f #f))
 
 ;; A surface over a racket/draw dc<%>, or the surface itself. The one place a dc<%> becomes a
@@ -122,13 +128,50 @@
 (define no-pen (make-pen #:style 'transparent))
 (define no-brush (make-brush #:style 'transparent))
 
+;; A color as racket/draw takes it, which reads names but draws black for a "#RRGGBB".
+(define (ink color) (if (string? color) (parse-color color) color))
+;; Sets dc to fill with a paint, over a shape that takes the box x y w h.
+(define (fill-with! dc paint x y w h)
+  (send dc set-pen no-pen)
+  (if (gradient? paint)
+      (send dc set-brush (new brush% [gradient (dc-gradient paint x y w h)]))
+      (send dc set-brush (ink paint) 'solid)))
+;; A gradient of racket/draw's, over the box.
+(define (dc-gradient p x y w h)
+  (define stops (for/list ([s (in-list (gradient-stops p))]) (list (car s) (cdr s))))
+  (cond
+    [(linear-gradient? p)
+     (define from (linear-gradient-from p))
+     (define-values (x0 dx) (case from [(left top-left bottom-left) (values x w)] [(right top-right bottom-right) (values (+ x w) (- w))] [else (values x 0)]))
+     (define-values (y0 dy) (case from [(top top-left top-right) (values y h)] [(bottom bottom-left bottom-right) (values (+ y h) (- h))] [else (values y 0)]))
+     (define across (sqrt (+ (* dx dx) (* dy dy))))
+     (define part (if (and (linear-gradient-length p) (> across 0)) (/ (linear-gradient-length p) across) 1))
+     (new linear-gradient% [x0 x0] [y0 y0] [x1 (+ x0 (* part dx))] [y1 (+ y0 (* part dy))] [stops stops])]
+    [else
+     (define cx (+ x (* w (car (radial-gradient-center p))))) (define cy (+ y (* h (cdr (radial-gradient-center p)))))
+     (new radial-gradient% [x0 cx] [y0 cy] [r0 0] [x1 cx] [y1 cy] [r1 (* (max w h) (radial-gradient-radius p))] [stops stops])]))
+;; An outline in a gradient, `width` wide and centered on the edge of the box: racket/draw's pens have none, so it is what
+;; lies between two boxes, filled.
+(define (fill-outline! dc paint width x y w h radius)
+  (define half (/ width 2))
+  (define path (new dc-path%))
+  (define (box! by)
+    (define bw (+ w (* 2 by))) (define bh (+ h (* 2 by)))
+    (define r (min (max 0 (+ radius by)) (/ (max 0 bw) 2) (/ (max 0 bh) 2)))
+    (when (and (> bw 0) (> bh 0))
+      (if (and (> radius 0) (> r 0))
+          (send path rounded-rectangle (- x by) (- y by) bw bh r)
+          (send path rectangle (- x by) (- y by) bw bh))))
+  (box! half) (box! (- half))
+  (fill-with! dc paint (- x half) (- y half) (+ w width) (+ h width))
+  (send dc draw-path path 0 0 'odd-even))
+
 (define (fill-rect! g color x y w h)
   (cond
     [(gfx-ops g) (record! g (vector 'fill-rect color x y w h))]
     [else
      (define dc (gfx-dc g))
-     (send dc set-pen no-pen)
-     (send dc set-brush color 'solid)
+     (fill-with! dc color x y w h)
      (send dc draw-rectangle x y w h)]))
 
 (define (stroke-line! g color width x0 y0 x1 y1)
@@ -136,25 +179,27 @@
     [(gfx-ops g) (record! g (vector 'stroke-line color width x0 y0 x1 y1))]
     [else
      (define dc (gfx-dc g))
-     (send dc set-pen color width 'solid)
+     (send dc set-pen (ink color) width 'solid)
      (send dc draw-line x0 y0 x1 y1)]))
 
 ;; An outline of `width`, centered on the rectangle's edge (as a pen draws it).
 (define (stroke-rect! g color width x y w h)
   (cond
     [(gfx-ops g) (record! g (vector 'stroke-rect color width x y w h))]
+    [(gradient? color) (fill-outline! (gfx-dc g) color width x y w h 0)]
     [else
      (define dc (gfx-dc g))
-     (send dc set-pen color width 'solid)
+     (send dc set-pen (ink color) width 'solid)
      (send dc set-brush no-brush)
      (send dc draw-rectangle x y w h)]))
 
 (define (stroke-rounded-rect! g color width x y w h radius)
   (cond
     [(gfx-ops g) (record! g (vector 'stroke-rounded-rect color width x y w h radius))]
+    [(gradient? color) (fill-outline! (gfx-dc g) color width x y w h radius)]
     [else
      (define dc (gfx-dc g))
-     (send dc set-pen color width 'solid)
+     (send dc set-pen (ink color) width 'solid)
      (send dc set-brush no-brush)
      (send dc draw-rounded-rectangle x y w h radius)]))
 
@@ -174,8 +219,8 @@
     [(gfx-ops g) (record! g (vector 'fill-path color path dx dy))]
     [else
      (define dc (gfx-dc g))
-     (send dc set-pen no-pen)
-     (send dc set-brush color 'solid)
+     (define-values (x y w h) (if (gradient? color) (send (gfx-path-p path) get-bounding-box) (values 0 0 0 0)))
+     (fill-with! dc color (+ x dx) (+ y dy) w h)
      (send dc draw-path (gfx-path-p path) dx dy 'winding)]))
 
 ;; ---- images -----------------------------------------------------------------------------------
@@ -198,9 +243,21 @@
            (values (car part) (cadr part) (caddr part) (cadddr part))
            (values 0 0 (send img get-width) (send img get-height))))
      (cond
-       [size (send dc draw-bitmap-section-smooth img x y (car size) (cdr size) sx sy sw sh)]
+       [size (draw-stretched! dc img x y (car size) (cdr size) sx sy sw sh)]
        [part (send dc draw-bitmap-section img x y sx sy sw sh)]
        [else (send dc draw-bitmap img x y)])]))
+
+;; Part of an image at another size. racket/draw's draw-bitmap-section-smooth is this, for a bitmap's dc only and not a printer's.
+(define (draw-stretched! dc img x y w h sx sy sw sh)
+  (define was (send dc get-transformation)) (define smoothing (send dc get-smoothing))
+  (define (ratio to from) (if (zero? from) 1.0 (/ to from)))
+  (define across (ratio w sw)) (define down (ratio h sh))
+  (unless (or (zero? across) (zero? down))
+    (send dc scale across down)
+    (when (eq? smoothing 'unsmoothed) (send dc set-smoothing 'aligned))
+    (send dc draw-bitmap-section img (/ x across) (/ y down) sx sy sw sh)
+    (when (eq? smoothing 'unsmoothed) (send dc set-smoothing 'unsmoothed))
+    (send dc set-transformation was)))
 
 ;; ---- clipping and translation -----------------------------------------------------------------
 
@@ -239,6 +296,64 @@
      (send dc set-origin (+ ox dx) (+ oy dy))
      (dynamic-wind void thunk (lambda () (send dc set-origin ox oy) (send dc set-smoothing smoothing)))]))
 
+;; ---- shadows and groups -------------------------------------------------------------------------
+
+;; The shadows a box with corners of `radius` throws, drawn under all of it, the last of the list first. Each is a blurred
+;; box (private/shadow-tile.rkt) kept for its blur and its corners. What is between the corners is the same all along, so a
+;; box of any size is drawn from one image in nine pieces, on whole device pixels.
+(define (draw-shadow! g shadows x y w h radius)
+  (cond
+    [(gfx-ops g) (record! g (vector 'shadow shadows x y w h radius))]
+    [else (for ([s (in-list (reverse shadows))]) (draw-one-shadow! g s x y w h radius))]))
+(define (draw-one-shadow! g s x y w h radius)
+  (define dc (gfx-dc g))
+  (define scale (gfx-backing-scale g))
+  (define-values (ox oy) (send dc get-origin))
+  (define spread (shadow-spread s))
+  (define (pixels v) (exact-round (* v scale)))
+  (define left (pixels (+ x ox (shadow-x s) (- spread)))) (define top (pixels (+ y oy (shadow-y s) (- spread))))
+  (define wide (- (pixels (+ x ox (shadow-x s) w spread)) left)) (define high (- (pixels (+ y oy (shadow-y s) h spread)) top))
+  (define color (shadow-color s))
+  (when (and (> wide 0) (> high 0) (> w 0) (> h 0) (> (send color alpha) 0))
+    (define corner (min (if (> radius 0) (pixels (max 0 (+ radius spread))) 0) (quotient (min wide high) 2)))
+    (define t (shadow-tile color (pixels (shadow-blur s)) corner wide high))
+    (for* ([row (in-list (shadow-tile-rows t))] [column (in-list (shadow-tile-columns t))])
+      (define-values (sx sw dx dw) (apply values column)) (define-values (sy sh dy dh) (apply values row))
+      (draw-stretched! dc (shadow-tile-image t)
+                       (- (/ (+ left dx) scale) ox) (- (/ (+ top dy) scale) oy) (/ dw scale) (/ dh scale) sx sy sw sh))))
+
+;; What thunk draws, as one picture laid on the surface at `alpha` (0 to 1). It is drawn on an image of its own, as large as
+;; what shows of the rectangle x y w h, which must hold all of it.
+(define (call-with-opacity g alpha x y w h thunk)
+  (cond
+    [(gfx-ops g) (record-group g (lambda (inner) (vector 'opacity alpha x y w h inner)) thunk)]
+    [(= alpha 1) (thunk)]
+    [else
+     (define dc (gfx-dc g)) (define clip (gfx-clip g)) (define scale (gfx-backing-scale g))
+     (define-values (ox oy) (send dc get-origin))
+     (define-values (sw sh) (send dc get-size))
+     (define all (rect-intersect (rect 0 0 sw sh) (rect (+ x ox) (+ y oy) (max 0 w) (max 0 h))))
+     (define shown (if clip (rect-intersect all (apply rect clip)) all))
+     (define (down v) (exact-floor (* v scale))) (define (up v) (exact-ceiling (* v scale)))
+     (define left (down (rect-x shown))) (define top (down (rect-y shown)))
+     (define (units from to) (max 1 (exact-ceiling (/ (- to from) scale))))
+     (cond
+       [(or (zero? alpha) (rect-empty? shown)) (void)]
+       [else
+        (define image (make-image (units left (up (rect-right shown))) (units top (up (rect-bottom shown))) #:scale (exact->inexact scale)))
+        (define group (new bitmap-dc% [bitmap image]))
+        (send group set-smoothing (send dc get-smoothing))
+        (define gx (/ left scale)) (define gy (/ top scale))     ; where the image is on the surface
+        (send group set-origin (- ox gx) (- oy gy))
+        (begin0
+          (dynamic-wind (lambda () (set-gfx-dc! g group) (set-gfx-clip! g #f))
+                        thunk
+                        (lambda () (set-gfx-dc! g dc) (set-gfx-clip! g clip)))
+          (let ([was (send dc get-alpha)])
+            (send dc set-alpha (* was alpha))
+            (send dc draw-bitmap image (- gx ox) (- gy oy))
+            (send dc set-alpha was)))])]))
+
 ;; ---- added for the chrome's controls (rackmac/ui/controls/, #536) -----------------------------
 ;; Kept apart from the interface above, with its own provide, so additions from parallel work on
 ;; the text view (Phase 3) do not touch the same lines.
@@ -249,8 +364,7 @@
     [(gfx-ops g) (record! g (vector 'fill-rounded-rect color x y w h radius))]
     [else
      (define dc (gfx-dc g))
-     (send dc set-pen no-pen)
-     (send dc set-brush color 'solid)
+     (fill-with! dc color x y w h)
      (send dc draw-rounded-rectangle x y w h radius)]))
 
 ;; ---- added for the text view's widgets (Phase 4, F0) ---------------------------------------------
@@ -261,7 +375,7 @@
 (define (draw-image-scaled! g img x y w h)
   (if (gfx-ops g)
       (record! g (vector 'image-scaled img x y w h))
-      (send (gfx-dc g) draw-bitmap-section-smooth img x y w h 0 0 (send img get-width) (send img get-height))))
+      (draw-stretched! (gfx-dc g) img x y w h 0 0 (send img get-width) (send img get-height))))
 
 ;; ---- recording (rally #134; docs/DESIGN.md §6 "Drawing") ---------------------------------------------
 ;;
@@ -278,8 +392,11 @@
 ;;   #(stroke-rounded-rect color width x y w h radius)
 ;;   #(fill-path color path dx dy)           #(drawn what draw), see draw-or-record!
 ;;   #(image image x y part size)            #(image-scaled image x y w h)
-;;   #(smoothing mode)
+;;   #(smoothing mode)                       #(shadow shadows x y w h radius)
 ;;   #(clip x y w h list)                    #(translate dx dy list)
+;;   #(opacity alpha x y w h list)
+;;
+;; A color of a fill or of an outline of a box is a paint: a color or a gradient.
 ;;
 ;; The measuring calls (gfx-backing-scale, gfx-size) are answered by the surface the recorder was made over, so a recording made for a
 ;; surface measures as a paint on it would.
@@ -330,6 +447,12 @@
         [(image-scaled) (draw-image-scaled! g (at 1) (at 2) (at 3) (at 4) (at 5))]
         [(smoothing) (gfx-set-smoothing! g (at 1))]
         [(drawn) (void ((at 2) g))]
+        [(shadow) (draw-shadow! g (at 1) (at 2) (at 3) (at 4) (at 5) (at 6))]
+        [(opacity)
+         (define all (rect (at 2) (at 3) (at 4) (at 5)))
+         (define shown (if within (rect-intersect within all) all))
+         (unless (rect-empty? shown)
+           (call-with-opacity g (at 1) (at 2) (at 3) (at 4) (at 5) (lambda () (replay! g (at 6) #:within shown))))]
         [(clip)
          (define inner (and within (rect-intersect within (rect (at 1) (at 2) (at 3) (at 4)))))
          (unless (and inner (rect-empty? inner))

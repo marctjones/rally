@@ -3,7 +3,7 @@
           (for-label racket/base racket/contract/base (only-in racket/list first) racket/draw racket/treelist racket/generic
                      rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/controls/base
                      rally/element rally/subscribe rally/controls/task-view rally/semantics
-                     rally/accessibility rally/style rally/theme rally/theme/default rally/geom rally/gfx rally/view
+                     rally/accessibility rally/style rally/theme rally/theme/default rally/geom rally/gfx rally/paint rally/view
                      rally/layout rally/input rally/keys rally/item-source rally/items rally/root
                      rally/host/headless rally/host/window
                      rally/elements/text rally/elements/image rally/elements/button
@@ -23,7 +23,7 @@
 @(define ev (make-base-eval))
 @(ev '(require racket/contract/base rally/keys rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/progress rally/controls/base
                rally/element rally/subscribe rally/controls/task-view rally/semantics
-               rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/layout
+               rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/paint rally/layout
                rally/elements/list-view rally/item-source rally/items rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
                rally/controls/simple rally/host/headless rally/theme/default rally/root
                rally/grid-source rally/elements/grid-view rally/controls/data-grid rally/elements/text-field
@@ -239,6 +239,11 @@ Every element accepts these properties:
 @item{State: @racket[#:enabled?], @racket[#:visible?].}
 @item{Look: @racket[#:style] (the element style's name), @racket[#:style-class],
       @racket[#:theme], @racket[#:direction], @racket[#:look-from].}
+@item{Effects: @racket[#:opacity], from 0 to 1, of the element and all that is in it, drawn as one picture; at 0 it still
+      takes the pointer and the focus, and @racket[#:visible?] is what takes it away. @racket[#:shadow], what the element
+      throws on what is behind it: a @racket[shadow], a list of them, or the name of one of the theme's effects. The
+      shadow follows the box the element draws, with corners of @racket[#:shadow-radius], or of its own radius. It
+      shows outside the element's bounds and takes no room there; a container that clips cuts it.}
 @item{@racket[#:cursor], the pointer's shape over the element and what is in it, a @racket[cursor/c]; or a procedure
       of a position in the element that gives one, for an element whose parts differ. With @racket[#f], as it is at
       first, the element's type decides (an I-beam over text that can be selected), or else its container.}
@@ -265,7 +270,7 @@ with them; @racket[value-contract] of a constructor gives them all.
 @bold{Keywords for the look.} Elements that draw (@racket[text], @racket[image], @racket[canvas], @racket[button],
 @racket[text-field], @racket[text-view], @racket[list-view], @racket[grid-view], @racket[split-pane], @racket[scroll-area],
 @racket[dock]), and controls built on them, also take these. The theme's @tech{element style} gives them, so an application seldom does. A colour is
-a theme's role or a colour, and a measure is one of a theme's metrics or a number.
+a theme's role or a colour, a background or a border may be a gradient (@racketmodname[rally/paint]), and a measure is one of a theme's metrics or a number.
 
 @constructor-keywords[(rally/elements/button button) #:style]
 
@@ -290,7 +295,8 @@ layout or input, is defined with @racket[define-element]; do that when no compos
                             (code:line #:child-boundaries? #t)
                             (code:line #:damage-differences? #t)
                             (code:line #:edits (lambda (el) edits))
-                            (code:line #:cursor (lambda (el x y) shape))])]{
+                            (code:line #:cursor (lambda (el x y) shape))
+                            (code:line #:outline (lambda (el w h) rect))])]{
 Defines the constructor @racket[name], the predicate @racketidfont{name?} and the descriptor
 @racketidfont{name-type}. An element that shows text or rows must give @racket[#:semantics].
 
@@ -308,6 +314,9 @@ outside the tree), the code that changes that must call @racket[invalidate!] on 
 
 @racket[#:cursor] gives the pointer's shape at a point, a @racket[cursor/c], or @racket[#f] to leave it to the container.
 While the element is pressed it is asked wherever the pointer has got to.
+
+@racket[#:outline] gives the box that the element's look draws, inside its bounds of @racket[w] by @racket[h], when that is
+not all of them, as where there is room for a focus ring. The element's shadow follows it.
 
 @racket[#:edits] is for an element that edits text: the standard editing commands it takes, as an @racket[edits/c], by
 which menus show Copy, Undo and the like as enabled or grey. Its @racket[#:on-event] gets an @racket[edit-event] for each
@@ -680,8 +689,8 @@ and a style class, and the last match wins.
                          (code:line #:with-names (name ...))]
                     [clause [match ... property value ...]]
                     [match (code:line #:states (state ...)) (code:line #:part part) (code:line #:class class)])]{
-A list of rules. A quoted @racket[value] is a name of the theme's: a colour role, a metric or a type
-role. States, properties and theme names are checked when the module is compiled; names of your own
+A list of rules. A quoted @racket[value] is a name of the theme's: a colour role, a metric, a type
+role or an effect. States, properties and theme names are checked when the module is compiled; names of your own
 are declared first.}
 @defform[(define-element-style name own ... clause ...)]{Defines @racket[name] as
 @racket[(element-style own ... clause ...)].}
@@ -755,10 +764,62 @@ same area, and maybe some more, as at most @racket[max-damage] rectangles.}
 (code:comment "no room below, so above")
 (popup-position (rect 10 90 60 20) 80 50 (rect 0 0 200 120))]
 
+@subsection{Gradients and shadows}
+@defmodule[rally/paint]
+A shape is filled, or outlined, with a @deftech{paint}: a colour or a gradient. What an element throws on what is behind it is
+a shadow, or a list of them, the nearest first. All are immutable values. In a theme and in an element style their colours
+may be roles, so that one gradient serves light and dark; a drawing surface takes them with the roles resolved, which
+@racket[theme-value] does.
+@deftogether[(@defproc[(linear-gradient [stops stops/c] [#:from from side/c 'top] [#:length length (or/c #f (>/c 0)) #f])
+                       linear-gradient?]
+              @defproc[(radial-gradient [stops stops/c] [#:center center (cons/c real? real?) (cons 1/2 1/2)]
+                                        [#:radius radius (>/c 0) 1/2]) radial-gradient?])]{Gradients. A linear one runs
+from a side or a corner of the shape to the other side, or over @racket[length] pixels whatever the shape's size, after which the
+last colour goes on: so an outline can be stronger near one edge. A radial one runs outwards from @racket[center], in
+fractions of the shape's width and height, and @racket[radius] is a fraction of its longer side.}
+@deftogether[(@defthing[stops/c flat-contract?] @defthing[side/c flat-contract?])]{The colours of a gradient, a list of
+pairs of a place, from 0 to 1 and never falling, and a colour or a role; and where one starts: @racket['top],
+@racket['bottom], @racket['left], @racket['right], @racket['top-left], @racket['top-right], @racket['bottom-left] or
+@racket['bottom-right].}
+@defproc[(shadow [#:x x rational? 0] [#:y y rational? 0] [#:blur blur (>=/c 0) 0] [#:spread spread rational? 0]
+                 [#:color color (or/c symbol? color/c) 'shadow]) shadow?]{A shadow moved by @racket[x] and @racket[y], as in
+CSS: @racket[spread] makes it larger than what throws it, and @racket[blur] is twice the deviation of its blur.}
+@deftogether[(@defproc[(gradient? [v any/c]) boolean?]
+              @defproc[(linear-gradient? [v any/c]) boolean?]
+              @defproc[(radial-gradient? [v any/c]) boolean?]
+              @defproc[(shadow? [v any/c]) boolean?]
+              @defproc[(gradient-stops [g gradient?]) stops/c]
+              @defproc[(linear-gradient-from [g linear-gradient?]) side/c]
+              @defproc[(linear-gradient-length [g linear-gradient?]) (or/c #f (>/c 0))]
+              @defproc[(radial-gradient-center [g radial-gradient?]) (cons/c real? real?)]
+              @defproc[(radial-gradient-radius [g radial-gradient?]) (>/c 0)]
+              @defproc[(shadow-x [s shadow?]) rational?]
+              @defproc[(shadow-y [s shadow?]) rational?]
+              @defproc[(shadow-blur [s shadow?]) (>=/c 0)]
+              @defproc[(shadow-spread [s shadow?]) rational?]
+              @defproc[(shadow-color [s shadow?]) (or/c symbol? color/c)])]{What a value is, and what it was made from. A
+colour that is not a role comes back as a @racket[color%].}
+@deftogether[(@defthing[paint/c flat-contract?] @defthing[shadows/c flat-contract?])]{What a drawing surface takes: a colour or
+a gradient, and a list of shadows, whose colours are colours and not roles.}
+@defproc[(resolve-roles [v (or/c gradient? shadow? (listof shadow?))] [role->color (-> symbol? color/c)])
+         (or/c gradient? shadow? (listof shadow?))]{The same with each role replaced by what @racket[role->color] gives.}
+@defproc[(shadow-reach [shadows (listof shadow?)]) (values (>=/c 0) (>=/c 0) (>=/c 0) (>=/c 0))]{How far they show to the left
+of, above, to the right of and below what throws them.}
+@defproc[(interpolate [a any/c] [b any/c] [t (real-in 0 1)]) any/c]{The value @racket[t] of the way from @racket[a] to
+@racket[b], for a change that takes time. Numbers, colours, gradients and lists of shadows have values between them, and so has
+any of them and @racket[#f], which stands for none. Two values with nothing between them, such as a linear and a radial gradient,
+change over in the middle.}
+
+@examples[#:eval ev
+(color->hex (interpolate "black" "white" 1/2))
+(shadow-y (interpolate (shadow #:y 2) (shadow #:y 8) 1/2))
+(gradient-stops (theme-value light-theme (linear-gradient '((0 . accent) (1 . "white")))))]
+
 @subsection{The drawing surface}
 @defmodule[rally/gfx]
 Every call names its colour and its line's width, so none depends on what an earlier one left behind. A colour is a
-@racket[color%] or a name of @racketmodname[racket/draw]'s; a theme's role becomes one with @racket[theme-color]. Text is drawn by
+@racket[color/c]; a theme's role becomes one with @racket[theme-color]. A shape takes a @tech{paint}, which may be a
+gradient too, laid over the shape's box. Text is drawn by
 @racket[draw-text-layout!].
 @deftogether[(@defproc[(gfx? [v any/c]) boolean?]
               @defproc[(image-gfx [image (is-a?/c bitmap%)]) gfx?]
@@ -774,10 +835,10 @@ unless @racket[opaque?], and drawing one with its top left corner at @racket[x],
 it to draw, as left, top, width and height, and @racket[size] is the width and height to scale to.}
 @defproc[(draw-image-scaled! [g gfx?] [image (is-a?/c bitmap%)] [x real?] [y real?] [w (>=/c 0)] [h (>=/c 0)]) any]{The
 whole image in a box of that size, smoothed as it is scaled.}
-@deftogether[(@defproc[(fill-rect! [g gfx?] [color color/c] [x real?] [y real?] [w real?] [h real?]) void?]
-              @defproc[(fill-rounded-rect! [g gfx?] [color color/c] [x real?] [y real?] [w real?] [h real?] [radius real?]) void?]
-              @defproc[(stroke-rect! [g gfx?] [color color/c] [width (>=/c 0)] [x real?] [y real?] [w real?] [h real?]) void?]
-              @defproc[(stroke-rounded-rect! [g gfx?] [color color/c] [width (>=/c 0)] [x real?] [y real?] [w real?] [h real?]
+@deftogether[(@defproc[(fill-rect! [g gfx?] [paint paint/c] [x real?] [y real?] [w real?] [h real?]) void?]
+              @defproc[(fill-rounded-rect! [g gfx?] [paint paint/c] [x real?] [y real?] [w real?] [h real?] [radius real?]) void?]
+              @defproc[(stroke-rect! [g gfx?] [paint paint/c] [width (>=/c 0)] [x real?] [y real?] [w real?] [h real?]) void?]
+              @defproc[(stroke-rounded-rect! [g gfx?] [paint paint/c] [width (>=/c 0)] [x real?] [y real?] [w real?] [h real?]
                                              [radius real?]) void?]
               @defproc[(stroke-line! [g gfx?] [color color/c] [width (>=/c 0)] [x0 real?] [y0 real?] [x1 real?] [y1 real?])
                        void?])]{Filled shapes, and outlines and a line @racket[width] wide. An outline is centred on the
@@ -788,11 +849,17 @@ shape's edge.}
               @defproc[(path-curve-to! [p gfx-path?] [x1 real?] [y1 real?] [x2 real?] [y2 real?] [x3 real?] [y3 real?]) void?]
               @defproc[(path-close! [p gfx-path?]) void?]
               @defproc[(path-scale! [p gfx-path?] [sx real?] [sy real?]) void?]
-              @defproc[(fill-path! [g gfx?] [color color/c] [p gfx-path?] [dx real?] [dy real?]) void?])]{Any other shape. It is
+              @defproc[(fill-path! [g gfx?] [paint paint/c] [p gfx-path?] [dx real?] [dy real?]) void?])]{Any other shape. It is
 filled moved by @racket[dx] and @racket[dy].}
 @deftogether[(@defproc[(call-with-clip [g gfx?] [x real?] [y real?] [w real?] [h real?] [draw (-> any)]) any]
               @defproc[(call-with-translation [g gfx?] [dx real?] [dy real?] [draw (-> any)]) any])]{What @racket[draw] draws
 is cut at a rectangle, inside any that is in force, or moved.}
+@defproc[(draw-shadow! [g gfx?] [shadows shadows/c] [x real?] [y real?] [w real?] [h real?] [radius (>=/c 0)]) void?]{What a
+box with corners of @racket[radius] throws, for the box to be drawn over. An element has a @racket[#:shadow] instead, which is
+repainted where it shows.}
+@defproc[(call-with-opacity [g gfx?] [alpha (real-in 0 1)] [x real?] [y real?] [w real?] [h real?] [draw (-> any)]) any]{What
+@racket[draw] draws in that box, laid on the surface as one picture at @racket[alpha], so shapes in it that overlap do not show
+through one another. It is drawn on an image of its own first: keep the box small.}
 @defproc[(gfx-set-smoothing! [g gfx?] [mode (or/c 'aligned 'smoothed 'unsmoothed)]) void?]{Whether edges go to whole device
 pixels, as lines and boxes should, or are smoothed between them, as curves should. An image's surface starts
 @racket['aligned]. A mode lasts until it is set again, or until the @racket[call-with-clip] or
@@ -811,6 +878,13 @@ surface's origin is in it, and the clip in force as left, top, width and height.
 (fill-rounded-rect! g "steelblue" 0 0 60 24 12)
 (stroke-line! g "white" 2 16 12 44 12)
 badge]
+
+@examples[#:eval ev #:label "A card with a gradient, and its shadow:"
+(define card (make-image 100 60))
+(define on-card (image-gfx card))
+(draw-shadow! on-card (list (shadow #:y 4 #:blur 8 #:color "#60000000")) 12 8 76 40 6)
+(fill-rounded-rect! on-card (linear-gradient '((0 . "white") (1 . "lightsteelblue"))) 12 8 76 40 6)
+card]
 
 @subsection{Colours}
 @defmodule[rally/color]
@@ -864,8 +938,12 @@ that gives one. When what the procedure gives has changed, call @racket[root-set
                      [#:type type (hash/c symbol? (is-a?/c font%)) (hasheq)]
                      [#:axes axes (hash/c symbol? any/c) (hasheq)]
                      [#:controls controls (hash/c symbol? list?) (hasheq)]
-                     [#:text-styles text-styles (hash/c symbol? text-style?) (hasheq)]) theme?]{A theme from its
+                     [#:text-styles text-styles (hash/c symbol? text-style?) (hasheq)]
+                     [#:effects effects (hash/c symbol? (or/c symbol? color/c gradient? shadow? (listof shadow?))) (hasheq)])
+         theme?]{A theme from its
 parts. @racket[controls] gives each element type's rules (@racket[element-style]) by the type's name.
+@racket[effects] names what an element style may name where one colour is not enough: gradients, for a
+@racket[background] or a @racket[border], and shadows. A role in them, or in place of one, is this theme's.
 Metrics, axes and text styles go over the defaults below. Most applications
 change one of @racketmodname[rally/theme/default]'s with @racket[theme-refine].}
 @deftogether[(@defproc[(theme-refine [t theme?] [type-name symbol?] [rules list?]) theme?]
@@ -878,10 +956,14 @@ one element type, which win over its own, or with others in place of its own.}
               @defproc[(theme-metric [t theme?] [name symbol?]) real?]
               @defproc[(theme-axis [t theme?] [name symbol?]) any/c]
               @defproc[(theme-text-style [t theme?] [name symbol?]) text-style?])]{What a theme says. A role that it lacks has
-the colour of @racket['text].}
+the colour of @racket['text], but for @racket['shadow], which is then clear: such a theme draws no shadow.}
+@defproc[(theme-value [t theme?] [v any/c]) any/c]{What @racket[v] stands for in @racket[t]: the colour of a role, a measure or
+an effect, by its name; and a gradient, a shadow or a list of them with its roles as colours. What is none of these is returned as
+it is.}
 @deftogether[(@defproc[(theme-colors [t theme?]) hash?]
               @defproc[(theme-metrics [t theme?]) hash?]
-              @defproc[(theme-axes [t theme?]) hash?])]{All of a theme's colours, measures and axes, by name.}
+              @defproc[(theme-axes [t theme?]) hash?]
+              @defproc[(theme-effects [t theme?]) hash?])]{All of a theme's colours, measures, axes and effects, by name.}
 @defproc[(theme-control-rules [t theme?] [type-name symbol?]) (values list? list?)]{An element type's rules: the theme's own,
 and those added with @racket[theme-refine], which are applied after them.}
 @deftogether[(@defproc[(current-theme) theme?]
@@ -908,6 +990,10 @@ default accent, compact, for this system.}
 @defthing[default-control-themes (hash/c symbol? list?)]{Its rules for each element type, by the type's name, to give
 @racket[make-theme] as @racket[#:controls].}
 @defthing[semantic-roles (listof symbol?)]{The colours that each of these themes has.}
+@defthing[effect-names (listof symbol?)]{The effects that each has: @racket['control-line], the outline of a button;
+@racket['shadow-card], for what lies on the window; and @racket['shadow-flyout], for what is above it, which menus and lists in
+popups throw. In high contrast the outline is plain and there are no shadows. To turn a menu's off in another theme:
+@racketblock[(theme-refine light-theme 'menu (element-style [shadow #f]))]}
 @deftogether[(@defthing[type-sizes (hash/c symbol? real?)]
               @defthing[motion-durations (hash/c symbol? real?)])]{The sizes of its fonts by type role, in pixels, and how long
 its movements take, in milliseconds.}
@@ -2405,9 +2491,7 @@ among its siblings or hold for all that is in it, such as @racket[#:grow] and @r
 @defproc[(element-look [el element?] [part (or/c #f symbol?) #f]) (and/c hash? immutable?)]{The @deftech{look} of an element
 now, or of one of its parts, such as a list's @racket['selected] rows: a hash from the names above to values. The names of a
 theme's colours, metrics and fonts are already replaced by what they stand for.}
-@deftogether[(@defproc[(look-ref [look (and/c hash? immutable?)] [name symbol?] [default any/c #f]) any/c]
-              @defproc[(resolve-look-value [t theme?] [v any/c]) any/c])]{A value of a look, and what a name stands for in a theme;
-what is no name of the theme's is returned as it is.}
+@defproc[(look-ref [look (and/c hash? immutable?)] [name symbol?] [default any/c #f]) any/c]{A value of a look.}
 @deftogether[(@defproc[(draw-box* [g gfx?] [x real?] [y real?] [w real?] [h real?] [look (and/c hash? immutable?)]) any]
               @defproc[(draw-focus-ring* [g gfx?] [x real?] [y real?] [w real?] [h real?] [look (and/c hash? immutable?)]) any]
               @defproc[(draw-text-in [g gfx?] [s string?] [x real?] [y real?] [w real?] [h real?]

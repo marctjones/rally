@@ -1,10 +1,10 @@
 #lang racket/base
-;; The gallery's pages of looks: themes and right-to-left text.
-(require racket/contract/base racket/list
-         "page.rkt" "../../element.rkt" "../../geom.rkt" "../../signal.rkt" "../../layout.rkt" "../../item-source.rkt" "../../theme.rkt" "../../color.rkt"
+;; The gallery's pages of looks: themes, effects and right-to-left text.
+(require racket/class racket/contract/base racket/list
+         "page.rkt" "../../element.rkt" "../../geom.rkt" "../../signal.rkt" "../../layout.rkt" "../../item-source.rkt" "../../theme.rkt" "../../color.rkt" "../../paint.rkt"
          "../../theme/default.rkt" "../../gfx.rkt" "../../root.rkt"
          "../../controls/simple.rkt" "../../controls/choice.rkt" "../../controls/icon-button.rkt" "../../controls/tree.rkt"
-         "../../elements/list-view.rkt" "../../elements/text-field.rkt" "../../elements/text-view.rkt" "../../host/headless.rkt")
+         "../../elements/list-view.rkt" "../../elements/slider.rkt" "../../elements/image.rkt" "../../elements/text-field.rkt" "../../elements/text-view.rkt" "../../host/headless.rkt")
 (provide (contract-out [look-pages (listof page?)]))
 
 ;; ---- themes -----------------------------------------------------------------------------------------
@@ -76,7 +76,87 @@
                   (focus! hl c) (headless-key! hl 'down) (headless-key! hl 'down)
                   (expect "taller" (> (rect-h (element-bounds b)) before) #t))))
         #:gaps (list (gap 24 "A side by side comparison with Avalonia")
-                     (gap 21 "Animation and shadows"))))
+                     (gap 32 "Animation"))))
+
+;; ---- effects ----------------------------------------------------------------------------------------
+
+(define deep (list (shadow #:y 16 #:blur 32) (shadow #:blur 4)))
+(define glow (shadow #:blur 14 #:spread 2 #:color 'accent))
+;; What fills a sample: a function of the theme, as an element's painter is.
+(define ((filled paint) el g w h)
+  (gfx-set-smoothing! g 'smoothed)
+  (fill-rounded-rect! g (theme-value (element-theme el) paint) 0 0 w h 8)
+  (gfx-set-smoothing! g 'aligned))
+(define (card title sh)
+  (column #:key title #:width 120 #:height 56 #:padding 8 #:shadow sh #:shadow-radius 8 #:backdrop (filled 'surface) (text title)))
+(define (swatch title paint)
+  (column #:key title #:gap 4 #:align 'start
+          (column #:width 120 #:height 40 #:backdrop (filled paint))
+          (text title #:style-class 'caption)))
+(define (two-tone . more) (cons (cons 0 'accent) (append more (list (cons 1 'surface)))))
+
+(define (effects-view)
+  (define strength (signal 50))
+  (define part (signal-map (lambda (v) (/ v 100)) strength))
+  (column #:gap 20 #:padding 16 #:grow 1
+          (section "Shadows"
+                   (row #:gap 28 #:padding 8 (card "shadow-card" 'shadow-card) (card "shadow-flyout" 'shadow-flyout)
+                        (card "Two of its own" deep) (card "The accent" glow)))
+          (section "Gradients"
+                   (row #:gap 28 #:padding 8
+                        (swatch "From the left" (linear-gradient (two-tone) #:from 'left))
+                        (swatch "From a corner" (linear-gradient (two-tone (cons 1/3 'success)) #:from 'top-left))
+                        (swatch "Over 12 pixels" (linear-gradient (two-tone) #:from 'bottom #:length 12))
+                        (swatch "From the middle" (radial-gradient (two-tone)))))
+          (section "Opacity: a group is one picture, so what overlaps in it does not show through"
+                   (row #:gap 28 #:padding 8 #:align 'center
+                        (slider #:key 'strength #:width 200 #:name "Opacity" #:value strength #:on-change (lambda (v) (signal-set! strength v)))
+                        (canvas (lambda (g w h look)
+                                  (fill-rounded-rect! g (hash-ref look 'foreground) 0 0 60 40 6)
+                                  (fill-rounded-rect! g (hash-ref look 'foreground) 30 15 60 40 6))
+                                #:key 'group #:width 90 #:height 55 #:opacity part)
+                        (button "A button" #:key 'faint #:opacity part)))))
+
+;; The colour at a place of an element, as the window shows it.
+(define (colour-at hl el x y)
+  (define b (element-absolute-bounds el))
+  (define px (make-bytes 4))
+  (send (headless-bitmap hl) get-argb-pixels (+ (rect-x b) x) (+ (rect-y b) y) 1 1 px)
+  (cdr (bytes->list px)))
+
+(define effects
+  (page 'effects "Effects" #:icon 'copy #:about "Shadows, gradients and opacity, by name from the theme or written where they are used."
+        #:view effects-view
+        #:exercise (exercise "Change the opacity of a group and a button"
+                             (lambda (el r)
+                               (root-focus! r (part el 'strength))
+                               (lambda (i) (press! r (if (< (modulo i 40) 20) 'left 'right)))))
+        #:checks
+        (list
+         (check "a shadow shows below its card, and in high contrast none does"
+                (lambda (hl el)
+                  (define c (part el "shadow-flyout"))
+                  (define (below) (colour-at hl c 60 58))
+                  (define (ground) (let ([w (parse-color (theme-color (element-theme el) 'window))]) (list (send w red) (send w green) (send w blue))))
+                  (expect "darker" (< (apply + (below)) (apply + (ground))) #t)
+                  (root-set-theme! (headless-root hl) high-contrast-theme)
+                  (headless-frame! hl)
+                  (expect "the ground" (below) (ground))))
+         (check "two boxes of one group are as strong where they overlap as where they do not"
+                (lambda (hl el)
+                  (define g (part el 'group))
+                  (expect "one strength" (colour-at hl g 45 25) (colour-at hl g 15 20))))
+         (check "at no opacity a control is not drawn, and it is there again above it"
+                (lambda (hl el)
+                  (define b (part el 'faint))
+                  (define (row-of) (for/list ([x (in-range 2 60)]) (colour-at hl b x 14)))
+                  (focus! hl (part el 'strength)) (headless-key! hl 'home)
+                  (expect "one colour, the ground's" (length (remove-duplicates (row-of))) 1)
+                  (headless-key! hl 'end)
+                  (expect "the label" (> (length (remove-duplicates (row-of))) 1) #t))))
+        #:gaps (list (gap 32 "Values that change over time")
+                     (gap 262 "Blur of what is behind")
+                     (gap 263 "Rotated and scaled elements"))))
 
 ;; ---- right to left ----------------------------------------------------------------------------------
 
@@ -128,4 +208,4 @@
                   (define seen (for/list ([_ (in-range 60)]) (headless-key! hl 'left) (let-values ([(a c) (text-view-selection v)]) c)))
                   (expect "the next line" (> (apply max seen) (string-length mixed)) #t))))))
 
-(define look-pages (list themes rtl))
+(define look-pages (list themes effects rtl))

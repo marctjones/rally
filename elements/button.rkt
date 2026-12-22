@@ -68,14 +68,15 @@
     (+ x (size-w s) gap))
   (size w h))
 
-;; The box: the element style's background and border at the box height, centred; the focus ring
-;; around it.
+;; The box, at the box height, centred: the element style's background and border, and the focus ring around it.
+(define (outline el w h)
+  (define bh (box-h el))
+  (rect focus-margin (floor (/ (- h bh) 2)) (max 0 (- w (* 2 focus-margin))) bh))
 (define (paint el g w h)
   (define look (element-look el))
-  (define bh (box-h el))
-  (define by (floor (/ (- h bh) 2)))
-  (draw-box* g focus-margin by (- w (* 2 focus-margin)) bh look)
-  (when (focused? el) (draw-focus-ring* g focus-margin by (- w (* 2 focus-margin)) bh look)))
+  (define box (outline el w h))
+  (draw-box* g (rect-x box) (rect-y box) (rect-w box) (rect-h box) look)
+  (when (focused? el) (draw-focus-ring* g (rect-x box) (rect-y box) (rect-w box) (rect-h box) look)))
 
 (define (toggle! el)
   (define on? (not (property el 'checked?)))
@@ -126,6 +127,7 @@
   #:intrinsic intrinsic
   #:layout layout
   #:paint paint
+  #:outline outline
   ;; the button takes the pointer over its children too: a press on a button's label presses it
   #:hit (lambda (el x y) #t)
   #:on-event on-event

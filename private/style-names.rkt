@@ -15,8 +15,12 @@
   '(radius-sm radius-md list-row-pad list-pad list-inset list-indent list-marker control-height))
 (define fonts '(bold caption body body-strong subtitle title display))
 
-;; Each look property (controls/base.rkt) and the theme names its value may be.
+;; The effects of the default theme (theme/default.rkt): an outline that a border may be, and shadows.
+(define lines '(control-line))
+(define shadows '(shadow-card shadow-flyout))
+
+;; Each look property (controls/base.rkt), and those of every element that a style is most use for, and the theme names its value may be.
 (define style-properties
-  (hasheq 'background colours 'border colours 'foreground colours 'focus colours
+  (hasheq 'background (append lines colours) 'border (append lines colours) 'foreground colours 'focus colours
           'radius metrics 'border-width metrics 'control-height metrics 'padding-x metrics
-          'font fonts))
+          'font fonts 'shadow shadows 'shadow-radius metrics 'opacity '()))

@@ -4,7 +4,7 @@
 ;; on a gfx surface (or a dc<%>) it is handed, through gfx.rkt only, so tests render any state to a
 ;; bitmap. racket/draw only.
 ;;
-;; The rules: square by default, radius-sm on inputs, radius-md on buttons, 1 px rules, no shadows,
+;; The rules: square by default, radius-sm on inputs, radius-md on buttons, 1 px rules,
 ;; one accent, and keyboard focus a 2 px accent ring -- a change of shape, not only of color.
 ;; Colors, the fonts and the radii and list metrics come from the theme (theme.rkt) when a control
 ;; is drawn, so light and dark follow the app's theme with no restyling step. `control-font`, the
