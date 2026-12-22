@@ -54,6 +54,10 @@ Colours, fonts, paths and pictures are values of Rally's own: they cannot change
 - `lay-out-text` and `make-text-flow` take no shaper: `text-shaper` and `current-text-shaper` are gone, and `rally/pango-text` with them.
 - `register-font-file!` takes the family's name too.
 
+On macOS Rally draws with Skia where its library is installed or built (`native/rally-skia`), and with Cairo elsewhere. Lines of text
+can be slightly less high, `'monospace` is Menlo and not Courier New, and `'system` is the system's own font. `RALLY_DRAWING=cairo`,
+or `(use-drawing-backend! 'cairo)` before the first window or text, goes back to Cairo for one more release.
+
 ## Themes
 
 - An element style that names a part, or a state or a property of a type's own, says for which type: `(element-style #:for slider

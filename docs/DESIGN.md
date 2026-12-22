@@ -101,14 +101,15 @@ modules it covers (#154, #62).
 | `rally-platform` | `rally-platform/` (collection `rally/platform`) | services with no GUI: files and watching, trash, processes, search over SQLite, paths, paper, credentials, spelling, numbers, dates and plurals | `racket/base` and the foreign interface |
 | `rally-text` | `rally-text/` | the text model: rope, changes, markers, decorations, range sets, several selections; and undo by source, for any kind of data | `racket/base` libraries only |
 | `rally-accesskit-<platform>` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built for one platform, with the licences of what is linked into it | Rust and AccessKit |
+| `rally-skia-<platform>` | `native/rally-skia/` | Skia behind Rally's own C interface, on macOS with Metal, with the licences of what is linked into it. macOS only so far | Rust and Skia |
 | `rally-platform-sqlite-<platform>` | `rally-platform/rally/platform/tools/build-sqlite.rkt` | SQLite with FTS5, built for one platform | SQLite's source |
 
-`tools/native-packages.rkt` makes the last two, for Linux and Windows from any system and for macOS on a Mac. Each puts its
-library among Racket's own as it is installed (`copy-foreign-libs`), where `host/native/accesskit.rkt` and
+`tools/native-packages.rkt` makes the last three, for Linux and Windows from any system and for macOS on a Mac. Each puts its
+library among Racket's own as it is installed (`copy-foreign-libs`), where `host/native/accesskit.rkt`, `skia/library.rkt` and
 `rally/platform/search` find it by name, after one that was built in the source folder. They are not published yet, so
 neither `rally` nor `rally-platform` depends on them (#338, #90).
 
-**Planned** (13.3, 13.5): `rally-skia-<platform>`, `rally-racket-draw`, font packages and a kit of composed controls
+**Planned** (13.3, 13.5): `rally-racket-draw`, font packages and a kit of composed controls
 (`rally-kit`, a working name). `rally` stops requiring `draw-lib` once Skia is the default and Cairo has had one more
 release.
 
@@ -128,7 +129,7 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 
 | Layer | What | Modules |
 | --- | --- | --- |
-| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/shaped-text.rkt`, `cairo/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt` |
+| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/metal.rkt`, `private/shaped-text.rkt`, `cairo/`, `skia/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt` |
 | 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, and what a text's decorations say (section 11, C2) | `property.rkt`, `drag.rkt`, `text-span.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/look-properties.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `items.rkt`, `arriving.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `private/inspection.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
@@ -418,9 +419,9 @@ so `window-answer-drag!` comes for a drop too. Over a window of the same process
 **Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes, paths, images, clips, translation, text). They draw
 nothing: each is kept as an operation of a display list, plain data. One value, a `drawing-backend`
 (`private/drawing-backend.rkt`), does everything a rasteriser does: it shapes text, lays a list on a frame, reads and writes
-pictures, and writes a PDF. `private/current-backend.rkt` says which one is in use: Cairo's (`cairo/`, the only folder that requires `racket/draw`), unless
-`RALLY_DRAWING` is `skia` or a program calls `use-drawing-backend!`. Skia's (`skia/`) turns a list into numbers for a library of
-Rally's own (`native/rally-skia`) and draws on the processor. Neither its modules nor the library are loaded until it is asked for;
+pictures, and writes a PDF. `private/current-backend.rkt` says which one is in use: on macOS Skia's where its library is, and otherwise Cairo's (`cairo/`, the only
+folder that requires `racket/draw`), unless `RALLY_DRAWING` is `cairo` or `skia` or a program calls `use-drawing-backend!`. Skia's (`skia/`) turns a list into numbers for a library of
+Rally's own (`native/rally-skia`), which draws on the processor or on the Mac's GPU. On Linux and Windows neither its modules nor the library are loaded until it is asked for;
 without the library the log says so and Cairo stays. Each element has a display list (#134): the root runs an element's painter on a
 `gfx`, keeps what it drew on the element, and replays it for as long as the element is clean, so damage
 that passes over an unchanged element runs none of its code. A painter runs again when its element was marked for
@@ -459,10 +460,18 @@ draws at that moment, so a control that changes what it draws and marks nothing 
 through `private/display-list.rkt`.
 
 A frame (`frame`, in `private/drawing-backend.rkt`) is what a window, a popup or a picture is drawn on: pixels in memory, or a
-texture on a GPU of a kind that the window backend lists in `frame-kinds` (#372). No window backend lists one yet, and Cairo makes
-pixels only. The backend's `paint` answers `#f` when a texture is lost, and the driver then goes on with pixels in memory.
+texture on a GPU of a kind that the window backend lists in `frame-kinds` (#372). Cairo makes
+pixels only. The backend's `paint` answers `#f` when a texture is lost, and so does the host's `window-present!`; the driver then
+paints all of it again in memory and goes on there.
 
-**Planned** (13.3): Skia as the default, and a few kept layers.
+On macOS the kind is `metal` (#374). Skia draws on a texture, and `host/cocoa/present.rkt` has the GPU copy the damage into the
+memory of the IOSurface that Core Animation shows, so nothing is read back and the rest of the presenter is the same for both kinds.
+The backend and the host share a device and a command queue (`private/metal.rkt`), which keeps the copy after the drawing. The
+first frame for a window decides whether the process uses the GPU, and the log says which (#375): it does not with `RALLY_GPU=off`,
+without a Metal device, or when Skia cannot use the one there is. A GPU that is lost is not tried again. Pictures, PDF, the
+headless host and a frame larger than 16,384 pixels a side are always drawn on the processor.
+
+**Planned** (13.3): Skia as the default on Linux and Windows too, and a few kept layers.
 
 **Text layout** (`text-layout.rkt`, #149). A paragraph is laid out into lines of grapheme clusters, each with its
 place, width and direction, as immutable data. The caret, a click, a selection's rectangles and a step of the arrow
@@ -476,8 +485,8 @@ keys are pure functions over that data, so they are right in any script and agre
   compared as data. It holds no colour that all its runs share; the operation does, so a new colour shapes nothing again.
 - A layout is drawn by the backend that measured it, through Pango and not through `racket/draw`'s own text drawing, which picks
   other fallback fonts and does not say where its glyphs went. In a PDF the text is text and its fonts are embedded, but on
-  macOS a word with a ligature, as the ffi of "office", is not found by a search of Cairo's (#202); Skia's has it. Skia does not
-  indent a first line yet (#377).
+  macOS a word with a ligature, as the ffi of "office", is not found by a search of Cairo's (#202); Skia's has it. Skia
+  has no first-line indent, so its library lays out such a paragraph as two, its first line and the rest (#377).
 - A flow asks a decoration source that is a procedure about blocks of 1,024 characters, once each, and answers the
   smaller ranges it needs from them: a source may read a whole line to answer, and a long line is asked about often.
 - Grapheme boundaries come from `rally-text` everywhere, not from Pango, whose rules differ in Indic scripts: the
@@ -1411,7 +1420,7 @@ section 6 "Drawing").
 - Text is data like everything else. Shaped text holds measurements any code may read and a private handle only its
   backend draws.
 - A frame is pixels: a pointer, width, height, row length and scale, in premultiplied BGRA. It may have transparent
-  areas. It can be a GPU texture instead, which no backend makes yet.
+  areas. It can be a GPU texture instead, which Skia makes on macOS.
 - No drawing call takes or returns another library's object. A test loads `rally` with a plain Racket backend and fails
   if `racket/draw` was loaded.
 - One test suite judges every backend: measured sizes, caret positions, right-to-left order, clipping and sampled
@@ -1430,8 +1439,8 @@ package, `rally-racket-draw` (#353). Icons stay names that Rally draws as outlin
 | 2 | Rally's own values replace `racket/draw` objects (done) | 0.2 |
 | 3 | Text as data | 0.2 |
 | 4 | The backend interface; Cairo moves behind it (done) | 0.2 |
-| 5 | The Skia backend, through `rally-skia`, a small Rust library with a C interface Rally defines, built for each system so users build nothing (the backend is done, on the processor; prebuilt libraries are not) | 0.3 |
-| 6 | Skia becomes the default; Cairo stays selectable for one release | 0.3 |
+| 5 | The Skia backend, through `rally-skia`, a small Rust library with a C interface Rally defines, built for each system so users build nothing (the backend is done; the Mac's libraries are packaged but not published, and there are none for Linux and Windows) | 0.3 |
+| 6 | Skia becomes the default (done on macOS, where its library is installed or built); Cairo stays selectable for one release | 0.3 |
 | 7 | Glass, then the GPU only where a measurement shows a need | 0.3 |
 
 On Linux, GTK still loads Cairo and Pango for itself.

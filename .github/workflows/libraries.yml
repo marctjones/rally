@@ -57,6 +57,11 @@ jobs:
           pip install --break-system-packages ziglang==0.17.1 cargo-zigbuild==0.25.1
           rustup component add rust-docs
           rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-gnu aarch64-pc-windows-gnullvm
+      - name: Rust's targets
+        if: matrix.name == 'macos'
+        run: |
+          rustup component add rust-docs
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - name: Build the packages
         run: |
           curl -fsSL --retry 3 -o sqlite.zip "$SQLITE_ZIP"
@@ -101,7 +106,7 @@ jobs:
           merge-multiple: true
       - name: Install this system's packages
         run: |
-          for library in rally-platform-sqlite rally-accesskit; do
+          for library in rally-platform-sqlite rally-accesskit rally-skia; do
             zip="packages/$library-${{ matrix.platform }}.zip"
             if [ -f "$zip" ]; then raco pkg install --batch "$zip"; fi
           done
@@ -133,7 +138,7 @@ jobs:
           gh release view "$RELEASE" >/dev/null 2>&1 ||
             gh release create "$RELEASE" --target "$GITHUB_SHA" --prerelease \
               --title "Prebuilt libraries, ${RELEASE#libraries-}" \
-              --notes "AccessKit (screen readers, Linux and Windows) and SQLite with FTS5 (rally/platform/search), as Racket packages. The manual says how to install them."
+              --notes "AccessKit (screen readers, Linux and Windows), Skia (drawing, macOS) and SQLite with FTS5 (rally/platform/search), as Racket packages. The manual says how to install them."
           have=$(gh release view "$RELEASE" --json assets -q '.assets[].name')
           for zip in packages/*.zip; do
             if ! grep -qxF "$(basename "$zip")" <<< "$have"; then

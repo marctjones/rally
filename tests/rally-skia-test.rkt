@@ -1,9 +1,10 @@
 #lang racket/base
 ;; The Skia backend (skia/), when its library has been built (native/rally-skia); without it, that asking for Skia leaves
 ;; Cairo in use and says why.
-(require "temp.rkt" rackunit racket/file racket/logging racket/port racket/string racket/system
+(require "temp.rkt" rackunit racket/file racket/list racket/logging racket/port racket/string racket/system
          "../draw.rkt" (submod "../gfx.rkt" recording) "../fonts.rkt" "../private/current-backend.rkt" "../private/drawing-backend.rkt")
 
+(void (use-drawing-backend! 'cairo))
 (define by-cairo (lay-out-text (list (styled-run "word" (font) "black"))))
 (void (ensure-inter!))      ; as a theme does when it is loaded
 (define said (open-output-string))
@@ -61,6 +62,25 @@
      (define office (car (text-layout-lines (words "office"))))
      (check-equal? (for/list ([c (in-vector (layout-line-clusters office))]) (list (cluster-from c) (cluster-to c))) '((0 1) (1 2) (2 3) (3 4) (4 5) (5 6)))
      (check-true (text-layout-rtl? (words "\u05E9\u05DC\u05D5\u05DD"))))
+
+   (test-case "an indent sets in the first line, or below 0 the others"
+     (define (starts indent)
+       (define l (lay-out-text (list (styled-run "one two three four five six" (font #:family "Inter" #:size 20) "black")) #:width 100 #:indent indent))
+       (map layout-line-x (take (text-layout-lines l) 2)))
+     (check-equal? (list (starts 20) (starts -20)) '((20.0 0.0) (0.0 20.0))))
+
+   (when (eq? (system-type 'os) 'macosx)
+     (test-case "a frame on the GPU, where there is one, has what is drawn on it and keeps the rest"
+       (define b (current-drawing-backend))
+       (define f ((drawing-backend-make-frame b) 10 10 1 #t '(metal)))
+       (define (paint! draw clear)
+         (define g (make-gfx 10 10 1))
+         (draw g)
+         (check-true ((drawing-backend-paint b) f (recorded g) clear)))
+       (paint! (lambda (g) (fill-rect! g "red" 0 0 10 10)) '())
+       (paint! void (list (rect 0 0 5 10)))
+       (define p ((drawing-backend-read-frame b) f))
+       (check-equal? (list (pixel p 4 4) (pixel p 5 4)) '((0 0 0 0) (255 0 0 255)))))
 
    (test-case "text that Cairo shaped is refused"
      (check-exn #rx"another drawing backend" (lambda () (render-picture 9 9 (lambda (g) (draw-text-layout! g by-cairo 0 0))))))

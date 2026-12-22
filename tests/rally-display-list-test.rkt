@@ -4,7 +4,7 @@
 ;; module private/display-list.rkt; pixels are compared only to show that a replay draws what the
 ;; painter drew.
 (require rackunit "pixels.rkt" racket/class racket/list
-         "../font.rkt" "../geom.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording) "../private/element.rkt" "../private/display-list.rkt"
+         "../font.rkt" "../geom.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording) "../private/current-backend.rkt" (only-in "../private/drawing-backend.rkt" drawing-backend-name) "../private/element.rkt" "../private/display-list.rkt"
          "../layout.rkt" "../root.rkt" "../theme.rkt" "../controls/base.rkt" "../controls/simple.rkt"
          "../elements/text-field.rkt" "../elements/scroll-area.rkt"
          "../theme/default.rkt" "../host/headless.rkt" "../text-layout.rkt" (only-in "../look.rkt" draw-label!))
@@ -178,7 +178,7 @@
   (define el (words))
   (define hl (make-headless el #:width 60 #:height 30 #:theme light-theme))
   (headless-frame! hl)
-  (check-equal? (element-kept-display-list el) `((fill-rect "white" 0 0 60 30) (text ((("Agj" ,(list 'font (car (font-families font)) (font-size font) (font-weight font)) #f)) #f auto 0 cairo) #f 4 3 "#000000")))
+  (check-equal? (element-kept-display-list el) `((fill-rect "white" 0 0 60 30) (text ((("Agj" ,(list 'font (car (font-families font)) (font-size font) (font-weight font)) #f)) #f auto 0 ,(drawing-backend-name (current-drawing-backend))) #f 4 3 "#000000")))
   (define first-pixels (pixels hl))
   (check-true (for/or ([b (in-bytes first-pixels)]) (< b 100)) "the text was drawn")
   (headless-paint-all! hl)

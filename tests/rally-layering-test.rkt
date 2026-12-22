@@ -28,6 +28,7 @@
   (hash
    "private/drawing-backend.rkt" 0
    "private/current-backend.rkt" 0
+   "private/metal.rkt" 0
    "geom.rkt" 0
    "private/renamed.rkt" 0
    "private/interface-thread.rkt" 0

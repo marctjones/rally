@@ -2999,12 +2999,16 @@ a search of one that Cairo wrote does not find a word in which letters are joine
 (define report (write-pdf 595 842 #:title "Report" (page "Summary") (page "Details")))
 (subbytes report 0 5)]}
 @defproc[(use-drawing-backend! [name (or/c 'cairo 'skia)]) symbol?]{Chooses what draws everything, and gives the name of what
-now does. It is Cairo unless this is called or the environment variable @envvar{RALLY_DRAWING} is @tt{skia}. A program chooses
+now does. Without this it is Skia on macOS, where Skia's library is there, and Cairo everywhere else; the environment variable
+@envvar{RALLY_DRAWING}, @tt{cairo} or @tt{skia}, says another. Cairo stays for one release. A program chooses
 before it opens a window, lays out text or makes a picture: text that one has laid out cannot be drawn by the other.
 
 Skia needs a library that Rally does not come with yet. @exec{cargo build --release} in Rally's folder @filepath{native/rally-skia}
 builds it, and @envvar{RALLY_SKIA_LIB} can name one that is elsewhere. When it is not there, the log says so as an error and what was
-in use stays. Skia draws OpenType features on every system. It does not indent the first line of a paragraph yet.}
+in use stays. Skia draws OpenType features on every system.
+
+On macOS Skia draws windows on the GPU when it can, and the log, at the level @racket['info], says so or why not. With the environment
+variable @envvar{RALLY_GPU} set to @tt{off} it draws on the processor. When a GPU stops working, windows go on in memory.}
 @deftogether[(@defproc[(pixels->picture [w exact-positive-integer?] [h exact-positive-integer?] [pixels bytes?]
                                         [#:scale scale (>/c 0) 1]) picture?]
               @defproc[(picture-pixels [p picture?]) (values exact-positive-integer? exact-positive-integer? bytes?)])]{From
