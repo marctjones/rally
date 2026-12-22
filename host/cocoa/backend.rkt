@@ -15,6 +15,7 @@
 ;; Instantiating this module opens AppKit, so only host/window.rkt loads it, on macOS.
 (require ffi/unsafe (only-in "../../private/current-backend.rkt" current-drawing-backend) (only-in "../../private/drawing-backend.rkt" drawing-backend-features frame-wide frame-high frame-scale)
          "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt" "print.rkt" "drag.rkt" "pasteboard.rkt" (only-in "global-keys.rkt" cocoa-global-keys) (only-in "notifications.rkt" cocoa-notifications) (only-in "tray.rkt" cocoa-tray)
+         "backdrop.rkt" (only-in "../../material.rkt" backdrop-rect backdrop-popup?)
          "../../geom.rkt" "../../system-look.rkt" "../../drag.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "../native/backend.rkt" "../native/placement.rkt" "../native/turns.rkt" "../native/frame-clock.rkt"
          (only-in ffi/unsafe/custodian register-custodian-shutdown) "secure-input.rkt")
 (provide cocoa-backend use-private-pasteboard! window-ns-view window-ns-window window-composition window-presented-argb
@@ -39,8 +40,11 @@
                 [drag-in #:mutable]        ; what the drag over it carries: a drag-data, 'own, or #f
                 [answer #:mutable]         ; what the driver last answered it, or 'asked
                 [popups #:mutable]))       ; newest first
-;; A popup: a panel that is the window's child, so it moves and hides with it. x and y are in the window's points.
-(struct popup (window ns-panel ns-view presenter [x #:mutable] [y #:mutable] [w #:mutable] [h #:mutable] [on? #:mutable]))
+;; A popup: a panel that is the window's child, so it moves and hides with it. x and y are in the window's points. The panel
+;; and its view are larger by margins, on each side; the pointer over those is at a point of the window's outside the popup.
+(struct popup (window ns-panel ns-view presenter [x #:mutable] [y #:mutable] [w #:mutable] [h #:mutable] [margins #:mutable] [on? #:mutable]))
+(define (popup-left p) (- (popup-x p) (car (popup-margins p))))    ; the corner of its view, in the window's points
+(define (popup-top p) (- (popup-y p) (cadr (popup-margins p))))
 (define (popup-presented-argb p x y) (presented-argb (popup-presenter p) x y))
 
 (define windows '())
@@ -64,7 +68,7 @@
   (define p (tell #:type _NSPoint view convertPoint: #:type _NSPoint (tell #:type _NSPoint e locationInWindow)
                   fromView: #f))
   (define pop (popup-of view))
-  (values (+ (NSPoint-x p) (if pop (popup-x pop) 0)) (+ (NSPoint-y p) (if pop (popup-y pop) 0))))
+  (values (+ (NSPoint-x p) (if pop (popup-left pop) 0)) (+ (NSPoint-y p) (if pop (popup-top pop) 0))))
 ;; The popup a view is the content of, or #f for a window's own.
 (define (popup-of view) (get-ivar view popup))
 ;; Whether a point of the window's is over its content or a popup of it.
@@ -601,7 +605,7 @@
   (with-autorelease (let ([r (room-around w)]) (values (rect-w r) (rect-h r)))))
 
 ;; It takes neither the keyboard nor the application's activation, and is shown with its first frame.
-(define (popup-open! w anchor pw ph placement direction)
+(define (popup-open! w anchor pw ph placement direction margins)
   (with-autorelease
     (define frame (make-NSRect (make-NSPoint 0.0 0.0) (make-NSSize (exact->inexact pw) (exact->inexact ph))))
     (define panel (tell (tell NSPanel alloc)
@@ -617,20 +621,21 @@
     (tellv panel setMovable: #:type _BOOL #f)
     (tellv panel setAcceptsMouseMovedEvents: #:type _BOOL #t)
     (define view (add-view! panel frame))
-    (define p (popup w panel view (make-presenter view) 0 0 pw ph #f))
+    (define p (popup w panel view (make-presenter view) 0 0 pw ph margins #f))
     (set-ivar! view owner w)
     (set-ivar! view popup p)
     (set-window-popups! w (cons p (window-popups w)))
-    (popup-place! p anchor pw ph placement direction)
+    (popup-place! p anchor pw ph placement direction margins)
     p))
-(define (popup-place! p anchor pw ph placement direction)
+(define (popup-place! p anchor pw ph placement direction margins)
   (with-autorelease
     (define w (popup-window p))
     (define-values (x y) (popup-position anchor pw ph (room-around w) #:placement placement #:direction direction))
-    (set-popup-x! p x) (set-popup-y! p y) (set-popup-w! p pw) (set-popup-h! p ph)
-    (define corner (on-screen w x (+ y ph)))
+    (set-popup-x! p x) (set-popup-y! p y) (set-popup-w! p pw) (set-popup-h! p ph) (set-popup-margins! p margins)
+    (define-values (left top right bottom) (apply values margins))
+    (define corner (on-screen w (- x left) (+ y ph bottom)))
     (tellv (popup-ns-panel p) setFrame: #:type _NSRect
-           (make-NSRect corner (make-NSSize (exact->inexact pw) (exact->inexact ph))) display: #:type _BOOL #f)))
+           (make-NSRect corner (make-NSSize (exact->inexact (+ pw left right)) (exact->inexact (+ ph top bottom)))) display: #:type _BOOL #f)))
 (define (popup-present! p f damage)
   (with-autorelease
     (define shown? (present-frame! (popup-presenter p) f damage))
@@ -650,6 +655,17 @@
       (tellv panel close)
       (release-presenter! (popup-presenter p))
       (tellv panel release))))
+
+;; What a backdrop of w's lies behind: the window, or the popup that holds the middle of it.
+(define (place-of-backdrop w b)
+  (define r (backdrop-rect b))
+  (define-values (mx my) (values (+ (rect-x r) (/ (rect-w r) 2)) (+ (rect-y r) (/ (rect-h r) 2))))
+  (define p
+    (and (backdrop-popup? b)
+         (findf (lambda (p) (rect-contains? (rect (popup-x p) (popup-y p) (popup-w p) (popup-h p)) mx my)) (window-popups w))))
+  (cond [p (values (popup-ns-panel p) (popup-ns-view p) (popup-left p) (popup-top p))]
+        [(or (window-closed? w) (backdrop-popup? b)) (values #f #f #f #f)]
+        [else (values (window-ns-window w) (window-ns-view w) 0 0)]))
 
 ;; Each window has a clock of its own, since two may be on displays that refresh at different rates.
 (define (request-frame! w) (unless (window-closed? w) (clock-request! (window-clock w) w)))
@@ -860,4 +876,5 @@
                (tellv (window-ns-window w) setRepresentedURL: (and path (tell NSURL fileURLWithPath: #:type _NSString path)))))
            resize! set-secure-input!
            (list cocoa-clipboard cocoa-global-keys cocoa-notifications cocoa-tray
+                 (make-cocoa-backdrops place-of-backdrop)
                  (cocoa-print-service queue-event! (lambda (w) (and (not (window-closed? w)) (window-ns-window w)))))))

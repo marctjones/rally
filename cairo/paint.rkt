@@ -47,6 +47,7 @@
        (define-values (x y w h) (box-at op 1))
        (fill-with! dc (at 8) x y w h)
        (send dc draw-rounded-rectangle x y w h (at 5))]
+      [(clear) (define-values (x y w h) (box-at op 1)) (clear-area! dc (rect x y w h))]
       [(clip) (define-values (x y w h) (box-at op 1)) (paint-clipped! dc x y w h (at 5) clip)]
       [(translate)
        (define-values (ox oy) (send dc get-origin))

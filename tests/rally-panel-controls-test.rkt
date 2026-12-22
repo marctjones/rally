@@ -121,6 +121,18 @@
   (check-true (>= (rect-y (element-absolute-bounds lib)) (rect-bottom (element-absolute-bounds (tabs-strip t)))) "below the strip")
   (check-equal? (rect-w (element-bounds lib)) 400))
 
+(test-case "tabs: the strip has its own style, and choosing a tab moves no other (#378)"
+  (define t (tabs (list (tab "Illustrations" (text "1")) (tab "Mmmmmmmmmm" (text "2")))))
+  (define hl (make-headless (column t) #:width 400 #:height 200 #:theme light-theme))
+  (headless-frame! hl)
+  (define strip (tabs-strip t))
+  (check-eq? (property strip 'style) 'tab-list)
+  (define before (size-w (intrinsic-size strip)))
+  (root-focus! (headless-root hl) strip)
+  (headless-key! hl 'right)
+  (check-equal? (tabs-selected t) 1)
+  (check-equal? (size-w (intrinsic-size strip)) before))
+
 (test-case "tabs: a click on a label chooses it; a page's controls take the pointer below"
   (define clicked #f)
   (define t (tabs (list (tab "One" (column (button "Inside" #:action (lambda () (set! clicked #t)))))

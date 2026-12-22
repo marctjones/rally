@@ -100,7 +100,7 @@ modules it covers (#154, #62).
 | `rally` | the repository root (collection `rally`) | the toolkit | `base`, `draw-lib`, the text package, the platform services |
 | `rally-platform` | `rally-platform/` (collection `rally/platform`) | services with no GUI: files and watching, trash, processes, search over SQLite, paths, paper, credentials, spelling, numbers, dates and plurals | `racket/base` and the foreign interface |
 | `rally-text` | `rally-text/` | the text model: rope, changes, markers, decorations, range sets, several selections; and undo by source, for any kind of data | `racket/base` libraries only |
-| `rally-kit` | `rally-kit/` | controls made of Rally's parts: the command palette, badges, cards and more. All may change | the public modules of `rally` only |
+| `rally-kit` | `rally-kit/` | controls made of Rally's parts: the command palette, badges, cards, a console and more. All may change | the public modules of `rally` only |
 | `rally-racket-draw` | `rally-racket-draw/` | what Racket's own libraries make: `pict-view`, `plot-view`, and `lang-source`, which colours `#lang` code. All may change | the public modules of `rally`, `racket/draw`, `pict-lib`, `plot-lib`, `syntax-color-lib` |
 | `rally-accesskit-<platform>` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built for one platform, with the licences of what is linked into it | Rust and AccessKit |
 | `rally-skia-<platform>` | `native/rally-skia/` | Skia behind Rally's own C interface, on macOS with Metal, with the licences of what is linked into it. macOS only so far | Rust and Skia |
@@ -381,7 +381,8 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
 - A recorded list has both as operations (`shadow` and `opacity`), so a later backend draws them its own way.
 - High contrast has no shadow and plain outlines, by its effects and not by a test in a painter. The default theme uses
   them lightly: an outline for buttons, a shadow for menus, lists in popups and tooltips. One rule in a theme turns a
-  popup's shadow off, for when a system's window throws its own (#253).
+  popup's shadow off. A popup on a native window of its own has it too: that window is larger than the popup by the
+  shadow's reach, and the backend leaves those margins out of the popup's place and its input (#330).
 - A transition may cover them ("Motion" below). A gradient is in the look a painter reads, like any colour. The root draws
   shadows and opacity itself, so it moves them itself, with the same step (`private/on-the-way.rkt`), and runs no painter
   for it.
@@ -408,6 +409,12 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   background; `theme-value` of a material is its fallback, so a painter that knows nothing of glass is right too.
 - Glass reads what the frame holds, so damage that meets a pane, or three sigma round it, grows to all of that (`with-glass`).
   Glass in a group or a layer finds only what is drawn in that. The default theme has it behind a dialog only.
+- A material that is a name is the system's, of what is behind the window. It is a host service (`host/backdrop.rkt`): the
+  root clears the element's box in the frame, whatever was painted there (operation `clear`, a backend's feature), and after
+  each layout tells the host the boxes when they changed. macOS lays an `NSVisualEffectView` under each. An overlay inside
+  the window has the fallback, since a hole to the desktop over the window's own content would look broken; so the default
+  theme leaves menus plain, which would otherwise look one way inside the window and another past its edge, and has a
+  style `'sidebar` for a program's panels. Windows waits for a way to present with transparency, Linux for GTK.
 
 **Input** (`input.rkt`): host-neutral transparent structs: `pointer-event`, `wheel-event`, `gesture-event`, `key-event`,
 `focus-event`, `text-event` (an input method's composition or commit), `edit-event` (Copy, Paste, Undo and the like,
@@ -857,7 +864,11 @@ the default is the native host of the OS. Only the chosen host's modules are ins
   (`set-clipboard!`, `request-clipboard`, `request-clipboard-forms`). A part's value may be a procedure, called only when the
   form is wanted. A `clipboard` is three procedures that never wait (#61) and is a host service: `current-clipboard` is the
   backend's once the driver has started it, and in memory in a tree with no window; one a program sets itself wins. macOS
-  has every form; GTK and Win32 plain text so far.
+  has every form; so have GTK (`host/gtk/clip.rkt`, whose drags
+  carry the same) and Win32 (`host/win32/clip.rkt`; its drags are #311). `host/native/clip-parts.rkt` is what they share:
+  a clip's values are made before the system is touched, since a program that quits would lose what is made only when
+  asked for. A drop on GTK is finished once the forms its target asked for have been read, as the other program stops
+  answering then.
 - Services: `set-menu-bar!` (native on macOS, drawn elsewhere), `request-clipboard-text`, `set-clipboard-text!`,
   `choose-file`, `ask-choice`, `wait-for-answer`, `system-appearance`. Headless answers come from parameters such
   as `current-file-choice` and `current-choice-answer`.

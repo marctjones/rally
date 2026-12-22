@@ -68,9 +68,14 @@ a dialog only, where there is no text on it.
 
 @defproc[(material [source (or/c 'window 'sidebar 'menu 'popover 'hud 'titlebar (listof (or/c blur? saturate? tint?)))]
                    [#:fallback fallback (or/c #f symbol? color/c gradient?)]) material?]{Glass made with filters, each kind once at
-most: a blur, then a saturation, then a tint, in whatever order they are given. A name in place of the filters is the
-system's own glass, over what is behind the window; until a host has it, that shows the fallback. A fallback of @racket[#f] is
-nothing at all.}
+most: a blur, then a saturation, then a tint, in whatever order they are given. A fallback of @racket[#f] is nothing at all.
+
+A name in place of the filters is the system's own glass, over what is behind the window, which only macOS has so far:
+elsewhere it is the fallback. The system says how it looks and keeps text on it readable. It belongs in the window's own
+content or in a popup that reaches past the window; anywhere else it would look like a hole in the window, so there too it is the
+fallback. In the window its corners are square. The default theme has the element style @racket['sidebar] for a panel of
+the program's own:
+@racketblock[(row (column #:style 'sidebar #:width 200 _places) _document)]}
 @deftogether[(@defproc[(material? [v any/c]) boolean?]
               @defproc[(material-source [m material?]) (or/c symbol? (listof filter-value?))]
               @defproc[(material-fallback [m material?]) (or/c #f symbol? color/c gradient?)]

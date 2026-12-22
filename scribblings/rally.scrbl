@@ -563,7 +563,9 @@ icon by name, or a picture. Decorative to assistive technology unless it has a @
 @constructor-entry[(rally/elements/image canvas) #:content (draw) ([draw (or/c #f (-> gfx? real? real? hash? any))])
                    element?]{Runs @racket[(draw g w h look)] to paint its box. With @racket[on-pointer], it
 takes the pointer events over it, in its own coordinates; with @racket[on-key], it can take the
-focus and receives its keys. A ring just inside the box shows that it has the focus; give @racket[#:focus-ring? #f]
+focus and receives its keys: it answers @racket[#f] for a key it did not use, which then does what it does in the
+window. Tab and Shift-Tab go on to the next and the previous control unless it answers @racket[#t] itself, so that the keyboard
+can always leave a canvas that has no use for them. A ring just inside the box shows that it has the focus; give @racket[#:focus-ring? #f]
 when the drawing shows that itself. Without a @racket[#:width] and @racket[#:height] it is 16 by 16 or, with
 @racket[#:aspect], as high as its element style's @racket[control-height] and that many times as wide, so that a theme sizes it.}
 @constructor-entry[(rally/elements/image icon) #:content (picture) ([name (or/c icon-name? signal?)])
@@ -1965,8 +1967,8 @@ What an application uses to open windows and to ask the system for things. The o
 @deftech{host}: @racket['cocoa] on macOS, @racket['gtk] (GTK 4) on Linux and @racket['win32] on Windows, each the
 default there, and @racket['headless], which has no windows on a screen and is for tests of an application. The
 environment variable @envvar{RALLY_HOST} names another than the default. The host is chosen when one is first used,
-and only its modules are loaded. The native hosts on macOS and Windows cannot run in a process that has loaded
-@tt{racket/gui}, and say so.
+and only its modules are loaded. No native host can run in a process that has loaded @tt{racket/gui}, and each
+says so.
 
 The first window starts Rally's loop on a thread of its own, the @deftech{interface thread}. A window lives from
 @racket[open-window] on, while the program goes on: at a prompt of @exec{racket}, which stays free, or in a server. Everything a
@@ -4424,10 +4426,14 @@ It has the theme and the direction of @racket[from], the element it opens for.}
 @defproc[(root-dismiss-overlays! [r root?]) void?]{Closes every menu, list of suggestions and tooltip so, as when the person turns
 to another window.}
 @defstruct*[popup-host ([room (-> (values real? real?))]
-                        [place! (-> element? rect? real? real? symbol? (or/c 'ltr 'rtl) (values real? real?))]
+                        [place! (-> element? rect? real? real? symbol? (or/c 'ltr 'rtl)
+                                    (list/c exact-nonnegative-integer? exact-nonnegative-integer?
+                                            exact-nonnegative-integer? exact-nonnegative-integer?)
+                                    (values real? real?))]
                         [close! (-> element? any)])]{What a window host gives a root so that overlays may reach past the window's
 edge, on native windows of their own. @racket[room] is the largest that one may be. @racket[place!] is called in each frame for an
-overlay that has one, with its anchor, its size, its placement and its direction; it opens the native window the first time, and
+overlay that has one, with its anchor, its size, its placement, its direction and its margins, which are how far its shadow
+reaches on the left, above, on the right and below; it opens the native window, larger by those, the first time, and
 answers where the overlay is, in the window's coordinates. An overlay gets one when it does not fit in the window on its own side
 of its anchor, or is above another that has one, and keeps it until it closes. It stays an overlay of the root, so the pointer
 over it is reported as the window's, at places outside the window.}
@@ -4435,7 +4441,7 @@ over it is reported as the window's, at places outside the window.}
               @defproc[(root-popup-damage [r root?]) (listof (cons/c element? (listof rect?)))]
               @defproc[(root-paint-popup! [r root?] [el element?] [frame frame?] [damage (listof rect?)]) boolean?])]{Gives a root its popup
 host; what the last @racket[root-frame!] found changed in the overlays that are on a native window; and painting one of them, on
-a frame whose corner is the overlay's. @racket[root-paint!] leaves those out.}
+a frame that has the overlay and its margins. @racket[root-paint!] leaves those out.}
 @deftogether[(@defproc[(root-close-overlay! [r root?] [el element?]) any]
               @defproc[(root-overlays [r root?]) (listof element?)])]{Closes one, which gives the focus back if it had it, and does
 not call its @racket[on-dismiss]; and those that are open.}
@@ -5334,14 +5340,19 @@ keyboard, no other program should see the keys and no input method learn them, a
 loses the keyboard. It is @racket[#f] where a system has no such thing.}]}
 
 @defstruct*[popup-surfaces ([room (-> any/c (values real? real?))]
-                            [open! (-> any/c rect? real? real? (or/c 'below 'right 'pointer) (or/c 'ltr 'rtl) any/c)]
-                            [place! (-> any/c rect? real? real? (or/c 'below 'right 'pointer) (or/c 'ltr 'rtl) any)]
+                            [open! (-> any/c rect? real? real? (or/c 'below 'right 'pointer) (or/c 'ltr 'rtl)
+                                       (list/c exact-nonnegative-integer? exact-nonnegative-integer?
+                                               exact-nonnegative-integer? exact-nonnegative-integer?) any/c)]
+                            [place! (-> any/c rect? real? real? (or/c 'below 'right 'pointer) (or/c 'ltr 'rtl)
+                                        (list/c exact-nonnegative-integer? exact-nonnegative-integer?
+                                                exact-nonnegative-integer? exact-nonnegative-integer?) any)]
                             [position (-> any/c (values real? real?))]
                             [present! (-> any/c frame? (listof rect?) any)]
                             [close! (-> any/c any)])]{Small native windows without a frame, each belonging to a window. They never take the
 keyboard. @racket[room] is given a window, and answers the largest that a popup of it may be. @racket[open!] is given a window, an
-anchor, a size, a placement and a direction, as @racket[popup-position] takes them, and answers the popup; @racket[place!] moves
-and resizes it. @racket[position] says where it is by now, since on Wayland only the compositor decides. All places are in the
+anchor, a size, a placement and a direction, as @racket[popup-position] takes them, and margins, and answers the popup;
+@racket[place!] moves and resizes it. The native window is larger than the popup by the margins, left, top, right and bottom,
+which are for its shadow: they count for no place, and the pointer over them is not over the popup. @racket[position] says where it is by now, since on Wayland only the compositor decides. All places are in the
 window's points. @racket[present!] is as @racket[window-present!], with a frame that is transparent at the corners. The pointer
 over a popup is reported as the window's, at the place it has there. A window closes its popups, and closing one twice does
 nothing.}

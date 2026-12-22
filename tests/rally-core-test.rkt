@@ -377,6 +377,22 @@
   (headless-key! hl #\a)
   (check-equal? (car got) #\a))
 
+(test-case "canvas: Tab leaves it unless its on-key answers #t, and a key it answers #f for goes on (#379)"
+  (define answer (void))
+  (define c (canvas (lambda (g w h look) (void)) #:width 40 #:height 20 #:on-key (lambda (e) answer)))
+  (define f (text-field ""))
+  (define hl (make-headless (column c f) #:theme light-theme))
+  (define r (headless-root hl))
+  (root-focus! r c)
+  (check-true (root-key! r 'key-down 'tab))
+  (check-eq? (root-focused r) f "an answer that says nothing keeps no Tab")
+  (root-focus! r c)
+  (set! answer #t)
+  (check-true (root-key! r 'key-down 'tab))
+  (check-eq? (root-focused r) c "the canvas used it")
+  (set! answer #f)
+  (check-false (root-key! r 'key-down #\a) "a key it did not use is not taken"))
+
 (test-case "keys: an element's own #:keys win over what it does with the key by itself"
   (define moved '())
   (define f (text-field "abc" #:keys (hash 'down (lambda () (set! moved (cons 'down moved)))

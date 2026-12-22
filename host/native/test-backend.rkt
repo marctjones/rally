@@ -25,7 +25,8 @@
 ;;   smallest size, as a person's resizing does.
 ;;   #:edited-mark?: whether it has a mark of its own for unsaved changes (default #f, so the title has it)
 ;;            (control 'popups h)     its open popups, oldest first; 'presents takes one of them too
-;;            (control 'popup-place p) (list x y w h), in the window's points
+;;            (control 'popup-place p) (list x y w h), in the window's points, without its margins
+;;            (control 'popup-margins p) (list left top right bottom)
 ;;   #:popups?: whether it has popups of its own, placed in the work area of the window's display; default #f, so that a
 ;;   program's tests see menus in the window
 ;;   #:secure-input!: what the window-set-secure-input! of the backend is, or #f (the default)
@@ -35,7 +36,7 @@
 ;;   current-file-choice: what a file dialog answers, a procedure
 ;;       (mode title directory name filters multiple? -> (listof path-string) or #f); default: cancelled
 ;;   current-choice-answer: what an alert answers, (message buttons -> index or #f); default: dismissed
-(require racket/contract/base racket/list (only-in "../service.rkt" host-service?) "../print-service.rkt" (only-in "../../clipboard.rkt" memory-clipboard) (only-in "../global-keys.rkt" memory-global-keys) (only-in "../notifications.rkt" memory-notifications) (only-in "../tray.rkt" memory-tray) "backend.rkt" "placement.rkt" "../../geom.rkt" "../../system-look.rkt")
+(require racket/contract/base racket/list (only-in "../service.rkt" host-service?) "../print-service.rkt" (only-in "../../clipboard.rkt" memory-clipboard) (only-in "../global-keys.rkt" memory-global-keys) (only-in "../notifications.rkt" memory-notifications) (only-in "../tray.rkt" memory-tray) "backend.rkt" "placement.rkt" (only-in "../backdrop.rkt" memory-backdrops) "../../geom.rkt" "../../system-look.rkt")
 (define current-file-choice (make-parameter (lambda (mode title dir name filters multiple?) #f)))
 (define current-choice-answer (make-parameter (lambda (message buttons) #f)))
 (provide current-file-choice current-choice-answer
@@ -60,7 +61,8 @@
 (define (make-test-backend #:scale [scale0 1] #:appearance [look (make-system-look)] #:accessibility? [a11y? #t]
                            #:screens [screens (list (host-screen 0 0 1440 900 scale0 (rect 0 0 1440 900)))]
                            #:popups? [popups? #f] #:edited-mark? [mark? #f] #:secure-input! [secure-input! #f]
-                           #:services [services (list (memory-clipboard) (stand-in-print-service) (memory-global-keys) (memory-notifications) (memory-tray))])
+                           #:services [services (list (memory-clipboard) (stand-in-print-service) (memory-global-keys) (memory-notifications) (memory-tray)
+                                                      (let-values ([(service shown) (memory-backdrops)]) service))])
   (define pops '())   ; the open popups, oldest first
   (define queue '())
   (define sema (make-semaphore 0))
@@ -93,7 +95,7 @@
     (define work (host-screen-work (list-ref screens (twin-screen t))))
     (rect-translate work (- (or (twin-x t) 0)) (- (or (twin-y t) 0))))
   (define (pop-place p)
-    (define-values (anchor w h placement direction) (apply values (pop-asked p)))
+    (define-values (anchor w h placement direction margins) (apply values (pop-asked p)))
     (define-values (x y) (popup-position anchor w h (room-around (pop-window p)) #:placement placement #:direction direction))
     (list x y w h))
   (define surfaces
@@ -177,6 +179,7 @@
       [(presents) (if (pop? (car args)) (pop-presents (car args)) (twin-presents (car args)))]
       [(popups) (filter (lambda (p) (eq? (pop-window p) (car args))) pops)]
       [(popup-place) (pop-place (car args))]
+      [(popup-margins) (last (pop-asked (car args)))]
       [(title) (twin-title (car args))]
       [(edited?) (twin-edited? (car args))]
       [(file) (twin-file (car args))]

@@ -125,6 +125,7 @@
   ("text-flow.rkt" internal)
   ("host/print-service.rkt" internal)   ; the print service (#283): host/print.rkt is what a program calls
   ("clipboard.rkt" rally may-change)       ; what is copied, in several forms (#43): new
+  ("host/backdrop.rkt" internal)        ; the system's glass, which a material names (#262)
   ("host/service.rkt" internal)         ; host services as values (#38): for a service's own module
   ("platform-lib.rkt" internal)         ; rally-platform's services, for Rally's own modules
   ("cairo/" internal)
@@ -177,7 +178,7 @@
   ;; windows: what only a test uses
   ("host/native/watchdog.rkt" "watchdog(\\?|-.*!)$|^make-" internal)
   ("host/print.rkt" "^current-print-answer$" rally/test may-change)
-  ("clipboard.rkt" "^(text-clipboard|clip-part[?])$" internal)
+  ("clipboard.rkt" "^clip-part[?]$" internal)
   ("input.rkt" "clipboard" rally/element rally/test may-change)   ; the clipboard has forms now (#43)
   ("clipboard.rkt" "^set-system-clipboard!$" internal)
   ("drag.rkt" "^(arriving-drag-data|drag-data-clip)$" internal)   ; a host makes the one and hands out the other
@@ -188,7 +189,7 @@
   ;; a root: an application focuses and asks for the root; the rest is for element authors and tests
   ("root.rkt" "^(root-focused|element-root-of|root[?])$" rally rally/element rally/test settled)
   ("moving.rkt" "^(motion-value!|motion-takes-time[?])$" internal)
-  ("root.rkt" "^(element-may-move[?]|root-accessibility-dirty[?]|set-root-accessibility-dirty[?]!|all-roots|set-context-menu-maker!|root-set-drag-out!|element-shown-bounds)$" internal)
+  ("root.rkt" "^(element-may-move[?]|root-accessibility-dirty[?]|set-root-accessibility-dirty[?]!|all-roots|set-context-menu-maker!|root-set-drag-out!|root-set-backdrops!|element-shown-bounds)$" internal)
   ("root.rkt" "^(root-current-theme|root-renew-theme!|set-root-theme-maker!|set-root-made-hook!|root-watch!|root-damage!|(struct:)?(window-watcher|frame-work).*)$" internal)   ; reload.rkt's and inspector.rkt's
   ;; an element: what an application uses of one
   ("element.rkt" "^(while-attached!|element[?]|property|set-property!|inputs|element-children|set-children!|append-child!|insert-child!|remove-child!|invalidate!)$" rally rally/element settled)
@@ -219,7 +220,7 @@
   ("keys.rkt" "^(key/c|named-keys|sign[?]|key-chord|pressed-chord|key-lookup|keymap-lookup|key-mods-on)$" rally/element settled)
   ("words.rkt" "^word$" internal)
   ("theme.rkt" "^(theme-control-rules|theme-style-names|has-theme-source[?]|theme-value)$" rally/element settled)
-  ("material.rkt" "^(material-(shown|glass)|map-material)$" internal)
+  ("material.rkt" "^(material-(shown|glass)|map-material|backdrop.*|struct:backdrop)$" internal)
   ("effect.rkt" "^(filters-(opacity|reach|matrix)|picture-filters|matrix-(point|inverse|box)|filter-(alike[?]|at-rest))$" internal)
   ("motion.rkt" "^easing-span$" internal)
   ("motion.rkt" "^(interpolate|prop:interpolate|mixable[?]|ease|transition-for|transition-value/c|transition-(duration|easing|of)|cubic-bezier-[xy][12])$" rally/element may-change)

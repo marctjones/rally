@@ -14,8 +14,11 @@
 ;;       #:plain? the person asks for high contrast or for less transparency; #:system the system's materials the host has,
 ;;       by name; #:blurs? the drawing backend blurs what is there; #:slow? the window's frames took too long with glass in them
 ;;   (material-glass m)  -> sigma, saturation and tint, a colour or a role's name with its amount, as three values
+;;   (backdrop name rect radius dark? popup?)   where the host is to lay a material of the system's (host/backdrop.rkt): rect in
+;;       the window's points; radius of its corners; dark? for a dark theme, whatever the system's own look; popup?: behind the
+;;       host's popup that is there, and not behind the window
 ;;   (map-material m of-colour of-fallback)   m with the tint's colour and the fallback as these make them
-(require racket/contract/base racket/list "color.rkt" "effect.rkt" "paint.rkt")
+(require racket/contract/base racket/list "color.rkt" "effect.rkt" "geom.rkt" "paint.rkt")
 (define system-materials '(window sidebar menu popover hud titlebar))
 (define system-material/c (apply or/c system-materials))
 (define glass-kinds (list blur? saturate? tint?))
@@ -33,9 +36,11 @@
   [material-fallback (-> material? fallback/c)]
   [material-shown (-> material? #:plain? any/c #:system (listof symbol?) #:blurs? any/c #:slow? any/c (or/c 'system 'glass 'plain))]
   [material-glass (-> (and/c material? (lambda (m) (list? (material-source m)))) (values (>=/c 0) (>=/c 0) tint?))]
+  [struct backdrop ([name system-material/c] [rect rect?] [radius (>=/c 0)] [dark? boolean?] [popup? boolean?])]
   [map-material (-> material? (-> (or/c symbol? color/c) (or/c symbol? color/c)) (-> fallback/c fallback/c) material?)]))
 
 (struct material (source fallback) #:transparent)
+(struct backdrop (name rect radius dark? popup?) #:transparent)
 (define (make-material source #:fallback fallback) (material source fallback))
 
 (define (material-shown m #:plain? plain? #:system system #:blurs? blurs? #:slow? slow?)
