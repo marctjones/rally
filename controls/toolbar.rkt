@@ -24,10 +24,12 @@
          "../action.rkt" (only-in "../menu-bar.rkt" menu-separator? menu-label-text submenu*? submenu*-label submenu*-items
                                    submenu*-enabled?)
          (only-in "../root.rkt" element-root-of root-open-overlay!) (only-in "menu.rkt" menu)
-         "../signal.rkt" "../words.rkt" "../elements/image.rkt" "../elements/button.rkt" "../elements/toolbar-panel.rkt" "icon-button.rkt" "base.rkt")
-(provide toolbar
+         "../signal.rkt" "../words.rkt" "../elements/image.rkt" "../elements/button.rkt" "../elements/toolbar-panel.rkt" "icon-button.rkt" "../style.rkt" "base.rkt")
+(provide toolbar toolbar-style-names
          (contract-out [toolbar? (-> any/c boolean?)]
                        [toolbar-separator (->* () (#:orientation (or/c 'vertical 'horizontal)) element?)]))
+
+(define-style-names toolbar #:parts (band))
 
 ;; The band: a toolbar's line is on its bottom edge, a status bar's on its top.
 (define (draw-band el g w h)

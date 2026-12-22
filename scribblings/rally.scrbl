@@ -340,7 +340,7 @@ that gives one. When what the procedure gives has changed, call @racket[root-set
                      [#:metrics metrics (hash/c symbol? real?) (hasheq)]
                      [#:type type (hash/c symbol? font?) (hasheq)]
                      [#:axes axes (hash/c symbol? any/c) (hasheq)]
-                     [#:controls controls (hash/c symbol? list?) (hasheq)]
+                     [#:controls controls (hash/c symbol? (listof style-rule?)) (hasheq)]
                      [#:text-styles text-styles (hash/c symbol? text-style?) (hasheq)]
                      [#:effects effects (hash/c symbol? (or/c symbol? color/c gradient? shadow? (listof shadow?))) (hasheq)])
          theme?]{A theme from its
@@ -348,10 +348,14 @@ parts. @racket[controls] gives each element type's rules (@racket[element-style]
 @racket[effects] names what an element style may name where one colour is not enough: gradients, for a
 @racket[background] or a @racket[border], and shadows. A role in them, or in place of one, is this theme's.
 Metrics, axes and text styles go over the defaults below. Most applications
-change one of @racketmodname[rally]'s with @racket[theme-refine].}
-@deftogether[(@defproc[(theme-refine [t theme?] [type-name symbol?] [rules list?]) theme?]
-              @defproc[(theme-set-control [t theme?] [type-name symbol?] [rules list?]) theme?])]{@racket[t] with more rules for
-one element type, which win over its own, or with others in place of its own.}
+change one of @racketmodname[rally]'s with @racket[theme-refine].
+
+Every role, metric, type role and effect that the rules name, and every role in the effects, must be one that the theme has. An
+error names the one that is not, with those there are.}
+@deftogether[(@defproc[(theme-refine [t theme?] [type-name symbol?] [rules (listof style-rule?)]) theme?]
+              @defproc[(theme-set-control [t theme?] [type-name symbol?] [rules (listof style-rule?)]) theme?])]{@racket[t] with more rules for
+one element type, which win over its own, or with others in place of its own. The names in them are checked as
+@racket[make-theme] checks them.}
 @deftogether[(@defproc[(theme-color [t theme?] [role symbol?]) color/c]
               @defproc[(theme-font [t theme?]) font?]
               @defproc[(theme-bold-font [t theme?]) font?]
@@ -404,7 +408,7 @@ person chose. A program that changes only a part of the theme starts from this o
 @racket[(open-window view #:follow-appearance (lambda (look) (theme-refine (system-theme look) 'button _rules)))].}
 @deftogether[(@defthing[light-theme theme?] @defthing[dark-theme theme?] @defthing[high-contrast-theme theme?])]{It, with the
 default accent, compact, for this system.}
-@defthing[default-control-themes (hash/c symbol? list?)]{Its rules for each element type, by the type's name, to give
+@defthing[default-control-themes (hash/c symbol? (listof style-rule?))]{Its rules for each element type, by the type's name, to give
 @racket[make-theme] as @racket[#:controls].}
 @defthing[semantic-roles (listof symbol?)]{The colours that each of these themes has.}
 @defthing[effect-names (listof symbol?)]{The effects that each has: @racket['control-line], the outline of a button;
@@ -2550,6 +2554,8 @@ The selection can be dragged, and dropped text goes in where the pointer is, as 
 program's own edits are kept out of undo with @tt{add-to-history-annotation} (@tt{rally-text}): Undo then takes back what the
 person did and leaves the program's. A new @racket[text-document], for another text, starts with nothing to undo.}
 @defproc[(text-view? [v any/c]) boolean?]{Whether @racket[v] is a text view.}
+@defidform[text-view-style-names]{For @racket[element-style]'s @racket[#:for] (@secref["style-names"]): the parts @racket[selection]
+and @racket[scroll-bar].}
 @deftogether[(@defproc[(text-view-document [view text-view?]) editor-state?]
               @defproc[(text-view-selection [view text-view?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]
               @defproc[(text-view-state-of [view text-view?]) text-view-state?])]{What the view shows now. The selection
@@ -3315,7 +3321,8 @@ layout or input, is defined with @racket[define-element]; do that when no compos
                             (code:line #:drag (lambda (el x y) drag)) (code:line #:drop (lambda (el) target))
                             (code:line #:paint-over (el g w h . -> . any))
                             (code:line #:outline (lambda (el w h) rect))
-                            (code:line #:overflow (lambda (el) distance))])]{
+                            (code:line #:overflow (lambda (el) distance))
+                            (code:line #:style-names (declared ...))])]{
 Defines the constructor @racket[name], the predicate @racketidfont{name?} and the descriptor
 @racketidfont{name-type}. An element that shows text or rows must give @racket[#:semantics].
 
@@ -3357,6 +3364,11 @@ it shows only on the sides where the element's own bounds end inside that contai
 @racket[#:drag] and @racket[#:drop] are for a type that drags or takes something by itself, as a dock's tabs do
 (@secref["drag"]). They give a @racket[drag] and a @racket[drop-target], or @racket[#f]. The keywords of the same names, which every
 element has, come first. An element that follows a held pointer in its own @racket[#:on-event] calls @racket[claim-press!].
+
+@racket[#:style-names] declares what an element style for the type may name besides what every style may, as
+@racket[define-style-names] does: @racket[(#:parts (knob track) #:states (open) #:properties (needle))]. A misspelt one in
+@racket[(element-style #:for @#,racketvarfont{name} ...)] is then a syntax error. It defines
+@racketidfont{name-style-names}, which a module provides beside @racket[name].
 
 @racket[#:edits] is for an element that edits text: the standard editing commands it takes, as an @racket[edits/c], by
 which menus show Copy, Undo and the like as enabled or grey. Its @racket[#:on-event] gets an @racket[edit-event] for each
@@ -3674,20 +3686,31 @@ An element or a row as a host's adapter reads it.}
 How an element type looks is an ordered list of rules. A rule matches on the element's states, a part
 and a style class, and the last match wins.
 
-@defform[(element-style own ... clause ...)
-         #:grammar ([own (code:line #:with-states (state ...)) (code:line #:with-properties (property ...))
-                         (code:line #:with-names (name ...))]
+@defform[(element-style maybe-for clause ...)
+         #:grammar ([maybe-for (code:line) (code:line #:for name)]
                     [clause [match ... property value ...]]
                     [match (code:line #:states (state ...)) (code:line #:part part) (code:line #:class class)])]{
-A list of rules. A quoted @racket[value] is a name of the theme's: a colour role, a metric, a type
-role or an effect. States, properties and theme names are checked when the module is compiled; names of your own
-are declared first. The properties are those of a @tech{look}, those of every element that a style may set, and
-@racket['transition] (@secref["motion"]).}
-@defform[(define-element-style name own ... clause ...)]{Defines @racket[name] as
-@racket[(element-style own ... clause ...)].}
+A list of rules. States, parts and properties are checked when the module is compiled. Every style may name the states
+@racket[hover], @racket[pressed], @racket[focused], @racket[focus-visible], @racket[disabled], @racket[drop-target] and
+@racket[menu] (its context menu is open), and the properties of a @tech{look}, @racket[opacity], @racket[shadow], @racket[shadow-radius]
+and @racket[transition] (@secref["motion"]). With @racket[#:for] it may also name the parts, states and properties that the element
+type or the control @racket[name] declares (@secref["style-names"]).
+
+A quoted @racket[value] is a name of the theme's: a colour role, a metric, a type role or an effect. The theme checks it when
+it is given the rules, by @racket[make-theme], @racket[theme-refine] or @racket[theme-set-control].}
+@defform[(define-element-style id maybe-for clause ...)]{Defines @racket[id] as
+@racket[(element-style maybe-for clause ...)].}
+@defform[(define-style-names name maybe-from declared ...)
+         #:grammar ([maybe-from (code:line) (code:line #:from other)]
+                    [declared (code:line #:parts (part ...)) (code:line #:states (state ...))
+                              (code:line #:properties (property ...))])]{
+Declares what a style for @racket[name] may name besides what every style may, and all that one for @racket[other] may. It is for
+a control that gives its primitive an element style of its own, with @racket[#:style '@#,racketvarfont{name}]; an element type
+declares its names in @racket[define-element]. It defines @racketidfont{name-style-names}, which a module provides beside
+the control, for @racket[#:for] to find.}
 @defproc[(style-rule [#:states states (listof symbol?) '()] [#:part part (or/c #f symbol?) #f]
                 [#:class class (or/c #f symbol?) #f] [property-and-value any/c] ...) style-rule?]{One rule,
-unchecked, for a style known only when the program runs.}
+for a style known only when the program runs. Its states, part and properties are not checked.}
 @deftogether[(@defproc[(style-rule? [v any/c]) boolean?]
               @defproc[(style-rule-states [rule style-rule?]) (listof symbol?)]
               @defproc[(style-rule-part [rule style-rule?]) (or/c #f symbol?)]
@@ -3706,7 +3729,38 @@ rules set, and what the theme's do.}
 (define my-theme (theme-refine light-theme 'button danger-style))
 (define-values (own theirs) (resolve-look my-theme 'button #f '(hover) 'danger))
 (hash-ref own 'background)
-(eval:error (element-style [backgruond 'error]))]
+(eval:error (element-style [backgruond 'error]))
+(eval:error (element-style #:for slider [#:part knob background 'error]))
+(eval:error (theme-refine light-theme 'button (element-style [background 'eror])))]
+
+@subsection[#:tag "style-names"]{What a style may name in Rally's controls}
+@declare-exporting[rally]
+
+Give the control's name to @racket[element-style] as @racket[#:for], as in @racket[(element-style #:for slider [#:part thumb
+foreground 'success])]. These are the names that it finds, one for each element style that has parts or states of its own. A
+module that writes a style requires them with the control. Those of a text view are in @racketmodname[rally/editor].
+
+@defidform[button-style-names]{The state @racket[checked], of a button that is a toggle.}
+@defidform[icon-button-style-names]{As a button's.}
+@deftogether[(@defidform[checkbox-style-names] @defidform[switch-style-names] @defidform[radio-button-style-names])]{The part
+@racket[box], which is the mark, and a button's state @racket[checked].}
+@defidform[slider-style-names]{The parts @racket[track], @racket[fill], which is the track up to the thumb, and @racket[thumb].}
+@defidform[progress-style-names]{The parts @racket[track] and @racket[fill].}
+@defidform[text-field-style-names]{The parts @racket[selection] and @racket[placeholder], and the state @racket[invalid].}
+@defidform[stepper-style-names]{Four parts for one half of a stepper: @racket[half], @racket[over] with the pointer on it,
+@racket[held] and @racket[disabled].}
+@deftogether[(@defidform[list-view-style-names] @defidform[menu-style-names] @defidform[popup-list-style-names]
+              @defidform[tab-list-style-names])]{A list, a menu, the list that a choice or a combo box opens, and a strip of tabs. The
+parts of a row are @racket[hover], @racket[selected], @racket[selected-hover], @racket[disabled], @racket[detail], which is its
+second text or its shortcut, @racket[indicator], the mark on the selected one, and @racket[expander], a branch's arrow. The part
+@racket[scroll-bar] is the thumb.}
+@defidform[grid-view-style-names]{The parts @racket[gridline], @racket[heading], @racket[heading-selected], @racket[header],
+@racket[row-header], @racket[section], @racket[selected], @racket[active], @racket[editor] and @racket[editor-selection].}
+@defidform[menu-strip-style-names]{A menu bar drawn in the window. Its parts are @racket[open], the title whose menu is open, and
+@racket[hover].}
+@defidform[dialog-layer-style-names]{The parts @racket[scrim], what dims the window behind a dialog, and @racket[box].}
+@defidform[toolbar-style-names]{The part @racket[band], what lies behind the controls.}
+@defidform[dock-tab-style-names]{The parts @racket[hover], @racket[selected], @racket[close-hover] and @racket[indicator].}
 
 @subsection{Moving an element's own parts}
 @declare-exporting[rally/element]
@@ -3990,7 +4044,7 @@ without room for the ring, so that boxes, labels and headings in a column share 
             (draw-box! g 0 0 w h look)
             (draw-text-in! g (property el 'label) 8 0 (- w 16) h look #:center? #t))
   #:semantics (lambda (el) (semantics #:role 'label #:name (property el 'label))))
-(define-element-style tag-style #:with-properties (label)
+(define-element-style tag-style
   [background 'accent foreground 'on-accent radius 'radius-md])
 (define h (make-headless (row #:padding 6 (tag "Draft")) #:width 80 #:height 34
                          #:theme (theme-refine light-theme 'tag tag-style)))

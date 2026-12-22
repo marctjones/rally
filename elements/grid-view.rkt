@@ -62,7 +62,7 @@
          (only-in "../look.rkt" text-size fit-text draw-label! box-pad-x)
          "../controls/base.rkt" (only-in "text-field.rkt" draw-text-input! text-input-edit text-input-key text-input-arrow text-input-scroll text-input-hit text-input-on-selection? text-input-press text-input-drag line-break-symbols))
 (define index/c exact-nonnegative-integer?)
-(provide grid-view grid-view-type
+(provide grid-view grid-view-type grid-view-style-names
          (contract-out
           [grid-view? (-> any/c boolean?)]
           [grid-view-selection (-> grid-view? (or/c #f grid-selection?))]
@@ -982,6 +982,7 @@
                         (for/list ([p (in-list cols)]) (cell-node r (car p) (cdr p) y)))))))
 
 (define-element grid-view
+  #:style-names (#:parts (gridline heading heading-selected header row-header section selected active editor editor-selection))
   #:keeps '(top left down across edit)
   #:properties (append look-properties
                   (properties [source (vector-grid-source '()) measure paint accessibility #:contract grid-source?]

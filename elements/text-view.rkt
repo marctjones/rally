@@ -39,7 +39,7 @@
          "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt"
          "../controls/base.rkt" "../private/scroll-bar.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt")
 (define position/c exact-nonnegative-integer?)
-(provide text-view text-view-type
+(provide text-view text-view-type text-view-style-names
          (contract-out
           [text-view? (-> any/c boolean?)]
           [text-document (->* () (string? #:extensions list?) editor-state?)]
@@ -767,6 +767,7 @@
                               (text-view-select! el (inside (car p)) (inside (cdr p))))))))
 
 (define-element text-view
+  #:style-names (#:parts (selection scroll-bar))
   #:keeps '(document view)
   #:properties (append look-properties
                 (properties [document (text-document) arrange paint accessibility #:contract editor-state?]

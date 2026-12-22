@@ -4,29 +4,32 @@
 ;; element's states, a part, and a style class the application assigned, and sets property values.
 ;; Rules apply in order and the last match wins; there is no specificity arithmetic.
 ;;
-;;   (define-element-style dial-style
+;;   (define-element-style dial-style #:for dial
 ;;     [background 'surface border 'stroke radius 'radius-sm]
 ;;     [#:states (hover) background 'control-hover]
 ;;     [#:part knob #:class accent background 'accent])
-;;   (element-style clause ...)             the same rules, as an expression
+;;   (element-style #:for dial clause ...)     the same rules, as an expression
 ;;       A clause is a rule: #:states, #:part and #:class first, each optional, then property names
-;;       and values. A quoted name is a name of the theme's: a colour role, a metric or a type role,
-;;       whichever the property takes. States, properties and theme names are checked while the
-;;       module compiles, so a misspelt one is a syntax error at the name. Names of your own are
-;;       declared first: #:with-states (open), #:with-properties (needle), #:with-names (brand).
+;;       and values. States, parts and properties are checked while the module compiles, so a misspelt one is a syntax
+;;       error at the name. Those of every element are known; those of a type's own are what its define-element declares
+;;       (#:style-names), and #:for says which type. A quoted value is a name of the theme's: a colour role, a metric, a type
+;;       role or an effect, whichever the property takes, which the theme checks when it is given the rules (theme.rkt).
 ;;       transition, a rule's own property, says which of the others take time to change (motion.rkt).
+;;   (define-style-names tag #:from button #:parts (dot) #:states (open) #:properties (needle))
+;;       declares what an element style that is no type's may name: a control's that gives its primitive #:style 'tag.
+;;       #:from: all that another may, too
 ;;   (style-rule #:states '(hover) #:part #f #:class #f 'prop value ...)
-;;       one rule, unchecked: for styles that are not known until the program runs
+;;       one rule, whose states, part and properties nothing checks: for styles that are not known until the program runs
 ;;   (resolve-look theme type-name part states style-class)   -> (values style-map theme-map)
 ;;   (apply-style! el theme)                                  sets the element's resolved style, and reports a style or a
 ;;       class that the theme does not have
 ;;
 ;; Resolution is a pure function of its arguments, memoised, so elements in the same state share
 ;; one immutable map and a state change is one lookup.
-(require racket/list racket/contract/base (only-in racket/string string-join) "theme.rkt" "private/element.rkt"
-         (for-syntax racket/base racket/list syntax/parse "private/style-names.rkt"))
+(require racket/list racket/contract/base (only-in racket/string string-join) "theme.rkt" "private/element.rkt" "private/style-rule.rkt"
+         "private/look-properties.rkt" (for-syntax racket/base syntax/parse "private/style-declaration.rkt"))
 (provide
- element-style define-element-style
+ element-style define-element-style define-style-names
  (contract-out
   [style-rule? (-> any/c boolean?)]
   [style-rule-states (-> style-rule? (listof symbol?))]
@@ -38,23 +41,16 @@
   [apply-style! (-> element? theme? any)]
   [clear-style-cache! (-> any)]))
 
-;; states: every one must be among the element's; part: #f matches the element itself;
-;; class: #f matches any style class. values: a hasheq of property -> value.
-(struct style-rule (states part class values) #:transparent #:constructor-name rule-of #:omit-define-syntaxes)
 (define (style-rule #:states [states '()] #:part [part #f] #:class [class #f] . kvs)
   (unless (even? (length kvs)) (raise-arguments-error 'style-rule "property and value pairs expected" "given" kvs))
   (rule-of states part class
         (for/hasheq ([k (in-list kvs)] [v (in-list (cdr kvs))] [i (in-naturals)] #:when (even? i)) (values k v))))
 
 (begin-for-syntax
-  (define-splicing-syntax-class own-names
-    (pattern (~seq (~alt (~optional (~seq #:with-states (state:id ...)))
-                         (~optional (~seq #:with-properties (prop:id ...)))
-                         (~optional (~seq #:with-names (name:id ...))))
-                   ...)
-      #:attr states (map syntax-e (or (attribute state) '()))
-      #:attr props (map syntax-e (or (attribute prop) '()))
-      #:attr names (map syntax-e (or (attribute name) '()))))
+  ;; What a style may name for any element: the states Rally puts an element in (root.rkt), the look properties, those
+  ;; of every element that a style is of use for, and a rule's own, transition.
+  (define common-states '(hover pressed focused focus-visible disabled drop-target menu))
+  (define common-properties (append '(opacity shadow shadow-radius transition) look-property-names))
   (define-syntax-class clause
     (pattern [(~alt (~optional (~seq #:states (state:id ...)))
                     (~optional (~seq #:part part:id))
@@ -68,29 +64,31 @@
   ;; id must be among known; the error is at id and lists them
   (define (check-name! stx id what known)
     (unless (memq (syntax-e id) known)
-      (raise-syntax-error #f (format "unknown ~a; expected one of ~a" what (sort known symbol<?)) stx id)))
-  (define (check-clause! stx c own-states own-props own-names)
+      (raise-syntax-error #f (format "unknown ~a; expected ~a" what
+                                     (if (null? known) "none without #:for a type that has some" (format "one of ~a" (sort known symbol<?))))
+                          stx id)))
+  (define (check-clause! stx c own)
     (syntax-parse c
       [c:clause
        (for ([s (in-list (syntax->list #'(c.state* ...)))])
-         (check-name! stx s "state" (append own-states style-states)))
-       (for ([p (in-list (syntax->list #'(c.prop ...)))] [v (in-list (syntax->list #'(c.value ...)))])
-         (check-name! stx p "style property" (append own-props (hash-keys style-properties)))
-         (define names (hash-ref style-properties (syntax-e p) #f))
-         (syntax-parse v
-           #:literals (quote)
-           [(quote n:id) #:when names (check-name! stx #'n (format "theme name for ~a" (syntax-e p)) (append own-names names))]
-           [_ (void)]))
+         (check-name! stx s "state" (append (style-declaration-states own) common-states)))
+       (when (syntax-e #'c.part*) (check-name! stx #'c.part* "part" (style-declaration-parts own)))
+       (for ([p (in-list (syntax->list #'(c.prop ...)))])
+         (check-name! stx p "style property" (append (style-declaration-properties own) common-properties)))
        (define dup (check-duplicate-identifier (syntax->list #'(c.prop ...))))
        (when dup (raise-syntax-error #f "the rule sets this property twice" stx dup))])))
 
 (define-syntax (element-style stx)
   (syntax-parse stx
-    [(_ own:own-names c:clause ...)
-     (for ([c (in-list (syntax->list #'(c ...)))])
-       (check-clause! stx c (attribute own.states) (attribute own.props) (attribute own.names)))
+    [(_ (~optional (~seq #:for name:id)) c:clause ...)
+     (define own (if (attribute name) (declaration-of #'name stx) no-declaration))
+     (for ([c (in-list (syntax->list #'(c ...)))]) (check-clause! stx c own))
      #'(list c.rule ...)]))
 (define-syntax-rule (define-element-style name part ...) (define name (element-style part ...)))
+
+(define-syntax (define-style-names stx)
+  (syntax-parse stx
+    [(_ name:id clause ...) (define-declaration #'name #'(clause ...) stx)]))
 
 (define (matches? r part states style-class)
   (and (equal? (style-rule-part r) part)

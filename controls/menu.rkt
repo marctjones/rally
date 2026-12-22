@@ -38,8 +38,9 @@
                   menu-command*? menu-command*-label menu-command*-action menu-command*-enabled?
                   menu-command-shortcut menu-command*-icon menu-command-check)
          "../geom.rkt"
-         "../elements/list-view.rkt")
+         "../style.rkt" "../elements/list-view.rkt")
 (struct menu-item (label action enabled? shortcut check icon) #:transparent)
+(define-style-names menu #:from list-view)
 ;; What a menu takes: its own items, actions, a bar's commands, separators, and submenus of these.
 (define (given-entry? v)
   (or (menu-item? v) (menu-entry? v)
@@ -61,7 +62,7 @@
           [menu-open-submenu (-> menu? (or/c #f menu?))]
           [menu-close-submenu! (-> menu? void?)]
           [menu-activate! (-> menu? exact-nonnegative-integer? void?)])
-         menu-entry? submenu menu-separator menu-item? menu-item-label menu-item-enabled? menu-item-shortcut menu-item-action
+         menu-style-names menu-entry? submenu menu-separator menu-item? menu-item-label menu-item-enabled? menu-item-shortcut menu-item-action
          menu-item-check menu-item-icon)
 
 (define (make-menu-item label action #:enabled? [enabled? #t] #:shortcut [shortcut #f] #:check [check #f] #:icon [icon #f])

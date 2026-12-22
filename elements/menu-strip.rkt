@@ -33,7 +33,7 @@
                   menu-close-submenu!)
          "popup.rkt")
 (define os/c (or/c 'macosx 'windows 'unix))
-(provide menu-strip-type menu-bar-frame-type
+(provide menu-strip-type menu-strip-style-names menu-bar-frame-type
          (contract-out
           [menu-bar-frame (->* (element?) (#:bar (or/c #f menu-bar*?) #:os os/c) element?)]
           [menu-bar-frame? (-> any/c boolean?)]
@@ -356,6 +356,7 @@
            #:presents m #:text t #:position (add1 i) #:set-size n)))
 
 (define-element menu-strip
+  #:style-names (#:parts (hover open))
   #:properties (append look-properties
                        (properties [bar #f measure paint accessibility #:contract (or/c #f menu-bar*?)]
                                    [os (this-os) measure paint #:contract os/c]))

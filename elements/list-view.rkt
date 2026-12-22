@@ -40,8 +40,8 @@
          "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt" "../behavior.rkt"
          "../item-source.rkt" "../items.rkt" (only-in "../signal.rkt" signal-observe-weakly! signal-drop) "../drag.rkt" (only-in "../invoker.rkt" invoke-callback) "../icon.rkt" (only-in "../accessibility.rkt" vnode)
          (only-in "../look.rkt" text-size fit-text draw-label!) "../private/row-scroll.rkt" "../private/scroll-bar.rkt"
-         "../controls/base.rkt")
-(provide list-view list-view-type list-view?
+         "../style.rkt" "../controls/base.rkt")
+(provide list-view list-view-type list-view-style-names popup-list-style-names tab-list-style-names list-view?
          column/c
          (contract-out [list-view-rows (-> list-view? rows?)]
                        [list-view-role (-> list-view? symbol?)]
@@ -1332,6 +1332,7 @@
            #:level (and tree? (add1 (source-row-depth r))) #:position pos #:set-size size))))
 
 (define-element list-view
+  #:style-names (#:parts (hover selected selected-hover indicator scroll-bar expander detail disabled))
   #:keeps '(top shift anchor)
   #:properties (append look-properties
                   (properties [source (list-source '()) measure paint accessibility #:contract item-source?]
@@ -1378,3 +1379,6 @@
   #:active-row (lambda (el)
                  (define on (heading-on el))
                  (if on (heading-key on) (property el 'selected))))
+;; The element styles of a list in a popup and of a strip of tabs name the same parts.
+(define-style-names popup-list #:from list-view)
+(define-style-names tab-list #:from list-view)

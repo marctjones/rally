@@ -11,7 +11,7 @@
 ;;
 ;;   look-properties                 the properties below, for a control's #:properties
 ;;   (element-look el [part])   the resolved look; with a part, that part's element-style rules
-(require racket/list racket/contract/base "../font.rkt" "../gfx.rkt" (only-in "../look.rkt" text-size fit-text draw-label! focus-width focus-margin) "../property.rkt" "../text-style.rkt" "../private/constructor.rkt" "../private/element.rkt" "../private/kept-look.rkt" "../theme.rkt" "../style.rkt" "../root.rkt" "../moving.rkt")
+(require racket/list racket/contract/base "../font.rkt" "../gfx.rkt" (only-in "../look.rkt" text-size fit-text draw-label! focus-width focus-margin) "../property.rkt" "../text-style.rkt" "../private/constructor.rkt" "../private/element.rkt" "../private/kept-look.rkt" "../private/look-properties.rkt" "../theme.rkt" "../style.rkt" "../root.rkt" "../moving.rkt")
 ;; Only that it is an immutable hash: a painter is handed one many times a frame.
 (define look/c (and/c hash? immutable?))
 (define box-drawer/c (-> gfx? real? real? real? real? look/c any))
@@ -27,25 +27,6 @@
   [ring-overflow (-> element? real?)]
   [control-procedure (->* (symbol? element-type? (listof property-spec?) procedure?) (#:wraps? boolean? #:without (listof symbol?)) constructor?)]))
 
-;; background, border: a paint, which is a colour or a gradient (paint.rkt), or the name of a role or an effect of the
-;; theme's; foreground: a colour role or a colour; radius: a metric name or a number;
-;; font: #f for the theme's, 'bold for its bold font, or a type role ('caption 'body 'body-strong
-;; 'subtitle 'title 'display), a font, or a text-style laid over the theme's font, (text-style #:size 1.5) for one
-;; half as large again; focus: the focus ring's colour; border-width in pixels;
-;; control-height: a box's height (a metric name, so density sets it).
-;; Of a text-style only what makes a font means anything here; the others are refused and not dropped in silence.
-(define (font-style? v)
-  (and (text-style? v)
-       (not (or (text-style-color v) (text-style-background v) (text-style-underline v) (text-style-strike v)))))
-(define font-value/c
-  (flat-named-contract '(or/c #f symbol? font? text-style?)
-                       (lambda (v) (or (not v) (symbol? v) (font? v) (font-style? v)))))
-(define look-properties
-  (properties [background #f paint] [border #f paint] [foreground 'text paint] [focus 'accent paint]
-         [radius 0 paint] [border-width 1 paint] [font #f measure paint #:contract font-value/c]
-         [control-height 'control-height measure paint]
-         ;; padding-x: the inset of a button's content from its box's sides
-         [padding-x 0 measure paint]))
 (define look-names (map property-spec-name look-properties))
 
 ;; An element with 'look-from draws with its parent's look (or one part of it). What the style's 'transition covers is

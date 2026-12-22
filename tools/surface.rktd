@@ -117,6 +117,7 @@
   ("*" "^struct:" internal)
   ;; an element's type is what inputs takes, so whoever gives a list's row as inputs names one (#336)
   ("elements/menu-strip.rkt" "-type$" internal)
+  ("elements/menu-strip.rkt" "-style-names$" rally may-change)
   ("elements/toolbar-panel.rkt" "-type$" internal)
   ("elements/text-view.rkt" "-type$" rally/editor rally/element may-change)
   ("elements/" "-type$" rally rally/element may-change)

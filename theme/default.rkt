@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Rally's default theme (layer 5; design §6 and §10): Fluent-inspired tokens on three axes, and one
-;; element style per element type. A theme requires no host and no control module: it names element
-;; types and parts by symbol.
+;; element style per element type. It requires no host. It requires the modules of the controls for the names they
+;; declare that a style may use (style.rkt), and names their types by symbol.
 ;;
 ;;   (fluent-theme #:scheme 'light #:accent #f #:density 'compact #:os <this system>
 ;;                 #:reduced-motion? #f #:font-face #f #:text-scale 1)
@@ -27,7 +27,16 @@
 ;; A translucent token is flattened onto the window's ground: Rally draws on one opaque canvas.
 ;; High contrast is Rally's own: every token maps to one of eight system colours, modelled on
 ;; Windows' "High Contrast Black" and "High Contrast White", so a test can hold its text to 7:1.
-(require "../theme.rkt" "../font.rkt" "../style.rkt" "../motion.rkt" "../color.rkt" "../paint.rkt" "../fonts.rkt" "../system-look.rkt" "fluent-tokens.rkt")
+(require "../theme.rkt" "../font.rkt" "../style.rkt" "../motion.rkt" "../color.rkt" "../paint.rkt" "../fonts.rkt" "../system-look.rkt" "fluent-tokens.rkt"
+         (only-in "../elements/slider.rkt" slider-style-names) (only-in "../elements/progress.rkt" progress-style-names)
+         (only-in "../elements/text-field.rkt" text-field-style-names) (only-in "../elements/stepper.rkt" stepper-style-names)
+         (only-in "../elements/text-view.rkt" text-view-style-names) (only-in "../elements/menu-strip.rkt" menu-strip-style-names)
+         (only-in "../elements/dialog.rkt" dialog-layer-style-names)
+         (only-in "../elements/dock.rkt" dock-tab-style-names) (only-in "../elements/grid-view.rkt" grid-view-style-names)
+         (only-in "../elements/list-view.rkt" list-view-style-names popup-list-style-names tab-list-style-names)
+         (only-in "../controls/simple.rkt" checkbox-style-names switch-style-names radio-button-style-names)
+         (only-in "../controls/menu.rkt" menu-style-names) (only-in "../controls/icon-button.rkt" icon-button-style-names)
+         (only-in "../controls/toolbar.rkt" toolbar-style-names))
 (provide fluent-theme system-theme light-theme dark-theme high-contrast-theme default-control-themes
          semantic-roles effect-names motion-durations type-sizes)
 
@@ -61,7 +70,8 @@
                   [#:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled]
                   [#:class subtle #:states (disabled) background #f border #f])
    'checkbox
-   (element-style [foreground 'text]
+   (element-style #:for checkbox
+                  [foreground 'text]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part box background 'control border 'stroke-strong foreground 'on-accent
                    radius 'radius-sm focus 'accent control-height 'mark-size]
@@ -73,7 +83,8 @@
                   [#:part box #:states (disabled) background 'control-disabled border 'stroke]
                   [#:part box #:states (checked disabled) background 'text-disabled border 'text-disabled])
    'switch
-   (element-style [foreground 'text]
+   (element-style #:for switch
+                  [foreground 'text]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part box background 'control border 'stroke-strong foreground 'stroke-strong control-height 'mark-size transition (transition 'motion-fast)]
                   [#:part box #:states (hover) background 'control-hover]
@@ -84,7 +95,8 @@
                   [#:part box #:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled]
                   [#:part box #:states (checked disabled) background 'text-disabled border 'text-disabled foreground 'on-accent])
    'radio-button
-   (element-style [foreground 'text]
+   (element-style #:for radio-button
+                  [foreground 'text]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part box background 'control border 'stroke-strong foreground 'on-accent control-height 'mark-size]
                   [#:part box #:states (hover) background 'control-hover]
@@ -95,7 +107,8 @@
                   [#:part box #:states (disabled) background 'control-disabled border 'stroke]
                   [#:part box #:states (checked disabled) background 'text-disabled border 'text-disabled])
    'slider
-   (element-style [#:part track background 'stroke-strong]
+   (element-style #:for slider
+                  [#:part track background 'stroke-strong]
                   [#:part fill background 'accent]
                   [#:part thumb background 'surface border 'stroke-strong foreground 'accent control-height 'mark-size]
                   [#:part thumb #:states (hover) foreground 'accent-hover]
@@ -104,14 +117,16 @@
                   [#:part fill #:states (disabled) background 'text-disabled]
                   [#:part thumb #:states (disabled) border 'stroke foreground 'text-disabled])
    'progress
-   (element-style [#:part track background 'control border 'stroke-strong]
+   (element-style #:for progress
+                  [#:part track background 'control border 'stroke-strong]
                   [#:part fill background 'accent
                    transition (list (transition 'motion-fast #:of '(value)) (transition 'motion-loop #:of '(busy) #:easing 'linear))]
                   [#:part fill #:states (disabled) background 'text-disabled])
    'reveal
    (element-style [transition (transition 'motion-normal #:of '(open))])
    'text-field
-   (element-style [background 'surface border 'stroke-strong foreground 'text radius 'radius-sm]
+   (element-style #:for text-field
+                  [background 'surface border 'stroke-strong foreground 'text radius 'radius-sm]
                   [#:states (hover) border 'text-2]
                   [#:states (focused) border 'stroke-strong]
                   [#:states (invalid) border 'error]
@@ -119,13 +134,15 @@
                   [#:part selection background 'selection foreground 'on-selection]
                   [#:part placeholder foreground 'text-2])
    'stepper
-   (element-style [background 'control border 'stroke radius 'radius-sm]
+   (element-style #:for stepper
+                  [background 'control border 'stroke radius 'radius-sm]
                   [#:part half background #f foreground 'text]
                   [#:part over background 'control-hover foreground 'text]
                   [#:part held background 'control-pressed foreground 'text-2]
                   [#:part disabled background #f foreground 'text-disabled])
    'text-view
-   (element-style [background 'surface foreground 'text]
+   (element-style #:for text-view
+                  [background 'surface foreground 'text]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:class field border 'stroke-strong radius 'radius-sm]
                   [#:class field #:states (hover) border 'text-2]
@@ -139,22 +156,25 @@
                   [#:states (pressed) background 'control-pressed border 'stroke]
                   [#:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled])
    'menu
-   (element-style [background 'surface border 'stroke foreground 'text radius 'radius-md padding-x 'list-inset shadow 'shadow-flyout]
+   (element-style #:for menu
+                  [background 'surface border 'stroke foreground 'text radius 'radius-md padding-x 'list-inset shadow 'shadow-flyout]
                   [#:part selected background 'subtle-hover foreground 'text]
                   [#:part detail foreground 'text-2]
                   [#:part disabled foreground 'text-disabled])
    ;; a drawn menu bar (Windows, Linux): the band and its bottom line, a title's highlight
    'menu-strip
-   (element-style [background #f border 'divider foreground 'text radius 'radius-sm]
+   (element-style #:for menu-strip
+                  [background #f border 'divider foreground 'text radius 'radius-sm]
                   [#:part hover background 'subtle-hover foreground 'text]
                   [#:part open background 'subtle-pressed foreground 'text])
    'scroll-area
    (element-style [border 'stroke-strong])
-   'icon
+   'image
    (element-style [foreground 'text]
                   [#:states (disabled) foreground 'text-disabled])
    'icon-button
-   (element-style [background #f border #f foreground 'text radius 'radius-md padding-x 4]
+   (element-style #:for icon-button
+                  [background #f border #f foreground 'text radius 'radius-md padding-x 4]
                   [#:states (hover) background 'subtle-hover]
                   [#:states (pressed) background 'subtle-pressed foreground 'text-2]
                   [#:states (checked) background 'accent foreground 'on-accent]
@@ -163,16 +183,12 @@
                   [#:class accent background 'accent border 'accent foreground 'on-accent]
                   [#:states (disabled) background #f foreground 'text-disabled])
    'toolbar
-   (element-style [background #f border #f]
-                  [#:class status background 'surface border 'divider foreground 'text-2])
+   (element-style #:for toolbar
+                  [#:class status #:part band background 'surface border 'divider])
    'toolbar-separator
    (element-style [border 'divider foreground #f])   ; decorative: WCAG asks no contrast of it
-   'tabs
-   (element-style [background #f border 'divider foreground 'text-2 radius 'radius-md]
-                  [#:states (disabled) foreground 'text-disabled]
-                  [#:part hover-tab background 'subtle-hover foreground 'text]
-                  [#:part selected-tab foreground 'text font 'body-strong]
-                  [#:part indicator background 'accent])
+   'tabs   ; a stack, which draws nothing: the strip in it is a list
+   (element-style)
    'split-pane
    (element-style [background 'divider]
                   [#:states (hover) background 'stroke-strong]
@@ -182,7 +198,8 @@
    'dock-strip
    (element-style [border 'divider])
    'dock-tab
-   (element-style [foreground 'text-2 radius 'radius-md]
+   (element-style #:for dock-tab
+                  [foreground 'text-2 radius 'radius-md]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part hover background 'subtle-hover foreground 'text radius 'radius-md]
                   [#:part selected foreground 'text font 'body-strong radius 'radius-md]
@@ -197,7 +214,8 @@
    'dock-hint
    (element-style [border 'accent])
    'list-view
-   (element-style [background #f border #f foreground 'text radius 'radius-sm padding-x 'list-inset]
+   (element-style #:for list-view
+                  [background #f border #f foreground 'text radius 'radius-sm padding-x 'list-inset]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part hover background 'subtle-hover foreground 'text]
                   [#:part selected background 'subtle-hover foreground 'text]
@@ -210,7 +228,8 @@
                   [#:part disabled foreground 'text-disabled])
    ;; the data grid: cells on the surface, lines between them, letters and numbers in a band
    'grid-view
-   (element-style [background 'surface border 'stroke foreground 'text]
+   (element-style #:for grid-view
+                  [background 'surface border 'stroke foreground 'text]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part gridline border 'divider]
                   [#:part heading background 'control foreground 'text-2 border 'stroke]
@@ -226,14 +245,15 @@
    'dialog
    (element-style [shadow 'shadow-flyout shadow-radius 'radius-md])
    'dialog-layer
-   (element-style [#:part scrim background 'smoke]
+   (element-style #:for dialog-layer [#:part scrim background 'smoke]
                   [#:part box background 'window border 'stroke foreground 'text radius 'radius-md])
    ;; its painter has its own colours (tooltip.rkt); this is its shadow
    'tooltip
    (element-style [shadow 'shadow-card shadow-radius 'radius-md])
    ;; a list in a popup (a choice's): a surface with a border
    'popup-list
-   (element-style [background 'surface border 'stroke foreground 'text radius 'radius-md padding-x 'list-inset shadow 'shadow-flyout]
+   (element-style #:for popup-list
+                  [background 'surface border 'stroke foreground 'text radius 'radius-md padding-x 'list-inset shadow 'shadow-flyout]
                   [#:part hover background 'subtle-hover foreground 'text]
                   [#:part selected background 'subtle-hover foreground 'text]
                   [#:part selected-hover background 'subtle-pressed foreground 'text]
@@ -241,7 +261,8 @@
                   [#:part scroll-bar background 'stroke-strong]
                   [#:part disabled foreground 'text-disabled])
    'tab-list
-   (element-style [background #f border 'divider foreground 'text-2 radius 'radius-md]
+   (element-style #:for tab-list
+                  [background #f border 'divider foreground 'text-2 radius 'radius-md]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part hover background 'subtle-hover foreground 'text]
                   [#:part selected foreground 'text font 'body-strong]

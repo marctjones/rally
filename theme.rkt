@@ -34,10 +34,13 @@
 ;; stroke (outlines and rules), line-highlight (a sunk fill), selection, accent (focus, the chosen
 ;; item), match (behind what a search found), success, error, shadow (what a shadow is made of). An app's theme may hold
 ;; more; a role missing falls back to `text`, and a theme with no shadow role draws no shadow.
-(require racket/contract/base "color.rkt" "font.rkt" "paint.rkt" "text-style.rkt")
+(require racket/contract/base "color.rkt" "font.rkt" "paint.rkt" "text-style.rkt" "private/style-rule.rkt")
+;;
+;; The names that a theme's element styles give as values, and the roles in its effects, are checked when a theme is
+;; made, also by theme-refine and theme-set-control: a rule that names what the theme lacks raises, with the names it has.
 ;; What is built is checked in full, once. What is read is not: every control reads its theme on every
 ;; frame, and walking the palette on each read doubled the frame's time.
-(define role->rules/c (hash/c symbol? list? #:immutable #t #:flat? #t))
+(define role->rules/c (hash/c symbol? (listof style-rule?) #:immutable #t #:flat? #t))
 (define metrics/c (hash/c symbol? real? #:immutable #t #:flat? #t))
 (define axes/c (hash/c symbol? any/c #:immutable #t #:flat? #t))
 (define effects/c (hash/c symbol? (or/c symbol? color/c gradient? shadow? (listof shadow?)) #:immutable #t #:flat? #t))
@@ -68,8 +71,8 @@
   [default-axes axes/c]
   [theme-control-rules (-> theme? symbol? (values list? list?))]
   [theme-style-names (-> theme? (listof symbol?))]
-  [theme-refine (-> theme? symbol? list? theme?)]
-  [theme-set-control (-> theme? symbol? list? theme?)]
+  [theme-refine (-> theme? symbol? (listof style-rule?) theme?)]
+  [theme-set-control (-> theme? symbol? (listof style-rule?) theme?)]
   [current-theme (-> theme?)]
   [call-with-theme (-> (or/c #f theme?) (-> any) any)]
   [set-theme-source! (-> (or/c #f (-> theme?)) void?)]
@@ -84,7 +87,7 @@
 (define (same-theme? a b)
   (or (eq? a b)
       (for/and ([part (in-list (list theme-colors theme-font theme-bold-font theme-metrics theme-controls theme-app-rules
-                                     theme-type-ramp theme-axes theme-text-styles))])
+                                     theme-type-ramp theme-axes theme-text-styles theme-effects))])
         (equal? (part a) (part b)))))
 
 ;; Metrics a control's layout reads from its theme, with rally's own values.
@@ -123,14 +126,52 @@
                     #:type [type (hasheq)] #:axes [axes (hasheq)] #:text-styles [text-styles (hasheq)]
                     #:effects [effects (hasheq)])
   (define roles (for/hasheq ([(k v) (in-hash colors)]) (values k (parse-color v))))
-  (theme roles font (or bold (bold-of font))
-         (for/fold ([m default-metrics]) ([(k v) (in-hash metrics)]) (hash-set m k v))
-         controls (hasheq) type
-         (for/fold ([a default-axes]) ([(k v) (in-hash axes)]) (hash-set a k v))
-         (for/fold ([m default-text-styles]) ([(k v) (in-hash text-styles)]) (hash-set m k v))
-         (for/hasheq ([(k v) (in-hash effects)])
-           (values k (cond [(symbol? v) (role-color roles v)] [(color/c v) (parse-color v)]
-                           [else (resolve-roles v (lambda (role) (role-color roles role)))])))))
+  (for ([(name v) (in-hash effects)] #:unless (color/c v))
+    (for ([role (in-list (if (symbol? v) (list v) (roles-in v)))]) (check-role 'make-theme role roles "effect" name)))
+  (define made
+    (theme roles font (or bold (bold-of font))
+           (for/fold ([m default-metrics]) ([(k v) (in-hash metrics)]) (hash-set m k v))
+           controls (hasheq) type
+           (for/fold ([a default-axes]) ([(k v) (in-hash axes)]) (hash-set a k v))
+           (for/fold ([m default-text-styles]) ([(k v) (in-hash text-styles)]) (hash-set m k v))
+           (for/hasheq ([(k v) (in-hash effects)])
+             (values k (cond [(symbol? v) (role-color roles v)] [(color/c v) (parse-color v)]
+                             [else (resolve-roles v (lambda (role) (role-color roles role)))])))))
+  (for ([(style rules) (in-hash controls)]) (check-rules 'make-theme made style rules))
+  made)
+
+;; ---- the names a rule gives ---------------------------------------------------------------------------
+
+;; Type roles that need no entry in the ramp: theme-type answers for them.
+(define type-roles (for/hasheq ([r (in-list '(bold caption body body-strong subtitle title display))]) (values r #t)))
+;; The tables that a name for this look property may be in; #f for a type's own property, whose symbols may mean anything.
+(define (tables-for t property)
+  (case property
+    [(background border) (list (theme-colors t) (theme-effects t))]
+    [(foreground focus) (list (theme-colors t))]
+    [(radius border-width control-height padding-x shadow-radius) (list (theme-metrics t))]
+    [(font) (list type-roles (theme-type-ramp t))]
+    [(shadow) (list (theme-effects t))]
+    [else #f]))
+(define (check-rules who t style rules)
+  (for* ([r (in-list rules)] [(property v) (in-hash (style-rule-values r))])
+    (define tables (and (symbol? v) (tables-for t property)))
+    (when tables
+      (unless (for/or ([names (in-list tables)]) (hash-has-key? names v))
+        (raise-arguments-error who "the theme has nothing by the name that a rule gives"
+                               "name" v "element style" style "property" property
+                               "names it has" (sort (apply append (map hash-keys tables)) symbol<?))))
+    (for ([role (in-list (roles-in v))]) (check-role who role (theme-colors t) "element style" style))))
+;; A theme with no shadow role draws no shadow, on purpose.
+(define (check-role who role colors what name)
+  (unless (or (eq? role 'shadow) (hash-has-key? colors role))
+    (raise-arguments-error who "the theme has no colour for a role" "role" role what name
+                           "roles it has" (sort (hash-keys colors) symbol<?))))
+(define (holds-roles? v) (or (gradient? v) (shadow? v) (and (pair? v) (list? v) (andmap shadow? v))))
+(define (roles-in v)
+  (define found '())
+  (when (holds-roles? v) (resolve-roles v (lambda (role) (set! found (cons role found)) no-color)))
+  found)
 
 ;; An element type's rules: the element style's, then the application's.
 (define (theme-control-rules t type)
@@ -140,9 +181,11 @@
   (sort (hash-keys (for/fold ([m (theme-controls t)]) ([(k v) (in-hash (theme-app-rules t))]) (hash-set m k v))) symbol<?))
 ;; t with rules appended for an element type, applied after the theme's own.
 (define (theme-refine t type rules)
+  (check-rules 'theme-refine t type rules)
   (struct-copy theme t [app-rules (hash-update (theme-app-rules t) type (lambda (rs) (append rs rules)) '())]))
 ;; t with an element type's whole element style replaced.
 (define (theme-set-control t type rules)
+  (check-rules 'theme-set-control t type rules)
   (struct-copy theme t [controls (hash-set (theme-controls t) type rules)]))
 
 (define (theme-color t role) (role-color (theme-colors t) role))
@@ -154,7 +197,7 @@
     [(symbol? v)
      (hash-ref (theme-colors t) v
                (lambda () (hash-ref (theme-metrics t) v (lambda () (hash-ref (theme-effects t) v v)))))]
-    [(or (gradient? v) (shadow? v) (and (pair? v) (list? v) (andmap shadow? v)))
+    [(holds-roles? v)
      (resolve-roles v (lambda (role) (theme-color t role)))]
     [else v]))
 (define (theme-metric t key) (hash-ref (theme-metrics t) key))

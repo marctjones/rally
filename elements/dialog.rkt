@@ -13,7 +13,7 @@
 (require racket/contract/base racket/list "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../root.rkt" "../layout.rkt" "../input.rkt"
          "../action.rkt" "../signal.rkt" "../theme.rkt" (only-in "../words.rkt" word)
          "../controls/base.rkt" "button.rkt" "popup.rkt" "text.rkt")
-(provide dialog
+(provide dialog dialog-layer-style-names
          (contract-out [dialog? (-> any/c boolean?)]
                        [dialog-shown? (-> dialog? boolean?)]))
 
@@ -43,6 +43,7 @@
          [else #f])))
 
 (define-element dialog-layer
+  #:style-names (#:parts (scrim box))
   #:properties (append look-properties
                        (properties [on-escape #f #:contract (or/c #f (takes/c (-> any)))]
                                    [on-enter #f #:contract (or/c #f action?)]))
