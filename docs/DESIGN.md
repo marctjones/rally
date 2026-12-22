@@ -118,10 +118,10 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
 | 8 Windows | the host facade | `host/window.rkt` |
-| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/` |
+| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/` |
 
-Layers 6 and 7 are unused. The test checks three more rules: the top-level modules (all but `main.rkt` and
-`info.rkt`) never require `host/`; nothing in the repository, tests and tools included, requires racket/gui (GTK 4
+Layers 6 and 7 are unused. The test checks three more rules: the top-level modules (all but `main.rkt`,
+`info.rkt` and `test.rkt`) never require `host/`; nothing in the repository, tests and tools included, requires racket/gui (GTK 4
 cannot share a process with racket/gui's GTK 3); and `controls/` defines no element type.
 
 The modules the redesign adds get their layers in section 11.
@@ -567,7 +567,10 @@ runs without a screen reader's support and `accesskit-available?` says why.
   `tools/host-bench.rkt` and `tools/host-frame-bench.rkt` measure frames per host, and `tools/engine-bench.rkt`
   counts the engine's work headless (layout hooks run, elements painted) and times it. Each performance change in
   #131 to #134 lands with a benchmark before and after.
-- Tests by role and name over semantics, so a test, a screen reader and a recording name the same thing (#141).
+- Tests by role and name over semantics, so a test, a screen reader and a recording name the same thing (#141):
+  `rally/test` (`test.rkt`), for Rally's tests and an application's. It reads the tree the accessibility bridge sends, and
+  clicks through the pointer's own hit test, so a test cannot press what is scrolled away or covered. It acts alike on the
+  offscreen host and on a window of the headless window host. New tests of controls use it, not coordinates.
 
 ## 11. The core redesign's changes
 
@@ -885,4 +888,4 @@ beside `view.rkt`.
   need its elements' nodes instead.
 - gui-easy's operators in a later `rally/compat`, and contacting gui-easy's authors before Rally is announced.
 - The engine work (#131 to #134, #147) is built alongside C3 (Marc, 2026-12-21), each change with
-  `tools/engine-bench.rkt` before and after. The quality issue not tied to a C milestone: #141.
+  `tools/engine-bench.rkt` before and after.
