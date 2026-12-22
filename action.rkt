@@ -10,6 +10,9 @@
 ;;       keys      its shortcuts, each a key or a list of modifiers ending in one ('meta is Command
 ;;                 on macOS and Control elsewhere); a menu shows the first
 ;;       enabled?  a boolean, or a signal of one, which menus, buttons and keys follow
+;;       checked?  for a command that is on or off (Show Toolbar): a boolean or a signal of one, which a
+;;                 menu's check mark and a toolbar's toggle follow. 'none, the default: not a check item
+;;       icon      #f or an icon's name (icon.rkt), shown by a toolbar and in drawn menus
 ;;       run       a thunk
 ;;   (save)        an action is a procedure of no arguments: applying it runs it through the invoker
 ;;                 (invoker.rkt), or does nothing while it is not enabled
@@ -18,7 +21,7 @@
 ;;
 ;; Two actions are equal? when their fields are, the procedure and an enabled? signal by identity:
 ;; giving an element the same action again is no change.
-(require racket/contract/base "invoker.rkt" "signal.rkt")
+(require racket/contract/base "invoker.rkt" "signal.rkt" (only-in "icon.rkt" icon-name?))
 (define key/c (or/c char? symbol?))
 (define modifier/c (or/c 'shift 'control 'alt 'meta))
 (define (key-list? v)
@@ -30,7 +33,8 @@
 (provide
  (contract-out
   [action (->* (symbol? string? #:run (-> any))
-               (#:keys (listof shortcut/c) #:enabled? (or/c boolean? signal?))
+               (#:keys (listof shortcut/c) #:enabled? (or/c boolean? signal?)
+                #:checked? (or/c 'none boolean? signal?) #:icon (or/c #f icon-name?))
                action?)]
   [action? (-> any/c boolean?)]
   [action-id (-> action? symbol?)]
@@ -38,26 +42,40 @@
   [action-keys (-> action? (listof key-list?))]
   [action-enabled? (-> action? (or/c boolean? signal?))]
   [action-enabled-now? (-> action? boolean?)]
+  [action-checked? (-> action? (or/c 'none boolean? signal?))]
+  [action-check-now (-> action? (or/c #f 'off 'on))]
+  [action-icon (-> action? (or/c #f icon-name?))]
   [shortcut/c flat-contract?]
   [perform (->* (procedure?) (#:default any/c) #:rest list? any)]))
 
-(struct action* (id title keys enabled? run)
+(struct action* (id title keys enabled? run checked? icon)
   #:transparent
   #:property prop:object-name (lambda (a) (action*-id a))
   #:property prop:procedure (lambda (a) (perform a)))
 
-(define (action id title #:keys [keys '()] #:enabled? [enabled? #t] #:run run)
-  (action* id title (for/list ([k (in-list keys)]) (if (list? k) k (list k))) enabled? run))
+(define (action id title #:keys [keys '()] #:enabled? [enabled? #t] #:run run
+                #:checked? [checked? 'none] #:icon [icon #f])
+  (action* id title (for/list ([k (in-list keys)]) (if (list? k) k (list k))) enabled? run checked? icon))
 (define action? action*?)
 (define action-id action*-id)
 (define action-title action*-title)
 (define action-keys action*-keys)
 (define action-enabled? action*-enabled?)
+(define action-checked? action*-checked?)
+(define action-icon action*-icon)
 
 ;; Whether a can run now. Inside a computed signal this follows a's enabled? signal.
 (define (action-enabled-now? a)
   (define e (action*-enabled? a))
   (and (if (signal? e) (signal-ref e) e) #t))
+
+;; a's check as a menu shows one: #f when it is not a check item, else 'off or 'on. Inside a computed signal
+;; this follows a's checked? signal.
+(define (action-check-now a)
+  (define c (action*-checked? a))
+  (cond [(eq? c 'none) #f]
+        [(if (signal? c) (signal-ref c) c) 'on]
+        [else 'off]))
 
 (define (perform #:default [default (void)] f . args)
   (cond
@@ -97,4 +115,17 @@
     (check-equal? (action 'a "A" #:run run) (action 'a "A" #:run run))
     (check-not-equal? (action 'a "A" #:run (lambda () (random))) (action 'a "A" #:run (lambda () (random))))
     (check-not-equal? (action 'a "A" #:run run) (action 'a "B" #:run run))
-    (check-not-equal? (action 'a "A" #:enabled? (signal #t) #:run run) (action 'a "A" #:enabled? (signal #t) #:run run))))
+    (check-not-equal? (action 'a "A" #:enabled? (signal #t) #:run run) (action 'a "A" #:enabled? (signal #t) #:run run))
+    (check-not-equal? (action 'a "A" #:run run) (action 'a "A" #:run run #:checked? #f))
+    (check-not-equal? (action 'a "A" #:run run #:icon 'save) (action 'a "A" #:run run)))
+
+  (test-case "a check item is off or on, by a value or a signal; a plain command is neither"
+    (define shown? (signal #f))
+    (define show (action 'show "Show Toolbar" #:checked? shown? #:icon 'search #:run void))
+    (check-equal? (action-check-now save) #f)
+    (check-equal? (action-check-now show) 'off)
+    (signal-set! shown? #t)
+    (check-equal? (action-check-now show) 'on)
+    (check-equal? (action-check-now (action 'a "A" #:checked? #t #:run void)) 'on)
+    (check-equal? (action-icon show) 'search)
+    (check-equal? (action-icon save) #f)))

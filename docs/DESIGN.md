@@ -597,7 +597,10 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
 - Built with thunks still accepted wherever an action is, so an application can change over one command at a time.
 - Two actions are `equal?` when their fields are, the procedure and an `enabled?` signal by identity. That is the
   skip rule of #146 for an action: one made again with a new closure counts as changed.
-- An action has no icon and no checked state yet (#156).
+- An action may be a check item (`#:checked?`, a boolean or a signal; `'none` is a plain command) and may have an
+  icon (#156). A menu bar, a context menu and a toolbar made from one list agree: a check item in the menus,
+  off or on (an unchecked toggle is a check item too, #85), a toggle in the toolbar whose state is the action's
+  signal and never the button's own, and the icon in drawn menus and on the toolbar's button.
 
 ### C1. One callback invoker (#117)
 

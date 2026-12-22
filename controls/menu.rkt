@@ -7,13 +7,14 @@
 ;;                                                        menu-separator
 ;;                                                        (menu-item "Paste" paste! #:enabled? #f)))))
 ;;
-;;   (menu-item label action #:enabled? #t #:shortcut #f #:check #f)
+;;   (menu-item label action #:enabled? #t #:shortcut #f #:check #f #:icon #f)
 ;;       a command: action is a thunk, run after the menu closes. shortcut: the text shown at the
 ;;       right ("Ctrl+O"). check: #f, or 'off or 'on for a check item (a mark shows when 'on).
+;;       icon: #f or an icon's name, shown before the label; a check item shows its mark there instead.
 ;;       The label may mark a mnemonic with "&" (menu-bar.rkt's menu-label-text): the mark is not
 ;;       shown, and the letter alone runs the item.
-;;   an action (action.rkt) is an entry too: its title, its first shortcut in the system's terms, and
-;;       whether it is enabled when the menu opens. A list of entries is all an element's #:context-menu
+;;   an action (action.rkt) is an entry too: its title, its first shortcut in the system's terms, its
+;;       icon, and whether it is enabled and checked when the menu opens. A list of entries is all an element's #:context-menu
 ;;       needs: (button "Copy" #:context-menu (list copy paste menu-separator select-all))
 ;;   menu-separator                                         a line between groups
 ;;   (menu entries #:on-close thunk #:keys hash)            the element; (menu-entries m) gives them
@@ -25,10 +26,10 @@
 ;; Keys and pointer are the items primitive's menu profile: Up and Down over the enabled items,
 ;; wrapping; Home, End; a letter jumps (or runs the item it marks); Return, Space or a click runs;
 ;; Escape closes (the root's).
-(require racket/contract/base "../private/element.rkt" "../action.rkt" "../root.rkt" "../item-source.rkt" 
+(require racket/contract/base "../private/element.rkt" "../action.rkt" "../root.rkt" "../item-source.rkt" (only-in "../icon.rkt" icon-name?)
          (only-in "../menu-bar.rkt" menu-label-text menu-label-mnemonic menu-separator shortcut->string)
          "../elements/list-view.rkt")
-(struct menu-item (label action enabled? shortcut check) #:transparent)
+(struct menu-item (label action enabled? shortcut check icon) #:transparent)
 (define entries/c (listof (or/c menu-item? 'separator)))
 (define given/c (listof (or/c menu-item? action? 'separator)))
 (define keys/c (hash/c (or/c char? symbol? (listof (or/c char? symbol?))) (procedure-arity-includes/c 0)
@@ -37,7 +38,7 @@
           [menu (->* (given/c) (#:on-close (or/c #f (-> any)) #:keys keys/c) element?)]
           [rename make-menu-item menu-item
                   (->* (string? (-> any)) (#:enabled? boolean? #:shortcut (or/c #f string?)
-                                           #:check (or/c #f 'off 'on))
+                                           #:check (or/c #f 'off 'on) #:icon (or/c #f icon-name?))
                        menu-item?)]
           [menu? (-> any/c boolean?)]
           [menu-entries (-> menu? entries/c)]
@@ -45,14 +46,15 @@
           [menu-highlight (-> menu? (or/c #f exact-nonnegative-integer?))]
           [menu-activate! (-> menu? exact-nonnegative-integer? void?)])
          menu-separator menu-item? menu-item-label menu-item-enabled? menu-item-shortcut menu-item-action
-         menu-item-check)
+         menu-item-check menu-item-icon)
 
-(define (make-menu-item label action #:enabled? [enabled? #t] #:shortcut [shortcut #f] #:check [check #f])
-  (menu-item label action enabled? shortcut check))
+(define (make-menu-item label action #:enabled? [enabled? #t] #:shortcut [shortcut #f] #:check [check #f] #:icon [icon #f])
+  (menu-item label action enabled? shortcut check icon))
 (define (as-item e)
   (cond [(action? e)
          (define keys (action-keys e))
-         (menu-item (action-title e) e (action-enabled-now? e) (and (pair? keys) (shortcut->string (car keys))) #f)]
+         (menu-item (action-title e) e (action-enabled-now? e) (and (pair? keys) (shortcut->string (car keys)))
+                    (action-check-now e) (action-icon e))]
         [else e]))
 ;; menu-separator is menu-bar.rkt's, the same binding, so both modules can be required together
 
@@ -67,6 +69,8 @@
                #:enabled? (lambda (p) (and (command p) (menu-item-enabled? (command p))))
                #:detail (lambda (p) (and (command p) (menu-item-shortcut (command p))))
                #:checked? (lambda (p) (and (command p) (menu-item-check (command p))))
+               ;; the mark of a check item is in the icon's place
+               #:icon (lambda (p) (and (command p) (not (menu-item-check (command p))) (menu-item-icon (command p))))
                #:separator? (lambda (p) (eq? (cdr p) menu-separator))))
 
 ;; Runs entry i, as a click on it does: the menu closes, then on-close, then the action.

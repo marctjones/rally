@@ -115,11 +115,19 @@ said once.
 
 @defproc[(action [id symbol?] [title string?] [#:run run (-> any)]
                  [#:keys keys (listof shortcut/c) '()]
-                 [#:enabled? enabled? (or/c boolean? signal?) #t]) action?]{
+                 [#:enabled? enabled? (or/c boolean? signal?) #t]
+                 [#:checked? checked? (or/c 'none boolean? signal?) 'none]
+                 [#:icon icon (or/c #f icon-name?) #f]) action?]{
 A command. @racket[id] names it to tests and to views written as data. An @litchar{&} in
 @racket[title] marks its mnemonic. Menus show the first of @racket[keys]. An action is also a
 procedure of no arguments: applying it calls @racket[run] through the @tech{invoker}, or does nothing
 while it is not enabled.
+
+A command that is on or off (Show Toolbar) says so with @racket[checked?], a boolean or a signal of one: a
+menu shows it as a check item, marked while it is on, and a toolbar as a toggle. It is a check item whether or
+not it is on now, which assistive technology is told. Running the action is what changes the state; nothing
+that shows it turns it on by itself. @racket['none] is a plain command. @racket[icon] is shown by a toolbar,
+with the title as the button's name, and before the title in a menu Rally draws.
 
 Two actions are @racket[equal?] when their fields are, with @racket[run] and an @racket[enabled?]
 signal compared by identity.}
@@ -129,6 +137,10 @@ signal compared by identity.}
 @defproc[(action-keys [a action?]) (listof list?)]{Each shortcut as a list of modifiers, then the key.}
 @defproc[(action-enabled? [a action?]) (or/c boolean? signal?)]{As it was given.}
 @defproc[(action-enabled-now? [a action?]) boolean?]{}
+@defproc[(action-checked? [a action?]) (or/c 'none boolean? signal?)]{As it was given.}
+@defproc[(action-check-now [a action?]) (or/c #f 'off 'on)]{Its check as a menu shows one: @racket[#f] for a
+plain command. Inside a computed signal it follows the action's signal.}
+@defproc[(action-icon [a action?]) (or/c #f icon-name?)]{}
 @defthing[shortcut/c flat-contract?]{A key (a character or a symbol such as @racket['f5]), or a list
 of @racket['shift], @racket['control], @racket['alt] and @racket['meta] that ends in one.
 @racket['meta] is Command on macOS and Control elsewhere.}
@@ -1537,10 +1549,12 @@ item runs, before its action; @racket[keys] are more key bindings, as an element
 @defproc[(menu-item [label string?] [action (-> any)]
                     [#:enabled? enabled? boolean? #t]
                     [#:shortcut shortcut (or/c #f string?) #f]
-                    [#:check check (or/c #f 'off 'on) #f])
+                    [#:check check (or/c #f 'off 'on) #f]
+                    [#:icon icon (or/c #f icon-name?) #f])
          menu-item?]{A command. A @litchar{&} in @racket[label] marks its mnemonic: the mark is
 not shown, and the letter alone runs the item while the menu is open. @racket[shortcut] is text
-shown at the right; @racket[check] makes it a check item.}
+shown at the right; @racket[check] makes it a check item, off or on; @racket[icon] is shown before the label,
+where a check item has its mark. An @tech{action} given as an entry brings its own check and icon.}
 @deftogether[(@defproc[(menu? [v any/c]) boolean?] @defproc[(menu-item? [v any/c]) boolean?])]{}
 @racket[menu-separator], from @racketmodname[rally/menu-bar], is a line between groups of a menu.
 
@@ -1566,14 +1580,19 @@ is now, for a host. Read inside a @racket[computed] signal, it follows the actio
 @defproc[(action->command [a action?]) menu-command*?]{}
 @defproc[(menu-command [label string?] [action (-> any)]
                        [#:shortcut shortcut (or/c #f (cons/c symbol? list?)) #f]
-                       [#:enabled? enabled? any/c #t] [#:checked? checked? any/c #f])
+                       [#:enabled? enabled? any/c #t] [#:checked? checked? any/c #f]
+                       [#:checkable? checkable? any/c #f] [#:icon icon (or/c #f icon-name?) #f])
          menu-command*?]{@racket[shortcut] lists modifiers and a key in Mod terms:
-@racket['(meta #\o)] is Command-O on macOS and Control-O elsewhere.}
+@racket['(meta #\o)] is Command-O on macOS and Control-O elsewhere. A command that is on or off is
+@racket[checkable?], so that it is a check item while it is off too; a checked one is checkable. A drawn menu
+shows @racket[icon]; the macOS menu bar does not.}
+@defproc[(menu-command-check [c menu-command*?]) (or/c #f 'off 'on)]{@racket[#f] for a plain command.}
 @defthing[menu-separator 'separator]{A line between groups of a menu.}
 @deftogether[(@defstruct*[menu-bar* ([menus (listof bar-menu*?)]) #:transparent]
               @defstruct*[bar-menu* ([label string?] [items (listof bar-item?)]) #:transparent]
               @defstruct*[menu-command* ([label string?] [action (-> any)] [shortcut (or/c #f (cons/c symbol? list?))]
-                                         [enabled? boolean?] [checked? boolean?]) #:transparent])]{What
+                                         [enabled? boolean?] [checked? boolean?] [checkable? boolean?]
+                                         [icon (or/c #f icon-name?)]) #:transparent])]{What
 @racket[menu-bar], @racket[bar-menu] and @racket[menu-command] make, for a host that shows it.}
 @defproc[(menu-label-text [label string?]) string?]{The label as shown: @litchar{&} marks
 removed, @litchar{&&} a literal @litchar{&}.}
@@ -1643,7 +1662,9 @@ assistive technology reads and which is its tooltip; given an @tech{action}, its
 @defmodule[rally/controls/toolbar]
 @defproc[(toolbar [child (or/c #f element? action? 'separator (listof any/c))] ...) element?]{A band of
 controls, one stop in the Tab order; the arrow keys move along it. An @tech{action} becomes a button,
-@racket['separator] a line, and a list is spliced in, so a menu's list of actions makes a toolbar.}
+@racket['separator] a line, and a list is spliced in, so a menu's list of actions makes a toolbar. The button
+shows the action's icon, named by its title, or the title when it has none. An action that is on or off is a
+toggle that shows the action's state; pressing it runs the action.}
 @defproc[(toolbar-separator [#:orientation orientation (or/c 'vertical 'horizontal) 'vertical])
          element?]{}
 

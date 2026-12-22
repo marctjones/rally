@@ -229,6 +229,15 @@
   (check-eqv? (menu-strip-open-index s) 1)
   (check-not-false (memq 'expanded (list-ref (cadr (list-ref (strip-node) 4)) 3))))
 
+(test-case "an unchecked toggle is a check item to assistive technology too, not checked (rally #85)"
+  (define mb (menu-bar (bar-menu "View" (menu-command "Wrap Lines" void #:checkable? #t) (menu-command "Zoom In" void))))
+  (define-values (hl r frame s field) (setup #:bar mb))
+  (key! hl #\v #:mods '(alt))
+  (define rows (list-ref (accessibility-tree (menu-strip-open-menu s)) 4))
+  (check-equal? (car (car rows)) 'menu-item-checkbox)
+  (check-false (memq 'checked (list-ref (car rows) 3)))
+  (check-equal? (car (cadr rows)) 'menu-item))
+
 (test-case "a checked command is a check item to assistive technology"
   (define-values (hl r frame s field) (setup #:bar (bar #:wrap? #t)))
   (key! hl #\v #:mods '(alt))
