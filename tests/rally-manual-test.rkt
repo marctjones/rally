@@ -54,3 +54,31 @@
                 [again (in-value (check-duplicates names))] #:when again)
       again))
   (check-equal? twice '()))
+
+;; An entry lists the keywords its function takes, and no other. An element's constructor (it takes #:style-class) also
+;; takes every common property, which the manual says once, so only what it does not take counts there.
+(define entry-keywords ; name -> the keywords of its entry
+  (for*/hasheq ([at (in-list (regexp-match-positions* #rx"@defproc(?=[[])" src))]
+                [entry (in-value (with-handlers ([exn:fail:read? (lambda (e) #f)])
+                                   (read (open-input-string (substring src (cdr at))))))]
+                #:when (and entry (pair? (car entry)) (symbol? (caar entry))))
+    (values (caar entry) (sort (filter keyword? (map (lambda (a) (if (pair? a) (car a) a)) (cdar entry))) keyword<?))))
+
+(test-case "an entry lists the keywords that its function takes"
+  (check-true (> (hash-count entry-keywords) 500))
+  (define wrong
+    (for*/list ([m (in-list documented)]
+                [path (in-value (build-path rally-root (string-append m ".rkt")))]
+                [exports (in-value (let-values ([(vars stxs) (module->exports path)]) (append* (map cdr (append vars stxs)))))] ; a contracted function is exported as syntax
+                [name (in-list (map car exports))]
+                #:when (hash-has-key? entry-keywords name)
+                [f (in-value (dynamic-require path name (lambda () #f)))]
+                #:when (procedure? f)
+                [accepted (in-value (let-values ([(required accepted) (procedure-keywords f)]) accepted))]
+                #:when accepted ; #f: it takes any keyword, and hands them on
+                [listed (in-value (hash-ref entry-keywords name))]
+                [missing (in-value (if (memq '#:style-class accepted) '() (remove* listed accepted)))]
+                [unknown (in-value (remove* accepted listed))]
+                #:unless (and (null? missing) (null? unknown)))
+      (list m name 'missing missing 'unknown unknown)))
+  (check-equal? wrong '()))
