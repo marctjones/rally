@@ -11,7 +11,7 @@
          (only-in xml read-xml) racket/logging
          (only-in racket/os getpid)
          "../../host/native/driver.rkt" "../../host/native/placement.rkt" "../../host/native/accesskit.rkt" "../../host/gtk/backend.rkt"
-         "../../accessibility.rkt" "../../semantics.rkt" "../../root.rkt" "../../element.rkt" "../../geom.rkt" "../../layout.rkt"
+         "../../accessibility.rkt" "../../semantics.rkt" "../../root.rkt" "../../input.rkt" "../../element.rkt" "../../geom.rkt" "../../layout.rkt"
          "../host-contract.rkt" "../../controls/simple.rkt" "../../controls/menu.rkt" "../../elements/scroll-area.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt"
          "../../elements/text-view.rkt" (only-in "../../rally-text/state.rkt" editor-state-string))
 (define-runtime-path atspi-check "atspi-check.py")
@@ -132,7 +132,7 @@
       (test-case "the wheel reaches the element under the pointer"
         (define-values (tx ty) (centre wheeled))
         (sh "xdotool mousemove --window ~a ~a ~a click 5" wid tx ty) (run 300)
-        (check-true (positive? (scroll-y)) "scrolled down"))
+        (check-equal? (scroll-y) (* wheel-notch wheel-step) "one notch"))
       (test-case "a resize reaches the root"
         (sh "xdotool windowsize ~a 400 260" wid) (run 600)
         (check-equal? (list (root-width r) (root-height r)) '(400 260)))

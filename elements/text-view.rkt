@@ -48,7 +48,6 @@
 
 (define pad-x 8) (define pad-y 4)
 (define column-gap 8)
-(define wheel-step 16)
 (define bar-width 8)
 (define hold-step scroll-hold-step)   ; ms between the steps of a selection held past the edge, as a held bar's
 
@@ -291,7 +290,7 @@
 ;; The row at y in the element, the last one when y is below it, and its top.
 (define (row-at-y el f y)
   (define s (view el))
-  (let loop ([r (flow-top-row f (text-view-state-top s))] [top (- pad-y (text-view-state-offset s))])
+  (let loop ([r (flow-top-row f (text-view-state-top s))] [top (- pad-y (exact-round (text-view-state-offset s)))])
     (define bottom (+ top (flow-row-height r)))
     (cond [(< y bottom) r]
           [(flow-row-after f r) => (lambda (n) (loop n bottom))]
@@ -541,7 +540,7 @@
 (define (rows-in-view el f)
   (define s (view el))
   (define h (full-height el))
-  (let loop ([r (flow-top-row f (min (text-view-state-top s) (text-length (text-flow-text f))))] [y (- pad-y (text-view-state-offset s))])
+  (let loop ([r (flow-top-row f (min (text-view-state-top s) (text-length (text-flow-text f))))] [y (- pad-y (exact-round (text-view-state-offset s)))])
     (cond [(not (and r (< y h))) '()]
           [(<= (+ y (flow-row-height r)) 0) (loop (flow-row-after f r) (+ y (flow-row-height r)))]
           [else (cons (cons r y) (loop (flow-row-after f r) (+ y (flow-row-height r))))])))

@@ -14,6 +14,7 @@
 ;;       whichever the property takes. States, properties and theme names are checked while the
 ;;       module compiles, so a misspelt one is a syntax error at the name. Names of your own are
 ;;       declared first: #:with-states (open), #:with-properties (needle), #:with-names (brand).
+;;       transition, a rule's own property, says which of the others take time to change (motion.rkt).
 ;;   (rule* #:states '(hover) #:part #f #:class #f 'prop value ...)
 ;;       one rule, unchecked: for styles that are not known until the program runs
 ;;   (resolve-look theme type-name part states style-class)   -> (values style-map theme-map)
