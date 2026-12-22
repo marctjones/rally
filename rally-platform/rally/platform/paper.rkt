@@ -1,7 +1,9 @@
 #lang racket/base
-;; Paper size (rally #50): the size a new document or a print starts with, from the user's own
-;; settings: the locale's LC_PAPER on Linux (glibc), then /etc/papersize, then the country; the
-;; region's paper size on Windows; the region on macOS. Sizes are in PostScript points (1/72 inch).
+;; Paper size (rally #50, #96): the size a new document or a print starts with, from the user's own
+;; settings. The print system is asked first: PrintCore on macOS, the default printer's options in CUPS on Linux and the
+;; default printer's settings on Windows. Where it says nothing: the region on macOS; the locale's LC_PAPER on Linux
+;; (glibc), then /etc/papersize, then the country; the region's paper size on Windows. Sizes are in PostScript points
+;; (1/72 inch).
 (require racket/contract/base racket/list racket/string racket/lazy-require "private/os.rkt")
 
 (provide
@@ -13,6 +15,7 @@
   [known-paper-sizes (listof paper-size?)]
   [paper-size-from-points (-> (>/c 0) (>/c 0) paper-size?)]
   [paper-size-by-name (-> (or/c symbol? string?) (or/c #f paper-size?))]
+  [media-paper-size (-> string? (or/c #f paper-size?))]
   [country-paper-size (-> string? paper-size?)]
   [paper-backend? (-> any/c boolean?)]
   [make-paper-backend (-> #:name symbol? #:default-paper-size (-> paper-size?) paper-backend?)]
@@ -50,6 +53,17 @@
   (define s (string-downcase (string-trim (if (symbol? n) (symbol->string n) n))))
   (for/first ([k (in-list known-paper-sizes)] #:when (equal? (symbol->string (paper-size-name k)) s)) k))
 
+;; By the name a print system has for it: "A4", "Letter", or as PWG 5101.1 writes them, which ends in the size:
+;; "iso_a4_210x297mm", "na_letter_8.5x11in". CUPS may name the tray and the kind of paper too, after commas.
+(define (media-paper-size s)
+  (for/or ([name (in-list (string-split s ","))])
+    (or (paper-size-by-name name)
+        (let ([m (regexp-match #px"_([0-9]+(?:[.][0-9]+)?)x([0-9]+(?:[.][0-9]+)?)(mm|in)$" name)])
+          (and m
+               (let ([w (string->number (cadr m) 10 'number-or-false 'decimal-as-exact)] [h (string->number (caddr m) 10 'number-or-false 'decimal-as-exact)]
+                     [points (if (equal? (cadddr m) "mm") mm (lambda (n) (* n 72)))])
+                 (and (positive? w) (positive? h) (paper-size-from-points (points w) (points h)))))))))
+
 ;; Letter where CLDR's supplemental data says so (paperSize "US-Letter"), A4 everywhere else.
 (define letter-countries '("BZ" "CA" "CL" "CO" "CR" "GT" "MX" "NI" "PA" "PH" "PR" "SV" "US" "VE"))
 (define (country-paper-size code)
@@ -82,5 +96,9 @@
   (check-equal? (paper-size-name (paper-size-from-points 500 500)) 'custom)
   (check-equal? (paper-size-by-name "Letter\n") paper-letter)
   (check-false (paper-size-by-name "tabloid"))
+  (check-equal? (media-paper-size "iso_a4_210x297mm") paper-a4)
+  (check-equal? (media-paper-size "tray-1,na_letter_8.5x11in") paper-letter)
+  (check-equal? (paper-size-name (media-paper-size "custom_x_100x150mm")) 'custom)
+  (check-false (media-paper-size "auto"))
   (check-equal? (country-paper-size "us") paper-letter)
   (check-equal? (country-paper-size "DE") paper-a4))

@@ -5,6 +5,7 @@
 (require
  (only-in "action.rkt" action action-checked? action-edit action-enabled? action-icon action-id action-keys action-title action? edit/c shortcut/c)
  (only-in "arriving.rkt" arriving-items arriving-items-state arriving-items? fetch-while-attached! items-fetch! items-fetch-stop!)
+ (only-in "clipboard.rkt" as-files as-html as-own as-picture as-rtf as-text call-with-clipboard-text clip clip-first clip-form/c clip-forms clip-ref clip? clipboard clipboard-forms clipboard-read clipboard-write clipboard? copy-to-clipboard! current-clipboard memory-clipboard request-clipboard request-clipboard-forms set-clipboard!)
  (only-in "controls/choice.rkt" choice choice-open? choice-selection choice?)
  (only-in "controls/combo-box.rkt" combo-box combo-box-open? combo-box-text-field combo-box? has-the-words?)
  (only-in "controls/data-grid.rkt" data-grid data-grid-cell-bar data-grid-view data-grid?)
@@ -49,7 +50,7 @@
  (only-in "layout.rkt" auto column column? fr fr-weight fr? grid grid-type grid? px row row? stack stack-type stack? wrap-row wrap-row-type wrap-row?)
  (only-in "live.rkt" run-live)
  (only-in "menu-bar.rkt" bar-menu menu-bar menu-separator? shortcut->string)
- (only-in "motion.rkt" cubic-bezier cubic-bezier? easing/c transition transition?)
+ (only-in "motion.rkt" cubic-bezier cubic-bezier? easing/c spring transition transition?)
  (only-in "platform-lib.rkt" current-format-locale date-style? first-day-of-week format-date format-number locale-tag? parse-number plural)
  (only-in "private/element-author.rkt" append-child! element-children element? inputs insert-child! invalidate! property remove-child! set-children! set-property! while-attached!)
  (only-in "reload.rkt" current-live-redefinition? define-once element-sources live-require rally-reload! reloadable reloaded reloaded-files reloaded-problems reloaded-types reloaded-views reloaded? view-state)
@@ -79,6 +80,12 @@
  arriving-items
  arriving-items-state
  arriving-items?
+ as-files
+ as-html
+ as-own
+ as-picture
+ as-rtf
+ as-text
  ask-choice
  auto
  bar-menu
@@ -90,6 +97,7 @@
  call-after
  call-now
  call-soon
+ call-with-clipboard-text
  call-with-theme
  call-with-transaction
  canvas
@@ -110,6 +118,17 @@
  choice-selection
  choice?
  choose-file
+ clip
+ clip-first
+ clip-form/c
+ clip-forms
+ clip-ref
+ clip?
+ clipboard
+ clipboard-forms
+ clipboard-read
+ clipboard-write
+ clipboard?
  column
  column-letters
  column/c
@@ -119,9 +138,11 @@
  combo-box-text-field
  combo-box?
  computed
+ copy-to-clipboard!
  cubic-bezier
  cubic-bezier?
  current-application
+ current-clipboard
  current-format-locale
  current-key-os
  current-live-redefinition?
@@ -400,6 +421,7 @@
  locale-tag?
  make-system-look
  make-theme
+ memory-clipboard
  menu
  menu-bar
  menu-entry?
@@ -474,6 +496,8 @@
  reloaded-views
  reloaded?
  remove-child!
+ request-clipboard
+ request-clipboard-forms
  request-clipboard-text
  reveal
  reveal-type
@@ -498,6 +522,7 @@
  semantic-roles
  set-app-name!
  set-children!
+ set-clipboard!
  set-clipboard-text!
  set-menu-bar!
  set-property!
@@ -531,6 +556,7 @@
  split-pane-position
  split-pane-type
  split-pane?
+ spring
  stack
  stack-type
  stack?

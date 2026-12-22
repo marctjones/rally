@@ -32,7 +32,7 @@
  (only-in "keys.rkt" key-chord key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign?)
  (only-in "layout.rkt" grid-type in-flow-children intrinsic-size layout-child! min-content-width place-child! relayout! stack-type wrap-row-type)
  (only-in "menu-bar.rkt" menu-label-text shortcut-matches?)
- (only-in "motion.rkt" cubic-bezier cubic-bezier-x1 cubic-bezier-x2 cubic-bezier-y1 cubic-bezier-y2 cubic-bezier? ease easing/c interpolate mixable? transition transition-duration transition-easing transition-for transition-of transition-value/c transition?)
+ (only-in "motion.rkt" cubic-bezier cubic-bezier-x1 cubic-bezier-x2 cubic-bezier-y1 cubic-bezier-y2 cubic-bezier? ease easing/c interpolate mixable? prop:interpolate spring transition transition-duration transition-easing transition-for transition-of transition-value/c transition?)
  (only-in "moving.rkt" motion-phase motion-value moving-look)
  (only-in "private/element-author.rkt" add-state! append-child! claim-press! clear-property! constructor-own-properties constructor-properties constructor? define-element element-absolute-bounds element-ancestors element-binding element-bounds element-children element-data element-descendants element-enabled? element-focusable? element-id element-inputs element-key element-owner element-parent element-root element-size element-type element-type-has-rows? element-type-has-semantics? element-type-name element-type-properties element-type? element-visible? element? focus-in focus-in-element focus-in? has-state? inputs inputs->element inputs-arguments inputs-children inputs-key inputs-type inputs? insert-child! invalidate! properties property property-source remove-child! remove-state! run-callback! same-inputs? set-children! set-property! set-state! set-uncontrolled! takes/c update-element! while-attached!)
  (only-in "root.rkt" element-after-layout! element-animate! element-frame-time element-root-of element-theme element-wake! fire! focus-order make-root overlay-kind/c popup-host popup-host-close! popup-host-place! popup-host-room popup-host? root-accessibility-changed! root-add-frame-hook! root-add-key-hook! root-caret-rect root-close! root-close-overlay! root-cursor root-dismiss-overlay! root-dismiss-overlays! root-drag-ended! root-drag-leave! root-drag-over! root-drag-preview root-dragged root-drop! root-edits root-element root-focus! root-focused root-frame! root-height root-hit root-hovered root-key! root-modal root-natural-size root-needs-frame? root-next-deadline root-open-overlay! root-overlays root-paint! root-paint-element! root-paint-popup! root-perform! root-pointer! root-popup-damage root-remove-frame-hook! root-remove-key-hook! root-resize! root-scale root-set-popup-host! root-set-theme! root-text-input! root-theme-changed! root-tick! root-tooltip root-width root? tooltip-delay)
@@ -305,6 +305,7 @@
  pressed-chord
  pressure/c
  progress-type
+ prop:interpolate
  properties
  property
  property-source
@@ -448,6 +449,7 @@
  source-text
  source-tree?
  split-pane-type
+ spring
  stack-type
  stepper-type
  style-rule

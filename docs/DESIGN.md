@@ -101,6 +101,7 @@ modules it covers (#154, #62).
 | `rally-platform` | `rally-platform/` (collection `rally/platform`) | services with no GUI: files and watching, trash, processes, search over SQLite, paths, paper, credentials, spelling, numbers, dates and plurals | `racket/base` and the foreign interface |
 | `rally-text` | `rally-text/` | the text model: rope, changes, markers, decorations, range sets, several selections; and undo by source, for any kind of data | `racket/base` libraries only |
 | `rally-kit` | `rally-kit/` | controls made of Rally's parts: the command palette, badges, cards and more. All may change | the public modules of `rally` only |
+| `rally-racket-draw` | `rally-racket-draw/` | what Racket's own libraries make: `pict-view`, `plot-view`, and `lang-source`, which colours `#lang` code. All may change | the public modules of `rally`, `racket/draw`, `pict-lib`, `plot-lib`, `syntax-color-lib` |
 | `rally-accesskit-<platform>` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built for one platform, with the licences of what is linked into it | Rust and AccessKit |
 | `rally-skia-<platform>` | `native/rally-skia/` | Skia behind Rally's own C interface, on macOS with Metal, with the licences of what is linked into it. macOS only so far | Rust and Skia |
 | `rally-platform-sqlite-<platform>` | `rally-platform/rally/platform/tools/build-sqlite.rkt` | SQLite with FTS5, built for one platform | SQLite's source |
@@ -114,7 +115,14 @@ neither `rally` nor `rally-platform` depends on them (#338, #90).
 demos do. A program requires `rally/rally-kit/main`. The layering test holds it to the public modules. Its words are its own
 table (`current-kit-words`).
 
-**Planned** (13.3): `rally-racket-draw` and font packages. `rally` stops requiring `draw-lib` once Skia is the default and Cairo has had one more
+`rally-racket-draw/` (#353) ships and loads Rally the same way, and a program requires `rally/rally-racket-draw/pict`, `plot` or
+`lang`, each alone, since `plot` is slow to load. `rally` does not depend on the libraries it needs, so `rally`'s `info.rkt` leaves
+the folder out of what it compiles, and until the split Racket compiles it where it is used. A pict or a plot is drawn by
+`racket/draw` on a bitmap of the display's own resolution and comes in as a picture; it never sees a `gfx`. `lang-source` keeps its
+tokens in chunks with the lexer's mode at each end, and after an edit reads on only until it meets an old chunk in the
+mode that chunk was read in.
+
+**Planned** (13.3): font packages. `rally` stops requiring `draw-lib` once Skia is the default and Cairo has had one more
 release.
 
 Rally's modules reach `rally-text` through `text-lib.rkt`, and Rackmac's by path inside this repository
@@ -138,7 +146,7 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 | Layer | What | Modules |
 | --- | --- | --- |
 | 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/metal.rkt`, `private/shaped-text.rkt`, `cairo/`, `skia/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `platform-lib.rkt`, `private/recovery.rkt`, `private/one-copy.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt` |
-| 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, what a text's decorations say (section 11, C2), and what a host service is | `property.rkt`, `drag.rkt`, `host/service.rkt`, `text-span.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `settings.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/look-properties.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
+| 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, what a text's decorations say (section 11, C2), and what a host service is | `property.rkt`, `drag.rkt`, `host/service.rkt`, `clipboard.rkt`, `text-span.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `settings.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/look-properties.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `items.rkt`, `arriving.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `private/inspection.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `describe.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `private/text-drag.rkt`, `controls/description-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `controls/text-area.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/dialog.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
@@ -559,10 +567,25 @@ what opens, progress. Hover and press answer at once. Other frameworks' motion i
   progress bar). A value that changes sizes marks `measure`, so `reveal` lays out its surroundings each
   frame; its content keeps its size and only changes place.
 
-Not built: the system's reduced motion setting (#274), a list's selection mark and wheel (#275).
+- **Place, coming and going** (#359). A transition covers `place`, `arrive` and `leave` only by name, since they are no looks.
+  The root does them, in its effects table. *place*: the element's drawing is offset from its new place, in whole pixels of
+  the display; its bounds, hits and accessibility are at the new place at once. It is the place in its container, so what moves with
+  its container does not move by itself. A window that changes its size moves nothing slowly, nor does another container. *arrive*: an element that
+  shows for the first time in a container that was painted already fades in; what comes with its window or its panel does not. An
+  overlay arrives too. *leave*: the element is out of the tree at once. The root keeps a picture made of the lists it last drew
+  and no painter runs; it fades in the container, below what is there now, and goes with the container.
+- **Easing** may be a function. `spring` is one, in a struct so that two styles with it are equal. A transition's duration is
+  about when the spring is first there; it takes `easing-span` durations to settle. A turn on the way starts from the place on
+  screen at rest: the speed is not carried over.
+- **A package's own values** mix by `prop:interpolate`; the root's own `place` is one.
 
-**Planned** (13.5, #359): elements that move to their place, arrive and leave, and easing given as a function, such as
-a spring.
+- **Lists** (#275). A list draws its rows, so it has two motions of its own. The mark of the selected row goes between rows, by the part
+  `indicator`'s transition of `place`; it moves when another row is selected, not when the data moves the row. A notch of a wheel is gone
+  over a while, by the list's transition of `scroll`: each frame's layout moves the list on by what `motion-value` says has been gone
+  since. More notches add up, one the other way turns at once, and any other move of the list ends it. A trackpad's events have a phase
+  and are followed as they come. Scroll areas, grids and text views still jump by the notch.
+
+Not built: an overlay that closes, or an element that is hidden, fading out.
 
 ### Containing a change
 
@@ -807,9 +830,12 @@ the default is the native host of the OS. Only the chosen host's modules are ins
   while the window is maximized or full screen until it goes back, so no host has to (#300).
 - The loop: `wait-for-windows`, `run-host-step!`, `call-soon`, `call-now`, `call-after` (returns a cancel thunk),
   `current-event-wrapper` (an application wraps every event, timer and tick: Rackmac runs them as commands).
-- The clipboard elements copy to (`current-clipboard`, `input.rkt`) is the backend's once the driver has started it, and
-  in memory in a tree with no window. One a program sets itself wins. A paste does not wait for it: elements ask with `call-with-clipboard-text`, and a
-  backend answers when the system does (`request-clipboard-text!`, #61). Nothing reads it by waiting: a program asks with `request-clipboard-text`, and `current-clipboard` holds a `clipboard` struct whose read takes a continuation.
+- The clipboard (`clipboard.rkt`, #43): what is copied is a `clip`, one immutable value with the same content in several forms
+  (`'text 'html 'rtf 'picture 'files`, or a program's own type), and a reader asks for the forms it understands, best first
+  (`set-clipboard!`, `request-clipboard`, `request-clipboard-forms`). A part's value may be a procedure, called only when the
+  form is wanted. A `clipboard` is three procedures that never wait (#61) and is a host service: `current-clipboard` is the
+  backend's once the driver has started it, and in memory in a tree with no window; one a program sets itself wins. macOS
+  has every form; GTK and Win32 plain text so far.
 - Services: `set-menu-bar!` (native on macOS, drawn elsewhere), `request-clipboard-text`, `set-clipboard-text!`,
   `choose-file`, `ask-choice`, `wait-for-answer`, `system-appearance`. Headless answers come from parameters such
   as `current-file-choice` and `current-choice-answer`.
@@ -1208,6 +1234,10 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   Mac, in a Cocoa window of 1000 by 700 at scale 2, from the key to the frame handed to the window system: 3 ms in a
   page of prose and in 60,000 lines, 6 ms with the text shown twice, 7 ms with 1,000 styled ranges in view, 9 ms in one
   line of 100,000 characters (medians, 2026-12-21). GTK and Windows are still to be run.
+- **Where a position is, and drawing over the text** (#351). `text-view-position-rect`, `text-view-range-rects` and
+  `text-view-position-at` answer from the rows in view, in the view's coordinates, with document positions even while an
+  input method composes; a position in a fold or out of view has no rectangle. `#:overlay` is a painter the view runs as
+  its type's `#:paint-over`, so it is recorded with the view's own painting and is drawn again whenever that is.
 
 ### C2. Undo by source (#203)
 
@@ -1496,8 +1526,8 @@ Rally's own values replace `racket/draw`'s in every public name. All are immutab
 readably: `rgba` (colour strings are still accepted), `font` (families in order of preference, size in logical pixels,
 weight, slant, features), `path` (`drawing-path?`, because `path?` is about files) and `picture` (opaque pixels with a size).
 A name that went gives an error that says what to write instead (the `gone` part of `tools/surface.rktd`). To come: `paragraph` (text with styled
-runs, alignment, direction and inline boxes). Pictures from `racket/draw`, `pict` and `plot` come in through a separate
-package, `rally-racket-draw` (#353). Icons stay names that Rally draws as outlines.
+runs, alignment, direction and inline boxes). Pictures from `pict` and `plot` come in through a separate
+package, `rally-racket-draw` (#353, built; section 3). Icons stay names that Rally draws as outlines.
 
 | Step | What changes | Release |
 | --- | --- | --- |
