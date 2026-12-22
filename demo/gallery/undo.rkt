@@ -116,6 +116,13 @@
                   (type-at! hl el 0 "My ")
                   (press-on! hl el '(helper redo))
                   (expect "the letter" (letter el) (string-append "My " sample added))))
+         (check "what you undid and did again is still yours: the helper's Undo leaves it"
+                (lambda (hl el)
+                  (type-at! hl el 0 "My ")
+                  (press-on! hl el '(you undo) 'add '(you redo))
+                  (expect "both" (letter el) (string-append "My " sample added))
+                  (press-on! hl el '(helper undo))
+                  (expect "yours alone" (letter el) (string-append "My " sample))))
          (check "each side's buttons say whether it has something to undo, and what"
                 (lambda (hl el)
                   (define (enabled) (for/list ([k '((you undo) (you redo) (helper undo) (helper redo))]) (element-enabled? (part el k))))
@@ -136,7 +143,7 @@
                   (for ([k '(correct (helper undo) (helper redo))])
                     (press-on! hl el k)
                     (expect (format "after ~a" k) (before-caret) "Please")))))
-        #:gaps (list (gap 251 "After you redo, the helper's Undo can take back what you redid") (gap 204 "Undo of an older step, chosen from all of them")
+        #:gaps (list (gap 204 "Undo of an older step, chosen from all of them")
                      (gap 206 "A list of the steps to undo from") (gap 205 "Undo for lists, values and dock layouts"))))
 
 (define undo-pages (list undo-page))
