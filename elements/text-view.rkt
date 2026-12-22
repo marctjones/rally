@@ -576,13 +576,13 @@
       (lambda ()
         (draw-flow-row! g f r x y
           #:under (lambda ()
-                    (when (< from to)
+                    (when (and sel (< from to))
                       (for ([sp (in-list (flow-spans f r from to))]) (fill-rect! g sel (+ x (car sp)) y (cdr sp) rh))
                       ;; a line break that is selected shows as a little more than the line
                       (when (and (flow-row-last? r) (<= from (flow-row-end r)) (> to (flow-row-end r)))
                         (fill-rect! g sel (+ x (if (flow-row-rtl? r) -6 (flow-row-width r))) y 6 rh)))))
         ;; an image covers what is under it, so a selected one is tinted
-        (when (< from to)
+        (when (and sel (< from to))
           (define covered (flow-spans f r from to))
           (define tint (let ([c (parse-color sel)]) (make-color (send c red) (send c green) (send c blue) 0.5)))
           (for ([b (in-list (flow-row-shown r))] #:when (inline-image? (flow-shown-content b)))
@@ -596,10 +596,8 @@
   (define m (margin el))
   (define edge (if (boxed? el) (add1 m) 0))
   (when (boxed? el)
-    (define r (look-ref look 'radius 0))
     (define-values (bw bh) (values (max 0 (- w m m)) (max 0 (- h m m))))
-    (fill-rounded-rect! g (look-ref look 'background) m m bw bh r)
-    (stroke-rounded-rect! g (look-ref look 'border) 1 (+ m 0.5) (+ m 0.5) (max 0 (- bw 1)) (max 0 (- bh 1)) r)
+    (draw-box* g m m bw bh look)
     (when focused? (draw-focus-ring* g m m bw bh look)))
   (call-with-clip g edge edge (max 0 (- w edge edge)) (max 0 (- h edge edge))
     (lambda ()
@@ -624,7 +622,8 @@
 (define (paint-bar el g f rows w h)
   (define place (bar-place el f rows))
   (when place
-    (fill-rounded-rect! g (look-ref (element-look el 'scroll-bar) 'background) (if (bar-left? el) (+ (margin el) 2) (- w (margin el) bar-width -2)) (+ (car place) 2) 4 (- (cdr place) 4) 2)))
+    (define ink (look-ref (element-look el 'scroll-bar) 'background (look-ref (element-look el) 'foreground)))
+    (fill-rounded-rect! g ink (if (bar-left? el) (+ (margin el) 2) (- w (margin el) bar-width -2)) (+ (car place) 2) 4 (- (cdr place) 4) 2)))
 
 ;; ---- what it means --------------------------------------------------------------------------------
 

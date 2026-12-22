@@ -56,19 +56,27 @@
 
 ;; An element with 'look-from draws with its parent's look (or one part of it). What the style's 'transition covers is
 ;; on its way there (moving.rkt); reader is the element that asked, which is the one to draw again.
+;; A theme need have no rule for a type or a part (rally #318). An element's look has every property all the same, with #f
+;; for a background or a border that is not drawn. A part's has what its rules give, and its element's font and
+;; control-height where they give none and it has them. It may lack a foreground, which its painter answers for: selected text without one
+;; keeps its own colours. An element that draws with its parent's part has nobody to ask, so it gets the parent's.
 (define (element-look el [part #f]) (look-for el part el))
 (define (look-for el part reader)
   (define t (element-theme el))
   (define from (property el 'look-from))
   (cond
     [(and from (not part) (element-parent el))
-     (look-for (element-parent el) (if (eq? from 'parent) #f from) reader)]
+     (define look (look-for (element-parent el) (if (eq? from 'parent) #f from) reader))
+     (if (look-ref look 'foreground)
+         look
+         (hash-set look 'foreground (look-ref (look-for (element-parent el) #f reader) 'foreground)))]
     [part
      ;; a part's rules, for the element's states and style class, resolved as the element's own are
      (define-values (s th)
        (resolve-look t (or (property el 'style) (element-type-name (element-type el))) part
                      (element-style-states el) (property el 'style-class)))
-     (define m (for/fold ([m th]) ([(k v) (in-hash s)]) (hash-set m k v)))
+     (define m (for/fold ([m (for/fold ([m th]) ([(k v) (in-hash s)]) (hash-set m k v))]) ([k (in-list '(font control-height))])
+                 (if (or (hash-has-key? m k) (not (type-property (element-type el) k))) m (hash-set m k (property el k)))))
      (moving el part (for/hasheq ([(k v) (in-hash m)]) (values k (resolve-font t k (resolve-look-value t v)))) reader)]
     [else
      (define look

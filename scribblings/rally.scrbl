@@ -3103,7 +3103,10 @@ among its siblings or hold for all that is in it, such as @racket[#:grow] and @r
 @racket[font], @racket[control-height] and @racket[padding-x]. Give them, with an element's own, to @racket[#:properties].}
 @defproc[(element-look [el element?] [part (or/c #f symbol?) #f]) (and/c hash? immutable?)]{The @deftech{look} of an element
 now, or of one of its parts, such as a list's @racket['selected] rows: a hash from the names above to values. The names of a
-theme's colours, metrics and fonts are already replaced by what they stand for. In a painter, what the style has a
+theme's colours, metrics and fonts are already replaced by what they stand for. A theme need have no rule for a type or a
+part. The look of an element has every name all the same: a @racket['background] or a @racket['border] of
+@racket[#f] is not drawn, as @racket[draw-box*] knows. The look of a part may have no @racket['foreground], so give
+@racket[look-ref] the one to use instead. In a painter, what the style has a
 @tech{transition} for is on its way (@secref["motion"]).}
 @deftogether[(@defproc[(look-ref [look (and/c hash? immutable?)] [name symbol?] [default any/c #f]) any/c]
               @defproc[(resolve-look-value [t theme?] [v any/c]) any/c])]{A value of a look, and what a name stands for in a theme;

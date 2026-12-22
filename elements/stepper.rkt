@@ -29,7 +29,7 @@
     (define bg (look-ref part 'background))
     (when bg (fill-rounded-rect! g bg 1 (+ y 1) (- w 2) (- half-h 2) (max 0.01 (- (look-ref look 'radius 0) 1))))
     (draw-icon! g (if (eq? half 'up) 'chevron-up 'chevron-down) (/ (- w 10) 2) (+ y (floor (/ (- half-h 10) 2))) 10
-                (look-ref part 'foreground))))
+                (look-ref part 'foreground (look-ref look 'foreground)))))
 
 (define (on-event el e)
   (define (over! half)

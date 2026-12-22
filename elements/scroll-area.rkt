@@ -116,7 +116,8 @@
               (lambda (way) (scroll-area-scroll-to! el (offset el) (+ (offset-x el) (* way (page-of (view-w el))))))))
 
 (define (scroll-paint el g w h)
-  (define ink (hash-ref (element-look el) 'border))
+  (define look (element-look el))
+  (define ink (or (look-ref look 'border) (look-ref look 'foreground)))
   (define down ((scroll-bar-place (bar-down el))))
   (when down (fill-rounded-rect! g ink (if (rtl? el) 3 (- w gutter -3)) (+ (car down) 2) 4 (- (cdr down) 4) 2))
   (define across ((scroll-bar-place (bar-across el))))
