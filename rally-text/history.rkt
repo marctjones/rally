@@ -42,13 +42,14 @@
 ;; stored, in one pass over them (footprint): what takes the step back is carried along, each later step is asked whether
 ;; it builds on that (change-depends?), and one that does is taken back too, so that what builds on it is found as well.
 ;; What the change that comes out does is then all of it undone. Only what a program declares (#:relies-on) is stored.
-(require racket/list racket/match "change.rkt")
+(require racket/list racket/match racket/stream "change.rkt")
 (provide undo-queue undo-queue? undo-queue-name person-queue
          history? make-history empty-history history-queues history-limit history-record history-map history-undo history-redo
          history-can-undo? history-can-redo? history-undo-step history-redo-step history-obstacle
          history-current history-children history-node-time history-node-source history-node-label history-node-undoes
          history-node-count history-steps history-node-relies-on
-         history-undo-plan history-undo-at (struct-out undo-plan))
+         history-undo-plan history-undo-at (struct-out undo-plan)
+         history-path history-past (struct-out moment))
 
 (struct undo-queue (name wants?)
   #:guard (lambda (name wants? who)
@@ -678,6 +679,27 @@
                      [(and known (not (plan-obstacle known))) (plan-redo h queue v)]
                      [else known]))
      (if (and p (plan-change p)) (record-goal h 'redo (plan-ids p) (plan-change p) v) (values #f #f #f))]))
+
+;; ---- looking back -----------------------------------------------------------------------------------
+
+;; The nodes that led to the current value, newest first, recorded undos and redos too, and the start last.
+(define (history-path h) (append (path-of h) (list (history-root h))))
+
+;; A value on the way to the current one. step: the node it came with. back: the change that takes that step back from
+;; it, #f at the start.
+(struct moment (step value back) #:transparent)
+;; The moments of history-path, v, the current value, first: a stream, so a value is worked out when it is looked at, from
+;; the one after it, and then kept. What the background did is in all of them. It ends early at a step that the
+;; kind of change cannot tell from what the background did since.
+(define (history-past h v)
+  (define id (history-current h))
+  (define parent (hnode-parent (node h id)))
+  (define settled (and parent (settle h id #t v)))
+  (cond
+    [settled
+     (define back (hnode-inverse (node settled id)))
+     (stream-cons (moment id v back) (history-past (struct-copy history settled [current parent]) (value-after back v)))]
+    [else (stream (moment id v #f))]))
 
 ;; For the tests: h as if no plan had been asked for.
 (module+ private
