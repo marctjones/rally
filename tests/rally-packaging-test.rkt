@@ -1,9 +1,10 @@
 #lang racket/base
 ;; A small program that uses Rally, packaged with raco exe and raco distribute, starts (rally #169, #170). It
-;; runs with this system's own host where asking for the appearance opens no window and needs no display server,
+;; runs with this system's own host where asking for the appearance needs no display server (on a Mac only with
+;; RALLY_ON_SCREEN=1: on-screen.rkt),
 ;; since choosing that host is where a packaged program failed; with the headless host elsewhere. The AccessKit
 ;; library is in the package when it has been built, and its absence does not stop the packaging.
-(require rackunit racket/file racket/port racket/runtime-path racket/string racket/system compiler/find-exe)
+(require rackunit racket/file racket/port racket/runtime-path racket/string racket/system compiler/find-exe "on-screen.rkt")
 (define-runtime-path window-module "../host/window.rkt")
 (define-runtime-path accesskit-module "../host/native/accesskit.rkt")
 (define-runtime-path rally-dir "..")
@@ -14,7 +15,7 @@
 
 (define dir (make-temporary-file "rally-packaged-~a" 'directory))
 (define windows? (eq? (system-type 'os) 'windows))
-(define host (case (system-type 'os) [(macosx) 'cocoa] [(windows) 'win32] [else 'headless]))
+(define host (case (system-type 'os) [(macosx) (if (on-screen? "the packaged program on the Cocoa host; it runs on the headless one") 'cocoa 'headless)] [(windows) 'win32] [else 'headless]))
 
 ;; runs program with arguments; -> its exit code and what it wrote
 (define (run program #:env [env (current-environment-variables)] . arguments)

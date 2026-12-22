@@ -666,7 +666,9 @@ the window's scale, frame pacing, input routing, the accessibility session), ove
 backend from its own loop, often in atomic mode; the driver's thread syncs on the backend's event and pumps it. New
 backend fields are appended last because the struct is positional. `host/native/test-backend.rkt` is the headless
 OS. `host/headless.rkt` is the older offscreen host for tests of one tree. Host checks that need a real desktop run
-in child processes from `tests/macos/`, `tests/linux/`, `tests/windows/` and `tests/headless/`.
+in child processes from `tests/macos/`, `tests/linux/`, `tests/windows/` and `tests/headless/`. On a Mac whatever opens a
+window (the Cocoa checks, the packaged program, the benches) is skipped, and says so, unless `RALLY_ON_SCREEN=1` asks for it
+(`tests/on-screen.rkt`), so `raco test tests` opens none (#309).
 
 `backend.rkt` is a contract: it states each procedure, event and value a host gives, and that a frame is a
 `racket/draw` bitmap (the drawing seam, #134). `tests/host-contract.rkt` checks any backend's behaviour against it;
