@@ -227,10 +227,12 @@
       (stop-clock!)
       (when (eq? is 'playing) (start-clock!))))
   (define (new-game! f)
+    (define fits? (= (squares f) (squares (signal-peek game))))
     (stop-clock!)
     (signal-set! seconds 0)
     (set-property! board 'at 0)
-    (signal-set! game f))
+    (signal-set! game f)
+    (unless fits? (window-resize! window #f #f)))   ; as large as the new field
 
   (define new-game
     (action 'new-game "&New Game" #:keys '((meta #\n))
@@ -247,7 +249,7 @@
   (define board
     (minefield #:game game #:grow 1 #:on-open (lambda (i) (play! field-open i)) #:on-flag (lambda (i) (play! field-flag i))))
   (define window
-    (open-window #:title "Minesweeper" #:width 760 #:height 520 #:min-width 560 #:min-height 400
+    (open-window #:title "Minesweeper" #:width 560 #:height 420 #:min-width 360 #:min-height 300
       (column #:padding 12 #:gap 10
               (row #:align 'center
                    (text (signal-map mines-text game) #:grow 1 #:font 'subtitle)
@@ -259,6 +261,7 @@
   (while-attached! board (lambda () (lambda () (stop-clock!))))
   (set-menu-bar! (menu-bar (bar-menu "&Game" new-game menu-separator size-actions)))
   (root-focus! (window-root window) board)
+  (window-resize! window #f #f)
   window)
 
 (define (mines-text f)

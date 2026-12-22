@@ -211,6 +211,39 @@
   (AdjustWindowRectExForDpi r (style-of o) 0 (ex-style-of o) dpi)
   (values (- (RECT-left r)) (- (RECT-top r)) (- (RECT-right r) (RECT-left r)) (- (RECT-bottom r) (RECT-top r))))
 
+;; The frame's corner in pixels, the content's size in points
+(define (points->pixels v dpi) (exact-round (* v (/ dpi 96))))
+(define (set-frame! ww o x y w h dpi flags)
+  (define-values (_l _t fw fh) (frame-extents o dpi))
+  (SetWindowPos (wwin-hwnd ww) 0 x y (+ (points->pixels w dpi) fw) (+ (points->pixels h dpi) fh)
+                (bitwise-ior flags SWP_NOZORDER SWP_NOACTIVATE)))
+;; Where and how large o says, brought into the display's work area.
+(define (place! ww o)
+  (define m (list-ref (monitors) (or (window-options-screen o) 0)))
+  (define-values (dpi k) (values (monitor-dpi m) (/ (monitor-dpi m) 96)))
+  (define-values (left top _fw _fh) (frame-extents o dpi))
+  (define-values (x y w h)
+    (fit-window (window-options-x o) (window-options-y o) (window-options-width o) (window-options-height o)
+                (host-screen-work (monitor->screen m)) #:frame-height (/ top k)
+                #:min-width (window-options-min-width o) #:min-height (window-options-min-height o)))
+  (define-values (px py) (values (- (+ (RECT-left (monitor-area m)) (points->pixels x dpi)) left)
+                                 (+ (RECT-top (monitor-area m)) (points->pixels y dpi))))
+  ;; twice: moved to a display of another scale, Windows has the window resize itself on the way (WM_DPICHANGED)
+  (set-frame! ww o px py w h dpi 0)
+  (set-frame! ww o px py w h dpi 0))
+;; Its corner stays, unless the window would leave the display's work area.
+(define (resize! ww w h)
+  (unless (wwin-closed? ww)
+    (define o (wwin-options ww))
+    (define p (window-place ww))
+    (define i (index-where (screens) (lambda (s) (and (= (host-screen-x s) (rect-x (placement-screen p)))
+                                                      (= (host-screen-y s) (rect-y (placement-screen p)))))))
+    (define to
+      (make-window-options (window-options-title o) w h #:x (placement-x p) #:y (placement-y p) #:screen (or i 0)
+                           #:min-width (window-options-min-width o) #:min-height (window-options-min-height o)
+                           #:resizable? (window-options-resizable? o) #:owner (window-options-owner o)))
+    (call-as-atomic (lambda () (place! ww to)))))
+
 (define (open-window o)
   (start!)
   (define title (window-options-title o))
@@ -227,26 +260,9 @@
   (hash-set! windows (hwnd-key hwnd) ww)
   (call-as-atomic
    (lambda ()
-     (define (points->pixels v dpi) (exact-round (* v (/ dpi 96))))
-     (define (set-place! x y w h dpi flags)   ; the frame's corner in pixels, the content's size in points
-       (define-values (_l _t fw fh) (frame-extents o dpi))
-       (SetWindowPos hwnd 0 x y (+ (points->pixels w dpi) fw) (+ (points->pixels h dpi) fh)
-                     (bitwise-ior flags SWP_NOZORDER SWP_NOACTIVATE)))
-     (cond
-       [(window-options-place? o)
-        (define m (list-ref (monitors) (or (window-options-screen o) 0)))
-        (define-values (dpi k) (values (monitor-dpi m) (/ (monitor-dpi m) 96)))
-        (define-values (left top _fw _fh) (frame-extents o dpi))
-        (define-values (x y w h)
-          (fit-window (window-options-x o) (window-options-y o) (window-options-width o) (window-options-height o)
-                      (host-screen-work (monitor->screen m)) #:frame-height (/ top k)
-                      #:min-width (window-options-min-width o) #:min-height (window-options-min-height o)))
-        (define-values (px py) (values (- (+ (RECT-left (monitor-area m)) (points->pixels x dpi)) left)
-                                       (+ (RECT-top (monitor-area m)) (points->pixels y dpi))))
-        ;; twice: moved to a display of another scale, Windows has the window resize itself on the way (WM_DPICHANGED)
-        (set-place! px py w h dpi 0)
-        (set-place! px py w h dpi 0)]
-       [else (set-place! 0 0 (window-options-width o) (window-options-height o) (dpi-of ww) SWP_NOMOVE)])
+     (if (window-options-place? o)
+         (place! ww o)
+         (set-frame! ww o 0 0 (window-options-width o) (window-options-height o) (dpi-of ww) SWP_NOMOVE))
      (when (wwin-icon ww)
        (for ([size (in-list (list ICON_SMALL ICON_BIG))]) (SendMessageW hwnd WM_SETICON size (cast (wwin-icon ww) _pointer _intptr))))
      (when (window-options-modal? o)
@@ -890,4 +906,5 @@
            (lambda (on-text) (on-text (clipboard-text)))
            window-place to-front!
            ;; dragging to and from other applications: rally #16
-           (lambda (w data actions picture) #f) void #f))
+           (lambda (w data actions picture) #f) void
+           #f #f #f resize!))

@@ -11,7 +11,7 @@
                      rally/elements/progress rally/elements/split-pane
                      rally/elements/text rally/elements/text-field rally/elements/text-view rally/geom rally/gfx
                      rally/host/headless rally/host/window rally/item-source rally/items rally/layout rally/live
-                     rally/menu-bar rally/root rally/semantics rally/signal rally/style rally/subscribe rally/test rally/theme
+                     rally/menu-bar rally/root rally/semantics rally/signal rally/style rally/subscribe rally/system-look rally/test rally/theme
                      rally/theme/default))
 
 @; Its own evaluator and environment: the programs open windows, on the host that has no screen.
@@ -208,7 +208,7 @@ one pure function. @filepath{files.rkt}, which the first two share, is this sect
                  rally/controls/task-view rally/controls/number-field
                  rally/element rally/elements/list-view rally/elements/signal-view rally/elements/text-field
                  rally/geom rally/gfx rally/host/headless rally/host/window rally/item-source rally/items rally/layout
-                 rally/root rally/semantics rally/signal rally/style rally/subscribe rally/theme rally/theme/default
+                 rally/root rally/semantics rally/signal rally/style rally/subscribe rally/system-look rally/theme rally/theme/default
                  (except-in rally/test handle?)))
 @; What an element looks like in a window of that size, after (use host).
 @(cook '(define (picture el width height [use void] #:theme [theme light-theme])
@@ -376,7 +376,7 @@ To run something later on the interface's thread, use @racket[call-soon] or @rac
 @subsection{Light, dark and colours of your own}
 
 A window follows the desktop between light and dark by itself. To change the accent colour, give @racket[open-window] the
-themes as a function of the mode:
+theme as a function of what the desktop says of looks:
 
 @examples[#:eval cook #:label #f #:no-prompt
 (define themes
@@ -385,7 +385,7 @@ themes as a function of the mode:
 
 (define (open-plum-window el)
   (open-window el #:title "Plum"
-               #:follow-appearance (lambda (mode) (hash-ref themes mode))))]
+               #:follow-appearance (lambda (look) (hash-ref themes (system-look-scheme look)))))]
 
 @(cook '(void (window-close! (open-plum-window (text "")))))
 @(cook '(define (plum mode)

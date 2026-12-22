@@ -153,8 +153,8 @@
              (text (signal-map (lambda (percent) (format "~a%" percent)) zoom))))
 
   (define window
-    (open-window (column find-bar editor status) #:width 720 #:height 560 #:can-close? (files-can-close? files)))
-  (files-attach! files)
+    (open-window (column find-bar editor status) #:title (files-name files) #:edited? unsaved? #:file (files-path files)
+                 #:width 720 #:height 560 #:can-close? (files-leave! files)))
   (set-menu-bar!
    (menu-bar (bar-menu "&File" (files-new files) (files-open files) menu-separator (files-save files) (files-save-as files) menu-separator
                        (files-close files))
