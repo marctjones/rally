@@ -3,7 +3,7 @@
           (for-label racket/base racket/contract/base (only-in racket/list first) racket/draw
                      rally/signal rally/action rally/invoker rally/element rally/semantics
                      rally/accessibility rally/style rally/theme rally/theme/default rally/geom rally/gfx rally/view
-                     rally/layout rally/input rally/item-source rally/root
+                     rally/layout rally/input rally/keys rally/item-source rally/root
                      rally/host/headless
                      rally/elements/text rally/elements/image rally/elements/button
                      rally/elements/text-field rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow
@@ -17,7 +17,7 @@
                      racket/place rally/view-data rally/controls/data-view rally/controls/place-view))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/element rally/semantics
+@(ev '(require racket/contract/base rally/keys rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/element rally/semantics
                rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/layout
                rally/elements/list-view rally/item-source rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
                rally/controls/simple rally/host/headless rally/theme/default rally/root
@@ -197,7 +197,10 @@ Every element accepts these properties:
       announced).}
 @item{Actions: @racket[#:keys], a hash from a key (a character or a symbol such as
       @racket['enter], or a list of modifiers then the key) to an @tech{action} or a thunk, run when the element or one
-      of its descendants has the focus and nothing nearer takes the key;
+      of its descendants has the focus and nothing nearer takes the key. The modifiers are @racket['shift],
+      @racket['control], @racket['alt] and @racket['meta], in any order; @racket['meta] is the system's shortcut key,
+      Command on macOS and Control elsewhere, so @racket['(meta #\s)] is the same binding on each
+      (@racketmodname[rally/keys]). A key written any other way is refused;
       @racket[#:context-menu], a list of actions, or a thunk that returns one, a menu or @racket[#f];
       @racket[#:tooltip].}
 @item{@racket[#:key], a value that identifies the element among its siblings.}]
@@ -1066,7 +1069,6 @@ as a line number, on a baseline. With @racket[right?], @racket[x] is where it en
 
 @subsection{Scrolling}
 @defmodule[rally/elements/scroll-area]
-@defproc[(scroll-area? [v any/c]) boolean?]{}
 @defproc[(scroll-area [#:scroll scroll (or/c 'vertical 'both) 'vertical] [child element?]) element?]{Shows part of a
 larger child, scrolled up and down by the wheel and by its scroll bar: drag the thumb, or press beside it to go a view
 at a time, which goes on while the press is held. Page Up, Page Down, Home and End scroll too, when no element inside
@@ -1080,6 +1082,7 @@ takes the pointer, only inside the view.
 
 It clips the child, so it is a @tech{repaint boundary}, and a @tech{relayout boundary} wherever its own size is fixed
 by what holds it (a pane, a growing child of a column).}
+@defproc[(scroll-area? [v any/c]) boolean?]{Whether @racket[v] is a scroll area.}
 @defproc[(scroll-area-offset [area scroll-area?]) real?]{How far down the child is scrolled, in pixels.}
 @defproc[(scroll-area-offset-x [area scroll-area?]) real?]{How far across; 0 unless the area scrolls both ways.}
 @defproc[(scroll-area-scroll-to! [area scroll-area?] [y real?] [x (or/c #f real?) #f]) boolean?]{Scrolls to
@@ -1543,11 +1546,12 @@ removed, @litchar{&&} a literal @litchar{&}.}
 @defproc[(menu-label-mnemonic [label string?]) (or/c #f char?)]{The marked letter, in lower case.}
 @defproc[(assign-mnemonics [labels (listof string?)]) (listof (or/c #f char?))]{One distinct
 letter per label: the marked one, else the first letter of a word not yet taken, else any other.}
-@defproc[(shortcut->string [s (or/c #f pair?)] [#:os os (or/c 'macosx 'windows 'unix) (system-type 'os)])
+@defproc[(shortcut->string [s (or/c #f pair?)] [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)])
          string?]{The shortcut as a menu shows it on @racket[os].}
 @defproc[(shortcut-matches? [s (or/c #f pair?)] [key (or/c char? symbol?)] [mods (listof symbol?)]
-                            [#:os os (or/c 'macosx 'windows 'unix) (system-type 'os)])
-         boolean?]{Whether a key-down of @racket[key] with @racket[mods] is @racket[s].}
+                            [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)])
+         boolean?]{Whether a key-down of @racket[key] with @racket[mods] is @racket[s]: whether the two are one
+@racket[key-chord].}
 
 @examples[#:eval ev
 (menu-label-text "Save &As…")
@@ -1913,6 +1917,29 @@ need not hold an ink that all runs share. @racket[lay-out-text] turns glyph clus
 @racket[text-shaper], from @racketmodname[rally/text-layout], is how to make another.
 
 @section{Running an interface}
+
+@subsection{Keys}
+@defmodule[rally/keys]
+Keys as an application writes them and as a host sends them. A key is written as a character or a symbol, or as a
+list of modifiers, in any order, ending in one: @racket['(meta shift #\z)]. @racket['meta] is the system's shortcut
+key: Command on macOS, and Control elsewhere, where a key written with @racket['meta] and the same key written with
+@racket['control] are one. An element's @racket[#:keys], a menu bar's shortcuts and a described view's keys are all
+matched this way.
+
+@defparam[current-key-os os (or/c 'macosx 'windows 'unix)]{The system whose conventions hold: this one, unless a
+test says otherwise.}
+@defproc[(key-chord [key (or/c char? symbol? list?)] [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{
+The chord a key as written stands for on @racket[os]: the key alone, or the modifiers in a fixed order and then the
+key, a letter in lower case. Two keys are the same key when their chords are @racket[equal?].}
+@defproc[(pressed-chord [key (or/c char? symbol?)] [mods (listof symbol?)]
+                        [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{The chord of a key-down.}
+@defproc[(key-mods-on [mods (listof symbol?)] [os (or/c 'macosx 'windows 'unix)]) (listof symbol?)]{The modifiers
+as they count on @racket[os]: each once, in a fixed order, Mod as Control outside macOS.}
+
+@examples[#:eval ev
+(key-chord '(shift meta #\S) #:os 'macosx)
+(key-chord '(shift meta #\S) #:os 'windows)
+(equal? (pressed-chord #\s '(control) #:os 'unix) (key-chord '(meta #\s) #:os 'unix))]
 
 @subsection{Events}
 @defmodule[rally/input]

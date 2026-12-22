@@ -39,7 +39,7 @@
 ;; t is a theme value (theme.rkt) or a thunk giving one (an application's source that follows light
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
-(require racket/contract/base racket/list "geom.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "theme.rkt" "tooltip.rkt"
+(require racket/contract/base racket/list "geom.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" (only-in "keys.rkt" current-key-os key-chord pressed-chord) "theme.rkt" "tooltip.rkt"
          (only-in "gfx.rkt" call-with-clip call-with-translation) (submod "gfx.rkt" recording))
 (define real/c (and/c real? (not/c negative?)))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
@@ -399,11 +399,28 @@
 ;; A key binding of target's that matches e: a key-down whose key, with its modifiers, is bound.
 (define (binding-for target e)
   (and (key-event? e) (eq? (key-event-type e) 'key-down)
-       (let ([keys (property target 'keys)] [k (key-event-key e)] [mods (key-event-mods e)])
+       (let ([keys (property target 'keys)])
          (and (positive? (hash-count keys))
-              (let ([f (hash-ref keys (if (null? mods) k (append (sort mods symbol<?) (list k))) #f)])
+              (let ([f (hash-ref (bindings-by-chord target keys) (pressed-chord (key-event-key e) (key-event-mods e)) #f)])
                 ;; an action that cannot run now does not take its key
                 (and f (or (not (action? f)) (action-enabled-now? f)) f))))))
+;; An element's #:keys by the chord each key stands for on this system (keys.rkt), so that a key may be written
+;; with 'meta and with its modifiers in any order. Made once for each table an element is given. Where two keys
+;; as written are one chord ('meta and 'control outside macOS), the one written without 'meta is the one meant.
+(define (bindings-by-chord target keys)
+  (define os (current-key-os))
+  (define kept (hash-ref (element-data target) chords-key #f))
+  (cond
+    [(and kept (eq? (vector-ref kept 0) keys) (eq? (vector-ref kept 1) os)) (vector-ref kept 2)]
+    [else
+     (define (mod-free? spec) (not (and (pair? spec) (memq 'meta spec))))
+     (define by-chord
+       (for/fold ([h (hash)]) ([(spec f) (in-hash keys)])
+         (define chord (key-chord spec #:os os))
+         (if (and (hash-has-key? h chord) (not (mod-free? spec))) h (hash-set h chord f))))
+     (hash-set! (element-data target) chords-key (vector keys os by-chord))
+     by-chord]))
+(define chords-key (string->uninterned-symbol "keys-by-chord"))
 
 ;; Sends e to el, then up its ancestors, each seeing the pointer in its own coordinates: first, for
 ;; a key, the element's own key bindings (an application's #:keys win over what the element does
