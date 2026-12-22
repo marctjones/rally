@@ -1,0 +1,111 @@
+#lang racket/base
+;; File Manager (demo/apps/file-manager.rkt) in a window of the headless host, over a temporary folder: the tree, the list,
+;; the orders, a folder that is slow and one that cannot be read. How it sorts and writes sizes is tested in the module.
+(void (putenv "RALLY_HOST" "headless"))
+(require rackunit racket/file "../demo/apps/file-manager.rkt" "../host/window.rkt" "../test.rkt" "../accessibility.rkt" "../drag.rkt" "../element.rkt")
+
+;; top: letters (old (attic (box.txt)), new.txt), pictures (empty), big.bin, a.txt, .hidden
+(define (call-in-window proc #:read [read read-folder])
+  (define top (make-temporary-directory))
+  (define (file! size . parts) (define p (apply build-path top parts)) (make-parent-directory* p) (call-with-output-file p (lambda (o) (write-bytes (make-bytes size 65) o) (void))))
+  (dynamic-wind
+   (lambda ()
+     (file! 3 "letters" "old" "attic" "box.txt") (file! 5 "letters" "new.txt")
+     (make-directory (build-path top "pictures"))
+     (file! 1500 "big.bin") (file! 1 "a.txt") (file! 1 ".hidden")
+     (file-or-directory-modify-seconds (build-path top "a.txt") 0))
+   (lambda ()
+     (define w (open-file-manager top #:read read))
+     (dynamic-wind void (lambda () (proc w top) (void)) (lambda () (window-close! w))))
+   (lambda () (delete-directory/files top))))
+(define-syntax-rule (with-files (w top option ...) body ...) (call-in-window (lambda (w top) body ...) option ...))
+
+(define (names w role of) (map (lambda (h) (accessibility-node-name (handle-node h))) (find-all (find w #:role role #:name of) #:role (if (eq? role 'tree) 'tree-item 'list-item))))
+(define (files w) (names w 'list "Files"))
+(define (folders w) (names w 'tree "Folders"))
+(define (file w name) (find (find w #:role 'list #:name "Files") #:name (regexp (string-append "^" (regexp-quote name)))))
+(define (folder w name) (find (find w #:role 'tree #:name "Folders") #:name name))
+(define (says? w text) (pair? (find-all w #:role 'label #:name text)))
+(define (until w what done?) (wait-until w done? #:what what))
+(define (starts? names . starts)
+  (and (= (length names) (length starts)) (andmap (lambda (n s) (regexp-match? (string-append "^" (regexp-quote s)) n)) names starts)))
+(define (choose! w menu item)
+  (click! (find w #:role 'menu-item #:name menu))
+  (click! (find (find w #:role 'menu) #:name item)))
+
+(test-case "the folder given: its folders in the tree, all of it in the list"
+  (with-files (w top)
+    (until w "the first folder" (lambda () (says? w "4 items")))
+    (check-true (starts? (files w) "letters" "pictures" "a.txt" "big.bin"))
+    (check-equal? (cdr (folders w)) '("letters" "pictures"))))
+
+(test-case "a double click goes into a folder, and the tree shows the way; Enclosing Folder comes back"
+  (with-files (w top)
+    (until w "the first folder" (lambda () (says? w "4 items")))
+    (click! (file w "letters") #:clicks 2)
+    (until w "letters" (lambda () (says? w "2 items")))
+    (press! w 'down) (press! w 'enter)
+    (until w "old" (lambda () (starts? (files w) "attic")))
+    (check-equal? (cdr (folders w)) '("letters" "old" "pictures") "the focus stayed in the list")
+    (press! w '(meta up)) (press! w '(meta up))
+    (check-true (says? w "4 items"))
+    (press! w '(meta up))
+    (check-true (says? w "4 items") "not above the folder at the top")))
+
+(test-case "the tree goes to a folder, and opens one"
+  (with-files (w top)
+    (until w "the first folder" (lambda () (says? w "4 items")))
+    (click! (folder w "pictures"))
+    (until w "an empty folder" (lambda () (says? w "0 items")))
+    (press! w 'up) (press! w 'right)
+    (until w "what is in letters" (lambda () (equal? (cdr (folders w)) '("letters" "old" "pictures"))))
+    (check-true (starts? (files w) "old" "new.txt"))))
+
+(test-case "other orders, hidden files, and what is said of the file chosen"
+  (with-files (w top)
+    (until w "the first folder" (lambda () (says? w "4 items")))
+    (choose! w "View" "By Size")
+    (check-true (starts? (files w) "letters" "pictures" "big.bin" "a.txt"))
+    (click! (file w "big.bin"))
+    (check-true (says? w "big.bin, 1.5 KB"))
+    (choose! w "View" "Show Hidden Files")
+    (check-equal? (length (files w)) 5)
+    (press! w '(meta #\c))
+    (check-equal? (wait-for-answer request-clipboard-text) (path->string (simplify-path (build-path top "big.bin"))))))
+
+(test-case "a file dragged out is the file, to be copied"
+  (with-files (w top)
+    (until w "the first folder" (lambda () (says? w "4 items")))
+    (define d ((property (handle-element (find w #:role 'list #:name "Files")) 'drag-row) (entry (build-path top "a.txt") #f 1 0)))
+    (check-equal? (drag-data-files (drag-dragged d)) (list (build-path top "a.txt")))
+    (check-equal? (drag-actions d) '(copy))))
+
+(test-case "Refresh shows what has changed since"
+  (with-files (w top)
+    (until w "the first folder" (lambda () (says? w "4 items")))
+    (display-to-file "" (build-path top "later.txt"))
+    (press! w '(meta #\r))
+    (until w "the new file" (lambda () (says? w "5 items")))))
+
+(test-case "a slow folder does not hold up the window, and its files come when they do"
+  (define gate (make-semaphore))
+  (define (slow path) (when (regexp-match? #rx"letters$" (path->string path)) (semaphore-wait gate)) (read-folder path))
+  (with-files (w top #:read slow)
+    (until w "the first folder" (lambda () (says? w "4 items")))
+    (click! (folder w "letters"))
+    (check-equal? (files w) '())
+    (check-true (says? w "Reading…"))
+    (click! (folder w "pictures"))
+    (until w "the other folder" (lambda () (says? w "0 items")))
+    (click! (folder w "letters"))
+    (semaphore-post gate)
+    (until w "the slow one" (lambda () (starts? (files w) "old" "new.txt")))))
+
+(test-case "a folder that cannot be read says so, and the window goes on"
+  (define (locked path) (if (regexp-match? #rx"letters$" (path->string path)) (error "no") (read-folder path)))
+  (with-files (w top #:read locked)
+    (until w "the first folder" (lambda () (says? w "4 items")))
+    (click! (folder w "letters"))
+    (until w "the news" (lambda () (says? w "This folder cannot be read.")))
+    (press! w '(meta up))
+    (check-true (says? w "4 items"))))
