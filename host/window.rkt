@@ -164,6 +164,7 @@
   [set-menu-bar! (-> menu-bar*? any)]
   [set-application-actions! (-> (or/c #f action?) (or/c #f action?) any)]
   [front-window (-> (or/c #f native-window?))]
+  [all-windows (-> (listof native-window?))]
   [wait-for-windows (-> any)]
   [current-host-loop (parameter/c (or/c #f 'own 'stepped))]
   [call-now (-> (-> any) any)]
@@ -392,6 +393,7 @@
     (unless (equal? now (signal-peek edits)) (call-soon (lambda () (signal-set! edits now))))))
 
 ;; The window the person used last, or the oldest that is open.
+(define (all-windows) (open-windows (backend)))
 (define (front-window)
   (define open (open-windows (backend)))
   (cond [(memq front open) front] [(pair? open) (car open)] [else #f]))

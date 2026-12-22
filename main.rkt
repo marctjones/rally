@@ -39,9 +39,11 @@
  (only-in "elements/stepper.rkt" stepper stepper-style-names stepper-type stepper?)
  (only-in "elements/text-field.rkt" invalid invalid-message invalid? parse-with set-text-field-value! text-field text-field-check! text-field-enter-value! text-field-pending? text-field-problem text-field-reset! text-field-select-all! text-field-style-names text-field-text text-field-type text-field-value text-field?)
  (only-in "grid-source.rkt" cell-edit cell-edit-range cell-edit-text cell-edit? cell-selection column-letters grid-range grid-range-bottom grid-range-cells grid-range-contains? grid-range-count grid-range-left grid-range-right grid-range-top grid-range? grid-selection grid-selection-clamp grid-selection-column grid-selection-contains? grid-selection-end-column grid-selection-end-row grid-selection-range grid-selection-row grid-selection-single? grid-selection? grid-source grid-source-align grid-source-cell grid-source-cell-kind grid-source-column-label grid-source-columns grid-source-editable? grid-source-presents grid-source-revision grid-source-row-label grid-source-rows grid-source? items-grid-source vector-grid-source)
- (only-in "host/application.rkt" application-id application-name application? current-application forget-recent-files! note-recent-file! recent-files recent-files-menu run-application)
+ (only-in "host/application.rkt" application-id application-name application? current-application forget-recent-files! note-recent-file! quit-application! recent-files recent-files-menu run-application)
  (only-in "host/documents.rkt" document document-action document-check! document-close! document-kept document-leave! document-menu document-new! document-open! document-path document-recover! document-save! document-save-as! document-title document-unsaved document? leave-documents! offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!)
+ (only-in "host/global-keys.rkt" global-key! remove-global-key!)
  (only-in "host/native/watchdog.rkt" current-watchdog-limit)
+ (only-in "host/service.rkt" host-offers?)
  (only-in "host/window.rkt" ask-choice call-after call-now call-soon choose-file datum->placement focus! host-screen host-screen-h host-screen-scale host-screen-w host-screen-work host-screen-x host-screen-y host-screen? open-window placement placement->datum placement-height placement-screen placement-state placement-width placement-x placement-y placement? request-clipboard-text screens set-app-name! set-clipboard-text! set-menu-bar! set-window-title! system-appearance wait-for-windows window-active? window-close! window-closed? window-content window-height window-placement window-request-close! window-resize! window-root window-set-fullscreen! window-to-front! window-width window?)
  (only-in "inspector.rkt" current-source-opener open-inspector)
  (only-in "item-source.rkt" item-source? list-source rows? tree-source)
@@ -295,6 +297,7 @@
  fr-weight
  fr?
  gen:items
+ global-key!
  grid
  grid-range
  grid-range-bottom
@@ -350,6 +353,7 @@
  grid?
  has-the-words?
  high-contrast-theme
+ host-offers?
  host-screen
  host-screen-h
  host-screen-scale
@@ -469,6 +473,7 @@
  progress?
  property
  px
+ quit-application!
  radio-button-style-names
  radio-group
  radio-group-selection
@@ -496,6 +501,7 @@
  reloaded-views
  reloaded?
  remove-child!
+ remove-global-key!
  request-clipboard
  request-clipboard-forms
  request-clipboard-text
