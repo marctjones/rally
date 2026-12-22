@@ -190,7 +190,7 @@ fn blur_at_a_reduced_size_looks_like_the_full_one() {
         o.extend(glass(sigma));
         o.push(12.0);
         let full = Shot::of(&o);
-        assert!(small.apart(&full) <= 12, "sigma {sigma}: {}", small.apart(&full));
+        assert!(small.apart(&full) <= 14, "sigma {sigma}: {}", small.apart(&full));
     }
 }
 

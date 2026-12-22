@@ -23,7 +23,7 @@
 ;; actions 'press, or 'toggle for a toggle.
 (require racket/contract/base racket/list racket/math "../geom.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../layout.rkt"
          "../root.rkt" "../input.rkt" "../behavior.rkt"
-         "../controls/base.rkt" "../signal.rkt" (only-in "../menu-bar.rkt" menu-label-text) "text.rkt")
+         "../controls/base.rkt" "../signal.rkt" (only-in "../menu-bar.rkt" menu-label-text) (only-in "../look.rkt" box-top) "text.rkt")
 (provide (rename-out [make-button button]) button-type button-style-names
          (contract-out [button? (-> any/c boolean?)] [button-text (-> element? (or/c #f string?))]))
 
@@ -63,7 +63,7 @@
     (define extra (if (memq k growing) (floor (* spare (/ (property k 'grow) weight))) 0))
     (define nat (size-w (intrinsic-size k)))
     (define s (layout-child! k (constraints (+ (if (memq k growing) nat 0) extra) (max 0 (- (+ (pad-x el) inner) x)) 0 h)))
-    (define y (floor (/ (- h (size-h s)) 2)))
+    (define y (box-top h (size-h s)))
     (place-child! k (if rtl? (- w x (size-w s)) x) y)
     (+ x (size-w s) gap))
   (size w h))
@@ -71,7 +71,7 @@
 ;; The box, at the box height, centred: the element style's background and border, and the focus ring around it.
 (define (outline el w h)
   (define bh (box-h el))
-  (rect 0 (floor (/ (- h bh) 2)) w bh))
+  (rect 0 (box-top h bh) w bh))
 (define (paint el g w h)
   (define look (element-look el))
   (define box (outline el w h))

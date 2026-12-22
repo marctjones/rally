@@ -17,6 +17,7 @@
   [focus-margin dim/c]
   [text-pad-y dim/c]
   [box-pad-x dim/c]
+  [box-top (-> real? real? real?)]
   [text-size (->* (string?) (font?) (values real? real?))]
   [fit-text (->* (string? real?) (font?) string?)]
   [label-layout (-> string? font? color/c text-layout?)]
@@ -32,6 +33,9 @@
 (define focus-margin (+ focus-width 1))
 (define text-pad-y 3)               ; the least space below text inside a box (the ink runs below the extent)
 (define box-pad-x 8)                ; text's inset inside a field or a pop-up
+;; Where a box as high as `inner` starts in a height of h, in its middle. An element's edges are on whole pixels, so at a scale
+;; such as 1.75 one made for the box may be up to half a unit less high than it; the box still starts at its top.
+(define (box-top h inner) (floor (+ (/ (- h inner) 2) 9/20)))
 
 ;; ---- text ------------------------------------------------------------------------------------------
 ;;

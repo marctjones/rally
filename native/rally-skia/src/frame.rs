@@ -59,12 +59,13 @@ fn linear() -> SamplingOptions { SamplingOptions::from(FilterMode::Linear) }
 
 /// A paint of one colour, with smooth edges. On Windows and Linux Skia has a second, older way to draw on BGRA pixels, which rounds
 /// a smooth edge's pixels one way in pairs and another in runs, so a part painted again would differ from the whole by a shade. A
-/// paint that asks for dither is never drawn that way, and one colour is not dithered.
+/// paint with a shader is never drawn that way, so there the colour is one, too.
 fn solid(ink: Color) -> Paint {
     let mut p = Paint::default();
     p.set_anti_alias(true);
     p.set_color(ink);
-    p.set_dither(cfg!(not(target_os = "macos")));
+    #[cfg(not(target_os = "macos"))]
+    p.set_shader(skia_safe::shaders::color(ink));
     p
 }
 
@@ -156,11 +157,15 @@ enum Edges { Whole, Smooth, Hard }
 /// that it fills them; an even one runs between them. A box's far edges are a pixel nearer, as racket/draw has them.
 struct Snap { sx: f64, sy: f64, tx: f64, ty: f64, dx: f64, dy: f64 }
 impl Snap {
-    fn new(c: &Canvas, width: f32) -> Snap {
+    /// p's lines then are whole pixels wide, one at least, as racket/draw has them.
+    fn new(c: &Canvas, p: &mut Paint) -> Snap {
         let m = c.local_to_device_as_3x3();
         let (sx, sy) = (m.scale_x() as f64, m.scale_y() as f64);
-        let half = |s: f64| ((s * width as f64 + 1e-3).floor() as i64).max(1) % 2;
-        Snap { sx, sy, tx: m.translate_x() as f64, ty: m.translate_y() as f64, dx: half(sx) as f64 / 2.0, dy: half(sy) as f64 / 2.0 }
+        let pixels = |s: f64| (s * p.stroke_width() as f64 + 1e-3).floor().max(1.0);
+        let half = |s: f64| pixels(s) % 2.0 / 2.0;
+        let (dx, dy, wide) = (half(sx), half(sy), pixels(sx) / sx);
+        p.set_stroke_width(wide as f32);
+        Snap { sx, sy, tx: m.translate_x() as f64, ty: m.translate_y() as f64, dx, dy }
     }
     fn x(&self, v: f64) -> f64 { ((v * self.sx + self.tx + 1e-3).floor() + self.dx - self.tx) / self.sx }
     fn y(&self, v: f64) -> f64 { ((v * self.sy + self.ty + 1e-3).floor() + self.dy - self.ty) / self.sy }
@@ -188,14 +193,14 @@ fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, mut clip: Option<IRec
                 let mut p = r.stroke()?; let o = r.take(4)?;
                 p.set_anti_alias(edges != Edges::Hard);
                 let (from, to) = if edges == Edges::Smooth { (point(o[0], o[1]), point(o[2], o[3])) }
-                                 else { let n = Snap::new(c, p.stroke_width()); (point(n.x(o[0]), n.y(o[1])), point(n.x(o[2]), n.y(o[3]))) };
+                                 else { let n = Snap::new(c, &mut p); (point(n.x(o[0]), n.y(o[1])), point(n.x(o[2]), n.y(o[3]))) };
                 let b = Rect::new(from.x.min(to.x), from.y.min(to.y), from.x.max(to.x), from.y.max(to.y));
                 within(clip, b.with_outset((p.stroke_width(), p.stroke_width())), true, &|| { c.draw_line(from, to, &p); });
             }
             op @ (4 | 5) => {
                 let mut p = r.stroke()?; let o = r.take(4)?; let q = if op == 5 { r.f()? } else { 0.0 };
                 p.set_anti_alias(edges != Edges::Hard);
-                let b = if edges == Edges::Smooth { rect(o) } else { Snap::new(c, p.stroke_width()).rect(o) };
+                let b = if edges == Edges::Smooth { rect(o) } else { Snap::new(c, &mut p).rect(o) };
                 within(clip, b.with_outset((p.stroke_width(), p.stroke_width())), true, &|| { if q > 0.0 { c.draw_round_rect(b, q, q, &p); } else { c.draw_rect(b, &p); } });
             }
             6 => {
@@ -221,7 +226,8 @@ fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, mut clip: Option<IRec
                 let t = s.texts.get_mut(&(o[0] as u32))?;
                 let only = if o[1] < 0.0 { None } else { Some(o[1] as usize) };
                 let (x, y) = match only { None => (o[2], o[3]), Some(l) => { let (left, base) = t.origin(l)?; (o[2] - left, o[3] - base) } };
-                let mut p = solid(color(o[4]));
+                let mut p = Paint::default();
+                p.set_anti_alias(true);
                 for piece in t.pieces().iter().filter(|p| only.is_none_or(|l| p.line == l)) {
                     p.set_color(piece.ink.map(Color::new).unwrap_or(color(o[4])));
                     match &piece.mark {

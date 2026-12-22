@@ -44,7 +44,7 @@
          (only-in "../keys.rkt" default-text-keymap keymap-lookup)
          "../field-model.rkt" "../text-layout.rkt"
          (only-in "../text-lib.rkt" grapheme-next grapheme-previous editor-state-text) (only-in "../text-view-state.rkt" word-range)
-         (only-in "../action.rkt" edit/c) (only-in "../edit-menu.rkt" edit-menu edit-commands) (only-in "../look.rkt" focus-margin box-pad-x text-pad-y)
+         (only-in "../action.rkt" edit/c) (only-in "../edit-menu.rkt" edit-menu edit-commands) (only-in "../look.rkt" focus-margin box-pad-x box-top text-pad-y)
          "../controls/base.rkt")
 (provide (rename-out [make-text-field text-field]) text-field-type text-field-style-names text-field?
          (contract-out [text-field-value (-> text-field? any/c)]
@@ -128,7 +128,7 @@
                           #:drop-at [drop-at #f] #:ring [ring (hash-remove look 'draw)])
   (define box-height (look-ref look 'control-height 22))
   (define font (look-ref look 'font)) (define ink (look-ref look 'foreground))
-  (define by (floor (/ (- h box-height) 2)))
+  (define by (box-top h box-height))
   (draw-look! g 0 by w box-height look)
   (define inner-x box-pad-x) (define inner-w (max 0 (- w (* 2 box-pad-x))))
   (define selected? (and focused? (< from to)))
@@ -597,7 +597,7 @@
   #:intrinsic (lambda (el) (size (+ min-box-width (* 2 box-pad-x)) (hash-ref (element-look el) 'control-height)))
   #:outline (lambda (el w h)
               (define box-height (look-ref (element-look el) 'control-height 22))
-              (rect 0 (floor (/ (- h box-height) 2)) w box-height))
+              (rect 0 (box-top h box-height) w box-height))
   #:overflow (lambda (el) (if (active? el) focus-margin 0))
   #:paint (lambda (el g w h)
             (define st (state el))
