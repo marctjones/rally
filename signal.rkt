@@ -11,7 +11,8 @@
 ;;   (computed thunk #:equal? same?)   a read-only signal: the thunk's value, made when it is read and
 ;;                               again only when a signal the thunk read has changed since
 ;;   (signal-map f s ...)        a read-only signal: (f (signal-ref s) ...), for the common case
-;;   (signal-observe! s proc)    call (proc value) on each change; gives a procedure that stops it
+;;   (signal-observe! s proc)    call (proc value) on each change; gives a procedure that stops it. It lasts until
+;;                               that is called, or until nothing can change s any more: s need not be kept
 ;;   (with-transaction body ...) changes inside run their observers once, after the outermost
 ;;                               transaction ends: writable signals in the order they changed, then
 ;;                               computed ones in the order they were made. No observer sees a
@@ -26,6 +27,10 @@
 ;;
 ;; Observers are an application's code, so each is called through the one invoker (invoker.rkt):
 ;; one that raises is reported, and the others still run.
+;;
+;; Who keeps what (rally #280): a computed signal keeps what it read. The other way, a signal keeps a computed one made
+;; from it only while that one is held: while it has an observer, or something held is computed from it. So an observed
+;; signal lives as long as what can change it, and one nobody observes is collected when the program lets go of it.
 ;;
 ;; An element property given a signal follows it (element.rkt's constructor binds it), so a view is
 ;; a function from signals to elements, and the store is whatever signals the application keeps.
@@ -48,6 +53,7 @@
   [computed (->* ((-> any/c)) (#:name (or/c #f symbol? string?) #:equal? same/c) signal?)]
   [signal-map (->* ((unconstrained-domain-> any/c) signal?) (#:equal? same/c) #:rest (listof signal?) signal?)]
   [signal-observe! (-> signal? (-> any/c any/c) (-> void?))]
+  [signal-observe-weakly! (-> signal? (-> any/c any/c) (-> void?))]
   [call-with-transaction (-> (-> any) any)]
   ;; for a host: run what other threads posted, and hear when something is posted
   [run-posted-signals! (-> void?)]
@@ -58,27 +64,29 @@
  ;; for weak observers (element.rkt, view.rkt): an observer that returns it is removed
  signal-drop)
 
-;; version: a number that moves on when the value changes. observers: observer -> #t, and dependents:
-;; computed signal -> #t, held weakly, so one nobody keeps is collected with its observers; each #f
-;; until first needed. id: signals in the order they were made.
-(struct sig ([value #:mutable] [version #:mutable] [observers #:mutable] [dependents #:mutable] name same? id)
+;; version: a number that moves on when the value changes. observers: observer -> #t. dependents: computed signal -> #f,
+;; or itself while it is held. The table's keys are weak and its values are not, so one that is its own value stays.
+;; Each table is #f until first needed. holds: how many observers and held dependents hold it. id: signals in the order
+;; they were made.
+(struct sig ([value #:mutable] [version #:mutable] [observers #:mutable] [dependents #:mutable] [holds #:mutable] name same? id)
   #:property prop:object-name (struct-field-index name))
 ;; reads: the signals the thunk read last time and the version each had, in the order it read them,
 ;; or #f before the first run. They are held strongly, so a chain of computed signals lives as long
 ;; as its end does. stale?: something it depends on may have changed. failure: #f, or a box of what
 ;; the thunk raised, which each reader gets.
 (struct derived sig (thunk [reads #:mutable] [stale? #:mutable] [failure #:mutable] [running? #:mutable]))
-;; seen: the version it was last told, so a change is told once however notifications nest.
-(struct observer (proc id [seen #:mutable] [on? #:mutable]))
+;; seen: the version it was last told, so a change is told once however notifications nest. holds?: whether it holds
+;; the signal it observes.
+(struct observer (proc id holds? [seen #:mutable] [on? #:mutable]))
 
 (define next-id 0)
 (define (fresh-id!) (set! next-id (add1 next-id)) next-id)
 
 (define (signal? v) (sig? v))
 (define (writable-signal? v) (and (sig? v) (not (derived? v))))
-(define (signal v #:name [name #f] #:equal? [same? equal?]) (sig v 0 #f #f name same? (fresh-id!)))
+(define (signal v #:name [name #f] #:equal? [same? equal?]) (sig v 0 #f #f 0 name same? (fresh-id!)))
 (define (computed thunk #:name [name #f] #:equal? [same? equal?])
-  (derived (void) 0 #f #f name same? (fresh-id!) thunk #f #t #f #f))
+  (derived (void) 0 #f #f 0 name same? (fresh-id!) thunk #f #t #f #f))
 (define (signal-map f #:equal? [same? equal?] . ss)
   (computed (lambda () (apply f (map signal-ref ss))) #:equal? same?))
 
@@ -144,13 +152,35 @@
 
 ;; s depends on exactly the signals of reads.
 (define (follow! s reads)
-  (define now (for/hasheq ([r (in-list reads)]) (values (car r) #t)))
-  (for ([r (in-list (or (derived-reads s) '()))] #:unless (hash-ref now (car r) #f))
-    (hash-remove! (sig-dependents (car r)) s))
-  (for ([r (in-list reads)])
+  (define (among rs) (for/hasheq ([r (in-list rs)]) (values (car r) #t)))
+  (define old (or (derived-reads s) '()))
+  (define before (among old))
+  (define now (among reads))
+  (set-derived-reads! s reads)
+  ;; what is new is held first, so that a source of both stays held throughout
+  (for ([r (in-list reads)] #:unless (hash-ref before (car r) #f))
     (unless (sig-dependents (car r)) (set-sig-dependents! (car r) (make-weak-hasheq)))
-    (hash-set! (sig-dependents (car r)) s #t))
-  (set-derived-reads! s reads))
+    (hash-set! (sig-dependents (car r)) s (and (held? s) s))
+    (when (held? s) (hold! (car r))))
+  (for ([r (in-list old)] #:unless (hash-ref now (car r) #f))
+    (hash-remove! (sig-dependents (car r)) s)
+    (when (held? s) (let-go! (car r)))))
+
+;; One more, or one fewer, observer or held dependent of s. What a held computed signal read holds it in turn, and is held.
+(define (held? s) (positive? (sig-holds s)))
+(define (hold! s)
+  (define first? (not (held? s)))
+  (set-sig-holds! s (add1 (sig-holds s)))
+  (when (and first? (derived? s))
+    (for ([r (in-list (or (derived-reads s) '()))])
+      (hash-set! (sig-dependents (car r)) s s)
+      (hold! (car r)))))
+(define (let-go! s)
+  (set-sig-holds! s (sub1 (sig-holds s)))
+  (when (and (not (held? s)) (derived? s))
+    (for ([r (in-list (or (derived-reads s) '()))])
+      (hash-set! (sig-dependents (car r)) s #f)
+      (let-go! (car r)))))
 
 ;; ---- changing ---------------------------------------------------------------------------------------
 
@@ -216,17 +246,24 @@
 (define (observed? s) (and (sig-observers s) (positive? (hash-count (sig-observers s)))))
 
 ;; Bringing s up to date first makes a computed signal known to its sources, so their changes reach it.
-;; One whose thunk raises is observed all the same, and heard of when it has a value again. The
-;; procedure returned holds s: whoever keeps either keeps the observation.
-(define (signal-observe! s proc)
+;; One whose thunk raises is observed all the same, and heard of when it has a value again.
+(define (signal-observe! s proc) (observe! s proc #t))
+;; For an observer that is a view's: it does not hold s. The procedure returned does, so whoever keeps that, or s, keeps
+;; the observation. A view keeps it; when the view is dropped, its signals and what their thunks refer to, which may be
+;; the view, can be collected, though nothing said stop.
+(define (signal-observe-weakly! s proc) (observe! s proc #f))
+(define (observe! s proc holds?)
   (refresh! s)
   (unless (sig-observers s) (set-sig-observers! s (make-hasheq)))
-  (define o (observer proc (fresh-id!) (sig-version s) #t))
+  (define o (observer proc (fresh-id!) holds? (sig-version s) #t))
   (hash-set! (sig-observers s) o #t)
+  (when holds? (hold! s))
   (lambda () (stop! s o)))
 (define (stop! s o)
-  (set-observer-on?! o #f)
-  (hash-remove! (sig-observers s) o))
+  (when (observer-on? o)
+    (set-observer-on?! o #f)
+    (hash-remove! (sig-observers s) o)
+    (when (observer-holds? o) (let-go! s))))
 
 (define (signal-observer-count s)
   (+ (if (sig-observers s) (hash-count (sig-observers s)) 0)
@@ -368,6 +405,78 @@
   (test-case "a computed signal that reads itself is an error, not a loop"
     (define c (computed (lambda () (signal-ref c))))
     (check-exn #rx"depends on itself" (lambda () (signal-ref c))))
+
+  ;; what is made in here is reachable only as the result says, whatever the compiler keeps in a frame
+  (define (collect) (for ([_ 3]) (collect-garbage)))
+  (define (no-inline f) (if (zero? (random 1)) (f) (void)))
+
+  (test-case "an observer hears until it is stopped, whatever is collected and whoever keeps the signal"
+    (define told '())
+    (define n (signal 0))
+    (define by-two (signal-map (lambda (v) (* 2 v)) n))
+    ;; a chain, of which nothing is kept, and not what stops it either
+    (no-inline (lambda () (signal-observe! (signal-map add1 (signal-map add1 n)) (lambda (v) (set! told (cons v told)))) (void)))
+    (no-inline (lambda () (signal-observe! (signal-map - by-two) (lambda (v) (set! told (cons v told)))) (void)))
+    (for ([v '(1 2 3)]) (collect) (signal-set! n v))
+    (check-equal? told '(-6 5 -4 4 -2 3)))
+
+  (test-case "stopping lets go of the signal and of all it was computed from"
+    (define n (signal 0))
+    (define (observed-chain observe!)
+      (define first (signal-map add1 n))
+      (define last (signal-map add1 first))
+      (define stop (observe! last void))
+      (values (make-weak-box first) (make-weak-box last) stop))
+    (define-values (first last stop) (observed-chain signal-observe!))
+    (collect)
+    (check-true (and (weak-box-value first) (weak-box-value last) #t))
+    (stop) (stop)
+    (set! stop void)
+    (collect)
+    (check-equal? (list (weak-box-value first) (weak-box-value last) (signal-observer-count n)) '(#f #f 0))
+    ;; an observer that returns signal-drop is stopped too
+    (define-values (first2 last2 _2) (observed-chain (lambda (s f) (signal-observe! s (lambda (v) signal-drop)))))
+    (signal-set! n 1)
+    (set! _2 void)
+    (collect)
+    (check-equal? (list (weak-box-value first2) (weak-box-value last2) (signal-observer-count n)) '(#f #f 0))
+    ;; a weak observer holds nothing but by what stops it
+    (define-values (first3 last3 stop3) (observed-chain signal-observe-weakly!))
+    (collect)
+    (check-true (and (weak-box-value first3) (weak-box-value last3) #t))
+    (stop3) (set! stop3 void)
+    (define-values (first4 last4 _4) (observed-chain signal-observe-weakly!))
+    (set! _4 void)
+    (collect)
+    (check-equal? (list (weak-box-value first3) (weak-box-value last4) (signal-observer-count n)) '(#f #f 0)))
+
+  (test-case "a held signal holds what it reads now, and lets go of what it no longer reads"
+    (define left? (signal #t))
+    (define a (signal 'a0)) (define b (signal 'b0))
+    (define told '())
+    (define sides (vector (signal-map values a) (signal-map values b)))      ; what the thunk refers to
+    (define stop
+      (signal-observe! (computed (lambda () (signal-ref (vector-ref sides (if (signal-ref left?) 0 1)))))
+                       (lambda (v) (set! told (cons v told)))))
+    (collect) (signal-set! a 'a1)
+    (collect) (signal-set! left? #f)
+    (collect) (signal-set! b 'b1)
+    (signal-set! a 'a2)
+    (check-equal? told '(b1 b0 a1))
+    (vector-fill! sides #f)
+    (collect)
+    (check-equal? (map signal-observer-count (list a b left?)) '(0 1 1))
+    (stop) (set! stop void) (collect)
+    (check-equal? (map signal-observer-count (list a b left?)) '(0 0 0)))
+
+  (test-case "signals and their observers, with nothing outside that can change them, are collected"
+    (define gone
+      (no-inline (lambda ()
+                   (define s (signal 0))
+                   (signal-observe! (signal-map add1 s) void)
+                   (make-weak-box s))))
+    (collect)
+    (check-false (weak-box-value gone)))
 
   (test-case "writes from other threads run together, on the thread that runs them"
     (define woken 0) (define told '())

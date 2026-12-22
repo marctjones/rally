@@ -175,7 +175,6 @@
                 (lambda (hl el)
                   (fill! hl el "Ada") (headless-key! hl #\z #:mods '(meta))
                   (expect "before" (text-field-text (control el 'name)) ""))))
-        #:gaps (list (gap 184 "Copy and paste on Windows, still to be tried")
-                     (gap 102 "Input methods, as for Chinese, still to be checked on Windows"))))
+        #:gaps (list (gap 102 "Input methods, as for Chinese, still to be checked on Windows"))))
 
 (define form-pages (list controls form))

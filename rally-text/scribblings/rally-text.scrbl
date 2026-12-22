@@ -1139,6 +1139,58 @@ first one when there is none. The other arguments are those of @racket[text-find
   (multi-edit 6 (make-selection (list (caret 3) (caret 4))) (list (list 1 3 "") (list 2 4 ""))))
 (list (changes-replacements cs3) (selection-ranges sel3))]
 
+@section[#:tag "search"]{Finding and replacing}
+@declare-exporting[rally/rally-text/main]
+
+A search is a value that says what to look for. It keeps no place, so the same one can be asked of any text, and
+two made alike are @racket[equal?]. A match is a pair of the positions where it starts and ends. Matches do not overlap,
+and none is empty. A text is read in stretches and never made into one string.
+
+@defproc[(text-search [query string?] [#:case? case? any/c #f] [#:whole-word? whole-word? any/c #f]
+                      [#:regexp? regexp? any/c #f]) text-search?]{A search for @racket[query]. Letters match whatever
+their case unless @racket[case?]. With @racket[whole-word?], neither end of a match may be inside a word, which is made of
+letters, digits, marks and @litchar{_} of any script. With @racket[regexp?], @racket[query] is a pattern in the syntax of
+@racket[pregexp], matched a line at a time: @litchar{^} and @litchar{$} are the ends of a line, and no match runs over a
+line break. A plain query may hold line breaks. An empty query finds nothing.}
+@deftogether[(@defproc[(text-search? [v any/c]) boolean?]
+              @defproc[(text-search-query [search text-search?]) string?])]{Whether @racket[v] is a search, and what it
+looks for.}
+@defproc[(search-error [search text-search?]) (or/c #f string?)]{What is wrong with the pattern, to show to the person
+who is typing it, or @racket[#f]. A search with an error finds nothing.}
+@deftogether[(@defproc[(search-next [search text-search?] [text text?] [pos exact-nonnegative-integer?])
+                       (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]
+              @defproc[(search-previous [search text-search?] [text text?] [pos exact-nonnegative-integer?])
+                       (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))])]{The first match that
+starts at @racket[pos] or after it, and the last that ends at @racket[pos] or before it. Where there is none they go
+round the end of the text, so the answer is @racket[#f] only when the text has no match.}
+@deftogether[(@defproc[(search-matches [search text-search?] [text text?] [#:from from exact-nonnegative-integer? 0]
+                                       [#:to to exact-nonnegative-integer? (text-length text)])
+                       (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]
+              @defproc[(search-count [search text-search?] [text text?] [#:from from exact-nonnegative-integer? 0]
+                                     [#:to to exact-nonnegative-integer? (text-length text)])
+                       exact-nonnegative-integer?])]{The matches between two positions, in order, and how many they are.
+Counting up to the end of a match says which one it is.}
+@defproc[(search-match? [search text-search?] [text text?] [from exact-nonnegative-integer?]
+                        [to exact-nonnegative-integer?]) boolean?]{Whether that range is a match, as a selection has to
+be before it is replaced.}
+@defproc[(search-replacements [search text-search?] [text text?] [with string?] [#:from from exact-nonnegative-integer? 0]
+                              [#:to to exact-nonnegative-integer? (text-length text)])
+         (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))]{The changes that put
+@racket[with] in place of every match, for one @racket[make-transaction], and so for one undo. For a pattern,
+@litchar{\1} in @racket[with] is what its first group matched, up to @litchar{\9}, @litchar{\0} is the whole match,
+@litchar{\n} a line break, @litchar{\t} a tab and @litchar{\\} a backslash. For a plain query @racket[with] is put in as
+it is.}
+
+@examples[#:eval ev
+(define fish (make-editor-state "One fish, two fish"))
+(define a-search (text-search "FISH"))
+(search-next a-search (editor-state-text fish) 5)
+(list (search-count a-search (editor-state-text fish) #:to 18) (search-count a-search (editor-state-text fish)))
+(define names (make-editor-state "Doe, Jo\nRoe, Al"))
+(define swapped (search-replacements (text-search "(\\w+), (\\w+)" #:regexp? #t) (editor-state-text names) "\\2 \\1"))
+(editor-state-string (apply-transaction names (make-transaction names #:changes swapped)))
+(search-error (text-search "(" #:regexp? #t))]
+
 @section[#:tag "edits"]{Edits and patches}
 @defmodule[rally/rally-text/edits]
 
