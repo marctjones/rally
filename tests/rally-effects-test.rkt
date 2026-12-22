@@ -224,6 +224,35 @@
     (check-whole hl "unfocused")
     (check-equal? (bytes-of (headless-bitmap hl)) before "nothing of a ring is left")))
 
+;; A mark over the children, in the way each kind of type is painted.
+(define (paint-mark el g w h) (when (property el 'mark) (fill-rect! g "black" 0 (property el 'mark) w 2)))
+(define (paint-ground el g w h) (fill-rect! g "white" 0 0 w h))
+(define-element marked
+  #:properties (properties [mark #f paint]) #:paint paint-ground #:paint-over paint-mark)
+(define-element marked-differing
+  #:properties (properties [mark #f paint]) #:paint paint-ground #:paint-over paint-mark
+  #:damage-differences? #t #:repaint-boundary? #t #:child-boundaries? #t)
+
+(test-case "what a type paints over its children is above them, moves and goes, and is replayed"
+  (for ([make (in-list (list marked marked-differing))])
+    (define child (column #:width 60 #:height 40 #:backdrop (lambda (el g w h) (fill-rect! g "red" 0 0 w h))))
+    (define m (make #:width 60 #:height 40 child))
+    (define hl (make-headless (column #:padding 20 #:align 'start m) #:width 120 #:height 90))
+    (define (red-at y) (define px (make-bytes 4)) (send (headless-bitmap hl) get-argb-pixels 50 (+ 20 y) 1 1 px) (bytes-ref px 1))
+    (define before (bytes-of (headless-bitmap hl)))
+    (set-property! m 'mark 10)
+    (check-whole hl "marked")
+    (check-equal? (map red-at '(9 10 11 12)) '(255 0 0 255))
+    (invalidate! child '(paint))
+    (check-whole hl "the child painted again")
+    (check-equal? (red-at 10) 0)
+    (set-property! m 'mark 30)
+    (check-whole hl "moved")
+    (check-equal? (map red-at '(10 30)) '(255 0))
+    (set-property! m 'mark #f)
+    (check-whole hl "gone")
+    (check-equal? (bytes-of (headless-bitmap hl)) before)))
+
 (test-case "random changes to a tree of shadows and groups: the window is always whole"
   (define ((pick . xs)) (list-ref xs (random (length xs))))
   (define shadows (pick #f lift (list lift (shadow #:x -3 #:blur 2 #:color "#80FF0000")) 'shadow-flyout))

@@ -321,6 +321,7 @@ layout or input, is defined with @racket[define-element]; do that when no compos
                             (code:line #:edits (lambda (el) edits))
                             (code:line #:cursor (lambda (el x y) shape))
                             (code:line #:drag (lambda (el x y) drag)) (code:line #:drop (lambda (el) target))
+                            (code:line #:paint-over (el g w h . -> . any))
                             (code:line #:outline (lambda (el w h) rect))
                             (code:line #:overflow (lambda (el) distance))])]{
 Defines the constructor @racket[name], the predicate @racketidfont{name?} and the descriptor
@@ -348,6 +349,10 @@ narrowest it can be without cutting anything, or @racket[#f]. A panel passes its
 
 @racket[#:cursor] gives the pointer's shape at a point, a @racket[cursor/c], or @racket[#f] to leave it to the container.
 While the element is pressed it is asked wherever the pointer has got to.
+
+@racket[#:paint-over] draws above the element's children, where @racket[#:paint] draws below them: for a mark that they may
+not cover, such as the line where a list would take a drop. It runs whenever @racket[#:paint] does, and what it drew is kept and
+drawn again in the same way.
 
 @racket[#:outline] gives the box that the element's look draws, inside its bounds of @racket[w] by @racket[h], when that is
 not all of them, as where there is room for a focus ring. The element's shadow follows it.

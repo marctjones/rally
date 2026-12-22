@@ -336,15 +336,17 @@
        (when (still-in r el) (note-damage! r el))]
       [(flag? el 'paint)
        (define b (element-bounds el)) (define at (element-absolute-bounds el)) (define seen (drawn-ink r el))
-       (define was (cdr (element-painted el)))
+       (define was (element-painted el))
        (define now (call-with-theme (element-theme el) (lambda () (record-element el (root-surface r)))))
        (keep-painted! el now)
-       (for ([d (in-list (display-difference was now (grown (rect 0 0 (rect-w b) (rect-h b)) (effect-overflow (effect-of r el)))))])
+       (define all (grown (rect 0 0 (rect-w b) (rect-h b)) (effect-overflow (effect-of r el))))
+       (for ([d (in-list (append (display-difference (painted-under was) (painted-under now) all)
+                                 (display-difference (painted-over was) (painted-over now) all)))])
          (add-damage! r (rect-intersect seen (rect-translate d (rect-x at) (rect-y at)))))
        ;; the elements in it may draw by what it is, so each that draws is painted again
        (for ([k (in-list (element-descendants el))])
          (define kept (element-painted k))
-         (when (and kept (pair? (cdr kept))) (add-damage! r (element-damage-bounds k))))])))
+         (when (and kept (pair? (painted-ops kept))) (add-damage! r (element-damage-bounds k))))])))
 
 ;; note! for a whole subtree (one that joined the tree, or whose context changed), el's own mark
 ;; apart: its elements are styled in the next frame when 'style is among kinds, and where they are
@@ -533,17 +535,18 @@
   (when (element-visible? el)
     (define was (element-painted el))
     (when (and was (not (flag? el 'paint)))
-      (call-with-theme (element-theme el) (lambda () (check el (cdr was) (record-element el g)))))
+      (call-with-theme (element-theme el) (lambda () (check el (painted-ops was) (painted-ops (record-element el g))))))
     (for ([c (in-list (element-children el))]) (check-replays c g check))))
 
-;; What el's painter draws now, measured as g measures; the drawing theme is the caller's to set.
+;; What el's painters draw now, with no stamp yet, measured as g measures; the drawing theme is the caller's to set.
 (define (record-element el g)
-  (define b (element-bounds el))
-  (define recorder (recording-gfx g))
-  (define bd (property el 'backdrop))
-  (when bd (bd el recorder (rect-w b) (rect-h b)))
-  ((element-type-paint (element-type el)) el recorder (rect-w b) (rect-h b))
-  (recorded recorder))
+  (define b (element-bounds el)) (define type (element-type el))
+  (define (record . painters)
+    (define recorder (recording-gfx g))
+    (for ([paint (in-list painters)] #:when paint) (paint el recorder (rect-w b) (rect-h b)))
+    (recorded recorder))
+  (define over (element-type-paint-over type))
+  (painted #f (record (property el 'backdrop) (element-type-paint type)) (if over (record over) '())))
 
 ;; Display lists (design §6 "Drawing", rally #134; internal): an element's painter runs into a recording
 ;; surface, and what it drew is kept on the element and replayed for as long as the element is clean,
@@ -551,10 +554,11 @@
 ;; again when its element was marked for paint (a property, a state or a style changed, or its layout
 ;; ran), or when an ancestor's painter ran after its own did: an element may draw by what is above it
 ;; (a label with its button's look). Each run takes the next stamp of `paint-clock`, kept with the list.
+;; What a type draws above its children (#:paint-over) is a list of its own, made by the same run.
 (define paint-clock 0)
-(define (keep-painted! el ops)
+(define (keep-painted! el drawn)
   (set! paint-clock (add1 paint-clock))
-  (set-element-painted! el (cons paint-clock ops))
+  (set-element-painted! el (struct-copy painted drawn [stamp paint-clock]))
   (clear-flag! el 'paint) (clear-flag! el 'repaint))
 
 ;; For tests (private/display-list.rkt): #f, or a procedure given an element that is being replayed, the
@@ -562,7 +566,7 @@
 ;; changed and nothing marked the element for paint.
 (define current-replay-check (make-parameter #f))
 (module+ checking
-  (provide (contract-out [current-replay-check (parameter/c (or/c #f (-> element? list? list? any)))])))
+  (provide record-element (contract-out [current-replay-check (parameter/c (or/c #f (-> element? list? list? any)))])))
 
 ;; under: the theme the element's parent was painted with (#f at the top): the drawing theme is set
 ;; where a subtree's theme differs, and holds for the subtree. above: the newest stamp among the
@@ -581,35 +585,37 @@
       (define (paint!)
         (define was (element-painted el))
         (define (record) (record-element el g))
-        (define ops
+        (define drawn
           (cond
-            [(and was (not (flag? el 'paint)) (>= (car was) above))
+            [(and was (not (flag? el 'paint)) (>= (painted-stamp was) above))
              (cond
                [(flag? el 'repaint)
                 ;; its layout ran and nothing of its own changed: what it draws may differ, what the
                 ;; elements inside it read from it does not, so it keeps its stamp and they replay
-                (define ops (record))
-                (set-element-painted! el (cons (car was) ops))
+                (define drawn (struct-copy painted (record) [stamp (painted-stamp was)]))
+                (set-element-painted! el drawn)
                 (clear-flag! el 'repaint)
-                ops]
-               [else (cdr was)])]
+                drawn]
+               [else was])]
             [else
-             (define ops (record))
-             (keep-painted! el ops)
-             ops]))
+             (define drawn (record))
+             (keep-painted! el drawn)
+             drawn]))
         (unless (null? (effect-shadows fx))
           (define o (outline-of el))
           (draw-shadow! g (effect-shadows fx) (+ x (rect-x o)) (+ y (rect-y o)) (rect-w o) (rect-h o) (effect-radius fx)))
         ;; damage is reckoned from bounds, so what an element that shows part of its content draws ends at its own (rally #199), or as far out as it says
-        (define (replay-in! c)
-          (call-with-translation g x y (lambda () (replay! g ops #:within (rect-translate c (- x) (- y))))))
-        (cond
-          [(null? ops) (void)]
-          [(element-type-repaint-boundary? (element-type el))
-           (define own (rect-intersect clip (grown (rect x y (rect-w b) (rect-h b)) (effect-overflow fx))))
-           (call-with-clip g (rect-x own) (rect-y own) (rect-w own) (rect-h own) (lambda () (replay-in! own)))]
-          [else (replay-in! clip)])
-        (define below (max above (car (element-painted el))))
+        (define (draw! ops)
+          (define (replay-in! c)
+            (call-with-translation g x y (lambda () (replay! g ops #:within (rect-translate c (- x) (- y))))))
+          (cond
+            [(null? ops) (void)]
+            [(element-type-repaint-boundary? (element-type el))
+             (define own (rect-intersect clip (grown (rect x y (rect-w b) (rect-h b)) (effect-overflow fx))))
+             (call-with-clip g (rect-x own) (rect-y own) (rect-w own) (rect-h own) (lambda () (replay-in! own)))]
+            [else (replay-in! clip)]))
+        (draw! (painted-under drawn))
+        (define below (max above (painted-stamp (element-painted el))))
         (define kids (element-children el))
         (cond
           [(null? kids) (void)]
@@ -625,7 +631,8 @@
            (define inner (rect-intersect clip (rect-translate (element-clip-rect el) x y)))
            (call-with-clip g (rect-x inner) (rect-y inner) (rect-w inner) (rect-h inner)
                            (lambda () (for ([c (in-list kids)]) (paint-element c g inner x y t effects covers below))))]
-          [else (for ([c (in-list kids)]) (paint-element c g clip x y t effects covers below))]))
+          [else (for ([c (in-list kids)]) (paint-element c g clip x y t effects covers below))])
+        (draw! (painted-over drawn)))
       (define (themed!) (if (eq? t under) (paint!) (call-with-theme t paint!)))
       (if (= opacity 1)
           (themed!)
