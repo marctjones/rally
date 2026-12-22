@@ -7,6 +7,7 @@
 ;;   name           a symbol
 ;;   features       what it does that another may not, as symbols:
 ;;                    blur            a glass operation blurs what is under it; without, its tint alone is laid
+;;                    clear           a part of any frame can be made transparent, not only of one made so
 ;;                    font-features   a font's OpenType features work
 ;;   families       -> the names of the font families text can be drawn in
 ;;   add-font!      path family -> whether text can now use the font in that file, by that name, in this process

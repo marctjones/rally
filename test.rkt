@@ -10,7 +10,7 @@
  (only-in "invoker.rkt" current-invoker direct-invoker guarded-invoker invoke-callback invoker/c)
  (only-in "platform-lib.rkt" current-locale-backend current-paths-backend make-test-locale-backend make-test-paths-backend)
  (only-in "private/test-kit.rkt" act! check-semantics-snapshot click! drag! drop! find find-all handle-element handle-node handle? press! semantics-snapshot target? test-theme type! wait-until)
- (only-in "root.rkt" element-after-layout! element-animate! element-frame-time element-root-of element-theme element-wake! fire! focus-order make-root overlay-kind/c popup-host popup-host-close! popup-host-place! popup-host-room popup-host? root-accessibility-changed! root-add-frame-hook! root-add-key-hook! root-caret-rect root-close! root-close-overlay! root-cursor root-dismiss-overlay! root-dismiss-overlays! root-drag-ended! root-drag-leave! root-drag-over! root-drag-preview root-dragged root-drop! root-edits root-element root-focus! root-focused root-frame! root-height root-hit root-hovered root-key! root-modal root-natural-size root-needs-frame? root-next-deadline root-open-overlay! root-overlays root-paint! root-paint-element! root-paint-popup! root-perform! root-pointer! root-popup-damage root-remove-frame-hook! root-remove-key-hook! root-resize! root-scale root-set-popup-host! root-set-theme! root-text-input! root-theme-changed! root-tick! root-tooltip root-width root? tooltip-delay)
+ (only-in "root.rkt" element-after-layout! element-animate! element-frame-time element-root-of element-theme element-wake! fire! focus-order make-root overlay-kind/c popup-host popup-host-close! popup-host-place! popup-host-room popup-host? root-accessibility-changed! root-add-frame-hook! root-add-key-hook! root-caret-rect root-close! root-close-overlay! root-cursor root-dismiss-overlay! root-dismiss-overlays! root-drag-ended! root-drag-leave! root-drag-over! root-drag-preview root-dragged root-drop! root-edits root-element root-focus! root-focused root-frame! root-height root-hit root-hovered root-key! root-modal root-natural-size root-needs-frame? root-next-deadline root-open-overlay! root-overlays root-paint! root-paint-element! root-paint-popup! root-perform! root-pointer! root-popup-damage root-remove-frame-hook! root-remove-key-hook! root-resize! root-scale root-set-backdrops! root-set-popup-host! root-set-theme! root-text-input! root-theme-changed! root-tick! root-tooltip root-width root? tooltip-delay)
  (only-in "semantics.rkt" live/c normalize-actions read-text semantic-actions/c semantic-text/c semantics semantics-actions semantics-extras semantics-live semantics-name semantics-presents semantics-relations semantics-role semantics-states semantics-text semantics-text-bounds semantics-text-runs semantics-text-source semantics-value semantics? text-content text-content-anchor text-content-caret text-content-length text-content-runs text-content? text-run text-run-bounds text-run-start text-run-text text-run?)
  (only-in "signal.rkt" signal-observer-count)
  (only-in "theme/default.rkt" dark-theme default-control-themes effect-names fluent-theme high-contrast-theme light-theme motion-durations semantic-roles system-theme type-sizes)
@@ -201,6 +201,7 @@
  root-remove-key-hook!
  root-resize!
  root-scale
+ root-set-backdrops!
  root-set-popup-host!
  root-set-theme!
  root-text-input!

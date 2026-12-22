@@ -72,6 +72,7 @@
            (put-fields! ws op 2)))]
       [(glass)
        (put! ws 14 (at 1) (at 2) (at 3) (at 4) (at 5) (at 6) (at 7) (color-word (at 8)))]
+      [(clear) (put! ws 16 (at 1) (at 2) (at 3) (at 4))]
       [(clip) (put! ws 9 (at 1) (at 2) (at 3) (at 4)) (put-group! ws (at 5))]
       [(translate) (put! ws 10 (at 1) (at 2)) (put-group! ws (at 3))]
       [(opacity)

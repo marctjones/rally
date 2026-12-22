@@ -35,6 +35,7 @@
 ;;   #(image picture x y part size)          #(image-scaled picture x y w h)
 ;;   #(smoothing mode)                       #(shadow shadows x y w h radius)
 ;;   #(glass x y w h radius sigma saturation tint)   see draw-glass!
+;;   #(clear x y w h)                       see draw-clear!
 ;;   #(clip x y w h list)                    #(translate dx dy list)
 ;;   #(opacity alpha x y w h list)
 ;;   #(layer keeper version filters matrix x y w h list)   see draw-layer!
@@ -156,6 +157,7 @@
     [draw-shaped-text! (-> gfx? shaped-text? (or/c #f exact-nonnegative-integer?) real? real? (or/c #f rgba?) void?)]
     [struct layer-keeper ([version exact-nonnegative-integer?] [ops list?] [box rect?])]
     [draw-layer! (-> gfx? (or/c #f layer-keeper?) exact-nonnegative-integer? (listof filter-value?) (or/c #f vector?) real? real? dim/c dim/c list? void?)]
+    [draw-clear! (-> gfx? real? real? real? real? void?)]
     [draw-glass! (-> gfx? real? real? real? real? dim/c dim/c dim/c color/c void?)]))
   (define (make-gfx w h scale) (gfx w h scale '()))
   ;; An empty surface that measures as `over` does.
@@ -177,6 +179,9 @@
   (define (draw-layer! g keeper version filters matrix x y w h ops)
     (record! g (vector 'layer keeper version filters matrix x y w h ops)))
   (struct layer-keeper ([version #:mutable] [ops #:mutable] [box #:mutable]))
+  ;; Makes the box transparent, whatever was drawn there: for what the system lays behind the window. Only a backend with the
+  ;; feature clear can do it in a frame that is not transparent.
+  (define (draw-clear! g x y w h) (record! g (vector 'clear x y w h)))
   (define (draw-glass! g x y w h radius sigma saturation tint) (record! g (vector 'glass x y w h radius sigma saturation tint))))
 
 (module+ test

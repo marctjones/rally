@@ -112,6 +112,7 @@
   ("fonts.rkt" internal)
   ("text-flow.rkt" internal)
   ("clipboard.rkt" rally may-change)       ; what is copied, in several forms (#43): new
+  ("host/backdrop.rkt" internal)        ; the system's glass, which a material names (#262)
   ("host/service.rkt" internal)         ; host services as values (#38): for a service's own module
   ("platform-lib.rkt" internal)         ; rally-platform's services, for Rally's own modules
   ("cairo/" internal)
@@ -187,7 +188,7 @@
   ("keys.rkt" "^(key/c|named-keys|sign[?]|key-chord|pressed-chord|key-lookup|keymap-lookup|key-mods-on)$" rally/element settled)
   ("words.rkt" "^word$" internal)
   ("theme.rkt" "^(theme-control-rules|theme-style-names|has-theme-source[?]|theme-value)$" rally/element settled)
-  ("material.rkt" "^(material-(shown|glass)|map-material)$" internal)
+  ("material.rkt" "^(material-(shown|glass)|map-material|backdrop.*|struct:backdrop)$" internal)
   ("effect.rkt" "^(filters-(opacity|reach|matrix)|picture-filters|matrix-(point|inverse|box)|filter-(alike[?]|at-rest))$" internal)
   ("motion.rkt" "^easing-span$" internal)
   ("motion.rkt" "^(interpolate|prop:interpolate|mixable[?]|ease|transition-for|transition-value/c|transition-(duration|easing|of)|cubic-bezier-[xy][12])$" rally/element may-change)

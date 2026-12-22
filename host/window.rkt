@@ -114,8 +114,9 @@
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
 (require racket/runtime-path racket/contract/base (for-syntax racket/base) "../menu-bar.rkt" (only-in "../private/element-author.rkt" element?)
          "../signal.rkt" (only-in "../private/interface-thread.rkt" check-interface-thread)
-         (only-in "service.rkt" set-host-service-source!)
-         (only-in "../theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../system-look.rkt" system-look?) (only-in "../root.rkt" root? root-focus! element-root-of root-element root-edits root-add-key-hook! root-add-frame-hook! root-perform!) "native/driver.rkt" "native/test-backend.rkt"
+         (only-in "service.rkt" set-host-service-source! host-service)
+         (only-in "backdrop.rkt" backdrop-service? backdrop-service-names backdrop-service-show!)
+         (only-in "../theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../system-look.rkt" system-look?) (only-in "../root.rkt" root? root-set-backdrops! root-focus! element-root-of root-element root-edits root-add-key-hook! root-add-frame-hook! root-perform!) "native/driver.rkt" "native/test-backend.rkt"
          (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-screens
                   backend-window-set-fullscreen! host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
                   host-screen-w host-screen-h host-screen-scale host-screen-work) (only-in "../picture.rkt" picture?)
@@ -329,6 +330,10 @@
       (define r (native-window-root w))
       (root-add-frame-hook! r (lambda (r) (note-edits! w)))
       (root-add-key-hook! r (lambda (type key mods) (and (eq? type 'key-down) (run-hidden-shortcut! r key mods)))))
+    (define behind (host-service backdrop-service?))
+    (when behind
+      (root-set-backdrops! (native-window-root w) (backdrop-service-names behind)
+                           (lambda (backdrops) ((backdrop-service-show! behind) (native-window-handle w) backdrops))))
     (cond [frame (hash-set! frames w frame)]
           [(and current-bar (not (draws-menu-bar?))) (set-bar! w current-bar)])
     w)

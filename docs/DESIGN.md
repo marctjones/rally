@@ -408,6 +408,12 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   background; `theme-value` of a material is its fallback, so a painter that knows nothing of glass is right too.
 - Glass reads what the frame holds, so damage that meets a pane, or three sigma round it, grows to all of that (`with-glass`).
   Glass in a group or a layer finds only what is drawn in that. The default theme has it behind a dialog only.
+- A material that is a name is the system's, of what is behind the window. It is a host service (`host/backdrop.rkt`): the
+  root clears the element's box in the frame, whatever was painted there (operation `clear`, a backend's feature), and after
+  each layout tells the host the boxes when they changed. macOS lays an `NSVisualEffectView` under each. An overlay inside
+  the window has the fallback, since a hole to the desktop over the window's own content would look broken; so the default
+  theme leaves menus plain, which would otherwise look one way inside the window and another past its edge, and has a
+  style `'sidebar` for a program's panels. Windows waits for a way to present with transparency, Linux for GTK.
 
 **Input** (`input.rkt`): host-neutral transparent structs: `pointer-event`, `wheel-event`, `key-event`,
 `focus-event`, `text-event` (an input method's composition or commit), `edit-event` (Copy, Paste, Undo and the like,

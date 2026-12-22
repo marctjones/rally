@@ -35,7 +35,7 @@
 ;;   current-file-choice: what a file dialog answers, a procedure
 ;;       (mode title directory name filters multiple? -> (listof path-string) or #f); default: cancelled
 ;;   current-choice-answer: what an alert answers, (message buttons -> index or #f); default: dismissed
-(require racket/contract/base racket/list (only-in "../service.rkt" host-service?) (only-in "../../clipboard.rkt" memory-clipboard) "backend.rkt" "placement.rkt" "../../geom.rkt" "../../system-look.rkt")
+(require racket/contract/base racket/list (only-in "../service.rkt" host-service?) (only-in "../../clipboard.rkt" memory-clipboard) (only-in "../backdrop.rkt" memory-backdrops) "backend.rkt" "placement.rkt" "../../geom.rkt" "../../system-look.rkt")
 (define current-file-choice (make-parameter (lambda (mode title dir name filters multiple?) #f)))
 (define current-choice-answer (make-parameter (lambda (message buttons) #f)))
 (provide current-file-choice current-choice-answer
@@ -60,7 +60,7 @@
 (define (make-test-backend #:scale [scale0 1] #:appearance [look (make-system-look)] #:accessibility? [a11y? #t]
                            #:screens [screens (list (host-screen 0 0 1440 900 scale0 (rect 0 0 1440 900)))]
                            #:popups? [popups? #f] #:edited-mark? [mark? #f] #:secure-input! [secure-input! #f]
-                           #:services [services (list (memory-clipboard))])
+                           #:services [services (list (memory-clipboard) (let-values ([(service shown) (memory-backdrops)]) service))])
   (define pops '())   ; the open popups, oldest first
   (define queue '())
   (define sema (make-semaphore 0))
