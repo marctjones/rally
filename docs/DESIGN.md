@@ -314,7 +314,7 @@ code, as when the dock moves the focus, waits until layout is done (`element-aft
 an element while it is being laid out would be lost with its flags. The root also finds the pointer's shape (`root-cursor`, #64): the element under the pointer says it, by its
 `#:cursor` or its type's, or its nearest container that does, and what is pressed keeps its own; the driver hands
 each change to the backend. The root also owns focus (Tab order, roving groups,
-focus return), pointer capture, the overlay layer for popups, menus and tooltips, context menus, key hooks (a
+focus return, and whether it shows its ring: `'focus-visible` while the person uses the keyboard, not after a press, #269), pointer capture, the overlay layer for popups, menus and tooltips, context menus, key hooks (a
 drawn menu bar's shortcuts run before focus), time (`root-tick!`, deadlines) and the caret rectangle for input
 methods. An element that leaves the tree loses the focus, the hover and the pointer capture once the frame's layout
 is done (#157), so no container has to repair them; one that only moves keeps them. An element may be given the focus
