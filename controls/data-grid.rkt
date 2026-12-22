@@ -10,8 +10,8 @@
 ;;
 ;; It accepts every keyword of grid-view, plus #:cell-bar? (#t: #f leaves only the grid). Those that place it, and
 ;; those for a whole subtree, are the data grid's own (base.rkt's #:wraps?); the rest are the grid-view's. The bar follows
-;; the grid's source, revision and selection, whoever changes them: a new #:revision, as grid-view takes,
-;; says that the data changed. It keeps line breaks (they show as symbols), so editing a cell there never changes text it did not touch.
+;; the grid's source and selection, whoever changes them, and the source's data: the source's #:revision
+;; says that the data changed (grid-source.rkt). It keeps line breaks (they show as symbols), so editing a cell there never changes text it did not touch.
 (require racket/contract/base "../private/element.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" (only-in "../words.rkt" word)
          "../grid-source.rkt" "../elements/grid-view.rkt" "../elements/text-field.rkt" "../elements/text.rkt"
          "base.rkt")
@@ -72,6 +72,8 @@
             (place column gv)))
       (hash-set! (element-data el) 'data-grid (vector gv bar name))
       (set-box! dg-box el)
-      (watch-properties! gv '(source revision selection on-edit) (lambda () (sync-bar! el)))
+      (watch-properties! gv '(source selection on-edit) (lambda () (sync-bar! el)))
+      ;; and the source's data, which the grid follows (grid-view.rkt's follow!)
+      (hash-set! (element-data gv) 'data-changed (lambda () (sync-bar! el)))
       (sync-bar! el)
       el)))

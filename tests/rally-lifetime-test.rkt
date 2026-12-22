@@ -182,8 +182,9 @@
 (test-case "a data grid's cell bar catches up with it, and what watches the grid goes with it"
   (define cell (signal "one")) (define revision (signal 0))
   (define (make)
-    (data-grid #:source (grid-source #:rows (lambda () 1) #:columns (lambda () 1) #:cell (lambda (r c) (signal-peek cell)))
-               #:revision revision #:selection (grid-selection 0 0 0 0)))
+    (data-grid #:source (grid-source #:rows (lambda () 1) #:columns (lambda () 1) #:cell (lambda (r c) (signal-peek cell))
+                                     #:revision revision)
+               #:selection (grid-selection 0 0 0 0)))
   (define hl (show (text "stays")))
   (define (bar-text dg) (text-field-value (data-grid-cell-bar dg)))
   (define gone

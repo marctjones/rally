@@ -3,8 +3,10 @@
 ;; grid view reads, and the values it reports. Like an item source (item-source.rkt), a grid source
 ;; says what the cells are and holds no view state: the view keeps the scroll, the selection and the
 ;; column widths, and asks the source only for the cells in view, so a million rows cost what thirty
-;; do. The source's procedures read the application's data as it is now; when the data changes, the
-;; application gives the view a new revision (or a new source) and the view repaints.
+;; do. The source's procedures read the application's data as it is now. A source whose data changes says so
+;; as items do (items.rkt): its #:revision is a signal that changes when the data did, and every view over the
+;; source follows it. A grid is positional: a cell is (row, column) and a selection stays at its indexes when
+;; rows come and go, so a source has no keys and tells no finer change (rally #110).
 ;;
 ;;   (grid-source #:rows (-> n) #:columns (-> n) #:cell (row col -> string)
 ;;                #:column-label (col -> string)       default A, B, ... Z, AA, AB, ... (column-letters)
@@ -14,7 +16,12 @@
 ;;                                                     or 'section (a full-width band)
 ;;                #:align (row col -> 'start, 'center or 'end)
 ;;                #:editable? (row col -> boolean)
-;;                #:presents (row col -> value))       the value a cell stands for, opaque to Rally; default #f
+;;                #:presents (row col -> value)        the value a cell stands for, opaque to Rally; default #f
+;;                #:revision signal)                   changes when the data did; none for data that never changes
+;;   (items-grid-source items #:columns n #:cell (item col -> string) ...)
+;;                                              a source whose rows are items (a mutable-items, an items-filter,
+;;                                              an items-sort ...), with their revision; the other procedures
+;;                                              take the row's item where grid-source's take its index
 ;;   (vector-grid-source rows #:header-rows 0)  a source over a vector (or list) of vectors (or lists)
 ;;                                              of strings, for tests, examples and small tables
 ;;
@@ -29,7 +36,7 @@
 ;;   (cell-edit range text)                    what an edit asks: put text in every cell of range
 ;;
 ;; Selections and edits are immutable data, so a view reports them and an application matches on them.
-(require racket/contract/base racket/function)
+(require racket/contract/base racket/function "items.rkt" (only-in "signal.rkt" signal?))
 
 (define kind/c (or/c 'plain 'header 'row-header 'section))
 (define align/c (or/c 'start 'center 'end))
@@ -37,13 +44,24 @@
 
 (provide
  kind/c align/c
- (struct-out grid-range) (struct-out grid-selection) (struct-out cell-edit)
  (contract-out
+  ;; a range's top and left are not past its bottom and right (the struct's guard); a selection's corner may be
+  ;; on either side of its active cell
+  [struct grid-range ([top index/c] [left index/c] [bottom index/c] [right index/c])]
+  [struct grid-selection ([row index/c] [column index/c] [end-row index/c] [end-column index/c])]
+  [struct cell-edit ([range grid-range?] [text string?])]
   [grid-source (->* (#:rows (-> index/c) #:columns (-> index/c) #:cell (-> index/c index/c string?))
                     (#:column-label (-> index/c string?) #:row-label (-> index/c string?)
                      #:cell-kind (-> index/c index/c kind/c) #:align (-> index/c index/c align/c)
-                     #:editable? (-> index/c index/c any/c) #:presents (-> index/c index/c any/c))
+                     #:editable? (-> index/c index/c any/c) #:presents (-> index/c index/c any/c)
+                     #:revision (or/c #f signal?))
                     grid-source?)]
+  [items-grid-source (->* (items? #:columns (or/c index/c (-> index/c)) #:cell (-> any/c index/c string?))
+                          (#:column-label (-> index/c string?) #:row-label (-> index/c string?)
+                           #:cell-kind (-> any/c index/c kind/c) #:align (-> any/c index/c align/c)
+                           #:editable? (-> any/c index/c any/c) #:presents (-> any/c index/c any/c))
+                          grid-source?)]
+  [grid-source-revision (-> grid-source? (or/c #f signal?))]
   [vector-grid-source (->* ((or/c vector? list?)) (#:header-rows index/c) grid-source?)]
   [grid-source? (-> any/c boolean?)]
   [grid-source-rows (-> grid-source? index/c)]
@@ -67,7 +85,7 @@
 
 ;; ---- sources --------------------------------------------------------------------------------------
 
-(struct grid-source (rows* columns* cell* column-label* row-label* kind* align* editable* presents*)
+(struct grid-source (rows* columns* cell* column-label* row-label* kind* align* editable* presents* revision)
   #:name grid-source-struct #:constructor-name grid-source*)
 
 ;; A, B, ... Z, AA, AB, ... as a spreadsheet names its columns.
@@ -80,8 +98,22 @@
                      #:column-label [column-label column-letters]
                      #:row-label [row-label (lambda (r) (number->string (add1 r)))]
                      #:cell-kind [kind (const 'plain)] #:align [align (const 'start)]
-                     #:editable? [editable? (const #t)] #:presents [presents (const #f)])
-  (grid-source* rows columns cell column-label row-label kind align editable? presents))
+                     #:editable? [editable? (const #t)] #:presents [presents (const #f)]
+                     #:revision [revision #f])
+  (grid-source* rows columns cell column-label row-label kind align editable? presents revision))
+
+;; Rows that are items: what a list reads (items.rkt), under a grid. The selection stays at its indexes when the
+;; items are sorted or filtered, as in any grid.
+(define (items-grid-source xs #:columns columns #:cell cell
+                           #:column-label [column-label column-letters]
+                           #:row-label [row-label (lambda (r) (number->string (add1 r)))]
+                           #:cell-kind [kind (const 'plain)] #:align [align (const 'start)]
+                           #:editable? [editable? (const #t)] #:presents [presents (const #f)])
+  (define ((of-item f) r c) (f (items-ref xs r) c))
+  (grid-source #:rows (lambda () (items-count xs)) #:columns (if (procedure? columns) columns (lambda () columns))
+               #:cell (of-item cell) #:column-label column-label #:row-label row-label
+               #:cell-kind (of-item kind) #:align (of-item align) #:editable? (of-item editable?)
+               #:presents (of-item presents) #:revision (items-revision xs)))
 
 (define (grid-source-rows s) ((grid-source-rows* s)))
 (define (grid-source-columns s) ((grid-source-columns* s)))
@@ -103,7 +135,12 @@
 
 ;; ---- selections -----------------------------------------------------------------------------------
 
-(struct grid-range (top left bottom right) #:transparent)
+(struct grid-range (top left bottom right) #:transparent
+  #:guard (lambda (top left bottom right name)
+            (unless (and (real? top) (real? bottom) (real? left) (real? right) (<= top bottom) (<= left right))
+              (raise-arguments-error name "a range's top and left are not past its bottom and right"
+                                     "top" top "left" left "bottom" bottom "right" right))
+            (values top left bottom right)))
 (struct grid-selection (row column end-row end-column) #:transparent)
 (struct cell-edit (range text) #:transparent)
 

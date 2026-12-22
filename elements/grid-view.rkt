@@ -38,7 +38,7 @@
 ;;
 ;; Like every control, it reports changes through its callbacks and does not change the data: an
 ;; edit is a cell-edit handed to on-edit, which updates the application's model and gives the grid a
-;; new #:revision (or source) to show it. With no on-edit the grid is read-only. Selection, scroll and
+;; change of the source's #:revision (or a new source) to show it. With no on-edit the grid is read-only. Selection, scroll and
 ;; column widths are the grid's own unless bound to signals (one way: the callbacks report them).
 ;;
 ;;   (grid-view-selection el)  (grid-view-active-cell el): the cell typing edits, (row . column) or #f
@@ -56,7 +56,7 @@
 ;; actions 'select and, when editable, 'set-value.
 (require racket/contract/base racket/match racket/math racket/string racket/list
          "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../root.rkt" "../input.rkt" "../private/paste.rkt"
-         "../grid-source.rkt" "../field-model.rkt" (only-in "../accessibility.rkt" vnode) "../private/scroll-bar.rkt"
+         "../grid-source.rkt" (only-in "../signal.rkt" signal-observe! signal-peek) "../field-model.rkt" (only-in "../accessibility.rkt" vnode) "../private/scroll-bar.rkt"
          (only-in "../look.rkt" text-size fit-text draw-label! box-pad-x focus-margin)
          "../controls/base.rkt" (only-in "text-field.rkt" draw-text-input* text-input-edit text-input-key text-input-arrow text-input-scroll line-break-symbols))
 (define index/c exact-nonnegative-integer?)
@@ -86,6 +86,28 @@
 ;; ---- the table and its geometry --------------------------------------------------------------------
 
 (define (src el) (property el 'source))
+;; While the grid is in a window, a change of its source's data (the source's revision, grid-source.rkt) asks for
+;; a frame, which reads the cells in view again. Called where the source is read for a frame, so a new source
+;; is followed in place of the old. 'data-changed in the element's data: a procedure a control built on the grid
+;; leaves there to hear of the same change (controls/data-grid.rkt's cell bar).
+(define (follow! el)
+  (define source (src el))
+  (unless (eq? source (hash-ref (element-data el) 'followed #f))
+    (hash-set! (element-data el) 'followed source)
+    (define revision (grid-source-revision source))
+    (define (seen!) (hash-set! (element-data el) 'seen-revision (and revision (signal-peek revision))))
+    (define (heard _)
+      (seen!)
+      (invalidate! el '(measure paint accessibility))
+      (let ([tell (hash-ref (element-data el) 'data-changed #f)]) (when tell (tell))))
+    (seen!)
+    (link! el 'source
+           (lambda ()
+             ;; a grid that comes back into a window catches up with what changed while it was out
+             (when (and revision (not (equal? (signal-peek revision) (hash-ref (element-data el) 'seen-revision #f))))
+               (heard #f))
+             (define stop (and revision (signal-observe! revision heard)))
+             (lambda () (when stop (stop)))))))
 (define (nrows el) (grid-source-rows (src el)))
 (define (ncols el) (grid-source-columns (src el)))
 (define (data el) (element-data el))
@@ -668,6 +690,7 @@
 (define display-text line-break-symbols)
 
 (define (paint el g w h)
+  (follow! el)
   (parameterize ([settled-bars (bars el)])
     (define bg (look-ref (element-look el) 'background))
     (when bg (fill-rect! g bg 0 0 w h))
@@ -826,6 +849,7 @@
 ;; ---- size ---------------------------------------------------------------------------------------
 
 (define (intrinsic el)
+  (follow! el)
   (define cols (min 5 (ncols el)))
   (size (+ (gutter-w el) (for/sum ([c (in-range cols)]) (col-w el c)) 1)
         (+ (heading-h el) (* (row-h el) (max 3 (min 10 (nrows el)))) 1)))
@@ -897,7 +921,6 @@
   #:keeps '(top left edit)
   #:properties (append look-properties
                   (properties [source (vector-grid-source '()) measure paint accessibility #:contract grid-source?]
-                              [revision #f measure paint accessibility]
                               [selection #f paint accessibility #:contract (or/c #f grid-selection?)]
                               [frozen-rows 0 paint accessibility #:contract exact-nonnegative-integer?]
                               [headings? #t measure paint accessibility #:contract boolean?]

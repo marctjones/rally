@@ -2339,7 +2339,8 @@ selected cell, Alt-Return breaks the line and Escape cancels. Delete reports the
 @racket[on-clear].
 
 The grid changes no data: an edit is a @racket[cell-edit] handed to @racket[on-edit], which
-updates the application's model and gives the grid a new @racket[revision]. With no
+updates the application's model and changes the source's @racket[#:revision] signal, which the grid
+follows while it is in a window. With no
 @racket[on-edit] the grid is read-only. A key the grid does not use goes to @racket[on-key] (an
 application's keymap), which answers whether it used it.
 
@@ -2386,7 +2387,14 @@ names, @racket['(cell row column)] or @racket['(row row)], and scrolls to it; @r
 @subsection{Grid sources}
 @defmodule[rally/grid-source]
 A @deftech{grid source} says what the cells are, reading the application's data as it is; the view
-keeps the scroll, the selection and the column widths.
+keeps the scroll, the selection and the column widths. A source whose data changes says so as items do
+(@racket[items-revision]): its @racket[#:revision] is a signal whose value changes when the data did, and
+every grid over the source reads the cells in view again (rally #110). The value is a number that goes up,
+after an undo too, so that a later version can tell a view what changed since the number it saw.
+
+A grid is positional: a cell is a row and a column, and a selection stays at its indexes when rows come
+and go, as in a spreadsheet. So a grid source has no keys. Rows that are records, with a selection that
+follows its record, are a @racket[list-view]'s with @racket[#:columns].
 @defproc[(grid-source [#:rows rows (-> exact-nonnegative-integer?)]
                       [#:columns columns (-> exact-nonnegative-integer?)]
                       [#:cell cell (-> exact-nonnegative-integer? exact-nonnegative-integer? string?)]
@@ -2395,9 +2403,43 @@ keeps the scroll, the selection and the column widths.
                       [#:cell-kind cell-kind (-> exact-nonnegative-integer? exact-nonnegative-integer? kind/c) (const 'plain)]
                       [#:align align (-> exact-nonnegative-integer? exact-nonnegative-integer? align/c) (const 'start)]
                       [#:editable? editable? (-> exact-nonnegative-integer? exact-nonnegative-integer? any/c) (const #t)]
-                      [#:presents presents (-> exact-nonnegative-integer? exact-nonnegative-integer? any/c) (const #f)])
+                      [#:presents presents (-> exact-nonnegative-integer? exact-nonnegative-integer? any/c) (const #f)]
+                      [#:revision revision (or/c #f signal?) #f])
          grid-source?]{A cell's kind is @racket['plain], @racket['header] (drawn in a medium weight),
-@racket['row-header] (shaded) or @racket['section] (a band).}
+@racket['row-header] (shaded) or @racket['section] (a band). @racket[revision] is @racket[#f] for data
+that never changes.
+@examples[#:eval ev
+(define sales (make-hash '(((0 . 0) . "12"))))
+(define sales-changed (signal 0))
+(define sales-source
+  (grid-source #:rows (lambda () 3) #:columns (lambda () 2)
+               #:cell (lambda (r c) (hash-ref sales (cons r c) ""))
+               #:revision sales-changed))
+(hash-set! sales '(1 . 0) "30")
+(signal-update! sales-changed add1)
+(grid-source-cell sales-source 1 0)]}
+@defproc[(items-grid-source [items items?]
+                            [#:columns columns (or/c exact-nonnegative-integer? (-> exact-nonnegative-integer?))]
+                            [#:cell cell (-> any/c exact-nonnegative-integer? string?)]
+                            [#:column-label column-label (-> exact-nonnegative-integer? string?) column-letters]
+                            [#:row-label row-label (-> exact-nonnegative-integer? string?) (lambda (r) (number->string (add1 r)))]
+                            [#:cell-kind cell-kind (-> any/c exact-nonnegative-integer? kind/c) (const 'plain)]
+                            [#:align align (-> any/c exact-nonnegative-integer? align/c) (const 'start)]
+                            [#:editable? editable? (-> any/c exact-nonnegative-integer? any/c) (const #t)]
+                            [#:presents presents (-> any/c exact-nonnegative-integer? any/c) (const #f)])
+         grid-source?]{A source whose rows are @racket[items]: a @racket[mutable-items], an
+@racket[items-filter], an @racket[items-sort] or any other. Its revision is the items', so a grid over it
+follows them. @racket[cell] and the other procedures of a cell take the row's item and the column. The
+selection stays at its indexes when the items are sorted or filtered, as in any grid.
+@examples[#:eval ev
+(define people (mutable-items (list (vector "Grace" "85") (vector "Ada" "36"))))
+(define by-name (items-sort (lambda (a b) (string<? (vector-ref a 0) (vector-ref b 0))) people))
+(define people-source (items-grid-source by-name #:columns 2 #:cell vector-ref))
+(grid-source-cell people-source 0 0)
+(items-append! people (vector "Alan" "41"))
+(list (grid-source-rows people-source) (grid-source-cell people-source 0 0))]}
+@defproc[(grid-source-revision [s grid-source?]) (or/c #f signal?)]{The signal that changes when the
+source's data did, or @racket[#f].}
 @defproc[(vector-grid-source [rows (or/c vector? list?)] [#:header-rows header-rows exact-nonnegative-integer? 0])
          grid-source?]{A source over rows of strings; a short row reads as empty cells.
 @examples[#:eval ev
@@ -2419,7 +2461,9 @@ keeps the scroll, the selection and the column widths.
 @examples[#:eval ev (map column-letters '(0 25 26 701 702))]}
 @defstruct*[grid-range ([top exact-nonnegative-integer?] [left exact-nonnegative-integer?]
                         [bottom exact-nonnegative-integer?] [right exact-nonnegative-integer?])]{Cells
-from @racket[top] to @racket[bottom] and @racket[left] to @racket[right], inclusive.}
+from @racket[top] to @racket[bottom] and @racket[left] to @racket[right], inclusive. A range whose top
+is past its bottom, or its left past its right, is refused.
+@examples[#:eval ev (eval:error (grid-range 3 0 1 0))]}
 @defstruct*[grid-selection ([row exact-nonnegative-integer?] [column exact-nonnegative-integer?]
                             [end-row exact-nonnegative-integer?] [end-column exact-nonnegative-integer?])]{The
 active cell (@racket[row], @racket[column]), which typing edits and Shift-arrows keep, and the
@@ -2835,8 +2879,8 @@ button, since a wrong text is in no record.}
 cell's name and its whole text, editable. Typing in the bar edits the cell, which shows the text as
 it is typed; Return commits and gives the focus back to the grid, the shortcut modifier with Return
 commits to every selected cell, Escape puts the cell's text back. The bar keeps line breaks. It follows
-the grid: to say that the data changed, after an edit or an undo, give the grid a new @racket[#:revision],
-such as a signal's next value. The keywords that place an element among others, such as @racket[#:grow], @racket[#:width],
+the grid's source and selection, and the source's data: to say that the data changed, after an edit or an undo,
+change the source's @racket[#:revision] signal. The keywords that place an element among others, such as @racket[#:grow], @racket[#:width],
 @racket[#:key] and @racket[#:visible?], and those for a whole subtree, such as @racket[#:enabled?] and @racket[#:theme],
 are the data grid's own; the rest are its @racket[grid-view]'s.
 @examples[#:eval ev
