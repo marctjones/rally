@@ -1232,13 +1232,15 @@ out of sight scrolls it into view.
 The child is laid out at the view's width, so text in it wraps. With @racket[scroll] @racket['both] it is laid out at
 its own width where that is more, and scrolls sideways as well, by the wheel and by a second bar along the bottom.
 The bars are there only when the child does not fit, and take their room from the view; the child is drawn, and
-takes the pointer, only inside the view.
+takes the pointer, only inside the view. The bar for up and down is on the right, and on the left when the
+@racket[#:direction] is @racket['rtl]; a view that scrolls sideways then starts at the child's right end.
 
 It clips the child, so it is a @tech{repaint boundary}, and a @tech{relayout boundary} wherever its own size is fixed
 by what holds it (a pane, a growing child of a column).}
 @defproc[(scroll-area? [v any/c]) boolean?]{Whether @racket[v] is a scroll area.}
 @defproc[(scroll-area-offset [area scroll-area?]) real?]{How far down the child is scrolled, in pixels.}
-@defproc[(scroll-area-offset-x [area scroll-area?]) real?]{How far across; 0 unless the area scrolls both ways.}
+@defproc[(scroll-area-offset-x [area scroll-area?]) real?]{How far across, from the child's left end, or from
+its right end when the direction is @racket['rtl]; 0 unless the area scrolls both ways.}
 @defproc[(scroll-area-scroll-to! [area scroll-area?] [y real?] [x (or/c #f real?) #f]) boolean?]{Scrolls to
 @racket[y], and to @racket[x] where one is given, each kept within what there is to scroll. Answers whether anything
 moved.}
@@ -1489,8 +1491,8 @@ than its label.}
 directions: only the rows and columns on screen are read, drawn or given to assistive technology,
 so a million rows cost what thirty do. Column letters run across the top and row numbers down the
 side; @racket[frozen-rows] rows stay at the top. Dragging a heading's right edge resizes a column;
-a double click there fits it. When the rows or the columns do not all fit there is a scroll bar down the right or
-along the bottom, in a strip of its own beside the cells: drag its thumb to any row or column of a long table, or
+a double click there fits it. When the rows or the columns do not all fit there is a scroll bar down the right (the
+left when the @racket[#:direction] is @racket['rtl]) or along the bottom, in a strip of its own beside the cells: drag its thumb to any row or column of a long table, or
 press beside the thumb to go a view at a time. The grid scrolls by whole rows and columns.
 
 The selection is a rectangle with an active cell. Arrows move and Shift-arrows extend; the
