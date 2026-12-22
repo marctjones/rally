@@ -36,6 +36,10 @@
 (define-pango pango_layout_set_indent (_locked _pointer _int -> _void))
 (define-pango pango_layout_set_auto_dir (_locked _pointer _bool -> _void))
 (define-pango pango_context_set_base_dir (_locked _pointer _int -> _void))
+;; Pango 1.44 and later puts each glyph on a whole unit unless told not to, so a word there was a pixel or two narrower
+;; or wider than its font says, and than on a system with an older one (rally #45). #f where Pango never rounds.
+(define round-positions!
+  (get-ffi-obj 'pango_context_set_round_glyph_positions pango-lib (_locked _pointer _bool -> _void) (lambda () #f)))
 (define-pango pango_layout_iter_get_index (_locked _pointer -> _int))
 (define-pango pango_layout_iter_next_cluster (_locked _pointer -> _bool))
 (define-pango pango_layout_iter_next_line (_locked _pointer -> _bool))
@@ -106,6 +110,7 @@
     (cairo_font_options_set_hint_metrics options CAIRO_HINT_METRICS_OFF)
     (cairo_font_options_set_antialias options CAIRO_ANTIALIAS_GRAY)
     (pango_cairo_context_set_font_options c options)
+    (when round-positions! (round-positions! c #f))
     (pango_context_set_base_dir c (if rtl? 1 0))
     c)))
 
