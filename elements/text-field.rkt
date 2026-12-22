@@ -118,9 +118,7 @@
   (define box-height (look-ref look 'control-height 22))
   (define font (look-ref look 'font)) (define ink (look-ref look 'foreground))
   (define by (floor (/ (- h box-height) 2)))
-  (define r (look-ref look 'radius 0))
-  (fill-rounded-rect! g (look-ref look 'background) 0 by w box-height r)
-  (stroke-rounded-rect! g (look-ref look 'border) 1 0.5 (+ by 0.5) (- w 1) (- box-height 1) r)
+  (draw-box* g 0 by w box-height look)
   (define inner-x box-pad-x) (define inner-w (max 0 (- w (* 2 box-pad-x))))
   (define selected? (and focused? (< from to)))
   (define l (if selected? (lay s font ink from to (or (look-ref sel-look 'foreground) ink)) (lay s font ink)))
@@ -134,11 +132,12 @@
     (for ([span (in-list (text-layout-selection l a b))]) (proc (+ tx (rect-x span)) (rect-w span))))
   (call-with-clip g inner-x by inner-w box-height
     (lambda ()
-      (when selected?
-        (each-span from to (lambda (x sw) (fill-rect! g (look-ref sel-look 'background) x (+ by text-pad-y) sw (- box-height (* 2 text-pad-y))))))
+      (define ground (look-ref sel-look 'background))
+      (when (and selected? ground)
+        (each-span from to (lambda (x sw) (fill-rect! g ground x (+ by text-pad-y) sw (- box-height (* 2 text-pad-y))))))
       (cond
         [(and (string=? s "") (not (string=? placeholder "")))
-         (define p (lay (line-break-symbols placeholder) font (look-ref ph-look 'foreground)))
+         (define p (lay (line-break-symbols placeholder) font (look-ref ph-look 'foreground ink)))
          (draw-line! p (+ inner-x (origin p #f inner-w)))]
         [else (draw-line! l tx)])
       (when marked

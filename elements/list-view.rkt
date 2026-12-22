@@ -671,8 +671,8 @@
                  (let ([bw (min 16 (- rw 8))])
                    (fill-rounded-rect! g bar (+ rx (floor (/ (- rw bw) 2))) (- rh 4) bw 3 1.5))
                  (fill-rounded-rect! g bar (if rtl? (- w 7) 4) (+ ry (quotient rh 4)) 3 (- rh (* 2 (quotient rh 4))) 1.5))))
-         (define ink (if dim? (look-ref (hash-ref looks 'disabled) 'foreground (look-ref rl 'foreground))
-                         (look-ref rl 'foreground)))
+         (define row-ink (look-ref rl 'foreground (look-ref look 'foreground)))
+         (define ink (if dim? (look-ref (hash-ref looks 'disabled) 'foreground row-ink) row-ink))
          (define rfont (look-ref rl 'font font))
          (define label (source-label s it))
          (define ic (or (source-icon s it) (and (eq? (source-checked s it) 'on) 'checkmark)))
@@ -694,7 +694,7 @@
                  (unless (eq? (source-row-kind r) 'leaf)
                    (draw-icon! g (if (eq? (source-row-kind r) 'expanded) 'chevron-down 'chevron-right)
                                (x-of x0 chevron) (+ ry (quotient (- rh chevron) 2)) chevron
-                               (look-ref (hash-ref looks 'expander) 'foreground) #:direction direction))
+                               (look-ref (hash-ref looks 'expander) 'foreground ink) #:direction direction))
                  (+ x0 chevron gap)]
                 [else x0]))
             (cond [(property el 'row) (void)]    ; the row's element shows the item, from here to the end

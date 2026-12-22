@@ -794,7 +794,7 @@
   (define look (element-look el))
   (define line (look-ref (element-look el 'gridline) 'border (look-ref look 'border)))
   (define strip (or (look-ref (element-look el 'heading) 'background) (look-ref look 'background)))
-  (define thumb (look-ref look 'border))
+  (define thumb (or (look-ref look 'border) (look-ref look 'foreground)))
   (define vh (view-h el))
   ;; the strip down the side, and its edge towards the cells
   (define left (view-x el))
