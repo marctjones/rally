@@ -7,6 +7,7 @@
 ;; The libraries that Rally loads come built, a package for each kind of computer (tools/native-packages.rkt), by address, as they
 ;; are in no catalog (rally #338). An installed package is updated from the address it came from and never from a new one here,
 ;; so other libraries need other names: of the package, and of the library file in it, which two packages cannot both have.
+;; Racket 9: slow work runs on a parallel thread (thread's #:pool)
 (define deps '(("base" #:version "9.0")
                "rackunit-lib"   ; rally/test, the kit for an application's tests
                ("https://github.com/marctjones/rally/releases/download/rally-native-0.7/rally-skia-aarch64-macosx.zip" #:platform "aarch64-macosx")

@@ -46,6 +46,7 @@
    "picture.rkt" 0
    "private/shaped-text.rkt" 0
    "private/gone.rkt" 0
+   "private/parallel-work.rkt" 0
    "private/png.rkt" 0
    "paint.rkt" 0
    "private/row-scroll.rkt" 0

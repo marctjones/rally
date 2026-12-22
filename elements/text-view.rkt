@@ -991,7 +991,9 @@
 (define (text-view-completion-list el) (let ([c (open-completions el)]) (and c (completer-list c))))
 
 ;; Runs (work) on a thread of its own, under a custodian of its own, and calls tell! with what it gave on the interface
-;; thread. Gives the procedure that cancels it, after which nothing arrives. As controls/task-view.rkt runs its work.
+;; thread. Gives the procedure that cancels it, after which nothing arrives.
+;; An ordinary thread, not private/parallel-work.rkt's: each key typed in a word stops the work before it, and stopping a
+;; parallel thread can hold up all of Racket for longer than a key may take (rally #396).
 (define (start-work work tell!)
   (define c (make-custodian))
   (define answer (signal #f #:equal? eq?))
