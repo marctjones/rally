@@ -121,6 +121,26 @@
   (check-true (> (flow-caret-x f r 0) 295))
   (check-true (< 200 (flow-caret-x f r 6) (flow-caret-x f r 4))))
 
+(test-case "text after a tab lines up at the next stop, eight spaces from the last, in either direction"
+  (define stop (flow-row-width (flow-row-at (flow "        x") 0)))
+  (define x (flow-row-width (flow-row-at (flow "x") 0)))
+  (define f (flow "a\tx\nb\tx\n\t\tx\na\t\tx\n\u05E9\tx\t"))
+  (define rs (rows f))
+  (define (to-x row p) (flow-caret-x f (list-ref rs row) (+ p (flow-row-start (list-ref rs row)))))
+  (check-= (to-x 0 2) (- stop x) 0.05)
+  (check-= (to-x 1 2) (to-x 0 2) 0.05)
+  (check-= (to-x 2 1) (to-x 0 2) 0.05)
+  (check-= (to-x 2 2) (* 2 (to-x 0 2)) 0.05)
+  (check-= (to-x 3 3) (to-x 2 2) 0.05)
+  ;; right-to-left, from the right; the tab the line ends in counts
+  (check-= (flow-row-width (list-ref rs 4)) (* 2 (to-x 0 2)) 0.05)
+  ;; where it wraps, each line has stops of its own
+  (define wrapped (flow "aaaa bbbb cccc\tx" #:width 80))
+  (define r (last (rows wrapped)))
+  (check-true (> (flow-row-start r) 0))
+  (define at (/ (flow-caret-x wrapped r 15) (to-x 0 2)))
+  (check-= at (round at) 0.01))
+
 (test-case "any text, any decorations: rows cover the text in order both ways, and a click finds the caret"
   (random-seed 149)
   (define alphabet (vector #\a #\b #\space #\space #\newline #\tab #\u05E9 #\u0633 #\u0301 #\U0001F468 #\u200D #\日 #\return))
