@@ -113,14 +113,17 @@ jobs:
         run: |
           rustup component add rust-docs
           rustup target add ${{ matrix.targets }}
-      - name: A short path to compile in, on the drive of cargo's sources
+      # ninja takes no path of 260 characters, and Skia's are the folder compiled in, a ../ for each folder of it, and then
+      # the source's: so both are short, and on one drive
+      - name: Skia's sources in a short path
         if: runner.os == 'Windows'
         run: |
-          mkdir /c/t
-          echo 'TMP=C:\t' >> "$GITHUB_ENV"
-          echo 'TEMP=C:\t' >> "$GITHUB_ENV"
+          git config --global core.longpaths true
+          mkdir -p ~/.cargo
+          (cd native/rally-skia && cargo vendor --locked C:/v) >> ~/.cargo/config.toml
+          cat ~/.cargo/config.toml
       - name: Build the packages
-        run: racket tools/native-packages.rkt --dest packages --only skia ${{ matrix.platforms }}
+        run: racket tools/native-packages.rkt --dest packages --only skia ${{ runner.os == 'Windows' && '--work C:/w' || '' }} ${{ matrix.platforms }}
       - uses: actions/upload-artifact@v7
         with:
           name: packages-skia-${{ matrix.name }}

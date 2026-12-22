@@ -74,7 +74,7 @@
   (build-path out target "release" (if (eq? (platform-os p) 'windows) "rally_accesskit.dll" "librally_accesskit.so")))
 
 (define (build-skia p work)
-  (define out (build-path work "cargo-skia"))
+  (define out (build-path work "skia"))
   (define env (environment-variables-copy (current-environment-variables)))
   (when (eq? (platform-os p) 'windows)
     (environment-variables-set! env (string->bytes/utf-8 (format "CARGO_TARGET_~a_RUSTFLAGS" (string-upcase (string-replace (platform-skia p) "-" "_"))))
@@ -204,7 +204,7 @@
                        (lambda () (printf "SQLite ~a is in the public domain: https://www.sqlite.org/copyright.html\n" (sqlite-version))))))))
 
 (module+ main
-  (define dest #f) (define sqlite-source #f) (define libraries '(accesskit sqlite skia))
+  (define dest #f) (define sqlite-source #f) (define given-work #f) (define libraries '(accesskit sqlite skia))
   (define names
     (command-line
      #:program "native-packages"
@@ -215,6 +215,8 @@
      [("--only") library "Make accesskit, sqlite or skia and not the others"
                  (unless (member library '("accesskit" "sqlite" "skia")) (fail "no library ~a" library))
                  (set! libraries (list (string->symbol library)))]
+     [("--work") dir "A new folder to compile in, removed at the end (default: a temporary one). Skia needs a short path on Windows"
+                 (set! given-work (path->complete-path dir))]
      #:args names names))
   (unless dest (fail "--dest is needed"))
   (define chosen
@@ -226,7 +228,8 @@
   (when (equal? libraries '(skia))
     (for ([p (in-list chosen)] #:unless (skia-here? p)) (fail "Skia for ~a cannot be built on this machine" (platform-name p))))
   (make-directory* dest)
-  (define work (make-temporary-directory "rally-native-~a"))
+  (when given-work (make-directory given-work))   ; raises when it is there, as it is removed at the end
+  (define work (or given-work (make-temporary-directory "rally-native-~a")))
   (dynamic-wind void
                 (lambda () (for ([p (in-list chosen)]) (make-for! p dest work sqlite-source libraries)))
                 (lambda () (delete-directory/files work))))
