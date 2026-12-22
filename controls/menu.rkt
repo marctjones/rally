@@ -287,7 +287,9 @@
       (define label (cond [(menu-item? e) (menu-item-label e)] [(bar-submenu*? e) (bar-submenu*-label e)] [else #f]))
       (define m (and label (menu-label-mnemonic label)))
       (if m (hash-set h m (lambda () (menu-activate! el i))) h)))
-  (define (opener k) (let ([f (hash-ref given k #f)]) (when f (perform f))))
+  (define (opener k)
+    (define f (hash-ref given k #f))
+    (when f (perform f)))
   (define (arrow k)
     (lambda ()
       (define in (if (eq? (property el 'direction) 'rtl) 'left 'right))
@@ -298,8 +300,9 @@
             [else (opener k)])))
   (define arrows? (or back (ormap bar-submenu*? entries)))
   (define with-arrows
-    (for/fold ([h (if back (hash-set given 'escape back) given)]) ([k (in-list '(left right))])
-      (if (or arrows? (hash-ref given k #f)) (hash-set h k (arrow k)) h)))
+    (for/fold ([h (if back (hash-set given 'escape back) given)])
+              ([k (in-list '(left right))] #:when (or arrows? (hash-ref given k #f)))
+      (hash-set h k (arrow k))))
   (set-property! el 'keys (for/fold ([h with-arrows]) ([(k v) (in-hash marks)]) (hash-set h k v))))
 
 (define (menu given #:on-close [on-close #f] #:keys [keys (hash)])
