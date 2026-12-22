@@ -387,7 +387,7 @@
 
 (define-callback-class RallyWindow NSWindow
   [owner]
-  [-a _BOOL (canBecomeKeyWindow) #t]
+  [-a _BOOL (canBecomeKeyWindow) (guarded #f (not no-activate?))]
   [-a _BOOL (canBecomeMainWindow) #t]
   [-a _BOOL (windowShouldClose: [_id sender])
       (guarded #f (let ([w (owner-of self)]) (when w (queue-event! (host-close w))) #f))]
