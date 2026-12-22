@@ -44,12 +44,11 @@
 (define real/c (and/c real? (not/c negative?)))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (define key/c (or/c char? symbol?))
-(define theme/c any/c)                                   ; a theme, or a thunk giving one
 (provide
  tooltip-delay
  (contract-out
   [make-root (->* (element?) (#:width real/c #:height real/c #:scale (and/c real? positive?)
-                              #:theme theme/c #:request-frame (-> any))
+                              #:theme (or/c #f theme/c) #:request-frame (-> any))
                   root?)]
   [root? (-> any/c boolean?)]
   [root-element (-> root? element?)]
@@ -76,7 +75,7 @@
   [focus-order (-> root? (listof element?))]
   [fire! (-> element? event? any)]
   [element-theme (-> element? any/c)]
-  [root-set-theme! (-> root? theme/c void?)]
+  [root-set-theme! (-> root? (or/c #f theme/c) void?)]
   [root-theme-changed! (-> root? void?)]
   [root-open-overlay! (->* (root? element? (or/c #f real?) (or/c #f real?))
                            (#:on-dismiss (-> any) #:focus (or/c #f element?) #:anchor (or/c #f rect?)

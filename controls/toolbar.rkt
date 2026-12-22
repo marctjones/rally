@@ -8,15 +8,17 @@
 ;;   (toolbar (icon-button 'save #:name "Save") (toolbar-separator) (icon-button 'search #:name "Find")
 ;;            #:name "Main")
 ;;
-;; An action (action.rkt) among them becomes a button with its title, menu-bar.rkt's menu-separator a
-;; divider, and a list of either is taken as its items, so one list of actions makes a toolbar, a menu
-;; and a context menu: (toolbar (list save menu-separator close)).
+;; An action (action.rkt) among them becomes a button, menu-bar.rkt's menu-separator a divider, and a list
+;; of either is taken as its items, so one list of actions makes a toolbar, a menu and a context menu:
+;; (toolbar (list save menu-separator close)). The button shows the action's icon, with its title as the
+;; name and tooltip, or the title when it has no icon; an action that is on or off (#:checked?) is a toggle
+;; that shows its state, and pressing it runs the action, which is what changes the state.
 ;;
 ;; It accepts every keyword of a stack. The element style 'toolbar styles its band (part 'band: the
 ;; background and the line on its edge) and 'toolbar-separator the divider between groups.
 (require racket/contract/base racket/list "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../layout.rkt"
          "../action.rkt" (only-in "../menu-bar.rkt" menu-separator?)
-         "../elements/image.rkt" "../elements/button.rkt" "base.rkt")
+         "../signal.rkt" "../elements/image.rkt" "../elements/button.rkt" "icon-button.rkt" "base.rkt")
 (provide toolbar
          (contract-out [toolbar? (-> any/c boolean?)]
                        [toolbar-separator (->* () (#:orientation (or/c 'vertical 'horizontal)) element?)]))
@@ -37,10 +39,20 @@
       (apply pass stack #:orientation axis #:roving axis #:gap 2 #:padding 4 #:align 'center
              #:style 'toolbar #:role 'toolbar #:backdrop draw-band
              (for/list ([k (in-list (flatten kids))] #:when k)
-               (cond [(action? k) (button #:action k #:style-class 'subtle #:min-width 0)]
+               (cond [(action? k) (action-button k)]
                      [(menu-separator? k)
                       (toolbar-separator #:orientation (if (eq? axis 'horizontal) 'vertical 'horizontal))]
                      [else k]))))))
+;; An action's button. A check item's state is the action's alone: given as a signal, so that a press never
+;; turns the button on by itself, only the action's own change does.
+(define (action-button a)
+  (define check (action-checked? a))
+  (define on (cond [(eq? check 'none) #f] [(signal? check) check] [else (signal check)]))
+  (define icon (action-icon a))
+  (cond [(and icon on) (icon-button icon #:action a #:toggle? #t #:checked? on)]
+        [icon (icon-button icon #:action a)]
+        [on (button #:action a #:style-class 'subtle #:min-width 0 #:toggle? #t #:checked? on #:role 'toggle-button)]
+        [else (button #:action a #:style-class 'subtle #:min-width 0)]))
 (define (toolbar? v) (and (stack? v) (eq? (property v 'style) 'toolbar)))
 
 ;; A thin divider between groups of a toolbar; decorative.

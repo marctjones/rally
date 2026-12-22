@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Rally M7 (issue #16): the data grid. grid-view over a grid source, and data-grid's cell bar. Headless.
 (require rackunit racket/list racket/string
-         "../geom.rkt" "../element.rkt" "../root.rkt" "../input.rkt" "../grid-source.rkt" "../accessibility.rkt"
+         "../geom.rkt" "../signal.rkt" "../element.rkt" "../root.rkt" "../input.rkt" "../grid-source.rkt" "../accessibility.rkt"
          "../elements/grid-view.rkt" "../elements/text-field.rkt" "../controls/data-grid.rkt"
          "../theme/default.rkt" "../host/headless.rkt")
 
@@ -246,10 +246,10 @@
 
 (test-case "data-grid: the cell bar names and shows the active cell, and edits it"
   (define t (people))
+  (define revision (signal 0))
   (define dg
-    (data-grid #:source (source-of t)
-               #:on-edit (lambda (ed) (apply-edit! t ed) (set-data-grid-revision! dg* (gensym)))))
-  (define dg* dg)
+    (data-grid #:source (source-of t) #:revision revision
+               #:on-edit (lambda (ed) (apply-edit! t ed) (signal-update! revision add1))))
   (define gv (data-grid-view dg)) (define bar (data-grid-cell-bar dg))
   (define hl (make-headless dg #:width 420 #:height 240 #:theme light-theme))
   (define r (headless-root hl))
@@ -275,6 +275,27 @@
   (define dg2 (data-grid #:source (source-of t2) #:on-edit (lambda (ed) (apply-edit! t2 ed))))
   (define hl2 (make-headless dg2 #:width 300 #:height 120 #:theme light-theme))
   (check-equal? (text-field-value (data-grid-cell-bar dg2)) "one\ntwo" "the bar keeps line breaks"))
+
+(test-case "data-grid: the bar follows the grid's data and selection, whoever changes them (#109)"
+  (define t (people))
+  (define selected '())
+  (define dg (data-grid #:source (source-of t) #:on-edit void #:on-select (lambda (s) (set! selected (cons s selected)))))
+  (define gv (data-grid-view dg)) (define bar (data-grid-cell-bar dg))
+  (define hl (make-headless dg #:width 420 #:height 240 #:theme light-theme))
+  (root-focus! (headless-root hl) gv)
+  (key! hl 'down) (key! hl 'right)
+  (check-equal? (text-field-value bar) "36")
+  (check-equal? (length selected) 2 "the program hears of a selection as it does from a grid-view")
+  (vector-set! (vector-ref t 1) 1 "99")
+  (set-property! gv 'revision 1)
+  (check-equal? (text-field-value bar) "99")
+  (set-property! gv 'selection (grid-selection 0 0 0 0))
+  (check-equal? (text-field-value bar) (vector-ref (vector-ref t 0) 0))
+  (set-property! gv 'source (source-of (table '(("other")))))
+  (check-equal? (text-field-value bar) "other")
+  (check-true (element-enabled? bar))
+  (set-property! gv 'on-edit #f)
+  (check-false (element-enabled? bar) "a grid that cannot be edited has a bar that cannot"))
 
 (test-case "a key the grid does not use goes to on-key"
   (define seen '())

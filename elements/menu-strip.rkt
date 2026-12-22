@@ -69,7 +69,8 @@
         (menu-item (menu-command*-label c) (menu-command*-action c)
                    #:enabled? (menu-command*-enabled? c)
                    #:shortcut (let ([s (menu-command*-shortcut c)]) (and s (shortcut->string s #:os os)))
-                   #:check (and (menu-command*-checked? c) 'on)))))
+                   #:check (menu-command-check c)
+                   #:icon (menu-command*-icon c)))))
 
 ;; ---- geometry ---------------------------------------------------------------------------------------
 

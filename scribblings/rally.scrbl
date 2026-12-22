@@ -115,11 +115,19 @@ said once.
 
 @defproc[(action [id symbol?] [title string?] [#:run run (-> any)]
                  [#:keys keys (listof shortcut/c) '()]
-                 [#:enabled? enabled? (or/c boolean? signal?) #t]) action?]{
+                 [#:enabled? enabled? (or/c boolean? signal?) #t]
+                 [#:checked? checked? (or/c 'none boolean? signal?) 'none]
+                 [#:icon icon (or/c #f icon-name?) #f]) action?]{
 A command. @racket[id] names it to tests and to views written as data. An @litchar{&} in
 @racket[title] marks its mnemonic. Menus show the first of @racket[keys]. An action is also a
 procedure of no arguments: applying it calls @racket[run] through the @tech{invoker}, or does nothing
 while it is not enabled.
+
+A command that is on or off (Show Toolbar) says so with @racket[checked?], a boolean or a signal of one: a
+menu shows it as a check item, marked while it is on, and a toolbar as a toggle. It is a check item whether or
+not it is on now, which assistive technology is told. Running the action is what changes the state; nothing
+that shows it turns it on by itself. @racket['none] is a plain command. @racket[icon] is shown by a toolbar,
+with the title as the button's name, and before the title in a menu Rally draws.
 
 Two actions are @racket[equal?] when their fields are, with @racket[run] and an @racket[enabled?]
 signal compared by identity.}
@@ -129,6 +137,10 @@ signal compared by identity.}
 @defproc[(action-keys [a action?]) (listof list?)]{Each shortcut as a list of modifiers, then the key.}
 @defproc[(action-enabled? [a action?]) (or/c boolean? signal?)]{As it was given.}
 @defproc[(action-enabled-now? [a action?]) boolean?]{}
+@defproc[(action-checked? [a action?]) (or/c 'none boolean? signal?)]{As it was given.}
+@defproc[(action-check-now [a action?]) (or/c #f 'off 'on)]{Its check as a menu shows one: @racket[#f] for a
+plain command. Inside a computed signal it follows the action's signal.}
+@defproc[(action-icon [a action?]) (or/c #f icon-name?)]{}
 @defthing[shortcut/c flat-contract?]{A key (a character or a symbol such as @racket['f5]), or a list
 of @racket['shift], @racket['control], @racket['alt] and @racket['meta] that ends in one.
 @racket['meta] is Command on macOS and Control elsewhere.}
@@ -626,6 +638,8 @@ badge]
 A @deftech{theme} is an immutable value with the colours, fonts and measures everything is drawn with. Colours have names
 that say what they are for, their @italic{roles}: @racket['surface], @racket['text], @racket['accent].
 @defproc[(theme? [v any/c]) boolean?]{}
+@defthing[theme/c contract? #:value (or/c theme? (-> theme?))]{What a window and a @tech{root} take: a theme, or a procedure
+that gives one. When what the procedure gives has changed, call @racket[root-set-theme!] again.}
 @defproc[(make-theme [#:colors colors (hash/c symbol? color/c)]
                      [#:font font (is-a?/c font%) (make-font #:size 13 #:family 'system)]
                      [#:bold-font bold-font (or/c #f (is-a?/c font%)) #f]
@@ -1538,10 +1552,12 @@ item runs, before its action; @racket[keys] are more key bindings, as an element
 @defproc[(menu-item [label string?] [action (-> any)]
                     [#:enabled? enabled? boolean? #t]
                     [#:shortcut shortcut (or/c #f string?) #f]
-                    [#:check check (or/c #f 'off 'on) #f])
+                    [#:check check (or/c #f 'off 'on) #f]
+                    [#:icon icon (or/c #f icon-name?) #f])
          menu-item?]{A command. A @litchar{&} in @racket[label] marks its mnemonic: the mark is
 not shown, and the letter alone runs the item while the menu is open. @racket[shortcut] is text
-shown at the right; @racket[check] makes it a check item.}
+shown at the right; @racket[check] makes it a check item, off or on; @racket[icon] is shown before the label,
+where a check item has its mark. An @tech{action} given as an entry brings its own check and icon.}
 @deftogether[(@defproc[(menu? [v any/c]) boolean?] @defproc[(menu-item? [v any/c]) boolean?])]{}
 @racket[menu-separator], from @racketmodname[rally/menu-bar], is a line between groups of a menu.
 
@@ -1567,14 +1583,19 @@ is now, for a host. Read inside a @racket[computed] signal, it follows the actio
 @defproc[(action->command [a action?]) menu-command*?]{}
 @defproc[(menu-command [label string?] [action (-> any)]
                        [#:shortcut shortcut (or/c #f (cons/c symbol? list?)) #f]
-                       [#:enabled? enabled? any/c #t] [#:checked? checked? any/c #f])
+                       [#:enabled? enabled? any/c #t] [#:checked? checked? any/c #f]
+                       [#:checkable? checkable? any/c #f] [#:icon icon (or/c #f icon-name?) #f])
          menu-command*?]{@racket[shortcut] lists modifiers and a key in Mod terms:
-@racket['(meta #\o)] is Command-O on macOS and Control-O elsewhere.}
+@racket['(meta #\o)] is Command-O on macOS and Control-O elsewhere. A command that is on or off is
+@racket[checkable?], so that it is a check item while it is off too; a checked one is checkable. A drawn menu
+shows @racket[icon]; the macOS menu bar does not.}
+@defproc[(menu-command-check [c menu-command*?]) (or/c #f 'off 'on)]{@racket[#f] for a plain command.}
 @defthing[menu-separator 'separator]{A line between groups of a menu.}
 @deftogether[(@defstruct*[menu-bar* ([menus (listof bar-menu*?)]) #:transparent]
               @defstruct*[bar-menu* ([label string?] [items (listof bar-item?)]) #:transparent]
               @defstruct*[menu-command* ([label string?] [action (-> any)] [shortcut (or/c #f (cons/c symbol? list?))]
-                                         [enabled? boolean?] [checked? boolean?]) #:transparent])]{What
+                                         [enabled? boolean?] [checked? boolean?] [checkable? boolean?]
+                                         [icon (or/c #f icon-name?)]) #:transparent])]{What
 @racket[menu-bar], @racket[bar-menu] and @racket[menu-command] make, for a host that shows it.}
 @defproc[(menu-label-text [label string?]) string?]{The label as shown: @litchar{&} marks
 removed, @litchar{&&} a literal @litchar{&}.}
@@ -1644,7 +1665,9 @@ assistive technology reads and which is its tooltip; given an @tech{action}, its
 @defmodule[rally/controls/toolbar]
 @defproc[(toolbar [child (or/c #f element? action? 'separator (listof any/c))] ...) element?]{A band of
 controls, one stop in the Tab order; the arrow keys move along it. An @tech{action} becomes a button,
-@racket['separator] a line, and a list is spliced in, so a menu's list of actions makes a toolbar.}
+@racket['separator] a line, and a list is spliced in, so a menu's list of actions makes a toolbar. The button
+shows the action's icon, named by its title, or the title when it has none. An action that is on or off is a
+toggle that shows the action's state; pressing it runs the action.}
 @defproc[(toolbar-separator [#:orientation orientation (or/c 'vertical 'horizontal) 'vertical])
          element?]{}
 
@@ -1676,15 +1699,15 @@ the first time its tab is chosen, and kept.}
 @racket[grid-view], given every keyword of @racket[grid-view], with a cell bar above it: the active
 cell's name and its whole text, editable. Typing in the bar edits the cell, which shows the text as
 it is typed; Return commits and gives the focus back to the grid, the shortcut modifier with Return
-commits to every selected cell, Escape puts the cell's text back. The bar keeps line breaks.
+commits to every selected cell, Escape puts the cell's text back. The bar keeps line breaks. It follows
+the grid: to say that the data changed, after an edit or an undo, give the grid a new @racket[#:revision],
+such as a signal's next value.
 @examples[#:eval ev
 (define dg (data-grid #:source (vector-grid-source '(("x" "y"))) #:on-edit void))
 (text-field-value (data-grid-cell-bar dg))]}
 @defproc[(data-grid? [v any/c]) boolean?]{}
 @defproc[(data-grid-view [dg data-grid?]) grid-view?]{}
 @defproc[(data-grid-cell-bar [dg data-grid?]) (or/c #f element?)]{}
-@defproc[(set-data-grid-revision! [dg data-grid?] [v any/c]) void?]{Tells the grid its data changed
-(an edit, an undo): it repaints and the cell bar shows the new text.}
 
 @section[#:tag "views-as-data"]{Views as data}
 
@@ -1975,8 +1998,8 @@ timer or an answer, runs on that thread. One that raises is reported on the erro
                       [#:title title string? ""]
                       [#:width width (and/c real? positive?) 480]
                       [#:height height (and/c real? positive?) 320]
-                      [#:theme theme any/c #f]
-                      [#:follow-appearance follow (or/c #f (-> (or/c 'light 'dark) any/c)) #f]
+                      [#:theme theme (or/c #f theme/c) #f]
+                      [#:follow-appearance follow (or/c #f (-> (or/c 'light 'dark) (or/c #f theme/c))) #f]
                       [#:can-close? can-close? (-> any/c) (lambda () #t)]
                       [#:on-close on-close (-> any) void]
                       [#:on-activate on-activate (-> boolean? any) void]
@@ -1985,7 +2008,8 @@ timer or an answer, runs on that thread. One that raises is reported on the erro
 Opens a window that shows @racket[tree], and returns it for the functions below. Its size is in logical pixels and
 does not count the title bar.
 
-@racket[theme] is a theme or a procedure of no arguments that gives one. With @racket[follow], the window's theme is
+With @racket[#f] for @racket[theme], the window has @racket[default-theme], which has colours and fonts but no rules for
+controls; most applications give one of @racketmodname[rally/theme/default]'s. With @racket[follow], the window's theme is
 instead what @racket[follow] gives for the desktop's mode, now and whenever the mode changes.
 
 When the person closes the window with its close box, a key or Quit, @racket[can-close?] is asked first. If it gives
@@ -2040,7 +2064,7 @@ needs around everything the host calls.}
                       [#:multiple? multiple? boolean? #f])
          void?]{
 Shows the system's dialog for files to open, a file to save or a folder, over @racket[window], or over the oldest
-window for @racket[#f]. It returns at once. @racket[on-done] later gets the paths chosen, or @racket[#f] when the person
+window for @racket[#f]. With no window open it stands alone. It returns at once. @racket[on-done] later gets the paths chosen, or @racket[#f] when the person
 cancels. @racket[directory] and @racket[name] are where the dialog starts. Each filter is a label and its patterns, as
 in @racket['(("Markdown" ("*.md" "*.markdown")))].}
 @defproc[(ask-choice [window (or/c #f any/c)] [message string?] [buttons (listof string?)]
@@ -2049,9 +2073,10 @@ in @racket['(("Markdown" ("*.md" "*.markdown")))].}
                      [#:detail detail (or/c #f string?) #f]
                      [#:default default (or/c #f exact-nonnegative-integer?) #f])
          void?]{
-Asks a question in the system's alert, with one to three @racket[buttons], the one that says yes first. It returns at
+Asks a question in the system's alert, over a window as @racket[choose-file] is, with one to three @racket[buttons], the one that says yes first. It returns at
 once. @racket[on-done] later gets the index of the button pressed, or @racket[#f] when the alert is dismissed.
-@racket[default] is the index of the button that Return presses.}
+@racket[default] is the index of the button that Return presses. Before the first window is open, ask with
+@racket[wait-for-answer]: @racket[wait-for-windows] returns when no window is open, whether or not an alert is.}
 @defproc[(wait-for-answer [start (-> (-> any/c void?) any)]) any/c]{For code that must have an answer before it goes
 on. Calls @racket[start] with a procedure, and runs the loop until that procedure is called; what it was given is the
 result. @racket[(wait-for-answer (lambda (done) (ask-choice w "Save?" '("Save" "Cancel") done)))] gives the index of the
@@ -2152,15 +2177,14 @@ may set one of its own.}
 A @deftech{root} owns one element tree in one surface: it runs frames, paints damage and routes
 input. A host makes one per window.
 @defproc[(make-root [el element?] [#:width width real? 400] [#:height height real? 300]
-                    [#:scale scale real? 1] [#:theme theme any/c #f]
+                    [#:scale scale real? 1] [#:theme theme (or/c #f theme/c) #f]
                     [#:request-frame request-frame (-> any) void])
          root?]{}
 @defproc[(root? [v any/c]) boolean?]{}
 @defproc[(root-scale [r root?]) (and/c real? positive?)]{How many device pixels a logical pixel is.}
 @defproc[(root-frame! [r root?]) (listof rect?)]{Restyles, lays out and finds what changed;
 returns the damaged rectangles.}
-@defproc[(root-set-theme! [r root?] [theme any/c]) void?]{Shows the tree in @racket[theme] from the next frame: a theme, or a
-procedure of no arguments that gives one.}
+@defproc[(root-set-theme! [r root?] [theme (or/c #f theme/c)]) void?]{Shows the tree in @racket[theme] from the next frame.}
 @defproc[(root-focused [r root?]) (or/c #f element?)]{The element with the focus. One that leaves the tree
 loses it.}
 @defproc[(root-focus! [r root?] [el (or/c #f element?)]) any]{Gives @racket[el] the focus, or takes it from
@@ -2180,7 +2204,7 @@ while a button is held. An element has one call to come: a later one takes its p
 @defmodule[rally/host/headless]
 Runs a tree into a bitmap with no window, for tests.
 @defproc[(make-headless [el element?] [#:width width real? 400] [#:height height real? 300]
-                        [#:scale scale real? 1] [#:theme theme any/c #f])
+                        [#:scale scale real? 1] [#:theme theme (or/c #f theme/c) #f])
          headless?]{}
 @defproc[(headless? [v any/c]) boolean?]{}
 @defproc[(headless-root [h headless?]) root?]{}
