@@ -102,7 +102,7 @@
                   (headless-key! hl 'down) (expect "the same line" (said el 'place) "Line 2")
                   (click! hl (part el 'wrap)) (focus! hl a) (text-view-select! a start start)
                   (headless-key! hl 'down) (expect "the next line" (said el 'place) "Line 3"))))
-        #:gaps (list (gap 183 "Typing in heavily styled text on Linux takes over 16 ms") (gap 184 "Copy and paste on Windows, still to be tried")
+        #:gaps (list (gap 184 "Copy and paste on Windows, still to be tried")
                      (gap 202 "Text in a PDF is drawn as shapes, not as text") (gap 180 "VoiceOver reading by line and following the caret, still to be tried by hand"))))
 
 ;; ---- accessibility ----------------------------------------------------------------------------------
