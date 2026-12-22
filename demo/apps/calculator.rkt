@@ -138,7 +138,7 @@
       (values k (lambda () (press! (car spec))))))
 
   (define window
-    (open-window #:title "Calculator" #:width 280 #:height 420
+    (open-window #:title "Calculator" #:width 280 #:height 420 #:resizable? #f
       (column #:padding 8 #:gap 4 #:keys keys
               (text (show-of calc-pending) #:align 'end #:style-class 'secondary)
               (text face #:align 'end #:font (signal-map (lambda (s) (if (> (string-length s) 14) 'subtitle 'title)) face) #:live 'polite)
