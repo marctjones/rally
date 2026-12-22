@@ -10,6 +10,11 @@
 ;; side by side and no two replacements side by side (they merge), so two change sets that keep the
 ;; same characters and insert the same text are equal?.
 ;;
+;; A replacement does not say where its new text stands among the characters it deletes. By default that is before
+;; them. Undo needs it exactly: an insertion that is undone and redone has to come back on its own side of what
+;; someone else deleted beside it. So the operations keep the order too, as `placed`, where it is not the default;
+;; it is no part of equal?, and nothing but these operations can tell.
+;;
 ;; Mapping a position: a position before a replacement stays, one after it moves by the difference,
 ;; and one at either edge of a replacement or inside it goes to the start of the new text ('before)
 ;; or its end ('after). That is a deletion followed by an insertion at the same place. A pure insertion keeps a 'before position before it and moves an 'after one
@@ -22,23 +27,37 @@
 ;; (§4.2 has the example, and the trade: separate touching sections would narrow this, at the cost
 ;; of equal? change sets). So anything that lives through edits (markers, selections, properties,
 ;; decorations) is mapped through each change in turn, and composition is used for text and undo.
-(require racket/list "rope.rkt")
+(require racket/list "rope.rkt" "change.rkt")
 (provide changes? changes changes-single changes-empty
          changes-between changes-length changes-new-length changes-empty?
-         changes-apply changes-invert changes-compose changes-compose* changes-rebase
+         changes-apply changes-invert changes-compose changes-compose* changes-compose-undo changes-rebase
          changes-map-pos changes-touches? changes-replacements changes-sections
-         (struct-out rep))
+         prop:mapped (struct-out rep))
+
+;; What a struct that change sets carry along (markers.rkt's selection) says of itself: how, given it and one.
+(define-values (prop:mapped mapped? mapped-ref) (make-struct-type-property 'mapped-by-changes))
 
 (struct rep (del ins ilen) #:transparent)
-(struct changes (secs len new-len)
-  #:transparent
+(struct changes (secs len new-len placed)
+  #:methods gen:equal+hash
+  [(define (equal-proc a b rec) (rec (changes-secs a) (changes-secs b)))
+   (define (hash-proc a rec) (rec (changes-secs a)))
+   (define (hash2-proc a rec) (rec (changes-secs a)))]
   #:constructor-name make-changes
   #:omit-define-syntaxes
   #:property prop:custom-write
   (lambda (c port mode)
     (fprintf port "#<changes ~a->~a ~a>" (changes-len c) (changes-new-len c)
              (for/list ([s (in-vector (changes-secs c))])
-               (if (rep? s) (list (rep-del s) (rep-ins s)) s)))))
+               (if (rep? s) (list (rep-del s) (rep-ins s)) s))))
+  ;; a text's kind of change, for undo (change.rkt)
+  #:methods gen:change
+  [(define (change-apply c t) (values (changes-apply c t) (changes-invert c t)))
+   (define (change-rebase a b [back #f]) (if (changes? b) (changes-rebase a b) (values #f #f)))
+   (define (change-compose a b [undone #f])
+     (and (changes? b) (if undone (changes-compose-undo a b undone) (changes-compose a b))))
+   (define (change-empty? c) (changes-empty? c))
+   (define (change-map-selection c sel) (if (mapped? sel) ((mapped-ref sel) sel c) sel))])
 
 (define (changes-length c) (changes-len c))
 (define (changes-new-length c) (changes-new-len c))
@@ -58,11 +77,49 @@
          (define r (car acc))
          (cons (rep (+ del (rep-del r)) (string-append (rep-ins r) ins) (+ (rep-ilen r) (string-length ins))) (cdr acc))]
         [else (cons (rep del ins (string-length ins)) acc)]))
-(define (finish acc)
+(define (finish acc [placed #f])
   (define v (list->vector (reverse acc)))
   (make-changes v
                 (for/sum ([s (in-vector v)]) (if (rep? s) (rep-del s) s))
-                (for/sum ([s (in-vector v)]) (if (rep? s) (rep-ilen s) s))))
+                (for/sum ([s (in-vector v)]) (if (rep? s) (rep-ilen s) s))
+                placed))
+
+;; ---- parts: the sections with each replacement's insertions and deletions in their order --------------
+
+;; A part is a kept run (its length), an insertion (a string) or a deletion (del, its length). Parts are built newest
+;; first; only two of one sort that touch merge.
+;; A trace (its text) takes no room on either side. It marks where characters were that neither document has, while an
+;; undo is worked out (changes-compose-undo): a step still to be passed may have put them back, and only the trace
+;; says on which side of its neighbours. Nothing else looks at one.
+(struct del (length) #:transparent)
+(struct trace (text) #:transparent)
+(define (put-trace acc str)
+  (cond [(string=? str "") acc] [(and (pair? acc) (trace? (car acc))) (cons (trace (string-append (trace-text (car acc)) str)) (cdr acc))]
+        [else (cons (trace str) acc)]))
+(define (put-keep acc n)
+  (cond [(zero? n) acc] [(and (pair? acc) (exact-integer? (car acc))) (cons (+ n (car acc)) (cdr acc))] [else (cons n acc)]))
+(define (put-ins acc str)
+  (cond [(string=? str "") acc] [(and (pair? acc) (string? (car acc))) (cons (string-append (car acc) str) (cdr acc))] [else (cons str acc)]))
+(define (put-del acc n)
+  (cond [(zero? n) acc] [(and (pair? acc) (del? (car acc))) (cons (del (+ n (del-length (car acc)))) (cdr acc))] [else (cons (del n) acc)]))
+
+(define (parts/traces c) (or (changes-placed c) (default-parts (in-vector (changes-secs c)))))
+(define (parts c)
+  (define all (parts/traces c))
+  (if (ormap trace? all) (reverse (for/fold ([acc '()]) ([p (in-list all)]) (put-part acc p))) all))
+(define (put-part acc p)      ; but a trace
+  (cond [(string? p) (put-ins acc p)] [(del? p) (put-del acc (del-length p))] [(trace? p) acc] [else (put-keep acc p)]))
+(define (default-parts secs)
+  (for/fold ([acc '()] #:result (reverse acc)) ([s secs])
+    (if (rep? s) (put-del (put-ins acc (rep-ins s)) (rep-del s)) (put-keep acc s))))
+(define (finish-parts acc)
+  (define placed (reverse acc))
+  (define secs (for/fold ([acc '()]) ([p (in-list placed)])
+                 (cond [(string? p) (add-rep acc 0 p)] [(del? p) (add-rep acc (del-length p) "")] [(trace? p) acc] [else (add-keep acc p)])))
+  (finish secs (if (equal? placed (default-parts (in-list (reverse secs)))) #f placed)))
+;; How much of the document it is for, and of the one it gives, a part takes up.
+(define (before-length p) (cond [(or (string? p) (trace? p)) 0] [(del? p) (del-length p)] [else p]))
+(define (after-length p) (cond [(string? p) (string-length p)] [(or (del? p) (trace? p)) 0] [else p]))
 
 (define (changes-empty len)
   (unless (exact-nonnegative-integer? len) (raise-argument-error 'changes-empty "exact-nonnegative-integer?" len))
@@ -134,49 +191,107 @@
 ;; The change set that undoes c, given the text c was applied to.
 (define (changes-invert c t)
   (check-len 'changes-invert c t)
-  (finish
-   (for/fold ([acc '()] [at 0] #:result acc) ([s (in-vector (changes-sections-vec c))])
-     (if (rep? s)
-         (values (add-rep acc (rep-ilen s) (text-ref-string t at (+ at (rep-del s)))) (+ at (rep-del s)))
-         (values (add-keep acc s) (+ at s))))))
+  (finish-parts
+   (for/fold ([acc '()] [at 0] #:result acc) ([p (in-list (parts c))])
+     (values (cond [(string? p) (put-del acc (string-length p))]
+                   [(del? p) (put-ins acc (text-ref-string t at (+ at (del-length p))))]
+                   [else (put-keep acc p)])
+             (+ at (before-length p))))))
 
 ;; ---- compose --------------------------------------------------------------------------------------
 
 ;; a, then b (b is for the document a gives). Walks a's output against b's input: a character a
 ;; keeps and b keeps is kept; one a keeps and b deletes is deleted; one a inserts and b keeps is
 ;; inserted; one a inserts and b deletes never appears. a's deletions and b's insertions are added
-;; where they fall, and the canonical merging puts everything that touches into one replacement.
+;; where they fall, at one place a's deletions first: what is typed there later comes after what was deleted.
 (define (changes-compose a b)
+  (check-compose a b)
+  (finish-parts (compose-parts (parts a) (parts b) #f)))
+(define (check-compose a b)
   (unless (= (changes-new-len a) (changes-len b))
     (raise-arguments-error 'changes-compose "the second change set is not for the document the first gives"
-                           "first gives" (changes-new-len a) "second is for" (changes-len b)))
-  (define av (changes-sections-vec a))
-  (define bv (changes-sections-vec b))
-  ;; ai: a's section; aoff: how much of its output is used (for a rep, -1 until its deletion is out).
-  ;; bi, boff likewise for b's input.
-  (let loop ([ai 0] [aoff -1] [bi 0] [boff -1] [acc '()])
-    (define as (and (< ai (vector-length av)) (vector-ref av ai)))
-    (define bs (and (< bi (vector-length bv)) (vector-ref bv bi)))
+                           "first gives" (changes-new-len a) "second is for" (changes-len b))))
+;; undo?: b, and its traces, come first at one place, and what a inserts and b deletes leaves a trace.
+(define (compose-parts as bs undo?)
+  (define (less p n) (if (string? p) (substring p n) (if (del? p) (del (- (del-length p) n)) (- p n))))
+  (define (rest-of l n size) (if (= n size) (cdr l) (cons (less (car l) n) (cdr l))))
+  (let loop ([as as] [bs bs] [acc '()])
+    (define a (and (pair? as) (car as)))
+    (define b (and (pair? bs) (car bs)))
     (cond
-      ;; a's deletion, before anything of b at that place.
-      [(and (rep? as) (= aoff -1)) (loop ai 0 bi boff (add-rep acc (rep-del as) ""))]
-      ;; b's insertion.
-      [(and (rep? bs) (= boff -1)) (loop ai aoff bi 0 (add-rep acc 0 (rep-ins bs)))]
-      ;; A section used up.
-      [(and as (= aoff (if (rep? as) (rep-ilen as) as))) (loop (add1 ai) -1 bi boff acc)]
-      [(and bs (= boff (if (rep? bs) (rep-del bs) bs))) (loop ai aoff (add1 bi) -1 acc)]
-      [(and (not as) (not bs)) (finish acc)]
+      [(trace? b) (loop as (cdr bs) (put-trace acc (trace-text b)))]
+      [(and undo? (string? b)) (loop as (cdr bs) (put-ins acc b))]
+      [(del? a) (loop (cdr as) bs (put-del acc (del-length a)))]
+      [(string? b) (loop as (cdr bs) (put-ins acc b))]
+      [(not a) acc]
       [else
-       (define aoff* (max aoff 0))
-       (define boff* (max boff 0))
-       (define n (min (- (if (rep? as) (rep-ilen as) as) aoff*) (- (if (rep? bs) (rep-del bs) bs) boff*)))
-       (define acc*
-         (cond
-           [(and (not (rep? as)) (not (rep? bs))) (add-keep acc n)]
-           [(not (rep? as)) (add-rep acc n "")]
-           [(not (rep? bs)) (add-rep acc 0 (substring (rep-ins as) aoff* (+ aoff* n)))]
-           [else acc]))
-       (loop ai (+ aoff* n) bi (+ boff* n) acc*)])))
+       (define-values (asize bsize) (values (after-length a) (before-length b)))
+       (define n (min asize bsize))
+       (loop (rest-of as n asize) (rest-of bs n bsize)
+             (cond [(and (string? a) (del? b)) (if undo? (put-trace acc (substring a 0 n)) acc)]
+                   [(string? a) (put-ins acc (substring a 0 n))]
+                   [(del? b) (put-del acc n)]
+                   [else (put-keep acc n)]))])))
+
+;; undo, then b, where undo takes back `undone`. As the text goes this is changes-compose. It differs in what it says
+;; stays: what undo deletes, undone had put in, so where b puts the same characters in again at that place they are
+;; kept, and a change made inside them since keeps its place. And what b puts in was there before undone put anything
+;; beside it, so at one place it comes first.
+(define (changes-compose-undo undo b undone)
+  (check-compose undo b)
+  (define-values (known _at)     ; (cons start string), what undone put in, in the document it gave
+    (for/fold ([known '()] [at 0] #:result (values (reverse known) at)) ([p (in-list (parts undone))])
+      (values (if (string? p) (cons (cons at p) known) known) (+ at (after-length p)))))
+  ;; waiting: the insertions and traces, newest first, since the last part that is neither
+  (let loop ([ps (reverse (compose-parts (parts undo) (parts/traces b) #t))] [at 0] [known known] [waiting '()] [acc '()])
+    (define ahead (dropf known (lambda (k) (<= (+ (car k) (string-length (cdr k))) at))))
+    (define p (and (pair? ps) (car ps)))
+    (cond
+      [(not p) (finish-parts (append waiting acc))]
+      [(or (string? p) (trace? p)) (loop (cdr ps) at ahead (cons p waiting) acc)]
+      [else
+       (define end (+ at (before-length p)))
+       (loop (cdr ps) end ahead '()
+             (if (and (del? p) (pair? waiting) (pair? ahead) (< (caar ahead) end))
+                 (keep-same acc (known-text ahead at end) (reverse waiting))
+                 (put-part (append waiting acc) p)))])))
+
+;; The characters of [from, to), #f for one that is not known.
+(define (known-text known from to)
+  (define v (make-vector (- to from) #f))
+  (for ([k (in-list known)] #:break (>= (car k) to))
+    (for ([i (in-range (max from (car k)) (min to (+ (car k) (string-length (cdr k)))))])
+      (vector-set! v (- i from) (string-ref (cdr k) (- i (car k))))))
+  v)
+
+;; Deleting the characters old where the insertions and traces new stand before them: each old character that new
+;; still has further on is that one. An inserted one is kept, one with a trace is deleted at its place.
+(define (keep-same acc old new)
+  (define text (apply string-append (map (lambda (p) (if (trace? p) (trace-text p) p)) new)))
+  (define traced (for/fold ([l '()] [at 0] #:result (reverse l)) ([p (in-list new)])   ; (cons from to) of each trace
+                   (define end (+ at (string-length (if (trace? p) (trace-text p) p))))
+                   (values (if (trace? p) (cons (cons at end) l) l) end)))
+  (define places (make-hasheqv))       ; a character -> where it is in text, those already passed left out
+  (for ([k (in-range (sub1 (string-length text)) -1 -1)]) (hash-update! places (string-ref text k) (lambda (l) (cons k l)) '()))
+  (define (find ch from)
+    (define l (dropf (hash-ref places ch '()) (lambda (k) (< k from))))
+    (hash-set! places ch l)
+    (and (pair? l) (car l)))
+  (define (traced? k) (for/or ([t (in-list traced)]) (and (<= (car t) k) (< k (cdr t)))))
+  ;; [from, to) of text, as the insertions and traces it is
+  (define (put-new acc from to)
+    (define-values (acc* at)
+      (for/fold ([acc acc] [at from]) ([t (in-list traced)] #:when (and (< at (cdr t)) (< (car t) to)))
+        (define-values (start end) (values (max at (car t)) (min to (cdr t))))
+        (values (put-trace (put-ins acc (substring text at start)) (substring text start end)) end)))
+    (put-ins acc* (substring text at to)))
+  ;; gone: characters of old to delete, once what new has before the next one it knows is in
+  (for/fold ([acc acc] [j 0] [gone 0] #:result (put-del (put-new acc j (string-length text)) gone)) ([ch (in-vector old)])
+    (define k (find ch j))
+    (cond
+      [k (define here (put-del (put-new acc j k) gone))
+         (values (if (traced? k) (put-del here 1) (put-keep here 1)) (add1 k) 0)]
+      [else (values acc j (add1 gone))])))
 
 (define (changes-compose* len cs) (for/fold ([acc (changes-empty len)]) ([c (in-list cs)]) (changes-compose acc c)))
 
@@ -185,35 +300,28 @@
 ;; a and b are two changes of one document. a as a change of the document b gives, and b as a change of the
 ;; document a gives: b then a* and a then b* give the same text. What both delete is deleted once, what either
 ;; inserts is kept, also inside what the other deletes, and of two insertions at one place a's comes first.
-;; Walks the document both start from, by the characters each keeps or deletes; a replacement's insertion is
-;; taken before its deletion.
+;; Walks the document both start from, by the characters each keeps or deletes.
 (define (changes-rebase a b)
   (unless (= (changes-len a) (changes-len b))
     (raise-arguments-error 'changes-rebase "the change sets are for documents of different lengths"
                            "first" (changes-len a) "second" (changes-len b)))
-  ;; The sections left, with every insertion a section of its own (a string), and a deletion (rep n "" 0).
-  (define (parts c)
-    (for/fold ([acc '()] #:result (reverse acc)) ([s (in-vector (changes-sections-vec c))])
-      (cond [(not (rep? s)) (cons s acc)]
-            [else (define acc* (if (string=? (rep-ins s) "") acc (cons (rep-ins s) acc)))
-                  (if (zero? (rep-del s)) acc* (cons (rep (rep-del s) "" 0) acc*))])))
-  (define (size s) (if (rep? s) (rep-del s) s))
-  (define (less l n)     ; l without the first n characters of its first section
-    (define left (- (size (car l)) n))
-    (cond [(zero? left) (cdr l)] [(rep? (car l)) (cons (rep left "" 0) (cdr l))] [else (cons left (cdr l))]))
-  (let loop ([as (parts a)] [bs (parts b)] [a* '()] [b* '()])
+  (define (less l n)     ; l without the first n characters of its first part
+    (define left (- (before-length (car l)) n))
+    (cond [(zero? left) (cdr l)] [(del? (car l)) (cons (del left) (cdr l))] [else (cons left (cdr l))]))
+  (let loop ([as (parts/traces a)] [bs (parts b)] [a* '()] [b* '()])
     (cond
+      [(and (pair? as) (trace? (car as))) (loop (cdr as) bs (put-trace a* (trace-text (car as))) b*)]
       [(and (pair? as) (string? (car as)))
-       (loop (cdr as) bs (add-rep a* 0 (car as)) (add-keep b* (string-length (car as))))]
+       (loop (cdr as) bs (put-ins a* (car as)) (put-keep b* (string-length (car as))))]
       [(and (pair? bs) (string? (car bs)))
-       (loop as (cdr bs) (add-keep a* (string-length (car bs))) (add-rep b* 0 (car bs)))]
-      [(null? as) (values (finish a*) (finish b*))]
+       (loop as (cdr bs) (put-keep a* (string-length (car bs))) (put-ins b* (car bs)))]
+      [(null? as) (values (finish-parts a*) (finish-parts b*))]
       [else
-       (define n (min (size (car as)) (size (car bs))))
-       (define a-del? (rep? (car as))) (define b-del? (rep? (car bs)))
+       (define n (min (before-length (car as)) (before-length (car bs))))
+       (define a-del? (del? (car as))) (define b-del? (del? (car bs)))
        (loop (less as n) (less bs n)
-             (cond [b-del? a*] [a-del? (add-rep a* n "")] [else (add-keep a* n)])
-             (cond [a-del? b*] [b-del? (add-rep b* n "")] [else (add-keep b* n)]))])))
+             (cond [b-del? a*] [a-del? (put-del a* n)] [else (put-keep a* n)])
+             (cond [a-del? b*] [b-del? (put-del b* n)] [else (put-keep b* n)]))])))
 
 ;; ---- mapping --------------------------------------------------------------------------------------
 

@@ -4,10 +4,11 @@
 ;; layer 3, text properties (properties.rkt) and decorations (decorations.rkt) on an interval tree
 ;; (rangeset.rkt); layer 4, editor states and transactions (state.rkt), and several selections as pure operations
 ;; on them (multi.rkt). Beside them, the boundaries a caret may stop at (graphemes.rkt).
-(require "rope.rkt" "changes.rkt" "markers.rkt" "history.rkt" "properties.rkt" "decorations.rkt" "state.rkt" "multi.rkt" "graphemes.rkt"
+(require "rope.rkt" "change.rkt" "changes.rkt" "markers.rkt" "history.rkt" "properties.rkt" "decorations.rkt" "state.rkt" "multi.rkt" "graphemes.rkt"
          (only-in "rangeset.rkt" ent ent? ent-from ent-to ent-value rangeset? empty-rangeset list->rangeset sorted-list->rangeset rangeset->list
                   rangeset-map rangeset-overlapping rangeset-remove-starting rangeset-insert rangeset-at))
-(provide (all-from-out "rope.rkt" "changes.rkt" "markers.rkt" "history.rkt" "properties.rkt"
+(provide (except-out (all-from-out "changes.rkt") prop:mapped changes-compose-undo)   ; for undo's own use
+         (all-from-out "rope.rkt" "change.rkt" "markers.rkt" "history.rkt" "properties.rkt"
                        "decorations.rkt" "state.rkt" "multi.rkt" "graphemes.rkt")
          ;; the interval tree, for a client's own disjoint runs (the engine's text-style runs, #698)
          ent ent? ent-from ent-to ent-value rangeset? empty-rangeset list->rangeset sorted-list->rangeset rangeset->list
