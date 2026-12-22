@@ -9,12 +9,16 @@
 ;;       one, or a list of which the first that covers a property counts
 ;;   (transition-for spec name)   the one of a rule's value that covers name, or #f
 ;;   (ease easing t)              how far along a change is at the fraction t of its time
-;;       easing: 'decelerate (fast, then slow: what a control does that answers a person), 'linear, or a
-;;       cubic-bezier of an application's own, whose points are CSS's
-;;   (mixable? a b)  (interpolate a b t)   numbers; colours and gradients (paint.rkt); shadows, one or a list. #f is no
+;;       easing: 'decelerate (fast, then slow: what a control does that answers a person), 'linear, a
+;;       cubic-bezier of an application's own, whose points are CSS's, or a function from that fraction to how far along
+;;   (spring #:bounce b)          such a function: goes there as a weight on a spring does, past the end and back when b is over 0
+;;   (easing-span easing)         how many times a transition's duration the change takes: 1, but a spring settles after it
+;;   (mixable? a b)  (interpolate a b t)   numbers; colours and gradients (paint.rkt); shadows, one or a list; lists of filters
+;;       (effect.rkt), where one the other list has no like of goes to or comes from doing nothing. #f is no
 ;;       colour and no shadow, so either comes out of nothing. What cannot be mixed (a font, two gradients that run
-;;       different ways) is b at once
-(require racket/list racket/math racket/contract/base "color.rkt" "paint.rkt")
+;;       different ways) is b at once. A struct of a package's own mixes when it has prop:interpolate, (a b t) -> what is between
+;;   A transition covers 'place, 'arrive and 'leave (root.rkt: where an element is, its coming and its going) only by name
+(require racket/list racket/math racket/contract/base "color.rkt" "effect.rkt" "paint.rkt")
 (define fraction/c (real-in 0 1))
 (provide
  (contract-out
@@ -29,18 +33,23 @@
   [easing/c flat-contract?]
   [struct cubic-bezier ([x1 fraction/c] [y1 real?] [x2 fraction/c] [y2 real?])]
   [ease (-> easing/c fraction/c real?)]
+  [spring (->* () (#:bounce (real-in 0 9/10)) easing/c)]
+  [easing-span (-> easing/c (>=/c 1))]
+  [prop:interpolate (struct-type-property/c (-> any/c any/c real? any/c))]
   [mixable? (-> any/c any/c boolean?)]
   [interpolate (-> any/c any/c real? any/c)]))
 
 (struct transition (duration of easing) #:transparent)
 (struct cubic-bezier (x1 y1 x2 y2) #:transparent)
-(define easing/c (or/c 'linear 'decelerate cubic-bezier?))
+(define easing/c (or/c 'linear 'decelerate cubic-bezier? (lambda (v) (and (procedure? v) (procedure-arity-includes? v 1)))))
 (define transition-value/c (or/c #f transition? (listof transition?)))
 
 (define (make-transition duration #:of [of #t] #:easing [easing 'decelerate]) (transition duration of easing))
 
 (define (transition-for spec name)
-  (define (covers t) (and (or (eq? (transition-of t) #t) (memq name (transition-of t))) t))
+  (define (covers t)
+    (define of (transition-of t))
+    (and (if (eq? of #t) (not (memq name '(place arrive leave))) (memq name of)) t))
   (cond [(not spec) #f] [(transition? spec) (covers spec)] [else (ormap covers spec)]))
 
 ;; ---- easing -----------------------------------------------------------------------------------------
@@ -50,6 +59,7 @@
 (define (ease easing t)
   (cond
     [(or (eq? easing 'linear) (<= t 0) (>= t 1)) t]
+    [(procedure? easing) (easing t)]
     [else
      (define c (if (eq? easing 'decelerate) decelerate easing))
      ;; the curve gives x and y by a parameter; x only grows with it, so halving finds the one for x = t
@@ -62,6 +72,25 @@
          (if (< (at (cubic-bezier-x1 c) (cubic-bezier-x2 c) mid) t) (values mid hi) (values lo mid))))
      (at (cubic-bezier-y1 c) (cubic-bezier-y2 c) s)]))
 
+;; A weight on a spring, let go at 0 with 1 as its rest. The transition's duration is once to and fro of the undamped
+;; spring, about when it is first there; damping is 1 - bounce of what keeps it from going past. It is a function of the
+;; fraction of its settling time, `span` durations, after which it stays within a thousandth of the end. A struct, so that two
+;; springs with one bounce are equal, as are the styles they are in.
+(struct spring-easing (bounce span) #:transparent
+  #:property prop:procedure (lambda (s t) (spring-at (spring-easing-bounce s) (* t (spring-easing-span s)))))
+(define (spring #:bounce [bounce 0])
+  (define steps 100)     ; a duration
+  (define last-off (for/first ([i (in-range (* 20 steps) 0 -1)] #:when (> (abs (- 1 (spring-at bounce (/ i steps)))) 1/1000)) i))
+  (spring-easing bounce (/ (add1 last-off) steps)))
+(define (spring-at bounce durations)
+  (define damping (- 1.0 bounce))
+  (define x (* 2 pi durations))
+  (define fading (exp (- (* damping x))))
+  (- 1 (if (< damping 1)
+           (let ([w (sqrt (- 1 (* damping damping)))]) (* fading (+ (cos (* w x)) (* (/ damping w) (sin (* w x))))))
+           (* fading (+ 1 x)))))
+(define (easing-span e) (if (spring-easing? e) (spring-easing-span e) 1))
+
 ;; ---- between two values -----------------------------------------------------------------------------
 
 (define (colour? v)
@@ -71,8 +100,12 @@
 (define (mixable? a b)
   (define (both? kind?) (and (or a b) (or (not a) (kind? a)) (or (not b) (kind? b))))
   (or (and (rational? a) (rational? b))
+      (and (mixer? a) (mixer? b) (eq? (mixer-of a) (mixer-of b)))
       (and (both? paint?) (or (not (gradient? a)) (not (gradient? b)) (same-course? a b)))
-      (both? shadows?)))
+      (both? shadows?)
+      (both? filters?)))
+(define-values (prop:interpolate mixer? mixer-of) (make-struct-type-property 'interpolate))
+(define (filters? v) (and (list? v) (andmap filter-value? v)))
 
 ;; t may be a little outside 0 to 1, where a curve goes past its end and comes back.
 (define (interpolate a b t)
@@ -80,6 +113,8 @@
     [(or (= t 1) (not (mixable? a b))) b]
     [(= t 0) a]
     [(real? a) (mix a b t)]
+    [(mixer? a) ((mixer-of a) a b t)]
+    [(ormap (lambda (v) (and (pair? v) (filter-value? (car v)))) (list a b)) (mix-filters (or a '()) (or b '()) t)]
     [(or (gradient? a) (gradient? b)) (mix-gradients a b (max 0 (min 1 t)))]
     [(and (shadow? a) (shadow? b)) (mix-shadow a b t)]
     [(ormap (lambda (v) (or (shadow? v) (list? v))) (list a b)) (mix-shadows (as-list a) (as-list b) t)]
@@ -146,3 +181,29 @@
   (define (between of) (mix (of a) (of b) t))
   (shadow #:x (between shadow-x) #:y (between shadow-y) #:blur (max 0 (between shadow-blur)) #:spread (between shadow-spread)
           #:color (mix-colours (shadow-color a) (shadow-color b) t)))
+;; Filter by filter while the two lists go alike, the longer one's rest against doing nothing; else all of the one goes
+;; while all of the other comes.
+(define (mix-filters as bs t)
+  (define-values (from to)
+    (if (for/and ([a (in-list as)] [b (in-list bs)]) (filter-alike? a b))
+        (let ([padded (lambda (these those) (append these (map filter-at-rest (drop those (min (length these) (length those))))))])
+          (values (padded as bs) (padded bs as)))
+        (values (append as (map filter-at-rest bs)) (append (map filter-at-rest as) bs))))
+  (map (lambda (a b) (mix-filter a b t)) from to))
+(define (mix-filter a b t)
+  (define (between of) (mix (of a) (of b) t))
+  (define (origin of) (cons (mix (car (of a)) (car (of b)) t) (mix (cdr (of a)) (cdr (of b)) t)))
+  (define (unit v) (max 0 (min 1 v)))
+  (cond
+    [(blur? a) (blur (max 0 (between blur-sigma)))]
+    [(saturate? a) (saturate (max 0 (between saturate-amount)))]
+    [(fade? a) (fade (unit (between fade-opacity)))]
+    [(shift? a) (shift (between shift-x) (between shift-y))]
+    [(scale? a) (scale (between scale-x) (between scale-y) #:origin (origin scale-origin))]
+    [(rotate? a) (rotate (between rotate-degrees) #:origin (origin rotate-origin))]
+    ;; a role has no colour until a theme gives it one, which the root sees to before it asks
+    [(or (symbol? (tint-color a)) (symbol? (tint-color b))) (tint (tint-color b) (unit (between tint-amount)))]
+    [else (tint (mix-colours (faded (tint-color a) (tint-amount a)) (faded (tint-color b) (tint-amount b)) t))]))
+(define (faded color amount)
+  (define c (parse-color color))
+  (rgba (rgba-red c) (rgba-green c) (rgba-blue c) (* amount (rgba-alpha c))))

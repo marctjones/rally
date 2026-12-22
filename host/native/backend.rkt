@@ -72,8 +72,7 @@
 ;;   frame-kinds                         what window-present! and present! can show besides a frame of pixels in memory, the best
 ;;                                       first, by the names of frame-kind (private/drawing-backend.rkt)
 ;;   (start!)  (event-evt) -> evt  (pump!) -> (listof host-event)
-;;   (set-clipboard-text! s)
-;;   (request-clipboard-text! on-text)   the only way to read it (rally #61)
+;;   the clipboard is a service: a clipboard.rkt clipboard in services (rally #43, #61)
 ;;   (choose-file! h mode title directory name filters multiple? token)
 ;;       an open or save dialog that does not block: mode 'open or 'save; title, directory, name
 ;;       strings or #f; filters (listof (list label (listof glob))), e.g. '(("Markdown" ("*.md")));
@@ -92,6 +91,10 @@
 ;;   (window-set-fullscreen! h screen)   screen: an index into (screens): the window fills that
 ;;                                       display (a slide show, a presenter view); #f: it leaves full
 ;;                                       screen. The size change comes as a host-resize event
+;; Services (rally #38): whatever else the system offers (a formatted clipboard, notifications, a print dialog) is not
+;; a field here. Each is a value of a struct with prop:host-service (host/service.rkt), and services lists the ones
+;; this host has; (backend-service b pred) finds one, or #f. What a service hears from the system unasked comes back
+;; as a host-call event.
 ;; Drag and drop with other applications, and between windows.
 ;;   (window-begin-drag! h data actions picture) -> whether the system has it now
 ;;       hands a drag that left window h to the system, while the button is held: data a drag-data, whose text and
@@ -124,13 +127,16 @@
 ;;   (host-drag-ended window action)                     the drag that window handed out is over; action: what the
 ;;                                                       other application did, or #f. After the host-drop, if any
 ;;   (host-popup-moved window)                           the system put a popup of it elsewhere
+;;   (host-call thunk)                                   a service's (host/service.rkt): the driver calls thunk on the
+;;                                                       interface thread, as an event. Of no window
 ;;   (host-popups-dismissed window)                      the person turned to something that closes menus: the window's
 ;;                                                       frame, or whatever else the system closes them for. Losing the
 ;;                                                       keyboard is a host-focus, and need not come as this too
 (require racket/contract/base (only-in "../../picture.rkt" picture?) (only-in "../../private/drawing-backend.rkt" frame?)
          "placement.rkt" "../../geom.rkt" "../../system-look.rkt" "../../cursor.rkt" "../../drag.rkt" (only-in "../../menu-bar.rkt" menu-bar*?) (only-in "../../keys.rkt" key/c)
          (only-in "../../input.rkt" device/c pressure/c wheel-phase/c) "../../private/event-struct.rkt"
-         (only-in "../../accessibility-bridge.rkt" accessibility-update?))
+         (only-in "../../accessibility-bridge.rkt" accessibility-update?)
+         (only-in "../service.rkt" host-service? find-host-service))
 
 (define point/c real?)
 (define extent/c (and/c rational? positive?))
@@ -165,6 +171,7 @@
 (struct host-drag-ended (window action) #:transparent)
 (struct host-popup-moved (window) #:transparent)
 (struct host-popups-dismissed (window) #:transparent)
+(struct host-call (thunk))
 (struct host-screen (x y w h scale work) #:transparent)
 
 ;; What open-window is given: a window as the program wants it. width and height are its content's. x and y are its top
@@ -188,7 +195,7 @@
       (host-close? v) (host-focus? v) (host-appearance? v) (host-menu? v) (host-accessibility-action? v)
       (host-file-chosen? v) (host-choice-made? v)
       (host-drag-over? v) (host-drag-leave? v) (host-drop? v) (host-drag-ended? v)
-      (host-popup-moved? v) (host-popups-dismissed? v)))
+      (host-popup-moved? v) (host-popups-dismissed? v) (host-call? v)))
 
 (struct popup-surfaces (room open! place! position present! close!))
 
@@ -196,17 +203,18 @@
                  open-window window-present! window-size window-scale window-set-title! window-close!
                  window-request-frame! window-set-input-rect! window-set-input-enabled!
                  window-set-menu-bar! window-attach-accessibility!
-                 set-clipboard-text! appearance choose-file! ask-choice!
+                 appearance choose-file! ask-choice!
                  ;; appended (positional): full screen and displays
                  screens window-set-fullscreen!
                  window-set-cursor!
-                 ;; (request-clipboard-text! on-text): calls on-text once, at once or later from a pump
-                 request-clipboard-text!
                  window-placement window-to-front!
                  window-begin-drag! window-answer-drag!
                  popups   ; a popup-surfaces, or #f
                  window-set-edited! window-set-file! window-resize!
-                 window-set-secure-input!))
+                 window-set-secure-input!
+                 ;; the last field: what else the host offers is an element of this list, not a field
+                 services))
+(define (backend-service b pred) (find-host-service (backend-services b) pred))
 
 (provide
  (contract-out
@@ -236,6 +244,8 @@
   [struct host-drag-ended ([window any/c] [action (or/c #f drop-action/c)])]
   [struct host-popup-moved ([window any/c])]
   [struct host-popups-dismissed ([window any/c])]
+  [struct host-call ([thunk (-> any)])]
+  [backend-service (-> backend? (-> any/c any/c) (or/c #f host-service?))]
   [struct host-screen ([x real?] [y real?] [w real?] [h real?] [scale scale/c] [work rect?])]
   [struct window-options ([title string?] [width extent/c] [height extent/c] [x (or/c #f rational?)] [y (or/c #f rational?)]
                           [screen (or/c #f exact-nonnegative-integer?)] [maximized? boolean?]
@@ -273,7 +283,6 @@
      [window-set-input-enabled! (-> any/c boolean? any)]
      [window-set-menu-bar! (-> any/c (or/c #f menu-bar*?) any)]
      [window-attach-accessibility! (-> any/c (-> accessibility-update?) (or/c #f (-> accessibility-update? any)))]
-     [set-clipboard-text! (-> string? any)]
      [appearance (-> system-look?)]
      [choose-file! (-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
                        (listof (list/c string? (listof string?))) boolean? any/c any)]
@@ -282,7 +291,6 @@
      [screens (-> (listof host-screen?))]
      [window-set-fullscreen! (-> any/c (or/c #f exact-nonnegative-integer?) any)]
      [window-set-cursor! (-> any/c cursor/c any)]
-     [request-clipboard-text! (-> (-> (or/c #f string?) any) any)]
      [window-placement (-> any/c placement?)]
      [window-to-front! (-> any/c any)]
      [window-begin-drag! (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f picture?) boolean?)]
@@ -291,4 +299,5 @@
      [window-set-edited! (or/c #f (-> any/c boolean? any))]
      [window-set-file! (or/c #f (-> any/c (or/c #f string?) any))]
      [window-resize! (-> any/c extent/c extent/c any)]
-     [window-set-secure-input! (or/c #f (-> any/c boolean? any))])]))
+     [window-set-secure-input! (or/c #f (-> any/c boolean? any))]
+     [services (listof host-service?)])]))

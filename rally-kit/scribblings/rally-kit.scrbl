@@ -10,7 +10,7 @@
 Controls that a few of Rally's parts make. Each is a function over the public names of @racketmodname[rally],
 @racketmodname[rally/draw] and @racketmodname[rally/element], so each is also an example of how to make one. They take the
 keywords every element takes, and where a value may change they take a @racket[signal] of it. The gallery
-(@filepath{demo/gallery.rkt}) shows them all on its page @emph{The kit}, with their code.
+(@filepath{demo/gallery.rkt}) shows them all, with their code, on its pages of the kit.
 
 Everything here may still change. The package ships inside the @tt{rally} package for now, so it is required as
 @racketmodname[rally/rally-kit/main]; that path will change when the repository splits into packages.
@@ -61,10 +61,102 @@ is cut to its middle. A screen reader says the name.}
 there is nothing in @racket[xs], and @racket[full] otherwise. @racket[xs] is any items, such as @racket[mutable-items], or a
 signal of them.}
 
+@section{Choosing}
+
+@constructor-entry[(rally/rally-kit/segmented segmented) ([labels (listof string?)])
+                   element?]{One of a few choices, all of them shown side by side. It is a radio group: one stop for Tab, at the
+chosen one, where the arrows choose. @racket[#:selection] is the index of the chosen one, or @racket[#f].
+
+@racketblock[
+(segmented '("Day" "Week" "Month") #:name "Show" #:selection shown
+           #:on-change (lambda (i) (signal-set! shown i)))]}
+
+@constructor-entry[(rally/rally-kit/star-rating star-rating) () element?]{How many stars of @racket[#:most]. It too is a radio
+group, whose choices a screen reader calls ``1 of 5'', ``2 of 5'' and so on. @racket[0] is no star yet, which a person cannot
+choose. With @racket[#:read-only?] it is a picture with that name.}
+
+@constructor-entry[(rally/rally-kit/check-list check-list) ([items (or/c list? items? signal?)])
+                   element?]{Items of which any number are checked, in one stop for Tab: the arrows move, and Space, Return or a
+click checks and unchecks. @racket[#:checked] is an immutable set of the items checked, or a signal of one, and
+@racket[#:label] gives an item's words.}
+
+@constructor-entry[(rally/rally-kit/property-list property-list) ([entries (listof (or/c property-row? property-group?))])
+                   element?]{The settings of one thing, a label and a field each. The labels are @racket[#:label-width] wide.}
+@deftogether[(@defproc[(property-row [label string?] [value any/c]
+                                     [#:on-change on-change (or/c #f (-> any/c any)) #f]
+                                     [#:choices choices (or/c #f (listof string?)) #f]
+                                     [#:min min real? -inf.0] [#:max max real? +inf.0]
+                                     [#:step step (and/c rational? positive?) 1]
+                                     [#:decimals decimals exact-nonnegative-integer? 0]
+                                     [#:slider? slider? boolean? #f]) property-row?]
+              @defproc[(property-row? [v any/c]) boolean?]
+              @defproc[(property-group [title string?] [rows (listof property-row?)] [#:open? open? boolean? #t]) property-group?]
+              @defproc[(property-group? [v any/c]) boolean?])]{One setting, and several under a title that opens and closes
+them. @racket[value] is a value or a signal of one, and it says what the field is: a boolean a check box, a string a text field,
+a number a number field, or a slider with @racket[#:slider?]; with @racket[#:choices] it is a choice among those. A change by the
+person calls @racket[#:on-change].}
+
+@constructor-entry[(rally/rally-kit/color-picker color-picker) () element?]{Swatches, a slider for each of red, green and
+blue, and the hexadecimal value, all of one colour. @racket[#:value] is a colour or a signal of one, and @racket[#:on-change]
+gets @racket["#RRGGBB"]. @racket[#:colors] gives other swatches, each a name and a colour.}
+
+@constructor-entry[(rally/rally-kit/shortcut-recorder shortcut-recorder) () element?]{A button that takes the next keys
+pressed as a shortcut. @racket[#:value] is a key spec, as @racket[#:keys] takes, or @racket[#f], and @racket[#:on-change] gets
+the new one. Escape leaves what there was, and Tab goes on.}
+
+@section{Numbers}
+
+@constructor-entry[(rally/rally-kit/chart chart) ([data (or/c (listof (cons/c string? real?)) signal?)])
+                   element?]{Bars, or a line with @racket[#:kind] @racket['line], of values that each have a label, with their
+axis. The pointer picks out the value under it, and a screen reader says them all.}
+@constructor-entry[(rally/rally-kit/chart sparkline) ([numbers (or/c (listof real?) signal?)])
+                   element?]{A small line of numbers, to stand in a text or a table.}
+@constructor-entry[(rally/rally-kit/chart progress-ring) ([value (or/c #f (real-in 0 1) signal?)])
+                   element?]{How far work has come, as a ring; @racket[#f] while that is not known.}
+
+@section{Messages and places}
+
+@constructor-entry[(rally/rally-kit/info-bar info-bar) ([message (or/c string? signal?)])
+                   element?]{A message about what a page shows, which stays until it is dealt with. It comes and goes with
+@racket[#:visible?], as any element does, and never takes the focus. A screen reader says it when it comes or changes: an
+error at once, the others when it has finished what it is saying. With @racket[#:on-dismiss] it has a button to close it,
+where the application makes it go; @racket[#:action] gives it another button.}
+
+@constructor-entry[(rally/rally-kit/breadcrumb breadcrumb) ([places (or/c list? signal?)])
+                   element?]{The way to the place that is shown, from the outermost. Each place is a button that calls
+@racket[#:on-go] with it, but for the last, which is where the person is. @racket[#:label] gives a place's words. Of more than
+@racket[#:most] places, or more than there is width for, the first and the last ones show, and the others are in a menu
+between them.}
+
+@section{Pages}
+
+@constructor-entry[(rally/rally-kit/nav-sidebar nav-sidebar) ([pages (listof tab?)])
+                   element?]{The sections of a window in a list at one side, and the chosen one's page beside it, with a divider
+that can be moved. The pages are @racket[tab]s, as for @racket[tabs]. A page is made the first time it is shown and then kept.
+@racket[#:selection] is the index of the one shown, and @racket[#:sidebar-width] how wide the list is at first.
+
+@racketblock[
+(nav-sidebar (list (tab "General" (lambda () (general-page)) #:icon 'settings)
+                   (tab "Accounts" (lambda () (accounts-page)))))]}
+
+@constructor-entry[(rally/rally-kit/pager pager) ([pages (listof (or/c element? (-> element?)))])
+                   element?]{Pages shown one at a time, with a button back, one forward and a dot for each. The dots are a radio
+group, and Page Up and Page Down turn the page too. A screen reader hears which page of how many.}
+
+@constructor-entry[(rally/rally-kit/wizard wizard) ([steps (listof wizard-step?)])
+                   element?]{A task done one step at a time. Next waits until the step shown is complete, and on the last step it is
+Finish, which calls @racket[#:on-finish]. With @racket[#:on-cancel] there is a Cancel button. Steps are kept, so Back finds what
+was entered, and Back and Next put the focus in the step they show. @racket[#:selection] is the index of the step shown.}
+@deftogether[(@defproc[(wizard-step [title string?] [make (-> element?)] [#:complete? complete? (or/c boolean? signal?) #t]) wizard-step?]
+              @defproc[(wizard-step? [v any/c]) boolean?])]{One step of a @racket[wizard]: its title, what makes its page, and
+whether what it asks for has been given.}
+
 @section{The kit's words}
 
 @defparam[current-kit-words words kit-words/c]{The words to say in place of the English ones, as @racket[current-words] is for
 Rally's. A word it leaves out is said in English. Set it before the first window opens.}
 @defthing[english-kit-words kit-words/c]{All of the kit's words, each by its name.}
-@defthing[kit-words/c flat-contract?]{An immutable hash from names in @racket[english-kit-words] to strings.}
-@defproc[(kit-word [name symbol?]) string?]{The word with this name, in the words that are current.}
+@defthing[kit-words/c flat-contract?]{An immutable hash from names in @racket[english-kit-words] to strings. A text has @tt{~a} where
+the English one has, as often.}
+@defproc[(kit-word [name symbol?] [what string?] ...) string?]{The word with this name, in the words that are current. Where its
+text has @tt{~a}, each @racket[what] goes in, in order.}

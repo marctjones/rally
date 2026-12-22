@@ -2,7 +2,7 @@
 ;; Paints, shadows and opacity (docs/DESIGN.md §6; rally #21, #260, #261): the values and what lies between two of them,
 ;; what the drawing surface makes of them, and that a window shows after each change what painting all of it would.
 (require rackunit "pixels.rkt" racket/class racket/draw racket/list racket/math
-         "../color.rkt" "../paint.rkt" "../motion.rkt" "../geom.rkt" "../theme.rkt" "../style.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording)
+         "../color.rkt" "../paint.rkt" "../effect.rkt" "../motion.rkt" "../geom.rkt" "../theme.rkt" "../style.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording)
          "../private/display-difference.rkt" "../cairo/shadow-tile.rkt" "../private/element.rkt" "../layout.rkt" "../root.rkt"
          (only-in "../controls/base.rkt" element-look) "../elements/button.rkt" "../elements/scroll-area.rkt" "../elements/text.rkt" "../elements/popup.rkt" "../elements/text-field.rkt" "../controls/text-area.rkt" "../theme/default.rkt" "../host/headless.rkt")
 
@@ -406,3 +406,42 @@
   (root-focus! (headless-root hl) field)
   (check-whole hl "and not")
   (check-false (ring-at? hl (- (rect-x b) 2) my)))
+
+(test-case "filters: what they make together, and what lies between two lists"
+  (check-equal? (filters-opacity (list (fade 1/2) (blur 4) (fade 1/2))) 1/4)
+  (check-equal? (filters-reach (list (blur 2) (blur 4))) 18)
+  (check-false (filters-matrix (list (blur 2)) (rect 0 0 10 10)))
+  (define m (filters-matrix (list (scale 2) (shift 5 0)) (rect 10 10 20 20)))
+  (check-equal? (call-with-values (lambda () (matrix-point m 20 20)) list) '(25 20) "the middle stays, and is then moved")
+  (check-equal? (call-with-values (lambda () (matrix-point (matrix-inverse m) 25 20)) list) '(20 20))
+  (check-equal? (matrix-box m (rect 10 10 20 20)) (rect 5 0 40 40))
+  (check-equal? (interpolate (list (blur 2)) (list (blur 6)) 1/2) (list (blur 4)))
+  (check-equal? (interpolate '() (list (blur 6) (shift 4 0)) 1/2) (list (blur 3) (shift 2 0)))
+  (check-equal? (interpolate (list (blur 2)) (list (shift 4 0)) 1/2) (list (blur 1) (shift 2 0)) "not alike: one goes, the other comes")
+  (define t (make-theme #:colors (hasheq 'text "black" 'accent "red") #:effects (hasheq 'sunk (list (tint 'accent 1/2)))))
+  (check-equal? (theme-value t 'sunk) (list (tint (parse-color "red") 1/2)))
+  (check-exn exn:fail? (lambda () (make-theme #:colors (hasheq 'text "black") #:effects (hasheq 'sunk (list (tint 'accnt 1/2)))))))
+
+(test-case "random filters: the window is always whole"
+  (define ((pick . xs)) (list-ref xs (random (length xs))))
+  (define filters (pick #f #f (list (blur 2)) (list (saturate 0)) (list (tint 'accent 1/2)) (list (fade 1/2)) (list (shift 9 -4)) (list (scale 3/2 1/2))
+                        (list (rotate 30)) (list (blur 1) (fade 1/2) (rotate -90 #:origin '(0 . 0)))))
+  (define boxes (for/list ([i 6]) (box i (text (format "~a" i)))))
+  (define rows (for/list ([bs (list (take boxes 3) (drop boxes 3))]) (apply row #:gap 12 #:padding 6 bs)))
+  (define hl (make-headless (apply column #:gap 8 #:padding 16 #:align 'start rows) #:width 240 #:height 140 #:theme light-theme))
+  (for ([i 60])
+    (define b (list-ref boxes (random 6)))
+    (case (random 5)
+      [(0) (set-property! b 'effects (filters))]
+      [(1) (set-property! (list-ref rows (random 2)) 'effects (filters))]
+      [(2) (set-property! b 'width (+ 20 (random 50)))]
+      [(3) (set-property! (list-ref rows (random 2)) 'clip-children? (zero? (random 2)))]
+      [(4) (let ([p (element-parent b)]) (remove-child! p b) (append-child! (list-ref rows (random 2)) b))])
+    (check-whole hl (format "step ~a" i))))
+
+(test-case "the pointer finds an element where a filter puts it"
+  (define b (column #:width 20 #:height 20 #:effects (list (shift 50 0)) #:drag (lambda (x y) #f)))
+  (define hl (make-headless (column #:padding 10 #:align 'start b) #:width 120 #:height 60))
+  (check-eq? (root-hit (headless-root hl) 70 20) b)
+  (check-false (eq? (root-hit (headless-root hl) 20 20) b))
+  (check-equal? (element-shown-bounds b) (rect 60 10 20 20)))

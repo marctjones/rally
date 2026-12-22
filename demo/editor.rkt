@@ -7,11 +7,12 @@
 ;;
 ;; The state is a few signals and the views read them. A document's text is one signal, so its two views (Split) edit
 ;; one text; its folds are another, moved with every edit. What the editor knows of the text, headings, comments,
-;; strings, matches of the search, are sources of decorations asked about the lines in view. Each text is a document
+;; strings, matches of the search, are sources of decorations asked about the lines in view. A text that begins with a
+;; #lang line is coloured by that language's own lexer (rally-racket-draw, loaded when one is first shown). Each text is a document
 ;; (host/documents.rkt): closing its last tab or the window asks about what is not saved, and a copy of that is kept, which is
 ;; offered at the next start when the program ended without asking. The window opens where it was closed last, and Find is a
 ;; small window that stays in front of it.
-(require racket/contract/base racket/file racket/list racket/string
+(require racket/contract/base racket/file racket/lazy-require racket/list racket/string
          (only-in "../main.rkt" action action-id action? dock-close-edit-pane dock-close-edit? column keep-settings! dock dock-apply dock-find dock-first-group dock-insert dock-layout dock-panes dock-tab dock-tabs edit-menu row dock-select-edit-pane dock-select-edit? setting signal signal-map signal-peek signal-set! signal-update! signal? dock-split-edit text text-field text? toolbar with-transaction) "../editor.rkt" "../element.rkt" "../menu-bar.rkt" "../host/documents.rkt")
 (provide
  (contract-out
@@ -31,8 +32,8 @@
   [editor-status (-> editor? signal?)]))
 
 ;; state, marks: signals of the text's state and of the decorations that belong to places in the text and move with them, the
-;; folds. file: the document of that state
-(struct doc (id state marks file))
+;; folds. file: the document of that state. colors: the source of decorations that colours the text
+(struct doc (id state marks file colors))
 ;; docs: id -> doc. layout: the dock's, whose panes are (cons doc-id n), n telling the views of one document apart.
 ;; zoom: a factor of the font's size. show-find: shows make-find-view somewhere. choose-path: asks which file to open.
 ;; keep: the application that copies of unsaved texts are kept for, or #f. views: pane -> its text view. active: the pane that had the focus last, or was chosen since.
@@ -87,7 +88,7 @@
               #:file-name "Untitled.txt" #:recovery (editor-keep e)))
   (when (cond [recovered (document-recover! file recovered)] [path (document-open! file path)] [else #t])
     (set-box! (editor-next e) (add1 id))
-    (hash-set! (editor-docs e) id (doc id state marks file))
+    (hash-set! (editor-docs e) id (doc id state marks file (syntax-source)))
     (show-pane! e (cons id 0))))
 (define (same-text? a b) (eq? (editor-state-text a) (editor-state-text b)))
 (define (write-text! state path) (write-file! path (lambda (out) (write-string (editor-state-string state) out))))
@@ -107,7 +108,7 @@
   (define view
     (text-view (doc-state d) #:grow 1 #:name "Text" #:gutter '((numbers . 4))
                #:font (signal-map (lambda (z) (text-style #:size z)) (editor-zoom e))
-               #:decorations (signal-map (lambda (marks query) (list marks syntax-source (search-source (text-search query)) (line-number-source)))
+               #:decorations (signal-map (lambda (marks query) (list marks (doc-colors d) (search-source (text-search query)) (line-number-source)))
                                          (doc-marks d) (editor-query e))
                #:on-change (lambda (state tr)
                              (with-transaction
@@ -144,12 +145,28 @@
 
 ;; ---- what it knows of a text ----------------------------------------------------------------------------
 
+;; A module of Racket's is read by its language's lexer, any other text by the rules below. Each document has a source of its
+;; own, since the lexer's remembers the text it read. A program that has no syntax-color-lib shows no modules.
+(lazy-require ["../rally-racket-draw/lang.rkt" (lang-source token-style)])
+(define (syntax-source)
+  (define by-lexer #f)
+  (lambda (t from to)
+    (cond [(module-text? t)
+           (unless by-lexer (set! by-lexer (lang-source #:style module-style)))
+           (by-lexer t from to)]
+          [else (rule-source t from to)])))
+;; whether the text's first line that is not empty or a comment is a #lang line
+(define (module-text? t)
+  (regexp-match? #px"^(?:\\s+|;[^\n]*\n)*#(?:lang |!)" (rope-ref-string t 0 (min 2000 (rope-length t)))))
+(define definers '("define" "lambda" "\u3bb" "let" "let*" "letrec" "if" "cond" "case" "when" "unless" "for" "match" "require" "provide" "struct" "module"))
+(define (module-style type name) (if (and (eq? type 'symbol) (member name definers)) 'keyword (token-style type name)))
+
 ;; Headings, comments, strings and links, a line at a time.
 (define rules
   '((#px"^#{1,6} .*" . heading) (#px";.*$" . comment) (#px"\"[^\"\n]*\"" . string) (#px"https?://[^ )>]+" . link)
     (#px"\\((define|lambda|let|if|cond|for|require|provide|struct)\\b" . keyword) (#px"\\*\\*[^*\n]+\\*\\*" . strong) (#px"`[^`\n]+`" . code)))
 (define longest 4000)   ; of a line's start, so that a line of megabytes costs no more than another
-(define (syntax-source t from to)
+(define (rule-source t from to)
   (for*/list ([line (in-list (rope-lines-in t from to))]
               [start (in-value (vector-ref line 1))]
               #:when (<= from (+ start longest))

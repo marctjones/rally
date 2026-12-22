@@ -1,0 +1,50 @@
+#lang scribble/manual
+@; Included by rally.scrbl after "Gradients and shadows"
+@(require (for-label racket/base racket/contract/base rally rally/draw))
+
+@title[#:tag "filters"]{Filters}
+@declare-exporting[rally/draw]
+@margin-note{Everything here may still change before the first stable release.}
+
+A filter is a value that says what is done to the picture of an element and all that is in it, before that is laid on what is
+behind. The property @racket[#:effects] of every element takes a list of them, or a name that a theme gives such a list
+with the @racket[#:effects] of @racket[make-theme]:
+@racketblock[(column #:effects (list (blur 6) (fade 0.6)) (text "Not yet"))]
+@racket[blur], @racket[saturate], @racket[tint] and @racket[fade] change the picture, in the order given; then
+@racket[shift], @racket[scale] and @racket[rotate] move it, in theirs. Layout goes on as if there were none, so nothing makes
+room. The pointer finds an element where it is drawn. A @racket[transition] that covers @racket['effects] takes one list to
+another filter by filter; two lists that do not go alike pass through doing nothing. Drawn by Cairo, an element is faded and
+moved, and neither blurred nor coloured.
+
+@defproc[(blur [sigma (and/c rational? (>=/c 0))]) blur?]{Blurred, which spreads it over about three times @racket[sigma]
+logical pixels on each side.}
+@defproc[(saturate [amount (and/c rational? (>=/c 0))]) saturate?]{Its colours so many times as strong: 0 is grey, 1 as they are.}
+@defproc[(tint [color (or/c symbol? color/c)] [amount (real-in 0 1) 1]) tint?]{A colour, or a theme's role for one, laid over
+what is drawn, at @racket[amount] of its own opacity.}
+@defproc[(fade [opacity (real-in 0 1)]) fade?]{As @racket[#:opacity], by which it is multiplied.}
+@defproc[(shift [x rational?] [y rational?]) shift?]{Drawn so far to the right of its place and below it.}
+@defproc[(scale [x rational?] [y rational? x] [#:origin origin (cons/c rational? rational?) '(1/2 . 1/2)]) scale?]{Drawn so many
+times as wide and as high. The point that stays where it is, is given in parts of the element's width and height.}
+@defproc[(rotate [degrees rational?] [#:origin origin (cons/c rational? rational?) '(1/2 . 1/2)]) rotate?]{Turned clockwise about
+such a point.}
+@deftogether[(@defproc[(filter-value? [v any/c]) boolean?]
+              @defproc[(blur? [v any/c]) boolean?]
+              @defproc[(blur-sigma [f blur?]) (and/c rational? (>=/c 0))]
+              @defproc[(saturate? [v any/c]) boolean?]
+              @defproc[(saturate-amount [f saturate?]) (and/c rational? (>=/c 0))]
+              @defproc[(tint? [v any/c]) boolean?]
+              @defproc[(tint-color [f tint?]) (or/c symbol? color/c)]
+              @defproc[(tint-amount [f tint?]) (real-in 0 1)]
+              @defproc[(fade? [v any/c]) boolean?]
+              @defproc[(fade-opacity [f fade?]) (real-in 0 1)]
+              @defproc[(shift? [v any/c]) boolean?]
+              @defproc[(shift-x [f shift?]) rational?]
+              @defproc[(shift-y [f shift?]) rational?]
+              @defproc[(scale? [v any/c]) boolean?]
+              @defproc[(scale-x [f scale?]) rational?]
+              @defproc[(scale-y [f scale?]) rational?]
+              @defproc[(scale-origin [f scale?]) (cons/c rational? rational?)]
+              @defproc[(rotate? [v any/c]) boolean?]
+              @defproc[(rotate-degrees [f rotate?]) rational?]
+              @defproc[(rotate-origin [f rotate?]) (cons/c rational? rational?)])]{Whether a value is a filter, or one of a kind, and
+what it was made from.}

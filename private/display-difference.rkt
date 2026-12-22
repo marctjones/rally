@@ -11,7 +11,8 @@
 ;; say where it draws (a text layout, a path) counts as all of the clip it is in, so a painter that gives each part its
 ;; own clip gets damage no larger than the parts that changed.
 (require racket/contract/base racket/list racket/match "../geom.rkt" (only-in "../paint.rkt" shadow-reach))
-(provide (contract-out [display-difference (-> list? list? rect? (listof rect?))]))
+(provide (contract-out [display-difference (-> list? list? rect? (listof rect?))]
+                       [same-drawing? (-> list? list? boolean?)]))
 
 (define (display-difference was now area)
   ;; dx, dy: where the lists' origin is in area's coordinates. clip: what the groups around them leave
@@ -75,4 +76,6 @@
     [((vector 'opacity o x y w h a) (vector 'opacity o x y w h b)) (same-list? a b)]
     [((vector 'translate x y a) (vector 'translate x y b)) (same-list? a b)]
     [(_ _) (equal? p q)]))
+;; Whether two lists draw the same, as far as can be told without drawing.
+(define (same-drawing? a b) (or (eq? a b) (same-list? a b)))
 (define (same-list? a b) (and (= (length a) (length b)) (andmap same? a b)))

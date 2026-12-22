@@ -1,6 +1,7 @@
 #lang racket/base
-;; Paper size on macOS: the current locale's region (System Settings > General > Language & Region),
-;; through CoreFoundation, so no AppKit and no print system is loaded. The region's country decides
+;; Paper size on macOS. First the print system's default (System Settings > Printers & Scanners > Default paper size), from
+;; PrintCore, which is what a print panel starts with; it is C and loads no AppKit. Without it, the current locale's region
+;; (System Settings > General > Language & Region), through CoreFoundation. The region's country decides
 ;; by CLDR's list; a locale with no country falls back on its measurement system ("U.S." is Letter).
 (require (rename-in racket/contract/base [-> c->]) ffi/unsafe "../paper.rkt")
 (provide (contract-out [macos-paper-backend (c-> paper-backend?)]))
@@ -29,7 +30,30 @@
        (let ([loc (CFLocaleCopyCurrent)])
          (begin0 (cf-string->string (CFLocaleGetValue loc key)) (CFRelease loc)))))
 
-(define (macos-paper-size)
+;; ---- PrintCore ------------------------------------------------------------------------------
+(define print-core (ffi-lib "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices" #:fail (lambda () #f)))
+(define-syntax-rule (define-pm name type)
+  (define name (and print-core (get-ffi-obj (symbol->string 'name) print-core type (lambda () #f)))))
+(define-cstruct _PMRect ([top _double] [left _double] [bottom _double] [right _double]))
+;; each answers an OSStatus, 0 for done
+(define-pm PMCreateSession (_fun (out : (_ptr o _pointer)) -> (status : _int32) -> (and (zero? status) out)))
+(define-pm PMCreatePageFormat (_fun (out : (_ptr o _pointer)) -> (status : _int32) -> (and (zero? status) out)))
+(define-pm PMSessionDefaultPageFormat (_fun _pointer _pointer -> _int32))
+(define-pm PMGetUnadjustedPaperRect (_fun _pointer (out : (_ptr o _PMRect)) -> (status : _int32) -> (and (zero? status) out)))
+(define-pm PMRelease (_fun _pointer -> _int32))
+
+(define (print-system-size)
+  (define session (and PMCreateSession PMCreatePageFormat PMSessionDefaultPageFormat PMGetUnadjustedPaperRect PMRelease (PMCreateSession)))
+  (define page (and session (PMCreatePageFormat)))
+  (define paper (and page (zero? (PMSessionDefaultPageFormat session page)) (PMGetUnadjustedPaperRect page)))
+  (define-values (w h)
+    (if paper (values (- (PMRect-right paper) (PMRect-left paper)) (- (PMRect-bottom paper) (PMRect-top paper))) (values 0 0)))
+  (when page (PMRelease page))
+  (when session (PMRelease session))
+  (and (positive? w) (positive? h) (paper-size-from-points w h)))
+
+(define (macos-paper-size) (or (print-system-size) (region-paper-size)))
+(define (region-paper-size)
   (define country (locale-value "kCFLocaleCountryCode"))
   (cond
     [country (country-paper-size country)]

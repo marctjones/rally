@@ -23,7 +23,7 @@
 ;; to a move over the window reaches GDK when it comes, and a drop is finished with what the driver then did.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/math (only-in "../../private/drawing-backend.rkt" frame-wide frame-high frame-scale frame-pointer frame-stride)
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/schedule
-         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "ffi.rkt" "drag.rkt")
+         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) (only-in "../../clipboard.rkt" text-clipboard) "ffi.rkt" "drag.rkt")
 (provide (contract-out [gtk-backend backend?]
                        [gtk-available? (c:-> (or/c #t string?))]
                        [gtk-window-widget (c:-> any/c any/c)]
@@ -1008,7 +1008,6 @@
            close! request-frame! set-input-rect! set-input-enabled!
            (lambda (gw menus) (void))
            attach-accessibility
-           set-clipboard-text!
            (lambda () look)
            choose-file!
            ask-choice!
@@ -1019,8 +1018,9 @@
                (call-as-atomic (lambda ()
                                  (for ([area (in-list (cons (gwin-area gw) (map gpop-area (gwin-popups gw))))])
                                    (gtk_widget_set_cursor_from_name area (symbol->string shape)))))))
-           request-clipboard-text!
            window-place to-front! begin-drag! answer-drag!
            (popup-surfaces popup-room popup-open! popup-place! (lambda (p) (values (car (gpop-at p)) (cdr (gpop-at p))))
                            popup-present! popup-close!)
-           #f #f resize! set-secure-input!))
+           #f #f resize! set-secure-input!
+           ;; plain text only; the other forms: rally #43's follow-up for GTK
+           (list (text-clipboard set-clipboard-text! request-clipboard-text!))))

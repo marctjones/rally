@@ -29,7 +29,13 @@
 ;; with it, a constructor's, made from the constructor (constructor-entry), or a structure's that has it as a field. A module
 ;; is documented when the manual has a defmodule for it: the six public modules (rally #333; rally itself is main.rkt), and
 ;; those that are not public. The text model's names, which rally/editor also gives, have their entries in its own manual.
-(define rally-source (file->string rally-manual))
+;; The manual's own text and that of each file it includes, which is where a newer chapter is.
+(define rally-source
+  (let ([main (file->string rally-manual)])
+    (define-values (folder _name _dir?) (split-path rally-manual))
+    (apply string-append main
+           (for/list ([file (in-list (regexp-match* #rx"@include-section[[]\"([^\"]+)\"[]]" main #:match-select cadr))])
+             (file->string (build-path folder file))))))
 (define src (string-append rally-source (file->string rally-text-manual)))
 (define documented (cons "main" (regexp-match* #rx"@defmodule[[]rally/([^]]+)[]]" rally-source #:match-select cadr)))
 (define (read-at i) (with-handlers ([exn:fail:read? (lambda (e) #f)]) (read (open-input-string (substring src i)))))
