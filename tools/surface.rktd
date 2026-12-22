@@ -112,7 +112,7 @@
   ("host/window.rkt" "^(run-host-step!|window-run-frame!|wait-for-answer)$" rally/test settled)
   ("host/window.rkt" "^(set-event-wrapper!|current-host)$" internal)
   ;; a root: an application focuses and asks for the root; the rest is for element authors and tests
-  ("root.rkt" "^(root-focus!|root-focused|element-root-of|root[?])$" rally rally/element rally/test settled)
+  ("root.rkt" "^(root-focus!|root-focused|root-element|element-root-of|root[?])$" rally rally/element rally/test settled)
   ("root.rkt" "^(root-accessibility-dirty[?]|set-root-accessibility-dirty[?]!|all-roots|set-context-menu-maker!|root-set-drag-out!)$" internal)
   ;; an element: what an application uses of one
   ("element.rkt" "^(while-attached!|element[?]|property|set-property!|inputs|element-children|set-children!|append-child!|insert-child!|remove-child!|invalidate!)$" rally rally/element settled)

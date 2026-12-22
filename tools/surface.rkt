@@ -51,7 +51,7 @@
 
 ;; A public module this tool wrote says so on its first line.
 (define marker ";; Written by tools/surface.rkt from tools/surface.rktd")
-(define (generated? p) (call-with-input-file p (lambda (in) (read-line in) (equal? (read-line in) marker))))
+(define (generated? p) (call-with-input-file p (lambda (in) (read-line in 'any) (equal? (read-line in 'any) marker))))
 
 (struct export (module name origin syntax?) #:transparent)
 
