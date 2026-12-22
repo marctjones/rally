@@ -122,8 +122,9 @@
                      (if j (cons j acc) acc))))]
         [else (loop (cdr cs) acc)])))
   (unless (null? updated)
-    (define before (hash-ref data 'row-views-stale '()))
-    (hash-set! data 'row-views-stale (if (or (eq? updated #t) (eq? before #t)) #t (append updated before))))
+    (hash-update! data 'row-views-stale
+                  (lambda (before) (if (or (eq? updated #t) (eq? before #t)) #t (append updated before)))
+                  '()))
   (define (follow i) (for/fold ([i i]) ([c (in-list changes)]) (and i (index-after i c))))
   (define top
     (for/fold ([t (hash-ref data 'top 0)]) ([c (in-list changes)])
@@ -620,7 +621,8 @@
        (hash-set! (element-data el) 'row-watch? #t)
        (watch-properties! el '(selected) (lambda () (when (property el 'row) (invalidate! el '(measure))))))
      (place-row-views! el make (size-w s) (size-h s))]
-    [(pair? (element-children el)) (hash-remove! (element-data el) 'row-views) (set-children! el '())])
+    [(pair? (element-children el)) (hash-remove! (element-data el) 'row-views) (set-children! el '())]
+    [else (void)])
   s)
 
 (define (place-row-views! el make w h)

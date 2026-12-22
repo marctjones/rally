@@ -176,7 +176,8 @@
   (define s (element-semantics el))
   (define bounds (element-absolute-bounds el))
   (define vnodes (let ([f (element-type-rows t)]) (if f (f el) '())))
-  (define rows (let ([on? (element-enabled? el)]) (map (lambda (v) (virtual el bounds v on?)) vnodes)))
+  (define on? (element-enabled? el))
+  (define rows (map (lambda (v) (virtual el bounds v on?)) vnodes))
   ;; a child that shows a row (a vnode's #:element) is under its row's node, and not a node beside the rows
   (define in-rows (filter values (map virtual-node-element vnodes)))
   (define kids
