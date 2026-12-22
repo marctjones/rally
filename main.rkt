@@ -54,7 +54,7 @@
  (only-in "item-source.rkt" item-source? list-source rows? tree-source)
  (only-in "items.rkt" gen:items items->list items-append! items-arriving items-change items-change-at items-change-count items-change-kind items-change-to items-change? items-changes-since items-count items-filter items-index-after items-insert! items-map items-move! items-ref items-remove! items-reset! items-revision items-set! items-sort items-touch! items? mutable-items mutable-items-treelist mutable-items?)
  (only-in "keys.rkt" current-key-os default-text-keymap key-spec/c)
- (only-in "layout.rkt" auto column column? fr fr-weight fr? grid grid-type grid? px row row? stack stack-type stack? wrap-row wrap-row-type wrap-row?)
+ (only-in "layout.rkt" auto column column? fr fr-weight fr? grid grid-type grid? overflowing-elements px row row? stack stack-type stack? wrap-row wrap-row-type wrap-row?)
  (only-in "live.rkt" run-live)
  (only-in "menu-bar.rkt" bar-menu menu-bar menu-separator? shortcut->string)
  (only-in "motion.rkt" cubic-bezier cubic-bezier? easing/c spring transition transition?)
@@ -477,6 +477,7 @@
  open-document-window
  open-inspector
  open-window
+ overflowing-elements
  pages->pdf
  paginate
  parse-number
