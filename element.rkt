@@ -9,7 +9,7 @@
  (only-in "controls/base.rkt" control-procedure draw-box! draw-focus-ring! draw-part! draw-text-in! element-look focused? look-properties look-ref ring-overflow)
  (only-in "controls/simple.rkt" draw-check-mark! draw-radio-mark! draw-switch-mark! draw-text! text-type)
  (only-in "cursor.rkt" cursor/c)
- (only-in "drag.rkt" arriving-drag-data drag drag-actions drag-data drag-data-clip drag-data-files drag-data-forms drag-data-text drag-data-value drag-data? drag-dragged drag-on-end drag-preview drag-within-window? drag? drop-action/c drop-event drop-event-action drop-event-actions drop-event-data drop-event-mods drop-event-x drop-event-y drop-event? drop-target drop-target-on-drop drop-target-on-leave drop-target-over drop-target? request-drag-data)
+ (only-in "drag.rkt" drag drag-actions drag-data drag-data-files drag-data-forms drag-data-text drag-data-value drag-data? drag-dragged drag-on-end drag-preview drag-within-window? drag? drop-action/c drop-event drop-event-action drop-event-actions drop-event-data drop-event-mods drop-event-x drop-event-y drop-event? drop-target drop-target-on-drop drop-target-on-leave drop-target-over drop-target? request-drag-data)
  (only-in "elements/button.rkt" button-type)
  (only-in "elements/dock.rkt" dock-tab-type dock-type)
  (only-in "elements/grid-view.rkt" grid-view-type)
@@ -74,7 +74,6 @@
  add-state!
  append-child!
  apply-style!
- arriving-drag-data
  button-type
  call-with-clipboard-text
  call-with-theme
@@ -127,7 +126,6 @@
  drag
  drag-actions
  drag-data
- drag-data-clip
  drag-data-files
  drag-data-forms
  drag-data-text
