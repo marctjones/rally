@@ -4266,6 +4266,38 @@ or over none when a backend is given. @racket[on-done] gets the answer, or @rack
 clipboard's text without waiting for it: @racket[on-text] is called once with the text, or @racket[#f] when the clipboard
 holds none, at once or later from the host's loop. A paste uses it.}
 
+@subsection[#:tag "three-backends"]{The backends for macOS, Linux and Windows}
+What each system's backend is made with, what it needs, and where it does less than another. Its modules load only on its
+own system, when the host is chosen, so they have no entries here: a program gets them through
+@racketmodname[rally/host/window], and its @racket[current-host] says which one it has.
+
+@tabular[#:style 'boxed #:sep @hspace[2] #:row-properties '(bottom-border ())
+(list (list @bold{} @bold{macOS} @bold{Linux} @bold{Windows})
+      (list "Host" @racket['cocoa] @racket['gtk] @racket['win32])
+      (list "Made with" "AppKit" "GTK 4, on Wayland or X11" "user32 and gdi32")
+      (list "Menu bar" "the system's own" "drawn by Rally" "drawn by Rally")
+      (list "File dialogs and alerts" "sheets on the window" "GTK's" "Windows' own")
+      (list "Input methods" "in the text" "in the text" "in the text")
+      (list "Accessibility" "VoiceOver, by Rally's own bridge" "AT-SPI, by AccessKit" "UI Automation, by AccessKit"))]
+
+@bold{macOS.} It needs nothing that is not part of the system.
+
+@bold{Linux.} It needs GTK 4.10 or later. Scales such as 125% are exact from GTK 4.12; before that, the desktop scales a picture
+drawn at a whole number. The desktop decides where a window goes: Rally can ask for no position and is told none. GTK does not
+say what panels cover, so the @racket[work] area of a @racket[host-screen] is the whole display. Light and dark come from the desktop's
+settings portal, and without one the mode is light. GTK 4 cannot share a process with GTK 3, which
+@tt{racket/gui} uses.
+
+@bold{Windows.} It is for Windows 10 and 11. A window's scale follows the display it is on.
+A window has an icon of its own there, given as @racket[#:icon].
+
+On Linux and Windows a screen reader needs the library in @filepath{native/rally-accesskit}, which
+@exec{cargo build --release} makes in that folder. Without it the program runs as usual, and @racket[accesskit-available?] says
+what is missing.
+
+With @envvar{RALLY_NO_ACTIVATE} set to @tt{1}, a program on macOS or Windows opens its windows without taking the keyboard from the
+one in front. It is for tests.
+
 @subsection{The test backend}
 @defmodule[rally/host/native/test-backend]
 A backend whose windows are only records. It shows that the driver needs nothing more than the interface, and lets a test play
