@@ -651,13 +651,19 @@
   (define-values (_x w) (text-column el))
   (define-values (_w line) (text-size "0" (font el)))
   (values (and (property el 'wrap?) (max 1 (/ w (digit el)))) (/ (view-height el) (* line (property el 'line-spacing)))))
+;; Whether some of the text is above what the view shows, and whether some is below it.
+(define (above-and-below el f rows)
+  (define s (view el))
+  (values (or (> (text-view-state-top s) 0) (> (text-view-state-offset s) 0))
+          (and (pair? rows)
+               (or (flow-row-after f (car (last rows)))
+                   (> (+ (cdr (last rows)) (flow-row-height (car (last rows)))) (add1 (rect-h (element-bounds el)))))
+               #t)))
 ;; The thumb's top and height, or #f when all of the text is in view.
 (define (bar-place el [f (flow-of el)] [rows (rows-in-view el f)])
   (define h (rect-h (element-bounds el)))
-  (define below? (and (pair? rows)
-                      (or (flow-row-after f (car (last rows))) (> (+ (cdr (last rows)) (flow-row-height (car (last rows)))) (add1 h)))))
+  (define-values (above? below?) (above-and-below el f rows))
   (define s (view el))
-  (define above? (or (> (text-view-state-top s) 0) (> (text-view-state-offset s) 0)))
   (cond
     [(and (> h 30) (or above? below?))
      (define-values (row-length visible) (reckoning el))
@@ -712,12 +718,23 @@
      (put! el 'view (struct-copy text-view-state (view el) [preedit #f]))
      (invalidate! el '(arrange paint)) #f]
     [else #f]))
+;; How far a text that does not wrap is scrolled sideways at most: to the end of the widest row in view, or as far as it is.
+(define (max-scroll-x el f)
+  (define-values (_x w) (text-column el))
+  (for/fold ([most (text-view-state-scroll-x (view el))]) ([r+y (in-list (rows-in-view el f))])
+    (max most (- (flow-row-width (car r+y)) w))))
+;; The ways a finger scrolls the text now; any other way it selects.
+(define (pans el)
+  (define f (flow-of el))
+  (define-values (above? below?) (above-and-below el f (rows-in-view el f)))
+  (append (if (or above? below?) '(y) '())
+          (if (and (not (property el 'wrap?)) (> (max-scroll-x el f) 0)) '(x) '())))
 (define (wheel! el e)
   (define s (text-view-state-of el))
   (define moved (view-scroll s (flow-of el) (* wheel-step (wheel-event-dy e)) (view-height el)))
   (set-view! el #:reveal? #f
              (if (property el 'wrap?) moved
-                 (struct-copy text-view-state moved [scroll-x (max 0 (+ (text-view-state-scroll-x moved) (* wheel-step (wheel-event-dx e))))])))
+                 (struct-copy text-view-state moved [scroll-x (max 0 (min (max-scroll-x el (flow-of el)) (+ (text-view-state-scroll-x moved) (* wheel-step (wheel-event-dx e)))))])))
   #t)
 
 ;; ---- zooming (#384) ---------------------------------------------------------------------------------
@@ -1214,6 +1231,7 @@
   #:paint paint
   #:paint-over paint-overlay
   #:on-event on-event
+  #:pans pans
   #:edits edits-of
   #:drag drag-of
   #:drop drop-of

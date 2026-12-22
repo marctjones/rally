@@ -165,7 +165,7 @@
   ("controls/" "-type$" rally rally/element may-change)
   ("layout.rkt" "^(grid|stack|wrap-row)-type$" rally rally/element may-change)
   ("layout.rkt" "^wrap-row" rally may-change)
-  ("layout.rkt" "^(natural-size|layouts-run)$" internal)
+  ("layout.rkt" "^(natural-size|layouts-run|overflowing-elements)$" internal)
   ("theme.rkt" "^(same-theme[?]|theme-material)$" internal)
   ("font.rkt" "^(weight|slant)/c$" internal)
   ("color.rkt" "^color-string[?]$" internal)
