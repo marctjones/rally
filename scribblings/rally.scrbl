@@ -5222,6 +5222,11 @@ what is missing.
 With @envvar{RALLY_NO_ACTIVATE} set to @tt{1}, a program on macOS or Windows opens its windows without taking the keyboard from the
 one in front. It is for tests.
 
+While the edge of a window is dragged or a native menu is open, macOS and Windows run a loop of their own, and Rally keeps
+timers and threads running inside it, by a way that Racket does not document. With @envvar{RALLY_NO_TURNS} set to @tt{1} it does
+not: they stand still until the person lets go, and the content keeps its last frame. Set it when a program fails in such a moment,
+and report that.
+
 @subsection{The test backend}
 @defmodule[rally/host/native/test-backend]
 
