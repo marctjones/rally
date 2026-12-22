@@ -1,6 +1,6 @@
 #lang scribble/manual
 @(require scribble/example "constructor-entry.rkt"
-          (for-label rally/words rally/edit-menu racket/base racket/contract/base (only-in racket/list first) racket/draw racket/treelist racket/generic
+          (for-label rally/words rally/edit-menu racket/base racket/contract/base (only-in racket/list first) racket/draw racket/treelist racket/generic racket/set
                      rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/controls/base
                      rally/element rally/subscribe rally/controls/task-view rally/semantics
                      rally/accessibility rally/style rally/theme rally/theme/default rally/geom rally/gfx rally/view
@@ -1987,6 +1987,70 @@ changes (@racket[items-set!], @racket[items-touch!]) only its row is asked for a
 what in the row can be acted on (a button, a field) is told under the row. A menu, a tab strip, a list
 with separators and one with @racket[#:columns] draw their own rows and refuse @racket[row].
 
+With @racket[#:selection 'many] several rows can be chosen (rally #218). @racket[#:selected] stays what it is with
+@racket['one]: the key of the current row, the one the keyboard moves and assistive technology calls active.
+@racket[#:selected-keys] is the immutable set of the keys of the rows chosen, and @racket[#:on-select-keys] hears the
+new set; given a signal the set is the application's, and changes only when it sets it. A click chooses one row. The
+shortcut modifier (Command on macOS, Control elsewhere) with a click adds a row or takes it away. Shift with a click, an
+arrow, Page Up or Down, Home or End chooses the rows from the anchor to that row, the anchor being the row last
+clicked, added or taken away. The shortcut modifier with A chooses every row that can be chosen, and Space adds or takes
+away the current row. A press on one of several chosen rows leaves them chosen until its click, so that
+@racket[#:drag-row] can give them all. A row is drawn selected, and told so to @racket[#:row]'s function and to
+assistive technology, when it is in the set. The list changes the set only by these gestures, and never adds a row that cannot be
+chosen. A key stays in the set when its row is hidden by a closed branch or a search, or goes: an application that
+hides rows decides whether they stay chosen. With no anchor yet, a range is from the current row. Select All from a
+menu (an action with @racket[#:edit 'select-all]) reaches a list of several that has the focus. Choosing all reads
+every row's key (a third of a second for 100,000). A menu, a tab strip and a list with separators choose one, and
+refuse @racket['many].
+
+@(ev '(require racket/set))
+@examples[#:eval ev
+(define picked (signal (set "b")))
+(define several
+  (list-view #:source (list-source '("a" "b" "c" "d")) #:row-height 20 #:selection 'many
+             #:selected-keys picked #:on-select-keys (lambda (keys) (signal-set! picked keys))))
+(define several-window (make-headless several #:width 200 #:height 100 #:theme light-theme))
+(code:comment "a click on a, then Shift with Down twice")
+(void (headless-click! several-window 30 10)
+      (headless-key! several-window 'down #:mods '(shift))
+      (headless-key! several-window 'down #:mods '(shift)))
+(sort (set->list (signal-peek picked)) string<?)
+(property several 'selected)]
+
+A list with @racket[#:columns] can be sorted by a press on a heading (rally #219). The application sorts; the list
+tells the press and shows the mark. @racket[#:on-sort] is called with the column's index and @racket['ascending] or
+@racket['descending] when a heading is clicked: the sorted column's heading asks for the other direction, another's for
+@racket['ascending]. @racket[#:sorted] is @racket[#f] or @racket[(cons column direction)], what the rows are sorted by
+now, and puts a mark after that heading. The list keeps no order of its own: the application sets @racket[#:sorted]
+from what it hears, and sorts with @racket[items-sort] under the source, its order a signal. With @racket[#:on-sort]
+each heading is told to assistive technology as a @racket['column-header] that can be pressed, the sorted one with the
+state @racket['sorted-ascending] or @racket['sorted-descending].
+
+When its data changes by more than it can tell (a search over many rows, another order, any change under a tree), the
+list finds the reader's place again from the rows that were in view. When those still there are in the order they
+had, the order was kept, and the first of them stays where it was on screen. In another order, as after a sort, the
+selected row stays where it was on screen if it was in view; otherwise the list stays as far down as it was. A list
+at its start stays at its start.
+
+@examples[#:eval ev
+(define fruit-order (signal #f))
+(define fruit-less?
+  (signal-map (lambda (by) (cond [(not by) (lambda (a b) #f)]
+                                 [(eq? (cdr by) 'ascending) string<?]
+                                 [else string>?]))
+              fruit-order))
+(define fruit-sorted (items-sort fruit-less? (vector "pear" "apple" "fig")))
+(define by-heading
+  (list-view #:columns '(("Fruit" #f)) #:row-height 20
+             #:source (list-source fruit-sorted)
+             #:sorted fruit-order
+             #:on-sort (lambda (column direction) (signal-set! fruit-order (cons column direction)))))
+(define fruit-window (make-headless by-heading #:width 200 #:height 100 #:theme light-theme))
+(code:comment "a click on the heading")
+(void (headless-click! fruit-window 30 10))
+(signal-peek fruit-order)
+(items->list fruit-sorted)]
+
 @examples[#:eval ev
 (define tasks (mutable-items '("Write" "Send")))
 (define todo
@@ -2227,9 +2291,8 @@ sorted or added to. Nothing is computed until something reads the result, and th
 @racket[keep?] says yes to. An insert asks @racket[keep?] of the new items only, and one that keeps none is no change;
 an update that makes an item kept is an insert, and one that drops it a remove. @racket[keep?] may be a signal of a
 procedure (the text of a search field, mapped): when it changes every item is asked once, and what left and what came
-is told as removes and inserts, or, past 128 of them, as "read it all again". A list view then looks for the row that
-was at its top by its key, so a search leaves the reader where they were when that row is still there; the selection,
-a key, is kept in either case. A @racket[keep?] that raises leaves the result to be made again at the next read.
+is told as removes and inserts, or, past 128 of them, as "read it all again". A list view then finds the reader's place
+again from the rows that were in view: see @racket[list-view]. The selection, a key, is kept in either case. A @racket[keep?] that raises leaves the result to be made again at the next read.
 
 @examples[#:eval ev
 (define numbers (mutable-items '(1 2 3 4)))
