@@ -23,10 +23,15 @@
 ;;   (menu-command-check c)                    #f for a plain command, else 'off or 'on
 ;;   (submenu label item ... #:enabled? e)  a menu inside a menu (File > Open Recent), to any depth: its
 ;;       items are what a menu's are. One that is not enabled shows and does not open.
+;;       An entry of either may also be a signal of a list of entries, which the bar follows: the recent files.
 ;;   menu-separator
 ;;   (menu-bar-commands mb)                    mb with each action as the command it is now: its title,
 ;;       its shortcuts, whether it is enabled, its check and its icon. Hosts and the drawn bar show this; inside a computed
 ;;       signal it follows the actions' enabled? signals (host/window.rkt keeps a shown bar current so)
+;;   (menu-bar-with-application mb settings about own-menu?)
+;;                                             mb with the application's Settings and About, actions or #f, where a system
+;;       expects them. own-menu?: the system has a menu of the application's, which shows them, so mb is without them.
+;;       Otherwise each is left where mb has it, or else Settings ends the first menu and About is in a Help menu at the end
 ;;   (action->command a)                       one action as a command
 ;;   (bar-items-commands items)                every command among items, those inside submenus too, in order:
 ;;       those of a submenu that is off are left out
@@ -51,6 +56,7 @@
 ;;   (shortcut-matches? s key mods #:os os) -> whether a key-down of key with mods is shortcut s
 (require racket/contract/base racket/list racket/string
          (only-in "action.rkt" action action? action-title action-keys action-offered? action-ready? action-edit edits/c action-check-now action-icon)
+         (only-in "signal.rkt" signal? signal-ref)
          (only-in "icon.rkt" icon-name?) (only-in "words.rkt" word)
          (only-in "keys.rkt" os/c current-key-os key/c key-spec/c key-chord pressed-chord key-mods-on))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
@@ -67,6 +73,7 @@
   [bar-items-flat (-> (listof menu-entry?) (listof menu-entry?))]
   [menu-entry? (-> any/c boolean?)]
   [menu-bar-commands (-> menu-bar*? menu-bar*?)]
+  [menu-bar-with-application (-> menu-bar*? (or/c #f action?) (or/c #f action?) boolean? menu-bar*?)]
   [menu-command-ready? (-> menu-command*? edits/c boolean?)]
   [menu-bar-ready (-> menu-bar*? edits/c menu-bar*?)]
   [action->command (-> action? menu-command*?)]
@@ -99,7 +106,7 @@
 ;; a submenu's items are checked too: controls/menu.rkt makes the same struct around its own entries, which
 ;; are not a bar's
 (define (menu-entry? v)
-  (or (action? v) (menu-command*? v) (menu-separator? v)
+  (or (action? v) (menu-command*? v) (menu-separator? v) (signal? v)
       (and (submenu*? v) (andmap menu-entry? (submenu*-items v)))))
 (define (menu-command label action #:shortcut [shortcut #f] #:enabled? [enabled? #t] #:checked? [checked? #f]
                       #:checkable? [checkable? #f] #:icon [icon #f])
@@ -129,20 +136,46 @@
                (bar-menu* (bar-menu*-label m) (ready (bar-menu*-items m))))))
 (define (menu-bar-commands mb)
   (define (has-action? items)
-    (for/or ([i (in-list items)]) (or (action? i) (and (submenu*? i) (has-action? (submenu*-items i))))))
+    (for/or ([i (in-list items)]) (or (action? i) (signal? i) (and (submenu*? i) (has-action? (submenu*-items i))))))
   (define (as-commands items)
-    (for/list ([i (in-list items)])
-      (cond [(action? i) (action->command i)]
-            [(submenu*? i) (struct-copy submenu* i [items (as-commands (submenu*-items i))])]
-            [else i])))
+    (append* (for/list ([i (in-list items)])
+               (cond [(action? i) (list (action->command i))]
+                     [(signal? i) (as-commands (signal-ref i))]
+                     [(submenu*? i) (list (struct-copy submenu* i [items (as-commands (submenu*-items i))]))]
+                     [else (list i)]))))
   (if (for/or ([m (in-list (menu-bar*-menus mb))]) (has-action? (bar-menu*-items m)))
       (menu-bar* (for/list ([m (in-list (menu-bar*-menus mb))])
                    (bar-menu* (bar-menu*-label m) (as-commands (bar-menu*-items m)))))
       mb))
 
+(define (menu-bar-with-application mb settings about own-menu?)
+  (define ours (filter values (list settings about)))
+  (define menus (menu-bar*-menus mb))
+  (define (has? a) (for/or ([m (in-list menus)]) (and (member a (bar-menu*-items m)) #t)))
+  (cond
+    [(null? ours) mb]
+    [own-menu?
+     (menu-bar* (for*/list ([m (in-list menus)]
+                            [items (in-value (tidy (remove* ours (bar-menu*-items m))))]
+                            #:unless (and (null? items) (pair? (bar-menu*-items m))))
+                  (bar-menu* (bar-menu*-label m) items)))]
+    [else
+     (define with-settings
+       (if (and settings (pair? menus) (not (has? settings)))
+           (cons (bar-menu* (bar-menu*-label (car menus)) (append (bar-menu*-items (car menus)) (list menu-separator settings))) (cdr menus))
+           menus))
+     (menu-bar* (if (and about (not (has? about))) (append with-settings (list (bar-menu (word 'help) about))) with-settings))]))
+;; items with no separator at an end or beside another
+(define (tidy items)
+  (define kept
+    (for/fold ([kept '()]) ([i (in-list items)])
+      (if (and (menu-separator? i) (or (null? kept) (menu-separator? (car kept)))) kept (cons i kept))))
+  (reverse (if (and (pair? kept) (menu-separator? (car kept))) (cdr kept) kept)))
+
 (define (bar-items-commands items)
   (append* (for/list ([i (in-list items)])
              (cond [(menu-command*? i) (list i)]
+                   [(signal? i) (bar-items-commands (signal-ref i))]
                    [(action? i) (list (action->command i))]
                    [(submenu*? i) (if (submenu*-enabled? i) (bar-items-commands (submenu*-items i)) '())]
                    [else '()]))))
@@ -245,7 +278,7 @@
   (and s (equal? (key-chord s #:os os) (pressed-chord key mods #:os os))))
 
 (module+ test
-  (require rackunit)
+  (require rackunit (only-in "signal.rkt" signal signal-set!))
   (define mb (menu-bar (bar-menu "File" (menu-command "Open…" void #:shortcut '(meta #\o)) menu-separator
                                  (menu-command "Quit" void #:shortcut '(meta #\q)))))
   (check-equal? (length (bar-menu*-items (car (menu-bar*-menus mb)))) 3)
@@ -260,6 +293,24 @@
     (check-equal? (car items) (menu-command "&Save" save #:shortcut '((meta #\s) (f2)) #:enabled? #f))
     (check-equal? (length items) 3)
     (check-eq? (menu-bar-commands mb) mb "a bar with no action is itself"))
+
+  (test-case "an entry may be a signal of entries"
+    (define a (menu-command "A" void))
+    (define more (signal (list a)))
+    (define (now) (bar-menu*-items (car (menu-bar*-menus (menu-bar-commands (menu-bar (bar-menu "File" more menu-separator)))))))
+    (check-equal? (now) (list a menu-separator))
+    (signal-set! more '())
+    (check-equal? (now) (list menu-separator)))
+
+  (test-case "Settings and About go where the system has them"
+    (define settings (action 'settings "Settings" #:run void)) (define about (action 'about "About" #:run void))
+    (define a (menu-command "A" void))
+    (define (placed bar own-menu?)
+      (map (lambda (m) (cons (bar-menu*-label m) (bar-menu*-items m))) (menu-bar*-menus (menu-bar-with-application bar settings about own-menu?))))
+    (define both (menu-bar (bar-menu "File" a menu-separator settings) (bar-menu "Help" about)))
+    (check-equal? (placed both #t) (list (list "File" a)))
+    (check-equal? (placed both #f) (list (list "File" a menu-separator settings) (list "Help" about)))
+    (check-equal? (placed (menu-bar (bar-menu "File" a)) #f) (list (list "File" a menu-separator settings) (list "Help" about))))
 
   (test-case "a submenu holds what a menu holds, to any depth"
     (define save (action 'save "&Save" #:keys '((meta #\s)) #:run void))

@@ -112,7 +112,7 @@
 ;;       command that must have the answer before it returns; safe to call from a handler (it nests), and from another
 ;;       thread, which waits
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
-(require racket/runtime-path racket/contract/base (for-syntax racket/base) "../menu-bar.rkt" (only-in "../private/element-author.rkt" element?)
+(require racket/runtime-path racket/contract/base (for-syntax racket/base) "../menu-bar.rkt" (only-in "../action.rkt" action?) (only-in "../private/element-author.rkt" element?)
          "../signal.rkt" (only-in "../private/interface-thread.rkt" check-interface-thread)
          (only-in "service.rkt" set-host-service-source!)
          (only-in "../theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../system-look.rkt" system-look?) (only-in "../root.rkt" root? root-focus! element-root-of root-element root-edits root-add-key-hook! root-add-frame-hook! root-perform!) "native/driver.rkt" "native/test-backend.rkt"
@@ -162,6 +162,8 @@
   [window-closed? (-> native-window? boolean?)]
   [window-run-frame! (-> open/c any)]
   [set-menu-bar! (-> menu-bar*? any)]
+  [set-application-actions! (-> (or/c #f action?) (or/c #f action?) any)]
+  [front-window (-> (or/c #f native-window?))]
   [wait-for-windows (-> any)]
   [current-host-loop (parameter/c (or/c #f 'own 'stepped))]
   [call-now (-> (-> any) any)]
@@ -302,6 +304,9 @@
 ;; the bar's actions as commands, kept current: a change of an action's enabled? signal shows in every
 ;; window's bar. The signal is held here for as long as the bar is set.
 (define live-bar (signal #f))
+;; the application's Settings and About (host/application.rkt), a pair of actions or #f
+(define application-actions (signal '(#f . #f)))
+(define (set-application-actions! settings about) (signal-set! application-actions (cons settings about)))
 (define stop-following void)
 
 ;; Whether Rally draws the menu bar: on every host that has no native one it keeps
@@ -386,6 +391,11 @@
     (define now (root-edits (native-window-root w)))
     (unless (equal? now (signal-peek edits)) (call-soon (lambda () (signal-set! edits now))))))
 
+;; The window the person used last, or the oldest that is open.
+(define (front-window)
+  (define open (open-windows (backend)))
+  (cond [(memq front open) front] [(pair? open) (car open)] [else #f]))
+
 (define (set-bar! w mb)
   (define f (hash-ref frames w #f))
   (if f
@@ -395,7 +405,9 @@
   (check-interface-thread 'set-menu-bar!)
   (stop-following)
   (set! live-bar (computed (lambda ()
-                             (define commands (menu-bar-commands mb))
+                             (define ours (signal-ref application-actions))
+                             (define commands
+                               (menu-bar-commands (menu-bar-with-application mb (car ours) (cdr ours) (not (draws-menu-bar?)))))
                              (if (draws-menu-bar?) commands (menu-bar-ready commands (signal-ref edits))))))
   (set! stop-following (signal-observe! live-bar show-bar!))
   (show-bar! (signal-ref live-bar)))

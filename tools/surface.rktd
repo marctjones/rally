@@ -41,6 +41,7 @@
   ("arriving.rkt" rally may-change)        ; rows that are still being fetched (#153): new
   ("grid-source.rkt" rally settled)
   ("host/window.rkt" rally settled)
+  ("host/application.rkt" rally may-change)  ; files from the desktop, one running copy, recent files (#344): new
   ("host/documents.rkt" rally may-change)    ; New, Open, Save, copies of unsaved work (#347): new
   ("settings.rkt" rally may-change)          ; signals kept on disk (#347): new
   ("theme.rkt" rally rally/element settled)
@@ -122,6 +123,8 @@
  (names
   ;; a test keeps settings and copies in a folder of its own, and chooses how numbers are written
   ("platform-lib.rkt" "^(current-paths-backend|make-test-paths-backend|current-locale-backend|make-test-locale-backend)$" rally/test may-change)
+  ;; numbers, dates and plurals as the person writes them (#348), of rally/platform/locale: new
+  ("platform-lib.rkt" "^(current-format-locale|date-style[?]|first-day-of-week|format-date|format-number|locale-tag[?]|parse-number|plural)$" rally may-change)
   ;; never public: a struct's descriptor, the menu bar's built values
   ("*" "^struct:" internal)
   ;; an element's type is what inputs takes, so whoever gives a list's row as inputs names one (#336)
@@ -143,6 +146,9 @@
   ("gfx.rkt" "^((render|read|write)-picture|write-pdf)$" rally/draw may-change)
   ("inspector.rkt" "^(inspect-on-key!|make-window-inspector|window-inspector.*)$" internal)
   ("menu-bar.rkt" "[*]" internal)
+  ("menu-bar.rkt" "^menu-bar-with-application$" internal)
+  ("host/window.rkt" "^(set-application-actions!|front-window)$" internal)
+  ("host/application.rkt" "^headless-" rally/test may-change)
   ("menu-bar.rkt" "^menu-label-text$" rally/element may-change)   ; an action's title as it is read (#362)
   ;; windows: what only a test uses
   ("host/native/watchdog.rkt" "watchdog(\\?|-.*!)$|^make-" internal)

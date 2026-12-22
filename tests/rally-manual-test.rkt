@@ -6,6 +6,7 @@
 (require rackunit racket/list racket/class racket/file racket/runtime-path scribble/base-render scribble/html-render
          (only-in "../private/element-author.rkt" constructor?) (except-in "../tools/surface.rkt" public))
 (define-runtime-path rally-manual "../scribblings/rally.scrbl")
+(define-runtime-path application-manual "../scribblings/application.scrbl")   ; a part of it
 (define-runtime-path rally-text-manual "../rally-text/scribblings/rally-text.scrbl")
 
 ;; Whether a tag is one these two manuals have to define. A section of another manual is named with that manual, as the
