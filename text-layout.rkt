@@ -18,7 +18,8 @@
 ;; left-to-right and a right-to-left run meet, and where a line wraps, one position has two places. Its affinity
 ;; says which: 'after is beside the character after the position, 'before beside the one before it.
 (require racket/contract/base racket/list racket/promise racket/string
-         "color.rkt" "font.rkt" "geom.rkt" "gfx.rkt" (only-in (submod "gfx.rkt" recording) draw-or-record!) (only-in "text-lib.rkt" grapheme-floor grapheme-next grapheme-previous))
+         "color.rkt" "font.rkt" "geom.rkt" "gfx.rkt" (only-in (submod "gfx.rkt" recording) draw-shaped-text!) (only-in "text-lib.rkt" grapheme-floor grapheme-next grapheme-previous)
+         "private/shaped-text.rkt")
 
 (define affinity/c (or/c 'before 'after))
 (define direction/c (or/c 'auto 'ltr 'rtl))
@@ -33,7 +34,7 @@
   [styled-run? (-> any/c boolean?)]
   [styled-run-text (-> styled-run? paragraph/c)]
   [styled-run-font (-> styled-run? font?)]
-  [styled-run-ink (-> styled-run? color/c)]
+  [styled-run-ink (-> styled-run? (or/c #f color/c))]
   [styled-run-underline? (-> styled-run? boolean?)]
   [box-run? (-> any/c boolean?)]
   [make-box-run (->i ([font font?] [ink color/c] [width (>=/c 0)] [ascent real?] [descent (ascent) (>=/c (- ascent))]) [r box-run?])]
@@ -52,7 +53,7 @@
   [layout-line-baseline (-> layout-line? real?)]
   [layout-line-clusters (-> layout-line? vector?)]
   [struct text-shaper ([name symbol?]
-                       [shape (-> (listof styled-run?) (or/c #f (>=/c 0)) direction/c real? boolean?
+                       [shape (-> (listof styled-run?) (or/c #f (>=/c 0)) direction/c real?
                                   (values boolean? (listof layout-line?) any/c))]
                        [draw (-> gfx? any/c (or/c #f exact-nonnegative-integer?) real? real? (or/c #f rgba?) any)])]
   [lay-out-text (->* (text-shaper? (non-empty-listof styled-run?)) (#:width (or/c #f (>=/c 0)) #:direction direction/c #:indent real?)
@@ -77,6 +78,7 @@
                          (values [new exact-nonnegative-integer?] [side affinity/c]))]
   [current-caret-order (parameter/c (or/c 'visual 'logical))]))
 
+;; ink: a color, or #f in the runs a shaper is given that share one: each drawing names it.
 (struct styled-run (text font ink underline?) #:transparent)
 (define (make-styled-run text font ink #:underline? [underline? #f]) (styled-run text font ink underline?))
 ;; A run that is room for something else, an image or an element: one character, U+FFFC, that takes this much place and
@@ -95,13 +97,12 @@
 (define (layout-line-clusters ln) (force (layout-line-clusters* ln)))
 ;; A line of a text-layout. in-order?*: a promise of whether its clusters, from left to right, are in the text's order.
 (struct cut-line (in-order?*) #:super struct:layout-line)
-;; shape: runs, wrap width, direction, indent and whether the runs share one ink, to whether the paragraph is right to
-;; left, its lines and a handle. A handle does not hold a shared ink, so that one serves a label in every colour.
+;; shape: runs, wrap width, direction and indent, to whether the paragraph is right to left, its lines and a handle. When
+;; the runs share one ink it is #f in each, so that one handle serves a label in every colour.
 ;; draw: a surface, the handle, a line's index or #f for all, a place, and the shared ink or #f.
 (struct text-shaper (name shape draw))
-;; runs, wrap, direction, indent: what it was made from (wrap is the width it was given to wrap at, or #f). ink: the
-;; rgba all its runs share, or #f.
-(struct text-layout (text lines rtl? width height shaper handle runs wrap direction indent ink))
+;; shaped: what the shaper made, as a display list holds it (private/shaped-text.rkt). ink: the rgba all its runs share, or #f.
+(struct text-layout (text lines rtl? width height shaped ink))
 
 ;; What the arrow keys follow in text of both directions: the drawn order, as on macOS and GNOME, or the reading
 ;; order, as on Windows.
@@ -110,7 +111,8 @@
 (define (lay-out-text shaper runs #:width [width #f] #:direction [direction 'auto] #:indent [indent 0])
   (define text (string-append* (map styled-run-text runs)))
   (define ink (shared-ink runs))
-  (define-values (rtl? lines handle) ((text-shaper-shape shaper) runs width direction indent (and ink #t)))
+  (define own (for/list ([r (in-list runs)]) (run-in-ink r (and (not ink) (parse-color (styled-run-ink r))))))
+  (define-values (rtl? lines handle) ((text-shaper-shape shaper) own width direction indent))
   (define cut (for/list ([ln (in-list lines)])
                 (define clusters (delay (by-grapheme text ln)))
                 (cut-line (layout-line-from ln) (layout-line-to ln) (layout-line-x ln) (layout-line-top ln) (layout-line-width ln)
@@ -120,7 +122,7 @@
   (text-layout text cut rtl?
                (for/fold ([w 0]) ([ln (in-list cut)]) (max w (+ (layout-line-x ln) (layout-line-width ln))))
                (for/fold ([h 0]) ([ln (in-list cut)]) (max h (+ (layout-line-top ln) (layout-line-height ln))))
-               shaper handle runs width direction indent ink))
+               (shaped-text own width direction indent (text-shaper-draw shaper) handle) ink))
 ;; The rgba all runs are drawn in, or #f when they differ.
 (define (shared-ink runs)
   (define first-ink (styled-run-ink (car runs)))
@@ -128,31 +130,18 @@
        (parse-color first-ink)))
 ;; l, whose runs share one ink, in another: nothing is laid out again.
 (define (text-layout-in-ink l ink)
-  (struct-copy text-layout l [ink (parse-color ink)]
-               [runs (for/list ([r (in-list (text-layout-runs l))])
-                       (if (box-run? r)
-                           (make-box-run (styled-run-font r) ink (box-run-width r) (box-run-ascent r) (box-run-descent r))
-                           (struct-copy styled-run r [ink ink])))]))
+  (struct-copy text-layout l [ink (parse-color ink)]))
+(define (run-in-ink r ink)
+  (if (box-run? r)
+      (make-box-run (styled-run-font r) ink (box-run-width r) (box-run-ascent r) (box-run-descent r))
+      (struct-copy styled-run r [ink ink])))
 
-;; Under a recording surface (a display list), one operation of its own: the shaper draws past the surface's
-;; calls, so there is nothing else to record.
-;; What a layout says of itself in a display list, as data: all it was made from, so two that draw alike compare equal.
-(define (made-from l)
-  (list (for/list ([r (in-list (text-layout-runs l))])
-          (append (list (styled-run-text r) (styled-run-font r) (styled-run-ink r))
-                  (if (styled-run-underline? r) '(underline) '())
-                  (if (box-run? r) (list (box-run-width r) (box-run-ascent r) (box-run-descent r)) '())))
-        (text-layout-wrap l) (text-layout-direction l) (text-layout-indent l)))
-(define (draw-text-layout! g l x y)
-  (draw-or-record! g (list 'text-layout (made-from l) x y)
-                   (lambda (g) ((text-shaper-draw (text-layout-shaper l)) g (text-layout-handle l) #f x y (text-layout-ink l)))))
-;; A shaper draws a line from the left end of its baseline. Recorded as an operation of its own, as a whole layout is.
+(define (draw-text-layout! g l x y) (draw-shaped-text! g (text-layout-shaped l) #f x y (text-layout-ink l)))
+;; Shaped text draws a line from the left end of its baseline.
 (define (draw-text-layout-line! g l i x y)
   (define ln (list-ref (text-layout-lines l) i))
-  (draw-or-record! g (list 'text-layout-line (made-from l) i x y)
-                   (lambda (g)
-                     ((text-shaper-draw (text-layout-shaper l)) g (text-layout-handle l) i
-                      (+ x (layout-line-x ln)) (+ y (- (layout-line-baseline ln) (layout-line-top ln))) (text-layout-ink l)))))
+  (draw-shaped-text! g (text-layout-shaped l) i
+                     (+ x (layout-line-x ln)) (+ y (- (layout-line-baseline ln) (layout-line-top ln))) (text-layout-ink l)))
 
 ;; A shaper's clusters follow the font: a ligature (ffi) is one cluster of three characters, and an accent the font
 ;; has no joined glyph for is a cluster of its own. The caret follows the reader, so a ligature is shared out among
