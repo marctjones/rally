@@ -2,7 +2,7 @@
 ;; Undo by source (history.rkt, change.rkt, document-changes.rkt; rally #203): queues, undo past other sources'
 ;; steps, redo, groups, the limit, kinds of change other than text, and text properties. The tree itself, and changes
 ;; in the background, are in markers-test.rkt and state-test.rkt.
-(require rackunit racket/list "../main.rkt" (submod "../history.rkt" private) "gen.rkt")
+(require rackunit racket/list racket/stream "../main.rkt" (submod "../history.rkt" private) "gen.rkt")
 
 (define mine person-queue)
 (define helper (undo-queue 'helper (lambda (source) (eq? source 'helper))))
@@ -579,3 +579,17 @@
   (run-property "queues" #:runs 400 (lambda (rng run) (random-history-run rng run #:background? #f #:groups? #f)))
   (run-property "queues, groups" #:runs 300 #:seed 2 (lambda (rng run) (random-history-run rng run #:background? #f #:groups? #t)))
   (run-property "queues, background" #:runs 300 #:seed 3 (lambda (rng run) (random-history-run rng run #:background? #t #:groups? #t))))
+
+(test-case "looking back: the values on the way to the current one, and where a step's text is now"
+  (define (typed s source at str) (state-dispatch s (make-transaction s #:changes (list (list at at str)) #:annotations (list (cons source-annotation source)))))
+  (define s0 (make-editor-state "" #:extensions (list (history-extension #:queues (list (undo-queue 'all (lambda (_) #t)))))))
+  (define s (typed (typed (typed s0 'person 0 "abc") 'helper 1 "XY") 'person 0 "- "))
+  (check-equal? (history-path (state-history s)) '(3 2 1 0))
+  (define past (for/list ([m (in-stream (state-past s))]) m))
+  (check-equal? (map moment-step past) '(3 2 1 0))
+  (check-equal? (map (lambda (m) (editor-state-string (moment-value m))) past) '("- aXYbc" "aXYbc" "abc" ""))
+  (check-equal? (map (lambda (m) (and (moment-back m) (change-places (moment-back m)))) past) '(((0 . 2)) ((1 . 3)) ((0 . 3)) #f))
+  (check-eq? (moment-value (car past)) s)
+  (check-equal? (change-places (undo-plan-change (state-undo-plan s 2))) '((3 . 5)))
+  (check-equal? (change-places (undo-plan-change (state-undo-plan s 1 #:dependents 'only))) '((2 . 3) (5 . 7)))
+  (check-equal? (change-places (changes-single 5 2 2 "x")) '((2 . 2))))

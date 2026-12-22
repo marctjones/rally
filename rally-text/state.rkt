@@ -25,7 +25,7 @@
 ;; - Undo is an ordinary extension (history-extension): a field holding the undo tree, and
 ;;   undo-transaction / redo-transaction, which build transactions like any command's. Whose step a
 ;;   transaction is, its source annotation says; the extension's queues say which sources are kept.
-(require racket/list "rope.rkt" "changes.rkt" "markers.rkt" "properties.rkt" "decorations.rkt" "history.rkt" "change.rkt" "document-changes.rkt")
+(require racket/list racket/stream "rope.rkt" "changes.rkt" "markers.rkt" "properties.rkt" "decorations.rkt" "history.rkt" "change.rkt" "document-changes.rkt")
 (provide editor-state? make-editor-state editor-state-text editor-state-selection editor-state-properties
          editor-state-length editor-state-string state-field-ref state-reconfigure
          state-field state-field? state-field-name
@@ -40,7 +40,7 @@
          apply-transaction state-dispatch state-dispatch/filtered state-filter
          set-property-effect remove-property-effect
          history-extension history-field undo-transaction redo-transaction undo-at-transaction state-history
-         history-boundary-transaction)
+         history-boundary-transaction state-undo-plan state-past)
 
 ;; ---- extensions -----------------------------------------------------------------------------------
 
@@ -296,6 +296,18 @@
 ;; A transaction that undoes the step id, for the person unless another source is given, or #f (history-undo-at).
 (define (undo-at-transaction s id #:dependents [dependents 'refuse] #:source [source 'person])
   (move-transaction 'undo-at-transaction s (lambda (h d) (history-undo-at h d id #:dependents dependents #:source source)) 'undo))
+;; What undo-at-transaction would do, before it is done (history-undo-plan).
+(define (state-undo-plan s id #:dependents [dependents 'refuse])
+  (history-undo-plan (history-of 'state-undo-plan s) (state-document s) id #:dependents dependents))
+;; The states on the way to s, newest first, as moments (history-past). An earlier one is to look at: it has the text, the
+;; properties and s's fields and providers as they start with those, but an empty history, and no filters or listeners.
+(define (state-past s)
+  (define looking (struct-copy config (editor-state-config s) [filters '()] [listeners '()]))
+  (define (look-at d)
+    (init-fields (editor-state (document-text d) (selection-cursor 0) (document-properties d) (hasheq) looking) (config-fields looking) (hasheq)))
+  (define now (state-document s))
+  (for/stream ([m (in-stream (history-past (history-of 'state-past s) now))])
+    (struct-copy moment m [value (if (eq? (moment-value m) now) s (look-at (moment-value m)))])))
 ;; A transaction that redoes the queue's step last undone (or child, another branch), or #f.
 (define (redo-transaction s [child #f] #:queue [q #f])
   (move-transaction 'redo-transaction s (lambda (h d) (history-redo h d child #:queue q)) 'redo))

@@ -1333,7 +1333,10 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   a character; `keyed-set` and `keyed-remove` for hashes by path, where the later of two settings stands; `value-change` for
   anything as a whole, undone in order; `parts-change` for several of these side by side, such as a table's rows and cells.
   A dock layout is a whole value, and `dock-drag` gives the edits of one drag their group.
-- Next: the history list element (#206).
+- **Looking back**: `change-places` of an `undo-plan-change` says where a step's text is now, so nothing is stored for it.
+  `history-past` is a lazy stream of the values on the way to the current one, each worked out from the one after it.
+  In `rally-kit`: `history-list` with its Undo button and `history-marks` for the text (#206), and `history-slider` over
+  `history-past` (#362).
 
 ### C2. The dock (#124, as amended)
 
