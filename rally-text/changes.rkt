@@ -31,7 +31,7 @@
 (provide changes? changes changes-single changes-empty
          changes-between changes-alike? changes-length changes-new-length changes-empty?
          changes-apply changes-invert changes-compose changes-compose* changes-compose-undo changes-rebase
-         changes-map-pos changes-touches? changes-replacements changes-sections
+         changes-map-pos changes-touches? changes-depend? changes-replacements changes-sections
          prop:mapped (struct-out rep))
 
 ;; What a struct that change sets carry along (markers.rkt's selection) says of itself: how, given it and one.
@@ -58,6 +58,7 @@
    (define (change-rebase a b [back #f]) (if (changes? b) (changes-rebase a b) (values #f #f)))
    (define (change-compose a b [undone #f])
      (and (changes? b) (if undone (changes-compose-undo a b undone) (changes-compose a b))))
+   (define (change-depends? c back) (and (changes? back) (changes-depend? c back)))
    (define (change-joins? a b) (and (changes? b) (changes-alike? a b)))
    (define (change-empty? c) (changes-empty? c))
    (define (change-map-selection c sel) (if (mapped? sel) ((mapped-ref sel) sel c) sel))])
@@ -433,3 +434,19 @@
 ;; Whether pos is inside, or at an edge of, a range c replaces.
 (define (changes-touches? c pos)
   (for/or ([r (in-list (changes-replacements c))]) (<= (car r) pos (cadr r))))
+
+;; Whether c builds on what `back`, a change of the same document, takes back: it deletes some of what back deletes (what
+;; was put in), types inside that, or deletes the text on both sides of a place where back only puts text in again.
+;; What c types at the edge of either does not count.
+(define (changes-depend? c back)
+  (define (meets? x y from to)
+    (cond [(and (< x y) (< from to)) (< (max x from) (min y to))]
+          [(< from to) (< from x to)]
+          [(< x y) (< x from y)]
+          [else #f]))
+  (let loop ([cs (changes-replacements c)] [bs (changes-replacements back)])
+    (cond
+      [(or (null? cs) (null? bs)) #f]
+      [(meets? (caar cs) (cadar cs) (caar bs) (cadar bs)) #t]
+      [(< (cadar cs) (cadar bs)) (loop (cdr cs) bs)]
+      [else (loop cs (cdr bs))])))

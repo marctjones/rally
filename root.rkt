@@ -52,9 +52,9 @@
 ;; t is a theme value (theme.rkt) or a thunk giving one (an application's source that follows light
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
-(require racket/class racket/contract/base racket/list (only-in "color.rkt" rgba-alpha) "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "drag.rkt" (only-in "keys.rkt" key-lookup key/c) "theme.rkt" "tooltip.rkt" "paint.rkt" "private/on-the-way.rkt" (only-in "motion.rkt" prop:interpolate transition-for)
-         (only-in "gfx.rkt" call-with-clip call-with-translation call-with-opacity draw-shadow! fill-rect! gfx?) (submod "gfx.rkt" recording)
-         "effect.rkt" "private/display-difference.rkt" "private/drawing-backend.rkt")
+(require racket/class racket/contract/base racket/list (only-in "color.rkt" color-with-alpha parse-color rgba-alpha) "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "drag.rkt" (only-in "keys.rkt" key-lookup key/c) "theme.rkt" "tooltip.rkt" "paint.rkt" "private/on-the-way.rkt" (only-in "motion.rkt" prop:interpolate transition-for)
+         (only-in "gfx.rkt" call-with-clip call-with-translation call-with-opacity draw-shadow! fill-rect! fill-rounded-rect! gfx?) (submod "gfx.rkt" recording)
+         "effect.rkt" "material.rkt" "private/current-backend.rkt" "private/display-difference.rkt" "private/drawing-backend.rkt")
 (define real/c (and/c real? (not/c negative?)))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (provide
@@ -155,6 +155,8 @@
 
 (struct root (element effects [effects-due #:mutable]
               [reshaped #:mutable]   ; those of effects whose filters blur or move them (reshapes?), element -> #t
+              [glazed #:mutable]     ; those of effects that have glass, element -> #t
+              [slow #:mutable]       ; how many frames with glass in a row were over budget; at slow-frames it stays (time-glass!)
               [width #:mutable] [height #:mutable] [scale #:mutable] [theme #:mutable] request
               [damage #:mutable] [differing #:mutable] [surface #:mutable] [focus #:mutable] [focus-awaited? #:mutable] [hover #:mutable] [capture #:mutable]
               [layout? #:mutable] [boundaries #:mutable] [style-dirty #:mutable]
@@ -235,7 +237,7 @@
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void] #:clock [clock current-inexact-milliseconds])
   (check-free! 'make-root el)
-  (define r (root el (make-weak-hasheq) '() (hasheq) w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) #t clock #f #f (hasheq) #f '() '() '() #f #f #f '() '() #f))
+  (define r (root el (make-weak-hasheq) '() (hasheq) (hasheq) 0 w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) #t clock #f #f (hasheq) #f '() '() '() #f #f #f '() '() #f))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
@@ -316,9 +318,12 @@
 ;; filters: resolved, without the fades, which are in opacity. moving?: opacity or filters are on their way, so its picture
 ;; is kept from frame to frame and drawn again only when what is in it is another (rally #303). offset: how far from its place it
 ;; is drawn while it moves there (rally #359); unlike a filter's shift, the pointer and assistive technology know nothing of it.
-(struct effect (shadows radius overflow opacity filters moving? offset) #:transparent)
+;; under: what a material (material.rkt) puts under all that the element draws, a glass or a ground, or #f.
+(struct effect (shadows radius overflow opacity filters moving? offset under) #:transparent)
+(struct glass (radius sigma saturation tint) #:transparent)
+(struct ground (radius paint) #:transparent)
 (define no-offset '(0 . 0))
-(define no-effect (effect '() 0 0 1 '() #f no-offset))
+(define no-effect (effect '() 0 0 1 '() #f no-offset #f))
 (define (offset? fx) (not (equal? (effect-offset fx) no-offset)))
 ;; Whether an element with this one shows elsewhere than in its bounds.
 (define (spills? fx) (or (pair? (effect-shadows fx)) (positive? (effect-overflow fx)) (reshapes? fx)))
@@ -353,15 +358,16 @@
      (define (unit name) (max 0 (min 1 (hash-ref shown name))))
      (with-fades (hash-ref shown 'shadow) (max 0 (hash-ref shown 'shadow-radius)) (effect-overflow goal) (* (unit 'opacity) (unit 'arrive))
                  (hash-ref shown 'effects) (and (or (memq 'opacity names) (memq 'effects names) (memq 'arrive names)) #t)
-                 (if (memq 'place names) (offset-from (hash-ref shown 'place) b (root-scale r)) no-offset))]
+                 (if (memq 'place names) (offset-from (hash-ref shown 'place) b (root-scale r)) no-offset)
+                 (effect-under goal))]
     [else
      (when (element-datum el 'effect #f) (hash-remove! (element-data el) 'effect))
      (if (null? (effect-filters goal))
          goal
-         (with-fades (effect-shadows goal) (effect-radius goal) (effect-overflow goal) (effect-opacity goal) (effect-filters goal) #f no-offset))]))
+         (with-fades (effect-shadows goal) (effect-radius goal) (effect-overflow goal) (effect-opacity goal) (effect-filters goal) #f no-offset (effect-under goal)))]))
 ;; A fade is opacity by another name, and blurs and colours come out the same before it as after.
-(define (with-fades shadows radius overflow opacity filters moving? offset)
-  (effect shadows radius overflow (* opacity (filters-opacity filters)) (filter-not fade? filters) moving? offset))
+(define (with-fades shadows radius overflow opacity filters moving? offset under)
+  (effect shadows radius overflow (* opacity (filters-opacity filters)) (filter-not fade? filters) moving? offset under))
 ;; Where an element is in its parent, as a value a transition can cover.
 (struct place (x y) #:transparent
   #:property prop:interpolate
@@ -386,15 +392,47 @@
   (define filters
     (let* ([given (property el 'effects)] [v (and given (theme-value (element-theme el) given))])
       (if (and (pair? v) (andmap filter-value? v)) v '())))
+  (define under (goal-under el))
   (cond
     [given
      (define t (element-theme el))
      (define v (theme-value t given))
      (define shadows (filter (lambda (s) (positive? (rgba-alpha (shadow-color s)))) (cond [(shadow? v) (list v)] [(list? v) v] [else '()])))
      (define radius (theme-value t (or (property el 'shadow-radius) (and (type-property (element-type el) 'radius) (property el 'radius)) 0)))
-     (if (null? shadows) (effect '() 0 overflow opacity filters #f no-offset) (effect shadows (if (real? radius) radius 0) overflow opacity filters #f no-offset))]
-    [(and (eqv? opacity 1) (zero? overflow) (null? filters)) no-effect]
-    [else (effect '() 0 overflow opacity filters #f no-offset)]))
+     (if (null? shadows) (effect '() 0 overflow opacity filters #f no-offset under) (effect shadows (if (real? radius) radius 0) overflow opacity filters #f no-offset under))]
+    [(and (eqv? opacity 1) (zero? overflow) (null? filters) (not under)) no-effect]
+    [else (effect '() 0 overflow opacity filters #f no-offset under)]))
+;; What the material that is el's background puts under it. Whether that is glass is said by material.rkt's material-shown alone.
+;; A type with a background of its own draws the fallback itself, and draws none over glass (controls/base.rkt); for any
+;; other the root draws it.
+(define (goal-under el)
+  (define type (element-type el))
+  (define own? (type-property type 'background))
+  (define given (if own? (property el 'background) (hash-ref (element-style-map el) 'background #f)))
+  (define t (element-theme el))
+  (define m (and given (theme-material t given)))
+  (cond
+    [m
+     (define r (element-root-of el))
+     (define radius
+       (let ([v (theme-value t (if (type-property type 'radius) (property el 'radius) (hash-ref (element-style-map el) 'radius 0)))])
+         (if (real? v) (max 0 v) 0)))
+     (case (material-shown m #:plain? (or (theme-axis t 'reduced-transparency?) (memq (theme-axis t 'scheme) '(high-contrast high-contrast-light)))
+                           #:system '()
+                           ;; under what is in a popup of the host's there is nothing of the window's
+                           #:blurs? (and (memq 'blur (drawing-backend-features (current-drawing-backend)))
+                                         (not (memq (element-root el) (root-surfaced r))))
+                           #:slow? (>= (root-slow r) slow-frames))
+       [(glass)
+        (define-values (sigma saturation colour) (material-glass m))
+        (glass radius sigma saturation (color-scaled (tint-color colour) (tint-amount colour)))]
+       [else
+        (define paint (and (not own?) (theme-value t (material-fallback m))))
+        (and paint (ground radius paint))])]
+    [else #f]))
+(define (color-scaled c amount)
+  (define ink (parse-color c))
+  (color-with-alpha ink (* amount (rgba-alpha ink))))
 ;; Whose style or property changed is looked at in the frame, once its style and its place are settled.
 (define (effect-due! r el) (set-root-effects-due! r (cons el (root-effects-due r))))
 (define (settle-effects! r)
@@ -460,10 +498,54 @@
     (damage-cover!)
     (if (equal? now no-effect) (hash-remove! (root-effects r) el) (hash-set! (root-effects r) el now))
     (set-root-reshaped! r (if (reshapes? now) (hash-set (root-reshaped r) el #t) (hash-remove (root-reshaped r) el)))
+    (unless (equal? (effect-under was) (effect-under now)) (note-under! r el (effect-under now)))
     (unless (effect-moving? now) (when (element-datum el 'layer #f) (hash-remove! (element-data el) 'layer)))
     (damage-cover!)
     ;; all in el is drawn at the new opacity, offset and through the new filters, also where el itself draws what it did
     (unless (and (equal? (effect-offset was) (effect-offset now)) (eqv? (effect-opacity was) (effect-opacity now)) (equal? (effect-filters was) (effect-filters now))) (note-damage! r el))))
+
+;; ---- glass (rally #262) ----
+;; Glass blurs what the frame holds under it, so a frame that paints any of it has to paint it all, and, since its blur reads
+;; past its edge, all that lies within the blur's reach as well: what a frame holds there may have been drawn above the glass.
+;; Glass in what filters are laid on, or in what is not opaque, finds under it only what is drawn in that.
+
+;; el has other glass, or none any more, or another ground. Its painter asks for 'glass (controls/base.rkt's element-look).
+(define (note-under! r el under)
+  (define glass-now? (glass? under))
+  (unless (eq? glass-now? (element-datum el 'glass #f))
+    (if glass-now? (hash-set! (element-data el) 'glass #t) (hash-remove! (element-data el) 'glass))
+    (set-root-glazed! r (if glass-now? (hash-set (root-glazed r) el #t) (hash-remove (root-glazed r) el)))
+    (invalidate! el '(paint)))
+  (note-damage! r el))
+;; Damage in the window, grown until each glass is in one of the rectangles, with its reach, or in none.
+(define (with-glass r rects window)
+  (define panes
+    (for*/list ([el (in-hash-keys (root-glazed r))] #:when (element-shown? el)
+                [shown (in-value (rect-intersect (carried r el (element-bounds el) #f) window))] #:unless (rect-empty? shown))
+      (rect-intersect (grown shown (* 3 (glass-sigma (effect-under (effect-of r el))))) window)))
+  (define (meets? q pane) (not (rect-empty? (rect-intersect q pane))))
+  (define (holds? q pane)     ; but for what rounding leaves
+    (define both (rect-intersect q pane))
+    (and (< (- (rect-w pane) (rect-w both)) 1e-3) (< (- (rect-h pane) (rect-h both)) 1e-3)))
+  (let grow ([rects rects])
+    (define next
+      (for/fold ([rects rects]) ([pane (in-list panes)])
+        (define-values (touching apart) (partition (lambda (q) (meets? q pane)) rects))
+        (if (or (null? touching) (and (null? (cdr touching)) (holds? (car touching) pane)))
+            rects
+            (cons (foldl rect-union pane touching) apart))))
+    (if (eq? next rects) rects (grow (merge-damage next)))))
+;; ms: how long a frame with glass took to paint. After slow-frames of them in a row over budget the window has fallbacks.
+(define slow-frames 3)
+(define glass-budget 40)
+(define-logger rally)
+(define (time-glass! r ms)
+  (when (< (root-slow r) slow-frames)
+    (set-root-slow! r (if (> ms glass-budget) (add1 (root-slow r)) 0))
+    (when (= (root-slow r) slow-frames)
+      (log-rally-warning "glass: ~a frames in a row took over ~a ms to paint, so this window shows its materials' fallbacks" slow-frames glass-budget)
+      (for ([el (in-hash-keys (root-glazed r))]) (effect-due! r el))
+      ((root-request r)))))
 
 ;; ---- what filters blur or move ----
 ;; An element's place is its layout's, which knows nothing of filters, so its bounds, and every point and rectangle in the
@@ -645,7 +727,9 @@
 (define (drop-effects! r)
   (for ([el (in-list (hash-keys (root-effects r)))] #:unless (still-in r el))
     (hash-remove! (root-effects r) el)
-    (set-root-reshaped! r (hash-remove (root-reshaped r) el))))
+    (set-root-reshaped! r (hash-remove (root-reshaped r) el))
+    (set-root-glazed! r (hash-remove (root-glazed r) el))
+    (hash-remove! (element-data el) 'glass)))
 
 ;; For a paint: each element whose subtree shows outside its bounds -> what that covers in the surface, up to the first
 ;; ancestor that clips, or to the top for what shows past those. A paint goes into an element when the damage meets its
@@ -876,7 +960,7 @@
   (damage-differences! r)
   (define window (rect 0 0 (root-width r) (root-height r)))
   (define (within b) (merge-damage (for/list ([d (in-list (root-damage r))]) (rect-intersect d b))))
-  (define d (within window))
+  (define d (with-glass r (within window) window))
   (set-root-popup-damage! r (for*/list ([el (in-list (root-surfaced r))] [d (in-value (within (element-bounds el)))] #:unless (null? d))
                               (cons el d)))
   (set-root-damage! r '())
@@ -912,7 +996,8 @@
     (when (and surface? (not (memq el (root-surfaced r))))
       (set-root-surfaced! r (cons el (root-surfaced r)))
       (note-damage! r el)    ; it leaves the window, and its shadow with it (effect-goal)
-      (effect-due! r el))
+      (effect-due! r el)
+      (for ([k (in-hash-keys (root-glazed r))] #:when (eq? (element-root k) el)) (effect-due! r k)))
     (define-values (x y)
       (cond [modal? (values 0 0)]
             [surface? ((popup-host-place! host) el anchor w h (overlay-placement o) direction)]
@@ -957,7 +1042,9 @@
 ;; overlap, and what shows partly, as a round corner does, may not be drawn twice on one ground (rally #191).
 (define (root-paint! r frame [rects #f])
   (in-frame r (lambda ()
+    (define began (current-inexact-milliseconds))
     (define painted? (paint-on! frame (lambda (g) (paint-root! r g rects))))
+    (unless (hash-empty? (root-glazed r)) (time-glass! r (- (current-inexact-milliseconds) began)))
     (end-work! r)
     painted?)))
 (define (paint-root! r g rects)
@@ -1075,6 +1162,14 @@
         (unless (null? (effect-shadows fx))
           (define o (outline-of el))
           (draw-shadow! g (effect-shadows fx) (+ x (rect-x o)) (+ y (rect-y o)) (rect-w o) (rect-h o) (effect-radius fx)))
+        (define under (effect-under fx))
+        (when under
+          (define o (outline-of el))
+          (define-values (left top) (values (+ x (rect-x o)) (+ y (rect-y o))))
+          (cond
+            [(glass? under) (draw-glass! g left top (rect-w o) (rect-h o) (glass-radius under) (glass-sigma under) (glass-saturation under) (glass-tint under))]
+            [(zero? (ground-radius under)) (fill-rect! g (ground-paint under) left top (rect-w o) (rect-h o))]
+            [else (fill-rounded-rect! g (ground-paint under) left top (rect-w o) (rect-h o) (ground-radius under))]))
         ;; damage is reckoned from bounds, so what an element that shows part of its content draws ends at its own (rally #199), or as far out as it says
         (define (draw! ops)
           (cond

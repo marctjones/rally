@@ -6,7 +6,7 @@
 ;;
 ;; #:value is any colour, or a signal of one; #:on-change gets "#RRGGBB". The swatches are a radio group, each named in
 ;; words. #:colors gives others, as (cons name colour).
-(require racket/contract/base racket/math "../main.rkt" "../draw.rkt" "../element.rkt" "words.rkt" "private/parts.rkt")
+(require racket/contract/base racket/math "../main.rkt" "../draw.rkt" "../element.rkt" "words.rkt" "private/parts.rkt" "private/swatches.rkt")
 (provide color-picker)
 
 (define (default-colors)
@@ -14,12 +14,6 @@
              [hex (in-list '("#000000" "#767676" "#FFFFFF" "#C50F1F" "#D83B01" "#FFB900" "#107C10" "#038387" "#0F6CBD"
                              "#5C2E91" "#C239B3" "#8E562E"))])
     (cons (kit-word name) hex)))
-
-(define (hex-of c) (color->hex (parse-color c)))
-
-(define ((draw-swatch color) g w h look)
-  (fill-rounded-rect! g color 0 0 w h 4)
-  (stroke-rounded-rect! g (look-ref look 'border) 1 0.5 0.5 (- w 1) (- h 1) 4))
 
 (define color-picker
   (control-procedure 'color-picker stack-type #:without '(orientation)
@@ -31,12 +25,6 @@
       (define-values (current choose!) (choosing (hash-ref opts '#:value) (hash-ref opts '#:on-change)))
       (define colors (or (hash-ref opts '#:colors) (default-colors)))
       (define hex (signal-map hex-of current))
-      (define (swatch name color)
-        (define this (hex-of color))
-        (button (canvas (draw-swatch this) #:width 20 #:height 20 #:border 'text-2)
-                #:name name #:tooltip name #:style-class 'subtle #:role 'radio-button #:toggle? #t #:min-width 0 #:padding-x 3
-                #:checked? (signal-map (lambda (now) (equal? now this)) hex)
-                #:on-change (lambda (_) (choose! this))))
       (define (channel label part)
         (define (with n)
           (define c (parse-color (signal-peek current)))
@@ -53,8 +41,7 @@
             (hex-of (if (regexp-match? #rx"^#" s) s (string-append "#" s)))
             (invalid (kit-word 'not-a-color))))
       (pass column #:role 'group #:gap (hash-ref opts '#:gap)
-            (wrap-row #:role 'radio-group #:roving 'horizontal #:name (kit-word 'colors) #:gap 2 #:line-gap 2 #:width 180
-                      (for/list ([c (in-list colors)]) (swatch (car c) (cdr c))))
+            (swatches (for/list ([c (in-list colors)]) (define this (hex-of (cdr c))) (list (car c) this this)) hex choose!)
             (channel (kit-word 'red-part) rgba-red)
             (channel (kit-word 'green-part) rgba-green)
             (channel (kit-word 'blue-part) rgba-blue)

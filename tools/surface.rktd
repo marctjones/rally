@@ -71,6 +71,7 @@
   ("picture.rkt" rally/draw may-change)    ; its exact shape is still open (#364)
   ("paint.rkt" rally/draw may-change)      ; gradients and shadows (#21, #260): new
   ("effect.rkt" rally/draw may-change)     ; filters (#358, #263): new
+  ("material.rkt" rally/draw may-change)   ; glass (#262): new
   ("icon.rkt" rally/draw settled)
   ("geom.rkt" rally/draw rally/element settled)
   ("text-layout.rkt" rally/draw settled)
@@ -135,7 +136,7 @@
   ("layout.rkt" "^(grid|stack|wrap-row)-type$" rally rally/element may-change)
   ("layout.rkt" "^wrap-row" rally may-change)
   ("layout.rkt" "^(natural-size|layouts-run)$" internal)
-  ("theme.rkt" "^same-theme[?]$" internal)
+  ("theme.rkt" "^(same-theme[?]|theme-material)$" internal)
   ("font.rkt" "^(weight|slant)/c$" internal)
   ("color.rkt" "^color-string[?]$" internal)
   ;; surfaces over racket/draw's objects: Rally's own
@@ -186,6 +187,7 @@
   ("keys.rkt" "^(key/c|named-keys|sign[?]|key-chord|pressed-chord|key-lookup|keymap-lookup|key-mods-on)$" rally/element settled)
   ("words.rkt" "^word$" internal)
   ("theme.rkt" "^(theme-control-rules|theme-style-names|has-theme-source[?]|theme-value)$" rally/element settled)
+  ("material.rkt" "^(material-(shown|glass)|map-material)$" internal)
   ("effect.rkt" "^(filters-(opacity|reach|matrix)|picture-filters|matrix-(point|inverse|box)|filter-(alike[?]|at-rest))$" internal)
   ("motion.rkt" "^easing-span$" internal)
   ("motion.rkt" "^(interpolate|prop:interpolate|mixable[?]|ease|transition-for|transition-value/c|transition-(duration|easing|of)|cubic-bezier-[xy][12])$" rally/element may-change)
@@ -196,6 +198,7 @@
   ;; newest
   ("items.rkt" "^items-(filter|sort|map|index-after|arriving)$" rally may-change)
   ("text-lib.rkt" "^(undo-queue|person-queue|history-queues)" rally/editor may-change)
+  ("text-lib.rkt" "^(undo-plan|undo-at-transaction|history-(steps|undo-plan|undo-at|node-relies-on)|relies-on-annotation|change-depends[?]|changes-depend[?])" rally/editor may-change)
   ("text-lib.rkt" "^(search-|text-search)" rally/editor may-change))
 
  (renames)

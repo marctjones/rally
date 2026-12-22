@@ -8,16 +8,17 @@
 ;;                                         t: type role ('caption 'body ...) -> a font;
 ;;                                         a: the axes the theme was made for (below)
 ;;               #:effects e)               e: name -> a colour, a role, a gradient, a shadow, a list of shadows or one of filters
-;;                                          (effect.rkt)
+;;                                          (effect.rkt), or a material
 ;;                                         (paint.rkt), which may name roles: what an element style may name where
 ;;                                         one colour is not enough
 ;;   theme-color  theme-font  theme-bold-font  theme-metric  theme-type  theme-axis  theme-effects
 ;;   (theme-value t v)                     what v stands for: a role's colour, a metric or an effect by its name, a
-;;                                         gradient or shadows with their roles as colours; anything else is itself
+;;                                         gradient or shadows with their roles as colours, a material's fallback; anything else is itself
+;;   (theme-material t v)                  the material (material.rkt) that v is or names, with its tint a colour, or #f
 ;;
 ;; Axes (design §10, "Per-platform adaptation"): data, not code branches. 'scheme (light, dark,
 ;; high-contrast, high-contrast-light), 'density (compact, normal, touch), 'os (macos, windows, linux), 'reduced-motion?,
-;; and what follows from the OS: 'primary-modifier (cmd or ctrl), 'dialog-buttons (the order of
+;; 'reduced-transparency?, ;; and what follows from the OS: 'primary-modifier (cmd or ctrl), 'dialog-buttons (the order of
 ;; affirmative and cancel: '(cancel ok) on macOS and GNOME, '(ok cancel) on Windows),
 ;; 'overlay-scrollbars?. A theme made without them answers the defaults in default-axes.
 ;;   theme/c                               what a root and a window take: a theme, or a thunk giving one
@@ -35,7 +36,7 @@
 ;; stroke (outlines and rules), line-highlight (a sunk fill), selection, accent (focus, the chosen
 ;; item), match (behind what a search found), success, error, shadow (what a shadow is made of). An app's theme may hold
 ;; more; a role missing falls back to `text`, and a theme with no shadow role draws no shadow.
-(require racket/contract/base "color.rkt" "effect.rkt" "font.rkt" "paint.rkt" "text-style.rkt" "private/style-rule.rkt")
+(require racket/contract/base "color.rkt" "effect.rkt" "font.rkt" "material.rkt" "paint.rkt" "text-style.rkt" "private/style-rule.rkt")
 ;;
 ;; The names that a theme's element styles give as values, and the roles in its effects, are checked when a theme is
 ;; made, also by theme-refine and theme-set-control: a rule that names what the theme lacks raises, with the names it has.
@@ -44,7 +45,7 @@
 (define role->rules/c (hash/c symbol? (listof style-rule?) #:immutable #t #:flat? #t))
 (define metrics/c (hash/c symbol? real? #:immutable #t #:flat? #t))
 (define axes/c (hash/c symbol? any/c #:immutable #t #:flat? #t))
-(define effects/c (hash/c symbol? (or/c symbol? color/c gradient? shadow? (listof shadow?) (listof filter-value?)) #:immutable #t #:flat? #t))
+(define effects/c (hash/c symbol? (or/c symbol? color/c gradient? shadow? (listof shadow?) (listof filter-value?) material?) #:immutable #t #:flat? #t))
 (provide
  (contract-out
   [theme? (-> any/c boolean?)]
@@ -61,6 +62,7 @@
                    theme?)]
   [theme-effects (-> theme? hash?)]
   [theme-value (-> theme? any/c any/c)]
+  [theme-material (-> theme? any/c (or/c #f material?))]
   [theme-color (-> theme? symbol? (or/c string? rgba?))]
   [theme-metric (-> theme? symbol? real?)]
   [theme-type (-> theme? symbol? font?)]
@@ -106,7 +108,7 @@
 
 (define default-axes
   (hasheq 'scheme 'light 'density 'compact 'os (case (system-type 'os) [(macosx) 'macos] [(windows) 'windows] [else 'linux])
-          'reduced-motion? #f 'primary-modifier (if (eq? (system-type 'os) 'macosx) 'cmd 'ctrl)
+          'reduced-motion? #f 'reduced-transparency? #f 'primary-modifier (if (eq? (system-type 'os) 'macosx) 'cmd 'ctrl)
           'dialog-buttons (if (eq? (system-type 'os) 'windows) '(ok cancel) '(cancel ok))
           'overlay-scrollbars? (eq? (system-type 'os) 'macosx)))
 
@@ -128,7 +130,11 @@
                     #:effects [effects (hasheq)])
   (define roles (for/hasheq ([(k v) (in-hash colors)]) (values k (parse-color v))))
   (for ([(name v) (in-hash effects)] #:unless (color/c v))
-    (for ([role (in-list (if (symbol? v) (list v) (roles-in v)))]) (check-role 'make-theme role roles "effect" name)))
+    (define fallback (and (material? v) (material-fallback v)))
+    (for ([role (in-list (cond [(symbol? v) (list v)]
+                               [(and (symbol? fallback) (not (hash-has-key? effects fallback))) (cons fallback (roles-in v))]
+                               [else (roles-in v)]))])
+      (check-role 'make-theme role roles "effect" name)))
   (define made
     (theme roles font (or bold (bold-of font))
            (for/fold ([m default-metrics]) ([(k v) (in-hash metrics)]) (hash-set m k v))
@@ -159,11 +165,12 @@
     (define arity (case property [(draw) (and (style-rule-part r) 6)] [(backdrop) 4] [else #f]))
     (when (and arity v (not (and (procedure? v) (procedure-arity-includes? v arity))))
       (raise-arguments-error who (format "a rule's ~a is not a procedure of ~a arguments" property arity) "given" v "element style" style))
-    (define tables (and (symbol? v) (not arity) (tables-for t property)))
+    (define named (if (material? v) (material-fallback v) v))
+    (define tables (and (symbol? named) (not arity) (tables-for t property)))
     (when tables
-      (unless (for/or ([names (in-list tables)]) (hash-has-key? names v))
+      (unless (for/or ([names (in-list tables)]) (hash-has-key? names named))
         (raise-arguments-error who "the theme has nothing by the name that a rule gives"
-                               "name" v "element style" style "property" property
+                               "name" named "element style" style "property" property
                                "names it has" (sort (apply append (map hash-keys tables)) symbol<?))))
     (for ([role (in-list (roles-in v))]) (check-role who role (theme-colors t) "element style" style))))
 ;; A theme with no shadow role draws no shadow, on purpose.
@@ -171,14 +178,15 @@
   (unless (or (eq? role 'shadow) (hash-has-key? colors role))
     (raise-arguments-error who "the theme has no colour for a role" "role" role what name
                            "roles it has" (sort (hash-keys colors) symbol<?))))
-(define (holds-roles? v) (or (gradient? v) (shadow? v) (and (pair? v) (list? v) (or (andmap shadow? v) (filters? v)))))
+(define (holds-roles? v) (or (gradient? v) (material? v) (shadow? v) (and (pair? v) (list? v) (or (andmap shadow? v) (filters? v)))))
 (define (filters? v) (andmap filter-value? v))
-;; v, which holds roles, with colours in their place
+;; v, which holds roles, with colours in their place. A material's fallback that is a name stays one: it may name an effect.
 (define (resolve v role->color)
-  (if (and (pair? v) (filters? v))
-      (for/list ([f (in-list v)])
-        (if (and (tint? f) (symbol? (tint-color f))) (tint (role->color (tint-color f)) (tint-amount f)) f))
-      (resolve-roles v role->color)))
+  (define (color-of c) (if (symbol? c) (role->color c) c))
+  (cond
+    [(material? v) (map-material v color-of (lambda (p) (if (gradient? p) (resolve-roles p role->color) p)))]
+    [(and (pair? v) (filters? v)) (for/list ([f (in-list v)]) (if (tint? f) (tint (color-of (tint-color f)) (tint-amount f)) f))]
+    [else (resolve-roles v role->color)]))
 (define (roles-in v)
   (define found '())
   (when (holds-roles? v) (resolve v (lambda (role) (set! found (cons role found)) no-color)))
@@ -206,11 +214,17 @@
 (define (theme-value t v)
   (cond
     [(symbol? v)
-     (hash-ref (theme-colors t) v
-               (lambda () (hash-ref (theme-metrics t) v (lambda () (hash-ref (theme-effects t) v v)))))]
+     (define named
+       (hash-ref (theme-colors t) v
+                 (lambda () (hash-ref (theme-metrics t) v (lambda () (hash-ref (theme-effects t) v v))))))
+     (if (material? named) (theme-value t (material-fallback named)) named)]
+    [(material? v) (theme-value t (material-fallback v))]
     [(holds-roles? v)
      (resolve v (lambda (role) (theme-color t role)))]
     [else v]))
+(define (theme-material t v)
+  (define m (if (symbol? v) (hash-ref (theme-effects t) v #f) v))
+  (and (material? m) (resolve m (lambda (role) (theme-color t role)))))
 (define (theme-metric t key) (hash-ref (theme-metrics t) key))
 ;; A type role's font ('caption 'body 'body-strong 'subtitle 'title 'display); the theme's font for a
 ;; role it has no ramp entry for.

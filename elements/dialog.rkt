@@ -48,6 +48,7 @@
                        (properties [on-escape #f #:contract (or/c #f (takes/c (-> any)))]
                                    [on-enter #f #:contract (or/c #f action?)]))
   #:layout layout-layer
+  ;; its own background is for a material (material.rkt), glass over the window, which the root lays under the scrim
   #:paint (lambda (layer g w h)
             (draw-part! g layer 'scrim 0 0 w h (fill-ground #f)))
   ;; all of the window is the layer's, so nothing behind it is hit
