@@ -713,8 +713,10 @@ On a Mac whatever opens a window (the Cocoa checks, the packaged program, the be
 asks for it (`tests/on-screen.rkt`), so `raco test tests` opens none (#309). `RALLY_ON_SCREEN=1` runs it all as it is.
 `RALLY_HIDDEN=1` runs it, or a demo, with nothing to see: windows, popups, sheets and alerts are on their display with all that
 gives them (a display link, a scale, a work area), but transparent and open to the pointer beneath. It includes
-`RALLY_NO_ACTIVATE=1`, which only leaves the keyboard alone. Two things would show all the same: a native menu, whose check is in
-`tests/macos/native-menu-checks.rkt` and needs `RALLY_ON_SCREEN=1`, and a window made full screen, which no check does.
+`RALLY_NO_ACTIVATE=1`, which only leaves the keyboard alone. What may show all the same is in
+`tests/macos/visible-checks.rkt`, which needs `RALLY_ON_SCREEN=1`: a native menu, and one real open panel, on a folder of its own.
+Everywhere else a stand-in answers for the file panels, and what is asked of them is a value (`host/cocoa/file-panel.rkt`), tested
+on every OS. A window made full screen would show too; no check makes one.
 
 `backend.rkt` is a contract: it states each procedure, event and value a host gives, and that a frame is a
 `racket/draw` bitmap (the drawing seam, #134). `tests/host-contract.rkt` checks any backend's behaviour against it;
