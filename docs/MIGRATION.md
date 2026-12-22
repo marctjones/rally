@@ -47,5 +47,7 @@ Colours, fonts, paths and pictures are values of Rally's own: they cannot change
 - Paths: `(path '((move 0 0) (line 10 0) (line 5 8) (close)))` in place of `make-path` and the calls that added to it.
 - Pictures: `render-picture` in place of `make-image` and `image-gfx`; `read-picture` and `write-picture` for files.
   `inline-image-picture` in place of `inline-image-bitmap`.
-- A `gfx` is no longer made from a `dc<%>`, so a program cannot draw into a PDF or print until #283.
-- Still `racket/draw`'s for now: `headless-bitmap` and the icon of a window.
+- A `gfx` is no longer made from a `dc<%>`. `write-pdf` makes the bytes of a PDF; printing is to come (#283).
+- `headless-picture` in place of `headless-bitmap`, and a window's icon is a picture.
+- `lay-out-text` and `make-text-flow` take no shaper: `text-shaper` and `current-text-shaper` are gone, and `rally/pango-text` with them.
+- `register-font-file!` takes the family's name too.

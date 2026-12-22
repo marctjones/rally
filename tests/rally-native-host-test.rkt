@@ -63,7 +63,7 @@
   (drain! b)
   (check-equal? (text-field-value field) "héll"))
 
-(test-case "a resize and a fractional scale give a bitmap of the window's device pixels"
+(test-case "a resize and a fractional scale give a frame of the window's device pixels"
   (define-values (b ctl nw ok field pressed) (fixture))
   (define h (car (ctl 'windows)))
   (drain! b)

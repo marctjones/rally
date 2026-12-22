@@ -13,8 +13,8 @@
                      (only-in rally/text-flow make-text-flow text-flow? text-flow-text make-flow-cache flow-cache? flow-row-at flow-top-row flow-row-after flow-row-before flow-row? flow-row-start flow-row-end flow-row-width flow-row-height flow-row-baseline flow-row-first? flow-row-last? flow-row-rtl? flow-row-look row-look row-look? row-look-style row-look-gutter flow-row-shown flow-shown flow-shown? flow-shown-content flow-shown-from flow-shown-to flow-shown-bounds flow-caret-x flow-hit flow-spans flow-move flow-step flow-hidden-range flow-style-font flow-style-ink flow-color draw-flow-row! draw-flow-text!)
                      (only-in rally/view keyed-children!)
                      (only-in rally/elements/menu-strip menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-strip menu-bar-frame-content menu-bar-frame? menu-strip? menu-strip-open-index menu-strip-active-index menu-strip-open-menu menu-strip-title-rect menu-bar-frame-type menu-strip-type)
-                     (only-in rally/pango-text current-text-shaper pango-shaper)
-                     (only-in rally/host/native/backend backend backend? backend-name backend-start! backend-event-evt backend-pump! backend-open-window backend-window-present! backend-window-size backend-window-scale backend-window-set-title! backend-window-close! backend-window-request-frame! backend-window-set-input-rect! backend-window-set-input-enabled! backend-window-set-menu-bar! backend-window-attach-accessibility! backend-set-clipboard-text! backend-appearance backend-choose-file! backend-ask-choice! backend-screens backend-window-set-fullscreen! backend-window-set-cursor! backend-request-clipboard-text! backend-window-placement backend-window-to-front! backend-window-begin-drag! backend-window-answer-drag! backend-popups backend-window-set-edited! backend-window-set-file! backend-window-resize! popup-surfaces popup-surfaces? popup-surfaces-room popup-surfaces-open! popup-surfaces-place! popup-surfaces-position popup-surfaces-present! popup-surfaces-close! make-window-options window-options window-options? window-options-title window-options-width window-options-height window-options-x window-options-y window-options-screen window-options-maximized? window-options-min-width window-options-min-height window-options-resizable? window-options-owner window-options-modal? window-options-icon window-options-place? frame/c host-event? host-pointer host-pointer? host-pointer-window host-pointer-type host-pointer-x host-pointer-y host-pointer-button host-pointer-clicks host-pointer-mods host-wheel host-wheel? host-wheel-window host-wheel-x host-wheel-y host-wheel-dx host-wheel-dy host-wheel-mods host-key host-key? host-key-window host-key-type host-key-key host-key-mods host-text host-text? host-text-window host-text-type host-text-text host-text-start host-text-length host-resize host-resize? host-resize-window host-resize-w host-resize-h host-resize-scale host-frame host-frame? host-frame-window host-close host-close? host-close-window host-focus host-focus? host-focus-window host-focus-in? host-appearance host-appearance? host-appearance-look host-menu host-menu? host-menu-window host-menu-id host-accessibility-action host-accessibility-action? host-accessibility-action-window host-accessibility-action-id host-accessibility-action-action host-accessibility-action-arg host-file-chosen host-file-chosen? host-file-chosen-window host-file-chosen-token host-file-chosen-paths host-choice-made host-choice-made? host-choice-made-window host-choice-made-token host-choice-made-index host-drag-over host-drag-over? host-drag-over-window host-drag-over-x host-drag-over-y host-drag-over-data host-drag-over-actions host-drag-over-mods host-drag-leave host-drag-leave? host-drag-leave-window host-drop host-drop? host-drop-window host-drop-x host-drop-y host-drop-data host-drop-actions host-drop-mods host-drag-ended host-drag-ended? host-drag-ended-window host-drag-ended-action host-popup-moved host-popup-moved? host-popup-moved-window host-popups-dismissed host-popups-dismissed? host-popups-dismissed-window)
+                     (only-in rally/private/drawing-backend frame frame?)
+                     (only-in rally/host/native/backend backend backend? backend-name backend-start! backend-event-evt backend-pump! backend-open-window backend-window-present! backend-window-size backend-window-scale backend-window-set-title! backend-window-close! backend-window-request-frame! backend-window-set-input-rect! backend-window-set-input-enabled! backend-window-set-menu-bar! backend-window-attach-accessibility! backend-set-clipboard-text! backend-appearance backend-choose-file! backend-ask-choice! backend-screens backend-window-set-fullscreen! backend-window-set-cursor! backend-request-clipboard-text! backend-window-placement backend-window-to-front! backend-window-begin-drag! backend-window-answer-drag! backend-popups backend-window-set-edited! backend-window-set-file! backend-window-resize! popup-surfaces popup-surfaces? popup-surfaces-room popup-surfaces-open! popup-surfaces-place! popup-surfaces-position popup-surfaces-present! popup-surfaces-close! make-window-options window-options window-options? window-options-title window-options-width window-options-height window-options-x window-options-y window-options-screen window-options-maximized? window-options-min-width window-options-min-height window-options-resizable? window-options-owner window-options-modal? window-options-icon window-options-place? host-event? host-pointer host-pointer? host-pointer-window host-pointer-type host-pointer-x host-pointer-y host-pointer-button host-pointer-clicks host-pointer-mods host-wheel host-wheel? host-wheel-window host-wheel-x host-wheel-y host-wheel-dx host-wheel-dy host-wheel-mods host-key host-key? host-key-window host-key-type host-key-key host-key-mods host-text host-text? host-text-window host-text-type host-text-text host-text-start host-text-length host-resize host-resize? host-resize-window host-resize-w host-resize-h host-resize-scale host-frame host-frame? host-frame-window host-close host-close? host-close-window host-focus host-focus? host-focus-window host-focus-in? host-appearance host-appearance? host-appearance-look host-menu host-menu? host-menu-window host-menu-id host-accessibility-action host-accessibility-action? host-accessibility-action-window host-accessibility-action-id host-accessibility-action-action host-accessibility-action-arg host-file-chosen host-file-chosen? host-file-chosen-window host-file-chosen-token host-file-chosen-paths host-choice-made host-choice-made? host-choice-made-window host-choice-made-token host-choice-made-index host-drag-over host-drag-over? host-drag-over-window host-drag-over-x host-drag-over-y host-drag-over-data host-drag-over-actions host-drag-over-mods host-drag-leave host-drag-leave? host-drag-leave-window host-drop host-drop? host-drop-window host-drop-x host-drop-y host-drop-data host-drop-actions host-drop-mods host-drag-ended host-drag-ended? host-drag-ended-window host-drag-ended-action host-popup-moved host-popup-moved? host-popup-moved-window host-popups-dismissed host-popups-dismissed? host-popups-dismissed-window)
                      (only-in rally/host/native/placement fit-window placement-screen-index centred-in)
                      (only-in rally/host/native/driver open-native-window native-window? native-window-root native-window-handle open-windows can-close/c native-window-request-close! native-window-resize! native-window-close! native-window-title native-window-set-title! native-window-render! native-window-placement native-window-to-front! native-window-frame-times native-host-run! native-host-own-loop! native-host-call native-host-step! native-host-wait native-host-queue! native-host-after! native-window-choose-file! native-window-ask-choice! native-set-clipboard-text! native-screens native-system-look native-request-clipboard-text)
                      (only-in rally/host/native/test-backend make-test-backend)
@@ -30,7 +30,7 @@
                      (only-in rally/root root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots set-context-menu-maker! root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/keys rally/words rally/edit-menu rally/text-layout rally/pango-text rally/font rally/path rally/picture (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/progress rally/elements/reveal rally/motion rally/moving rally/controls/base
+@(ev '(require racket/contract/base rally/keys rally/words rally/edit-menu rally/text-layout rally/font rally/path rally/picture (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/progress rally/elements/reveal rally/motion rally/moving rally/controls/base
                rally/element rally/subscribe rally/controls/task-view rally/semantics
                rally/accessibility rally/style rally/system-look rally/theme rally/geom rally/gfx rally/paint rally/layout
                rally/elements/list-view rally/item-source rally/items rally/arriving rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
@@ -302,10 +302,10 @@ in a theme for reduced motion (@racket[fluent-theme]). The window draws only whi
 (void (headless-move! soft-window 20 10))
 (set! now 80)
 (void (headless-frame! soft-window))
-(headless-bitmap soft-window)
+(headless-picture soft-window)
 (set! now 200)
 (void (headless-frame! soft-window))
-(headless-bitmap soft-window)
+(headless-picture soft-window)
 (root-needs-frame? (headless-root soft-window))]
 
 @defthing[easing/c flat-contract?]{How a change goes along in its time: @racket['decelerate], fast and then slow, which suits
@@ -508,7 +508,7 @@ starts at the left, or at the right when the direction is @racket['rtl].}
 
 @constructor-entry[(rally/elements/image image) #:content (picture) ([picture (or/c icon-name? picture? signal?)])
                    element?]{An
-icon by name, or a bitmap. Decorative to assistive technology unless it has a @racket[#:name].}
+icon by name, or a picture. Decorative to assistive technology unless it has a @racket[#:name].}
 @constructor-entry[(rally/elements/image canvas) #:content (draw) ([draw (or/c #f (-> gfx? real? real? hash? any))])
                    element?]{Runs @racket[(draw g w h look)] to paint its box. With @racket[on-pointer], it
 takes the pointer events over it, in its own coordinates; with @racket[on-key], it can take the
@@ -755,7 +755,7 @@ neither Tab nor a screen reader comes to it. The transition of the element style
           (reveal #:open? more? #:gap 4 (checkbox "Keep a copy") (checkbox "Tell me when it is done"))))
 (define h (make-headless options #:width 200 #:height 100 #:theme light-theme))
 (void (headless-click! h 20 10))
-(headless-bitmap h)]
+(headless-picture h)]
 @deftogether[(@defproc[(reveal? [v any/c]) boolean?])]{}
 
 @subsection{Split panes}
@@ -1914,7 +1914,7 @@ callbacks of that window.
                       [#:min-height min-height (or/c (>=/c 0) 'content) 0]
                       [#:resizable? resizable? boolean? #t]
                       [#:owner owner (or/c #f window?) #f] [#:modal? modal? boolean? #f]
-                      [#:icon icon (or/c #f frame/c) #f])
+                      [#:icon icon (or/c #f picture?) #f])
          window?]{
 Opens a window that shows @racket[tree], and returns it for the functions below. Its size is in logical pixels and
 does not count the title bar. @racket['content] for one of them is what the tree takes by itself, in the fonts it is shown in:
@@ -2524,7 +2524,7 @@ them, asked only about the stretches of text around the lines laid out.
              #:gutter '((numbers . 3))))
 (define program-window (make-headless program #:width 240 #:height 60 #:theme light-theme))
 (headless-paint-all! program-window)
-(headless-bitmap program-window)]
+(headless-picture program-window)]
 
 @defproc[(style-range [from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [style (or/c symbol? text-style?)]
                       [#:priority priority real? 0]) decoration?]{Gives a range a style, by its name in the theme or as a
@@ -2563,7 +2563,7 @@ away, it is kept with its state, up to some hundreds of them. Keys go to it whil
                                   (virtual-text 23 (inline-view (inputs text-field-type #:key 'name #:width 80 "Marie")))))))
 (define letter-window (make-headless letter #:width 300 #:height 50 #:theme light-theme))
 (headless-paint-all! letter-window)
-(headless-bitmap letter-window)]}
+(headless-picture letter-window)]}
 @defproc[(line-decoration [pos exact-nonnegative-integer?] [#:prefix prefix (or/c string? (>=/c 0)) 0]
                           [#:wrap-prefix wrap-prefix (or/c string? (>=/c 0)) 0] [#:gutter gutter (listof gutter-mark?) '()]
                           [#:style style (or/c #f symbol? text-style?) #f]) decoration?]{For the line that holds
@@ -2583,7 +2583,7 @@ style, whose background fills the row.}
 (define next (search-next a-search (editor-state-text fish) 5))
 (text-view-select! found (car next) (cdr next))
 (define found-window (make-headless found #:width 200 #:height 40 #:theme light-theme))
-(headless-bitmap found-window)]
+(headless-picture found-window)]
 @defthing[decoration-source/c contract?]{A @racket[decoration-set?] or a procedure of a text and two positions that
 returns a list of decorations.}
 @deftogether[(@defstruct*[styled ([style (or/c symbol? text-style?)] [priority real?])]
@@ -2813,8 +2813,7 @@ Every call names its colour and its line's width, so none depends on what an ear
 @racket[color/c]; a theme's role becomes one with @racket[theme-color]. A shape takes a @tech{paint}, which may be a
 gradient too, laid over the shape's box. Text is drawn by
 @racket[draw-text-layout!].
-@deftogether[(@defproc[(gfx? [v any/c]) boolean?]
-              @defproc[(measure-gfx) gfx?])]{A surface, and one for measuring, on which nothing is drawn. A painter is given
+@defproc[(gfx? [v any/c]) boolean?]{A surface. A painter is given
 its surface; @racket[render-picture] makes one to draw a picture on.}
 @defproc[(draw-image! [g gfx?] [picture picture?] [x real?] [y real?]
                       [#:part part (or/c #f (list/c real? real? (>=/c 0) (>=/c 0))) #f]
@@ -2824,14 +2823,13 @@ left corner at @racket[x], @racket[y]. @racket[part] is the piece of it to draw,
 @defproc[(draw-image-scaled! [g gfx?] [picture picture?] [x real?] [y real?] [w (>=/c 0)] [h (>=/c 0)]) void?]{The
 whole picture in a box of that size, smoothed as it is scaled.}
 @deftogether[(@defproc[(fill-rect! [g gfx?] [paint paint/c] [x real?] [y real?] [w real?] [h real?]) void?]
-              @defproc[(clear-rect! [g gfx?] [x real?] [y real?] [w real?] [h real?]) void?]
               @defproc[(fill-rounded-rect! [g gfx?] [paint paint/c] [x real?] [y real?] [w real?] [h real?] [radius real?]) void?]
               @defproc[(stroke-rect! [g gfx?] [paint paint/c] [width (>=/c 0)] [x real?] [y real?] [w real?] [h real?]) void?]
               @defproc[(stroke-rounded-rect! [g gfx?] [paint paint/c] [width (>=/c 0)] [x real?] [y real?] [w real?] [h real?]
                                              [radius real?]) void?]
               @defproc[(stroke-line! [g gfx?] [color color/c] [width (>=/c 0)] [x0 real?] [y0 real?] [x1 real?] [y1 real?])
                        void?])]{Filled shapes, and outlines and a line @racket[width] wide. An outline is centred on the
-shape's edge. @racket[clear-rect!] makes a rectangle transparent again, and is not for an element's painter.}
+shape's edge.}
 @defproc[(fill-path! [g gfx?] [paint paint/c] [p drawing-path?] [dx real?] [dy real?]) void?]{Any other shape: a
 @tech{path}, filled moved by @racket[dx] and @racket[dy].}
 @deftogether[(@defproc[(call-with-clip [g gfx?] [x real?] [y real?] [w real?] [h real?] [draw (-> any)]) any]
@@ -2900,6 +2898,16 @@ none of these.}
 @defproc[(render-picture [w exact-positive-integer?] [h exact-positive-integer?] [draw (-> gfx? any)]
                          [#:scale scale (and/c real? positive?) 1]) picture?]{What @racket[draw] draws on a surface
 of that size, transparent to begin with.}
+@defproc[(write-pdf [width (and/c real? positive?)] [height (and/c real? positive?)] [#:title title string? ""] [draw (-> gfx? any)] ...)
+         bytes?]{What a PDF file holds that has a page for each @racket[draw]. The page's size is in points, 72 to the inch, and a
+surface's unit is one point. The text in it is text and not outlines, and its fonts are in the file. On macOS
+a search does not find a word in which letters are joined, as the ffi of "office".
+
+@examples[#:eval ev #:label "Two pages of A4:"
+(define (page title)
+  (lambda (g) (draw-text-layout! g (lay-out-text (list (styled-run title (font #:size 24) "black"))) 72 72)))
+(define report (write-pdf 595 842 #:title "Report" (page "Summary") (page "Details")))
+(subbytes report 0 5)]}
 @deftogether[(@defproc[(pixels->picture [w exact-positive-integer?] [h exact-positive-integer?] [pixels bytes?]
                                         [#:scale scale (>/c 0) 1]) picture?]
               @defproc[(picture-pixels [p picture?]) (values exact-positive-integer? exact-positive-integer? bytes?)])]{From
@@ -2988,8 +2996,8 @@ text field, and text that is too wide is cut between whole characters.
 
 A @deftech{text layout} is one paragraph placed in lines. It says where each character the reader sees is, in any
 script and in either direction, so that a caret, a click and a selection agree with what is drawn. It is a value: to
-show another text, make another layout. The font engine behind it is a @deftech{text shaper}, a value in
-@racket[current-text-shaper].
+show another text, make another layout. What draws for Rally
+also shapes its text.
 
 A position counts characters from the start of the paragraph, in reading order. Where left-to-right and right-to-left
 text meet, and where a line wraps, one position has two places on the screen. The @deftech{affinity} says which:
@@ -2998,8 +3006,7 @@ affinity that @racket[text-layout-hit] and @racket[text-layout-move] return toge
 
 @examples[#:eval ev #:label "Two words, the second in Hebrew:"
 (define shalom
-  (lay-out-text (current-text-shaper)
-                (list (styled-run "say \u05E9\u05DC\u05D5\u05DD" (font #:size 14) "black"))))
+  (lay-out-text (list (styled-run "say \u05E9\u05DC\u05D5\u05DD" (font #:size 14) "black"))))
 (text-layout-rtl? shalom)
 (define (caret-x pos) (rect-x (text-layout-caret shalom pos)))
 (code:comment "in the Hebrew word a later position is further left")
@@ -3009,7 +3016,7 @@ affinity that @racket[text-layout-hit] and @racket[text-layout-move] return toge
 (code:comment "y, the space and the first Hebrew letter: two pieces, for that letter is at the right")
 (length (text-layout-selection shalom 2 5))]
 
-@defproc[(lay-out-text [shaper text-shaper?] [runs (non-empty-listof styled-run?)]
+@defproc[(lay-out-text [runs (non-empty-listof styled-run?)]
                        [#:width width (or/c #f (>=/c 0)) #f]
                        [#:direction direction (or/c 'auto 'ltr 'rtl) 'auto]
                        [#:indent indent real? 0]) text-layout?]{
@@ -3032,7 +3039,7 @@ left corner at @racket[x], @racket[y].
 @examples[#:eval ev #:label "A line of text as a picture:"
 (render-picture 80 24 #:scale 2
   (lambda (g)
-    (draw-text-layout! g (lay-out-text pango-shaper (list (styled-run "A note" (font #:size 14) "black"))) 4 3)))]}
+    (draw-text-layout! g (lay-out-text (list (styled-run "A note" (font #:size 14) "black"))) 4 3)))]}
 @defproc[(draw-text-layout-line! [g gfx?] [layout text-layout?] [line exact-nonnegative-integer?] [x real?] [y real?]) void?]{
 Draws one line, counted from 0, with its top at @racket[y].}
 @deftogether[(@defproc[(text-layout? [v any/c]) boolean?]
@@ -3065,9 +3072,6 @@ when they differ.}
 @defproc[(text-layout-in-ink [layout (and/c text-layout? text-layout-ink)] [ink color/c]) text-layout?]{The same layout
 drawn in another colour. Nothing is laid out again. All the runs of @racket[layout] must have one ink.}
 @deftogether[(@defproc[(layout-line? [v any/c]) boolean?]
-              @defproc[(make-layout-line [from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [x real?] [top real?]
-                                         [width (>=/c 0)] [height (>=/c 0)] [baseline real?]
-                                         [clusters (or/c vector? (promise/c vector?))]) layout-line?]
               @defproc[(layout-line-from [line layout-line?]) exact-nonnegative-integer?]
               @defproc[(layout-line-to [line layout-line?]) exact-nonnegative-integer?]
               @defproc[(layout-line-x [line layout-line?]) real?]
@@ -3076,17 +3080,11 @@ drawn in another colour. Nothing is laid out again. All the runs of @racket[layo
               @defproc[(layout-line-height [line layout-line?]) (>=/c 0)]
               @defproc[(layout-line-baseline [line layout-line?]) real?]
               @defproc[(layout-line-clusters [line layout-line?]) (vectorof cluster?)])]{One line: the positions it holds,
-its place in the layout, and its @racket[cluster]s from left to right as drawn. A shaper may give the clusters as a
-promise. They are then read when a caret, a click or a cut first needs them, and a label that is only measured and drawn
+its place in the layout, and its @racket[cluster]s from left to right as drawn. They
+are read when a caret, a click or a cut first needs them, and a label that is only measured and drawn
 never pays for them.}
 @defstruct*[cluster ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [x real?] [w (>=/c 0)]
                      [rtl? boolean?])]{One character as the reader sees it, which may be several in the string.}
-
-@defstruct*[text-shaper ([name symbol?] [shape procedure?] [draw procedure?])]{A @tech{text shaper}. @racket[shape] takes the runs, the width or
-@racket[#f], the direction and the indent, and returns three values: whether the paragraph reads from right to left, its lines with
-the font's glyph clusters, and a handle of its own. @racket[draw] takes a surface, that handle, @racket[#f] and the
-place of the layout's top left corner, or a line's number and the left end of its baseline, and then the runs' one ink, an @racket[rgba], or @racket[#f]. A handle
-holds no ink that all runs share: the runs it is given then have the ink @racket[#f]. @racket[lay-out-text] turns glyph clusters into characters.}
 
 @subsection{The shared look: the public part}
 @declare-exporting[rally/draw]
@@ -3657,7 +3655,7 @@ nothing may move, and the painter draws a picture that stands still.}
 (void (headless-frame! lamp-window))
 (set! now 50)
 (void (headless-frame! lamp-window))
-(headless-bitmap lamp-window)]
+(headless-picture lamp-window)]
 
 @subsection{Laying out an element's children}
 @declare-exporting[rally/element]
@@ -3907,7 +3905,7 @@ without room for the ring, so that boxes, labels and headings in a column share 
   [background 'accent foreground 'on-accent radius 'radius-md])
 (define h (make-headless (row #:padding 6 (tag "Draft")) #:width 80 #:height 34
                          #:theme (theme-refine light-theme 'tag tag-style)))
-(headless-bitmap h)]
+(headless-picture h)]
 
 @subsection{The pointer's shape}
 @declare-exporting[rally/element]
@@ -4065,8 +4063,9 @@ headless host's.
 holds it: its natural width, or @racket[width], and its height at that width, so text that wraps counts with all its lines.}
 @defproc[(root-resize! [r root?] [width (>=/c 0)] [height (>=/c 0)] [scale (and/c real? positive?) (root-scale r)]) void?]{}
 @deftogether[(@defproc[(root-needs-frame? [r root?]) boolean?]
-              @defproc[(root-paint! [r root?] [g any/c] [damage (or/c #f (listof rect?)) #f]) void?])]{Whether anything waits for
-@racket[root-frame!], and painting the tree on a surface: inside the rectangles that @racket[root-frame!] gave, or all of it.}
+              @defproc[(root-paint! [r root?] [frame frame?] [damage (or/c #f (listof rect?)) #f]) boolean?])]{Whether anything waits for
+@racket[root-frame!], and painting the tree on a frame: inside the rectangles that @racket[root-frame!] gave, or all of it.
+Painting gives @racket[#f] when what the frame was on is lost, as a GPU's memory can be. Paint all of the tree on another then.}
 @defproc[(root-pointer! [r root?] [type (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'wheel)]
                         [x real?] [y real?] [#:button button (or/c 'left 'right 'middle) 'left]
                         [#:clicks clicks exact-positive-integer? 1] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
@@ -4095,8 +4094,8 @@ it; and what is being dragged. The first two give what a drop there would do, or
 the window as the pointer leaves it. When it returns a true value the system has the drag, and the host calls
 @racket[root-drag-ended!] when it is over.}
 @deftogether[(@defproc[(root-drag-preview [r root?]) (or/c #f element?)]
-              @defproc[(root-paint-element! [r root?] [el element?] [g any/c]) void?])]{The preview that goes with a drag now, or
-@racket[#f]; and painting one element, with what is in it, at the top left of a surface. A host makes the system's picture of a drag with
+              @defproc[(root-paint-element! [r root?] [el element?] [frame frame?]) boolean?])]{The preview that goes with a drag now, or
+@racket[#f]; and painting one element, with what is in it, at the top left of a frame. A host makes the system's picture of a drag with
 the two.}
 @deftogether[(@defproc[(root-next-deadline [r root?]) (or/c #f real?)]
               @defproc[(root-tick! [r root?] [now real?]) any])]{When the root next has something to do that no input brings, such
@@ -4147,9 +4146,9 @@ of its anchor, or is above another that has one, and keeps it until it closes. I
 over it is reported as the window's, at places outside the window.}
 @deftogether[(@defproc[(root-set-popup-host! [r root?] [host (or/c #f popup-host?)]) void?]
               @defproc[(root-popup-damage [r root?]) (listof (cons/c element? (listof rect?)))]
-              @defproc[(root-paint-popup! [r root?] [el element?] [g any/c] [damage (listof rect?)]) void?])]{Gives a root its popup
+              @defproc[(root-paint-popup! [r root?] [el element?] [frame frame?] [damage (listof rect?)]) boolean?])]{Gives a root its popup
 host; what the last @racket[root-frame!] found changed in the overlays that are on a native window; and painting one of them, on
-a surface whose corner is the overlay's. @racket[root-paint!] leaves those out.}
+a frame whose corner is the overlay's. @racket[root-paint!] leaves those out.}
 @deftogether[(@defproc[(root-close-overlay! [r root?] [el element?]) any]
               @defproc[(root-overlays [r root?]) (listof element?)])]{Closes one, which gives the focus back if it had it, and does
 not call its @racket[on-dismiss]; and those that are open.}
@@ -4409,7 +4408,7 @@ font, one system's measures, and no motion.}
 @subsection{The headless host}
 @declare-exporting[rally/test]
 
-Runs a tree into a bitmap with no window, for tests.
+Runs a tree with no window, for tests.
 @defproc[(make-headless [el element?] [#:width width real? 400] [#:height height real? 300]
                         [#:scale scale real? 1] [#:theme theme (or/c #f theme/c) #f]
                         [#:clock clock (or/c #f (-> real?)) #f])
@@ -4417,7 +4416,7 @@ Runs a tree into a bitmap with no window, for tests.
 sets, and run a frame at each time to look at.}
 @defproc[(headless? [v any/c]) boolean?]{}
 @defproc[(headless-root [h headless?]) root?]{}
-@defproc[(headless-bitmap [h headless?]) (is-a?/c bitmap%)]{What the window would show. A resize makes another.}
+@defproc[(headless-picture [h headless?]) picture?]{What the window would show now.}
 @defproc[(headless-frame! [h headless?]) (listof rect?)]{One frame, after a change that no input made: styles and lays
 out what changed and paints it. Returns what was painted, so an empty list says that nothing needed it.}
 @defproc[(headless-frames [h headless?]) exact-nonnegative-integer?]{How many frames have run.}
@@ -4705,8 +4704,8 @@ Rally's themes use Inter where they can. Its files come with Rally, and are regi
 nothing is installed.
 @defproc[(ensure-inter!) (or/c #f string?)]{Registers Inter the first time. The result is the name to make a font with, or
 @racket[#f] when the system does not take the files and has no Inter of its own.}
-@defproc[(register-font-file! [path path-string?]) boolean?]{Makes the fonts in a file usable in this program, and says
-whether it could. Do it before any text is laid out in them.}
+@defproc[(register-font-file! [path path-string?] [family string?]) boolean?]{Makes the font in a file usable in this program by the name
+@racket[family], and says whether it could. Do it before any text is laid out in them.}
 @defthing[inter-files (listof path?)]{The files.}
 
 @subsection{The shared look}
@@ -4793,14 +4792,14 @@ its decorations and a width, and answers where things are. It lays out only the 
 @examples[#:eval ev #:label "Rows of a text 80 wide:"
 (define flow
   (make-text-flow (string->rope "some words that wrap\nand a line")
-                  #:shaper (current-text-shaper) #:theme light-theme #:font (font #:size 12) #:ink "black"
+                  #:theme light-theme #:font (font #:size 12) #:ink "black"
                   #:width 80))
 (let loop ([row (flow-row-at flow 0)])
   (if row
       (cons (cons (flow-row-start row) (flow-row-end row)) (loop (flow-row-after flow row)))
       '()))]
 
-@defproc[(make-text-flow [text rope?] [#:shaper shaper text-shaper?] [#:theme theme theme?] [#:font font font?]
+@defproc[(make-text-flow [text rope?] [#:theme theme theme?] [#:font font font?]
                          [#:ink ink color/c] [#:width width (or/c #f (>=/c 0)) #f]
                          [#:sources sources (listof decoration-source/c) '()] [#:spacing spacing (>=/c 1) 1.25]
                          [#:cache cache flow-cache? (make-flow-cache)]
@@ -4902,20 +4901,13 @@ saved
 (void (headless-key! h #\s))
 saved]
 
-@subsection{Shapers}
-@defmodule[rally/pango-text]
-
-@defparam[current-text-shaper shaper text-shaper?]{The @tech{text shaper} elements use, @racket[pango-shaper] by default.}
-@defthing[pango-shaper text-shaper?]{Shapes and draws with Pango, on every system.}
-@racket[text-shaper], from @racketmodname[rally/draw], is how to make another.
-
 @subsection[#:tag "backends"]{Window backends}
 
 For whoever brings Rally to another window system, or embeds it in a program with a loop of its own. An application uses
 @racketmodname[rally].
 
 A @deftech{backend} is what one operating system gives Rally, as a structure of procedures. The @deftech{driver} does the rest
-once for all of them: the root, the frame's bitmap, when to draw, where input goes, and accessibility. A backend never sees an
+once for all of them: the root, the frame it is drawn on, when to draw, where input goes, and accessibility. A backend never sees an
 element, and the driver makes no system call. Rally's are in @filepath{host/cocoa}, @filepath{host/gtk} and
 @filepath{host/win32}, and @racket[make-test-backend] makes one with no system under it.
 
@@ -4928,11 +4920,12 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
 @filepath{tests/host-contract.rkt} run against any backend.
 
 @defstruct*[backend ([name symbol?]
+                     [frame-kinds (listof symbol?)]
                      [start! (-> any)]
                      [event-evt (-> evt?)]
                      [pump! (-> (listof host-event?))]
                      [open-window (-> window-options? any/c)]
-                     [window-present! (-> any/c frame/c (listof rect?) any)]
+                     [window-present! (-> any/c frame? (listof rect?) any)]
                      [window-size (-> any/c (values real? real?))]
                      [window-scale (-> any/c (and/c real? positive?))]
                      [window-set-title! (-> any/c string? any)]
@@ -4955,7 +4948,7 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                      [request-clipboard-text! (-> (-> (or/c #f string?) any) any)]
                      [window-placement (-> any/c placement?)]
                      [window-to-front! (-> any/c any)]
-                     [window-begin-drag! (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f frame/c) boolean?)]
+                     [window-begin-drag! (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f picture?) boolean?)]
                      [window-answer-drag! (-> any/c (or/c #f drop-action/c) any)]
                      [popups (or/c #f popup-surfaces?)]
                      [window-set-edited! (or/c #f (-> any/c boolean? any))]
@@ -4964,11 +4957,13 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                      [window-set-secure-input! (or/c #f (-> any/c boolean? any))])]{
 The fields, in order:
 @itemlist[
+@item{@racket[frame-kinds] names what the backend can show besides a frame of pixels in memory, the best first. It may be
+empty.}
 @item{@racket[start!] connects to the system; @racket[event-evt] is ready when there may be events; @racket[pump!] runs what the
 system's loop has ready, and returns the queued events, the oldest first.}
 @item{@racket[open-window] is given what the window is to be, a @racket[window-options].}
 @item{@racket[window-present!] is given a frame, at the window's scale, and the rectangles that changed. It copies what it needs
-before it returns, since the driver draws in the same bitmap again.}
+before it returns, since the driver draws on the same frame again.}
 @item{@racket[window-request-frame!] is answered by one @racket[host-frame] event at the display's next refresh.}
 @item{@racket[window-set-input-enabled!] says whether an element that takes text has the focus, so that keys go through the
 input method, and @racket[window-set-input-rect!] where its caret is.}
@@ -5005,7 +5000,7 @@ loses the keyboard. It is @racket[#f] where a system has no such thing.}]}
                             [open! (-> any/c rect? real? real? (or/c 'below 'right 'pointer) (or/c 'ltr 'rtl) any/c)]
                             [place! (-> any/c rect? real? real? (or/c 'below 'right 'pointer) (or/c 'ltr 'rtl) any)]
                             [position (-> any/c (values real? real?))]
-                            [present! (-> any/c frame/c (listof rect?) any)]
+                            [present! (-> any/c frame? (listof rect?) any)]
                             [close! (-> any/c any)])]{Small native windows without a frame, each belonging to a window. They never take the
 keyboard. @racket[room] is given a window, and answers the largest that a popup of it may be. @racket[open!] is given a window, an
 anchor, a size, a placement and a direction, as @racket[popup-position] takes them, and answers the popup; @racket[place!] moves
@@ -5019,18 +5014,16 @@ nothing.}
                               [#:screen screen (or/c #f exact-nonnegative-integer?) #f] [#:maximized? maximized? boolean? #f]
                               [#:min-width min-width (>=/c 0) 0] [#:min-height min-height (>=/c 0) 0]
                               [#:resizable? resizable? boolean? #t] [#:owner owner any/c #f] [#:modal? modal? boolean? #f]
-                              [#:icon icon (or/c #f frame/c) #f]) window-options?]{What a backend opens a window from. The names mean what they
+                              [#:icon icon (or/c #f picture?) #f]) window-options?]{What a backend opens a window from. The names mean what they
 do for @racket[open-window] in @racketmodname[rally]; @racket[owner] is a window as the backend knows it.
 The driver keeps a modal window's owner from hearing input, and a backend only tells the system, if that has a way.}
 @defstruct*[window-options ([title string?] [width (and/c rational? positive?)] [height (and/c rational? positive?)]
                             [x (or/c #f rational?)] [y (or/c #f rational?)] [screen (or/c #f exact-nonnegative-integer?)]
                             [maximized? boolean?] [min-width (>=/c 0)] [min-height (>=/c 0)] [resizable? boolean?]
-                            [owner any/c] [modal? boolean?] [icon (or/c #f frame/c)])
+                            [owner any/c] [modal? boolean?] [icon (or/c #f picture?)])
             #:transparent #:omit-constructor]{Made with @racket[make-window-options].}
 @defproc[(window-options-place? [o window-options?]) boolean?]{Whether the program said where: @racket[x], @racket[y] or
 @racket[screen]. The system finds a place otherwise.}
-
-@defthing[frame/c contract?]{What a frame is drawn in: a @racket[bitmap%] of @racketmodname[racket/draw].}
 
 @defproc[(host-event? [v any/c]) boolean?]{Whether @racket[v] is one of the events below.}
 @deftogether[(@defstruct*[host-pointer ([window any/c] [type (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave)]
@@ -5117,7 +5110,7 @@ Everything here runs on the @tech{interface thread}, except @racket[native-host-
                              [#:min-width min-width (>=/c 0) 0] [#:min-height min-height (>=/c 0) 0]
                              [#:resizable? resizable? boolean? #t]
                              [#:owner owner (or/c #f native-window?) #f] [#:modal? modal? boolean? #f]
-                             [#:icon icon (or/c #f frame/c) #f]) native-window?]{Opens a window. The arguments are
+                             [#:icon icon (or/c #f picture?) #f]) native-window?]{Opens a window. The arguments are
 those of @racket[open-window] in @racketmodname[rally].}
 @deftogether[(@defproc[(native-window? [v any/c]) boolean?]
               @defproc[(native-window-closed? [w native-window?]) boolean?]
@@ -5236,7 +5229,7 @@ person does so.}
 of them: its x, y, width and height, in the window's points. @racket['presents] takes a popup too.}
 @item{@racket['title], @racket['cursor], @racket['presents], @racket['accessibility] or @racket['fullscreen], and a window: its
 title; the pointer's shape over it; the last
-frames shown, each a list of the bitmap and the rectangles that changed, the newest first; the last accessibility updates; and the
+frames shown, each a list of the frame and the rectangles that changed, the newest first; the last accessibility updates; and the
 index of the display it fills, or @racket[#f].}
 @item{@racket['dragged-out]: the last drag handed to the system, a list of the window, the data, the actions and the picture, or
 @racket[#f]; and @racket['drag-answer] and a window: what a drop over it would do.}]}

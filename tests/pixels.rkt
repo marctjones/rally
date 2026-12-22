@@ -28,7 +28,8 @@
 
 (define (image-scale i) (cond [(picture? i) (picture-scale i)] [else (frame-scale (if (canvas? i) (canvas-frame i) i))]))
 (define (size i) (if (picture? i) (picture-size i) (let ([f (if (canvas? i) (canvas-frame i) i)]) (values (/ (frame-wide f) (frame-scale f)) (/ (frame-high f) (frame-scale f))))))
-(define (whole v) (inexact->exact (ceiling v)))
+;; a frame has the whole pixels that cover its size
+(define (whole v) (inexact->exact (floor v)))
 (define (image-width i) (let-values ([(w h) (size i)]) (whole w)))
 (define (image-height i) (let-values ([(w h) (size i)]) (whole h)))
 

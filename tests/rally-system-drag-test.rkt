@@ -45,7 +45,7 @@
   (check-equal? (caddr given) '(move copy))
   (define picture (cadddr given))
   (check-equal? (list (image-width picture) (image-scale picture))
-                (list (inexact->exact (ceiling (rect-w (element-bounds preview)))) 2.0))
+                (list (inexact->exact (ceiling (rect-w (element-bounds preview)))) 2))
   (define px* (make-bytes (* 4 (image-width picture) (image-height picture))))
   (get-argb-pixels picture 0 0 (image-width picture) (image-height picture) px*)
   (check-true (for/or ([c (in-bytes px*)]) (positive? c)) "something is drawn on it")

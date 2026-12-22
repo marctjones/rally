@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Popups that reach past the window's edge (rally #253), over the test backend with popups of its own: which overlays get
 ;; one, where it goes, what is painted in it and in the window, that the pointer over it is the window's, and when it closes.
-(require rackunit "pixels.rkt" racket/list racket/class (only-in racket/math exact-floor)
+(require rackunit "pixels.rkt" racket/list (only-in racket/math exact-floor)
          "../action.rkt" "../signal.rkt" "../geom.rkt" "../drag.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../controls/choice.rkt" "../elements/popup.rkt" "../elements/text-field.rkt" "../elements/text.rkt" "../elements/signal-view.rkt"
          "../theme/default.rkt"
@@ -128,7 +128,7 @@
   (check-true (> tall 100))
   (signal-set! n 14) (drain! b)
   (check-true (> (cadddr (ctl 'popup-place p)) tall))
-  (check-equal? (send (car (car (ctl 'presents p))) get-height) (cadddr (ctl 'popup-place p)) "drawn anew at the new size")
+  (check-equal? (image-height (car (car (ctl 'presents p)))) (cadddr (ctl 'popup-place p)) "drawn anew at the new size")
   (signal-set! n 1) (drain! b)
   (check-equal? (ctl 'popups h) (list p) "it stays where it is until it closes")
   (signal-set! open? #f) (drain! b)
@@ -157,7 +157,7 @@
   (define-values (b ctl nw h p) (opened))
   (ctl 'resize! h 200 100 2) (drain! b)
   (define bm (car (car (ctl 'presents p))))
-  (check-equal? (image-scale bm) 2.0)
+  (check-equal? (image-scale bm) 2)
   (check-equal? (image-width bm) 300)
   (native-window-close! nw))
 

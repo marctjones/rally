@@ -2,7 +2,7 @@
 ;; Text layout (text-layout.rkt, cairo/text.rkt) and what the text field makes of it: the caret, a click and a
 ;; selection in right-to-left text, joined letters, emoji and accents (#149). The expected places are orders and
 ;; joins, never pixel numbers, which follow the machine's fonts.
-(require rackunit "pixels.rkt" racket/list racket/promise racket/string "../color.rkt" "../font.rkt" "../geom.rkt" "../gfx.rkt" "../text-layout.rkt"
+(require rackunit "pixels.rkt" file/gunzip racket/list racket/promise racket/string "../color.rkt" "../font.rkt" "../geom.rkt" "../gfx.rkt" "../text-layout.rkt"
          "../text-lib.rkt" "../field-model.rkt" "../elements/text-field.rkt" "../private/element.rkt" "../root.rkt" "../input.rkt"
          "../host/headless.rkt" "../theme/default.rkt" "../fonts.rkt" "../layout.rkt" "../private/current-backend.rkt" "../private/drawing-backend.rkt"
          (only-in "../private/shaped-text.rkt" make-layout-line) (only-in "../elements/text.rkt" text))
@@ -280,7 +280,14 @@
   (check-false (regexp-match? #rx#"/FontFile" (pdf))))
 (test-case "a PDF has a page for each drawing"
   (define (draw g) (draw-text-layout! g (lay "Ag") 3 4))
-  (check-equal? (length (regexp-match* #rx#"/Type */Page[^s]" (write-pdf 200 60 draw draw draw #:title "Three"))) 3))
+  (define written (write-pdf 200 60 draw draw draw #:title "Three"))
+  ;; the pages may be in compressed streams: two bytes of zlib's, and then what inflate reads
+  (define streams
+    (for/list ([at (in-list (regexp-match-positions* #rx#"/FlateDecode.*?stream\r?\n" written))])
+      (define out (open-output-bytes))
+      (inflate (open-input-bytes (subbytes written (+ 2 (cdr at)))) out)
+      (get-output-bytes out)))
+  (check-equal? (for/sum ([part (in-list (cons written streams))]) (length (regexp-match* #rx#"/Type */Page[^s]" part))) 3))
 (test-case "a text is as wide at 1 device pixel a unit as at 2, and its ink ends where it was measured to (#41)"
   (define inter (ensure-inter!))
   (check-true (string? inter) "the font that comes with Rally")

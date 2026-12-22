@@ -9,7 +9,8 @@
 @(define tut (make-base-eval))
 @(tut '(begin (current-environment-variables (environment-variables-copy (current-environment-variables)))
               (void (putenv "RALLY_HOST" "headless"))))
-@(tut '(require racket/class racket/list racket/string rally/host/window rally/root rally/test rally/theme/default))
+@(tut '(require (only-in rally/private/drawing-backend drawing-backend-read-frame frame-backend) racket/class racket/list racket/string rally/host/window rally/root rally/test rally/theme/default))
+@(tut '(define (frame-picture f) ((drawing-backend-read-frame (frame-backend f)) f)))
 @; A picture of a program of demo/tutorial/ in a window, after (use window).
 @(tut '(define (picture module width height use #:theme [theme light-theme])
          (define window ((dynamic-require module 'open-tasks)))
@@ -20,7 +21,7 @@
          (turns)
          (use window)
          (turns)
-         (begin0 (first (first ((headless-control) 'presents handle)))
+         (begin0 (frame-picture (first (first ((headless-control) 'presents handle))))
                  (window-close! window))))
 @(tut '(define (add-tasks! window)
          (for ([title '("Buy milk" "Call Ada" "Book the room")])
@@ -195,26 +196,27 @@ one pure function. @filepath{files.rkt}, which the first two share, is this sect
 @(define cook (make-base-eval))
 @(cook '(begin (current-environment-variables (environment-variables-copy (current-environment-variables)))
                (void (putenv "RALLY_HOST" "headless"))))
-@(cook '(require racket/class racket/file racket/list racket/string rally/action rally/controls/base rally/controls/record-form rally/controls/simple
+@(cook '(require (only-in rally/private/drawing-backend drawing-backend-read-frame frame-backend) racket/class racket/file racket/list racket/string rally/action rally/controls/base rally/controls/record-form rally/controls/simple
                  rally/controls/task-view rally/controls/number-field
                  rally/element rally/elements/list-view rally/elements/signal-view rally/elements/text-field
                  rally/geom rally/gfx rally/host/headless rally/host/window rally/item-source rally/items rally/layout
                  rally/root rally/semantics rally/signal rally/style rally/subscribe rally/system-look rally/theme rally/theme/default
                  (except-in rally/test handle?)))
 @; What an element looks like in a window of that size, after (use host).
+@(cook '(define (frame-picture f) ((drawing-backend-read-frame (frame-backend f)) f)))
 @(cook '(define (picture el width height [use void] #:theme [theme light-theme])
           (define host (make-headless el #:width width #:height height #:theme theme #:scale 2))
           (headless-frame! host)
           (use host)
           (headless-frame! host)
-          (headless-bitmap host)))
+          (headless-picture host)))
 @; The same for the window opened last.
 @(cook '(define (picture-of window width height)
           (define handle (last ((headless-control) 'windows)))
           ((headless-control) 'resize! handle width height 2)
           (root-set-theme! (window-root window) light-theme)
           (for ([_ 5]) (run-host-step!))
-          (first (first ((headless-control) 'presents handle)))))
+          (frame-picture (first (first ((headless-control) 'presents handle))))))
 
 Each of these is a function that makes an element. Put the element in a window with @racket[open-window], or in a @racket[row] or
 a @racket[column] with others.
