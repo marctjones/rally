@@ -953,7 +953,9 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   without a window.
 - Each step carries its source, any value compared with `equal?`. A queue is a name and a test on the source, and
   holds no state: a step undone through one queue is undone in all. A history is made with the queues it keeps. A
-  change none of them wants is in the background (`history-map`), in every step's value and never undone.
+  change none of them wants is in the background (`history-map`), in every step's value and never undone. It is held with
+  its reverse, as a step is, so an undo passes it as exactly (#224). Two become one where that loses nothing; beyond 100
+  that wait, the oldest become one in any case and are then passed by estimate.
 - Undoing the last step moves up the tree. Undoing a step with others after it is recorded as a step itself, which
   names the edits it undid; Redo undoes that. Nothing recorded is rewritten.
 - **An undo is worked out as one goal**, the value without the edits that are undone, in one pass from the oldest of
@@ -976,8 +978,11 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   comes back with its links. Where two sources set one property on the same text, the later setting stands until it
   is undone too.
 - At most 10,000 steps are kept by default; the oldest then becomes part of the start.
-- **Cost** (macOS, 2026-12-22, a text of a million characters): recording a typed character takes 0.03 ms. Undoing a step
-  with 100, 1,000 and 10,000 later steps of others takes 0.1, 1.2 and 13 ms.
+- The history remembers what Undo and Redo of each queue would do, once asked, and rebases it past a step of another
+  source as that is recorded (#223), so a menu bar can ask after every frame. It is a cache: histories do not differ by it.
+- **Cost** (macOS, 2026-12-22, a text of a million characters): recording a typed character takes 0.03 ms, and 0.07 ms in a
+  text with 1,000 links. Whether there is something to undo takes less than 0.001 ms with 10,000 later steps of others, and
+  the undo itself 3 to 4 ms. After that undo the next is worked out from the start, once, in 2 ms.
 - After the first stable release: any older step, with the steps that build on it (#204; a history list shows them, then
   undoes them together); lists, keyed values, whole values and dock layouts (#205); the history list element (#206).
 

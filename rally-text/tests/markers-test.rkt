@@ -182,7 +182,7 @@
                      shared gone (add1 step))]
               [(3 4)
                (define c (random-change t))
-               (loop (history-map h c) (changes-apply c t) steps (append (typed c) shared) (append (deleted c t) gone) (add1 step))]
+               (loop (history-map h c t) (changes-apply c t) steps (append (typed c) shared) (append (deleted c t) gone) (add1 step))]
               [(5 6)
                (define-values (h2 c _s) (history-undo h t))
                (check-equal? (and h2 #t) (history-can-undo? h) (where))

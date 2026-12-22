@@ -637,9 +637,9 @@ queues wants @racket[source], this is @racket[history-map]. A change that does n
 
 Steps with one source and @racket[equal?] groups are undone together. While nothing comes between them they are one
 node. With a true @racket[group?], @racket[c] joins the current step of its source whatever its group.}
-@defproc[(history-map [h history?] [c change?]) history?]{
-@racket[h] after the current value was changed by @racket[c], in the @tech{background}. Each step is adjusted when undo or
-redo comes to it, so this costs little however many steps there are.}
+@defproc[(history-map [h history?] [c change?] [v any/c]) history?]{
+@racket[h] after @racket[v], the current value, was changed by @racket[c], in the @tech{background}. Each step is adjusted
+when undo or redo comes to it, so this costs little however many steps there are.}
 @defproc[(history-undo [h history?] [v any/c] [#:queue queue (or/c undo-queue? #f) #f])
          (values (or/c history? #f) (or/c change? #f) any/c)]{
 The history with the latest step of @racket[queue] undone, the change to apply to @racket[v], the current value, and the
@@ -652,7 +652,8 @@ The history with the step that @racket[queue] undid last done again, the change 
 restore, or three @racket[#f] when there is nothing to redo. With @racket[child], the step to that node instead. Raises
 @racket[exn:fail:contract] when @racket[child] is not a child of the current node.}
 @defproc[(history-can-undo? [h history?] [#:queue queue (or/c undo-queue? #f) #f]) boolean?]{Whether @racket[queue] has
-something to undo. The value is not looked at, so for text properties it may be true when another source has since set the same.}
+something to undo. It may be asked after every frame: the history remembers the answer, and a step of another source brings
+it up to date. The value is not looked at, so for text properties it may be true when another source has since set the same.}
 @defproc[(history-can-redo? [h history?] [#:queue queue (or/c undo-queue? #f) #f]) boolean?]{Whether @racket[queue] has
 something to redo.}
 @defproc[(history-undo-step [h history?] [#:queue queue (or/c undo-queue? #f) #f]) (or/c exact-nonnegative-integer? #f)]{
@@ -721,6 +722,9 @@ be told apart. @racket[back], when it is given, takes @racket[b] back.}
 @defproc[(change-compose [a change?] [b change?] [undone change?]) (or/c change? #f)]{@racket[a] and then @racket[b] as one
 change, or @racket[#f]. @racket[undone], when it is given, is the change @racket[a] takes back, so that what @racket[a] takes out
 and @racket[b] puts in again can be left where it is.}
+@defproc[(change-joins? [a change?] [b change?]) boolean?]{Whether @racket[a] and then @racket[b] can be composed without losing
+anything that counts when another change is rebased past them. The history then holds two changes in the @tech{background} as
+one. A kind that leaves it out always says so. Text says so when both only insert or both only delete.}
 @defproc[(change-empty? [c change?]) boolean?]{Whether @racket[c] does nothing. A kind that leaves it out never says so.}
 @defproc[(change-map-selection [c change?] [selection any/c]) any/c]{@racket[selection] carried through @racket[c]. A
 kind that leaves it out gives it back as it is.}
