@@ -2,7 +2,7 @@
 ;; The native host interface (layer 3; design §5): what one operating system's window system gives
 ;; Rally, as a value. A backend is a struct of procedures: one per OS (host/gtk/ on Linux, host/cocoa/
 ;; on macOS, Win32 later), plus the driver (driver.rkt) that does everything else once for all of
-;; them: the root, the frame bitmap, frame pacing, input routing, the accessibility session. So a
+;; them: the root, the frame it draws on, frame pacing, input routing, the accessibility session. So a
 ;; backend never sees an element, and the driver never sees an OS call. No racket/class, no
 ;; racket/gui: a process that uses a native backend need not load racket/gui at all (GTK 4 cannot
 ;; share a process with racket/gui's GTK 3).
@@ -21,8 +21,8 @@
 ;;
 ;; Windows. Sizes and positions are in points (logical pixels); a scale may be fractional (1.25).
 ;;   (open-window title w h) -> handle
-;;   (window-present! h bitmap damage)   the drawing seam: the driver draws, the backend shows.
-;;                                       bitmap (frame/c): a racket/draw bitmap at the window's scale, its
+;;   (window-present! h frame damage)    the drawing seam: the driver draws, the backend shows.
+;;                                       frame (private/drawing-backend.rkt): at the window's scale, its
 ;;                                       pixels w*scale x h*scale; damage: rects in points changed
 ;;                                       since the last present. The backend copies what it needs
 ;;                                       before it returns, so the driver may draw again at once.
@@ -61,11 +61,13 @@
 ;;                                       only the compositor can. It shows once it is presented
 ;;   (place! p anchor w h placement direction)    the same anew, when any of them changed
 ;;   (position p) -> (values x y)        where it is; a host-popup-moved event says that it changed since
-;;   (present! p bitmap damage)          as window-present!, with transparency; the bitmap is the popup's own
+;;   (present! p frame damage)           as window-present!, with transparency; the frame is the popup's own
 ;;   (close! p)
 ;; What the pointer does over a popup comes as its window's own host-pointer and host-wheel events, in its window's
 ;; points, and 'pointer-leave only when it has left the window and every popup of it.
 ;; Process-wide.
+;;   frame-kinds                         what window-present! and present! can show besides a frame of pixels in memory, the best
+;;                                       first, by the names of frame-kind (private/drawing-backend.rkt)
 ;;   (start!)  (event-evt) -> evt  (pump!) -> (listof host-event)
 ;;   (set-clipboard-text! s)
 ;;   (request-clipboard-text! on-text)   the only way to read it (rally #61)
@@ -90,7 +92,7 @@
 ;; Drag and drop with other applications, and between windows.
 ;;   (window-begin-drag! h data actions picture) -> whether the system has it now
 ;;       hands a drag that left window h to the system, while the button is held: data a drag-data, whose text and
-;;       files other applications see; actions what may be done with it; picture (frame/c) what goes with the
+;;       files other applications see; actions what may be done with it; picture (or #f) what goes with the
 ;;       pointer, or #f. When it is over the backend posts one host-drag-ended for h
 ;;   (window-answer-drag! h action)      one answer for each host-drag-over and host-drop of h, in order: what a drop
 ;;       would do now, or what the drop did; #f: nothing. The OS wants its answer inside the callback that tells of the drag, so a
@@ -122,7 +124,7 @@
 ;;   (host-popups-dismissed window)                      the person turned to something that closes menus: the window's
 ;;                                                       frame, or whatever else the system closes them for. Losing the
 ;;                                                       keyboard is a host-focus, and need not come as this too
-(require racket/contract/base racket/class (only-in racket/draw bitmap%)
+(require racket/contract/base (only-in "../../picture.rkt" picture?) (only-in "../../private/drawing-backend.rkt" frame?)
          "placement.rkt" "../../geom.rkt" "../../system-look.rkt" "../../cursor.rkt" "../../drag.rkt" (only-in "../../menu-bar.rkt" menu-bar*?) (only-in "../../keys.rkt" key/c)
          (only-in "../../input.rkt" device/c pressure/c wheel-phase/c) "../../private/event-struct.rkt"
          (only-in "../../accessibility-bridge.rkt" accessibility-update?))
@@ -133,8 +135,6 @@
 (define scale/c (and/c real? positive?))
 (define popup-placement/c (or/c 'below 'right 'pointer))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
-;; What the driver draws a frame in and a backend shows.
-(define frame/c (is-a?/c bitmap%))
 
 (define-event-struct host-pointer (window type x y button clicks mods device id pressure)
   #:constructor pointer #:make make-host-pointer)
@@ -169,7 +169,7 @@
 ;; system puts windows. A window given a place is brought wholly into the display's work area (fit-window).
 ;; maximized?: it opens so, and x to height are what it goes back to. min-width min-height: the content's, for the
 ;; person's resizing. owner: a window (as open-window gave it) that this one stays in front of, or #f. modal?: the owner takes
-;; no input meanwhile; the driver sees to that, and a backend only tells the system, if it has a way. icon: a bitmap or
+;; no input meanwhile; the driver sees to that, and a backend only tells the system, if it has a way. icon: a picture or
 ;; #f, where windows have icons of their own (Windows).
 (struct window-options (title width height x y screen maximized? min-width min-height resizable? owner modal? icon) #:transparent)
 (define (make-window-options title width height #:x [x #f] #:y [y #f] #:screen [screen #f] #:maximized? [maximized? #f]
@@ -189,7 +189,7 @@
 
 (struct popup-surfaces (room open! place! position present! close!))
 
-(struct backend (name start! event-evt pump!
+(struct backend (name frame-kinds start! event-evt pump!
                  open-window window-present! window-size window-scale window-set-title! window-close!
                  window-request-frame! window-set-input-rect! window-set-input-enabled!
                  window-set-menu-bar! window-attach-accessibility!
@@ -237,30 +237,30 @@
   [struct window-options ([title string?] [width extent/c] [height extent/c] [x (or/c #f rational?)] [y (or/c #f rational?)]
                           [screen (or/c #f exact-nonnegative-integer?)] [maximized? boolean?]
                           [min-width least/c] [min-height least/c] [resizable? boolean?] [owner any/c] [modal? boolean?]
-                          [icon (or/c #f frame/c)])
+                          [icon (or/c #f picture?)])
     #:omit-constructor]
   [make-window-options (->* (string? extent/c extent/c)
                             (#:x (or/c #f rational?) #:y (or/c #f rational?) #:screen (or/c #f exact-nonnegative-integer?)
                              #:maximized? boolean? #:min-width least/c #:min-height least/c #:resizable? boolean?
-                             #:owner any/c #:modal? boolean? #:icon (or/c #f frame/c))
+                             #:owner any/c #:modal? boolean? #:icon (or/c #f picture?))
                             window-options?)]
   [window-options-place? (-> window-options? boolean?)]
-  [frame/c contract?]
   [host-event? (-> any/c boolean?)]
   [struct popup-surfaces
     ([room (-> any/c (values extent/c extent/c))]
      [open! (-> any/c rect? extent/c extent/c popup-placement/c (or/c 'ltr 'rtl) any/c)]
      [place! (-> any/c rect? extent/c extent/c popup-placement/c (or/c 'ltr 'rtl) any)]
      [position (-> any/c (values point/c point/c))]
-     [present! (-> any/c frame/c (listof rect?) any)]
+     [present! (-> any/c frame? (listof rect?) any)]
      [close! (-> any/c any)])]
   [struct backend
     ([name symbol?]
+     [frame-kinds (listof symbol?)]
      [start! (-> any)]
      [event-evt (-> evt?)]
      [pump! (-> (listof host-event?))]
      [open-window (-> window-options? any/c)]
-     [window-present! (-> any/c frame/c (listof rect?) any)]
+     [window-present! (-> any/c frame? (listof rect?) any)]
      [window-size (-> any/c (values point/c point/c))]
      [window-scale (-> any/c scale/c)]
      [window-set-title! (-> any/c string? any)]
@@ -282,7 +282,7 @@
      [request-clipboard-text! (-> (-> (or/c #f string?) any) any)]
      [window-placement (-> any/c placement?)]
      [window-to-front! (-> any/c any)]
-     [window-begin-drag! (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f frame/c) boolean?)]
+     [window-begin-drag! (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f picture?) boolean?)]
      [window-answer-drag! (-> any/c (or/c #f drop-action/c) any)]
      [popups (or/c #f popup-surfaces?)]
      [window-set-edited! (or/c #f (-> any/c boolean? any))]

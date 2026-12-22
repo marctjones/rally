@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Popups that reach past the window's edge (rally #253), over the test backend with popups of its own: which overlays get
 ;; one, where it goes, what is painted in it and in the window, that the pointer over it is the window's, and when it closes.
-(require rackunit racket/list racket/class (only-in racket/math exact-floor)
+(require rackunit "pixels.rkt" racket/list (only-in racket/math exact-floor)
          "../action.rkt" "../signal.rkt" "../geom.rkt" "../drag.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../controls/choice.rkt" "../elements/popup.rkt" "../elements/text-field.rkt" "../elements/text.rkt" "../elements/signal-view.rkt"
          "../theme/default.rkt"
@@ -22,8 +22,8 @@
   (drain! b))
 (define (alpha bm x y)
   (define px (make-bytes 4))
-  (send bm get-argb-pixels (inexact->exact (floor (* x (send bm get-backing-scale))))
-        (inexact->exact (floor (* y (send bm get-backing-scale)))) 1 1 px #:unscaled? #t)
+  (get-argb-pixels bm (inexact->exact (floor (* x (image-scale bm))))
+        (inexact->exact (floor (* y (image-scale bm)))) 1 1 px #:unscaled? #t)
   (bytes-ref px 0))
 (define painted-at '())   ; the frame times ticker was painted at, newest first
 (define-element ticker
@@ -49,7 +49,7 @@
   (check-true (> (+ (cadr at) (cadddr at)) 300) "it is as long as its rows")
   (check-equal? (take (ctl 'popup-place p) 2) (take at 2) "the root and the backend agree on the place")
   (define shown (car (ctl 'presents p)))
-  (check-equal? (list (send (car shown) get-width) (send (car shown) get-height)) (drop (ctl 'popup-place p) 2))
+  (check-equal? (list (image-width (car shown)) (image-height (car shown))) (drop (ctl 'popup-place p) 2))
   (check-equal? (alpha (car shown) (/ (caddr at) 2) (/ (cadddr at) 2)) 255)
   ;; a row far below the window
   (define-values (rx ry) (values (+ (car at) 20) (+ (cadr at) (- (cadddr at) 12))))
@@ -128,7 +128,7 @@
   (check-true (> tall 100))
   (signal-set! n 14) (drain! b)
   (check-true (> (cadddr (ctl 'popup-place p)) tall))
-  (check-equal? (send (car (car (ctl 'presents p))) get-height) (cadddr (ctl 'popup-place p)) "drawn anew at the new size")
+  (check-equal? (image-height (car (car (ctl 'presents p)))) (cadddr (ctl 'popup-place p)) "drawn anew at the new size")
   (signal-set! n 1) (drain! b)
   (check-equal? (ctl 'popups h) (list p) "it stays where it is until it closes")
   (signal-set! open? #f) (drain! b)
@@ -157,8 +157,8 @@
   (define-values (b ctl nw h p) (opened))
   (ctl 'resize! h 200 100 2) (drain! b)
   (define bm (car (car (ctl 'presents p))))
-  (check-equal? (send bm get-backing-scale) 2.0)
-  (check-equal? (send bm get-width) 300)
+  (check-equal? (image-scale bm) 2)
+  (check-equal? (image-width bm) 300)
   (native-window-close! nw))
 
 (test-case "a new theme repaints it"
@@ -255,7 +255,7 @@
     (define bm (car (last (ctl 'presents (if (pair? pop) (car pop) h)))))
     (define at (bounds-of note))
     (define px (make-bytes 4))
-    (send bm get-argb-pixels (if (pair? pop) 40 (exact-floor (+ (car at) 40))) (if (pair? pop) 39 (exact-floor (+ (cadr at) 39))) 1 1 px)
+    (get-argb-pixels bm (if (pair? pop) 40 (exact-floor (+ (car at) 40))) (if (pair? pop) 39 (exact-floor (+ (cadr at) 39))) 1 1 px)
     (native-window-close! nw)
     (list (pair? pop) (if (pair? pop) (positive? (bytes-ref px 0)) (< (bytes-ref px 1) 235))))
   (check-equal? (corner 40) '(#f #t))
@@ -282,7 +282,7 @@
   (drain! b)
   (define bm (car (car (ctl 'presents p))))
   (define px (make-bytes 4))
-  (send bm get-argb-pixels 25 (inexact->exact (floor (- (rect-h at) 25))) 1 1 px)
+  (get-argb-pixels bm 25 (inexact->exact (floor (- (rect-h at) 25))) 1 1 px)
   (check-equal? (bytes->list px) '(255 255 0 0))
   (check-equal? (length works) (add1 count-before))
   (check-equal? (frame-work-damage (car works)) (list outlined)))

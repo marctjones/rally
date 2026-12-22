@@ -3,7 +3,7 @@
 ;; relies on. Frames are paced by the backend's frame clock, input reaches the tree, the bitmap
 ;; follows the window's (fractional) scale, the accessibility bridge gets the tree and its actions
 ;; run, and the theme follows the desktop's appearance. No window system needed.
-(require rackunit racket/list racket/class racket/draw
+(require rackunit "pixels.rkt" racket/list racket/class racket/draw
          "../action.rkt" "../signal.rkt" "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../accessibility-bridge.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt"
          "../elements/image.rkt" "../elements/split-pane.rkt"
@@ -63,15 +63,15 @@
   (drain! b)
   (check-equal? (text-field-value field) "héll"))
 
-(test-case "a resize and a fractional scale give a bitmap of the window's device pixels"
+(test-case "a resize and a fractional scale give a frame of the window's device pixels"
   (define-values (b ctl nw ok field pressed) (fixture))
   (define h (car (ctl 'windows)))
   (drain! b)
   (ctl 'resize! h 401 301 1.25)
   (drain! b)
   (define bm (car (car (ctl 'presents h))))
-  (check-equal? (send bm get-backing-scale) 1.25)
-  (check-equal? (list (send bm get-width) (send bm get-height)) '(401 301))
+  (check-equal? (image-scale bm) 1.25)
+  (check-equal? (list (image-width bm) (image-height bm)) '(401 301))
   (check-equal? (root-scale (native-window-root nw)) 1.25)
   (check-equal? (list (root-width (native-window-root nw)) (root-height (native-window-root nw))) '(401 301)))
 
@@ -259,7 +259,7 @@
   (check-equal? (list (root-width r) (root-height r)) '(760 161))
   (check-true (andmap exact? (let ([bb (element-bounds el)]) (list (rect-x bb) (rect-y bb) (rect-w bb) (rect-h bb)))))
   (define bm (car (car (ctl 'presents (car (ctl 'windows))))))
-  (check-equal? (list (send bm get-width) (send bm get-height)) '(760 161))
+  (check-equal? (list (image-width bm) (image-height bm)) '(760 161))
   (ctl 'resize! (car (ctl 'windows)) 500.0 300.7)
   (drain! b)
   (check-equal? (list (root-width r) (root-height r)) '(500 301)))

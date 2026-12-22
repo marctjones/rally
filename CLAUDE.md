@@ -12,8 +12,9 @@ drawn through racket/draw. It needs nothing from Rackmac. Breaking changes are f
 ## Build and test only what changed
 
 - `nice raco make -j 2 <the files you changed>`
-- `raco test <the test files for them>`. Run the whole suite only when Marc says to merge to
-  `main` or tag a release.
+- When it compiles, merge it into `develop` and push, without running tests first. Tests never hold up a merge.
+- While writing code, running the one test file for that piece (`raco test <file>`) is fine if it's quick. Anything more
+  only when Marc asks, or for a merge to `main` or a release on his word.
 - Tests never open a window on Marc's Mac. Never set `RALLY_ON_SCREEN` or `RALLY_HIDDEN`, unless he asks.
 - Don't build or test while an Excise performance test is running.
 

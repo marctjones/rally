@@ -1,17 +1,17 @@
 #lang racket/base
 ;; Damage by difference (docs/DESIGN.md §6 "Drawing", rally #183): an element that asks for it is repainted where what
 ;; it draws differs from what it drew last, and the window then shows what painting all of it would.
-(require rackunit racket/class racket/list racket/string
+(require rackunit "pixels.rkt" racket/class racket/list racket/string
          "../geom.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording) "../private/display-difference.rkt" "../private/element.rkt"
          "../layout.rkt" "../root.rkt" "../text-lib.rkt" "../text-view-state.rkt" "../text-decoration.rkt" "../text-style.rkt" "../elements/button.rkt" (only-in "../elements/text.rkt" text-type)
          "../elements/text-view.rkt" "../host/headless.rkt" "../theme/default.rkt" "../theme.rkt"
-         "../text-layout.rkt" "../pango-text.rkt")
+         "../text-layout.rkt")
 
 (define (bytes-of bm)
-  (define w (* (send bm get-width) (inexact->exact (send bm get-backing-scale))))
-  (define h (* (send bm get-height) (inexact->exact (send bm get-backing-scale))))
+  (define w (* (image-width bm) (inexact->exact (image-scale bm))))
+  (define h (* (image-height bm) (inexact->exact (image-scale bm))))
   (define bs (make-bytes (* 4 w h)))
-  (send bm get-argb-pixels 0 0 w h bs #f #f #:unscaled? #t)
+  (get-argb-pixels bm 0 0 w h bs #:unscaled? #t)
   bs)
 (define (record draw) (let ([g (recording-gfx (measure-gfx))]) (draw g) (recorded g)))
 (define area (rect 0 0 60 60))
@@ -19,7 +19,7 @@
 
 ;; laid out anew each time, so lists are compared by what a text was made from
 (define (draw-word! g word)
-  (draw-text-layout! g (lay-out-text pango-shaper (list (styled-run word (theme-font light-theme) "black"))) 0 0))
+  (draw-text-layout! g (lay-out-text (list (styled-run word (theme-font light-theme) "black"))) 0 0))
 
 (test-case "lists that draw the same differ nowhere, though they are other lists"
   (define (draw g)
@@ -83,7 +83,7 @@
     (define g (image-gfx bm))
     (for ([r (in-list rects)])
       (call-with-clip g (rect-x r) (rect-y r) (rect-w r) (rect-h r)
-                      (lambda () (fill-rect! g "black" 0 0 60 60) (replay! g ops #:within r)))))
+                      (lambda () (fill-rect! g "black" 0 0 60 60) (draw-list! g ops 0 0)))))
   (parameterize ([current-pseudo-random-generator (make-pseudo-random-generator)])
     (random-seed 183)
     (for ([i 400])
@@ -100,7 +100,7 @@
     (define bm (make-image 60 60)) (define g (image-gfx bm))
     (if clip (call-with-clip g clip clip 13 13 (lambda () (draw g))) (draw g))
     bm)
-  (define (inside bm at) (let ([bs (make-bytes (* 4 13 13))]) (send bm get-argb-pixels at at 13 13 bs) bs))
+  (define (inside bm at) (let ([bs (make-bytes (* 4 13 13))]) (get-argb-pixels bm at at 13 13 bs) bs))
   (for* ([draw (list (lambda (g) (stroke-rect! g "red" 1 10.5 10.5 30 30)) (lambda (g) (stroke-rect! g "red" 2 10 10 30 30))
                      (lambda (g) (stroke-rounded-rect! g "red" 1 10.5 10.5 30 30 6)) (lambda (g) (stroke-line! g "red" 2 20 10 20 50)))]
          [at (in-range 0 45)])
@@ -112,12 +112,12 @@
   (define (pixels draw) (let ([bm (make-image 60 60)]) (draw (image-gfx bm)) (bytes-of bm)))
   (for ([wrap (list (lambda (g thunk) (call-with-clip g 40 40 5 5 thunk)) (lambda (g thunk) (call-with-translation g 1 1 thunk)))])
     (check-equal? (pixels (after wrap)) (pixels line))
-    (check-equal? (pixels (lambda (g) (replay! g (record (after wrap)) #:within (rect 0 0 30 30)))) (pixels line)))
+    (check-equal? (pixels (lambda (g) (draw-list! g (record (after wrap)) 0 0))) (pixels line)))
   (check-not-equal? (pixels (lambda (g) (gfx-set-smoothing! g 'smoothed) (line g))) (pixels line) "the mode shows"))
 
 (test-case "a line of text has the same pixels inside a clip that cuts it as without one (#188)"
   (for* ([scale '(1 2)] [str '("Hamburgefonstiv (){}[] @#%&")])
-    (define l (lay-out-text pango-shaper (list (styled-run str (theme-font light-theme) "black"))))
+    (define l (lay-out-text (list (styled-run str (theme-font light-theme) "black"))))
     (define (shot clip)
       (define bm (make-image 240 30 #:scale scale)) (define g (image-gfx bm))
       (fill-rect! g "white" 0 0 240 30)
@@ -127,7 +127,7 @@
     (define (inside bm c)
       (define-values (x y w h) (apply values (map (lambda (v) (* scale v)) (list (rect-x c) (rect-y c) (rect-w c) (rect-h c)))))
       (define bs (make-bytes (* 4 w h)))
-      (send bm get-argb-pixels x y w h bs #f #f #:unscaled? #t)
+      (get-argb-pixels bm x y w h bs #:unscaled? #t)
       bs)
     (define whole (shot #f))
     (for ([clip (append (for/list ([h (in-range 6 28 3)]) (rect 0 0 240 h))
@@ -139,11 +139,12 @@
 
 (test-case "damage rectangles that overlap paint a round corner once (#191)"
   (define hl (make-headless (row (button "Save" #:style-class 'accent)) #:width 80 #:height 80 #:theme light-theme))
-  (define (pixels) (bytes-of (headless-bitmap hl)))
+  (define (pixels) (bytes-of (headless-picture hl)))
   (headless-paint-all! hl)
   (define once (pixels))
-  (root-paint! (headless-root hl) (image-gfx (headless-bitmap hl)) (list (rect 0 0 80 60) (rect 0 20 80 60)))
-  (check-true (equal? (pixels) once)))
+  (define twice (image-frame (make-image 80 80)))
+  (root-paint! (headless-root hl) twice (list (rect 0 0 80 60) (rect 0 20 80 60)))
+  (check-true (equal? (bytes-of twice) once)))
 
 ;; ---- the text view ------------------------------------------------------------------------------------
 
@@ -154,9 +155,9 @@
 ;; After what was done to hl: the pixels its frames left are those of painting the whole window.
 (define (check-pixels hl what)
   (headless-frame! hl)
-  (define left (bytes-of (headless-bitmap hl)))
+  (define left (bytes-of (headless-picture hl)))
   (headless-paint-all! hl)
-  (check-true (equal? left (bytes-of (headless-bitmap hl))) what))
+  (check-true (equal? left (bytes-of (headless-picture hl))) what))
 
 (test-case "a key repaints the row it is on, a moved caret two of them, and nothing changed repaints nothing"
   (define el (text-view (text-document text) #:grow 1 #:gutter '((numbers . 3)) #:decorations (line-number-source)))

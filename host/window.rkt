@@ -49,7 +49,7 @@
 ;;       #:width #:height #:min-width #:min-height: also 'content, what the tree takes by itself
 ;;       #:min-width #:min-height: the smallest size its content can be given; #:resizable? #f: none at all
 ;;       #:owner: a window this one stays in front of, and closes with. #:modal? #t: the owner takes no input until then
-;;       #:icon: a bitmap% or #f, on Windows; macOS and GNOME show the program's icon
+;;       #:icon: a picture or #f, on Windows; macOS and GNOME show the program's icon
 ;;       #:follow-appearance: (system-look -> theme); the window follows what the desktop says of looks. With neither
 ;;       this nor #:theme, it does so with system-theme, or has the app's theme source (theme.rkt)
 ;;       #:title: a string, or a signal of one that the window follows. #:edited?, a boolean or a signal: whether there is
@@ -117,7 +117,7 @@
          (only-in "../theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../system-look.rkt" system-look?) (only-in "../root.rkt" root? root-focus! element-root-of root-element root-edits root-add-key-hook! root-add-frame-hook! root-perform!) "native/driver.rkt" "native/test-backend.rkt"
          (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-screens
                   backend-window-set-fullscreen! host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
-                  host-screen-w host-screen-h host-screen-scale host-screen-work frame/c)
+                  host-screen-w host-screen-h host-screen-scale host-screen-work) (only-in "../picture.rkt" picture?)
          "native/placement.rkt" "../private/renamed.rkt" (only-in "../keys.rkt" key/c)
          (only-in "../elements/menu-strip.rkt" menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-content
                   menu-bar-frame-strip))
@@ -142,7 +142,7 @@
                                 #:on-activate (-> boolean? any) #:menu-bar? boolean?
                                 #:x (or/c #f rational?) #:y (or/c #f rational?) #:screen (or/c #f exact-nonnegative-integer?)
                                 #:placement (or/c #f placement?) #:min-width least/c #:min-height least/c #:resizable? boolean?
-                                #:owner (or/c #f open/c) #:modal? boolean? #:icon (or/c #f frame/c))
+                                #:owner (or/c #f open/c) #:modal? boolean? #:icon (or/c #f picture?))
                     native-window?)]
   [window-placement (-> open/c placement?)]
   [window-width (-> open/c exact-positive-integer?)]

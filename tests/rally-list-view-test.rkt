@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Rally MVP 3 (issue #18): one list-view over a data source, for flat lists and trees. Headless.
-(require rackunit (only-in racket/class send) (only-in racket/math exact-floor) racket/list racket/string
+(require rackunit "pixels.rkt" (only-in racket/class send) (only-in racket/math exact-floor) racket/list racket/string
          "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" "../item-source.rkt" "../accessibility.rkt" (only-in "../private/display-list.rkt" call-with-replay-check)
          "../controls/base.rkt" "../elements/list-view.rkt" (only-in "../theme.rkt" theme-metric) "../theme/default.rkt" "../host/headless.rkt")
 
@@ -254,15 +254,15 @@
     (define lv (list-view #:source (list-source '(x) #:label (lambda (_) "") #:cells (lambda (_) '("i"))) #:row-height 30
                           #:columns `(("" #f) ("i" 100 ,align)) #:sorted sorted #:direction direction))
     (define hl (make-headless (column #:padding 0 lv) #:width 300 #:height 60 #:theme light-theme))
-    (define bm (headless-bitmap hl))
-    (define w (send bm get-width))
+    (define bm (headless-picture hl))
+    (define w (image-width bm))
     (define scale (/ w 300))
     (define inset (theme-metric light-theme 'list-inset))
     (define from (if (eq? direction 'ltr) (- 300 100 inset) inset))
     (for/list ([band '((8 22) (38 52))])
       (define columns
         (for*/list ([x (in-range (* scale (- from 2)) (* scale (+ from 100)))]
-                    #:when (let ([px (lambda (y) (let ([b (make-bytes 4)]) (send bm get-argb-pixels (exact-floor x) y 1 1 b) b))])
+                    #:when (let ([px (lambda (y) (let ([b (make-bytes 4)]) (get-argb-pixels bm (exact-floor x) y 1 1 b) b))])
                              (define paper (px (exact-floor (* scale (car band)))))
                              (for/or ([y (in-range (exact-floor (* scale (car band))) (exact-floor (* scale (cadr band))))]) (not (equal? (px y) paper)))))
           (/ x scale)))

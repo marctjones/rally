@@ -1,9 +1,9 @@
 #lang racket/base
 ;; Paints, shadows and opacity (docs/DESIGN.md §6; rally #21, #260, #261): the values and what lies between two of them,
 ;; what the drawing surface makes of them, and that a window shows after each change what painting all of it would.
-(require rackunit racket/class racket/draw racket/list racket/math
+(require rackunit "pixels.rkt" racket/class racket/draw racket/list racket/math
          "../color.rkt" "../paint.rkt" "../motion.rkt" "../geom.rkt" "../theme.rkt" "../style.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording)
-         "../private/display-difference.rkt" "../private/shadow-tile.rkt" "../private/element.rkt" "../layout.rkt" "../root.rkt"
+         "../private/display-difference.rkt" "../cairo/shadow-tile.rkt" "../private/element.rkt" "../layout.rkt" "../root.rkt"
          (only-in "../controls/base.rkt" element-look) "../elements/button.rkt" "../elements/scroll-area.rkt" "../elements/text.rkt" "../elements/popup.rkt" "../elements/text-field.rkt" "../controls/text-area.rkt" "../theme/default.rkt" "../host/headless.rkt")
 
 (define black (parse-color "black"))
@@ -47,10 +47,10 @@
 ;; ---- drawing ----------------------------------------------------------------------------------------
 
 (define (bytes-of bm)
-  (define s (inexact->exact (send bm get-backing-scale)))
-  (define-values (w h) (values (* s (send bm get-width)) (* s (send bm get-height))))
+  (define s (inexact->exact (image-scale bm)))
+  (define-values (w h) (values (* s (image-width bm)) (* s (image-height bm))))
   (define bs (make-bytes (* 4 w h)))
-  (send bm get-argb-pixels 0 0 w h bs #f #f #:unscaled? #t)
+  (get-argb-pixels bm 0 0 w h bs #:unscaled? #t)
   bs)
 ;; Where two pictures differ, as their number of bytes, the first and the largest difference; #f: nowhere.
 (define (differ a b)
@@ -62,7 +62,7 @@
   (fill-rect! g "white" 0 0 n n)
   (draw g)
   bm)
-(define (grey bm x y) (let ([px (make-bytes 4)]) (send bm get-argb-pixels x y 1 1 px) (bytes-ref px 1)))
+(define (grey bm x y) (let ([px (make-bytes 4)]) (get-argb-pixels bm x y 1 1 px) (bytes-ref px 1)))
 
 (define (everything g)
   (draw-shadow! g (list (shadow #:y 3 #:blur 8 #:color "#80000000")) 12 12 30 24 5)
@@ -74,12 +74,12 @@
   (for ([scale '(1 2)])
     (define whole (bytes-of (picture everything #:scale scale)))
     (define ops (let ([g (recording-gfx (measure-gfx))]) (everything g) (recorded g)))
-    (check-false (differ (bytes-of (picture (lambda (g) (replay! g ops)) #:scale scale)) whole))
+    (check-false (differ (bytes-of (picture (lambda (g) (draw-list! g ops 0 0)) #:scale scale)) whole))
     ;; Cairo steps along a gradient from where the clip starts, so a pixel of one that runs across may be 1 of 255 off
     (define parts (differ (bytes-of (picture #:scale scale
                                      (lambda (g)
                                        (for* ([x '(0 20 40)] [y '(0 30)])
-                                         (call-with-clip g x y 20 30 (lambda () (replay! g ops #:within (rect x y 20 30))))))))
+                                         (call-with-clip g x y 20 30 (lambda () (draw-list! g ops 0 0)))))))
                           whole))
     (check-true (or (not parts) (= (third parts) 1)) (format "in parts at ~ax: ~a" scale parts))))
 
@@ -131,9 +131,9 @@
 ;; After a frame, the window shows what painting all of it gives.
 (define (check-whole hl [what ""])
   (headless-frame! hl)
-  (define parts (bytes-of (headless-bitmap hl)))
+  (define parts (bytes-of (headless-picture hl)))
   (headless-paint-all! hl)
-  (check-false (differ parts (bytes-of (headless-bitmap hl))) what))
+  (check-false (differ parts (bytes-of (headless-picture hl))) what))
 (define (covers? damage r) (for/or ([d (in-list damage)]) (let ([both (rect-intersect d r)]) (and (= (rect-w both) (rect-w r)) (= (rect-h both) (rect-h r))))))
 (define lift (shadow #:y 4 #:blur 8 #:color "black"))
 (define (box key #:shadow [s #f] . kids)
@@ -175,7 +175,7 @@
   (define b (box 'b #:shadow (shadow #:blur 20 #:color "black")))
   (define area (scroll-area (column #:padding 5 #:align 'start b (column #:height 300)) #:width 80 #:height 40))
   (define hl (make-headless (column #:padding 40 #:align 'start area) #:width 200 #:height 160 #:theme light-theme))
-  (define bm (headless-bitmap hl))
+  (define bm (headless-picture hl))
   (check-equal? (grey bm 38 60) (grey bm 5 5) "outside the area is the window's ground")
   (check-true (< (grey bm 42 60) (grey bm 5 5)))
   (root-pointer! (headless-root hl) 'wheel 60 60 #:dy -1)
@@ -201,8 +201,8 @@
     (define a (make #:width 40 #:height 20)) (define b (make #:width 40 #:height 20 #:tint "blue"))
     (define held (row #:padding 10 a))
     (define hl (make-headless (column #:padding 20 #:gap 4 #:align 'start held b) #:width 160 #:height 120))
-    (define (dark? x y) (< (grey (headless-bitmap hl) x y) 60))
-    (define before (bytes-of (headless-bitmap hl)))
+    (define (dark? x y) (< (grey (headless-picture hl) x y) 60))
+    (define before (bytes-of (headless-picture hl)))
     (root-focus! (headless-root hl) a)
     (check-whole hl "focused")
     (check-true (dark? 50 28) "the ring is above the element")
@@ -222,7 +222,7 @@
     (set-property! held 'clip-children? #f) (set-property! a 'tint "red")
     (root-focus! (headless-root hl) #f)
     (check-whole hl "unfocused")
-    (check-equal? (bytes-of (headless-bitmap hl)) before "nothing of a ring is left")))
+    (check-equal? (bytes-of (headless-picture hl)) before "nothing of a ring is left")))
 
 ;; A mark over the children, in the way each kind of type is painted.
 (define (paint-mark el g w h) (when (property el 'mark) (fill-rect! g "black" 0 (property el 'mark) w 2)))
@@ -238,8 +238,8 @@
     (define child (column #:width 60 #:height 40 #:backdrop (lambda (el g w h) (fill-rect! g "red" 0 0 w h))))
     (define m (make #:width 60 #:height 40 child))
     (define hl (make-headless (column #:padding 20 #:align 'start m) #:width 120 #:height 90))
-    (define (red-at y) (define px (make-bytes 4)) (send (headless-bitmap hl) get-argb-pixels 50 (+ 20 y) 1 1 px) (bytes-ref px 1))
-    (define before (bytes-of (headless-bitmap hl)))
+    (define (red-at y) (define px (make-bytes 4)) (get-argb-pixels (headless-picture hl) 50 (+ 20 y) 1 1 px) (bytes-ref px 1))
+    (define before (bytes-of (headless-picture hl)))
     (set-property! m 'mark 10)
     (check-whole hl "marked")
     (check-equal? (map red-at '(9 10 11 12)) '(255 0 0 255))
@@ -251,7 +251,7 @@
     (check-equal? (map red-at '(10 30)) '(255 0))
     (set-property! m 'mark #f)
     (check-whole hl "gone")
-    (check-equal? (bytes-of (headless-bitmap hl)) before)))
+    (check-equal? (bytes-of (headless-picture hl)) before)))
 
 (test-case "random changes to a tree of shadows and groups: the window is always whole"
   (define ((pick . xs)) (list-ref xs (random (length xs))))
@@ -277,13 +277,13 @@
   (define t (theme-refine light-theme 'button (element-style [#:states (hover) shadow 'shadow-card opacity 1/2])))
   (define b (button "OK"))
   (define hl (make-headless (column #:padding 20 #:align 'start b) #:theme t))
-  (define before (bytes-of (headless-bitmap hl)))
+  (define before (bytes-of (headless-picture hl)))
   (headless-move! hl 35 32)
   (check-whole hl "hovered")
-  (check-false (equal? before (bytes-of (headless-bitmap hl))))
+  (check-false (equal? before (bytes-of (headless-picture hl))))
   (headless-move! hl 300 250)
   (check-whole hl "left")
-  (check-equal? (bytes-of (headless-bitmap hl)) before)
+  (check-equal? (bytes-of (headless-picture hl)) before)
   ;; the shadow follows the button's box, which is in the middle of a taller button
   (define o ((element-type-outline button-type) b 60 40))
   (check-equal? (list (rect-x o) (rect-w o) (* 2 (rect-y o))) (list 0 60 (- 40 (rect-h o)))))
@@ -299,7 +299,7 @@
   (define hl (make-headless (column #:padding 30 #:align 'start b) #:width 140 #:height 100 #:theme t #:clock (lambda () now)))
   (define r (headless-root hl))
   (define (at ms) (set! now (+ 1000 ms)) (check-whole hl (format "at ~a" ms)))
-  (define (below) (grey (headless-bitmap hl) 45 (exact-round (+ 5 (rect-y (element-absolute-bounds b)) (rect-h (element-bounds b))))))
+  (define (below) (grey (headless-picture hl) 45 (exact-round (+ 5 (rect-y (element-absolute-bounds b)) (rect-h (element-bounds b))))))
   (define ground (below))
   (check-false (root-needs-frame? r) "a first showing is at once")
   (headless-move! hl 45 42)
@@ -319,14 +319,14 @@
   (define (open-with theme)
     (define r (column #:key 'under))
     (define hl (make-headless r #:width 300 #:height 200 #:theme theme))
-    (define ground (bytes-of (headless-bitmap hl)))
+    (define ground (bytes-of (headless-picture hl)))
     (define p (column #:style 'menu #:width 100 #:height 60 #:backdrop (lambda (el g w h) (fill-rect! g "white" 0 0 w h))))
     (root-open-overlay! (headless-root hl) p #:anchor (rect 80 60 0 0))
     (check-whole hl "open")
-    (define beside (grey (headless-bitmap hl) 130 124))
+    (define beside (grey (headless-picture hl) 130 124))
     (root-close-overlay! (headless-root hl) p)
     (headless-frame! hl)
-    (check-true (equal? (bytes-of (headless-bitmap hl)) ground) "nothing of it is left")
+    (check-true (equal? (bytes-of (headless-picture hl)) ground) "nothing of it is left")
     beside)
   (define plain (open-with (theme-refine light-theme 'menu (element-style [shadow #f]))))
   (check-true (< (open-with light-theme) plain)))
@@ -334,8 +334,8 @@
 ;; ---- a focus ring past the edge of what clips (#319) ----------------------------------------------------
 
 (define (ring-at? hl x y)
-  (define bm (headless-bitmap hl)) (define px (make-bytes 4))
-  (send bm get-argb-pixels (inexact->exact (floor x)) (inexact->exact (floor y)) 1 1 px)
+  (define bm (headless-picture hl)) (define px (make-bytes 4))
+  (get-argb-pixels bm (inexact->exact (floor x)) (inexact->exact (floor y)) 1 1 px)
   (define ring (parse-color (theme-value light-theme (hash-ref (element-look (root-focused (headless-root hl))) 'focus))))
   (equal? (subbytes px 1) (bytes (rgba-red ring) (rgba-green ring) (rgba-blue ring))))
 (define (middle el) (define b (element-absolute-bounds el)) (values b (+ (rect-x b) (/ (rect-w b) 2)) (+ (rect-y b) (/ (rect-h b) 2))))
@@ -394,8 +394,8 @@
     (define b (element-absolute-bounds el))
     (for/list ([x (in-range 60)]
                #:when (for/or ([y (in-range 7 17)])
-                        (define px (grey (headless-bitmap hl) (exact-round (+ (rect-x b) x)) (exact-round (+ (rect-y b) y))))
-                        (not (= px (grey (headless-bitmap hl) (exact-round (+ (rect-x b) 100)) (exact-round (+ (rect-y b) y)))))))
+                        (define px (grey (headless-picture hl) (exact-round (+ (rect-x b) x)) (exact-round (+ (rect-y b) y))))
+                        (not (= px (grey (headless-picture hl) (exact-round (+ (rect-x b) 100)) (exact-round (+ (rect-y b) y)))))))
       x))
   (check-equal? (car (columns area)) 0 "the box starts at the element's edge")
   (check-equal? (take (columns area) 2) (take (columns field) 2) "and the first letter's stem is where the field's is")

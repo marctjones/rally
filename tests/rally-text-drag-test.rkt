@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Text dragged into and out of the text field and the text view (rally #248).
-(require rackunit racket/list
+(require rackunit "pixels.rkt" racket/list
          "../drag.rkt" "../private/element-author.rkt" "../geom.rkt" "../root.rkt" "../input.rkt" "../layout.rkt" "../signal.rkt" "../keys.rkt" "../private/test-kit.rkt"
          "../semantics.rkt" "../accessibility.rkt" racket/class "../text-lib.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" "../elements/grid-view.rkt" "../grid-source.rkt" "../controls/number-field.rkt" (only-in "../elements/image.rkt" canvas)
          "../host/headless.rkt" "../theme/default.rkt" (only-in "../look.rkt" text-size box-pad-x) (only-in "../controls/base.rkt" element-look))
@@ -105,8 +105,8 @@
   (test-case (string-append kind ": where the drop would go is marked while it is over, and Escape changes nothing")
     (define el (make "one two")) (define hl (show el))
     (define (pixels) (headless-paint-all! hl) 
-      (let* ([bm (headless-bitmap hl)] [w (send bm get-width)] [h (send bm get-height)] [px (make-bytes (* 4 w h))])
-        (send bm get-argb-pixels 0 0 w h px) px))
+      (let* ([bm (headless-picture hl)] [w (image-width bm)] [h (image-height bm)] [px (make-bytes (* 4 w h))])
+        (get-argb-pixels bm 0 0 w h px) px))
     (choose! hl el 0 3)
     (define plain (pixels))
     (carry! hl (spot el 1) (before el 6) #:drop? #f)
@@ -300,8 +300,8 @@
   (define r (headless-root hl))
   (define at (in-cell g 4))
   (define (pixels) (headless-paint-all! hl)
-    (let* ([bm (headless-bitmap hl)] [w (send bm get-width)] [h (send bm get-height)] [px (make-bytes (* 4 w h))])
-      (send bm get-argb-pixels 0 0 w h px) px))
+    (let* ([bm (headless-picture hl)] [w (image-width bm)] [h (image-height bm)] [px (make-bytes (* 4 w h))])
+      (get-argb-pixels bm 0 0 w h px) px))
   (define data (drag-data #:text "two\n"))
   (define plain (pixels))
   (check-equal? (root-drag-over! r (car at) (cdr at) data #:actions '(copy)) 'copy)

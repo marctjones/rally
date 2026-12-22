@@ -10,7 +10,7 @@
 ;;
 ;; What is made is kept for as long as the value is.
 (require racket/class racket/contract/base racket/draw racket/draw/unsafe/cairo (only-in ffi/unsafe memcpy ptr-add)
-         "../color.rkt" "../font.rkt" "../path.rkt" "../picture.rkt" (submod "../picture.rkt" stored) "surface-bitmap.rkt")
+         "../color.rkt" "../font.rkt" "../path.rkt" "../picture.rkt" (submod "../picture.rkt" stored) "bitmap.rkt")
 (provide
  (contract-out
   [color-object (-> rgba? (is-a?/c color%))]

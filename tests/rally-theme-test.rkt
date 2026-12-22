@@ -2,9 +2,9 @@
 ;; Rally M2's exit tests (design §12): the imported tokens, the contrast matrix over every control
 ;; theme in every scheme, and a theme switch on a live tree; with the density, OS, type and motion
 ;; axes and the bundled font. Headless: no window.
-(require rackunit syntax/macro-testing racket/class racket/draw racket/list racket/set
+(require rackunit "pixels.rkt" syntax/macro-testing racket/class racket/draw racket/list racket/set
          "../color.rkt" "../font.rkt" "../paint.rkt" "../theme.rkt" "../text-style.rkt" "../style.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../signal.rkt"
-         "../fonts.rkt" "../system-look.rkt" "../geom.rkt" "../icon.rkt" (only-in "../gfx.rkt" image-gfx)
+         "../fonts.rkt" "../system-look.rkt" "../geom.rkt" "../icon.rkt"
          "../controls/base.rkt" "../controls/simple.rkt" "../elements/text-field.rkt"
          "../property.rkt" "../private/style-names.rkt" "../theme/default.rkt" "../theme/fluent-tokens.rkt" "../host/headless.rkt")
 
@@ -128,9 +128,9 @@
 ;; ---- the theme switch ---------------------------------------------------------------------------------
 
 (define (pixel hl x y)
-  (define bm (headless-bitmap hl))
+  (define bm (headless-picture hl))
   (define px (make-bytes 4))
-  (send bm get-argb-pixels x y 1 1 px)
+  (get-argb-pixels bm x y 1 1 px)
   (format "#~a~a~a" (h2 (bytes-ref px 1)) (h2 (bytes-ref px 2)) (h2 (bytes-ref px 3))))
 (define (h2 n) (string-upcase (if (< n 16) (format "0~x" n) (format "~x" n))))
 (define (hex c) (color->hex c))
@@ -268,9 +268,9 @@
   (check-true (icon-mirrors? 'arrow-left))
   (check-false (icon-mirrors? 'add))
   (define (ink-at name dir x y)
-    (define bm (make-bitmap 40 40))
+    (define bm (make-image 40 40))
     (draw-icon! (image-gfx bm) name 0 0 40 "black" #:direction dir)
-    (define px (make-bytes 4)) (send bm get-argb-pixels x y 1 1 px) (bytes-ref px 0))
+    (define px (make-bytes 4)) (get-argb-pixels bm x y 1 1 px) (bytes-ref px 0))
   (check-true (> (ink-at 'add 'ltr 20 20) 128) "the plus crosses the centre")
   ;; the arrow's head is at the left in ltr, at the right in rtl
   (check-true (> (ink-at 'arrow-left 'ltr 8 20) 128))

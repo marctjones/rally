@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The menu a text field and a text view have of their own, and the words Rally says itself (rally #254). Headless.
-(require rackunit racket/class racket/list racket/file racket/path racket/runtime-path
+(require rackunit "pixels.rkt" racket/class racket/list racket/file racket/path racket/runtime-path
          "../action.rkt" "../edit-menu.rkt" "../private/element-author.rkt" "../geom.rkt" "../input.rkt" "../layout.rkt" "../root.rkt" "../semantics.rkt" "../style.rkt" "../theme.rkt" "../words.rkt" "../accessibility.rkt"
          "../controls/menu.rkt" "../controls/simple.rkt" "../controls/toolbar.rkt" "../elements/button.rkt" "../elements/menu-strip.rkt" "../menu-bar.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" "../elements/progress.rkt"
          "../text-lib.rkt" "../host/headless.rkt" "../theme/default.rkt")
@@ -49,7 +49,7 @@
   (root-focus! (headless-root hl) f) (text-field-select-all! f) (headless-frame! hl)
   (define (top-of-field)
     (define px (make-bytes (* 4 200 13)))
-    (send (headless-bitmap hl) get-argb-pixels 0 0 200 13 px)
+    (get-argb-pixels (headless-picture hl) 0 0 200 13 px)
     px)
   (define before (top-of-field))
   (right-press! hl f field-edges)

@@ -9,10 +9,10 @@
 ;; updates must come back to where they were (rackmac #704, #725, #752).
 ;; What this cannot check on a CI runner: a real input method (no Japanese IME installed), a DPI
 ;; change between monitors, Narrator speaking. They are listed in rally #54.
-(require rackunit racket/class racket/draw racket/list racket/file racket/port racket/system racket/string
+(require rackunit racket/class racket/list racket/file racket/port racket/system racket/string
          ffi/unsafe
          "../../geom.rkt" "../../private/element-author.rkt" "../../layout.rkt" "../../root.rkt" "../../menu-bar.rkt"
-         "../host-contract.rkt" "../../controls/simple.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt" "../../system-look.rkt"
+         "../host-contract.rkt" "../pixels.rkt" "../../controls/simple.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt" "../../system-look.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-handle native-window-frame-times open-windows))
 
@@ -109,11 +109,11 @@
   (check-true (> (rect-w (element-bounds ok)) 0))
   (check-true (pair? (native-window-frame-times w)) "frames ran")
   (define hl (make-headless (tree (button "OK") (text-field #:value "ab")) #:width 320 #:height 160 #:scale scale #:theme light-theme))
-  (define bm (headless-bitmap hl))
+  (define bm (headless-picture hl))
   (define p (make-bytes 4))
   (for ([pt (in-list '((3 3) (40 20) (60 52) (300 150)))])
     (define-values (x y) (values (px (car pt)) (px (cadr pt))))
-    (send bm get-argb-pixels x y 1 1 p #f #t #:unscaled? #t)
+    (get-argb-pixels bm x y 1 1 p #:unscaled? #t)
     (check-equal? (presented-argb h x y) (bytes->list p) (format "pixel ~a" pt))))
 
 (check-case "the window's client area is the size asked for, in points at the window's DPI"
@@ -404,7 +404,7 @@ PS
 (check-case "Windows is told what a window is allowed, whose it is, and what waits for it (#252)"
   (define (hwnd-of* w) (hwnd-of (native-window-handle w)))
   (define owner (open-window (column (button "Owner")) #:title "Rally owner" #:width 400 #:height 300 #:x 200 #:y 120 #:theme light-theme
-                             #:min-width 250 #:min-height 150 #:icon (make-bitmap 32 32)))
+                             #:min-width 250 #:min-height 150 #:icon (image-picture (make-image 32 32))))
   (define find (open-window (column (button "Find")) #:title "Rally owned" #:width 200 #:height 100 #:theme light-theme
                             #:owner owner #:resizable? #f))
   (settle)

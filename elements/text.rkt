@@ -12,7 +12,7 @@
 ;; With #:wrap? #t it goes over as many lines as its width needs, keeping the line breaks it has
 ;; (rally #217); lines that do not fit in its height are not drawn.
 (require racket/contract/base racket/math "../geom.rkt" (only-in "../gfx.rkt" gfx?) "../private/element.rkt" "../semantics.rkt"
-         (only-in "../look.rkt" text-size) "../text-layout.rkt" (only-in "../pango-text.rkt" current-text-shaper)
+         (only-in "../look.rkt" text-size) "../text-layout.rkt"
          "../controls/base.rkt")
 (define align/c (or/c 'start 'center 'end))
 (provide text text-type
@@ -55,7 +55,7 @@
     [else
      (define layouts
        (for/list ([p (in-list (paragraphs el))])
-         (lay-out-text (current-text-shaper) (list (styled-run p (font-of el) "black")) #:width w)))
+         (lay-out-text (list (styled-run p (font-of el) "black")) #:width w)))
      (hash-set! (element-data el) 'wrapped (cons key layouts))
      layouts]))
 

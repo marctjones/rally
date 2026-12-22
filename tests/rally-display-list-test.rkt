@@ -3,11 +3,11 @@
 ;; element's painter is recorded and replayed while the element is clean. Read through the test-only
 ;; module private/display-list.rkt; pixels are compared only to show that a replay draws what the
 ;; painter drew.
-(require rackunit racket/class racket/list
+(require rackunit "pixels.rkt" racket/class racket/list
          "../font.rkt" "../geom.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording) "../private/element.rkt" "../private/display-list.rkt"
          "../layout.rkt" "../root.rkt" "../theme.rkt" "../controls/base.rkt" "../controls/simple.rkt"
          "../elements/text-field.rkt" "../elements/scroll-area.rkt"
-         "../theme/default.rkt" "../host/headless.rkt" "../text-layout.rkt" "../pango-text.rkt" (only-in "../look.rkt" draw-label!))
+         "../theme/default.rkt" "../host/headless.rkt" "../text-layout.rkt" (only-in "../look.rkt" draw-label!))
 
 (define ran '())                       ; the names of the elements whose painter ran, newest first
 (define (reset!) (set! ran '()))
@@ -27,10 +27,10 @@
             (fill-rect! g (property el 'color) 0 0 w h)))
 
 (define (pixels hl)
-  (define bm (headless-bitmap hl))
-  (define w (send bm get-width)) (define h (send bm get-height))
+  (define bm (headless-picture hl))
+  (define w (image-width bm)) (define h (image-height bm))
   (define bs (make-bytes (* 4 w h)))
-  (send bm get-argb-pixels 0 0 w h bs)
+  (get-argb-pixels bm 0 0 w h bs)
   bs)
 
 (test-case "a recording surface keeps what it is asked to draw, nested as it was drawn"
@@ -56,11 +56,11 @@
     (define img (make-image 40 40 #:opaque? #t))
     (paint! (image-gfx img))
     (define bs (make-bytes (* 4 40 40)))
-    (send img get-argb-pixels 0 0 40 40 bs)
+    (get-argb-pixels img 0 0 40 40 bs)
     bs)
   (define direct (shot draw!))
   (define replayed
-    (shot (lambda (g) (define r (recording-gfx g)) (draw! r) (replay! g (recorded r)))))
+    (shot (lambda (g) (define r (recording-gfx g)) (draw! r) (draw-list! g (recorded r) 0 0))))
   (check-equal? replayed direct))
 
 (test-case "what an element draws, as text"
@@ -92,7 +92,7 @@
   (headless-frame! hl)
   (check-equal? ran '(a) "its ancestors lie under the damage and are replayed")
   (define probe (make-bytes 4))
-  (send (headless-bitmap hl) get-argb-pixels 5 5 1 1 probe)
+  (get-argb-pixels (headless-picture hl) 5 5 1 1 probe)
   (check-equal? (bytes->list probe) '(255 0 255 0) "and the change shows"))
 
 (test-case "an element under one whose painter ran is painted again: it may draw by what is above it"
@@ -171,14 +171,14 @@
 
 (test-case "a text layout is one operation of its list, and a replay draws its pixels"
   (define font (theme-font light-theme))
-  (define l (lay-out-text pango-shaper (list (styled-run "Agj" font "black"))))
+  (define l (lay-out-text (list (styled-run "Agj" font "black"))))
   (define-element words
     #:intrinsic (lambda (el) (size 60 30))
     #:paint (lambda (el g w h) (fill-rect! g "white" 0 0 w h) (draw-text-layout! g l 4 3)))
   (define el (words))
   (define hl (make-headless el #:width 60 #:height 30 #:theme light-theme))
   (headless-frame! hl)
-  (check-equal? (element-kept-display-list el) `((fill-rect "white" 0 0 60 30) (text ((("Agj" ,(list 'font (car (font-families font)) (font-size font) (font-weight font)) #f)) #f auto 0) #f 4 3 "#000000")))
+  (check-equal? (element-kept-display-list el) `((fill-rect "white" 0 0 60 30) (text ((("Agj" ,(list 'font (car (font-families font)) (font-size font) (font-weight font)) #f)) #f auto 0 cairo) #f 4 3 "#000000")))
   (define first-pixels (pixels hl))
   (check-true (for/or ([b (in-bytes first-pixels)]) (< b 100)) "the text was drawn")
   (headless-paint-all! hl)
@@ -196,5 +196,5 @@
   (check-= (rect-y (element-bounds b)) 30 0)
   (check-true (element-replayed? top))
   (define probe (make-bytes 4))
-  (send (headless-bitmap hl) get-argb-pixels 5 35 1 1 probe)
+  (get-argb-pixels (headless-picture hl) 5 35 1 1 probe)
   (check-equal? (bytes->list probe) '(255 0 0 255) "b's pixels are where b is now"))

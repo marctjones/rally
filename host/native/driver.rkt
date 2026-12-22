@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The native host driver (layer 3; design §5): everything a window needs that is the same on every
 ;; OS, over a backend (backend.rkt) that has only the OS calls. Per window it owns the root, the
-;; frame bitmap at the window's scale, frame pacing and the accessibility session; for the process
+;; frame it is drawn on, at the window's scale, frame pacing and the accessibility session; for the process
 ;; it runs one loop that drains the backend's events and the roots' deadlines.
 ;;
 ;;   (open-native-window b tree #:title s #:width w #:height h #:theme t) -> native-window
@@ -53,13 +53,13 @@
 ;; Frames: a root asks for a frame (its #:request-frame), the driver asks the backend once
 ;; (window-request-frame!), and the backend's frame clock answers with a host-frame event, so a
 ;; burst of input costs one frame per vsync.
-(require racket/contract/base racket/list racket/math racket/class racket/draw ffi/unsafe/custodian
+(require racket/contract/base racket/list racket/math ffi/unsafe/custodian (only-in "../../picture.rkt" picture?)
          "../../private/interface-thread.rkt"
-         "../../action.rkt" "../../invoker.rkt" "../../signal.rkt" "../../system-look.rkt" "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt" "../../drag.rkt"
+         "../../action.rkt" "../../invoker.rkt" "../../signal.rkt" "../../system-look.rkt" "../../geom.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt" "../../drag.rkt"
          (only-in "../../keys.rkt" current-key-os)
-         "../../accessibility-bridge.rkt" (only-in "../../accessibility.rkt" element-semantics) (only-in "../../semantics.rkt" semantics-states) (only-in "../../input.rkt" set-system-clipboard! clipboard) "../../private/surface-bitmap.rkt" "backend.rkt" "placement.rkt" "watchdog.rkt")
+         "../../accessibility-bridge.rkt" (only-in "../../accessibility.rkt" element-semantics) (only-in "../../semantics.rkt" semantics-states) (only-in "../../input.rkt" set-system-clipboard! clipboard) "../../private/current-backend.rkt" "../../private/drawing-backend.rkt" "backend.rkt" "placement.rkt" "watchdog.rkt")
 
-(struct native-window (backend handle root [bitmap #:mutable] [pending? #:mutable]
+(struct native-window (backend handle root [frame #:mutable] [pending? #:mutable]
                        [closed? #:mutable] [times #:mutable] [session #:mutable] follow can-close? on-close on-activate
                        owner modal?            ; the native-window it belongs to, or #f; whether that one waits for it
                        [cursor #:mutable]      ; the pointer's shape the backend was last given
@@ -79,8 +79,8 @@
   #:property prop:evt (lambda (nw) (wrap-evt (semaphore-peek-evt (native-window-gone nw)) (lambda (_) nw)))
   #:property prop:custom-write
   (lambda (nw out mode) (fprintf out "#<window: ~s~a>" (native-window-title nw) (if (native-window-closed? nw) " closed" ""))))
-;; A popup of the backend's: its handle, what it was last placed by, its size and its frame bitmap.
-(struct shown (handle [asked #:mutable] [bitmap #:mutable]))
+;; A popup of the backend's: its handle, what it was last placed by, its size and the frame it is drawn on.
+(struct shown (handle [asked #:mutable] [frame #:mutable]))
 
 (define extent/c (and/c rational? positive?))
 (define can-close/c (or/c (-> any/c) (-> (-> any) any)))
@@ -93,7 +93,7 @@
                             #:can-close? can-close/c #:on-close (-> any) #:on-activate (-> boolean? any)
                             #:x (or/c #f rational?) #:y (or/c #f rational?) #:screen (or/c #f exact-nonnegative-integer?)
                             #:placement (or/c #f placement?) #:min-width (or/c (>=/c 0) 'content) #:min-height (or/c (>=/c 0) 'content)
-                            #:resizable? boolean? #:owner (or/c #f native-window?) #:modal? boolean? #:icon (or/c #f frame/c))
+                            #:resizable? boolean? #:owner (or/c #f native-window?) #:modal? boolean? #:icon (or/c #f picture?))
                            native-window?)]
   [native-window-placement (-> native-window? placement?)]
   [native-window-size (-> native-window? (values exact-positive-integer? exact-positive-integer?))]
@@ -136,7 +136,7 @@
                                    void?)]))
 
 ;; A backend's size in points (AppKit gives flonums) as the root's: a whole number, at least 1, so
-;; every element's bounds and the bitmaps made from them are exact. Rounded up, so the frame covers
+;; every element's bounds and the frames made from them are exact. Rounded up, so the frame covers
 ;; the whole view.
 (define (points v) (max 1 (exact-ceiling v)))
 
@@ -356,10 +356,24 @@
   (when adapter (set-native-window-session! nw (attach-accessibility! r adapter))))
 
 ;; w and h are the root's whole points.
-(define (ensure-bitmap! nw bw bh s)
-  (unless (bitmap-of? (native-window-bitmap nw) bw bh s)
-    (set-native-window-bitmap! nw (make-surface-bitmap bw bh #:backing-scale s))))
-(define (bitmap-of? bm w h s) (and bm (= (send bm get-width) w) (= (send bm get-height) h) (= (send bm get-backing-scale) s)))
+(define (ensure-frame! nw w h s)
+  (unless (frame-of? (native-window-frame nw) w h s)
+    (set-native-window-frame! nw (new-frame w h s (backend-frame-kinds (native-window-backend nw))))))
+;; A frame for w x h points, of a kind the backend shows.
+(define (new-frame w h s kinds #:transparent? [transparent? #f])
+  ((drawing-backend-make-frame (current-drawing-backend)) (pixels w s) (pixels h s) s transparent? kinds))
+(define (pixels v s) (inexact->exact (ceiling (* s v))))
+(define (frame-of? f w h s) (and f (= (frame-wide f) (pixels w s)) (= (frame-high f) (pixels h s)) (= (frame-scale f) s)))
+;; Paints damage on f and presents that, by (paint f damage) and (present f damage). When what f was on is lost, all is
+;; painted on a frame of pixels in memory, which stays. -> the frame that was presented
+(define (paint-and-present f damage all paint present)
+  (cond
+    [(paint f damage) (present f damage) f]
+    [else
+     (define in-memory (new-frame (rect-w all) (rect-h all) (frame-scale f) '() #:transparent? (frame-transparent? f)))
+     (paint in-memory (list all))
+     (present in-memory (list all))
+     in-memory]))
 
 ;; What the frame changed in the popups that are the backend's.
 (define (render-popups! nw s)
@@ -368,15 +382,16 @@
     (define el (car d)) (define b (element-bounds el))
     (define p (hash-ref (native-window-popups nw) el))
     (define-values (w h) (values (cadr (shown-asked p)) (caddr (shown-asked p))))
-    (define old? (bitmap-of? (shown-bitmap p) w h s))
-    (unless old? (set-shown-bitmap! p (make-surface-bitmap w h #:alpha? #t #:backing-scale s)))
-    (define damage (if old? (cdr d) (list b)))
-    (root-paint-popup! r el (image-gfx (shown-bitmap p)) damage)
-    ((popup-surfaces-present! (backend-popups (native-window-backend nw)))
-     (shown-handle p) (shown-bitmap p)
-     (if old? (for/list ([c (in-list damage)]) (rect-translate c (- (rect-x b)) (- (rect-y b)))) (list (rect 0 0 w h))))))
+    (define backend (native-window-backend nw))
+    (define old? (frame-of? (shown-frame p) w h s))
+    (define all (rect 0 0 w h))
+    (define damage (if old? (for/list ([c (in-list (cdr d))]) (rect-translate c (- (rect-x b)) (- (rect-y b)))) (list all)))
+    (set-shown-frame! p
+      (paint-and-present (if old? (shown-frame p) (new-frame w h s (backend-frame-kinds backend) #:transparent? #t)) damage all
+                         (lambda (f rects) (root-paint-popup! r el f (for/list ([c (in-list rects)]) (rect-translate c (rect-x b) (rect-y b)))))
+                         (lambda (f rects) ((popup-surfaces-present! (backend-popups backend)) (shown-handle p) f rects))))))
 
-;; One frame: style, layout, paint the damage into the frame bitmap, present it.
+;; One frame: style, layout, paint the damage, present it.
 (define (render! nw)
   (set-native-window-pending?! nw #f)
   (unless (native-window-closed? nw)
@@ -386,13 +401,15 @@
     (define-values (w ht) ((backend-window-size b) h))
     (define s ((backend-window-scale b) h))
     (root-resize! r (points w) (points ht) s)
-    (ensure-bitmap! nw (points w) (points ht) s)
+    (ensure-frame! nw (points w) (points ht) s)
     (define damage (root-frame! r))
     (unless (and (null? damage) (null? (root-popup-damage r)))
       (render-popups! nw s)
       (unless (null? damage)
-        (root-paint! r (image-gfx (native-window-bitmap nw)) damage)
-        ((backend-window-present! b) h (native-window-bitmap nw) damage))
+        (set-native-window-frame! nw
+          (paint-and-present (native-window-frame nw) damage (rect 0 0 (points w) (points ht))
+                             (lambda (f rects) (root-paint! r f rects))
+                             (lambda (f rects) ((backend-window-present! b) h f rects)))))
       (set-native-window-times! nw (take-up-to (cons (- (current-inexact-milliseconds) t0) (native-window-times nw)) 240)))
     (update-input-method! nw)
     (update-secure-input! nw #:look-again? #t)
@@ -624,9 +641,9 @@
   (define el (root-drag-preview r))
   (define-values (w h) (if el (let ([b (element-bounds el)]) (values (exact-ceiling (rect-w b)) (exact-ceiling (rect-h b)))) (values 0 0)))
   (and (positive? w) (positive? h)
-       (let ([bm (make-bitmap w h #:backing-scale ((backend-window-scale (native-window-backend nw)) (native-window-handle nw)))])
-         (root-paint-element! r el (image-gfx bm))
-         bm)))
+       (let ([f (new-frame w h ((backend-window-scale (native-window-backend nw)) (native-window-handle nw)) '() #:transparent? #t)])
+         (root-paint-element! r el f)
+         ((drawing-backend-read-frame (frame-backend f)) f))))
 
 ;; What a drag the system tells of carries, and what may be done with it; #f for this process's own when it is over.
 ;; What comes from another application is copied, and moved only when the person holds the key for that (as the

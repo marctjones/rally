@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Drags the system carries (rally #16): out of a window, into one from another application, and between two windows, as the
 ;; driver handles what a backend tells it. The backend is the test one; each system's checks drive its own.
-(require rackunit racket/class
+(require rackunit "pixels.rkt" racket/class
          "../drag.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../geom.rkt" "../keys.rkt" "../elements/text.rkt" "../theme/default.rkt"
          "../host/native/backend.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt")
 
@@ -44,10 +44,10 @@
   (check-equal? (drag-data-text (cadr given)) "pear")
   (check-equal? (caddr given) '(move copy))
   (define picture (cadddr given))
-  (check-equal? (list (send picture get-width) (send picture get-backing-scale))
-                (list (inexact->exact (ceiling (rect-w (element-bounds preview)))) 2.0))
-  (define px* (make-bytes (* 4 (send picture get-width) (send picture get-height))))
-  (send picture get-argb-pixels 0 0 (send picture get-width) (send picture get-height) px*)
+  (check-equal? (list (image-width picture) (image-scale picture))
+                (list (inexact->exact (ceiling (rect-w (element-bounds preview)))) 2))
+  (define px* (make-bytes (* 4 (image-width picture) (image-height picture))))
+  (get-argb-pixels picture 0 0 (image-width picture) (image-height picture) px*)
   (check-true (for/or ([c (in-bytes px*)]) (positive? c)) "something is drawn on it")
   ;; the other application took a copy
   (post! (host-drag-ended h1 'copy))

@@ -5,7 +5,7 @@
 ;; A sample is used at random (clicks, drags, the wheel, keys), left alone, and made again as a reload makes it. The new
 ;; one has to look, and read to a screen reader, as the old one does, and still do so after both are used alike, which
 ;; finds state that did not show. What is not kept, and so is put away first: the focus, the hover, and what is open on top.
-(require rackunit racket/class racket/list racket/match racket/runtime-path racket/string
+(require rackunit "pixels.rkt" racket/class racket/list racket/match racket/runtime-path racket/string
          "../private/element-author.rkt" (only-in "../private/element.rkt" carry-state!) "../signal.rkt" "../invoker.rkt" "../root.rkt" "../layout.rkt" "../item-source.rkt" "../grid-source.rkt" "../dock-layout.rkt" "../describe.rkt"
          "../host/headless.rkt" "../private/test-kit.rkt" "../controls/record-form.rkt" "../controls/tabs.rkt" "../controls/simple.rkt" "../elements/button.rkt" "../elements/text.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt")
 (define-runtime-path here "..")
@@ -122,7 +122,7 @@
 (define (seen hl)
   (headless-paint-all! hl)
   (define pixels (make-bytes (* 4 w h)))
-  (send (headless-bitmap hl) get-argb-pixels 0 0 w h pixels)
+  (get-argb-pixels (headless-picture hl) 0 0 w h pixels)
   (list (semantics-snapshot hl) pixels))
 
 ;; -> #f, or what was done to it that was lost; and whether anything that was done shows

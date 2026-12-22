@@ -8,8 +8,8 @@
 ;;   (drag-items data)                 -> retained NSPasteboardItems: one for each file, or one; the text is in the first
 ;;   (mask->actions m) (actions->mask as) (action->operation a)
 ;;   (begin-session! view event data picture x y)
-;;                                     picture: a bitmap or #f, its top left at (x, y) in the view. From the pump's thread
-(require ffi/unsafe racket/class racket/list "ffi.rkt" (only-in "present.rkt" bitmap->ns-image) "../../drag.rkt")
+;;                                     picture: a picture or #f, its top left at (x, y) in the view. From the pump's thread
+(require ffi/unsafe racket/list "ffi.rkt" (only-in "present.rkt" picture->ns-image) (only-in "../../picture.rkt" picture-size) "../../drag.rkt")
 (provide accept-drags! pasteboard-data drag-items mask->actions actions->mask action->operation begin-session!)
 
 (import-class NSArray NSPasteboardItem NSDraggingItem NSURL)
@@ -65,9 +65,9 @@
   items)
 
 (define (begin-session! view event data picture x y)
-  (define-values (w h) (if picture (values (send picture get-width) (send picture get-height)) (values 1 1)))
+  (define-values (w h) (if picture (picture-size picture) (values 1 1)))
   (define frame (make-NSRect (make-NSPoint (exact->inexact x) (exact->inexact y)) (make-NSSize (exact->inexact w) (exact->inexact h))))
-  (define image (and picture (bitmap->ns-image picture)))
+  (define image (and picture (picture->ns-image picture)))
   (define dragged
     (for/list ([i (in-list (drag-items data))] [n (in-naturals)])
       (define d (tell (tell NSDraggingItem alloc) initWithPasteboardWriter: i))

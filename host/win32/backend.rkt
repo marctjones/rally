@@ -43,7 +43,7 @@
 ;; own composition window is hidden (Rally draws the composition inline) and its candidate window
 ;; is placed beside the caret.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math racket/string
-         ffi/unsafe ffi/unsafe/atomic ffi/unsafe/os-thread ffi/unsafe/schedule racket/draw/unsafe/cairo-lib
+         ffi/unsafe ffi/unsafe/atomic ffi/unsafe/os-thread ffi/unsafe/schedule (only-in "../../private/drawing-backend.rkt" frame-wide frame-high frame-scale frame-pointer frame-stride)
          "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../keys.rkt" sign?) (only-in "../../input.rkt" wheel-notch)
          "ffi.rkt" "menu.rkt" "dialogs.rkt" "ime.rkt" "icon.rkt" (only-in "../../private/interface-thread.rkt" host-custodian))
 (provide (contract-out [win32-backend backend?]
@@ -59,11 +59,6 @@
                        [win32-task-dialog-available? (c:-> boolean?)]
                        [win32-dpi-aware? (c:-> boolean?)]))
 
-(define cairo_surface_flush (get-ffi-obj "cairo_surface_flush" cairo-lib (_fun _pointer -> _void)))
-(define cairo_image_surface_get_data (get-ffi-obj "cairo_image_surface_get_data" cairo-lib (_fun _pointer -> _pointer)))
-(define cairo_image_surface_get_stride (get-ffi-obj "cairo_image_surface_get_stride" cairo-lib (_fun _pointer -> _int)))
-(define cairo_image_surface_get_width (get-ffi-obj "cairo_image_surface_get_width" cairo-lib (_fun _pointer -> _int)))
-(define cairo_image_surface_get_height (get-ffi-obj "cairo_image_surface_get_height" cairo-lib (_fun _pointer -> _int)))
 
 ;; ---- the queue the window procedure fills -------------------------------------------------------
 (define queue '())                       ; newest first; changed in atomic mode only
@@ -257,7 +252,7 @@
                         (if the-owner (hwnd-key (wwin-hwnd the-owner)) 0) #f hinstance #f))))
   (unless hwnd (error 'win32-backend "CreateWindowExW failed: ~a" (GetLastError)))
   (define ww (wwin hwnd title (make-menu-state) #f #f #f #f 0 0 #f #f #f #f #f #f #f #f #f #f #f 'default
-                   o (and (window-options-icon o) (bitmap->icon (window-options-icon o))) 0))
+                   o (and (window-options-icon o) (picture->icon (window-options-icon o))) 0))
   (hash-set! windows (hwnd-key hwnd) ww)
   (call-as-atomic
    (lambda ()
@@ -313,18 +308,16 @@
     (DeleteDC (wwin-memdc w))
     (set-wwin-dib! w #f) (set-wwin-memdc! w #f) (set-wwin-bits! w #f) (set-wwin-old-bitmap! w #f)))
 
-;; Copies the damaged part of bm (racket/draw, ARGB32 at its backing scale) into the window's DIB,
+;; Copies the damaged part of a frame of pixels into the window's DIB,
 ;; then has Windows repaint that part.
-(define (present! w bm damage)
+(define (present! w f damage)
   (unless (wwin-closed? w)
-    (define s (send bm get-backing-scale))
-    (define cs (send bm get-handle))
+    (define s (frame-scale f))
     (call-as-atomic
      (lambda ()
-       (cairo_surface_flush cs)
-       (define pw (cairo_image_surface_get_width cs)) (define ph (cairo_image_surface_get_height cs))
-       (define src (cairo_image_surface_get_data cs))
-       (define stride (cairo_image_surface_get_stride cs))
+       (define pw (frame-wide f)) (define ph (frame-high f))
+       (define src (frame-pointer f))
+       (define stride (frame-stride f))
        (define whole? (not (and (wwin-dib w) (= pw (wwin-pw w)) (= ph (wwin-ph w)))))
        (ensure-dib! w pw ph)
        (define dst (wwin-bits w))
@@ -900,7 +893,7 @@
 
 ;; ---- the backend ------------------------------------------------------------------------------------
 (define win32-backend
-  (backend 'win32 start!
+  (backend 'win32 '() start!
            (lambda () (semaphore-peek-evt queue-sema))
            take-queued!
            open-window present! window-size scale-of set-title!
