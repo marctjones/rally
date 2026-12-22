@@ -32,7 +32,7 @@
 (require racket/class racket/contract/base (only-in racket/draw make-color) racket/list racket/math racket/string
          "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) "../text-lib.rkt"
          "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../pango-text.rkt"
-         "../controls/base.rkt" "../private/scroll-bar.rkt")
+         "../controls/base.rkt" "../private/scroll-bar.rkt" "../private/paste.rkt")
 (define position/c exact-nonnegative-integer?)
 (provide text-view text-view-type
          (contract-out
@@ -219,7 +219,10 @@
 (define (perform! el r)
   (cond [(text-view-state? r) (set-view! el r) #t]
         [(transaction? r) (dispatch! el r) #t]
+        [(eq? r 'paste) (paste-clipboard! el (lambda (s) (dispatch! el (paste-transaction (context el) s)))) #t]
         [else (and r #t)]))
+(define (paste-transaction c s)
+  (view-replace c (regexp-replace* #rx"\r\n?" s "\n") #:event 'paste))
 (define (text-view-run! el command)
   (define proc (if (symbol? command)
                    (hash-ref text-commands command (lambda () (raise-argument-error 'text-view-run! "the name of a text command" command)))
