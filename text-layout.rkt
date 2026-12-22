@@ -74,7 +74,7 @@
                 (cut-line (layout-line-from ln) (layout-line-to ln) (layout-line-x ln) (layout-line-top ln) (layout-line-width ln)
                           (layout-line-height ln) (layout-line-baseline ln) clusters
                           (delay (let ([cs (force clusters)])
-                                   (for/and ([c (in-vector cs)] [next (in-vector cs 1)]) (<= (cluster-to c) (cluster-from next))))))))
+                                   (for/and ([i (in-range 1 (vector-length cs))]) (<= (cluster-to (vector-ref cs (sub1 i))) (cluster-from (vector-ref cs i)))))))))
   (text-layout text cut rtl?
                (for/fold ([w 0]) ([ln (in-list cut)]) (max w (+ (layout-line-x ln) (layout-line-width ln))))
                (for/fold ([h 0]) ([ln (in-list cut)]) (max h (+ (layout-line-top ln) (layout-line-height ln))))

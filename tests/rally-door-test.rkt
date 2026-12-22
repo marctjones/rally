@@ -11,9 +11,9 @@
 ;; What thunk gives, run where a script would be: on another thread, while the host turns here.
 (define (from-outside thunk)
   (define done (make-channel))
-  (thread (lambda () (channel-put done (with-handlers ([exn:fail? values]) (thunk)))))
+  (thread (lambda () (channel-put done (with-handlers ([exn:fail? values]) (box (thunk))))))
   (let loop ([turns 0])
-    (cond [(sync/timeout 0 done) => (lambda (v) (if (exn? v) (raise v) v))]
+    (cond [(sync/timeout 0 done) => (lambda (v) (if (exn? v) (raise v) (unbox v)))]
           [(> turns 3000) (fail "the door did not answer")]
           [else (run-host-step! #:timeout 0.01) (loop (add1 turns))])))
 (define-syntax-rule (outside body ...) (from-outside (lambda () body ...)))

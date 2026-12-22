@@ -2,7 +2,7 @@
 ;; The tray icon (host/tray.rkt, #361), on the headless host.
 (require rackunit "../host/window.rkt" "../host/service.rkt" "../host/tray.rkt" "../action.rkt" "../signal.rkt" "../menu-bar.rkt")
 
-(current-host 'headless)
+(void (putenv "RALLY_HOST" "headless"))
 
 (define ran '())
 (define (act id #:enabled? [enabled? #t])

@@ -20,7 +20,7 @@
   (for/sum ([i (in-range 0 (bytes-length bs) 4)])
     (if (equal? (subbytes bs i (+ i 4)) (bytes 255 255 0 255)) 1 0)))
 (define (keyboard! hl el)
-  (headless-key! hl 'shift)               ; so that the ring shows: the person uses the keyboard
+  (headless-key! hl 'f24)                 ; so that the ring shows: the person uses the keyboard
   (root-focus! (headless-root hl) el)
   (headless-frame! hl))
 
@@ -52,8 +52,8 @@
    (list 'stepper 'disabled (lambda () (stepper #:up? #f)) nothing)
    (list 'text-field 'selection (lambda () (text-field "some text")) select-text)
    (list 'text-field 'focus-ring (lambda () (text-field "some text")) keyboard!)
-   (list 'list-view 'selected (lambda () (list-view #:source rows #:selected 0)) nothing)
-   (list 'list-view 'indicator (lambda () (list-view #:source rows #:selected 0)) nothing)
+   (list 'list-view 'selected (lambda () (list-view #:source rows #:selected "one")) nothing)
+   (list 'list-view 'indicator (lambda () (list-view #:source rows #:selected "one")) nothing)
    (list 'list-view 'hover (lambda () (list-view #:source rows)) (over 20 12))
    (list 'grid-view 'gridline (lambda () (grid-view #:source cells)) nothing)
    (list 'grid-view 'heading (lambda () (grid-view #:source cells)) nothing)

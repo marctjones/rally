@@ -268,19 +268,20 @@
 (define (with-item w i limit)
   (forget-oldest (waiting (waiting-front w) (cons i (waiting-back w)) (+ (waiting-lines w) (item-lines i)) (+ (waiting-size w) (item-size i)))
                  limit))
-;; Without the oldest items for as long as the ones after them fill the text by themselves. A character is four bytes at most.
+;; Without the oldest items for as long as the ones after them fill the text by themselves: with one line break more than the
+;; limit, since the first may end a line whose start was forgotten. A character is four bytes at most.
 (define (forget-oldest w limit)
   (match w
     [(waiting front back lines size)
      (define most (* 4 characters-in-a-line limit))
      (cond
-       [(and (< lines limit) (< size most)) w]
+       [(and (<= lines limit) (< size most)) w]
        [(null? front) (if (null? (cdr back)) w (forget-oldest (waiting (reverse back) '() lines size) limit))]
        [(and (null? (cdr front)) (null? back)) w]
        [else
         (define lines* (- lines (item-lines (car front))))
         (define size* (- size (item-size (car front))))
-        (if (or (>= lines* limit) (>= size* most)) (forget-oldest (waiting (cdr front) back lines* size*) limit) w)])]))
+        (if (or (> lines* limit) (>= size* most)) (forget-oldest (waiting (cdr front) back lines* size*) limit) w)])]))
 
 (define (put! t i)
   (define b (transcript-waiting t))

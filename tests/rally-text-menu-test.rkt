@@ -116,8 +116,9 @@
 (test-case "no element or control has words of its own"
   (for* ([dir (in-list '("elements" "controls" "private"))] [p (in-list (directory-list (build-path rally dir) #:build? #t))]
          #:when (regexp-match? #rx"[.]rkt$" (path->string p))
-         ;; the three that gave the public modules their paths (rally #29) are not elements: the test kit names a font
-         #:unless (member (path->string (file-name-from-path p)) '("test-kit.rkt" "element-author.rkt" "drawing-and-look.rkt")))
+         ;; the three that gave the public modules their paths (rally #29) are not elements: the test kit names a font.
+         ;; door-wire.rkt names folders
+         #:unless (member (path->string (file-name-from-path p)) '("test-kit.rkt" "element-author.rkt" "drawing-and-look.rkt" "door-wire.rkt")))
     (define code (regexp-replace* #px"(?m:;[^\n]*$)" (file->string p) ""))
     (check-equal? (regexp-match* #px"\"[A-Z][a-z]{2,}[^\"]*\"" code) '() (path->string (file-name-from-path p)))))
 

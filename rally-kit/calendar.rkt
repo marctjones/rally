@@ -84,6 +84,7 @@
                (text (signal-map title month) #:style-class 'heading #:live 'polite #:width 160 #:align 'center)
                (icon-button 'chevron-right #:name (kit-word 'next-month) #:action (lambda () (signal-set! at (add-months (signal-peek at) 1)))))
           (column #:keys (hash 'left (by -1) 'right (by 1) 'up (by -7) 'down (by 7) 'page-up (months -1) 'page-down (months 1)
+                               'enter (lambda () (choose! (signal-peek at)))   ; a day is a toggle, which only Space presses
                                'home (lambda () ((by (- (into-week))))) 'end (lambda () ((by (- 6 (into-week))))))
                   view)))
 

@@ -384,14 +384,14 @@
     (write-string ">" port)))
 
 ;; What is kept of an element besides its properties, by the element's own type and by the engine: a mutable table,
-;; made when it is first asked for. element-datum reads it without making one; what looks at every element uses that,
+;; made when it is first asked for. element-datum reads it without making one, and gives default back as it is, a procedure too; what looks at every element uses that,
 ;; since most keep nothing (rally #162).
 (define (element-data el)
   (or (element-data* el)
       (let ([made (make-hasheq)]) (set-element-data*! el made) made)))
 (define (element-datum el key default)
   (define data (element-data* el))
-  (if data (hash-ref data key default) default))
+  (if data (hash-ref data key (lambda () default)) default))
 (define (set-local! el name v) (set-element-locals! el (hash-set (element-locals el) name v)))
 
 ;; An element's type now: the one it was made of, or what has replaced that since.

@@ -68,7 +68,7 @@
   (check-equal? (length (element-children (inputs->element (inputs stack-type (list (inputs text-type "a") (list (inputs text-type "b"))) #f)))) 2)
   (check-equal? (row/data (list (text/data "a") (list (text/data "b"))) #f) (row/data (text/data "a") (text/data "b")))
   (check-exn #rx"contract violation.*element[?]" (lambda () (row (list "a"))))
-  (check-exn #rx"text: contract violation.*string[?]" (lambda () (text '("a"))) "a list in the place of a type's content"))
+  (check-exn #rx"text: contract violation.*text-content/c" (lambda () (text '(1))) "a list in the place of a type's content"))
 
 (test-case "a control's own properties give its build what the caller left out"
   (define seen #f)

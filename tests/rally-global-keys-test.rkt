@@ -2,7 +2,7 @@
 ;; Global shortcuts (host/global-keys.rkt, #361) and a program that stays with no window (host/application.rkt), on the headless host.
 (require rackunit "../host/application.rkt" "../host/window.rkt" "../host/service.rkt" "../host/global-keys.rkt" "../action.rkt" "../layout.rkt")
 
-(current-host 'headless)
+(void (putenv "RALLY_HOST" "headless"))
 
 (test-case "keys that type text are refused"
   (define act (action 'note "Note" #:run void))

@@ -15,9 +15,9 @@
 (define (named name rest) (if name (string-append name ": " rest) rest))
 
 ;; The span of the values, with zero in it, so that bars start from zero
-(define (span values)
-  (define low (apply min 0 values))
-  (define high (apply max 0 values))
+(define (span numbers)
+  (define low (apply min 0 numbers))
+  (define high (apply max 0 numbers))
   (values low (if (= low high) (add1 low) high)))
 
 (define ((line-through points) g color)
@@ -143,7 +143,7 @@
     (define name (hash-ref opts '#:name))
     (define current (->signal value))
     (pass canvas (signal-map draw-ring-of current) #:role 'progress #:width 32 #:height 32
-          #:foreground 'accent #:background 'control-pressed
+          #:foreground 'accent #:background 'stroke
           #:name (signal-map (lambda (v)
                                (named (or name (kit-word 'progress))
                                       (if v (kit-word 'percent (number->string (exact-round (* 100 v)))) (kit-word 'busy))))

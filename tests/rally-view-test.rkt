@@ -134,7 +134,7 @@
   (define t (text s))
   (define hl (make-headless (column t) #:theme light-theme))
   (parameterize ([current-invoker direct-invoker])
-    (check-exn #rx"signal bound to #:text.*string[?].*given: 42" (lambda () (signal-set! s 42))))
+    (check-exn #rx"signal bound to #:text.*text-content/c.*given: 42" (lambda () (signal-set! s 42))))
   (check-equal? (property t 'text) "one")
   (signal-set! s "two")
   (check-equal? (property t 'text) "two" "the element still follows the signal"))

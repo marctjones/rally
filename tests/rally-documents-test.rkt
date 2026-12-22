@@ -109,7 +109,7 @@
 
 (test-case "a setting takes what is kept, but for what is not right, and writes its changes"
   (define kept (build-path (app-dirs-config (app-paths "Settings test")) "settings.rktd"))
-  (make-directory* (build-path kept 'up))
+  (make-directory* (app-dirs-config (app-paths "Settings test")))
   (call-with-output-file kept (lambda (out) (write (hasheq 'size 20 'name 7 'other 'stays) out)))
   (define size (setting 'size 14 #:contract (lambda (v) (exact-positive-integer? v))))
   (define name (setting 'name "none" #:contract string?))

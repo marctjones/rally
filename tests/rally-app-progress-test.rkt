@@ -2,7 +2,7 @@
 ;; Progress on the program's icon (host/app-progress.rkt, #361), on the headless host.
 (require rackunit "../host/window.rkt" "../host/service.rkt" "../host/app-progress.rkt")
 
-(current-host 'headless)
+(void (putenv "RALLY_HOST" "headless"))
 
 (test-case "it shows whole hundredths, that there is work, or nothing"
   (call-now

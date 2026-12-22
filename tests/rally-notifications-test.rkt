@@ -2,7 +2,7 @@
 ;; Notifications (host/notifications.rkt, #361), on the headless host.
 (require rackunit "../host/application.rkt" "../host/window.rkt" "../host/service.rkt" "../host/notifications.rkt" "../action.rkt" "../layout.rkt")
 
-(current-host 'headless)
+(void (putenv "RALLY_HOST" "headless"))
 
 (define ran '())
 (define (act id) (action id (symbol->string id) #:run (lambda () (set! ran (cons id ran)))))

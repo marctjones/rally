@@ -287,8 +287,9 @@
     [(or (< (- at from) least) (and (< at n) (word-char? (rope-char-ref t at)))) #f]
     [else
      (define start (rope-ref-string t from at))
+     (define in-word "(?:\\p{L}|\\p{N}|[_'])")   ; Racket takes no \p inside [ ]
      (define found
-       (regexp-match* (pregexp (string-append "(?<![\\p{L}\\p{N}_'])" (regexp-quote start) "[\\p{L}\\p{N}_']+")) (rope->string t)))
+       (regexp-match* (pregexp (string-append "(?<!" in-word ")" (regexp-quote start) in-word "+")) (rope->string t)))
      (define words (sort (remove-duplicates found) string<?))
      (and (pair? words) (completions from (if (> (length words) most) (take words most) words)))]))
 
