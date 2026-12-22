@@ -112,7 +112,7 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 
 | Layer | What | Modules |
 | --- | --- | --- |
-| 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `gfx.rkt`, `color.rkt`, `motion.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `pango-text.rkt`, `text-style.rkt`, `private/style-names.rkt`, `private/range.rkt` |
+| 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `gfx.rkt`, `color.rkt`, `motion.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `pango-text.rkt`, `text-style.rkt`, `private/style-names.rkt`, `private/range.rkt` |
 | 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, and what a text's decorations say (section 11, C2) | `property.rkt`, `drag.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
@@ -659,6 +659,13 @@ the default is the native host of the OS. Only the chosen host's modules are ins
 - Services: `set-menu-bar!` (native on macOS, drawn elsewhere), `request-clipboard-text`, `set-clipboard-text!`,
   `choose-file`, `ask-choice`, `wait-for-answer`, `system-appearance`. Headless answers come from parameters such
   as `current-file-choice` and `current-choice-answer`.
+- What the desktop says of looks (#39, #41, #274) is one immutable value, `system-look`: light or dark, high contrast, the
+  accent, the interface font, the text's size and reduced motion. A backend answers it whole and sends it whole when any of
+  it changes; the driver keeps it in a signal and gives it to `#:follow-appearance`. `system-theme` (`theme/default.rkt`) is
+  the one place where it becomes a theme, and what a window has that is given none. A person may choose any accent, so
+  `system-theme` moves it until text on it has a contrast of 4.5:1; the contrast tests run over the accents systems offer.
+  A new thing to follow is a field there, not another event. macOS's own font cannot be drawn (#305), so Inter stands in;
+  Windows' contrast, motion and font are not read yet (#306).
 
 Underneath, `host/native/driver.rkt` does everything that is the same on every OS (the root, the frame bitmap at
 the window's scale, frame pacing, input routing, the accessibility session), over a backend from
