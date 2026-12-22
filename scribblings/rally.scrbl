@@ -344,7 +344,7 @@ as the repaint boundaries around it show them (@secref["boundaries"]).}
               @defproc[(element-visible? [el element?]) boolean?]
               @defproc[(element-enabled? [el element?]) boolean?]
               @defproc[(element-focusable? [el element?]) any/c])]{@racket[element-data] is a mutable
-hash for the element's own state.}
+hash for the element's own state, made when it is first asked for.}
 
 @deftogether[(@defproc[(element-parent [el element?]) (or/c #f element?)]
               @defproc[(element-children [el element?]) (listof element?)]

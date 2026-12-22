@@ -538,6 +538,10 @@ runs without a screen reader's support and `accesskit-available?` says why.
 
 ## 10. Tests and budgets
 
+- An element keeps its properties in an immutable table, and has a table for its own state (`element-data`) only once
+  something is kept there; engine code that looks at every element reads it with `element-datum`, which makes none
+  (#162). An element takes about 180 bytes when it is made and 530 once shown (`tools/engine-bench.rkt --only memory`;
+  680 and 950 before, macOS, 2026-12-21).
 - `tests/rally-manual-test.rkt` resolves both manuals together and fails when one names a binding of Rally's that
   neither documents, so a new public name used in the prose gets its entry in the same commit.
 - Everything runs headless; CI and agents never need a window. `raco test tests` (Linux: `xvfb-run -a raco test
