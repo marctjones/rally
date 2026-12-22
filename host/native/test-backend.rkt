@@ -3,7 +3,7 @@
 ;; host events as a window system would. It proves the driver on every OS and in CI, and is what
 ;; the driver's tests run against; the GTK and Cocoa backends must behave the same way.
 ;;
-;;   (make-test-backend #:scale s #:appearance look) -> (values backend control)
+;;   (make-test-backend #:scale s #:appearance look #:services stand-ins) -> (values backend control)
 ;;   control: (control 'post! event)  queue a host event (a window handle is what open-window gave)
 ;;            (control 'windows)      the open handles, oldest first
 ;;            (control 'presents h)   (list frame damage) of the last 64 presents to h, newest first
@@ -35,14 +35,15 @@
 ;;   current-file-choice: what a file dialog answers, a procedure
 ;;       (mode title directory name filters multiple? -> (listof path-string) or #f); default: cancelled
 ;;   current-choice-answer: what an alert answers, (message buttons -> index or #f); default: dismissed
-(require racket/contract/base racket/list "backend.rkt" "placement.rkt" "../../geom.rkt" "../../system-look.rkt")
+(require racket/contract/base racket/list (only-in "../service.rkt" host-service?) "backend.rkt" "placement.rkt" "../../geom.rkt" "../../system-look.rkt")
 (define current-file-choice (make-parameter (lambda (mode title dir name filters multiple?) #f)))
 (define current-choice-answer (make-parameter (lambda (message buttons) #f)))
 (provide current-file-choice current-choice-answer
          (contract-out
           [make-test-backend (->* () (#:scale (and/c real? positive?) #:appearance system-look?
                                   #:accessibility? boolean? #:screens (listof host-screen?) #:popups? boolean? #:edited-mark? boolean?
-                                  #:secure-input! (or/c #f (-> any/c boolean? any)))
+                                  #:secure-input! (or/c #f (-> any/c boolean? any))
+                                  #:services (listof host-service?))
                                   (values backend? procedure?))]))
 
 (struct twin (id [title #:mutable] [w #:mutable] [h #:mutable] [scale #:mutable] [presents #:mutable]
@@ -58,7 +59,8 @@
 
 (define (make-test-backend #:scale [scale0 1] #:appearance [look (make-system-look)] #:accessibility? [a11y? #t]
                            #:screens [screens (list (host-screen 0 0 1440 900 scale0 (rect 0 0 1440 900)))]
-                           #:popups? [popups? #f] #:edited-mark? [mark? #f] #:secure-input! [secure-input! #f])
+                           #:popups? [popups? #f] #:edited-mark? [mark? #f] #:secure-input! [secure-input! #f]
+                           #:services [services '()])
   (define pops '())   ; the open popups, oldest first
   (define queue '())
   (define sema (make-semaphore 0))
@@ -167,7 +169,8 @@
                              #:min-width (window-options-min-width o) #:min-height (window-options-min-height o)))
                (set-twin-x! t x) (set-twin-y! t y) (set-twin-w! t w1) (set-twin-h! t h1)
                (post! (host-resize t w1 h1 (twin-scale t))))
-             secure-input!))
+             secure-input!
+             services))
 
   (define (control msg . args)
     (case msg
