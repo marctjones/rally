@@ -3,16 +3,7 @@
 @; examples run when the manual is made, and a table for those who know another toolkit.
 @(require scribble/example "program.rkt"
           (for-label racket/base racket/contract/base racket/list racket/string racket/file racket/port rackunit
-                     rally/action rally/controls/base rally/controls/menu rally/controls/number-field rally/controls/record-form
-                     rally/controls/simple rally/controls/task-view rally/controls/text-area rally/controls/toolbar
-                     rally/controls/choice rally/controls/tabs rally/controls/data-grid
-                     rally/edit-menu rally/element rally/elements/button rally/elements/image rally/elements/list-view
-                     rally/elements/popup rally/elements/scroll-area rally/elements/signal-view rally/elements/slider
-                     rally/elements/progress rally/elements/split-pane
-                     rally/elements/text rally/elements/text-field rally/elements/text-view rally/geom rally/gfx
-                     rally/host/headless rally/host/window rally/item-source rally/items rally/layout rally/live
-                     rally/menu-bar rally/root rally/semantics rally/signal rally/style rally/subscribe rally/system-look rally/test rally/theme
-                     rally/theme/default))
+                     rally rally/editor rally/draw rally/element rally/test rally/description))
 
 @; Its own evaluator and environment: the programs open windows, on the host that has no screen.
 @(define tut (make-base-eval))
@@ -190,7 +181,7 @@ packaged program only if Rally's AccessKit library was built before (@secref["ac
 @verbatim|{racket -l- rally/live step-5.rkt}|
 
 This starts the program and loads it again each time the file is saved, in the window that is open. See
-@racketmodname[rally/live].
+@racketmodname[rally].
 
 @subsection{Larger examples}
 

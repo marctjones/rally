@@ -4,7 +4,7 @@
 ;; Nothing is written, and Racket's own manuals are not loaded, so references to Racket's bindings are not judged.
 ;; Loading a manual runs its examples; one that fails without eval:error fails here as well.
 (require rackunit racket/list racket/class racket/file racket/runtime-path scribble/base-render scribble/html-render
-         (only-in "../private/element-author.rkt" constructor?))
+         (only-in "../private/element-author.rkt" constructor?) (except-in "../tools/surface.rkt" public))
 (define-runtime-path rally-manual "../scribblings/rally.scrbl")
 (define-runtime-path rally-text-manual "../rally-text/scribblings/rally-text.scrbl")
 
@@ -26,10 +26,12 @@
   (check-equal? (filter ours? (undefined-tags (list rally-manual rally-text-manual))) '()))
 
 ;; Every public name of every module the manual documents has an entry (rally #62, #154): a definition form that starts
-;; with it, a constructor's, made from the constructor (constructor-entry), or a structure's that has it as a field. A module is documented when the manual has a defmodule for it.
-(define-runtime-path rally-root "..")
-(define src (file->string rally-manual))
-(define documented (regexp-match* #rx"@defmodule[[]rally/([^]]+)[]]" src #:match-select cadr))
+;; with it, a constructor's, made from the constructor (constructor-entry), or a structure's that has it as a field. A module
+;; is documented when the manual has a defmodule for it: the six public modules (rally #333; rally itself is main.rkt), and
+;; those that are not public. The text model's names, which rally/editor also gives, have their entries in its own manual.
+(define rally-source (file->string rally-manual))
+(define src (string-append rally-source (file->string rally-text-manual)))
+(define documented (cons "main" (regexp-match* #rx"@defmodule[[]rally/([^]]+)[]]" rally-source #:match-select cadr)))
 (define (read-at i) (with-handlers ([exn:fail:read? (lambda (e) #f)]) (read (open-input-string (substring src i)))))
 (define structure-names ; what the entry of a structure stands for: its name, predicate and accessors
   (for*/hash ([at (in-list (regexp-match-positions* #rx"@defstruct[*](?=[[])" src))]
@@ -51,9 +53,30 @@
     (car name+origins)))
 
 (test-case "every public name of the modules in the manual has an entry"
-  (check-not-false (member "host/window" documented))
+  (for ([m (in-list '("main" "editor" "draw" "element" "test" "description" "host/native/backend"))])
+    (check-not-false (member m documented) m))
   (for ([m (in-list documented)])
     (check-equal? (undocumented m) '() m)))
+
+;; A name's entry is under the public module that gives it (rally #333): in a part of the manual that declares that module,
+;; so that the page says which module to require. The parts are told apart by their declare-exporting and defmodule lines.
+(test-case "a public name's entry is under a module that gives it"
+  (define-values (publics problems) (surface (read-table)))
+  (define parts ; (cons modules text)
+    (for/list ([part (in-list (cdr (regexp-split #rx"(?m:^@(?:defmodule|declare-exporting)[[])" rally-source)))])
+      (cons (map string->symbol (regexp-split #rx" +" (car (regexp-match #rx"^[^]]*" part)))) part)))
+  (define (entry-in? name text)
+    (regexp-match? (regexp (string-append "@(def(proc|param|thing|form|idform|struct[*]?)[[][(]?|constructor-entry[[][(][^ ]+ )" (regexp-quote name) "[]) \n]")) text))
+  (define elsewhere
+    (for*/list ([p (in-list publics)]
+                [name (in-value (symbol->string (public-name p)))]
+                #:unless (equal? (export-module (public-export p)) "text-lib.rkt")
+                #:when (for/or ([part (in-list parts)]) (entry-in? name (cdr part)))   ; a structure's accessors have no entry of their own
+                [gives (in-value (for/list ([q (in-list publics)] #:when (eq? (public-name q) (public-name p))) (public-facade q)))]
+                #:unless (for/or ([part (in-list parts)])
+                           (and (for/or ([m (in-list (car part))]) (memq m gives)) (entry-in? name (cdr part)))))
+      (public-name p)))
+  (check-equal? (remove-duplicates elsewhere) '()))
 
 ;; A second entry for a name breaks its links; Scribble only warns.
 (test-case "no name has two entries under one module"
