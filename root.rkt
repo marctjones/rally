@@ -51,8 +51,8 @@
 ;; t is a theme value (theme.rkt) or a thunk giving one (an application's source that follows light
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
-(require racket/contract/base racket/list "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "drag.rkt" (only-in "keys.rkt" key-lookup) "theme.rkt" "tooltip.rkt"
-         (only-in "gfx.rkt" call-with-clip call-with-translation fill-rect!) (submod "gfx.rkt" recording) "private/display-difference.rkt")
+(require racket/class racket/contract/base racket/list "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "drag.rkt" (only-in "keys.rkt" key-lookup) "theme.rkt" "tooltip.rkt" "paint.rkt" "private/on-the-way.rkt"
+         (only-in "gfx.rkt" call-with-clip call-with-translation call-with-opacity draw-shadow! fill-rect!) (submod "gfx.rkt" recording) "private/display-difference.rkt")
 (define real/c (and/c real? (not/c negative?)))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (define key/c (or/c char? symbol?))
@@ -125,7 +125,7 @@
   [root-accessibility-changed! (-> root? any)]
   [set-context-menu-maker! (-> (-> (or/c list? element?) edits/c element?) void?)]))
 
-(struct root (element [width #:mutable] [height #:mutable] [scale #:mutable] [theme #:mutable] request
+(struct root (element effects [effects-due #:mutable] [width #:mutable] [height #:mutable] [scale #:mutable] [theme #:mutable] request
               [damage #:mutable] [differing #:mutable] [surface #:mutable] [focus #:mutable] [focus-awaited? #:mutable] [hover #:mutable] [capture #:mutable]
               [layout? #:mutable] [boundaries #:mutable] [style-dirty #:mutable]
               [owner #:mutable] [overlays #:mutable]
@@ -165,7 +165,7 @@
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void] #:clock [clock current-inexact-milliseconds])
   (check-free! 'make-root el)
-  (define r (root el w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) #t clock #f #f (hasheq)))
+  (define r (root el (make-weak-hasheq) '() w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) #t clock #f #f (hasheq)))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
@@ -207,14 +207,119 @@
   (when (or (memq 'accessibility kinds) (memq 'measure kinds)) (set-root-accessibility-dirty?! r #t))
   (when (memq 'style kinds) (set-root-style-dirty! r (cons el (root-style-dirty r))))
   (when (memq 'paint kinds)
+    (effect-due! r el)
+    (define drawn (drawn-ink r el))
     (if (and (element-type-damage-differences? (element-type el)) (element-painted el))
-        (set-root-differing! r (cons (cons el (element-damage-bounds el)) (root-differing r)))
-        (note-damage! r el)))
+        (set-root-differing! r (cons (cons el drawn) (root-differing r)))
+        (add-damage! r drawn)))
   ((root-request r)))
 ;; Where el shows is to be painted again: its bounds cut by every ancestor that clips, so a change inside a
-;; repaint boundary damages nothing outside it.
-(define (note-damage! r el) (add-damage! r (element-damage-bounds el)))
+;; repaint boundary damages nothing outside it; and what is outside its bounds of it and of what is in it, for an element that moves, comes or goes.
+(define (note-damage! r el)
+  (add-damage! r (element-damage-bounds el))
+  (note-effects! r el))
 (define (add-damage! r b) (unless (rect-empty? b) (set-root-damage! r (cons b (root-damage r)))))
+
+;; ---- shadows, overflow and opacity (docs/DESIGN.md §6 "Paints, shadows and opacity") ----
+;;
+;; root-effects holds the few elements that throw a shadow or are not opaque, each with what it was last known to have:
+;; an element outside it costs a frame nothing. A shadow shows outside its element's bounds, and so does what a type's
+;; painter draws there (#:overflow), so it is damage of its own, when it changes and when the element, or one that holds it, moves, comes or goes.
+(struct effect (shadows radius overflow opacity) #:transparent)
+(define no-effect (effect '() 0 0 1))
+;; Whether an element with this one shows outside its bounds.
+(define (spills? fx) (or (pair? (effect-shadows fx)) (positive? (effect-overflow fx))))
+(define (effect-of r el) (hash-ref (root-effects r) el no-effect))
+
+;; What el has now, from its arguments and its style; what the style's 'transition covers is on its way there, and the
+;; next frame looks again.
+(define (current-effect el)
+  (define goal (effect-goal el))
+  (define spec (hash-ref (element-style-map el) 'transition #f))
+  (define now (and spec (element-shown? el) (element-frame-time el)))
+  (cond
+    [now
+     (define target (hasheq 'transition spec 'shadow (effect-shadows goal) 'shadow-radius (effect-radius goal) 'opacity (effect-opacity goal)))
+     (define t (track-toward (hash-ref (element-data el) 'effect #f) (element-theme el) target now))
+     (hash-set! (element-data el) 'effect t)
+     (define-values (shown names) (track-now t now))
+     (unless (null? names) (element-animate! el '(effect)))
+     (effect (hash-ref shown 'shadow) (max 0 (hash-ref shown 'shadow-radius)) (effect-overflow goal) (max 0 (min 1 (hash-ref shown 'opacity))))]
+    [else (when (element-datum el 'effect #f) (hash-remove! (element-data el) 'effect)) goal]))
+(define (effect-goal el)
+  (define given (property el 'shadow)) (define opacity (property el 'opacity))
+  (define overflow ((element-type-overflow (element-type el)) el))
+  (cond
+    [given
+     (define t (element-theme el))
+     (define v (theme-value t given))
+     (define shadows (filter (lambda (s) (positive? (send (shadow-color s) alpha))) (cond [(shadow? v) (list v)] [(list? v) v] [else '()])))
+     (define radius (theme-value t (or (property el 'shadow-radius) (and (type-property (element-type el) 'radius) (property el 'radius)) 0)))
+     (if (null? shadows) (effect '() 0 overflow opacity) (effect shadows (if (real? radius) radius 0) overflow opacity))]
+    [(and (eqv? opacity 1) (zero? overflow)) no-effect]
+    [else (effect '() 0 overflow opacity)]))
+;; Whose style or property changed is looked at in the frame, once its style and its place are settled.
+(define (effect-due! r el) (set-root-effects-due! r (cons el (root-effects-due r))))
+(define (settle-effects! r)
+  (define due (remove-duplicates (root-effects-due r) eq?))
+  (set-root-effects-due! r '())
+  (drop-effects! r)
+  (for ([el (in-list due)] #:when (still-in r el)) (note-effect! r el)))
+;; Brings the table up to date for el, and damages where that shows.
+(define (note-effect! r el)
+  (define was (effect-of r el)) (define now (current-effect el))
+  (unless (equal? was now)
+    (define (damage-cover!) (add-damage! r (effect-ink r el)))
+    (damage-cover!)
+    (if (equal? now no-effect) (hash-remove! (root-effects r) el) (hash-set! (root-effects r) el now))
+    (damage-cover!)
+    ;; all in el is drawn at the new opacity, also where el itself draws what it did
+    (unless (eqv? (effect-opacity was) (effect-opacity now)) (note-damage! r el))))
+
+;; The box el's shadow follows, in el's coordinates; what its painter draws in, and that with its shadows, in the
+;; coordinates of its parent.
+(define (outline-of el)
+  (define b (element-bounds el))
+  ((element-type-outline (element-type el)) el (rect-w b) (rect-h b)))
+(define nothing (rect 0 0 0 0))
+(define (rect-with a b) (cond [(rect-empty? a) b] [(rect-empty? b) a] [else (rect-union a b)]))
+(define (drawn r el) (grown (element-bounds el) (effect-overflow (effect-of r el))))
+(define (grown b by) (if (or (zero? by) (rect-empty? b)) b (rect (- (rect-x b) by) (- (rect-y b) by) (+ (rect-w b) by by) (+ (rect-h b) by by))))
+(define (effect-cover r el)
+  (define fx (effect-of r el)) (define shadows (effect-shadows fx))
+  (define b (element-bounds el))
+  (cond
+    [(or (not (spills? fx)) (rect-empty? b)) nothing]
+    [(null? shadows) (drawn r el)]
+    [else
+     (define-values (left top right bottom) (shadow-reach shadows))
+     (define o (outline-of el))
+     (rect-with (drawn r el)
+                (rect (+ (rect-x b) (rect-x o) (- left)) (+ (rect-y b) (rect-y o) (- top)) (+ (rect-w o) left right) (+ (rect-h o) top bottom)))]))
+;; The same two in the surface's, cut by what clips el.
+(define (drawn-ink r el) (cut-by-ancestors el (drawn r el)))
+(define (effect-ink r el)
+  (define cover (effect-cover r el))
+  (if (rect-empty? cover) cover (cut-by-ancestors el cover)))
+;; Damages what el and the elements in it show outside their bounds.
+(define (note-effects! r el)
+  (for ([(e fx) (in-hash (root-effects r))] #:when (spills? fx))
+    (when (or (eq? e el) (memq el (element-ancestors e))) (add-damage! r (effect-ink r e)))))
+;; Lets go of what left the tree; it is noted anew if it comes back.
+(define (drop-effects! r)
+  (for ([el (in-list (hash-keys (root-effects r)))] #:unless (still-in r el)) (hash-remove! (root-effects r) el)))
+
+;; For a paint: each element whose subtree shows outside its bounds -> what that covers in the surface, up to the first
+;; ancestor that clips. A paint goes into an element when the damage meets its bounds or this.
+(define (effect-covers r)
+  (for*/fold ([covers (hasheq)]) ([(el fx) (in-hash (root-effects r))] #:when (spills? fx))
+    (define ink (effect-ink r el))
+    (if (rect-empty? ink)
+        covers
+        (let climb ([e el] [covers covers])
+          (define with (hash-update covers e (lambda (c) (rect-with c ink)) nothing))
+          (define p (element-parent e))
+          (if (and p (not (element-clips? p)) (not (element-type-child-boundaries? (element-type p)))) (climb p with) with)))))
 
 ;; The elements marked for paint that are damaged only where they draw something else than they did
 ;; (#:damage-differences?), each with where it was when it was marked: once a frame's layout is done, its painter
@@ -231,16 +336,16 @@
        (for ([n (in-list marked)] #:when (eq? (car n) el)) (add-damage! r (cdr n)))
        (when (still-in r el) (note-damage! r el))]
       [(flag? el 'paint)
-       (define b (element-bounds el)) (define at (element-absolute-bounds el)) (define seen (element-damage-bounds el))
+       (define b (element-bounds el)) (define at (element-absolute-bounds el)) (define seen (drawn-ink r el))
        (define was (cdr (element-painted el)))
        (define now (call-with-theme (element-theme el) (lambda () (record-element el (root-surface r)))))
        (keep-painted! el now)
-       (for ([d (in-list (display-difference was now (rect 0 0 (rect-w b) (rect-h b))))])
+       (for ([d (in-list (display-difference was now (grown (rect 0 0 (rect-w b) (rect-h b)) (effect-overflow (effect-of r el)))))])
          (add-damage! r (rect-intersect seen (rect-translate d (rect-x at) (rect-y at)))))
        ;; the elements in it may draw by what it is, so each that draws is painted again
        (for ([k (in-list (element-descendants el))])
          (define kept (element-painted k))
-         (when (and kept (pair? (cdr kept))) (note-damage! r k)))])))
+         (when (and kept (pair? (cdr kept))) (add-damage! r (element-damage-bounds k))))])))
 
 ;; note! for a whole subtree (one that joined the tree, or whose context changed), el's own mark
 ;; apart: its elements are styled in the next frame when 'style is among kinds, and where they are
@@ -264,7 +369,8 @@
       (define kids (element-children e))
       (unless (null? kids)
         (define inner (if (element-clips? e) (rect-intersect clip (rect-translate (element-clip-rect e) x y)) clip))
-        (for ([k (in-list kids)]) (walk k x y inner)))))
+        (for ([k (in-list kids)]) (walk k x y inner))))
+    (when paint? (note-effects! r el)))
   ((root-request r)))
 
 ;; A size change climbed to b and stopped: the tree's top (the next frame lays out from it), or a
@@ -287,7 +393,7 @@
         (when p (invalidate! p '(measure)))))))
 
 (define (root-needs-frame? r)
-  (or (pair? (root-settling r)) (positive? (hash-count (root-moving r))) (root-layout? r) (pair? (root-boundaries r)) (pair? (root-style-dirty r)) (pair? (root-damage r)) (pair? (root-differing r))
+  (or (pair? (root-effects-due r)) (pair? (root-settling r)) (positive? (hash-count (root-moving r))) (root-layout? r) (pair? (root-boundaries r)) (pair? (root-style-dirty r)) (pair? (root-damage r)) (pair? (root-differing r))
       (and (root-accessibility-dirty? r) (pair? (root-frame-hooks r)))))
 
 ;; Frame hooks: (hook r) runs at the end of each frame, after layout, so it sees final bounds
@@ -339,7 +445,10 @@
   (when clock (set-root-time! r (clock)))
   (define moving (root-moving r))
   (set-root-moving! r (hasheq))
-  (for ([(el kinds) (in-hash moving)] #:when (still-in r el)) (invalidate! el kinds)))
+  (for ([(el kinds) (in-hash moving)] #:when (still-in r el))
+    (when (memq 'effect kinds) (effect-due! r el))
+    (define marks (remq 'effect kinds))
+    (unless (null? marks) (invalidate! el marks))))
 (define (element-frame-time el)
   (define r (element-root-of el))
   (and r (root-in-frame? r) (root-time r)))
@@ -364,7 +473,8 @@
       (define s0 (element-style-map el))
       (apply-style! el (element-theme el))
       (unless (equal? s0 (element-style-map el))
-        (invalidate! el '(measure paint))))
+        (invalidate! el '(measure paint)))
+      (effect-due! r el))
     (when (root-layout? r)
       (set-root-layout?! r #f)
       (define el (root-element r))
@@ -385,9 +495,10 @@
     (define b (element-bounds el))
     (unless (equal? b (element-datum el 'placed #f))
       (hash-set! (element-data el) 'placed b)
-      (set-root-damage! r (cons b (root-damage r)))))
+      (note-damage! r el)))
   (settle! r)            ; what the overlays' layout left
   (let-go-of-gone! r)
+  (settle-effects! r)
   (for ([h (in-list (root-frame-hooks r))]) (h r))
   (damage-differences! r)
   (define window (rect 0 0 (root-width r) (root-height r)))
@@ -403,12 +514,14 @@
   (define ground (theme-color (element-theme (root-element r)) 'window))
   (set-root-surface! r g)   ; what damage-differences! measures as
   (define all (rect 0 0 (root-width r) (root-height r)))
+  (define covers (effect-covers r))
+  (define (paint! el g clip) (paint-element el g clip 0 0 #f (root-effects r) covers))
   (for ([clip (in-list (or rects (list all)))])
     (call-with-clip g (rect-x clip) (rect-y clip) (rect-w clip) (rect-h clip)
                     (lambda ()
                       (fill-rect! g ground (rect-x clip) (rect-y clip) (rect-w clip) (rect-h clip))
-                      (paint-element (root-element r) g clip 0 0 #f)
-                      (for ([o (in-list (reverse (root-overlays r)))]) (paint-element (overlay-element o) g clip 0 0 #f)))))
+                      (paint! (root-element r) g clip)
+                      (for ([o (in-list (reverse (root-overlays r)))]) (paint! (overlay-element o) g clip)))))
   (define check (current-replay-check))
   (when check
     (check-replays (root-element r) g check)
@@ -454,12 +567,17 @@
 
 ;; under: the theme the element's parent was painted with (#f at the top): the drawing theme is set
 ;; where a subtree's theme differs, and holds for the subtree. above: the newest stamp among the
-;; ancestors' painters.
-(define (paint-element el g clip ox oy under [above 0])
+;; ancestors' painters. effects, covers: root-effects and effect-covers.
+(define (paint-element el g clip ox oy under effects covers [above 0])
   (when (element-visible? el)
     (define b (element-bounds el))
     (define x (+ ox (rect-x b))) (define y (+ oy (rect-y b)))
-    (when (not (rect-empty? (rect-intersect clip (rect x y (rect-w b) (rect-h b)))))
+    (define cover (hash-ref covers el #f))
+    (define fx (hash-ref effects el no-effect))
+    (define opacity (effect-opacity fx))
+    (define here (rect-intersect clip (rect x y (rect-w b) (rect-h b))))
+    (define shown (if cover (rect-with here (rect-intersect clip cover)) here))
+    (unless (or (rect-empty? shown) (eqv? opacity 0))
       (define t (element-theme el))
       (define (paint!)
         (define was (element-painted el))
@@ -480,13 +598,16 @@
              (define ops (record))
              (keep-painted! el ops)
              ops]))
-        ;; damage is reckoned from bounds, so what an element that shows part of its content draws ends at its own (rally #199)
+        (unless (null? (effect-shadows fx))
+          (define o (outline-of el))
+          (draw-shadow! g (effect-shadows fx) (+ x (rect-x o)) (+ y (rect-y o)) (rect-w o) (rect-h o) (effect-radius fx)))
+        ;; damage is reckoned from bounds, so what an element that shows part of its content draws ends at its own (rally #199), or as far out as it says
         (define (replay-in! c)
           (call-with-translation g x y (lambda () (replay! g ops #:within (rect-translate c (- x) (- y))))))
         (cond
           [(null? ops) (void)]
           [(element-type-repaint-boundary? (element-type el))
-           (define own (rect-intersect clip (rect x y (rect-w b) (rect-h b))))
+           (define own (rect-intersect clip (grown (rect x y (rect-w b) (rect-h b)) (effect-overflow fx))))
            (call-with-clip g (rect-x own) (rect-y own) (rect-w own) (rect-h own) (lambda () (replay-in! own)))]
           [else (replay-in! clip)])
         (define below (max above (car (element-painted el))))
@@ -500,13 +621,16 @@
              (define inner (rect-intersect clip (rect (+ x (rect-x cb)) (+ y (rect-y cb)) (rect-w cb) (rect-h cb))))
              (unless (rect-empty? inner)
                (call-with-clip g (rect-x inner) (rect-y inner) (rect-w inner) (rect-h inner)
-                               (lambda () (paint-element c g inner x y t below)))))]
+                               (lambda () (paint-element c g inner x y t effects covers below)))))]
           [(element-clips? el)
            (define inner (rect-intersect clip (rect-translate (element-clip-rect el) x y)))
            (call-with-clip g (rect-x inner) (rect-y inner) (rect-w inner) (rect-h inner)
-                           (lambda () (for ([c (in-list kids)]) (paint-element c g inner x y t below))))]
-          [else (for ([c (in-list kids)]) (paint-element c g clip x y t below))]))
-      (if (eq? t under) (paint!) (call-with-theme t paint!)))))
+                           (lambda () (for ([c (in-list kids)]) (paint-element c g inner x y t effects covers below))))]
+          [else (for ([c (in-list kids)]) (paint-element c g clip x y t effects covers below))]))
+      (define (themed!) (if (eq? t under) (paint!) (call-with-theme t paint!)))
+      (if (= opacity 1)
+          (themed!)
+          (call-with-opacity g opacity (rect-x shown) (rect-y shown) (rect-w shown) (rect-h shown) themed!)))))
 
 ;; ---- hit testing ------------------------------------------------------------------------------------
 
@@ -1056,9 +1180,8 @@
 (define (root-close-overlay! r el)
   (define o (overlay-of r el))
   (when o
-    (define b (element-bounds el))
     (set-root-overlays! r (remq o (root-overlays r)))
-    (set-root-damage! r (cons b (root-damage r)))
+    (note-damage! r el)
     ;; a press inside the popup ends with it; one elsewhere (a thumb held while a tooltip goes) goes on
     (let ([cap (root-capture r)])
       (when (and cap (or (eq? cap el) (memq el (element-ancestors cap)))) (release-capture! r)))

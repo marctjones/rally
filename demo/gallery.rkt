@@ -38,7 +38,7 @@
 
 ;; What is missing that belongs to no one page. tools/gallery-gaps.rkt compares these and the pages' with the issues.
 (define general-gaps
-  (list (gap 16 "Dragging things between views and to other applications") (gap 21 "Shadows")
+  (list (gap 16 "Dragging things between views and to other applications")
         (gap 39 "The system's accent colour, followed as it changes") (gap 41 "The system's own fonts and text size")
         (gap 101 "Frames in step with the display, on Windows, still to be tried")
         (gap 64 "The pointer's shape on Linux, still to be tried") (gap 60 "Details of keys and pointers on Linux")

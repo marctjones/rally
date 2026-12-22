@@ -6,8 +6,8 @@
 ;;   (element-display-list el)  what el's painter draws now, at its size, under its theme: a list of
 ;;                              operations, each a list that starts with its name (gfx.rkt lists them).
 ;;                              A colour is a string "#rrggbb" (with a fourth pair for an alpha below
-;;                              1), a font is (font face size weight), an image is the symbol image,
-;;                              a path the symbol path; clip and translate end with a list.
+;;                              1), a gradient or a shadow a list of its fields, a font is (font face size weight), an image is the symbol image,
+;;                              a path the symbol path; clip, translate and opacity end with a list.
 ;;   (element-replayed? el)     whether el's next paint replays what it drew last, running no painter
 ;;   (element-kept-display-list el)  the list kept for el from its last paint, or #f: what a replay draws
 ;;   (call-with-replay-check thunk)  runs thunk, and after each paint in it compares every kept list on
@@ -15,7 +15,7 @@
 ;;                              (list element kept now), and how many were compared. Painters run
 ;;                              more often under it, so a test that counts painter runs cannot.
 (require racket/class racket/draw racket/contract/base
-         "element.rkt" "../geom.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording) "../theme.rkt" "../root.rkt"
+         "element.rkt" "../geom.rkt" "../gfx.rkt" "../paint.rkt" (submod "../gfx.rkt" recording) "../theme.rkt" "../root.rkt"
          (submod "../root.rkt" checking))
 (provide
  (contract-out
@@ -70,6 +70,7 @@
       [(is-a? v font%) (list 'font (send v get-face) (send v get-size) (send v get-weight))]
       [(is-a? v bitmap%) 'image]
       [(gfx-path? v) (path v)]
+      [(or (gradient? v) (shadow? v)) (value (cdr (vector->list (struct->vector v))))]
       [(procedure? v) 'draw]
       [(and (pair? v) (vector? (car v))) (for/list ([o (in-list v)]) (readable o path))]
       [(pair? v) (cons (value (car v)) (value (cdr v)))]   ; what a text layout was made from
