@@ -49,7 +49,10 @@
        (define-values (pw ph s) (apply values (car popups)))
        (define size (size-of-menu))
        (check-equal? (exact->inexact s) (exact->inexact scale) "the menu is drawn at the new scale")
-       (check-equal? (list pw ph) (for/list ([v size]) (exact-ceiling (* scale (exact-ceiling v)))) "all of it")
+       ;; and with it the shadow that it throws (#330)
+       (define-values (left top right bottom) (apply values (hash-ref (element-data (car (root-overlays r))) 'margins)))
+       (check-equal? (list pw ph) (for/list ([v size] [more (list (+ left right) (+ top bottom))]) (exact-ceiling (* scale (+ (exact-ceiling v) more))))
+                     "all of it")
        (for ([now size] [then at-1]) (check-true (<= (abs (- now then)) 3) (format "~a points, ~a at scale 1" size at-1)))
        (define shots (getenv "RALLY_SHOTS"))   ; a folder, for a person who wants to look
        (when shots (system* (find-executable-path "grim") (build-path shots (format "menu-~a.png" scale)))))
