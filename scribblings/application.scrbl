@@ -42,7 +42,7 @@ With @racket[one-copy?], a second start hands its files and links to the copy th
 @racket[run-application] returns @racket[#f] at once.
 
 With @racket[stay?], the program goes on when its last window closes, until the person quits it or it calls
-@racket[quit-application!]: for one that a @racket[global-key!] calls back.
+@racket[quit-application!]: for one that a @racket[set-global-key!] calls back.
 
 @racket[settings] and @racket[about] go where the system has these commands: in the application's own menu on macOS. Elsewhere they stay
 where the program's menu bar has them; when it has them nowhere, Settings is added to the first menu, and About in a Help menu.

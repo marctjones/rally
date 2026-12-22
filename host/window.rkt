@@ -113,7 +113,7 @@
 ;;       thread, which waits
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
 (require racket/runtime-path racket/contract/base (for-syntax racket/base) "../menu-bar.rkt" (only-in "../action.rkt" action?) (only-in "../private/element-author.rkt" element?)
-         "../signal.rkt" (only-in "../private/interface-thread.rkt" check-interface-thread)
+         "../signal.rkt" (only-in "../clipboard.rkt" request-clipboard set-clipboard! clip as-text) (only-in "../private/interface-thread.rkt" check-interface-thread)
          (only-in "service.rkt" set-host-service-source! host-service)
          (only-in "backdrop.rkt" backdrop-service? backdrop-service-names backdrop-service-show!)
          (only-in "../theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../system-look.rkt" system-look?) (only-in "../root.rkt" root? root-set-backdrops! root-focus! element-root-of root-element root-edits root-add-key-hook! root-add-frame-hook! root-perform!) "native/driver.rkt" "native/test-backend.rkt"
@@ -438,10 +438,13 @@
   (lambda () (cancel) (void)))
 (define (request-clipboard-text on-text)
   (check-interface-thread 'request-clipboard-text)
-  (native-request-clipboard-text (backend) on-text))
+  (backend)   ; a program with no window yet has its system's clipboard too
+  (request-clipboard '(text) (lambda (form s) (on-text s)))
+  (void))
 (define (set-clipboard-text! s)
   (check-interface-thread 'set-clipboard-text!)
-  (native-set-clipboard-text! (backend) s)
+  (backend)
+  (set-clipboard! (clip (as-text s)))
   (void))
 (define (choose-file w mode on-done #:title [title #f] #:directory [dir #f] #:name [name #f]
                      #:filters [filters '()] #:multiple? [multiple? #f])

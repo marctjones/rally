@@ -93,12 +93,12 @@
        (f64vector-set! (words-data ws) count-at (->fl (- (words-count ws) count-at 1)))]
       [else (raise-argument-error 'put-list! "a display-list operation" op)])))
 (define (put-filter! ws f)
-  (cond [(blur? f) (put! ws 1 (blur-sigma f))]
-        [(saturate? f) (put! ws 2 (saturate-amount f))]
-        [(tint? f)
-         (define c (parse-color (tint-color f)))
-         (put! ws 3 (color-word (rgba (rgba-red c) (rgba-green c) (rgba-blue c) (* (tint-amount f) (rgba-alpha c)))))]
-        [else (put! ws 4 (fade-opacity f))]))
+  (cond [(blur-filter? f) (put! ws 1 (blur-filter-sigma f))]
+        [(saturate-filter? f) (put! ws 2 (saturate-filter-amount f))]
+        [(tint-filter? f)
+         (define c (parse-color (tint-filter-color f)))
+         (put! ws 3 (color-word (rgba (rgba-red c) (rgba-green c) (rgba-blue c) (* (tint-filter-amount f) (rgba-alpha c)))))]
+        [else (put! ws 4 (fade-filter-opacity f))]))
 ;; the library's id for the picture that a keeper stands for, good while the keeper is held
 (define layers (make-weak-hasheq))
 (define (layer-id keeper) (kept-id (hash-ref! layers keeper (lambda () (keep (rs-layer))))))

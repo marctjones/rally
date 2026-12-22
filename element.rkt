@@ -26,7 +26,7 @@
  (only-in "elements/text-field.rkt" draw-text-input! line-break-symbols text-field-type text-input-arrow text-input-drag text-input-edit text-input-key text-input-press text-input-scroll)
  (only-in "elements/text-view.rkt" text-view-type)
  (only-in "geom.rkt" constraints constraints-bounded-h? constraints-bounded-w? constraints-clamp constraints-deflate constraints-max-h constraints-max-w constraints-min-h constraints-min-w constraints-tight? constraints-with-max constraints? loose max-damage merge-damage place-rect popup-position rect rect-bottom rect-contains? rect-empty? rect-h rect-intersect rect-right rect-translate rect-union rect-w rect-x rect-y rect? round-edge size size-h size-w size? tight unbounded)
- (only-in "input.rkt" call-with-clipboard-text clipboard clipboard-read clipboard-write clipboard? copy-to-clipboard! current-clipboard device/c edit-event edit-event-time edit-event-type edit-event? event-at event-mods event-time event-type event-x event-y event? focus-event focus-event-type focus-event? gesture-event gesture-event-angle gesture-event-direction gesture-event-mods gesture-event-phase gesture-event-scale gesture-event-time gesture-event-type gesture-event-x gesture-event-y gesture-event? gesture-phase/c gesture-type/c key-event key-event-key key-event-mods key-event-time key-event-type key-event? make-edit-event make-focus-event make-gesture-event make-key-event make-pointer-event make-text-event make-wheel-event memory-clipboard mod? pointer-event pointer-event-button pointer-event-clicks pointer-event-device pointer-event-id pointer-event-mods pointer-event-pressure pointer-event-time pointer-event-type pointer-event-x pointer-event-y pointer-event? pressure/c set-system-clipboard! shortcut-mod shortcut? swipe-direction/c text-event text-event-length text-event-start text-event-text text-event-time text-event-type text-event? wheel-event wheel-event-dx wheel-event-dy wheel-event-mods wheel-event-phase wheel-event-time wheel-event-x wheel-event-y wheel-event? wheel-notch wheel-phase/c wheel-step)
+ (only-in "input.rkt" device/c edit-event edit-event-time edit-event-type edit-event? event-at event-mods event-time event-type event-x event-y event? focus-event focus-event-type focus-event? gesture-event gesture-event-angle gesture-event-direction gesture-event-mods gesture-event-phase gesture-event-scale gesture-event-time gesture-event-type gesture-event-x gesture-event-y gesture-event? gesture-phase/c gesture-type/c key-event key-event-key key-event-mods key-event-time key-event-type key-event? make-edit-event make-focus-event make-gesture-event make-key-event make-pointer-event make-text-event make-wheel-event mod? pointer-event pointer-event-button pointer-event-clicks pointer-event-device pointer-event-id pointer-event-mods pointer-event-pressure pointer-event-time pointer-event-type pointer-event-x pointer-event-y pointer-event? pressure/c shortcut-mod shortcut? swipe-direction/c text-event text-event-length text-event-start text-event-text text-event-time text-event-type text-event? wheel-event wheel-event-dx wheel-event-dy wheel-event-mods wheel-event-phase wheel-event-time wheel-event-x wheel-event-y wheel-event? wheel-notch wheel-phase/c wheel-step)
  (only-in "invoker.rkt" current-invoker direct-invoker guarded-invoker invoke-callback invoker/c)
  (only-in "item-source.rkt" rows-arriving? rows-changes! rows-count rows-index rows-parent-index rows-ref rows-watch source-cells source-checked source-children source-detail source-dimmed? source-enabled? source-has-children? source-has-separators? source-icon source-key source-label source-popup source-presents source-roots source-row source-row-depth source-row-item source-row-key source-row-kind source-row? source-rows source-separator? source-text source-tree?)
  (only-in "keys.rkt" key-chord key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign?)
@@ -38,7 +38,8 @@
  (only-in "root.rkt" element-after-layout! element-animate! element-frame-time element-root-of element-theme element-wake! fire! focus-order make-root overlay-kind/c popup-host popup-host-close! popup-host-place! popup-host-room popup-host? root-accessibility-changed! root-add-frame-hook! root-add-key-hook! root-caret-rect root-close! root-close-overlay! root-cursor root-dismiss-overlay! root-dismiss-overlays! root-drag-ended! root-drag-leave! root-drag-over! root-drag-preview root-dragged root-drop! root-edits root-element root-focus! root-focused root-frame! root-gesture! root-height root-hit root-hovered root-key! root-modal root-natural-size root-needs-frame? root-next-deadline root-open-overlay! root-overlays root-paint! root-paint-element! root-paint-popup! root-perform! root-pointer! root-popup-damage root-remove-frame-hook! root-remove-key-hook! root-resize! root-scale root-set-popup-host! root-set-theme! root-text-input! root-theme-changed! root-tick! root-tooltip root-width root? tooltip-delay)
  (only-in "semantics.rkt" live/c normalize-actions read-text semantic-actions/c semantic-text/c semantics semantics-actions semantics-extras semantics-live semantics-name semantics-presents semantics-relations semantics-role semantics-states semantics-text semantics-text-bounds semantics-text-runs semantics-text-source semantics-value semantics? text-content text-content-anchor text-content-caret text-content-length text-content-runs text-content? text-run text-run-bounds text-run-start text-run-text text-run?)
  (only-in "style.rkt" apply-style! clear-style-cache! define-element-style define-style-names element-style resolve-look style-rule style-rule-class style-rule-part style-rule-states style-rule-values style-rule?)
- (only-in "theme.rkt" call-with-theme current-theme default-axes default-metrics default-text-styles default-theme has-theme-source? make-theme set-theme-source! theme-axes theme-axis theme-bold-font theme-color theme-colors theme-control-rules theme-effects theme-font theme-metric theme-metrics theme-refine theme-set-control theme-style-names theme-text-style theme-type theme-value theme/c theme?))
+ (only-in "theme.rkt" call-with-theme current-theme default-axes default-metrics default-text-styles default-theme has-theme-source? make-theme set-theme-source! theme-axes theme-axis theme-bold-font theme-color theme-colors theme-control-rules theme-effects theme-font theme-metric theme-metrics theme-refine theme-set-control theme-style-names theme-text-style theme-type theme-value theme/c theme?)
+ "private/gone.rkt")
 (provide
  accessibility-element
  accessibility-focus-id
@@ -75,16 +76,11 @@
  append-child!
  apply-style!
  button-type
- call-with-clipboard-text
  call-with-theme
  canvas-type
  claim-press!
  clear-property!
  clear-style-cache!
- clipboard
- clipboard-read
- clipboard-write
- clipboard?
  constraints
  constraints-bounded-h?
  constraints-bounded-w?
@@ -101,14 +97,12 @@
  constructor-properties
  constructor?
  control-procedure
- copy-to-clipboard!
  cubic-bezier
  cubic-bezier-x1
  cubic-bezier-x2
  cubic-bezier-y1
  cubic-bezier-y2
  cubic-bezier?
- current-clipboard
  current-invoker
  current-theme
  cursor/c
@@ -284,7 +278,6 @@
  make-theme
  make-wheel-event
  max-damage
- memory-clipboard
  menu-label-text
  merge-damage
  min-content-width
@@ -430,7 +423,6 @@
  set-element-text-range!
  set-property!
  set-state!
- set-system-clipboard!
  set-theme-source!
  set-uncontrolled!
  shortcut-matches?
@@ -553,3 +545,7 @@
  while-attached!
  wrap-row-type
  zoom-behavior)
+;; no longer here: using one is an error that says what to write instead
+(provide-gone
+ [call-with-clipboard-text "request-clipboard-text, of rally"]
+ [copy-to-clipboard! "set-clipboard-text!, of rally"])

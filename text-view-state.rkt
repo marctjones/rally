@@ -25,7 +25,7 @@
 ;;   (view-context document state flow page extend? time styled?)   styled?: the person may style the text. What is typed or
 ;;                          pasted as plain text then goes on in the style of the text it follows, and the commands 'bold and
 ;;                          'italic have something to do (#343)
-;;   (view-styles c)        the names of styled-text.rkt that all of what is selected has, or that what is typed next will have
+;;   (view-context-styles c)        the names of styled-text.rkt that all of what is selected has, or that what is typed next will have
 ;;   (at-each-caret move)   the command that does for every range of the selection what move, a command that gives a state,
 ;;                          does for one
 ;;   (styled-text->clip st)     what Copy puts on the clipboard: st as HTML, RTF and plain text (rally #380)
@@ -54,7 +54,7 @@
   [struct preedit ([text string?] [start position/c] [length position/c])]
   [struct view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
                         [extend? boolean?] [time real?] [styled? boolean?])]
-  [view-styles (-> view-context? (listof symbol?))]
+  [view-context-styles (-> view-context? (listof symbol?))]
   [initial-text-view-state text-view-state?]
   [view-selection-from (-> text-view-state? position/c)]
   [view-selection-to (-> text-view-state? position/c)]
@@ -77,8 +77,14 @@
   [text-keymap/c contract?]
   [key->command (-> keymap/c key/c (listof symbol?) (values (or/c #f procedure?) boolean?))]
   [word-range (-> rope? position/c (values position/c position/c))]
-  [struct completions ([from position/c] [choices (listof (or/c string? completion?))])]
-  [struct completion ([label string?] [text string?])]
+  [rename make-completions completions (-> position/c (listof (or/c string? completion?)) completions?)]
+  [completions? (-> any/c boolean?)]
+  [completions-from (-> completions? position/c)]
+  [completions-choices (-> completions? (listof (or/c string? completion?)))]
+  [rename make-completion completion (-> string? string? completion?)]
+  [completion? (-> any/c boolean?)]
+  [completion-label (-> completion? string?)]
+  [completion-text (-> completion? string?)]
   [word-completions (->* (editor-state? position/c) (#:least exact-positive-integer? #:most exact-positive-integer?) (or/c #f completions?))]))
 (define text-keymap/c keymap/c)
 
@@ -264,8 +270,11 @@
 
 ;; ---- completions (#352) ---------------------------------------------------------------------------
 
+;; What a program calls is a procedure, so that a choice can say more one day (a kind, a detail) by a keyword.
 (struct completions (from choices) #:transparent)
 (struct completion (label text) #:transparent)
+(define (make-completions from choices) (completions from choices))
+(define (make-completion label text) (completion label text))
 
 ;; The words of d's text that go on from the word that ends at pos, in order, at most `most` of them; #f when that word
 ;; has fewer than `least` characters, goes on after pos, or nothing in the text goes on from it.
@@ -416,7 +425,7 @@
     [(and (view-context-styled? c) (string? text) (not (string=? text "")) (memq event '(typing new-line paste complete)))
      (define here (style-at c from to event))
      (define around (for/hash ([r (in-list (property-set-in (editor-state-properties (view-context-document c)) from to))]
-                               #:when (and (< (car r) from) (< to (cadr r)) (style-property? (caddr r) (cadddr r))))
+                               #:when (and (< (car r) from) (< to (cadr r)) (styled-text-property? (caddr r) (cadddr r))))
                       (values (caddr r) (cadddr r))))
      (if (equal? here around) text
          (styled-text text (for/list ([(key value) (in-hash here)]) (list 0 (string-length text) key value))))]
@@ -438,7 +447,7 @@
       [(link) (for/or ([r (in-list (property-set-in ps from to))]) (and (eq? (caddr r) 'link) (< (car r) from) (< to (cadr r))))]
       [(heading) (not (eq? event 'new-line))]
       [else #t]))
-  (define kept (for/hash ([(key value) (in-hash there)] #:when (and (style-property? key value) (goes-on? key))) (values key value)))
+  (define kept (for/hash ([(key value) (in-hash there)] #:when (and (styled-text-property? key value) (goes-on? key))) (values key value)))
   (for/fold ([h kept]) ([key (in-list (text-view-state-switched (view-context-state c)))])
     (if (hash-has-key? h key) (hash-remove h key) (hash-set h key #t))))
 ;; The transaction that pastes text: a line to each range when there are as many of both, as copying them gave, else all of
@@ -530,16 +539,16 @@
 ;; ---- commands: styles (#343) -----------------------------------------------------------------------
 
 (define (selected-spans c) (for/list ([s (in-list (view-singles (view-context-state c)))] #:when (selected? s)) (span-of s)))
-(define (view-styles c)
+(define (view-context-styles c)
   (define spans (selected-spans c))
   (define ps (editor-state-properties (view-context-document c)))
   ;; two ranges of one style that touch are one, so what is all in a style is in one range of it
   (define (all-in? span key)
     (for/or ([r (in-list (property-set-in ps (car span) (cdr span)))])
-      (and (eq? (caddr r) key) (style-property? key (cadddr r)) (<= (car r) (car span)) (<= (cdr span) (cadr r)))))
+      (and (eq? (caddr r) key) (styled-text-property? key (cadddr r)) (<= (car r) (car span)) (<= (cdr span) (cadr r)))))
   (define caret (text-view-state-caret (view-context-state c)))
   (define typed (if (null? spans) (style-at c caret caret 'typing) (hash)))
-  (filter (lambda (key) (if (null? spans) (hash-has-key? typed key) (andmap (lambda (span) (all-in? span key)) spans))) style-properties))
+  (filter (lambda (key) (if (null? spans) (hash-has-key? typed key) (andmap (lambda (span) (all-in? span key)) spans))) styled-text-keys))
 ;; Takes the style from what is selected when all of that has it, else gives it to all; with nothing selected, switches it
 ;; for what is typed next.
 (define ((switch-style key) c)
@@ -551,7 +560,7 @@
      (define now (text-view-state-switched s))
      (struct-copy text-view-state s [switched (if (memq key now) (remq key now) (cons key now))])]
     [else
-     (define on? (memq key (view-styles c)))
+     (define on? (memq key (view-context-styles c)))
      (make-transaction (with-view-selection c) #:selection (text-view-state-selection s)
                        #:effects (for/list ([span (in-list spans)])
                                    (if on?

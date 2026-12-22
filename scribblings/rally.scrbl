@@ -1,10 +1,10 @@
 #lang scribble/manual
-@(require scribble/example "constructor-entry.rkt"
+@(require scribble/example "constructor-entry.rkt" "include-subsection.rkt"
           (for-label racket/base racket/contract/base (only-in racket/list first) racket/draw racket/treelist racket/generic racket/set racket/place json
                      (only-in ffi/unsafe ctype? cpointer? cast _fun _int _fpointer)
-                     ;; the six public modules, in this order: a name that several give is linked by the last, which
+                     ;; the public modules, in this order: a name that several give is linked by the last, which
                      ;; is the one its entry declares first
-                     rally rally/editor rally/draw rally/element rally/test rally/description
+                     rally rally/editor rally/draw rally/element rally/test rally/description rally/door rally/door-client
                      ;; what is not public, name by name, so that a public name is linked by its public module
                      (only-in rally/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source make-property-spec property-accepts? property-same? property-spec-affects-layout?)
                      (only-in rally/fonts ensure-inter! register-font-file! inter-files)
@@ -28,6 +28,8 @@
                      (only-in rally/host/window current-host current-event-wrapper set-event-wrapper! root-window-title)
                      (only-in rally/layout natural-size layouts-run)
                      (only-in rally/drag arriving-drag-data drag-data-clip)
+                     (only-in rally/clipboard clipboard clipboard-read clipboard-write clipboard-forms set-system-clipboard!)
+                     (only-in rally/paint resolve-roles shadow-reach)
                      (only-in rally/root root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots set-context-menu-maker! root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
 
 @(define ev (make-base-eval))
@@ -72,17 +74,19 @@
 Rally draws a retained tree of elements, in windows of its own on macOS, Linux and Windows. An application builds its interface once, from functions; the
 interface changes because the @tech{signals} it reads change. Rally requires nothing of Rackmac.
 
-A program requires one of six modules, and never a file of Rally's by path: @racketmodname[rally] for an application,
+A program requires one or more of eight modules, and never a file of Rally's by path: @racketmodname[rally] for an application,
 @racketmodname[rally/editor] for one that edits text, @racketmodname[rally/draw] for what a canvas paints,
-@racketmodname[rally/element] to make a new kind of element, @racketmodname[rally/test] for tests and
-@racketmodname[rally/description] for an interface sent as data. The reference has a section for each, and a name's
-entry is in the section of the module that provides it. A name marked as one that may still change is new, and may be
-different in the first stable release; the others are settled.
+@racketmodname[rally/element] to make a new kind of element, @racketmodname[rally/test] for tests,
+@racketmodname[rally/description] for an interface sent as data, and @racketmodname[rally/door] with
+@racketmodname[rally/door-client] for a script or a model that reads the windows and acts in them. The reference has a section
+for each, and a name's entry is in the section of the module that provides it. A name marked as one that may still change is
+new, and may be different in the first stable release; the others are settled.
 
 New here? Start with @secref["tutorial"], which makes a small application step by step. The other sections are the reference.
 
 @include-section["tutorial.scrbl"]
 @include-section["coming-from.scrbl"]
+@include-section["bundle.scrbl"]
 
 @section[#:tag "module-rally"]{Applications: @racketidfont{rally}}
 @defmodule[rally]
@@ -156,7 +160,7 @@ A host, or a program that runs without one, uses two more:
 (signal-ref label)
 (run-posted-signals!)
 (signal-ref label)
-(eval:error (signal-set! label "no"))]
+(writable-signal? label)]
 
 @subsubsection[#:style 'unnumbered]{Signals, from @racketmodname[rally/test]}
 @declare-exporting[rally/test]
@@ -333,7 +337,7 @@ all, so either comes out of nothing. Two gradients mix when they run the same wa
 (interpolate 10 20 (ease 'linear 1/4))
 (mixable? 'left 'right)]
 
-@include-section["motion.scrbl"]
+@include-subsection["motion.scrbl"]
 
 @subsection{Themes}
 @declare-exporting[rally/element rally]
@@ -679,7 +683,7 @@ heard
 symbol, one character for one, so a position in @racket[s] is a position in what is drawn.}
 @defproc[(text-input-key [state any/c] [e key-event?] [#:obscured? obscured? any/c #f]) any/c]{One key on a field state, for an element that edits a line of text (a text field,
 a grid's cell editor): the next state, @racket[#t] when the key was used without changing the state
-(a copy), @racket['paste] when the element should insert what @racket[call-with-clipboard-text] gives it, or
+(a copy), @racket['paste] when the element should insert what @racket[request-clipboard-text] gives it, or
 @racket[#f] when it is not an editing key. Enter, Tab and Escape are the element's.}
 
 @defproc[(text-input-edit [state any/c] [edit edit/c] [#:obscured? obscured? any/c #f]) any/c]{The same for an editing command: the next state,
@@ -2235,11 +2239,12 @@ once. @racket[on-done] later gets the index of the button pressed, or @racket[#f
 @racket[default] is the index of the button that Return presses. Before the first window is open, ask with
 @racket[wait-for-answer]: @racket[wait-for-windows] returns when no window is open, whether or not an alert is.}
 
-@defproc[(request-clipboard-text [on-text (-> (or/c #f string?) any)]) void?]{Asks for the text on the system's
-clipboard without waiting for it, since the program that owns it may take a while to hand it over: @racket[on-text] is
+@defproc[(request-clipboard-text [on-text (-> (or/c #f string?) any)]) void?]{Asks for the plain text on the clipboard,
+which is the system's unless @racket[current-clipboard] is another, without waiting for it, since the program that owns it may take a while to hand it over: @racket[on-text] is
 called once with the text, or @racket[#f] when the clipboard holds none, at once or later from the host's loop. Code that
 must have it before going on asks with @racket[(wait-for-answer request-clipboard-text)].}
-@defproc[(set-clipboard-text! [text string?]) void?]{}
+@defproc[(set-clipboard-text! [text string?]) void?]{Puts plain text on the clipboard. For the other forms, see
+@secref["clipboard"].}
 @defproc[(system-appearance) system-look?]{What the desktop says now of how things look. A @racket[computed] signal that asks
 follows it.}
 @defproc[(screens) (listof host-screen?)]{The displays, the main one first.}
@@ -2579,8 +2584,10 @@ menu command, say. Where elements were made is known only in a program run with 
 @defparam[current-source-opener open (-> srcloc? (or/c #f string?))]{What opens a line of code. It gives a line to show in the
 inspector, or @racket[#f].}
 
-@include-section["application.scrbl"]
-@include-section["services.scrbl"]
+@include-subsection["application.scrbl"]
+@include-subsection["clipboard.scrbl"]
+@include-subsection["printing.scrbl"]
+@include-subsection["services.scrbl"]
 
 @section[#:tag "module-rally-editor"]{Editing text: @racketidfont{rally/editor}}
 @defmodule[rally/editor]
@@ -2682,9 +2689,9 @@ when a command switches a style at the caret, and after @racket[on-change].}
 scrolled into sight. When it sets none, as an edit by a program should not, the caret and the scroll stay with the
 characters they were at, and so they do when that edit is undone.}
 
-@include-section["text-overlay.scrbl"]
-@include-section["text-completion.scrbl"]
-@include-section["text-selections.scrbl"]
+@include-subsection["text-overlay.scrbl"]
+@include-subsection["text-completion.scrbl"]
+@include-subsection["text-selections.scrbl"]
 
 @subsection[#:tag "text-decorations"]{Decorating a text}
 @declare-exporting[rally/editor]
@@ -2753,7 +2760,7 @@ style, whose background fills the row.}
               @defproc[(gutter-mark? [v any/c]) boolean?])]{What a line shows in one column of the gutter.}
 @defproc[(line-number-source [#:column column symbol? 'numbers] [#:style style (or/c symbol? text-style?) 'line-number])
          decoration-source/c]{Numbers the lines in a column of the gutter.}
-@defproc[(text-style-source [properties property-set?]) decoration-source/c]{A source that shows the text properties of styled
+@defproc[(styled-text-source [properties property-set?]) decoration-source/c]{A source that shows the text properties of styled
 text, such as @racket['bold] and @racket['link], in the theme's styles and under other decorations. A text view has one for its
 document already; this is for the properties of a text shown elsewhere.}
 @defproc[(search-source [search text-search?] [#:style style (or/c symbol? text-style?) 'match] [#:priority priority real? 1])
@@ -2840,11 +2847,12 @@ its own.
 @racket['delete-to-row-start], @racket['new-line], @racket['undo], @racket['redo], @racket['copy], @racket['cut],
 @racket['paste], @racket['paste-plain], @racket['complete], @racket['bold], @racket['italic], and those of @secref["text-selections"]: @racket['caret-above],
 @racket['caret-below], @racket['select-next-match], @racket['select-all-matches] and @racket['one-selection]. The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
-when @racket[call-with-clipboard-text] gives it. The @racket['complete] command returns @racket['complete]: the view then asks
+when the clipboard gives it. The @racket['complete] command returns @racket['complete]: the view then asks
 its @racket[#:completions] (@secref["text-completion"]). No key is bound to it. The @racket['bold] and @racket['italic] commands
 give @racket[#f] in a view that is not @racket[styled?], so their keys are free for the program there.}
 @defstruct*[view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
-                          [extend? boolean?] [time real?] [styled? boolean?])]{What a command is given: the document, the view's state, the
+                          [extend? boolean?] [time real?] [styled? boolean?])
+                          #:omit-constructor]{What a command is given: the document, the view's state, the
 text as laid out, the rows in a page, whether to extend the selection, the event's time, and whether the view is @racket[styled?]. A command returns a
 @racket[text-view-state] (the caret moved), a transaction (the text changed), @racket[#t] (done, nothing to change), or
 @racket[#f] (not for this command, so the key goes on).}
@@ -2861,7 +2869,7 @@ text, or the plain text alone when nothing in it has a style.}
 @defproc[(view-move [state text-view-state?] [pos exact-nonnegative-integer?] [affinity affinity/c 'after]
                     [#:extend? extend? any/c #f] [#:goal-x goal-x (or/c #f real?) #f]) text-view-state?]{The state with
 the main caret at @racket[pos], its selection's other end left behind when @racket[extend?], and no other range.}
-@defproc[(view-styles [c view-context?]) (listof symbol?)]{What @racket[text-view-styles] gives for the view, for a command of a
+@defproc[(view-context-styles [c view-context?]) (listof symbol?)]{What @racket[text-view-styles] gives for the view, for a command of a
 program's own.}
 @defproc[(key->command [keymap text-keymap/c] [key key/c] [mods (listof symbol?)])
          (values (or/c #f procedure?) boolean?)]{The command a key runs, and whether it extends the selection.}
@@ -2870,7 +2878,8 @@ The word at a position, or the run of spaces or other signs there.}
 @deftogether[(@defstruct*[text-view-state ([top exact-nonnegative-integer?] [offset (>=/c 0)] [scroll-x (>=/c 0)]
                                            [selection selection?] [affinity affinity/c] [goal-x (or/c #f real?)]
                                            [others (hash/c exact-nonnegative-integer? (cons/c affinity/c (or/c #f real?)))]
-                                           [preedit (or/c #f preedit?)] [switched (listof symbol?)])]
+                                           [preedit (or/c #f preedit?)] [switched (listof symbol?)])
+                             #:omit-constructor]
               @defproc[(text-view-state-anchor [state text-view-state?]) exact-nonnegative-integer?]
               @defproc[(text-view-state-caret [state text-view-state?]) exact-nonnegative-integer?]
               @defstruct*[preedit ([text string?] [start exact-nonnegative-integer?] [length exact-nonnegative-integer?])]
@@ -2991,20 +3000,13 @@ CSS: @racket[spread] makes it larger than what throws it, and @racket[blur] is t
 colour that is not a role comes back as an @racket[rgba].}
 @deftogether[(@defthing[paint/c flat-contract?] @defthing[shadows/c flat-contract?])]{What a drawing surface takes: a colour or
 a gradient, and a list of shadows, whose colours are colours and not roles.}
-@defproc[(resolve-roles [v (or/c gradient? shadow? (listof shadow?))] [role->color (-> symbol? color/c)])
-         (or/c gradient? shadow? (listof shadow?))]{The same with each role replaced by what @racket[role->color] gives.}
-@defproc[(shadow-reach [shadows (listof shadow?)]) (values (>=/c 0) (>=/c 0) (>=/c 0) (>=/c 0))]{How far they show to the left
-of, above, to the right of and below what throws them.}
 What is between two of these values is @racket[interpolate]'s to say, and a @tech{transition} may cover them.
 
 @examples[#:eval ev
 (shadow-y (interpolate (shadow #:y 2 #:color "black") (shadow #:y 8 #:color "black") 1/2))
 (gradient-stops (theme-value light-theme (linear-gradient '((0 . accent) (1 . "white")))))]
 
-@include-section["effects.scrbl"]
-@include-section["printing.scrbl"]
-@include-section["clipboard.scrbl"]
-@include-section["bundle.scrbl"]
+@include-subsection["effects.scrbl"]
 
 @subsection{The drawing surface}
 @declare-exporting[rally/draw]
@@ -3083,7 +3085,6 @@ the steps it was made of.}
 
 @subsection{Pictures}
 @declare-exporting[rally/draw]
-@margin-note{Everything here may still change before the first stable release.}
 
 A @deftech{picture} is pixels and their size: a photograph, a thumbnail, something pasted. It cannot change, and two with the
 same pixels are @racket[equal?]. An icon is not a picture: a program names it, and it is sharp at every size.
@@ -4269,6 +4270,8 @@ fingers part, and @racket[angle] is the turn in a @racket['rotate], in degrees, 
 (match e
   [(struct* gesture-event ([type 'pinch] [scale s])) (zoom-by! el s) #t]
   [_ #f])]}
+@margin-note{May still change before the first stable release: every name with @tt{gesture}, @racket[root-gesture!],
+@racket[pointer-event-device], @racket[pointer-event-id], @racket[pointer-event-pressure] and @racket[wheel-event-phase], with their contracts.}
 @deftogether[(@defthing[gesture-type/c flat-contract? #:value (or/c 'pinch 'rotate 'swipe)]
               @defthing[gesture-phase/c flat-contract? #:value (or/c #f 'began 'changed 'ended)]
               @defthing[swipe-direction/c flat-contract? #:value (or/c #f 'left 'right 'up 'down)])]{The kinds of gesture; where in
@@ -4322,10 +4325,8 @@ does not have is @racket['()], the time now, or 0.}
 @defproc[(mod? [e event?] [m symbol?]) boolean?]{Whether modifier @racket[m] was held.}
 @deftogether[(@defthing[shortcut-mod symbol?] @defproc[(shortcut? [e event?]) boolean?])]{This system's modifier for
 shortcuts, @racket['meta] on macOS and @racket['control] elsewhere, and whether it was held.}
-The clipboard that text fields and text views copy to and paste from is @racket[current-clipboard], with
-@racket[copy-to-clipboard!] and @racket[call-with-clipboard-text]: see @secref["clipboard"].
-@defproc[(set-system-clipboard! [c clipboard?]) void?]{For a host: what @racket[current-clipboard] is at first uses
-@racket[c] from now on.}
+An element copies with @racket[set-clipboard-text!] or @racket[set-clipboard!] and pastes with
+@racket[request-clipboard-text] or @racket[request-clipboard], of @racketmodname[rally]: see @secref["clipboard"].
 
 @subsection{Roots}
 @declare-exporting[rally/test rally/element]
@@ -4574,7 +4575,7 @@ An element type names a kind of element where no element is made yet: @racket[in
 @defthing[stack-type element-type?]{The type of a @racket[row] and a @racket[column], for a theme's rules or
 @racket[inputs].}
 
-@defthing[grid-type element-type?]{}
+@deftogether[(@defthing[grid-type element-type?]{} @defthing[wrap-row-type element-type?]{})]{The types of a @racket[grid] and a @racket[wrap-row].}
 
 @defthing[text-type element-type?]{See @racket[text?].}
 
@@ -5051,7 +5052,7 @@ It is drawn at the next frame:
 
 @section[#:tag "not-public"]{Modules that are not public}
 
-What follows is required by path within the @racket[rally] collection: by Rally itself, by a window backend, or by a tool. None of it is in the six public modules, and any of it may change.
+What follows is required by path within the @racket[rally] collection: by Rally itself, by a window backend, or by a tool. None of it is in the public modules, and any of it may change.
 
 @subsection{Property tables}
 @defmodule[rally/property]
@@ -5875,6 +5876,25 @@ needs around everything the host calls. As with any parameter, a window has the 
                              [#:read read (-> (listof clip-form/c) (or/c #f path-string?) (-> (or/c #f clip-form/c) any/c any) any)])
          drag-data?]{For a host: a drag of another application's. The text and the files have been read, @racket[forms] is all it
 has, and @racket[read] does what @racket[request-drag-data] says, given the forms wanted, the folder and what to call.}
+
+@subsection{@racketidfont{rally/clipboard}: what is not public}
+@defmodule[rally/clipboard]
+
+@defstruct*[clipboard ([read (-> (listof clip-form/c) (-> (or/c #f clip-form/c) any/c any) any)]
+                       [write (-> clip? any)]
+                       [forms (-> (-> (listof clip-form/c) any) any)])]{For a host: a clipboard is three procedures, none of
+which waits. @racket[read] and @racket[forms] call what they are given once, at once or later. Each host has one for its
+system as a host service.}
+@defproc[(set-system-clipboard! [c clipboard?]) void?]{For a host: what @racket[current-clipboard] is at first uses
+@racket[c] from now on.}
+
+@subsection{@racketidfont{rally/paint}: what is not public}
+@defmodule[rally/paint]
+
+@defproc[(resolve-roles [v (or/c gradient? shadow? (listof shadow?))] [role->color (-> symbol? color/c)])
+         (or/c gradient? shadow? (listof shadow?))]{The same with each role replaced by what @racket[role->color] gives.}
+@defproc[(shadow-reach [shadows (listof shadow?)]) (values (>=/c 0) (>=/c 0) (>=/c 0) (>=/c 0))]{How far they show to the left
+of, above, to the right of and below what throws them.}
 
 @subsection{@racketidfont{rally/root}: what is not public}
 @defmodule[rally/root]

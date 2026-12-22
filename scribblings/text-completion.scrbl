@@ -27,11 +27,17 @@ text's, and typing on asks again. A click on an entry accepts it. Moving the car
 focus close the list. Accepting replaces the text from the completions' @racket[_from] to the caret in one edit, which
 Undo takes back in one step. A screen reader is told that the list is open and follows the chosen entry.
 
-@defstruct*[completions ([from exact-nonnegative-integer?] [choices (listof (or/c string? completion?))])]{What could be typed:
+@defproc[(completions [from exact-nonnegative-integer?] [choices (listof (or/c string? completion?))]) completions?]{What could be typed:
 the text from @racket[from] to the caret is what a choice replaces, and the list opens below @racket[from]. A choice is
 a string, or a @racket[completion] where the list should show something other than what goes into the text.}
-@defstruct*[completion ([label string?] [text string?])]{A choice that the list shows as @racket[label] and that puts
+@defproc[(completion [label string?] [text string?]) completion?]{A choice that the list shows as @racket[label] and that puts
 @racket[text] into the text.}
+@deftogether[(@defproc[(completions? [v any/c]) boolean?]
+              @defproc[(completions-from [c completions?]) exact-nonnegative-integer?]
+              @defproc[(completions-choices [c completions?]) (listof (or/c string? completion?))]
+              @defproc[(completion? [v any/c]) boolean?]
+              @defproc[(completion-label [c completion?]) string?]
+              @defproc[(completion-text [c completion?]) string?])]{Whether a value is one of these, and what it was made from.}
 @defproc[(word-completions [document editor-state?] [position exact-nonnegative-integer?]
                            [#:least least exact-positive-integer? 2] [#:most most exact-positive-integer? 50])
          (or/c #f completions?)]{The words of the document's own text that go on from the word that ends at

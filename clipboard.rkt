@@ -53,9 +53,7 @@
   [set-system-clipboard! (-> clipboard? void?)]
   [set-clipboard! (-> clip? any)]
   [request-clipboard (-> (listof form/c) on-answer/c any)]
-  [request-clipboard-forms (-> (-> (listof form/c) any) any)]
-  [call-with-clipboard-text (-> (-> (or/c #f string?) any) any)]
-  [copy-to-clipboard! (-> string? any)]))
+  [request-clipboard-forms (-> (-> (listof form/c) any) any)]))
 
 ;; ---- the value ---------------------------------------------------------------------------------------
 
@@ -118,6 +116,3 @@
 (define (set-clipboard! c) ((clipboard-write (current-clipboard)) c))
 (define (request-clipboard wanted on-answer) ((clipboard-read (current-clipboard)) wanted on-answer))
 (define (request-clipboard-forms on-forms) ((clipboard-forms (current-clipboard)) on-forms))
-;; Plain text, as text fields and text views copy and paste it.
-(define (call-with-clipboard-text on-text) (request-clipboard '(text) (lambda (form s) (on-text s))))
-(define (copy-to-clipboard! s) (set-clipboard! (make-clip (as-text s))))

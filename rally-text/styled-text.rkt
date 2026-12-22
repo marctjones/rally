@@ -15,13 +15,13 @@
 ;;   stay with the text inside the program and are left out of HTML and RTF.
 ;; - A property that is not there is absent, so none of these has the value #f.
 (require racket/list "rope.rkt" "properties.rkt" "state.rkt")
-(provide (struct-out styled-text) style-properties style-property? styled-text-plain? styled-text-split styled-text-join
+(provide (struct-out styled-text) styled-text-keys styled-text-property? styled-text-plain? styled-text-split styled-text-join
          state-styled-text styled-text-effects
          styled-text-lines)   ; for the writers: main.rkt leaves it out
 
-(define style-properties '(bold italic underline strike code link heading))
+(define styled-text-keys '(bold italic underline strike code link heading))
 ;; Whether key is one of the names, with a value it can have.
-(define (style-property? key value)
+(define (styled-text-property? key value)
   (case key
     [(bold italic underline strike code) (eq? value #t)]
     [(link) (string? value)]
@@ -41,7 +41,7 @@
 
 ;; Whether none of its properties is one of the names above: HTML and RTF would say no more than the string.
 (define (styled-text-plain? st)
-  (not (for/or ([r (in-list (styled-text-properties st))]) (style-property? (caddr r) (cadddr r)))))
+  (not (for/or ([r (in-list (styled-text-properties st))]) (styled-text-property? (caddr r) (cadddr r)))))
 
 ;; Its lines, without the line breaks: at least one.
 (define (styled-text-split st)
@@ -75,7 +75,7 @@
   (define n (string-length (styled-text-string st)))
   (if (= n 0)
       '()
-      (append (for/list ([key (in-list style-properties)]) (effect remove-property-effect (list at (+ at n) key)))
+      (append (for/list ([key (in-list styled-text-keys)]) (effect remove-property-effect (list at (+ at n) key)))
               (for/list ([r (in-list (styled-text-properties st))] #:when (< (car r) (cadr r)))
                 (effect set-property-effect (list* (+ at (car r)) (+ at (cadr r)) (cddr r)))))))
 
@@ -85,7 +85,7 @@
   (define s (styled-text-string st))
   (define n (string-length s))
   (define ranges
-    (sort (filter (lambda (r) (and (< (car r) (cadr r)) (style-property? (caddr r) (cadddr r)))) (styled-text-properties st)) < #:key car))
+    (sort (filter (lambda (r) (and (< (car r) (cadr r)) (styled-text-property? (caddr r) (cadddr r)))) (styled-text-properties st)) < #:key car))
   (define stops
     (sort (remove-duplicates
            (append (list 0 n) (map car ranges) (map cadr ranges)

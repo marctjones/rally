@@ -3,14 +3,14 @@
 ;; context menu, and the three agree on titles, shortcuts and what is enabled. Headless.
 (require rackunit racket/list
          "../private/element-author.rkt" "../action.rkt" "../signal.rkt" "../layout.rkt" "../root.rkt" "../menu-bar.rkt"
-         "../accessibility.rkt" "../geom.rkt" (only-in "../input.rkt" current-clipboard memory-clipboard call-with-clipboard-text)
+         "../accessibility.rkt" "../geom.rkt" (only-in "../clipboard.rkt" current-clipboard memory-clipboard request-clipboard)
          "../elements/text-field.rkt" "../elements/text-view.rkt" "../elements/grid-view.rkt" "../grid-source.rkt"
          (only-in "../rally-text/state.rkt" editor-state-string) (only-in "../keys.rkt" default-text-keymap)
          "../elements/button.rkt" "../elements/menu-strip.rkt" "../controls/toolbar.rkt" "../controls/menu.rkt"
          "../controls/icon-button.rkt" "../theme/default.rkt" "../host/headless.rkt")
 
 ;; what a paste would get: these clipboards answer at once
-(define (clip) (define got 'none) (call-with-clipboard-text (lambda (s) (set! got s))) got)
+(define (clip) (define got 'none) (request-clipboard '(text) (lambda (form s) (set! got s))) got)
 (define ran '())
 (define (note id) (lambda () (set! ran (cons id ran))))
 (define dirty? (signal #f))

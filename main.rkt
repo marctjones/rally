@@ -5,7 +5,7 @@
 (require
  (only-in "action.rkt" action action-checked? action-edit action-enabled? action-icon action-id action-keys action-title action? edit/c shortcut/c)
  (only-in "arriving.rkt" arriving-items arriving-items-state arriving-items? fetch-while-attached! items-fetch! items-fetch-stop!)
- (only-in "clipboard.rkt" as-files as-html as-own as-picture as-rtf as-text call-with-clipboard-text clip clip-first clip-form/c clip-forms clip-ref clip? clipboard clipboard-forms clipboard-read clipboard-write clipboard? copy-to-clipboard! current-clipboard memory-clipboard request-clipboard request-clipboard-forms set-clipboard!)
+ (only-in "clipboard.rkt" as-files as-html as-own as-picture as-rtf as-text clip clip-first clip-form/c clip-forms clip-ref clip? clipboard? current-clipboard memory-clipboard request-clipboard request-clipboard-forms set-clipboard!)
  (only-in "controls/choice.rkt" choice choice-open? choice-selection choice?)
  (only-in "controls/combo-box.rkt" combo-box combo-box-open? combo-box-text-field combo-box? has-the-words?)
  (only-in "controls/data-grid.rkt" data-grid data-grid-cell-bar data-grid-view data-grid?)
@@ -42,7 +42,7 @@
  (only-in "host/app-progress.rkt" set-app-progress!)
  (only-in "host/application.rkt" application-id application-name application? current-application forget-recent-files! note-recent-file! quit-application! recent-files recent-files-menu run-application)
  (only-in "host/documents.rkt" document document-action document-check! document-close! document-kept document-leave! document-menu document-new! document-open! document-path document-recover! document-save! document-save-as! document-title document-unsaved document? leave-documents! offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!)
- (only-in "host/global-keys.rkt" global-key! remove-global-key!)
+ (only-in "host/global-keys.rkt" remove-global-key! set-global-key!)
  (only-in "host/native/watchdog.rkt" current-watchdog-limit)
  (only-in "host/notifications.rkt" notification notification-action notification-actions notification-body notification-id notification-title notification? notify! withdraw-notification!)
  (only-in "host/print.rkt" print-pages!)
@@ -105,7 +105,6 @@
  call-after
  call-now
  call-soon
- call-with-clipboard-text
  call-with-theme
  call-with-transaction
  canvas
@@ -132,10 +131,6 @@
  clip-forms
  clip-ref
  clip?
- clipboard
- clipboard-forms
- clipboard-read
- clipboard-write
  clipboard?
  column
  column-letters
@@ -146,7 +141,6 @@
  combo-box-text-field
  combo-box?
  computed
- copy-to-clipboard!
  cubic-bezier
  cubic-bezier?
  current-application
@@ -305,7 +299,6 @@
  fr-weight
  fr?
  gen:items
- global-key!
  grid
  grid-drop
  grid-drop?
@@ -559,6 +552,7 @@
  set-children!
  set-clipboard!
  set-clipboard-text!
+ set-global-key!
  set-menu-bar!
  set-property!
  set-text-field-value!

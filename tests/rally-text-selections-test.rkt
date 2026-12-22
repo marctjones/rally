@@ -2,7 +2,7 @@
 ;; Several selections at once in a text view (rally #355), on the headless host: adding and dropping carets by key and
 ;; pointer, editing at each as one step of undo, the clipboard, an input method, and what a screen reader is told.
 (require rackunit racket/list racket/string "../geom.rkt" "../text-lib.rkt" "../text-view-state.rkt" "../elements/text-view.rkt"
-         "../private/element-author.rkt" "../root.rkt" "../input.rkt" "../semantics.rkt" "../accessibility.rkt" "../host/headless.rkt" "../theme/default.rkt")
+         "../private/element-author.rkt" "../root.rkt" "../input.rkt" (only-in "../clipboard.rkt" request-clipboard set-clipboard! [clip c:clip] [as-text c:as-text]) "../semantics.rkt" "../accessibility.rkt" "../host/headless.rkt" "../theme/default.rkt")
 
 (define (show el #:width [w 400] #:height [h 200])
   (define hl (make-headless el #:width w #:height h #:theme light-theme))
@@ -103,11 +103,11 @@
   (define el (text-view (text-document "one two"))) (define hl (show el))
   (text-view-set-selection! el (make-selection (list (sel-range 0 3) (sel-range 4 7))))
   (text-view-run! el 'copy)
-  (define got #f) (call-with-clipboard-text (lambda (s) (set! got s)))
+  (define got #f) (request-clipboard '(text) (lambda (form s) (set! got s)))
   (check-equal? got "one\ntwo")
   (text-view-run! el 'paste)
   (check-equal? (doc-string el) "one two")
-  (copy-to-clipboard! "z")
+  (set-clipboard! (c:clip (c:as-text "z")))
   (text-view-run! el 'paste)
   (check-equal? (doc-string el) "z z"))
 

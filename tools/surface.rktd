@@ -3,8 +3,9 @@
 ;; facades   the modules a program requires: (name file what-for)
 ;; moves     files that give up their path to a facade of the same name: (from to)
 ;; modules   a rule for every module outside private/: (module facade ... status) or (module internal).
-;;           A key that ends in / is a folder; the longest key wins. status: settled, or may-change (in the
-;;           stable release, marked "may still change").
+;;           A key that ends in / is a folder; the longest key wins. status: settled, a promise: the name, its
+;;           arguments and what it does stay; or may-change, provisional, marked so in the manual. A part becomes
+;;           settled at the end of the release that docs/DESIGN.md 13.2 gives it, and not because it is finished.
 ;; names     exceptions, first match wins: (module name-or-regexp facade ... status) or (... internal);
 ;;           the module "*" is every module.
 ;; renames   (module name new-name): the name the public modules give it.
@@ -78,7 +79,7 @@
   ("color.rkt" rally/draw settled)
   ("font.rkt" rally/draw settled)
   ("path.rkt" rally/draw settled)
-  ("picture.rkt" rally/draw may-change)    ; its exact shape is still open (#364)
+  ("picture.rkt" rally/draw settled)
   ("paint.rkt" rally/draw may-change)      ; gradients and shadows (#21, #260): new
   ("effect.rkt" rally/draw may-change)     ; filters (#358, #263): new
   ("material.rkt" rally/draw may-change)   ; glass (#262): new
@@ -150,11 +151,12 @@
   ("elements/text-view.rkt" "^text-view-(position-rect|range-rects|position-at)$" rally/editor may-change)   ; where a position is on screen (#351): new
   ("elements/text-view.rkt" "^text-view-completion" rally/editor may-change)                                  ; a list at the caret (#352): new
   ("elements/text-view.rkt" "^text-view-set-selection!$" rally/editor may-change)                             ; several selections at once (#355): new
-  ("text-decoration.rkt" "^text-style-source$" rally/editor may-change)                                       ; styled text (#380): new
-  ("text-lib.rkt" "^(style-propert(ies|y[?])|(state-)?styled-text.*|(html|rtf)->styled-text)$" rally/editor may-change)
+  ("text-decoration.rkt" "^styled-text-source$" rally/editor may-change)                                       ; styled text (#380): new
+  ("text-lib.rkt" "^((state-)?styled-text.*|(html|rtf)->styled-text)$" rally/editor may-change)
   ("text-view-state.rkt" "^styled-text->clip$" rally/editor may-change)
   ("elements/text-view.rkt" "^text-view-styles$" rally/editor may-change)                                     ; bold and italic by command (#343): new
-  ("text-view-state.rkt" "^(view-styles|text-view-state-switched|view-context-styled[?])$" rally/editor may-change)
+  ("text-view-state.rkt" "^(view-context-style(s|d[?])|text-view-state-switched)$" rally/editor may-change)
+  ("text-view-state.rkt" "^(text-view-state|view-context)$" internal)   ; no public constructor: they gain fields
   ("text-view-state.rkt" "^view-(singles|composing)$" internal)
   ("text-view-state.rkt" "^(at-each-caret|view-ranges|view-paste|text-view-state-others)$" rally/editor may-change)
   ("text-view-state.rkt" "^(completions?|completions?-.*|completions?[?]|word-completions)$" rally/editor may-change)
@@ -167,7 +169,7 @@
   ("font.rkt" "^(weight|slant)/c$" internal)
   ("color.rkt" "^color-string[?]$" internal)
   ;; surfaces over racket/draw's objects: Rally's own
-  ("gfx.rkt" "^((render|read|write)-picture|write-pdf)$" rally/draw may-change)
+  ("gfx.rkt" "^(write-pdf|use-drawing-backend!)$" rally/draw may-change)
   ("inspector.rkt" "^(inspect-on-key!|make-window-inspector|window-inspector.*)$" internal)
   ("menu-bar.rkt" "[*]" internal)
   ("menu-bar.rkt" "^menu-bar-with-application$" internal)
@@ -186,9 +188,12 @@
   ;; windows: what only a test uses
   ("host/native/watchdog.rkt" "watchdog(\\?|-.*!)$|^make-" internal)
   ("host/print.rkt" "^current-print-answer$" rally/test may-change)
-  ("clipboard.rkt" "^clip-part[?]$" internal)
-  ("input.rkt" "clipboard" rally/element rally/test may-change)   ; the clipboard has forms now (#43)
-  ("clipboard.rkt" "^set-system-clipboard!$" internal)
+  ;; plain text is host/window.rkt's set-clipboard-text! and request-clipboard-text; a clipboard made of procedures is a host's
+  ("clipboard.rkt" "^(clip-part[?]|set-system-clipboard!|clipboard|clipboard-(read|write|forms))$" internal)
+  ("clipboard.rkt" "^((current|memory)-clipboard|clipboard[?])$" rally rally/test may-change)
+  ;; gestures, a pen, and a wheel's phases: promised with touch (docs/DESIGN.md 13.2)
+  ("input.rkt" "gesture|^swipe-direction/c$|^wheel-(phase/c|event-phase)$|^pointer-event-(device|id|pressure)$|^(device|pressure)/c$" rally/element rally/test may-change)
+  ("root.rkt" "^root-gesture!$" rally/element rally/test may-change)
   ("drag.rkt" "^(arriving-drag-data|drag-data-clip)$" internal)   ; a host makes the one and hands out the other
   ("host/window.rkt" "^headless-" rally/test settled)
   ("host/window.rkt" "^current-(choice-answer|file-choice)$" rally/test settled)
@@ -228,6 +233,9 @@
   ("keys.rkt" "^(key/c|named-keys|sign[?]|key-chord|pressed-chord|key-lookup|keymap-lookup|key-mods-on)$" rally/element settled)
   ("words.rkt" "^word$" internal)
   ("theme.rkt" "^(theme-control-rules|theme-style-names|has-theme-source[?]|theme-value)$" rally/element settled)
+  ("paint.rkt" "^(resolve-roles|shadow-reach)$" internal)            ; a theme's and the root's
+  ("theme.rkt" "^theme-effects$" rally rally/element may-change)     ; the names a theme has for shadows and filters
+  ("theme/default.rkt" "^effect-names$" rally rally/test may-change)
   ("material.rkt" "^(material-(shown|glass)|map-material|backdrop.*|struct:backdrop)$" internal)
   ("effect.rkt" "^(filters-(opacity|reach|matrix)|picture-filters|matrix-(point|inverse|box)|filter-(alike[?]|at-rest))$" internal)
   ("motion.rkt" "^easing-span$" internal)
@@ -239,7 +247,7 @@
   ;; newest
   ("items.rkt" "^items-(filter|sort|map|index-after|arriving)$" rally may-change)
   ("text-lib.rkt" "^(undo-queue|person-queue|history-queues)" rally/editor may-change)
-  ("text-lib.rkt" "^(undo-plan|undo-at-transaction|history-(steps|undo-plan|undo-at|node-relies-on)|relies-on-annotation|state-undo-plan|state-past|history-pa(st|th)$|moment|change-places|change-depends[?]|changes-depend[?])" rally/editor may-change)
+  ("text-lib.rkt" "^(undo-plan|undo-at-transaction|history-(steps|undo-plan|undo-at|node-relies-on)|relies-on-annotation|state-undo-plan|state-past|history-pa(st|th)$|history-moment|change-places|change-depends[?]|changes-depend[?])" rally/editor may-change)
   ("text-lib.rkt" "^(list-change|list-splice|list-changes-between|keyed-|value-change|parts-change)" rally/editor may-change)
   ("text-lib.rkt" "^(search-|text-search)" rally/editor may-change))
 
@@ -259,6 +267,8 @@
   (rally/draw gfx-bitmap-target "the drawing calls of rally/draw: a surface no longer shows what is behind it")
   (rally/draw clear-rect! "render-picture, whose picture is clear to begin with")
   (rally/draw text-shaper "lay-out-text without a shaper: the drawing backend shapes")
+  (rally/element copy-to-clipboard! "set-clipboard-text!, of rally")
+  (rally/element call-with-clipboard-text "request-clipboard-text, of rally")
   (rally/test headless-bitmap "headless-picture, a picture")
   (rally/editor inline-image-bitmap "inline-image-picture"))
 

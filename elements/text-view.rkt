@@ -196,7 +196,7 @@
              (list (decoration-set (for/list ([span (in-list these)]) (style-range (car span) (cdr span) (text-style #:color sel-ink) #:priority 1001)))))))
      (define extra
        (append (if (= 0 (property-set-count (editor-state-properties d))) '()
-                   (list (text-style-source (if c (property-set-map (editor-state-properties d) c) (editor-state-properties d)))))
+                   (list (styled-text-source (if c (property-set-map (editor-state-properties d) c) (editor-state-properties d)))))
                (if (and p (not (string=? (preedit-text p) "")))
                    (list (decoration-set (list (style-range from (+ from (string-length (preedit-text p))) 'composition #:priority 1000)))) '())
                (if c (map-sources ink c) ink)))
@@ -219,7 +219,7 @@
   (define f (flow-of el))
   (define row (flow-row-height (flow-row-at f (text-view-state-top (view el)))))
   (view-context (text-view-document el) (view el) f (max 1 (sub1 (exact-floor (/ (view-height el) (max 1 row))))) extend? time (property el 'styled?)))
-(define (text-view-styles el) (view-styles (context el)))
+(define (text-view-styles el) (view-context-styles (context el)))
 
 ;; A new state, with the caret in sight unless only the scroll changed.
 (define (set-view! el s #:reveal? [reveal? #t] #:edit? [edit? #f])

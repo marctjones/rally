@@ -195,15 +195,15 @@
   (define (origin of) (cons (mix (car (of a)) (car (of b)) t) (mix (cdr (of a)) (cdr (of b)) t)))
   (define (unit v) (max 0 (min 1 v)))
   (cond
-    [(blur? a) (blur (max 0 (between blur-sigma)))]
-    [(saturate? a) (saturate (max 0 (between saturate-amount)))]
-    [(fade? a) (fade (unit (between fade-opacity)))]
-    [(shift? a) (shift (between shift-x) (between shift-y))]
-    [(scale? a) (scale (between scale-x) (between scale-y) #:origin (origin scale-origin))]
-    [(rotate? a) (rotate (between rotate-degrees) #:origin (origin rotate-origin))]
+    [(blur-filter? a) (blur-filter (max 0 (between blur-filter-sigma)))]
+    [(saturate-filter? a) (saturate-filter (max 0 (between saturate-filter-amount)))]
+    [(fade-filter? a) (fade-filter (unit (between fade-filter-opacity)))]
+    [(shift-filter? a) (shift-filter (between shift-filter-x) (between shift-filter-y))]
+    [(scale-filter? a) (scale-filter (between scale-filter-x) (between scale-filter-y) #:origin (origin scale-filter-origin))]
+    [(rotate-filter? a) (rotate-filter (between rotate-filter-degrees) #:origin (origin rotate-filter-origin))]
     ;; a role has no colour until a theme gives it one, which the root sees to before it asks
-    [(or (symbol? (tint-color a)) (symbol? (tint-color b))) (tint (tint-color b) (unit (between tint-amount)))]
-    [else (tint (mix-colours (faded (tint-color a) (tint-amount a)) (faded (tint-color b) (tint-amount b)) t))]))
+    [(or (symbol? (tint-filter-color a)) (symbol? (tint-filter-color b))) (tint-filter (tint-filter-color b) (unit (between tint-filter-amount)))]
+    [else (tint-filter (mix-colours (faded (tint-filter-color a) (tint-filter-amount a)) (faded (tint-filter-color b) (tint-filter-amount b)) t))]))
 (define (faded color amount)
   (define c (parse-color color))
   (rgba (rgba-red c) (rgba-green c) (rgba-blue c) (* amount (rgba-alpha c))))

@@ -149,11 +149,7 @@
 
 ;; The modifier that is Mod on the system whose conventions hold (keys.rkt), as a host sends it: Command ('meta) on
 ;; macOS, Control elsewhere. A key binding is written with 'meta, which is Mod everywhere.
-;; The clipboard is clipboard.rkt's; what elements use of it is provided here too, as it was before the clipboard had forms.
-(require (only-in "clipboard.rkt" current-clipboard clipboard clipboard? clipboard-read clipboard-write memory-clipboard
-                  set-system-clipboard! call-with-clipboard-text copy-to-clipboard!))
-(provide shortcut-mod shortcut? current-clipboard clipboard clipboard? clipboard-read clipboard-write memory-clipboard
-         set-system-clipboard! call-with-clipboard-text copy-to-clipboard!)
+(provide shortcut-mod shortcut?)
 (define (shortcut-mod) (car (key-mods-on '(meta) (current-key-os))))
 (define (shortcut? e) (mod? e (shortcut-mod)))
 

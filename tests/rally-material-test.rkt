@@ -2,7 +2,7 @@
 ;; material.rkt: when glass is shown and when its fallback is, as a table; and what a theme makes of a material.
 (require rackunit "../material.rkt" "../effect.rkt" "../theme.rkt" "../color.rkt")
 
-(define own (material (list (tint 'surface 0.7) (blur 24)) #:fallback 'surface))
+(define own (material (list (tint-filter 'surface 0.7) (blur-filter 24)) #:fallback 'surface))
 (define of-system (material 'sidebar #:fallback 'surface))
 (for ([row (in-list
             ;; material   plain? system     blurs? slow?   shown
@@ -20,8 +20,8 @@
   (check-equal? (theme-value default-theme own) (theme-color default-theme 'surface))
   (define-values (sigma saturation colour) (material-glass (theme-material default-theme own)))
   (check-equal? (list sigma saturation) '(24 1))
-  (check-equal? (tint-color colour) (theme-color default-theme 'surface))
+  (check-equal? (tint-filter-color colour) (theme-color default-theme 'surface))
   (check-false (theme-material default-theme 'surface)))
 (test-case "each kind of filter once, and only those that glass has"
-  (check-exn exn:fail:contract? (lambda () (material (list (blur 2) (blur 3)) #:fallback #f)))
-  (check-exn exn:fail:contract? (lambda () (material (list (fade 1/2)) #:fallback #f))))
+  (check-exn exn:fail:contract? (lambda () (material (list (blur-filter 2) (blur-filter 3)) #:fallback #f)))
+  (check-exn exn:fail:contract? (lambda () (material (list (fade-filter 1/2)) #:fallback #f))))

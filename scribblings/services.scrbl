@@ -111,9 +111,9 @@ On Windows the buttons of the windows that are open show it. On Linux KDE and Ub
 @margin-note{Everything here may still change before the first stable release.}
 
 @racketblock[
-(global-key! '(meta shift #\n) (action 'capture "New Note" #:run capture-note))]
+(set-global-key! '(meta shift #\n) (action 'capture "New Note" #:run capture-note))]
 
-@defproc[(global-key! [key any/c] [action action?]) boolean?]{Runs @racket[action] when the person presses @racket[key] in any
+@defproc[(set-global-key! [key any/c] [action action?]) boolean?]{Runs @racket[action] when the person presses @racket[key] in any
 program, also while this one has no window (see @racket[#:stay?] of @racket[run-application]). The key is written as in
 @racket[action], and must be one that types no text: a function key, or a key with a modifier besides Shift. Given again, it
 gets the new action. To be called on the @tech{interface thread}.

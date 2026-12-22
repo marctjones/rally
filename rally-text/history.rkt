@@ -48,8 +48,10 @@
          history-can-undo? history-can-redo? history-undo-step history-redo-step history-obstacle
          history-current history-children history-node-time history-node-source history-node-label history-node-undoes
          history-node-count history-steps history-node-relies-on
-         history-undo-plan history-undo-at (struct-out undo-plan)
-         history-path history-past (struct-out moment))
+         history-undo-plan history-undo-at undo-plan? undo-plan-steps undo-plan-dependents undo-plan-change undo-plan-obstacle
+         history-path history-past
+         ;; without its constructor, so that it can have more fields one day; state-past makes some of these
+         history-moment? history-moment-step history-moment-value history-moment-back history-moment-with-value)
 
 (struct undo-queue (name wants?)
   #:guard (lambda (name wants? who)
@@ -687,7 +689,8 @@
 
 ;; A value on the way to the current one. step: the node it came with. back: the change that takes that step back from
 ;; it, #f at the start.
-(struct moment (step value back) #:transparent)
+(struct history-moment (step value back) #:transparent)
+(define (history-moment-with-value m value) (struct-copy history-moment m [value value]))
 ;; The moments of history-path, v, the current value, first: a stream, so a value is worked out when it is looked at, from
 ;; the one after it, and then kept. What the background did is in all of them. It ends early at a step that the
 ;; kind of change cannot tell from what the background did since.
@@ -698,8 +701,8 @@
   (cond
     [settled
      (define back (hnode-inverse (node settled id)))
-     (stream-cons (moment id v back) (history-past (struct-copy history settled [current parent]) (value-after back v)))]
-    [else (stream (moment id v #f))]))
+     (stream-cons (history-moment id v back) (history-past (struct-copy history settled [current parent]) (value-after back v)))]
+    [else (stream (history-moment id v #f))]))
 
 ;; For the tests: h as if no plan had been asked for.
 (module+ private

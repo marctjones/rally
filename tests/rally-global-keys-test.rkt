@@ -7,7 +7,7 @@
 (test-case "keys that type text are refused"
   (define act (action 'note "Note" #:run void))
   (for ([bad (in-list (list #\n '(shift #\n) #\!))])
-    (check-exn exn:fail:contract? (lambda () (global-key! bad act)))))
+    (check-exn exn:fail:contract? (lambda () (set-global-key! bad act)))))
 
 (test-case "a key runs its action after the last window has closed, and the program ends when it says so"
   (define notes 0)
@@ -19,7 +19,7 @@
       (check-true (host-offers? 'global-keys))
       (check-false (host-offers? 'no-such-service))
       (check-equal? (program-id) "org.rally.test")
-      (check-true (global-key! '(meta shift #\n) (action 'note "Note" #:run (lambda () (set! notes (add1 notes))))))
+      (check-true (set-global-key! '(meta shift #\n) (action 'note "Note" #:run (lambda () (set! notes (add1 notes))))))
       (define w (open-window (column) #:title "Test"))
       (call-soon
        (lambda ()

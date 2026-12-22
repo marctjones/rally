@@ -30,7 +30,7 @@
 ;; with one pane is none in the whole one, so moving and splitting change nothing.
 (define (dock-solo-apply l e) (if (or (dock-close-edit? e) (dock-select-edit? e)) (dock-apply l e) l))
 
-(define away (list (saturate 0.3) (fade 0.4)))
+(define away (list (saturate-filter 0.3) (fade-filter 0.4)))
 (define-control dimmed stack-type #:without '(orientation effects)
   (properties [dimmed? #t #:contract boolean?])
   (lambda (opts pass . children)

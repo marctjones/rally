@@ -15,7 +15,7 @@
                                            (-> (or/c #f string? styled-text?) any)
                                            any)]))
 
-(define (paste-clipboard! el insert!) (paste! el call-with-clipboard-text insert!))
+(define (paste-clipboard! el insert!) (paste! el (lambda (on-text) (request-clipboard '(text) (lambda (form s) (on-text s)))) insert!))
 (define (paste-styled-clipboard! el insert!) (paste! el (lambda (on-text) (request-styled request-clipboard on-text)) insert!))
 (define (paste! el ask insert!)
   (define root (element-root el))
