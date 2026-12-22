@@ -1,7 +1,7 @@
 #lang scribble/manual
 @(require scribble/example
           (for-label racket/base racket/contract/base (only-in racket/list first) racket/draw
-                     rally/signal rally/action rally/invoker rally/element rally/semantics
+                     rally/signal rally/action rally/invoker rally/element rally/subscribe rally/controls/task-view rally/semantics
                      rally/accessibility rally/style rally/theme rally/theme/default rally/geom rally/gfx rally/view
                      rally/layout rally/input rally/keys rally/item-source rally/root
                      rally/host/headless rally/host/window
@@ -17,7 +17,7 @@
                      racket/place rally/view-data rally/controls/data-view rally/controls/place-view))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/keys rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/element rally/semantics
+@(ev '(require racket/contract/base rally/keys rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/element rally/subscribe rally/controls/task-view rally/semantics
                rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/layout
                rally/elements/list-view rally/item-source rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
                rally/controls/simple rally/host/headless rally/theme/default rally/root
@@ -415,6 +415,40 @@ back. Both procedures are called through the @tech{invoker}.
 (define h (make-headless window-content #:theme light-theme))
 (remove-child! window-content label)
 (void (headless-frame! h))]
+
+@subsection{Hearing events while a view is shown}
+@defmodule[rally/subscribe]
+@defproc[(subscribe! [el element?] [evt evt?] [proc procedure?] [#:once? once? any/c #f]) element?]{Calls
+@racket[proc] with each value that @racket[evt] gives while @racket[el] is in a @tech{root}, and returns
+@racket[el]. @racket[evt] is anything @racket[sync] takes: a channel,
+a place, a timer. It is waited for on a thread, and @racket[proc] runs on the interface thread, through
+the @tech{invoker}, so it may set signals and change elements. When @racket[evt] gives several values at once,
+@racket[proc] takes as many arguments.
+
+Values keep their order. Each one taken is given to @racket[proc], also when @racket[el] is leaving; those that come
+while @racket[el] is in no root stay where they come from. An event that stays ready once it is, such as the end of a
+thread, would be heard again and again: use @racket[#:once?], which hears the first value and no other. An event whose
+own wrapper raises is reported and heard no more. A wrapper (@racket[wrap-evt]) runs on the waiting thread and must not
+wait itself, because the subscription waits for it when it ends.}
+
+@examples[#:eval ev
+(define messages (make-channel))
+(define last-message (signal "none yet"))
+(define status (subscribe! (text last-message) messages (lambda (m) (signal-set! last-message m))))
+(define h (make-headless status #:theme light-theme))
+(channel-put messages "3 files changed")]
+@(ev '(sleep 0.05))
+@examples[#:eval ev #:label #f
+(void (headless-frame! h))
+(property status 'text)]
+
+A clock is an event made anew each time it is waited for:
+@racketblock[
+(subscribe! view
+            (guard-evt (lambda () (alarm-evt (+ (current-inexact-milliseconds) 1000))))
+            (lambda (_) (signal-set! now (current-seconds))))]
+
+To show the result of slow work, use @racket[task-view].
 
 @subsection[#:tag "rebuilding"]{Rebuilding without redoing}
 
@@ -1616,11 +1650,22 @@ Down on the closed choice step through them.}
 
 @subsection{Menus}
 @defmodule[rally/controls/menu]
-@defproc[(menu [entries (listof (or/c menu-item? action? 'separator))]
+@defproc[(menu [entries (listof menu-entry?)]
                [#:on-close on-close (or/c #f (-> any)) #f]
                [#:keys keys hash? (hash)])
          element?]{A menu of @tech{actions} and items, for @racket[#:context-menu] or a popup. @racket[on-close] runs when an
 item runs, before its action; @racket[keys] are more key bindings, as an element's @racket[#:keys].}
+@defproc[(menu-entry? [v any/c]) boolean?]{What a menu takes: a @racket[menu-item], an @tech{action}, a menu
+bar's @racket[menu-command], @racket['separator], or a submenu whose entries are all entries.}
+@defproc[(menu-submenu [label string?] [entry (or/c menu-entry? (listof menu-entry?))] ...
+                       [#:enabled? enabled? any/c #t])
+         bar-submenu*?]{A submenu: a row that shows a menu of its own beside it while it is highlighted. Right,
+Return, Space, its mnemonic or a click goes into that menu; Left or Escape comes back out, one level. A command
+chosen at any depth closes every menu, as does a press outside them. Submenus nest. One that is not
+@racket[enabled?] shows and does not open. @racket[bar-submenu], from @racketmodname[rally/menu-bar], makes the
+same value from actions and commands, so a menu bar's list serves a context menu.}
+@defproc[(menu-open-submenu [m menu?]) (or/c #f menu?)]{The submenu showing beside @racket[m] now.}
+@defproc[(menu-close-submenu! [m menu?]) void?]{Closes it, and any open inside it.}
 @defproc[(menu-item [label string?] [action (-> any)]
                     [#:enabled? enabled? boolean? #t]
                     [#:shortcut shortcut (or/c #f string?) #f]
@@ -1633,11 +1678,12 @@ where a check item has its mark. An @tech{action} given as an entry brings its o
 @deftogether[(@defproc[(menu? [v any/c]) boolean?] @defproc[(menu-item? [v any/c]) boolean?])]{}
 @racket[menu-separator], from @racketmodname[rally/menu-bar], is a line between groups of a menu.
 
-@defproc[(menu-set-entries! [m menu?] [entries (listof (or/c menu-item? action? 'separator))]) void?]{
-Gives an open menu new entries in place: the same element, the highlight on the same position.}
+@defproc[(menu-set-entries! [m menu?] [entries (listof menu-entry?)]) void?]{
+Gives an open menu new entries in place: the same element, the highlight on the same position. An open
+submenu whose row is still a submenu takes its new entries the same way.}
 @defproc[(menu-activate! [m menu?] [i exact-nonnegative-integer?]) void?]{Runs entry @racket[i]
 as a click does: the menu closes, then @racket[on-close], then the action. A disabled entry does
-nothing.}
+nothing; a submenu is gone into.}
 
 @subsection{Menu bars}
 @defmodule[rally/menu-bar]
@@ -1648,7 +1694,18 @@ Linux.
 @defproc[(bar-menu [label string?] [item (or/c bar-item? (listof bar-item?))] ...) bar-menu*?]{A menu
 of @tech{actions}, commands and separators. A list of them, as a toolbar or a context menu takes,
 is spliced in.}
-@defproc[(bar-item? [v any/c]) boolean?]{An action, a @racket[menu-command] or @racket['separator].}
+@defproc[(bar-item? [v any/c]) boolean?]{An action, a @racket[menu-command], @racket['separator], or a
+@racket[bar-submenu] of these.}
+@defproc[(bar-submenu [label string?] [item (or/c bar-item? (listof bar-item?))] ...
+                      [#:enabled? enabled? any/c #t])
+         bar-submenu*?]{A menu inside a menu (File, Open Recent), to any depth. The macOS menu bar and the drawn
+one show it as a menu beside its row, and update it in place; its commands' shortcuts run like any other's. One
+that is not @racket[enabled?] shows and does not open, and its commands' shortcuts do not run. The Windows
+menu bar shows its commands in its place, between separators (rally issue 194).}
+@defproc[(bar-items-commands [items (listof bar-item?)]) (listof menu-command*?)]{Every command among
+@racket[items], those inside enabled submenus too, in order: how a host finds the command a shortcut runs.}
+@defproc[(bar-items-flat [items (listof bar-item?)]) (listof bar-item?)]{@racket[items] with each enabled
+submenu's own items in its place, between separators, for a host that cannot show a submenu.}
 @defproc[(menu-bar-commands [bar menu-bar*?]) menu-bar*?]{The bar with each action as the command it
 is now, for a host. Read inside a @racket[computed] signal, it follows the actions'
 @racket[enabled?] signals.}
@@ -1670,7 +1727,8 @@ do where the elements take @racket[edits], and a bar of commands with each enabl
               @defstruct*[bar-menu* ([label string?] [items (listof bar-item?)]) #:transparent]
               @defstruct*[menu-command* ([label string?] [action (-> any)] [shortcut (or/c #f (cons/c symbol? list?))]
                                          [enabled? boolean?] [checked? boolean?] [checkable? boolean?]
-                                         [icon (or/c #f icon-name?)]) #:transparent])]{What
+                                         [icon (or/c #f icon-name?)]) #:transparent]
+              @defstruct*[bar-submenu* ([label string?] [items list?] [enabled? boolean?]) #:transparent])]{What
 @racket[menu-bar], @racket[bar-menu] and @racket[menu-command] make, for a host that shows it.}
 @defproc[(menu-label-text [label string?]) string?]{The label as shown: @litchar{&} marks
 removed, @litchar{&&} a literal @litchar{&}.}
@@ -1743,7 +1801,8 @@ controls, one stop in the Tab order; the arrow keys move along it. An @tech{acti
 @racket['separator] a line, and a list is spliced in, so a menu's list of actions makes a toolbar. The button
 shows the action's icon, named by its title, or the title when it has none. An action that is on or off is a
 toggle that shows the action's state; pressing it runs the action. A press on an action's button leaves the focus where it
-is, so a Copy button copies from the text field the person is in.}
+is, so a Copy button copies from the text field the person is in. A submenu (@racket[bar-submenu]) is a button
+with its title that opens its menu below it.}
 @defproc[(toolbar-separator [#:orientation orientation (or/c 'vertical 'horizontal) 'vertical])
          element?]{}
 
@@ -1919,6 +1978,42 @@ every common property.}
 (void (signal-set! described (boxes 4)))
 (eq? new-message (cadr (element-children (signal-view-child view))))
 (eval:error (render-view (text/data 7)))]
+
+@subsection{Showing the result of slow work}
+@defmodule[rally/controls/task-view]
+@defproc[(task-view [input signal?] [work (-> any/c any/c)]
+                    [#:pending pending (-> (or/c element? inputs?))]
+                    [#:done done (-> any/c (or/c element? inputs?))]
+                    [#:failed failed (-> any/c (or/c element? inputs?))]
+                    [#:keep-last? keep-last? any/c #f]) signal-view?]{
+Runs @racket[(work (signal-ref input))] on a thread of its own, on another processor when there is one, and shows
+what @racket[done] makes of its result. Until then it shows what @racket[pending] gives, and if @racket[work] raises,
+what @racket[failed] makes of the raised value. These three run on the interface thread; @racket[work] does not, so it
+must not touch elements or signals. Accepts every common property.
+
+When @racket[input] changes, or the view leaves its @tech{root}, the run is cancelled: its thread ends, the ports and
+processes it opened are closed, and its result is never shown. A view that comes back starts again only if it had no
+result for the input there is. With @racket[#:keep-last?] the last result stays until the next is there, in place of the
+pending view, as for a preview that follows typing.
+
+What @racket[work] opened is closed when it returns, so its result should be a plain value. To let a person try again
+after a failure, make the attempt part of the input: @racket[(signal-map list path attempt)].}
+
+@examples[#:eval ev
+(define path (signal "notes.txt"))
+(define summary
+  (task-view path (lambda (p) (sleep 0.02) (string-length p))
+             #:pending (lambda () (text "Counting..."))
+             #:done (lambda (n) (text (format "~a letters" n)))
+             #:failed (lambda (e) (text "Could not be read"))))
+(define h (make-headless summary #:theme light-theme))
+(define (shown) (property (signal-view-child summary) 'text))
+(void (headless-frame! h))
+(shown)]
+@(ev '(sleep 0.2))
+@examples[#:eval ev #:label #f
+(void (headless-frame! h))
+(shown)]
 
 @subsection{Showing a view from another place}
 @defmodule[rally/controls/place-view]
