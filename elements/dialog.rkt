@@ -1,0 +1,114 @@
+#lang racket/base
+;; dialog (layer 4; primitive, rally #215): a box in the middle of the window, over all of it, which is dimmed and takes no
+;; press, wheel or key until the dialog closes.
+;;
+;;   (dialog #:title "New folder" #:open? asking? #:on-dismiss (lambda () (signal-set! asking? #f))
+;;           #:default (action 'create "Create" #:enabled? named? #:run create!)
+;;           (text-field name))
+;;
+;; It is a popup of the kind 'modal (popup.rkt, root.rkt), so it stands anywhere in the tree and takes no room there, and
+;; open? goes one way as a popup's does. The layer over the window, which dims it and centres the box, is the element type
+;; here; the box is a column. Escape and Cancel dismiss it. Return, when nothing in it takes the key, runs #:default. That
+;; action does not close the dialog by itself: what was filled in may be refused, so the program sets open? to #f.
+(require racket/contract/base racket/list "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../root.rkt" "../layout.rkt" "../input.rkt"
+         "../action.rkt" "../signal.rkt" "../theme.rkt" (only-in "../words.rkt" word)
+         "../controls/base.rkt" "button.rkt" "popup.rkt" "text.rkt")
+(provide dialog
+         (contract-out [dialog? (-> any/c boolean?)]
+                       [dialog-shown? (-> dialog? boolean?)]))
+
+(define margin 24)         ; what is left of the window around the box, at least
+(define box-padding 20)
+
+(define (box-of layer) (car (in-flow-children layer)))
+
+(define (layout-layer layer c)
+  (define s (size (constraints-max-w c) (constraints-max-h c)))
+  (define box (box-of layer))
+  (define room (constraints-deflate (loose (size-w s) (size-h s)) (* 2 margin) (* 2 margin)))
+  ;; as wide as its content wants to be, and no wider: a column takes all the width it is offered
+  (define b (layout-child! box (constraints-with-max room #:w (min (constraints-max-w room) (size-w (intrinsic-size box))))))
+  (place-child! box (floor (/ (- (size-w s) (size-w b)) 2)) (floor (/ (- (size-h s) (size-h b)) 2)))
+  s)
+
+(define (layer-key! layer e)
+  (and (key-event? e) (eq? (event-type e) 'key-down) (null? (event-mods e))
+       (case (key-event-key e)
+         ;; a list of suggestions that is open over the dialog closes first (root.rkt)
+         [(escape) (and (eq? layer (car (root-overlays (element-root-of layer)))) (begin (run-callback! layer 'on-escape) #t))]
+         [(enter)
+          (define a (property layer 'on-enter))
+          (when (and a (action-enabled-now? a)) (run-callback! layer 'on-enter))
+          (and a #t)]
+         [else #f])))
+
+(define-element dialog-layer
+  #:properties (append look-properties
+                       (properties [on-escape #f #:contract (or/c #f (takes/c (-> any)))]
+                                   [on-enter #f #:contract (or/c #f action?)]))
+  #:layout layout-layer
+  #:paint (lambda (layer g w h)
+            (define dim (look-ref (element-look layer 'scrim) 'background))
+            (when dim (fill-rect! g dim 0 0 w h)))
+  ;; all of the window is the layer's, so nothing behind it is hit
+  #:hit (lambda (layer x y) #t)
+  #:on-event layer-key!
+  #:role 'generic-container)
+
+;; The box's look is the layer's part 'box. The box throws the shadow, by its own style.
+(define ((draw-behind layer) box g w h)
+  (draw-box! g 0 0 w h (element-look layer 'box)))
+
+;; The buttons at the end edge, in the order of the theme's axis 'dialog-buttons: the default one last, or first as on
+;; Windows, where Cancel is last. others stand at the start edge.
+(define (button-row theme default others cancel)
+  (define leading (if (eq? (car (theme-axis theme 'dialog-buttons)) 'ok) (list default cancel) (list cancel default)))
+  (and (or default cancel (pair? others))
+       (row #:gap 8 others (text "" #:grow 1) leading)))
+
+(define own-properties
+  (properties [open? #f measure #:contract boolean?]
+              [on-dismiss #f #:contract (or/c #f (takes/c (-> any)))]
+              [title #f #:contract (or/c #f string?)]
+              [default #f #:contract (or/c #f action?)]
+              [others '() #:contract (listof action?)]
+              [cancel? #t #:contract boolean?]
+              [width #f #:contract (or/c #f (>=/c 0))]
+              [min-width 320 #:contract (>=/c 0)]
+              [max-width 560 #:contract (>=/c 0)]
+              [gap 12 #:contract (>=/c 0)]))
+
+(define dialog
+  (control-procedure 'dialog popup-type own-properties #:without '(placement anchor kind match-width?)
+    (lambda (opts pass . content)
+      (define (opt k) (hash-ref opts k))
+      (define title (opt '#:title))
+      (define default (opt '#:default))
+      ;; one whose open? is a signal stays until the program sets it
+      (define (dismiss!)
+        (set-uncontrolled! el 'open? #f)
+        (run-callback! el 'on-dismiss))
+      (define default-button (and default (button #:action default #:style-class 'accent)))
+      (define box
+        (column #:style 'dialog #:role 'dialog #:padding box-padding #:gap (opt '#:gap)
+                #:width (opt '#:width) #:min-width (opt '#:min-width) #:max-width (opt '#:max-width)
+                #:name title
+                (and title (text title #:font 'subtitle #:wrap? #t))
+                content
+                (button-row (current-theme) default-button (for/list ([a (in-list (opt '#:others))]) (button #:action a))
+                            (and (opt '#:cancel?) (button (word 'cancel) #:action dismiss!)))))
+      (define layer (dialog-layer #:style 'dialog-layer #:on-escape dismiss! #:on-enter default box))
+      (set-property! box 'backdrop (draw-behind layer))
+      ;; the focus goes to what is to be filled in, or to the default button when there is nothing
+      (define its-buttons (if default-button (list default-button) '()))
+      (define (first-focus)
+        (or (for*/first ([c (in-list (filter element? (flatten content)))] [el (in-list (cons c (element-descendants c)))]
+                         #:when (element-focusable? el))
+              el)
+            (findf element-focusable? (append its-buttons (element-descendants box)))))
+      (hash-set! (element-data layer) 'first-focus first-focus)
+      (define el (pass popup #:kind 'modal #:open? (opt '#:open?) #:on-dismiss (opt '#:on-dismiss) layer))
+      (hash-set! (element-data el) 'dialog #t)
+      el)))
+(define (dialog? v) (and (popup? v) (element-datum v 'dialog #f)))
+(define (dialog-shown? d) (popup-shown? d))

@@ -41,12 +41,15 @@
 (struct accessibility-update (nodes removed focus root announcements live) #:transparent)
 (struct accessibility-session (root adapter [hook #:mutable] [last #:mutable] [focus #:mutable] [live #:mutable]))
 
-;; The window's tree: the root element's node with the overlays' nodes after its children.
+;; The window's tree: the root element's node with the overlays' nodes after its children; under a modal overlay, only its
+;; nodes and those of what is above it.
 (define (window-node r)
   (define n (accessibility-root (root-element r)))
+  (define overlays (reverse (root-overlays r)))
+  (define modal (root-modal r))
   (struct-copy accessibility-node n
-               [children (append (accessibility-node-children n)
-                                 (append-map accessibility-nodes (reverse (root-overlays r))))]))
+               [children (append (if modal '() (accessibility-node-children n))
+                                 (append-map accessibility-nodes (if modal (memq modal overlays) overlays)))]))
 
 ;; id -> node with children as ids, without what does not compare; and id -> the node itself.
 (define (flatten n)

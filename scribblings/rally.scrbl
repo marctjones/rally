@@ -30,7 +30,7 @@
                      (only-in rally/root root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots set-context-menu-maker! root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/keys rally/words rally/edit-menu rally/text-layout rally/font rally/path rally/picture (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/progress rally/elements/reveal rally/motion rally/moving rally/controls/base
+@(ev '(require racket/contract/base rally/keys rally/words rally/edit-menu rally/text-layout rally/font rally/path rally/picture (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/dialog rally/elements/progress rally/elements/reveal rally/motion rally/moving rally/controls/base
                rally/element rally/subscribe rally/controls/task-view rally/semantics
                rally/accessibility rally/style rally/system-look rally/theme rally/geom rally/gfx rally/paint rally/layout
                rally/elements/list-view rally/item-source rally/items rally/arriving rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
@@ -454,6 +454,17 @@ Among the children of any element, @racket[#f] is no child, and a list is the ch
 @constructor-entry[(rally/layout column) ([child (or/c #f element? list?)] ...)
                    element?]{Lays its children out top to bottom.}
 
+@constructor-entry[(rally/layout wrap-row) ([child (or/c #f element? list?)] ...)
+                   element?]{Lays its children out as a @racket[row] does, each as wide as it would like to be, and goes on in a
+new line when the next one does not fit: tags, tiles, the buttons of a narrow pane. @racket[gap] is between the children of a line and
+@racket[line-gap] between lines, and @racket[align] places a child in the height of its line. A child with a @racket[#:grow] takes a
+share of what is left of its own line. One that is wider than the whole panel gets the panel's width. It may still change before the
+first stable release.}
+@defproc[(wrap-row? [v any/c]) boolean?]{}
+@examples[#:eval ev
+(define tags (wrap-row #:gap 6 #:line-gap 6 (for/list ([s '("letters" "drafts" "invoices" "travel" "taxes")]) (button s))))
+(define pane (make-headless (column tags) #:width 220 #:height 200 #:theme light-theme))
+(for/list ([tag (element-children tags)]) (rect-y (element-bounds tag)))]
 @constructor-entry[(rally/layout grid) ([child (or/c #f element? list?)] ...)
                    element?]{Places each child in the cell named by its @racket[#:grid-row] and
 @racket[#:grid-column]. A track is a size in pixels (@racket[px]), @racket[auto] (its content's
@@ -937,7 +948,7 @@ has been made. For tests and tools, as are the next two.}
 @racket[content], or to the first element in it that can take it, and back when it closes, and a press outside does no more than
 close it. @racket['suggestions] leaves the focus where it is: a press in it works, and a press elsewhere, but for the popup's
 parent, closes it and still does what it does there; so do the wheel and the focus going elsewhere.
-@racket['tooltip] takes neither the focus nor the pointer.
+@racket['tooltip] takes neither the focus nor the pointer. @racket['modal] is what a @racket[dialog] is made with: it lies over all of the window.
 
 It is as wide as @racket[content] wants to be, and follows what it is beside. Where there is no room for it in the window it
 goes past the window's edge, on macOS and Linux; on Windows it is shifted, and cut if it must be, to stay inside. It closes
@@ -945,6 +956,39 @@ as for a press outside when the person turns to the window's title bar or to ano
 @defproc[(popup? [v any/c]) boolean?]{}
 @defproc[(popup-shown? [p popup?]) boolean?]{Whether the popup is on screen now.}
 @defproc[(popup-content [p popup?]) (or/c #f element?)]{}
+
+@subsection{Dialogs inside the window}
+@declare-exporting[rally]
+@margin-note{Everything here may still change before the first stable release.}
+
+@constructor-entry[(rally/elements/dialog dialog) ([content (or/c #f element? list?)] ...)
+                   element?]{A box in the middle of the window, over all of it, while @racket[open?] is true. What is behind
+is dimmed and takes no input until the dialog closes, Tab stays inside, and assistive technology reads only the dialog, which has
+the role @racket['dialog] and @racket[title] as its name. It may stand anywhere among the window's elements and takes no room there.
+
+Below @racket[content] is a row of buttons: @racket[default], which Return runs too when nothing in the dialog takes the
+key; Cancel, unless @racket[cancel?] is false; and @racket[others] at the other edge. Their order is the system's. Cancel and
+Escape call @racket[on-dismiss]. Neither they nor @racket[default] close a dialog whose @racket[open?] is a signal: the program
+sets it, so that it can refuse what was filled in.
+
+The focus goes to the first element of @racket[content] that takes it, or to the default button, and back when the dialog closes.
+The box is as wide as its content wants to be, between @racket[min-width] and @racket[max-width]. Put what may be longer than the
+window in a @racket[scroll-area]. The menu bar's shortcuts go on working: give an action that must not run meanwhile an
+@racket[#:enabled?] that says so. For a question with a few answers there is @racket[ask-choice], the system's own.}
+@defproc[(dialog? [v any/c]) boolean?]{}
+@defproc[(dialog-shown? [d dialog?]) boolean?]{Whether the dialog is on screen now.}
+@examples[#:eval ev
+(define asking? (signal #t))
+(define folder (signal ""))
+(define new-folder
+  (dialog #:title "New folder" #:open? asking? #:on-dismiss (lambda () (signal-set! asking? #f))
+          #:default (action 'create "Create" #:enabled? (signal-map (lambda (s) (not (string=? s ""))) folder)
+                            #:run (lambda () (signal-set! asking? #f)))
+          (text-field folder #:on-change (lambda (s) (signal-set! folder s)))))
+(define behind (make-headless (column (button "Behind") new-folder) #:width 480 #:height 320 #:theme light-theme))
+(dialog-shown? new-folder)
+(headless-key! behind 'escape)
+(signal-ref asking?)]
 
 @subsection{Lists, trees and menus}
 @declare-exporting[rally]
@@ -4150,7 +4194,8 @@ uses those.
 shows follows what it is beside. The @racket[kind] is as for @racket[popup]. When a press outside, Escape or the focus going
 elsewhere closes it, @racket[on-dismiss] is called.
 It has the theme and the direction of @racket[from], the element it opens for.}
-@defthing[overlay-kind/c flat-contract?]{@racket['menu], @racket['suggestions] or @racket['tooltip].}
+@defthing[overlay-kind/c flat-contract?]{@racket['menu], @racket['suggestions], @racket['tooltip] or @racket['modal].}
+@defproc[(root-modal [r root?]) (or/c #f element?)]{The topmost overlay of the kind @racket['modal], which holds the input, if there is one.}
 @defproc[(root-dismiss-overlay! [r root?] [el element?]) any]{Closes one of any kind as a press outside does, and calls its
 @racket[on-dismiss].}
 @defproc[(root-dismiss-overlays! [r root?]) void?]{Closes every menu, list of suggestions and tooltip so, as when the person turns

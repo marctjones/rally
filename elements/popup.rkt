@@ -16,7 +16,8 @@
 ;; #:kind says what it does with the focus and the pointer (root.rkt has the table). 'menu, the default, is for menus,
 ;; lists and small forms: the focus goes to its content, or to the first element in it that can take it, and a press
 ;; outside only closes it. 'suggestions leaves the focus where it is, as a list under the field that is typed in does
-;; (controls/combo-box.rkt). 'tooltip leaves the pointer alone too.
+;; (controls/combo-box.rkt). 'tooltip leaves the pointer alone too. 'modal is for a dialog's layer over all of the window
+;; (dialog.rkt), which may say where the focus goes, a procedure under 'first-focus in its element-data.
 (require racket/contract/base racket/list "../geom.rkt" "../private/element.rkt" "../root.rkt"
          "../controls/base.rkt")
 (provide popup popup-type
@@ -62,8 +63,9 @@
                                     a)
                          #:placement (property el 'placement)
                          #:kind (property el 'kind) #:from el
-                         #:focus (and (eq? (property el 'kind) 'menu)
-                                      (findf element-focusable? (cons content (element-descendants content))))
+                         #:focus (and (memq (property el 'kind) '(menu modal))
+                                      ((element-datum content 'first-focus
+                                                      (lambda () (lambda () (findf element-focusable? (cons content (element-descendants content))))))))
                          #:on-dismiss (lambda () (dismissed! el)))]
     [(and shown (not want?)) (hide! el)]))
 ;; What it is beside, in the window's coordinates, wherever that is by now.

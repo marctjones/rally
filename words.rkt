@@ -28,6 +28,8 @@
    'hide "Hide ~a" 'quit "Quit ~a"
    ;; what only a screen reader says
    'menu-bar "Menu bar" 'cell-contents "Cell contents" 'show-choices "Show the choices" 'percent "~a%"
+   ;; a dialog's
+   'cancel "Cancel"
    ;; the button for what a toolbar has no room for
    'more "More"
    ;; what is wrong in a number field

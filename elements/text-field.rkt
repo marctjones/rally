@@ -460,8 +460,10 @@
     [(and (property el 'on-step) (key-step e)) => (lambda (by) (run-callback! el 'on-step by) #t)]
     [(and (eq? (key-event-key e) 'enter) (not (shortcut? e)) (not (mod? e 'control)) (not (mod? e 'meta)))
      (let ([s (open-suggestions el)]) (when s (root-dismiss-overlay! (element-root-of el) s)))
-     (unless (text-field-check! el) (run-callback! el 'on-enter (read-value el (text-field-text el))))
-     #t]
+     ;; with no #:on-enter, a right value leaves the key to what the field is in: a dialog's default button (rally #215)
+     (cond [(text-field-check! el) #t]
+           [(property el 'on-enter) (run-callback! el 'on-enter (read-value el (text-field-text el))) #t]
+           [else #f])]
     [else
      (define-values (moved side) (text-input-arrow (state el) e (shown-text el (field-text (state el))) (font el) (affinity-of el)))
      (define r (or moved (text-input-key (state el) e #:obscured? (property el 'obscured?))))

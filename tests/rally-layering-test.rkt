@@ -134,7 +134,7 @@
    "elements/text.rkt" 4
    "elements/image.rkt" 4
    "elements/button.rkt" 4
-   "elements/popup.rkt" 4
+   "elements/popup.rkt" 4 "elements/dialog.rkt" 4
    "elements/grid-view.rkt" 4
    "controls/data-grid.rkt" 4
    "private/scroll-bar.rkt" 4
