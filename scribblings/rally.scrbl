@@ -2389,8 +2389,7 @@ A drag may leave the window, for another window of the program or for another ap
 one. Neither needs code of its own. Other applications see a drag's text and files, or the forms of its @tech{clip}; its @racket[value] goes only to the program's
 own windows. What comes from another application is offered as a copy, and as a move only when the person holds the key for that,
 Command on macOS and Shift elsewhere, so that a drop never takes something away from where it was by accident. Under Wayland
-such a move may still give a copy.
-@bold{On Windows a drag stays in its window so far} (@hyperlink["https://github.com/marctjones/rally/issues/311"]{rally #311}).
+such a move may still give a copy. On Windows a drag begun with a finger or a pen stays in its window.
 
 Dragging is hard or impossible for some people, and a screen reader's user cannot do it. Give what it does as a command or a key too.
 

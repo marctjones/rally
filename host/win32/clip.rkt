@@ -5,11 +5,13 @@
 ;;   (clip->formats clip)     (list (cons format bytes) ...), in the clip's order. Runs the program's code and asks nothing of the
 ;;                            clipboard, so it is called before that is opened
 ;;   (put-formats! formats)   they take the place of what the open clipboard held; if there is no memory for them, it keeps that
-;;   (held-forms)             the forms in the open clipboard
-;;   (raw-form form)          what it holds of form, or #f: copied out, for decoded
+;;   (held-forms [from])      the forms in the open clipboard, or in another source of formats: a drag's (drag.rkt)
+;;   (raw-form form [from])   what it holds of form, or #f: copied out, for decoded
 ;;   (decoded form raw)       raw as a clip's value, or #f. Runs a decoder, so not while the clipboard is open
+;;   (source formats ref)     (formats): their numbers; (ref format proc): (proc handle pointer size) of what is held in one, or #f
+;;   (global-of bytes) (call-with-global handle proc)   Windows' memory with these bytes, or #f; and proc on what is in some
 (require ffi/unsafe racket/list racket/string "ffi.rkt" "../native/clip-parts.rkt" "../../clipboard.rkt" (submod "../../picture.rkt" stored))
-(provide clip->formats put-formats! held-forms raw-form decoded)
+(provide clip->formats put-formats! held-forms raw-form decoded (struct-out source) global-of call-with-global)
 
 ;; ---- formats -------------------------------------------------------------------------------------------
 
@@ -31,8 +33,8 @@
   (define n (if (>= format #xC000) (GetClipboardFormatNameW format name longest-name) 0))   ; those with names
   (define s (and (positive? n) (wide->string name n)))
   (and s (regexp-match? #rx"^[A-Za-z0-9-]+([.][A-Za-z0-9-]+)+$" s) s))
-(define (held-forms)
-  (define offered (let loop ([f (EnumClipboardFormats 0)]) (if (zero? f) '() (cons f (loop (EnumClipboardFormats f))))))
+(define (held-forms [from the-clipboard])
+  (define offered ((source-formats from)))
   (append (filter (lambda (form) (ormap (lambda (f) (memv f offered)) (formats-of form))) '(text html rtf picture files))
           (remove-duplicates (filter-map own-form offered))))
 
@@ -113,17 +115,21 @@
 
 ;; ---- reading -------------------------------------------------------------------------------------------
 
-;; (proc handle pointer size) of what the clipboard holds in a format, or #f.
-(define (call-with-held format proc)
-  (define h (and (not (zero? (IsClipboardFormatAvailable format))) (GetClipboardData format)))
+(struct source (formats ref))
+(define (call-with-global h proc)
   (define p (and h (GlobalLock h)))
   (and p (begin0 (proc h p (GlobalSize h)) (GlobalUnlock h))))
+(define the-clipboard
+  (source (lambda () (let loop ([f (EnumClipboardFormats 0)]) (if (zero? f) '() (cons f (loop (EnumClipboardFormats f))))))
+          (lambda (format proc)
+            (call-with-global (and (not (zero? (IsClipboardFormatAvailable format))) (GetClipboardData format)) proc))))
 (define (copied h p size)
   (define bs (make-bytes size))
   (memcpy bs p size)
   bs)
 
-(define (raw-form form)
+(define (raw-form form [from the-clipboard])
+  (define call-with-held (source-ref from))
   (define formats (formats-of form))
   (case form
     [(text) (call-with-held (car formats) (lambda (h p size) (wide-z->string p)))]
