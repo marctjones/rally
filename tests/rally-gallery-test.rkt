@@ -49,7 +49,7 @@
   (run!)
   (check-equal? (map result-what (failures (hash-ref (gallery-results g) 'bad))) '("two is three"))
   (check-equal? (failures (hash-ref (gallery-results g) 'good)) '())
-  (check-equal? (gallery-status g) "1 of 7 checks fail")
+  (check-equal? (gallery-status g) "1 of 9 checks fail")
   (check-true (action-offered? (gallery-action g 'check-all))))
 
 (test-case "an error in a page's own callback fails its check"

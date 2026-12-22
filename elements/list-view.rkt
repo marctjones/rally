@@ -39,9 +39,14 @@
          "../item-source.rkt" "../items.rkt" (only-in "../signal.rkt" signal-observe!) "../icon.rkt" (only-in "../accessibility.rkt" vnode)
          (only-in "../look.rkt" text-size fit-text draw-label!)
          "../controls/base.rkt")
-(provide list-view list-view-type list-view? list-view-scroll-to! list-view-rows list-view-top list-view-expand! list-view-visible-rows
-         list-view-role
-         (contract-out [list-view-select! (-> list-view? any/c boolean?)]
+(provide list-view list-view-type list-view?
+         (contract-out [list-view-rows (-> list-view? rows?)]
+                       [list-view-role (-> list-view? symbol?)]
+                       [list-view-top (-> list-view? exact-nonnegative-integer?)]
+                       [list-view-visible-rows (-> list-view? exact-nonnegative-integer?)]
+                       [list-view-scroll-to! (-> list-view? any/c any)]
+                       [list-view-expand! (-> list-view? any/c boolean? any)]
+                       [list-view-select! (-> list-view? any/c boolean?)]
                        [list-view-row-rect (-> list-view? exact-nonnegative-integer? rect?)]))
 
 (define indent 16) (define chevron 12) (define icon-size 16) (define pad-x 8) (define gap 6)

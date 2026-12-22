@@ -61,7 +61,15 @@
   (when clipboard?
     (test-case (string-append label ": the clipboard gives back what it was given")
       ((backend-set-clipboard-text! b) "naïve ✓\nline two")
-      (check-equal? ((backend-clipboard-text b)) "naïve ✓\nline two")))
+      (check-equal? ((backend-clipboard-text b)) "naïve ✓\nline two"))
+
+    (test-case (string-append label ": the clipboard answers a request that does not wait")
+      (define got 'nothing-yet)
+      ((backend-request-clipboard-text! b) (lambda (s) (set! got s)))
+      (for ([_ (in-range 100)] #:when (eq? got 'nothing-yet))
+        (sync/timeout 0.02 ((backend-event-evt b)))
+        ((backend-pump! b)))
+      (check-equal? got "naïve ✓\nline two")))
 
   (test-case (string-append label ": closing, even with a frame asked for, is quiet and final")
     ((backend-window-request-frame! b) h)

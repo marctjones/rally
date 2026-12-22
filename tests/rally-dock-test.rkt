@@ -254,6 +254,7 @@
   ((hash-ref (accessibility-node-actions b) 'press) #f)
   (check-equal? (last-edit w) (select-edit 'b))
   (define s (findf (lambda (n) (eq? (accessibility-node-role n) 'splitter)) nodes))
+  (check-not-false (accessibility-node-name s) "named by the pane it sizes")
   (check-equal? (accessibility-node-value s) 200)
   ((hash-ref (accessibility-node-actions s) 'set-value) 300)
   (check-equal? (last-edit w) (resize-side-edit 'start 300)))
