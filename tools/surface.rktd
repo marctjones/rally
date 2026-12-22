@@ -168,7 +168,7 @@
   ;; windows: what only a test uses
   ("host/native/watchdog.rkt" "watchdog(\\?|-.*!)$|^make-" internal)
   ("host/print.rkt" "^current-print-answer$" rally/test may-change)
-  ("clipboard.rkt" "^(text-clipboard|clip-part[?])$" internal)
+  ("clipboard.rkt" "^clip-part[?]$" internal)
   ("input.rkt" "clipboard" rally/element rally/test may-change)   ; the clipboard has forms now (#43)
   ("clipboard.rkt" "^set-system-clipboard!$" internal)
   ("drag.rkt" "^(arriving-drag-data|drag-data-clip)$" internal)   ; a host makes the one and hands out the other

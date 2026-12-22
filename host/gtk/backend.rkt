@@ -23,7 +23,7 @@
 ;; to a move over the window reaches GDK when it comes, and a drop is finished with what the driver then did.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/math (only-in "../../private/drawing-backend.rkt" frame-wide frame-high frame-scale frame-pointer frame-stride)
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/schedule
-         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) (only-in "../../clipboard.rkt" text-clipboard) "ffi.rkt" "drag.rkt" "print.rkt" (only-in "global-keys.rkt" gtk-global-keys))
+         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "../../clipboard.rkt" "../../drag.rkt" "../native/clip-parts.rkt" "ffi.rkt" "clip.rkt" "drag.rkt" "print.rkt" (only-in "global-keys.rkt" gtk-global-keys))
 (provide (contract-out [gtk-backend backend?]
                        [gtk-available? (c:-> (or/c #t string?))]
                        [gtk-window-widget (c:-> any/c any/c)]
@@ -136,7 +136,9 @@
               [asked #:mutable])    ; what the driver has yet to answer, oldest first: (cons visit 'over or 'drop)
   #:authentic)
 ;; A drag from anywhere, over a window. data: a drag-data, 'own, 'reading, or #f for one with nothing we take.
-(struct visit (drop [data #:mutable] [x #:mutable] [y #:mutable] [dropped? #:mutable] [answer #:mutable]) #:authentic)
+;; reads: how many more of its forms are being read; done: #f until it is over the window no more, then a box of what was done
+(struct visit (drop [data #:mutable] [x #:mutable] [y #:mutable] [dropped? #:mutable] [answer #:mutable]
+                    [reads #:mutable] [done #:mutable]) #:authentic)
 (define (gtk-window-widget gw) (gwin-window gw))
 (define (gtk-window-input-method gw) (gwin-im gw))
 ;; The device scale of the Cairo target GTK last gave the draw function: equal to the frame's scale
@@ -641,43 +643,43 @@
        (set-int-property! (gwin-im gw) "input-purpose" (if on? GTK_INPUT_PURPOSE_PASSWORD GTK_INPUT_PURPOSE_FREE_FORM))
        (set-int-property! (gwin-im gw) "input-hints" (if on? GTK_INPUT_HINT_PRIVATE GTK_INPUT_HINT_NONE))))))
 
-;; ---- the clipboard --------------------------------------------------------------------------------
-(define (clipboard) (gdk_display_get_clipboard (gdk_display_get_default)))
-;; A paste does not wait (rally #61): request-clipboard-text! asks, and the answer reaches on-text from
-;; the pump once GTK has it, however long the clipboard's owner takes. The callback runs atomically
-;; inside a GLib iteration, so it only files the answer.
-;; A GAsyncReadyCallback whose user data is a number: which request it answers.
+;; the type of every GAsyncReadyCallback here; its user data is a number
 (define async-type (callback-type (_fun _pointer _pointer _intptr -> _void) (void)))
-(define (finish-read source result)
-  (define p (gdk_clipboard_read_text_finish source result #f))
-  (and p (begin0 (cast p _pointer _string/utf-8) (g_free p))))
 
-(define requests (make-hasheqv)) ; number -> on-text, until the answer comes
-(define requested 0)
-(define answers '())             ; (on-text . text), newest first
+;; ---- the clipboard --------------------------------------------------------------------------------
+(define (gdk-clipboard) (gdk_display_get_clipboard (gdk_display_get_default)))
+;; A paste does not wait (rally #61): the answer reaches on-answer from the pump once GTK has it, however long the
+;; clipboard's owner takes. What reads it (clip.rkt) runs atomically inside a GLib iteration, so it only files the answer;
+;; what a drag still holds is asked for in the same way.
+(define answers '())             ; (vector on-answer form raw), newest first
 (define answers-sema (make-semaphore 0))
-(define answer-cb (cb (lambda (source result n)
-                        (define text (finish-read source result))
-                        (define on-text (hash-ref requests n #f))
-                        (when on-text
-                          (hash-remove! requests n)
-                          (set! answers (cons (cons on-text text) answers))
-                          (semaphore-post answers-sema)))
-                      async-type))
-(define (request-clipboard-text! on-text)
-  (call-as-atomic
-   (lambda ()
-     (set! requested (add1 requested))
-     (hash-set! requests requested on-text)
-     (gdk_clipboard_read_text_async (clipboard) #f answer-cb requested))))
-(define (deliver-clipboard-answers!)
+(define (answer-later! on-answer form raw)
+  (set! answers (cons (vector on-answer form raw) answers))
+  (semaphore-post answers-sema))
+(define (deliver-answers!)
   (define ready (reverse answers))
   (set! answers '())
   (for ([a (in-list ready)])
     (semaphore-try-wait? answers-sema)
-    ((car a) (cdr a))))
+    (define form (vector-ref a 1))
+    (define value (and form (decoded form (vector-ref a 2))))
+    ((vector-ref a 0) (and value form) value)))
 
-(define (set-clipboard-text! s) (call-as-atomic (lambda () (gdk_clipboard_set_text (clipboard) s))))
+(define system-clipboard
+  (clipboard
+   (lambda (wanted on-answer)
+     (call-as-atomic
+      (lambda ()
+        (read-forms! (clipboard-source (gdk-clipboard)) wanted (lambda (form raw) (answer-later! on-answer form raw))))))
+   (lambda (c)
+     (define made (made-parts c))
+     (call-as-atomic
+      (lambda ()
+        (define content (made->content made #f))
+        (gdk_clipboard_set_content (gdk-clipboard) content)
+        (g_object_unref content))))
+   (lambda (on-forms)
+     (on-forms (call-as-atomic (lambda () (formats->forms (gdk_clipboard_get_formats (gdk-clipboard)))))))))
 
 ;; ---- drag and drop ----------------------------------------------------------------------------------
 ;; The data is read as the drag comes over the window, so that a target can say whether it takes it. Until it has come,
@@ -685,13 +687,13 @@
 (define (drag-enters! gw drop x y)
   (when (gwin-visit gw) (visit-over! gw))
   (g_object_ref drop)
-  (define v (visit drop 'reading x y #f #f))
+  (define v (visit drop 'reading x y #f #f 0 #f))
   (set-gwin-visit! gw v)
   (define (known! data)
     (when (eq? (gwin-visit gw) v)   ; it may have gone
       (set-visit-data! v data)
       (if (visit-dropped? v) (ask-drop! gw v) (ask-over! gw v))))
-  (if (own-drop? drop) (known! 'own) (read-drop! drop known!)))
+  (if (own-drop? drop) (known! 'own) (read-drop! drop (lambda (wanted folder on-answer) (read-visit! v wanted on-answer)) known!)))
 
 ;; Posts what the driver answers with window-answer-drag!, one answer for each, in order.
 (define (ask! gw v make kind)
@@ -731,18 +733,37 @@
 (define (visit-over! gw [action #f])
   (define v (gwin-visit gw))
   (set-gwin-visit! gw #f)
-  (when (visit-dropped? v) (gdk_drop_finish (visit-drop v) (action->mask action)))
-  (g_object_unref (visit-drop v)))
+  (set-visit-done! v (box action))
+  (close-visit! v))
+;; Its other application stops answering once the drop is finished, so that waits for what a target asked for.
+(define (close-visit! v)
+  (when (and (visit-done v) (zero? (visit-reads v)))
+    (when (visit-dropped? v) (gdk_drop_finish (visit-drop v) (action->mask (unbox (visit-done v)))))
+    (g_object_unref (visit-drop v))))
+;; For request-drag-data. A target that asks when the drag has gone gets nothing.
+(define (read-visit! v wanted on-answer)
+  (call-as-atomic
+   (lambda ()
+     (cond
+       [(visit-done v) (answer-later! on-answer #f #f)]
+       [else
+        (set-visit-reads! v (add1 (visit-reads v)))
+        (read-forms! (drop-source (visit-drop v)) wanted
+                     (lambda (form raw)
+                       (answer-later! on-answer form raw)
+                       (set-visit-reads! v (sub1 (visit-reads v)))
+                       (close-visit! v)))]))))
 
 ;; The drag one of our windows handed out: (cons gw GdkDrag), or #f. There is one pointer to drag with.
 (define outgoing #f)
 (define (begin-drag! gw data actions picture)
+  (define made (made-parts (drag-data-clip data)))
   (call-as-atomic
    (lambda ()
      (define click (gwin-click gw))
      (define drag
        (and (not outgoing) (not (gwin-closed? gw)) (gwin-native-surface gw) (gtk_gesture_is_active click)   ; a button is down
-            (begin-gdk-drag! (gwin-native-surface gw) (gtk_gesture_get_device click) data actions picture)))
+            (begin-gdk-drag! (gwin-native-surface gw) (gtk_gesture_get_device click) made actions picture)))
      (when drag
        (set! outgoing (cons gw drag))
        (g_signal_connect_data drag "dnd-finished" drag-finished #f #f 0)
@@ -997,7 +1018,7 @@
              (define closed retired)
              (run-ready!)
              (set! retired (remq* closed retired))
-             (deliver-clipboard-answers!)
+             (deliver-answers!)
              (for ([b (in-list bridges)]) ((caddr b)))
              (define q (reverse queue))
              (set! queue '())
@@ -1023,6 +1044,6 @@
                            popup-present! popup-close!)
            #f #f resize! set-secure-input!
            ;; plain text only; the other forms: rally #43's follow-up for GTK
-           (list (text-clipboard set-clipboard-text! request-clipboard-text!)
+           (list system-clipboard
                  (gtk-global-keys post!)
                  (gtk-print-service post! (lambda (gw) (and (not (gwin-closed? gw)) (gwin-window gw)))))))

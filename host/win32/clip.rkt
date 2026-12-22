@@ -1,0 +1,171 @@
+#lang racket/base
+;; What the Windows clipboard holds, as Rally's clips (layer 3, Windows only; rally #380): each form in the formats other
+;; programs know it by. backend.rkt opens and closes the clipboard and calls these.
+;;
+;;   (clip->formats clip)     (list (cons format bytes) ...), in the clip's order. Runs the program's code and asks nothing of the
+;;                            clipboard, so it is called before that is opened
+;;   (put-formats! formats)   they take the place of what the open clipboard held; if there is no memory for them, it keeps that
+;;   (held-forms)             the forms in the open clipboard
+;;   (raw-form form)          what it holds of form, or #f: copied out, for decoded
+;;   (decoded form raw)       raw as a clip's value, or #f. Runs a decoder, so not while the clipboard is open
+(require ffi/unsafe racket/list racket/string "ffi.rkt" "../native/clip-parts.rkt" "../../clipboard.rkt" (submod "../../picture.rkt" stored))
+(provide clip->formats put-formats! held-forms raw-form decoded)
+
+;; ---- formats -------------------------------------------------------------------------------------------
+
+(define registered (make-hash))   ; name -> number
+(define (named name) (hash-ref! registered name (lambda () (RegisterClipboardFormatW name))))
+;; The formats a form is read from, the best first.
+(define (formats-of form)
+  (case form
+    [(text) (list CF_UNICODETEXT)]
+    [(html) (list (named "HTML Format"))]
+    [(rtf) (list (named "Rich Text Format"))]
+    [(picture) (list (named "PNG") CF_DIB)]
+    [(files) (list CF_HDROP)]
+    [else (list (named form))]))
+
+(define longest-name 256)
+(define (own-form format)
+  (define name (malloc 'atomic-interior (* 2 longest-name)))
+  (define n (if (>= format #xC000) (GetClipboardFormatNameW format name longest-name) 0))   ; those with names
+  (define s (and (positive? n) (wide->string name n)))
+  (and s (regexp-match? #rx"^[A-Za-z0-9-]+([.][A-Za-z0-9-]+)+$" s) s))
+(define (held-forms)
+  (define offered (let loop ([f (EnumClipboardFormats 0)]) (if (zero? f) '() (cons f (loop (EnumClipboardFormats f))))))
+  (append (filter (lambda (form) (ormap (lambda (f) (memv f offered)) (formats-of form))) '(text html rtf picture files))
+          (remove-duplicates (filter-map own-form offered))))
+
+;; ---- writing -------------------------------------------------------------------------------------------
+
+(define (u32 n) (integer->integer-bytes n 4 #f #f))
+(define (u16 n) (integer->integer-bytes n 2 #f #f))
+(define (wide-z s) (bytes-append (string->bytes/utf-16 s) (bytes 0 0)))
+
+(define (clip->formats c)
+  (append*
+   (for/list ([part (in-list (made-parts c))])
+     (define v (cdr part))
+     (define ids (formats-of (car part)))
+     (case (car part)
+       [(text) (list (cons (car ids) (wide-z (string-replace (string-replace v "\r\n" "\n") "\n" "\r\n"))))]
+       [(html) (list (cons (car ids) (html->bytes v)))]
+       [(rtf) (list (cons (car ids) (bytes-append (string->bytes/latin-1 v (char->integer #\?)) (bytes 0))))]
+       ;; Windows makes no picture of a PNG for the programs that know only its own
+       [(picture) (list (cons (car ids) v) (cons (cadr ids) (picture->dib (clip-ref c 'picture))))]
+       ;; DROPFILES: where the names begin, a point and a flag that only a drop has, and that they are wide
+       [(files) (list (cons (car ids) (bytes-append (u32 20) (make-bytes 12) (u32 1)
+                                                    (apply bytes-append (map wide-z v)) (bytes 0 0))))]
+       [else (list (cons (car ids) v))]))))
+
+;; "HTML Format" is UTF-8 after a header that says where the document and the copied part of it are, in bytes.
+(define (html->bytes s)
+  (define-values (before part after)
+    (cond
+      [(regexp-match #px"^(.*<(?i:body)[^>]*>)(.*)(</(?i:body)\\s*>.*)$" s) => (lambda (m) (values (cadr m) (caddr m) (cadddr m)))]
+      [else (values "<html><body>" s "</body></html>")]))
+  (define head (string->bytes/utf-8 (string-append before "<!--StartFragment-->")))
+  (define middle (string->bytes/utf-8 part))
+  (define tail (string->bytes/utf-8 (string-append "<!--EndFragment-->" after)))
+  (define (digits n) (define d (number->string n)) (string-append (make-string (- 10 (string-length d)) #\0) d))
+  (define (header . at)
+    (string->bytes/utf-8
+     (string-append* "Version:0.9\r\n"
+                     (for/list ([name (in-list '("StartHTML" "EndHTML" "StartFragment" "EndFragment"))] [n (in-list at)])
+                       (string-append name ":" (digits n) "\r\n")))))
+  (define start (bytes-length (header 0 0 0 0)))
+  (define from (+ start (bytes-length head)))
+  (define to (+ from (bytes-length middle)))
+  (bytes-append (header start (+ to (bytes-length tail)) from to) head middle tail (bytes 0)))
+
+;; A device-independent bitmap: a BITMAPINFOHEADER and 32-bit pixels, the last row first. It has no transparency that programs
+;; agree on, so the picture is put on white. A picture's stored pixels are premultiplied BGRA.
+(define (picture->dib p)
+  (define-values (w h) (values (picture-wide p) (picture-high p)))
+  (define stored (picture-stored p))
+  (define stride (* 4 w))
+  (define pixels (make-bytes (* stride h)))
+  (for ([y (in-range h)])
+    (define from (* stride y))
+    (define to (* stride (- h y 1)))
+    (for ([i (in-range 0 stride 4)])
+      (define white (- 255 (bytes-ref stored (+ from i 3))))
+      (for ([k (in-range 3)]) (bytes-set! pixels (+ to i k) (min 255 (+ white (bytes-ref stored (+ from i k))))))
+      (bytes-set! pixels (+ to i 3) 255)))
+  (bytes-append (u32 40) (u32 w) (u32 h) (u16 1) (u16 32) (u32 0) (u32 (bytes-length pixels)) (make-bytes 16) pixels))
+
+(define (global-of bs)
+  (define h (GlobalAlloc GMEM_MOVEABLE (max 1 (bytes-length bs))))
+  (define p (and h (GlobalLock h)))
+  (cond [p (memcpy p bs (bytes-length bs)) (GlobalUnlock h) h]
+        [else (when h (GlobalFree h)) #f]))
+(define (put-formats! formats)
+  (define handles (map (lambda (f) (global-of (cdr f))) formats))
+  (cond
+    [(andmap values handles)
+     (EmptyClipboard)
+     ;; the clipboard owns the memory once SetClipboardData takes it; else it is ours to free
+     (for ([f (in-list formats)] [h (in-list handles)])
+       (unless (SetClipboardData (car f) h) (GlobalFree h)))]
+    [else
+     (for ([h (in-list handles)] #:when h) (GlobalFree h))
+     (log-error "rally win32: no memory for what is copied")]))
+
+;; ---- reading -------------------------------------------------------------------------------------------
+
+;; (proc handle pointer size) of what the clipboard holds in a format, or #f.
+(define (call-with-held format proc)
+  (define h (and (not (zero? (IsClipboardFormatAvailable format))) (GetClipboardData format)))
+  (define p (and h (GlobalLock h)))
+  (and p (begin0 (proc h p (GlobalSize h)) (GlobalUnlock h))))
+(define (copied h p size)
+  (define bs (make-bytes size))
+  (memcpy bs p size)
+  bs)
+
+(define (raw-form form)
+  (define formats (formats-of form))
+  (case form
+    [(text) (call-with-held (car formats) (lambda (h p size) (wide-z->string p)))]
+    [(files) (call-with-held (car formats) (lambda (h p size) (files-in h)))]
+    [(picture) (or (call-with-held (car formats) copied)
+                   (let ([dib (call-with-held (cadr formats) copied)]) (and dib (cons 'dib dib))))]
+    [else (call-with-held (car formats) copied)]))
+
+(define (files-in h)
+  (define paths
+    (for/list ([i (in-range (DragQueryFileW h #xFFFFFFFF #f 0))])
+      (define n (DragQueryFileW h i #f 0))
+      (define name (malloc 'atomic-interior (* 2 (add1 n))))
+      (DragQueryFileW h i name (add1 n))
+      (wide->string name n)))
+  (and (pair? paths) paths))
+
+(define (decoded form raw)
+  (case form
+    [(text) (string-replace raw "\r\n" "\n")]
+    [(html) (html-in raw)]
+    [(rtf) (bytes->string/latin-1 (car (regexp-match #rx#"^[^\0]*" raw)))]
+    [(picture) (picture-from (if (pair? raw) (dib->bmp (cdr raw)) raw))]
+    [else raw]))
+
+;; The copied part, or #f where the header is not one.
+(define (html-in raw)
+  (define (offset name)
+    (define m (regexp-match (byte-pregexp (bytes-append name #":\\s*([0-9]+)")) raw))
+    (and m (string->number (bytes->string/latin-1 (cadr m)))))
+  (define from (offset #"StartFragment"))
+  (define to (offset #"EndFragment"))
+  (and from to (<= from to (bytes-length raw)) (bytes->string/utf-8 (subbytes raw from to) #\?)))
+
+;; A bitmap's file is a header with where the pixels begin, and then what the clipboard has.
+(define (dib->bmp dib)
+  (cond
+    [(< (bytes-length dib) 40) dib]   ; none that can be read
+    [else
+     (define (at i size) (integer-bytes->integer dib #f #f i (+ i size)))
+     (define info (at 0 4))
+     (define-values (depth compression used) (values (at 14 2) (at 16 4) (at 32 4)))
+     (define colors (cond [(positive? used) used] [(<= depth 8) (expt 2 depth)] [else 0]))
+     (define masks (if (and (= info 40) (= compression 3)) 12 0))   ; BI_BITFIELDS
+     (bytes-append #"BM" (u32 (+ 14 (bytes-length dib))) (u32 0) (u32 (+ 14 info masks (* 4 colors))) dib)]))

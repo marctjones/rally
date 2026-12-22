@@ -857,7 +857,11 @@ the default is the native host of the OS. Only the chosen host's modules are ins
   (`set-clipboard!`, `request-clipboard`, `request-clipboard-forms`). A part's value may be a procedure, called only when the
   form is wanted. A `clipboard` is three procedures that never wait (#61) and is a host service: `current-clipboard` is the
   backend's once the driver has started it, and in memory in a tree with no window; one a program sets itself wins. macOS
-  has every form; GTK and Win32 plain text so far.
+  has every form; so have GTK (`host/gtk/clip.rkt`, whose drags
+  carry the same) and Win32 (`host/win32/clip.rkt`; its drags are #311). `host/native/clip-parts.rkt` is what they share:
+  a clip's values are made before the system is touched, since a program that quits would lose what is made only when
+  asked for. A drop on GTK is finished once the forms its target asked for have been read, as the other program stops
+  answering then.
 - Services: `set-menu-bar!` (native on macOS, drawn elsewhere), `request-clipboard-text`, `set-clipboard-text!`,
   `choose-file`, `ask-choice`, `wait-for-answer`, `system-appearance`. Headless answers come from parameters such
   as `current-file-choice` and `current-choice-answer`.

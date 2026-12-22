@@ -44,7 +44,7 @@
 ;; is placed beside the caret.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math racket/string
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/os-thread ffi/unsafe/schedule (only-in "../../private/drawing-backend.rkt" frame-wide frame-high frame-scale frame-pointer frame-stride)
-         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../keys.rkt" sign?) (only-in "../../input.rkt" wheel-notch) (only-in "../../clipboard.rkt" text-clipboard)
+         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../keys.rkt" sign?) (only-in "../../input.rkt" wheel-notch) (only-in "../../clipboard.rkt" clipboard) "clip.rkt"
          "ffi.rkt" "menu.rkt" "dialogs.rkt" "print.rkt" "ime.rkt" "icon.rkt" (only-in "global-keys.rkt" win32-global-keys) (only-in "../../private/interface-thread.rkt" host-custodian))
 (provide (contract-out [win32-backend backend?]
                        [win32-available? (c:-> (or/c #t string?))]
@@ -683,33 +683,23 @@
       [(< n 10) (sleep 0.01) (loop (add1 n))]
       [else (log-warning "rally win32: the clipboard stayed busy") #f])))
 
-(define (clipboard-text)
-  (start!)
-  (with-clipboard
-    (lambda ()
-      (define h (GetClipboardData CF_UNICODETEXT))
-      (define p (and h (GlobalLock h)))
-      (and p (begin0 (string-replace (wide-z->string p) "\r\n" "\n") (GlobalUnlock h))))))
-
-(define (set-clipboard-text! s)
-  (start!)
-  (define b (string->bytes/utf-16 (string-replace (string-replace s "\r\n" "\n") "\n" "\r\n")))
-  (with-clipboard
-    (lambda ()
-      (define h (GlobalAlloc GMEM_MOVEABLE (+ 2 (bytes-length b))))
-      (define p (and h (GlobalLock h)))
-      (cond
-        [p
-         (memcpy p b (bytes-length b))
-         (ptr-set! p _uint16 (quotient (bytes-length b) 2) 0)
-         (GlobalUnlock h)
-         (EmptyClipboard)
-         ;; the clipboard owns the memory once SetClipboardData takes it; else it is ours to free
-         (unless (SetClipboardData CF_UNICODETEXT h) (GlobalFree h))]
-        [else   ; no memory: the clipboard keeps what it had
-         (when h (GlobalFree h))
-         (log-error "rally win32: no memory for ~a bytes of clipboard text" (bytes-length b))])))
-  (void))
+(define system-clipboard
+  (clipboard
+   (lambda (wanted on-answer)
+     (start!)
+     (define got
+       (with-clipboard
+         (lambda () (for/or ([form (in-list wanted)]) (let ([raw (raw-form form)]) (and raw (cons form raw)))))))
+     (define value (and got (decoded (car got) (cdr got))))
+     (on-answer (and value (car got)) value))
+   (lambda (c)
+     (start!)
+     (define formats (clip->formats c))
+     (with-clipboard (lambda () (put-formats! formats)))
+     (void))
+   (lambda (on-forms)
+     (start!)
+     (on-forms (or (with-clipboard held-forms) '())))))
 
 ;; ---- dialogs: each on an OS thread of its own, whose end comes as a message ----------------------------
 (define dialogs (make-hasheqv))   ; number -> (cons dialog answer->event), those that are open
@@ -908,6 +898,6 @@
            (lambda (w data actions picture) #f) void
            #f #f #f resize! set-secure-input!
            ;; plain text only, and the system answers at once; the other forms: rally #43's follow-up for Windows
-           (list (text-clipboard set-clipboard-text! (lambda (on-text) (on-text (clipboard-text))))
+           (list system-clipboard
                  (win32-global-keys post!)
                  (win32-print-service show-dialog! owner))))

@@ -15,7 +15,7 @@
 ;; atomic (ffi.rkt), and neither a program's procedure nor a decoder belongs in one. So a part made by a procedure is
 ;; made when the clip is copied, not when another program asks (NSPasteboardItemDataProvider would do that; not built).
 ;; A picture goes out as PNG and comes in from PNG or TIFF, which is what most Mac programs copy.
-(require ffi/unsafe racket/list "ffi.rkt" "../../clipboard.rkt" (only-in "../../gfx.rkt" read-picture write-picture))
+(require ffi/unsafe racket/list "ffi.rkt" "../native/clip-parts.rkt" (only-in "../../clipboard.rkt" clipboard))
 (provide cocoa-clipboard use-private-pasteboard! pasteboard-files pasteboard-forms pasteboard-ref made-parts pasteboard-items)
 
 (import-class NSPasteboard NSPasteboardItem NSArray NSData NSURL NSBitmapImageRep NSDictionary)
@@ -118,14 +118,10 @@
 
 ;; ---- the service ------------------------------------------------------------------------------------
 
-(define (decoded form raw) (if (eq? form 'picture) (read-picture raw) raw))
+(define (decoded form raw) (if (eq? form 'picture) (picture-from raw) raw))
 (define (pasteboard-ref get form)
   (define raw (with-autorelease (raw-ref (get) form)))
   (and raw (decoded form raw)))
-(define (made-parts c)
-  (for/list ([form (in-list (clip-forms c))])
-    (define v (clip-ref c form))
-    (cons form (if (eq? form 'picture) (write-picture v 'png) v))))
 
 (define cocoa-clipboard
   (clipboard
