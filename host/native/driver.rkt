@@ -53,9 +53,12 @@
                        [closed? #:mutable] [times #:mutable] [session #:mutable] follow can-close? on-close on-activate
                        owner modal?            ; the native-window it belongs to, or #f; whether that one waits for it
                        [cursor #:mutable]      ; the pointer's shape the backend was last given
+                       [popups #:mutable]      ; element -> shown, the overlays that have a popup of the backend's
                        [title #:mutable] [edited? #:mutable]
                        [following #:mutable]    ; what stops following its signals: thunks
                        [wanted #:mutable]))     ; the size to get once it is neither maximized nor full screen, a pair, or #f
+;; A popup of the backend's: its handle, what it was last placed by, its size and its frame bitmap.
+(struct shown (handle [asked #:mutable] [bitmap #:mutable]))
 
 (define extent/c (and/c rational? positive?))
 (define can-close/c (or/c (-> any/c) (-> (-> any) any)))
@@ -160,11 +163,14 @@
   (define t (if follow (follow ((backend-appearance b))) theme))
   (define r (make-root tree #:width (points cw) #:height (points ch) #:scale scale #:theme t
                        #:request-frame (lambda () (request! (unbox nw-box)))))
-  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate owner modal? 'default (now title) (now edited?) '() #f))
+  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate owner modal? 'default (hasheq) (now title) (now edited?) '() #f))
   (set-box! nw-box nw)
+  (when (backend-popups b) (root-set-popup-host! r (popup-host-of nw (backend-popups b))))
   (hash-set! windows handle nw)
   (attach-bridge! nw)
-  (when modal? (let-go-of-pointer! (native-window-root owner)))
+  (when modal?
+    (root-dismiss-overlays! (native-window-root owner))
+    (let-go-of-pointer! (native-window-root owner)))
   (when (eq? state 'fullscreen) ((backend-window-set-fullscreen! b) handle (or screen1 0)))
   (follow! nw title (lambda (s) (native-window-set-title! nw s)))
   (follow! nw edited? (lambda (on?) (set-native-window-edited?! nw (and on? #t)) (show-edited! nw)))
@@ -196,8 +202,28 @@
 ;; Ends what the pointer is doing in a window that is to hear no more of it: a release outside every element, which ends
 ;; a press or a drag and makes no click, and then the pointer is gone.
 (define (let-go-of-pointer! r)
-  (root-pointer! r 'pointer-up -1 -1)
-  (root-pointer! r 'pointer-leave -1 -1))
+  (root-pointer! r 'pointer-up nowhere nowhere)
+  (root-pointer! r 'pointer-leave nowhere nowhere))
+(define nowhere -1e9)   ; not just outside the window, where a popup may be
+
+;; The root's popups, on the backend's: one is asked to move only when what places it has changed.
+(define (popup-host-of nw p)
+  (define h (native-window-handle nw))
+  (popup-host (lambda () ((popup-surfaces-room p) h))
+              (lambda (el anchor w ht placement direction)
+                (define asked (list anchor (points w) (points ht) placement direction))
+                (define s (hash-ref (native-window-popups nw) el #f))
+                (cond
+                  [(not s) (set-native-window-popups! nw (hash-set (native-window-popups nw) el
+                                                                   (shown (apply (popup-surfaces-open! p) h asked) asked #f)))]
+                  [(not (equal? asked (shown-asked s)))
+                   (apply (popup-surfaces-place! p) (shown-handle s) asked)
+                   (set-shown-asked! s asked)])
+                ((popup-surfaces-position p) (shown-handle (hash-ref (native-window-popups nw) el))))
+              (lambda (el)
+                (define s (hash-ref (native-window-popups nw) el #f))
+                (set-native-window-popups! nw (hash-remove (native-window-popups nw) el))
+                (when s ((popup-surfaces-close! p) (shown-handle s))))))
 
 (define (screen-of p displays)
   (placement-screen-index p (for/list ([s (in-list displays)])
@@ -238,9 +264,24 @@
 
 ;; w and h are the root's whole points.
 (define (ensure-bitmap! nw bw bh s)
-  (define bm (native-window-bitmap nw))
-  (unless (and bm (= (send bm get-width) bw) (= (send bm get-height) bh) (= (send bm get-backing-scale) s))
+  (unless (bitmap-of? (native-window-bitmap nw) bw bh s)
     (set-native-window-bitmap! nw (make-bitmap bw bh #f #:backing-scale s))))
+(define (bitmap-of? bm w h s) (and bm (= (send bm get-width) w) (= (send bm get-height) h) (= (send bm get-backing-scale) s)))
+
+;; What the frame changed in the popups that are the backend's.
+(define (render-popups! nw s)
+  (define r (native-window-root nw))
+  (for ([d (in-list (root-popup-damage r))])
+    (define el (car d)) (define b (element-bounds el))
+    (define p (hash-ref (native-window-popups nw) el))
+    (define-values (w h) (values (cadr (shown-asked p)) (caddr (shown-asked p))))
+    (define old? (bitmap-of? (shown-bitmap p) w h s))
+    (unless old? (set-shown-bitmap! p (make-bitmap w h #t #:backing-scale s)))
+    (define damage (if old? (cdr d) (list b)))
+    (root-paint-popup! r el (image-gfx (shown-bitmap p)) damage)
+    ((popup-surfaces-present! (backend-popups (native-window-backend nw)))
+     (shown-handle p) (shown-bitmap p)
+     (if old? (for/list ([c (in-list damage)]) (rect-translate c (- (rect-x b)) (- (rect-y b)))) (list (rect 0 0 w h))))))
 
 ;; One frame: style, layout, paint the damage into the frame bitmap, present it.
 (define (render! nw)
@@ -254,9 +295,11 @@
     (root-resize! r (points w) (points ht) s)
     (ensure-bitmap! nw (points w) (points ht) s)
     (define damage (root-frame! r))
-    (unless (null? damage)
-      (root-paint! r (image-gfx (native-window-bitmap nw)) damage)
-      ((backend-window-present! b) h (native-window-bitmap nw) damage)
+    (unless (and (null? damage) (null? (root-popup-damage r)))
+      (render-popups! nw s)
+      (unless (null? damage)
+        (root-paint! r (image-gfx (native-window-bitmap nw)) damage)
+        ((backend-window-present! b) h (native-window-bitmap nw) damage))
       (set-native-window-times! nw (take-up-to (cons (- (current-inexact-milliseconds) t0) (native-window-times nw)) 240)))
     (update-input-method! nw)
     (update-cursor! nw)))
@@ -371,6 +414,8 @@
          [(and waits-for (or (asks-for-window? e) (input? e))) (when (asks-for-window? e) (native-window-to-front! waits-for))]
          [(host-frame? e) (render! nw)]
          [(host-resize? e) (give-wanted-size! nw) (request! nw)]
+         [(host-popup-moved? e) (request! nw)]
+         [(host-popups-dismissed? e) (root-dismiss-overlays! r)]
          [(host-close? e) (native-window-request-close! nw)]
          [(host-pointer? e)
           (root-pointer! r (host-pointer-type e) (host-pointer-x e) (host-pointer-y e)
@@ -384,6 +429,7 @@
          [(host-text? e) (text-input! r e)]
          [(host-focus? e)
           (when (and waits-for (host-focus-in? e)) (native-window-to-front! waits-for))
+          (unless (host-focus-in? e) (root-dismiss-overlays! r))   ; the person turned to another window
           (perform (native-window-on-activate nw) (host-focus-in? e))]
          [(host-accessibility-action? e)
           (define s (native-window-session nw))
@@ -408,6 +454,7 @@
         [(host-accessibility-action? e) (host-accessibility-action-window e)]
         [(host-file-chosen? e) (host-file-chosen-window e)]
         [(host-choice-made? e) (host-choice-made-window e)]
+        [(host-popup-moved? e) (host-popup-moved-window e)] [(host-popups-dismissed? e) (host-popups-dismissed-window e)]
         [else #f]))
 
 ;; An input method's composition and committed text go to the focused element, which draws the

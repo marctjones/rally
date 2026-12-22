@@ -5,6 +5,7 @@
 ;; backend keeps in a Cairo image surface of its own at the window's device pixels.
 ;;
 ;;   gtk-backend          the backend value (GTK starts on the first window)
+;;   (gtk-window-widget h)  (gtk-window-popup-widgets h)   its GtkWindow, and the GtkPopovers open on it, for tests
 ;;   (gtk-available?)     #t, or a string saying why not (no display, GTK 4 missing, GTK 3 loaded)
 ;;
 ;; Scale: GTK 4.12 and later report the surface's scale as a real (1.25 on Wayland with fractional
@@ -22,6 +23,7 @@
 (provide (contract-out [gtk-backend backend?]
                        [gtk-available? (c:-> (or/c #t string?))]
                        [gtk-window-widget (c:-> any/c any/c)]
+                       [gtk-window-popup-widgets (c:-> any/c (listof any/c))]
                        [gtk-window-draw-scale (c:-> any/c (or/c #f real?))]
                        [gtk-window-draw-times (c:-> any/c (listof real?))]))
 
@@ -107,12 +109,17 @@
     (unless (g_get_application_name)
       (g_set_application_name (or (getenv "RALLY_APP_NAME") "Rally")))
     (start-appearance!)
+    (strip-popovers!)
     (set! started? #t)))
 
 ;; ---- windows ------------------------------------------------------------------------------------
-(struct gwin (window area im key [surface #:mutable] [pw #:mutable] [ph #:mutable] [s #:mutable]
+;; What was presented last, in a Cairo surface of our own: pw x ph device pixels at scale s; surface #f before the first.
+(struct store (format [surface #:mutable] [pw #:mutable] [ph #:mutable] [s #:mutable]) #:authentic)
+(define (new-store format) (store format #f 0 0 1))
+(struct gwin (window area im key store
               [w #:mutable] [h #:mutable] [input? #:mutable] [closed? #:mutable] [native-surface #:mutable]
               [draw-scale #:mutable] [tick #:mutable] [tick-id #:mutable] [callbacks #:mutable] [draw-times #:mutable]
+              [popups #:mutable]   ; the open ones, newest first
               bar)   ; the height GTK's own title bar adds to the content's
   #:authentic)
 (define (gtk-window-widget gw) (gwin-window gw))
@@ -155,6 +162,8 @@
 (define close-type (callback-type (_fun _pointer _pointer -> _gboolean) #t))   ; #t: GTK leaves the window open
 (define void-type (callback-type (_fun _pointer _pointer -> _void) (void)))
 (define tick-type (callback-type (_fun _pointer _pointer _pointer -> _gboolean) #f))
+(define closed-type (callback-type (_fun _pointer _pointer -> _void) (void)))
+(define layout-type (callback-type (_fun _pointer _int _int _pointer -> _void) (void)))
 (define xy-type (callback-type (_fun _pointer _double _double _pointer -> _void) (void)))
 (define scroll-type (callback-type (_fun _pointer _double _double _pointer -> _gboolean) #f))
 (define click-type (callback-type (_fun _pointer _int _double _double _pointer -> _void) (void)))
@@ -199,22 +208,17 @@
   (when (window-options-maximized? o) (gtk_window_maximize win))
   (define im (gtk_im_multicontext_new))
   (define key (gtk_event_controller_key_new))
-  (define gw (gwin win area im key #f 0 0 1 (exact-round w) (exact-round h) #f #f #f #f #f #f callbacks '() bar))
+  (define gw (gwin win area im key (new-store CAIRO_FORMAT_RGB24) (exact-round w) (exact-round h) #f #f #f #f #f #f callbacks '() '() bar))
   ;; one frame-clock callback per window, made once: a callback made per frame would be kept forever
   (set-gwin-tick! gw (cb (lambda (w clock data) (set-gwin-tick-id! gw #f) (post! (host-frame gw)) #f) tick-type))
 
   ;; drawing: paint what was presented
   (gtk_drawing_area_set_draw_func
    area (cb (lambda (a cr cw ch data)
-              (define s (gwin-surface gw))
-              (when s
+              (when (store-surface (gwin-store gw))
                 (define t0 (current-inexact-milliseconds))
                 (set-gwin-draw-scale! gw (let-values ([(x y) (cairo_surface_get_device_scale (cairo_get_target cr))]) x))
-                (cairo_save cr)
-                (cairo_scale cr (/ 1.0 (gwin-s gw)) (/ 1.0 (gwin-s gw)))
-                (cairo_set_source_surface cr s 0.0 0.0)
-                (cairo_paint cr)
-                (cairo_restore cr)
+                (draw-store (gwin-store gw) cr)
                 (set-gwin-draw-times! gw (let ([l (cons (- (current-inexact-milliseconds) t0) (gwin-draw-times gw))])
                                           (if (> (length l) 240) (take l 240) l)))))
             draw-type)
@@ -226,36 +230,19 @@
   (connect! win "close-request" close-type (lambda (wn data) (post! (host-close gw)) #t))
 
   ;; the pointer
-  (define motion (gtk_event_controller_motion_new))
-  (connect! motion "motion" xy-type
-            (lambda (c x y data)
-              (post! (host-pointer gw 'pointer-move x y #f 0 (mods-of (gtk_event_controller_get_current_event_state c))))))
-  (connect! motion "leave" void-type (lambda (c data) (post! (host-pointer gw 'pointer-leave 0 0 #f 0 '()))))
-  (gtk_widget_add_controller area motion)
-  (define click (gtk_gesture_click_new))
-  (gtk_gesture_single_set_button click 0)
-  (define (button-of g) (case (gtk_gesture_single_get_current_button g) [(1) 'left] [(2) 'middle] [(3) 'right] [else 'left]))
-  (connect! click "pressed" click-type
+  (hear-pointer! gw area (lambda () (values 0 0)) (lambda () (gtk_widget_grab_focus area)))
+  ;; a press on the window's frame closes menus. One on a popup comes by here too, from the popup's own surface
+  (define frame-press (gtk_gesture_click_new))
+  (gtk_gesture_single_set_button frame-press 0)
+  (gtk_event_controller_set_propagation_phase frame-press GTK_PHASE_CAPTURE)
+  (connect! frame-press "pressed" click-type
             (lambda (g n x y data)
-              (gtk_widget_grab_focus area)
-              (post! (host-pointer gw 'pointer-down x y (button-of g) n (mods-of (gtk_event_controller_get_current_event_state g))))))
-  (connect! click "released" click-type
-            (lambda (g n x y data)
-              (post! (host-pointer gw 'pointer-up x y (button-of g) n (mods-of (gtk_event_controller_get_current_event_state g))))))
-  (gtk_widget_add_controller area click)
-  (define scroll (gtk_event_controller_scroll_new GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES))
-  (define last-xy (box '(0 . 0)))
-  (connect! motion "motion" xy-type (lambda (c x y data) (set-box! last-xy (cons x y))))
-  (connect! scroll "scroll" scroll-type
-            (lambda (c dx dy data)
-              ;; a wheel's deltas are notches, a touchpad's are pixels (GTK 4.8 and later say which)
-              (define pixels? (and gtk_event_controller_scroll_get_unit
-                                   (= (gtk_event_controller_scroll_get_unit c) GDK_SCROLL_UNIT_SURFACE)))
-              (define (steps v) (if pixels? (/ v wheel-step) (* v wheel-notch)))
-              (post! (host-wheel gw (car (unbox last-xy)) (cdr (unbox last-xy)) (steps dx) (steps dy)
-                                 (mods-of (gtk_event_controller_get_current_event_state c))))
-              #t))
-  (gtk_widget_add_controller area scroll)
+              (define e (gtk_event_controller_get_current_event g))
+              (define-values (left top) (gtk_widget_compute_point area win))
+              (when (and e (equal? (gdk_event_get_surface e) (gwin-native-surface gw))
+                         (not (and (<= left x (+ left (gtk_widget_get_width area))) (<= top y (+ top (gtk_widget_get_height area))))))
+                (post! (host-popups-dismissed gw)))))
+  (gtk_widget_add_controller win frame-press)
 
   ;; keys, through the input method while a text field has the focus
   (connect! key "key-pressed" key-type
@@ -293,6 +280,146 @@
             (lambda (o p data) (post! (host-resize gw (gwin-w gw) (gwin-h gw) (scale-of gw)))))
   (gtk_widget_grab_focus area)
   gw)
+
+;; The pointer over area, the window's or a popup's, as the window's events: offset gives where area is in the window's
+;; content. press!: more to do at a press.
+(define (hear-pointer! gw area offset press!)
+  (define last-xy (cons 0 0))
+  (define (at x y) (define-values (dx dy) (offset)) (set! last-xy (cons (+ x dx) (+ y dy))) (values (car last-xy) (cdr last-xy)))
+  (define (mods c) (mods-of (gtk_event_controller_get_current_event_state c)))
+  (define (move c x0 y0 data) (define-values (x y) (at x0 y0)) (post! (host-pointer gw 'pointer-move x y #f 0 (mods c))))
+  (define motion (gtk_event_controller_motion_new))
+  (connect! motion "enter" xy-type move)
+  (connect! motion "motion" xy-type move)
+  (connect! motion "leave" void-type (lambda (c data) (post! (host-pointer gw 'pointer-leave 0 0 #f 0 '()))))
+  (gtk_widget_add_controller area motion)
+  (define click (gtk_gesture_click_new))
+  (gtk_gesture_single_set_button click 0)
+  (define (button-of g) (case (gtk_gesture_single_get_current_button g) [(1) 'left] [(2) 'middle] [(3) 'right] [else 'left]))
+  (connect! click "pressed" click-type
+            (lambda (g n x0 y0 data)
+              (press!)
+              (define-values (x y) (at x0 y0))
+              (post! (host-pointer gw 'pointer-down x y (button-of g) n (mods g)))))
+  (connect! click "released" click-type
+            (lambda (g n x0 y0 data)
+              (define-values (x y) (at x0 y0))
+              (post! (host-pointer gw 'pointer-up x y (button-of g) n (mods g)))))
+  (gtk_widget_add_controller area click)
+  (define scroll (gtk_event_controller_scroll_new GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES))
+  (connect! scroll "scroll" scroll-type
+            (lambda (c dx dy data)
+              ;; a wheel's deltas are notches, a touchpad's are pixels (GTK 4.8 and later say which)
+              (define pixels? (and gtk_event_controller_scroll_get_unit
+                                   (= (gtk_event_controller_scroll_get_unit c) GDK_SCROLL_UNIT_SURFACE)))
+              (define (steps v) (if pixels? (/ v wheel-step) (* v wheel-notch)))
+              (post! (host-wheel gw (car last-xy) (cdr last-xy) (steps dx) (steps dy) (mods c)))
+              #t))
+  (gtk_widget_add_controller area scroll))
+
+;; From the window to a popup of it GTK says leave and then enter: a leave with a move of the same window's after it is none.
+(define (without-crossings q)
+  (let loop ([q q])
+    (cond
+      [(null? q) '()]
+      [(and (leaves? (car q)) (for/or ([e (in-list (cdr q))]) (moves? e (host-pointer-window (car q))))) (loop (cdr q))]
+      [else (cons (car q) (loop (cdr q)))])))
+(define (leaves? e) (and (host-pointer? e) (eq? (host-pointer-type e) 'pointer-leave)))
+(define (moves? e w) (and (host-pointer? e) (eq? (host-pointer-type e) 'pointer-move) (eq? (host-pointer-window e) w)))
+
+;; ---- popups ---------------------------------------------------------------------------------------
+;; A GtkPopover without its look, its arrow and its own idea of when to close. GDK places it, on Wayland the compositor,
+;; by popup-position's rules: flip, then slide. Its parent is the window and not the drawing area: what a popover hears,
+;; its parents hear too, and the area would hear each press twice.
+(struct gpop (window popover area store [at #:mutable] [open? #:mutable] callbacks) #:authentic)
+(define (gtk-window-popup-widgets gw) (map gpop-popover (gwin-popups gw)))
+
+(define (strip-popovers!)
+  (define css (gtk_css_provider_new))
+  (gtk_css_provider_load_from_data css #"popover.rally-popup, popover.rally-popup > contents { background: none; border: none; box-shadow: none; outline: none; border-radius: 0; padding: 0; margin: 0; min-width: 0; min-height: 0; }")
+  (gtk_style_context_add_provider_for_display (gdk_display_get_default) css GTK_STYLE_PROVIDER_PRIORITY_USER)
+  (g_object_unref css))
+
+(define (popup-room gw)
+  (define r (placement-screen (window-place gw)))
+  (values (rect-w r) (rect-h r)))
+
+(define (popup-open! gw anchor w h placement direction)
+  (define callbacks (box '()))
+  (parameterize ([current-keep callbacks])
+    (call-as-atomic
+     (lambda ()
+       (define popover (gtk_popover_new))
+       (define area (gtk_drawing_area_new))
+       (define p (gpop gw popover area (new-store CAIRO_FORMAT_ARGB32) '(0 . 0) #t callbacks))
+       (gtk_widget_add_css_class popover "rally-popup")
+       (gtk_popover_set_autohide popover #f)
+       (gtk_popover_set_has_arrow popover #f)
+       (gtk_widget_set_can_focus popover #f)
+       (gtk_popover_set_child popover area)
+       (gtk_drawing_area_set_draw_func
+        area (cb (lambda (a cr cw ch data) (when (store-surface (gpop-store p)) (draw-store (gpop-store p) cr))) draw-type) #f #f)
+       (hear-pointer! gw area (lambda () (values (car (gpop-at p)) (cdr (gpop-at p)))) void)
+       (connect! popover "closed" closed-type (lambda (w data) (when (gpop-open? p) (post! (host-popups-dismissed gw)))))
+       (gtk_widget_set_parent popover (gwin-window gw))
+       (set-gwin-popups! gw (cons p (gwin-popups gw)))
+       (aim! p anchor w h placement direction)
+       (gtk_popover_popup popover)
+       (note-place! p)
+       (define s (gtk_native_get_surface popover))
+       ;; the compositor may move it later, as when the window goes to another display
+       (when s
+         (connect! s "layout" layout-type
+                   (lambda (s w h data)
+                     (when (gpop-open? p)
+                       (define was (gpop-at p))
+                       (note-place! p)
+                       (unless (equal? was (gpop-at p)) (post! (host-popup-moved gw)))))))
+       p))))
+(define (popup-place! p anchor w h placement direction)
+  (call-as-atomic (lambda ()
+                    (aim! p anchor w h placement direction)
+                    (gtk_popover_present (gpop-popover p))
+                    (note-place! p))))
+
+;; Tells GTK where the popup goes and how large it is.
+(define (aim! p anchor w h placement direction)
+  (define gw (gpop-window p)) (define popover (gpop-popover p))
+  (define rtl? (eq? direction 'rtl))
+  (define-values (left top) (gtk_widget_compute_point (gwin-area gw) (gwin-window gw)))
+  ;; a rectangle has at least one point's extent: for a pointer, the point whose corner is the pointer's
+  (define-values (x y aw ah)
+    (if (eq? placement 'pointer)
+        (values (- (rect-x anchor) (if rtl? 1 0)) (- (rect-y anchor) 1) 1 1)
+        (values (rect-x anchor) (rect-y anchor) (rect-w anchor) (rect-h anchor))))
+  (gtk_widget_set_size_request (gpop-area p) (exact-ceiling w) (exact-ceiling h))
+  (gtk_popover_set_pointing_to popover (make-GdkRectangle (exact-round (+ left x)) (exact-round (+ top y))
+                                                          (max 1 (exact-round aw)) (max 1 (exact-round ah))))
+  (gtk_popover_set_position popover (cond [(not (eq? placement 'right)) GTK_POS_BOTTOM] [rtl? GTK_POS_LEFT] [else GTK_POS_RIGHT]))
+  (gtk_widget_set_halign popover (if rtl? GTK_ALIGN_END GTK_ALIGN_START))
+  (gtk_widget_set_valign popover GTK_ALIGN_START))
+;; Where GDK put it, in the window's content.
+(define (note-place! p)
+  (define gw (gpop-window p)) (define popover (gpop-popover p))
+  (define s (gtk_native_get_surface popover))
+  (when s
+    (define-values (left top) (gtk_widget_compute_point (gwin-area gw) (gwin-window gw)))
+    (define-values (sx sy) (gtk_native_get_surface_transform (gwin-window gw)))
+    (define-values (px py) (gtk_native_get_surface_transform popover))
+    (set-gpop-at! p (cons (- (+ (gdk_popup_get_position_x s) px) sx left) (- (+ (gdk_popup_get_position_y s) py) sy top)))))
+
+(define (popup-present! p bm damage)
+  (when (gpop-open? p) (keep-frame! (gpop-store p) (gpop-area p) bm damage)))
+(define (popup-close! p)
+  (when (gpop-open? p)
+    (set-gpop-open?! p #f)
+    (define gw (gpop-window p))
+    (set-gwin-popups! gw (remq p (gwin-popups gw)))
+    (call-as-atomic (lambda ()
+                      (gtk_popover_popdown (gpop-popover p))
+                      (gtk_widget_unparent (gpop-popover p))))
+    (free-store! (gpop-store p))
+    (set! retired (cons (gpop-callbacks p) retired))))
 
 ;; GTK's modal window takes the input of every window in its group, and all are in one until told: the two get a group of
 ;; their own, or the owner's when it has one, so other windows of the program go on.
@@ -346,39 +473,48 @@
   (define w (gtk_widget_get_width (gwin-area gw))) (define h (gtk_widget_get_height (gwin-area gw)))
   (if (and (positive? w) (positive? h)) (values w h) (values (gwin-w gw) (gwin-h gw))))
 
-;; Copies the damaged part of bm (racket/draw, at scale s) into the window's own surface.
 (define (present! gw bm damage)
-  (unless (gwin-closed? gw)
-    (define s (send bm get-backing-scale))
-    (define pw (send bm get-width)) (define ph (send bm get-height))
-    (define dw (exact-ceiling (* pw s))) (define dh (exact-ceiling (* ph s)))
-    (define src (send bm get-handle))
-    (start-atomic)
-    (define whole?
-      (cond [(and (gwin-surface gw) (= dw (gwin-pw gw)) (= dh (gwin-ph gw)) (= s (gwin-s gw))) #f]
-            [else
-             (when (gwin-surface gw) (cairo_surface_destroy (gwin-surface gw)))
-             (set-gwin-surface! gw (cairo_image_surface_create CAIRO_FORMAT_RGB24 dw dh))
-             (set-gwin-pw! gw dw) (set-gwin-ph! gw dh) (set-gwin-s! gw s)
-             #t]))
-    (cairo_surface_flush src)
-    (define cr (cairo_create (gwin-surface gw)))
-    (define-values (ds _y) (cairo_surface_get_device_scale src))
-    ;; user space = the source's own units, so the source's pixels land 1:1 on ours
-    (cairo_scale cr ds ds)
-    (cairo_set_operator cr CAIRO_OPERATOR_SOURCE)
-    (cairo_set_source_surface cr src 0.0 0.0)
-    (cairo_pattern_set_filter (cairo_get_source cr) CAIRO_FILTER_NEAREST)
-    (define k (/ s ds))
-    (for ([d (in-list (if whole? (list (rect 0 0 pw ph)) damage))])
-      (define x0 (floor (* (rect-x d) s))) (define y0 (floor (* (rect-y d) s)))
-      (define x1 (ceiling (* (+ (rect-x d) (rect-w d)) s))) (define y1 (ceiling (* (+ (rect-y d) (rect-h d)) s)))
-      (cairo_rectangle cr (exact->inexact (/ x0 ds)) (exact->inexact (/ y0 ds))
-                       (exact->inexact (/ (- x1 x0) ds)) (exact->inexact (/ (- y1 y0) ds))))
-    (cairo_fill cr)
-    (cairo_destroy cr)
-    (gtk_widget_queue_draw (gwin-area gw))
-    (end-atomic)))
+  (unless (gwin-closed? gw) (keep-frame! (gwin-store gw) (gwin-area gw) bm damage)))
+(define (draw-store st cr)
+  (cairo_save cr)
+  (cairo_scale cr (/ 1.0 (store-s st)) (/ 1.0 (store-s st)))
+  (cairo_set_source_surface cr (store-surface st) 0.0 0.0)
+  (cairo_paint cr)
+  (cairo_restore cr))
+(define (free-store! st)
+  (when (store-surface st) (cairo_surface_destroy (store-surface st)) (set-store-surface! st #f)))
+;; Copies the damaged part of bm (racket/draw, at its scale) into st, and has area drawn again.
+(define (keep-frame! st area bm damage)
+  (define s (send bm get-backing-scale))
+  (define pw (send bm get-width)) (define ph (send bm get-height))
+  (define dw (exact-ceiling (* pw s))) (define dh (exact-ceiling (* ph s)))
+  (define src (send bm get-handle))
+  (start-atomic)
+  (define whole?
+    (cond [(and (store-surface st) (= dw (store-pw st)) (= dh (store-ph st)) (= s (store-s st))) #f]
+          [else
+           (free-store! st)
+           (set-store-surface! st (cairo_image_surface_create (store-format st) dw dh))
+           (set-store-pw! st dw) (set-store-ph! st dh) (set-store-s! st s)
+           #t]))
+  (cairo_surface_flush src)
+  (define cr (cairo_create (store-surface st)))
+  (define-values (ds _y) (cairo_surface_get_device_scale src))
+  ;; user space = the source's own units, so the source's pixels land 1:1 on ours
+  (cairo_scale cr ds ds)
+  (cairo_set_operator cr CAIRO_OPERATOR_SOURCE)
+  (cairo_set_source_surface cr src 0.0 0.0)
+  (cairo_pattern_set_filter (cairo_get_source cr) CAIRO_FILTER_NEAREST)
+  (define k (/ s ds))
+  (for ([d (in-list (if whole? (list (rect 0 0 pw ph)) damage))])
+    (define x0 (floor (* (rect-x d) s))) (define y0 (floor (* (rect-y d) s)))
+    (define x1 (ceiling (* (+ (rect-x d) (rect-w d)) s))) (define y1 (ceiling (* (+ (rect-y d) (rect-h d)) s)))
+    (cairo_rectangle cr (exact->inexact (/ x0 ds)) (exact->inexact (/ y0 ds))
+                     (exact->inexact (/ (- x1 x0) ds)) (exact->inexact (/ (- y1 y0) ds))))
+  (cairo_fill cr)
+  (cairo_destroy cr)
+  (gtk_widget_queue_draw area)
+  (end-atomic))
 
 (define (request-frame! gw)
   (unless (gwin-closed? gw)
@@ -389,6 +525,7 @@
 
 (define (close! gw)
   (unless (gwin-closed? gw)
+    (for ([p (in-list (gwin-popups gw))]) (popup-close! p))
     (set-gwin-closed?! gw #t)
     (call-as-atomic (lambda ()
                       ;; a frame asked for and not yet due would call a tick callback that is gone
@@ -398,7 +535,7 @@
                       (gtk_im_context_set_client_widget (gwin-im gw) #f)
                       (gtk_window_destroy (gwin-window gw))
                       (g_object_unref (gwin-im gw))))
-    (when (gwin-surface gw) (cairo_surface_destroy (gwin-surface gw)) (set-gwin-surface! gw #f))
+    (free-store! (gwin-store gw))
     (set! bridges (filter (lambda (b) (not (eq? (car b) gw))) bridges))
     ;; GTK drops its handlers with the widgets, but what holds a widget a little longer (its frame
     ;; clock, a running animation) may still call one: they go after the next pump
@@ -644,7 +781,7 @@
              (define q (reverse queue))
              (set! queue '())
              (for ([_ (in-list q)]) (semaphore-try-wait? queue-sema))
-             q)
+             (without-crossings q))
            open-window present! window-size scale-of
            (lambda (gw s) (call-as-atomic (lambda () (gtk_window_set_title (gwin-window gw) s))))
            close! request-frame! set-input-rect! set-input-enabled!
@@ -658,6 +795,11 @@
            ;; cursor.rkt's names are CSS's, which are GTK's
            (lambda (gw shape)
              (unless (gwin-closed? gw)
-               (call-as-atomic (lambda () (gtk_widget_set_cursor_from_name (gwin-area gw) (symbol->string shape))))))
+               (call-as-atomic (lambda ()
+                                 (for ([area (in-list (cons (gwin-area gw) (map gpop-area (gwin-popups gw))))])
+                                   (gtk_widget_set_cursor_from_name area (symbol->string shape)))))))
            request-clipboard-text!
-           window-place to-front! #f #f resize!))
+           window-place to-front!
+           (popup-surfaces popup-room popup-open! popup-place! (lambda (p) (values (car (gpop-at p)) (cdr (gpop-at p))))
+                           popup-present! popup-close!)
+           #f #f resize!))

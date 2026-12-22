@@ -20,6 +20,10 @@
 ;;   A window has no frame, and one with no place opens in the middle of the first display. 'resize! keeps to the
 ;;   smallest size, as a person's resizing does.
 ;;   #:edited-mark?: whether it has a mark of its own for unsaved changes (default #f, so the title has it)
+;;            (control 'popups h)     its open popups, oldest first; 'presents takes one of them too
+;;            (control 'popup-place p) (list x y w h), in the window's points
+;;   #:popups?: whether it has popups of its own, placed in the work area of the window's display; default #f, so that a
+;;   program's tests see menus in the window
 ;;   #:screens: the displays (screens answers them); default one 1440 x 900 display
 ;;   current-file-choice: what a file dialog answers, a procedure
 ;;       (mode title directory name filters multiple? -> (listof path-string) or #f); default: cancelled
@@ -30,7 +34,7 @@
 (provide current-file-choice current-choice-answer
          (contract-out
           [make-test-backend (->* () (#:scale (and/c real? positive?) #:appearance (or/c 'light 'dark)
-                                  #:accessibility? boolean? #:screens (listof host-screen?) #:edited-mark? boolean?)
+                                  #:accessibility? boolean? #:screens (listof host-screen?) #:popups? boolean? #:edited-mark? boolean?)
                                   (values backend? procedure?))]))
 
 (struct twin (id [title #:mutable] [w #:mutable] [h #:mutable] [scale #:mutable] [presents #:mutable]
@@ -38,12 +42,16 @@
               options [x #:mutable] [y #:mutable] [screen #:mutable] [maximized? #:mutable]
               [edited? #:auto #:mutable] [file #:auto #:mutable]) #:transparent)
 
+;; An open popup: its window, and the arguments that placed it.
+(struct pop (window [asked #:mutable] [presents #:mutable]))
+
 ;; The newest records only, so a long test holds no growing history.
 (define (keep-recent l) (if (> (length l) 64) (take l 64) l))
 
 (define (make-test-backend #:scale [scale0 1] #:appearance [mode 'light] #:accessibility? [a11y? #t]
                            #:screens [screens (list (host-screen 0 0 1440 900 scale0 (rect 0 0 1440 900)))]
-                           #:edited-mark? [mark? #f])
+                           #:popups? [popups? #f] #:edited-mark? [mark? #f])
+  (define pops '())   ; the open popups, oldest first
   (define queue '())
   (define sema (make-semaphore 0))
   (define wins '())
@@ -70,6 +78,21 @@
     (unless (eq? on? (twin-maximized? t))
       (set-twin-maximized?! t on?)
       (if on? (fill! t (rect-w work) (rect-h work)) (go-back! t))))
+  ;; what is free of t's display, in t's own points
+  (define (room-around t)
+    (define work (host-screen-work (list-ref screens (twin-screen t))))
+    (rect-translate work (- (or (twin-x t) 0)) (- (or (twin-y t) 0))))
+  (define (pop-place p)
+    (define-values (anchor w h placement direction) (apply values (pop-asked p)))
+    (define-values (x y) (popup-position anchor w h (room-around (pop-window p)) #:placement placement #:direction direction))
+    (list x y w h))
+  (define surfaces
+    (popup-surfaces (lambda (t) (define r (room-around t)) (values (rect-w r) (rect-h r)))
+                    (lambda (t . asked) (define p (pop t asked '())) (set! pops (append pops (list p))) p)
+                    (lambda (p . asked) (set-pop-asked! p asked))
+                    (lambda (p) (define at (pop-place p)) (values (car at) (cadr at)))
+                    (lambda (p bm damage) (set-pop-presents! p (keep-recent (cons (list bm damage) (pop-presents p)))))
+                    (lambda (p) (set! pops (remq p pops)))))
   (define (post! e) (set! queue (append queue (list e))) (semaphore-post sema))
   (define b
     (backend 'test void
@@ -91,7 +114,7 @@
              (lambda (t) (values (twin-w t) (twin-h t)))
              twin-scale
              set-twin-title!
-             (lambda (t) (set-twin-closed?! t #t))
+             (lambda (t) (set-twin-closed?! t #t) (set! pops (filter (lambda (p) (not (eq? (pop-window p) t))) pops)))
              (lambda (t) (post! (host-frame t)))
              void void void
              (lambda (t full)
@@ -120,6 +143,7 @@
                           (twin-x t) (twin-y t) (car size) (cdr size)
                           (cond [(twin-fullscreen t) 'fullscreen] [(twin-maximized? t) 'maximized] [else 'normal])))
              (lambda (t) (set! order (cons t (remq t order))) (post! (host-focus t #t)))
+             (and popups? surfaces)
              (and mark? set-twin-edited?!)
              set-twin-file!
              ;; the corner stays where the window has room
@@ -135,7 +159,9 @@
       [(post!) (post! (car args))]
       [(close!) (post! (host-close (car args)))]
       [(windows) (filter (lambda (t) (not (twin-closed? t))) wins)]
-      [(presents) (twin-presents (car args))]
+      [(presents) (if (pop? (car args)) (pop-presents (car args)) (twin-presents (car args)))]
+      [(popups) (filter (lambda (p) (eq? (pop-window p) (car args))) pops)]
+      [(popup-place) (pop-place (car args))]
       [(title) (twin-title (car args))]
       [(edited?) (twin-edited? (car args))]
       [(file) (twin-file (car args))]

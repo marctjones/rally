@@ -65,7 +65,7 @@
 ;;   watch-properties!                                 runs a procedure after a change of an element's own properties
 ;;   run-callback!                                     calls what a callback property holds, through the invoker
 ;;   element-children  append-child!  remove-child!  element-ancestors  element-root
-;;   add-state!  remove-state!  has-state?               'hover 'pressed 'focused 'disabled 'checked ...
+;;   add-state!  remove-state!  has-state?               'hover 'pressed 'focused 'focus-visible 'disabled 'checked ...
 ;;   carry-state!  own-signal!                           the person's state, from an element to the one made in its place
 ;;   while-attached!                                     threads and subscriptions that live while el is in a root
 ;;   invalidate!                                         flags: 'measure 'arrange 'paint 'accessibility 'style
@@ -73,7 +73,7 @@
 ;; Each element has a process-unique id, also its accessibility node id, and a key for the view
 ;; layer's matching. The tree belongs to the interface thread.
 (require racket/list racket/string racket/contract/base (for-syntax racket/base racket/syntax)
-         "../property.rkt" "../geom.rkt" "../cursor.rkt" (only-in "../drag.rkt" drag? drop-target?) (only-in "../theme.rkt" theme?) "../signal.rkt" "../invoker.rkt" "../action.rkt" "../semantics.rkt" "constructor.rkt")
+         "../property.rkt" "../geom.rkt" "../cursor.rkt" (only-in "../drag.rkt" drag? drop-target?) (only-in "../theme.rkt" theme?) "../signal.rkt" "../invoker.rkt" "../action.rkt" (only-in "../keys.rkt" key-spec/c) "../semantics.rkt" "constructor.rkt")
 (provide define-element properties (struct-out element-type-struct) base-type element-types run-callback!
          current-live-redefinition? element-type-replaced? refresh-type! set-element-made-hook! carry-state! own-signal!
          element? element-id (rename-out [type-of element-type]) element-key set-element-key! element-parent element-children
@@ -92,7 +92,7 @@
          element-boundary? set-element-boundary?! element-clips? element-clip-rect set-element-clip-rect! element-damage-bounds element-clip-bounds element-shown?
          element-focusable? element-visible? element-enabled? element-style-states (struct-out focus-in)
          make-element bind-property! check-bound-values? element-binding set-uncontrolled! fresh-element-id
-         size/c takes/c key-spec/c element-constructor-of element-in-flow?
+         size/c takes/c element-constructor-of element-in-flow?
          (rename-out [make-inputs inputs]) checked-inputs inputs? (rename-out [inputs-type-now inputs-type]) inputs-key inputs-arguments inputs-children
          inputs-with-key same-inputs? inputs->element update-element! update-arguments! element-inputs)
 
@@ -153,11 +153,6 @@
 
 ;; Contracts the properties share.
 (define size/c (or/c #f (>=/c 0)))
-;; A key binding's key: a char or a symbol, or a list of modifiers, in any order, ending in one (keys.rkt says
-;; which key each stands for). A key that is not last, or a modifier that is none of the four, is refused here,
-;; where it is written, not left never to match (rally #163).
-(define key-spec/c
-  (or/c char? symbol? (*list/c (or/c 'shift 'control 'alt 'meta) (or/c char? symbol?))))
 
 ;; Every element's properties.
 (define base-properties
@@ -177,7 +172,7 @@
          [row-span 1 measure #:contract exact-positive-integer?]
          [column-span 1 measure #:contract exact-positive-integer?]
          ;; keys: key bindings in this subtree, a hash from a key (a char or a symbol, or a list of
-         ;; modifiers ending in one: '(shift tab)) to an action (or a plain thunk). A key the focused
+         ;; modifiers ending in one: '(shift tab), keys.rkt) to an action (or a plain thunk). A key the focused
          ;; element does not use goes up its ancestors, and the nearest binding that is enabled runs.
          [keys (hash) #:contract (hash/c key-spec/c (takes/c (-> any)) #:flat? #t)]
          ;; a string shown after the pointer rests on the element; the element's context menu: a list
@@ -346,7 +341,7 @@
 (define no-bounds (rect 0 0 0 0))
 (define (seteq*) '())
 
-;; The constructor: keywords set properties, positional arguments are children (#f dropped), and a
+;; The constructor: keywords set properties, positional arguments are children (#f dropped, a list taken apart), and a
 ;; non-element first argument sets the type's content property. It accepts exactly the type's
 ;; properties as keywords (plus #:key), so procedure-keywords lists them and Racket rejects any other
 ;; at the call; each value, or a signal's current value, is checked against its property's
@@ -373,11 +368,13 @@
                 (set-local! el (element-type-content c) (car args)))
             (cdr args)]
            [else args]))
-       (for ([ch (in-list rest)] #:when ch)
+       (for ([ch (in-list (flatten rest))] #:when ch)
          (unless (element? ch) (raise-argument-error (element-type-name c) "element?" ch))
          (add-child! (element-type-name c) el ch))
        el)))
   (element-constructor-of (element-type-name c) proc c))
+;; What may stand among an element's children: #f is none, and a list is the children in it (rally #289).
+(define child/c (flat-rec-contract child/c #f element? (listof child/c)))
 ;; A constructor of elements of type c, or of what a control makes of one: without the properties named in `without`,
 ;; with `own`, properties of its own that go before the type's.
 (define (element-constructor-of name proc c #:own [own '()] #:without [without '()]
@@ -385,15 +382,14 @@
                                 #:result [result (flat-named-contract (string->symbol (format "~a?" (element-type-name c))) (lambda (v) (element-is? v c)))])
   (define hidden (append without (map property-spec-name own)))
   (define its (for/list ([p (in-list (type-properties c))] #:unless (memq (property-spec-name p) hidden)) p))
-  (define kid/c (or/c #f element?))
   (define content (let ([n (element-type-content c)]) (and n (null? own) (not (memq n without)) (type-property c n))))
   (make-constructor name proc (append own its)
                     #:own (if (null? own) (filter (lambda (p) (not (hash-ref (element-type-props base-type) (property-spec-name p) #f))) its) own)
                     #:result result
                     #:rest (cond [rest rest]
                                  [(pair? own) (listof any/c)]
-                                 [content (or/c (listof kid/c) (cons/c (or/c signal? (property-spec-contract content)) (listof kid/c)))]
-                                 [else (listof kid/c)])))
+                                 [content (or/c (listof child/c) (cons/c (or/c signal? (property-spec-contract content)) (listof child/c)))]
+                                 [else (listof child/c)])))
 
 ;; A property that follows a signal: its local value is the signal's, now and after
 ;; each change. Binding is one way, as in gui-easy: data flows down, and a control reports a change
@@ -413,7 +409,7 @@
           [else signal-drop]))
   (link! el name
          (lambda ()
-           (begin0 (signal-observe! o follow!)
+           (begin0 (signal-observe-weakly! o follow!)
                    (invoke-callback (lambda ()
                                       (define v (signal-peek o))
                                       (unless (equal? v (hash-ref (element-locals el) name none)) (follow! v))))))))
@@ -775,7 +771,7 @@
 (struct inputs (type key arguments children))
 
 ;; (inputs type #:prop value ... child ...): takes what type's constructor takes, and checks as much,
-;; but makes nothing. A child is inputs or an element; #f is dropped.
+;; but makes nothing. A child is inputs or an element, #f is dropped and a list taken apart.
 (define make-inputs
   (make-keyword-procedure
    (lambda (kws vals c . args)
@@ -783,7 +779,7 @@
      (define content (element-type-content c))
      (define (child? v) (or (inputs? v) (element? v)))
      (define content? (and content (pair? args) (car args) (not (child? (car args)))))
-     (define kids (filter values (if content? (cdr args) args)))
+     (define kids (filter values (flatten (if content? (cdr args) args))))
      (define-values (key given)
        (for/fold ([key #f] [given (if content? (hasheq content (car args)) (hasheq))])
                  ([k (in-list kws)] [v (in-list vals)])

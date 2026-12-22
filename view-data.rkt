@@ -15,7 +15,7 @@
 ;; The keywords are read from the elements' property tables (private/view-kinds.rkt) while this module
 ;; compiles. When it runs no element module is instantiated, so a place that only describes views
 ;; loads no drawing library. Values are checked against the elements' contracts where the view is drawn.
-(require racket/contract/base "action.rkt" (only-in "icon.rkt" icon-name?) "private/view-values.rkt"
+(require racket/contract/base (only-in racket/list flatten) "action.rkt" (only-in "icon.rkt" icon-name?) "private/view-values.rkt"
          (for-syntax racket/base racket/syntax "private/view-kinds.rkt" "property.rkt"))
 (provide
  (contract-out
@@ -60,7 +60,7 @@
 (define (describe kind key names given children)
   (view-data kind key
              (for/hasheq ([n (in-list names)] [v (in-list given)] #:unless (eq? v unset)) (values n v))
-             (filter values children)))
+             (filter values (flatten children))))
 
 ;; One constructor for each kind, named kind/data: a keyword for each of its properties, its content
 ;; as an optional first argument, or its children as the rest.
@@ -85,7 +85,7 @@
                  (describe 'kind key '(#,content prop ...) (list content id ...) '())))]
           [else
            #`(begin
-               (provide (contract-out [name (->* () (#:key plain-data? dom ... ...) #:rest (listof (or/c #f view-data?)) view-data?)]))
+               (provide (contract-out [name (->* () (#:key plain-data? dom ... ...) #:rest (listof (or/c #f view-data? list?)) view-data?)]))
                (define (name #:key [key #f] arg ... ... . children)
                  (describe 'kind key '(prop ...) (list id ...) children)))]))))
   #`(begin #,@(map constructor view-kinds)))

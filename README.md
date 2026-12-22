@@ -42,6 +42,7 @@ write `rally/signal` where they write `"../../signal.rkt"`.
 ```sh
 racket demo/apps/notepad.rkt     # a text editor: files, find and replace, word wrap, zoom
 racket demo/apps/calculator.rkt  # a calculator: a grid of buttons over one pure function
+racket demo/apps/minesweeper.rkt # a game: an element of its own for the field, by mouse and by keyboard
 ```
 
 [demo/gallery.rkt](demo/gallery.rkt) has a page for each of Rally's main features. Each page can be used, checked and

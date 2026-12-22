@@ -1,7 +1,9 @@
 #lang racket/base
 ;; From a keystroke to the screen in the demo editor (demo/editor.rkt), on the host RALLY_HOST names (rally #125).
 ;;
-;;   RALLY_HOST=cocoa racket tools/editor-bench.rkt [--keys n] [--budget ms] [--report]
+;;   RALLY_HOST=cocoa RALLY_ON_SCREEN=1 racket tools/editor-bench.rkt [--keys n] [--budget ms] [--report]
+;;
+;; With RALLY_HIDDEN=1 nothing shows on a Mac's screen.
 ;;
 ;; The editor's whole window, 1000 x 700 points, with line numbers, syntax styles, a status bar that follows the caret,
 ;; and its menu bar. Each scenario types into a text, a new line now and then, after 30 keys to warm up:
@@ -17,7 +19,8 @@
 ;; of any is over the budget, 16 ms unless --budget says otherwise; --report only prints.
 (require racket/cmdline racket/format racket/list racket/string
          "../demo/editor.rkt" "../element.rkt" "../root.rkt" "../signal.rkt" "../text-decoration.rkt" "../text-lib.rkt"
-         "../elements/text-view.rkt" "../theme/default.rkt" "../host/window.rkt")
+         "../elements/text-view.rkt" "../theme/default.rkt" "../host/window.rkt" "../tests/on-screen.rkt")
+(when (eq? (current-host) 'cocoa) (unless (on-screen? "editor-bench") (exit 0)))
 
 (define keys 200) (define budget 16) (define report-only? #f)
 (command-line #:program "editor-bench"
