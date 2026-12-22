@@ -2,7 +2,7 @@
 ;; The scroll bar of a list or a tree (rally #312), the one the scroll area, the text view and the grid use
 ;; (private/scroll-bar.rkt), over rows of one height and of several. Headless.
 (require rackunit racket/list
-         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" "../item-source.rkt" "../drag.rkt" "../controls/simple.rkt"
+         "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" "../item-source.rkt" "../drag.rkt" "../controls/simple.rkt"
          "../elements/list-view.rkt" "../private/display-list.rkt" "../theme/default.rkt" "../host/headless.rkt")
 
 (define (tall i) (+ 20 (* 10 (modulo i 3))))
