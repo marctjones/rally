@@ -20,7 +20,9 @@
           [draw-slider* (->* (gfx? rect? (real-in 0 1) (and/c hash? immutable?) (and/c hash? immutable?) (and/c hash? immutable?))
                              (#:horizontal? any/c #:from-end? any/c) any)]))
 
-(define thumb 16)
+;; The thumb is as big as its part's control-height, which a theme sets by its metric mark-size.
+(define (thumb-of look) (look-ref look 'control-height))
+(define (thumb-size el) (thumb-of (element-look el 'thumb)))
 (define line 4)
 (define length-at-least 160)
 
@@ -40,13 +42,13 @@
 ;; ---- the pointer ------------------------------------------------------------------------------------
 
 ;; The thumb's middle goes from the first to the second of these along the slider.
-(define (travel extent) (values (+ focus-margin (/ thumb 2)) (max (+ focus-margin (/ thumb 2)) (- extent focus-margin (/ thumb 2)))))
+(define (travel extent thumb) (values (+ focus-margin (/ thumb 2)) (max (+ focus-margin (/ thumb 2)) (- extent focus-margin (/ thumb 2)))))
 (define (along el e) (if (h? el) (event-x e) (event-y e)))
 (define (extent el) (let ([b (element-bounds el)]) (if (h? el) (rect-w b) (rect-h b))))
 (define (place f a b end?) (+ a (* (if end? (- 1 f) f) (- b a))))
-(define (middle el) (define-values (a b) (travel (extent el))) (place (fraction el) a b (from-end? el)))
+(define (middle el) (define-values (a b) (travel (extent el) (thumb-size el))) (place (fraction el) a b (from-end? el)))
 (define (move-to! el at)
-  (define-values (a b) (travel (extent el)))
+  (define-values (a b) (travel (extent el) (thumb-size el)))
   (define-values (lo hi step) (limits el))
   (define f (if (> b a) (max 0 (min 1 (/ (- at a) (- b a)))) 0))
   (set-value! el (range-at lo hi step (if (from-end? el) (- 1 f) f))))
@@ -59,7 +61,7 @@
         (claim-press! el)
         ;; a press on the thumb takes hold of it where it is; one on the track brings it there
         (define off (- (middle el) (along el e)))
-        (define held (if (<= (abs off) (/ thumb 2)) off 0))
+        (define held (if (<= (abs off) (/ (thumb-size el) 2)) off 0))
         (hash-set! (element-data el) 'held held)
         (move-to! el (+ (along el e) held)) #t]
        [else #f])]
@@ -83,7 +85,8 @@
 ;; box: the slider's own rectangle, the thumb a fraction f of the way along it.
 (define (draw-slider* g box f track fill knob #:horizontal? [horizontal? #t] #:from-end? [from-end? #f])
   (define-values (x y w h) (values (rect-x box) (rect-y box) (rect-w box) (rect-h box)))
-  (define-values (a b) (travel (if horizontal? w h)))
+  (define thumb (thumb-of knob))
+  (define-values (a b) (travel (if horizontal? w h) thumb))
   (define at (round (place f a b from-end?)))
   (define across (floor (/ (if horizontal? h w) 2)))
   (define (bar look from to)
@@ -109,7 +112,7 @@
                               [format #f accessibility #:contract (or/c #f (takes/c (-> rational? string?)))]
                               [on-change #f #:contract (or/c #f (takes/c (-> rational? any)))]))
   #:intrinsic (lambda (el)
-                (define across (+ thumb (* 2 focus-margin)))
+                (define across (+ (thumb-size el) (* 2 focus-margin)))
                 (define along (+ length-at-least (* 2 focus-margin)))
                 (if (h? el) (size along across) (size across along)))
   #:paint (lambda (el g w h)
