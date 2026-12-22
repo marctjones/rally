@@ -22,7 +22,8 @@
 
 ;; ---- fonts ----------------------------------------------------------------------------------------
 
-;; the families that stand for a kind here
+;; The families that stand for a kind here. The Mac's interface font has this name for CoreText alone; it is San Francisco,
+;; at the optical size and weight asked for, and no family list has it.
 (define (kind-names kind)
   (define-values (system monospace serif sans)
     (case (system-type)
