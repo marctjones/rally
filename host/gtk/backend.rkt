@@ -325,14 +325,26 @@
               (compose! s start len)))
   (connect! im "preedit-end" void-type (lambda (ctx data) (compose! "" 0 0)))
   (define focus (gtk_event_controller_focus_new))
-  (connect! focus "enter" void-type (lambda (c data) (when (gwin-input? gw) (gtk_im_context_focus_in im)) (post! (host-focus gw #t)) (let ([a (bridge-of gw)]) (when a (accesskit-set-window-focused! a #t)))))
-  (connect! focus "leave" void-type (lambda (c data) (when (gwin-input? gw) (gtk_im_context_focus_out im)) (post! (host-focus gw #f)) (let ([a (bridge-of gw)]) (when a (accesskit-set-window-focused! a #f)))))
+  (connect! focus "enter" void-type (lambda (c data) (when (gwin-input? gw) (gtk_im_context_focus_in im))))
+  (connect! focus "leave" void-type (lambda (c data) (when (gwin-input? gw) (gtk_im_context_focus_out im))))
   (gtk_widget_add_controller area focus)
 
   (present-window! win)
   (define ns (gtk_native_get_surface (gtk_widget_get_native area)))
   (set-gwin-native-surface! gw ns)
   (when ns
+    ;; Whether the desktop calls the window the active one. GTK's own word for it follows the keyboard, which a tablet may
+    ;; not have, and the area has the focus of its window from the start, active or not.
+    (define active? #f)
+    (define (look-at-state!)
+      (define now? (positive? (bitwise-and (gdk_toplevel_get_state ns) GDK_TOPLEVEL_STATE_FOCUSED)))
+      (unless (eq? now? active?)
+        (set! active? now?)
+        (post! (host-focus gw now?))
+        (define a (bridge-of gw))
+        (when a (accesskit-set-window-focused! a now?))))
+    (connect! ns "notify::state" notify-type (lambda (o p data) (look-at-state!)))
+    (look-at-state!)
     (connect! ns "notify::scale" notify-type
               (lambda (o p data) (post! (host-resize gw (gwin-w gw) (gwin-h gw) (scale-of gw))))))
   (connect! area "notify::scale-factor" notify-type

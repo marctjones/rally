@@ -70,6 +70,8 @@
                                      (_pointer = #f) (_pointer = #f) -> _void -> least))
 (define-gtk gtk_window_set_child (_fun _pointer _pointer -> _void))
 (define-gtk gtk_window_present (_fun _pointer -> _void))
+(define-gtk gdk_toplevel_get_state (_fun _pointer -> _uint))
+(define GDK_TOPLEVEL_STATE_FOCUSED (arithmetic-shift 1 6))
 (define-gtk gtk_window_set_startup_id (_fun _pointer _string/utf-8 -> _void))
 (define-gtk gtk_window_destroy (_fun _pointer -> _void))
 (define-gtk gtk_drawing_area_new (_fun -> _pointer))
