@@ -9,12 +9,13 @@ drawn through racket/draw. It needs nothing from Rackmac. Breaking changes are f
 - `rally-text/` is the text model (racket/base only). `rally-platform/` is the OS services package.
 - Racket 9.3 is installed. Never build or install Racket.
 
-## Build and test only what changed
+## Build. Don't test.
 
 - `nice raco make -j 2 <the files you changed>`
-- When it compiles, merge it into `develop` and push, without running tests first. Tests never hold up a merge.
-- While writing code, running the one test file for that piece (`raco test <file>`) is fine if it's quick. Anything more
-  only when Marc asks, or for a merge to `main` or a release on his word.
+- Don't run tests or checks of any kind: no test files, suites, manual test, window checks, benchmarks or timings,
+  not even one quick one. This overrides the idiomatic-racket skill where it asks for `raco test` to pass.
+- When it compiles, merge into `develop` and push at once, and say that it wasn't tested.
+- Tests run only when Marc asks for them in words, or as part of a merge to `main` or a release on his word.
 - Tests never open a window on Marc's Mac. Never set `RALLY_ON_SCREEN` or `RALLY_HIDDEN`, unless he asks.
 - Don't build or test while an Excise performance test is running.
 

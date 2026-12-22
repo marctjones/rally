@@ -14,7 +14,6 @@
     "allow": [
       "Bash(nice raco make *)",
       "Bash(raco make *)",
-      "Bash(raco test *)",
       "Bash(git fetch *)",
       "Bash(git push origin claude/*)",
       "Bash(git push -u origin claude/*)",
