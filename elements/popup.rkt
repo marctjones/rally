@@ -37,6 +37,10 @@
   (when (and content (memq content (element-children el))) (remove-child! el content))
   (define want? (and (property el 'open?) (element-enabled? el) content r #t))
   (define shown (hash-ref (element-data el) 'shown #f))
+  ;; when el leaves the tree, what it shows goes too
+  (unless (hash-ref (element-data el) 'watched? #f)
+    (hash-set! (element-data el) 'watched? #t)
+    (while-attached! el (lambda () (lambda () (hide! el)))))
   ;; the content is outside the popup's part of the tree, so it is given the popup's theme, unless it has
   ;; one of its own, and again whenever that changes, which lays the popup out (#69)
   (when want?
@@ -65,9 +69,12 @@
                          #:focus (and (property el 'modal?)
                                       (findf element-focusable? (cons content (element-descendants content))))
                          #:on-dismiss (lambda () (dismissed! el)))]
-    [(and shown (not want?))
-     (hash-remove! (element-data el) 'shown)
-     (root-close-overlay! shown content)]))
+    [(and shown (not want?)) (hide! el)]))
+(define (hide! el)
+  (define shown (hash-ref (element-data el) 'shown #f))
+  (when shown
+    (hash-remove! (element-data el) 'shown)
+    (root-close-overlay! shown (hash-ref (element-data el) 'content))))
 
 (define (dismissed! el)
   (hash-remove! (element-data el) 'shown)

@@ -436,7 +436,11 @@
            (match (dock-node-at l path)
              [(app dock-tabs-panes '()) '()]
              [g (define el (strip-for d path))
-                (set-children! el (for/list ([p (in-list (dock-tabs-panes g))]) (tab-for d p)))
+                (define tabs (for/list ([p (in-list (dock-tabs-panes g))]) (tab-for d p)))
+                (for ([t (in-list tabs)])      ; one that comes from another strip leaves it
+                  (define from (element-parent t))
+                  (when (and from (not (eq? from el))) (remove-child! from t)))
+                (set-children! el tabs)
                 ;; which tab is selected is read from the layout: a new one is laid out and drawn again
                 (when changed?
                   (invalidate! el '(measure paint))

@@ -180,6 +180,7 @@
     (set-native-window-closed?! nw #t)
     (define s (native-window-session nw))
     (when s (detach-accessibility! s))
+    (root-close! (native-window-root nw))
     ((backend-window-close! (native-window-backend nw)) (native-window-handle nw))
     (hash-remove! windows (native-window-handle nw)))
   (void))

@@ -5,6 +5,7 @@
 ;; observer sees a half-updated tree.
 ;;
 ;;   (make-root el #:width w #:height h #:scale s #:theme t #:request-frame thunk)
+;;   root-close! r         the root is done with: its trees leave it, and what lives while attached ends
 ;;   root-resize!  root-frame! (-> damage rects)  root-paint!  root-needs-frame?
 ;;   root-pointer!  root-key!  root-focus!  root-focused  root-hovered  root-hit  focus-order
 ;;   element-root-of el -> the root el's tree is in, or #f (a tree no root holds)
@@ -51,6 +52,7 @@
                               #:theme (or/c #f theme/c) #:request-frame (-> any))
                   root?)]
   [root? (-> any/c boolean?)]
+  [root-close! (-> root? void?)]
   [root-element (-> root? element?)]
   [root-width (-> root? real/c)]
   [root-height (-> root? real/c)]
@@ -118,6 +120,7 @@
 
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void])
+  (check-free! 'make-root el)
   (define r (root el w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) '()))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
@@ -127,6 +130,7 @@
                          [(layout) (note-layout! r (car args))]
                          [(context) (hasheq 'theme (root-theme* r) 'scale (root-scale r))]
                          [(fire) (apply route! r args)]
+                         [(life) (put-off! r (lambda () (settle-life! (car args)))) (request)]
                          [(root) r])))
   (set-element-owner! el (root-owner r))
   (for ([e (in-list (cons el (element-descendants el)))]) (set-root-style-dirty! r (cons e (root-style-dirty r))))
@@ -234,7 +238,7 @@
         (when p (invalidate! p '(measure)))))))
 
 (define (root-needs-frame? r)
-  (or (root-layout? r) (pair? (root-boundaries r)) (pair? (root-style-dirty r)) (pair? (root-damage r)) (pair? (root-differing r))
+  (or (pair? (root-settling r)) (root-layout? r) (pair? (root-boundaries r)) (pair? (root-style-dirty r)) (pair? (root-damage r)) (pair? (root-differing r))
       (and (root-accessibility-dirty? r) (pair? (root-frame-hooks r)))))
 
 ;; Frame hooks: (hook r) runs at the end of each frame, after layout, so it sees final bounds
@@ -262,7 +266,15 @@
   (for ([t (in-list thunks)]) (t)))
 (define (element-after-layout! el proc)
   (define r (element-root-of el))
-  (when r (set-root-settling! r (cons proc (root-settling r)))))
+  (when r (put-off! r proc)))
+(define (put-off! r proc) (set-root-settling! r (cons proc (root-settling r))))
+
+;; For a host whose window closed. An element of r's may go into another root afterwards.
+(define (root-close! r)
+  (for ([el (in-list (cons (root-element r) (map overlay-element (root-overlays r))))]) (set-element-owner! el #f))
+  (set-root-overlays! r '())
+  (set-root-wakes! r (hasheq))
+  (settle! r))
 
 ;; One frame: styles, then layout, then the damage to repaint (surface coordinates), which it clears.
 (define (root-frame! r)
@@ -672,6 +684,7 @@
 ;; coordinates) by placement. focus: an element in it to focus, or #f.
 (define (root-open-overlay! r el x y #:on-dismiss [on-dismiss void] #:focus [focus #f]
                             #:anchor [anchor #f] #:placement [placement 'below] #:modal? [modal? #t])
+  (check-free! 'root-open-overlay! el)
   (set-element-owner! el (root-owner r))
   (set-root-overlays! r (cons (overlay el (or x 0) (or y 0) anchor placement modal? on-dismiss (root-focus r))
                               (root-overlays r)))
