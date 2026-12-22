@@ -65,7 +65,7 @@
 ;;   watch-properties!                                 runs a procedure after a change of an element's own properties
 ;;   run-callback!                                     calls what a callback property holds, through the invoker
 ;;   element-children  append-child!  remove-child!  element-ancestors  element-root
-;;   add-state!  remove-state!  has-state?               'hover 'pressed 'focused 'disabled 'checked ...
+;;   add-state!  remove-state!  has-state?               'hover 'pressed 'focused 'focus-visible 'disabled 'checked ...
 ;;   carry-state!  own-signal!                           the person's state, from an element to the one made in its place
 ;;   while-attached!                                     threads and subscriptions that live while el is in a root
 ;;   invalidate!                                         flags: 'measure 'arrange 'paint 'accessibility 'style
