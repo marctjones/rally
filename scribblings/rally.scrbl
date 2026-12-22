@@ -27,6 +27,7 @@
                      (only-in rally/menu-bar menu-command menu-command-shortcut menu-bar-command-for shortcut-key shortcut-mods menu-label-mnemonic-index bar-items-commands bar-items-flat menu-bar-commands action->command menu-command-ready? menu-bar-ready menu-command-check menu-bar* menu-bar*? menu-bar*-menus bar-menu* bar-menu*? bar-menu*-label bar-menu*-items menu-command* menu-command*? menu-command*-label menu-command*-action menu-command*-shortcuts menu-command*-enabled? menu-command*-checked? menu-command*-checkable? menu-command*-icon submenu* submenu*? submenu*-label submenu*-items submenu*-enabled? menu-label-text menu-label-mnemonic assign-mnemonics)
                      (only-in rally/host/window current-host current-event-wrapper set-event-wrapper! root-window-title)
                      (only-in rally/layout natural-size layouts-run)
+                     (only-in rally/drag arriving-drag-data drag-data-clip)
                      (only-in rally/root root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots set-context-menu-maker! root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
 
 @(define ev (make-base-eval))
@@ -444,7 +445,7 @@ its movements take, in milliseconds.}
                          [reduced-transparency? boolean?])
             #:transparent #:omit-constructor]{What a desktop says of how things look. @racket[accent] is the colour the person
 chose, as @racket["#RRGGBB"], and @racket[font-face] the name of the interface font; each is @racket[#f] where the desktop
-gives none that can be used. @racket[text-scale] is how much larger than usual text is to be. A program gets one from
+gives none that can be used, as macOS's font cannot when Rally draws with Cairo. @racket[text-scale] is how much larger than usual text is to be. A program gets one from
 @racket[system-appearance] or in @racket[#:follow-appearance] and mostly hands it to @racket[system-theme].
 
 What each desktop tells: macOS the scheme, the contrast, the accent, the motion and the transparency; GNOME and others with GTK all but the transparency; Windows
@@ -2342,7 +2343,7 @@ A list or another view that scrolls does so while a drag is held near its edge. 
 drag their selection and take text by themselves.
 
 A drag may leave the window, for another window of the program or for another application, and a target may be given text or files from
-one. Neither needs code of its own. Other applications see a drag's text and files; its @racket[value] goes only to the program's
+one. Neither needs code of its own. Other applications see a drag's text and files, or the forms of its @tech{clip}; its @racket[value] goes only to the program's
 own windows. What comes from another application is offered as a copy, and as a move only when the person holds the key for that,
 Command on macOS and Shift elsewhere, so that a drop never takes something away from where it was by accident. Under Wayland
 such a move may still give a copy.
@@ -2365,12 +2366,27 @@ Dragging is hard or impossible for some people, and a screen reader's user canno
 (drag! (find t #:name "Plum") (find t #:role 'button))
 (signal-ref basket)]
 
-@defproc[(drag-data [#:text text (or/c #f string?) #f] [#:files files (listof path-string?) '()] [#:value value any/c #f])
+@defproc[(drag-data [#:text text (or/c #f string?) #f] [#:files files (listof path-string?) '()]
+                    [#:clip clip (or/c #f clip?) #f] [#:value value any/c #f])
          drag-data?]{What is dragged, in one or more forms; at least one is needed. @racket[value] is any Racket value, for the
 program's own targets, and never leaves the program.}
 @deftogether[(@defproc[(drag-data? [v any/c]) boolean?] @defproc[(drag-data-text [d drag-data?]) (or/c #f string?)]
-              @defproc[(drag-data-files [d drag-data?]) (listof path-string?)]
-              @defproc[(drag-data-value [d drag-data?]) any/c])]{}
+              @defproc[(drag-data-files [d drag-data?]) (listof string?)]
+              @defproc[(drag-data-value [d drag-data?]) any/c])]{The parts that are at hand. The files are complete paths.}
+@defproc[(drag-data-forms [d drag-data?]) (listof clip-form/c)]{Every form of what is dragged, which is known at once, so
+@racket[#:over] decides by them. A drag of files that are not written yet has @racket['files] here and none in
+@racket[drag-data-files]: an attachment out of Mail, or a picture out of Photos.}
+@defproc[(request-drag-data [d drag-data?] [wanted (listof clip-form/c)] [on-answer (-> (or/c #f clip-form/c) any/c any)]
+                            [#:folder folder (or/c #f (and/c path-string? complete-path?)) #f]) any]{Asks for the first of
+@racket[wanted] that can be had, as @racket[request-clipboard] does. @racket[on-answer] is called once, at once or later on
+the interface thread, with the form and its value, or with @racket[#f] twice. Ask while @racket[#:on-drop] runs: afterwards
+the system lets go of what was dropped. Files that were only promised are written to @racket[folder] first, or to a new
+temporary folder that is then the program's to delete; that can take as long as a download.
+@racketblock[
+(drop-target #:over (lambda (e) (and (memq 'files (drag-data-forms (drop-event-data e))) 'copy))
+             #:on-drop (lambda (e action)
+                         (request-drag-data (drop-event-data e) '(files)
+                                            (lambda (form files) (when form (attach! files))))))]}
 @defproc[(drag [data drag-data?] [#:actions actions (non-empty-listof drop-action/c) '(move copy)] [#:preview preview (or/c #f element?) #f]
                [#:on-end on-end (-> (or/c #f drop-action/c) any) void] [#:within-window? within-window? boolean? #f]) drag?]{A drag of
 @racket[data]. @racket[actions] are what the source allows. @racket[preview] is a new element, shown beside the pointer.
@@ -5726,6 +5742,15 @@ letter per label: the marked one, else the first letter of a word not yet taken,
 @racket[(wrap thunk)], where @racket[wrap] must call @racket[thunk]. It lets an application set up what its own code
 needs around everything the host calls. As with any parameter, a window has the value from where it was opened.}
 @defform[(set-event-wrapper! wrap)]{Gone: a syntax error that names @racket[current-event-wrapper].}
+
+@subsection{@racketidfont{rally/drag}: what is not public}
+@defmodule[rally/drag]
+
+@defproc[(drag-data-clip [d drag-data?]) clip?]{For a host: the @tech{clip} that is at hand, to give to another application.}
+@defproc[(arriving-drag-data [#:text text (or/c #f string?)] [#:files files (listof path-string?)] [#:forms forms (listof clip-form/c)]
+                             [#:read read (-> (listof clip-form/c) (or/c #f path-string?) (-> (or/c #f clip-form/c) any/c any) any)])
+         drag-data?]{For a host: a drag of another application's. The text and the files have been read, @racket[forms] is all it
+has, and @racket[read] does what @racket[request-drag-data] says, given the forms wanted, the folder and what to call.}
 
 @subsection{@racketidfont{rally/root}: what is not public}
 @defmodule[rally/root]

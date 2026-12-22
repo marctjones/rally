@@ -13,7 +13,7 @@
 ;;   (window-popups h)      its open popups, newest first; (popup-ns-panel p) (popup-ns-view p) (popup-presented-argb p x y)
 ;;
 ;; Instantiating this module opens AppKit, so only host/window.rkt loads it, on macOS.
-(require ffi/unsafe (only-in "../../private/drawing-backend.rkt" frame-wide frame-high frame-scale)
+(require ffi/unsafe (only-in "../../private/current-backend.rkt" current-drawing-backend) (only-in "../../private/drawing-backend.rkt" drawing-backend-features frame-wide frame-high frame-scale)
          "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt" "print.rkt" "drag.rkt" "pasteboard.rkt"
          "../../geom.rkt" "../../system-look.rkt" "../../drag.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "../native/backend.rkt" "../native/placement.rkt" "../native/turns.rkt" "../native/frame-clock.rkt"
          (only-in ffi/unsafe/custodian register-custodian-shutdown) "secure-input.rkt")
@@ -104,13 +104,14 @@
     [(or session (window-closed? w) (not held-event) (not (odd? (tell #:type _NSUInteger NSEvent pressedMouseButtons)))) #f]
     [else (start-session! w held-event data actions picture) #t]))
 (define (start-session! w event data actions picture)
+  (define items (drag-items data))   ; runs the program's code for a form that is made when it is wanted
   (set! session actions)
   (retain event)
   (call-on-pump!
    (lambda ()
      (guarded (end-session! w 0)
        (define-values (x y) (event-point (window-ns-view w) event))
-       (begin-session! (window-ns-view w) event data picture (+ x 12) (+ y 12)))
+       (begin-session! (window-ns-view w) event items picture (+ x 12) (+ y 12)))
      (release event))
    #:while (lambda () session)))
 (define (end-session! w operation)
@@ -154,9 +155,19 @@
   (define w (owner-of view))
   (define actions (mask->actions (tell #:type _NSUInteger info draggingSourceOperationMask)))
   (define taken? (and w (window-drag-in w) (window-answer w) (pair? actions)))
-  (cond [taken? (tell-now! (drag-event host-drop w view info actions)) (set-window-drag-in! w #f) (set-window-answer! w #f)]
-        [else (drag-left view)])
+  (cond
+    [taken?
+     (define promised? (promised-files? (tell info draggingPasteboard)))
+     (set-window-answer! w 'asked)
+     (tell-now! (drag-event host-drop w view info actions))
+     ;; a target asks for promised files in its #:on-drop, and AppKit wants that before this returns
+     (when promised?
+       (give-turns #:until (lambda () (or (window-closed? w) (not (eq? (window-answer w) 'asked)))) #:most slowest-drop))
+     (set-window-drag-in! w #f)
+     (set-window-answer! w #f)]
+    [else (drag-left view)])
   (and taken? #t))
+(define slowest-drop 2000)   ; ms
 
 (define (wheel view e)
   (define w (owner-of view))
@@ -668,8 +679,12 @@
   update!)
 
 
-;; What the Mac says of looks (system-look.rkt). It has no setting for the text of all applications, and its interface
-;; font, San Francisco, has no name that Racket's Pango finds.
+;; What the Mac says of looks (system-look.rkt). It has no setting for the text of all applications. Its interface font,
+;; San Francisco, goes by a name that only CoreText knows, so a backend that draws with CoreText's fonts has it, as Skia
+;; does, and Cairo, whose Pango does not find it, has the theme's own (rally #305).
+(define system-font-name ".AppleSystemUIFont")
+(define (interface-font)
+  (and (memq 'system-font (drawing-backend-features (current-drawing-backend))) system-font-name))
 (define (appearance)
   (with-autorelease
     (define name (tell #:type _NSString (tell app effectiveAppearance) name))
@@ -678,6 +693,7 @@
                       #:high-contrast? (tell #:type _BOOL workspace accessibilityDisplayShouldIncreaseContrast)
                       #:reduced-motion? (tell #:type _BOOL workspace accessibilityDisplayShouldReduceMotion)
                       #:reduced-transparency? (tell #:type _BOOL workspace accessibilityDisplayShouldReduceTransparency)
+                      #:font-face (interface-font)
                       #:accent (accent-color))))
 (define (accent-color)
   (define c (tell (tell NSColor controlAccentColor) colorUsingColorSpace: (tell NSColorSpace sRGBColorSpace)))
