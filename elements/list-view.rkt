@@ -35,7 +35,7 @@
 ;; 'hover, 'selected-hover (row backgrounds and text), 'indicator (the selected row's accent mark),
 ;; 'expander (the chevron), 'detail (a shortcut), 'disabled (a disabled row's text).
 (require racket/contract/base racket/math racket/string racket/list
-         "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt" "../behavior.rkt"
+         "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt" "../behavior.rkt"
          "../item-source.rkt" "../items.rkt" (only-in "../signal.rkt" signal-observe!) "../icon.rkt" (only-in "../accessibility.rkt" vnode)
          (only-in "../look.rkt" text-size fit-text draw-label!)
          "../controls/base.rkt")
@@ -85,7 +85,7 @@
     (hash-set! (element-data el) 'follows? (pair? signals))
     (link! el 'rows
            (lambda ()
-             (define (heard _) (invalidate! el (if (measured? el) '(measure paint accessibility) '(paint accessibility))))
+             (define (heard _) (invalidate! el (if (measured? el) '(measure paint accessibility) (shown-changed el))))
              (define stops (for/list ([s (in-list signals)]) (signal-observe! s heard)))
              (lambda () (for-each (lambda (stop) (stop)) stops))))))
 
@@ -107,6 +107,24 @@
 (define (changed! el changes)
   (define data (element-data el))
   (hash-remove! data 'extents)
+  ;; an item that changed inside is the same item: its row's element is made again
+  (define updated
+    (let loop ([cs changes] [acc '()])
+      (cond
+        [(null? cs) acc]
+        [(eq? (items-change-kind (car cs)) 'update)
+         (define c (car cs))
+         (if (> (+ (length acc) (items-change-count c)) 256)
+             #t            ; more than is worth following one by one: every row in view is asked for again
+             (loop (cdr cs)
+                   (for/fold ([acc acc]) ([i (in-range (items-change-at c) (+ (items-change-at c) (items-change-count c)))])
+                     (define j (for/fold ([j i]) ([later (in-list (cdr cs))]) (and j (index-after j later))))
+                     (if j (cons j acc) acc))))]
+        [else (loop (cdr cs) acc)])))
+  (unless (null? updated)
+    (hash-update! data 'row-views-stale
+                  (lambda (before) (if (or (eq? updated #t) (eq? before #t)) #t (append updated before)))
+                  '()))
   (define (follow i) (for/fold ([i i]) ([c (in-list changes)]) (and i (index-after i c))))
   (define top
     (for/fold ([t (hash-ref data 'top 0)]) ([c (in-list changes)])
@@ -248,7 +266,11 @@
     (define t* (max 0 (min t (max 0 (- (n-rows el) (rows-in-view el))))))
     (unless (= t* (list-view-top el))
       (hash-set! (element-data el) 'top t*)
-      (invalidate! el '(paint accessibility)))))
+      (invalidate! el (shown-changed el)))))
+
+;; What a change of the rows in view, or of which is selected, asks for: a list whose rows are elements
+;; (#:row) has them made and placed by its layout.
+(define (shown-changed el) (if (property el 'row) '(measure paint accessibility) '(paint accessibility)))
 (define (scroll-to-index! el i)
   (define top (list-view-top el))
   (cond [(< i top) (set-top! el i)]
@@ -266,7 +288,7 @@
       (scroll-to-index! el i*)
       (unless (equal? (source-row-key r) (property el 'selected))
         (set-uncontrolled! el 'selected (source-row-key r))
-        (invalidate! el '(paint accessibility))
+        (invalidate! el (shown-changed el))
         (run-callback! el 'on-select (source-row-item r))))))
 
 ;; Selects the row with key, as a click would, and brings it into view; #f when no showing row has it
@@ -382,6 +404,8 @@
                                (look-ref (hash-ref looks 'expander) 'foreground) #:direction direction))
                  (+ x0 chevron gap)]
                 [else x0]))
+            (cond [(property el 'row) (void)]    ; the row's element shows the item, from here to the end
+                  [else
             (define x2
               (cond [icons?
                      (when (and ic (icon-name? ic))
@@ -404,7 +428,7 @@
             (when detail
               (define-values (sw sh) (text-size detail rfont))
               (draw-label! g detail (x-of (- w pad-x 4 sw) sw) (+ ry (floor (/ (- rh sh) 2))) rfont
-                          (if on? (look-ref (hash-ref looks 'detail) 'foreground ink) ink)))])
+                          (if on? (look-ref (hash-ref looks 'detail) 'foreground ink) ink)))])])
          (when (and sel? focused)
            (if h?
                (draw-focus-ring* g (+ rx 1) 5 (- rw 2) (- rh 10) look)
@@ -470,7 +494,24 @@
     [else (type-ahead-behavior el e #:count n #:current sel #:select! go! #:enabled? enabled?
                                #:label (lambda (i) (source-label (src el) (source-row-item (rows-ref rs i)))))]))
 
+;; Whether a pointer event that climbed to the list is on a control in a row's element (#:row): a button or a
+;; field there takes its own presses, which then neither select nor activate the row.
+(define (on-row-control? el e)
+  (define r (and (pair? (element-children el)) (element-root-of el)))
+  (define b (element-absolute-bounds el))
+  (define target (and r (root-hit r (+ (rect-x b) (event-x e)) (+ (rect-y b) (event-y e)))))
+  (and target (not (eq? target el))
+       (for/or ([t (in-list (cons target (element-ancestors target)))] #:break (eq? t el)) (element-focusable? t))))
+
 (define (on-event el e)
+  ;; a row's element that was kept for a press (place-row-views!) is asked for again once the press is over
+  (when (and (hash-ref (element-data el) 'row-views-held #f) (memq (event-type e) '(pointer-up click pointer-move pointer-leave)))
+    (hash-remove! (element-data el) 'row-views-held)
+    (invalidate! el '(measure)))
+  (and (not (and (memq (event-type e) '(pointer-down click)) (on-row-control? el e)))
+       (on-own-event el e)))
+
+(define (on-own-event el e)
   (case (event-type e)
     [(key-down) (on-key el e)]
     [(wheel) (set-top! el (+ (list-view-top el) (exact-round (wheel-event-dy e)))) #t]
@@ -505,6 +546,103 @@
      #f]
     [(pointer-leave) (hash-set! (element-data el) 'hover #f) (invalidate! el '(paint)) #f]
     [else #f]))
+
+;; ---- rows as elements (#:row; rally #137) ------------------------------------------------------------
+;;
+;; With #:row, each row in view is an element, a child of the list, that (row item selected?) made. It is kept
+;; under its row's key while the row is in view, its item is the same (equal?) and it is selected or not as it
+;; was; otherwise the function is asked again. What it gives then replaces the element, unless it gives
+;; inputs (element.rkt), which bring the element made before up to date in what differs: the element stays,
+;; with its focus and what was typed in it. A row that leaves the view lets its element go. The list still draws
+;; the row's background, the selection's mark and a tree's chevron, and gives the element the room after them.
+;; 'row-views in the element's data: key -> (vector item selected? element).
+
+(define (row-view-of el key)
+  (define kept (hash-ref (element-data el) 'row-views #f))
+  (define v (and kept (hash-ref kept key #f)))
+  (and v (vector-ref v 2)))
+
+(define (pressed-within? view)
+  (or (has-state? view 'pressed) (ormap pressed-within? (element-children view))))
+
+(define (layout el c)
+  (define s (bc-constrain c (intrinsic el)))
+  (define make (property el 'row))
+  (cond
+    [make
+     (when (measured? el)
+       (raise-arguments-error 'list-view "#:row is for a list or a tree whose rows are one height (no separators)"
+                              "role" (list-view-role el)))
+     (when (property el 'columns)
+       (raise-arguments-error 'list-view "#:row and #:columns are not for one list: a row's element is the whole row"))
+     ;; a selection the application sets asks for the rows again, as one the list sets does (shown-changed)
+     (unless (hash-ref (element-data el) 'row-watch? #f)
+       (hash-set! (element-data el) 'row-watch? #t)
+       (watch-properties! el '(selected) (lambda () (when (property el 'row) (invalidate! el '(measure))))))
+     (place-row-views! el make (size-w s) (size-h s))]
+    [(pair? (element-children el)) (hash-remove! (element-data el) 'row-views) (set-children! el '())]
+    [else (void)])
+  s)
+
+(define (place-row-views! el make w h)
+  (define rs (list-view-rows el))
+  (define n (rows-count rs))
+  (define rh (row-h el))
+  (define in-view (max 1 (quotient (exact-floor (- h (header-h el))) rh)))
+  ;; the top as it will be at this size: the list may have grown, or lost rows
+  (define top (max 0 (min (hash-ref (element-data el) 'top 0) (max 0 (- n in-view)))))
+  (hash-set! (element-data el) 'top top)
+  (define sel (selected-index el))
+  (define kept (hash-ref (element-data el) 'row-views #f))
+  (define tree? (eq? (list-view-role el) 'tree))
+  (define rtl? (eq? (property el 'direction) 'rtl))
+  (define now (make-hash))
+  ;; the rows to ask for again whatever was kept: #t (all: another function), or indices (their items changed inside)
+  (define stale (if (eq? (hash-ref (element-data el) 'row-views-by #f) make) (hash-ref (element-data el) 'row-views-stale '()) #t))
+  (hash-set! (element-data el) 'row-views-by make)
+  (hash-remove! (element-data el) 'row-views-stale)
+  (define placed
+    (for/list ([i (in-range top (min n (+ top in-view 1)))])
+      (define r (rows-ref rs i))
+      (define key (source-row-key r)) (define it (source-row-item r)) (define sel? (eqv? i sel))
+      (define old (and kept (hash-ref kept key #f)))
+      ;; the row's entry: its item, whether it was selected, and the element made for the two
+      (define entry
+        (cond
+          [(and old (not (or (eq? stale #t) (memv i stale))) (eq? (vector-ref old 1) sel?) (equal? (vector-ref old 0) it))
+           old]
+          ;; a press that began in the row is still down, and its element would be replaced: it stays, as it
+          ;; is, until the release, so that the press that selected the row is also the click its content hears
+          [(and old (not (element-inputs (vector-ref old 2))) (pressed-within? (vector-ref old 2)))
+           (hash-set! (element-data el) 'row-views-held #t)
+           old]
+          [else
+           (define made (make it sel?))
+           (vector it sel?
+                   (cond [(element? made) made]
+                         ;; inputs: the element made before is brought up to date in what differs, and stays
+                         [(inputs? made) (if (and old (element-inputs (vector-ref old 2)))
+                                             (update-element! (vector-ref old 2) made)
+                                             (inputs->element made))]
+                         [else (raise-arguments-error 'list-view "#:row did not give an element or inputs"
+                                                      "item" it "it gave" made)]))]))
+      (when (hash-has-key? now key)
+        (raise-arguments-error 'list-view "two rows have the same key" "key" key))
+      (hash-set! now key entry)
+      (define view (vector-ref entry 2))
+      (define x (+ pad-x (* indent (source-row-depth r)) (if tree? (+ chevron gap) 0)))
+      (list view x (+ (header-h el) (* (- i top) rh)))))
+  (hash-set! (element-data el) 'row-views now)
+  ;; the focus in a row that leaves the view, or whose element was replaced, comes to the list
+  (define r (element-root-of el))
+  (define focused (and r (root-focused r)))
+  (define held? (and focused (not (eq? focused el)) (memq el (element-ancestors focused))))
+  (set-children! el (map car placed))
+  (when (and held? (not (memq el (element-ancestors focused)))) (root-focus! r el))
+  (for ([p (in-list placed)])
+    (define width (max 0 (- w (cadr p) pad-x)))
+    (layout-child! (car p) (tight width rh))
+    (place-child! (car p) (if rtl? (- w (cadr p) width) (cadr p)) (caddr p))))
 
 ;; ---- size ---------------------------------------------------------------------------------------
 
@@ -581,6 +719,7 @@
                           [(expanded) (hash-set a 'collapse (lambda (arg) (list-view-expand! el key #f)))]
                           ;; to open its menu is to activate it
                           [else (if (eq? popup 'closed) (hash-set a 'expand (hash-ref a 'press)) a)])])
+           #:element (row-view-of el (source-row-key r))
            #:presents (source-presents s it) #:text (lambda () (source-text s it))
            #:shortcut (source-detail s it)
            #:level (and tree? (add1 (source-row-depth r))) #:position pos #:set-size size)))
@@ -590,6 +729,7 @@
                   (properties [source (list-source '()) measure paint accessibility #:contract item-source?]
                          [expanded (hash) measure paint accessibility #:contract (and/c hash? immutable?)]
                          [selected #f paint accessibility]
+                         [row #f measure paint accessibility #:contract (or/c #f (procedure-arity-includes/c 2))]
                          [row-height #f measure paint #:contract (or/c #f (>/c 0))]
                          [columns #f measure paint #:contract (or/c #f (listof (list/c string? (or/c #f (>/c 0)))))]
                          [empty #f paint #:contract (or/c #f string?)]
@@ -599,6 +739,7 @@
                          [activate-on 'double #:contract (or/c 'double 'click)]))
   #:content 'source
   #:intrinsic intrinsic
+  #:layout layout
   #:paint paint
   #:on-event on-event
   #:focusable? #t

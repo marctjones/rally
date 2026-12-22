@@ -526,8 +526,18 @@ has only to post to the signal. Methods have fallbacks, so more can be added (a 
 is. The list view brings a flat list's rows up to date by what changed: the row at the top stays there and the
 selected row is found where it went, at the cost of a page of rows. A tree's rows are walked again.
 `grid-source.rkt` gives cells, labels, kinds and editability, and immutable
-`grid-selection` and `cell-edit` values the view reports; it is to move to the same items (#110). Planned: a row view
-function, so a row can hold any element (#137); rows of varying height (#138).
+`grid-selection` and `cell-edit` values the view reports; it is to move to the same items (#110). A list's `#:row (item selected?)` gives a row's element (#137): the
+list makes the rows in view its children in its layout, keeps each under its row's key while the row shows, the item
+is `equal?` and the selection is as it was, and asks again otherwise; `inputs` update the element in place, so a
+field in a row keeps its focus. The list draws the row's background, selection and chevron; events climb from the
+row's element to the list, so a press on plain content selects. A row is one node for assistive technology, named by
+the source, with what can be acted on in its element under it (`vnode`'s `#:element`). Decided with #137: the row's
+node stays the virtual one. Its id comes from the row's key, so it is the same node when the row scrolls away and
+back or its element is made again, which an element's id would not be; its name, position and selection come from the
+source and the list, the same for a row the list draws and one an element shows, so type-ahead, Find and a screen
+reader agree. The element's plain texts are left out, since the name already says them; a button or a field in the
+row is a real node under the row, focused and pressed as anywhere. Planned: choosing several rows
+(#218); rows of varying height (#138); rows that arrive over time (#153).
 
 ### Forms without two-way binding (#139)
 
@@ -580,9 +590,29 @@ in child processes from `tests/macos/`, `tests/linux/`, `tests/windows/` and `te
 `racket/draw` bitmap (the drawing seam, #134). `tests/host-contract.rkt` checks any backend's behaviour against it;
 the test backend is checked everywhere and each OS's backend in its own checks. Every procedure given to the OS is
 made by `host/native/callback.rkt` (Cocoa's classes and blocks by `host/cocoa/ffi.rkt`, over it): it catches every
-raise, logs it and answers a default, because a raise there would unwind through the OS's own frames.
+raise, logs it and answers a default, because a raise there would unwind through the OS's own frames. Memory the OS
+writes an answer to does not move (`atomic-interior`): the call may call back, and a callback may collect (#207).
 
-Known gaps: during a live resize Cocoa and Windows run a frame inside the callback (#155, #104); Windows modal dialogs stop Racket threads (#100); frame pacing (#74, #101).
+**Loops the OS runs itself.** While a window's edge is dragged or a native menu is open, the OS loops inside the call that
+dispatched the mouse press, on the OS thread all Racket threads share. `host/native/turns.rkt` keeps them running: a backend's
+pump is a Racket thread that does nothing but dispatch, the OS is asked to call back every few milliseconds (a run-loop timer
+on Cocoa, a window timer on Windows), and that callback leaves atomic mode and lets the other threads run. Only the pump waits on top of native
+frames, so they unwind in order. A resize callback queues the new size and gives turns until the driver has presented a
+frame of it, at most 100 ms. No callback runs a frame or application code (#155).
+
+Two threads therefore make AppKit calls, though never at the same moment. What must be seen whole by the other
+(an autorelease pool, a present, an accessibility update) is atomic: `with-autorelease`.
+
+**Frame pacing.** `host/native/frame-clock.rkt` decides when a window that asked for a frame gets it: the first after a pause at
+once, the next at the display's tick, or after 100 ms when the display does not tick. On Windows an OS thread waits for the compositor
+(`DwmFlush`) and posts the tick as a message; Cocoa does not use the clock yet (#74).
+
+**Dialogs on Windows** are calls that return when the person has answered, so each runs on an OS thread of its own, which makes
+only foreign calls and posts a message at its end (`host/win32/dialogs.rkt`). Its COM calls, for the folder dialog, go through
+`host/win32/com.rkt`: `ffi/unsafe/com` keeps objects with custodians, which such a thread has not.
+
+Known gaps: frame pacing on Cocoa (#74); the Windows loops, dialogs and pacing above have not run on a Windows machine since they
+were rewritten (#54).
 
 **Packaged programs.** A program that uses Rally is packaged with `raco exe` and `raco distribute`
 (`tests/rally-packaging-test.rkt`). What Rally loads from its own folders is a runtime path, so it is copied in: the
@@ -954,6 +984,4 @@ The renames and the split into those modules are listed on #29.
   capability-checked host services (clipboard read, key observation outside a view's region, opening files with
   the system), with permission prompts drawn where confined views cannot draw. Rackmac's trust work (its Core 4)
   decides whether Rally needs them.
-- Row views for virtualised views (#137): `#:rows` gives virtual nodes today, and a row that holds elements will
-  need its elements' nodes instead.
 - gui-easy's operators in a later `rally/compat`, and contacting gui-easy's authors before Rally is announced.
