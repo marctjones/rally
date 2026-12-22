@@ -2011,7 +2011,8 @@ taking a turn of the loop. When it has worked longer, the windows stand still, a
 one error that says for how long and where in the program the thread is. Racket prints such an error unless it is told
 otherwise. At first this is 2000 where a program runs from its files, and @racket[#f], no report, in an executable that
 @exec{raco exe} made. A program that ships chooses by setting it before its first window opens. A foreign call that does
-not return stops the whole of Racket, and so this too. May still change: @racket[current-watchdog-limit].}
+not return stops the whole of Racket, and so this too.}
+@margin-note{May still change before the first stable release: @racket[current-watchdog-limit].}
 
 @subsubsection[#:style 'unnumbered]{The loop and timers, from @racketmodname[rally/test]}
 @declare-exporting[rally/test]
