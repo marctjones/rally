@@ -513,10 +513,20 @@ them. Names follow the glossary adopted 2026-12-20.
 (`controls/simple.rkt`), icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
 (`controls/data-view.rkt`, `controls/place-view.rkt`; section 11, C3).
 
-Data views read protocols that hold no view state. `item-source.rkt` (`list-source`, `tree-source`) is a struct of
-closures whose rows are strings; `grid-source.rkt` gives cells, labels, kinds and editability, and immutable
-`grid-selection` and `cell-edit` values the view reports. Planned: item sources as a `racket/generic` protocol with
-change events and a row view function, so a row can hold any element (#137); rows of varying height (#138);
+Data views read protocols that hold no view state. The data is `items.rkt`'s `gen:items` (#137), a `racket/generic`
+interface of two methods, a count and a read by position, which a vector, a treelist and a list follow as they are.
+Items that change add two: `items-revision`, a signal of a number that goes up, and `items-changes-since`, the inserts,
+removes, moves and updates after a revision, or `#f` for "read it all again". A view pulls: it observes the signal
+while it is in a root, which asks for a frame, and the frame asks what changed, once, however many changes there
+were. So no change is lost or seen half-made, a source keeps no view alive, and a source filled from another thread
+has only to post to the signal. Methods have fallbacks, so more can be added (a count not yet known and cancelling,
+#153). `mutable-items` is the one Rally provides, a treelist with a log of its last changes. `item-source.rkt`
+(`list-source`, `tree-source`) says what a row tells of an item, as closures; its data is any items, read where it
+is. The list view brings a flat list's rows up to date by what changed: the row at the top stays there and the
+selected row is found where it went, at the cost of a page of rows. A tree's rows are walked again.
+`grid-source.rkt` gives cells, labels, kinds and editability, and immutable
+`grid-selection` and `cell-edit` values the view reports; it is to move to the same items (#110). Planned: a row view
+function, so a row can hold any element (#137); rows of varying height (#138);
 `#:format`, `#:parse` and `#:validate` on `text-field` and a `record-form` helper (#139).
 
 ## 9. Hosts
