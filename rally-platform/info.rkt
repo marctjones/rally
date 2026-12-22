@@ -6,6 +6,6 @@
 (define version "0.1")   ; beta, as Rally is
 (define deps '("base"))
 (define build-deps '("rackunit-lib" "scribble-lib" "racket-doc"))
-(define pkg-desc "Rally's platform services without a GUI: files, watching, search, processes, paths, credentials, spelling")
+(define pkg-desc "Rally's platform services without a GUI: files, watching, search, processes, paths, credentials, spelling, number and date formats")
 (define pkg-authors '("marctjones"))
 (define license 'MIT)

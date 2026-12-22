@@ -5,7 +5,7 @@
 
 The @tt{rally-platform} package holds the operating-system services a program needs beside its
 windows: the trash, the file manager, opening files, watching folders, full-text search, processes,
-standard paths, credentials and spelling. It needs only @racketmodname[racket/base] and the FFI, so
+standard paths, credentials, spelling, and numbers, dates and plurals as the person writes them. It needs only @racketmodname[racket/base] and the FFI, so
 a program without a GUI can install it alone. Search also needs a SQLite library, built once on each machine
 (@secref["search"]).
 
@@ -23,3 +23,4 @@ test backend that records calls and answers as told. A parameter such as
 @include-section["paper.scrbl"]
 @include-section["credentials.scrbl"]
 @include-section["spelling.scrbl"]
+@include-section["locale.scrbl"]
