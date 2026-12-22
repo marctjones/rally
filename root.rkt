@@ -174,7 +174,7 @@
         (set-root-damage! r (cons (rect-intersect clip (rect x y (rect-w b) (rect-h b))) (root-damage r))))
       (define kids (element-children e))
       (unless (null? kids)
-        (define inner (if (element-clips? e) (rect-intersect clip (rect x y (rect-w b) (rect-h b))) clip))
+        (define inner (if (element-clips? e) (rect-intersect clip (rect-translate (element-clip-rect e) x y)) clip))
         (for ([k (in-list kids)]) (walk k x y inner)))))
   ((root-request r)))
 
@@ -353,7 +353,7 @@
                (call-with-clip g (rect-x inner) (rect-y inner) (rect-w inner) (rect-h inner)
                                (lambda () (paint-element c g inner x y t below)))))]
           [(element-clips? el)
-           (define inner (rect-intersect clip (rect x y (rect-w b) (rect-h b))))
+           (define inner (rect-intersect clip (rect-translate (element-clip-rect el) x y)))
            (call-with-clip g (rect-x inner) (rect-y inner) (rect-w inner) (rect-h inner)
                            (lambda () (for ([c (in-list kids)]) (paint-element c g inner x y t below))))]
           [else (for ([c (in-list kids)]) (paint-element c g clip x y t below))]))
@@ -372,8 +372,10 @@
     (define lx (- x ox (rect-x b))) (define ly (- y oy (rect-y b)))
     (and (element-visible? el)
          (<= 0 lx) (< lx (rect-w b)) (<= 0 ly) (< ly (rect-h b))
-         (or (for/or ([c (in-list (reverse (element-children el)))])
-               (loop c (+ ox (rect-x b)) (+ oy (rect-y b))))
+         ;; a child is found only where it shows: inside what an element that clips shows it through
+         (or (and (or (not (element-clips? el)) (rect-contains? (element-clip-rect el) lx ly))
+                  (for/or ([c (in-list (reverse (element-children el)))])
+                    (loop c (+ ox (rect-x b)) (+ oy (rect-y b)))))
              (and ((element-type-hit (element-type el)) el lx ly) el)))))
 
 ;; ---- routing ----------------------------------------------------------------------------------------

@@ -1,95 +1,165 @@
 #lang racket/base
-;; A vertical scroll view as a Rally element (layer 4; design §6's scroll panel): one child, laid
-;; out at the view's width (less the scroll bar's gutter when it needs one) and its own height,
-;; shown through the view, which clips it. The wheel scrolls; the focus moving to an element
-;; hidden in it scrolls that element into view. The bar is drawn over the gutter, in the look's
-;; border colour; its thumb is dragged, and a press beside the thumb goes a view at a time, and on
-;; while it is held (private/scroll-bar.rkt, shared with the text view).
+;; A scroll view as a Rally element (layer 4; design §6's scroll panel): one child, shown through a view
+;; that clips it. The child is laid out at the view's width and its own height, and scrolls up and down;
+;; with #:scroll 'both it is laid out at its own width where that is more, and scrolls sideways too. The
+;; wheel scrolls, Page Up, Page Down, Home and End do when nothing inside takes them, and the focus moving
+;; to an element out of sight scrolls it into view.
 ;;
-;;   (scroll-area #:grow 1 content)    (scroll-area-offset el)  (scroll-area-scroll-to! el y)
+;; The bars are strips of the area's own, down the right and along the bottom, there when the content does
+;; not fit; the view is what is left, and is what the content is clipped to (element-clip-rect), so that
+;; content scrolled sideways stops at the bars and a press on a bar is the area's.
+;; A thumb is dragged, and a press beside it goes a view at a time, and on while it is held
+;; (private/scroll-bar.rkt, shared with the text view and the data grid).
+;;
+;;   (scroll-area #:grow 1 content)    (scroll-area #:scroll 'both content)
+;;   (scroll-area-offset el)  (scroll-area-offset-x el)  (scroll-area-scroll-to! el y [x])
 (require racket/contract/base racket/math racket/list "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../layout.rkt"
          "../root.rkt" "../input.rkt" "../controls/base.rkt" "../private/scroll-bar.rkt")
 (provide scroll-area scroll-area-type
          (contract-out
           [scroll-area? (-> any/c boolean?)]
           [scroll-area-offset (-> scroll-area? real?)]
-          [scroll-area-scroll-to! (-> scroll-area? real? any)]))
+          [scroll-area-offset-x (-> scroll-area? real?)]
+          [scroll-area-scroll-to! (->* (scroll-area? real?) ((or/c #f real?)) boolean?)]))
 
 (define gutter 10)
 (define wheel-step 16)
 
-(define (offset el) (hash-ref (element-data el) 'offset 0))
+(define (data el) (element-data el))
+(define (offset el) (hash-ref (data el) 'offset 0))
+(define (offset-x el) (hash-ref (data el) 'offset-x 0))
 (define (scroll-area-offset el) (offset el))
+(define (scroll-area-offset-x el) (offset-x el))
 (define (content el) (let ([cs (element-children el)]) (and (pair? cs) (car cs))))
-(define (content-h el) (let ([c (content el)]) (if c (size-h (element-size c)) 0)))
-(define (max-offset el) (max 0 (- (content-h el) (rect-h (element-bounds el)))))
+(define (content-size el) (let ([c (content el)]) (if c (element-size c) (size 0 0))))
+(define (view-w el) (rect-w (element-clip-rect el)))
+(define (view-h el) (rect-h (element-clip-rect el)))
+(define (max-offset el) (max 0 (- (size-h (content-size el)) (view-h el))))
+(define (max-offset-x el) (max 0 (- (size-w (content-size el)) (view-w el))))
+(define (both? el) (eq? (property el 'scroll) 'both))
 
-(define (scroll-area-scroll-to! el y)
+;; Scrolls to y, and to x where one is given; -> whether anything moved.
+(define (scroll-area-scroll-to! el y [x #f])
   (define y* (max 0 (min (exact-round y) (max-offset el))))
-  (unless (= y* (offset el))
-    (hash-set! (element-data el) 'offset y*)
-    (invalidate! el '(measure paint accessibility))))
+  (define x* (if x (max 0 (min (exact-round x) (max-offset-x el))) (offset-x el)))
+  (cond
+    [(and (= y* (offset el)) (= x* (offset-x el))) #f]
+    [else
+     (hash-set! (data el) 'offset y*)
+     (hash-set! (data el) 'offset-x x*)
+     (invalidate! el '(measure paint accessibility))
+     #t]))
 
 (define (scroll-layout el c)
   (define kid (content el))
   (define w (bc-max-w c)) (define h (bc-max-h c))
+  (define wide? (both? el))
   (cond
     [(not kid) (bc-constrain c (size 0 0))]
     [else
-     ;; laid out first without the gutter; again with it when the content turns out taller
-     (define s0 (layout-child! kid (bc w w 0 +inf.0)))
-     (define bar? (and (< h +inf.0) (> (size-h s0) h)))
-     (define s (if bar? (layout-child! kid (bc (- w gutter) (- w gutter) 0 +inf.0)) s0))
-     (define outer (bc-constrain c (size w (if (< h +inf.0) h (size-h s)))))
-     (hash-set! (element-data el) 'bar? bar?)
-     (define off (exact-round (max 0 (min (offset el) (max 0 (- (size-h s) (size-h outer)))))))
-     (hash-set! (element-data el) 'offset off)
-     (place-child! kid 0 (- off))
+     ;; The content is laid out in the whole area first, and again in what a bar leaves where it turns out
+     ;; to need one; a bar along the bottom may in turn call for the one down the side.
+     (define (lay! down?)
+       (define vw (- w (if down? gutter 0)))
+       ;; at least the view's width; more only where the area scrolls sideways
+       (layout-child! kid (bc vw (if wide? +inf.0 vw) 0 +inf.0)))
+     (define (too-tall? s across?) (and (< h +inf.0) (> (size-h s) (- h (if across? gutter 0)))))
+     (define (too-wide? s down?) (and wide? (> (size-w s) (- w (if down? gutter 0)))))
+     (define s0 (lay! #f))
+     (define down0 (too-tall? s0 #f))
+     (define s1 (if down0 (lay! #t) s0))
+     (define across (too-wide? s1 down0))
+     (define down (or down0 (and across (too-tall? s1 #t))))
+     (define s (if (eq? down down0) s1 (lay! down)))
+     (define outer (bc-constrain c (size w (if (< h +inf.0) h (+ (size-h s) (if across gutter 0))))))
+     (hash-set! (data el) 'bar? down)
+     (hash-set! (data el) 'bar-x? across)
+     (set-element-clip-rect! el (rect 0 0 (- (size-w outer) (if down gutter 0)) (- (size-h outer) (if across gutter 0))))
+     (define off (exact-round (max 0 (min (offset el) (max-offset el)))))
+     (define off-x (exact-round (max 0 (min (offset-x el) (max-offset-x el)))))
+     (hash-set! (data el) 'offset off)
+     (hash-set! (data el) 'offset-x off-x)
+     (place-child! kid (- off-x) (- off))
      outer]))
 
-;; The element's bar, for private/scroll-bar.rkt. While the thumb is held it is where the pointer has
-;; it, not where the offset, a whole number of pixels, would put it.
-(define (bar-of el)
-  (define (view-h) (rect-h (element-bounds el)))
-  (scroll-bar 'vertical view-h
+;; The area's bars, for private/scroll-bar.rkt. While a thumb is held it is where the pointer has it, not
+;; where the offset, a whole number of pixels, would put it.
+(define (page-of view) (max wheel-step (- view (* 2 wheel-step))))
+(define (bar-down el)
+  (scroll-bar 'vertical (lambda () (view-h el))
               (lambda ()
-                (and (hash-ref (element-data el) 'bar? #f)
-                     (scroll-thumb (view-h) (view-h) (content-h el)
-                                   (or (scroll-bar-dragged el) (/ (offset el) (max 1 (max-offset el)))))))
+                (and (hash-ref (data el) 'bar? #f)
+                     (scroll-thumb (view-h el) (view-h el) (size-h (content-size el))
+                                   (or (scroll-bar-dragged el 'vertical) (/ (offset el) (max 1 (max-offset el)))))))
               (lambda (fraction) (scroll-area-scroll-to! el (* fraction (max-offset el))))
-              (lambda (way) (scroll-area-scroll-to! el (+ (offset el) (* way (max wheel-step (- (view-h) (* 2 wheel-step)))))))))
+              (lambda (way) (scroll-area-scroll-to! el (+ (offset el) (* way (page-of (view-h el))))))))
+(define (bar-across el)
+  (scroll-bar 'horizontal (lambda () (view-w el))
+              (lambda ()
+                (and (hash-ref (data el) 'bar-x? #f)
+                     (scroll-thumb (view-w el) (view-w el) (size-w (content-size el))
+                                   (or (scroll-bar-dragged el 'horizontal) (/ (offset-x el) (max 1 (max-offset-x el)))))))
+              (lambda (fraction) (scroll-area-scroll-to! el (offset el) (* fraction (max-offset-x el))))
+              (lambda (way) (scroll-area-scroll-to! el (offset el) (+ (offset-x el) (* way (page-of (view-w el))))))))
 
 (define (scroll-paint el g w h)
-  (define place ((scroll-bar-place (bar-of el))))
-  (when place
-    (fill-rounded-rect! g (hash-ref (element-look el) 'border) (- w gutter -3) (+ (car place) 2) 4 (- (cdr place) 4) 2)))
+  (define ink (hash-ref (element-look el) 'border))
+  (define down ((scroll-bar-place (bar-down el))))
+  (when down (fill-rounded-rect! g ink (- w gutter -3) (+ (car down) 2) 4 (- (cdr down) 4) 2))
+  (define across ((scroll-bar-place (bar-across el))))
+  (when across (fill-rounded-rect! g ink (+ (car across) 2) (- h gutter -3) (- (cdr across) 4) 4 2)))
+
+;; Page Up, Page Down, Home and End, when nothing inside took the key: -> whether the content moved, so
+;; that at its end the key goes on to an area outside this one.
+(define (on-key el e)
+  (and (null? (event-mods e))
+       (case (key-event-key e)
+         [(page-down next) (scroll-area-scroll-to! el (+ (offset el) (page-of (view-h el))))]
+         [(page-up prior) (scroll-area-scroll-to! el (- (offset el) (page-of (view-h el))))]
+         [(home) (scroll-area-scroll-to! el 0)]
+         [(end) (scroll-area-scroll-to! el (max-offset el))]
+         [else #f])))
 
 (define (on-event el e)
   (case (event-type e)
-    [(wheel) (scroll-area-scroll-to! el (+ (offset el) (* wheel-step (wheel-event-dy e)))) #t]
-    ;; a press on the bar: the gutter is the area's own, its child is laid out beside it
+    [(wheel)
+     (scroll-area-scroll-to! el (+ (offset el) (* wheel-step (wheel-event-dy e)))
+                             (and (both? el) (+ (offset-x el) (* wheel-step (wheel-event-dx e)))))
+     #t]
+    [(key-down) (on-key el e)]
+    ;; a press on a bar: the strips are the area's own, the view is laid out beside them. The corner
+    ;; between two bars is no one's.
     [(pointer-down)
-     (cond [(and (eq? (pointer-event-button e) 'left) (hash-ref (element-data el) 'bar? #f)
-                 (>= (event-x e) (- (rect-w (element-bounds el)) gutter)))
-            (scroll-bar-press! el (bar-of el) (event-y e))
-            #t]
+     (define x (event-x e)) (define y (event-y e))
+     (define on-down? (and (hash-ref (data el) 'bar? #f) (>= x (view-w el))))
+     (define on-across? (and (hash-ref (data el) 'bar-x? #f) (>= y (view-h el))))
+     (cond [(not (eq? (pointer-event-button e) 'left)) #f]
+           [(and on-down? on-across?) #t]
+           [on-down? (scroll-bar-press! el (bar-down el) y) #t]
+           [on-across? (scroll-bar-press! el (bar-across el) x) #t]
            [else #f])]
-    [(pointer-move) (and (has-state? el 'pressed) (scroll-bar-move! el (bar-of el) (event-y e)))]
+    [(pointer-move)
+     (and (has-state? el 'pressed)
+          (or (scroll-bar-move! el (bar-down el) (event-y e)) (scroll-bar-move! el (bar-across el) (event-x e))))]
     [(pointer-up) (when (scroll-bar-release! el) (invalidate! el '(paint))) #f]
     [(focus)
      ;; the focused element: reveal it (the event bubbles here from it)
      (define r ((element-owner (element-root el)) 'root))
      (define f (and r (root-focused r)))
      (when (and f (memq el (element-ancestors f)))
-       (define fb (element-absolute-bounds f)) (define vb (element-absolute-bounds el))
-       (cond [(< (rect-y fb) (rect-y vb)) (scroll-area-scroll-to! el (- (offset el) (- (rect-y vb) (rect-y fb))))]
-             [(> (rect-bottom fb) (rect-bottom vb))
-              (scroll-area-scroll-to! el (+ (offset el) (- (rect-bottom fb) (rect-bottom vb))))]))
+       (define fb (element-absolute-bounds f))
+       (define ab (element-absolute-bounds el))
+       (define vb (rect (rect-x ab) (rect-y ab) (view-w el) (view-h el)))
+       (define (toward lo hi view-lo view-hi) (cond [(< lo view-lo) (- lo view-lo)] [(> hi view-hi) (- hi view-hi)] [else 0]))
+       (scroll-area-scroll-to! el (+ (offset el) (toward (rect-y fb) (rect-bottom fb) (rect-y vb) (rect-bottom vb)))
+                               (and (both? el)
+                                    (+ (offset-x el) (toward (rect-x fb) (rect-right fb) (rect-x vb) (rect-right vb))))))
      #f]
     [else #f]))
 
 (define-element scroll-area
-  #:properties (append look-properties (properties [clip-children? #t paint]))
+  #:properties (append look-properties (properties [clip-children? #t paint]
+                                                   [scroll 'vertical measure paint #:contract (or/c 'vertical 'both)]))
   #:intrinsic (lambda (el) (let ([k (content el)]) (if k (size (+ (size-w (intrinsic-size k)) gutter) 60) (size 0 0))))
   #:layout scroll-layout
   #:paint scroll-paint
