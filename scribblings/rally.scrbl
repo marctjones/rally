@@ -3483,6 +3483,10 @@ A list of properties, for @racket[#:properties]. The affects say what a change c
 @racket[#:incomparable] marks a property whose values cannot be compared, such as a painter: see
 @secref["rebuilding"].}
 
+@defform[(define-properties id [name default affect ... option ...] ...)]{Defines @racket[id] as the list that
+@racket[properties] makes, for more than one element or control. Its names are known while a module compiles, so that a constructor whose
+@racket[#:properties] are @racket[(append id (properties ...))] still says at once which option is misspelt.}
+
 @examples[#:eval ev
 (define-element meter
   #:properties (properties [value 0 paint accessibility #:contract (real-in 0 1)])
@@ -3549,7 +3553,7 @@ type is registered by its name and the module that defines it.}
 @deftogether[(@defproc[(constructor? [v any/c]) boolean?]
               @defproc[(constructor-properties [c constructor?]) (listof property-spec?)]
               @defproc[(constructor-own-properties [c constructor?]) (listof property-spec?)])]{The procedure that
-@racket[define-element] or @racket[control-procedure] makes, the properties it takes as keywords, and those of them that are
+@racket[define-element], @racket[define-control] or @racket[control-procedure] makes, the properties it takes as keywords, and those of them that are
 its own and not every element's. It carries a contract made from them, which @racket[value-contract] gives; the entries for elements
 and controls in this manual are made from them too.}
 
@@ -4100,6 +4104,11 @@ items that change, the tree follows them.}
 A control of an application's own is a function that returns elements, and needs nothing from here. These are for one that
 should take every keyword of the element it is built on, and for painters.
 
+@defform[(define-control id type own option ... build)]{Defines @racket[id] as a control's constructor: what
+@racket[(control-procedure 'id type own option ... build)] makes. An option that it does not take is an error while the module that
+calls it compiles, as for an element's constructor. @racket[own] is a @racket[properties] form, a list from
+@racket[define-properties], or @racket['()], and @racket[type] an element type from @racket[define-element]. When their names cannot be read from the
+code, this is a syntax error; use @racket[control-procedure].}
 @defproc[(control-procedure [name symbol?] [type element-type?] [own (listof property-spec?)] [build procedure?]
                             [#:wraps? wraps? boolean? #f]) constructor?]{A
 constructor that takes the control's @racket[own] keywords, those of @racket[type], and any positional arguments. The own
@@ -4113,15 +4122,15 @@ With @racket[wraps?], for a control that is a panel around the element, it calls
 among its siblings or hold for all that is in it, such as @racket[#:grow] and @racket[#:visible?], and @racket[pass] the others.}
 
 @examples[#:eval ev #:label "A button that asks to be pressed twice:"
-(define confirm-button
-  (control-procedure 'confirm-button button-type (properties [on-confirm void #:contract (takes/c (-> any))])
-    (lambda (options pass label)
-      (define armed? (signal #f))
-      (define (press)
-        (when (signal-ref armed?) ((hash-ref options '#:on-confirm)))
-        (signal-update! armed? not))
-      (pass button #:action press #:min-width 120
-            (signal-map (lambda (a?) (if a? "Really?" label)) armed?)))))
+(define-control confirm-button button-type
+  (properties [on-confirm void #:contract (takes/c (-> any))])
+  (lambda (options pass label)
+    (define armed? (signal #f))
+    (define (press)
+      (when (signal-ref armed?) ((hash-ref options '#:on-confirm)))
+      (signal-update! armed? not))
+    (pass button #:action press #:min-width 120
+          (signal-map (lambda (a?) (if a? "Really?" label)) armed?))))
 (define b (confirm-button "Delete" #:on-confirm (lambda () (printf "deleted\n")) #:tooltip "Cannot be undone"))
 (define h (make-headless (column b) #:theme light-theme))
 (void (headless-click! h 20 10))

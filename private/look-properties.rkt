@@ -1,13 +1,8 @@
 #lang racket/base
 ;; The look properties, which an element style sets and a painter reads (layer 1; docs/DESIGN.md §6), as a list for
-;; #:properties, and their names for element-style to check while it expands: both from one definition.
-(require (for-syntax racket/base) "element.rkt" "../font.rkt" "../text-style.rkt" racket/contract/base)
-(provide look-properties (for-syntax look-property-names))
-
-(define-syntax-rule (define-look-properties id names-id [name . spec] ...)
-  (begin
-    (define id (properties [name . spec] ...))
-    (define-for-syntax names-id '(name ...))))
+;; #:properties, whose names element-style and constructors check while a module compiles.
+(require "element.rkt" "../font.rkt" "../text-style.rkt" racket/contract/base)
+(provide look-properties)
 
 ;; Of a text-style only what makes a font means anything here; the others are refused and not dropped in silence.
 (define (font-style? v)
@@ -24,7 +19,7 @@
 ;; half as large again; focus: the focus ring's colour; border-width in pixels;
 ;; control-height: a box's height (a metric name, so density sets it); padding-x: the inset of a button's content from
 ;; its box's sides.
-(define-look-properties look-properties look-property-names
+(define-properties look-properties
   [background #f paint] [border #f paint] [foreground 'text paint] [focus 'accent paint]
   [radius 0 paint] [border-width 1 paint] [font #f measure paint #:contract font-value/c]
   [control-height 'control-height measure paint]

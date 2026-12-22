@@ -22,17 +22,16 @@
          "../elements/signal-view.rkt" "base.rkt" "description-view.rkt")
 (provide place-view)
 
-(define place-view
-  (control-procedure 'place-view signal-view-type '()
-    (lambda (opts pass ch)
-      (unless (place-channel? ch) (raise-argument-error 'place-view "place-channel?" ch))
-      (define described (signal (column/data)))
-      (define (take! v) (signal-set! described (check-view v)))
-      (define el (pass description-view #:on-event (lambda (e) (place-channel-put ch e)) described))
-      (own-signal! el 'described described)   ; made again, it shows the last one: the place does not send it twice
-      (subscribe! el
-                  (wrap-evt ch (lambda (v) (cons v (waiting-on ch))))
-                  (lambda (vs) (for ([v (in-list vs)]) (invoke-callback take! v)))))))
+(define-control place-view signal-view-type '()
+  (lambda (opts pass ch)
+    (unless (place-channel? ch) (raise-argument-error 'place-view "place-channel?" ch))
+    (define described (signal (column/data)))
+    (define (take! v) (signal-set! described (check-view v)))
+    (define el (pass description-view #:on-event (lambda (e) (place-channel-put ch e)) described))
+    (own-signal! el 'described described)   ; made again, it shows the last one: the place does not send it twice
+    (subscribe! el
+                (wrap-evt ch (lambda (v) (cons v (waiting-on ch))))
+                (lambda (vs) (for ([v (in-list vs)]) (invoke-callback take! v))))))
 
 ;; What else is already on ch, oldest first: taken together, it is drawn once. No more than `most`, so
 ;; that a place that never pauses is drawn too.

@@ -13,26 +13,25 @@
   (flat-named-contract 'immutable-set
                        (lambda (v) (and (set? v) (set-equal? v) (not (set-mutable? v)) (not (set-weak? v))))))
 
-(define check-list
-  (control-procedure 'check-list list-view-type
-    #:without '(source selected on-select on-activate activate-on keys)
-    (properties [checked (set) #:contract (or/c checked/c signal?)]
-                [on-change #f #:contract (or/c #f (takes/c (-> checked/c any)))]
-                [label (lambda (item) (format "~a" item)) #:contract (takes/c (-> any/c string?))])
-    (lambda (opts pass items)
-      (define label (hash-ref opts '#:label))
-      (define all (->signal items))
-      (define-values (current choose!) (choosing (hash-ref opts '#:checked) (hash-ref opts '#:on-change)))
-      (define (toggle! item)
-        (define now (signal-peek current))
-        (choose! (if (set-member? now item) (set-remove now item) (set-add now item))))
-      ;; the row the keys are on: what Space checks
-      (define at #f)
-      (pass list-view
-            #:source (computed (lambda ()
-                                 (define now (signal-ref current))
-                                 (list-source (signal-ref all) #:label label
-                                              #:checked? (lambda (item) (if (set-member? now item) 'on 'off)))))
-            #:on-select (lambda (item) (set! at (box item)))
-            #:on-activate toggle! #:activate-on 'click
-            #:keys (hash #\space (lambda () (when at (toggle! (unbox at)))))))))
+(define-control check-list list-view-type
+  #:without '(source selected on-select on-activate activate-on keys)
+  (properties [checked (set) #:contract (or/c checked/c signal?)]
+              [on-change #f #:contract (or/c #f (takes/c (-> checked/c any)))]
+              [label (lambda (item) (format "~a" item)) #:contract (takes/c (-> any/c string?))])
+  (lambda (opts pass items)
+    (define label (hash-ref opts '#:label))
+    (define all (->signal items))
+    (define-values (current choose!) (choosing (hash-ref opts '#:checked) (hash-ref opts '#:on-change)))
+    (define (toggle! item)
+      (define now (signal-peek current))
+      (choose! (if (set-member? now item) (set-remove now item) (set-add now item))))
+    ;; the row the keys are on: what Space checks
+    (define at #f)
+    (pass list-view
+          #:source (computed (lambda ()
+                               (define now (signal-ref current))
+                               (list-source (signal-ref all) #:label label
+                                            #:checked? (lambda (item) (if (set-member? now item) 'on 'off)))))
+          #:on-select (lambda (item) (set! at (box item)))
+          #:on-activate toggle! #:activate-on 'click
+          #:keys (hash #\space (lambda () (when at (toggle! (unbox at))))))))

@@ -87,32 +87,30 @@
                                'home (lambda () ((by (- (into-week))))) 'end (lambda () ((by (- 6 (into-week))))))
                   view)))
 
-(define calendar
-  (control-procedure 'calendar stack-type #:without '(orientation gap align)
-    (properties [value #f #:contract (or/c #f date? signal?)]
-                [on-change #f #:contract (or/c #f (takes/c (-> date? any)))])
-    (lambda (opts pass)
-      (define-values (current choose!) (choosing (hash-ref opts '#:value) (hash-ref opts '#:on-change)))
-      (pass column #:role 'group #:name (kit-word 'calendar) (month-view current choose!)))))
+(define-control calendar stack-type #:without '(orientation gap align)
+  (properties [value #f #:contract (or/c #f date? signal?)]
+              [on-change #f #:contract (or/c #f (takes/c (-> date? any)))])
+  (lambda (opts pass)
+    (define-values (current choose!) (choosing (hash-ref opts '#:value) (hash-ref opts '#:on-change)))
+    (pass column #:role 'group #:name (kit-word 'calendar) (month-view current choose!))))
 
-(define date-picker
-  (control-procedure 'date-picker stack-type #:without '(orientation gap padding align)
-    (properties [value #f #:contract (or/c #f date? signal?)]
-                [on-change #f #:contract (or/c #f (takes/c (-> date? any)))]
-                [name #f #:contract (or/c #f string?)])
-    (lambda (opts pass)
-      (define-values (current choose!) (choosing (hash-ref opts '#:value) (hash-ref opts '#:on-change)))
-      (define name (hash-ref opts '#:name))
-      (define open? (signal #f))
-      (define (close!) (signal-set! open? #f))
-      (define shown (signal-map (lambda (d) (if d (format-date d 'medium) (kit-word 'choose-date))) current))
-      (pass row #:align-self 'start
-            (button shown #:has-popup? #t #:expanded? open?
-                    #:name (signal-map (lambda (s) (if name (string-append name ", " s) s)) shown)
-                    #:action (lambda () (signal-set! open? #t)))
-            (popup #:open? open? #:on-dismiss close!
-                   (signal-view open?
-                                (lambda (now)
-                                  (column #:padding 8 #:role 'dialog #:name (or name (kit-word 'calendar))
-                                          #:backdrop (ground #:fill 'surface #:line 'stroke #:radius 8)
-                                          (and now (month-view current (lambda (d) (choose! d) (close!))))))))))))
+(define-control date-picker stack-type #:without '(orientation gap padding align)
+  (properties [value #f #:contract (or/c #f date? signal?)]
+              [on-change #f #:contract (or/c #f (takes/c (-> date? any)))]
+              [name #f #:contract (or/c #f string?)])
+  (lambda (opts pass)
+    (define-values (current choose!) (choosing (hash-ref opts '#:value) (hash-ref opts '#:on-change)))
+    (define name (hash-ref opts '#:name))
+    (define open? (signal #f))
+    (define (close!) (signal-set! open? #f))
+    (define shown (signal-map (lambda (d) (if d (format-date d 'medium) (kit-word 'choose-date))) current))
+    (pass row #:align-self 'start
+          (button shown #:has-popup? #t #:expanded? open?
+                  #:name (signal-map (lambda (s) (if name (string-append name ", " s) s)) shown)
+                  #:action (lambda () (signal-set! open? #t)))
+          (popup #:open? open? #:on-dismiss close!
+                 (signal-view open?
+                              (lambda (now)
+                                (column #:padding 8 #:role 'dialog #:name (or name (kit-word 'calendar))
+                                        #:backdrop (ground #:fill 'surface #:line 'stroke #:radius 8)
+                                        (and now (month-view current (lambda (d) (choose! d) (close!)))))))))))

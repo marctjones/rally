@@ -13,13 +13,13 @@
 ;;   (element-look el [part])   the resolved look; with a part, that part's element-style rules
 ;;   (draw-part! g el part x y w h [drawer])   draws a part: with the drawer that the theme gives it (its look's 'draw,
 ;;                              rally #356), or with this one. A painter that has the part's look calls draw-look!
-(require racket/list racket/contract/base "../font.rkt" "../gfx.rkt" (only-in "../look.rkt" text-size fit-text draw-label! focus-width focus-margin) "../property.rkt" "../text-style.rkt" "../private/constructor.rkt" "../private/element.rkt" "../private/kept-look.rkt" "../private/look-properties.rkt" "../theme.rkt" "../style.rkt" "../root.rkt" "../moving.rkt")
+(require (for-syntax racket/base) racket/list racket/contract/base "../font.rkt" "../gfx.rkt" (only-in "../look.rkt" text-size fit-text draw-label! focus-width focus-margin) "../property.rkt" "../text-style.rkt" "../private/constructor.rkt" "../private/element.rkt" "../private/kept-look.rkt" "../private/look-properties.rkt" "../theme.rkt" "../style.rkt" "../root.rkt" "../moving.rkt")
 ;; Only that it is an immutable hash: a painter is handed one many times a frame.
 (define look/c (and/c hash? immutable?))
 (define box-drawer/c (-> gfx? real? real? real? real? look/c any))
 (provide
+ look-properties define-control
  (contract-out
-  [look-properties (listof property-spec?)]
   [element-look (->* (element?) ((or/c #f symbol?) #:draws element?) look/c)]
   [look-ref (->* (look/c symbol?) (any/c) any/c)]
   [draw-part! (->* (gfx? element? symbol? real? real? real? real?) (box-drawer/c) any)]
@@ -158,11 +158,25 @@
 ;; siblings, or that hold for a whole subtree (placing-keywords), go to it and the others to `pass`, so a control that is
 ;; asked to grow, or to hide, does so whole (rally #201).
 ;; #:without names the primitive's properties that are not the caller's to give.
+;; (define-control name prim own build) defines name as this, with the same options in any place, and as what checks the keywords it is
+;; called with while the caller's module compiles, as define-element's constructor does: own is a (properties ...) or a list from
+;; define-properties, and #:without a quoted list.
 (define placing-keywords
   (append '(#:key #:visible? #:enabled? #:width #:height #:min-width #:min-height #:max-width #:max-height
             #:grow #:align-self #:grid-row #:grid-column #:row-span #:column-span)
           (for/list ([p (in-list (type-properties base-type))] #:when (property-spec-inherits? p))
             (string->keyword (symbol->string (property-spec-name p))))))
+(define-syntax (define-control stx)
+  (syntax-case stx ()
+    [(_ name prim given ...)
+     (let loop ([rest (syntax->list #'(given ...))] [hidden #''()] [own #f])
+       (cond
+         [(null? rest)
+          (unless own (raise-syntax-error #f "needs its own properties, which may be '(), and a procedure that builds it" stx))
+          #`(define-constructor name prim #,own #,hidden (control-procedure 'name prim given ...))]
+         [(and (keyword? (syntax-e (car rest))) (pair? (cdr rest)))
+          (loop (cddr rest) (if (eq? (syntax-e (car rest)) '#:without) (cadr rest) hidden) own)]
+         [else (loop (cdr rest) hidden (or own (car rest)))]))]))
 (define (control-procedure name prim own build #:wraps? [wraps? #f] #:without [without '()])
   (define mine (for/hasheq ([p (in-list own)]) (values (property-keyword p) p)))
   (define defaults (for/hasheq ([(k p) (in-hash mine)] #:unless (property-spec-required? p)) (values k (property-spec-default p))))

@@ -36,57 +36,56 @@
 (define widest 560) (define highest 320)
 (define from-top 48)   ; how far below the window's top it opens
 
-(define command-palette
-  (control-procedure 'command-palette popup-type #:without '(anchor placement kind match-width?)
-    (properties [open? #f #:contract boolean?] [on-dismiss #f #:contract (or/c #f (takes/c (-> any)))]
-                [rank command-rank #:contract (takes/c (-> string? action? (or/c #f real?)))])
-    (lambda (opts pass commands)
-      (define given (hash-ref opts '#:open?))
-      (define open? (->signal given))
-      (define on-dismiss (hash-ref opts '#:on-dismiss))
-      (define rank (hash-ref opts '#:rank))
-      (define all (->signal commands))
-      (define typed (signal ""))
-      (define chosen (signal 0))   ; an index in what is shown
-      (define shown (computed (lambda () (ranked rank (signal-ref typed) (signal-ref all)))))
-      (define anchor (signal #f))
-      (define width (signal widest))
-      (define height (signal highest))
-      (define (close!)
-        (unless (signal? given) (signal-set! open? #f))
-        (when on-dismiss (on-dismiss)))
-      (define (run! i)
-        (define act (list-ref (signal-peek shown) i))
-        (define r (element-root-of el))
-        (close!)
-        ;; once the frame that closes it is laid out the focus is where it was
-        (element-after-layout! el (lambda () (root-perform! r act))))
-      (define commands-list
-        (list-view #:source (signal-map command-source shown) #:role 'list-box #:style 'popup-list #:name (kit-word 'commands)
-                   #:height height #:empty (kit-word 'no-commands)
-                   #:selected (signal-map (lambda (i acts) (and (< i (length acts)) i)) chosen shown)
-                   #:on-select (lambda (i) (signal-set! chosen i)) #:on-activate run!))
-      (define el
-        (pass popup #:open? open? #:on-dismiss close! #:anchor anchor
-              (column #:role 'dialog #:name (kit-word 'commands) #:width width #:padding 8 #:gap 6
-                      #:backdrop (ground #:fill 'surface #:line 'stroke #:radius 8)
-                      #:shadow (shadow #:y 8 #:blur 16) #:shadow-radius 8
-                      (text-field typed #:name (kit-word 'find-command) #:placeholder (kit-word 'find-command)
-                                  #:suggestions commands-list
-                                  #:on-edit (lambda (s) (with-transaction (signal-set! typed s) (signal-set! chosen 0))))
-                      commands-list)))
-      ;; each time it opens: nothing typed, and in the middle of the window as wide as that is now
-      (define (begin! now?)
-        (define r (element-root-of el))
-        (when (and now? r)
-          (define at (let ([p (element-parent el)]) (if p (element-absolute-bounds p) (rect 0 0 0 0))))
-          (define w (min widest (max 0 (- (root-width r) 24))))
-          (with-transaction
-            (signal-set! typed "") (signal-set! chosen 0) (signal-set! width w)
-            (signal-set! height (max 60 (min highest (- (root-height r) from-top 64))))
-            (signal-set! anchor (rect (- (/ (- (root-width r) w) 2) (rect-x at)) (- from-top (rect-y at)) w 0)))))
-      (while-attached! el (lambda () (begin! (signal-peek open?)) (signal-observe! open? begin!)))
-      el)))
+(define-control command-palette popup-type #:without '(anchor placement kind match-width?)
+  (properties [open? #f #:contract boolean?] [on-dismiss #f #:contract (or/c #f (takes/c (-> any)))]
+              [rank command-rank #:contract (takes/c (-> string? action? (or/c #f real?)))])
+  (lambda (opts pass commands)
+    (define given (hash-ref opts '#:open?))
+    (define open? (->signal given))
+    (define on-dismiss (hash-ref opts '#:on-dismiss))
+    (define rank (hash-ref opts '#:rank))
+    (define all (->signal commands))
+    (define typed (signal ""))
+    (define chosen (signal 0))   ; an index in what is shown
+    (define shown (computed (lambda () (ranked rank (signal-ref typed) (signal-ref all)))))
+    (define anchor (signal #f))
+    (define width (signal widest))
+    (define height (signal highest))
+    (define (close!)
+      (unless (signal? given) (signal-set! open? #f))
+      (when on-dismiss (on-dismiss)))
+    (define (run! i)
+      (define act (list-ref (signal-peek shown) i))
+      (define r (element-root-of el))
+      (close!)
+      ;; once the frame that closes it is laid out the focus is where it was
+      (element-after-layout! el (lambda () (root-perform! r act))))
+    (define commands-list
+      (list-view #:source (signal-map command-source shown) #:role 'list-box #:style 'popup-list #:name (kit-word 'commands)
+                 #:height height #:empty (kit-word 'no-commands)
+                 #:selected (signal-map (lambda (i acts) (and (< i (length acts)) i)) chosen shown)
+                 #:on-select (lambda (i) (signal-set! chosen i)) #:on-activate run!))
+    (define el
+      (pass popup #:open? open? #:on-dismiss close! #:anchor anchor
+            (column #:role 'dialog #:name (kit-word 'commands) #:width width #:padding 8 #:gap 6
+                    #:backdrop (ground #:fill 'surface #:line 'stroke #:radius 8)
+                    #:shadow (shadow #:y 8 #:blur 16) #:shadow-radius 8
+                    (text-field typed #:name (kit-word 'find-command) #:placeholder (kit-word 'find-command)
+                                #:suggestions commands-list
+                                #:on-edit (lambda (s) (with-transaction (signal-set! typed s) (signal-set! chosen 0))))
+                    commands-list)))
+    ;; each time it opens: nothing typed, and in the middle of the window as wide as that is now
+    (define (begin! now?)
+      (define r (element-root-of el))
+      (when (and now? r)
+        (define at (let ([p (element-parent el)]) (if p (element-absolute-bounds p) (rect 0 0 0 0))))
+        (define w (min widest (max 0 (- (root-width r) 24))))
+        (with-transaction
+          (signal-set! typed "") (signal-set! chosen 0) (signal-set! width w)
+          (signal-set! height (max 60 (min highest (- (root-height r) from-top 64))))
+          (signal-set! anchor (rect (- (/ (- (root-width r) w) 2) (rect-x at)) (- from-top (rect-y at)) w 0)))))
+    (while-attached! el (lambda () (begin! (signal-peek open?)) (signal-observe! open? begin!)))
+    el))
 
 (define (command-source acts)
   (define (act i) (list-ref acts i))

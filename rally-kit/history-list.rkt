@@ -26,59 +26,57 @@
   (signal-map (lambda (v id) (and id (plan-of v id))) now step #:equal? eq?))
 (define (undoes? plan) (and plan (undo-plan-change plan) #t))
 
-(define undo-step-button
-  (control-procedure 'undo-step-button button-type #:without '(action)
-    (properties [on-undo #f #:required #:contract (takes/c (-> step/c any))])
-    (lambda (opts pass current step)
-      (define on-undo (hash-ref opts '#:on-undo))
-      (define chosen (->signal step))
-      (define plan (plan-signal (->signal current) chosen))
-      (pass button
-            (signal-map (lambda (p)
-                          (define n (if p (length (undo-plan-steps p)) 1))
-                          (if (= n 1) (kit-word 'undo) (kit-word 'undo-count (number->string n))))
-                        plan)
-            #:enabled? (signal-map undoes? plan)
-            #:action (lambda () (when (undoes? (signal-peek plan)) (on-undo (signal-peek chosen))))))))
+(define-control undo-step-button button-type #:without '(action)
+  (properties [on-undo #f #:required #:contract (takes/c (-> step/c any))])
+  (lambda (opts pass current step)
+    (define on-undo (hash-ref opts '#:on-undo))
+    (define chosen (->signal step))
+    (define plan (plan-signal (->signal current) chosen))
+    (pass button
+          (signal-map (lambda (p)
+                        (define n (if p (length (undo-plan-steps p)) 1))
+                        (if (= n 1) (kit-word 'undo) (kit-word 'undo-count (number->string n))))
+                      plan)
+          #:enabled? (signal-map undoes? plan)
+          #:action (lambda () (when (undoes? (signal-peek plan)) (on-undo (signal-peek chosen)))))))
 
-(define history-list
-  (control-procedure 'history-list stack-type #:without '(orientation)
-    (properties [on-undo #f #:required #:contract (takes/c (-> step/c any))]
-                [chosen #f #:contract (or/c #f step/c signal?)]
-                [on-choose #f #:contract (or/c #f (takes/c (-> step/c any)))]
-                [queue #f #:contract (or/c #f undo-queue?)]
-                [who source-name #:contract (takes/c (-> any/c string?))]
-                [when #f #:contract (or/c #f (takes/c (-> real? string?)))])
-    (lambda (opts pass current)
-      (define-values (queue who time-of) (values (hash-ref opts '#:queue) (hash-ref opts '#:who) (hash-ref opts '#:when)))
-      (define now (->signal current))
-      (define-values (chosen choose!) (choosing (hash-ref opts '#:chosen) (hash-ref opts '#:on-choose)))
-      (define plan (plan-signal now chosen))
-      (define rows
-        (signal-map
-         (lambda (v p)
-           (define h (history-in v))
-           (define going (for/hasheqv ([id (in-list (if p (undo-plan-steps p) '()))]) (values id #t)))
-           (list-source (history-steps h #:queue queue)
-                        #:label (lambda (id) (step-label h id))
-                        #:icon (lambda (id) (and (hash-has-key? going id) 'arrow-undo))
-                        #:cells (lambda (id)
-                                  (cons (who (history-node-source h id))
-                                        (if time-of (list (time-of (history-node-time h id))) '())))))
-         now plan #:equal? eq?))
-      ;; what the button's count does not say
-      (define (note p)
-        (cond [(not p) ""]
-              [(not (undoes? p)) (kit-word 'in-the-way)]
-              [else (define n (length (undo-plan-dependents p)))
-                    (case n [(0) ""] [(1) (kit-word 'one-goes-too)] [else (kit-word 'some-go-too (number->string n))])]))
-      (pass column #:role 'group #:name (kit-word 'changes) #:gap 8
-            (list-view #:source rows #:selected chosen #:on-select choose! #:grow 1 #:name (kit-word 'changes) #:empty (kit-word 'no-changes)
-                       #:columns (append (list (list (kit-word 'change) #f) (list (kit-word 'who) 110))
-                                         (if time-of (list (list (kit-word 'when) 90)) '())))
-            (row #:gap 10 #:align 'center
-                 (text (signal-map note plan) #:grow 1 #:wrap? #t #:live 'polite #:style-class 'secondary)
-                 (undo-step-button now chosen #:on-undo (hash-ref opts '#:on-undo)))))))
+(define-control history-list stack-type #:without '(orientation)
+  (properties [on-undo #f #:required #:contract (takes/c (-> step/c any))]
+              [chosen #f #:contract (or/c #f step/c signal?)]
+              [on-choose #f #:contract (or/c #f (takes/c (-> step/c any)))]
+              [queue #f #:contract (or/c #f undo-queue?)]
+              [who source-name #:contract (takes/c (-> any/c string?))]
+              [when #f #:contract (or/c #f (takes/c (-> real? string?)))])
+  (lambda (opts pass current)
+    (define-values (queue who time-of) (values (hash-ref opts '#:queue) (hash-ref opts '#:who) (hash-ref opts '#:when)))
+    (define now (->signal current))
+    (define-values (chosen choose!) (choosing (hash-ref opts '#:chosen) (hash-ref opts '#:on-choose)))
+    (define plan (plan-signal now chosen))
+    (define rows
+      (signal-map
+       (lambda (v p)
+         (define h (history-in v))
+         (define going (for/hasheqv ([id (in-list (if p (undo-plan-steps p) '()))]) (values id #t)))
+         (list-source (history-steps h #:queue queue)
+                      #:label (lambda (id) (step-label h id))
+                      #:icon (lambda (id) (and (hash-has-key? going id) 'arrow-undo))
+                      #:cells (lambda (id)
+                                (cons (who (history-node-source h id))
+                                      (if time-of (list (time-of (history-node-time h id))) '())))))
+       now plan #:equal? eq?))
+    ;; what the button's count does not say
+    (define (note p)
+      (cond [(not p) ""]
+            [(not (undoes? p)) (kit-word 'in-the-way)]
+            [else (define n (length (undo-plan-dependents p)))
+                  (case n [(0) ""] [(1) (kit-word 'one-goes-too)] [else (kit-word 'some-go-too (number->string n))])]))
+    (pass column #:role 'group #:name (kit-word 'changes) #:gap 8
+          (list-view #:source rows #:selected chosen #:on-select choose! #:grow 1 #:name (kit-word 'changes) #:empty (kit-word 'no-changes)
+                     #:columns (append (list (list (kit-word 'change) #f) (list (kit-word 'who) 110))
+                                       (if time-of (list (list (kit-word 'when) 90)) '())))
+          (row #:gap 10 #:align 'center
+               (text (signal-map note plan) #:grow 1 #:wrap? #t #:live 'polite #:style-class 'secondary)
+               (undo-step-button now chosen #:on-undo (hash-ref opts '#:on-undo))))))
 
 ;; Drawn over the text, so faint that it is read through; where a step only took something out, a line stands.
 (define ((mark-places places) g where)

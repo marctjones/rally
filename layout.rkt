@@ -259,8 +259,8 @@
                           (make-keyword-procedure
                            (lambda (kws vals . kids) (keyword-apply stack kws vals kids #:orientation orientation)))
                           stack-type #:without '(orientation)))
-(define row (axis-procedure 'row 'horizontal))
-(define column (axis-procedure 'column 'vertical))
+(define-constructor row stack-type '() '(orientation) (axis-procedure 'row 'horizontal))
+(define-constructor column stack-type '() '(orientation) (axis-procedure 'column 'vertical))
 (define (row? v) (and (stack? v) (eq? (property v 'orientation) 'horizontal)))
 (define (column? v) (and (stack? v) (eq? (property v 'orientation) 'vertical)))
 

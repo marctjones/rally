@@ -82,9 +82,9 @@
 ;;
 ;; Each element has a process-unique id, also its accessibility node id, and a key for the view
 ;; layer's matching. The tree belongs to the interface thread.
-(require racket/list racket/string racket/contract/base (for-syntax racket/base racket/syntax "style-declaration.rkt")
+(require racket/list racket/string racket/contract/base (for-syntax racket/base racket/list racket/syntax "style-declaration.rkt" "option-names.rkt")
          "../property.rkt" "../geom.rkt" "../cursor.rkt" (only-in "../drag.rkt" drag? drop-target?) (only-in "../theme.rkt" theme?) (only-in "../effect.rkt" filter-value?) (only-in "../paint.rkt" shadow?) "../signal.rkt" "../invoker.rkt" "../action.rkt" (only-in "../keys.rkt" key-spec/c) "../semantics.rkt" "constructor.rkt" "interface-thread.rkt")
-(provide define-element properties (struct-out element-type-struct) base-type element-types run-callback!
+(provide define-element properties define-properties define-constructor (struct-out element-type-struct) base-type element-types run-callback!
          current-live-redefinition? element-type-replaced? refresh-type! set-element-made-hook! carry-state! own-signal!
          element? element-id (rename-out [type-of element-type]) element-key set-element-key! element-parent element-children
          element-size element-bounds set-element-size! set-element-bounds! element-last-c set-element-last-c!
@@ -166,12 +166,33 @@
                     [(identifier? (car rest)) (loop (cdr rest) (cons (syntax-e (car rest)) affects) inherits? contract comparable? required?)]
                     [else (raise-syntax-error 'props "expected an affect, #:inherits, #:incomparable, #:required or #:contract" c (car rest))]))])))]))
 
+;; (define-properties id clause ...): such a list, whose names are known while a module compiles (option-names.rkt).
+(define-syntax (define-properties stx)
+  (syntax-case stx ()
+    [(_ id clause ...)
+     (with-syntax ([names (option-names #'(properties clause ...))])
+       #'(begin
+           (define the-list (properties clause ...))
+           (define-syntax id (known-options #'the-list 'names))))]))
+(begin-for-syntax
+  ;; The names in an expression for a list of properties, or #f when it does not show them.
+  (define (option-names stx)
+    (syntax-case stx (properties append type-properties quote)
+      [(properties [name . _] ...) (map syntax-e (syntax->list #'(name ...)))]
+      [(append list ...)
+       (let ([each (map option-names (syntax->list #'(list ...)))])
+         (and (andmap values each) (apply append each)))]
+      [(type-properties type) (option-names #'type)]
+      [(quote ()) '()]
+      [id (identifier? #'id) (known-names #'id)]
+      [_ #f])))
+
 ;; Contracts the properties share.
 (define size/c (or/c #f (>=/c 0)))
 
 ;; Every element's properties.
-(define base-properties
-  (properties [visible? #t measure paint accessibility #:contract boolean?]
+(define-properties base-properties
+         [visible? #t measure paint accessibility #:contract boolean?]
          [enabled? #t paint accessibility style #:contract boolean?]
          [width #f measure #:contract size/c] [height #f measure #:contract size/c]
          [min-width 0 measure #:contract (>=/c 0)] [min-height 0 measure #:contract (>=/c 0)]
@@ -233,7 +254,7 @@
          ;; roving: a group that is one stop in the Tab order. Tab enters it at the descendant last
          ;; focused (the first at the start); the arrow keys along its axis, Home and End move among
          ;; its focusable descendants, wrapping (the WAI-ARIA roving tab index)
-         [roving #f #:contract (or/c #f 'horizontal 'vertical)]))
+         [roving #f #:contract (or/c #f 'horizontal 'vertical)])
 
 ;; The inherited properties, which every element has, and all the names an element's context holds.
 (define inherited-names
@@ -291,21 +312,47 @@
     (cond [(and after (pair? (cdr after)))
            (define before (for/list ([o (in-list options)] #:break (eq? o (car after))) o))
            (list* (cadr after) (append before (cddr after)))]
-          [else (cons #f options)])))
+          [else (cons #f options)]))
+  ;; The names of all the properties of a type with these options, or #f.
+  (define (type-option-names options)
+    (define after (memf (lambda (o) (eq? (syntax-e o) '#:properties)) options))
+    (define own (if (and after (pair? (cdr after))) (option-names (cadr after)) '()))
+    (and own (remove-duplicates (append own (known-names #'base-properties))))))
+;; Where its #:properties show their names, the constructor and the type are bound to what knows them: an option the type does
+;; not have is then an error while the caller's module compiles, and a control made of the type knows what it takes (rally #346).
 (define-syntax (define-element stx)
   (syntax-case stx ()
     [(_ name given ...)
      (with-syntax* ([cls (format-id #'name "~a-type" #'name)]
                     [pred (format-id #'name "~a?" #'name)]
                     [(names opt ...) (split-style-names (syntax->list #'(given ...)))]
-                    [(declaration ...) (if (syntax-e #'names) (list (define-declaration #'name #'names stx)) '())])
+                    [(declaration ...) (if (syntax-e #'names) (list (define-declaration #'name #'names stx)) '())]
+                    [options (type-option-names (syntax->list #'(opt ...)))]
+                    [(binding ...)
+                     (if (syntax-e #'options)
+                         #'((define-syntax cls (known-options #'the-type 'options))
+                            (define-syntax name (known-constructor #'the-constructor 'options)))
+                         #'((define cls the-type) (define name the-constructor)))])
        #'(begin
            declaration ...
-           (define cls
+           (define the-type
              (register-element-type!
               (make-element-type 'name #:source (variable-reference->module-source (#%variable-reference)) opt ...)))
-           (define (pred v) (element-is? v cls))
-           (define name (element-constructor cls))))]))
+           (define (pred v) (element-is? v the-type))
+           (define the-constructor (element-constructor the-type))
+           binding ...))]))
+;; (define-constructor name type own '(hidden ...) constructor): name is this constructor, of elements of type or of what a control makes
+;; of one, which takes the properties of own, and type's but the hidden ones. It checks its options as define-element's does.
+(define-syntax (define-constructor stx)
+  (syntax-case stx (quote)
+    [(_ name type own (quote (hidden ...)) constructor)
+     (let ([its (option-names #'own)] [others (known-names #'type)])
+       (unless its (raise-syntax-error #f "the names of these properties are not known here; write (properties ...), or a list from define-properties" #'own))
+       (unless others (raise-syntax-error #f "not an element type whose properties are known here" #'type))
+       (with-syntax ([names (remove-duplicates (append its (remq* (map syntax-e (syntax->list #'(hidden ...))) others)))])
+         #'(begin
+             (define the-constructor constructor)
+             (define-syntax name (known-constructor #'the-constructor 'names)))))]))
 
 ;; The narrowest width of each container that was asked (layout.rkt's min-content-width), until what
 ;; it holds may have changed. Beside the element and not in it: few are ever asked.

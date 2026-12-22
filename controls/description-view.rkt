@@ -38,19 +38,18 @@
 (struct live ([element #:mutable] reported))
 (define (node-element n) (live-element (node-live n)))
 
-(define description-view
-  (control-procedure 'description-view signal-view-type
-    (properties [on-event void #:contract (takes/c (-> view-event? any))])
-    (lambda (opts pass description)
-      (define on-event (hash-ref opts '#:on-event))
-      (define shown #f)                              ; the last good view's node
-      (define (show! v)
-        (unless (and shown (equal? v (node-description shown)))
-          (set! shown (render shown (check-view v) nowhere on-event))))
-      (pass signal-view (if (signal? description) description (signal description))
-            (lambda (v)
-              (perform show! v)
-              (if shown (node-element shown) (column)))))))
+(define-control description-view signal-view-type
+  (properties [on-event void #:contract (takes/c (-> view-event? any))])
+  (lambda (opts pass description)
+    (define on-event (hash-ref opts '#:on-event))
+    (define shown #f)                              ; the last good view's node
+    (define (show! v)
+      (unless (and shown (equal? v (node-description shown)))
+        (set! shown (render shown (check-view v) nowhere on-event))))
+    (pass signal-view (if (signal? description) description (signal description))
+          (lambda (v)
+            (perform show! v)
+            (if shown (node-element shown) (column))))))
 
 (define (render-view v #:on-event [on-event void])
   (node-element (render #f (check-view v) nowhere on-event)))

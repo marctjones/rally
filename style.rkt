@@ -29,7 +29,7 @@
 ;; Resolution is a pure function of its arguments, memoised, so elements in the same state share
 ;; one immutable map and a state change is one lookup.
 (require racket/list racket/contract/base (only-in racket/string string-join) "theme.rkt" "private/element.rkt" "private/style-rule.rkt"
-         "private/look-properties.rkt" (for-syntax racket/base syntax/parse "private/style-declaration.rkt"))
+         "private/look-properties.rkt" (for-syntax racket/base syntax/parse "private/style-declaration.rkt" "private/option-names.rkt"))
 (provide
  element-style define-element-style define-style-names
  (contract-out
@@ -55,7 +55,7 @@
   (define common-parts '(focus-ring))
   ;; draw is a part's, and what follows is not: it is read from the element
   (define element-properties '(backdrop effects opacity shadow shadow-radius))
-  (define (common-properties part?) (append (if part? '(draw) element-properties) '(transition) look-property-names))
+  (define (common-properties part?) (append (if part? '(draw) element-properties) '(transition) (known-names #'look-properties)))
   (define-syntax-class clause
     (pattern [(~alt (~optional (~seq #:states (state:id ...)))
                     (~optional (~seq #:part part:id))

@@ -18,21 +18,20 @@
              [hex (in-list '("#C50F1F" "#D83B01" "#107C10" "#038387" "#0F6CBD" "#5C2E91" "#C239B3" "#8E562E"))])
     (cons (kit-word name) hex)))
 
-(define accent-picker
-  (control-procedure 'accent-picker stack-type #:without '(orientation)
-    (properties [value #f #:contract (or/c #f color/c)]
-                [on-change #f #:contract (or/c #f (takes/c (-> (or/c #f string?) any)))]
-                [colors #f #:contract (or/c #f (listof (cons/c string? color/c)))]
-                [usual #f #:contract (or/c #f color/c)])
-    (lambda (opts pass)
-      (define-values (current choose!) (choosing (hash-ref opts '#:value) (hash-ref opts '#:on-change)))
-      (define chosen (signal-map (lambda (c) (and c (hex-of c))) current))
-      (pass column #:role 'group
-            (swatches (cons (list (kit-word 'usual) #f (or (hash-ref opts '#:usual) (theme-color light-theme 'accent)))
-                            (for/list ([c (in-list (or (hash-ref opts '#:colors) (default-accents)))])
-                              (define hex (hex-of (cdr c)))
-                              (list (car c) hex hex)))
-                      chosen choose!)))))
+(define-control accent-picker stack-type #:without '(orientation)
+  (properties [value #f #:contract (or/c #f color/c)]
+              [on-change #f #:contract (or/c #f (takes/c (-> (or/c #f string?) any)))]
+              [colors #f #:contract (or/c #f (listof (cons/c string? color/c)))]
+              [usual #f #:contract (or/c #f color/c)])
+  (lambda (opts pass)
+    (define-values (current choose!) (choosing (hash-ref opts '#:value) (hash-ref opts '#:on-change)))
+    (define chosen (signal-map (lambda (c) (and c (hex-of c))) current))
+    (pass column #:role 'group
+          (swatches (cons (list (kit-word 'usual) #f (or (hash-ref opts '#:usual) (theme-color light-theme 'accent)))
+                          (for/list ([c (in-list (or (hash-ref opts '#:colors) (default-accents)))])
+                            (define hex (hex-of (cdr c)))
+                            (list (car c) hex hex)))
+                    chosen choose!))))
 
 ;; The theme the desktop asks for, with this accent in place of its own. system-theme sees to it that text on it can be
 ;; read, and leaves high contrast as it is.
@@ -48,13 +47,12 @@
      [else look])
    #:density density))
 
-(define theme-preview
-  (control-procedure 'theme-preview stack-type #:without '(orientation theme backdrop)
-    (properties [gap 8 #:contract (>=/c 0)] [padding 12 #:contract (>=/c 0)])
-    (lambda (opts pass theme . children)
-      (pass column #:theme theme #:role 'group #:name (kit-word 'preview) #:backdrop (ground #:fill 'window #:line 'stroke #:radius 8)
-            #:gap (hash-ref opts '#:gap) #:padding (hash-ref opts '#:padding)
-            (if (null? children) (sample) children)))))
+(define-control theme-preview stack-type #:without '(orientation theme backdrop)
+  (properties [gap 8 #:contract (>=/c 0)] [padding 12 #:contract (>=/c 0)])
+  (lambda (opts pass theme . children)
+    (pass column #:theme theme #:role 'group #:name (kit-word 'preview) #:backdrop (ground #:fill 'window #:line 'stroke #:radius 8)
+          #:gap (hash-ref opts '#:gap) #:padding (hash-ref opts '#:padding)
+          (if (null? children) (sample) children))))
 (define (sample)
   (list (text (kit-word 'preview) #:style-class 'subtitle)
         (checkbox (kit-word 'an-option) #:checked? #t)

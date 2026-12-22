@@ -636,7 +636,7 @@
   #:semantics field-semantics)
 
 ;; A value with no text is refused where the field is made, not when it is first drawn.
-(define make-text-field
+(define-constructor make-text-field text-field-type '() '()
   (element-constructor-of 'text-field
     (make-keyword-procedure
      (lambda (kws vals . content)

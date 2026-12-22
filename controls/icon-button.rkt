@@ -18,20 +18,19 @@
 
 (define-style-names icon-button #:from button)
 
-(define icon-button
-  (control-procedure 'icon-button button-type
-    (properties [text #f #:contract (or/c #f string?)] [name #f #:contract (or/c #f string?)]
-                [toggle? #f #:contract boolean?] [action #f #:contract (or/c #f (takes/c (-> any)))])
-    (lambda (opts pass name)
-      (define caption (hash-ref opts '#:text #f))
-      (define act (hash-ref opts '#:action #f))
-      (define label (or (hash-ref opts '#:name #f)
-                        (and (action? act) (menu-label-text (action-title act)))))
-      (define toggle? (hash-ref opts '#:toggle? #f))
-      ;; the name is the tooltip of an icon alone; a caller's #:tooltip wins
-      (pass button #:style 'icon-button #:min-width 0
-            #:name label #:action act #:toggle? toggle? #:role (if toggle? 'toggle-button 'button)
-            #:tooltip (and label (not caption) label)
-            (image name #:look-from 'parent)
-            (and caption (text caption #:look-from 'parent))))))
+(define-control icon-button button-type
+  (properties [text #f #:contract (or/c #f string?)] [name #f #:contract (or/c #f string?)]
+              [toggle? #f #:contract boolean?] [action #f #:contract (or/c #f (takes/c (-> any)))])
+  (lambda (opts pass name)
+    (define caption (hash-ref opts '#:text #f))
+    (define act (hash-ref opts '#:action #f))
+    (define label (or (hash-ref opts '#:name #f)
+                      (and (action? act) (menu-label-text (action-title act)))))
+    (define toggle? (hash-ref opts '#:toggle? #f))
+    ;; the name is the tooltip of an icon alone; a caller's #:tooltip wins
+    (pass button #:style 'icon-button #:min-width 0
+          #:name label #:action act #:toggle? toggle? #:role (if toggle? 'toggle-button 'button)
+          #:tooltip (and label (not caption) label)
+          (image name #:look-from 'parent)
+          (and caption (text caption #:look-from 'parent)))))
 (define (icon-button? v) (and (button? v) (eq? (property v 'style) 'icon-button)))

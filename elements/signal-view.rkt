@@ -51,7 +51,7 @@
 ;; the two positional arguments of both
 (define signal-and-make/c (list signal? (takes/c (-> any/c (or/c element? inputs?)))))
 
-(define make-signal-view
+(define-constructor make-signal-view signal-view-type '() '(value make)
   (element-constructor-of 'signal-view
     (make-keyword-procedure
      (lambda (kws vals v make)
@@ -60,7 +60,7 @@
     signal-view-type #:without '(value make) #:rest signal-and-make/c))
 
 ;; its own #:key is what names an item, not the element's
-(define keyed-view
+(define-constructor keyed-view stack-type '() '()
   (element-constructor-of 'keyed-view
    (make-keyword-procedure
    (lambda (kws vals v make)

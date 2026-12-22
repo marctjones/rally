@@ -197,7 +197,7 @@
 (define moving-theme
   (theme-refine light-theme 'button (element-style [transition (transition 100 #:of '(place arrive leave) #:easing 'linear)])))
 (define (rows-window names #:theme [theme moving-theme])
-  (define-values (hl at) (window (keyed-view names #:key values #:make (lambda (n) (button n #:key n))) #:theme theme))
+  (define-values (hl at) (window (keyed-view names (lambda (n) (button n #:key n)) #:key values) #:theme theme))
   (values hl at (lambda () (define b (headless-picture hl)) (define bs (make-bytes (* 4 300 200))) (get-argb-pixels b 0 0 300 200 bs) bs)))
 
 (test-case "rows put in another order are drawn on their way, and are at their new place at once"

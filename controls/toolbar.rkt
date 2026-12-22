@@ -39,29 +39,28 @@
       (define line (look-ref look 'border))
       (when line (fill-rect! g line x (if (eq? (property el 'style-class) 'status) y (+ y h -1)) w 1)))))
 
-(define toolbar
-  (control-procedure 'toolbar toolbar-panel-type
-    (properties [orientation 'horizontal #:contract (or/c 'horizontal 'vertical)])
-    (lambda (opts pass . kids)
-      ;; it roves along its own axis, whichever the caller chose
-      (define axis (hash-ref opts '#:orientation 'horizontal))
-      (define made
-        (for/list ([k (in-list (flatten kids))] #:when k)
-          (cond [(action? k) (cons (action-button k) k)]
-                [(submenu*? k) (cons (submenu-button k) k)]
-                [(menu-separator? k)
-                 (cons (toolbar-separator #:orientation (if (eq? axis 'horizontal) 'vertical 'horizontal)) 'separator)]
-                [else (cons k #f)])))
-      (define el
-        (apply pass toolbar-panel #:orientation axis #:roving axis #:gap 4 #:padding 4 #:align 'center
-               #:style 'toolbar #:role 'toolbar #:backdrop draw-band (map car made)))
-      (define leaving (for/hasheq ([p (in-list made)] #:when (cdr p)) (values (car p) (cdr p))))
-      (when (for/or ([item (in-hash-values leaving)]) (not (eq? item 'separator)))
-        (toolbar-panel-may-leave! el leaving
-          (menu-button (lambda () (toolbar-panel-left el))
-                       (lambda (open! open?)
-                         (icon-button 'more-horizontal #:name (word 'more) #:action open! #:has-popup? #t #:expanded? open?)))))
-      el)))
+(define-control toolbar toolbar-panel-type
+  (properties [orientation 'horizontal #:contract (or/c 'horizontal 'vertical)])
+  (lambda (opts pass . kids)
+    ;; it roves along its own axis, whichever the caller chose
+    (define axis (hash-ref opts '#:orientation 'horizontal))
+    (define made
+      (for/list ([k (in-list (flatten kids))] #:when k)
+        (cond [(action? k) (cons (action-button k) k)]
+              [(submenu*? k) (cons (submenu-button k) k)]
+              [(menu-separator? k)
+               (cons (toolbar-separator #:orientation (if (eq? axis 'horizontal) 'vertical 'horizontal)) 'separator)]
+              [else (cons k #f)])))
+    (define el
+      (apply pass toolbar-panel #:orientation axis #:roving axis #:gap 4 #:padding 4 #:align 'center
+             #:style 'toolbar #:role 'toolbar #:backdrop draw-band (map car made)))
+    (define leaving (for/hasheq ([p (in-list made)] #:when (cdr p)) (values (car p) (cdr p))))
+    (when (for/or ([item (in-hash-values leaving)]) (not (eq? item 'separator)))
+      (toolbar-panel-may-leave! el leaving
+        (menu-button (lambda () (toolbar-panel-left el))
+                     (lambda (open! open?)
+                       (icon-button 'more-horizontal #:name (word 'more) #:action open! #:has-popup? #t #:expanded? open?)))))
+    el))
 ;; A button whose press opens a menu of (items) below it. make: (open! open? -> button), open? a signal, for assistive
 ;; technology: whether the menu is open.
 (define (menu-button items make)

@@ -71,15 +71,17 @@
 ;; rally-place-view-test.rkt.
 (define in-time '(task-view place-view))
 
+;; What a module exports by this name, or #f for a form: a constructor is exported as syntax, which checks its options (#346).
+(define (exported-value path name) (with-handlers ([exn:fail:syntax? (lambda (e) #f)]) (dynamic-require path name)))
 ;; Every constructor that elements/, controls/ and the layouts provide: its name -> itself.
 (define (samples-of name) (let ([s (hash-ref samples name)]) (if (list? s) s (list s))))
 (define constructors
   (for*/hasheq ([file (in-list (cons (build-path here "layout.rkt")
                                      (append* (for/list ([dir '("elements" "controls")]) (directory-list (build-path here dir) #:build? #t)))))]
                 #:when (regexp-match? #rx"[.]rkt$" file)
-                [name (in-list (let-values ([(vars _s) (begin (dynamic-require file #f) (module->exports file))])
-                                 (append* (for/list ([phase vars] #:when (eqv? (car phase) 0)) (map car (cdr phase))))))]
-                [v (in-value (dynamic-require file name))]
+                [name (in-list (let-values ([(vars stxs) (begin (dynamic-require file #f) (module->exports file))])
+                                 (append* (for/list ([phase (append vars stxs)] #:when (eqv? (car phase) 0)) (map car (cdr phase))))))]
+                [v (in-value (exported-value file name))]
                 #:when (constructor? v))
     (values name v)))
 (test-case "each has a sample"

@@ -38,51 +38,50 @@
     (unless (equal? v (text-field-value bar)) (set-text-field-value! bar v))
     (set-property! bar 'enabled? (and a (property gv 'on-edit) (grid-source-editable? src (car a) (cdr a)) #t))))
 
-(define data-grid
-  (control-procedure 'data-grid grid-view-type #:wraps? #t
-    (properties [cell-bar? #t #:contract boolean?] [on-draft #f #:contract (or/c #f (takes/c (-> (or/c #f string?) any)))])
-    (lambda (opts pass place . kids)
-      (define on-draft (hash-ref opts '#:on-draft #f))
-      (define dg-box (box #f))
-      (define (dg) (unbox dg-box))
-      (define gv
-        (pass grid-view #:grow 1
-              #:on-draft (lambda (t) (when (dg) (sync-bar! (dg))) (when on-draft (on-draft t)))))
-      (define (back-to-grid!) (let ([r (element-root-of gv)]) (when r (root-focus! r gv))))
-      (define bar?
-        (hash-ref opts '#:cell-bar? #t))
-      (define name (text "" #:width 56 #:style-class 'secondary))
-      (define bar
-        (and bar?
-             (text-field "" #:grow 1 #:line-breaks 'keep #:name (word 'cell-contents)
-                         #:on-change (lambda (t) (grid-view-set-draft! gv t))
-                         #:on-enter (lambda (t)
-                                      (when (grid-view-set-draft! gv t) (grid-view-commit! gv))
+(define-control data-grid grid-view-type #:wraps? #t
+  (properties [cell-bar? #t #:contract boolean?] [on-draft #f #:contract (or/c #f (takes/c (-> (or/c #f string?) any)))])
+  (lambda (opts pass place . kids)
+    (define on-draft (hash-ref opts '#:on-draft #f))
+    (define dg-box (box #f))
+    (define (dg) (unbox dg-box))
+    (define gv
+      (pass grid-view #:grow 1
+            #:on-draft (lambda (t) (when (dg) (sync-bar! (dg))) (when on-draft (on-draft t)))))
+    (define (back-to-grid!) (let ([r (element-root-of gv)]) (when r (root-focus! r gv))))
+    (define bar?
+      (hash-ref opts '#:cell-bar? #t))
+    (define name (text "" #:width 56 #:style-class 'secondary))
+    (define bar
+      (and bar?
+           (text-field "" #:grow 1 #:line-breaks 'keep #:name (word 'cell-contents)
+                       #:on-change (lambda (t) (grid-view-set-draft! gv t))
+                       #:on-enter (lambda (t)
+                                    (when (grid-view-set-draft! gv t) (grid-view-commit! gv))
+                                    (back-to-grid!))
+                       #:keys (hash '(meta enter)
+                                    (lambda ()
+                                      (when (grid-view-set-draft! gv (text-field-value (data-grid-cell-bar (dg))))
+                                        (grid-view-commit! gv #:all? #t))
                                       (back-to-grid!))
-                         #:keys (hash '(meta enter)
-                                      (lambda ()
-                                        (when (grid-view-set-draft! gv (text-field-value (data-grid-cell-bar (dg))))
-                                          (grid-view-commit! gv #:all? #t))
-                                        (back-to-grid!))
-                                      'escape
-                                      (lambda () (grid-view-cancel-edit! gv) (sync-bar! (dg)) (back-to-grid!))))))
-      (define el
-        (if bar
-            (place column #:gap 4 (row #:gap 6 #:align 'center name bar) gv)
-            (place column gv)))
-      (hash-set! (element-data el) 'data-grid (vector gv bar name))
-      (set-box! dg-box el)
-      ;; The bar follows the source's data too (its revision, grid-source.rkt) while the data grid is in a window,
-      ;; and catches up as it joins one; a new source is followed in place of the old.
-      (define (follow-source!)
-        (define revision (grid-source-revision (property gv 'source)))
-        (link! el 'cell-bar
-               (lambda ()
-                 (sync-bar! el)
-                 (define stop (and revision (signal-observe! revision (lambda (_) (sync-bar! el)))))
-                 (lambda () (when stop (stop))))))
-      (watch-properties! gv '(source) follow-source!)
-      (watch-properties! gv '(source selection on-edit) (lambda () (sync-bar! el)))
-      (follow-source!)
-      (sync-bar! el)
-      el)))
+                                    'escape
+                                    (lambda () (grid-view-cancel-edit! gv) (sync-bar! (dg)) (back-to-grid!))))))
+    (define el
+      (if bar
+          (place column #:gap 4 (row #:gap 6 #:align 'center name bar) gv)
+          (place column gv)))
+    (hash-set! (element-data el) 'data-grid (vector gv bar name))
+    (set-box! dg-box el)
+    ;; The bar follows the source's data too (its revision, grid-source.rkt) while the data grid is in a window,
+    ;; and catches up as it joins one; a new source is followed in place of the old.
+    (define (follow-source!)
+      (define revision (grid-source-revision (property gv 'source)))
+      (link! el 'cell-bar
+             (lambda ()
+               (sync-bar! el)
+               (define stop (and revision (signal-observe! revision (lambda (_) (sync-bar! el)))))
+               (lambda () (when stop (stop))))))
+    (watch-properties! gv '(source) follow-source!)
+    (watch-properties! gv '(source selection on-edit) (lambda () (sync-bar! el)))
+    (follow-source!)
+    (sync-bar! el)
+    el))

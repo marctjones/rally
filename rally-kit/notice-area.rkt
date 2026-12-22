@@ -38,47 +38,46 @@
   #:layout lay-out
   #:hit (lambda (el x y) #f))
 
-(define notice-area
-  (control-procedure 'notice-area notice-layer-type
-    (properties [on-dismiss #f #:contract (or/c #f (takes/c (-> any)))])
-    (lambda (opts pass current page)
-      (define on-dismiss (hash-ref opts '#:on-dismiss))
-      (define now (->signal current))
-      (define last (signal (signal-peek now)))   ; what is still read while it leaves
-      (define focus-before #f)
-      (define (in-bar? el) (and el (or (eq? el bar) (memq bar (element-ancestors el))) #t))
-      (define (dismiss!)
-        (define r (element-root-of bar))
-        ;; a button of it that was pressed has the focus: it goes back to where the person was
-        (when (and r (in-bar? (root-focused r)))
-          (root-focus! r (and focus-before (eq? (element-root-of focus-before) r) focus-before)))
-        (unless (signal? current) (signal-set! now #f))
-        (when on-dismiss (on-dismiss)))
-      (define (leave! t)
-        (define r (element-root-of bar))
-        (if (or (in-bar? (root-focused r)) (in-bar? (root-hovered r)))
-            (element-wake! bar longer leave! #:from t)
-            (dismiss!)))
-      (define (show! n)
-        (define r (element-root-of bar))
-        (cond
-          [n (unless (in-bar? (root-focused r)) (set! focus-before (root-focused r)))
-             (signal-set! last n)
-             (define ms (said-time n))
-             (element-wake! bar (or ms 0) (and ms leave!))]
-          [else (element-wake! bar 0 #f)]))
-      (define (contents n)
-        (if n
-           (row #:gap 10 #:padding 8 #:align 'center #:shadow 'shadow-flyout #:shadow-radius 8
-                #:backdrop (ground #:fill 'surface #:line 'stroke #:radius 8)
-                #:keys (hash 'escape dismiss!)
-                (text (said-text n) #:grow 1 #:wrap? #t)
-                (and (said-undo n) (button (kit-word 'undo) #:action (lambda () (dismiss!) ((said-undo n)))))
-                (icon-button 'dismiss #:name (kit-word 'dismiss) #:action dismiss!))
-           (row)))
-      (define bar
-        (reveal #:open? (signal-map (lambda (n) (and n #t)) now) #:padding margin #:live 'polite
-                (signal-view last contents)))
-      (define el (pass notice-layer page bar))
-      (while-attached! el (lambda () (show! (signal-peek now)) (signal-observe! now show!)))
-      el)))
+(define-control notice-area notice-layer-type
+  (properties [on-dismiss #f #:contract (or/c #f (takes/c (-> any)))])
+  (lambda (opts pass current page)
+    (define on-dismiss (hash-ref opts '#:on-dismiss))
+    (define now (->signal current))
+    (define last (signal (signal-peek now)))   ; what is still read while it leaves
+    (define focus-before #f)
+    (define (in-bar? el) (and el (or (eq? el bar) (memq bar (element-ancestors el))) #t))
+    (define (dismiss!)
+      (define r (element-root-of bar))
+      ;; a button of it that was pressed has the focus: it goes back to where the person was
+      (when (and r (in-bar? (root-focused r)))
+        (root-focus! r (and focus-before (eq? (element-root-of focus-before) r) focus-before)))
+      (unless (signal? current) (signal-set! now #f))
+      (when on-dismiss (on-dismiss)))
+    (define (leave! t)
+      (define r (element-root-of bar))
+      (if (or (in-bar? (root-focused r)) (in-bar? (root-hovered r)))
+          (element-wake! bar longer leave! #:from t)
+          (dismiss!)))
+    (define (show! n)
+      (define r (element-root-of bar))
+      (cond
+        [n (unless (in-bar? (root-focused r)) (set! focus-before (root-focused r)))
+           (signal-set! last n)
+           (define ms (said-time n))
+           (element-wake! bar (or ms 0) (and ms leave!))]
+        [else (element-wake! bar 0 #f)]))
+    (define (contents n)
+      (if n
+         (row #:gap 10 #:padding 8 #:align 'center #:shadow 'shadow-flyout #:shadow-radius 8
+              #:backdrop (ground #:fill 'surface #:line 'stroke #:radius 8)
+              #:keys (hash 'escape dismiss!)
+              (text (said-text n) #:grow 1 #:wrap? #t)
+              (and (said-undo n) (button (kit-word 'undo) #:action (lambda () (dismiss!) ((said-undo n)))))
+              (icon-button 'dismiss #:name (kit-word 'dismiss) #:action dismiss!))
+         (row)))
+    (define bar
+      (reveal #:open? (signal-map (lambda (n) (and n #t)) now) #:padding margin #:live 'polite
+              (signal-view last contents)))
+    (define el (pass notice-layer page bar))
+    (while-attached! el (lambda () (show! (signal-peek now)) (signal-observe! now show!)))
+    el))

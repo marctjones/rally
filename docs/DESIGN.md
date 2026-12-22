@@ -145,7 +145,7 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 
 | Layer | What | Modules |
 | --- | --- | --- |
-| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `print-page.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/metal.rkt`, `private/shaped-text.rkt`, `cairo/`, `skia/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `platform-lib.rkt`, `private/recovery.rkt`, `private/one-copy.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt`, the door's format and its client `private/door-wire.rkt`, `door-link.rkt` |
+| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `print-page.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/metal.rkt`, `private/shaped-text.rkt`, `cairo/`, `skia/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `platform-lib.rkt`, `private/recovery.rkt`, `private/one-copy.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/option-names.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt`, the door's format and its client `private/door-wire.rkt`, `door-link.rkt` |
 | 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, what a text's decorations say (section 11, C2), and what a host service is | `property.rkt`, `drag.rkt`, `host/service.rkt`, `host/print-service.rkt`, `host/global-keys.rkt`, `host/app-progress.rkt`, `clipboard.rkt`, `text-span.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `settings.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/look-properties.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows a text view's state, and what a program shows outside its windows | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `items.rkt`, `arriving.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `host/notifications.rkt`, `host/tray.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `private/inspection.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
@@ -192,12 +192,19 @@ type's properties and hooks.
 
 The constructor takes properties as keywords and children as positional arguments; `#f` children are dropped, a
 non-element first argument sets the content property, and an unknown keyword is an error. Each value, or a
-signal's current value, is checked against its property's flat contract, blaming the caller. Because the
-constructor is a `make-keyword-procedure` wrapper, DrRacket and the language server see only
-`(arity-at-least 0)`. It carries its contract instead (`private/constructor.rkt`, #34): a `->*` with every keyword, made
+signal's current value, is checked against its property's flat contract, blaming the caller.
+
+An option that does not exist is an error while the caller's module compiles, at the option, and the message names the one that was
+meant (#346). The names come from the syntax of `#:properties`: a type, a list from `define-properties` and a constructor are bound to
+what knows them (`private/option-names.rkt`), so `(append look-properties (properties ...))` and `(type-properties stack-type)` can be read,
+and a control defined with `define-control` takes the names of its element's type. Applied, a constructor's name checks its literal
+keywords and becomes a call of the procedure; anywhere else it is the procedure. Where the names do not show, or a keyword comes
+by `keyword-apply`, the procedure refuses it when it runs. This is for constructors, not for `inputs` or the data forms.
+
+The procedure is a `make-keyword-procedure` wrapper, of which Racket shows only `(arity-at-least 0)`. It carries its contract instead (`private/constructor.rkt`, #34): a `->*` with every keyword, made
 from the property table, which `value-contract` gives. It is not wrapped around the constructor, which checks each value
 against the same property contracts itself. A control's own keywords are properties too, so `control-procedure`
-makes the same kind of constructor. The manual's entry for a constructor is made from it
+and `define-control` make the same kind of constructor. The manual's entry for a constructor is made from it
 (`scribblings/constructor-entry.rkt`), so its keywords, contracts and defaults are the code's.
 
 ### Properties: three sources and context

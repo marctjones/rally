@@ -68,18 +68,17 @@
                   #:action (lambda () (signal-update! open? not)))
           (reveal #:open? open? (rows->grid (group-rows g) label-width))))
 
-(define property-list
-  (control-procedure 'property-list stack-type #:without '(orientation)
-    (properties [label-width 140 #:contract (>=/c 0)] [gap 8 #:contract (>=/c 0)])
-    (lambda (opts pass entries)
-      (unless (and (list? entries) (andmap (lambda (v) (or (entry? v) (group? v))) entries))
-        (raise-argument-error 'property-list "(listof (or/c property-row? property-group?))" entries))
-      (define label-width (hash-ref opts '#:label-width))
-      ;; rows that follow each other share a grid
-      (define parts
-        (let next ([left entries])
-          (cond [(null? left) '()]
-                [(group? (car left)) (cons (section (car left) label-width) (next (cdr left)))]
-                [else (define-values (rows rest) (splitf-at left entry?))
-                      (cons (rows->grid rows label-width) (next rest))])))
-      (pass column #:role 'group #:gap (hash-ref opts '#:gap) parts))))
+(define-control property-list stack-type #:without '(orientation)
+  (properties [label-width 140 #:contract (>=/c 0)] [gap 8 #:contract (>=/c 0)])
+  (lambda (opts pass entries)
+    (unless (and (list? entries) (andmap (lambda (v) (or (entry? v) (group? v))) entries))
+      (raise-argument-error 'property-list "(listof (or/c property-row? property-group?))" entries))
+    (define label-width (hash-ref opts '#:label-width))
+    ;; rows that follow each other share a grid
+    (define parts
+      (let next ([left entries])
+        (cond [(null? left) '()]
+              [(group? (car left)) (cons (section (car left) label-width) (next (cdr left)))]
+              [else (define-values (rows rest) (splitf-at left entry?))
+                    (cons (rows->grid rows label-width) (next rest))])))
+    (pass column #:role 'group #:gap (hash-ref opts '#:gap) parts)))

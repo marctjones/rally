@@ -31,27 +31,26 @@
 (provide console make-transcript transcript? transcript-output transcript-error-output transcript-input transcript-add!
          transcript-value! transcript-clear! transcript-enter! transcript-text transcript-history value-content)
 
-(define console
-  (control-procedure 'console text-view-type #:without '(on-change read-only?)
-    (properties [keymap #f #:contract (or/c #f text-keymap/c)])
-    (lambda (opts pass t)
-      (define keymap (or (hash-ref opts '#:keymap) (default-text-keymap)))
-      (define typed-in? (and (transcript-prompt t) #t))
-      (define el
-        (pass text-view (transcript-document t) #:name (kit-word 'console) #:font (text-style #:family 'code)
-              #:read-only? (not typed-in?) #:keymap (if typed-in? (transcript-keymap t keymap) keymap)
-              #:on-change (lambda (d tr) (transcript-edited! t d tr))))
-      ;; what is typed starts at the text's end
-      (define end (text-end el))
-      (text-view-select! el end end)
-      ;; while it is in no window, behind another tab for one, the text goes on without it
-      (define at-end? #t)
-      (while-attached! el
-        (lambda ()
-          (when at-end? (to-end! el))
-          (define stop (transcript-watch! t (lambda () (follow el t))))
-          (lambda () (stop) (set! at-end? (end-shows? el)))))
-      el)))
+(define-control console text-view-type #:without '(on-change read-only?)
+  (properties [keymap #f #:contract (or/c #f text-keymap/c)])
+  (lambda (opts pass t)
+    (define keymap (or (hash-ref opts '#:keymap) (default-text-keymap)))
+    (define typed-in? (and (transcript-prompt t) #t))
+    (define el
+      (pass text-view (transcript-document t) #:name (kit-word 'console) #:font (text-style #:family 'code)
+            #:read-only? (not typed-in?) #:keymap (if typed-in? (transcript-keymap t keymap) keymap)
+            #:on-change (lambda (d tr) (transcript-edited! t d tr))))
+    ;; what is typed starts at the text's end
+    (define end (text-end el))
+    (text-view-select! el end end)
+    ;; while it is in no window, behind another tab for one, the text goes on without it
+    (define at-end? #t)
+    (while-attached! el
+      (lambda ()
+        (when at-end? (to-end! el))
+        (define stop (transcript-watch! t (lambda () (follow el t))))
+        (lambda () (stop) (set! at-end? (end-shows? el)))))
+    el))
 
 (define (text-end el) (editor-state-length (text-view-document el)))
 (define (to-end! el) (text-view-scroll-to! el (text-end el)))

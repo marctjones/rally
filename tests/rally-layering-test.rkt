@@ -89,6 +89,7 @@
    "private/style-declaration.rkt" 0
    "private/style-rule.rkt" 0
    "private/look-properties.rkt" 1
+   "private/option-names.rkt" 0
    "private/range.rkt" 0
    "private/display-difference.rkt" 0
    "layout.rkt" 2

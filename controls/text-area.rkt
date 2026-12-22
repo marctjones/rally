@@ -11,20 +11,19 @@
 (provide text-area
          (contract-out [text-area-text (-> text-view? string?)]))
 
-(define text-area
-  (control-procedure 'text-area text-view-type
-    (properties [on-change #f #:contract (or/c #f (takes/c (-> string? any)))])
-    (lambda (opts pass [value ""])
-      (define on-change (hash-ref opts '#:on-change))
-      (define held (text-document (if (signal? value) (signal-ref value) value)))
-      (define (document-for s)
-        (unless (string=? s (editor-state-string held)) (set! held (text-document s)))
-        held)
-      (pass text-view (if (signal? value) (signal-map document-for value #:equal? eq?) held)
-            #:style-class 'field #:lines 4
-            #:on-change (lambda (new _)
-                          (define before (editor-state-string held))
-                          (define s (editor-state-string new))
-                          (set! held new)
-                          (when (and on-change (not (string=? s before))) (on-change s)))))))
+(define-control text-area text-view-type
+  (properties [on-change #f #:contract (or/c #f (takes/c (-> string? any)))])
+  (lambda (opts pass [value ""])
+    (define on-change (hash-ref opts '#:on-change))
+    (define held (text-document (if (signal? value) (signal-ref value) value)))
+    (define (document-for s)
+      (unless (string=? s (editor-state-string held)) (set! held (text-document s)))
+      held)
+    (pass text-view (if (signal? value) (signal-map document-for value #:equal? eq?) held)
+          #:style-class 'field #:lines 4
+          #:on-change (lambda (new _)
+                        (define before (editor-state-string held))
+                        (define s (editor-state-string new))
+                        (set! held new)
+                        (when (and on-change (not (string=? s before))) (on-change s))))))
 (define (text-area-text el) (editor-state-string (text-view-document el)))
