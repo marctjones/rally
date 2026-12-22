@@ -67,8 +67,7 @@
                   (define a (part el 'scroll))
                   (focus! hl (part el '(20 7)))
                   (expect "down" (positive? (scroll-area-offset a)) #t)
-                  (expect "sideways" (positive? (scroll-area-offset-x a)) #t))))
-        #:gaps (list (gap 200 "Right to left, text in a column stays at the left"))))
+                  (expect "sideways" (positive? (scroll-area-offset-x a)) #t))))))
 
 ;; ---- the dock ---------------------------------------------------------------------------------------
 
