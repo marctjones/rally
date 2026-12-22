@@ -79,4 +79,4 @@ pub unsafe extern "C" fn rs_gpu_read(texture: *mut c_void, w: c_int, h: c_int, p
 }
 /// Lets go of the GPU and all this thread keeps on it. Harmless when it is not open.
 #[no_mangle]
-pub extern "C" fn rs_gpu_close() { let _pool = Pool::new(); with((), |_| { GPU.set(None); Ok(()) }) }
+pub extern "C" fn rs_gpu_close() { let _pool = Pool::new(); with((), |s| { s.layers.clear(); GPU.set(None); Ok(()) }) }

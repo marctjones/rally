@@ -1,6 +1,6 @@
 # rally-skia
 
-Skia for Rally: rust-skia 0.159.0 behind seventeen C functions, thirteen that every system has and four for the Mac's GPU.
+Skia for Rally: rust-skia 0.159.0 behind eighteen C functions, fourteen that every system has and four for the Mac's GPU.
 Rally's Skia backend (`skia/`) draws with it: by default on macOS where the library is, elsewhere when `RALLY_DRAWING` is
 `skia` or a program asks (#364).
 What was measured before it was built is on the branch `claude/skia-trial`, in the README there.
@@ -23,7 +23,8 @@ crash it. Pointers and the sizes given with them are trusted.
 | `rs_shape` | shapes a paragraph of runs, wrapped or not, its first line or its others set in; gives an id and the lines. Direction 0 is left to right, 1 right to left, -1 the first letter's |
 | `rs_lines` | the lines again, for more than there was room for |
 | `rs_clusters` | the glyph clusters, for carets and selections. Only when asked |
-| `rs_forget` | lets go of shaped text or a picture |
+| `rs_forget` | lets go of shaped text, a picture or a kept layer |
+| `rs_layer` | an id for a layer that the paint functions keep from frame to frame (operation 17) |
 | `rs_image` | copies pixels in as a picture |
 | `rs_decode`, `rs_encode` | a picture file's pixels, and pixels as a PNG or JPEG file |
 | `rs_paint` | lays a display list on pixels in memory (premultiplied BGRA), whole or only the damage |

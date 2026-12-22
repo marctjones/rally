@@ -9,8 +9,8 @@
 ;; A smoothing mode holds to the end of the group it was set in. A surface has to start 'aligned: unsmoothed, as racket/draw
 ;; starts, a pen's edge that falls on a clip's edge can be drawn a pixel wider than without the clip, and Rally
 ;; repaints through clips.
-(require racket/class racket/contract/base racket/draw racket/math
-         "../color.rkt" "../geom.rkt" "../paint.rkt" "bitmap.rkt" "objects.rkt" "shadow-tile.rkt" "text.rkt")
+(require racket/class racket/contract/base racket/draw racket/math racket/vector
+         "../color.rkt" (only-in "../effect.rkt" filters-opacity) "../geom.rkt" "../paint.rkt" "bitmap.rkt" "objects.rkt" "shadow-tile.rkt" "text.rkt")
 (provide (contract-out
           [paint-list! (-> (is-a?/c dc<%>) list? rect? void?)]
           [clear-area! (-> (is-a?/c dc<%>) rect? void?)]))
@@ -56,6 +56,11 @@
        (send dc set-origin ox oy)
        (send dc set-smoothing smoothing)]
       [(opacity) (define-values (x y w h) (box-at op 2)) (paint-group! dc (at 1) x y w h (at 6) clip)]
+      ;; a plain version of a layer: faded and moved, neither blurred nor coloured
+      [(layer)
+       (define-values (x y w h) (box-at op 5))
+       (define alpha (filters-opacity (at 3)))
+       (if (at 4) (paint-moved! dc alpha (at 4) x y w h (at 9)) (paint-group! dc alpha x y w h (at 9) clip))]
       [else (raise-argument-error 'paint-list! "a display-list operation" op)])))
 ;; the four fields of op from the i-th on, a box
 (define (box-at op i) (values (vector-ref op i) (vector-ref op (+ i 1)) (vector-ref op (+ i 2)) (vector-ref op (+ i 3))))
@@ -196,6 +201,22 @@
      (paint-list! dc ops clip)
      (send dc end-alpha)
      (send dc set-smoothing smoothing)]))
+;; A group moved by a matrix: drawn upright on an image of its own, all of it, which is then laid through the matrix.
+(define (paint-moved! dc alpha matrix x y w h ops)
+  (unless (or (zero? alpha) (<= w 0) (<= h 0))
+    (define scale (backing-scale dc))
+    (define (pixels v) (max 1 (exact-ceiling (* v scale))))
+    (define image (make-pixel-bitmap (pixels w) (pixels h) scale))
+    (define group (new bitmap-dc% [bitmap image]))
+    (send group set-smoothing (send dc get-smoothing))
+    (send group set-origin (- x) (- y))
+    (paint-list! group ops (rect 0 0 w h))
+    (define was (send dc get-alpha)) (define placed (send dc get-transformation))
+    (send dc set-alpha (* was alpha))
+    (send dc transform (vector->immutable-vector (vector-map exact->inexact matrix)))
+    (send dc draw-bitmap image x y)
+    (send dc set-transformation placed)
+    (send dc set-alpha was)))
 (define (backing-scale dc)
   (if (is-a? dc bitmap-dc%) (send (send dc get-bitmap) get-backing-scale) (send dc get-backing-scale)))
 

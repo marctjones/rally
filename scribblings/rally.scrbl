@@ -3016,6 +3016,9 @@ What is between two of these values is @racket[interpolate]'s to say, and a @tec
 (shadow-y (interpolate (shadow #:y 2 #:color "black") (shadow #:y 8 #:color "black") 1/2))
 (gradient-stops (theme-value light-theme (linear-gradient '((0 . accent) (1 . "white")))))]
 
+@include-section["effects.scrbl"]
+@include-section["bundle.scrbl"]
+
 @subsection{The drawing surface}
 @declare-exporting[rally/draw]
 
@@ -3382,7 +3385,9 @@ Every element accepts these properties:
       takes the pointer and the focus, and @racket[#:visible?] is what takes it away. @racket[#:shadow], what the element
       throws on what is behind it: a @racket[shadow], a list of them, or the name of one of the theme's effects. The
       shadow follows the box the element draws, with corners of @racket[#:shadow-radius], or of its own radius. It
-      shows outside the element's bounds and takes no room there; a container that clips cuts it.}
+      shows outside the element's bounds and takes no room there; a container that clips cuts it. @racket[#:effects], filters
+      on the element and all that is in it, drawn as one picture: a list of them, or the theme's name for one
+      (@secref["filters"]).}
 @item{@racket[#:cursor], the pointer's shape over the element and what is in it, a @racket[cursor/c]; or a procedure
       of a position in the element that gives one, for an element whose parts differ. With @racket[#f], as it is at
       first, the element's type decides (an I-beam over text that can be selected), or else its container.}

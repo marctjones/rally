@@ -183,10 +183,14 @@
                          (for/or ([row (in-hash-values (element-datum el 'a11y-ids (hash)))]) (eqv? row id))))
     el))
 
+;; Where el shows: its root knows of the filters that move it (root.rkt's element-shown-bounds).
+(define (shown-bounds el)
+  (define owner (element-owner (element-root el)))
+  (if owner (owner 'shown-bounds el) (element-absolute-bounds el)))
 (define (node-of el)
   (define t (element-type el))
   (define s (element-semantics el))
-  (define bounds (element-absolute-bounds el))
+  (define bounds (shown-bounds el))
   (define vnodes (let ([f (element-type-rows t)]) (if f (f el) '())))
   (define on? (element-enabled? el))
   (define rows (map (lambda (v) (virtual el bounds v on?)) vnodes))

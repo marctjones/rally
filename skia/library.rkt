@@ -14,7 +14,7 @@
 (require (for-syntax racket/base) racket/contract/base racket/runtime-path (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/atomic ffi/vector)
 (provide
  (contract-out [library-problem (or/c #f string?)])
- rs-font rs-families rs-shape rs-lines rs-clusters rs-forget rs-image rs-decode rs-encode rs-paint rs-pdf
+ rs-font rs-families rs-shape rs-lines rs-clusters rs-forget rs-layer rs-image rs-decode rs-encode rs-paint rs-pdf
  rs-gpu-open rs-gpu-paint rs-gpu-read rs-gpu-close rs-problem)
 
 (define-runtime-path-list built #:runtime?-id running?
@@ -33,7 +33,7 @@
   (and lib (get-ffi-obj name lib type (lambda () (set! missing (cons name missing)) #f))))
 (define (find-on-mac name type) (and (eq? (system-type 'os) 'macosx) (find name type)))
 ;; the number of the interface these definitions are for (native/rally-skia/src/lib.rs)
-(define interface 2)
+(define interface 3)
 (define its-interface (let ([f (find "rs_interface" (_fun f:-> _int))]) (and f (f))))
 
 ;; The bytes a function keeps for its caller go with its thread's next call, so they are copied before another can run.
@@ -60,6 +60,9 @@
 (define rs-lines (find "rs_lines" (_fun _uint32 (o : _f64vector) (_size = (f64vector-length o)) f:-> _size)))
 (define rs-clusters (find "rs_clusters" (_fun _uint32 (o : _f64vector) (_size = (f64vector-length o)) f:-> _size)))
 (define rs-forget (find "rs_forget" (_fun _uint32 f:-> _void)))
+
+;; an id for a picture that is kept from frame to frame (operation 17)
+(define rs-layer (find "rs_layer" (_fun f:-> _uint32)))
 
 (define image (find "rs_image" (_fun _bytes _int _int _size f:-> _uint32)))
 (define (rs-image stored wide high) (or-fail "image" (image stored wide high (* 4 wide))))
