@@ -14,6 +14,8 @@
 ;;   (set-menu-bar! mb on-action)    on-action: (thunk -> any), called in atomic mode
 ;;   (set-application-commands! settings about on-command)    the application's own menu begins with those of them that are commands
 ;;       and not #f; on-command: (command -> any), called in atomic mode
+;;   (set-outside-menu! items on-command) -> the NSMenu outside the bar, the tray's, brought in line with items; on-command as on-action
+;;   (icon-image name)           the icon as an NSImage
 ;;   (menu-bar-items)            every NSMenuItem the bar holds, in order (tests: identity, count)
 ;;   (menu-item-icon title)      the icon's name that the first command so titled shows, or #f (tests)
 ;;   (menu-item-state title)     (list enabled? checked? key-equivalent) of the first command so titled
@@ -29,7 +31,7 @@
 (require ffi/unsafe racket/list "ffi.rkt" "app.rkt" "../../menu-bar.rkt" (only-in "../../words.rkt" word) (only-in "../../action.rkt" action? action-edit)
          (only-in "../../icon.rkt" draw-icon!) (only-in "../../gfx.rkt" render-picture write-picture))
 (define on-action void)
-(provide set-menu-bar! set-application-commands! menu-bar-items menu-item-state menu-item-icon perform-menu-command!)
+(provide set-menu-bar! set-application-commands! set-outside-menu! icon-image menu-bar-items menu-item-state menu-item-icon perform-menu-command!)
 
 (import-class NSObject NSMenu NSMenuItem NSProcessInfo NSImage NSData)
 
@@ -55,7 +57,7 @@
         (define tag (tell #:type _NSInteger item tag))
         (define f (hash-ref actions tag #f))
         (define c (hash-ref application-commands tag #f))
-        (cond [f (on-action f)] [c (on-application-command c)]))])
+        (cond [(hash-ref outside-actions tag #f) => on-outside-action] [f (on-action f)] [c (on-application-command c)]))])
 (define application-commands (hasheqv))   ; tag -> command; the tags are negative, a bar's are not
 (define on-application-command void)
 (define target (tell (tell RallyMenuTarget alloc) init))
@@ -103,6 +105,27 @@
       (tellv menu insertItem: it atIndex: #:type _NSInteger (* 2 i))
       (tellv menu insertItem: (tell NSMenuItem separatorItem) atIndex: #:type _NSInteger (add1 (* 2 i))))
     (set! application-items (* 2 (length commands)))))
+
+;; Its tags are below the application menu's, and its actions in a table of their own, which a new menu bar does not clear.
+(define outside-menu #f)
+(define outside-actions (hasheqv))
+(define on-outside-action void)
+(define (set-outside-menu! items on-command)
+  (with-autorelease
+    (unless outside-menu
+      (set! outside-menu (tell (tell NSMenu alloc) init))
+      (tellv outside-menu setAutoenablesItems: #:type _BOOL #f))
+    (define first-tag -1000)
+    (define tag first-tag)
+    (update-menu! outside-menu items (lambda () (set! tag (sub1 tag)) tag) #f)
+    (set! on-outside-action on-command)
+    (set! outside-actions
+          (for/hasheqv ([t (in-range (sub1 first-tag) (sub1 tag) -1)])
+            (define f (hash-ref actions t))
+            (hash-remove! actions t)
+            (hash-remove! grey t)
+            (values t f)))
+    outside-menu))
 
 ;; ---- icons ----------------------------------------------------------------------------------------
 

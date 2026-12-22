@@ -21,13 +21,15 @@
 ;;   (menu-shortcut-action st mods key) -> thunk or #f
 ;;   (destroy-window-menu-bar! hwnd st)    before the window is destroyed
 ;;   (menu-state-handles st) -> (listof HMENU)  the bar and its popups (tests)
+;;   (choose-from-menu hwnd items x y) -> the command chosen from a menu opened there on the screen, or #f. Windows loops until it
+;;       is closed; hwnd owns it and is brought to the front, or it would stay open after a click elsewhere
 ;;   (menu-item-icon st i j) -> the icon's name of menu i's item j, or #f (tests)
 ;;   (menu-item-text st i j) -> string     the text Windows shows for menu i's item j (tests)
 (require racket/list racket/string ffi/unsafe "ffi.rkt" "../../menu-bar.rkt" (only-in "../../keys.rkt" sign?)
          (only-in "../../icon.rkt" draw-icon!) (only-in "../../gfx.rkt" render-picture) (only-in "../../color.rkt" rgba) (only-in (submod "../../picture.rkt" stored) picture-stored))
 (provide make-menu-state set-window-menu-bar! menu-command-action menu-shortcut-action
          destroy-window-menu-bar! menu-state-handles menu-item-text menu-label shortcut-text
-         canonical-mods menu-item-icon)
+         canonical-mods menu-item-icon choose-from-menu)
 
 ;; bar: the HMENU or #f; menus: a vector-like list of (mcons popup items-shown) per menu, where
 ;; items-shown is a list of 'separator or (vector text enabled? checked? icon); labels: the bar's labels
@@ -185,3 +187,28 @@
 (define (menu-item-text st i j)
   (define shown (list-ref (mcdr (list-ref (menu-state-menus st) i)) j))
   (if (eq? shown 'separator) 'separator (vector-ref shown 0)))
+
+;; ---- a menu outside a window ---------------------------------------------------------------------------
+(define-user32 TrackPopupMenu (_wfun _HMENU _UINT _int _int _int _HWND _pointer -> _BOOL))
+(define TPM_RIGHTBUTTON 2) (define TPM_RETURNCMD #x100)
+(define WM_NULL 0)
+(define (choose-from-menu hwnd items x y)
+  (define commands (make-hasheqv))   ; id -> command
+  (define (popup-of items)
+    (define popup (CreatePopupMenu))
+    (for ([c (in-list items)])
+      (cond
+        [(submenu*? c)
+         (AppendMenuW popup (bitwise-ior MF_POPUP (if (submenu*-enabled? c) 0 MF_GRAYED)) (cast (popup-of (submenu*-items c)) _pointer _uintptr)
+                      (menu-label (submenu*-label c)))]
+        [else
+         (define id (add1 (hash-count commands)))
+         (unless (menu-separator? c) (hash-set! commands id c))
+         (append-item! popup (shown-of c) id)]))
+    popup)
+  (define popup (popup-of items))
+  (SetForegroundWindow hwnd)
+  (define id (TrackPopupMenu popup (bitwise-ior TPM_RIGHTBUTTON TPM_RETURNCMD) x y 0 hwnd #f))
+  (PostMessageW hwnd WM_NULL 0 0)      ; as Microsoft's documentation asks after a menu of the notification area
+  (DestroyMenu popup)                  ; and its submenus
+  (hash-ref commands id #f))

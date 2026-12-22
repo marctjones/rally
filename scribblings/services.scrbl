@@ -12,8 +12,8 @@ What a program shows and hears while the person is in another one, also when it 
 @declare-exporting[rally]
 @margin-note{Everything here may still change before the first stable release.}
 
-@defproc[(host-offers? [service symbol?]) boolean?]{Whether this desktop has a service that not all have: @racket['global-keys] or
-@racket['notifications]. It starts the window system.}
+@defproc[(host-offers? [service symbol?]) boolean?]{Whether this desktop has a service that not all have: @racket['global-keys],
+@racket['notifications] or @racket['tray]. It starts the window system.}
 
 @section[#:tag "notifications"]{Notifications}
 @declare-exporting[rally]
@@ -58,6 +58,36 @@ finds the program's name and icon by the @racket[#:id] of @racket[run-applicatio
 @defproc[(headless-notifications) (listof notification?)]{Those that show, oldest first.}
 @defproc[(headless-click-notification! [notification notification?] [button (or/c #f action?) #f]) boolean?]{The person clicks
 @racket[notification], or its @racket[button], and it closes. The result is whether it showed and has such a button.}
+
+@section[#:tag "tray"]{A tray icon}
+@declare-exporting[rally]
+@margin-note{Everything here may still change before the first stable release.}
+
+@racketblock[
+(set-tray! (tray #:icon 'add #:title "Notes"
+                 #:menu (list new-note menu-separator (action 'quit "Quit" #:run quit-application!))))]
+
+@defproc[(tray [#:icon icon (or/c icon-name? picture?)]
+               [#:title title string?]
+               [#:menu menu list? '()]
+               [#:action action (or/c #f action?) #f])
+         tray?]{The program's icon in the menu bar on macOS, the notification area on Windows and the panel on Linux.
+
+An icon's name is drawn in the colour that is read there; a picture shows as it is. @racket[title] is what the pointer over it says, and
+assistive technology. @racket[menu] has the entries of a @racket[bar-menu]: the icon's menu follows its actions and signals.
+@racket[action] runs when the person clicks the icon, and the other mouse button then opens the menu. Without one a click opens it.}
+@defproc[(set-tray! [tray (or/c #f tray?)]) boolean?]{Shows @racket[tray], in place of an earlier one, or with @racket[#f] none. The
+result is @racket[#f] when the desktop has no place for one, as GNOME without an extension: a program must then be reachable in
+another way, so ask before it closes its last window.}
+@defproc[(tray? [v any/c]) boolean?]{}
+
+@subsection[#:style 'unnumbered]{The tray icon, from @racketmodname[rally/test]}
+@declare-exporting[rally/test]
+@margin-note{Everything here may still change before the first stable release.}
+
+@defproc[(headless-tray-menu) (or/c #f list?)]{The entries the icon's menu shows now, or @racket[#f] while there is no icon.}
+@defproc[(headless-click-tray! [entry (or/c #f action?) #f]) boolean?]{The person clicks the icon, or chooses @racket[entry] in
+its menu. The result is @racket[#f] when there is no icon, or no such entry that can run.}
 
 @section[#:tag "global-keys"]{Shortcuts from other programs}
 @declare-exporting[rally]

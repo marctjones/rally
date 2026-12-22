@@ -46,6 +46,7 @@
  (only-in "host/notifications.rkt" notification notification-action notification-actions notification-body notification-id notification-title notification? notify! withdraw-notification!)
  (only-in "host/print.rkt" print-pages!)
  (only-in "host/service.rkt" host-offers?)
+ (only-in "host/tray.rkt" set-tray! tray tray?)
  (only-in "host/window.rkt" ask-choice call-after call-now call-soon choose-file datum->placement focus! host-screen host-screen-h host-screen-scale host-screen-w host-screen-work host-screen-x host-screen-y host-screen? open-window placement placement->datum placement-height placement-screen placement-state placement-width placement-x placement-y placement? request-clipboard-text screens set-app-name! set-clipboard-text! set-menu-bar! set-window-title! system-appearance wait-for-windows window-active? window-close! window-closed? window-content window-height window-placement window-request-close! window-resize! window-root window-set-fullscreen! window-to-front! window-width window?)
  (only-in "inspector.rkt" current-source-opener open-inspector)
  (only-in "item-source.rkt" item-source? list-source rows? tree-source)
@@ -560,6 +561,7 @@
  set-property!
  set-text-field-value!
  set-theme-source!
+ set-tray!
  set-window-title!
  setting
  shortcut->string
@@ -674,6 +676,8 @@
  toolbar?
  transition
  transition?
+ tray
+ tray?
  tree
  tree-source
  tree?

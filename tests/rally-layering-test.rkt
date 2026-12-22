@@ -102,6 +102,7 @@
    "grid-source.rkt" 2
    "menu-bar.rkt" 2
    "host/notifications.rkt" 2
+   "host/tray.rkt" 2
    "edit-menu.rkt" 2
    "dock-layout.rkt" 2
    "private/dock-geometry.rkt" 2
