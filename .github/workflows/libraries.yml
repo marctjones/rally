@@ -1,0 +1,175 @@
+# The prebuilt native libraries (rally #338, #90): built by tools/native-packages.rkt, installed and loaded on each
+# system they are for, then attached to a release.
+#
+# Starts only by hand or from a tag, never on a push to a branch:
+#   tag libraries-N       build, test, and attach to the release libraries-N, making it if need be
+#   tag try-libraries-N   build and test only
+#   by hand               the same as a try tag, or attaching to the release named in `release`
+# (GitHub offers "by hand" only once this file is on the default branch.)
+name: libraries
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release to attach the packages to (empty builds and tests only)
+        default: ''
+  push:
+    tags: ['libraries-*', 'try-libraries-*']
+
+permissions:
+  contents: read
+
+env:
+  RACKET_VERSION: '9.3'
+  SQLITE_ZIP: https://www.sqlite.org/2025/sqlite-amalgamation-3500200.zip   # the tool checks sqlite3.c's SHA-256
+  RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref_name, 'libraries-') && github.ref_name || inputs.release }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # zig cross-compiles the four Linux and Windows ones from one machine; a Mac's are built by its own cc
+          - name: linux-windows
+            os: ubuntu-24.04
+            platforms: x86_64-linux aarch64-linux win32-x86_64 win32-arm64
+          - name: macos
+            os: macos-latest
+            platforms: aarch64-macosx x86_64-macosx
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: ${{ env.RACKET_VERSION }}
+          variant: CS
+          distribution: full
+      - name: zig and Rust's targets
+        if: matrix.name == 'linux-windows'
+        run: |
+          pip install --break-system-packages ziglang==0.17.1 cargo-zigbuild==0.25.1
+          rustup component add rust-docs
+          rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-gnu aarch64-pc-windows-gnullvm
+      - name: Build the packages
+        run: |
+          curl -fsSL --retry 3 -o sqlite.zip "$SQLITE_ZIP"
+          unzip -q -j sqlite.zip -d sqlite-src
+          racket tools/native-packages.rkt --dest packages --sqlite-source sqlite-src ${{ matrix.platforms }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-${{ matrix.name }}
+          path: |
+            packages/*.zip
+            packages/*.CHECKSUM
+          if-no-files-found: error
+
+  load:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: x86_64-linux, os: ubuntu-24.04, arch: x64 }
+          - { platform: aarch64-linux, os: ubuntu-24.04-arm, arch: arm64 }
+          - { platform: win32-x86_64, os: windows-latest, arch: x64 }
+          - { platform: win32-arm64, os: windows-11-arm, arch: arm64 }
+          - { platform: aarch64-macosx, os: macos-latest, arch: arm64 }
+          - { platform: x86_64-macosx, os: macos-15-intel, arch: x64 }
+    name: load (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: ${{ env.RACKET_VERSION }}
+          architecture: ${{ matrix.arch }}
+          variant: CS
+          distribution: full
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packages-*
+          path: packages
+          merge-multiple: true
+      - name: Install this system's packages
+        run: |
+          for library in rally-platform-sqlite rally-accesskit; do
+            zip="packages/$library-${{ matrix.platform }}.zip"
+            if [ -f "$zip" ]; then raco pkg install --batch "$zip"; fi
+          done
+          raco pkg install --batch --auto --no-docs --link --name rally-platform "$PWD/rally-platform"
+      - name: Load them
+        run: |
+          racket tools/native-load-check.rkt
+          raco test rally-platform/rally/platform/tests/search-test.rkt
+
+  publish:
+    needs: load
+    if: ${{ github.event_name == 'push' && startsWith(github.ref_name, 'libraries-') || inputs.release != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packages-*
+          path: packages
+          merge-multiple: true
+      # A published file is never replaced: its checksum is what people have installed from.
+      - name: Attach what the release does not have
+        run: |
+          gh release view "$RELEASE" >/dev/null 2>&1 ||
+            gh release create "$RELEASE" --target "$GITHUB_SHA" --prerelease \
+              --title "Prebuilt libraries, ${RELEASE#libraries-}" \
+              --notes "AccessKit (screen readers, Linux and Windows) and SQLite with FTS5 (rally/platform/search), as Racket packages. The manual says how to install them."
+          have=$(gh release view "$RELEASE" --json assets -q '.assets[].name')
+          for zip in packages/*.zip; do
+            if ! grep -qxF "$(basename "$zip")" <<< "$have"; then
+              gh release upload "$RELEASE" "$zip" "$zip.CHECKSUM"
+            fi
+          done
+
+  # What a user does: install from the public addresses, with nothing built.
+  public:
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result != 'failure' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: x86_64-linux, os: ubuntu-24.04, arch: x64 }
+          - { platform: aarch64-linux, os: ubuntu-24.04-arm, arch: arm64 }
+    name: public install (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: ${{ env.RACKET_VERSION }}
+          architecture: ${{ matrix.arch }}
+          variant: CS
+          distribution: full
+      - name: Install from the release
+        run: |
+          base="${{ github.server_url }}/${{ github.repository }}/releases/download/${RELEASE:-libraries-0.1}"
+          for library in rally-platform-sqlite rally-accesskit; do
+            raco pkg install --batch "$base/$library-${{ matrix.platform }}.zip"
+          done
+          raco pkg install --batch --auto --no-docs --link --name rally-platform "$PWD/rally-platform"
+      - name: Load them
+        run: |
+          racket tools/native-load-check.rkt
+          raco test rally-platform/rally/platform/tests/search-test.rkt

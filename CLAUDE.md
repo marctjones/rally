@@ -18,7 +18,9 @@ drawn through racket/draw. It needs nothing from Rackmac. Breaking changes are f
 
 ## Never
 
-- Open pull requests, or wait for or start GitHub CI.
+- Open pull requests, or wait for or start GitHub CI. The exception is releases: `.github/workflows/libraries.yml`
+  builds and checks what gets released, on macOS, Linux and Windows (Marc, 2026-12-22). Never make anything run on
+  every push.
 - Require `racket/gui`.
 - Leave files behind: a test that makes temporary files requires `tests/temp.rkt` first.
 
