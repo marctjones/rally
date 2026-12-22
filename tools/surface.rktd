@@ -48,6 +48,7 @@
   ("print-page.rkt" rally may-change)
   ("host/application.rkt" rally may-change)  ; files from the desktop, one running copy, recent files (#344): new
   ("host/global-keys.rkt" rally may-change)  ; shortcuts that reach the program from others (#361): new
+  ("host/notifications.rkt" rally may-change) ; what the desktop shows of the program (#361): new
   ("host/documents.rkt" rally may-change)    ; New, Open, Save, copies of unsaved work (#347): new
   ("settings.rkt" rally may-change)          ; signals kept on disk (#347): new
   ("theme.rkt" rally rally/element settled)
@@ -166,6 +167,8 @@
   ("host/application.rkt" "^headless-" rally/test may-change)
   ("host/global-keys.rkt" "^headless-" rally/test may-change)
   ("host/global-keys.rkt" "global-keys" internal)                 ; the service itself
+  ("host/notifications.rkt" "^headless-" rally/test may-change)
+  ("host/notifications.rkt" "^(make-|memory-)?notifications[?]?$" internal)
   ("host/service.rkt" "^host-offers[?]$" rally may-change)        ; whether the desktop has a tray, global shortcuts (#361): new
   ("menu-bar.rkt" "^menu-label-text$" rally/element may-change)   ; an action's title as it is read (#362)
   ;; windows: what only a test uses
