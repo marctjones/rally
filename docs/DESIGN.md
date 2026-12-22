@@ -755,7 +755,7 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 Any number of undo queues over one record of changes, for any kind of data. The design, with a worked example and the
 costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
 
-- It is in `rally-text/`, with nothing of Rally's elements, so that Rackmac's kernel can use it without a window.
+- It is in `rally-text/`, with nothing of Rally's elements, so it works and is tested without a window.
 - Each step carries its source, any immutable value. A queue is a name and a test on the source, and holds no state.
   Changes no queue wants are the background, which is what `history-map` carries today.
 - The Undo key takes back the person's latest change and leaves everyone else's.
