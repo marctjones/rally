@@ -2002,7 +2002,7 @@ now, and puts a mark after that heading. The list keeps no order of its own: the
 from what it hears, and sorts with @racket[items-sort] under the source, its order a signal. With @racket[#:on-sort]
 each heading is told to assistive technology as a @racket['column-header] that can be pressed, the sorted one with the
 state @racket['sorted-ascending] or @racket['sorted-descending]. The keyboard reaches the headings too (rally #292): Up from the
-first row goes to the sorted column's heading, or else the first; there Left and Right move among the headings, Space
+first row, or with no row chosen, goes to the sorted column's heading, or else the first; there Left and Right move among the headings, Space
 or Return presses one, and Down or Escape goes back to the rows. The selection stays as it is meanwhile, the heading has
 the focus ring, and assistive technology is told the heading as the focused node.
 

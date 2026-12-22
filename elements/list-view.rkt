@@ -272,7 +272,10 @@
     [(eq? k 'left) (step -1) #t]
     [(eq? k 'right) (step 1) #t]
     [(memv k '(#\space space enter)) (sort-by! el on) #t]
-    [(memq k '(down escape)) (set-heading! el #f) #t]
+    [(memq k '(down escape))
+     (set-heading! el #f)
+     (let ([sel (selected-index el)]) (when sel (scroll-to-index! el sel)))     ; back to a row that shows
+     #t]
     [(eq? k 'up) #t]
     [else (set-heading! el #f) #f]))
 
@@ -851,6 +854,8 @@
 
 (define (on-own-event el e)
   (when (memq (event-type e) '(pointer-down blur)) (set-heading! el #f))
+  ;; a press that became a drag had no click to end it: what it kept (see pointer-down) is kept no longer
+  (when (eq? (event-type e) 'pointer-down) (hash-remove! (element-data el) 'kept-press))
   (case (event-type e)
     [(key-down) (on-key el e)]
     [(select-all) (and (many? el) (begin (choose-all! el) #t))]     ; the Edit menu's, by way of #:edits

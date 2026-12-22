@@ -2,7 +2,7 @@
 ;; Choosing several rows of a list or a tree (rally #218).
 (require rackunit racket/list racket/set
          "../drag.rkt" "../element.rkt" "../root.rkt" "../layout.rkt" "../signal.rkt" "../keys.rkt" "../items.rkt" "../item-source.rkt"
-         "../accessibility.rkt" "../action.rkt" "../elements/list-view.rkt" "../elements/text.rkt" "../host/headless.rkt" "../theme/default.rkt")
+         "../accessibility.rkt" "../accessibility-bridge.rkt" "../action.rkt" racket/class "../elements/list-view.rkt" "../elements/text.rkt" "../host/headless.rkt" "../theme/default.rkt")
 
 (define (press! hl x y . mods)
   (root-pointer! (headless-root hl) 'pointer-down x y #:mods mods)
@@ -253,3 +253,51 @@
   (check-equal? (property plain 'selected) 'a)
   (headless-key! hl2 #\space)
   (check-false (signal-peek sorted2)))
+
+(test-case "a host is told the heading as the focus when the keyboard goes there, and the row again when it comes back"
+  (define-values (el hl sorted) (sortable))
+  (headless-frame! hl)
+  (define updates '())
+  (attach-accessibility! (headless-root hl) (lambda (u) (set! updates (cons u updates))))
+  (headless-key! hl 'up) (headless-frame! hl)
+  (check-equal? (accessibility-update-focus (car updates)) (first (heading-ids el)))
+  (headless-key! hl 'escape) (headless-frame! hl)
+  (check-false (member (accessibility-update-focus (car updates)) (heading-ids el))))
+
+(test-case "the focus ring is on the heading while the keyboard is there, and the row's is gone"
+  (define-values (el hl sorted) (sortable))
+  (define (strip y) (let ([px (make-bytes (* 4 200))]) (send (headless-bitmap hl) get-argb-pixels 0 y 200 1 px) px))
+  (headless-frame! hl)
+  (define heading-before (strip 4)) (define row-before (strip 23))
+  (headless-key! hl 'up) (headless-frame! hl)
+  (check-false (equal? (strip 4) heading-before) "a ring at the heading")
+  (check-false (equal? (strip 23) row-before) "the row's ring went")
+  (headless-key! hl 'down) (headless-frame! hl)
+  (check-equal? (strip 4) heading-before)
+  (check-equal? (strip 23) row-before))
+
+(test-case "with no row chosen, and in a list with no rows, Up goes to the headings; Down comes back to a row that shows"
+  (define sorted (signal #f))
+  (define (make-list rows selected)
+    (define el (list-view #:row-height 20 #:grow 1 #:columns '(("Name" #f)) #:source (list-source rows) #:selected selected
+                          #:on-sort (lambda (c d) (signal-set! sorted (cons c d)))))
+    (define hl (make-headless (column el) #:width 200 #:height 200 #:theme light-theme))
+    (root-focus! (headless-root hl) el)
+    (values el hl))
+  (define-values (none hl) (make-list '() #f))
+  (headless-key! hl 'up) (headless-key! hl 'enter)
+  (check-equal? (signal-peek sorted) '(0 . ascending))
+  (define-values (long hl2) (make-list (build-list 100 values) 0))
+  (headless-key! hl2 'up)
+  (root-pointer! (headless-root hl2) 'wheel 40 100 #:dy 40) (headless-frame! hl2)
+  (check-true (> (list-view-top long) 10))
+  (headless-key! hl2 'down)
+  (check-equal? (list-view-top long) 0 "the chosen row shows again"))
+
+(test-case "a press on chosen rows that became a drag leaves nothing behind for a later click"
+  (on-mac
+   (define-values (el hl last-heard) (make #:drag-row (lambda (item) (drag (drag-data #:value item)))))
+   (press! hl 40 (row-y 1)) (press! hl 40 (row-y 3) 'shift)
+   (headless-down! hl 40 (row-y 2)) (headless-move! hl 52 (row-y 2)) (headless-up! hl 52 (row-y 2))
+   (press! hl 40 (row-y 2) 'meta)
+   (check-equal? (chosen el) '(b d) "the shortcut-click took c away, and chose nothing alone")))
