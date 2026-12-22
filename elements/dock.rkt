@@ -42,6 +42,7 @@
           [dock-focus-pane! (-> dock? any/c boolean?)]
           [dock-pane-element (-> dock? any/c (or/c #f element?))]
           [dock-tab-element (-> dock? any/c (or/c #f dock-tab?))]
+          [dock-drag (-> dock? any/c)]
           [dock-dividers (-> dock? (listof element?))]))
 
 (define (data el k [default #f]) (hash-ref (element-data el) k default))
@@ -52,6 +53,9 @@
 (define (dock-of el) (findf dock? (element-ancestors el)))
 (define (layout-of d) (property d 'layout))
 (define (report! d edit) (run-callback! d 'on-edit edit))
+;; While a divider is dragged, a value for that drag, equal to no other's: what #:on-edit reports with it is one step to a
+;; person, and an undo history takes it as the group (rally-text/history.rkt). Else #f.
+(define (dock-drag d) (data d 'drag))
 (define (pane-of el) (data el 'pane))
 (define (tab-selected? t) (let ([d (dock-of t)]) (and d (dock-selected? (layout-of d) (pane-of t)))))
 (define (rtl? el) (eq? (property el 'direction) 'rtl))
@@ -352,14 +356,15 @@
     (define-values (x y) (in-dock (dock-of v) v e))
     (if across? x y))
   (case (event-type e)
-    [(pointer-down) (claim-press! v) (when (eq? (pointer-event-button e) 'left) (data! v 'drag (cons (at) (divider-size v)))) #t]
+    [(pointer-down) (claim-press! v) (when (eq? (pointer-event-button e) 'left) (data! v 'drag (cons (at) (divider-size v))) (data! (dock-of v) 'drag (gensym 'drag))) #t]
     [(pointer-move)
      (define drag (data v 'drag))
      (when (and drag (has-state? v 'pressed))
        (set-divider! v (+ (cdr drag) (* (divider-spot-sign spot) (- (at) (car drag))))))
      #t]
-    [(pointer-up) (data! v 'drag #f) #t]
+    [(pointer-up) (data! v 'drag #f) (data! (dock-of v) 'drag #f) #t]
     [(key-down)
+     (data! (dock-of v) 'drag #f)
      (define step (* (divider-spot-sign spot) (if (mod? e 'shift) 1 10)))
      (define-values (less more) (if across? (values 'left 'right) (values 'up 'down)))
      (define key (key-event-key e))

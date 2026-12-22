@@ -1276,7 +1276,11 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   stored. The dependents go too (`'with`, for a history list), stay (`'only`), or stop it (`'refuse`, the default, for a
   program). A text property builds on a step when it is set only on what that typed, or over the same property it set.
   The time past 10,000 later steps has not been measured (budget 16 ms).
-- Next: lists, keyed values, whole values and dock layouts (#205); the history list element (#206).
+- **Data that is no text** (`data-changes.rkt`, #205): `list-change` for lists, with a text's own arithmetic and an item for
+  a character; `keyed-set` and `keyed-remove` for hashes by path, where the later of two settings stands; `value-change` for
+  anything as a whole, undone in order; `parts-change` for several of these side by side, such as a table's rows and cells.
+  A dock layout is a whole value, and `dock-drag` gives the edits of one drag their group.
+- Next: the history list element (#206).
 
 ### C2. The dock (#124, as amended)
 
@@ -1305,7 +1309,7 @@ As built (`dock-layout.rkt`, `private/dock-geometry.rkt`, `elements/dock.rkt`):
 - Every strip, pane and divider is the dock's own child, placed by the pure `dock-arrange`. A pane therefore keeps
   its element, with its scroll, caret and focus, wherever it moves: no move changes a parent.
 - Dragging a divider reports an edit for each step, so the layout value is always what is on the screen. An
-  application with undo joins the resize edits of one drag into one step.
+  application with undo joins the resize edits of one drag into one step (`dock-drag`).
 - The focus is not part of the layout value, so it is no edit (#185): `#:on-focus-pane` gets the id of a pane the
   focus comes into, and `dock-focus-pane!` puts it in one by id.
 

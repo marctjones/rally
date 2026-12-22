@@ -916,8 +916,13 @@ child, and a split directly inside another of its axis joins it.}
 @constructor-entry[(rally/elements/dock dock) ()
                    element?]{Panes in splits, tab groups and side panels, as @racket[layout] says. The dock keeps no
 layout: what a person does is reported to @racket[on-edit], and shows once the application stores the
-layout @racket[dock-apply] makes of it. An application with undo can record the edits instead; dragging a
-divider reports an edit for each step, so it will want to join those of one drag.
+layout @racket[dock-apply] makes of it. Dragging a divider reports an edit for each step. An application with undo
+records the layouts as whole values, and with @racket[dock-drag] for the group the edits of one drag are one step:
+@racketblock[
+(define (edited edit)
+  (define new (dock-apply layout edit))
+  (set! history (history-record history (value-change layout new) layout #:group (dock-drag the-dock)))
+  (set! layout new))]
 
 @racket[pane] makes a pane's element from its @tech{pane id} the first time the pane shows, and
 @racket[tab] its tab. Both are kept while the id is in the layout, wherever it moves, so a pane keeps its
@@ -947,6 +952,7 @@ pane.}
 @defproc[(dock-pane-element [d dock?] [pane any/c]) (or/c #f element?)]{What @racket[pane] shows, once it
 has been made. For tests and tools, as are the next two.}
 @defproc[(dock-tab-element [d dock?] [pane any/c]) (or/c #f dock-tab?)]{}
+@defproc[(dock-drag [d dock?]) any/c]{While a divider is dragged, a value for that drag, equal to no other's; else @racket[#f].}
 @defproc[(dock-dividers [d dock?]) (listof element?)]{In reading order.}
 
 @examples[#:eval ev
