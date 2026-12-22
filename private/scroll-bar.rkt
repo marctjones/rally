@@ -66,6 +66,7 @@
   (and (on-thumb? h) (eq? (on-thumb-axis h) axis) (on-thumb-fraction h)))
 
 (define (scroll-bar-press! el bar y)
+  (claim-press! el)
   (define axis (scroll-bar-axis bar))
   (define place ((scroll-bar-place bar)))
   (when place

@@ -57,7 +57,7 @@
 
 (define roles
   (hasheq 'button "AXButton" 'checkbox "AXCheckBox" 'radio-button "AXRadioButton" 'combo-box "AXPopUpButton"
-          'text-input "AXTextField" 'label "AXStaticText" 'image "AXImage" 'list "AXList" 'list-box "AXList"
+          'text-input "AXTextField" 'spin-button "AXTextField" 'label "AXStaticText" 'image "AXImage" 'list "AXList" 'list-box "AXList"
           'list-item "AXRow" 'row "AXRow" 'menu "AXMenu" 'menu-item "AXMenuItem" 'menu-bar "AXMenuBar"
           'menu-item-checkbox "AXMenuItem" 'tab-list "AXTabGroup"
           'tab "AXRadioButton" 'tree "AXOutline" 'tree-item "AXRow" 'scroll-area "AXScrollArea"
@@ -286,6 +286,8 @@
       (guarded "AXGroup" (let ([n (node-of self)]) (if n (role-of n) "AXGroup")))]
   [-a _NSString (accessibilityLabel)
       (guarded "" (let ([n (node-of self)]) (or (and n (accessibility-node-name n)) "")))]
+  [-a _NSString (accessibilityHelp)   ; what is wrong with a field
+      (guarded "" (let* ([n (node-of self)] [d (and n (assq 'description (accessibility-node-extras n)))]) (if d (cdr d) "")))]
   [-a _id (accessibilityValue)
       (guarded #f
         (define n (node-of self))

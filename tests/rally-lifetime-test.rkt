@@ -5,7 +5,7 @@
 (require rackunit racket/list racket/place
          "../element.rkt" "../signal.rkt" "../invoker.rkt" "../layout.rkt" "../root.rkt" "../dock-layout.rkt" "../view-data.rkt"
          "../elements/dock.rkt" "../elements/popup.rkt" "../elements/signal-view.rkt" "../elements/text.rkt" "../elements/text-field.rkt"
-         "../controls/data-grid.rkt" "../controls/place-view.rkt" "../grid-source.rkt" "../host/headless.rkt" "../theme/default.rkt")
+         "../controls/data-grid.rkt" "../controls/place-view.rkt" "../grid-source.rkt" "../host/headless.rkt" "../theme/default.rkt" (only-in "../test.rkt" wait-until))
 
 (define (show . kids) (make-headless (apply column kids) #:theme light-theme))
 (define (top hl) (root-element (headless-root hl)))
@@ -206,11 +206,9 @@
   (define v (place-view here))
   (define hl (show v))
   (define (shown-within? what)
-    (for/or ([_ (in-range 200)])
-      (headless-frame! hl)
-      (define k (signal-view-child v))
-      (or (and (eq? (element-type-name (element-type k)) 'text) (equal? (property k 'text) what))
-          (begin (sleep 0.01) #f))))
+    (wait-until hl (lambda ()
+                     (define k (signal-view-child v))
+                     (and (eq? (element-type-name (element-type k)) 'text) (equal? (property k 'text) what)))))
   (place-channel-put there (text/data "one"))
   (check-true (shown-within? "one"))
   (take-out! v) (headless-frame! hl)

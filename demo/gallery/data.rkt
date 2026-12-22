@@ -25,20 +25,22 @@
   (define query (signal ""))
   (define chosen (signal #f))
   (define opened (signal #f))
-  (define found
+  ;; What other toolkits call a filter model: the people a search keeps, as items that follow the search. The list
+  ;; is told what left and what came, so it keeps its selection and its place.
+  (define keep?
     (signal-map (lambda (q)
                   (define rx (regexp (string-append "(?i:" (regexp-quote q) ")")))
-                  (if (string=? q "") people (for/vector ([p (in-vector people)] #:when (regexp-match? rx (person-name p))) p)))
-                query #:equal? eq?))
-  (define source
-    (signal-map (lambda (ps) (list-source ps #:key person-number #:label person-name
-                                          #:cells (lambda (p) (list (person-city p) (number->string (person-number p))))))
-                found #:equal? eq?))
+                  (if (string=? q "") (lambda (p) #t) (lambda (p) (regexp-match? rx (person-name p)))))
+                query))
+  (define found (items-filter keep? people))
+  (define source (list-source found #:key person-number #:label person-name
+                              #:cells (lambda (p) (list (person-city p) (number->string (person-number p))))))
   (column #:gap 8 #:grow 1
           (row #:gap 8 #:align 'center
                (text-field query #:key 'filter #:name "Filter" #:placeholder "Filter by name" #:width 240
                            #:on-change (lambda (s) (signal-set! query s)))
-               (text (signal-map (lambda (ps) (string-append (count-text (vector-length ps)) " rows")) found) #:key 'count #:style-class 'secondary)
+               (text (signal-map (lambda (_) (string-append (count-text (items-count found)) " rows")) (items-revision found))
+                     #:key 'count #:style-class 'secondary)
                (text (signal-map (lambda (p o)
                                    (cond [o (format "Opened ~a" (person-name o))]
                                          [p (format "~a, ~a" (person-name p) (person-city p))]

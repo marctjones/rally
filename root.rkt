@@ -37,6 +37,12 @@
 ;; ancestor) whose 'context-menu property is set gets the menu: the property is a procedure
 ;; (el ev -> element or #f) that builds the menu element (controls/menu.rkt's `menu`), and the root
 ;; opens it at the pointer as a modal overlay that takes the focus.
+;; Drag and drop (drag.rkt): a left press that moves on an element that says what it #:drags starts a drag; the nearest
+;; element under the pointer whose #:drop takes it is its target and has the state 'drop-target.
+;;   (root-drag-over! r x y data)  (root-drop! r x y data)  (root-drag-leave! r)   for a host, a drag from elsewhere;
+;;                         -> the action it would have, or had
+;;   (root-set-drag-out! r proc)   proc is offered the root's own drag as it leaves the window; when it gives true the
+;;                         system has it, and the host calls (root-drag-ended! r action) at its end
 ;; Tooltips: when the pointer rests tooltip-delay ms on an element (or a descendant of one) whose
 ;; 'tooltip property is a string, the root shows it below the pointer as a non-modal overlay; a
 ;; press, a key, leaving or moving to another element hides it.
@@ -44,7 +50,7 @@
 ;; t is a theme value (theme.rkt) or a thunk giving one (an application's source that follows light
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
-(require racket/contract/base racket/list "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" (only-in "keys.rkt" key-lookup) "theme.rkt" "tooltip.rkt"
+(require racket/contract/base racket/list "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "drag.rkt" (only-in "keys.rkt" key-lookup) "theme.rkt" "tooltip.rkt"
          (only-in "gfx.rkt" call-with-clip call-with-translation fill-rect!) (submod "gfx.rkt" recording) "private/display-difference.rkt")
 (define real/c (and/c real? (not/c negative?)))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
@@ -75,6 +81,12 @@
   [root-key! (->* (root? (or/c 'key-down 'key-up 'char) key/c) (#:mods mods/c) any)]
   [root-text-input! (->* (root? (or/c 'compose 'commit) string?)
                          (#:start exact-nonnegative-integer? #:length exact-nonnegative-integer?) any)]
+  [root-drag-over! (->* (root? real? real? drag-data?) (#:actions (non-empty-listof drop-action/c) #:mods mods/c) (or/c #f drop-action/c))]
+  [root-drag-leave! (-> root? void?)]
+  [root-drop! (->* (root? real? real? drag-data?) (#:actions (non-empty-listof drop-action/c) #:mods mods/c) (or/c #f drop-action/c))]
+  [root-dragged (-> root? (or/c #f drag-data?))]
+  [root-drag-ended! (-> root? (or/c #f drop-action/c) void?)]
+  [rename set-root-drag-out! root-set-drag-out! (-> root? (-> drag? any/c) void?)]
   [root-perform! (->* (root? procedure?) (#:from (or/c #f element?)) any)]
   [root-edits (->* (root?) (#:from (or/c #f element?)) edits/c)]
   [root-caret-rect (-> root? (or/c #f rect?))]
@@ -117,7 +129,10 @@
               [accessibility-dirty? #:mutable] [frame-hooks #:mutable] [key-hooks #:mutable]
               [wakes #:mutable]     ; element -> (cons due-ms proc)
               [pointer #:mutable]   ; where the pointer is, (cons x y), or #f when it is outside
-              [settling #:mutable]   ; thunks to run once layout is done, newest first
+              [settling #:mutable]    ; thunks to run once layout is done, newest first
+              [press #:mutable]      ; a left press that may become a drag: (vector el x y), or #f
+              [dragging #:mutable]   ; the drag there is, or #f
+              [drag-out #:mutable]   ; the host's: (drag -> whether the system has taken it over)
               clock                  ; -> ms, or #f: nothing moves
               [time #:mutable]       ; the last frame's, by the clock
               [in-frame? #:mutable]  ; whether a frame is being made or painted
@@ -135,7 +150,7 @@
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void] #:clock [clock current-inexact-milliseconds])
   (check-free! 'make-root el)
-  (define r (root el w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() clock #f #f (hasheq)))
+  (define r (root el w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) clock #f #f (hasheq)))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
@@ -145,6 +160,7 @@
                          [(context) (hasheq 'theme (root-theme* r) 'scale (root-scale r))]
                          [(fire) (apply route! r args)]
                          [(life) (put-off! r (lambda () (settle-life! (car args)))) (request)]
+                         [(claim-press) (set-root-press! r #f)]
                          [(root) r])))
   (set-element-owner! el (root-owner r))
   (for ([e (in-list (cons el (element-descendants el)))]) (set-root-style-dirty! r (cons e (root-style-dirty r))))
@@ -286,6 +302,7 @@
 ;; For a host whose window closed. An element of r's may go into another root afterwards.
 (define (root-close! r)
   (for ([el (in-list (cons (root-element r) (map overlay-element (root-overlays r))))]) (set-element-owner! el #f))
+  (end-drag! r #f)
   (set-root-overlays! r '())
   (set-root-wakes! r (hasheq))
   (set-root-moving! r (hasheq))
@@ -477,7 +494,8 @@
 
 ;; The deepest visible element at (x, y) whose type claims the point; later children are on top.
 (define (root-hit r x y) (root-find r x y claims?))
-(define (claims? el lx ly) ((element-type-hit (element-type el)) el lx ly))
+;; One that says what it #:drags takes a press wherever it is, as a label or a panel otherwise does not.
+(define (claims? el lx ly) (or ((element-type-hit (element-type el)) el lx ly) (and (property el 'drag) #t)))
 ;; The deepest visible one at (x, y) that found? takes, given the point in the element.
 (define (root-find r x y found?)
   (define modal (filter overlay-modal? (root-overlays r)))
@@ -551,6 +569,10 @@
   (set-root-focus-awaited?! r #f)
   (define (gone? el) (and el (not (still-in r el))))
   (when (gone? (root-capture r)) (release-capture! r))
+  (let ([d (root-dragging r)])
+    (when d
+      (cond [(gone? (dragging-source d)) (end-drag! r #f)]
+            [(gone? (dragging-target d)) (aim! r d #f #f)])))
   (when (gone? (root-hover r)) (set-hover! r #f))
   (when (gone? (root-focus r)) (root-focus! r #f)))
 
@@ -568,9 +590,11 @@
 ;; arrow. An element with a #:cursor of its own counts even where it takes no pointer events, as a label does not.
 (define (root-cursor r)
   (define at (root-pointer r))
+  (define d (root-dragging r))
   (define el (and at (or (still-in r (root-capture r)) 
                          (root-find r (car at) (cdr at) (lambda (el x y) (or (claims? el x y) (and (property el 'cursor) #t)))))))
   (cond
+    [d (if (dragging-action d) 'grabbing 'not-allowed)]
     [(and el (element-enabled? el))
      (define (of a)
        (define b (element-absolute-bounds a))
@@ -591,6 +615,9 @@
                 (make-pointer-event type #:x x #:y y #:button button #:clicks clicks #:mods mods)))
   (define target (and (not (eq? type 'pointer-leave)) (root-hit r x y)))
   (set-root-pointer! r (and (not (eq? type 'pointer-leave)) (cons x y)))
+  (unless (drag-pointer! r type x y button mods) (route-pointer! r type x y button mods e target))
+  (void))
+(define (route-pointer! r type x y button mods e target)
   (case type
     [(pointer-leave) (set-hover! r #f) (hide-tooltip! r)]
     [(pointer-move)
@@ -606,7 +633,8 @@
        (when (and f (focus-on-press? f)) (root-focus! r f))
        (when (and (element-enabled? target) (eq? button 'left))
          (set-root-capture! r target)
-         (add-state! target 'pressed))
+         (add-state! target 'pressed)
+         (set-root-press! r (vector target x y)))
        (route! r target e)
        (when (eq? button 'right) (context-menu! r target x y e)))]
     [(pointer-up)
@@ -617,8 +645,186 @@
      ;; a click: the left button released over the element it was pressed on
      (when (and cap target (eq? button 'left) (or (eq? target cap) (memq cap (element-ancestors target))) (element-enabled? cap))
        (route! r cap (struct-copy pointer-event e [type 'click])))]
-    [(wheel) (when target (route! r target e))])
+    [(wheel) (when target (route! r target e))]))
+
+;; ---- drag and drop ----------------------------------------------------------------------------------
+;; One drag at a time, whoever began it (rally #16). Its own begins with a left press that has moved, on the nearest
+;; element there that drags something, unless an element claimed the press for itself (claim-press!). The press ends
+;; then: what was pressed is pressed no more and gets no click. While it goes on, the pointer's events are the drag's,
+;; and so are the keys: Escape ends it. When the pointer leaves the window, the host may hand the drag to the system
+;; (drag-out). One from elsewhere, or that comes back, is told by the host with the same procedures the root's own use.
+
+;; source: the element it began in, or #f for one from elsewhere; given: its drag, or #f; at: (cons x y) in the surface,
+;; or #f while it is elsewhere; target, action: what takes it there, and how; out?: the system has it.
+(struct dragging (source given data actions [at #:mutable] [mods #:mutable] [target #:mutable] [action #:mutable]
+                         [out? #:mutable] [scroll-at #:mutable]))
+(define drag-start 5)            ; how far a press moves before it drags
+(define drag-scroll-edge 20)     ; how near its edge what scrolls does so under a drag
+(define drag-scroll-step 50)     ; ms from one step to the next
+
+(define (drag-of el x y)
+  (define own (property el 'drag))
+  (define d (or (and own (perform #:default #f own x y)) ((element-type-drag (element-type el)) el x y)))
+  (unless (or (not d) (drag? d)) (raise-result-error 'drag "(or/c #f drag?)" d))
+  d)
+(define (drop-target-of el) (or (property el 'drop) ((element-type-drop (element-type el)) el)))
+
+;; The pointer did something: #t when it was a drag's.
+(define (drag-pointer! r type x y button mods)
+  (define d (root-dragging r))
+  (define p (root-press r))
+  (cond
+    [(and d (or (dragging-out? d) (not (dragging-source d)))) #f]      ; the system tells of it
+    [d (case type
+         [(pointer-move)
+          (unless (and (outside? r x y) (hand-out! r d)) (root-drag-over! r x y (dragging-data d) #:mods mods))
+          #t]
+         [(pointer-leave) (or (hand-out! r d) (root-drag-leave! r)) #t]
+         [(pointer-up) (when (eq? button 'left) (end-drag! r (root-drop! r x y (dragging-data d) #:mods mods))) #t]
+         [(wheel) #f]
+         [else #t])]
+    [(and p (eq? type 'pointer-move))
+     (define el (still-in r (vector-ref p 0)))
+     (cond
+       [(not (and el (eq? el (root-capture r)))) (set-root-press! r #f) #f]
+       [(> (max (abs (- x (vector-ref p 1))) (abs (- y (vector-ref p 2)))) drag-start)
+        (set-root-press! r #f)
+        (define-values (source given) (find-drag r el (vector-ref p 1) (vector-ref p 2)))
+        (cond [given (begin-drag! r source given x y mods) #t]
+              [else #f])]
+       [else #f])]
+    [else (when (memq type '(pointer-up pointer-down)) (set-root-press! r #f)) #f]))
+(define (outside? r x y) (not (and (<= 0 x) (< x (root-width r)) (<= 0 y) (< y (root-height r)))))
+(define (find-drag r el x y)
+  (let up ([a el])
+    (cond [(not a) (values #f #f)]
+          [else (define b (element-absolute-bounds a))
+                (define d (and (element-enabled? a) (drag-of a (- x (rect-x b)) (- y (rect-y b)))))
+                (if d (values a d) (up (element-parent a)))])))
+
+(define (begin-drag! r source given x y mods)
+  (define preview (drag-preview given))
+  (hide-tooltip! r)
+  (release-capture! r)
+  (set-hover! r #f)
+  (set-root-dragging! r (dragging source given (drag-dragged given) (drag-actions given) #f mods #f #f #f #f))
+  (when preview (root-open-overlay! r preview (+ x 12) (+ y 12) #:modal? #f #:from source))
+  (root-drag-over! r x y (drag-dragged given) #:mods mods))
+
+;; The host is offered the drag, once each time it leaves. It lets go of the preview, which the system shows from then.
+(define (hand-out! r d)
+  (define given (dragging-given d))
+  (and (not (drag-within-window? given))
+       ((root-drag-out r) given)
+       (begin (set-dragging-out?! d #t) (root-drag-leave! r) (close-preview! r d) #t)))
+(define (close-preview! r d)
+  (define preview (and (dragging-given d) (drag-preview (dragging-given d))))
+  (when (and preview (root-element-overlay r preview)) (root-close-overlay! r preview)))
+(define (root-element-overlay r el) (findf (lambda (o) (eq? (overlay-element o) el)) (root-overlays r)))
+
+;; A drag is over (x, y). -> what a drop there would do, or #f. data and actions are for one from elsewhere; the root's
+;; own has them.
+(define (root-drag-over! r x y data #:actions [actions '(move copy)] #:mods [mods '()])
+  (define d (the-drag! r data actions))
+  (define at (cons x y))
+  (move-preview! r d x y)
+  (set-dragging-at! d at) (set-dragging-mods! d mods)
+  (unless (dragging-scroll-at d) (set-dragging-scroll-at! d (+ (current-inexact-milliseconds) (* 4 drag-scroll-step))))
+  (define-values (target action) (find-target r d))
+  (aim! r d target action)
+  action)
+(define (the-drag! r data actions)
+  (or (root-dragging r)
+      (let ([d (dragging #f #f data actions #f '() #f #f #f #f)]) (set-root-dragging! r d) d)))
+
+;; The nearest element there that takes the drag, and how it would.
+(define (find-target r d)
+  (define at (dragging-at d))
+  (define el (root-find r (car at) (cdr at) (lambda (el x y) (or (claims? el x y) (and (drop-target-of el) #t)))))
+  (let up ([a el])
+    (cond
+      [(not a) (values #f #f)]
+      [else
+       (define t (and (element-enabled? a) (drop-target-of a)))
+       (define action (and t (perform #:default #f (drop-target-over t) (event-in a d))))
+       (if (and action (memq action (dragging-actions d))) (values a action) (up (element-parent a)))])))
+(define (event-in el d)
+  (define b (element-absolute-bounds el))
+  (drop-event (dragging-data d) (- (car (dragging-at d)) (rect-x b)) (- (cdr (dragging-at d)) (rect-y b))
+              (dragging-actions d) (dragging-mods d)))
+(define (aim! r d target action)
+  (define was (dragging-target d))
+  (set-dragging-target! d target) (set-dragging-action! d action)
+  (unless (eq? was target)
+    (when was
+      (remove-state! was 'drop-target)
+      (let ([t (drop-target-of was)]) (when t (perform (drop-target-on-leave t)))))
+    (when target (add-state! target 'drop-target))))
+
+;; It is over the window no more. One from elsewhere is forgotten.
+(define (root-drag-leave! r)
+  (define d (root-dragging r))
+  (when d
+    (aim! r d #f #f)
+    (set-dragging-at! d #f) (set-dragging-scroll-at! d #f)
+    (unless (dragging-source d) (set-root-dragging! r #f)))
   (void))
+
+;; It is dropped at (x, y): the target is told. -> the action done, or #f.
+(define (root-drop! r x y data #:actions [actions '(move copy)] #:mods [mods '()])
+  (define action (root-drag-over! r x y data #:actions actions #:mods mods))
+  (define d (root-dragging r))
+  (define target (and action (dragging-target d)))
+  (when target
+    (define e (event-in target d))
+    (define on-drop (drop-target-on-drop (drop-target-of target)))
+    (root-drag-leave! r)
+    (perform on-drop e action))
+  (unless target (root-drag-leave! r))
+  action)
+
+;; The root's own drag is over; its source hears what was done. For a host, once the system says so.
+(define (end-drag! r action)
+  (define d (root-dragging r))
+  (when d
+    (root-drag-leave! r)
+    (set-root-dragging! r #f)
+    (close-preview! r d)
+    (when (dragging-given d) (perform (drag-on-end (dragging-given d)) action))))
+;; What is being dragged in or over r now, or #f.
+(define (root-dragged r) (let ([d (root-dragging r)]) (and d (dragging-data d))))
+(define (root-drag-ended! r action) (end-drag! r action) (void))
+
+(define (move-preview! r d x y)
+  (define preview (and (dragging-given d) (drag-preview (dragging-given d))))
+  (define o (and preview (root-element-overlay r preview)))
+  (when o
+    (define moved (struct-copy overlay o [x (+ x 12)] [y (+ y 12)]))
+    (set-root-overlays! r (map (lambda (p) (if (eq? p o) moved p)) (root-overlays r)))
+    (add-damage! r (element-bounds preview))
+    ((root-request r))))
+
+;; Held near the edge of what scrolls, a drag scrolls it: the nearest that takes a wheel's step there.
+(define (drag-scroll! r now)
+  (define d (root-dragging r))
+  (when (and d (dragging-at d) (dragging-scroll-at d) (>= now (dragging-scroll-at d)))
+    (set-dragging-scroll-at! d (+ now drag-scroll-step))
+    (define x (car (dragging-at d))) (define y (cdr (dragging-at d)))
+    (define (way at from len)
+      (define edge (min drag-scroll-edge (/ len 4)))
+      (cond [(<= from at (+ from edge)) -1] [(<= (- (+ from len) edge) at (+ from len)) 1] [else 0]))
+    (define scrolled?
+      (let up ([a (root-hit r x y)])
+        (and a
+             (let* ([b (element-damage-bounds a)] [o (element-absolute-bounds a)]
+                    [dx (way x (rect-x b) (rect-w b))] [dy (way y (rect-y b) (rect-h b))])
+               (or (and (not (and (zero? dx) (zero? dy))) (element-enabled? a)
+                        ((element-type-on-event (element-type a)) a (wheel-event (- x (rect-x o)) (- y (rect-y o)) dx dy '() now)))
+                   (up (element-parent a)))))))
+    ;; what is under it may be something else now
+    (when scrolled?
+      (define-values (target action) (find-target r d))
+      (aim! r d target action))))
 
 ;; ---- the keyboard and the focus ---------------------------------------------------------------------
 
@@ -713,7 +919,9 @@
   (define e (make-key-event type key #:mods mods))
   (define f (let ([f (root-focused r)]) (and f (element-focusable? f) f)))
   (when (eq? type 'key-down) (hide-tooltip! r))
-  (define taken (or (for/or ([h (in-list (root-key-hooks r))]) (and (h type key mods) #t))
+  (define dragged (let ([d (root-dragging r)]) (and d (not (dragging-out? d)) (dragging-source d))))
+  (define taken (or (and dragged (begin (when (and (eq? key 'escape) (eq? type 'key-down)) (end-drag! r #f)) #t))
+                    (for/or ([h (in-list (root-key-hooks r))]) (and (h type key mods) #t))
                     (route! r (or f (root-element r)) e)))
   (cond
     [taken #t]
@@ -870,7 +1078,8 @@
 ;; The time, in milliseconds, at which the root wants root-tick! called, or #f.
 (define (root-next-deadline r)
   (define p (root-tip-pending r))
-  (for/fold ([d (and p (vector-ref p 3))]) ([w (in-hash-values (root-wakes r))]) (if d (min d (car w)) (car w))))
+  (define drag (let ([d (root-dragging r)]) (and d (dragging-scroll-at d))))
+  (for/fold ([d (if (and p drag) (min (vector-ref p 3) drag) (or drag (and p (vector-ref p 3))))]) ([w (in-hash-values (root-wakes r))]) (if d (min d (car w)) (car w))))
 ;; Calls (proc now) once, ms after `from`, unless el has left the tree by then. An element has one such call to come: a
 ;; later one takes its place, and a proc of #f takes it back. A proc that wants another asks again, from its now.
 (define (element-wake! el ms proc #:from [from (current-inexact-milliseconds)])
@@ -880,6 +1089,7 @@
   (for ([(el w) (in-hash (root-wakes r))] #:when (>= now (car w)))
     (set-root-wakes! r (hash-remove (root-wakes r) el))
     (when (eq? (element-root-of el) r) ((cdr w) now)))
+  (drag-scroll! r now)
   (define p (root-tip-pending r))
   (when (and p (>= now (vector-ref p 3)))
     (set-root-tip-pending! r #f)

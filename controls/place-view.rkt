@@ -11,14 +11,15 @@
 ;;       (place-channel-put ch (button/data (format "Pressed ~a times" n) #:action 'press))
 ;;       (match (place-channel-get ch) [(view-event 'press _ _) (loop (add1 n))])))
 ;;
-;; Nothing else crosses: a description is checked where it is drawn (data-view.rkt), and one that is
-;; malformed is reported and changes nothing. The two sides never wait for each other. When
-;; descriptions come faster than they are drawn, only the latest is.
+;; Nothing else crosses: each description is checked as it arrives, and one that is malformed is reported
+;; and changes nothing, whatever arrives with it. The two sides never wait for each other. When
+;; descriptions come faster than they are drawn, only the latest good one is.
 ;;
-;; A thread reads the channel while the view is in a root. Out of one, descriptions wait on the
+;; The channel is read while the view is in a root (subscribe.rkt). Out of one, descriptions wait on the
 ;; channel; the last of them is drawn when the view is back.
 (require racket/contract/base racket/place
-         "../element.rkt" "../signal.rkt" "../view-data.rkt" "../elements/signal-view.rkt" "base.rkt" "data-view.rkt")
+         "../element.rkt" "../signal.rkt" "../invoker.rkt" "../subscribe.rkt" "../view-data.rkt" "../private/view-kinds.rkt"
+         "../elements/signal-view.rkt" "base.rkt" "data-view.rkt")
 (provide place-view)
 
 (define place-view
@@ -26,24 +27,16 @@
     (lambda (opts pass ch)
       (unless (place-channel? ch) (raise-argument-error 'place-view "place-channel?" ch))
       (define described (signal (column/data)))
-      (while-attached! (pass data-view #:on-event (lambda (e) (place-channel-put ch e)) described)
-                       (lambda () (read-into! described ch))))))
+      (define (take! v) (signal-set! described (check-view v)))
+      (subscribe! (pass data-view #:on-event (lambda (e) (place-channel-put ch e)) described)
+                  (wrap-evt ch (lambda (v) (cons v (waiting-on ch))))
+                  (lambda (vs) (for ([v (in-list vs)]) (invoke-callback take! v)))))))
 
-;; Posts what arrives on ch to described, on a thread of its own, until the procedure it gives is
-;; called. That waits for a description already taken off the channel to be posted: none is lost.
-(define (read-into! described ch)
-  (define done (make-semaphore))
-  (define arrived (wrap-evt ch box))
-  (define reader
-    (thread (lambda ()
-              (let loop ()
-                (define b (sync arrived (wrap-evt done (lambda (_) #f))))
-                (when b
-                  (signal-post! described (latest ch (unbox b)))
-                  (loop))))))
-  (lambda () (semaphore-post done) (thread-wait reader)))
-
-;; v, or the last of what else is already waiting on ch.
-(define (latest ch v)
-  (define next (sync/timeout 0 (wrap-evt ch box)))
-  (if next (latest ch (unbox next)) v))
+;; What else is already on ch, oldest first: taken together, it is drawn once. No more than `most`, so
+;; that a place that never pauses is drawn too.
+(define most 1000)
+(define (waiting-on ch)
+  (define waiting (wrap-evt ch box))
+  (let loop ([left most])
+    (define next (and (positive? left) (sync/timeout 0 waiting)))
+    (if next (cons (unbox next) (loop (sub1 left))) '())))

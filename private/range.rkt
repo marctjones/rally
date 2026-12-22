@@ -9,6 +9,7 @@
 (define step/c (or/c #f (and/c rational? positive?)))
 (provide
  (contract-out
+  [decimal (-> rational? (and/c rational? exact?))]
   [range-snap (-> rational? rational? step/c rational? rational?)]
   [range-top (-> rational? rational? step/c rational?)]
   [range-step (-> rational? rational? step/c rational? (or/c exact-integer? 'page 'page-back) rational?)]
