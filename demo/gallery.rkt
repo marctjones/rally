@@ -39,10 +39,10 @@
 (define general-gaps
   (list (gap 16 "Dragging things between views and to other applications") (gap 21 "Animation and shadows")
         (gap 39 "The system's accent colour, followed as it changes") (gap 41 "The system's own fonts and text size")
-        (gap 74 "Frames in step with the display, on the Mac") (gap 101 "Frames in step with the display, on Windows")
+        (gap 101 "Frames in step with the display, on Windows, still to be tried")
         (gap 64 "The pointer's shape on Linux, still to be tried") (gap 60 "Details of keys and pointers on Linux")
-        (gap 58 "Sharp text on Linux at scales such as 125%") (gap 100 "On Windows, other work stops while a file dialog is open")
-        (gap 104 "On Windows, other work stops while a window is resized") (gap 15 "An inspector, and themes that reload as they are edited")))
+        (gap 58 "Sharp text on Linux at scales such as 125%") (gap 100 "Other work going on while a file dialog is open, on Windows, still to be tried")
+        (gap 104 "Other work going on while a window is resized, on Windows, still to be tried") (gap 15 "An inspector, and themes that reload as they are edited")))
 ;; The general ones and the pages', each issue once.
 (define (all-gaps pages) (remove-duplicates (append general-gaps (append-map page-gaps pages)) #:key gap-issue))
 

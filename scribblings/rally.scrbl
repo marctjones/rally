@@ -1,6 +1,6 @@
 #lang scribble/manual
 @(require scribble/example "constructor-entry.rkt"
-          (for-label racket/base racket/contract/base (only-in racket/list first) racket/draw racket/treelist racket/generic
+          (for-label rally/words rally/edit-menu racket/base racket/contract/base (only-in racket/list first) racket/draw racket/treelist racket/generic
                      rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/controls/base
                      rally/element rally/subscribe rally/controls/task-view rally/semantics
                      rally/accessibility rally/style rally/theme rally/theme/default rally/geom rally/gfx rally/paint rally/view
@@ -21,7 +21,7 @@
                      rally/host/native/accesskit rally/host/native/callback rally/test))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/keys rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/progress rally/controls/base
+@(ev '(require racket/contract/base rally/keys rally/words rally/edit-menu rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/progress rally/controls/base
                rally/element rally/subscribe rally/controls/task-view rally/semantics
                rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/paint rally/layout
                rally/elements/list-view rally/item-source rally/items rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
@@ -260,7 +260,8 @@ Every element accepts these properties:
       @racket['control], @racket['alt] and @racket['meta], in any order; @racket['meta] is the system's shortcut key,
       Command on macOS and Control elsewhere, so @racket['(meta #\s)] is the same binding on each
       (@racketmodname[rally/keys]). A key written any other way is refused;
-      @racket[#:context-menu], a list of actions, or a thunk that returns one, a menu or @racket[#f];
+      @racket[#:context-menu], a list of actions, or a procedure that returns one, a menu or @racket[#f], and that takes
+      nothing or the element; a text field and a text view have one of their own (@racket[edit-menu]);
       @racket[#:tooltip].}
 @item{Drag and drop: @racket[#:drag], a procedure of a position in the element that gives what a press there drags, and
       @racket[#:drop], a @racket[drop-target] (@secref["drag"]).}
@@ -1233,7 +1234,9 @@ no @racket[#:name].}
                    element?]{One line of editable text, with selection, the clipboard, undo and inline input
 methods. Each edit is reported to @racket[on-change]; given a signal, the field shows the signal,
 so the caller stores what is typed. With @racket[#:line-breaks 'keep] it keeps line breaks and tabs
-that are pasted or set, drawn as symbols (@racket[line-break-symbols]); by default they become spaces.
+that are pasted or set, drawn as symbols (@racket[line-break-symbols]); by default they become spaces. A right press opens
+a menu of the editing commands (@racket[edit-menu]), of which a password's field offers Paste and Select All;
+@racket[#:context-menu] gives another, and @racket[#f] none.
 
 A field can hold a value that is not text. @racket[#:format] gives a value's text, and @racket[#:parse] a text's value, or
 an @racket[invalid] when it is none. @racket[#:validate] says what is wrong with a value, or @racket[#f]. Then
@@ -1948,6 +1951,47 @@ row was in a branch that closes, the branch is selected.}
               @defproc[(list-view-visible-rows [l list-view?]) exact-nonnegative-integer?]
               @defproc[(list-view-row-rect [l list-view?] [i exact-nonnegative-integer?]) rect?])]{Scrolls until a row shows; and the first row
 in view, how many fit, and where row @racket[i] is in the view's coordinates.}
+@defproc[(list-view-row-at [l list-view?] [x real?] [y real?]) (or/c #f exact-nonnegative-integer?)]{The index of the row at a
+point of the view, or @racket[#f] where there is none: for an application that handles a drag over the list itself.}
+@(ev '(require rally/drag (only-in racket/list index-of)))
+@defproc[(row-drop [#:over over (-> drop-event? any/c (or/c 'before 'on 'after) (or/c #f drop-action/c))]
+                   [#:on-drop on-drop (-> drop-event? drop-action/c any/c (or/c 'before 'on 'after) any)])
+         row-drop?]{What a list or a tree takes when something is dropped among its rows: its @racket[#:drop-row] (rally #247).
+@racket[over] is asked, as a drag moves over the list, whether it may go @racket['before], @racket['on] or @racket['after] the
+row of an item, and answers the action or @racket[#f]; @racket[on-drop] hears where it was dropped. The top quarter of a row
+asks @racket['before], the bottom quarter @racket['after] and between them @racket['on]; what @racket[over] refuses, the list
+asks the next best of. So a list that is only put in order refuses @racket['on], and a tree of folders refuses the other two.
+Below the last row is @racket['after] the last, and an empty list is @racket['on] with an item of @racket[#f]. In a tree
+a place is among a row's siblings, with two rules of its own. After an open branch that shows children, the line is above
+its first child, and @racket['before] that child is what is asked. After the last row of a branch, the line could be in
+the branch or after a branch that ends there: how far left the pointer is says which, one step of the indent for each
+level, so something can be put after the last open branch of a tree. The list draws
+a line between two rows, or a frame round one, where the drop would go, and a closed branch of a tree that a drag rests on
+opens.
+
+What a row drags is the list's @racket[#:drag-row]: a procedure from the item of the row a press began on to a
+@racket[drag], or @racket[#f] for a row that drags nothing. A press on a tree's chevron or on a control in a row's element
+drags nothing.
+
+@examples[#:eval ev
+(define letters (mutable-items '(a b c)))
+(define (where x) (index-of (items->list letters) x))
+(define reorder
+  (row-drop #:over (lambda (e item place) (and (not (eq? place 'on)) 'move))
+            #:on-drop (lambda (e action item place)
+                        (define moved (drag-data-value (drop-event-data e)))
+                        (items-remove! letters (where moved))
+                        (items-insert! letters (+ (where item) (if (eq? place 'after) 1 0)) moved))))
+(define sortable
+  (list-view #:source (list-source letters) #:row-height 20
+             #:drag-row (lambda (item) (drag (drag-data #:value item) #:actions '(move)))
+             #:drop-row reorder))
+(define window (make-headless sortable #:width 200 #:height 100 #:theme light-theme))
+(code:comment "a is pressed, moved, and let go on the lower edge of c's row")
+(void (headless-down! window 50 10) (headless-move! window 60 10)
+      (headless-move! window 50 58) (headless-up! window 50 58))
+(items->list letters)]}
+@defproc[(row-drop? [v any/c]) boolean?]{Whether @racket[v] is what @racket[row-drop] makes.}
 @defproc[(list-view-rows [l list-view?]) rows?]{The rows there are, on screen or not, those of open branches included.}
 @defproc[(list-view-role [l list-view?]) symbol?]{Its role: when none was given, @racket['tree] over a @racket[tree-source] and
 @racket['list] over another.}
@@ -3312,6 +3356,40 @@ is the key itself, extending.}
 (equal? (pressed-chord #\s '(control) #:os 'unix) (key-chord '(meta #\s) #:os 'unix))
 (keymap-lookup (default-text-keymap #:os 'macosx) 'left '(alt shift) #:os 'macosx)
 (keymap-lookup (default-text-keymap #:os 'windows) 'left '(control) #:os 'windows)]
+
+@subsection{The menu of a text}
+@defmodule[rally/edit-menu]
+A text field and a text view open this menu at a right press, at the Menu key and at Shift-F10.
+
+@defproc[(edit-menu [#:commands commands (listof edit/c) edit-commands]
+                    [#:keymap keymap (and/c hash? immutable?) (default-text-keymap)]) (listof (or/c action? 'separator))]{The
+standard editing commands as a list of @tech{actions} for a @racket[#:context-menu]: those in @racket[commands], in the
+usual order whatever theirs is, in Rally's words (@racket[word]), each with the key @racket[keymap] has for it. The element that
+the menu opens at runs them, and a command is grey when that element has nothing for it to do. Put more before it or after it
+for a menu that has both.}
+@defthing[edit-commands (listof edit/c)]{All of them, in the order of the menu.}
+
+@examples[#:eval ev
+(define spelling (list (action 'fix "receive" #:run void) menu-separator))
+(define note (text-field "recieve" #:context-menu (lambda () (append spelling (edit-menu #:commands '(cut copy paste))))))
+(map (lambda (entry) (if (action? entry) (action-title entry) entry)) (edit-menu))]
+
+@subsection{Rally's own words}
+@defmodule[rally/words]
+Every word that Rally itself shows, or tells a screen reader, is in one table. All the others are the application's.
+
+@defparam[current-words words words/c]{The words to say in place of the English ones. A word it leaves out is said in English.
+Set it before the first window opens.}
+@defthing[english-words words/c]{All of Rally's words, each by its name.}
+@defthing[words/c flat-contract?]{An immutable hash from names in @racket[english-words] to strings. A text has @tt{~a} where
+the English one does: something is put in there, such as the application's name.}
+@defproc[(word [name symbol?] [what string?] ...) string?]{The text of the word called @racket[name], with each @racket[what] in
+place of a @tt{~a}, in order. There has to be one for each.}
+
+@examples[#:eval ev
+(word 'select-all)
+(parameterize ([current-words (hasheq 'select-all "Alles auswählen" 'quit "~a beenden")])
+  (list (word 'select-all) (word 'quit "Notes") (word 'copy)))]
 
 @subsection{The pointer's shape}
 @defmodule[rally/cursor]
