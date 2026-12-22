@@ -1,10 +1,13 @@
 #lang scribble/manual
 @(require "../../scribblings/constructor-entry.rkt"
-          (for-label racket/base racket/contract/base pict plot/no-gui plot/utils rally rally/draw rally/editor rally/element rally/test
+          (for-label racket/base racket/contract/base (only-in pict standard-fish disk) (only-in pict/convert pict-convertible?)
+                     (only-in plot/no-gui function surface3d plot3d-pict plot-legend-anchor plot-x-label plot-y-label renderer2d? nonrenderer?)
+                     (only-in plot/utils treeof) rally rally/draw rally/editor rally/element rally/test
                      rally/rally-racket-draw/pict rally/rally-racket-draw/plot rally/rally-racket-draw/lang)
           scribble/example)
 @(define ev (make-base-eval))
-@(ev '(require rally rally/draw rally/editor rally/test pict plot/no-gui
+@(ev '(require rally rally/draw rally/editor rally/test (only-in pict standard-fish disk)
+               (only-in plot/no-gui function surface3d plot3d-pict plot-x-label plot-y-label)
                rally/rally-racket-draw/pict rally/rally-racket-draw/plot rally/rally-racket-draw/lang))
 
 @title{rally-racket-draw: picts, plots and coloured code}
