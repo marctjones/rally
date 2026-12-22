@@ -42,7 +42,7 @@
   (define second 'none)
   (run #:while (lambda (w)
                  (thread (lambda ()
-                           (set! second (claim-copy! "org.rally.test" (list (list (path->bytes b)) '())))
+                           (set! second (claim-copy! "org.rally.test" (list (list (path->bytes b)) '() #f)))
                            (call-soon (lambda () (window-close! w)))))))
   (check-false second)
   (check-equal? calls (list (list b) '())))
