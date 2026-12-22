@@ -29,19 +29,19 @@
 ;; Removes key from from..to, keeping the parts of its ranges outside it.
 (define (property-set-remove ps from to key)
   (check 'property-set-remove from to)
-  (define all (rangeset->list (property-set-rs ps)))
-  (define-values (hit keep)
-    (partition (lambda (e) (and (equal? (car (ent-value e)) key) (< (ent-from e) to) (> (ent-to e) from))) all))
-  (if (or (= from to) (null? hit))
+  (define (hit? e) (and (equal? (car (ent-value e)) key) (< (ent-from e) to) (> (ent-to e) from)))
+  ;; what is there is asked first, so that putting many ranges where there are none, as a paste does, stays cheap
+  (if (or (= from to) (not (ormap hit? (rangeset-overlapping (property-set-rs ps) from to))))
       ps
-      (property-set
-       (list->rangeset
-        (append keep
-                (for*/list ([e (in-list hit)]
-                            [piece (in-list (list (ent (ent-from e) (min (ent-to e) from) (ent-value e))
-                                                  (ent (max (ent-from e) to) (ent-to e) (ent-value e))))]
-                            #:when (< (ent-from piece) (ent-to piece)))
-                  piece))))))
+      (let-values ([(hit keep) (partition hit? (rangeset->list (property-set-rs ps)))])
+       (property-set
+        (list->rangeset
+         (append keep
+                 (for*/list ([e (in-list hit)]
+                             [piece (in-list (list (ent (ent-from e) (min (ent-to e) from) (ent-value e))
+                                                   (ent (max (ent-from e) to) (ent-to e) (ent-value e))))]
+                             #:when (< (ent-from piece) (ent-to piece)))
+                   piece)))))))
 
 (define (property-set-put ps from to key value)
   (check 'property-set-put from to)

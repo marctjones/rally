@@ -3,15 +3,18 @@
 ;; with markers, selections (markers.rkt) and the undo tree (history.rkt) mapped through them;
 ;; layer 3, text properties (properties.rkt) and decorations (decorations.rkt) on an interval tree
 ;; (rangeset.rkt); layer 4, editor states and transactions (state.rkt), and several selections as pure operations
-;; on them (multi.rkt). Beside them, the boundaries a caret may stop at (graphemes.rkt), and finding and
+;; on them (multi.rkt). Styled text (styled-text.rkt) gives text properties the names of the common styles, and html.rkt and
+;; rtf.rkt take it to and from what other programs copy. Beside them, the boundaries a caret may stop at (graphemes.rkt), and finding and
 ;; replacing (search.rkt). data-changes.rkt has the kinds of change for undo of lists, hashes and whole values.
 (require "rope.rkt" "change.rkt" "changes.rkt" "data-changes.rkt" "markers.rkt" "history.rkt" "properties.rkt" "decorations.rkt" "state.rkt" "multi.rkt" "graphemes.rkt" "search.rkt"
+         "styled-text.rkt" "html.rkt" "rtf.rkt"
          (only-in "document-changes.rkt" change-places)
          (only-in "rangeset.rkt" ent ent? ent-from ent-to ent-value rangeset? empty-rangeset list->rangeset sorted-list->rangeset rangeset->list
                   rangeset-map rangeset-overlapping rangeset-remove-starting rangeset-insert rangeset-at))
 (provide (except-out (all-from-out "changes.rkt") prop:mapped changes-compose-undo changes-alike? changes/any changes-invert/slice)   ; for undo's own use
          (all-from-out "rope.rkt" "change.rkt" "data-changes.rkt" "markers.rkt" "history.rkt" "properties.rkt"
-                       "decorations.rkt" "state.rkt" "multi.rkt" "graphemes.rkt" "search.rkt")
+                       "decorations.rkt" "state.rkt" "multi.rkt" "graphemes.rkt" "search.rkt" "html.rkt" "rtf.rkt")
+         (except-out (all-from-out "styled-text.rkt") styled-text-lines)   ; the writers' own
          change-places
          ;; the interval tree, for a client's own disjoint runs (the engine's text-style runs, #698)
          ent ent? ent-from ent-to ent-value rangeset? empty-rangeset list->rangeset sorted-list->rangeset rangeset->list

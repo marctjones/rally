@@ -2617,6 +2617,11 @@ is called with the column and the line, counted from 1, when one is clicked. @ra
 in digits; the text is centred then. @racket[lines] is the height it asks for, in lines of its font. Without @racket[wrap?] the view scrolls sideways. In a @racket[read-only?] view the
 caret and the selection work, and edits do nothing.
 
+Text properties with the names that @racketmodname[rally/rally-text/main] gives them, @racket['bold], @racket['link] and so
+on, are shown in every view, and what is copied or dragged goes to other programs as HTML and RTF beside the plain text.
+With @racket[styled?] a paste or a drop also takes them from HTML or RTF; without it, the default, pasted text takes the
+style of the text around it.
+
 The selection can be dragged, and dropped text goes in where the pointer is, as in a @racket[text-field]. A view that is
 @racket[read-only?], or whose document's filters refuse the edit, takes no drop, and what is dragged out of it is a copy.}
 @defproc[(text-document [text string? ""] [#:extensions extensions list? '()]) editor-state?]{A document with undo. A
@@ -2731,6 +2736,9 @@ style, whose background fills the row.}
               @defproc[(gutter-mark? [v any/c]) boolean?])]{What a line shows in one column of the gutter.}
 @defproc[(line-number-source [#:column column symbol? 'numbers] [#:style style (or/c symbol? text-style?) 'line-number])
          decoration-source/c]{Numbers the lines in a column of the gutter.}
+@defproc[(text-style-source [properties property-set?]) decoration-source/c]{A source that shows the text properties of styled
+text, such as @racket['bold] and @racket['link], in the theme's styles and under other decorations. A text view has one for its
+document already; this is for the properties of a text shown elsewhere.}
 @defproc[(search-source [search text-search?] [#:style style (or/c symbol? text-style?) 'match] [#:priority priority real? 1])
          decoration-source/c]{Marks every match of a @racket[text-search] that is in view. The searching itself, with
 @racket[search-next], @racket[search-count] and @racket[search-replacements], is in the text package.}
@@ -2822,14 +2830,16 @@ its @racket[#:completions] (@secref["text-completion"]). No key is bound to it.}
 text as laid out, the rows in a page, whether to extend the selection, and the event's time. A command returns a
 @racket[text-view-state] (the caret moved), a transaction (the text changed), @racket[#t] (done, nothing to change), or
 @racket[#f] (not for this command, so the key goes on).}
-@defproc[(view-replace [c view-context?] [text string?] [#:from from exact-nonnegative-integer? _selection-start]
+@defproc[(view-replace [c view-context?] [text (or/c string? styled-text?)] [#:from from exact-nonnegative-integer? _selection-start]
                        [#:to to exact-nonnegative-integer? _selection-end] [#:event event symbol? 'typing]) transaction?]{
 The edit that puts @racket[text] in place of a range, and the caret after it. When none is given, it goes in place of each
 range of the selection, with a caret after each.}
-@defproc[(view-drop [c view-context?] [text string?] [pos exact-nonnegative-integer?]
+@defproc[(view-drop [c view-context?] [text (or/c string? styled-text?)] [pos exact-nonnegative-integer?]
                     [#:moved moved (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)) #f]) transaction?]{
 The edit that puts @racket[text] in at @racket[pos] and selects it. When it was dragged from this same text, @racket[moved] is
 the range it came from, which goes in the same edit; @racket[pos] is not inside it.}
+@defproc[(styled-text->clip [st styled-text?]) clip?]{What Copy puts on the clipboard for @racket[st]: HTML, RTF and plain
+text, or the plain text alone when nothing in it has a style.}
 @defproc[(view-move [state text-view-state?] [pos exact-nonnegative-integer?] [affinity affinity/c 'after]
                     [#:extend? extend? any/c #f] [#:goal-x goal-x (or/c #f real?) #f]) text-view-state?]{The state with
 the main caret at @racket[pos], its selection's other end left behind when @racket[extend?], and no other range.}

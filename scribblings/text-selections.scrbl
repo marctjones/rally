@@ -55,5 +55,5 @@ leaves one range.
                       [others (hash/c exact-nonnegative-integer? (cons/c affinity/c (or/c #f real?))) (hasheqv)])
          text-view-state?]{The state with these ranges selected, the one at the index @racket[main] the main one. The last
 two arguments are the state's @racket[_affinity] and @racket[_others].}
-@defproc[(view-paste [c view-context?] [text string?]) transaction?]{The edit that pastes @racket[text]: a line at each
+@defproc[(view-paste [c view-context?] [text (or/c string? styled-text?)]) transaction?]{The edit that pastes @racket[text]: a line at each
 caret when there are as many, else all of it at each.}

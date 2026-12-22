@@ -1294,6 +1294,13 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   `text-view-position-at` answer from the rows in view, in the view's coordinates, with document positions even while an
   input method composes; a position in a fold or out of view has no rectangle. `#:overlay` is a painter the view runs as
   its type's `#:paint-over`, so it is recorded with the view's own painting and is drawn again whenever that is.
+- **Styled text** (#380). Seven text properties have agreed names (`rally-text/styled-text.rkt`): bold, italic, underline,
+  strike, code, link and heading. They say what a word is; there is none for a colour, a font or a size. The view shows its
+  document's with `text-style-source`. Copy and a drag give HTML and RTF beside the text when something has a style;
+  `#:styled? #t` lets a paste and a drop take them, and without it pasted text takes the style around it, which suits a
+  program's source. `rally-text/html.rkt` and `rtf.rkt` convert, in Racket alone. What they read is not trusted: nothing is
+  loaded, hidden text is dropped, links are of four kinds, and past the limits in `text-runs.rkt` the answer is `#f` and the
+  plain text is pasted.
 - **A list of choices at the caret** (#352). `#:completions` is a function of the document and the caret, run on a thread
   and under a custodian of its own, as `task-view` runs its work; a new question or a caret that moves cancels the one
   that is out, and an answer for another text or caret is dropped. The list is an overlay of the kind `'suggestions`,

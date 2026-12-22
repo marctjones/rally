@@ -148,6 +148,9 @@
   ("elements/text-view.rkt" "^text-view-(position-rect|range-rects|position-at)$" rally/editor may-change)   ; where a position is on screen (#351): new
   ("elements/text-view.rkt" "^text-view-completion" rally/editor may-change)                                  ; a list at the caret (#352): new
   ("elements/text-view.rkt" "^text-view-set-selection!$" rally/editor may-change)                             ; several selections at once (#355): new
+  ("text-decoration.rkt" "^text-style-source$" rally/editor may-change)                                       ; styled text (#380): new
+  ("text-lib.rkt" "^(style-propert(ies|y[?])|(state-)?styled-text.*|(html|rtf)->styled-text)$" rally/editor may-change)
+  ("text-view-state.rkt" "^styled-text->clip$" rally/editor may-change)
   ("text-view-state.rkt" "^view-(singles|composing)$" internal)
   ("text-view-state.rkt" "^(at-each-caret|view-ranges|view-paste|text-view-state-others)$" rally/editor may-change)
   ("text-view-state.rkt" "^(completions?|completions?-.*|completions?[?]|word-completions)$" rally/editor may-change)

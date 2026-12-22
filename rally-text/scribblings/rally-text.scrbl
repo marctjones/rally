@@ -21,7 +21,7 @@ The package is built in layers. Each layer uses only the ones before it.
        undo tree that are carried through them (@secref["changes"], @secref["markers"],
        @secref["history"]).}
  @item{Text properties, which belong to the text, and decorations, which belong to a view of it, both
-       stored in an interval tree (@secref["properties"], @secref["decorations"],
+       stored in an interval tree (@secref["properties"], @secref["styled-text"], @secref["decorations"],
        @secref["rangesets"]).}
  @item{Editor states and transactions, which tie the rest together and let extensions take part
        (@secref["states"]), and several selections edited as one step (@secref["multi"]).}]
@@ -985,6 +985,68 @@ there.}
 (define slice (property-set-slice ps 1 4))
 slice
 (property-set->list (property-set-paste empty-property-set 10 slice))]
+
+@section[#:tag "styled-text"]{Styled text}
+@declare-exporting[rally/rally-text/main]
+
+These text properties have agreed names, which a text view shows and which are carried to and from other programs:
+
+@tabular[#:sep @hspace[2]
+ (list (list @bold{Key} @bold{Value})
+       (list @elem{@racket['bold], @racket['italic], @racket['underline], @racket['strike], @racket['code]} @racket[#t])
+       (list @racket['link] "a string: where it goes")
+       (list @racket['heading] @elem{@racket[1] to @racket[6], on the words of a line that is a heading of that level}))]
+
+They say what a word is and not what it looks like, so there is none for a colour, a font or a size: text from another
+program takes the look of the text it is put into. A property that does not hold is absent and never @racket[#f]. A
+program's own properties have other keys. They stay with the text and are left out of HTML and RTF.
+
+@defthing[style-properties (listof symbol?)]{The keys above.}
+@defproc[(style-property? [key any/c] [value any/c]) boolean?]{Whether @racket[key] is one of them and @racket[value] is a
+value it can have.}
+
+@defstruct*[styled-text ([string string?] [properties list?])]{A stretch of text with its properties, which are ranges as
+@racket[property-set-slice] gives them: @racket[(list from to key value)], counted from the string's start.}
+@defproc[(styled-text-plain? [st styled-text?]) boolean?]{Whether none of the properties is one of those above.}
+@defproc[(styled-text-split [st styled-text?]) (listof styled-text?)]{Its lines, without the line breaks: at least one.}
+@defproc[(styled-text-join [sts (listof styled-text?)] [between string? ""]) styled-text?]{All of @racket[sts] in one, with
+@racket[between] between each two.}
+@defproc[(state-styled-text [s editor-state?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])
+         styled-text?]{A part of a state's text with all of its properties.}
+@defproc[(styled-text-effects [st styled-text?] [at exact-nonnegative-integer?]) (listof effect?)]{The effects for a
+transaction that inserts @racket[(styled-text-string st)], which is then at @racket[at]. They set @racket[st]'s properties
+there, and take away those of the names above that the text around it has.}
+
+@examples[#:eval ev
+(define s (make-editor-state "Dear all," #:extensions (list history-field)))
+(define note (styled-text " see here" '((5 9 link "https://example.org/"))))
+(define s2
+  (state-dispatch s (make-transaction s #:changes (list (list 9 9 (styled-text-string note)))
+                                      #:effects (styled-text-effects note 9))))
+(property-set->list (editor-state-properties s2))]
+
+@subsection[#:tag "html-rtf"]{HTML and RTF}
+@declare-exporting[rally/rally-text/main]
+
+@deftogether[(@defproc[(styled-text->html [st styled-text?]) string?]
+              @defproc[(styled-text->rtf [st styled-text?]) string?])]{@racket[st] as a fragment of HTML, and as an RTF document. A
+text of one line is a part of a paragraph in HTML, so that a word can be pasted into a sentence; one of several lines is a
+paragraph for each.}
+@deftogether[(@defproc[(html->styled-text [html string?]) (or/c #f styled-text?)]
+              @defproc[(rtf->styled-text [rtf string?]) (or/c #f styled-text?)])]{The text and the styles of what another program
+wrote. Paragraphs, list items and a table's rows are a line each, with a bullet or a number before an item and a tab
+between cells. In HTML, styles come from the elements and from their own CSS; style sheets are not read.
+
+Both take text that nobody has checked. Nothing is loaded: pictures, scripts, frames and embedded objects are left out,
+and so is text that is marked as hidden. A link is kept when it is @tt{http}, @tt{https}, @tt{mailto} or @tt{tel}, and
+otherwise only its words are. The result is @racket[#f] for more than 4,000,000 characters, elements or groups more than
+256 deep, or more than 5,000 styled ranges, and for RTF that does not start as RTF or has bytes in a code page that
+cannot be read. Use the plain text then, which programs give beside these.}
+
+@examples[#:eval ev
+(styled-text->html (styled-text "Read this" '((5 9 bold #t))))
+(html->styled-text "<p>Read <a href='https://example.org/'><i>this</i></a></p><ul><li>and that</ul>")
+(html->styled-text "<a href='javascript:alert(1)'>press me</a>")]
 
 @section[#:tag "decorations"]{Decorations}
 @declare-exporting[rally/rally-text/main]

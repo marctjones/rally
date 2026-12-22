@@ -11,6 +11,8 @@
 ;;   (line-decoration pos #:prefix #:wrap-prefix #:gutter #:style)   for the line that holds pos
 ;;   (gutter-mark 'numbers "12")                    what a line shows in one column of the gutter
 ;;
+;;   (text-style-source properties)      shows a property set's bold, italic, links and so on (rally-text's styled-text.rkt)
+;;
 ;; A view takes them in decoration sets, or as a source: a procedure (text from to) -> decorations, asked only about
 ;; the lines in view, for what follows from the text itself (line-number-source, and search-source, which marks what a
 ;; search finds).
@@ -48,6 +50,7 @@
                         decoration?)]
   [line-number-source (->* () (#:column symbol? #:style style/c) source/c)]
   [search-source (->* (text-search?) (#:style style/c #:priority real?) source/c)]
+  [text-style-source (-> property-set? source/c)]
   [decoration-source/c contract?]))
 (define decoration-source/c source/c)
 
@@ -91,3 +94,20 @@
   (define end (min (rope-length t) (max (+ to n) (min line-end (+ to far)))))
   (for/list ([m (in-list (search-matches s t #:from start #:to end))] #:when (and (<= (car m) to) (>= (cdr m) from)))
     (style-range (car m) (cdr m) style #:priority priority)))
+
+;; The names of styled text (rally #380) as styles, under what other decorations say.
+(define ((text-style-source properties) t from to)
+  (for*/list ([r (in-list (property-set-in properties from to))]
+              [style (in-value (and (style-property? (caddr r) (cadddr r)) (property-style (caddr r) (cadddr r))))]
+              #:when style)
+    (style-range (car r) (cadr r) style #:priority -1)))
+(define (property-style key value)
+  (case key
+    [(bold) 'strong] [(italic) 'emphasis] [(code) 'code] [(link) 'link]
+    [(underline) underlined] [(strike) struck]
+    [(heading) (case value [(1) first-heading] [(2) second-heading] [else 'heading])]
+    [else #f]))
+(define underlined (text-style #:underline 'line))
+(define struck (text-style #:strike 'line))
+(define first-heading (text-style #:weight 'bold #:size 1.6))
+(define second-heading (text-style #:weight 'bold #:size 1.4))

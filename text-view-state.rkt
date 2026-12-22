@@ -22,6 +22,7 @@
 ;;   (view-context document state flow page extend? time)
 ;;   (at-each-caret move)   the command that does for every range of the selection what move, a command that gives a state,
 ;;                          does for one
+;;   (styled-text->clip st)     what Copy puts on the clipboard: st as HTML, RTF and plain text (rally #380)
 ;;   (key->command keymap key mods)   -> (values command extend?), or #f and #f
 ;;
 ;;   (completions from choices)       what a view's #:completions answers (rally #352): the text from `from` to the caret
@@ -31,8 +32,10 @@
 ;;
 ;; A keymap's command is a name from text-commands or a procedure. Its keys, and each system's own keymap, are
 ;; keys.rkt's.
-(require racket/contract/base racket/list racket/string "input.rkt" (only-in "keys.rkt" keymap-lookup key/c key-spec/c) "text-lib.rkt" "text-flow.rkt" "text-layout.rkt")
+(require racket/contract/base racket/list racket/string "input.rkt" (only-in "keys.rkt" keymap-lookup key/c key-spec/c) "text-lib.rkt" "text-flow.rkt" "text-layout.rkt"
+         (only-in "clipboard.rkt" set-clipboard! clip clip? as-html as-rtf as-text))
 (define position/c exact-nonnegative-integer?)
+(define text/c (or/c string? styled-text?))
 (define command/c (procedure-arity-includes/c 1))
 (define others/c (hash/c position/c (cons/c affinity/c (or/c #f real?)) #:immutable #t #:flat? #t))
 (define keymap/c (hash/c key-spec/c (or/c symbol? (procedure-arity-includes/c 1)) #:immutable #t #:flat? #t))
@@ -54,14 +57,15 @@
   [view-composing (-> text-view-state? position/c text-view-state?)]
   [at-each-caret (-> (-> view-context? text-view-state?) (-> view-context? text-view-state?))]
   [view-map (-> text-view-state? changes? text-view-state?)]
-  [view-replace (->* (view-context? string?) (#:from position/c #:to position/c #:event symbol?) transaction?)]
-  [view-paste (-> view-context? string? transaction?)]
-  [view-drop (->* (view-context? string? position/c) (#:moved (or/c #f (cons/c position/c position/c))) transaction?)]
+  [view-replace (->* (view-context? text/c) (#:from position/c #:to position/c #:event symbol?) transaction?)]
+  [view-paste (-> view-context? text/c transaction?)]
+  [view-drop (->* (view-context? text/c position/c) (#:moved (or/c #f (cons/c position/c position/c))) transaction?)]
   [view-scroll (-> text-view-state? text-flow? real? (>=/c 0) text-view-state?)]
   [view-rows (-> text-flow? (or/c #f (>/c 0)) (>/c 0))]
   [view-scroll-fraction (-> text-view-state? text-flow? (or/c #f (>/c 0)) (>/c 0) (real-in 0 1))]
   [view-scroll-to-fraction (-> text-view-state? text-flow? (real-in 0 1) (or/c #f (>/c 0)) (>/c 0) (>=/c 0) text-view-state?)]
   [view-reveal (-> text-view-state? text-flow? (>=/c 0) (or/c #f (>=/c 0)) text-view-state?)]
+  [styled-text->clip (-> styled-text? clip?)]
   [text-commands (hash/c symbol? command/c #:immutable #t #:flat? #t)]
   [text-keymap/c contract?]
   [key->command (-> keymap/c key/c (listof symbol?) (values (or/c #f procedure?) boolean?))]
@@ -366,37 +370,56 @@
 
 ;; ---- commands: editing ----------------------------------------------------------------------------
 
-;; The transaction that puts str in place of [from, to), with the caret after it; unless they are given, in place of each
+;; What goes into the text is a string, which takes the style of the text around it, or a styled text (rally #380), which
+;; brings its own.
+(define (string-of text) (if (styled-text? text) (styled-text-string text) text))
+(define (effects-of text at) (if (styled-text? text) (styled-text-effects text at) '()))
+
+;; The transaction that puts text in place of [from, to), with the caret after it; unless they are given, in place of each
 ;; range of the selection, with a caret after each.
-(define (view-replace c str #:from [from #f] #:to [to #f] #:event [event 'typing])
+(define (view-replace c text #:from [from #f] #:to [to #f] #:event [event 'typing])
   (define s (view-context-state c))
   (if (or from to (not (several? s)))
-      (replace-one c str (or from (view-selection-from s)) (or to (view-selection-to s)) event)
-      (edit-each c (lambda (r _i) (list (sel-range-from r) (sel-range-to r) str)) event)))
+      (replace-one c text (or from (view-selection-from s)) (or to (view-selection-to s)) event)
+      (edit-each c (lambda (r _i) (list (sel-range-from r) (sel-range-to r) text)) event)))
 ;; One edit for each range, all of them one transaction, so that Undo takes them back in one step and brings back every
-;; range. f: a range and its index -> (list from to string), or #f for a range that only moves with the text.
-(define (edit-each c f event) (multi-transaction (with-view-selection c) f #:annotations (signed c event)))
-(define (replace-one c str from to event)
-  (make-transaction (with-view-selection c) #:changes (list (list from to str)) #:selection (selection-cursor (+ from (string-length str)))
+;; range. f: a range and its index -> (list from to text), or #f for a range that only moves with the text.
+(define (edit-each c f event)
+  (define d (with-view-selection c))
+  (define sel (editor-state-selection d))
+  (define edits (for/list ([r (in-list (selection-ranges sel))] [i (in-naturals)]) (f r i)))
+  (define-values (cs after)
+    (multi-edit (editor-state-length d) sel (for/list ([e (in-list edits)]) (and e (list (car e) (cadr e) (string-of (caddr e)))))))
+  (make-transaction d #:changes cs #:selection after
+                    #:effects (append* (for/list ([e (in-list edits)] #:when e) (effects-of (caddr e) (changes-map-pos cs (car e) #:side 'before))))
                     #:annotations (signed c event)))
-;; The transaction that pastes str: a line to each range when there are as many of both, as copying them gave, else all of
+(define (replace-one c text from to event)
+  (define str (string-of text))
+  (make-transaction (with-view-selection c) #:changes (list (list from to str)) #:selection (selection-cursor (+ from (string-length str)))
+                    #:effects (effects-of text from) #:annotations (signed c event)))
+;; The transaction that pastes text: a line to each range when there are as many of both, as copying them gave, else all of
 ;; it at each.
-(define (view-paste c str)
+(define (view-paste c text)
   (define n (selection-count (text-view-state-selection (view-context-state c))))
-  (define lines (and (> n 1) (list->vector (string-split (if (string-suffix? str "\n") (substring str 0 (sub1 (string-length str))) str)
-                                                         "\n" #:trim? #f))))
+  (define lines (and (> n 1) (list->vector (lines-of text))))
   (if (and lines (= (vector-length lines) n))
       (edit-each c (lambda (r i) (list (sel-range-from r) (sel-range-to r) (vector-ref lines i))) 'paste)
-      (view-replace c str #:event 'paste)))
+      (view-replace c text #:event 'paste)))
+;; A line break at the end starts no other line.
+(define (lines-of text)
+  (define lines (if (styled-text? text) (styled-text-split text) (string-split text "\n" #:trim? #f)))
+  (if (and (pair? lines) (pair? (cdr lines)) (string=? (string-of (last lines)) "")) (drop-right lines 1) lines))
 (define (signed c event)
   (list (cons source-annotation 'person) (cons user-event-annotation event) (cons time-annotation (view-context-time c))))
-;; The transaction that puts str in at pos and selects it. moved: the range it was dragged from, which goes in the same
+;; The transaction that puts text in at pos and selects it. moved: the range it was dragged from, which goes in the same
 ;; edit; pos is not inside it.
-(define (view-drop c str pos #:moved [moved #f])
+(define (view-drop c text pos #:moved [moved #f])
+  (define str (string-of text))
   (define at (if (and moved (>= pos (cdr moved))) (- pos (- (cdr moved) (car moved))) pos))
   (make-transaction (with-view-selection c)
                     #:changes (cons (list pos pos str) (if moved (list (list (car moved) (cdr moved) "")) '()))
                     #:selection (selection-single at (+ at (string-length str)))
+                    #:effects (effects-of text at)
                     #:annotations (signed c 'drop)))
 ;; The document with the view's own selection, which undo then brings back.
 (define (with-view-selection c)
@@ -437,12 +460,19 @@
   (lambda (c) (or (with-handlers ([exn:fail:contract? (lambda (e) #f)]) (step (view-context-document c))) #t)))
 ;; What is selected, a line for each range where there are several; an empty one has none.
 (define (selected-text c)
-  (string-join (for/list ([s (in-list (view-singles (view-context-state c)))] #:when (selected? s))
-                 (rope-ref-string (text-of c) (view-selection-from s) (view-selection-to s)))
-               "\n"))
+  (styled-text-join (for/list ([s (in-list (view-singles (view-context-state c)))] #:when (selected? s))
+                      (state-styled-text (view-context-document c) (view-selection-from s) (view-selection-to s)))
+                    "\n"))
 (define (copy c)
-  (when (ormap selected? (view-singles (view-context-state c))) (copy-to-clipboard! (selected-text c)))
+  (when (ormap selected? (view-singles (view-context-state c))) (set-clipboard! (styled-text->clip (selected-text c))))
   #t)
+;; Text in a style goes out as HTML and RTF besides, and any other as the plain text alone, so that it takes the style of
+;; what it is pasted into.
+(define (styled-text->clip st)
+  (define plain (as-text (styled-text-string st)))
+  (if (styled-text-plain? st)
+      (clip plain)
+      (clip (as-html (lambda () (styled-text->html st))) (as-rtf (lambda () (styled-text->rtf st))) plain)))
 (define (cut c)
   (copy c)
   (delete-spans c (map span-of (view-singles (view-context-state c))) 'cut))

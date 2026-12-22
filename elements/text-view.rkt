@@ -15,6 +15,9 @@
 ;;       #:measure       the widest a row may be, in digits, or #f; the text is then centred
 ;;       #:lines         how many lines of its font it asks room for, where its height is not given; #f: 100 pixels
 ;;       #:read-only?    the caret and the selection work and edits do nothing
+;;       #:styled?       #t: what is pasted or dropped keeps its bold, italic, links and so on, where the other program gives
+;;                       them (rally #380); else it takes the style of the text around it. The document's own are shown
+;;                       either way, and copied as HTML and RTF beside the text
 ;;       #:on-selection  (lambda (from to) ...) after the selection changes: the ends of its main range
 ;;       #:on-scroll     (lambda (position) ...) after another row is the top one: where in the text it starts
 ;;       #:completions   (lambda (document position) ...) says what could be typed at the caret: a (completions from
@@ -183,7 +186,9 @@
          (if (null? these) '()
              (list (decoration-set (for/list ([span (in-list these)]) (style-range (car span) (cdr span) (text-style #:color sel-ink) #:priority 1001)))))))
      (define extra
-       (append (if (and p (not (string=? (preedit-text p) "")))
+       (append (if (= 0 (property-set-count (editor-state-properties d))) '()
+                   (list (text-style-source (if c (property-set-map (editor-state-properties d) c) (editor-state-properties d)))))
+               (if (and p (not (string=? (preedit-text p) "")))
                    (list (decoration-set (list (style-range from (+ from (string-length (preedit-text p))) 'composition #:priority 1000)))) '())
                (if c (map-sources ink c) ink)))
      (define f
@@ -287,10 +292,12 @@
 (define (perform! el r)
   (cond [(text-view-state? r) (set-view! el r) #t]
         [(transaction? r) (dispatch! el r) #t]
-        [(eq? r 'paste) (paste-clipboard! el (lambda (s) (dispatch! el (view-paste (context el) (line-breaks-of s))))) #t]
+        [(eq? r 'paste)
+         ((if (property el 'styled?) paste-styled-clipboard! paste-clipboard!) el (lambda (t) (dispatch! el (view-paste (context el) (line-breaks-of t)))))
+         #t]
         [(eq? r 'complete) (and (property el 'completions) (begin (ask-completions! el) #t))]
         [else (and r #t)]))
-(define (line-breaks-of s) (regexp-replace* #rx"\r\n?" s "\n"))
+(define (line-breaks-of t) (if (string? t) (regexp-replace* #rx"\r\n?" t "\n") t))   ; a styled text has these already
 (define (text-view-run! el command)
   (define proc (if (symbol? command)
                    (hash-ref text-commands command (lambda () (raise-argument-error 'text-view-run! "the name of a text command" command)))
@@ -495,7 +502,7 @@
 (define (drag-of el x y)
   (and (ref el 'pressed-on)
        (let* ([s (view el)] [from (view-selection-from s)] [to (view-selection-to s)]
-              [data (drag-data #:text (rope-ref-string (editor-state-text (text-view-document el)) from to))])
+              [data (drag-data #:clip (styled-text->clip (state-styled-text (text-view-document el) from to)))])
          (put! el 'pressed-on #f)
          (put! el 'dragged (dragged data from to))
          (text-drag data #:actions (if (accepts? el (view-replace (context el) "" #:event 'drop)) '(move copy) '(copy))
@@ -515,8 +522,8 @@
   (unless (equal? at (ref el 'drop-at)) (put! el 'drop-at at) (invalidate! el '(paint))))
 ;; What e's drop would do: (values action position side transaction). The transaction is #f when the drop leaves the text
 ;; as it is, on the very text that is dragged. The action is #f when the view does not take it. That is known before the
-;; drop, since what a source is told was moved it deletes.
-(define (drop-of-event el e)
+;; drop, since what a source is told was moved it deletes. text: what goes in, where more than the plain text is known.
+(define (drop-of-event el e [text #f])
   (define s (dropped-text (drop-event-data e)))
   (define action (and s (not (text-view-state-preedit (view el))) (drop-event-action e)))
   (cond
@@ -527,7 +534,9 @@
      (define own (and g (eq? (dragged-data g) (drop-event-data e)) (cons (dragged-from g) (dragged-to g))))
      (define moved (and own (eq? action 'move) own))
      (define idle? (and own (if moved (<= (car own) p (cdr own)) (< (car own) p (cdr own)))))
-     (define tr (and (not idle?) (view-drop (context el) (line-breaks-of s) p #:moved moved)))
+     (define tr (and (not idle?) (view-drop (context el) (cond [own (state-styled-text (text-view-document el) (car own) (cdr own))]   ; with all its properties
+                                                                 [else (line-breaks-of (or text s))])
+                                              p #:moved moved)))
      (if (if tr (accepts? el tr) (not (property el 'read-only?))) (values action p side tr) (values #f #f #f #f))]))
 (define (drop-of el)
   (drop-target
@@ -539,10 +548,16 @@
    #:on-drop (lambda (e _action)
                (define r (element-root-of el))
                (when r (root-focus! r el))
-               (define-values (_a _p _s tr) (drop-of-event el e))
+               (define data (drop-event-data e))
                (define g (ref el 'dragged))
-               (when (and g (eq? (dragged-data g) (drop-event-data e))) (put! el 'dragged #f))   ; nothing is left for dragged-away!
-               (when tr (dispatch! el tr)))))
+               (define own? (and g (eq? (dragged-data g) data)))
+               (define (drop! text)
+                 (define-values (_a _p _s tr) (drop-of-event el e text))
+                 (when own? (put! el 'dragged #f))   ; nothing is left for dragged-away!
+                 (when tr (dispatch! el tr)))
+               (if (and (property el 'styled?) (not own?))
+                   (request-styled (lambda (forms on-answer) (request-drag-data data forms on-answer)) drop!)
+                   (drop! #f)))))
 
 ;; ---- the scroll bar -------------------------------------------------------------------------------
 
@@ -1065,7 +1080,7 @@
                             [context-menu own-menu #:contract (or/c #f list? (takes/c (-> (or/c #f list? element?))) (takes/c (-> element? (or/c #f list? element?))))]
                             [gutter '() arrange paint #:contract (listof (cons/c symbol? (>/c 0)))]
                             [wrap? #t arrange paint #:contract boolean?] [lines #f measure #:contract (or/c #f exact-positive-integer?)] [measure #f arrange paint #:contract (or/c #f (>/c 0))]
-                            [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [read-only? #f accessibility #:contract boolean?]
+                            [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [read-only? #f accessibility #:contract boolean?] [styled? #f #:contract boolean?]
                             [on-change #f #:contract (or/c #f (takes/c (-> editor-state? transaction? any)))]
                             [on-selection #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? exact-nonnegative-integer? any)))]
                             [on-scroll #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? any)))]
