@@ -3,7 +3,7 @@
 ;; the keyboard, and tooltips. Headless.
 (require rackunit racket/list
          "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../tooltip.rkt"
-         "../controls/base.rkt" "../controls/simple.rkt" "../controls/menu.rkt" "../controls/choice.rkt"
+         "../controls/base.rkt" "../controls/simple.rkt" "../controls/menu.rkt" "../controls/choice.rkt" "../elements/scroll-area.rkt"
          "../theme/default.rkt" "../host/headless.rkt")
 
 ;; An element author's input hook: (handler e) answers whether it took the event.
@@ -259,3 +259,65 @@
   (headless-click! hl 290 190)
   (check-false (popup-shown? p))
   (check-false (property p 'open?)))
+
+;; ---- a popup that closes during a press (rally #178) ----------------------------------------------------
+
+(test-case "a popup closing elsewhere does not end a press: the release is heard and is a click"
+  (define clicks 0)
+  (define ok (button "OK" #:action (lambda () (set! clicks (add1 clicks)))))
+  (define hl (make-headless (column #:padding 8 #:gap 8 ok) #:width 300 #:height 200 #:theme light-theme))
+  (define r (headless-root hl))
+  (headless-frame! hl)
+  (define-values (x y) (centre ok))
+  (headless-down! hl x y)
+  (check-true (has-state? ok 'pressed))
+  (define tip (button "A popup"))
+  (root-open-overlay! r tip 200 100)
+  (headless-frame! hl)
+  (root-close-overlay! r tip)
+  (headless-frame! hl)
+  (check-true (has-state? ok 'pressed) "still pressed")
+  (headless-up! hl x y)
+  (check-false (has-state? ok 'pressed))
+  (check-equal? clicks 1))
+
+(test-case "a popup closing under a press ends it: its element is pressed no more, and the pointer is free"
+  (define clicks 0)
+  (define ok (button "OK" #:action (lambda () (set! clicks (add1 clicks)))))
+  (define hl (make-headless (column #:padding 8 #:gap 8 ok) #:width 300 #:height 200 #:theme light-theme))
+  (define r (headless-root hl))
+  (headless-frame! hl)
+  (define in-popup (button "In the popup" #:action (lambda () (set! clicks (+ clicks 10)))))
+  (root-open-overlay! r in-popup 100 100)
+  (headless-frame! hl)
+  (define-values (px py) (centre in-popup))
+  (headless-down! hl px py)
+  (check-true (has-state? in-popup 'pressed))
+  (root-close-overlay! r in-popup)
+  (headless-frame! hl)
+  (check-false (has-state? in-popup 'pressed))
+  (headless-up! hl px py)
+  (check-equal? clicks 0 "no click on what is gone")
+  (define-values (x y) (centre ok))
+  (headless-click! hl x y)
+  (check-equal? clicks 1 "the next press is its own"))
+
+(test-case "a tooltip that comes and goes during a drag does not end the drag"
+  (define tipped (button "Tipped" #:tooltip "A tip"))
+  (define area (scroll-area #:grow 1 (apply column (for/list ([i 60]) (button (format "B~a" i) #:tooltip "A tip")))))
+  (define hl (make-headless (column tipped area) #:width 300 #:height 200 #:theme light-theme))
+  (define r (headless-root hl))
+  (headless-frame! hl)
+  (define b (element-absolute-bounds area))
+  (define x (+ (rect-x b) (rect-w b) -5)) (define y0 (+ (rect-y b) 5))
+  (headless-down! hl x y0)
+  (headless-move! hl 40 (+ y0 20))                  ; over a button with a tooltip, the thumb still held
+  (define a (scroll-area-offset area))
+  (check-true (> a 0))
+  (headless-tick! hl (+ (current-inexact-milliseconds) 5000))
+  (headless-frame! hl)
+  (headless-move! hl 40 5)                          ; over another: a tooltip that was up goes
+  (headless-frame! hl)
+  (headless-move! hl 40 (+ y0 60))
+  (check-true (> (scroll-area-offset area) a) "the thumb is still held")
+  (headless-up! hl 40 (+ y0 60)))

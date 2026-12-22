@@ -66,7 +66,7 @@
          add-state! remove-state! has-state? set-state!
          invalidate! invalidate-subtree! clear-flag! flag?
          element-painted set-element-painted! mark-repaint! damage!
-         element-boundary? set-element-boundary?! element-clips? element-damage-bounds element-clip-bounds element-shown?
+         element-boundary? set-element-boundary?! element-clips? element-clip-rect set-element-clip-rect! element-damage-bounds element-clip-bounds element-shown?
          element-focusable? element-visible? element-enabled? element-style-states
          make-element bind-property! check-bound-values? element-binding set-uncontrolled! fresh-element-id
          size/c callback/c key-spec/c element-in-flow?
@@ -679,6 +679,17 @@
 ;; Whether el clips its children to its bounds: a repaint boundary (docs/DESIGN.md §6, rally #147).
 (define (element-clips? el)
   (or (element-type-repaint-boundary? (element-type el)) (and (property el 'clip-children?) #t)))
+;; What an element that clips shows its children through, in its own coordinates: all of its bounds, or
+;; the part of them its layout set aside (a scroll area's view beside its bars, rally #177). Children are
+;; drawn, damaged and found by the pointer only inside it.
+(define (element-clip-rect el)
+  (define b (element-bounds el))
+  (define all (rect 0 0 (rect-w b) (rect-h b)))
+  (define part (hash-ref (element-data el) clip-key #f))
+  (if part (rect-intersect all part) all))
+(define (set-element-clip-rect! el r)
+  (if r (hash-set! (element-data el) clip-key r) (hash-remove! (element-data el) clip-key)))
+(define clip-key (string->uninterned-symbol "clip-rect"))
 ;; What a paint change of el can show of: its bounds in the top's coordinates, cut by every ancestor
 ;; that clips. One climb.
 (define (element-damage-bounds el) (cut-by-ancestors el (element-bounds el)))
@@ -693,7 +704,7 @@
       [else
        (define pb (element-bounds p))
        (define in-child (if (element-type-child-boundaries? (element-type p)) (rect-intersect r (element-bounds e)) r))
-       (define in-parent (if (element-clips? p) (rect-intersect in-child (rect 0 0 (rect-w pb) (rect-h pb))) in-child))
+       (define in-parent (if (element-clips? p) (rect-intersect in-child (element-clip-rect p)) in-child))
        (climb p (rect-translate in-parent (rect-x pb) (rect-y pb)))])))
 ;; Visible, with every ancestor.
 (define (element-shown? el) (context-visible? (element-context el)))

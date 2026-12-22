@@ -1064,11 +1064,24 @@ as a line number, on a baseline. With @racket[right?], @racket[x] is where it en
 
 @subsection{Scrolling}
 @defmodule[rally/elements/scroll-area]
-@defproc[(scroll-area [child element?]) element?]{Shows part of a larger child, scrolled up and
-down by the wheel and by its scroll bar: drag the thumb, or press beside it to go a view at a time, which goes on
-while the press is held. Moving the keyboard focus to an element out of sight scrolls it into view. It clips the child, so it is a @tech{repaint boundary}, and a
-@tech{relayout boundary} wherever its own size is fixed by what holds it (a pane, a growing child of a
-column).}
+@defproc[(scroll-area [#:scroll scroll (or/c 'vertical 'both) 'vertical] [child element?]) element?]{Shows part of a
+larger child, scrolled up and down by the wheel and by its scroll bar: drag the thumb, or press beside it to go a view
+at a time, which goes on while the press is held. Page Up, Page Down, Home and End scroll too, when no element inside
+takes the key; at its end an area lets the key go on, to an area that holds it. Moving the keyboard focus to an element
+out of sight scrolls it into view.
+
+The child is laid out at the view's width, so text in it wraps. With @racket[scroll] @racket['both] it is laid out at
+its own width where that is more, and scrolls sideways as well, by the wheel and by a second bar along the bottom.
+The bars are there only when the child does not fit, and take their room from the view; the child is drawn, and
+takes the pointer, only inside the view.
+
+It clips the child, so it is a @tech{repaint boundary}, and a @tech{relayout boundary} wherever its own size is fixed
+by what holds it (a pane, a growing child of a column).}
+@defproc[(scroll-area-offset [area scroll-area?]) real?]{How far down the child is scrolled, in pixels.}
+@defproc[(scroll-area-offset-x [area scroll-area?]) real?]{How far across; 0 unless the area scrolls both ways.}
+@defproc[(scroll-area-scroll-to! [area scroll-area?] [y real?] [x (or/c #f real?) #f]) boolean?]{Scrolls to
+@racket[y], and to @racket[x] where one is given, each kept within what there is to scroll. Answers whether anything
+moved.}
 
 @subsection{Split panes}
 @defmodule[rally/elements/split-pane]
@@ -1295,7 +1308,9 @@ than its label.}
 directions: only the rows and columns on screen are read, drawn or given to assistive technology,
 so a million rows cost what thirty do. Column letters run across the top and row numbers down the
 side; @racket[frozen-rows] rows stay at the top. Dragging a heading's right edge resizes a column;
-a double click there fits it.
+a double click there fits it. When the rows or the columns do not all fit there is a scroll bar down the right or
+along the bottom, in a strip of its own beside the cells: drag its thumb to any row or column of a long table, or
+press beside the thumb to go a view at a time. The grid scrolls by whole rows and columns.
 
 The selection is a rectangle with an active cell. Arrows move and Shift-arrows extend; the
 shortcut modifier with an arrow goes to the edge of the data; Home, End, Page Up, Page Down, Tab

@@ -324,7 +324,7 @@
     [else #f]))
 ;; The view's bar, for private/scroll-bar.rkt, which drags the thumb and pages while a press is held.
 (define (bar-of el)
-  (scroll-bar (lambda () (rect-h (element-bounds el)))
+  (scroll-bar 'vertical (lambda () (rect-h (element-bounds el)))
               (lambda () (bar-place el))
               (lambda (fraction)
                 (define-values (row-length visible) (reckoning el))

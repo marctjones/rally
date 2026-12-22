@@ -4,7 +4,7 @@
 ;; (tests/rally-text-view-test.rkt drives it there). Headless.
 (require rackunit racket/list
          "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../controls/simple.rkt" "../elements/scroll-area.rkt"
-         "../private/display-list.rkt" "../theme/default.rkt" "../host/headless.rkt")
+         "../elements/text-field.rkt" "../private/display-list.rkt" (only-in "../private/element.rkt" element-damage-bounds) "../theme/default.rkt" "../host/headless.rkt")
 
 ;; A view 300 by 200 over n buttons, set in from the window's corner by pad, so that the area's own
 ;; coordinates are not the window's.
@@ -22,7 +22,10 @@
 (define (end area) (- (content-height area) 200))
 ;; the thumb as drawn: its top and bottom
 (define (thumb area)
-  (define op (for/first ([op (in-list (element-kept-display-list area))] #:when (eq? (car op) 'fill-rounded-rect)) op))
+  ;; the one down the side: the other, along the bottom, is thumb-across
+  (define op (for/first ([op (in-list (element-kept-display-list area))]
+                         #:when (and (eq? (car op) 'fill-rounded-rect) (< (list-ref op 3) 190) (= (list-ref op 4) 4)))
+               op))
   (and op (cons (list-ref op 3) (+ (list-ref op 3) (list-ref op 5)))))
 
 (test-case "dragging the thumb scrolls, a little for a little, to the end and back, and lets go"
@@ -129,3 +132,138 @@
   (check-= (car (thumb area)) 2 0.01 "at the top, with the content")
   (pointer! hl 'pointer-move 295 150)
   (check-equal? (scroll-area-offset area) 0 "and the pointer moves nothing"))
+
+;; ---- keys, and scrolling sideways (rally #177) -------------------------------------------------------------
+
+(define (key! hl k #:mods [mods '()]) (headless-key! hl k #:mods mods) (headless-frame! hl))
+
+(test-case "Page Down, Page Up, End and Home scroll when nothing inside takes them"
+  (define-values (hl area clicked) (setup))
+  (headless-click! hl (+ pad 40) (+ pad 10))               ; the focus is on a button inside
+  (key! hl 'page-down)
+  (define one (scroll-area-offset area))
+  (check-true (< 100 one 200))
+  (key! hl 'next)
+  (check-equal? (scroll-area-offset area) (* 2 one))
+  (key! hl 'page-up)
+  (check-equal? (scroll-area-offset area) one)
+  (key! hl 'end)
+  (check-= (scroll-area-offset area) (end area) 0)
+  (key! hl 'home)
+  (check-equal? (scroll-area-offset area) 0)
+  (key! hl 'page-down #:mods '(control))
+  (check-equal? (scroll-area-offset area) 0 "with a modifier the key is someone else's"))
+
+(test-case "a key an element inside uses is its own; at its end an inner area lets the outer one have the key"
+  (define field (text-field #:value "some text"))
+  (define inner (scroll-area #:height 100 (apply column (for/list ([i 20]) (button (format "In ~a" i))))))
+  (define outer (scroll-area #:grow 1 (apply column field inner (for/list ([i 40]) (button (format "Out ~a" i))))))
+  (define hl (make-headless (column outer) #:width 300 #:height 200 #:theme light-theme))
+  (define r (headless-root hl))
+  (headless-frame! hl)
+  (root-focus! r field) (headless-frame! hl)
+  (key! hl 'end)
+  (check-equal? (scroll-area-offset outer) 0 "End moved the caret, not the area")
+  (root-focus! r (car (element-children (car (element-children inner))))) (headless-frame! hl)
+  (key! hl 'page-down)
+  (check-true (> (scroll-area-offset inner) 0))
+  (check-equal? (scroll-area-offset outer) 0 "the inner area took it")
+  (key! hl 'end) (key! hl 'page-down)
+  (check-true (> (scroll-area-offset outer) 0) "at its end, the outer area has it"))
+
+;; A view 300 by 200 over content 800 wide: rows of buttons side by side.
+(define (wide-setup #:scroll [scroll 'both] #:rows [rows 40])
+  (define clicked '())
+  (define (b i j) (button (format "B~a.~a" i j) #:width 100 #:action (lambda () (set! clicked (cons (cons i j) clicked)))))
+  (define content (apply column (for/list ([i rows]) (apply row (for/list ([j 8]) (b i j))))))
+  (define area (scroll-area #:grow 1 #:scroll scroll content))
+  (define hl (make-headless (column #:padding pad area) #:width (+ 300 (* 2 pad)) #:height (+ 200 (* 2 pad)) #:theme light-theme))
+  (headless-frame! hl)
+  (values hl area content (lambda () clicked)))
+(define (thumb-across area)
+  (for/first ([op (in-list (element-kept-display-list area))]
+              #:when (and (eq? (car op) 'fill-rounded-rect) (>= (list-ref op 3) 190)))
+    (cons (list-ref op 2) (+ (list-ref op 2) (list-ref op 4)))))
+
+(test-case "an area scrolls up and down only unless asked: wide content is laid out at the view's width"
+  (define-values (hl area content clicked) (wide-setup #:scroll 'vertical))
+  (check-true (<= (size-w (element-size content)) 300))
+  (check-false (thumb-across area))
+  (root-pointer! (headless-root hl) 'wheel (+ pad 40) (+ pad 40) #:dx 3) (headless-frame! hl)
+  (check-equal? (scroll-area-offset-x area) 0))
+
+(test-case "scrolling both ways: the content keeps its width, with a bar along the bottom and one down the side"
+  (define-values (hl area content clicked) (wide-setup))
+  (check-true (>= (size-w (element-size content)) 800))
+  (check-true (and (thumb area) (thumb-across area) #t))
+  ;; the wheel, sideways
+  (root-pointer! (headless-root hl) 'wheel (+ pad 40) (+ pad 40) #:dx 3) (headless-frame! hl)
+  (check-equal? (scroll-area-offset-x area) 48)
+  (check-equal? (scroll-area-offset area) 0)
+  ;; the thumb along the bottom, to the end and back
+  (define t (thumb-across area))
+  (pointer! hl 'pointer-down (+ (car t) 3) 195)
+  (define xs (for/list ([x (in-range (+ (car t) 3) 400 5)]) (pointer! hl 'pointer-move x 195) (scroll-area-offset-x area)))
+  (check-equal? xs (sort xs <))
+  (check-= (last xs) (- (size-w (element-size content)) 290) 0 "the end: the view is the area less the bar down the side")
+  (pointer! hl 'pointer-move -100 195)
+  (check-equal? (scroll-area-offset-x area) 0)
+  (pointer! hl 'pointer-up -100 195)
+  ;; beside the thumb: a view sideways
+  (pointer! hl 'pointer-down 250 195) (pointer! hl 'pointer-up 250 195)
+  (check-true (< 100 (scroll-area-offset-x area) 290))
+  (check-equal? (scroll-area-offset area) 0)
+  (check-false (root-next-deadline (headless-root hl)))
+  ;; and to the end both ways shows the last of the content clear of both bars
+  (scroll-area-scroll-to! area 1e9 1e9) (headless-frame! hl)
+  (define cb (element-absolute-bounds content)) (define ab (element-absolute-bounds area))
+  (check-= (rect-right cb) (- (rect-right ab) 10) 0)
+  (check-= (rect-bottom cb) (- (rect-bottom ab) 10) 0))
+
+(test-case "content under a bar is not there: it is not drawn, and a press on the bar is the bar's"
+  (define-values (hl area content clicked) (wide-setup))
+  (pointer! hl 'pointer-down 295 100) (pointer! hl 'pointer-up 295 100)   ; over a button's place, on the bar down the side
+  (check-equal? (clicked) '())
+  (check-true (> (scroll-area-offset area) 0))
+  (pointer! hl 'pointer-down 295 195) (pointer! hl 'pointer-up 295 195)   ; the corner
+  (check-equal? (clicked) '())
+  (headless-click! hl (+ pad 40) (+ pad 10))
+  (check-equal? (length (clicked)) 1 "a press in the view is the content's")
+  ;; nothing of the content is damaged or drawn outside the view
+  (define kid (car (element-children (car (element-children content)))))
+  (define shown (element-damage-bounds kid))
+  (check-true (<= (rect-right shown) (+ pad 290)))
+  (check-true (<= (rect-bottom shown) (+ pad 190))))
+
+(test-case "the focus moving to an element out of sight sideways scrolls it into view"
+  (define-values (hl area content clicked) (wide-setup #:rows 3))
+  (check-false (thumb area) "three rows fit")
+  (define far (last (element-children (car (element-children content)))))
+  (root-focus! (headless-root hl) far) (headless-frame! hl)
+  (define fb (element-absolute-bounds far)) (define ab (element-absolute-bounds area))
+  (check-true (> (scroll-area-offset-x area) 0))
+  (check-true (<= (rect-right fb) (rect-right ab)))
+  (check-true (>= (rect-x fb) (rect-x ab))))
+
+(test-case "scrolling both ways over content that stretches: it has its own width, or the view's, never no end"
+  (define long "A long line of text that goes on and on and on and on, for a good while longer than the view is wide")
+  (define grows (button "Grows" #:grow 1))
+  (define content (column (text long) (row (button "A") grows (button "B"))))
+  (define area (scroll-area #:grow 1 #:scroll 'both content))
+  (define hl (make-headless (column #:padding pad area) #:width (+ 300 (* 2 pad)) #:height (+ 200 (* 2 pad)) #:theme light-theme))
+  (headless-frame! hl)
+  (define w (size-w (element-size content)))
+  (check-true (< 300 w 5000) (format "~a" w))
+  (define t (thumb-across area))
+  (check-true (and t #t))
+  (pointer! hl 'pointer-down (+ (car t) 3) 195)
+  (pointer! hl 'pointer-move 600 195)
+  (pointer! hl 'pointer-up 600 195)
+  (check-= (scroll-area-offset-x area) (- w 300) 0)
+  ;; and narrow content is as wide as the view, so what grows in it fills the view
+  (define small (row (button "A") (button "Grows" #:grow 1)))
+  (define area2 (scroll-area #:grow 1 #:scroll 'both small))
+  (define hl2 (make-headless (column area2) #:width 300 #:height 200 #:theme light-theme))
+  (headless-frame! hl2)
+  (check-= (size-w (element-size small)) 300 0)
+  (check-false (thumb-across area2)))
