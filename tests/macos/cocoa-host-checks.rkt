@@ -4,7 +4,7 @@
 ;; the input method and VoiceOver are driven through the very methods they call on the view. What a
 ;; person must still check by hand (2x on a Retina display, VoiceOver speaking,
 ;; typing Japanese with the system's input method) is listed in the findings for rally #52.
-(require rackunit racket/class racket/draw racket/list ffi/unsafe ffi/unsafe/objc
+(require rackunit racket/class racket/draw racket/list (only-in racket/math exact-round) ffi/unsafe ffi/unsafe/objc
          "../../geom.rkt" "../../element.rkt" "../../signal.rkt" "../../layout.rkt" "../../root.rkt" "../../action.rkt" "../../menu-bar.rkt"
          "../../controls/simple.rkt" "../../controls/toolbar.rkt" "../../controls/choice.rkt" "../../elements/popup.rkt" "../../elements/text.rkt" "../../elements/text-field.rkt" "../../elements/slider.rkt" "../../elements/progress.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"

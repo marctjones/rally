@@ -481,7 +481,7 @@
   (define more? (signal #f))
   (define tree (column #:padding 10 #:align 'start
                        (column #:width 200 #:height 50) (column #:width 300 #:height 100 #:visible? more?)
-                       (text "a line that wraps when there is little room for it")))
+                       (text "a line that wraps when there is little room for it" #:wrap? #t)))
   (define nw (open-native-window b tree #:width 400 #:height 300 #:x 500 #:y 100 #:min-width 120 #:min-height 60
                                  #:resizable? #f #:theme light-theme))
   (define h (native-window-handle nw))
@@ -508,10 +508,11 @@
   (check-equal? (- (cadr large) (cadr small)) 100)
   (check-true (>= (car large) 320))
   (native-window-resize! nw 340 #f)
-  (define-values (at-340 _) (values (cadr (now-size)) #f))
+  (define at-340 (cadr (now-size)))
   (native-window-resize! nw 220 #f)
   (check-true (> (cadr (now-size)) at-340) "the text has more lines")
-  (check-equal? (element-size tree) (size (root-width r) (root-height r)))
+  (check-= (size-w (element-size tree)) 220 0)
+  (check-= (size-h (element-size tree)) (root-height r) 0)
   ;; one that is maximized has it when it goes back
   (ctl 'maximize! h #t)
   (check-equal? (now-size) '(1000 760))

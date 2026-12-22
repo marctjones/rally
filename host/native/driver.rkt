@@ -56,6 +56,7 @@
                        [popups #:mutable]      ; element -> shown, the overlays that have a popup of the backend's
                        [title #:mutable] [edited? #:mutable]
                        [following #:mutable]    ; what stops following its signals: thunks
+                       least                    ; the smallest content it was opened with, a pair
                        [wanted #:mutable]))     ; the size to get once it is neither maximized nor full screen, a pair, or #f
 ;; A popup of the backend's: its handle, what it was last placed by, its size and its frame bitmap.
 (struct shown (handle [asked #:mutable] [bitmap #:mutable]))
@@ -163,7 +164,7 @@
   (define t (if follow (follow ((backend-appearance b))) theme))
   (define r (make-root tree #:width (points cw) #:height (points ch) #:scale scale #:theme t
                        #:request-frame (lambda () (request! (unbox nw-box)))))
-  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate owner modal? 'default (hasheq) (now title) (now edited?) '() #f))
+  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate owner modal? 'default (hasheq) (now title) (now edited?) '() (cons min-width min-height) #f))
   (set-box! nw-box nw)
   (when (backend-popups b) (root-set-popup-host! r (popup-host-of nw (backend-popups b))))
   (hash-set! windows handle nw)
@@ -335,9 +336,11 @@
   (unless (native-window-closed? nw)
     (define r (native-window-root nw))
     (define-values (natural-w natural-h) (if (and w h) (values w h) (root-natural-size r w)))
-    ;; what has no end of its own, as a drawing that takes all there is, stays as it is
-    (define (some v now) (if (and (rational? v) (positive? v)) v now))
-    (set-native-window-wanted! nw (cons (some (or w natural-w) (root-width r)) (some (or h natural-h) (root-height r))))
+    ;; What has no end of its own, as a drawing that takes all there is, stays as it is. Up to a whole point, so that no
+    ;; host rounds the width to less than a line of text needs.
+    (define (some v now least) (max least (if (and (rational? v) (positive? v)) (ceiling v) now)))
+    (set-native-window-wanted! nw (cons (some (or w natural-w) (root-width r) (car (native-window-least nw)))
+                                        (some (or h natural-h) (root-height r) (cdr (native-window-least nw)))))
     (give-wanted-size! nw))
   (void))
 (define (give-wanted-size! nw)

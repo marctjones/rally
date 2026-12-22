@@ -28,7 +28,7 @@
 ;;                                       before it returns, so the driver may draw again at once.
 ;;   (window-size h) -> (values w h)     (window-scale h) -> positive real
 ;;   (window-set-title! h s)  (window-close! h)  (window-request-frame! h)
-;;   (window-resize! h w ht)             gives its content another size, no smaller than the smallest it was opened with. Its
+;;   (window-resize! h w ht)             gives its content another size, which the driver keeps at least its smallest. Its
 ;;                                       corner stays, unless the window would leave what is free of its display. Asked of a
 ;;                                       window whose state is 'normal; the backend answers with a host-resize
 ;;   (window-set-edited! h on?)          the system's own mark for unsaved changes; the field is #f where there is none, and

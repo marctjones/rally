@@ -106,7 +106,7 @@
     (check-equal? (title-of w) "Untitled")
     (type! w "mine")
     (choosing (build-path dir "nowhere" "x.txt") (lambda () (answering "OK" (lambda () (press! w '(meta #\s)) (turns)))))
-    (check-equal? asked '("The text was not saved."))
+    (check-equal? asked '("\u201Cx.txt\u201D was not saved."))
     (check-equal? (title-of w) "\u2022 Untitled")
     (check-equal? (contents w) "mine")))
 

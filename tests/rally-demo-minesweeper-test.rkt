@@ -81,3 +81,14 @@
     (click! (find w #:role 'menu-item #:name "Game"))
     (define (marked? name) (pair? (find-all w #:name name #:states '(checked))))
     (check-equal? (map marked? '("Beginner" "Intermediate" "Expert")) '(#f #f #t))))
+
+(test-case "the window is as large as the field, and gets larger and smaller with it"
+  (with-game (w (new-field 9 9 10))
+    (define (extent) (run-host-step!) (list (placement-width (window-placement w)) (placement-height (window-placement w))))
+    (define beginner (extent))
+    (choose! w "Expert")
+    (define expert (extent))
+    (check-true (> (car expert) (* 28 30)))
+    (check-= (- (cadr expert) (cadr beginner)) (* 28 7) 0)
+    (choose! w "Beginner")
+    (check-equal? (extent) beginner)))
