@@ -90,7 +90,7 @@
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
 (require racket/runtime-path racket/contract/base (for-syntax racket/base) "../menu-bar.rkt" (only-in "../element.rkt" element?)
          "../signal.rkt"
-         (only-in "../theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../system-look.rkt" system-look?) (only-in "../root.rkt" root? root-element root-edits root-add-frame-hook!) "native/driver.rkt" "native/test-backend.rkt"
+         (only-in "../theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../system-look.rkt" system-look?) (only-in "../root.rkt" root? root-element root-edits root-add-key-hook! root-add-frame-hook! root-perform!) "native/driver.rkt" "native/test-backend.rkt"
          (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-screens
                   backend-window-set-fullscreen! host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
                   host-screen-w host-screen-h host-screen-scale host-screen-work frame/c)
@@ -271,7 +271,10 @@
                                 #:x x #:y y #:screen screen #:placement placement #:min-width min-width #:min-height min-height
                                 #:resizable? resizable? #:owner owner #:modal? modal? #:icon icon
                                 #:on-activate (lambda (in?) (when in? (set! front w) (note-edits! w)) (on-activate in?))))
-  (unless (draws-menu-bar?) (root-add-frame-hook! (native-window-root w) (lambda (r) (note-edits! w))))
+  (unless (draws-menu-bar?)
+    (define r (native-window-root w))
+    (root-add-frame-hook! r (lambda (r) (note-edits! w)))
+    (root-add-key-hook! r (lambda (type key mods) (and (eq? type 'key-down) (run-hidden-shortcut! r key mods)))))
   (cond [frame (hash-set! frames w frame)]
         [(and current-bar (not (draws-menu-bar?))) (set-bar! w current-bar)])
   w)
@@ -291,6 +294,12 @@
 (define (window-run-frame! w) (native-window-render! w))
 (define (window-placement w) (native-window-placement w))
 (define (window-to-front! w) (native-window-to-front! w))
+
+;; The system's own menu bar hears the one key a command shows. Its others come to the window as any key does, and are heard
+;; before the focused element, as the shown one is (#296).
+(define (run-hidden-shortcut! r key mods)
+  (define c (and current-bar (menu-bar-command-for current-bar key mods #:hidden? #t)))
+  (and c (begin (root-perform! r (menu-command*-action c)) #t)))
 
 ;; A bar that is the application's shows what the editing commands can do in the window at the front (root-edits).
 ;; Looked at after each of its frames, which every change of focus or selection asks for, and shown at the loop's

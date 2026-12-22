@@ -285,6 +285,21 @@
   (type! "*" 28 #:flags shift)
   (check-equal? heard 1))
 
+(test-case "a command's second key, which its menu does not show, runs it before the focused element hears it (#296)"
+  (define ran 0)
+  (set-menu-bar! (menu-bar (bar-menu "View" (menu-command "Zoom In" (lambda () (set! ran (add1 ran))) #:shortcut '((meta #\+) (meta #\=))))))
+  (define before (text-field-value name))
+  (root-focus! r name)
+  (type! "=" 24 #:flags (arithmetic-shift 1 20))
+  (settle)
+  (check-equal? ran 1)
+  (check-equal? (text-field-value name) before)
+  (set-menu-bar! (menu-bar (bar-menu "View" (menu-command "Zoom In" (lambda () (set! ran (add1 ran))) #:enabled? #f
+                                                          #:shortcut '((meta #\+) (meta #\=))))))
+  (type! "=" 24 #:flags (arithmetic-shift 1 20))
+  (settle)
+  (check-equal? ran 1 "one that is off is not run"))
+
 (test-case "a command's icon is in the menu bar, one image for each name, and goes when the command has none (#189)"
   (define (bar . icons)
     (menu-bar (bar-menu "File" (for/list ([i icons] [n (in-naturals)]) (menu-command (format "Item ~a" n) void #:icon i)))))

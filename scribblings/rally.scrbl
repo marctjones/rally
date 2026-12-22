@@ -176,7 +176,8 @@ signal compared by identity.}
 @defproc[(action? [v any/c]) boolean?]{}
 @defproc[(action-id [a action?]) symbol?]{}
 @defproc[(action-title [a action?]) string?]{}
-@defproc[(action-keys [a action?]) (listof list?)]{Each shortcut as a list of modifiers, then the key.}
+@defproc[(action-keys [a action?]) (listof list?)]{Each shortcut as a list of modifiers, then the key. A menu shows
+the first, and each runs the action.}
 @defproc[(action-enabled? [a action?]) (or/c boolean? signal?)]{As it was given.}
 @defproc[(action-enabled-now? [a action?]) boolean?]{}
 @defproc[(action-checked? [a action?]) (or/c 'none boolean? signal?)]{As it was given.}
@@ -2698,21 +2699,29 @@ is now, for a host. Read inside a @racket[computed] signal, it follows the actio
 @racket[enabled?] signals.}
 @defproc[(action->command [a action?]) menu-command*?]{}
 @defproc[(menu-command [label string?] [action (-> any)]
-                       [#:shortcut shortcut (or/c #f (cons/c symbol? list?)) #f]
+                       [#:shortcut shortcut (or/c #f pair? (listof pair?)) #f]
                        [#:enabled? enabled? any/c #t] [#:checked? checked? any/c #f]
                        [#:checkable? checkable? any/c #f] [#:icon icon (or/c #f icon-name?) #f])
          menu-command*?]{@racket[shortcut] lists modifiers and a key in Mod terms:
-@racket['(meta #\o)] is Command-O on macOS and Control-O elsewhere. A command that is on or off is
+@racket['(meta #\o)] is Command-O on macOS and Control-O elsewhere. A list of these, as
+@racket['((meta #\+) (meta #\=))], gives the command several keys: a menu shows the first, and each runs it. A command that is on or off is
 @racket[checkable?], so that it is a check item while it is off too; a checked one is checkable. Every menu
 shows @racket[icon], also the system's own menu bars on macOS and Windows.}
 @deftogether[(@defproc[(menu-command-ready? [c menu-command*?] [edits edits/c]) boolean?]
               @defproc[(menu-bar-ready [bar menu-bar*?] [edits edits/c]) menu-bar*?])]{Whether a command has anything to
 do where the elements take @racket[edits], and a bar of commands with each enabled when it has.}
+@defproc[(menu-command-shortcut [c menu-command*?]) (or/c #f pair?)]{The shortcut a menu shows: the first.}
+@defproc[(menu-bar-command-for [bar menu-bar*?] [key (or/c char? symbol?)] [mods (listof symbol?)]
+                               [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)] [#:hidden? hidden? any/c #f])
+         (or/c #f menu-command*?)]{The enabled command that a key-down of @racket[key] with @racket[mods] runs. A key that one
+command shows is that command's, also where another has it among its further keys. With @racket[hidden?], only a command
+whose menu does not show the key, for a host whose own menu bar hears the keys it shows. A character without a modifier is
+text, and runs nothing.}
 @defproc[(menu-command-check [c menu-command*?]) (or/c #f 'off 'on)]{@racket[#f] for a plain command.}
 @defthing[menu-separator 'separator]{A line between groups of a menu.}
 @deftogether[(@defstruct*[menu-bar* ([menus (listof bar-menu*?)]) #:transparent]
               @defstruct*[bar-menu* ([label string?] [items (listof bar-item?)]) #:transparent]
-              @defstruct*[menu-command* ([label string?] [action (-> any)] [shortcut (or/c #f (cons/c symbol? list?))]
+              @defstruct*[menu-command* ([label string?] [action (-> any)] [shortcuts (listof pair?)]
                                          [enabled? boolean?] [checked? boolean?] [checkable? boolean?]
                                          [icon (or/c #f icon-name?)]) #:transparent]
               @defstruct*[bar-submenu* ([label string?] [items list?] [enabled? boolean?]) #:transparent])]{What
