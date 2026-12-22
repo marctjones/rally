@@ -6,6 +6,7 @@
 (require rackunit racket/list racket/class racket/file racket/runtime-path scribble/base-render scribble/html-render
          (only-in "../private/element-author.rkt" constructor?) (except-in "../tools/surface.rkt" public))
 (define-runtime-path rally-manual "../scribblings/rally.scrbl")
+(define-runtime-path application-manual "../scribblings/application.scrbl")   ; a part of it
 (define-runtime-path rally-text-manual "../rally-text/scribblings/rally-text.scrbl")
 
 ;; Whether a tag is one these two manuals have to define. A section of another manual is named with that manual, as the
@@ -29,7 +30,7 @@
 ;; with it, a constructor's, made from the constructor (constructor-entry), or a structure's that has it as a field. A module
 ;; is documented when the manual has a defmodule for it: the six public modules (rally #333; rally itself is main.rkt), and
 ;; those that are not public. The text model's names, which rally/editor also gives, have their entries in its own manual.
-(define rally-source (file->string rally-manual))
+(define rally-source (string-append (file->string rally-manual) (file->string application-manual)))
 (define src (string-append rally-source (file->string rally-text-manual)))
 (define documented (cons "main" (regexp-match* #rx"@defmodule[[]rally/([^]]+)[]]" rally-source #:match-select cadr)))
 (define (read-at i) (with-handlers ([exn:fail:read? (lambda (e) #f)]) (read (open-input-string (substring src i)))))

@@ -24,6 +24,7 @@
   (hasheq
    ;; the editing commands
    'undo "Undo" 'redo "Redo" 'cut "Cut" 'copy "Copy" 'paste "Paste" 'select-all "Select All"
+   'open-recent "Open Recent" 'help "Help"
    ;; the application menu on macOS, of an application's name
    'hide "Hide ~a" 'quit "Quit ~a"
    ;; what only a screen reader says

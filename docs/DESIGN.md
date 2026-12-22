@@ -133,13 +133,13 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 
 | Layer | What | Modules |
 | --- | --- | --- |
-| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/metal.rkt`, `private/shaped-text.rkt`, `cairo/`, `skia/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `platform-lib.rkt`, `private/recovery.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt` |
+| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/metal.rkt`, `private/shaped-text.rkt`, `cairo/`, `skia/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `platform-lib.rkt`, `private/recovery.rkt`, `private/one-copy.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt` |
 | 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, and what a text's decorations say (section 11, C2) | `property.rkt`, `drag.rkt`, `text-span.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `settings.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/look-properties.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `items.rkt`, `arriving.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `private/inspection.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `describe.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `private/text-drag.rkt`, `controls/description-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `controls/text-area.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/dialog.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
-| 8 Windows | the host facade, and what a program does with files | `host/window.rkt`, `host/documents.rkt` |
+| 8 Windows | the host facade, and what a program does with files | `host/window.rkt`, `host/application.rkt`, `host/documents.rkt` |
 | 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `live.rkt`, which runs an application while it is written, `inspector.rkt`, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/`, `demo/apps/` and `demo/tutorial/` |
 
 Layers 6 and 7 are unused. The test checks three more rules: the top-level modules (all but `main.rkt`,
@@ -844,6 +844,18 @@ when it was read or written, and when a copy was last kept. Unsaved is a compari
   left behind, and no process id is compared.
 - The person's own file is written only by Save, or by itself with `#:autosave?`, and never over what another program wrote without a question.
 - Every question goes through `ask!`, one at a time for each document.
+
+**The application** (#344, `host/application.rkt`). `run-application` takes one procedure, called with the files to open: at the start, perhaps with none, and
+again when the desktop or a second start has some. It is called on the interface thread and never before the start has been handled.
+
+- macOS tells the application's delegate, which queues for `host/application.rkt` and not for the driver, since no window is concerned. `run-application` waits for
+  its word that launching is over, at most 0.3 s, so a file that was double-clicked is in the first call.
+- One running copy is a lock on a file, and what a second start was given is a file in a folder that the first one watches (`private/one-copy.rkt`). It is the same on every
+  system, in place of GApplication and a named mutex, and needs no port. The first deletes it, which tells the second that it arrived.
+- Recent files are a setting, and each is told to the system's own list too (`host/gtk/shell.rkt`, `host/win32/shell.rkt`).
+- Settings and About are actions. `menu-bar-with-application` places them: in the application menu on macOS, else where the program's bar has them, else at the end of
+  the first menu and in a Help menu.
+- An entry of a menu may be a signal of entries, which is how Open Recent follows the list.
 
 **Settings** (#347, `settings.rkt`) are signals that `keep-settings!` ties to a file. Until a program calls it, nothing is read or written, so a test
 that requires a module with settings touches no file.

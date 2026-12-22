@@ -1,0 +1,149 @@
+#lang racket/base
+;; The application (layer 8; rally #344): what a desktop asks of a program and not of one of its windows. Files to open,
+;; from the desktop or from a second start; one running copy; the list of recent files; and the Settings and About commands.
+;;
+;;   (run-application #:id "org.example.notes" #:name "Notes" #:files files
+;;                    (lambda (files) (if (null? files) (open-notes #f) (for-each open-notes files))))
+;;
+;; macOS itself tells an application of files, links and a click on its Dock icon (host/cocoa/app.rkt queues them), and keeps one
+;; copy of a packaged one. Elsewhere, and for a program started by racket, a second start hands its files over
+;; (private/one-copy.rkt). Both come to one handler, on the interface thread, after the program's start.
+(require racket/contract/base racket/runtime-path racket/list racket/string (for-syntax racket/base)
+         "window.rkt" "../action.rkt" "../signal.rkt" "../settings.rkt" "../menu-bar.rkt" "../words.rkt" "../private/one-copy.rkt"
+         (only-in "../platform-lib.rkt" app-name?))
+(provide
+ (contract-out
+  [run-application (->* ((-> (listof path?) any) #:id app-name? #:name string?)
+                        (#:files (listof path-string?) #:links (listof string?) #:on-link (-> string? any) #:one-copy? boolean?
+                         #:settings (or/c #f action?) #:about (or/c #f action?))
+                        boolean?)]
+  [current-application (-> (or/c #f application?))]
+  [application? (-> any/c boolean?)]
+  [application-id (-> application? string?)]
+  [application-name (-> application? string?)]
+  [recent-files signal?]
+  [note-recent-file! (-> path-string? void?)]
+  [forget-recent-files! (-> void?)]
+  [recent-files-menu (-> (-> path? any) signal?)]
+  [headless-open-files! (->* ((listof path-string?)) (#:links (listof string?)) void?)]))
+
+(define-runtime-module-path-index cocoa-app "cocoa/app.rkt")
+(define-runtime-module-path-index cocoa-menu "cocoa/menu.rkt")
+(define-runtime-module-path-index gtk-shell "gtk/shell.rkt")
+(define-runtime-module-path-index win32-shell "win32/shell.rkt")
+
+(struct application (id name) #:transparent)
+(define running #f)                ; the application, while run-application runs
+(define deliver! void)             ; what takes an event of the desktop's, while it runs
+(define (current-application) running)
+
+(define launch-wait 300)           ; ms for macOS to say with which files it started the program; a packaged one hears at once
+
+(define (full p) (path->complete-path (if (string? p) (string->path p) p)))
+
+(define (run-application open #:id id #:name name #:files [files '()] #:links [links '()] #:on-link [on-link void] #:one-copy? [one-copy? #t]
+                         #:settings [settings #f] #:about [about #f])
+  (when running (raise-arguments-error 'run-application "an application runs already" "application" (application-name running)))
+  (define given (map full files))
+  (when (and one-copy? (eq? (current-host) 'win32)) ((dynamic-require win32-shell 'let-another-copy-forward!)))
+  (define claim (and one-copy? (claim-copy! id (list (map path->bytes given) links))))
+  (cond
+    [(and one-copy? (not claim)) #f]
+    [else
+     (define helpers (make-custodian))
+     (dynamic-wind
+      (lambda () (set! running (application id name)))
+      (lambda ()
+        (set-app-name! name)
+        (call-now (lambda () (screens) (set-application-actions! settings about)))   ; asking for the displays starts the window system
+        (start! open on-link given links settings about claim helpers)
+        (wait-for-windows)
+        #t)
+      (lambda ()
+        (set! running #f)
+        (set! deliver! void)
+        (when claim (release-copy! claim))
+        (custodian-shutdown-all helpers)))]))
+
+;; Opens what the program was started with, and from then on what comes.
+(define (start! open on-link files links settings about claim helpers)
+  (define started? #f)
+  (define early '())               ; events that came before, newest first
+  (define ready void)              ; ends the wait for macOS
+  (define (hand-over! files links)
+    (when (pair? files) (open files))
+    (for-each on-link links))
+  (define (event! e)
+    (cond
+      [(and (pair? e) (eq? (car e) 'command)) ((menu-command*-action (cadr e)))]
+      [(not started?) (set! early (cons e early)) (ready)]
+      [(eq? e 'reopen) (unless (front-window) (open '()))]
+      [(and (pair? e) (eq? (car e) 'open)) (hand-over! (cadr e) (caddr e))]
+      ;; a second start; without files it is for the program itself
+      [(and (pair? e) (eq? (car e) 'copy))
+       (define-values (files links) (values (cadr e) (caddr e)))
+       (if (and (null? files) (null? links)) (unless (front-window) (open '())) (hand-over! files links))
+       (define w (front-window))
+       (when w (window-to-front! w))]))
+  (set! deliver! (lambda (e) (call-soon (lambda () (event! e)))))
+  (parameterize ([current-custodian helpers])
+    (when claim
+      (receive-messages! claim (lambda (message) (deliver! (list 'copy (map bytes->path (car message)) (cadr message))))))
+    (when (eq? (current-host) 'cocoa)
+      (define events-evt ((dynamic-require cocoa-app 'application-events-evt)))
+      (define take! (dynamic-require cocoa-app 'take-application-events!))
+      (thread (lambda () (let loop () (sync events-evt) (for-each deliver! (take!)) (loop))))
+      (call-now (lambda () (show-in-application-menu! settings about)))
+      (wait-for-answer
+       (lambda (done)
+         (set! ready (lambda () (set! ready void) (done #t)))
+         (call-after launch-wait (lambda () (ready)))))))
+  (call-now
+   (lambda ()
+     (define first-ones (filter (lambda (e) (and (pair? e) (eq? (car e) 'open))) (reverse early)))
+     (set! started? #t)
+     (open (append files (append-map cadr first-ones)))
+     (for-each on-link (append links (append-map caddr first-ones)))
+     (for ([e (in-list (reverse early))] #:when (and (pair? e) (eq? (car e) 'copy))) (event! e)))))
+
+;; macOS's application menu, which follows whether they can run now.
+(define (show-in-application-menu! settings about)
+  (define show! (dynamic-require cocoa-menu 'set-application-commands!))
+  (define post! (dynamic-require cocoa-app 'post-application-event!))
+  (define commands (computed (lambda () (list (and settings (action->command settings)) (and about (action->command about))))))
+  (define (update! both) (show! (car both) (cadr both) (lambda (c) (post! (list 'command c)))))
+  (signal-observe! commands update!)
+  (update! (signal-ref commands)))
+
+;; The headless host: the desktop hands the application files and links.
+(define (headless-open-files! files #:links [links '()])
+  (deliver! (list 'open (map full files) links)))
+
+;; ---- recent files ---------------------------------------------------------------------------------------
+
+(define most-recent 10)
+;; bytes: a path need not be text
+(define kept (setting 'recent-files '() #:contract (listof bytes?)))
+(define recent-files (signal-map (lambda (all) (map bytes->path all)) kept))
+
+(define (note-recent-file! given)
+  (define p (simplify-path (full given)))
+  (define b (path->bytes p))
+  (define all (cons b (remove b (signal-peek kept))))
+  (signal-set! kept (take all (min most-recent (length all))))
+  ;; a program that is no application to the desktop has no list there
+  (when running
+    (define shell (case (current-host) [(cocoa) cocoa-app] [(gtk) gtk-shell] [(win32) win32-shell] [else #f]))
+    (when shell ((dynamic-require shell 'note-recent-document!) p)))
+  (void))
+(define (forget-recent-files!) (void (signal-set! kept '())))
+
+;; A signal, for a menu: Open Recent with the files that are still there, or nothing while there are none.
+(define (recent-files-menu open)
+  (signal-map (lambda (paths)
+                (define entries
+                  (for/list ([p (in-list paths)] #:when (file-exists? p))
+                    (define-values (_dir name _dir?) (split-path p))
+                    (action 'open-recent (string-replace (path->string name) "&" "&&") #:run (lambda () (open p)))))
+                (if (null? entries) '() (list (submenu (word 'open-recent) entries))))
+              recent-files))

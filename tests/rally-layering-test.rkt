@@ -56,6 +56,7 @@
    "text-lib.rkt" 0
    "platform-lib.rkt" 0
    "private/recovery.rkt" 0
+   "private/one-copy.rkt" 0
    "field-model.rkt" 0
    "text-layout.rkt" 0
    "text-style.rkt" 0
@@ -156,6 +157,7 @@
    "theme/fluent-tokens.rkt" 5
    "host/window.rkt" 8
    "host/documents.rkt" 8
+   "host/application.rkt" 8
    "demo/editor.rkt" 9
    "demo/gallery.rkt" 9
    "test.rkt" 9

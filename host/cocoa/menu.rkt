@@ -12,6 +12,8 @@
 ;; shortcut is the item's key equivalent, which AppKit matches before the key reaches the window; it has room for one, so host/window.rkt hears a command's others.
 ;;
 ;;   (set-menu-bar! mb on-action)    on-action: (thunk -> any), called in atomic mode
+;;   (set-application-commands! settings about on-command)    the application's own menu begins with those of them that are commands
+;;       and not #f; on-command: (command -> any), called in atomic mode
 ;;   (menu-bar-items)            every NSMenuItem the bar holds, in order (tests: identity, count)
 ;;   (menu-item-icon title)      the icon's name that the first command so titled shows, or #f (tests)
 ;;   (menu-item-state title)     (list enabled? checked? key-equivalent) of the first command so titled
@@ -27,7 +29,7 @@
 (require ffi/unsafe racket/list "ffi.rkt" "app.rkt" "../../menu-bar.rkt" (only-in "../../words.rkt" word) (only-in "../../action.rkt" action? action-edit)
          (only-in "../../icon.rkt" draw-icon!) (only-in "../../gfx.rkt" render-picture write-picture))
 (define on-action void)
-(provide set-menu-bar! menu-bar-items menu-item-state menu-item-icon perform-menu-command!)
+(provide set-menu-bar! set-application-commands! menu-bar-items menu-item-state menu-item-icon perform-menu-command!)
 
 (import-class NSObject NSMenu NSMenuItem NSProcessInfo NSImage NSData)
 
@@ -50,8 +52,12 @@
                                                (show-grey! menu))]
   [-a _void (rallyMenuAction: [_id item])
       (guarded (void)
-        (define f (hash-ref actions (tell #:type _NSInteger item tag) #f))
-        (when f (on-action f)))])
+        (define tag (tell #:type _NSInteger item tag))
+        (define f (hash-ref actions tag #f))
+        (define c (hash-ref application-commands tag #f))
+        (cond [f (on-action f)] [c (on-application-command c)]))])
+(define application-commands (hasheqv))   ; tag -> command; the tags are negative, a bar's are not
+(define on-application-command void)
 (define target (tell (tell RallyMenuTarget alloc) init))
 
 (define main-menu #f)
@@ -66,6 +72,7 @@
       (tellv main-menu addItem: app-item)
       (tellv app-item release)
       (define app-menu (tell (tell NSMenu alloc) init))
+      (tellv app-menu setAutoenablesItems: #:type _BOOL #f)
       (define name (or (tell #:type _NSString (tell NSProcessInfo processInfo) processName) "Racket"))
       (define (add title sel key)
         (define it (tell (tell NSMenuItem alloc) initWithTitle: #:type _NSString title
@@ -77,6 +84,25 @@
       (tellv app-item setSubmenu: app-menu)
       (tellv app-menu release)
       (tellv app setMainMenu: main-menu))))
+
+;; They change seldom, so the items are made anew each time: About first, then Settings, each in a group of its own.
+(define application-items 0)               ; how many there are, separators and all
+(define (set-application-commands! settings about on-command)
+  (with-autorelease
+    (ensure-main-menu!)
+    (define menu (tell (tell main-menu itemAtIndex: #:type _NSInteger 0) submenu))
+    (for ([_ (in-range application-items)]) (tellv menu removeItemAtIndex: #:type _NSInteger 0))
+    (set! on-application-command on-command)
+    (set! application-commands (hasheqv))
+    (define commands (filter values (list about settings)))
+    (for ([c (in-list commands)] [i (in-naturals)])
+      (define tag (- -1 i))
+      (define it (new-item c (lambda () tag) #f))
+      (hash-remove! actions tag)
+      (set! application-commands (hash-set application-commands tag c))
+      (tellv menu insertItem: it atIndex: #:type _NSInteger (* 2 i))
+      (tellv menu insertItem: (tell NSMenuItem separatorItem) atIndex: #:type _NSInteger (add1 (* 2 i))))
+    (set! application-items (* 2 (length commands)))))
 
 ;; ---- icons ----------------------------------------------------------------------------------------
 

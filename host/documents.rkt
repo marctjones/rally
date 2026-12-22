@@ -15,7 +15,7 @@
 ;; Copies go to private/recovery.rkt's folders, never over the person's file unless #:autosave? says so. They are written
 ;; on a thread, from the content as it was, so typing goes on meanwhile.
 (require racket/contract/base racket/file racket/list racket/path
-         "window.rkt" "../action.rkt" "../signal.rkt" "../words.rkt" "../menu-bar.rkt" "../private/recovery.rkt"
+         "window.rkt" "application.rkt" "../action.rkt" "../signal.rkt" "../words.rkt" "../menu-bar.rkt" "../private/recovery.rkt"
          (only-in "../platform-lib.rkt" app-name?) (only-in "../private/element-author.rkt" element?))
 (provide
  open-document-window
@@ -99,7 +99,8 @@
 (define (document-action d id) (cdr (assq id (document*-actions d))))
 (define (document-menu d)
   (define (a id) (document-action d id))
-  (list (a 'new) (a 'open) menu-separator (a 'save) (a 'save-as) menu-separator (a 'close)))
+  (define (reopen p) (document-leave! d (lambda () (document-open! d p))))
+  (list (a 'new) (a 'open) (recent-files-menu reopen) menu-separator (a 'save) (a 'save-as) menu-separator (a 'close)))
 
 ;; The window its questions are over; with #f they are over the oldest one, or alone.
 (define (window-of d)
@@ -163,6 +164,7 @@
       (define stamp (stamp-of p))       ; before it is read: a change meanwhile is noticed
       (define v ((document*-read d) p))
       (with-transaction ((document*-show! d) v) (start! d p stamp))
+      (note-recent-file! p)
       #t)))
 (define (choose! d)
   (choose-file (window-of d) 'open #:filters (document*-filters d)
@@ -174,7 +176,11 @@
   (drop-copy! d)
   (signal-set! (document*-standing d) (standing p v (stamp-of p) #f))
   #t)
-(define (save-to! d p next) (when (attempt d 'not-saved p (lambda () (write-to! d p))) (next) (void)))
+(define (save-to! d p next)
+  (when (attempt d 'not-saved p (lambda () (write-to! d p)))
+    (note-recent-file! p)
+    (next)
+    (void)))
 (define (choose-and-save! d next)
   (define p (signal-peek (document-path d)))
   (choose-file (window-of d) 'save #:name (if p (name-of p) (document*-file-name d)) #:filters (document*-filters d)
