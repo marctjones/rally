@@ -75,6 +75,7 @@
    "drag.rkt" 1
    "host/service.rkt" 1
    "host/print-service.rkt" 1
+   "host/global-keys.rkt" 1
    "clipboard.rkt" 1
    "semantics.rkt" 1
    "private/constructor.rkt" 1

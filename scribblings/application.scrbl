@@ -27,6 +27,7 @@ What a program does as a whole, whatever its windows show. All of it is in @rack
                           [#:links links (listof string?) '()]
                           [#:on-link on-link (-> string? any) void]
                           [#:one-copy? one-copy? boolean? #t]
+                          [#:stay? stay? boolean? #f]
                           [#:settings settings (or/c #f action?) #f]
                           [#:about about (or/c #f action?) #f])
          boolean?]{Runs a program as an application of the desktop, and returns once its windows are closed.
@@ -40,11 +41,16 @@ program and those in @racket[links].
 With @racket[one-copy?], a second start hands its files and links to the copy that runs already, which comes to the front, and
 @racket[run-application] returns @racket[#f] at once.
 
+With @racket[stay?], the program goes on when its last window closes, until the person quits it or it calls
+@racket[quit-application!]: for one that a @racket[global-key!] calls back.
+
 @racket[settings] and @racket[about] go where the system has these commands: in the application's own menu on macOS. Elsewhere they stay
 where the program's menu bar has them; when it has them nowhere, Settings is added to the first menu, and About in a Help menu.
 
 @racket[id] is one for all versions of the program, usually a domain's name backwards. @racket[name] is what a person reads. Which kinds
 of file and link the desktop opens with the program is said when it is packaged.}
+@defproc[(quit-application!) void?]{Closes every window as its close box would, asking where it asks, and ends the application once
+they are closed.}
 @defproc[(current-application) (or/c #f application?)]{The application, while @racket[run-application] runs.}
 @deftogether[(@defproc[(application? [v any/c]) boolean?]{}
               @defproc[(application-id [application application?]) string?]{}
@@ -67,6 +73,33 @@ which calls @racket[open] with the chosen one. Nothing shows while there are non
 
 @defproc[(headless-open-files! [files (listof path-string?)] [#:links links (listof string?) '()]) void?]{The desktop hands the running
 application files and links.}
+
+@section[#:tag "global-keys"]{Shortcuts from other programs}
+@declare-exporting[rally]
+@margin-note{Everything here may still change before the first stable release.}
+
+@racketblock[
+(global-key! '(meta shift #\n) (action 'capture "New Note" #:run capture-note))]
+
+@defproc[(global-key! [key any/c] [action action?]) boolean?]{Runs @racket[action] when the person presses @racket[key] in any
+program, also while this one has no window (see @racket[#:stay?] of @racket[run-application]). The key is written as in
+@racket[action], and must be one that types no text: a function key, or a key with a modifier besides Shift. Given again, it
+gets the new action. To be called on the @tech{interface thread}.
+
+The result is @racket[#f] when the system has no global shortcuts, or on Windows when another program has the key. On macOS two programs may
+have the same key, and both hear it. On Linux @racket[#t] says only that the desktop has been asked: it shows the person the
+shortcut with the action's title, and they may choose another key or none. It knows the program by its @racket[#:id], which must be
+that of an installed @filepath{.desktop} file.}
+@defproc[(remove-global-key! [key any/c]) void?]{Gives the key back.}
+@defproc[(host-offers? [service symbol?]) boolean?]{Whether this desktop has a service that not all have:
+@racket['global-keys]. It starts the window system, and is to be called on the @tech{interface thread}.}
+
+@subsection[#:style 'unnumbered]{Global shortcuts, from @racketmodname[rally/test]}
+@declare-exporting[rally/test]
+@margin-note{Everything here may still change before the first stable release.}
+
+@defproc[(headless-global-key! [key any/c]) boolean?]{The person presses @racket[key] in another program. The result is whether this program
+has it.}
 
 @section[#:tag "documents"]{Documents}
 @declare-exporting[rally]
