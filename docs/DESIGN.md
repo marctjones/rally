@@ -521,7 +521,12 @@ removes, moves and updates after a revision, or `#f` for "read it all again". A 
 while it is in a root, which asks for a frame, and the frame asks what changed, once, however many changes there
 were. So no change is lost or seen half-made, a source keeps no view alive, and a source filled from another thread
 has only to post to the signal. Methods have fallbacks, so more can be added (a count not yet known and cancelling,
-#153). `mutable-items` is the one Rally provides, a treelist with a log of its last changes. `item-source.rkt`
+#153). `mutable-items` is the one Rally provides, a treelist with a log of its last changes. `items-filter`, `items-sort` and
+`items-map` (#255) are items made from other items: each keeps what it needs to read a row in O(1) (the kept
+positions, the order and the keys), translates its source's changes into its own when asked (an insert the filter
+drops is no change, a changed sort key is a move), and takes its predicate or order as a signal, so a search field
+or a column heading changes a list without resetting it. The source tells several changes at once and can only be
+read as it is at last, so a translator asks `items-index-after` where a changed item ended up. `item-source.rkt`
 (`list-source`, `tree-source`) says what a row tells of an item, as closures; its data is any items, read where it
 is. The list view brings a flat list's rows up to date by what changed: the row at the top stays there and the
 selected row is found where it went, at the cost of a page of rows. A tree's rows are walked again.
