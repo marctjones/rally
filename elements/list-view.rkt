@@ -36,7 +36,7 @@
 ;; 'expander (the chevron), 'detail (a shortcut), 'disabled (a disabled row's text).
 (require racket/contract/base racket/math racket/string racket/list
          "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt"
-         "../item-source.rkt" "../icon.rkt" (only-in "../accessibility.rkt" vnode)
+         "../item-source.rkt" "../items.rkt" (only-in "../signal.rkt" signal-observe!) "../icon.rkt" (only-in "../accessibility.rkt" vnode)
          (only-in "../look.rkt" text-size fit-text draw-label!)
          "../controls/base.rkt")
 (provide list-view list-view-type list-view? list-view-scroll-to! list-view-rows list-view-top list-view-expand! list-view-visible-rows
@@ -49,15 +49,65 @@
 
 ;; ---- rows and geometry --------------------------------------------------------------------------
 
+;; The rows as the source's data is now. Rows are kept for a source and a set of open rows; where the data
+;; says how it changes (items.rkt), a flat list's rows are brought up to date by what changed, so that the
+;; rows in view and the selection stay where they are, and a tree's are made again (#137).
 (define (list-view-rows el)
   (define src (property el 'source)) (define ex (property el 'expanded))
   (define c (hash-ref (element-data el) 'rows #f))
-  (if (and c (eq? (car c) src) (eq? (cadr c) ex))
-      (caddr c)
-      (let ([rs (source-rows src ex)])
-        (hash-set! (element-data el) 'rows (list src ex rs))
-        (hash-remove! (element-data el) 'extents)
-        rs)))
+  (define (make!)
+    (define rs (source-rows src ex))
+    (hash-set! (element-data el) 'rows (list src ex rs))
+    (hash-remove! (element-data el) 'extents)
+    (hash-remove! (element-data el) 'selected-at)
+    (follow! el rs)
+    rs)
+  (cond
+    [(and c (eq? (car c) src) (eq? (cadr c) ex))
+     (define rs (caddr c))
+     (define changes (rows-changes! rs))
+     (cond [(null? changes) rs]
+           [(eq? changes 'reset) (begin0 (make!) (set-top! el (list-view-top el)))]
+           [else (changed! el changes) rs])]
+    [else (make!)]))
+
+;; While el is in a window, a change of the data asks for a frame; the frame reads the rows, which catch up.
+(define (follow! el rs)
+  (define signals (rows-watch rs))
+  ;; data that never changes: nothing to hear, and the link for the rows before these ends
+  (when (or (pair? signals) (hash-ref (element-data el) 'follows? #f))
+    (hash-set! (element-data el) 'follows? (pair? signals))
+    (link! el 'rows
+           (lambda ()
+             (define (heard _) (invalidate! el (if (measured? el) '(measure paint accessibility) '(paint accessibility))))
+             (define stops (for/list ([s (in-list signals)]) (signal-observe! s heard)))
+             (lambda () (for-each (lambda (stop) (stop)) stops))))))
+
+;; Where the row that was at i is after change c; #f when it is gone.
+(define (index-after i c)
+  (define at (items-change-at c)) (define n (items-change-count c))
+  (case (items-change-kind c)
+    [(insert) (if (>= i at) (+ i n) i)]
+    [(remove) (cond [(< i at) i] [(< i (+ at n)) #f] [else (- i n)])]
+    [(move)
+     (define to (items-change-to c))
+     (cond [(and (>= i at) (< i (+ at n))) (+ to (- i at))]
+           [else (let ([j (if (>= i (+ at n)) (- i n) i)]) (if (>= j to) (+ j n) j))])]
+    [else i]))
+
+;; A flat list's data changed: the top row stays the top row (unless the list is at its start, where what
+;; is new at the start shows), and the selected row is found where it went.
+(define (changed! el changes)
+  (hash-remove! (element-data el) 'extents)
+  (define top (hash-ref (element-data el) 'top 0))
+  (define at (hash-ref (element-data el) 'selected-at #f))
+  (define-values (top* at*)
+    (for/fold ([t top] [a (and at (cdr at))]) ([c (in-list changes)])
+      (values (if (zero? t) 0 (or (index-after t c) (items-change-at c)))
+              (and a (index-after a c)))))
+  (if at* (hash-set! (element-data el) 'selected-at (cons (car at) at*)) (hash-remove! (element-data el) 'selected-at))
+  (unless (measured? el)
+    (hash-set! (element-data el) 'top (max 0 (min top* (max 0 (- (n-rows el) (rows-in-view el))))))))
 (define (n-rows el) (rows-count (list-view-rows el)))
 (define (src el) (property el 'source))
 (define (list-view-role el)
@@ -91,10 +141,10 @@
 (define (measured? el) (or (horizontal? el) (menu? el) (eq? (list-view-role el) 'list-box) (source-has-separators? (src el))))
 (define (extents el)
   (and (measured? el)
-       (hash-ref! (element-data el) 'extents
+       (let ([rs (list-view-rows el)])      ; first, since rows that caught up with their data have no extents
+         (hash-ref! (element-data el) 'extents
                   (lambda ()
                     (define font (look-ref (element-look el) 'font))
-                    (define rs (list-view-rows el))
                     (define h? (horizontal? el))
                     (for/fold ([at (if h? 4 (if (menu? el) menu-pad 0))] [acc '()] #:result (list->vector (reverse acc)))
                               ([i (in-range (rows-count rs))])
@@ -104,7 +154,7 @@
                               [h? (let-values ([(tw th) (text-size (source-label (src el) it) font)])
                                     (+ (* 2 tab-pad) (exact-ceiling tw) (if (source-icon (src el) it) (+ icon-size gap) 0)))]
                               [else (row-h el)]))
-                      (values (+ at e) (cons (cons at e) acc)))))))
+                      (values (+ at e) (cons (cons at e) acc))))))))
 
 (define (list-view-top el) (if (measured? el) 0 (hash-ref (element-data el) 'top 0)))
 (define (rows-in-view el)
@@ -112,9 +162,19 @@
       (n-rows el)
       (max 1 (quotient (exact-floor (- (rect-h (element-bounds el)) (header-h el))) (row-h el)))))
 (define (list-view-visible-rows el) (rows-in-view el))
+;; The selected row's index. It is remembered with its key and checked against the row now there, so a
+;; change of the data that moved it (changed!) costs nothing, and only a key that is new is looked up.
 (define (selected-index el)
   (define k (property el 'selected))
-  (and k (rows-index (list-view-rows el) k)))
+  (define rs (list-view-rows el))
+  (define at (hash-ref (element-data el) 'selected-at #f))
+  (cond
+    [(not k) #f]
+    [(and at (equal? (car at) k) (< (cdr at) (rows-count rs)) (equal? (source-row-key (rows-ref rs (cdr at))) k)) (cdr at)]
+    [else
+     (define i (rows-index rs k))
+     (if i (hash-set! (element-data el) 'selected-at (cons k i)) (hash-remove! (element-data el) 'selected-at))
+     i]))
 
 ;; Row i's rectangle in the element's coordinates (start-relative along a horizontal strip).
 (define (row-rect el i)

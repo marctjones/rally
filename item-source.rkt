@@ -4,8 +4,12 @@
 ;; The view keeps which items are open (`expanded`, keys) and asks for the rows that are showing,
 ;; which for a flat source is free and for a tree is one walk over the open branches.
 ;;
-;;   (list-source items #:label ~a #:icon (const #f) #:key values)    items: a list or a vector
-;;   (tree-source roots children #:label ~a #:icon (const #f) #:key values #:leaf? #f)
+;;   (list-source items #:label ~a #:icon (const #f) #:key values)    items: a list, or anything that
+;;       follows items.rkt's gen:items (a vector, a treelist, a mutable-items, a struct of one's own)
+;;   (tree-source roots children #:label ~a #:icon (const #f) #:key values #:leaf? #f)   roots, and what
+;;       children gives, are items too
+;;   The data is read where it is: nothing is copied but a list, once. Where it says how it changes
+;;   (items-revision), the rows follow: rows-changes! tells a view what happened since it last asked.
 ;;   both also take #:enabled? (item -> boolean), #:detail (item -> string or #f: a menu item's
 ;;   shortcut), #:separator? (item -> boolean: a line between groups, never selected),
 ;;   #:cells (item -> list of strings: the second and later columns of a list with columns) and
@@ -18,6 +22,10 @@
 ;;       unless #:leaf? answers that without building them)
 ;;
 ;;   (source-rows src expanded) -> rows       expanded: an immutable hash whose keys are open items' keys
+;;   (rows-changes! rs) -> '() when rs is as the data is now; a list of items-change values when a flat
+;;       source's data changed in ways that can be told, after which rs is current again; 'reset when rs is
+;;       to be made again (a tree's data changed, or too much to tell)
+;;   (rows-watch rs) -> the signals that change when the data under rs does
 ;;   (rows-count rs)  (rows-ref rs i) -> row  (rows-index rs key) -> index or #f
 ;;   (rows-parent-index rs i) -> index of row i's parent, or #f at the top level
 ;;   row: item key depth kind, kind 'leaf, 'collapsed or 'expanded
@@ -26,13 +34,13 @@
 ;;   (source-has-separators? src)
 ;;
 ;; Keys are compared with equal?, so a key may be a path, a string, a number.
-(require racket/contract/base racket/function racket/format)
+(require racket/contract/base racket/function racket/format "items.rkt" (only-in "signal.rkt" signal? signal-peek))
 (define item-fn/c (-> any/c any/c))
 (define item-pred/c (-> any/c any/c))
 (provide
  (struct-out source-row)
  (contract-out
-  [list-source (->* ((or/c list? vector?))
+  [list-source (->* ((or/c list? items?))
                     (#:label item-fn/c #:icon item-fn/c #:key item-fn/c
                      #:enabled? item-pred/c #:detail item-fn/c #:separator? (or/c #f item-pred/c)
                      #:cells (-> any/c (listof string?)) #:dimmed? item-pred/c
@@ -40,7 +48,7 @@
                      #:popup (-> any/c (or/c #f 'closed 'open))
                      #:presents item-fn/c #:text (or/c #f (-> any/c string?)))
                     item-source?)]
-  [tree-source (->* (list? (-> any/c list?))
+  [tree-source (->* ((or/c list? items?) (-> any/c (or/c list? items?)))
                     (#:label item-fn/c #:icon item-fn/c #:key item-fn/c #:leaf? (or/c #f item-pred/c)
                      #:enabled? item-pred/c #:detail item-fn/c #:separator? (or/c #f item-pred/c)
                      #:cells (-> any/c (listof string?)) #:dimmed? item-pred/c
@@ -68,6 +76,8 @@
   [source-roots (-> item-source? list?)]
   [source-rows (-> item-source? (and/c hash? immutable?) rows?)]
   [rows? (-> any/c boolean?)]
+  [rows-changes! (-> rows? (or/c 'reset (listof items-change?)))]
+  [rows-watch (-> rows? (listof signal?))]
   [rows-count (-> rows? exact-nonnegative-integer?)]
   [rows-ref (-> rows? exact-nonnegative-integer? source-row?)]
   [rows-index (-> rows? any/c (or/c #f exact-nonnegative-integer?))]
@@ -80,7 +90,7 @@
                      #:enabled? [enabled? (const #t)] #:detail [detail (const #f)] #:separator? [sep? #f]
                      #:cells [cells (const '())] #:dimmed? [dimmed? (const #f)] #:checked? [checked (const #f)] #:popup [popup (const #f)]
                      #:presents [presents values] #:text [text #f])
-  (item-source (if (vector? items) items (list->vector items)) (const '()) label icon key (const #t) #f
+  (item-source (as-items items) (const '()) label icon key (const #t) #f
                enabled? detail sep? cells dimmed? checked presents text popup))
 
 (define (tree-source roots children #:label [label ~a] #:icon [icon (const #f)] #:key [key values]
@@ -88,8 +98,11 @@
                      #:enabled? [enabled? (const #t)] #:detail [detail (const #f)] #:separator? [sep? #f]
                      #:cells [cells (const '())] #:dimmed? [dimmed? (const #f)] #:checked? [checked (const #f)] #:popup [popup (const #f)]
                      #:presents [presents values] #:text [text #f])
-  (item-source (list->vector roots) children label icon key
-               (or leaf? (lambda (it) (null? (children it)))) #t enabled? detail sep? cells dimmed? checked presents text popup))
+  (item-source (as-items roots) children label icon key
+               (or leaf? (lambda (it) (zero? (items-count (children it))))) #t enabled? detail sep? cells dimmed? checked presents text popup))
+
+;; A list is copied into a vector once, so reading by position is fast; anything else is read where it is.
+(define (as-items xs) (if (list? xs) (list->vector xs) xs))
 
 (define (source-enabled? s it) (and ((item-source-enabled? s) it) (not (source-separator? s it))))
 (define (source-detail s it) ((item-source-detail s) it))
@@ -103,22 +116,39 @@
 (define (source-has-separators? s) (and (item-source-separator? s) #t))
 
 (define (source-tree? s) (item-source-tree? s))
-(define (source-roots s) (vector->list (item-source-roots s)))
+(define (source-roots s) (items->list (item-source-roots s)))
 (define (source-label s it) ((item-source-label s) it))
 (define (source-icon s it) ((item-source-icon s) it))
 (define (source-key s it) ((item-source-key s) it))
-(define (source-children s it) ((item-source-children s) it))
+(define (source-children s it) (items->list ((item-source-children s) it)))
 (define (source-has-children? s it) (not ((item-source-leaf? s) it)))
 
 ;; The rows showing: how many, the row at an index, a key's index and a row's parent, made lazily.
-(struct rows (n at [keys #:mutable] parent-of))
-(define (rows-count rs) (rows-n rs))
+;; n: a thunk, since a flat source's rows are read from the data as it is now. revs: the data's revision
+;; signals with the revision each had when rs was made or last caught up, (mcons signal revision).
+;; data: a flat source's items, whose changes can be told; #f for a tree.
+(struct rows (n at [keys #:mutable] parent-of revs data))
+(define (rows-count rs) ((rows-n rs)))
 (define (rows-ref rs i) ((rows-at rs) i))
 (define (rows-parent-index rs i) ((rows-parent-of rs) i))
 (define (rows-index rs key)
   (unless (rows-keys rs)
-    (set-rows-keys! rs (for/hash ([i (in-range (rows-n rs))]) (values (source-row-key (rows-ref rs i)) i))))
+    (set-rows-keys! rs (for/hash ([i (in-range (rows-count rs))]) (values (source-row-key (rows-ref rs i)) i))))
   (hash-ref (rows-keys rs) key #f))
+(define (rows-watch rs) (map mcar (rows-revs rs)))
+(define (watching xs) (let ([rev (items-revision xs)]) (if rev (list (mcons rev (signal-peek rev))) '())))
+
+(define (rows-changes! rs)
+  (define behind (filter (lambda (w) (not (eqv? (signal-peek (mcar w)) (mcdr w)))) (rows-revs rs)))
+  (cond
+    [(null? behind) '()]
+    [(not (rows-data rs)) 'reset]
+    [else
+     (define w (car behind))
+     (define changes (items-changes-since (rows-data rs) (mcdr w)))
+     (set-mcdr! w (signal-peek (mcar w)))
+     (set-rows-keys! rs #f)
+     (or changes 'reset)]))
 
 (define (source-rows s expanded)
   (if (item-source-tree? s) (tree-rows s expanded) (flat-rows s)))
@@ -126,16 +156,20 @@
 ;; A flat source: row i is item i, made when asked, so a list of 100,000 costs nothing up front.
 (define (flat-rows s)
   (define v (item-source-roots s))
-  (rows (vector-length v)
-        (lambda (i) (define it (vector-ref v i)) (source-row it (source-key s it) 0 'leaf))
+  (rows (lambda () (items-count v))
+        (lambda (i) (define it (items-ref v i)) (source-row it (source-key s it) 0 'leaf))
         #f
-        (lambda (i) #f)))
+        (lambda (i) #f)
+        (watching v)
+        v))
 
 ;; A tree: one depth-first walk over the open branches, into a vector of rows and their parents.
 (define (tree-rows s expanded)
   (define acc '()) (define parents '()) (define n 0)
-  (let walk ([items (source-roots s)] [depth 0] [parent #f])
-    (for ([it (in-list items)])
+  (define watch '())   ; the roots and each open branch, where they say how they change
+  (let walk ([xs (item-source-roots s)] [depth 0] [parent #f])
+    (set! watch (append (watching xs) watch))
+    (for ([it (in-list (items->list xs))])
       (define k (source-key s it))
       (define open? (hash-ref expanded k #f))
       (define kind (cond [(not (source-has-children? s it)) 'leaf] [open? 'expanded] [else 'collapsed]))
@@ -143,7 +177,7 @@
       (set! acc (cons (source-row it k depth kind) acc))
       (set! parents (cons parent parents))
       (set! n (add1 n))
-      (when (eq? kind 'expanded) (walk (source-children s it) (add1 depth) me))))
+      (when (eq? kind 'expanded) (walk ((item-source-children s) it) (add1 depth) me))))
   (define rv (list->vector (reverse acc)))
   (define pv (list->vector (reverse parents)))
-  (rows n (lambda (i) (vector-ref rv i)) #f (lambda (i) (vector-ref pv i))))
+  (rows (lambda () n) (lambda (i) (vector-ref rv i)) #f (lambda (i) (vector-ref pv i)) watch #f))
