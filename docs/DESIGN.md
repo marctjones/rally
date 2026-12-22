@@ -467,6 +467,12 @@ A type says what it means with one hook, `#:semantics`, which returns a `semanti
 element's own `#:name`, `#:role`, `#:presents`, `#:live`, `#:labelled-by` and `#:described-by` applied. A test
 fails for an element type that shows text or rows and gives no semantics.
 
+What opens a menu says so with the state `'has-popup`, and with `'expanded` or `'collapsed` whether that menu is
+open (#196): a submenu's row (the item source's `#:popup`), a button (`#:has-popup?` with `#:expanded?`, which a
+toolbar's menu button sets) and a menu bar's title. On Cocoa a button with it is an `AXMenuButton`, every proxy
+answers `isAccessibilityExpanded`, and `accessibilityPerformShowMenu` runs the node's `'show-menu`, `'expand` or
+press. AccessKit's side is `host/native/accesskit.rkt`'s to add.
+
 ## 8. Primitives and controls
 
 The primitives are the element types in `elements/` and `layout.rkt`; everything in `controls/` is a function over
