@@ -57,14 +57,6 @@
 
 (define (inside el key pred) (filter pred (element-descendants (part el key))))
 (define (texts el key) (map (lambda (t) (property t 'text)) (inside el key text?)))
-;; Frames until ready? holds, for ten seconds at most: the guest is another thread of the system.
-(define (wait-for hl what ready?)
-  (define end (+ (current-inexact-milliseconds) 10000))
-  (let loop ()
-    (headless-frame! hl)
-    (cond [(ready?) (void)]
-          [(> (current-inexact-milliseconds) end) (raise-arguments-error 'wait-for "it did not happen in ten seconds" "what" what)]
-          [else (sleep 0.01) (loop)])))
 (define (guest-says? el s) (member s (texts el 'guest)))
 (define (guest-button el label) (findf (lambda (b) (member label (map (lambda (t) (property t 'text)) (filter text? (element-descendants b))))) (inside el 'guest button?)))
 
