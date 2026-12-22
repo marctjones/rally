@@ -62,6 +62,9 @@
   (begin0 ((dialog-read d) (dialog-result d))
           (for-each free (dialog-owned d))))
 
+;; As Microsoft's documentation writes one
+(define (hresult-text hr) (string-append "0x" (string-upcase (number->string (bitwise-and hr #xFFFFFFFF) 16))))
+
 ;; ---- file dialogs -----------------------------------------------------------------------------------
 (define max-units 32768)
 
@@ -184,7 +187,7 @@
         (define hr (dialog-show d hwnd))
         (if (negative? hr) hr (with-object (dialog-results d out) paths-of)))))
    (lambda (result)
-     (define (failed hr) (log-warning "rally win32: folder dialog failed: HRESULT ~a" (number->string (bitwise-and hr #xFFFFFFFF) 16)))
+     (define (failed hr) (log-warning "rally win32: folder dialog failed: ~a" (hresult-text hr)))
      (cond
        [(eqv? result ERROR_CANCELLED) #f]
        [(number? result) (failed result) #f]
@@ -231,6 +234,10 @@
   (if td (labelled-alert td hwnd message detail buttons default title) (message-box hwnd message detail buttons title)))
 
 (define first-id 100)
+;; Two alerts that start at once, on their two threads, are too much for comctl32: one of them fails so (seen on Windows Server 2025).
+;; It tries again for as long as another alert is up. alerts: how many are; changed on Racket's OS thread alone
+(define TWO-AT-ONCE (- #x800403E9 #x100000000))
+(define alerts 0)
 (define (labelled-alert td hwnd message detail buttons default title)
   (define button-texts (map wide-string buttons))
   (define-values (msg det ttl) (values (wide-string message) (and detail (wide-string detail)) (and title (wide-string title))))
@@ -246,16 +253,23 @@
                            0 #f 0 #f #f #f #f #f #f #f 0 0))
   (define pressed (malloc 4 'raw))
   (ptr-set! pressed _int 0)
+  (set! alerts (add1 alerts))
   (make-dialog
    (lambda ()
      (define cookie (ActivateActCtx (car td)))   ; a thread's own
-     (define hr ((cdr td) cfg pressed #f #f))
+     (define hr
+       (let show ()
+         (define others? (> alerts 1))
+         (define hr ((cdr td) cfg pressed #f #f))
+         (cond [(and (eqv? hr TWO-AT-ONCE) others?) (Sleep 50) (show)]
+               [else hr])))
      (when cookie (DeactivateActCtx 0 cookie))
      hr)
    (lambda (hr)
+     (set! alerts (sub1 alerts))
      (define button (ptr-ref pressed _int))
      (cond
-       [(negative? hr) (log-warning "rally win32: TaskDialogIndirect failed: ~x" hr) #f]
+       [(negative? hr) (log-warning "rally win32: TaskDialogIndirect failed: ~a" (hresult-text hr)) #f]
        [(<= first-id button (+ first-id (length buttons) -1)) (- button first-id)]
        [else #f]))   ; IDCANCEL: Escape or the close box
    (list* pressed bs strings)))

@@ -9,10 +9,10 @@
 ;; updates must come back to where they were (rackmac #704, #725, #752).
 ;; What this cannot check on a CI runner: a real input method (no Japanese IME installed), a DPI
 ;; change between monitors, Narrator speaking. They are listed in rally #54.
-(require rackunit racket/class racket/list racket/file racket/port racket/system racket/string
+(require "../temp.rkt" rackunit racket/class racket/list racket/file racket/port racket/match racket/system racket/string
          ffi/unsafe
          "../../geom.rkt" "../../private/element-author.rkt" "../../layout.rkt" "../../root.rkt" "../../menu-bar.rkt"
-         "../host-contract.rkt" "../pixels.rkt" "../../controls/simple.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt" "../../system-look.rkt"
+         "../host-contract.rkt" "../pixels.rkt" "../../controls/simple.rkt" "../../controls/choice.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt" "../../system-look.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-handle native-window-frame-times open-windows))
 
@@ -32,12 +32,12 @@
 (define presented-argb (from "backend.rkt" 'win32-window-presented-argb))
 (define scale-of (from "backend.rkt" 'win32-window-scale-of))
 (define input-enabled? (from "backend.rkt" 'win32-window-input-enabled?))
-(define menu-state-of (from "backend.rkt" 'win32-window-menu-state))
+(define popups-of (from "backend.rkt" 'win32-window-popups))
 (define dpi-aware? (from "backend.rkt" 'win32-dpi-aware?))
 (define task-dialog? (from "backend.rkt" 'win32-task-dialog-available?))
-(define menu-state-handles (from "menu.rkt" 'menu-state-handles))
-(define menu-item-text (from "menu.rkt" 'menu-item-text))
-(define menu-item-icon (from "menu.rkt" 'menu-item-icon))
+(define popup-hwnd (from "popups.rkt" 'popup-hwnd))
+(define popup-argb (from "popups.rkt" 'popup-argb))
+(define popup-margins (from "popups.rkt" 'popup-margins))
 
 ;; test-only Win32 calls
 (define user32 (ffi-lib "user32"))
@@ -48,7 +48,7 @@
 (defu SetKeyboardState (_wfun _bytes -> _int))
 (defu GetKeyboardState (_wfun _bytes -> _int))
 (defu MapVirtualKeyW (_wfun _uint32 _uint32 -> _uint32))
-(defu GetMenu (_wfun _pointer -> _pointer))
+(defu IsWindowVisible (_wfun _pointer -> _int))
 (defu GetClientRect (_wfun _pointer _bytes -> _int))
 (defu GetWindow (_wfun _pointer _uint32 -> _pointer))
 (defu GetWindowRect (_wfun _pointer _bytes -> _int))
@@ -60,12 +60,12 @@
   (list->string (for/list ([i (in-range n)]) (integer->char (integer-bytes->integer b #f #f (* 2 i) (* 2 (add1 i)))))))
 (defu SetWindowPos (_wfun _pointer _pointer _int _int _int _int _uint32 -> _int))
 (defu GetDpiForWindow (_wfun _pointer -> _uint32))
-(define WM_KEYDOWN #x100) (define WM_CHAR #x102) (define WM_LBUTTONDOWN #x201) (define WM_LBUTTONUP #x202)
+(define WM_MOUSEMOVE #x200) (define WM_KEYDOWN #x100) (define WM_CHAR #x102) (define WM_LBUTTONDOWN #x201) (define WM_LBUTTONUP #x202)
 (define WM_COMMAND #x111) (define WM_CLOSE #x10) (define WM_SIZE 5) (define WM_GETOBJECT #x3D)
 (define WM_IME_ENDCOMPOSITION #x10E)
 (define WM_SYSCOMMAND #x112) (define SC_SIZE #xF000) (define SC_KEYMENU #xF100)
 (define VK_RETURN 13) (define VK_ESCAPE 27)
-(define VK_CONTROL #x11) (define VK_TAB 9) (define VK_RIGHT #x27) (define VK_BACK 8)
+(define VK_SHIFT #x10) (define VK_CONTROL #x11) (define VK_TAB 9) (define VK_RIGHT #x27) (define VK_BACK 8)
 (define GW_ENABLEDPOPUP 6) (define TDM_CLICK_BUTTON (+ #x400 102)) (define IDOK 1) (define IDCANCEL 2)
 
 ;; each check names itself first (stderr, unbuffered), so a CI log shows where a hang is
@@ -175,47 +175,73 @@
 
 ;; ---- the menu bar --------------------------------------------------------------------------------
 
-(check-case "the menu bar is native and updated in place: no USER handle after the first"
+(check-case "the drawn menu bar runs its commands by their keys, and holds no USER handle however often it changes"
   (define ran 0)
   (define saved 0)
+  (define seventh 0)
   (define (bar n)
     (menu-bar (bar-menu "File" (menu-command (format "Open ~a" n) (lambda () (set! ran (add1 ran))) #:shortcut '((control #\o) (control #\j)))
                         menu-separator
-                        (menu-command "Save" (lambda () (set! saved (add1 saved))) #:enabled? (even? n) #:checked? (odd? n)
-                                      #:shortcut '(control #\s)))
-              (bar-menu "Edit & Go" (menu-command "Undo" void #:shortcut '(control #\z) #:enabled? (even? n) #:icon 'add))))
+                        (submenu "Recent" (menu-command "Save" (lambda () (set! saved (add1 saved))) #:enabled? (even? n) #:checked? (odd? n)
+                                                        #:shortcut '(control #\s)))
+                        (menu-command "Seventh" (lambda () (set! seventh (add1 seventh))) #:shortcut '(control shift #\7)))
+              (bar-menu "Edit && Go" (menu-command "Undo" void #:enabled? (even? n) #:icon 'add))))
   (set-menu-bar! (bar 0))
   (settle)
-  (check-not-false (GetMenu hwnd) "the window has a menu bar")
-  (define st (menu-state-of h))
-  (define handles (menu-state-handles st))
-  (check-equal? (length handles) 3 "the bar and two popups")
   (define before (handle-counts))
   (for ([n (in-range 1 1001)]) (set-menu-bar! (bar n)))
-  (define after (handle-counts))
-  (check-equal? (menu-state-handles st) handles "the same HMENUs")
-  (check-equal? (hash-ref after 'user) (hash-ref before 'user) "no USER handle grew over 1000 updates")
-  (check-equal? (menu-item-text st 0 0) "Open 1000\tCtrl+O")
-  (check-equal? (menu-item-text st 0 1) 'separator)
-  (check-equal? (menu-item-icon st 1 0) 'add "its icon is a bitmap made once, and once greyed (#189)")
-  ;; a shape change replaces one menu's items, not its HMENU
-  (set-menu-bar! (menu-bar (bar-menu "File" (menu-command "Only" void)) (bar-menu "Edit & Go" (menu-command "Undo" void))))
-  (check-equal? (menu-state-handles st) handles)
-  (set-menu-bar! (bar 1000))
-  ;; WM_COMMAND, as a click on the item sends: the first item's id is 1
-  (SendMessageW hwnd WM_COMMAND 1 0)
   (settle)
-  (check-equal? ran 1 "a command's action runs on the driver's thread")
+  (check-equal? (hash-ref (handle-counts) 'user) (hash-ref before 'user) "no USER handle grew over 1000 updates")
   ;; Control-O is the menu's: the field does not see it
   (define text-before (text-field-value name))
-  (with-keys-down (list VK_CONTROL) (lambda () (key! (char->integer #\O))))
-  (check-equal? ran 2 "a shortcut runs its command")
-  (with-keys-down (list VK_CONTROL) (lambda () (key! (char->integer #\J))))
-  (check-equal? ran 3 "so does its second, which the menu does not show (#296)")
-  (check-equal? (text-field-value name) text-before)
-  ;; Save is disabled at n = 1000? No: even, so enabled
-  (with-keys-down (list VK_CONTROL) (lambda () (key! (char->integer #\S))))
-  (check-equal? saved 1))
+  (define (control! c . more) (with-keys-down (cons VK_CONTROL more) (lambda () (key! (char->integer c)))))
+  (control! #\O)
+  (check-equal? ran 1 "a shortcut runs its command")
+  (control! #\J)
+  (check-equal? ran 2 "so does its second, which the menu does not show (#296)")
+  (control! #\S)
+  (check-equal? saved 1 "one in a submenu too (#194)")
+  (control! #\7)
+  (check-equal? seventh 0)
+  (control! #\7 VK_SHIFT)
+  (check-equal? seventh 1 "Shift with a digit is the key, whatever Shift makes it type (#394)")
+  (check-equal? (text-field-value name) text-before))
+
+;; ---- popups past the window's edge (#295) ------------------------------------------------------------
+
+(check-case "a choice in a small window opens in a window of its own past the edge, and is used there"
+  (define chosen #f)
+  (define c (choice (for/list ([i (in-range 14)]) (format "Item ~a" i)) #:on-change (lambda (i) (set! chosen i))))
+  (define w2 (open-window (column #:padding 8 #:align 'start c) #:title "Small" #:width 200 #:height 60 #:theme light-theme
+                          #:x 300 #:y 120 #:menu-bar? #f))
+  (define h2 (native-window-handle w2))
+  (settle)
+  (define front (GetForegroundWindow))
+  (root-focus! (window-root w2) c) (root-key! (window-root w2) 'key-down #\space)
+  (settle)
+  (check-equal? (length (popups-of h2)) 1)
+  (define p (car (popups-of h2)))
+  (define list-el (car (root-overlays (window-root w2))))
+  (define b (element-absolute-bounds list-el))
+  (check-true (> (rect-bottom b) 200) "past the window's bottom")
+  (check-false (zero? (IsWindowVisible (popup-hwnd p))))
+  (check-true (ptr-equal? (GetWindow (popup-hwnd p) 4) (hwnd-of h2)) "GW_OWNER")
+  (check-equal? (GetForegroundWindow) front "it takes no activation")
+  (check-equal? (car (popup-argb p (px (/ (rect-w b) 2)) (px (/ (rect-h b) 2)))) 255)
+  (check-true (< (car (popup-argb p 0 0)) 255) "its corner shows what is behind")
+  ;; a click on its last row, in the popup's own coordinates; its shadow's margins are round it
+  (match-define (list left top _ _) (popup-margins p))
+  (define at (lparam (px (+ left 20)) (px (+ top (- (rect-h b) 12)))))
+  (SendMessageW (popup-hwnd p) WM_MOUSEMOVE 0 at)
+  (settle)
+  (check-equal? (root-hovered (window-root w2)) list-el)
+  (SendMessageW (popup-hwnd p) WM_LBUTTONDOWN 1 at)
+  (SendMessageW (popup-hwnd p) WM_LBUTTONUP 0 at)
+  (settle)
+  (check-equal? chosen 13)
+  (check-equal? (popups-of h2) '() "choosing closes it")
+  (window-close! w2)
+  (settle))
 
 ;; ---- host services ---------------------------------------------------------------------------------
 

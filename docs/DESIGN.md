@@ -896,8 +896,8 @@ the default is the native host of the OS. Only the chosen host's modules are ins
   the one place where it becomes a theme, and what a window has that is given none. A person may choose any accent, so
   `system-theme` moves it until text on it has a contrast of 4.5:1; the contrast tests run over the accents systems offer.
   A new thing to follow is a field there, not another event. macOS's own font, San Francisco, can be
-  drawn with Skia, whose fonts are CoreText's, and not with Cairo, where Inter stands in (#305);
-  Windows' contrast, motion and font are not read yet (#306).
+  drawn with Skia, whose fonts are CoreText's, and not with Cairo, where Inter stands in (#305).
+  Windows' contrast themes have no scheme: the window colour says it (#306, `host/win32/look.rkt`).
 
 Underneath, `host/native/driver.rkt` does everything that is the same on every OS (the root, the frame at
 the window's scale, frame pacing, input routing, the accessibility session), over a backend from
@@ -1053,10 +1053,11 @@ else stops.
 place is in the window's points, which may lie outside the window. So hits, focus, themes, accessibility and dismissal have one
 rule each. Only two things differ: who places it, and where it is painted. When it does not fit in the window on its own side of its
 anchor, or is above another that did not, the root asks its `popup-host` (`root.rkt`), which the driver makes from the backend's
-`popup-surfaces`: a borderless panel on macOS, a `GtkPopover` without its look on GTK. The system places it, since on Wayland only
+`popup-surfaces`: a borderless panel on macOS, a `GtkPopover` without its look on GTK, a layered window that never takes the focus on Windows
+(#295, `host/win32/popups.rkt`). The system places it, since on Wayland only
 the compositor can, and the root takes the answer. It gets a frame of its own, transparent at the round corners, and the
 pointer over it is posted as the window's, shifted by its place. One that has a surface keeps it until it closes, so it does not
-jump. The rest stay in the window, which is cheaper and is all there is on Windows (#295) and in a headless window.
+jump. The rest stay in the window, which is cheaper and is all there is in a headless window.
 A person who turns to the title bar or to another window, or a modal window that opens, closes them (`root-dismiss-overlays!`).
 
 An overlay is as wide as its content's natural width, at most the room there is: content that takes all it is offered would be as
@@ -1188,7 +1189,8 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
 - A submenu (#79) is data too: `(submenu label item ...)`, to any depth, an item wherever an action is one. In a drawn menu its row shows a menu of its own, an overlay beside the row, while it is
   highlighted; Right, Return or a click goes in, Left or Escape comes out one level, and a command at any depth
   closes the chain, each menu telling its opener. The macOS menu bar keeps a nested `NSMenu` per submenu and
-  updates it in place; a toolbar shows a button that opens the menu. Windows shows the commands flat (#194).
+  updates it in place; a toolbar shows a button that opens the menu. On Windows and Linux the bar is drawn, so its
+  submenus are the drawn ones; a tray icon's menu there has the system's own (#194).
   A pointer heading for an open submenu (inside the triangle from its last place to the submenu's near corners)
   leaves the highlight alone, and the row it stops on is taken after 300 ms (#197): the menu answers the list
   view at each pointer move and waits with `element-wake!`.
@@ -1207,8 +1209,8 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
 - An action may be a check item (`#:checked?`, a boolean or a signal; `'none` is a plain command) and may have an
   icon (#156). A menu bar, a context menu and a toolbar made from one list agree: a check item in the menus,
   off or on (an unchecked toggle is a check item too, #85), a toggle in the toolbar whose state is the action's
-  signal and never the button's own, and the icon in every menu and on the toolbar's button. The native menu bars show it
-  as their system does (#189): a template image on macOS, and on Windows a bitmap in the menu's text colour.
+  signal and never the button's own, and the icon in every menu and on the toolbar's button. The native menu bar
+  shows it as macOS does (#189), a template image.
 
 ### C1. One callback invoker (#117)
 

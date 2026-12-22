@@ -458,7 +458,7 @@ gives none that can be used, as macOS's font cannot when Rally draws with Cairo.
 @racket[system-appearance] or in @racket[#:follow-appearance] and mostly hands it to @racket[system-theme].
 
 What each desktop tells: macOS the scheme, the contrast, the accent, the motion and the transparency; GNOME and others with GTK all but the transparency; Windows
-the scheme, the accent and the text size.}
+all of them. Under one of Windows' contrast themes the accent is the theme's colour for what is selected.}
 @defproc[(make-system-look [#:scheme scheme (or/c 'light 'dark) 'light] [#:high-contrast? high-contrast? boolean? #f]
                            [#:accent accent (or/c #f string?) #f] [#:font-face font-face (or/c #f string?) #f]
                            [#:text-scale text-scale (real-in 1/2 4) 1] [#:reduced-motion? reduced-motion? boolean? #f]
@@ -1689,8 +1689,8 @@ chosen at any depth closes every menu, as does a press outside them. Where the d
 menu takes the direction and the theme of the element it opens for. A pointer that moves from the row toward
 the submenu keeps it open while it crosses the rows below; a row it stops on is taken up after 300 milliseconds.
 
-The macOS menu bar shows it as a menu beside its row too, and updates it in place. The Windows
-menu bar shows its commands in its place, between separators (rally issue 194).}
+The macOS menu bar shows it as a menu beside its row too, and updates it in place. So does the menu of a tray icon on
+Windows.}
 @defproc[(menu? [v any/c]) boolean?]{}
 @defproc[(menu-set-entries! [m menu?] [entries (listof menu-entry?)]) void?]{
 Gives an open menu new entries in place: the same element, the highlight on the same position. An open
