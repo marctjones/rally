@@ -787,6 +787,14 @@ the text's order.}
               @defproc[(view-reveal [state text-view-state?] [flow text-flow?] [height (>=/c 0)] [width (or/c #f (>=/c 0))])
                        text-view-state?])]{The state scrolled by @racket[dy], not past either end of the text; and
 scrolled as little as shows the caret in a view of that size.}
+@deftogether[(@defproc[(view-rows [flow text-flow?] [row-length (or/c #f (>/c 0))]) (>/c 0)]
+              @defproc[(view-scroll-fraction [state text-view-state?] [flow text-flow?] [row-length (or/c #f (>/c 0))]
+                                             [visible (>/c 0)]) (real-in 0 1)]
+              @defproc[(view-scroll-to-fraction [state text-view-state?] [flow text-flow?] [fraction (real-in 0 1)]
+                                                [row-length (or/c #f (>/c 0))] [visible (>/c 0)] [height (>=/c 0)])
+                       text-view-state?])]{What a scroll bar shows and does. The height of a long text is not known, so its
+rows are reckoned: one for each line, and one more for each @racket[row-length] characters, or none more when it is
+@racket[#f]. @racket[visible] is how many rows the view shows. The fraction is 0 at the start and 1 at the end.}
 
 @subsection{A text in rows}
 @defmodule[rally/text-flow]
@@ -1679,6 +1687,11 @@ set to: it gets the keys from now on, and loses the focus if that frame does not
          void?]{@racket[hook] sees every key before the focused element, newest hook first, and
 takes it by answering true: a drawn menu bar's shortcuts and Alt.}
 @defproc[(root-remove-key-hook! [r root?] [hook procedure?]) void?]{}
+@defproc[(element-wake! [el element?] [ms (>=/c 0)] [proc (or/c #f (-> real? any))]
+                        [#:from from real? (current-inexact-milliseconds)]) void?]{Calls @racket[proc] once, @racket[ms]
+milliseconds after @racket[from], with the time it is then, unless @racket[el] has left the tree. It is for what goes on
+while a button is held. An element has one call to come: a later one takes its place, and @racket[#f] takes it back. A
+@racket[proc] that wants another call asks again, from the time it was given.}
 
 @subsection{The headless host}
 @defmodule[rally/host/headless]

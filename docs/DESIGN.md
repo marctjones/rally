@@ -607,7 +607,11 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   long paragraph lays out one piece again. A line over 10,000 characters is cut there as if it ended, so nothing walks a
   line of megabytes. Layouts are kept by content from one state to the next.
 - **Scrolling** is kept as a position in the text and a distance below its row, never as a height from the top, which
-  is not known. The scroll bar counts lines.
+  is not known. The scroll bar reckons a row for each line and one more for each row's length of characters, so it
+  can be dragged in a text of many lines and in one long line. While it is dragged the thumb stays under the pointer. A
+  press beside it goes a page, again while it is held.
+- **Held past the edge**, a selection goes on every 50 ms, faster further out. The clock is the root's
+  (`element-wake!`), so nothing runs unless an element asked for it.
 - **Shown and written.** A piece keeps which characters shown stand for which in the text. The caret passes a replaced
   range in one step and hidden text in none; Copy and the semantics read the text. A place beside a hint may be drawn
   on its far side where two directions meet, so a step of the arrow keys counts only when it is on the way as drawn.
@@ -622,8 +626,7 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   and commands.
 - **Cost** of a keystroke with its frame, headless, 900 by 800 at scale 2 on the owner's Mac: 2 ms in a text of 60,000
   lines, 3 ms in a line of 100,000 characters, 6 ms with 1,000 styled ranges in view (medians; the slowest 9 ms).
-- Not built: images and elements as shown content (#174); dragging the scroll bar, and scrolling on while a selection is
-  held past the edge (#175).
+- Not built: images and elements as shown content (#174).
 - `demo/editor.rkt` (#125) is an application on Rally alone: a dock of text views, actions, a menu bar, folding and
   search. `tools/editor-bench.rkt` types into its whole window and fails when a median key is over 16 ms. On the owner's
   Mac, in a Cocoa window of 1000 by 700 at scale 2, from the key to the frame handed to the window system: 3 ms in a

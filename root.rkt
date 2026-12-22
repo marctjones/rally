@@ -13,6 +13,7 @@
 ;;                         thunk's answer changed (the system went dark): both restyle everything
 ;;   root-open-overlay! r el x y #:anchor a #:placement p #:modal? m   a popup (below)
 ;;   root-tick! r now  root-next-deadline r   time: a host calls root-tick! at the deadline (ms)
+;;   element-wake! el ms proc   (proc now) once, ms from now, if el is still in a root: a repeat while a button is held
 ;;   root-add-frame-hook! r h   (h r) at the end of each frame; root-accessibility-dirty? (below)
 ;;   root-add-key-hook! r h     (h type key mods) -> #t when it took the key: offered every key before
 ;;                         the focused element, newest hook first, as a menu bar's shortcuts and Alt
@@ -82,6 +83,7 @@
   [rename root-overlays* root-overlays (-> root? (listof element?))]
   [root-tick! (-> root? real? any)]
   [root-next-deadline (-> root? (or/c #f real?))]
+  [element-wake! (->* (element? real/c (or/c #f (-> real? any))) (#:from real?) void?)]
   [root-tooltip (-> root? (or/c #f element?))]
   [root-add-frame-hook! (-> root? procedure? void?)]
   [root-remove-frame-hook! (-> root? procedure? void?)]
@@ -97,7 +99,8 @@
               [layout? #:mutable] [boundaries #:mutable] [style-dirty #:mutable]
               [owner #:mutable] [overlays #:mutable]
               [tip-pending #:mutable] [tip #:mutable]
-              [accessibility-dirty? #:mutable] [frame-hooks #:mutable] [key-hooks #:mutable]))   ; (cons element due-ms) or #f; the open tooltip
+              [accessibility-dirty? #:mutable] [frame-hooks #:mutable] [key-hooks #:mutable]
+              [wakes #:mutable]))   ; element -> (cons due-ms proc)
 
 ;; An overlay (a pop-up's menu, a context menu, a tooltip): an element tree of its own above the
 ;; main one, painted last. It is placed at x, y in surface coordinates, or beside an anchor
@@ -110,7 +113,7 @@
 
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void])
-  (define r (root el w h scale theme request '() #f #f #f #f #t '() '() #f '() #f #f #t '() '()))
+  (define r (root el w h scale theme request '() #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq)))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
@@ -670,8 +673,18 @@
     (root-close-overlay! r (cdr shown))))
 
 ;; The time, in milliseconds, at which the root wants root-tick! called, or #f.
-(define (root-next-deadline r) (let ([p (root-tip-pending r)]) (and p (vector-ref p 3))))
+(define (root-next-deadline r)
+  (define p (root-tip-pending r))
+  (for/fold ([d (and p (vector-ref p 3))]) ([w (in-hash-values (root-wakes r))]) (if d (min d (car w)) (car w))))
+;; Calls (proc now) once, ms after `from`, unless el has left the tree by then. An element has one such call to come: a
+;; later one takes its place, and a proc of #f takes it back. A proc that wants another asks again, from its now.
+(define (element-wake! el ms proc #:from [from (current-inexact-milliseconds)])
+  (define r (element-root-of el))
+  (when r (set-root-wakes! r (if proc (hash-set (root-wakes r) el (cons (+ from ms) proc)) (hash-remove (root-wakes r) el)))))
 (define (root-tick! r now)
+  (for ([(el w) (in-hash (root-wakes r))] #:when (>= now (car w)))
+    (set-root-wakes! r (hash-remove (root-wakes r) el))
+    (when (eq? (element-root-of el) r) ((cdr w) now)))
   (define p (root-tip-pending r))
   (when (and p (>= now (vector-ref p 3)))
     (set-root-tip-pending! r #f)

@@ -44,6 +44,9 @@
 (define column-gap 8)
 (define wheel-step 16)
 (define bar-width 8)
+(define bar-reach 12)       ; how near the edge a press is on the scroll bar
+(define hold-delay 400)     ; ms before a press held on the bar's track repeats
+(define hold-step 50)       ; ms between repeats, and between the steps of a selection held past the edge
 
 (define (text-document [text ""] #:extensions [extensions '()])
   (make-editor-state text #:extensions (cons (history-extension) extensions)))
@@ -236,6 +239,10 @@
     [(2) (word-range t p)]
     [else (define line (text-offset->line t p)) (values (text-line->offset t line) (min (text-length t) (add1 (text-line-end t line))))]))
 (define (on-pointer-down el e)
+  (cond [(and (eq? (pointer-event-button e) 'left) (>= (event-x e) (- (view-width el) bar-reach)) (bar-place el))
+         => (lambda (place) (bar-down! el place (event-y e)))]
+        [else (text-down! el e)]))
+(define (text-down! el e)
   (define x (event-x e)) (define y (event-y e))
   (define-values (p side) (position-at el x y))
   (define column (gutter-column el x))
@@ -261,6 +268,79 @@
     (define-values (from to) (unit-at el p n))
     (define back? (< from a))
     (set-view! el (view-move (view-move (view el) (if back? b a)) (if back? from (max to b)) (if (= n 1) side 'before) #:extend? #t))))
+;; The selection follows the pointer. Held past the edge, the text goes on scrolling, faster the further out it is.
+(define (drag-at! el x y)
+  (define h (rect-h (element-bounds el)))
+  (define-values (p side) (position-at el x (max 0 (min y (sub1 h)))))
+  (drag-to! el p side)
+  (put! el 'held (cons x y))
+  (define past (cond [(< y 0) y] [(>= y h) (- y h -1)] [else 0]))
+  (define sideways? (and (not (property el 'wrap?)) (not (<= 0 x (view-width el)))))
+  (cond
+    [(and (= past 0) (not sideways?)) (put! el 'holding? #f) (element-wake! el 0 #f)]
+    [(not (ref el 'holding?)) (put! el 'holding? #t) (element-wake! el hold-step (lambda (now) (hold! el now)))]))
+(define (hold! el now)
+  (put! el 'holding? #f)
+  (when (and (ref el 'drag) (ref el 'held) (element-enabled? el))
+    (define-values (x y) (let ([at (ref el 'held)]) (values (car at) (cdr at))))
+    (define h (rect-h (element-bounds el)))
+    (define past (cond [(< y 0) y] [(>= y h) (- y h -1)] [else 0]))
+    (unless (= past 0)
+      (define step (min (view-height el) (+ 6 (/ (abs past) 2))))
+      (put! el 'view (view-scroll (text-view-state-of el) (flow-of el) (if (< past 0) (- step) step) (view-height el))))
+    (define-values (p side) (position-at el x (max 0 (min y (sub1 h)))))
+    (drag-to! el p side)
+    (put! el 'holding? #t)
+    (element-wake! el hold-step (lambda (now) (hold! el now)) #:from now)))
+(define (drop! el) (for ([k '(drag held holding? bar track)]) (put! el k #f)) (element-wake! el 0 #f))
+
+;; ---- the scroll bar -------------------------------------------------------------------------------
+
+;; (values row-length visible): what the scroll bar reckons with, characters in a row or #f, and rows in the view.
+(define (reckoning el)
+  (define-values (_x w) (text-column el))
+  (define-values (_w line) (text-size "0" (font el)))
+  (values (and (property el 'wrap?) (max 1 (/ w (digit el)))) (/ (view-height el) (* line (property el 'line-spacing)))))
+;; The thumb's top and height, or #f when all of the text is in view.
+(define (bar-place el [f (flow-of el)] [rows (rows-in-view el f)])
+  (define h (rect-h (element-bounds el)))
+  (define below? (and (pair? rows)
+                      (or (flow-row-after f (car (last rows))) (> (+ (cdr (last rows)) (flow-row-height (car (last rows)))) (add1 h)))))
+  (define s (view el))
+  (define above? (or (> (text-view-state-top s) 0) (> (text-view-state-offset s) 0)))
+  (cond
+    [(and (> h 30) (or above? below?))
+     (define-values (row-length visible) (reckoning el))
+     (define total (max visible (view-rows f row-length)))
+     (define thumb (max 24 (* h (min 9/10 (/ visible total)))))
+     (define fraction (cond [(ref el 'bar) => cdr]   ; while it is dragged, where the pointer has it
+                            [(not below?) 1] [(not above?) 0] [else (view-scroll-fraction s f row-length visible)]))
+     (cons (* fraction (- h thumb)) thumb)]
+    [else #f]))
+(define (bar-down! el place y)
+  (cond [(and (>= y (car place)) (< y (+ (car place) (cdr place))))
+         (put! el 'bar (cons (- y (car place)) (/ (car place) (max 1 (- (rect-h (element-bounds el)) (cdr place))))))]
+        [else (put! el 'track y) (page-to! el (current-inexact-milliseconds) hold-delay)]))
+;; bar: how far down the thumb it is held, and the fraction of the way it is at.
+(define (bar-drag! el y)
+  (define place (bar-place el))
+  (when place
+    (define grip (car (ref el 'bar)))
+    (define fraction (max 0 (min 1 (/ (- y grip) (max 1 (- (rect-h (element-bounds el)) (cdr place)))))))
+    (put! el 'bar (cons grip fraction))
+    (define-values (row-length visible) (reckoning el))
+    (set-view! el #:reveal? #f (view-scroll-to-fraction (text-view-state-of el) (flow-of el) fraction row-length visible (view-height el)))))
+;; A press beside the thumb goes a view towards it, again and again while it is held, until the thumb is there.
+(define (page-to! el now wait)
+  (define y (ref el 'track))
+  (define place (bar-place el))
+  (when (and y place (element-enabled? el))
+    (define way (cond [(< y (car place)) -1] [(>= y (+ (car place) (cdr place))) 1] [else 0]))
+    (unless (= way 0)
+      (define page (* way (max wheel-step (- (view-height el) (* 2 wheel-step)))))
+      (set-view! el #:reveal? #f (view-scroll (text-view-state-of el) (flow-of el) page (view-height el)))
+      (element-wake! el wait (lambda (now) (page-to! el now hold-step)) #:from now))))
+
 ;; The gutter column at x, or #f.
 (define (gutter-column el x)
   (for/fold ([left pad-x] [found #f] #:result found) ([c (in-list (property el 'gutter))])
@@ -274,11 +354,12 @@
     [(compose commit) (and on? (on-text el e))]
     [(pointer-down) (when on? (on-pointer-down el e)) on?]
     [(pointer-move)
-     (cond [(and on? (has-state? el 'pressed) (ref el 'drag))
-            (define-values (p side) (position-at el (event-x e) (event-y e)))
-            (drag-to! el p side) #t]
+     (cond [(not (and on? (has-state? el 'pressed))) #f]
+           [(ref el 'bar) (bar-drag! el (event-y e)) #t]
+           [(ref el 'track) (put! el 'track (event-y e)) #t]
+           [(ref el 'drag) (drag-at! el (event-x e) (event-y e)) #t]
            [else #f])]
-    [(pointer-up) (put! el 'drag #f) #f]
+    [(pointer-up) (when (ref el 'bar) (invalidate! el '(paint))) (drop! el) #f]
     [(wheel)
      (define s (text-view-state-of el))
      (define moved (view-scroll s (flow-of el) (* wheel-step (wheel-event-dy e)) (view-height el)))
@@ -288,7 +369,7 @@
      #t]
     [(focus) (invalidate! el '(paint)) #f]
     [(blur)
-     (put! el 'drag #f)
+     (drop! el)
      (put! el 'view (struct-copy text-view-state (view el) [preedit #f]))
      (invalidate! el '(paint)) #f]
     [else #f]))
@@ -349,16 +430,10 @@
         (draw-flow-text! g f (mark-text m) (or (mark-style m) 'line-number) right (+ y (flow-row-baseline r)) #:right? #t))
       (+ right column-gap))))
 
-;; How far through the text the view is, by lines: the height of text not laid out is not known.
 (define (paint-bar el g f rows w h)
-  (define t (text-flow-text f))
-  (define n (text-line-count t))
-  (define r0 (car (first rows))) (define r1 (car (last rows)))
-  (define a (sub1 (text-offset->line t (flow-row-start r0)))) (define b (text-offset->line t (flow-row-start r1)))
-  (when (and (> h 30) (or (> (flow-row-start r0) 0) (flow-row-after f r1)))
-    (define thumb (max 24 (* h (/ (- b a) (max 1 n)))))
-    (define y (if (flow-row-after f r1) (min (- h thumb) (* h (/ a n))) (- h thumb)))
-    (fill-rounded-rect! g (look-ref (element-look el 'scroll-bar) 'background) (- w bar-width -2) (+ y 2) 4 (- thumb 4) 2)))
+  (define place (bar-place el f rows))
+  (when place
+    (fill-rounded-rect! g (look-ref (element-look el 'scroll-bar) 'background) (- w bar-width -2) (+ (car place) 2) 4 (- (cdr place) 4) 2)))
 
 ;; ---- what it means --------------------------------------------------------------------------------
 
