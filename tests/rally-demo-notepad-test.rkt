@@ -27,7 +27,9 @@
 (define (contents w)          ; what Copy takes after Select All
   (define editor (find w #:name "Text"))
   (press! editor '(meta #\a)) (press! editor '(meta #\c)) (turns)
-  (clipboard-text))
+  (define copied #f)
+  (request-clipboard-text (lambda (s) (set! copied s))) (turns)
+  copied)
 (define (choose! w menu item)
   (click! (find w #:role 'menu-item #:name menu))
   (click! (find (find w #:role 'menu) #:name item))

@@ -149,7 +149,9 @@
               (action 'copy "&Copy" #:keys '((meta #\c)) #:edit 'copy
                       #:run (lambda () (set-clipboard-text! (string-replace (signal-peek face) "," ""))))
               (action 'paste "&Paste" #:keys '((meta #\v)) #:edit 'paste
-                      #:run (lambda () (signal-update! state (lambda (c) (enter c (or (clipboard-text) "")))))))))
+                      #:run (lambda ()
+                              (request-clipboard-text
+                               (lambda (s) (when s (signal-update! state (lambda (c) (enter c s)))))))))))
   window)
 
 (module+ main

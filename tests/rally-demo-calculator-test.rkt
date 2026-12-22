@@ -36,7 +36,9 @@
 
 (test-case "Copy gives the number without its commas; Paste takes one with them"
   (type! w "1234567") (press! w '(meta #\c)) (turns)
-  (check-equal? (clipboard-text) "1234567")
+  (define copied #f)
+  (request-clipboard-text (lambda (s) (set! copied s))) (turns)
+  (check-equal? copied "1234567")
   (set-clipboard-text! " 2,000.5\n") (press! w '(meta #\v)) (turns)
   (check-true (says? "2,000.5"))
   (set-clipboard-text! "not a number") (press! w '(meta #\v)) (turns)
