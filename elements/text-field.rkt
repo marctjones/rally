@@ -253,7 +253,7 @@
 
 (define (copy! st)
   (define s (field-selected-text st))
-  (unless (string=? s "") ((current-clipboard) s)))
+  (unless (string=? s "") (copy-to-clipboard! s)))
 
 ;; The composition in progress: (vector text start length), or #f.
 (define (composition el) (hash-ref (element-data el) 'composition #f))

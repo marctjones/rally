@@ -555,8 +555,8 @@ the default is the native host of the OS. Only the chosen host's modules are ins
   `set-event-wrapper!` (an application wraps every event, timer and tick: Rackmac runs them as commands).
 - The clipboard elements copy to (`current-clipboard`, `input.rkt`) is the backend's once the driver has started it, and
   in memory in a tree with no window. One a program sets itself wins. A paste does not wait for it: elements ask with `call-with-clipboard-text`, and a
-  backend answers when the system does (`request-clipboard-text!`, #61). `clipboard-text` still waits.
-- Services: `set-menu-bar!` (native on macOS, drawn elsewhere), `clipboard-text`, `set-clipboard-text!`,
+  backend answers when the system does (`request-clipboard-text!`, #61). Nothing reads it by waiting: a program asks with `request-clipboard-text`, and `current-clipboard` holds a `clipboard` struct whose read takes a continuation.
+- Services: `set-menu-bar!` (native on macOS, drawn elsewhere), `request-clipboard-text`, `set-clipboard-text!`,
   `choose-file`, `ask-choice`, `wait-for-answer`, `system-appearance`. Headless answers come from parameters such
   as `current-file-choice` and `current-choice-answer`.
 

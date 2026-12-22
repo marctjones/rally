@@ -2881,7 +2881,10 @@ once. @racket[on-done] later gets the index of the button pressed, or @racket[#f
 on. Calls @racket[start] with a procedure, and runs the loop until that procedure is called; what it was given is the
 result. @racket[(wait-for-answer (lambda (done) (ask-choice w "Save?" '("Save" "Cancel") done)))] gives the index of the
 button. An action may call this, since the loop can run inside itself.}
-@defproc[(clipboard-text) (or/c #f string?)]{The text on the system's clipboard, or @racket[#f] when it holds none.}
+@defproc[(request-clipboard-text [on-text (-> (or/c #f string?) any)]) void?]{Asks for the text on the system's
+clipboard without waiting for it, since the program that owns it may take a while to hand it over: @racket[on-text] is
+called once with the text, or @racket[#f] when the clipboard holds none, at once or later from the host's loop. Code that
+must have it before going on asks with @racket[(wait-for-answer request-clipboard-text)].}
 @defproc[(set-clipboard-text! [text string?]) void?]{}
 @defproc[(system-appearance) (or/c 'light 'dark)]{The desktop's mode.}
 @defproc[(screens) (listof host-screen?)]{The displays, the main one first.}
@@ -3063,19 +3066,20 @@ does not have is @racket['()], the time now, or 0.}
 @defproc[(mod? [e event?] [m symbol?]) boolean?]{Whether modifier @racket[m] was held.}
 @deftogether[(@defthing[shortcut-mod symbol?] @defproc[(shortcut? [e event?]) boolean?])]{This system's modifier for
 shortcuts, @racket['meta] on macOS and @racket['control] elsewhere, and whether it was held.}
-@defparam[current-clipboard clip (case-> (-> (or/c #f string?)) (-> string? any))]{The clipboard that text fields and
-text views copy to and paste from: @racket[(clip)] is its text or @racket[#f], and @racket[(clip s)] sets it. At first it
-is the system's in a program with a window, and one in memory in a program without, such as a headless test. A program
-may set one of its own.}
-@defproc[(call-with-clipboard-text [on-text (-> (or/c #f string?) any)]) any]{Calls @racket[on-text] with the
-clipboard's text, or @racket[#f], without waiting for it. In a program with a window a paste goes this way, since the
-system may answer only after another program has handed over the text, so @racket[on-text] may run later, on the
-host's thread. With a clipboard the program set itself, or none from a system, @racket[on-text] runs at once. Paste in
-text fields, text views and a grid's cell editor uses it.}
-@defproc[(set-system-clipboard! [clip (case-> (-> (or/c #f string?)) (-> string? any))]
-                                [read (-> (-> (or/c #f string?) any) any) (lambda (on-text) (on-text (clip)))]) void?]{
-For a host: what @racket[current-clipboard] is at first goes to @racket[clip] from now on, and
-@racket[call-with-clipboard-text] to @racket[read].}
+@defstruct*[clipboard ([read (-> (-> (or/c #f string?) any) any)] [write (-> string? any)])]{Where text fields and text
+views copy to and paste from. @racket[(read on-text)] calls @racket[on-text] once with the text, or @racket[#f], at once
+or later; nothing reads a clipboard any other way, since a system may answer only after another program has handed over
+the text. @racket[(write s)] sets it.}
+@defproc[(memory-clipboard [text (or/c #f string?) #f]) clipboard?]{A clipboard that keeps its text in memory and
+answers at once, for a program or a test that wants its own.}
+@defparam[current-clipboard c clipboard?]{The clipboard in use. At first it is the system's in a program with a window,
+and one in memory in a program without, such as a headless test.}
+@defproc[(call-with-clipboard-text [on-text (-> (or/c #f string?) any)]) any]{Calls @racket[on-text] with the current
+clipboard's text, or @racket[#f]. In a program with a window @racket[on-text] may run later, on the host's thread. Paste
+in text fields, text views and a grid's cell editor uses it.}
+@defproc[(copy-to-clipboard! [text string?]) any]{Sets the current clipboard's text.}
+@defproc[(set-system-clipboard! [c clipboard?]) void?]{For a host: what @racket[current-clipboard] is at first uses
+@racket[c] from now on.}
 
 @subsection{Roots}
 @defmodule[rally/root]
@@ -3260,7 +3264,6 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                      [window-set-menu-bar! (-> any/c (or/c #f list?) any)]
                      [window-attach-accessibility! (-> any/c (-> accessibility-update?)
                                                        (or/c #f (-> accessibility-update? any)))]
-                     [clipboard-text (-> (or/c #f string?))]
                      [set-clipboard-text! (-> string? any)]
                      [appearance (-> (or/c 'light 'dark))]
                      [choose-file! (-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
@@ -3367,8 +3370,7 @@ This module also provides @racket[set-event-wrapper!], which @racketmodname[rall
                                                   [#:title title (or/c #f string?) #f] [#:detail detail (or/c #f string?) #f]
                                                   [#:default default (or/c #f exact-nonnegative-integer?) #f]) void?])]{The system's dialogs, over a window,
 or over none when a backend is given. @racket[on-done] gets the answer, or @racket[#f] when there is none.}
-@deftogether[(@defproc[(native-clipboard-text [b backend?]) (or/c #f string?)]
-              @defproc[(native-set-clipboard-text! [b backend?] [text string?]) void?]
+@deftogether[(@defproc[(native-set-clipboard-text! [b backend?] [text string?]) void?]
               @defproc[(native-screens [b backend?]) (listof host-screen?)])]{}
 @defproc[(native-request-clipboard-text [b backend?] [on-text (-> (or/c #f string?) any)]) void?]{Asks for the
 clipboard's text without waiting for it: @racket[on-text] is called once with the text, or @racket[#f] when the clipboard

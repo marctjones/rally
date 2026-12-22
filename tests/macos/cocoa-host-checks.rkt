@@ -304,7 +304,7 @@
   (define before (text-field-value name))
   (perform-menu-command! "select-all") (perform-menu-command! "cut") (settle)
   (check-equal? (list (text-field-value other) (text-field-value name) ran) (list "" before '()))
-  (check-equal? (clipboard-text) "second")
+  (check-equal? (wait-for-answer request-clipboard-text) "second")
   (window-close! w3) (settle)
   (perform-menu-command! "Plain") (settle)
   (check-equal? ran '(plain)))
@@ -333,7 +333,7 @@
 
 (test-case "the clipboard is NSPasteboard's; the appearance is NSApp's"
   (set-clipboard-text! "rally on cocoa")
-  (check-equal? (clipboard-text) "rally on cocoa")
+  (check-equal? (wait-for-answer request-clipboard-text) "rally on cocoa")
   ;; and it is what a field copies to and pastes from (#184)
   (define held (text-field-value name))
   (define (command! s code) (type! s code #:flags (arithmetic-shift 1 20)))
@@ -341,7 +341,7 @@
   (command! "a" 0) (command! "v" 9)
   (check-equal? (text-field-value name) "rally on cocoa")
   (type! "!" 18) (command! "a" 0) (command! "c" 8)
-  (check-equal? (clipboard-text) "rally on cocoa!")
+  (check-equal? (wait-for-answer request-clipboard-text) "rally on cocoa!")
   (set-text-field-value! name held)
   (check-not-false (memq (system-appearance) '(light dark))))
 

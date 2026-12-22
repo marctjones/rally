@@ -52,7 +52,8 @@
 ;; Services, on the host's thread (the loop wait-for-windows or run-host-step! runs):
 ;;   (call-soon thunk)                 at the host's next turn
 ;;   (call-after ms thunk) -> cancel   once, after ms milliseconds; (cancel) before then stops it
-;;   (clipboard-text) -> string or #f  (set-clipboard-text! s)      plain text
+;;   (request-clipboard-text on-text)  (set-clipboard-text! s)      plain text; on-text gets the string or #f
+;;                                     once it has come, from the host's loop or at once
 ;;   (choose-file w mode on-done #:title #:directory #:name #:filters #:multiple?)
 ;;       the OS's open (mode 'open), save ('save) or choose-a-folder ('folder) dialog, attached to
 ;;       window w where the OS can;
@@ -106,7 +107,7 @@
   [run-host-step! (->* () (#:timeout (or/c #f (>=/c 0))) any)]
   [call-soon (-> (-> any) void?)]
   [call-after (-> (>=/c 0) (-> any) (-> void?))]
-  [clipboard-text (-> (or/c #f string?))]
+  [request-clipboard-text (-> (-> (or/c #f string?) any) void?)]
   [set-clipboard-text! (-> string? void?)]
   [choose-file (->* ((or/c #f any/c) (or/c 'open 'save 'folder) (-> paths/c any))
                     (#:title (or/c #f string?) #:directory (or/c #f path-string?)
@@ -296,7 +297,7 @@
 (define (call-after ms thunk)
   (define cancel (native-host-after! (backend) ms thunk))
   (lambda () (cancel) (void)))
-(define (clipboard-text) (native-clipboard-text (backend)))
+(define (request-clipboard-text on-text) (native-request-clipboard-text (backend) on-text))
 (define (set-clipboard-text! s) (native-set-clipboard-text! (backend) s) (void))
 (define (choose-file w mode on-done #:title [title #f] #:directory [dir #f] #:name [name #f]
                      #:filters [filters '()] #:multiple? [multiple? #f])

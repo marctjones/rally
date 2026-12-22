@@ -29,6 +29,11 @@
 (define xdotool? (and x11? (find-executable-path "xdotool")))
 (define python (for/or ([p '("python3.12" "python3")]) (find-executable-path p)))
 (define (python-has? module) (and python (system (format "~a -c 'import gi; gi.require_version(\"~a\", \"2.0\") if \"~a\" == \"Atspi\" else None; from gi.repository import ~a' 2>/dev/null" python module module module))))
+(define (clipboard-now)
+  (define got 'none)
+  (native-request-clipboard-text gtk-backend (lambda (s) (set! got s)))
+  (for ([_ (in-range 60)] #:when (eq? got 'none)) (run 50))
+  got)
 (define (centre el) (define a (element-absolute-bounds el)) (values (exact-round (+ (rect-x a) (/ (rect-w a) 2))) (exact-round (+ (rect-y a) (/ (rect-h a) 2)))))
 
 (define ok? (gtk-available?))
@@ -123,7 +128,7 @@
         (check-equal? (list (root-width r) (root-height r)) '(400 260)))
       (test-case "the clipboard round-trips, and file dialogs answer a save and a cancel"
         (native-set-clipboard-text! gtk-backend "from Rally ✓") (run 100)
-        (check-equal? (native-clipboard-text gtk-backend) "from Rally ✓")
+        (check-equal? (clipboard-now) "from Rally ✓")
         (define dir (make-temporary-directory))
         (define got 'none)
         (native-window-choose-file! nw 'save (lambda (p) (set! got p)) #:title "Save notes" #:directory dir
@@ -328,7 +333,7 @@
           (define-values (x y) (centre secret))
           (sh "xdotool mousemove --window ~a ~a ~a click 1" wid3 x y) (run 300)
           (for ([k '("ctrl+a" "ctrl+c" "ctrl+x")]) (sh "xdotool key ~a" k) (run 200))
-          (check-equal? (native-clipboard-text gtk-backend) "before" "copy and cut take nothing from a password")
+          (check-equal? (clipboard-now) "before" "copy and cut take nothing from a password")
           (check-equal? (text-field-value secret) "hunter2"))
         (native-window-close! w)
         (run 300))

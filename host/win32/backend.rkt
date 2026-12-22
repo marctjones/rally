@@ -746,7 +746,7 @@
            close! request-frame! set-input-rect! set-input-enabled!
            (lambda (w mb) (unless (wwin-closed? w) (call-as-atomic (lambda () (set-window-menu-bar! (wwin-hwnd w) (wwin-menu w) mb)))))
            attach-accessibility
-           clipboard-text set-clipboard-text!
+           set-clipboard-text!
            (lambda () (start!) mode)
            choose-file! ask-choice!
            screens set-fullscreen! set-cursor!
