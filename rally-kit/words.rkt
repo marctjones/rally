@@ -43,6 +43,8 @@
    'changes "Changes" 'change "Change" 'who "Who" 'when "When" 'edit "Edit" 'you "You" 'no-changes "No changes yet"
    'undo-count "Undo ~a Changes" 'one-goes-too "1 later change builds on this one and goes with it"
    'some-go-too "~a later changes build on this one and go with it" 'in-the-way "Another change is in the way"
+   ;; a history slider: itself, its left end, and a change that undid another
+   'history "History" 'beginning "The beginning" 'undone "Undo of ~a"
    ;; an accent picker's first swatch, and a preview of a theme
    'usual "Usual" 'preview "Preview" 'an-option "An option"
    ;; a calendar; the names of months and days are here until rally/platform/locale has them (#348)

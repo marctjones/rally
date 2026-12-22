@@ -70,9 +70,8 @@
       (define (note p)
         (cond [(not p) ""]
               [(not (undoes? p)) (kit-word 'in-the-way)]
-              [else (case (length (undo-plan-dependents p))
-                      [(0) ""] [(1) (kit-word 'one-goes-too)]
-                      [else => (lambda (n) (kit-word 'some-go-too (number->string n)))])]))
+              [else (define n (length (undo-plan-dependents p)))
+                    (case n [(0) ""] [(1) (kit-word 'one-goes-too)] [else (kit-word 'some-go-too (number->string n))])]))
       (pass column #:role 'group #:name (kit-word 'changes) #:gap 8
             (list-view #:source rows #:selected chosen #:on-select choose! #:grow 1 #:name (kit-word 'changes) #:empty (kit-word 'no-changes)
                        #:columns (append (list (list (kit-word 'change) #f) (list (kit-word 'who) 110))
