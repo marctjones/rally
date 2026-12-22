@@ -16,8 +16,7 @@ Windows and Linux brought up to the Mac. Nearly all of what 0.6 listed as never 
 - Linux was tried on GNOME Shell 46 and KDE's KWin 5.27, in a virtual machine without a real screen or a graphics card. The whole test suite has
   not run on Linux with Skia.
 - The test suite passes on a Mac with the headless host, which opens no windows: 126 files, on 3981f74. Six files were left out, as in 0.6.1.
-- TO FILL IN at the release: what of the Mac suite ran again after that commit; the result of the last Windows run and its commit; and whether
-  contrast themes and animations passed there (#306), which failed in run 6.
+- TO FILL IN at the release: what of the Mac suite ran again after that commit; the result of the last Windows run and its commit.
 
 ### New
 
