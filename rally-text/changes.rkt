@@ -29,7 +29,7 @@
 ;; decorations) is mapped through each change in turn, and composition is used for text and undo.
 (require racket/list "rope.rkt" "change.rkt")
 (provide changes? changes changes-single changes-empty
-         changes-between changes-length changes-new-length changes-empty?
+         changes-between changes-alike? changes-length changes-new-length changes-empty?
          changes-apply changes-invert changes-compose changes-compose* changes-compose-undo changes-rebase
          changes-map-pos changes-touches? changes-replacements changes-sections
          prop:mapped (struct-out rep))
@@ -56,11 +56,17 @@
    (define (change-rebase a b [back #f]) (if (changes? b) (changes-rebase a b) (values #f #f)))
    (define (change-compose a b [undone #f])
      (and (changes? b) (if undone (changes-compose-undo a b undone) (changes-compose a b))))
+   (define (change-joins? a b) (and (changes? b) (changes-alike? a b)))
    (define (change-empty? c) (changes-empty? c))
    (define (change-map-selection c sel) (if (mapped? sel) ((mapped-ref sel) sel c) sel))])
 
 (define (changes-length c) (changes-len c))
 (define (changes-new-length c) (changes-new-len c))
+;; Whether both only insert or both only delete. Then their composition maps a position as the two do.
+(define (changes-alike? a b)
+  (define (only? c none?) (for/and ([s (in-vector (changes-secs c))]) (or (not (rep? s)) (none? s))))
+  (for/or ([none? (in-list (list (lambda (s) (zero? (rep-del s))) (lambda (s) (zero? (rep-ilen s)))))])
+    (and (only? a none?) (only? b none?))))
 (define (changes-empty? c) (for/and ([s (in-vector (changes-secs c))]) (not (rep? s))))
 
 ;; ---- building, with the canonical merging ---------------------------------------------------------
