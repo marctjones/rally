@@ -583,6 +583,9 @@ time, a source, a label and a group. An edit made after an undo starts a new bra
 undone one. Each node remembers the child it was last left by, so redo after an undo goes back down the same
 branch, and a caller may name another child to take a different branch.
 
+Undo brings back the selection a step began with only when the step's transaction set a selection. A program's edit
+that sets none leaves the person's caret with its characters, when it is made and when it is undone.
+
 @examples[#:eval ev
 (code:comment "two sources and two queues")
 (define assistant (undo-queue 'assistant (lambda (source) (eq? source 'assistant))))

@@ -65,6 +65,27 @@
   (key! hl #\z (shortcut-mod))
   (check-equal? (doc-string el) (string-append "mine" lines)))
 
+;; the caret of a view is the view's own: the document's selection, which a program's edit starts from, is another
+(test-case "an edit that sets no selection leaves the caret and the scroll with their characters, and so does its undo"
+  (define program (undo-queue 'program (lambda (source) (eq? source 'program))))
+  (define el (text-view (make-editor-state lines #:extensions (list (history-extension #:queues (list person-queue program))))))
+  (show el)
+  (define end (editor-state-length (text-view-document el)))
+  (text-view-select! el (- end 4) end)
+  (define top (text-view-state-top (text-view-state-of el)))
+  (check-true (positive? top))
+  (define (dispatch! f) (text-view-dispatch! el (f (text-view-document el))))
+  (define (now) (list (selection el) (text-view-state-top (text-view-state-of el))))
+  (define moved (list (cons (- end 1) (+ end 3)) (+ top 3)))
+  (dispatch! (lambda (d) (make-transaction d #:changes '((0 0 "abc")) #:annotations (list (cons source-annotation 'program)))))
+  (check-equal? (now) moved)
+  (dispatch! (lambda (d) (undo-transaction d #:queue program)))
+  (check-equal? (now) (list (cons (- end 4) end) top))
+  (dispatch! (lambda (d) (redo-transaction d #:queue program)))
+  (check-equal? (now) moved)
+  (dispatch! (lambda (d) (make-transaction d #:changes '((0 0 "x")) #:selection (selection-cursor 1))))
+  (check-equal? (now) '((1 . 1) 0) "one that sets a selection takes the caret there"))
+
 (test-case "moving by rows keeps the column, Shift extends, and the ends of the text stop it"
   (define el (text-view (text-document "a long first line\nab\nanother long line")))
   (define hl (show el))
