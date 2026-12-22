@@ -158,8 +158,11 @@
 (define-cf CFRunLoopTimerSetNextFireDate (_fun _pointer _CFTimeInterval -> _void))
 (define turn-interval 0.008)
 (define never 1e11)   ; seconds after 2001
+;; #:async-apply as above: in a turn during a drag the scheduler may wait in sleep-until-event, and the timer fires
+;; there too. give-turns does nothing then.
 (define turn-callback
-  (foreign-callback (lambda (timer info) (give-turns)) (callback-type (_fun #:atomic? #t _pointer _pointer -> _void) (void))))
+  (foreign-callback (lambda (timer info) (give-turns))
+                    (callback-type (_fun #:atomic? #t #:async-apply (lambda (f) (f)) _pointer _pointer -> _void) (void))))
 (define turn-timer (CFRunLoopTimerCreate #f never turn-interval 0 0 turn-callback #f))
 (CFRunLoopAddTimer (CFRunLoopGetMain) turn-timer kCFRunLoopCommonModes)
 

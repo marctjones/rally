@@ -275,7 +275,11 @@ An element is attached while a root holds its tree, as the window's tree or as a
 
 **Layout** (`layout.rkt`): single-pass box constraints. A parent calls `layout-child!` with constraints, gets a
 size, and calls `place-child!`; edges, not sizes, are rounded to device pixels. A cached, side-effect-free
-`intrinsic-size` serves auto tracks and leaves. Panels: `row` and `column` (one element type, `stack`, with gaps
+`intrinsic-size` serves auto tracks and leaves. Height for a width is what `layout-child!` answers under a
+bounded width. An element that can be narrower than its natural width says how narrow (`#:min-content`,
+`min-content-width`), and what would hand out more room than it has takes width back from those: a row whose
+children do not fit, a grid's auto columns, and a scroll area that goes both ways (#217). A wrapping label is the
+one built-in that has a minimum; a wrapping panel would be another (#216). Panels: `row` and `column` (one element type, `stack`, with gaps
 and `grow`; start and end, so `'rtl` reverses a row) and `grid` (pixel, auto and fractional tracks).
 
 **Themes and element styles** (`theme.rkt`, `style.rkt`, `theme/`): a theme is an immutable value of colour
@@ -518,10 +522,10 @@ them. Names follow the glossary adopted 2026-12-20.
 | `dock`, `dock-tab` | `elements/dock.rkt` | panes in splits, tab groups and side panels, from a layout value (section 11, C2) |
 | `tooltip` | `tooltip.rkt` | the root's tooltip box (layer 2, so the root can make one) |
 
-Not built, each with an issue: a number field (#212), a dialog inside the window (#215), a wrapping panel (#216),
+Not built, each with an issue: a dialog inside the window (#215), a wrapping panel (#216),
 wrapping labels (#217), choosing several rows and sorting by a heading in a list (#218, #219), and a link (#220).
 Controls: checkbox, switch and radio group
-(`controls/simple.rkt`), icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
+(`controls/simple.rkt`), number field, record form, icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
 (`controls/data-view.rkt`, `controls/place-view.rkt`; section 11, C3).
 
 Data views read protocols that hold no view state. The data is `items.rkt`'s `gen:items` (#137), a `racket/generic`
@@ -536,9 +540,41 @@ has only to post to the signal. Methods have fallbacks, so more can be added (a 
 is. The list view brings a flat list's rows up to date by what changed: the row at the top stays there and the
 selected row is found where it went, at the cost of a page of rows. A tree's rows are walked again.
 `grid-source.rkt` gives cells, labels, kinds and editability, and immutable
-`grid-selection` and `cell-edit` values the view reports; it is to move to the same items (#110). Planned: a row view
-function, so a row can hold any element (#137); rows of varying height (#138);
-`#:format`, `#:parse` and `#:validate` on `text-field` and a `record-form` helper (#139).
+`grid-selection` and `cell-edit` values the view reports; it is to move to the same items (#110). A list's `#:row (item selected?)` gives a row's element (#137): the
+list makes the rows in view its children in its layout, keeps each under its row's key while the row shows, the item
+is `equal?` and the selection is as it was, and asks again otherwise; `inputs` update the element in place, so a
+field in a row keeps its focus. The list draws the row's background, selection and chevron; events climb from the
+row's element to the list, so a press on plain content selects. A row is one node for assistive technology, named by
+the source, with what can be acted on in its element under it (`vnode`'s `#:element`). Decided with #137: the row's
+node stays the virtual one. Its id comes from the row's key, so it is the same node when the row scrolls away and
+back or its element is made again, which an element's id would not be; its name, position and selection come from the
+source and the list, the same for a row the list draws and one an element shows, so type-ahead, Find and a screen
+reader agree. The element's plain texts are left out, since the name already says them; a button or a field in the
+row is a real node under the row, focused and pressed as anywhere. Planned: choosing several rows
+(#218); rows of varying height (#138); rows that arrive over time (#153).
+
+### Forms without two-way binding (#139)
+
+A `text-field` holds a value of any kind: `#:format` gives a value's text, `#:parse` a text's value or `(invalid message)`,
+and `#:validate` says what is wrong with a value, or `#f`. The value goes one way, from the application to the field, and
+`on-change` reports only values that parse and pass, so an application's state is never half typed.
+
+- The field remembers which value its text stands for. The text stays as typed for as long as that is its value; another
+  value from outside replaces it, and leaving the field turns it into the value's own text without reporting anything.
+- A wrong text is not called wrong while it is first typed. The problem shows when the field is left or Enter is pressed, or by
+  `text-field-check!`, and goes at the keystroke that puts it right. Showing means the state `'invalid` for the theme,
+  `on-problem`, and AccessKit's `invalid` and `description` (`accessibilityHelp` on macOS).
+- `record-form` (`controls/record-form.rkt`) is a list of fields over an immutable record: a label, a getter, a functional
+  setter and an entry that makes the control. `record-field` writes getter and setter with `struct-copy`. It reports a whole new
+  record. A new kind of entry is a `form-entry`, a function, so the form knows no list of control types.
+
+### Behaviours (#143)
+
+Element types do not inherit. What several of them do with an event is a function in `behavior.rkt` (layer 3) that an
+`#:on-event` composes: `press-behavior`, `hold-behavior`, `roving-behavior`, `type-ahead-behavior`. A behaviour answers whether it
+used the event, keeps what it needs between events in the element's data, and draws nothing. The button, the lists, the dock's
+tabs and the stepper use them, so a type of an application's own acts as they do. A number field (`controls/number-field.rkt`,
+#212) is a text field with `#:on-step` and a `stepper` beside it.
 
 ## 9. Hosts
 
@@ -580,6 +616,13 @@ frame of it, at most 100 ms. No callback runs a frame or application code (#155)
 
 AppKit runs a drag of this process from inside its wait for the next event, for as long as the button is held. A wait of the
 scheduler's can give no turns, so while there is such a drag the pump does the waiting itself (`call-on-pump!`, #16).
+
+This depends on Racket CS beyond its documentation, which says that a callback runs in atomic mode and that `start-atomic` and
+`end-atomic` nest, not that a callback may end the atomic mode it was entered in. `tests/rally-turns-test.rkt` holds each Racket
+to it on every OS, with no window: 600 turns from callbacks under a C function and 600 under the OS's own loop, while other
+threads sleep, collect, raise and are called back. Tried: Racket CS 9.3 on macOS (arm64), which passes; not yet on Windows or
+Linux, nor on another version. Run it before moving to a new Racket. There is no second way to fall back to: if it fails, the
+hosts have to change (#155 describes the documented alternative).
 
 Two threads therefore make AppKit calls, though never at the same moment. What must be seen whole by the other
 (an autorelease pool, a present, an accessibility update) is atomic: `with-autorelease`.
@@ -710,7 +753,8 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
 - An action may be a check item (`#:checked?`, a boolean or a signal; `'none` is a plain command) and may have an
   icon (#156). A menu bar, a context menu and a toolbar made from one list agree: a check item in the menus,
   off or on (an unchecked toggle is a check item too, #85), a toggle in the toolbar whose state is the action's
-  signal and never the button's own, and the icon in drawn menus and on the toolbar's button.
+  signal and never the button's own, and the icon in every menu and on the toolbar's button. The native menu bars show it
+  as their system does (#189): a template image on macOS, and on Windows a bitmap in the menu's text colour.
 
 ### C1. One callback invoker (#117)
 
@@ -967,6 +1011,4 @@ The renames and the split into those modules are listed on #29.
   capability-checked host services (clipboard read, key observation outside a view's region, opening files with
   the system), with permission prompts drawn where confined views cannot draw. Rackmac's trust work (its Core 4)
   decides whether Rally needs them.
-- Row views for virtualised views (#137): `#:rows` gives virtual nodes today, and a row that holds elements will
-  need its elements' nodes instead.
 - gui-easy's operators in a later `rally/compat`, and contacting gui-easy's authors before Rally is announced.

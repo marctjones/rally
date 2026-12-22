@@ -54,7 +54,8 @@
                 (properties [value #f #:contract plain-data?] [label #f #:contract (or/c #f string?)]
                             [kind 'text #:contract (or/c 'text 'number 'check 'choice)]
                             [choices '() #:contract (listof choice-pair/c)])
-                '())
+                ;; procedures that answer, which no event's id can stand for
+                '(format parse validate on-problem on-step range))
    'list (kind list-view-type 'items #f list-own '(source columns))
    'table (kind list-view-type 'items #f
                 (append list-own (properties [columns '("") #:contract columns/c])) '(source expanded on-expand))
@@ -83,7 +84,11 @@
 
 ;; A property that holds a procedure and nothing like an arbitrary value.
 (struct anything ())
-(define (callback-property? p) (and (property-accepts? p void) (not (property-accepts? p (anything)))))
+;; Not one that computes part of the view (a list's #:row, which gives a row's element): that is no event, and
+;; a description, which holds no procedure and no element, has nothing to say of it.
+(define view-functions '(row))
+(define (callback-property? p)
+  (and (property-accepts? p void) (not (property-accepts? p (anything))) (not (memq (property-spec-name p) view-functions))))
 ;; ---- checking ---------------------------------------------------------------------------------------
 
 ;; v, when it is a description Rally can draw; else an error that says where it is wrong. The whole of

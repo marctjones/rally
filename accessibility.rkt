@@ -53,7 +53,8 @@
               (#:value (or/c #f string? real?) #:states (listof symbol?) #:bounds rect?
                #:actions semantic-actions/c #:presents any/c #:text semantic-text/c
                #:level index/c #:position index/c #:set-size index/c #:shortcut (or/c #f string?)
-               #:row-index index/c #:column-index index/c #:text-range text-range/c #:children (listof vnode?))
+               #:row-index index/c #:column-index index/c #:text-range text-range/c #:children (listof vnode?)
+               #:element (or/c #f element?))
               vnode?)]
   [vnode? (-> any/c boolean?)]
   [set-element-text-range! (-> element? text-range/c any)]
@@ -71,7 +72,7 @@
 
 (struct accessibility-node (id role name value states bounds actions extras children relations live presents text content text-bounds)
   #:transparent)
-(struct virtual-node (key semantics bounds children))
+(struct virtual-node (key semantics bounds children element))
 (define vnode? virtual-node?)
 
 (define (vnode key role name #:value [value #f] #:states [states '()] #:bounds [bounds (rect 0 0 0 0)]
@@ -79,7 +80,7 @@
                #:level [level #f] #:position [position #f]
                #:set-size [set-size #f] #:shortcut [shortcut #f]
                #:row-index [row-index #f] #:column-index [column-index #f]
-               #:text-range [text-range #f] #:children [children '()])
+               #:text-range [text-range #f] #:children [children '()] #:element [element #f])
   (virtual-node key
                 (semantics #:role role #:name name #:value value #:states states #:actions actions
                            #:presents presents #:text text
@@ -87,11 +88,11 @@
                                                   (shortcut . ,shortcut) (row-index . ,row-index)
                                                   (column-index . ,column-index)
                                                   (text-range . ,text-range))))
-                bounds children))
+                bounds children element))
 
 ;; ---- the one reading ------------------------------------------------------------------------------
 
-(define style-states '(focused checked disabled pressed))
+(define style-states '(focused checked disabled pressed invalid))
 (define (sorted-states ss) (sort (remove-duplicates ss) symbol<?))
 
 (define (element-semantics el)
@@ -174,11 +175,15 @@
   (define t (element-type el))
   (define s (element-semantics el))
   (define bounds (element-absolute-bounds el))
-  (define rows (let ([f (element-type-rows t)]) (if f (let ([on? (element-enabled? el)]) (map (lambda (v) (virtual el bounds v on?)) (f el))) '())))
+  (define vnodes (let ([f (element-type-rows t)]) (if f (f el) '())))
+  (define on? (element-enabled? el))
+  (define rows (map (lambda (v) (virtual el bounds v on?)) vnodes))
+  ;; a child that shows a row (a vnode's #:element) is under its row's node, and not a node beside the rows
+  (define in-rows (filter values (map virtual-node-element vnodes)))
   (define kids
     (if (or (element-type-merge-children? t) (element-type-exclude-children? t))
         '()
-        (append-map nodes-of (element-children el))))
+        (append-map nodes-of (filter (lambda (k) (not (memq k in-rows))) (element-children el)))))
   (accessibility-node
    (element-id el) (semantics-role s) (semantics-name s) (semantics-value s) (semantics-states s) bounds
    (if (element-focusable? el) (hash-set (semantics-actions s) 'focus #f) (semantics-actions s))
@@ -201,8 +206,16 @@
    (sorted-states (semantics-states s))
    (rect (+ (rect-x origin) (rect-x b)) (+ (rect-y origin) (rect-y b)) (rect-w b) (rect-h b))
    (if on? (semantics-actions s) (hasheq)) (semantics-extras s)
-   (for/list ([c (in-list (virtual-node-children v))]) (virtual el origin c on?))
+   (append (for/list ([c (in-list (virtual-node-children v))]) (virtual el origin c on?))
+           (let ([shown (virtual-node-element v)]) (if shown (beyond-text (nodes-of shown)) '())))
    (hasheq) #f (semantics-presents s) (semantics-text-source s) #f #f))
+
+;; The nodes under a row that its name does not already say: plain text is the row's name (the view gives it),
+;; so only what can be acted on or has a meaning of its own is a node under the row.
+(define (beyond-text nodes)
+  (for/list ([n (in-list nodes)]
+             #:unless (and (eq? (accessibility-node-role n) 'label) (null? (accessibility-node-children n))))
+    (struct-copy accessibility-node n [children (beyond-text (accessibility-node-children n))])))
 
 ;; A node for el, or its children's nodes when el is a plain container with no name.
 (define (nodes-of el)

@@ -12,7 +12,8 @@
 ;;   (turns-open?)              whether give-turns would do anything here
 ;;
 ;; Racket CS runs a callback in atomic mode, which is a count of how often it was entered: this leaves
-;; it, sleeps, and enters it again as often. Native frames must be left in the order they were entered,
+;; it, sleeps a moment, and enters it again as often. Racket's documentation does not promise that this
+;; works in a callback: tests/rally-turns-test.rkt checks it on every OS. Native frames must be left in the order they were entered,
 ;; so only one thread may ever wait on top of some, and it is the pump's: the others' foreign calls,
 ;; made during a turn, are over before the pump goes on, because each callback of theirs is atomic. An OS
 ;; loop that one of those calls starts gets no turns, since turns are shut while one is being given.
@@ -21,11 +22,6 @@
           [call-dispatching (-> (-> any) any)]
           [turns-open? (-> boolean?)]
           [give-turns (->* () (#:until (-> any/c) #:most (>=/c 0)) void?)]))
-
-;; A turn ends when the other threads all wait again. (sleep 0) would not do: with no thread ready to run it comes
-;; straight back, and the scheduler looks at whose sleep is over only as Racket code runs, which none does while the
-;; OS waits. So timers and sleeping threads stood still. A thread that never waits gets longest-turn.
-(define longest-turn 0.004)   ; seconds
 
 (define open? #f)
 (define (turns-open?) open?)
@@ -46,7 +42,9 @@
        (let leave () (when (in-atomic-mode?) (set! depth (add1 depth)) (end-atomic) (leave))))
      (lambda ()
        (let loop ()
-         (sync/timeout longest-turn (system-idle-evt))
+         ;; not (sleep 0): with no other thread ready that returns at once, before Racket looks whether a
+         ;; sleeping thread is due, so an idle program's timers would stand still
+         (sleep 0.0001)
          (unless (or (done?) (>= (current-inexact-monotonic-milliseconds) limit)) (loop))))
      (lambda ()
        (for ([_ (in-range depth)]) (start-atomic))
@@ -108,18 +106,4 @@
     (check-false inner))
   (test-case "a raise inside shuts it again"
     (check-exn exn:fail? (lambda () (call-dispatching (lambda () (error "boom")))))
-    (check-false (turns-open?)) (check-false (in-atomic-mode?)))
-  (test-case "a thread that sleeps, and one that waits with a timeout, go on while the OS waits"
-    (define os-wait
-      (if (eq? (system-type 'os) 'windows)
-          (get-ffi-obj 'Sleep (ffi-lib "kernel32") (_fun _uint32 -> _void))
-          (let ([usleep (get-ffi-obj 'usleep #f (_fun _uint32 -> _int))]) (lambda (ms) (usleep (* 1000 ms))))))
-    (define-values (slept waited) (values 0 0))
-    (define c (make-custodian))
-    (parameterize ([current-custodian c])
-      (thread (lambda () (let loop () (sleep 0.01) (set! slept (add1 slept)) (loop))))
-      (thread (lambda () (let loop () (sync/timeout 0.02 never-evt) (set! waited (add1 waited)) (loop)))))
-    (call-dispatching (lambda () (for ([_ (in-range 60)]) (os-wait 8) (give-turns))))
-    (custodian-shutdown-all c)
-    (check-true (> slept 15) (format "~a sleeps of 10 ms in half a second" slept))
-    (check-true (> waited 8) (format "~a waits of 20 ms in half a second" waited))))
+    (check-false (turns-open?)) (check-false (in-atomic-mode?))))
