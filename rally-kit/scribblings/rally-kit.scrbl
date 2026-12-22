@@ -114,6 +114,21 @@ axis. The pointer picks out the value under it, and a screen reader says them al
 @constructor-entry[(rally/rally-kit/chart progress-ring) ([value (or/c #f (real-in 0 1) signal?)])
                    element?]{How far work has come, as a ring; @racket[#f] while that is not known.}
 
+@section{While something loads}
+
+@deftogether[(@constructor-entry[(rally/rally-kit/loading loading-lines) ([n exact-positive-integer?]) element?]
+              @constructor-entry[(rally/rally-kit/loading loading-rows) ([n exact-positive-integer?]) element?])]{The outline of
+what is to come: lines of text, or rows of a list with a circle at the start. A light goes over it, but not in a theme for
+reduced motion. A screen reader hears its @racket[#:name], or that something is loading, and nothing of the shapes.
+
+@racketblock[
+(task-view folder read-letters
+           #:pending (lambda () (loading-rows 5))
+           #:done letters-list
+           #:failed (lambda (e) (text (exn-message e))))]}
+@constructor-entry[(rally/rally-kit/loading loading-shape) () element?]{One such shape, to make other outlines of. It is 12
+pixels high and as wide as there is room, unless @racket[#:height] and @racket[#:width] say otherwise.}
+
 @section{Messages and places}
 
 @constructor-entry[(rally/rally-kit/info-bar info-bar) ([message (or/c string? signal?)])
@@ -121,6 +136,24 @@ axis. The pointer picks out the value under it, and a screen reader says them al
 @racket[#:visible?], as any element does, and never takes the focus. A screen reader says it when it comes or changes: an
 error at once, the others when it has finished what it is saying. With @racket[#:on-dismiss] it has a button to close it,
 where the application makes it go; @racket[#:action] gives it another button.}
+
+@constructor-entry[(rally/rally-kit/notice-area notice-area) ([current (or/c #f notice? signal?)] [page element?])
+                   element?]{The page, and over its lower edge a short message about what was just done, with a button that takes
+it back. @racket[current] is the @racket[notice] to show, or @racket[#f]; the next one takes the place of the one shown. The
+page keeps its room and stays in use, and the focus stays where it is. A screen reader says the notice.
+
+It leaves by itself after its time, but not while the pointer or the focus is on it. Then, and when the person closes it,
+@racket[#:on-dismiss] is called, where the application sets its signal to @racket[#f]. Since it goes, what it offers has to be
+found elsewhere too, as Undo is in the Edit menu.
+
+@racketblock[
+(define said (signal #f))
+(notice-area said (letters-page)
+             #:on-dismiss (lambda () (signal-set! said #f)))
+(signal-set! said (notice "3 letters deleted" #:undo put-them-back))]}
+@deftogether[(@defproc[(notice [text string?] [#:undo undo (or/c #f (-> any)) #f] [#:time time (or/c #f (>/c 0)) 8000]) notice?]
+              @defproc[(notice? [v any/c]) boolean?])]{What a @racket[notice-area] shows. With @racket[undo] it has an Undo button,
+which closes the notice and calls it. @racket[time] is how long it stays, in milliseconds; with @racket[#f] it stays until it is closed.}
 
 @constructor-entry[(rally/rally-kit/breadcrumb breadcrumb) ([places (or/c list? signal?)])
                    element?]{The way to the place that is shown, from the outermost. Each place is a button that calls
