@@ -1157,6 +1157,11 @@ They are in section 3's table.
 
 - **What is promised.** Only the settled parts: they stay the same until the next major version. The newest parts, views
   as data and undo queues, are in the release and marked "may still change".
+  The table of it is `tools/surface.rktd` (#29): every module outside `private/` has a rule, the public module its names
+  go to and whether they are settled, or internal, with exceptions by name and the renames. `racket tools/surface.rkt
+  check` holds the table against what the modules export today, and `tests/rally-surface-test.rkt` fails when a module
+  has no rule or a public name means two things. `list` prints the names, `facades` writes the six public modules as
+  re-exports (moving aside the files whose paths they take), and `rewrite FILE ...` puts a program's requires on them.
 - **What a program requires.** `rally` for ordinary applications, and five modules more: text editors, drawing, making new
   controls, testing, and views as data. Everything else is internal.
 - **Names** stay short, without a prefix for each area. Where a short name meets another library's, the program renames

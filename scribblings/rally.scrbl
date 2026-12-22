@@ -89,8 +89,8 @@ observers of @racket[s], unless @racket[v] is the same as the value it replaces.
 @defproc[(signal-update! [s writable-signal?] [f (-> any/c any/c)]) any/c]{Stores
 @racket[(f (signal-peek s))].}
 @defproc[(signal-post! [s writable-signal?] [v any/c]) void?]{Sets @racket[s] from another thread:
-the change is queued, and the interface's thread makes every queued change, in order, as one
-transaction. The other procedures here belong to the interface's thread.}
+the change is queued, and the interface's thread makes what is queued as one transaction. Of several values posted to one
+signal before that, the last counts, so a thread may post as fast as it likes. The other procedures here belong to the interface's thread.}
 @defproc[(computed [thunk (-> any/c)] [#:name name (or/c #f symbol? string?) #f]
                    [#:equal? same? (-> any/c any/c any/c) equal?]) signal?]{A read-only signal whose
 value is @racket[(thunk)]. It depends on exactly the signals the last call read. It is lazy: a change
@@ -3607,7 +3607,8 @@ the first window opens. It does nothing on other hosts.}
 with a loop of its own: waits up to @racket[timeout] seconds for something to do, or for as long as it takes with
 @racket[#f], and does what there is.}
 @defproc[(call-soon [thunk (-> any)]) void?]{Runs @racket[thunk] at the loop's next turn. Another thread may call this,
-to have something done on the windows' thread.}
+to have something done on the windows' thread. Thunks run in the order they were given. When they take more than a few
+milliseconds, the rest wait for the turns after, so that the windows still paint and hear input.}
 @defproc[(call-after [ms (>=/c 0)] [thunk (-> any)]) (-> void?)]{Runs @racket[thunk] once, @racket[ms] milliseconds
 from now. Call the result before then to stop it.}
 @defproc[(set-event-wrapper! [wrap (-> (-> any) any)]) void?]{Has each event, timer and @racket[call-soon] thunk run
