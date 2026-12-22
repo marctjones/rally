@@ -99,7 +99,8 @@
     (define (heard _)
       (seen!)
       (invalidate! el '(measure paint accessibility))
-      (let ([tell (hash-ref (element-data el) 'data-changed #f)]) (when tell (tell))))
+      (define tell (hash-ref (element-data el) 'data-changed #f))
+      (when tell (tell)))
     (seen!)
     (link! el 'source
            (lambda ()
