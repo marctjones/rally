@@ -52,6 +52,9 @@
 (define new-alpha (get-ffi-obj 'pango_attr_foreground_alpha_new pango-lib (_locked _uint16 -> _pointer)))
 (define new-underline (get-ffi-obj 'pango_attr_underline_new pango-lib (_locked _int -> _pointer)))
 
+;; the place a character takes in the stead of its glyph; Pango copies the two rectangles, of ink and of place
+(define new-shape (get-ffi-obj 'pango_attr_shape_new pango-lib (_locked _pointer _pointer -> _pointer)))
+
 ;; The heads of two C structs, whose layout Pango's headers make public.
 (define-cstruct _attribute ([class _pointer] [start _uint] [end _uint]))
 (define-cstruct _line ([layout _pointer] [start _int] [length _int] [runs _pointer] [bits _uint]))
@@ -137,6 +140,10 @@
       (add! (new-foreground (* 257 (send ink red)) (* 257 (send ink green)) (* 257 (send ink blue))) at end)
       (define alpha (inexact->exact (round (* 65535 (send ink alpha)))))
       (when (< alpha 65535) (add! (new-alpha (max 1 alpha)) at end)))
+    (when (box-run? r)
+      (define (whole v) (inexact->exact (round (* units v))))
+      (define place (make-PangoRectangle 0 (- (whole (box-run-ascent r))) (whole (box-run-width r)) (whole (+ (box-run-ascent r) (box-run-descent r)))))
+      (add! (new-shape place place) at end))
     (when (send (styled-run-font r) get-underlined) (add! (new-underline 1) at end))
     (when (and emoji-family (for/or ([c (in-string s)]) (char=? c #\uFE0F)))
       (for ([m (in-list (regexp-match-positions* emoji-rx s))])

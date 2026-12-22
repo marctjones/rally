@@ -637,7 +637,14 @@
 ;; nothing would lay out from a boundary. element-boundary? is #t for a boundary; layout.rkt's
 ;; layout-child! sets it, and gives 'measured to an element whose tight size its parent took from a
 ;; loose layout of it (a grid's auto row).
-(define (invalidate! el kinds)
+;; 'arrange is for a change inside el that leaves its own size as it is (a text scrolled under the
+;; elements in it): el alone is laid out again when it is a boundary, else it is as 'measure.
+(define (invalidate! el kinds0)
+  (define alone? (and (memq 'arrange kinds0) (not (memq 'measure kinds0)) (eq? (element-boundary? el) #t) (element-owner (element-root el)) #t))
+  (define kinds (if alone? (remq 'arrange kinds0) kinds0))
+  (when alone?
+    (unless (flag? el 'measure) (set-element-flags! el (cons 'measure (element-flags el))))
+    ((element-owner (element-root el)) 'layout el))
   (for ([k (in-list kinds)])
     (unless (flag? el k) (set-element-flags! el (cons k (element-flags el)))))
   (define owner (element-owner (element-root el)))

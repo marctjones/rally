@@ -4,6 +4,7 @@
 ;; question about places on the screen is a function of it. A text view asks; nothing here knows an element.
 ;;
 ;;   (make-text-flow text #:theme #:font #:ink #:shaper #:width #:sources #:spacing #:cache)
+;;                                   #:view-size says how large an element shown in the text is: (inline-view -> w h)
 ;;   (flow-row-at f pos affinity)    the row that shows a position
 ;;   (flow-row-after f row)  (flow-row-before f row)      its neighbours, or #f
 ;;   (flow-caret-x f row pos affinity)  (flow-hit f row x)  (flow-spans f row from to)
@@ -25,7 +26,8 @@
 (provide
  (contract-out
   [make-text-flow (->* (text? #:shaper text-shaper? #:theme theme? #:font (is-a?/c font%) #:ink color/c)
-                       (#:width (or/c #f (>=/c 0)) #:sources (listof decoration-source/c) #:spacing (>=/c 1) #:cache flow-cache?)
+                       (#:width (or/c #f (>=/c 0)) #:sources (listof decoration-source/c) #:spacing (>=/c 1) #:cache flow-cache?
+                        #:view-size (-> inline-view? (values (>=/c 0) (>=/c 0))))
                        text-flow?)]
   [text-flow? (-> any/c boolean?)]
   [text-flow-text (-> text-flow? text?)]
@@ -40,6 +42,8 @@
   [flow-row-baseline (-> flow-row? real?)]
   [flow-row-rtl? (-> flow-row? boolean?)]
   [flow-row-look (-> flow-row? row-look?)]
+  [flow-row-boxes (-> flow-row? (listof flow-box?))]
+  [struct flow-box ([content (or/c inline-image? inline-view?)] [bounds rect?])]
   [struct row-look ([style text-style?] [gutter (listof mark?)])]
   [flow-row-at (->* (text-flow? position/c) (affinity/c) flow-row?)]
   [flow-top-row (-> text-flow? exact-nonnegative-integer? flow-row?)]
@@ -62,7 +66,7 @@
 (define cut-size 10000)
 
 ;; runs memoises what one flow has worked out: a start -> its piece, a range -> its decorations.
-(struct text-flow (text shaper theme font ink width sources spacing cache pieces ranges base))
+(struct text-flow (text shaper theme font ink width sources spacing cache view-size pieces ranges base))
 ;; Layouts by what was laid out, kept from one flow to the next: an edit makes a new flow, and nearly every piece of
 ;; it is laid out already. Two generations, so what was not used lately goes.
 (struct flow-cache ([young #:mutable] [old #:mutable]))
@@ -79,15 +83,16 @@
         v)))
 
 (define (make-text-flow text #:shaper shaper #:theme theme #:font font #:ink ink #:width [width #f] #:sources [sources '()]
-                        #:spacing [spacing 1.25] #:cache [cache (make-flow-cache)])
+                        #:spacing [spacing 1.25] #:cache [cache (make-flow-cache)]
+                        #:view-size [view-size (lambda (v) (values 16 16))])
   (define plain (car (text-layout-lines (cache-ref! cache (list 'plain shaper font)
                                                     (lambda () (lay-out-text shaper (list (styled-run "Xg" font "black"))))))))
-  (text-flow text shaper theme font ink width sources spacing cache (make-hasheqv) (make-hash) plain))
+  (text-flow text shaper theme font ink width sources spacing cache view-size (make-hasheqv) (make-hash) plain))
 
 ;; ---- styles ---------------------------------------------------------------------------------------
 
 (define (style-of f s) (cond [(not s) plain-text-style] [(symbol? s) (theme-text-style (text-flow-theme f) s)] [else s]))
-(define (flow-color f c) (if (symbol? c) (theme-color (text-flow-theme f) c) c))
+(define (flow-color f c) (parse-color (if (symbol? c) (theme-color (text-flow-theme f) c) c)))   ; gfx.rkt knows no "#RRGGBB"
 (define (font-of f st) (text-style-font (text-flow-font f) st))
 (define (ink-of f st) (let ([c (text-style-color st)]) (if c (flow-color f c) (text-flow-ink f))))
 (define (flow-style-font f s) (font-of f (style-of f s)))
@@ -134,7 +139,9 @@
 
 ;; segs: what is shown, in the text's order. next: the next piece's start, or #f at the end of the text.
 ;; joined?: the next piece goes on in the same line. shift: where the text's left edge is.
-(struct piece (start end next joined? first? layout segs paints rows look shift prefix wrap-prefix))
+(struct piece (start end next joined? first? layout segs paints rows look shift prefix wrap-prefix boxes))
+;; something shown that is no text: at a place in the shown string, from its baseline up and down
+(struct box-spot (at content width ascent height) #:transparent)
 (struct seg (kind from to shown-from shown-to) #:transparent)
 ;; what is painted with a run and is not its glyphs: a background, a line under it or through it
 (struct paint (from to style ink) #:transparent)
@@ -210,7 +217,6 @@
   (define look (if (null? looks) no-look
                    (row-look (for/fold ([s plain-text-style]) ([l (in-list looks)]) (merge-text-styles s (style-of f (line-look-style l))))
                              (append-map line-look-gutter looks))))
-  (define-values (segs runs paints) (shown f start end decorations (row-look-style look)))
   ;; the prefixes: what stands before the line's first row, and before its others
   (define (widest get) (or (for/first ([l (in-list looks)] #:unless (memv (get l) '(0 ""))) (get l)) 0))
   (define prefix (widest line-look-prefix)) (define wrap-prefix (widest line-look-wrap-prefix))
@@ -218,6 +224,7 @@
   (define w2 (prefix-width f wrap-prefix))
   (define shift (min w1 w2))
   (define width (and (text-flow-width f) (max 20 (- (text-flow-width f) shift))))
+  (define-values (segs runs paints boxes) (shown f start end decorations (row-look-style look) width))
   (define direction (line-direction t start))
   (define key (list runs width direction (- w1 w2) (text-flow-shaper f)))
   (define layout (cache-ref! (text-flow-cache f) key
@@ -237,11 +244,13 @@
       (define-values (a _a) (if (= i 0) (values start 'after) (shown->text segs start (layout-line-from ln) 'after)))
       (define-values (b _b) (cond [(= i (sub1 kept)) (values (if complete? end next) 'before)]
                                   [else (shown->text segs start (layout-line-from (list-ref lines (add1 i))) 'after)]))
-      (define h (max (layout-line-height ln) (if (= (layout-line-from ln) (layout-line-to ln)) (layout-line-height base) 0)))
-      (define full (ceiling (* h (text-flow-spacing f))))
+      (define box? (for/or ([b (in-list boxes)]) (and (<= (layout-line-from ln) (box-spot-at b)) (< (box-spot-at b) (layout-line-to ln)))))
+      (define h (max (layout-line-height ln) (if (or box? (= (layout-line-from ln) (layout-line-to ln))) (layout-line-height base) 0)))
+      ;; the spacing is of the text: a tall image is not given a share of its own height
+      (define full (ceiling (+ h (* (sub1 (text-flow-spacing f)) (if box? (layout-line-height base) h)))))
       (list i ln a b full (floor (/ (- full h) 2)))))
   (define p (piece start end next (and next (not (and complete? (after-break t end) #t))) first? layout segs paints (make-vector kept #f) look shift
-                   prefix wrap-prefix))
+                   prefix wrap-prefix boxes))
   (for ([r (in-vector rows)]) (vector-set! (piece-rows p) (car r) (apply flow-row p r)))
   p)
 (define (grapheme-end t p)
@@ -270,8 +279,8 @@
       (list->string (for/list ([c (in-string s)]) (case c [(#\return) #\u240D] [(#\u2028 #\u2029) #\u23CE] [else c])))
       s))
 
-;; -> segments, styled runs (at least one) and paints, for the text in [start, end].
-(define (shown f start end decorations line-style)
+;; -> segments, styled runs (at least one), paints and boxes, for the text in [start, end], in rows of width.
+(define (shown f start end decorations line-style width)
   (define t (text-flow-text f))
   (define str (text-ref-string t start end))
   (define units (for/list ([u (in-list (units-in f start end))]
@@ -284,17 +293,24 @@
           (lambda (a b) (or (< (decoration-from a) (decoration-from b))
                             (and (= (decoration-from a) (decoration-from b)) (eq? (decoration-side a) 'before) (eq? (decoration-side b) 'after))))))
   (define styles (style-runs f start end decorations line-style))
-  (define segs '()) (define runs '()) (define paints '()) (define at 0)
-  (define (add-run! s st)
-    (define n (string-length s)) (define ink (ink-of f st))
-    (set! runs (cons (styled-run s (font-of f st) ink) runs))
+  (define segs '()) (define runs '()) (define paints '()) (define boxes '()) (define at 0)
+  (define (add-run! s st) (add! (styled-run s (font-of f st) (ink-of f st)) st))
+  (define (add! run st)
+    (define n (string-length (styled-run-text run))) (define ink (styled-run-ink run))
+    (set! runs (cons run runs))
     (when (or (text-style-background st) (memq (text-style-underline st) '(line wavy)) (eq? (text-style-strike st) 'line))
       (set! paints (cons (paint at (+ at n) st ink) paints)))
     (set! at (+ at n)))
   (define (add-shown! kind from to spec)
     (define a at)
-    (when (and spec (not (string=? (shown-as-text spec) "")))
-      (add-run! (shown-as-text spec) (merge-text-styles line-style (style-of f (shown-as-style spec)))))
+    (when (visible? spec)
+      (define st (merge-text-styles line-style (style-of f (shown-as-style spec))))
+      (define c (shown-as-content spec))
+      (cond
+        [(string? c) (add-run! c st)]
+        [else (define-values (w ascent h) (box-place f c width))
+              (set! boxes (cons (box-spot at c w ascent h) boxes))
+              (add! (make-box-run (font-of f st) (ink-of f st) w ascent (- h ascent)) st)]))
     (set! segs (cons (seg (if (and (eq? kind 'replaced) (= a at)) 'hidden kind) from to a at) segs)))
   (define (add-text! from to)
     (define a at)
@@ -322,7 +338,21 @@
        (loop stop units extras)]))
   (values (reverse segs)
           (if (null? runs) (list (styled-run "" (font-of f line-style) (ink-of f line-style))) (reverse runs))
-          (reverse paints)))
+          (reverse paints)
+          (reverse boxes)))
+(define (visible? spec) (and spec (not (equal? (shown-as-content spec) ""))))
+;; -> width, how far it stands over the baseline, height. No wider than a row; an image keeps its proportions.
+(define (box-place f c width)
+  (cond
+    [(inline-image? c)
+     (define w (inline-image-width c)) (define h (inline-image-height c))
+     (define k (if (and width (> w width)) (/ width w) 1))
+     (values (* k w) (* k h) (* k h))]
+    [else
+     (define-values (w h) ((text-flow-view-size f) c))
+     (define ln (text-flow-base f))
+     (define up (- (layout-line-baseline ln) (layout-line-top ln)))
+     (values (max 1 (if width (min w width) w)) (+ up (/ (- h (layout-line-height ln)) 2)) (max 1 h))]))
 
 ;; The styles of [start, end): a list of (vector from to style) that covers it, each place's marks merged from the
 ;; lowest priority to the highest, and in the sources' order where that is equal.
@@ -481,6 +511,15 @@
         (cons (+ (piece-shift p) (rect-x s)) (rect-w s)))
       '()))
 
+;; What row r shows that is no text, an image or an element: where it is, from the row's left end and top.
+(struct flow-box (content bounds) #:transparent)
+(define (flow-row-boxes r)
+  (define p (flow-row-piece r)) (define ln (flow-row-line r))
+  (for/list ([b (in-list (piece-boxes p))] #:when (and (<= (layout-line-from ln) (box-spot-at b)) (< (box-spot-at b) (layout-line-to ln))))
+    (define span (shown-spans p r (box-spot-at b) (add1 (box-spot-at b))))
+    (flow-box (box-spot-content b)
+              (rect (if (pair? span) (car (car span)) 0) (- (flow-row-baseline r) (box-spot-ascent b)) (box-spot-width b) (box-spot-height b)))))
+
 ;; ---- the caret's steps ------------------------------------------------------------------------------
 
 ;; One character on in reading order. Something shown in place of text is one step; what is hidden is none, so the
@@ -500,7 +539,7 @@
           (define from (max 0 (- pos 64))) (define to (min len (+ pos 64)))
           (define s (text-ref-string t from to))
           (+ from (if forward? (grapheme-next s (- pos from)) (grapheme-previous s (- pos from))))])])))
-(define (visible-unit? u) (and (vector-ref u 2) (not (string=? "" (shown-as-text (vector-ref u 2))))))
+(define (visible-unit? u) (visible? (vector-ref u 2)))
 
 ;; One character left or right as drawn. At a line's end it goes on, in reading order, to the next line.
 (define (flow-move f pos affinity dir)
@@ -558,6 +597,10 @@
   (define prefix (if (flow-row-first? r) (piece-prefix p) (piece-wrap-prefix p)))
   (when (and (string? prefix) (not (string=? prefix ""))) (draw-flow-text! g f prefix 'dim x baseline #:right? #f))
   (draw-text-layout-line! g (piece-layout p) (flow-row-index r) (+ x (piece-shift p)) top)
+  (for ([b (in-list (flow-row-boxes r))])
+    (define c (flow-box-content b)) (define at (flow-box-bounds b))
+    (when (inline-image? c)
+      (draw-image! g (inline-image-bitmap c) (+ x (rect-x at)) (+ y (rect-y at)) #:size (cons (rect-w at) (rect-h at)))))
   (for ([pt (in-list (piece-paints p))])
     (define st (paint-style pt))
     (case (text-style-underline st)

@@ -278,7 +278,8 @@ the property's contract. A value that fails is reported and the last good one st
 property holds, if anything, through the @tech{invoker}.}
 @defproc[(invalidate! [el element?] [what (listof (or/c 'measure 'arrange 'paint 'accessibility 'style))]) any]{
 Says what changed; the next frame does that much work. @racket['measure] marks the element's
-ancestors up to the nearest relayout boundary, and @racket['paint] damages the element's bounds as far
+ancestors up to the nearest relayout boundary, @racket['arrange] lays @racket[el] alone out again when it is such a
+boundary, for a change inside it that leaves its size as it is, and @racket['paint] damages the element's bounds as far
 as the repaint boundaries around it show them (@secref["boundaries"]).}
 
 @deftogether[(@defproc[(has-state? [el element?] [state symbol?]) boolean?]
@@ -677,12 +678,37 @@ them, asked only about the lines laid out.
 value. Where several cover a character they are merged, a higher @racket[priority] winning attribute by attribute.}
 @defproc[(hide-range [from exact-nonnegative-integer?] [to exact-nonnegative-integer?]) decoration?]{Does not show a
 range. When it holds line breaks, the lines it joins are one row: a fold.}
-@defproc[(replace-range [from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [text string?]
-                        [#:style style (or/c #f symbol? text-style?) #f]) decoration?]{Shows @racket[text] in a range's
-place. The caret passes it in one step.}
-@defproc[(virtual-text [pos exact-nonnegative-integer?] [text string?] [#:style style (or/c #f symbol? text-style?) #f]
-                       [#:joins joins (or/c 'before 'after) 'before]) decoration?]{Shows a text that is not in the
+@defproc[(replace-range [from exact-nonnegative-integer?] [to exact-nonnegative-integer?]
+                        [content (or/c string? inline-image? inline-view?)]
+                        [#:style style (or/c #f symbol? text-style?) #f]) decoration?]{Shows @racket[content], a text, an
+image or an element, in a range's place. The caret passes it in one step.}
+@defproc[(virtual-text [pos exact-nonnegative-integer?] [content (or/c string? inline-image? inline-view?)] [#:style style (or/c #f symbol? text-style?) #f]
+                       [#:joins joins (or/c 'before 'after) 'before]) decoration?]{Shows something that is not in the
 document. @racket[joins] says which neighbour it stays with when something is typed at @racket[pos].}
+@deftogether[(@defproc[(inline-image [bitmap (is-a?/c bitmap%)] [#:width width (or/c #f (>/c 0)) #f]
+                                     [#:height height (or/c #f (>/c 0)) #f]) inline-image?]
+              @defproc[(inline-image? [v any/c]) boolean?]
+              @defproc[(inline-image-bitmap [i inline-image?]) (is-a?/c bitmap%)]
+              @defproc[(inline-image-width [i inline-image?]) (>/c 0)]
+              @defproc[(inline-image-height [i inline-image?]) (>/c 0)])]{A picture in a line of text, standing on the
+line. Given one of @racket[width] and @racket[height], the other keeps the picture's proportions. One wider than the
+text is made to fit.}
+@defstruct*[inline-view ([inputs (and/c inputs? inputs-key)])]{An element in a line of text, centred on it. It is given
+as @tech{inputs} with a key that no other in the view has, because a source makes its decorations again each time it is
+asked. The element is made when its row first comes into view and is a child of the view while it is there. Scrolled
+away, it is kept with its state, up to some hundreds of them. Keys go to it while it has the focus, and Tab reaches it.
+
+@examples[#:eval ev #:label "A picture in place of a range, and a field in the text:"
+(define dot (make-image 24 24))
+(fill-rounded-rect! (image-gfx dot) "teal" 0 0 24 24 12)
+(define letter
+  (text-view (text-document "A [dot] and your name: .")
+             #:decorations (decoration-set
+                            (list (replace-range 2 7 (inline-image dot))
+                                  (virtual-text 23 (inline-view (inputs text-field-type #:key 'name #:width 80 "Marie")))))))
+(define letter-window (make-headless letter #:width 300 #:height 50 #:theme light-theme))
+(headless-paint-all! letter-window)
+(headless-bitmap letter-window)]}
 @defproc[(line-decoration [pos exact-nonnegative-integer?] [#:prefix prefix (or/c string? (>=/c 0)) 0]
                           [#:wrap-prefix wrap-prefix (or/c string? (>=/c 0)) 0] [#:gutter gutter (listof gutter-mark?) '()]
                           [#:style style (or/c #f symbol? text-style?) #f]) decoration?]{For the line that holds
@@ -695,7 +721,7 @@ style, whose background fills the row.}
 @defthing[decoration-source/c contract?]{A @racket[decoration-set?] or a procedure of a text and two positions that
 returns a list of decorations.}
 @deftogether[(@defstruct*[styled ([style (or/c symbol? text-style?)] [priority real?])]
-              @defstruct*[shown-as ([text string?] [style (or/c #f symbol? text-style?)])]
+              @defstruct*[shown-as ([content (or/c string? inline-image? inline-view?)] [style (or/c #f symbol? text-style?)])]
               @defstruct*[line-look ([prefix (or/c string? (>=/c 0))] [wrap-prefix (or/c string? (>=/c 0))]
                                      [gutter (listof gutter-mark?)] [style (or/c #f symbol? text-style?)])]
               @defstruct*[mark ([column symbol?] [text string?] [style (or/c #f symbol? text-style?)])])]{What the
@@ -814,8 +840,10 @@ its decorations and a width, and answers where things are. It lays out only the 
 @defproc[(make-text-flow [text text?] [#:shaper shaper text-shaper?] [#:theme theme theme?] [#:font font (is-a?/c font%)]
                          [#:ink ink color/c] [#:width width (or/c #f (>=/c 0)) #f]
                          [#:sources sources (listof decoration-source/c) '()] [#:spacing spacing (>=/c 1) 1.25]
-                         [#:cache cache flow-cache? (make-flow-cache)]) text-flow?]{A text to be shown, wrapped to
-@racket[width] or not at all. Flows made one after another with the same @racket[cache] lay out only what changed.}
+                         [#:cache cache flow-cache? (make-flow-cache)]
+                         [#:view-size view-size (-> inline-view? (values (>=/c 0) (>=/c 0))) (lambda (v) (values 16 16))])
+         text-flow?]{A text to be shown, wrapped to
+@racket[width] or not at all. @racket[view-size] says how wide and high an element shown in it is. Flows made one after another with the same @racket[cache] lay out only what changed.}
 @deftogether[(@defproc[(text-flow? [v any/c]) boolean?] @defproc[(text-flow-text [flow text-flow?]) text?]
               @defproc[(make-flow-cache) flow-cache?] @defproc[(flow-cache? [v any/c]) boolean?])]{A flow's text, and
 the store it shares with the next ones.}
@@ -835,6 +863,9 @@ where the next one does.}
               @defstruct*[row-look ([style text-style?] [gutter (listof gutter-mark?)])])]{The parts of a row:
 the positions it holds, its size, how far down its letters stand, whether it is the first or the last of its line,
 whether its line reads from right to left, and what its line's decorations say of it.}
+@deftogether[(@defproc[(flow-row-boxes [row flow-row?]) (listof flow-box?)]
+              @defstruct*[flow-box ([content (or/c inline-image? inline-view?)] [bounds rect?])])]{The images and elements in
+a row, each with its place from the row's top and the text's left edge. @racket[draw-flow-row!] draws the images.}
 @deftogether[(@defproc[(flow-caret-x [flow text-flow?] [row flow-row?] [pos exact-nonnegative-integer?] [affinity affinity/c 'after]) real?]
               @defproc[(flow-hit [flow text-flow?] [row flow-row?] [x real?]) (values exact-nonnegative-integer? affinity/c)]
               @defproc[(flow-spans [flow text-flow?] [row flow-row?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])
@@ -1592,6 +1623,11 @@ Lays out the paragraph that @racket[runs] make up together, wrapped to @racket[w
 line is set in by @racket[indent], or the others are when it is negative.}
 @defstruct*[styled-run ([text string?] [font (is-a?/c font%)] [ink color/c])]{A piece of a paragraph. The text holds
 no line break. Runs that differ only in @racket[ink] are shaped as one, so a colour can change inside a joined word.}
+@deftogether[(@defproc[(make-box-run [font (is-a?/c font%)] [ink color/c] [width (>=/c 0)] [ascent real?] [descent real?]) box-run?]
+              @defproc[(box-run? [v any/c]) boolean?] @defproc[(box-run-width [r box-run?]) (>=/c 0)]
+              @defproc[(box-run-ascent [r box-run?]) real?] @defproc[(box-run-descent [r box-run?]) real?])]{A
+@racket[styled-run] that is only room, for something that the caller draws there. It is one character of the text, U+FFFC,
+@racket[width] wide, and goes @racket[ascent] over the baseline and @racket[descent] under it.}
 @defproc[(draw-text-layout! [g gfx?] [layout text-layout?] [x real?] [y real?]) void?]{Draws the layout with its top
 left corner at @racket[x], @racket[y]. The surface must be an image's; every host's is.}
 @defproc[(draw-text-layout-line! [g gfx?] [layout text-layout?] [line exact-nonnegative-integer?] [x real?] [y real?]) void?]{
