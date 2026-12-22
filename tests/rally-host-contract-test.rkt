@@ -8,6 +8,6 @@
 (test-case "the contract names what a host gave wrongly"
   (check-exn #rx"host-pointer" (lambda () (host-pointer 'w 'pointer-sideways 0 0 #f 0 '())))
   (check-exn #rx"host-text" (lambda () (host-text 'w 'commit #f 0 0)))
-  (define h ((backend-open-window b) "t" 100 100 void))
+  (define h ((backend-open-window b) "t" 100 100))
   (check-exn exn:fail:contract? (lambda () ((backend-window-present! b) h 'no-bitmap '())))
   (check-exn exn:fail:contract? (lambda () ((backend-window-set-menu-bar! b) h '("File")))))

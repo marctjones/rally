@@ -262,7 +262,7 @@
 
 ;; A bar that is the application's shows what the editing commands can do in the window at the front (root-edits).
 ;; Looked at after each of its frames, which every change of focus or selection asks for, and shown at the loop's
-;; next turn: a frame may be drawn inside an OS callback. A drawn bar asks its own window when a menu opens.
+;; next turn, not in the middle of a frame. A drawn bar asks its own window when a menu opens.
 (define front #f)
 (define edits (signal (hasheq)))
 (define (note-edits! w)

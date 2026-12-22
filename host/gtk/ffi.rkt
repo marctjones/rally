@@ -83,7 +83,7 @@
 (define-cstruct _GdkRectangle ([x _int] [y _int] [width _int] [height _int]))
 (define-gtk gtk_im_context_set_cursor_location (_fun _pointer _GdkRectangle-pointer -> _void))
 (define-gtk gtk_im_context_get_preedit_string
-  (_fun _pointer (s : (_ptr o _pointer)) (attrs : (_ptr o _pointer)) (cursor : (_ptr o _int))
+  (_fun _pointer (s : (_ptr o _pointer atomic-interior)) (attrs : (_ptr o _pointer atomic-interior)) (cursor : (_ptr o _int atomic-interior))
         -> _void -> (values s attrs cursor)))
 (define-gtk gtk_settings_get_default (_fun -> _pointer))
 
@@ -94,13 +94,13 @@
 (define-gtk gtk_file_dialog_set_initial_name (_fun _pointer _string/utf-8 -> _void))
 (define-gtk gtk_file_dialog_set_filters (_fun _pointer _pointer -> _void))
 (define-gtk gtk_file_dialog_open (_fun _pointer _pointer _pointer _fpointer _intptr -> _void))
-(define-gtk gtk_file_dialog_open_finish (_fun _pointer _pointer (_ptr io _pointer) -> _pointer))
+(define-gtk gtk_file_dialog_open_finish (_fun _pointer _pointer (_ptr io _pointer atomic-interior) -> _pointer))
 (define-gtk gtk_file_dialog_open_multiple (_fun _pointer _pointer _pointer _fpointer _intptr -> _void))
-(define-gtk gtk_file_dialog_open_multiple_finish (_fun _pointer _pointer (_ptr io _pointer) -> _pointer))
+(define-gtk gtk_file_dialog_open_multiple_finish (_fun _pointer _pointer (_ptr io _pointer atomic-interior) -> _pointer))
 (define-gtk gtk_file_dialog_save (_fun _pointer _pointer _pointer _fpointer _intptr -> _void))
-(define-gtk gtk_file_dialog_save_finish (_fun _pointer _pointer (_ptr io _pointer) -> _pointer))
+(define-gtk gtk_file_dialog_save_finish (_fun _pointer _pointer (_ptr io _pointer atomic-interior) -> _pointer))
 (define-gtk gtk_file_dialog_select_folder (_fun _pointer _pointer _pointer _fpointer _intptr -> _void))
-(define-gtk gtk_file_dialog_select_folder_finish (_fun _pointer _pointer (_ptr io _pointer) -> _pointer))
+(define-gtk gtk_file_dialog_select_folder_finish (_fun _pointer _pointer (_ptr io _pointer atomic-interior) -> _pointer))
 ;; GtkAlertDialog (GTK 4.10+). gtk_alert_dialog_new takes a printf format; Rally always passes "%s".
 (define-gtk gtk_alert_dialog_new (_fun #:varargs-after 1 _string/utf-8 _string/utf-8 -> _pointer))
 (define-gtk gtk_alert_dialog_set_detail (_fun _pointer _string/utf-8 -> _void))
@@ -109,7 +109,7 @@
 (define-gtk gtk_alert_dialog_set_cancel_button (_fun _pointer _int -> _void))
 (define-gtk gtk_alert_dialog_set_modal (_fun _pointer _bool -> _void))
 (define-gtk gtk_alert_dialog_choose (_fun _pointer _pointer _pointer _fpointer _intptr -> _void))
-(define-gtk gtk_alert_dialog_choose_finish (_fun _pointer _pointer (_ptr io _pointer) -> _int))
+(define-gtk gtk_alert_dialog_choose_finish (_fun _pointer _pointer (_ptr io _pointer atomic-interior) -> _int))
 (define-gtk gtk_file_filter_new (_fun -> _pointer))
 (define-gtk gtk_file_filter_set_name (_fun _pointer _string/utf-8 -> _void))
 (define-gtk gtk_file_filter_add_pattern (_fun _pointer _string -> _void))
@@ -134,12 +134,12 @@
 (define-gtk gdk_display_get_clipboard (_fun _pointer -> _pointer))
 (define-gtk gdk_clipboard_set_text (_fun _pointer _string/utf-8 -> _void))
 (define-gtk gdk_clipboard_read_text_async (_fun _pointer _pointer _fpointer _intptr -> _void))
-(define-gtk gdk_clipboard_read_text_finish (_fun _pointer _pointer (_ptr io _pointer) -> _pointer))
+(define-gtk gdk_clipboard_read_text_finish (_fun _pointer _pointer (_ptr io _pointer atomic-interior) -> _pointer))
 
 ;; ---- GIO: the desktop settings portal ------------------------------------------------------------
-(define-gio g_bus_get_sync (_fun _int _pointer (_ptr io _pointer) -> _pointer))
+(define-gio g_bus_get_sync (_fun _int _pointer (_ptr io _pointer atomic-interior) -> _pointer))
 (define-gio g_dbus_connection_call_sync
-  (_fun _pointer _string _string _string _string _pointer _pointer _int _int _pointer (_ptr io _pointer) -> _pointer))
+  (_fun _pointer _string _string _string _string _pointer _pointer _int _int _pointer (_ptr io _pointer atomic-interior) -> _pointer))
 (define-gio g_dbus_connection_signal_subscribe
   (_fun _pointer _string _string _string _string _string _int _fpointer _pointer _pointer -> _uint))
 (define-glib g_variant_new_parsed (_fun _string -> _pointer))
@@ -157,7 +157,7 @@
 (define-cairo cairo_surface_destroy (_fun _pointer -> _void))
 (define-cairo cairo_surface_flush (_fun _pointer -> _void))
 (define-cairo cairo_surface_get_device_scale
-  (_fun _pointer (x : (_ptr o _double)) (y : (_ptr o _double)) -> _void -> (values x y)))
+  (_fun _pointer (x : (_ptr o _double atomic-interior)) (y : (_ptr o _double atomic-interior)) -> _void -> (values x y)))
 (define-cairo cairo_create (_fun _pointer -> _pointer))
 (define-cairo cairo_destroy (_fun _pointer -> _void))
 (define-cairo cairo_save (_fun _pointer -> _void))

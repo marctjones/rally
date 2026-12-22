@@ -46,7 +46,7 @@
                (set! queue '())
                (for ([_ (in-list q)]) (semaphore-try-wait? sema))
                q)
-             (lambda (title w h render-now)
+             (lambda (title w h)
                (define t (twin (length wins) title w h scale0 '() '() #f #f #f 'default))
                (set! wins (append wins (list t)))
                t)
