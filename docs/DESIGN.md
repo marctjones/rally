@@ -586,7 +586,8 @@ row. "Selected", for a row's look, its `#:row` element and assistive technology,
 
 Sorting by a heading (#219) is the same division: `#:on-sort` tells a click on a heading with the direction it
 asks for, `#:sorted` says what the rows are sorted by and draws the mark, and the sorting is `items-sort` under
-the source with its order a signal. The list holds no order of its own.
+the source with its order a signal. The list holds no order of its own. The keyboard reaches a
+heading by Up from the first row (#292), and the heading is then the list's active node for assistive technology.
 
 Dragging rows (#247) is the application's to decide and the list's to locate. `#:drag-row` is asked what the
 row a press began on drags; `#:drop-row` is a `row-drop` whose `over` is asked whether a drop may go before, on
