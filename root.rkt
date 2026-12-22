@@ -311,7 +311,7 @@
                   (max 0 (min (overlay-y o) (- (root-height r) (size-h s)))))))
     (place-child! el x y)
     (define b (element-bounds el))
-    (unless (equal? b (hash-ref (element-data el) 'placed #f))
+    (unless (equal? b (element-datum el 'placed #f))
       (hash-set! (element-data el) 'placed b)
       (set-root-damage! r (cons b (root-damage r)))))
   (settle! r)            ; what the overlays' layout left
@@ -465,7 +465,7 @@
 ;; as written are one chord ('meta and 'control outside macOS), the one written without 'meta is the one meant.
 (define (bindings-by-chord target keys)
   (define os (current-key-os))
-  (define kept (hash-ref (element-data target) chords-key #f))
+  (define kept (element-datum target chords-key #f))
   (cond
     [(and kept (eq? (vector-ref kept 0) keys) (eq? (vector-ref kept 1) os)) (vector-ref kept 2)]
     [else
@@ -618,7 +618,7 @@
   (filter (lambda (k) (and (element-focusable? k) (element-visible? k))) (element-descendants g)))
 (define (roving-current g)
   (define its (roving-items g))
-  (define last-one (hash-ref (element-data g) 'roving-current #f))
+  (define last-one (element-datum g 'roving-current #f))
   (if (and last-one (memq last-one its)) last-one (and (pair? its) (car its))))
 (define (roving-group el)
   (for/first ([a (in-list (element-ancestors el))] #:when (property a 'roving)) a))
@@ -704,7 +704,7 @@
 
 (define (root-caret-rect r)
   (define f (still-in r (root-focus r)))
-  (define c (and f (hash-ref (element-data f) 'caret-rect #f)))
+  (define c (and f (element-datum f 'caret-rect #f)))
   (and c (let ([a (element-absolute-bounds f)])
            (rect (+ (rect-x a) (rect-x c)) (+ (rect-y a) (rect-y c)) (rect-w c) (rect-h c)))))
 
