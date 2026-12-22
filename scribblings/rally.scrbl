@@ -3219,8 +3219,8 @@ gives @racket[#f].
 the index @racket[screen] of @racket[(screens)], the main one by default. @racket[#f] for one of them is the middle. With
 none of the three, a window with an owner opens over the owner's middle, and another where the system puts it.
 @racket[placement], from @racket[window-placement], wins over them and over the size. A window that is told where to open
-is brought wholly into what bars and docks leave free of the display, and gets smaller if it must. Wayland lets no program
-place a window, so on GNOME only the size and the state count.
+is brought wholly into what bars and docks leave free of the display, and gets smaller if it must. GTK 4 lets no program
+place a window, on X11 or Wayland, so on Linux only the size and the state count.
 
 @racket[min-width] and @racket[min-height] are the smallest size that the person can give the content;
 @racket[resizable?] says whether the person can resize the window at all. @racket[icon] is the window's icon on Windows. macOS

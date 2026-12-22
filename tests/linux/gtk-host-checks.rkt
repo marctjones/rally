@@ -118,6 +118,8 @@
      [(not xdotool?) (skip "pointer and keys: xdotool is not installed (or this is Wayland)")]
      [else
       (define wid (sh "xdotool search --name 'Rally GTK checks' | head -1"))
+      ;; Xvfb has no window manager: the windows opened and closed above leave the keyboard with no window
+      (sh "xdotool windowfocus ~a" wid) (run 300)
       (test-case "real pointer and key events reach the tree"
         (define-values (bx by) (centre ok))
         (sh "xdotool mousemove --window ~a ~a ~a click 1" wid bx by) (run 300)
