@@ -3051,10 +3051,10 @@ never pays for them.}
                      [rtl? boolean?])]{One character as the reader sees it, which may be several in the string.}
 
 @defstruct*[text-shaper ([name symbol?] [shape procedure?] [draw procedure?])]{A @tech{text shaper}. @racket[shape] takes the runs, the width or
-@racket[#f], the direction, the indent and whether all runs have one ink, and returns three values: whether the paragraph reads from right to left, its lines with
+@racket[#f], the direction and the indent, and returns three values: whether the paragraph reads from right to left, its lines with
 the font's glyph clusters, and a handle of its own. @racket[draw] takes a surface, that handle, @racket[#f] and the
 place of the layout's top left corner, or a line's number and the left end of its baseline, and then the runs' one ink, an @racket[rgba], or @racket[#f]. A handle
-need not hold an ink that all runs share. @racket[lay-out-text] turns glyph clusters into characters.}
+holds no ink that all runs share: the runs it is given then have the ink @racket[#f]. @racket[lay-out-text] turns glyph clusters into characters.}
 
 @subsection{The shared look: the public part}
 @declare-exporting[rally/draw]

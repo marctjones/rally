@@ -67,11 +67,10 @@
 (define (without-common-start a b)
   (if (and (pair? a) (pair? b) (same? (car a) (car b))) (without-common-start (cdr a) (cdr b)) (values a b)))
 
-;; Whether two operations draw the same. One that draws by a procedure says what it draws beside it.
+;; Whether two operations draw the same.
 (define (same? p q)
   (match* (p q)
     [(_ _) #:when (eq? p q) #t]
-    [((vector 'drawn a _) (vector 'drawn b _)) (equal? a b)]
     [((vector 'clip x y w h a) (vector 'clip x y w h b)) (same-list? a b)]
     [((vector 'opacity o x y w h a) (vector 'opacity o x y w h b)) (same-list? a b)]
     [((vector 'translate x y a) (vector 'translate x y b)) (same-list? a b)]

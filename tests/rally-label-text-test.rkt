@@ -2,7 +2,7 @@
 ;; One text path (rally #164): labels, list rows, menus and menu titles are text layouts, as a text field's
 ;; text is, so Arabic is joined and an emoji is one character in every control. What a control draws is read
 ;; from its display list; pixels are read once, to show that what is drawn is as wide as the layout says.
-(require rackunit racket/class racket/list racket/string
+(require rackunit racket/class racket/list racket/match racket/string
          (rename-in "../font.rkt" [font new-font]) "../geom.rkt" "../gfx.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../look.rkt" "../controls/base.rkt" "../text-layout.rkt" "../pango-text.rkt"
          "../private/display-list.rkt" "../item-source.rkt" "../menu-bar.rkt" "../theme.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../elements/list-view.rkt" "../elements/menu-strip.rkt"
@@ -21,8 +21,8 @@
   (append*
    (for/list ([op (in-list ops)])
      (case (car op)
-       [(drawn) (define what (cadr op))
-                (list (list (string-append* (map car (car (cadr what)))) (caddr what) (cadddr what)))]
+       [(text) (match-define (list _ (list runs _ ...) _ x y _) op)
+               (list (list (string-append* (map car runs)) x y))]
        [(clip translate) (texts-drawn (last op))]
        [else '()]))))
 (define (drawn-strings el) (map car (texts-drawn (element-display-list el))))
@@ -193,8 +193,8 @@
   (draw-text-layout-line! r l 1 4 5)
   (define ops (recorded r))
   (check-equal? (length ops) 1)
-  (check-equal? (vector-ref (car ops) 0) 'drawn)
-  (check-equal? (car (vector-ref (car ops) 1)) 'text-layout-line)
+  (check-equal? (vector-ref (car ops) 0) 'text)
+  (check-equal? (vector-ref (car ops) 2) 1)
   (check-true (for/or ([b (in-bytes direct)]) (< b 100)) "the line was drawn")
   (check-equal? (shot (lambda (g) (replay! g ops))) direct)
   (check-not-equal? (shot (lambda (g) (draw-text-layout-line! g l 0 4 5))) direct "another line is other pixels"))

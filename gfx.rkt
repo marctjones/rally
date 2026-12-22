@@ -15,8 +15,7 @@
 ;;   shadows    draw-shadow!
 ;;   clipping   call-with-clip  call-with-translation
 ;;   groups     call-with-opacity
-;;   text       none here: a text shaper draws it (text-layout.rkt), onto the image gfx-bitmap-target names, or in
-;;              paths and images where there is none (a printer, a PDF)
+;;   text       draw-shaped-text!  what text-layout.rkt draws a paragraph with
 ;;
 ;; Every drawing call is stateless: it names its own color, width and font, so no call depends on
 ;; what an earlier one left behind. The one exception is the smoothing mode. An image's surface starts
@@ -29,8 +28,8 @@
 ;;
 ;; For Rally's own modules, not its programs: a surface over a racket/draw dc<%> (->gfx) or bitmap% (image-gfx,
 ;; make-image), and the image behind one (gfx-bitmap-target). Requires racket/draw only, never racket/gui.
-(require racket/class racket/draw racket/contract/base racket/file racket/math racket/port (only-in "color.rkt" color/c parse-color rgba-alpha) "geom.rkt" "paint.rkt" "path.rkt" "picture.rkt"
-         (only-in (submod "picture.rkt" stored) picture-at-scale) "private/draw-objects.rkt" "private/shadow-tile.rkt" "private/surface-bitmap.rkt")
+(require racket/class racket/draw racket/contract/base racket/file racket/math racket/port (only-in "color.rkt" color/c parse-color rgba? rgba-alpha) "geom.rkt" "paint.rkt" "path.rkt" "picture.rkt"
+         (only-in (submod "picture.rkt" stored) picture-at-scale) "private/draw-objects.rkt" "private/shadow-tile.rkt" "private/shaped-text.rkt" "private/surface-bitmap.rkt")
 (define dim/c (and/c real? (not/c negative?)))
 (define image/c (is-a?/c bitmap%))
 (provide
@@ -400,7 +399,7 @@
 ;;   #(fill-rect color x y w h)              #(fill-rounded-rect color x y w h radius)
 ;;   #(stroke-line color width x0 y0 x1 y1)  #(stroke-rect color width x y w h)
 ;;   #(stroke-rounded-rect color width x y w h radius)
-;;   #(fill-path color path dx dy)           #(drawn what draw), see draw-or-record!
+;;   #(fill-path color path dx dy)           #(text shaped line x y ink), see draw-shaped-text!
 ;;   #(image image x y part size)            #(image-scaled image x y w h)
 ;;   #(smoothing mode)                       #(shadow shadows x y w h radius)
 ;;   #(clip x y w h list)                    #(translate dx dy list)
@@ -426,14 +425,13 @@
     [recording-gfx (-> gfx? gfx?)]
     [recorded (-> gfx? list?)]
     [replay! (->* (gfx? list?) (#:within (or/c #f rect?)) void?)]
-    [draw-or-record! (-> gfx? any/c (-> gfx? any) void?)]))
-  ;; For drawing that goes past this module's calls (a text shaper's, straight onto the image): on a surface
-  ;; that draws, draws now; on one that records, becomes one operation that draws when replayed. `what` says
-  ;; what it is to a reader of the list; it is not drawn from.
-  (define (draw-or-record! g what draw)
+    [draw-shaped-text! (-> gfx? shaped-text? (or/c #f exact-nonnegative-integer?) real? real? (or/c #f rgba?) void?)]))
+  ;; Draws shaped text with its top left at x, y, or one line of it, by its number, with the left end of its baseline
+  ;; there. ink: the colour of its runs that have none of their own.
+  (define (draw-shaped-text! g text line x y ink)
     (if (gfx-ops g)
-        (record! g (vector 'drawn what draw))
-        (void (draw g))))
+        (record! g (vector 'text text line x y ink))
+        (void ((shaped-text-draw text) g (shaped-text-handle text) line x y ink))))
   ;; A surface that records, measuring as `over` does.
   (define (recording-gfx over) (gfx (gfx-dc over) #f '()))
   ;; What it has recorded, oldest first.
@@ -453,7 +451,7 @@
         [(image) (draw-image! g (at 1) (at 2) (at 3) #:part (at 4) #:size (at 5))]
         [(image-scaled) (draw-image-scaled! g (at 1) (at 2) (at 3) (at 4) (at 5))]
         [(smoothing) (gfx-set-smoothing! g (at 1))]
-        [(drawn) (void ((at 2) g))]
+        [(text) (draw-shaped-text! g (at 1) (at 2) (at 3) (at 4) (at 5))]
         [(shadow) (draw-shadow! g (at 1) (at 2) (at 3) (at 4) (at 5) (at 6))]
         [(opacity)
          (define all (rect (at 2) (at 3) (at 4) (at 5)))

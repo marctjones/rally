@@ -67,8 +67,8 @@
   (define b (button "Save"))
   (define hl (make-headless (column #:padding 8 b) #:theme light-theme))
   (define ops (element-display-list (car (element-children b))))    ; the label
-  (check-equal? (map car ops) '(drawn))
-  (check-equal? (car (caaadr (cadr (car ops)))) "Save" "a text layout of one run, the label's text")
+  (check-equal? (map car ops) '(text))
+  (check-equal? (car (caaadr (car ops))) "Save" "a text layout of one run, the label's text")
   (check-not-false (memq 'fill-rounded-rect (map car (element-display-list b))) "the button's box"))
 
 (test-case "a clean element is replayed: damage over it runs no painter, and the pixels are the same"
@@ -178,7 +178,7 @@
   (define el (words))
   (define hl (make-headless el #:width 60 #:height 30 #:theme light-theme))
   (headless-frame! hl)
-  (check-equal? (element-kept-display-list el) `((fill-rect "white" 0 0 60 30) (drawn (text-layout ((("Agj" ,(list 'font (car (font-families font)) (font-size font) (font-weight font)) "black")) #f auto 0) 4 3) draw)))
+  (check-equal? (element-kept-display-list el) `((fill-rect "white" 0 0 60 30) (text ((("Agj" ,(list 'font (car (font-families font)) (font-size font) (font-weight font)) #f)) #f auto 0) #f 4 3 "#000000")))
   (define first-pixels (pixels hl))
   (check-true (for/or ([b (in-bytes first-pixels)]) (< b 100)) "the text was drawn")
   (headless-paint-all! hl)

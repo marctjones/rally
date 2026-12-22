@@ -447,6 +447,9 @@ keys are pure functions over that data, so they are right in any script and agre
 - What needs a font engine is a `text-shaper` value: a function that gives the clusters of each line, and one that
   draws them. `pango-text.rkt` is the only one, over the Pango that `racket/draw` loads (Marc, 2026-12-20: Pango
   through the foreign interface). `current-text-shaper` holds it, so another host can bring CoreText or Skia.
+- In a display list a text is one operation: the shaped text, a line's number or `#f`, a place and an ink. Shaped text
+  (`private/shaped-text.rkt`) is equal to another made from the same runs, width, direction and indent, so lists are
+  compared as data. It holds no colour that all its runs share; the operation does, so a new colour shapes nothing again.
 - A layout is drawn by the shaper that measured it, straight onto the image. `racket/draw`'s own text drawing picks
   other fallback fonts and does not say where its glyphs went. On a surface that is not an image, a printer's or a
   PDF's, whose Cairo context `racket/draw` does not give out, the layout's own glyphs are filled as outlines, and
