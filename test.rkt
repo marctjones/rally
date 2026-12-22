@@ -7,6 +7,7 @@
  (only-in "host/application.rkt" headless-open-files!)
  (only-in "host/global-keys.rkt" headless-global-key!)
  (only-in "host/headless.rkt" headless-click! headless-down! headless-frame! headless-frames headless-key! headless-move! headless-paint-all! headless-picture headless-resize! headless-right-click! headless-root headless-tick! headless-up! headless? make-headless)
+ (only-in "host/notifications.rkt" headless-click-notification! headless-notifications)
  (only-in "host/print.rkt" current-print-answer)
  (only-in "host/window.rkt" current-choice-answer current-file-choice current-host-loop headless-activate! headless-close-box! headless-control headless-window-key! headless-window-type! run-host-step! wait-for-answer window-menu-strip window-run-frame!)
  (only-in "input.rkt" call-with-clipboard-text clipboard clipboard-read clipboard-write clipboard? copy-to-clipboard! current-clipboard device/c edit-event edit-event-time edit-event-type edit-event? event-at event-mods event-time event-type event-x event-y event? focus-event focus-event-type focus-event? gesture-event gesture-event-angle gesture-event-direction gesture-event-mods gesture-event-phase gesture-event-scale gesture-event-time gesture-event-type gesture-event-x gesture-event-y gesture-event? gesture-phase/c gesture-type/c key-event key-event-key key-event-mods key-event-time key-event-type key-event? make-edit-event make-focus-event make-gesture-event make-key-event make-pointer-event make-text-event make-wheel-event memory-clipboard mod? pointer-event pointer-event-button pointer-event-clicks pointer-event-device pointer-event-id pointer-event-mods pointer-event-pressure pointer-event-time pointer-event-type pointer-event-x pointer-event-y pointer-event? pressure/c set-system-clipboard! shortcut-mod shortcut? swipe-direction/c text-event text-event-length text-event-start text-event-text text-event-time text-event-type text-event? wheel-event wheel-event-dx wheel-event-dy wheel-event-mods wheel-event-phase wheel-event-time wheel-event-x wheel-event-y wheel-event? wheel-notch wheel-phase/c wheel-step)
@@ -115,6 +116,7 @@
  handle?
  headless-activate!
  headless-click!
+ headless-click-notification!
  headless-close-box!
  headless-control
  headless-down!
@@ -123,6 +125,7 @@
  headless-global-key!
  headless-key!
  headless-move!
+ headless-notifications
  headless-open-files!
  headless-paint-all!
  headless-picture

@@ -74,33 +74,6 @@ which calls @racket[open] with the chosen one. Nothing shows while there are non
 @defproc[(headless-open-files! [files (listof path-string?)] [#:links links (listof string?) '()]) void?]{The desktop hands the running
 application files and links.}
 
-@section[#:tag "global-keys"]{Shortcuts from other programs}
-@declare-exporting[rally]
-@margin-note{Everything here may still change before the first stable release.}
-
-@racketblock[
-(global-key! '(meta shift #\n) (action 'capture "New Note" #:run capture-note))]
-
-@defproc[(global-key! [key any/c] [action action?]) boolean?]{Runs @racket[action] when the person presses @racket[key] in any
-program, also while this one has no window (see @racket[#:stay?] of @racket[run-application]). The key is written as in
-@racket[action], and must be one that types no text: a function key, or a key with a modifier besides Shift. Given again, it
-gets the new action. To be called on the @tech{interface thread}.
-
-The result is @racket[#f] when the system has no global shortcuts, or on Windows when another program has the key. On macOS two programs may
-have the same key, and both hear it. On Linux @racket[#t] says only that the desktop has been asked: it shows the person the
-shortcut with the action's title, and they may choose another key or none. It knows the program by its @racket[#:id], which must be
-that of an installed @filepath{.desktop} file.}
-@defproc[(remove-global-key! [key any/c]) void?]{Gives the key back.}
-@defproc[(host-offers? [service symbol?]) boolean?]{Whether this desktop has a service that not all have:
-@racket['global-keys]. It starts the window system, and is to be called on the @tech{interface thread}.}
-
-@subsection[#:style 'unnumbered]{Global shortcuts, from @racketmodname[rally/test]}
-@declare-exporting[rally/test]
-@margin-note{Everything here may still change before the first stable release.}
-
-@defproc[(headless-global-key! [key any/c]) boolean?]{The person presses @racket[key] in another program. The result is whether this program
-has it.}
-
 @section[#:tag "documents"]{Documents}
 @declare-exporting[rally]
 @margin-note{Everything here may still change before the first stable release.}
