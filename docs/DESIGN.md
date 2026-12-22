@@ -573,13 +573,14 @@ Two threads therefore make AppKit calls, though never at the same moment. What m
 
 **Frame pacing.** `host/native/frame-clock.rkt` decides when a window that asked for a frame gets it: the first after a pause at
 once, the next at the display's tick, or after 100 ms when the display does not tick. On Windows an OS thread waits for the compositor
-(`DwmFlush`) and posts the tick as a message; Cocoa does not use the clock yet (#74).
+(`DwmFlush`) and posts the tick as a message. On macOS each window has a clock, and a display link of its view, which follows the
+display the window is on and is paused while no frame is wanted (macOS 14 and later; before, the clock goes by time) (#74).
 
 **Dialogs on Windows** are calls that return when the person has answered, so each runs on an OS thread of its own, which makes
 only foreign calls and posts a message at its end (`host/win32/dialogs.rkt`). Its COM calls, for the folder dialog, go through
 `host/win32/com.rkt`: `ffi/unsafe/com` keeps objects with custodians, which such a thread has not.
 
-Known gaps: frame pacing on Cocoa (#74); the Windows loops, dialogs and pacing above have not run on a Windows machine since they
+Known gaps: the Windows loops, dialogs and pacing above have not run on a Windows machine since they
 were rewritten (#54).
 
 **Packaged programs.** A program that uses Rally is packaged with `raco exe` and `raco distribute`
