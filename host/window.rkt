@@ -26,8 +26,11 @@
 ;;   (current-host) -> 'cocoa, 'gtk, 'win32 or 'headless
 ;;   (set-event-wrapper! wrap)   each event, call-soon thunk, timer and tick runs as (wrap thunk): an
 ;;       application runs them outside whatever it was doing when it entered the loop (rackmac: a command)
-;;   (open-window tree #:title #:width #:height #:theme #:follow-appearance #:on-close #:on-activate #:menu-bar?) -> a window
+;;   (open-window tree #:title #:width #:height #:theme #:follow-appearance #:can-close? #:on-close #:on-activate #:menu-bar?)
+;;       -> a window
 ;;       #:follow-appearance: ('light or 'dark -> theme); the window follows the desktop's mode
+;;       #:can-close?: a thunk asked when the person closes the window (close box, Command-W, Quit). On
+;;       #f, or when it raises, the window stays; the program may ask (ask-choice) and window-close! it
 ;;       #:on-close: a thunk run once, on the host's thread, when the person closes the window
 ;;       (close box, Command-W, Quit), before it closes; window-close! does not run it
 ;;       #:on-activate: (on? -> any), on the host's thread: #t when the window becomes the key window
@@ -87,7 +90,7 @@
   [window-set-fullscreen! (->* (any/c boolean?) (#:screen exact-nonnegative-integer?) void?)]
   [current-host (-> (or/c 'cocoa 'gtk 'win32 'headless))]
   [open-window (->* (element?) (#:title string? #:width size/c #:height size/c #:theme any/c
-                                #:follow-appearance (or/c #f (-> mode/c any/c)) #:on-close (-> any)
+                                #:follow-appearance (or/c #f (-> mode/c any/c)) #:can-close? (-> any/c) #:on-close (-> any)
                                 #:on-activate (-> boolean? any) #:menu-bar? boolean?)
                     any/c)]
   [window-root (-> any/c root?)]
@@ -228,11 +231,12 @@
 (define frames (make-weak-hasheq))
 
 (define (open-window tree #:title [title ""] #:width [width 480] #:height [height 320] #:theme [theme #f]
-                     #:follow-appearance [follow #f] #:on-close [on-close void] #:on-activate [on-activate void]
+                     #:follow-appearance [follow #f] #:can-close? [can-close? (lambda () #t)]
+                     #:on-close [on-close void] #:on-activate [on-activate void]
                      #:menu-bar? [bar? #t])
   (define frame (and bar? (draws-menu-bar?) (menu-bar-frame tree #:bar current-bar)))
   (define w (open-native-window (backend) (or frame tree) #:title title #:width width #:height height
-                                #:theme theme #:follow-appearance follow #:on-close on-close
+                                #:theme theme #:follow-appearance follow #:can-close? can-close? #:on-close on-close
                                 #:on-activate on-activate))
   (cond [frame (hash-set! frames w frame)]
         [(and current-bar (not (draws-menu-bar?))) (set-bar! w current-bar)])
