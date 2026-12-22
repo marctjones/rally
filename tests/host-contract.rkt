@@ -18,7 +18,7 @@
       (sync/timeout 0.02 ((backend-event-evt b)))
       (define es (append seen ((backend-pump! b))))
       (if (or (ormap wanted? es) (zero? left)) es (loop es (sub1 left)))))
-  (define h ((backend-open-window b) "Contract" 200 120 void))
+  (define h ((backend-open-window b) "Contract" 200 120))
   (define (frame? e) (and (host-frame? e) (eq? (host-frame-window e) h)))
 
   (test-case (string-append label ": a window has a size and a scale from the start")

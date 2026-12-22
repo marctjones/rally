@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The Cocoa host's foreign definitions (layer 8, macOS only): the AppKit, Foundation, Core
 ;; Foundation and Core Graphics entry points the host uses, the geometry structs, NSString
-;; conversion, an autorelease pool form, and macOS's virtual key codes as Rally's key names.
+;; conversion, an autorelease pool form (atomic), and macOS's virtual key codes as Rally's key names.
 ;; Instantiating this module opens the frameworks, so only the Cocoa host requires it, and only
 ;; host/select.rkt loads that, on macOS. It requires nothing of racket/gui.
 ;;
@@ -11,7 +11,7 @@
 ;;       a name: an unguarded one is a syntax error
 ;;   (completion-block proc)   a block for a completion handler that takes an integer: (proc n). The
 ;;       block, and what it needs, live until it has run once
-(require ffi/unsafe ffi/unsafe/objc ffi/unsafe/define "../native/callback.rkt" (for-syntax racket/base))
+(require ffi/unsafe ffi/unsafe/atomic ffi/unsafe/objc ffi/unsafe/define "../native/callback.rkt" (for-syntax racket/base))
 (provide (except-out (all-from-out ffi/unsafe/objc) define-objc-class objc-block)
          guarded define-callback-class completion-block
          define-appkit define-foundation define-cf define-cg
@@ -49,9 +49,14 @@
                                    (tellv o autorelease) o)))
               ns->string))
 
-(define-syntax-rule (with-autorelease body ...)
-  (let ([pool (tell (tell NSAutoreleasePool alloc) init)])
-    (begin0 (let () body ...) (tellv pool release))))
+;; Atomic: pools are a stack of the OS thread's, and the pump's thread and the driver's both open them
+;; (app.rkt), so a switch between the two inside one would close the other's. The body must not block.
+(define-syntax-rule (with-autorelease body ...) (call-with-autorelease (lambda () body ...)))
+(define (call-with-autorelease thunk)
+  (define pool #f)
+  (dynamic-wind (lambda () (start-atomic) (set! pool (tell (tell NSAutoreleasePool alloc) init)))
+                thunk
+                (lambda () (tellv pool release) (end-atomic))))
 (define (retain o) (when o (tellv o retain)) o)
 (define (release o) (when o (tellv o release)))
 
