@@ -13,11 +13,17 @@
 ;;            (control 'fullscreen h) the index of the screen h fills, or #f
 ;;            (control 'cursor h)     the pointer's shape over h
 ;;            (control 'appearance! look)  the desktop's look (system-look.rkt) becomes this one
+;;            (control 'options h)    the window-options it was opened with
+;;            (control 'move! h x y [screen])  the person moves it: its corner in a display, the one it is in by default
+;;            (control 'maximize! h on?)       the person maximizes it, or puts it back
+;;            (control 'front)        the window that was opened, or brought to the front, last and is open still
+;;   A window has no frame, and one with no place opens in the middle of the first display. 'resize! keeps to the
+;;   smallest size, as a person's resizing does.
 ;;   #:screens: the displays (screens answers them); default one 1440 x 900 display
 ;;   current-file-choice: what a file dialog answers, a procedure
 ;;       (mode title directory name filters multiple? -> (listof path-string) or #f); default: cancelled
 ;;   current-choice-answer: what an alert answers, (message buttons -> index or #f); default: dismissed
-(require racket/contract/base racket/list "../../system-look.rkt" "backend.rkt")
+(require racket/contract/base racket/list "backend.rkt" "placement.rkt" "../../geom.rkt" "../../system-look.rkt")
 (define current-file-choice (make-parameter (lambda (mode title dir name filters multiple?) #f)))
 (define current-choice-answer (make-parameter (lambda (message buttons) #f)))
 (provide current-file-choice current-choice-answer
@@ -27,17 +33,40 @@
                                   (values backend? procedure?))]))
 
 (struct twin (id [title #:mutable] [w #:mutable] [h #:mutable] [scale #:mutable] [presents #:mutable]
-              [updates #:mutable] [closed? #:mutable] [fullscreen #:mutable] [restore #:mutable] [cursor #:mutable]) #:transparent)
+              [updates #:mutable] [closed? #:mutable] [fullscreen #:mutable] [restore #:mutable] [cursor #:mutable]
+              options [x #:mutable] [y #:mutable] [screen #:mutable] [maximized? #:mutable]) #:transparent)
 
 ;; The newest records only, so a long test holds no growing history.
 (define (keep-recent l) (if (> (length l) 64) (take l 64) l))
 
 (define (make-test-backend #:scale [scale0 1] #:appearance [look (make-system-look)] #:accessibility? [a11y? #t]
-                           #:screens [screens (list (host-screen 0 0 1440 900 scale0))])
+                           #:screens [screens (list (host-screen 0 0 1440 900 scale0 (rect 0 0 1440 900)))])
   (define queue '())
   (define sema (make-semaphore 0))
   (define wins '())
   (define clip #f)
+  (define order '())   ; the windows, the one in front first
+  (define (fitted o)
+    (define-values (w h) (values (window-options-width o) (window-options-height o)))
+    (define work (host-screen-work (list-ref screens (or (window-options-screen o) 0))))
+    (define-values (x y w1 h1) (fit-window (window-options-x o) (window-options-y o) w h work
+                                           #:min-width (window-options-min-width o) #:min-height (window-options-min-height o)))
+    (if (window-options-place? o) (values x y w1 h1) (values x y w h)))
+  ;; the window's size from now on; what it was is what it goes back to
+  (define (fill! t w h)
+    (unless (twin-restore t) (set-twin-restore! t (cons (twin-w t) (twin-h t))))
+    (set-twin-w! t w) (set-twin-h! t h)
+    (post! (host-resize t w h (twin-scale t))))
+  (define (go-back! t)
+    (define size (twin-restore t))
+    (set-twin-restore! t #f)
+    (set-twin-w! t (car size)) (set-twin-h! t (cdr size))
+    (post! (host-resize t (car size) (cdr size) (twin-scale t))))
+  (define (maximize! t on?)
+    (define work (host-screen-work (list-ref screens (twin-screen t))))
+    (unless (eq? on? (twin-maximized? t))
+      (set-twin-maximized?! t on?)
+      (if on? (fill! t (rect-w work) (rect-h work)) (go-back! t))))
   (define (post! e) (set! queue (append queue (list e))) (semaphore-post sema))
   (define b
     (backend 'test void
@@ -47,9 +76,13 @@
                (set! queue '())
                (for ([_ (in-list q)]) (semaphore-try-wait? sema))
                q)
-             (lambda (title w h)
-               (define t (twin (length wins) title w h scale0 '() '() #f #f #f 'default))
+             (lambda (o)
+               (define-values (x y w h) (fitted o))
+               (define t (twin (length wins) (window-options-title o) w h scale0 '() '() #f #f #f 'default
+                               o x y (or (window-options-screen o) 0) #f))
                (set! wins (append wins (list t)))
+               (set! order (cons t order))
+               (when (window-options-maximized? o) (maximize! t #t))
                t)
              (lambda (t bm damage) (set-twin-presents! t (keep-recent (cons (list bm damage) (twin-presents t)))))
              (lambda (t) (values (twin-w t) (twin-h t)))
@@ -60,7 +93,6 @@
              void void void
              (lambda (t full)
                (and a11y? (lambda (u) (set-twin-updates! t (keep-recent (cons u (twin-updates t)))))))
-             (lambda () clip)
              (lambda (s) (set! clip s))
              (lambda () look)
              (lambda (t mode title dir name filters multiple? token)
@@ -73,14 +105,18 @@
              (lambda (t i)
                (define sc (and i (list-ref screens i)))
                (unless (equal? i (twin-fullscreen t))
-                 (cond
-                   [sc (unless (twin-fullscreen t) (set-twin-restore! t (cons (twin-w t) (twin-h t))))
-                       (set-twin-w! t (host-screen-w sc)) (set-twin-h! t (host-screen-h sc))]
-                   [else (set-twin-w! t (car (twin-restore t))) (set-twin-h! t (cdr (twin-restore t)))])
                  (set-twin-fullscreen! t i)
-                 (post! (host-resize t (twin-w t) (twin-h t) (twin-scale t)))))
+                 (cond [sc (fill! t (host-screen-w sc) (host-screen-h sc))]
+                       [else (set-twin-maximized?! t #f) (go-back! t)])))
              set-twin-cursor!
-             (lambda (on-text) (on-text clip))))
+             (lambda (on-text) (on-text clip))
+             (lambda (t)
+               (define s (list-ref screens (twin-screen t)))
+               (define size (or (twin-restore t) (cons (twin-w t) (twin-h t))))
+               (placement (rect (host-screen-x s) (host-screen-y s) (host-screen-w s) (host-screen-h s))
+                          (twin-x t) (twin-y t) (car size) (cdr size)
+                          (cond [(twin-fullscreen t) 'fullscreen] [(twin-maximized? t) 'maximized] [else 'normal])))
+             (lambda (t) (set! order (cons t (remq t order))) (post! (host-focus t #t)))))
   (define (control msg . args)
     (case msg
       [(post!) (post! (car args))]
@@ -90,11 +126,19 @@
       [(title) (twin-title (car args))]
       [(fullscreen) (twin-fullscreen (car args))]
       [(cursor) (twin-cursor (car args))]
+      [(options) (twin-options (car args))]
+      [(front) (for/first ([t (in-list order)] #:unless (twin-closed? t)) t)]
+      [(maximize!) (maximize! (car args) (cadr args))]
+      [(move!)
+       (define t (car args))
+       (set-twin-x! t (cadr args)) (set-twin-y! t (caddr args))
+       (when (pair? (cdddr args)) (set-twin-screen! t (cadddr args)))]
       [(accessibility) (twin-updates (car args))]
       [(appearance!) (set! look (car args)) (post! (host-appearance look))]
       [(resize!)
        (define t (car args))
-       (set-twin-w! t (cadr args)) (set-twin-h! t (caddr args))
+       (set-twin-w! t (max (cadr args) (window-options-min-width (twin-options t))))
+       (set-twin-h! t (max (caddr args) (window-options-min-height (twin-options t))))
        (when (pair? (cdddr args)) (set-twin-scale! t (cadddr args)))
        (post! (host-resize t (twin-w t) (twin-h t) (twin-scale t)))]))
   (values b control))

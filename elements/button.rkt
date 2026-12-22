@@ -109,6 +109,8 @@
                          [checked? #f style paint accessibility #:contract boolean?]
                          [on-change #f #:contract (or/c #f (takes/c (-> boolean? any)))]
                          [focus-on-press? #t #:contract boolean?]
+                         ;; #f: it never takes the focus, for a button whose work the keys do elsewhere
+                         [tab-stop? #t #:contract boolean?]
                          [center? #t measure #:contract boolean?]
                          ;; for assistive technology: a value (a chooser's choice), whether it is
                          ;; expanded ('n/a when it opens nothing), and actions beyond its press
@@ -125,7 +127,7 @@
   #:on-event on-event
   #:cursor (lambda (el x y) 'default)   ; also in a text
   #:states (lambda (el) (if (and (property el 'toggle?) (property el 'checked?)) '(checked) '()))
-  #:focusable? #t
+  #:focusable? (lambda (el) (property el 'tab-stop?))
   #:role 'button
   #:semantics (lambda (el)
                 (semantics #:role 'button
@@ -148,7 +150,8 @@
 (define make-button
   (element-constructor-of 'button
       (make-keyword-procedure
-       (lambda (kws0 vals0 . content0)
+       (lambda (kws0 vals0 . given)
+         (define content0 (flatten given))
          (define act (let ([a (keyword-value kws0 vals0 '#:action)]) (and (action? a) a)))
          (define content (if (and act (not (ormap values content0))) (list (menu-label-text (action-title act))) content0))
          (define-values (kws vals)
@@ -160,4 +163,4 @@
          (define el (keyword-apply button kws vals kids))
          (when (and (ormap texty? content) (not (memq '#:min-width kws))) (set-property! el 'min-width 64))
          el))
-      button-type #:rest (listof (or/c #f string? signal? element?))))
+      button-type #:rest (flat-rec-contract button-content/c #f string? signal? element? (listof button-content/c))))

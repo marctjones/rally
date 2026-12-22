@@ -55,6 +55,7 @@
               (image 'chevron-down #:size 12 #:look-from 'parent)
               (popup #:open? open? #:on-dismiss (lambda () (signal-set! open? #f)) #:match-width? #t list-el)))
       (hash-set! (element-data el) 'choice (vector open? current choices))
+      (unless (signal? given) (own-signal! el 'selection current))
       el)))
 
 (define (choice? v) (and (button? v) (eq? (property v 'style) 'choice)))

@@ -3,16 +3,17 @@
 ;; checked and timed, and lists what Rally still lacks there. The first page sums all of it up.
 ;;
 ;;   racket demo/gallery.rkt              the application
+;;   racket -l- rally/live demo/gallery.rkt   the application, with each change to its files shown when it is saved
 ;;   racket demo/gallery.rkt --report     every check and speed as text, off screen; exits with 1 if a check fails
 ;;
 ;; The pages are data (demo/gallery/page.rkt), in demo/gallery/*.rkt; tests/rally-gallery-test.rkt runs the same checks.
 ;; The state is a few signals and the views read them. Checks run on new copies of a page, off screen. A speed is
 ;; measured on the page shown, by the input its exercise gives, so it is what the window takes.
 (require racket/contract/base racket/list racket/string
-         "../action.rkt" "../element.rkt" "../item-source.rkt" "../layout.rkt" "../menu-bar.rkt" "../root.rkt" "../signal.rkt" "../theme.rkt"
+         "../action.rkt" "../element.rkt" "../item-source.rkt" "../layout.rkt" "../menu-bar.rkt" "../reload.rkt" "../root.rkt" "../signal.rkt" "../theme.rkt"
          "../system-look.rkt" "../theme/default.rkt" "../controls/choice.rkt" "../controls/simple.rkt" "../controls/tabs.rkt" "../elements/list-view.rkt" "../elements/signal-view.rkt"
          "../host/headless.rkt"
-         "gallery/page.rkt" "gallery/data.rkt" "gallery/forms.rkt" "gallery/values.rkt" "gallery/parts.rkt" "gallery/looks.rkt" "gallery/menus.rkt" "gallery/panels.rkt" "gallery/text.rkt" "gallery/undo.rkt" "gallery/described.rkt")
+         "gallery/page.rkt" "gallery/data.rkt" "gallery/forms.rkt" "gallery/values.rkt" "gallery/parts.rkt" "gallery/looks.rkt" "gallery/menus.rkt" "gallery/motion.rkt" "gallery/panels.rkt" "gallery/text.rkt" "gallery/undo.rkt" "gallery/described.rkt")
 (provide
  (contract-out
   [gallery-pages (listof page?)]
@@ -33,11 +34,11 @@
   [gallery-status (-> gallery? string?)]
   [report (->* ((listof page?)) (output-port?) boolean?)]))
 
-(define gallery-pages (append data-pages form-pages value-pages part-pages menu-pages panel-pages text-pages undo-pages look-pages described-pages))
+(define gallery-pages (append data-pages form-pages value-pages part-pages menu-pages panel-pages text-pages undo-pages look-pages motion-pages described-pages))
 
 ;; What is missing that belongs to no one page. tools/gallery-gaps.rkt compares these and the pages' with the issues.
 (define general-gaps
-  (list (gap 16 "Dragging things between views and to other applications") (gap 21 "Animation and shadows")
+  (list (gap 16 "Dragging things between views and to other applications") (gap 21 "Shadows")
         (gap 39 "The system's accent colour, followed as it changes") (gap 41 "The system's own fonts and text size")
         (gap 101 "Frames in step with the display, on Windows, still to be tried")
         (gap 64 "The pointer's shape on Linux, still to be tried") (gap 60 "Details of keys and pointers on Linux")
@@ -48,13 +49,14 @@
 
 ;; what the gallery needs of the window it is in
 (struct place (root frame! soon appearance))
-;; current: a page's id, or 'overview. results, speeds, openings: page id -> what was found. look: a key of looks.
-(struct gallery (pages-of current* results* speeds* openings* status* busy? look direction shown place*
+;; own-pages: #f for gallery-pages. current: a page's id, or 'overview. results, speeds, openings: page id -> what was found. look: a key of looks.
+(struct gallery (own-pages current* results* speeds* openings* status* busy? look direction shown place*
                  [view #:auto #:mutable] [actions #:auto #:mutable]))
 
 (define looks '((system . "As the system") (light . "Light") (dark . "Dark") (high-contrast . "High contrast")))
 
-(define (make-gallery #:pages [pages gallery-pages])
+(define (gallery-pages-of g) (or (gallery-own-pages g) gallery-pages))   ; those of now, when they are loaded again
+(define (make-gallery #:pages [pages #f])
   (define g (gallery pages (signal 'overview) (signal (hasheq)) (signal (hasheq)) (signal (hasheq)) (signal "") (signal #f)
                      (signal 'system) (signal 'ltr) (box #f) (box #f)))
   (set-gallery-actions! g (make-actions g))
@@ -153,11 +155,15 @@
 
 ;; ---- the views --------------------------------------------------------------------------------------
 
+(define (page-element g id)
+  (define p (page-of g id))
+  (if p ((page-view p)) (overview g)))
+
 (define (whole-view g)
   (define current (gallery-current* g))
   (define shown
     (signal-view current #:keep? #t #:grow 1
-                 (lambda (id) (define p (page-of g id)) (if p ((page-view p)) (overview g)))))
+                 (lambda (id) (reloadable id (page-element g id)))))
   (set-box! (gallery-shown g) shown)
   (define (about f other) (signal-map (lambda (id) (define p (page-of g id)) (if p (f p) other)) current))
   (define on-page? (signal-map (lambda (id) (and (page-of g id) #t)) current))

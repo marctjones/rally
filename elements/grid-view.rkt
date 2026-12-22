@@ -16,8 +16,8 @@
 ;; (#:headings? #f hides both), header rows in a medium weight, row headers shaded and section rows
 ;; as a band. #:frozen-rows rows stay at the top while the rest scroll. Columns are #:column-width
 ;; wide unless #:column-widths says otherwise; dragging a heading's right edge resizes a column and a
-;; double click there fits it to the text in view. Scrolling is by whole rows and whole columns, so no
-;; text is drawn under a clip at the top or the left.
+;; double click there fits it to the text in view. It scrolls by pixels, so the first row and column in view
+;; may show in part, under the headings and the frozen rows; the keys bring the active cell fully into view.
 ;;
 ;; The selection is a rectangle with an active cell (grid-source.rkt's grid-selection). The keys
 ;; (the Tables design §5.2, modern conventions):
@@ -102,10 +102,11 @@
 ;; on the other, so it is settled in one place, and kept until something it reckons with changes.
 (define bar-size 10)
 (define (rows-fitting el h) (max 1 (quotient (exact-floor (max 0 (- h (body-top el)))) (row-h el))))
-(define (all-columns-w el)
+(define (all-columns-w el) (+ (gutter-w el) (columns-before el (ncols el))))
+;; How wide the first n columns are.
+(define (columns-before el n)
   (define w (property el 'column-width))
-  (+ (gutter-w el) (* w (ncols el))
-     (for/sum ([(c cw) (in-hash (property el 'column-widths))] #:when (< c (ncols el))) (- cw w))))
+  (+ (* w n) (for/sum ([(c cw) (in-hash (property el 'column-widths))] #:when (< c n)) (- cw w))))
 (define (bars el)
   (define W (full-w el)) (define H (full-h el))
   (define key (list W H (nrows el) (ncols el) (frozen el) (row-h el) (headings? el) (gutter-w el)
@@ -150,32 +151,58 @@
   (hash-ref (property el 'column-widths) c (lambda () (property el 'column-width))))
 (define col-w grid-view-column-width)
 
-;; Rows below the frozen ones that fit; the first of them shown (top) and the first column (left).
-(define (grid-view-visible-rows el) (rows-fitting el (view-h el)))
-(define (max-top el) (max (frozen el) (- (nrows el) (grid-view-visible-rows el))))
-(define (grid-view-top el) (max (frozen el) (min (hash-ref (data el) 'top 0) (max-top el))))
-(define (grid-view-left el) (max 0 (min (hash-ref (data el) 'left 0) (max 0 (sub1 (ncols el))))))
+;; Where the grid is scrolled to: 'top and 'left are the first row and column in view, 'down and 'across how much of
+;; each is out of it, in pixels and parts of one (a trackpad moves by less than a pixel at a time). Kept by row and
+;; column, so that one resized before them leaves the view where it is. Read through scroll-y and scroll-x, which
+;; are how far the rows below the frozen ones, and the columns, are scrolled, and keep to what there is to scroll now.
+(define (grid-view-visible-rows el) (rows-fitting el (view-h el)))   ; how many below the frozen ones fit whole
+(define (rows-room el) (max (row-h el) (- (view-h el) (body-top el))))
+(define (columns-room el) (max 0 (- (view-w el) (gutter-w el))))
+(define (most-y el) (max 0 (- (* (- (nrows el) (frozen el)) (row-h el)) (rows-room el))))
+(define (most-x el) (max 0 (- (columns-before el (ncols el)) (columns-room el))))
+(define (scroll-y el)
+  (define rows (- (hash-ref (data el) 'top 0) (frozen el)))
+  (max 0 (min (most-y el) (+ (* rows (row-h el)) (hash-ref (data el) 'down 0)))))
+(define (scroll-x el)
+  (define c (min (hash-ref (data el) 'left 0) (max 0 (sub1 (ncols el)))))
+  (max 0 (min (most-x el) (+ (columns-before el c) (min (col-w el c) (hash-ref (data el) 'across 0))))))
+;; What is drawn, and what the pointer is on, is at whole pixels: how far that is, and the first row or column there
+;; with how much of it is out of the view.
+(define (first-row el)
+  (define y (exact-round (scroll-y el)))
+  (define n (exact-floor (/ y (row-h el))))
+  (values (+ (frozen el) n) (- y (* n (row-h el)))))
+(define (first-column el [x (exact-round (scroll-x el))])
+  ;; from the column kept as the first, which is the one unless the view reached the end of the columns
+  (define from (min (hash-ref (data el) 'left 0) (max 0 (sub1 (ncols el)))))
+  (let loop ([c from] [out (- x (columns-before el from))])
+    (cond [(and (< out 0) (> c 0)) (loop (sub1 c) (+ out (col-w el (sub1 c))))]
+          [(and (< c (sub1 (ncols el))) (>= out (col-w el c))) (loop (add1 c) (- out (col-w el c)))]
+          [else (values c (max 0 out))])))
+(define (grid-view-top el) (let-values ([(r out) (first-row el)]) r))
+(define (grid-view-left el) (let-values ([(c out) (first-column el)]) c))
 
 ;; The rows drawn: the frozen ones, then from top while they start inside the view.
 (define (shown-rows el)
-  (define top (grid-view-top el)) (define h (view-h el)) (define rh (row-h el))
+  (define-values (top out) (first-row el)) (define h (view-h el)) (define rh (row-h el))
   (append (for/list ([r (in-range (frozen el))]) r)
           (for/list ([r (in-range top (nrows el))]
-                     #:break (>= (+ (body-top el) (* (- r top) rh)) h))
+                     #:break (>= (+ (body-top el) (- out) (* (- r top) rh)) h))
             r)))
 ;; The columns drawn and their x: from left while they start inside the view.
 (define (shown-columns el)
   (define w (view-w el))
-  (let loop ([c (grid-view-left el)] [x (gutter-w el)] [acc '()])
+  (define-values (left out) (first-column el))
+  (let loop ([c left] [x (- (gutter-w el) out)] [acc '()])
     (if (or (>= c (ncols el)) (>= x w))
         (reverse acc)
         (loop (add1 c) (+ x (col-w el c)) (cons (cons c x) acc)))))
 
 (define (row-y el r)
-  (define top (grid-view-top el))
+  (define-values (top out) (first-row el))
   (cond [(< r (frozen el)) (+ (heading-h el) (* r (row-h el)))]
         [(< r top) #f]
-        [else (let ([y (+ (body-top el) (* (- r top) (row-h el)))]) (and (< y (view-h el)) y))]))
+        [else (let ([y (+ (body-top el) (- out) (* (- r top) (row-h el)))]) (and (< y (view-h el)) y))]))
 (define (column-x el c)
   (for/first ([p (in-list (shown-columns el))] #:when (= (car p) c)) (cdr p)))
 (define (grid-view-cell-rect el r c)
@@ -191,13 +218,15 @@
 (define (hit el x y #:clamp? [clamp? #f])
   (define n (nrows el)) (define m (ncols el))
   (define rh (row-h el))
+  (define-values (top down) (first-row el))
+  (define-values (left across) (first-column el))
   (define r
     (cond [(< y (heading-h el)) 'heading]
-          [(< y (body-top el)) (quotient (exact-floor (- y (heading-h el))) rh)]
-          [else (+ (grid-view-top el) (quotient (exact-floor (- y (body-top el))) rh))]))
+          [(< y (body-top el)) (exact-floor (/ (- y (heading-h el)) rh))]
+          [else (+ top (exact-floor (/ (+ down (- y (body-top el))) rh)))]))
   (define c
     (cond [(< x (gutter-w el)) 'gutter]
-          [else (let loop ([c (grid-view-left el)] [at (gutter-w el)])
+          [else (let loop ([c left] [at (- (gutter-w el) across)])
                   (cond [(>= c m) (if clamp? (sub1 m) #f)]
                         [(< x (+ at (col-w el c))) c]
                         [else (loop (add1 c) (+ at (col-w el c)))]))]))
@@ -214,67 +243,62 @@
 ;; The column whose heading's right edge is near x, or #f.
 (define (edge-at el x)
   (for/first ([p (in-list (shown-columns el))]
-              #:when (<= (abs (- x (+ (cdr p) (col-w el (car p))))) edge-grab))
+              #:when (let ([edge (+ (cdr p) (col-w el (car p)))])
+                       (and (> edge (gutter-w el)) (<= (abs (- x edge)) edge-grab))))
     (car p)))
 
 ;; ---- scrolling ---------------------------------------------------------------------------------------
 
-(define (set-top! el t)
-  (define t* (max (frozen el) (min t (max-top el))))
-  (unless (= t* (grid-view-top el))
-    (hash-set! (data el) 'top t*)
-    (invalidate! el '(paint accessibility))))
-(define (set-left! el l)
-  (define l* (max 0 (min l (max 0 (sub1 (ncols el))))))
-  (unless (= l* (grid-view-left el))
-    (hash-set! (data el) 'left l*)
-    (invalidate! el '(paint accessibility))))
+(define (scroll-to-y! el y)
+  (define before (exact-round (scroll-y el)))
+  (define to (max 0 (min y (most-y el))))
+  (define n (exact-floor (/ to (row-h el))))
+  (hash-set! (data el) 'top (+ (frozen el) n))
+  (hash-set! (data el) 'down (- to (* n (row-h el))))
+  (unless (= before (exact-round (scroll-y el))) (invalidate! el '(paint accessibility))))
+(define (scroll-to-x! el x)
+  (define before (exact-round (scroll-x el)))
+  (define to (max 0 (min x (most-x el))))
+  (define-values (c out) (first-column el to))
+  (hash-set! (data el) 'left c)
+  (hash-set! (data el) 'across out)
+  (unless (= before (exact-round (scroll-x el))) (invalidate! el '(paint accessibility))))
+(define (scroll-rows! el n) (scroll-to-y! el (+ (scroll-y el) (* n (row-h el)))))
 
+;; As little as shows the whole cell; one wider than the view shows its start.
 (define (grid-view-scroll-to! el r c)
-  (define top (grid-view-top el)) (define n (grid-view-visible-rows el))
-  (cond [(< r (frozen el)) (void)]
-        [(< r top) (set-top! el r)]
-        [(>= r (+ top n)) (set-top! el (add1 (- r n)))])
-  (define avail (- (view-w el) (gutter-w el)))
-  (define left (grid-view-left el))
-  (cond
-    [(< c left) (set-left! el c)]
-    [else
-     ;; c's right edge from left, stopping once it is past the view
-     (define right (let loop ([k left] [x 0]) (if (or (> k c) (> x avail)) x (loop (add1 k) (+ x (col-w el k))))))
-     (when (> right avail)
-       ;; the leftmost first column that still shows all of c
-       (set-left! el (let loop ([l c] [x (col-w el c)])
-                       (if (and (> l 0) (<= (+ x (col-w el (sub1 l))) avail)) (loop (sub1 l) (+ x (col-w el (sub1 l)))) l))))]))
+  ;; from start to start + extent, in a view of room at `at`: where the view goes, or #f
+  (define (least at room start extent)
+    (cond [(or (< start at) (> extent room)) (and (not (= start at)) start)]
+          [(> (+ start extent) (+ at room)) (- (+ start extent) room)]
+          [else #f]))
+  (unless (< r (frozen el))
+    (define y (least (scroll-y el) (rows-room el) (* (- r (frozen el)) (row-h el)) (row-h el)))
+    (when y (scroll-to-y! el y)))
+  (define x (least (scroll-x el) (columns-room el) (columns-before el c) (col-w el c)))
+  (when x (scroll-to-x! el x)))
 
-;; The bars. Scrolling is by whole rows and columns, so a thumb's place is a count of them: the rows below
-;; the frozen ones, and the columns, of which the first shown may be any.
-(define (columns-fitting el)
-  (define avail (- (view-w el) (gutter-w el)))
-  (let loop ([c (grid-view-left el)] [x 0] [n 0])
-    (cond [(>= c (ncols el)) (max 1 n)]
-          [(> (+ x (col-w el c)) avail) (max 1 n)]
-          [else (loop (add1 c) (+ x (col-w el c)) (add1 n))])))
+;; The bars. A page is what fits less a little of what was in view: a row down the side, a column's width along the bottom.
+(define (part-of n of) (if (zero? of) 0 (/ n of)))
 (define (down-bar el)
   (define (track) (- (view-h el) (body-top el)))
-  (define (span) (max 1 (- (max-top el) (frozen el))))
   (scroll-bar 'vertical track
               (lambda ()
                 (and (bar-down? el)
-                     (scroll-thumb (track) (grid-view-visible-rows el) (- (nrows el) (frozen el))
-                                   (or (scroll-bar-dragged el 'vertical) (/ (- (grid-view-top el) (frozen el)) (span))))))
-              (lambda (f) (set-top! el (+ (frozen el) (exact-round (* f (span))))))
-              (lambda (way) (set-top! el (+ (grid-view-top el) (* way (max 1 (sub1 (grid-view-visible-rows el)))))))))
+                     (scroll-thumb (track) (rows-room el) (* (- (nrows el) (frozen el)) (row-h el))
+                                   (or (scroll-bar-dragged el 'vertical) (part-of (exact-round (scroll-y el)) (most-y el))))))
+              (lambda (f) (scroll-to-y! el (* f (most-y el))))
+              (lambda (way) (scroll-rows! el (* way (max 1 (sub1 (grid-view-visible-rows el))))))))
 (define (across-bar el)
   (define (track) (- (view-w el) (gutter-w el)))
-  (define (span) (max 1 (sub1 (ncols el))))
+  (define (page) (max (/ (columns-room el) 2) (- (columns-room el) (property el 'column-width))))
   (scroll-bar 'horizontal track
               (lambda ()
                 (and (bar-across? el)
-                     (scroll-thumb (track) (columns-fitting el) (ncols el)
-                                   (or (scroll-bar-dragged el 'horizontal) (/ (grid-view-left el) (span))))))
-              (lambda (f) (set-left! el (exact-round (* f (span)))))
-              (lambda (way) (set-left! el (+ (grid-view-left el) (* way (max 1 (sub1 (columns-fitting el)))))))))
+                     (scroll-thumb (track) (columns-room el) (columns-before el (ncols el))
+                                   (or (scroll-bar-dragged el 'horizontal) (part-of (exact-round (scroll-x el)) (most-x el))))))
+              (lambda (f) (scroll-to-x! el (* f (most-x el))))
+              (lambda (way) (scroll-to-x! el (+ (scroll-x el) (* way (page)))))))
 ;; A press at x y on a bar: -> whether it was (the corner between the two bars is no one's, and taken).
 (define (bar-press! el x y)
   (define on-down? (and (bar-down? el) (beside-view? el x)))
@@ -492,11 +516,11 @@
      #t]
     [(memq k '(page-down next))
      (define n (grid-view-visible-rows el))
-     (set-top! el (+ (grid-view-top el) n))
+     (scroll-rows! el n)
      (move! el n 0 #:extend? shift?) #t]
     [(memq k '(page-up prior))
      (define n (grid-view-visible-rows el))
-     (set-top! el (- (grid-view-top el) n))
+     (scroll-rows! el (- n))
      (move! el (- n) 0 #:extend? shift?) #t]
     [(eq? k 'tab) (move! el 0 (if shift? -1 1)) #t]
     [(and (eq? k 'enter) (not cmd?) (not (mod? e 'control)) (not (mod? e 'meta))) (grid-view-begin-edit! el) #t]
@@ -632,8 +656,8 @@
     [(pointer-up) (hash-remove! (data el) 'drag) (when (scroll-bar-release! el) (invalidate! el '(paint))) #t]
     [(click) (on-click el e)]
     [(wheel)
-     (set-top! el (+ (grid-view-top el) (exact-round (wheel-event-dy e))))
-     (set-left! el (+ (grid-view-left el) (exact-round (wheel-event-dx e))))
+     (scroll-to-y! el (+ (scroll-y el) (* wheel-step (wheel-event-dy e))))
+     (scroll-to-x! el (+ (scroll-x el) (* wheel-step (wheel-event-dx e))))
      #t]
     [(blur) (grid-view-commit! el) (invalidate! el '(paint)) #f]
     [(focus) (invalidate! el '(paint)) #f]
@@ -670,16 +694,21 @@
   (define range (and sel (grid-selection-range sel)))
   (define e (edit el))
   (define (text-in! t x y cw f color align)
-    (define avail (- (min (+ x cw) w) x (* 2 pad)))
-    (define shown (fit-text (display-text t) (max 0 avail) f))
+    (define shown (fit-text (display-text t) (max 0 (- cw (* 2 pad))) f))
     (define-values (tw th) (text-size shown f))
     (define tx (case align
-                 [(end) (- (+ x (min cw (- w x))) pad tw)]
-                 [(center) (+ x (floor (/ (- (min cw (- w x)) tw) 2)))]
+                 [(end) (- (+ x cw) pad tw)]
+                 [(center) (+ x (floor (/ (- cw tw) 2)))]
                  [else (+ x pad)]))
     (draw-label! g shown (floor tx) (+ y (floor (/ (- rh th) 2))) f color))
+  ;; what scrolls is cut where it goes under what does not: the headings, and the frozen rows
+  (define top (body-top el))
+  (define-values (frozen-rows body-rows) (partition (lambda (r) (< r (frozen el))) rows))
+  (define (in-cells r draw)
+    (define y (if (< r (frozen el)) hh top))
+    (call-with-clip g gw y (max 0 (- w gw)) (max 0 (- (if (< r (frozen el)) top h) y)) draw))
   ;; the cells
-  (for ([r (in-list rows)])
+  (define (paint-row r)
     (define y (row-y el r))
     (for ([p (in-list cols)])
       (define c (car p)) (define x (cdr p)) (define cw (col-w el c))
@@ -696,6 +725,8 @@
       (when line
         (fill-rect! g line (+ x cw -1) y 1 rh)
         (fill-rect! g line x (+ y rh -1) cw 1))))
+  (for ([rs (in-list (list body-rows frozen-rows))] #:when (pair? rs))
+    (in-cells (car rs) (lambda () (for-each paint-row rs))))
   ;; the line under the frozen rows
   (when (and line (positive? (frozen el)))
     (fill-rect! g (look-ref heading 'border line) gw (- (body-top el) 1) (- w gw) 1))
@@ -705,28 +736,32 @@
     (define cr (cell-rect el r c))
     (when (and cr (not e))
       (define ring (if (focused? el) (look-ref look 'focus) (look-ref active 'border (look-ref look 'focus))))
-      (stroke-rect! g ring 2 (+ (rect-x cr) 1) (+ (rect-y cr) 1) (- (rect-w cr) 2) (- (rect-h cr) 2))))
+      (in-cells r (lambda () (stroke-rect! g ring 2 (+ (rect-x cr) 1) (+ (rect-y cr) 1) (- (rect-w cr) 2) (- (rect-h cr) 2))))))
   (when e
     (define cr (cell-rect el (vector-ref e 0) (vector-ref e 1)))
-    (when cr (paint-editor! el g cr e editor w)))
+    (when cr (in-cells (vector-ref e 0) (lambda () (paint-editor! el g cr e editor w)))))
   ;; the headings: letters across the top, numbers down the side, the corner
   (when (headings? el)
     (define hbg (look-ref heading 'background))
     (define hink (look-ref heading 'foreground ink))
     (define hline (look-ref heading 'border line))
     (when hbg (fill-rect! g hbg 0 0 w hh) (fill-rect! g hbg 0 0 gw h))
-    (for ([p (in-list cols)])
-      (define c (car p)) (define x (cdr p)) (define cw (col-w el c))
-      (define on? (and range (<= (grid-range-left range) c (grid-range-right range))))
-      (when (and on? (look-ref heading-sel 'background)) (fill-rect! g (look-ref heading-sel 'background) x 0 cw hh))
-      (text-in! (grid-source-column-label s c) x 0 cw font (if on? (look-ref heading-sel 'foreground hink) hink) 'center)
-      (when hline (fill-rect! g hline (+ x cw -1) 0 1 hh)))
-    (for ([r (in-list rows)])
+    (define (paint-letters)
+      (for ([p (in-list cols)])
+        (define c (car p)) (define x (cdr p)) (define cw (col-w el c))
+        (define on? (and range (<= (grid-range-left range) c (grid-range-right range))))
+        (when (and on? (look-ref heading-sel 'background)) (fill-rect! g (look-ref heading-sel 'background) x 0 cw hh))
+        (text-in! (grid-source-column-label s c) x 0 cw font (if on? (look-ref heading-sel 'foreground hink) hink) 'center)
+        (when hline (fill-rect! g hline (+ x cw -1) 0 1 hh))))
+    (call-with-clip g gw 0 (max 0 (- w gw)) hh paint-letters)
+    (define (paint-number r)
       (define y (row-y el r))
       (define on? (and range (<= (grid-range-top range) r (grid-range-bottom range))))
       (when (and on? (look-ref heading-sel 'background)) (fill-rect! g (look-ref heading-sel 'background) 0 y gw rh))
       (text-in! (grid-source-row-label s r) 0 y gw font (if on? (look-ref heading-sel 'foreground hink) hink) 'end)
       (when hline (fill-rect! g hline 0 (+ y rh -1) gw 1)))
+    (call-with-clip g 0 top gw (max 0 (- h top)) (lambda () (for-each paint-number body-rows)))
+    (for-each paint-number frozen-rows)
     (when hline
       (fill-rect! g hline 0 (- hh 1) w 1)
       (fill-rect! g hline (- gw 1) 0 1 h)))
@@ -859,6 +894,7 @@
                         (for/list ([p (in-list cols)]) (cell-node r (car p) (cdr p) y)))))))
 
 (define-element grid-view
+  #:keeps '(top left edit)
   #:properties (append look-properties
                   (properties [source (vector-grid-source '()) measure paint accessibility #:contract grid-source?]
                               [revision #f measure paint accessibility]
@@ -891,7 +927,7 @@
                   [(current el) (hasheq 'select-all #t)]
                   [else (hasheq)]))
   #:focusable? #t
-  #:repaint-boundary? #t   ; the last row and column may show in part
+  #:repaint-boundary? #t   ; the first and last rows and columns may show in part
   #:role 'grid
   ;; 'select takes a key as the rows' nodes have them: '(cell r c), or '(row r) for the whole row
   #:semantics (lambda (el)

@@ -15,7 +15,7 @@
 ;; view-data.rkt reads this module while it compiles, to write the constructors; the renderer
 ;; (controls/data-view.rkt) reads it as it runs, to check a description.
 (require racket/contract/base racket/list
-         "element.rkt" "view-values.rkt" "../property.rkt" "../layout.rkt" "../action.rkt" "../icon.rkt" "../controls/base.rkt"
+         "element.rkt" "view-values.rkt" "../property.rkt" "../layout.rkt" "../action.rkt" (only-in "../keys.rkt" key-spec/c) "../icon.rkt" "../controls/base.rkt"
          "../elements/text.rkt" "../elements/button.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt")
 (provide
  (contract-out
@@ -55,7 +55,7 @@
                             [kind 'text #:contract (or/c 'text 'number 'check 'choice)]
                             [choices '() #:contract (listof choice-pair/c)])
                 ;; procedures that answer, which no event's id can stand for
-                '(format parse validate on-problem on-step range))
+                '(format parse validate on-problem on-step range on-edit suggestions))
    'list (kind list-view-type 'items #f list-own '(source columns))
    'table (kind list-view-type 'items #f
                 (append list-own (properties [columns '("") #:contract columns/c])) '(source expanded on-expand))

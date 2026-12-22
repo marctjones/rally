@@ -48,7 +48,6 @@
 
 (define pad-x 8) (define pad-y 4)
 (define column-gap 8)
-(define wheel-step 16)
 (define bar-width 8)
 (define hold-step scroll-hold-step)   ; ms between the steps of a selection held past the edge, as a held bar's
 
@@ -156,8 +155,8 @@
   (define old (view el))
   (put! el 'view s)
   (put! el 'revealed? reveal?)
-  (put! el 'unsettled? #f)
-  (when reveal? (reveal! el))
+  (put! el 'unsettled? (and reveal? (not (laid-out? el)) 'reveal))   ; with no size yet, there is no telling what is in sight
+  (when (and reveal? (laid-out? el)) (reveal! el))
   (invalidate! el '(arrange paint accessibility))
   (unless (and (= (text-view-state-anchor old) (text-view-state-anchor s)) (= (text-view-state-caret old) (text-view-state-caret s)))
     (run-callback! el 'on-selection (view-selection-from s) (view-selection-to s)))
@@ -177,11 +176,13 @@
   (cond
     [(laid-out? el) (set-view! el #:reveal? #f (view-scroll s (flow-of el) 0 (view-height el)))]
     [else (put! el 'view s) (put! el 'reported top) (put! el 'revealed? #f) (put! el 'unsettled? #t)]))
-;; A place given before the view had a size, held to a row's start and to the text's end now that it has one.
+;; Before the view had a size: a caret to show ('reveal), or a place to scroll to, held to a row's start and to the
+;; text's end. Done now that it has one.
 (define (settle-scroll! el)
-  (when (ref el 'unsettled?)
+  (define what (ref el 'unsettled?))
+  (when what
     (put! el 'unsettled? #f)
-    (put! el 'view (view-scroll (view el) (flow-of el) 0 (view-height el)))))
+    (if (eq? what 'reveal) (reveal! el) (put! el 'view (view-scroll (view el) (flow-of el) 0 (view-height el))))))
 
 (define (reveal! el)
   (define s (view el))
@@ -289,7 +290,7 @@
 ;; The row at y in the element, the last one when y is below it, and its top.
 (define (row-at-y el f y)
   (define s (view el))
-  (let loop ([r (flow-top-row f (text-view-state-top s))] [top (- pad-y (text-view-state-offset s))])
+  (let loop ([r (flow-top-row f (text-view-state-top s))] [top (- pad-y (exact-round (text-view-state-offset s)))])
     (define bottom (+ top (flow-row-height r)))
     (cond [(< y bottom) r]
           [(flow-row-after f r) => (lambda (n) (loop n bottom))]
@@ -539,7 +540,7 @@
 (define (rows-in-view el f)
   (define s (view el))
   (define h (full-height el))
-  (let loop ([r (flow-top-row f (min (text-view-state-top s) (text-length (text-flow-text f))))] [y (- pad-y (text-view-state-offset s))])
+  (let loop ([r (flow-top-row f (min (text-view-state-top s) (text-length (text-flow-text f))))] [y (- pad-y (exact-round (text-view-state-offset s)))])
     (cond [(not (and r (< y h))) '()]
           [(<= (+ y (flow-row-height r)) 0) (loop (flow-row-after f r) (+ y (flow-row-height r)))]
           [else (cons (cons r y) (loop (flow-row-after f r) (+ y (flow-row-height r))))])))
@@ -666,6 +667,7 @@
                               (text-view-select! el (inside (car p)) (inside (cdr p))))))))
 
 (define-element text-view
+  #:keeps '(document view)
   #:properties (append look-properties
                 (properties [document (text-document) arrange paint accessibility #:contract editor-state?]
                             [decorations '() arrange paint accessibility #:contract (or/c decoration-source/c (listof decoration-source/c))]
