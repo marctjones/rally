@@ -70,3 +70,10 @@ or `(use-drawing-backend! 'cairo)` before the first window or text, goes back to
   `'toolbar`, class `status`; the default theme now draws them.
 - A checkbox, a switch and a radio button have a part `mark` for what is in their box. Without rules for it, it looks as before.
 - `opacity`, `shadow` and `shadow-radius` are refused in a rule for a part, where they did nothing.
+
+## The clipboard
+
+- A `clipboard` has three procedures and holds clips: `(read wanted on-answer)` calls `(on-answer form value)`, `(write clip)`,
+  and `(forms on-forms)`. One written for text only becomes `(text-clipboard write! request!)`'s shape, or use `memory-clipboard`.
+- `copy-to-clipboard!`, `call-with-clipboard-text`, `set-clipboard-text!` and `request-clipboard-text` work as before.
+- A backend has no `set-clipboard-text!` and `request-clipboard-text!` fields: its clipboard is a `clipboard` in `services`.

@@ -5,6 +5,7 @@
 (require
  (only-in "action.rkt" action action-checked? action-edit action-enabled? action-icon action-id action-keys action-title action? edit/c shortcut/c)
  (only-in "arriving.rkt" arriving-items arriving-items-state arriving-items? fetch-while-attached! items-fetch! items-fetch-stop!)
+ (only-in "clipboard.rkt" as-files as-html as-own as-picture as-rtf as-text call-with-clipboard-text clip clip-first clip-form/c clip-forms clip-ref clip? clipboard clipboard-forms clipboard-read clipboard-write clipboard? copy-to-clipboard! current-clipboard memory-clipboard request-clipboard request-clipboard-forms set-clipboard!)
  (only-in "controls/choice.rkt" choice choice-open? choice-selection choice?)
  (only-in "controls/combo-box.rkt" combo-box combo-box-open? combo-box-text-field combo-box? has-the-words?)
  (only-in "controls/data-grid.rkt" data-grid data-grid-cell-bar data-grid-view data-grid?)
@@ -77,6 +78,12 @@
  arriving-items
  arriving-items-state
  arriving-items?
+ as-files
+ as-html
+ as-own
+ as-picture
+ as-rtf
+ as-text
  ask-choice
  auto
  bar-menu
@@ -88,6 +95,7 @@
  call-after
  call-now
  call-soon
+ call-with-clipboard-text
  call-with-theme
  call-with-transaction
  canvas
@@ -108,6 +116,17 @@
  choice-selection
  choice?
  choose-file
+ clip
+ clip-first
+ clip-form/c
+ clip-forms
+ clip-ref
+ clip?
+ clipboard
+ clipboard-forms
+ clipboard-read
+ clipboard-write
+ clipboard?
  column
  column-letters
  column/c
@@ -117,8 +136,10 @@
  combo-box-text-field
  combo-box?
  computed
+ copy-to-clipboard!
  cubic-bezier
  cubic-bezier?
+ current-clipboard
  current-key-os
  current-live-redefinition?
  current-source-opener
@@ -390,6 +411,7 @@
  live-require
  make-system-look
  make-theme
+ memory-clipboard
  menu
  menu-bar
  menu-entry?
@@ -467,6 +489,8 @@
  reloaded-views
  reloaded?
  remove-child!
+ request-clipboard
+ request-clipboard-forms
  request-clipboard-text
  reveal
  reveal-type
@@ -490,6 +514,7 @@
  semantic-roles
  set-app-name!
  set-children!
+ set-clipboard!
  set-clipboard-text!
  set-menu-bar!
  set-property!
