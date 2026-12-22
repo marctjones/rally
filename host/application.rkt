@@ -5,18 +5,22 @@
 ;;   (run-application #:id "org.example.notes" #:name "Notes" #:files files
 ;;                    (lambda (files) (if (null? files) (open-notes #f) (for-each open-notes files))))
 ;;
+;; With #:stay? #t the program goes on when its last window closes, for one that a global key (global-keys.rkt) calls back,
+;; until the person quits it or it calls (quit-application!).
+;;
 ;; macOS itself tells an application of files, links and a click on its Dock icon (host/cocoa/app.rkt queues them), and keeps one
 ;; copy of a packaged one. Elsewhere, and for a program started by racket, a second start hands its files over
 ;; (private/one-copy.rkt). Both come to one handler, on the interface thread, after the program's start.
 (require racket/contract/base racket/runtime-path racket/list racket/string (for-syntax racket/base)
          "window.rkt" "../action.rkt" "../signal.rkt" "../settings.rkt" "../menu-bar.rkt" "../words.rkt" "../private/one-copy.rkt"
-         (only-in "../platform-lib.rkt" app-name?))
+         (only-in "service.rkt" set-program!) (only-in "../platform-lib.rkt" app-name?))
 (provide
  (contract-out
   [run-application (->* ((-> (listof path?) any) #:id app-name? #:name string?)
-                        (#:files (listof path-string?) #:links (listof string?) #:on-link (-> string? any) #:one-copy? boolean?
+                        (#:files (listof path-string?) #:links (listof string?) #:on-link (-> string? any) #:one-copy? boolean? #:stay? boolean?
                          #:settings (or/c #f action?) #:about (or/c #f action?))
                         boolean?)]
+  [quit-application! (-> void?)]
   [current-application (-> (or/c #f application?))]
   [application? (-> any/c boolean?)]
   [application-id (-> application? string?)]
@@ -36,12 +40,29 @@
 (define running #f)                ; the application, while run-application runs
 (define deliver! void)             ; what takes an event of the desktop's, while it runs
 (define (current-application) running)
+(define quitting? #f)              ; asked to end: it does once its windows are closed
+(define end-stay! void)            ; ends the wait of a program with no window
+
+;; Each window is asked, as its close box would ask. One that stays keeps the program until it is closed.
+(define (quit-application!)
+  (call-soon (lambda ()
+               (when running
+                 (set! quitting? #t)
+                 (for-each window-request-close! (all-windows))
+                 (end-stay!)))))
+(define (stay-until-quit!)
+  (wait-for-windows)
+  (unless quitting?
+    (wait-for-answer (lambda (done)
+                       (set! end-stay! (lambda () (set! end-stay! void) (done #t)))
+                       (when quitting? (end-stay!))))
+    (stay-until-quit!)))
 
 (define launch-wait 300)           ; ms for macOS to say with which files it started the program; a packaged one hears at once
 
 (define (full p) (path->complete-path (if (string? p) (string->path p) p)))
 
-(define (run-application open #:id id #:name name #:files [files '()] #:links [links '()] #:on-link [on-link void] #:one-copy? [one-copy? #t]
+(define (run-application open #:id id #:name name #:files [files '()] #:links [links '()] #:on-link [on-link void] #:one-copy? [one-copy? #t] #:stay? [stay? #f]
                          #:settings [settings #f] #:about [about #f])
   (when running (raise-arguments-error 'run-application "an application runs already" "application" (application-name running)))
   (define given (map full files))
@@ -52,16 +73,21 @@
     [else
      (define helpers (make-custodian))
      (dynamic-wind
-      (lambda () (set! running (application id name)))
+      (lambda ()
+        (set! running (application id name))
+        (set! quitting? #f)
+        (set-program! id name))
       (lambda ()
         (set-app-name! name)
         (call-now (lambda () (screens) (set-application-actions! settings about)))   ; asking for the displays starts the window system
         (start! open on-link given links settings about claim helpers)
-        (wait-for-windows)
+        (if stay? (stay-until-quit!) (wait-for-windows))
         #t)
       (lambda ()
         (set! running #f)
         (set! deliver! void)
+        (set! end-stay! void)
+        (set-program! #f #f)
         (when claim (release-copy! claim))
         (custodian-shutdown-all helpers)))]))
 
@@ -71,12 +97,13 @@
   (define early '())               ; events that came before, newest first
   (define ready void)              ; ends the wait for macOS
   (define (hand-over! files links)
-    (when (pair? files) (open files))
+    (when (pair? files) (set! quitting? #f) (open files))
     (for-each on-link links))
   (define (event! e)
     (cond
       [(and (pair? e) (eq? (car e) 'command)) ((menu-command*-action (cadr e)))]
       [(not started?) (set! early (cons e early)) (ready)]
+      [(eq? e 'quit) (set! quitting? #t) (end-stay!)]   ; the host has asked the windows to close
       [(eq? e 'reopen) (unless (front-window) (open '()))]
       [(and (pair? e) (eq? (car e) 'open)) (hand-over! (cadr e) (caddr e))]
       ;; a second start; without files it is for the program itself

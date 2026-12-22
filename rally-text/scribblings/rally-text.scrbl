@@ -713,6 +713,23 @@ value, @racket[#f] when nothing is to be done, and @racket[obstacle] is as in @r
 (list (undo-plan-steps what) (undo-plan-dependents what))
 (undo-plan-change (history-undo-plan built (string->rope "aXc") 1))]
 
+@subsection{Looking back}
+
+@defproc[(history-path [h history?]) (listof exact-nonnegative-integer?)]{The nodes that led to the current value, newest
+first, with recorded undos and redos, and the start last.}
+@defproc[(history-past [h history?] [v any/c]) stream?]{
+The @racket[moment]s of @racket[history-path], with @racket[v], the current value, first. A value is worked out when it is
+looked at, from the one after it, and then kept, so going back and forth costs little. What changed in the @tech{background}
+is in all of them. The stream ends early at a step that the kind of change cannot tell from what the background did since,
+which never happens for text.}
+@defstruct*[moment ([step exact-nonnegative-integer?] [value any/c] [back (or/c change? #f)])]{
+A value on the way to the current one, the node of the step that gave it, and the change that takes that step back from it,
+@racket[#f] at the start.}
+@defproc[(change-places [c change?]) (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]{
+Where in a text the @tech{change} @racket[c], a change set or an editor state's, does something: the ranges it takes out or
+sets a property on, first to last, and an empty one where it only puts something in. Of an @racket[undo-plan-change], that is
+where the step's text is now; of a @racket[moment-back], what the step did.}
+
 @subsection{The tree}
 
 @defproc[(history-current [h history?]) exact-nonnegative-integer?]{The number of the current node.}
@@ -871,6 +888,13 @@ selection that step had before it, or @racket[#f] when there is nothing to undo.
          (or/c transaction? #f)]{
 A transaction that undoes the step to the node @racket[id], as @racket[history-undo-at] does, or @racket[#f] when that has
 nothing to do. Its user event is @racket['undo].}
+@defproc[(state-undo-plan [s editor-state?] [id exact-nonnegative-integer?]
+                          [#:dependents dependents (or/c 'with 'only 'refuse) 'refuse])
+         (or/c undo-plan? #f)]{
+What @racket[undo-at-transaction] would do, before it is done, as @racket[history-undo-plan] says it.}
+@defproc[(state-past [s editor-state?]) stream?]{The states that led to @racket[s], newest first, as the
+@racket[moment]s of @racket[history-past]. An earlier one is to look at: it has the text and the properties of then, and the
+fields and providers of @racket[s] as they start with those, but an empty history, and no filters or listeners.}
 @defproc[(redo-transaction [s editor-state?] [child (or/c exact-nonnegative-integer? #f) #f]
                            [#:queue queue (or/c undo-queue? #f) #f])
          (or/c transaction? #f)]{

@@ -1,6 +1,6 @@
 #lang scribble/manual
 @(require "../../scribblings/constructor-entry.rkt"
-          (for-label racket/base racket/contract/base rally rally/draw rally/element rally/rally-kit/main))
+          (for-label racket/base racket/contract/base rally rally/draw rally/editor rally/element rally/rally-kit/main))
 
 @title{rally-kit: controls made of Rally's parts}
 @author{Marc Jones}
@@ -253,6 +253,62 @@ given back as it is.}
 while one pane of it is alone: closing the pane counts, and moving or splitting changes nothing.}
 @constructor-entry[(rally/rally-kit/focus-mode dimmed) ([child (or/c #f element?)] ...) element?]{A column that is faint and
 nearly grey while @racket[#:dimmed?] holds, for what stays in view beside the pane that is worked in. It can still be used.}
+
+@section{History}
+
+The changes that led to what is shown. Each control is given an @racket[editor-state], or for data that is no text a pair of a
+@racket[history?] and the current value, or a signal of either.
+
+@constructor-entry[(rally/rally-kit/history-list history-list) ([current (or/c editor-state? (cons/c history? any/c) signal?)])
+                   element?]{The changes, newest first, with who made each, and a button that undoes the one chosen, whoever made
+it and whatever came after. The later changes that build on it go with it: they are marked in the list, and the button counts
+them. @racket[#:on-undo] is called with the step, and undoes it with @racket[#:dependents] @racket['with]. Undone changes leave the list.
+
+@racket[#:chosen] is the step chosen, or @racket[#f], and @racket[#:on-choose] hears of a choice. @racket[#:queue] leaves only the
+changes that an @racket[undo-queue] of the history wants, such as a program's. @racket[#:who] gives a source's name; the source
+@racket['person] is ``You''. With @racket[#:when], which is given a step's time, there is a column for that.
+
+@racketblock[
+(define chosen (signal #f))
+(define letter
+  (text-view document #:overlay (history-marks document chosen)
+             #:on-change (lambda (d tr) (signal-set! document d))))
+(row letter
+     (history-list document #:chosen chosen
+                   #:on-choose (lambda (step) (signal-set! chosen step))
+                   #:on-undo (lambda (step)
+                               (text-view-dispatch! letter
+                                 (undo-at-transaction (signal-peek document) step
+                                                      #:dependents 'with)))))]}
+@constructor-entry[(rally/rally-kit/history-list undo-step-button) ([current (or/c editor-state? (cons/c history? any/c) signal?)]
+                                                                    [step (or/c #f exact-nonnegative-integer? signal?)])
+                   element?]{The list's button by itself, for one step, as beside a message in which a program says what it did. It
+counts the changes that would go, and is not enabled once the step is undone.}
+@defproc[(history-marks [current (or/c editor-state? signal?)] [step (or/c #f exact-nonnegative-integer? signal?)]) signal?]{An
+@racket[#:overlay] for a @racket[text-view] that marks what undoing the step, with those that build on it, would take away or
+change; a line stands where it would only put text back.}
+@defproc[(mark-places [places (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]) (-> gfx? procedure? any)]{An
+@racket[#:overlay] that marks these places, as @racket[change-places] gives them.}
+
+@constructor-entry[(rally/rally-kit/history-slider history-slider) ([current (or/c editor-state? (cons/c history? any/c) signal?)])
+                   element?]{A slider back through the changes, from the start at its left end to the present at its right, with who
+made the change it is at and what it was. A recorded undo is a change like another here.
+
+@racket[#:on-show] is called with the @racket[moment] to show, or @racket[#f] for the present. Its @racket[moment-value] is an
+earlier editor state, or an earlier value for other data, and is to look at: the slider changes nothing. While the past is shown
+others may go on editing. The slider then stays at its change, unless an undo takes that away, which brings back the present.
+@racket[#:who] and @racket[#:when] are as for @racket[history-list].
+
+@racketblock[
+(define then (signal #f))
+(column (history-slider document #:on-show (lambda (m) (signal-set! then m)))
+        (text-view (signal-map (lambda (d m) (if m (moment-value m) d)) document then)
+                   #:read-only? (signal-map moment? then)
+                   #:overlay (signal-map (lambda (m)
+                                           (and m (moment-back m)
+                                                (mark-places (change-places (moment-back m)))))
+                                         then)
+                   #:on-change (lambda (d tr) (signal-set! document d))))]}
 
 @section{The kit's words}
 

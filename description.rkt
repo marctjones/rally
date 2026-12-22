@@ -5,7 +5,7 @@
 (require
  (only-in "controls/description-view.rkt" description-view render-view)
  (only-in "controls/place-view.rkt" place-view)
- (only-in "describe.rkt" action-data action-data-checked? action-data-enabled? action-data-icon action-data-id action-data-keys action-data-title action-data? button/data column/data description description-children description-key description-kind description-properties description? field/data form/data item item-cells item-children item-detail item-enabled? item-icon item-key item-label item-presents item-text item? list/data plain-data? row/data table/data text/data view-event view-event-id view-event-key view-event-value view-event?))
+ (only-in "describe.rkt" action-data action-data-checked? action-data-enabled? action-data-icon action-data-id action-data-keys action-data-title action-data? button/data column/data description description-children description-key description-kind description-properties description? drag-description drag-description? drop-description drop-description? dropped dropped-action dropped-form dropped-place dropped-row dropped-value dropped? field/data form/data item item-cells item-children item-detail item-enabled? item-icon item-key item-label item-presents item-text item? list/data plain-data? row-drag-description row-drag-description? row/data table/data text/data view-event view-event-id view-event-key view-event-value view-event?))
 (provide
  action-data
  action-data-checked?
@@ -24,6 +24,17 @@
  description-properties
  description-view
  description?
+ drag-description
+ drag-description?
+ drop-description
+ drop-description?
+ dropped
+ dropped-action
+ dropped-form
+ dropped-place
+ dropped-row
+ dropped-value
+ dropped?
  field/data
  form/data
  item
@@ -41,6 +52,8 @@
  place-view
  plain-data?
  render-view
+ row-drag-description
+ row-drag-description?
  row/data
  table/data
  text/data

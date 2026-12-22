@@ -975,10 +975,10 @@
     (tellv pb writeObjects: (tell (objc_lookUpClass "NSArray") arrayWithObjects: #:type (_list i _id) items count: #:type _NSUInteger (length items)))
     (begin0 (pasteboard-data pb) (tellv pb releaseGlobally)))
   ;; the file system's own spelling of a letter with an accent comes back
-  (define (spelled d) (drag-data #:text (drag-data-text d) #:files (map string-normalize-nfc (drag-data-files d))))
+  (define (spelled d) (list (drag-data-text d) (map string-normalize-nfc (drag-data-files d))))
   (for ([d (list (drag-data #:text "naïve ✓\nline two") (drag-data #:files '("/tmp/a b.txt" "/tmp/dïr/#100% ?.txt"))
                  (drag-data #:text "both" #:files '("/tmp/c")))])
-    (check-equal? (spelled (there-and-back d)) d))
+    (check-equal? (spelled (there-and-back d)) (spelled d)))
   (check-false (there-and-back (drag-data #:value 'mine)) "a value stays in the process"))
 
 (test-case "what may be done with a drag, as AppKit's masks"

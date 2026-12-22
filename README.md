@@ -35,9 +35,11 @@ That installs the `main` branch and builds the manual, which `raco docs rally` t
 (wait-for-windows)
 ```
 
-`rally` is for an application. There are five more modules for particular work: `rally/editor` (editing text),
-`rally/draw` (what a canvas paints), `rally/element` (a new kind of element), `rally/test` (tests without a window) and
-`rally/description` (an interface sent as data). The manual has a section for each.
+`rally` is for an application. There are seven more modules for particular work: `rally/editor` (editing text),
+`rally/draw` (what a canvas paints), `rally/element` (a new kind of element), `rally/test` (tests without a window),
+`rally/description` (an interface sent as data), and `rally/door` with `rally/door-client` (a script or a model in
+another process reads a program's windows and acts in them, when the program opens a door). The manual has a section
+for each.
 
 Screen readers work on macOS as installed. On Linux and Windows they need a small library that is not shipped built
 yet. With Rust 1.89 or later, which [rustup](https://rustup.rs) installs (Ubuntu 24.04's own package is older), build it in
@@ -80,6 +82,7 @@ racket demo/apps/notepad.rkt     # a text editor: files, find and replace, word 
 racket demo/apps/cardfile.rkt    # people on cards: a searched and sorted list, a form that checks its fields, undo, files
 racket demo/apps/calculator.rkt  # a calculator: a grid of buttons over one pure function
 racket demo/apps/minesweeper.rkt # a game: an element of its own for the field, by mouse and by keyboard
+racket demo/apps/tasks-door.rkt  # the tutorial's Tasks with a door open; `racket demo/apps/drive-tasks.rkt` drives it from another process
 racket demo/apps/file-manager.rkt # a tree and a list of files, read on threads of their own; it only looks
 ```
 

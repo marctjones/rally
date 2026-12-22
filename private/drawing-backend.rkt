@@ -8,6 +8,8 @@
 ;;   features       what it does that another may not, as symbols:
 ;;                    blur            a glass operation blurs what is under it; without, its tint alone is laid
 ;;                    font-features   a font's OpenType features work
+;;                    system-font     the family 'system is the desktop's own interface font. On macOS that is San Francisco,
+;;                                    which has no name of its own that can be asked for
 ;;   families       -> the names of the font families text can be drawn in
 ;;   add-font!      path family -> whether text can now use the font in that file, by that name, in this process
 ;;   shape          runs, the width to wrap at or #f, 'ltr, 'rtl or 'auto, and the first line's indent
