@@ -604,8 +604,10 @@ the items, and the list follows as for any change.
 grid. A grid stays positional (a cell is a row and a column, the selection stays at its indexes), so a source has no
 keys and no finer change than a revision; a record's identity is the list view's (#110). A list's `#:row (item selected?)` gives a row's element (#137): the
 list makes the rows in view its children in its layout, keeps each under its row's key while the row shows, the item
-is `equal?` and the selection is as it was, and asks again otherwise; `inputs` update the element in place, so a
-field in a row keeps its focus. The list draws the row's background, selection and chevron; events climb from the
+is `equal?` and the selection is as it was, and asks again otherwise. A new element takes over the person's state from the one
+before by `carry-state!`, as in live redefinition, and the focus (#308): so a row is written with ordinary controls, and
+ticking its checkbox leaves the keyboard there. A value the new element is given wins over the person's when it is not the one
+the old element was given. `inputs` update the element in place, which saves making it. The list draws the row's background, selection and chevron; events climb from the
 row's element to the list, so a press on plain content selects. A row is one node for assistive technology, named by
 the source, with what can be acted on in its element under it (`vnode`'s `#:element`). Decided with #137: the row's
 node stays the virtual one. Its id comes from the row's key, so it is the same node when the row scrolls away and
