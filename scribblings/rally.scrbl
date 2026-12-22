@@ -2549,6 +2549,7 @@ menu command, say. Where elements were made is known only in a program run with 
 inspector, or @racket[#f].}
 
 @include-section["application.scrbl"]
+@include-section["services.scrbl"]
 
 @section[#:tag "module-rally-editor"]{Editing text: @racketidfont{rally/editor}}
 @defmodule[rally/editor]

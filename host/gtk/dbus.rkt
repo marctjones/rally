@@ -13,8 +13,9 @@
 ;;   (gv-child v i)                              a child: a reference of the caller's
 ;;   (gv-lookup dictionary key) -> the value's text or #f, for a string in an a{sv}
 ;;   (gv-text v)                                 a string's text
+;;   (gv-texts v)                                the texts of an array of strings
 (require ffi/unsafe "ffi.rkt" "../native/callback.rkt")
-(provide session-bus bus-call! bus-ask bus-listen! bus-ignore! bus-own-name gv-string gv-child gv-lookup gv-text)
+(provide session-bus bus-call! bus-ask bus-listen! bus-ignore! bus-own-name gv-string gv-child gv-lookup gv-text gv-texts)
 
 (define G_BUS_TYPE_SESSION 2)
 (define-gio g_dbus_connection_call
@@ -23,6 +24,7 @@
 (define-gio g_dbus_connection_signal_unsubscribe (_fun _pointer _uint -> _void))
 (define-gio g_dbus_connection_get_unique_name (_fun _pointer -> _string))
 (define-glib g_variant_parse (_fun _pointer _string/utf-8 _pointer _pointer (e : (_ptr io _pointer atomic-interior) = #f) -> (v : _pointer) -> (values v e)))
+(define-glib g_variant_n_children (_fun _pointer -> _size))
 (define-glib g_variant_lookup_value (_fun _pointer _string/utf-8 _pointer -> _pointer))
 
 (define bus 'unasked)
@@ -48,6 +50,10 @@
   (or v (raise-arguments-error 'bus-call! "not a value in GVariant's text form" "text" text)))
 (define (gv-text v) (g_variant_get_string v #f))
 (define (gv-child v i) (g_variant_get_child_value v i))
+(define (gv-texts v)
+  (for/list ([i (in-range (g_variant_n_children v))])
+    (define c (gv-child v i))
+    (begin0 (gv-text c) (g_variant_unref c))))
 (define (gv-lookup dictionary key)
   (define v (g_variant_lookup_value dictionary key #f))
   (and v (begin0 (and (equal? (g_variant_get_type_string v) "s") (gv-text v)) (g_variant_unref v))))

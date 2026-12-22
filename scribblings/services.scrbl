@@ -1,0 +1,84 @@
+#lang scribble/manual
+@(require (for-label racket/base racket/contract/base rally rally/test))
+
+@title[#:tag "services" #:style 'toc]{Outside the program's windows}
+
+What a program shows and hears while the person is in another one, also when it has no window (see @racket[#:stay?] of
+@racket[run-application]). All of it is in @racketmodname[rally], and to be called on the @tech{interface thread}. Not every desktop has each.
+
+@local-table-of-contents[]
+
+@section[#:tag "host-offers"]{What the desktop has}
+@declare-exporting[rally]
+@margin-note{Everything here may still change before the first stable release.}
+
+@defproc[(host-offers? [service symbol?]) boolean?]{Whether this desktop has a service that not all have: @racket['global-keys] or
+@racket['notifications]. It starts the window system.}
+
+@section[#:tag "notifications"]{Notifications}
+@declare-exporting[rally]
+@margin-note{Everything here may still change before the first stable release.}
+
+@racketblock[
+(notify! (notification "Export finished" #:body "report.pdf"
+                       #:action (action 'show "Show" #:run show-report)
+                       #:actions (list (action 'open "Open Folder" #:run open-folder))))]
+
+@defproc[(notification [title string?]
+                       [#:body body string? ""]
+                       [#:action action (or/c #f action?) #f]
+                       [#:actions actions (listof action?) '()]
+                       [#:id id (or/c #f symbol?) #f])
+         notification?]{What the desktop is to show the person. @racket[action] runs when they click it, and each of @racket[actions] is a
+button of it. They run as events of the program's, whether or not it has a window by then. A click does not bring a window to
+the front by itself, except on macOS.
+
+One with an @racket[id] takes the place of an earlier one with the same.
+
+Windows shows no buttons and one notification at a time. There a click runs @racket[action], or without one the first of
+@racket[actions]. Two or three buttons are as many as a desktop has room for.}
+@defproc[(notify! [notification notification?]) boolean?]{Gives @racket[notification] to the desktop. The result is @racket[#f] when
+it has none for this program. @racket[#t] does not say that the person sees it: they may have turned notifications off, and
+macOS asks them the first time, so nothing important may depend on one.
+
+macOS has them only for a program in an application bundle, and not for one started by @exec{racket}. On Linux the desktop
+finds the program's name and icon by the @racket[#:id] of @racket[run-application].}
+@defproc[(withdraw-notification! [notification notification?]) void?]{Takes it back, if it still shows.}
+@deftogether[(@defproc[(notification? [v any/c]) boolean?]{}
+              @defproc[(notification-title [notification notification?]) string?]{}
+              @defproc[(notification-body [notification notification?]) string?]{}
+              @defproc[(notification-action [notification notification?]) (or/c #f action?)]{}
+              @defproc[(notification-actions [notification notification?]) (listof action?)]{}
+              @defproc[(notification-id [notification notification?]) (or/c #f symbol?)]{})]{What it was made with.}
+
+@subsection[#:style 'unnumbered]{Notifications, from @racketmodname[rally/test]}
+@declare-exporting[rally/test]
+@margin-note{Everything here may still change before the first stable release.}
+
+@defproc[(headless-notifications) (listof notification?)]{Those that show, oldest first.}
+@defproc[(headless-click-notification! [notification notification?] [button (or/c #f action?) #f]) boolean?]{The person clicks
+@racket[notification], or its @racket[button], and it closes. The result is whether it showed and has such a button.}
+
+@section[#:tag "global-keys"]{Shortcuts from other programs}
+@declare-exporting[rally]
+@margin-note{Everything here may still change before the first stable release.}
+
+@racketblock[
+(global-key! '(meta shift #\n) (action 'capture "New Note" #:run capture-note))]
+
+@defproc[(global-key! [key any/c] [action action?]) boolean?]{Runs @racket[action] when the person presses @racket[key] in any
+program, also while this one has no window (see @racket[#:stay?] of @racket[run-application]). The key is written as in
+@racket[action], and must be one that types no text: a function key, or a key with a modifier besides Shift. Given again, it
+gets the new action. To be called on the @tech{interface thread}.
+
+The result is @racket[#f] when the system has no global shortcuts, or on Windows when another program has the key. On macOS two programs may
+have the same key, and both hear it. On Linux @racket[#t] says only that the desktop has been asked: it shows the person the
+shortcut with the action's title, and they may choose another key or none. It knows the program by its @racket[#:id], which must be
+that of an installed @filepath{.desktop} file.}
+@defproc[(remove-global-key! [key any/c]) void?]{Gives the key back.}
+@subsection[#:style 'unnumbered]{Global shortcuts, from @racketmodname[rally/test]}
+@declare-exporting[rally/test]
+@margin-note{Everything here may still change before the first stable release.}
+
+@defproc[(headless-global-key! [key any/c]) boolean?]{The person presses @racket[key] in another program. The result is whether this program
+has it.}
