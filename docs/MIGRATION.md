@@ -64,3 +64,5 @@ Colours, fonts, paths and pictures are values of Rally's own: they cannot change
   the theme lacks. It drew the colour of `'text`, or nothing. They take only rules (`element-style`, `style-rule`) in the lists.
 - The element style of an icon is `'image`; `'icon` styled nothing. A status bar's background and line are the part `band` of
   `'toolbar`, class `status`; the default theme now draws them.
+- A checkbox, a switch and a radio button have a part `mark` for what is in their box. Without rules for it, it looks as before.
+- `opacity`, `shadow` and `shadow-radius` are refused in a rule for a part, where they did nothing.

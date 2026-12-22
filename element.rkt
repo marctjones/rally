@@ -6,7 +6,7 @@
  (only-in "accessibility.rkt" accessibility-element accessibility-focus-id accessibility-node accessibility-node-action-names accessibility-node-actions accessibility-node-bounds accessibility-node-children accessibility-node-content accessibility-node-extras accessibility-node-id accessibility-node-ids accessibility-node-live accessibility-node-name accessibility-node-presents accessibility-node-read-content accessibility-node-read-text accessibility-node-relations accessibility-node-role accessibility-node-states accessibility-node-text accessibility-node-text-bounds accessibility-node-value accessibility-node? accessibility-nodes accessibility-root accessibility-tree accessibility-tree* element-semantics set-element-text-range! vnode vnode?)
  (only-in "action.rkt" action-check-now action-enabled-now? action-offered? action-ready? edits/c perform)
  (only-in "behavior.rkt" hold-behavior press-behavior roving-behavior roving-step type-ahead-behavior)
- (only-in "controls/base.rkt" control-procedure draw-box! draw-focus-ring! draw-text-in! element-look focused? look-properties look-ref ring-overflow)
+ (only-in "controls/base.rkt" control-procedure draw-box! draw-focus-ring! draw-part! draw-text-in! element-look focused? look-properties look-ref ring-overflow)
  (only-in "controls/simple.rkt" draw-check-mark! draw-radio-mark! draw-switch-mark! draw-text! text-type)
  (only-in "cursor.rkt" cursor/c)
  (only-in "drag.rkt" drag drag-actions drag-data drag-data-files drag-data-text drag-data-value drag-data? drag-dragged drag-on-end drag-preview drag-within-window? drag? drop-action/c drop-event drop-event-action drop-event-actions drop-event-data drop-event-mods drop-event-x drop-event-y drop-event? drop-target drop-target-on-drop drop-target-on-leave drop-target-over drop-target?)
@@ -138,6 +138,7 @@
  draw-box!
  draw-check-mark!
  draw-focus-ring!
+ draw-part!
  draw-picture!
  draw-progress!
  draw-radio-mark!

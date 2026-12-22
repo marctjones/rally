@@ -694,10 +694,11 @@ state whose selection reaches to @racket[x].}
                            [#:placeholder placeholder string? ""] [#:focused? focused? any/c #f]
                            [#:marked marked (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)) #f]
                            [#:affinity affinity affinity/c 'after]
-                           [#:drop-at drop-at (or/c #f (cons/c exact-nonnegative-integer? affinity/c)) #f]) rect?]{The painter of a line being edited: @racket[s]
+                           [#:drop-at drop-at (or/c #f (cons/c exact-nonnegative-integer? affinity/c)) #f]
+                           [#:ring ring (and/c hash? immutable?) look]) rect?]{The painter of a line being edited: @racket[s]
 with the characters from @racket[from] to @racket[to] selected. @racket[scroll] is what @racket[text-input-scroll] gave.
 @racket[marked] is the part an input method is still composing, which is underlined. @racket[drop-at] is where text dragged over the line would go, a position and its
-@tech{affinity}, which is marked as a caret is. The result is the caret's place, which an
+@tech{affinity}, which is marked as a caret is. @racket[ring] is the look of the focus ring. The result is the caret's place, which an
 element keeps under @racket['caret-rect] in its @racket[element-data] for the input method's window.}
 
 @subsection{Steppers}
@@ -812,7 +813,8 @@ the room there is. It is 0 while the first pane is hidden.}
 @declare-exporting[rally/element]
 
 @defproc[(draw-split-pane! [g gfx?] [divider rect?] [look (and/c hash? immutable?)] [#:focused? focused? any/c #f]
-                           [#:horizontal? horizontal? any/c #t]) any]{The divider's painter.}
+                           [#:horizontal? horizontal? any/c #t] [#:ring ring (and/c hash? immutable?) look]) any]{The divider's
+painter. @racket[ring] is the look of its focus ring.}
 
 @subsection[#:tag "dock-layouts"]{Dock layouts}
 @declare-exporting[rally]
@@ -1586,11 +1588,14 @@ reads as a switch; a checkbox suits a choice that waits for a button such as Sav
 @subsubsection[#:style 'unnumbered]{Checkboxes, switches and radio buttons, from @racketmodname[rally/element]}
 @declare-exporting[rally/element]
 
-@defproc[(draw-check-mark! [g gfx?] [w real?] [h real?] [look (and/c hash? immutable?)] [#:checked? checked? any/c]) any]{The
-painter of its box and mark.}
+@defproc[(draw-check-mark! [g gfx?] [w real?] [h real?] [look (and/c hash? immutable?)] [#:checked? checked? any/c]
+                           [#:mark mark (and/c hash? immutable?) look]) any]{The
+painter of its box and, in the look @racket[mark], the check in it.}
 
-@deftogether[(@defproc[(draw-switch-mark! [g gfx?] [w real?] [h real?] [look (and/c hash? immutable?)] [#:on on real?] [#:from-end? from-end? any/c]) any]
-              @defproc[(draw-radio-mark! [g gfx?] [w real?] [h real?] [look (and/c hash? immutable?)] [#:checked? checked? any/c]) any])]{The painters
+@deftogether[(@defproc[(draw-switch-mark! [g gfx?] [w real?] [h real?] [look (and/c hash? immutable?)] [#:on on real?] [#:from-end? from-end? any/c]
+                                          [#:mark mark (and/c hash? immutable?) look]) any]
+              @defproc[(draw-radio-mark! [g gfx?] [w real?] [h real?] [look (and/c hash? immutable?)] [#:checked? checked? any/c]
+                                         [#:mark mark (and/c hash? immutable?) look]) any])]{The painters
 of a switch's pill and a radio button's circle. @racket[on] is how far the switch's knob is from the side for off, 0, to the side
 for on, 1; the off side is the right with @racket[from-end?].}
 
@@ -3689,8 +3694,9 @@ and a style class, and the last match wins.
                     [match (code:line #:states (state ...)) (code:line #:part part) (code:line #:class class)])]{
 A list of rules. States, parts and properties are checked when the module is compiled. Every style may name the states
 @racket[hover], @racket[pressed], @racket[focused], @racket[focus-visible], @racket[disabled], @racket[drop-target] and
-@racket[menu] (its context menu is open), and the properties of a @tech{look}, @racket[opacity], @racket[shadow], @racket[shadow-radius]
-and @racket[transition] (@secref["motion"]). With @racket[#:for] it may also name the parts, states and properties that the element
+@racket[menu] (its context menu is open), the part @racket[focus-ring], the properties of a @tech{look} and
+@racket[transition] (@secref["motion"]). For the whole element it may name @racket[opacity], @racket[shadow],
+@racket[shadow-radius] and @racket[backdrop] too, and for a part @racket[draw] (@secref["part-drawers"]). With @racket[#:for] it may also name the parts, states and properties that the element
 type or the control @racket[name] declares (@secref["style-names"]).
 
 A quoted @racket[value] is a name of the theme's: a colour role, a metric, a type role or an effect. The theme checks it when
@@ -3730,6 +3736,35 @@ rules set, and what the theme's do.}
 (eval:error (element-style #:for slider [#:part knob background 'error]))
 (eval:error (theme-refine light-theme 'button (element-style [background 'eror])))]
 
+@subsection[#:tag "part-drawers"]{Drawing a part from a theme}
+@declare-exporting[rally]
+
+Where a colour and a radius are not enough, a style gives a part a procedure that draws it, as @racket[draw]:
+@racket[(lambda (g x y w h look) ...)]. It is called in place of the control's own drawing of that part, with the surface, the
+rectangle of the part and its @tech{look}. The control keeps its size, its text and icons, where a press lands, its keys and what
+a screen reader is told. Every part that is a shape can be drawn so. The others, which are text or an icon
+(@racket[placeholder], @racket[detail], @racket[expander]), have no use for it. @racket[#f] is the control's own drawing.
+
+A drawer is told nothing else, so what depends on the control's state is said by the rules, one for each state.
+The rectangle of @racket[focus-ring] is that of what has the focus, and there is room outside it for @racket[focus-margin] pixels.
+
+@examples[#:eval ev
+(define (draw-diamond! g x y w h look)
+  (define-values (cx cy) (values (/ w 2) (/ h 2)))
+  (fill-path! g (look-ref look 'foreground)
+              (path `((move ,cx 0) (line ,w ,cy) (line ,cx ,h) (line 0 ,cy) (close))) x y))
+(define diamonds
+  (theme-refine light-theme 'slider (element-style #:for slider [#:part thumb draw draw-diamond!])))
+(define h (make-headless (slider #:name "Zoom" #:value 40) #:width 160 #:height 24 #:theme diamonds))
+(headless-picture h)]
+
+To draw a whole control, give its style no @racket[background] and no @racket[border], and a @racket[backdrop]:
+@racket[(lambda (el g w h) ...)], called with the element before it draws the rest. An element that was made with a
+@racket[#:backdrop] of its own, as a toolbar is, keeps that one.
+
+Two themes are the same to @racket[same-theme?] when their drawers are the same procedures, so define a drawer once, and not
+inside the procedure that makes the theme.
+
 @subsection[#:tag "style-names"]{What a style may name in Rally's controls}
 @declare-exporting[rally]
 
@@ -3740,7 +3775,8 @@ module that writes a style requires them with the control. Those of a text view 
 @defidform[button-style-names]{The state @racket[checked], of a button that is a toggle.}
 @defidform[icon-button-style-names]{As a button's.}
 @deftogether[(@defidform[checkbox-style-names] @defidform[switch-style-names] @defidform[radio-button-style-names])]{The part
-@racket[box], which is the mark, and a button's state @racket[checked].}
+@racket[box] and the part @racket[mark], the check, the knob or the dot in it, and a button's state @racket[checked]. The mark
+has the look of the box but for its own rules.}
 @defidform[slider-style-names]{The parts @racket[track], @racket[fill], which is the track up to the thumb, and @racket[thumb].}
 @defidform[progress-style-names]{The parts @racket[track] and @racket[fill].}
 @defidform[text-field-style-names]{The parts @racket[selection] and @racket[placeholder], and the state @racket[invalid].}
@@ -3752,7 +3788,9 @@ parts of a row are @racket[hover], @racket[selected], @racket[selected-hover], @
 second text or its shortcut, @racket[indicator], the mark on the selected one, and @racket[expander], a branch's arrow. The part
 @racket[scroll-bar] is the thumb.}
 @defidform[grid-view-style-names]{The parts @racket[gridline], @racket[heading], @racket[heading-selected], @racket[header],
-@racket[row-header], @racket[section], @racket[selected], @racket[active], @racket[editor] and @racket[editor-selection].}
+@racket[row-header], @racket[section], @racket[selected], @racket[active], @racket[editor], @racket[editor-selection] and
+@racket[scroll-bar], which is the thumb.}
+@defidform[scroll-area-style-names]{The part @racket[scroll-bar], which is the thumb.}
 @defidform[menu-strip-style-names]{A menu bar drawn in the window. Its parts are @racket[open], the title whose menu is open, and
 @racket[hover].}
 @defidform[dialog-layer-style-names]{The parts @racket[scrim], what dims the window behind a dialog, and @racket[box].}
@@ -4007,13 +4045,19 @@ among its siblings or hold for all that is in it, such as @racket[#:grow] and @r
 @defthing[look-properties (listof property-spec?)]{The properties that an element style sets and a painter reads:
 @racket[background], @racket[border], @racket[foreground], @racket[focus], @racket[radius], @racket[border-width],
 @racket[font], @racket[control-height] and @racket[padding-x]. Give them, with an element's own, to @racket[#:properties].}
-@defproc[(element-look [el element?] [part (or/c #f symbol?) #f]) (and/c hash? immutable?)]{The @deftech{look} of an element
+@defproc[(element-look [el element?] [part (or/c #f symbol?) #f] [#:draws draws element? el]) (and/c hash? immutable?)]{The @deftech{look} of an element
 now, or of one of its parts, such as a list's @racket['selected] rows: a hash from the names above to values. The names of a
 theme's colours, metrics and fonts are already replaced by what they stand for. A theme need have no rule for a type or a
 part. The look of an element has every name all the same: a @racket['background] or a @racket['border] of
 @racket[#f] is not drawn, as @racket[draw-box!] knows. The look of a part may have no @racket['foreground], so give
 @racket[look-ref] the one to use instead. In a painter, what the style has a
-@tech{transition} for is on its way (@secref["motion"]).}
+@tech{transition} for is on its way (@secref["motion"]), and @racket[draws] is the element that is drawn again for it.}
+@defproc[(draw-part! [g gfx?] [el element?] [part symbol?] [x real?] [y real?] [w real?] [h real?]
+                     [drawer (-> gfx? real? real? real? real? (and/c hash? immutable?) any) draw-box!]) any]{Draws a part of
+@racket[el] in this rectangle: with the drawer that the theme gives the part (@secref["part-drawers"]), or with @racket[drawer].
+Either gets the part's @tech{look}. A painter that draws each of its parts so is one that a theme can redraw piece by piece.
+The part @racket['focus-ring], which every element has, is drawn with @racket[draw-focus-ring!], in the look of the element with
+the part's rules over it.}
 @defproc[(look-ref [look (and/c hash? immutable?)] [name symbol?] [default any/c #f]) any/c]{A value of a look.}
 @deftogether[(@defproc[(draw-box! [g gfx?] [x real?] [y real?] [w real?] [h real?] [look (and/c hash? immutable?)]) any]
               @defproc[(draw-focus-ring! [g gfx?] [x real?] [y real?] [w real?] [h real?] [look (and/c hash? immutable?)]) any]

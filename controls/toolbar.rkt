@@ -33,11 +33,11 @@
 
 ;; The band: a toolbar's line is on its bottom edge, a status bar's on its top.
 (define (draw-band el g w h)
-  (define look (element-look el 'band))
-  (define bg (look-ref look 'background #f))
-  (when bg (fill-rect! g bg 0 0 w h))
-  (define line (look-ref look 'border #f))
-  (when line (fill-rect! g line 0 (if (eq? (property el 'style-class) 'status) 0 (- h 1)) w 1)))
+  (draw-part! g el 'band 0 0 w h
+    (lambda (g x y w h look)
+      ((fill-ground #f) g x y w h look)
+      (define line (look-ref look 'border))
+      (when line (fill-rect! g line x (if (eq? (property el 'style-class) 'status) y (+ y h -1)) w 1)))))
 
 (define toolbar
   (control-procedure 'toolbar toolbar-panel-type

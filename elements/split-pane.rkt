@@ -19,7 +19,7 @@
          (contract-out
           [split-pane? (-> any/c boolean?)]
           [split-pane-position (-> split-pane? real?)]
-          [draw-split-pane! (->* (gfx? rect? (and/c hash? immutable?)) (#:focused? any/c #:horizontal? any/c) any)]))
+          [draw-split-pane! (->* (gfx? rect? (and/c hash? immutable?)) (#:focused? any/c #:horizontal? any/c #:ring (and/c hash? immutable?)) any)]))
 
 (define grip 6)     ; the divider's width, all of it hit; the line drawn is 1 px in its middle
 
@@ -56,7 +56,7 @@
         [(rtl? el) (rect (- (rect-w b) p gw) 0 gw (rect-h b))]
         [else (rect p 0 gw (rect-h b))]))
 
-(define (draw-split-pane! g d look #:focused? [focused? #f] #:horizontal? [horizontal? #t])
+(define (draw-split-pane! g d look #:focused? [focused? #f] #:horizontal? [horizontal? #t] #:ring [ring look])
   (define c (look-ref look 'background))
   (when c
     (if horizontal?
@@ -65,7 +65,7 @@
   ;; the ring stays in the divider, which is all that is painted again when the focus leaves it
   (when focused?
     (define m focus-margin)
-    (draw-focus-ring! g (+ (rect-x d) m) (+ (rect-y d) m) (max 0 (- (rect-w d) (* 2 m))) (max 0 (- (rect-h d) (* 2 m))) look)))
+    (draw-look! g (+ (rect-x d) m) (+ (rect-y d) m) (max 0 (- (rect-w d) (* 2 m))) (max 0 (- (rect-h d) (* 2 m))) ring draw-focus-ring!)))
 
 (define (layout el c)
   (define w (if (infinite? (constraints-max-w c)) 600 (constraints-max-w c)))
@@ -137,7 +137,7 @@
   #:layout layout
   #:paint (lambda (el g w h)
             (when (first-shown? el)
-              (draw-split-pane! g (divider el) (element-look el)
+              (draw-split-pane! g (divider el) (element-look el) #:ring (ring-look el (element-look el))
                             #:focused? (focused? el)
                             #:horizontal? (h? el))))
   ;; only the divider is the split's own; the panes take the pointer elsewhere

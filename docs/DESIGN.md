@@ -325,6 +325,15 @@ every element's properties. What a rule gives as a value is a name in a theme, w
 name, once, and raise with the names there are. A type's own property is left alone there, since its symbols may mean anything.
 The default theme requires the controls' modules for the names. Gap: a theme's axes have no schema.
 
+**A part's drawer** (#356). `draw`, a property of a part's rules only, is a procedure `(g x y w h look)` that draws the part in
+place of the type's painter. It travels in the part's look, so a painter that is handed looks needs nothing more:
+`draw-look!` in `controls/base.rkt` calls the look's drawer, or the painter's own, and `draw-part!` is the same for an author who
+has the element. A drawer gets a rectangle and a look and nothing of the element, so structure, layout, hit testing, keys and
+semantics stay the type's. What is inside a box is a part of its own (`mark`: a check, a knob, a dot), since a drawer
+for the box could not know where it goes. Every element has the part `focus-ring`, whose rules go over the look of what
+the ring goes round. A part that is text or an icon has no drawer. `backdrop` in a style draws a whole element. The theme
+checks that both are procedures of the right number of arguments when it is made; `same-theme?` compares them by identity.
+
 **Paints, shadows and opacity** (`paint.rkt`, #21, #260, #261). A paint is a colour or a gradient, and a shadow is
 CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whose colours may be roles.
 
@@ -1449,9 +1458,7 @@ The Win32 host has still to run on Windows (#54).
 
 A theme may then hold functions, so it is no longer only data.
 
-1. **A drawer for a part** (#356). A theme names a function that draws one part of a control, given a rectangle and the
-   part's resolved look. The control keeps its structure, layout, hit testing, keys and semantics. Control templates
-   stay out (#264).
+1. **A drawer for a part** (#356): built, see section 6. Control templates stay out (#264).
 2. **A type declares what a theme may style** (#357): built, see section 6.
 3. **Effects as values** (#358). An effect is a list of immutable filters from a closed set (blur, saturate, tint,
    fade, shift, scale), each saying how far it reaches. `shadow`, `shadow-radius` and `opacity` become shorthand. The

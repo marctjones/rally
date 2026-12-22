@@ -61,8 +61,7 @@
             (when d (perform d g w h (element-look el)))
             ;; inside the box, over the drawing: a canvas clips nothing for itself and has no margin (#35)
             (when (and (focused? el) (property el 'focus-ring?))
-              (draw-focus-ring! g focus-margin focus-margin (max 0 (- w (* 2 focus-margin))) (max 0 (- h (* 2 focus-margin)))
-                                (element-look el))))
+              (draw-ring! g el focus-margin focus-margin (max 0 (- w (* 2 focus-margin))) (max 0 (- h (* 2 focus-margin))))))
   ;; a canvas that handles input takes every event of its kind: the action gets the event struct
   ;; (pointer-event or wheel-event in the canvas's coordinates, or key-event)
   #:on-event (lambda (el e)

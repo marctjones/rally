@@ -21,9 +21,8 @@
 (define (draw-progress! g w h v track fill #:from-end? [from-end? #f] #:phase [phase #f])
   (define y (floor (/ (- h thickness) 2)))
   (define (bar look x bw)
-    (define c (look-ref look 'background))
-    (when (and c (> bw 0)) (fill-rounded-rect! g c x y bw thickness (min (/ bw 2) (/ thickness 2)))))
-  (draw-box! g 0 y w thickness (hash-set track 'radius (/ thickness 2)))
+    (when (> bw 0) (draw-look! g x y bw thickness look (fill-ground (min (/ bw 2) (/ thickness 2))))))
+  (draw-look! g 0 y w thickness (hash-set track 'radius (/ thickness 2)))
   (define third (/ w 3))
   (cond [v (define done (round (* v w))) (bar fill (if from-end? (- w done) 0) done)]
         [phase   ; from outside one end to outside the other

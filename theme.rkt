@@ -155,7 +155,10 @@
     [else #f]))
 (define (check-rules who t style rules)
   (for* ([r (in-list rules)] [(property v) (in-hash (style-rule-values r))])
-    (define tables (and (symbol? v) (tables-for t property)))
+    (define arity (case property [(draw) (and (style-rule-part r) 6)] [(backdrop) 4] [else #f]))
+    (when (and arity v (not (and (procedure? v) (procedure-arity-includes? v arity))))
+      (raise-arguments-error who (format "a rule's ~a is not a procedure of ~a arguments" property arity) "given" v "element style" style))
+    (define tables (and (symbol? v) (not arity) (tables-for t property)))
     (when tables
       (unless (for/or ([names (in-list tables)]) (hash-has-key? names v))
         (raise-arguments-error who "the theme has nothing by the name that a rule gives"

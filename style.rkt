@@ -15,6 +15,8 @@
 ;;       (#:style-names), and #:for says which type. A quoted value is a name of the theme's: a colour role, a metric, a type
 ;;       role or an effect, whichever the property takes, which the theme checks when it is given the rules (theme.rkt).
 ;;       transition, a rule's own property, says which of the others take time to change (motion.rkt).
+;;       draw, a part's, is a procedure (g x y w h look) that draws the part in place of the type's painter; backdrop,
+;;       a whole element's, draws under what the element draws: (el g w h).
 ;;   (define-style-names tag #:from button #:parts (dot) #:states (open) #:properties (needle))
 ;;       declares what an element style that is no type's may name: a control's that gives its primitive #:style 'tag.
 ;;       #:from: all that another may, too
@@ -50,7 +52,10 @@
   ;; What a style may name for any element: the states Rally puts an element in (root.rkt), the look properties, those
   ;; of every element that a style is of use for, and a rule's own, transition.
   (define common-states '(hover pressed focused focus-visible disabled drop-target menu))
-  (define common-properties (append '(opacity shadow shadow-radius transition) look-property-names))
+  (define common-parts '(focus-ring))
+  ;; draw is a part's, and what follows is not: it is read from the element
+  (define element-properties '(backdrop opacity shadow shadow-radius))
+  (define (common-properties part?) (append (if part? '(draw) element-properties) '(transition) look-property-names))
   (define-syntax-class clause
     (pattern [(~alt (~optional (~seq #:states (state:id ...)))
                     (~optional (~seq #:part part:id))
@@ -72,9 +77,9 @@
       [c:clause
        (for ([s (in-list (syntax->list #'(c.state* ...)))])
          (check-name! stx s "state" (append (style-declaration-states own) common-states)))
-       (when (syntax-e #'c.part*) (check-name! stx #'c.part* "part" (style-declaration-parts own)))
+       (when (syntax-e #'c.part*) (check-name! stx #'c.part* "part" (append (style-declaration-parts own) common-parts)))
        (for ([p (in-list (syntax->list #'(c.prop ...)))])
-         (check-name! stx p "style property" (append (style-declaration-properties own) common-properties)))
+         (check-name! stx p "style property" (append (style-declaration-properties own) (common-properties (syntax-e #'c.part*)))))
        (define dup (check-duplicate-identifier (syntax->list #'(c.prop ...))))
        (when dup (raise-syntax-error #f "the rule sets this property twice" stx dup))])))
 

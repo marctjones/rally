@@ -21,33 +21,40 @@
           [switch? (-> any/c boolean?)]
           [radio-group? (-> any/c boolean?)]
           [radio-group-selection (-> radio-group? (or/c #f exact-nonnegative-integer?))]
-          [draw-switch-mark! (-> gfx? real? real? (and/c hash? immutable?) #:on real? #:from-end? any/c any)]
-          [draw-radio-mark! (-> gfx? real? real? (and/c hash? immutable?) #:checked? any/c any)]
-          [draw-check-mark! (-> gfx? real? real? (and/c hash? immutable?) #:checked? any/c any)]))
+          [draw-switch-mark! (->* (gfx? real? real? (and/c hash? immutable?) #:on real? #:from-end? any/c) (#:mark (and/c hash? immutable?)) any)]
+          [draw-radio-mark! (->* (gfx? real? real? (and/c hash? immutable?) #:checked? any/c) (#:mark (and/c hash? immutable?)) any)]
+          [draw-check-mark! (->* (gfx? real? real? (and/c hash? immutable?) #:checked? any/c) (#:mark (and/c hash? immutable?)) any)]))
 
-(define-style-names checkbox #:from button #:parts (box))
+(define-style-names checkbox #:from button #:parts (box mark))
 (define-style-names switch #:from checkbox)
 (define-style-names radio-button #:from checkbox)
 
 ;; ---- checkbox -------------------------------------------------------------------------------------
 
 ;; The checkbox's mark: its box, and the check when the checkbox is checked. Drawn in the checkbox's
-;; 'box part, whose rules see the checkbox's states.
-(define (draw-check-mark! g w h look #:checked? checked?)
-  (draw-box! g 0 0 w h look)
-  (when checked?
-    (define ink (look-ref look 'foreground))
-    (gfx-set-smoothing! g 'smoothed)
-    (define (at n) (* w (/ n 14)))
-    (stroke-line! g ink 2 (at 3) (at 7) (at 6) (at 10))
-    (stroke-line! g ink 2 (at 6) (at 10) (at 11) (at 4))
-    (gfx-set-smoothing! g 'aligned)))
+;; 'box part, whose rules see the checkbox's states. mark: the look of the part 'mark, which is what is in the box, and is
+;; the box's look but for the part's own rules.
+(define (draw-check-mark! g w h look #:checked? checked? #:mark [mark (hash-remove look 'draw)])
+  (draw-look! g 0 0 w h look)
+  (when checked? (draw-look! g 0 0 w h mark draw-check!)))
+(define (draw-check! g x y w h look)
+  (define ink (look-ref look 'foreground))
+  (define (line! x1 y1 x2 y2)
+    (define (at from n) (+ from (* w (/ n 14))))
+    (stroke-line! g ink 2 (at x x1) (at y y1) (at x x2) (at y y2)))
+  (gfx-set-smoothing! g 'smoothed)
+  (line! 3 7 6 10)
+  (line! 6 10 11 4)
+  (gfx-set-smoothing! g 'aligned))
+;; A switch's knob, or the dot of a radio button.
+(define (draw-dot! g x y w h look)
+  (fill-rounded-rect! g (look-ref look 'foreground) x y w h (/ w 2)))
 
-;; A toggle: a mark that reads its button's state when it draws, and a label. draw: (g w h look el mark) -> any, where
-;; mark is the element that draws. It is as high as the theme's metric mark-size says (the 'box part's control-height), and
+;; A toggle: a mark that reads its button's state when it draws, and a label. draw: (g w h look mark el shown) -> any, where
+;; look and mark are those of the parts 'box and 'mark and shown is the element that draws. It is as high as the theme's metric mark-size says (the 'box part's control-height), and
 ;; aspect times as wide
 (define (toggle pass style draw label #:aspect [aspect 1])
-  (define shown (canvas (lambda (g w h look) (draw g w h look el shown)) #:aspect aspect #:look-from 'box))
+  (define shown (canvas (lambda (g w h look) (draw g w h look (look-over look (element-look el 'mark #:draws shown)) el shown)) #:aspect aspect #:look-from 'box))
   (define el (pass button #:style style #:min-width 0 #:role style #:toggle? #t #:center? #f shown label))
   el)
 (define ((styled? style) v) (and (button? v) (eq? (property v 'style) style)))
@@ -56,34 +63,35 @@
   (control-procedure 'checkbox button-type '()
     (lambda (opts pass content)
       (toggle pass 'checkbox
-              (lambda (g w h look el mark) (draw-check-mark! g w h look #:checked? (property el 'checked?))) content))))
+              (lambda (g w h look mark el shown) (draw-check-mark! g w h look #:mark mark #:checked? (property el 'checked?)))
+              content))))
 (define checkbox? (styled? 'checkbox))
 
 ;; ---- switch ---------------------------------------------------------------------------------------
 
 ;; A pill with a knob: on says how far the knob is from the start, where it is off (0), to the end (1), or a little
 ;; past them, where a transition's curve goes.
-(define (draw-switch-mark! g w h look #:on on #:from-end? from-end?)
-  (define r (/ h 2))
-  (draw-box! g 0 0 w h (hash-set look 'radius r))
+(define (draw-switch-mark! g w h look #:on on #:from-end? from-end? #:mark [mark (hash-remove look 'draw)])
+  (draw-look! g 0 0 w h (hash-set look 'radius (/ h 2)))
   (define d (- h 8))
   (gfx-set-smoothing! g 'smoothed)   ; on its way the knob is between two pixels
-  (fill-rounded-rect! g (look-ref look 'foreground) (+ 4 (* (if from-end? (- 1 on) on) (- w h))) 4 d d (/ d 2))
+  (draw-look! g (+ 4 (* (if from-end? (- 1 on) on) (- w h))) 4 d d mark draw-dot!)
   (gfx-set-smoothing! g 'aligned))
 (define switch
   (control-procedure 'switch button-type '()
     (lambda (opts pass content)
       (toggle pass 'switch #:aspect 2
-              (lambda (g w h look el mark)
-                (draw-switch-mark! g w h look #:on (motion-value el 'position (if (property el 'checked?) 1 0) #:part 'box #:draws mark)
+              (lambda (g w h look mark el shown)
+                (draw-switch-mark! g w h look #:mark mark
+                                  #:on (motion-value el 'position (if (property el 'checked?) 1 0) #:part 'box #:draws shown)
                                   #:from-end? (eq? (property el 'direction) 'rtl))) content))))
 (define switch? (styled? 'switch))
 
 ;; ---- radio buttons --------------------------------------------------------------------------------
 
-(define (draw-radio-mark! g w h look #:checked? checked?)
-  (draw-box! g 0 0 w h (hash-set look 'radius (/ w 2)))
-  (when checked? (fill-rounded-rect! g (look-ref look 'foreground) 4 4 (- w 8) (- h 8) (/ (- w 8) 2))))
+(define (draw-radio-mark! g w h look #:checked? checked? #:mark [mark (hash-remove look 'draw)])
+  (draw-look! g 0 0 w h (hash-set look 'radius (/ w 2)))
+  (when checked? (draw-look! g 4 4 (- w 8) (- h 8) mark draw-dot!)))
 
 ;; Calls a button's constructor with these two more keywords.
 (define (passing-with #:checked? checked? #:on-change on-change)
@@ -110,7 +118,7 @@
                  (toggle (passing-with #:checked? (signal-map (lambda (s) (eqv? s i)) current)
                                       #:on-change (lambda (on?) (choose! i on?)))
                          'radio-button
-                         (lambda (g w h look el mark) (draw-radio-mark! g w h look #:checked? (property el 'checked?))) c))))
+                         (lambda (g w h look mark el shown) (draw-radio-mark! g w h look #:mark mark #:checked? (property el 'checked?))) c))))
       (hash-set! (element-data el) 'radio-selection current)
       (unless (signal? given) (own-signal! el 'selection current))
       el)))

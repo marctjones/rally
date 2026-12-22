@@ -90,18 +90,20 @@
   (define at (round (place f a b from-end?)))
   (define across (floor (/ (if horizontal? h w) 2)))
   (define (bar look from to)
-    (define c (look-ref look 'background))
-    (when (and c (< from to))
+    (when (< from to)
       (if horizontal?
-          (fill-rounded-rect! g c (+ x from) (+ y across (- (/ line 2))) (- to from) line (/ line 2))
-          (fill-rounded-rect! g c (+ x across (- (/ line 2))) (+ y from) line (- to from) (/ line 2)))))
+          (draw-look! g (+ x from) (+ y across (- (/ line 2))) (- to from) line look (fill-ground (/ line 2)))
+          (draw-look! g (+ x across (- (/ line 2))) (+ y from) line (- to from) look (fill-ground (/ line 2))))))
   (define-values (start end) (values (- a (/ thumb 2)) (+ b (/ thumb 2))))
   (bar track start end)
   (if from-end? (bar fill at end) (bar fill start at))
-  (define (dot c d) (when c (fill-rounded-rect! g c (- (+ x (if horizontal? at across)) (/ d 2)) (- (+ y (if horizontal? across at)) (/ d 2)) d d (/ d 2))))
-  (dot (look-ref knob 'border) thumb)
-  (dot (look-ref knob 'background) (- thumb 2))
-  (dot (look-ref knob 'foreground) (/ thumb 2)))
+  (draw-look! g (- (+ x (if horizontal? at across)) (/ thumb 2)) (- (+ y (if horizontal? across at)) (/ thumb 2)) thumb thumb
+              knob draw-thumb!))
+(define (draw-thumb! g x y w h look)
+  (define (dot c d) (when c (fill-rounded-rect! g c (+ x (/ (- w d) 2)) (+ y (/ (- h d) 2)) d d (/ d 2))))
+  (dot (look-ref look 'border) w)
+  (dot (look-ref look 'background) (- w 2))
+  (dot (look-ref look 'foreground) (/ w 2)))
 
 (define-element slider
   #:style-names (#:parts (track fill thumb))
@@ -119,7 +121,7 @@
             (draw-slider! g (rect 0 0 w h) (fraction el) (element-look el 'track) (element-look el 'fill) (element-look el 'thumb)
                           #:horizontal? (h? el) #:from-end? (from-end? el))
             (when (focused? el)
-              (draw-focus-ring! g 0 0 w h (element-look el))))
+              (draw-ring! g el 0 0 w h)))
   #:overflow ring-overflow
   #:hit (lambda (el x y) #t)
   #:on-event on-event

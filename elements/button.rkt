@@ -76,7 +76,7 @@
   (define look (element-look el))
   (define box (outline el w h))
   (draw-box! g (rect-x box) (rect-y box) (rect-w box) (rect-h box) look)
-  (when (focused? el) (draw-focus-ring! g (rect-x box) (rect-y box) (rect-w box) (rect-h box) look)))
+  (when (focused? el) (draw-ring! g el (rect-x box) (rect-y box) (rect-w box) (rect-h box) look)))
 
 (define (toggle! el)
   (define on? (not (property el 'checked?)))

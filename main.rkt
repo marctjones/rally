@@ -31,7 +31,7 @@
  (only-in "elements/popup.rkt" popup popup-content popup-shown? popup-type popup?)
  (only-in "elements/progress.rkt" progress progress-style-names progress-type progress?)
  (only-in "elements/reveal.rkt" reveal reveal-type reveal?)
- (only-in "elements/scroll-area.rkt" scroll-area scroll-area-offset scroll-area-offset-x scroll-area-scroll-to! scroll-area-type scroll-area?)
+ (only-in "elements/scroll-area.rkt" scroll-area scroll-area-offset scroll-area-offset-x scroll-area-scroll-to! scroll-area-style-names scroll-area-type scroll-area?)
  (only-in "elements/signal-view.rkt" keyed-view signal-view signal-view-child signal-view-type signal-view?)
  (only-in "elements/slider.rkt" slider slider-style-names slider-type slider-value slider?)
  (only-in "elements/split-pane.rkt" split-pane split-pane-position split-pane-type split-pane?)
@@ -446,6 +446,7 @@
  scroll-area-offset
  scroll-area-offset-x
  scroll-area-scroll-to!
+ scroll-area-style-names
  scroll-area-type
  scroll-area?
  semantic-roles
