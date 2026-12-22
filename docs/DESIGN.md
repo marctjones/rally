@@ -312,7 +312,8 @@ An element is attached while a root holds its tree, as the window's tree or as a
   signal of its own, so an answer that was already on its way when the run was cancelled reaches nobody. What the view
   shows is computed from the last finished run and the input there is now, so a result is never shown for another input.
   Arriving items run their work the same way, through `private/parallel-work.rkt`. It kills the threads before it shuts
-  the custodian down: on Racket 9.3 the custodian alone can stop the whole program for good (#396). All of Racket waits
+  the custodian down: on Racket 9.3 the custodian alone can stop the whole program for good (#396). For the same reason
+  the work's custodian is not below its caller's; a watcher stops the work once the caller's is shut down. All of Racket waits
   while a parallel thread stops, so a text's completions, which are stopped as the person types, use an ordinary thread.
 - Threads are killed as a matter of course here, so nothing an application's thread calls may hold a lock while it
   runs: `signal-post!` and the native host's queue swap a box whole.
