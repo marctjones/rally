@@ -67,6 +67,8 @@
   (define old (now w))
   (define before (rect-w (bounds (pane-of w 'a))))
   (define-values (x y) (middle divider))
+  (headless-move! (world-hl w) x y)
+  (check-eq? (root-cursor (headless-root (world-hl w))) 'col-resize "(#64)")
   (headless-down! (world-hl w) x y)
   (headless-move! (world-hl w) (+ x 30) y) (headless-move! (world-hl w) (+ x 50) y)
   (headless-up! (world-hl w) (+ x 50) y)

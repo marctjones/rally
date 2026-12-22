@@ -288,8 +288,9 @@
     [(1) (values p p)]
     [(2) (word-range t p)]
     [else (define line (text-offset->line t p)) (values (text-line->offset t line) (min (text-length t) (add1 (text-line-end t line))))]))
+(define (on-bar? el x) (and (>= x (- (view-width el) scroll-bar-reach)) (bar-place el) #t))
 (define (on-pointer-down el e)
-  (cond [(and (eq? (pointer-event-button e) 'left) (>= (event-x e) (- (view-width el) scroll-bar-reach)) (bar-place el))
+  (cond [(and (eq? (pointer-event-button e) 'left) (on-bar? el (event-x e)))
          (scroll-bar-press! el (bar-of el) (event-y e))]
         [else (text-down! el e)]))
 (define (text-down! el e)
@@ -658,6 +659,10 @@
   #:paint paint
   #:on-event on-event
   #:edits edits-of
+  #:cursor (lambda (el x y)
+             (cond [(ref el 'drag) 'text]            ; a selection being dragged, wherever it has got to
+                   [(or (scroll-bar-dragged el) (on-bar? el x) (gutter-column el x)) 'default]
+                   [else 'text]))
   #:focusable? #t
   #:relayout-boundary? #t
   #:repaint-boundary? #t

@@ -39,7 +39,8 @@
          "../../accessibility-bridge.rkt" (only-in "../../input.rkt" set-system-clipboard!) "backend.rkt")
 
 (struct native-window (backend handle root [bitmap #:mutable] [pending? #:mutable]
-                       [closed? #:mutable] [times #:mutable] [session #:mutable] follow can-close? on-close on-activate))
+                       [closed? #:mutable] [times #:mutable] [session #:mutable] follow can-close? on-close on-activate
+                       [cursor #:mutable]))   ; the pointer's shape the backend was last given
 
 (provide
  (contract-out
@@ -109,7 +110,7 @@
   (define t (if follow (follow ((backend-appearance b))) theme))
   (define r (make-root tree #:width (points cw) #:height (points ch) #:scale scale #:theme t
                        #:request-frame (lambda () (request! (unbox nw-box)))))
-  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate))
+  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate 'default))
   (set-box! nw-box nw)
   (hash-set! windows handle nw)
   (attach-bridge! nw)
@@ -155,7 +156,16 @@
       (root-paint! r (image-gfx (native-window-bitmap nw)) damage)
       ((backend-window-present! b) h (native-window-bitmap nw) damage)
       (set-native-window-times! nw (take-up-to (cons (- (current-inexact-milliseconds) t0) (native-window-times nw)) 240)))
-    (update-input-method! nw)))
+    (update-input-method! nw)
+    (update-cursor! nw)))
+
+;; After the pointer's own events, and after a frame, which may have put something else under a pointer at rest.
+(define (update-cursor! nw)
+  (unless (native-window-closed? nw)
+    (define shape (root-cursor (native-window-root nw)))
+    (unless (eq? shape (native-window-cursor nw))
+      (set-native-window-cursor! nw shape)
+      ((backend-window-set-cursor! (native-window-backend nw)) (native-window-handle nw) shape))))
 
 ;; The input method is on while a text input has the focus, its candidate window beside the caret
 ;; (root-caret-rect), or beside the element when it keeps no caret rectangle.
@@ -227,7 +237,8 @@
          [(host-pointer? e)
           (root-pointer! r (host-pointer-type e) (host-pointer-x e) (host-pointer-y e)
                          #:button (or (host-pointer-button e) 'left) #:clicks (max 1 (host-pointer-clicks e))
-                         #:mods (host-pointer-mods e))]
+                         #:mods (host-pointer-mods e))
+          (update-cursor! nw)]
          [(host-wheel? e)
           (root-pointer! r 'wheel (host-wheel-x e) (host-wheel-y e) #:dx (host-wheel-dx e) #:dy (host-wheel-dy e)
                          #:mods (host-wheel-mods e))]

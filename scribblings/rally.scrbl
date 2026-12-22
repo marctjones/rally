@@ -224,6 +224,9 @@ Every element accepts these properties:
 @item{State: @racket[#:enabled?], @racket[#:visible?].}
 @item{Look: @racket[#:style] (the element style's name), @racket[#:style-class],
       @racket[#:theme], @racket[#:direction], @racket[#:look-from].}
+@item{@racket[#:cursor], the pointer's shape over the element and what is in it, a @racket[cursor/c]; or a procedure
+      of a position in the element that gives one, for an element whose parts differ. With @racket[#f], as it is at
+      first, the element's type decides (an I-beam over text that can be selected), or else its container.}
 @item{Meaning: @racket[#:name], @racket[#:role], @racket[#:presents] (the value the element stands
       for), @racket[#:labelled-by] and @racket[#:described-by] (lists of elements or their
       @racket[#:key]s), @racket[#:live] (@racket['polite] or @racket['assertive], to have its changes
@@ -258,7 +261,8 @@ layout or input, is defined with @racket[define-element]; do that when no compos
                             (code:line #:relayout-boundary? #t) (code:line #:repaint-boundary? #t)
                             (code:line #:child-boundaries? #t)
                             (code:line #:damage-differences? #t)
-                            (code:line #:edits (lambda (el) edits))])]{
+                            (code:line #:edits (lambda (el) edits))
+                            (code:line #:cursor (lambda (el x y) shape))])]{
 Defines the constructor @racket[name], the predicate @racketidfont{name?} and the descriptor
 @racketidfont{name-type}. An element that shows text or rows must give @racket[#:semantics].
 
@@ -273,6 +277,9 @@ style changes, after its layout runs, after @racket[(invalidate! el '(paint))], 
 an element above it runs. A painter may therefore draw from its element's properties, states and style
 and from those of the elements above it. When it draws from anything else (a child's state, a value kept
 outside the tree), the code that changes that must call @racket[invalidate!] on the element.
+
+@racket[#:cursor] gives the pointer's shape at a point, a @racket[cursor/c], or @racket[#f] to leave it to the container.
+While the element is pressed it is asked wherever the pointer has got to.
 
 @racket[#:edits] is for an element that edits text: the standard editing commands it takes, as an @racket[edits/c], by
 which menus show Copy, Undo and the like as enabled or grey. Its @racket[#:on-event] gets an @racket[edit-event] for each
@@ -2220,6 +2227,13 @@ as they count on @racket[os]: each once, in a fixed order, Mod as Control outsid
 (key-chord '(shift meta #\S) #:os 'macosx)
 (key-chord '(shift meta #\S) #:os 'windows)
 (equal? (pressed-chord #\s '(control) #:os 'unix) (key-chord '(meta #\s) #:os 'unix))]
+
+@subsection{The pointer's shape}
+@defmodule[rally/cursor]
+@defthing[cursor/c flat-contract? #:value (or/c 'default 'text 'pointer 'col-resize 'row-resize 'crosshair 'grab 'grabbing 'not-allowed)]{
+The shapes, by their CSS names: the arrow, the I-beam, the hand over a link, the two for dragging an edge sideways or up
+and down, a cross, an open and a closed hand, and one for what cannot be done. Each system shows its own picture for
+it. An element's @racket[#:cursor] takes one.}
 
 @subsection{Events}
 @defmodule[rally/input]

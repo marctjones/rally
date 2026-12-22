@@ -133,7 +133,8 @@
 (define RRF_RT_REG_DWORD #x10)
 (define DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 -4)
 (define ACTCTX_FLAG_RESOURCE_NAME_VALID 8)
-(define IDC_ARROW 32512)
+(define IDC_ARROW 32512) (define IDC_IBEAM 32513) (define IDC_CROSS 32515) (define IDC_SIZEALL 32646)
+(define IDC_SIZEWE 32644) (define IDC_SIZENS 32645) (define IDC_NO 32648) (define IDC_HAND 32649) (define HTCLIENT 1)
 (define HWND_MESSAGE -3)
 
 ;; ---- user32 -----------------------------------------------------------------------------------------
