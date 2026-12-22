@@ -103,6 +103,9 @@
           'list-indent 16      ; per tree level
           'list-marker 2       ; the selected row's accent marker
           'mark-size 16        ; a check box, a radio button, a switch's height (it is twice as wide), a slider's thumb
+          'thumb-reach 0       ; how far beside a slider's thumb it is still hit
+          'stepper-reach 4     ; beside a stepper's chevrons
+          'divider-reach 3     ; on each side of a split pane's line
           'control-height 22   ; a button's, a field's and a pop-up's box (density sets it in a Fluent theme)
           ;; a drawn menu bar: how high it and a title in it are, a title's text from its sides, its highlight's corners
           'menu-bar-height 28 'menu-title-height 22 'menu-title-padding 10 'menu-title-radius 3

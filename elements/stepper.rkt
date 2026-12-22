@@ -11,7 +11,8 @@
          "../semantics.rkt" "../controls/base.rkt")
 (provide stepper stepper-type stepper-style-names (contract-out [stepper? (-> any/c boolean?)]))
 
-(define width 18)
+(define mark 10)   ; its padding-x is what is on each side of the chevrons
+(define (width el) (+ mark (* 2 (look-ref (element-look el) 'padding-x))))
 (define (half-at el y) (if (< y (/ (rect-h (element-bounds el)) 2)) 'up 'down))
 (define (half-enabled? el half) (and (element-enabled? el) (property el (if (eq? half 'up) 'up? 'down?))))
 
@@ -27,7 +28,7 @@
                                         [over? 'over]
                                         [else 'half])))
     (draw-look! g 1 (+ y 1) (- w 2) (- half-h 2) part (fill-ground (- (look-ref look 'radius 0) 1)))
-    (draw-icon! g (if (eq? half 'up) 'chevron-up 'chevron-down) (/ (- w 10) 2) (+ y (floor (/ (- half-h 10) 2))) 10
+    (draw-icon! g (if (eq? half 'up) 'chevron-up 'chevron-down) (/ (- w mark) 2) (+ y (floor (/ (- half-h mark) 2))) mark
                 (look-ref part 'foreground (look-ref look 'foreground)))))
 
 (define (on-event el e)
@@ -45,9 +46,10 @@
 (define-element stepper
   #:style-names (#:parts (half over held disabled))
   #:properties (append look-properties
-                       (properties [on-step #f #:contract (or/c #f (takes/c (-> (or/c 1 -1) any)))]
+                       (properties [padding-x 'stepper-reach measure paint]
+                                   [on-step #f #:contract (or/c #f (takes/c (-> (or/c 1 -1) any)))]
                                    [up? #t paint #:contract boolean?] [down? #t paint #:contract boolean?]))
-  #:intrinsic (lambda (el) (size width (look-ref (element-look el) 'control-height 24)))
+  #:intrinsic (lambda (el) (size (width el) (look-ref (element-look el) 'control-height 24)))
   #:paint paint
   #:on-event on-event
   #:cursor (lambda (el x y) 'default)

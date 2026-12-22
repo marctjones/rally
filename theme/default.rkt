@@ -411,9 +411,9 @@
 ;; ---- metrics, type and motion ---------------------------------------------------------------------------
 
 (define density-metrics
-  (hasheq 'compact (hasheq 'control-height 24 'mark-size 16 'list-row-pad 2 'list-pad 4)
-          'normal  (hasheq 'control-height 32 'mark-size 20 'list-row-pad 6 'list-pad 4)
-          'touch   (hasheq 'control-height 40 'mark-size 24 'list-row-pad 10 'list-pad 6)))
+  (hasheq 'compact (hasheq 'control-height 24 'mark-size 16 'list-row-pad 2 'list-pad 4 'thumb-reach 0 'stepper-reach 4 'divider-reach 3)
+          'normal  (hasheq 'control-height 32 'mark-size 20 'list-row-pad 6 'list-pad 4 'thumb-reach 0 'stepper-reach 4 'divider-reach 3)
+          'touch   (hasheq 'control-height 40 'mark-size 24 'list-row-pad 10 'list-pad 6 'thumb-reach 8 'stepper-reach 15 'divider-reach 12)))
 ;; macOS draws slightly rounder corners (design §10, per-platform adaptation).
 (define (radii os) (if (eq? os 'macos) (hasheq 'radius-sm 5 'radius-md 6 'radius-lg 10) (hasheq 'radius-sm 4 'radius-md 4 'radius-lg 8)))
 

@@ -1,7 +1,8 @@
 #lang racket/base
 ;; Fingers (rally #383): each has its own press; a tap clicks, a move scrolls what scrolls that way, a hold opens the menu.
 (require rackunit racket/list "../geom.rkt" "../private/element-author.rkt" "../root.rkt" "../layout.rkt" "../controls/simple.rkt"
-         "../controls/menu.rkt" "../elements/scroll-area.rkt" "../elements/slider.rkt" "../elements/button.rkt"
+         "../controls/menu.rkt" "../elements/scroll-area.rkt" "../elements/slider.rkt" "../elements/button.rkt" "../elements/stepper.rkt" "../elements/split-pane.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt"
+         "../item-source.rkt" "../elements/text.rkt"
          "../host/headless.rkt" "../theme/default.rkt")
 
 (define log '())
@@ -75,3 +76,19 @@
   (down! hl 50 50) (up! hl 50 50)
   (check-false (root-next-deadline r))
   (check-equal? log '() "the finger that stopped it tapped nothing"))
+
+(test-case "under the touch density controls are large enough for a finger"
+  (define touch (fluent-theme #:density 'touch))
+  (define (extent el) (show el #:theme touch) (intrinsic-size (if (pair? (element-children el)) (car (element-children el)) el)))
+  (for ([(name el) (in-hash (hash "button" (button "OK") "checkbox" (checkbox "Wrap") "switch" (switch "Dark") "slider" (slider #:value 1)
+                                  "stepper" (stepper #:on-step void) "text field" (text-field "x")))])
+    (define s (extent (column el)))
+    (check-true (>= (size-h s) 40) (format "the height of a ~a" name))
+    (check-true (>= (size-w s) 40) (format "the width of a ~a" name)))
+  (define rows (list-view #:source (list-source '("a" "b"))))
+  (show rows #:theme touch)
+  (check-true (>= (rect-h (list-view-row-rect rows 0)) 40) "a list's row")
+  (define split (split-pane #:position 80 (text "a") (text "b")))
+  (define hl (show split #:theme touch))
+  (check-eq? (root-hit (headless-root hl) 81 50) split)
+  (check-eq? (root-hit (headless-root hl) 103 50) split "its divider is 24 wide"))
