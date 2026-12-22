@@ -152,7 +152,7 @@
                     (define code (example-code (last e)))
                     (expect "it reads" (pair? (for/list ([form (in-port read (open-input-string code))]) form)) #t)
                     (expect "it starts at the margin" (regexp-match? #rx"^[(]" code) #t)))))
-        #:gaps (list (gap 214 "A list of suggestions under a field that keeps the focus") (gap 215 "A dialog inside the window")
+        #:gaps (list (gap 215 "A dialog inside the window")
                      (gap 216 "A panel that wraps its children") (gap 217 "A label that wraps") (gap 220 "A link"))))
 
 (define part-pages (list parts-page))

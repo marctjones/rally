@@ -21,6 +21,7 @@
   [element-type-has-semantics? (-> element-type? boolean?)]
   [element-type-has-rows? (-> element-type? boolean?)]
   [size/c flat-contract?]
+  [struct focus-in ([element element?])]
   ;; constructors: what an element's or a control's procedure takes
   [constructor? (-> any/c boolean?)]
   [constructor-properties (-> constructor? (listof property-spec?))]

@@ -76,7 +76,7 @@
 ;; Host events (all transparent structs; window is a handle):
 ;;   (host-pointer window type x y button clicks mods)   type: 'pointer-down 'pointer-up
 ;;                                                       'pointer-move 'pointer-leave
-;;   (host-wheel window x y dx dy mods)                  dx dy in wheel steps
+;;   (host-wheel window x y dx dy mods)                  dx dy in wheel steps (input.rkt)
 ;;   (host-key window type key mods)                     type: 'key-down 'key-up; key as input.rkt
 ;;   (host-text window type text start length)           type: 'compose (the composition so far, ""
 ;;                                                       ends it; start/length its selected part,

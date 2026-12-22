@@ -3,7 +3,7 @@
 ;; the bottom when the columns do not, each with a thumb that drags and a track that pages, on the scroll
 ;; bar the scroll area and the text view use (private/scroll-bar.rkt). Headless.
 (require rackunit racket/list
-         "../geom.rkt" "../element.rkt" "../root.rkt" "../grid-source.rkt" "../elements/grid-view.rkt"
+         "../geom.rkt" "../element.rkt" "../root.rkt" "../input.rkt" "../grid-source.rkt" "../elements/grid-view.rkt"
          "../private/display-list.rkt" "../theme/default.rkt" "../host/headless.rkt")
 
 (define (source rows cols)
@@ -37,9 +37,10 @@
   (check-false (thumb-across el))
   (check-equal? (grid-view-top el) 0)
   (pointer! hl 'pointer-down 415 190) (pointer! hl 'pointer-up 415 190)
-  (check-equal? (grid-view-top el) 1 "a page is at least a row")
+  (define (last-bottom) (rect-bottom (grid-view-cell-rect el fit 0)))
+  (check-equal? (last-bottom) 200 "the last row ends at the bottom")
   (pointer! hl 'pointer-down 415 190)
-  (check-equal? (grid-view-top el) 1)
+  (check-equal? (last-bottom) 200)
   (check-true (idle? hl) "at the end a held press waits for nothing")
   (pointer! hl 'pointer-up 415 190))
 
@@ -64,8 +65,7 @@
   (check-equal? (grid-view-top el) 0 "taking hold moves nothing")
   (define tops (for/list ([y (in-range (+ (cadr t) 2) 260 4)]) (pointer! hl 'pointer-move 415 y) (grid-view-top el)))
   (check-equal? tops (sort tops <))
-  (check-equal? (last tops) (- 1000000 (grid-view-visible-rows el)))
-  (check-true (and (grid-view-cell-rect el 999999 0) #t))
+  (check-equal? (rect-bottom (grid-view-cell-rect el 999999 0)) 200)
   (pointer! hl 'pointer-move 415 -50)
   (check-equal? (grid-view-top el) 0)
   (pointer! hl 'pointer-up 415 -50)
@@ -115,8 +115,8 @@
   (pointer! hl 'pointer-down 415 (+ (cadr t) 2))
   (pointer! hl 'pointer-move 415 400)
   (pointer! hl 'pointer-up 415 400)
-  (check-equal? (grid-view-top el) (- 200 (grid-view-visible-rows el)))
-  (check-true (and (grid-view-cell-rect el 0 0) (grid-view-cell-rect el 199 0) #t))
+  (check-true (and (grid-view-cell-rect el 0 0) #t))
+  (check-equal? (rect-bottom (grid-view-cell-rect el 199 0)) 200)
   ;; a press on the bar beside the headings and the frozen rows is taken, and scrolls nothing
   (define at (grid-view-top el))
   (pointer! hl 'pointer-down 415 5) (pointer! hl 'pointer-up 415 5)
@@ -130,7 +130,7 @@
   (pointer! hl 'pointer-down (+ (car t) 2) 195)
   (define lefts (for/list ([x (in-range (+ (car t) 2) 500 4)]) (pointer! hl 'pointer-move x 195) (grid-view-left el)))
   (check-equal? lefts (sort lefts <))
-  (check-equal? (last lefts) 59)
+  (check-equal? (rect-right (grid-view-cell-rect el 0 59)) 420 "the last column ends at the right")
   (pointer! hl 'pointer-move -100 195)
   (check-equal? (grid-view-left el) 0)
   (pointer! hl 'pointer-up -100 195)
@@ -153,6 +153,31 @@
   (define a (thumb-down el))
   (root-pointer! (headless-root hl) 'wheel 100 100 #:dy 300) (headless-frame! hl)
   (check-true (> (cadr (thumb-down el)) (cadr a))))
+
+(test-case "a grid scrolls by pixels both ways, under its headings and frozen rows; the keys show the whole cell (#267)"
+  (define-values (el hl) (setup 1000 50 #:frozen 1))
+  (define (wheel! dx dy)
+    (root-pointer! (headless-root hl) 'wheel 100 100 #:dx (/ dx wheel-step) #:dy (/ dy wheel-step)) (headless-frame! hl))
+  (define start (grid-view-cell-rect el 1 0))
+  (for ([i 40]) (wheel! 1/4 1/8))
+  (check-equal? (grid-view-cell-rect el 1 0) (rect-translate start -10 -5))
+  (check-equal? (rect-y (grid-view-cell-rect el 0 0)) (- (rect-y start) (rect-h start)) "the frozen row stays")
+  (check-equal? (list (grid-view-top el) (grid-view-left el)) '(1 0))
+  ;; a press in what shows of a cell is that cell's; under the frozen row it is the frozen row's
+  (define (press-at x y) (pointer! hl 'pointer-down x y) (pointer! hl 'pointer-up x y) (grid-view-active-cell el))
+  (check-equal? (press-at (+ (rect-x start) 1) (- (rect-y start) 1)) '(0 . 0))
+  (check-equal? (rect-x (grid-view-cell-rect el 1 0)) (rect-x start) "selecting it showed the whole column")
+  (wheel! 0 5)
+  (check-equal? (press-at (+ (rect-x start) 1) (+ (rect-y start) (rect-h start) -4)) '(2 . 0))
+  (check-equal? (press-at (+ (rect-x start) 1) (+ (rect-y start) 1)) '(1 . 0))
+  (check-equal? (grid-view-cell-rect el 1 0) start "and the whole row")
+  (define-values (stale compared) (call-with-replay-check (lambda () (for ([i 12]) (wheel! 7 9)))))
+  (check-equal? stale '())
+  ;; a column resized before the view leaves the view where it is
+  (wheel! 500 0)
+  (define c (grid-view-left el)) (define at (grid-view-cell-rect el 1000 c)) (define x (rect-x (grid-view-cell-rect el 0 c)))
+  (set-property! el 'column-widths (hash 0 150)) (headless-frame! hl)
+  (check-equal? (rect-x (grid-view-cell-rect el 0 c)) x))
 
 (test-case "right to left: the bar is down the left side, and the cells, the pointer and what is told to others keep clear of it (#182)"
   (define-values (el hl) (setup 1000 50))
@@ -183,7 +208,7 @@
   (pointer! hl 'pointer-down (+ (car t) 2) 195)
   (check-equal? (grid-view-left el) 0 "taking hold moves nothing")
   (pointer! hl 'pointer-move 600 195) (pointer! hl 'pointer-up 600 195)
-  (check-equal? (grid-view-left el) 49)
+  (check-equal? (rect-right (grid-view-cell-rect el top 49)) 420 "the last column ends at the right")
   ;; and what is on screen is what is drawn
   (define-values (stale _n) (call-with-replay-check (lambda () (grid-view-scroll-to! el 5 5) (headless-frame! hl))))
   (check-equal? stale '())

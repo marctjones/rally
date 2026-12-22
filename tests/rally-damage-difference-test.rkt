@@ -213,7 +213,7 @@
   (for ([k (in-list '(#\a #\b enter down))]) (headless-key! hl k) (check-pixels hl (format "~a" k)))
   (define r (headless-root hl))
   (define note (column #:width 80 #:height 60 #:backdrop (lambda (el g w h) (fill-rect! g "orange" 0 0 w h))))
-  (root-open-overlay! r note 40 10)
+  (root-open-overlay! r note #:anchor (rect 40 10 0 0) #:placement 'pointer)
   (check-pixels hl "an overlay")
   (headless-key! hl #\c) (check-pixels hl "typing under it")
   (root-close-overlay! r note)
