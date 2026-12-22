@@ -35,6 +35,7 @@
   ("dock-layout.rkt" rally settled)
   ("item-source.rkt" rally settled)
   ("items.rkt" rally settled)
+  ("arriving.rkt" rally may-change)        ; rows that are still being fetched (#153): new
   ("grid-source.rkt" rally settled)
   ("host/window.rkt" rally settled)
   ("theme.rkt" rally rally/element settled)
@@ -58,6 +59,7 @@
   ;; drawing
   ("gfx.rkt" rally/draw settled)
   ("color.rkt" rally/draw settled)
+  ("paint.rkt" rally/draw may-change)      ; gradients and shadows (#21, #260): new
   ("icon.rkt" rally/draw settled)
   ("geom.rkt" rally/draw rally/element settled)
   ("text-layout.rkt" rally/draw settled)
