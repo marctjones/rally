@@ -2,15 +2,16 @@
 
 Rally is in beta: names and behaviour may change from one version to the next. The newest version is first.
 
-## 0.6 (draft, not released)
+## 0.6, beta (22 December 2026)
 
 Everything since 0.1. Versions 0.2 to 0.5 were never released: their work was done side by side and comes out together here.
 
 **What to know first**
 
 - A program written for 0.1 has to be changed. See "What a program has to change" below.
-- Most of this version has been compiled and not yet run, on macOS too. The full test suite runs on the release itself, and
-  this line and "What has not run" are to be brought up to date with what it shows.
+- Seventeen demos have been opened on a Mac and drew with Skia. Only Tasks was operated, by a script through its door; the others
+  were only looked at, the gallery on its first page. Everything else was compiled and not run.
+- The test suite had not run on this version when it was tagged. It runs next, and what it finds is fixed in 0.6.1.
 - Nothing listed under "New" is known to have run on Linux or Windows.
 
 ### New
@@ -129,7 +130,7 @@ The prebuilt screen reader and search libraries at
 [libraries-0.1](https://github.com/marctjones/rally/releases/tag/libraries-0.1) were installed and loaded on both systems. That
 does not show how a screen reader behaves with them.
 
-**macOS.** To be brought up to date after the test suite. Besides that, these need a person or a certificate: the direction of
+**macOS.** The test suite, when this version was tagged. Besides that, these need a person or a certificate: the direction of
 swipe and rotate on a trackpad, pasting styled text into Word, printing on paper, and signing a bundle.
 
 ## 0.1, beta (22 December 2026)
