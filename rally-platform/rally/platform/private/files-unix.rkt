@@ -2,7 +2,7 @@
 ;; The files backend for Linux and the BSDs: freedesktop.org conventions, written in Racket.
 ;; - trash!: the FreeDesktop.org Trash specification 1.0, natively (no gio): the home trash, or the
 ;;   trash at the top of the file's own mount ($topdir/.Trash/$uid or $topdir/.Trash-$uid).
-;; - reveal!: org.freedesktop.FileManager1.ShowItems over D-Bus (through gdbus or dbus-send), and
+;; - reveal!: org.freedesktop.FileManager1.ShowItems over D-Bus (dbus.rkt), and
 ;;   the folder opened when no file manager answers it.
 ;; - open-file, open-url: xdg-open.
 ;; - cloud-only?: always #f; Linux has no system placeholder files.
@@ -10,7 +10,7 @@
 ;;   each), read through a Racket port so a waiting watch blocks no other thread.
 (require (rename-in racket/contract/base [-> c->]) racket/file racket/list racket/path
          ffi/unsafe ffi/unsafe/port
-         "../files.rkt" "spawn.rkt" "file-url.rkt")
+         "../files.rkt" "dbus.rkt" "spawn.rkt" "file-url.rkt")
 (provide (contract-out [unix-files-backend (c-> files-backend?)]
                        [trash-directory-for (c-> complete-path? path?)]
                        [inotify-watch (c-> complete-path? (c-> (listof file-change?) any) (c-> any))]))
@@ -105,22 +105,11 @@
   (start-program exe (list target)))
 
 (define (reveal-file! p)
-  (define uri (path->file-url p))
-  (define gdbus (find-program "gdbus" '("/usr/bin/gdbus")))
-  (define dbus-send (find-program "dbus-send" '("/usr/bin/dbus-send")))
+  ;; one that is late has the call, and may be starting
   (define shown?
-    (cond
-      [gdbus (zero? (run-program gdbus (list "call" "--session" "--timeout" "5"
-                                             "--dest" "org.freedesktop.FileManager1"
-                                             "--object-path" "/org/freedesktop/FileManager1"
-                                             "--method" "org.freedesktop.FileManager1.ShowItems"
-                                             (format "['~a']" uri) "")))]
-      [dbus-send (zero? (run-program dbus-send (list "--session" "--print-reply" "--reply-timeout=5000"
-                                                     "--dest=org.freedesktop.FileManager1"
-                                                     "/org/freedesktop/FileManager1"
-                                                     "org.freedesktop.FileManager1.ShowItems"
-                                                     (string-append "array:string:" uri) "string:")))]
-      [else #f]))
+    (session-bus-call #:to "org.freedesktop.FileManager1" #:path "/org/freedesktop/FileManager1"
+                      #:interface "org.freedesktop.FileManager1" #:method "ShowItems" #:user (getuid)
+                      (list (path->file-url p)) ""))
   ;; no file manager implements ShowItems: open the folder that holds it
   (unless shown?
     (define-values (parent name must-be-dir?) (split-path p))

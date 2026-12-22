@@ -1,5 +1,5 @@
 #lang racket/base
-;; Running a system program for a service (open, xdg-open, gdbus): never through a shell, with
+;; Running a system program for a service (open, xdg-open): never through a shell, with
 ;; output discarded, and either waited for (its exit code checked) or left to finish on its own.
 (require racket/contract/base racket/port)
 (provide (contract-out
