@@ -19,6 +19,7 @@
                                           (say (list 'dropped action (drag-data-text d) (drag-data-files d)))))))
   (define w (open-window (column #:align 'stretch source target) #:title "Rally drag peer" #:x 40 #:y 360 #:width 200 #:height 120
                          #:theme light-theme #:menu-bar? #f))
-  (call-after 1000 (lambda () (say (list 'ready (cast (win32-window-hwnd (native-window-handle w)) _pointer _intptr)))))
+  ;; void: a module prints what an expression answers, among what the check reads
+  (void (call-after 1000 (lambda () (say (list 'ready (cast (win32-window-hwnd (native-window-handle w)) _pointer _intptr))))))
   (let loop () (unless (eof-object? (read-char)) (loop)))
   (exit 0))

@@ -129,6 +129,13 @@
   (SendMessageW hwnd WM_LBUTTONDOWN 1 (lparam (px x) (px y)))
   (SendMessageW hwnd WM_LBUTTONUP 0 (lparam (px x) (px y)))
   (settle))
+(defu ClientToScreen (_wfun _pointer _bytes -> _int))
+(defu SetCursorPos (_wfun _int _int -> _int))
+;; a pixel of a window's content, as one on the screen
+(define (on-screen-at hwnd x y)
+  (define b (bytes-append (integer->integer-bytes x 4 #t #f) (integer->integer-bytes y 4 #t #f)))
+  (ClientToScreen hwnd b)
+  (values (integer-bytes->integer b #t #f 0 4) (integer-bytes->integer b #t #f 4 8)))
 (define (key! vk) (SendMessageW hwnd WM_KEYDOWN vk 1) (settle))
 (define (char! c) (SendMessageW hwnd WM_CHAR (char->integer c) 1) (settle))
 
@@ -174,19 +181,22 @@
   (settle)
   (check-false ((from "backend.rkt" 'win32-window-composition) h)))
 
-;; A Japanese input method, where Windows has one (rally #102): Add-WindowsCapability -Online -Name Language.Basic~~~ja-JP~0.0.1.0.
+;; A Japanese input method, where Windows has one (rally #102), as GitHub's machines do.
 ;; The composition is given to it as an input pad gives it one.
 (define imm32 (ffi-lib "imm32"))
 (define-syntax-rule (defimm name type) (define name (get-ffi-obj 'name imm32 type)))
 (defimm ImmGetContext (_wfun _pointer -> _pointer))
 (defimm ImmReleaseContext (_wfun _pointer _pointer -> _int))
+(defimm ImmGetCompositionStringW (_wfun _pointer _uint32 _pointer _uint32 -> _long))
 (defimm ImmIsIME (_wfun _pointer -> _int))
 (defimm ImmSetOpenStatus (_wfun _pointer _int -> _int))
 (defimm ImmSetCompositionStringW (_wfun _pointer _uint32 _pointer _uint32 _pointer _uint32 -> _int))
 (defimm ImmNotifyIME (_wfun _pointer _uint32 _uint32 _uint32 -> _int))
 (defu LoadKeyboardLayoutW (_wfun _string/utf-16 _uint32 -> _pointer))
 (defu ActivateKeyboardLayout (_wfun _pointer _uint32 -> _pointer))
-(define SCS_SETSTR 9) (define NI_COMPOSITIONSTR #x15) (define CPS_COMPLETE 1) (define CPS_CANCEL 4)
+(defu SetForegroundWindow (_wfun _pointer -> _int))
+(defu SetFocus (_wfun _pointer -> _pointer))
+(define GCS_COMPSTR 8) (define SCS_SETSTR 9) (define NI_COMPOSITIONSTR #x15) (define CPS_COMPLETE 1) (define CPS_CANCEL 4)
 (define japanese (LoadKeyboardLayoutW "00000411" 1))
 (cond
   [(or (not japanese) (zero? (ImmIsIME japanese))) (eprintf "win32 host: no Japanese input method, so composing is not checked\n")]
@@ -194,29 +204,36 @@
    (check-case "a Japanese input method composes in the field, commits, and gives up"
      (define before (text-field-value name))
      (define english (ActivateKeyboardLayout japanese 0))
+     ;; Microsoft's composes only in the window that has the keyboard
+     (SetForegroundWindow hwnd) (SetFocus hwnd)
      (settle)
      (define context (ImmGetContext hwnd))
+     (define (composing) ((from "backend.rkt" 'win32-window-composition) h))
      (define (compose! s)
        (define bs (string->bytes/utf-16 s))
        (define p (malloc 'raw (bytes-length bs)))   ; the window's procedure runs meanwhile
        (memcpy p bs (bytes-length bs))
        (check-false (zero? (ImmSetCompositionStringW context SCS_SETSTR p (bytes-length bs) #f 0)))
        (free p)
-       (settle))
-     (define (composing) ((from "backend.rkt" 'win32-window-composition) h))
+       (settle)
+       (for ([_ 20] #:unless (composing)) (settle)))
      (ImmSetOpenStatus context 1)
      (compose! "にほんご")
-     (check-equal? (composing) "にほんご")
-     (check-equal? (text-field-value name) before "nothing is typed yet")
-     (compose! "日本\U20BB7")
-     (check-equal? (composing) "日本\U20BB7" "a character outside the BMP")
-     (ImmNotifyIME context NI_COMPOSITIONSTR CPS_COMPLETE 0) (settle)
-     (check-false (composing))
-     (check-equal? (text-field-value name) (string-append before "日本\U20BB7"))
-     (compose! "か")
-     (ImmNotifyIME context NI_COMPOSITIONSTR CPS_CANCEL 0) (settle)
-     (check-false (composing))
-     (check-equal? (text-field-value name) (string-append before "日本\U20BB7") "given up")
+     (cond
+       [(and (not (composing)) (zero? (ImmGetCompositionStringW context GCS_COMPSTR #f 0)))
+        (eprintf "win32 host: the Japanese input method took no composition from a program, so composing is not checked\n")]
+       [else
+        (check-equal? (composing) "にほんご")
+        (check-equal? (text-field-value name) before "nothing is typed yet")
+        (compose! "日本\U20BB7")
+        (check-equal? (composing) "日本\U20BB7" "a character outside the BMP")
+        (ImmNotifyIME context NI_COMPOSITIONSTR CPS_COMPLETE 0) (settle)
+        (check-false (composing))
+        (check-equal? (text-field-value name) (string-append before "日本\U20BB7"))
+        (compose! "か")
+        (ImmNotifyIME context NI_COMPOSITIONSTR CPS_CANCEL 0) (settle)
+        (check-false (composing))
+        (check-equal? (text-field-value name) (string-append before "日本\U20BB7") "given up")])
      (ImmSetOpenStatus context 0)
      (ImmReleaseContext hwnd context)
      (when english (ActivateKeyboardLayout english 0))
@@ -280,7 +297,10 @@
   (check-true (< (car (popup-argb p 0 0)) 255) "its corner shows what is behind")
   ;; a click on its last row, in the popup's own coordinates; its shadow's margins are round it
   (match-define (list left top _ _) (popup-margins p))
-  (define at (lparam (px (+ left 20)) (px (+ top (- (rect-h b) 12)))))
+  (define-values (x y) (values (px (+ left 20)) (px (+ top (- (rect-h b) 12)))))
+  (define at (lparam x y))
+  ;; the pointer itself goes there, or Windows tells at once that it left
+  (call-with-values (lambda () (on-screen-at (popup-hwnd p) x y)) SetCursorPos)
   (SendMessageW (popup-hwnd p) WM_MOUSEMOVE 0 at)
   (settle)
   (check-equal? (root-hovered (window-root w2)) list-el)
@@ -293,8 +313,6 @@
   (settle))
 
 ;; ---- drags, with the real pointer ------------------------------------------------------------------
-(defu ClientToScreen (_wfun _pointer _bytes -> _int))
-(defu SetCursorPos (_wfun _int _int -> _int))
 (defu mouse_event (_wfun _uint32 _int32 _int32 _uint32 _uintptr -> _void))
 (define (on-top! hwnd) (SetWindowPos hwnd (cast -1 _intptr _pointer) 0 0 0 0 #x13))   ; topmost; no move, size or activation
 
@@ -323,10 +341,7 @@
   (define (wait-for done?) (for ([_ 200] #:unless (done?)) (settle 1)))
   (define (ended?) (assq 'ended heard))
   ;; a place in a window's content, in points, as one on the screen
-  (define ((at hwnd x y))
-    (define b (bytes-append (integer->integer-bytes (px x) 4 #t #f) (integer->integer-bytes (px y) 4 #t #f)))
-    (ClientToScreen hwnd b)
-    (values (integer-bytes->integer b #t #f 0 4) (integer-bytes->integer b #t #f 4 8)))
+  (define ((at hwnd x y)) (on-screen-at hwnd (px x) (px y)))
   ;; a hand runs beside the loop, since Windows loops by itself while something is dragged
   (define (drag! from to)
     (define-values (x0 y0) (from))
