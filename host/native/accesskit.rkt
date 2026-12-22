@@ -90,7 +90,7 @@
           'menu-item-checkbox "menuItemCheckBox"
           'tab-list "tabList" 'tab "tab" 'tab-panel "tabPanel" 'toolbar "toolbar" 'separator "splitter" 'splitter "splitter"
           'scroll-area "scrollView" 'form "form" 'combo-box "comboBox" 'group "group" 'generic-container "genericContainer"
-          'window "window" 'slider "slider" 'tooltip "tooltip"
+          'window "window" 'slider "slider" 'spin-button "spinButton" 'tooltip "tooltip"
           'grid "grid" 'cell "cell" 'column-header "columnHeader" 'row-header "rowHeader"))
 (define (role->accesskit r) (hash-ref roles r "unknown"))
 
@@ -169,6 +169,7 @@
   (define states (accessibility-node-states n))
   (define b (accessibility-node-bounds n))
   (define extras (accessibility-node-extras n))
+  (define (extra k) (let ([x (assq k extras)]) (and x (cdr x))))
   (define v (accessibility-node-value n))
   (define name (or (accessibility-node-name n) (and window? window-name)))
   (define text-label? (and (not window?) (eq? (accessibility-node-role n) 'label)))
@@ -177,21 +178,23 @@
               ([kv (in-list
                     (list* (cons 'label (and (not text-label?) name))
                           (cons 'value (cond [(string? v) v] [else (and text-label? name)]))
-                          (cons 'numericValue (and (real? v) (exact->inexact v)))
+                          (cons 'numericValue (let ([n (if (real? v) v (extra 'number))]) (and n (exact->inexact n))))
+                          (cons 'minNumericValue (let ([n (extra 'minimum)]) (and n (exact->inexact n))))
+                          (cons 'maxNumericValue (let ([n (extra 'maximum)]) (and n (exact->inexact n))))
                           (cons 'toggled (cond [(memq 'checked states) "true"]
                                                [(memq 'checkbox-role states) "false"] [else #f]))
                           (cons 'selected (and (memq 'selected states) #t))
                           (cons 'expanded (cond [(memq 'expanded states) #t] [(memq 'collapsed states) 'false] [else #f]))
                           (cons 'invalid (and (memq 'invalid states) "true"))
-                          (cons 'description (let ([x (assq 'description extras)]) (and x (cdr x))))
-                          (cons 'level (let ([x (assq 'level extras)]) (and x (cdr x))))
-                          (cons 'positionInSet (let ([x (assq 'position extras)]) (and x (cdr x))))
-                          (cons 'sizeOfSet (let ([x (assq 'set-size extras)]) (and x (cdr x))))
-                          (cons 'keyboardShortcut (let ([x (assq 'shortcut extras)]) (and x (cdr x))))
-                          (cons 'rowCount (let ([x (assq 'row-count extras)]) (and x (cdr x))))
-                          (cons 'columnCount (let ([x (assq 'column-count extras)]) (and x (cdr x))))
-                          (cons 'rowIndex (let ([x (assq 'row-index extras)]) (and x (cdr x))))
-                          (cons 'columnIndex (let ([x (assq 'column-index extras)]) (and x (cdr x))))
+                          (cons 'description (extra 'description))
+                          (cons 'level (extra 'level))
+                          (cons 'positionInSet (extra 'position))
+                          (cons 'sizeOfSet (extra 'set-size))
+                          (cons 'keyboardShortcut (extra 'shortcut))
+                          (cons 'rowCount (extra 'row-count))
+                          (cons 'columnCount (extra 'column-count))
+                          (cons 'rowIndex (extra 'row-index))
+                          (cons 'columnIndex (extra 'column-index))
                           (cons 'live (case (accessibility-node-live n) [(polite) "polite"] [(assertive) "assertive"] [else #f]))
                           (cons 'textSelection
                                 (and (pair? pieces)

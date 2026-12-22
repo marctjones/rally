@@ -529,6 +529,14 @@ and `#:validate` says what is wrong with a value, or `#f`. The value goes one wa
   setter and an entry that makes the control. `record-field` writes getter and setter with `struct-copy`. It reports a whole new
   record. A new kind of entry is a `form-entry`, a function, so the form knows no list of control types.
 
+### Behaviours (#143)
+
+Element types do not inherit. What several of them do with an event is a function in `behavior.rkt` (layer 3) that an
+`#:on-event` composes: `press-behavior`, `hold-behavior`, `roving-behavior`, `type-ahead-behavior`. A behaviour answers whether it
+used the event, keeps what it needs between events in the element's data, and draws nothing. The button, the lists, the dock's
+tabs and the stepper use them, so a type of an application's own acts as they do. A number field (`controls/number-field.rkt`,
+#212) is a text field with `#:on-step` and a `stepper` beside it.
+
 ## 9. Hosts
 
 `host/window.rkt` is the facade every application uses. `RALLY_HOST` picks `cocoa`, `gtk`, `win32` or `headless`;

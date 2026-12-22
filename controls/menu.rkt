@@ -115,7 +115,6 @@
 ;; A menu's submenu is a menu of its own in an overlay beside the row. element-data: 'menu-sub, the open
 ;; one as (cons index menu); 'menu-parent on that menu.
 
-(define (root-of el) (let ([o (element-owner (element-root el))]) (and o (o 'root))))
 (define (open-sub el) (hash-ref (element-data el) 'menu-sub #f))
 (define (open-index el) (let ([s (open-sub el)]) (and s (car s))))
 (define (menu-open-submenu el) (let ([s (open-sub el)]) (and s (cdr s))))
@@ -131,7 +130,7 @@
     (hash-remove! (element-data el) 'menu-sub)
     (invalidate! el '(accessibility))
     (menu-close-submenu! (cdr s))
-    (define r (root-of el))
+    (define r (element-root-of el))
     (when (and r (memq (cdr s) (root-overlays r))) (root-close-overlay! r (cdr s))))
   (void))
 
@@ -139,7 +138,7 @@
 ;; Each closes and says so (on-close), up to the first menu, whose on-close is its opener's.
 (define (close-up! el)
   (menu-close-submenu! el)
-  (define r (root-of el))
+  (define r (element-root-of el))
   (when (and r (memq el (root-overlays r))) (root-close-overlay! r el))
   (define on-close (hash-ref (element-data el) 'menu-on-close #f))
   (when on-close (perform on-close))
@@ -149,7 +148,7 @@
 (define (show-submenu! el i)
   (define sub (submenu-at el i))
   (define now (open-sub el))
-  (define r (root-of el))
+  (define r (element-root-of el))
   (cond
     [(not (and sub r)) (menu-close-submenu! el) #f]
     [(and now (= (car now) i)) (cdr now)]
@@ -177,7 +176,7 @@
 ;; Goes into entry i's submenu: the keys are its own, on its first command.
 (define (enter-submenu! el i)
   (define child (show-submenu! el i))
-  (define r (root-of el))
+  (define r (element-root-of el))
   (when (and child r)
     (unless (menu-highlight child)
       (set-property! child 'selected
@@ -192,7 +191,7 @@
 (define (highlighted! el i)
   (aim-clear! el)   ; a key or the pointer chose: nothing waits
   (show-submenu! el i)
-  (define r (root-of el))
+  (define r (element-root-of el))
   (when (and r (hash-ref (element-data el) 'menu-parent #f) (not (eq? (root-focused r) el)))
     (root-focus! r el)))
 
@@ -261,7 +260,7 @@
   (cond
     [(submenu-at el i) (enter-submenu! el i)]
     [(and (menu-item? e) (menu-item-enabled? e))
-     (define r (root-of el))
+     (define r (element-root-of el))
      ;; what the first menu of the chain was opened at (a context menu's element)
      (define from (let up ([m el])
                     (define parent (hash-ref (element-data m) 'menu-parent #f))

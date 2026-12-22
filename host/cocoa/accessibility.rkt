@@ -57,7 +57,7 @@
 
 (define roles
   (hasheq 'button "AXButton" 'checkbox "AXCheckBox" 'radio-button "AXRadioButton" 'combo-box "AXPopUpButton"
-          'text-input "AXTextField" 'label "AXStaticText" 'image "AXImage" 'list "AXList" 'list-box "AXList"
+          'text-input "AXTextField" 'spin-button "AXTextField" 'label "AXStaticText" 'image "AXImage" 'list "AXList" 'list-box "AXList"
           'list-item "AXRow" 'row "AXRow" 'menu "AXMenu" 'menu-item "AXMenuItem" 'menu-bar "AXMenuBar"
           'menu-item-checkbox "AXMenuItem" 'tab-list "AXTabGroup"
           'tab "AXRadioButton" 'tree "AXOutline" 'tree-item "AXRow" 'scroll-area "AXScrollArea"
@@ -262,6 +262,10 @@
 ;; ---- the proxy ------------------------------------------------------------------------------------
 
 (define (node-of self) (let ([b (get-ivar self bridge)]) (and b (ax-node b (get-ivar self node-id)))))
+(define (step-by self action)
+  (define n (node-of self))
+  (and n (memq action (accessibility-node-actions n))
+       (begin (ax-ask! (get-ivar self bridge) (get-ivar self node-id) action) #t)))
 (define (has? n s) (and n (memq s (accessibility-node-states n)) #t))
 (define-callback-class RallyAXElement NSAccessibilityElement
   [bridge node-id]
@@ -307,6 +311,8 @@
         (if n (proxies (get-ivar self bridge) (accessibility-node-children n)) (tell NSArray array)))]
   [-a _id (accessibilityWindow) (guarded #f (let ([b (get-ivar self bridge)]) (and b (tell (bridge-view b) window))))]
   [-a _id (accessibilityTopLevelUIElement) (guarded #f (let ([b (get-ivar self bridge)]) (and b (tell (bridge-view b) window))))]
+  [-a _BOOL (accessibilityPerformIncrement) (guarded #f (step-by self 'increment))]
+  [-a _BOOL (accessibilityPerformDecrement) (guarded #f (step-by self 'decrement))]
   [-a _BOOL (accessibilityPerformPress)
       (guarded #f
         (define n (node-of self))

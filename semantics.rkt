@@ -27,7 +27,8 @@
 ;;     text-bounds  (from to) -> the rectangles, in the element's coordinates, where that range of the text is
 ;;                drawn, as far as it is in view; for from = to, the caret's, of no width. #f: not known
 ;;     extras     further properties of the node: (row-count . n) (column-count . n) (shortcut . s)
-;;                (description . s), more about it than its name says
+;;                (description . s), more about it than its name says; (number . n) (minimum . n) (maximum . n), for a
+;;                value that is shown as text
 ;;
 ;;   (text-content runs anchor caret length)   text in runs (a line, or a part of one with a single style),
 ;;       with the selection's ends as positions in the whole text, equal when nothing is selected, and

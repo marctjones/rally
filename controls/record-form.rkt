@@ -12,11 +12,11 @@
 ;; record each time, and only of right values. What is wrong with a field shows below it, as text-field.rkt says when.
 ;;
 ;; A field: its label, how to read its part of the record, and how to make the record with another; record-field writes
-;; the two for a field of a struct. Its entry makes the control: text-entry, check-entry, choice-entry, or one of an
+;; the two for a field of a struct. Its entry makes the control: text-entry, number-entry, check-entry, choice-entry, or one of an
 ;; application's own.
 (require racket/contract/base racket/list (for-syntax racket/base racket/syntax syntax/parse)
          "../element.rkt" "../layout.rkt" "../root.rkt" "../signal.rkt" "../elements/text.rkt" "../elements/text-field.rkt"
-         "simple.rkt" "choice.rkt" "base.rkt")
+         "simple.rkt" "choice.rkt" "number-field.rkt" "base.rkt")
 (define report/c (-> any/c any))
 (provide
  record-form record-field
@@ -27,6 +27,7 @@
   [text-entry (->* () (#:format (-> any/c string?) #:parse (-> string? any/c) #:validate (-> any/c (or/c #f string?))
                        #:placeholder string?)
                    form-entry?)]
+  [number-entry (->* () (#:min real? #:max real? #:step (and/c rational? positive?) #:decimals exact-nonnegative-integer?) form-entry?)]
   [check-entry (-> form-entry?)]
   [choice-entry (->* ((listof any/c)) (#:label (-> any/c string?)) form-entry?)]
   [record-form? (-> any/c boolean?)]
@@ -53,6 +54,11 @@
   (form-entry (lambda (value label report! problem!)
                 (text-field value #:name label #:placeholder placeholder #:format format #:parse parse #:validate validate
                             #:on-change report! #:on-problem problem!))
+              #f))
+(define (number-entry #:min [low -inf.0] #:max [high +inf.0] #:step [step 1] #:decimals [decimals 0])
+  (form-entry (lambda (value label report! problem!)
+                (number-field value #:name label #:min low #:max high #:step step #:decimals decimals
+                              #:on-change report! #:on-problem problem!))
               #f))
 (define (check-entry)
   (form-entry (lambda (value label report! problem!) (checkbox label #:checked? value #:on-change report!)) #t))

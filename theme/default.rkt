@@ -75,6 +75,12 @@
                   [#:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled]
                   [#:part selection background 'selection foreground 'on-selection]
                   [#:part placeholder foreground 'text-2])
+   'stepper
+   (element-style [background 'control border 'stroke radius 'radius-sm]
+                  [#:part half background #f foreground 'text]
+                  [#:part over background 'control-hover foreground 'text]
+                  [#:part held background 'control-pressed foreground 'text-2]
+                  [#:part disabled background #f foreground 'text-disabled])
    'text-view
    (element-style [background 'surface foreground 'text]
                   [#:states (disabled) foreground 'text-disabled]

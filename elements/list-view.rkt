@@ -35,7 +35,7 @@
 ;; 'hover, 'selected-hover (row backgrounds and text), 'indicator (the selected row's accent mark),
 ;; 'expander (the chevron), 'detail (a shortcut), 'disabled (a disabled row's text).
 (require racket/contract/base racket/math racket/string racket/list
-         "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt"
+         "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt" "../behavior.rkt"
          "../item-source.rkt" "../icon.rkt" (only-in "../accessibility.rkt" vnode)
          (only-in "../look.rkt" text-size fit-text draw-label!)
          "../controls/base.rkt")
@@ -177,25 +177,6 @@
 (define (list-view-select! el key)
   (define i (rows-index (list-view-rows el) key))
   (and i (enabled-row? el i) (begin (select-index! el i) #t)))
-
-;; From row i, |d| enabled rows forward (d > 0) or back: wrapping in a menu and a tab strip,
-;; stopping at the last enabled row otherwise.
-(define (step el i d)
-  (define n (n-rows el))
-  (define wrap? (memq (list-view-role el) '(menu tab-list)))
-  (define dir (if (> d 0) 1 -1))
-  (let loop ([j i] [k (abs d)] [best i] [tries 0])
-    (define nj (if wrap? (modulo (+ j dir) n) (+ j dir)))
-    (cond
-      [(or (zero? k) (>= tries n)) best]
-      [(and (not wrap?) (or (< nj 0) (>= nj n))) best]
-      [(enabled-row? el nj) (loop nj (sub1 k) nj (add1 tries))]
-      [else (loop nj k best (add1 tries))])))
-(define (step-to-end el d)
-  (define n (n-rows el))
-  (for/first ([j (if (> d 0) (in-range (sub1 n) -1 -1) (in-range n))] #:when (enabled-row? el j)) j))
-(define (first-enabled el)
-  (for/first ([j (in-range (n-rows el))] #:when (enabled-row? el j)) j))
 
 (define (list-view-expand! el key open?)
   (define ex (property el 'expanded))
@@ -363,40 +344,19 @@
   (and (eq? (list-view-role el) 'tree) (not (eq? (source-row-kind r) 'leaf))
        (<= (- x0 4) sx (+ x0 chevron 4))))
 
-(define type-ahead-ms 1000)
-(define (type-ahead! el ch time)
-  (define d (element-data el))
-  (define prev (hash-ref d 'typed #f))
-  (define prefix (string-downcase
-                  (if (and prev (< (- time (cdr prev)) type-ahead-ms)) (string-append (car prev) (string ch)) (string ch))))
-  (hash-set! d 'typed (cons prefix time))
-  (define rs (list-view-rows el)) (define n (rows-count rs))
-  (define from (or (selected-index el) -1))
-  ;; a longer prefix may still match the selected row; one letter moves on
-  (define start (if (> (string-length prefix) 1) (max from 0) (add1 from)))
-  (define hit
-    (for/first ([k (in-range n)]
-                #:when (let ([j (modulo (+ start k) n)])
-                         (and (enabled-row? el j)
-                              (string-prefix? (string-downcase (source-label (src el) (source-row-item (rows-ref rs j)))) prefix))))
-      (modulo (+ start k) n)))
-  (when hit (select-index! el hit)))
-
 (define (on-key el e)
   (define rs (list-view-rows el))
   (define sel (selected-index el))
   (define role (list-view-role el))
   (define rtl? (eq? (property el 'direction) 'rtl))
   (define k (let ([k (key-event-key e)]) (if rtl? (case k [(left) 'right] [(right) 'left] [else k]) k)))
-  (define-values (next prev) (if (horizontal? el) (values 'right 'left) (values 'down 'up)))
-  (define (go! j) (when j (select-index! el j)) #t)
+  (define n (rows-count rs))
+  (define (enabled? i) (enabled-row? el i))
+  (define (go! i) (select-index! el i))
   (cond
-    [(eq? k next) (go! (if sel (step el sel 1) (first-enabled el)))]
-    [(eq? k prev) (go! (if sel (step el sel -1) (first-enabled el)))]
-    [(eq? k 'home) (go! (step-to-end el -1))]
-    [(eq? k 'end) (go! (step-to-end el 1))]
-    [(and (memq k '(page-down next)) (not (measured? el))) (go! (step el (or sel 0) (rows-in-view el)))]
-    [(and (memq k '(page-up prior)) (not (measured? el))) (go! (step el (or sel 0) (- (rows-in-view el))))]
+    [(roving-behavior el e #:count n #:current sel #:select! go! #:axis (if (horizontal? el) 'horizontal 'vertical)
+                      #:enabled? enabled? #:wrap? (memq role '(menu tab-list)) #:page (and (not (measured? el)) (rows-in-view el)))
+     #t]
     [(and (eq? role 'tree) (eq? k 'right))
      (when sel
        (case (source-row-kind (rows-ref rs sel))
@@ -410,9 +370,8 @@
      #t]
     [(eq? k 'enter) (activate! el sel) #t]
     [(and (eqv? k #\space) (eq? role 'menu)) (activate! el sel) #t]
-    [(and (char? k) (or (char-alphabetic? k) (char-numeric? k)) (null? (remq 'shift (event-mods e))))
-     (type-ahead! el k (event-time e)) #t]
-    [else #f]))
+    [else (type-ahead-behavior el e #:count n #:current sel #:select! go! #:enabled? enabled?
+                               #:label (lambda (i) (source-label (src el) (source-row-item (rows-ref rs i)))))]))
 
 (define (on-event el e)
   (case (event-type e)

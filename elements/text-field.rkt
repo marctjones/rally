@@ -37,6 +37,7 @@
          (contract-out [text-field-value (-> text-field? any/c)]
                        [text-field-text (-> text-field? string?)]
                        [set-text-field-value! (-> text-field? any/c any)]
+                       [text-field-enter-value! (-> text-field? any/c any)]
                        [text-field-reset! (-> text-field? any)]
                        [text-field-problem (-> text-field? (or/c #f string?))]
                        [text-field-check! (-> text-field? (or/c #f string?))]
@@ -203,6 +204,11 @@
   (text-of el v)   ; one with no text is refused before it is the value
   (set-property! el 'value v)
   (text-field-reset! el))
+;; Puts v's text in as if it were typed: one edit, which undo takes back, checked and reported as typing is.
+(define (text-field-enter-value! el v)
+  (define s (text-of el v))
+  (unless (string=? s (text-field-text el))   ; no change, and nothing to undo
+    (update! el (field-insert (field-select-all (state el)) s #:line-breaks (property el 'line-breaks)))))
 ;; Puts back the text of the value the field has, in place of what was typed. A field that follows a signal still does.
 (define (text-field-reset! el)
   (unless (string=? (text-of el (property el 'value)) (text-field-text el))
@@ -301,8 +307,13 @@
                 [else #f])]
     [else #f]))
 
+;; The keys that step a field with #:on-step: by one, or by ten.
+(define (key-step e)
+  (and (null? (event-mods e))
+       (case (key-event-key e) [(up) 1] [(down) -1] [(page-up prior) 10] [(page-down next) -10] [else #f])))
 (define (on-key el e)
   (cond
+    [(and (property el 'on-step) (key-step e)) => (lambda (by) (run-callback! el 'on-step by) #t)]
     [(and (eq? (key-event-key e) 'enter) (not (shortcut? e)) (not (mod? e 'control)) (not (mod? e 'meta)))
      (unless (text-field-check! el) (run-callback! el 'on-enter (read-value el (text-field-text el))))
      #t]
@@ -353,6 +364,15 @@
             (invalidate! el '(paint)) #f]
     [else #f]))
 
+;; A field that is stepped offers it to assistive technology, with the number and the range it is in.
+(define (step-actions el h)
+  (define (by n) (lambda (arg) (run-callback! el 'on-step n)))
+  (if (property el 'on-step) (hash-set* h 'increment (by 1) 'decrement (by -1)) h))
+(define (number-extras el)
+  (define range (property el 'range)) (define v (property el 'value))
+  (for/list ([name (in-list '(number minimum maximum))] [n (in-list (if range (list v (car range) (cdr range)) '()))] #:when (rational? n))
+    (cons name n)))
+
 ;; The field's text is one run, its selection the caret and the other end. set-value replaces the text
 ;; and replace-selection the selection, each as one edit, so it can be undone.
 (define (field-semantics el)
@@ -363,7 +383,8 @@
   (semantics
    #:role 'text-input #:value text #:text text
    #:states (if (text-field-problem el) '(invalid) '())
-   #:extras (let ([p (text-field-problem el)]) (if p (list (cons 'description p)) '()))
+   #:extras (append (let ([p (text-field-problem el)]) (if p (list (cons 'description p)) '()))
+                    (number-extras el))
    #:text-runs (lambda ()
                  (define b (element-bounds el))
                  (text-content (list (text-run 0 text (rect 0 0 (rect-w b) (rect-h b)))) (field-anchor st) (field-caret st) (string-length text)))
@@ -376,12 +397,13 @@
                    (define spans (if (< a b) (text-layout-selection l a b) (list (text-layout-caret l a 'after))))
                    (for/list ([s (in-list spans)]) (rect (+ x (rect-x s)) 0 (if (< a b) (rect-w s) 0) h)))
    #:actions
-   (hasheq 'set-value (lambda (s) (insert! (field-select-all (state el)) (if (string? s) s "")))
+   (step-actions el
+    (hasheq 'set-value (lambda (s) (insert! (field-select-all (state el)) (if (string? s) s "")))
            'replace-selection (lambda (s) (when (string? s) (insert! (state el) s)))
            'set-selection (lambda (p)
                             (when (and (pair? p) (exact-integer? (car p)) (exact-integer? (cdr p)))
                               (update! el (field-place (field-place (state el) (inside (car p))) (inside (cdr p))
-                                                       #:extend? #t)))))))
+                                                       #:extend? #t))))))))
 
 (define-element text-field
   #:properties (append look-properties
@@ -391,6 +413,9 @@
                               [validate #f #:contract (or/c #f (takes/c (-> any/c (or/c #f string?))))]
                               [on-change #f #:contract (or/c #f (takes/c (-> any/c any)))]
                               [on-enter #f #:contract (or/c #f (takes/c (-> any/c any)))]
+                              ;; what Up, Down and the paging keys do instead of moving the caret: a number of steps
+                              [on-step #f accessibility #:contract (or/c #f (takes/c (-> exact-integer? any)))]
+                              [range #f accessibility #:contract (or/c #f (cons/c real? real?))]
                               [on-problem #f #:contract (or/c #f (takes/c (-> (or/c #f string?) any)))]))
   #:content 'value
   #:intrinsic (lambda (el) (size (+ min-box-width (* 2 box-pad-x) (* 2 focus-margin)) (+ (hash-ref (element-look el) 'control-height) (* 2 focus-margin))))

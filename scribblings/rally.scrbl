@@ -11,7 +11,7 @@
                      (except-in rally/rally-text/main text?) rally/text-layout rally/pango-text rally/elements/scroll-area rally/elements/split-pane
                      rally/elements/popup rally/elements/list-view rally/elements/signal-view
                      rally/controls/simple rally/controls/choice rally/controls/menu
-                     rally/controls/icon-button rally/controls/toolbar rally/controls/tabs rally/controls/record-form
+                     rally/controls/icon-button rally/controls/toolbar rally/controls/tabs rally/controls/record-form rally/controls/number-field rally/elements/stepper rally/behavior
                      rally/controls/tree rally/grid-source rally/elements/grid-view rally/controls/data-grid
                      rally/menu-bar rally/elements/menu-strip
                      rally/dock-layout rally/elements/dock
@@ -25,7 +25,7 @@
                rally/element rally/subscribe rally/controls/task-view rally/semantics
                rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/layout
                rally/elements/list-view rally/item-source rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
-               rally/controls/simple rally/controls/record-form rally/host/headless rally/theme/default rally/root
+               rally/controls/simple rally/controls/record-form rally/controls/number-field rally/behavior rally/host/headless rally/theme/default rally/root
                rally/grid-source rally/elements/grid-view rally/controls/data-grid rally/elements/text-field
                rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow (except-in rally/text-lib text?)
                rally/menu-bar rally/elements/menu-strip
@@ -1116,16 +1116,21 @@ stays as typed while the value is the one it stands for, and becomes the value's
 A wrong text is not called wrong while it is being typed. The problem shows when the field is left or Return is pressed: the
 field is in the state @racket['invalid], which the theme draws, assistive technology hears why, and @racket[#:on-problem] gets
 the message, for the application to show beside it. It gets @racket[#f] as soon as the text is right.
-@racket[record-form] does this for a whole record.}
+@racket[record-form] does this for a whole record.
+
+With @racket[#:on-step], Up and Down call it with 1 and -1, and Page Up and Page Down with 10 and -10, instead of moving the
+caret; assistive technology can step the field too, and is told its @racket[#:range]. @racket[number-field] is such a field.}
 @deftogether[(@defproc[(text-field? [v any/c]) boolean?] @defthing[text-field-type element-type?]
               @defproc[(text-field-value [f text-field?]) any/c]
               @defproc[(text-field-text [f text-field?]) string?]
               @defproc[(set-text-field-value! [f text-field?] [value any/c]) any]
+              @defproc[(text-field-enter-value! [f text-field?] [value any/c]) any]
               @defproc[(text-field-reset! [f text-field?]) any]
               @defproc[(text-field-select-all! [f text-field?]) any])]{The field's value and what is typed in it now. They
 are the same in a plain field; in one that parses, the value is the last right one. Setting the value shows its text with the
 caret at the end, and does not call @racket[#:on-change]. A field that follows a signal no longer does then, so set the signal
-instead; @racket[text-field-reset!] puts back the text of the value the field has, and leaves the signal.}
+instead; @racket[text-field-reset!] puts back the text of the value the field has, and leaves the signal. @racket[text-field-enter-value!]
+puts a value's text in as if it were typed: it is checked and reported, and undo takes it back.}
 @deftogether[(@defproc[(text-field-problem [f text-field?]) (or/c #f string?)]
               @defproc[(text-field-check! [f text-field?]) (or/c #f string?)])]{What the field shows to be wrong, and the same
 after checking what is typed now, for a dialog's OK button.}
@@ -1171,6 +1176,14 @@ It is @racket[#f] when the whole line fits.}
 with the characters from @racket[from] to @racket[to] selected. @racket[scroll] is what @racket[text-input-scroll] gave.
 @racket[marked] is the part an input method is still composing, which is underlined. The result is the caret's place, which an
 element keeps under @racket['caret-rect] in its @racket[element-data] for the input method's window.}
+
+@subsection{Steppers}
+@defmodule[rally/elements/stepper]
+@constructor-entry[(rally/elements/stepper stepper) () element?]{Two small buttons, up and down. @racket[#:on-step] gets 1 or
+-1 when one is pressed, and again and again while it is held. The stepper takes no focus and assistive technology is not told of
+it, so what it steps must have keys for the same.}
+@defproc[(stepper? [v any/c]) boolean?]{}
+@defthing[stepper-type element-type?]{}
 
 @subsection{The model of a text field}
 @defmodule[rally/field-model]
@@ -2207,6 +2220,34 @@ and then enters it; Left closes it and then climbs.}
 
 @defproc[(tree? [v any/c]) boolean?]{}
 
+@subsection{Number fields}
+@defmodule[rally/controls/number-field]
+@constructor-entry[(rally/controls/number-field number-field) ([value (or/c rational? signal?)])
+                   element?]{A @racket[text-field] for a number from @racket[#:min] to @racket[#:max], with a
+@racket[stepper]. Up and Down go by @racket[#:step], and Page Up and Page Down by ten of them, and stop at the ends of the
+range. It is given every keyword of @racket[text-field], and @racket[#:on-change] gets only numbers in the range. They are
+exact whole numbers, or with @racket[#:decimals] above 0, inexact numbers of at most so many decimals. @racket[#:validate]
+is asked about a number that is in the range.}
+@defproc[(number-field? [v any/c]) boolean?]{}
+@defproc[(number-field-text-field [f number-field?]) text-field?]{The field, for its text, its problem and the focus.}
+@deftogether[(@defproc[(number->text [n rational?] [decimals exact-nonnegative-integer? 0]) string?]
+              @defproc[(text->number [s string?] [decimals exact-nonnegative-integer? 0]) (or/c rational? invalid?)])]{A
+number's text and back, as the field has them.}
+@defproc[(step-number [n rational?] [by exact-integer?] [#:step step (and/c rational? positive?) 1] [#:min min real? -inf.0]
+                      [#:max max real? +inf.0] [#:decimals decimals exact-nonnegative-integer? 0]) rational?]{The number
+@racket[by] steps from @racket[n]. It counts in decimals, so ten steps of 0.1 from 0 are 1.0.}
+
+@examples[#:eval ev
+(define volume (signal 0.5))
+(define f (number-field volume #:min 0 #:max 1 #:step 0.05 #:decimals 2 #:on-change (lambda (v) (signal-set! volume v))))
+(define h (make-headless (column f) #:theme light-theme))
+(root-focus! (headless-root h) (number-field-text-field f))
+(headless-key! h 'up)
+(signal-ref volume)
+(headless-key! h 'page-up)
+(signal-ref volume)
+(text->number "0.123" 2)]
+
 @subsection{Forms over a record}
 @defmodule[rally/controls/record-form]
 A settings dialog is a list of fields over one immutable value. Each field is a label and a control for a part of the record.
@@ -2222,9 +2263,11 @@ shows below it, when @racket[text-field] says so.}
 @defproc[(form-field? [v any/c]) boolean?]{}
 @deftogether[(@defproc[(text-entry [#:format format (-> any/c string?)] [#:parse parse (-> string? any/c)]
                                    [#:validate validate (-> any/c (or/c #f string?))] [#:placeholder placeholder string? ""]) form-entry?]
+              @defproc[(number-entry [#:min min real? -inf.0] [#:max max real? +inf.0] [#:step step (and/c rational? positive?) 1]
+                                     [#:decimals decimals exact-nonnegative-integer? 0]) form-entry?]
               @defproc[(check-entry) form-entry?]
               @defproc[(choice-entry [options (listof any/c)] [#:label label (-> any/c string?) (lambda (v) (format "~a" v))])
-                       form-entry?])]{The controls for a field: a @racket[text-field], a
+                       form-entry?])]{The controls for a field: a @racket[text-field], a @racket[number-field], a
 @racket[checkbox], or a @racket[choice] of @racket[options], where the field's value is one of them.}
 @defstruct*[form-entry ([make (-> signal? string? (-> any/c any) (-> (or/c #f string?) any) element?)] [labels-itself? boolean?])]{An
 entry of an application's own. @racket[make] gets a signal of the field's value, the label, a procedure to report a new value
@@ -3017,6 +3060,55 @@ entries given as @racket[#:context-menu] becomes a menu. @racketmodname[rally/co
 (root-edits r)
 (map element? (focus-order r))
 (root-close! r)]
+
+@subsection[#:tag "behaviors"]{Behaviours for elements of your own}
+@defmodule[rally/behavior]
+Element types do not inherit from each other. What many of them do with an event is a procedure that a type's
+@racket[#:on-event] calls. Each one takes the element and the event, and answers whether it used the event. It draws nothing;
+a painter reads the element's states @racket['hover], @racket['pressed] and @racket['focused]. The children of a panel need none
+of these for the arrow keys: give the panel @racket[#:roving].
+
+@defproc[(press-behavior [el element?] [e event?] [press! (-> any)] [#:return? return? any/c #t]) boolean?]{A click, Space or
+Return presses the element. A key sends it a @racket['click], so a handler further up hears one kind of event. Leave out Return
+with @racket[return?] for what is switched on and off, so that Return reaches a dialog's default button.}
+@defproc[(hold-behavior [el element?] [e event?] [act! (-> any)] [#:delay delay (>=/c 0) 400] [#:interval interval (>/c 0) 60])
+         boolean?]{A press runs @racket[act!] at once, then after @racket[delay] milliseconds again and again while the button
+is held and the pointer is over the element.}
+@defproc[(roving-behavior [el element?] [e event?] [#:count count exact-nonnegative-integer?]
+                          [#:current current (or/c #f exact-nonnegative-integer?)] [#:select! select! (-> exact-nonnegative-integer? any)]
+                          [#:axis axis (or/c 'vertical 'horizontal 'both) 'vertical] [#:enabled? enabled? (-> exact-nonnegative-integer? any/c) (lambda (i) #t)]
+                          [#:wrap? wrap? any/c #f] [#:page page (or/c #f exact-nonnegative-integer?) #f]) boolean?]{The arrow keys
+along @racket[axis], Home and End choose among items that the element draws itself, and Page Up and Page Down go
+@racket[page] of them. An item that is not @racket[enabled?] is passed over. Right to left, the left arrow goes on.}
+@defproc[(roving-step [count exact-nonnegative-integer?] [from (or/c #f exact-nonnegative-integer?)] [by exact-integer?]
+                      [#:enabled? enabled? (-> exact-nonnegative-integer? any/c) (lambda (i) #t)] [#:wrap? wrap? any/c #f])
+         (or/c #f exact-nonnegative-integer?)]{The item so many steps from another, for keys of a program's own.}
+@defproc[(type-ahead-behavior [el element?] [e event?] [#:count count exact-nonnegative-integer?] [#:label label (-> exact-nonnegative-integer? string?)]
+                              [#:current current (or/c #f exact-nonnegative-integer?)] [#:select! select! (-> exact-nonnegative-integer? any)]
+                              [#:enabled? enabled? (-> exact-nonnegative-integer? any/c) (lambda (i) #t)]) boolean?]{A letter or digit
+chooses the next item whose label starts with it. Those typed within a second of each other are one word.}
+
+@examples[#:eval ev #:label "A row of colours, chosen with the arrow keys, by name, or by a press:"
+(define colours '("red" "green" "blue"))
+(define-element swatches
+  #:properties (properties [chosen 0 paint #:contract exact-nonnegative-integer?])
+  #:intrinsic (lambda (el) (size 60 20))
+  #:paint (lambda (el g w h)
+            (for ([c colours] [i (in-naturals)])
+              (fill-rect! g c (* i 20) 0 20 (if (= i (property el 'chosen)) 20 10))))
+  #:focusable? #t
+  #:role 'list-box
+  #:semantics (lambda (el) (semantics #:role 'list-box #:value (list-ref colours (property el 'chosen))))
+  #:on-event (lambda (el e)
+               (define (choose! i) (set-property! el 'chosen i))
+               (or (roving-behavior el e #:count 3 #:current (property el 'chosen) #:select! choose! #:axis 'horizontal)
+                   (type-ahead-behavior el e #:count 3 #:current (property el 'chosen) #:select! choose!
+                                        #:label (lambda (i) (list-ref colours i)))
+                   (press-behavior el e (lambda () (printf "chose ~a\n" (list-ref colours (property el 'chosen))))))))
+(define s (swatches))
+(define h (make-headless (column s) #:theme light-theme))
+(root-focus! (headless-root h) s)
+(for ([k (list 'right #\b 'enter)]) (headless-key! h k))]
 
 @subsection{The headless host}
 @defmodule[rally/host/headless]
