@@ -3733,6 +3733,12 @@ element has moved a few pixels, with the place of the press, and answers with a 
 @racket['drop-target], which an @tech{element style} can show. Escape ends a drag, and so does letting go where nothing takes it.
 A list or another view that scrolls does so while a drag is held near its edge.
 
+A drag may leave the window, for another window of the program or for another application, and a target may be given text or files from
+one. Neither needs code of its own. Other applications see a drag's text and files; its @racket[value] goes only to the program's
+own windows. What comes from another application is offered as a copy, and as a move only when the person holds the key for that,
+Command on macOS and Shift elsewhere, so that a drop never takes something away from where it was by accident.
+@bold{So far this works on macOS}; on Linux and Windows a drag stays in its window (@hyperlink["https://github.com/marctjones/rally/issues/16"]{rally #16}).
+
 Dragging is hard or impossible for some people, and a screen reader's user cannot do it. Give what it does as a command or a key too.
 
 @examples[#:eval drag-ev
@@ -3870,6 +3876,10 @@ it; and what is being dragged. The first two give what a drop there would do, or
               @defproc[(root-drag-ended! [r root?] [action (or/c #f drop-action/c)]) void?])]{@racket[take] is offered a drag that began in
 the window as the pointer leaves it. When it returns a true value the system has the drag, and the host calls
 @racket[root-drag-ended!] when it is over.}
+@deftogether[(@defproc[(root-drag-preview [r root?]) (or/c #f element?)]
+              @defproc[(root-paint-element! [r root?] [el element?] [g any/c]) void?])]{The preview that goes with a drag now, or
+@racket[#f]; and painting one element, with what is in it, at the top left of a surface. A host makes the system's picture of a drag with
+the two.}
 @deftogether[(@defproc[(root-next-deadline [r root?]) (or/c #f real?)]
               @defproc[(root-tick! [r root?] [now real?]) any])]{When the root next has something to do that no input brings, such
 as a tooltip, in the milliseconds of @racket[current-inexact-milliseconds], and doing what is due.}
@@ -4176,6 +4186,8 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                      [request-clipboard-text! (-> (-> (or/c #f string?) any) any)]
                      [window-placement (-> any/c placement?)]
                      [window-to-front! (-> any/c any)]
+                     [window-begin-drag! (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f frame/c) boolean?)]
+                     [window-answer-drag! (-> any/c (or/c #f drop-action/c) any)]
                      [popups (or/c #f popup-surfaces?)]
                      [window-set-edited! (or/c #f (-> any/c boolean? any))]
                      [window-set-file! (or/c #f (-> any/c (or/c #f string?) any))]
@@ -4205,6 +4217,11 @@ changes.}
 the text or @racket[#f], at once or later from the host's loop. A paste uses it.}
 @item{@racket[window-placement] says where a window is, so that @racket[open-window] puts another there, and
 @racket[window-to-front!] brings one forward, with the keyboard.}
+@item{@racket[window-begin-drag!] hands a drag that has left the window to the system, while the button is held: what is dragged,
+what may be done with it, and a picture to go with the pointer, or @racket[#f]. It gives @racket[#f] when the system does not take it,
+and the drag stays in the window. Otherwise one @racket[host-drag-ended] says when it is over.}
+@item{@racket[window-answer-drag!] says what a drop would do now, after each @racket[host-drag-over]. Systems ask that inside the
+call that tells of the drag, so a backend may answer them with what it was last told.}
 @item{@racket[popups] shows menus and tooltips past a window's edge, or is @racket[#f] where they stay inside.}
 @item{@racket[window-set-edited!] shows the system's own mark for unsaved changes, and is @racket[#f] where there is none: the
 driver then puts a dot before the title. @racket[window-set-file!] shows the icon of a window's file, or is @racket[#f].}
@@ -4269,6 +4286,14 @@ chosen; assistive technology asks an element for an action; and a dialog closed,
 @deftogether[(@defstruct*[host-popup-moved ([window any/c]) #:transparent]
               @defstruct*[host-popups-dismissed ([window any/c]) #:transparent])]{The system has put a popup of the window elsewhere; and the
 person turned to what closes menus, as the window's title bar.}
+@deftogether[(@defstruct*[host-drag-over ([window any/c] [x real?] [y real?] [data (or/c drag-data? 'own)] [actions (non-empty-listof drop-action/c)]
+                                          [mods (listof (or/c 'shift 'control 'alt 'meta))]) #:transparent]
+              @defstruct*[host-drag-leave ([window any/c]) #:transparent]
+              @defstruct*[host-drop ([window any/c] [x real?] [y real?] [data (or/c drag-data? 'own)] [actions (non-empty-listof drop-action/c)]
+                                     [mods (listof (or/c 'shift 'control 'alt 'meta))]) #:transparent]
+              @defstruct*[host-drag-ended ([window any/c] [action (or/c #f drop-action/c)]) #:transparent])]{A drag the system carries is
+over the window, has left it, or was dropped there; and the drag this window handed out is over, with what was done with it. The
+@racket[data] is @racket['own] for a drag that a window of this program handed out, whatever window it is over now.}
 
 @subsection{Where a window opens}
 @defmodule[rally/host/native/placement]
@@ -4384,7 +4409,9 @@ of them: its x, y, width and height, in the window's points. @racket['presents] 
 @item{@racket['title], @racket['cursor], @racket['presents], @racket['accessibility] or @racket['fullscreen], and a window: its
 title; the pointer's shape over it; the last
 frames shown, each a list of the bitmap and the rectangles that changed, the newest first; the last accessibility updates; and the
-index of the display it fills, or @racket[#f].}]}
+index of the display it fills, or @racket[#f].}
+@item{@racket['dragged-out]: the last drag handed to the system, a list of the window, the data, the actions and the picture, or
+@racket[#f]; and @racket['drag-answer] and a window: what a drop over it would do.}]}
 
 @examples[#:eval host-ev
 (define-values (b control) (make-test-backend))

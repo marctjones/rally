@@ -13,6 +13,8 @@
 ;;            (control 'fullscreen h) the index of the screen h fills, or #f
 ;;            (control 'edited? h)  (control 'file h)     what it says of its document
 ;;            (control 'cursor h)     the pointer's shape over h
+;;            (control 'dragged-out)  (list h data actions picture), the last drag handed out, or #f
+;;            (control 'drag-answer h)   what a drop over h would do, as the driver last answered
 ;;            (control 'options h)    the window-options it was opened with
 ;;            (control 'move! h x y [screen])  the person moves it: its corner in a display, the one it is in by default
 ;;            (control 'maximize! h on?)       the person maximizes it, or puts it back
@@ -39,7 +41,7 @@
 
 (struct twin (id [title #:mutable] [w #:mutable] [h #:mutable] [scale #:mutable] [presents #:mutable]
               [updates #:mutable] [closed? #:mutable] [fullscreen #:mutable] [restore #:mutable] [cursor #:mutable]
-              options [x #:mutable] [y #:mutable] [screen #:mutable] [maximized? #:mutable]
+              options [x #:mutable] [y #:mutable] [screen #:mutable] [maximized? #:mutable] [drag-answer #:mutable]
               [edited? #:auto #:mutable] [file #:auto #:mutable]) #:transparent)
 
 ;; An open popup: its window, and the arguments that placed it.
@@ -56,6 +58,7 @@
   (define sema (make-semaphore 0))
   (define wins '())
   (define clip #f)
+  (define dragged #f)
   (define order '())   ; the windows, the one in front first
   (define (fitted o)
     (define-values (w h) (values (window-options-width o) (window-options-height o)))
@@ -105,7 +108,7 @@
              (lambda (o)
                (define-values (x y w h) (fitted o))
                (define t (twin (length wins) (window-options-title o) w h scale0 '() '() #f #f #f 'default
-                               o x y (or (window-options-screen o) 0) #f))
+                               o x y (or (window-options-screen o) 0) #f #f))
                (set! wins (append wins (list t)))
                (set! order (cons t order))
                (when (window-options-maximized? o) (maximize! t #t))
@@ -143,6 +146,8 @@
                           (twin-x t) (twin-y t) (car size) (cdr size)
                           (cond [(twin-fullscreen t) 'fullscreen] [(twin-maximized? t) 'maximized] [else 'normal])))
              (lambda (t) (set! order (cons t (remq t order))) (post! (host-focus t #t)))
+             (lambda (t data actions picture) (set! dragged (list t data actions picture)) #t)
+             set-twin-drag-answer!
              (and popups? surfaces)
              (and mark? set-twin-edited?!)
              set-twin-file!
@@ -154,6 +159,7 @@
                              #:min-width (window-options-min-width o) #:min-height (window-options-min-height o)))
                (set-twin-x! t x) (set-twin-y! t y) (set-twin-w! t w1) (set-twin-h! t h1)
                (post! (host-resize t w1 h1 (twin-scale t))))))
+
   (define (control msg . args)
     (case msg
       [(post!) (post! (car args))]
@@ -167,6 +173,8 @@
       [(file) (twin-file (car args))]
       [(fullscreen) (twin-fullscreen (car args))]
       [(cursor) (twin-cursor (car args))]
+      [(dragged-out) dragged]
+      [(drag-answer) (twin-drag-answer (car args))]
       [(options) (twin-options (car args))]
       [(front) (for/first ([t (in-list order)] #:unless (twin-closed? t)) t)]
       [(maximize!) (maximize! (car args) (cadr args))]

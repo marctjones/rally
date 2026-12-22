@@ -800,6 +800,8 @@
                                    (gtk_widget_set_cursor_from_name area (symbol->string shape)))))))
            request-clipboard-text!
            window-place to-front!
+           ;; dragging to and from other applications: rally #16
+           (lambda (gw data actions picture) #f) void
            (popup-surfaces popup-room popup-open! popup-place! (lambda (p) (values (car (gpop-at p)) (cdr (gpop-at p))))
                            popup-present! popup-close!)
            #f #f resize!))

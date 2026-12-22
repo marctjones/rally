@@ -84,6 +84,14 @@
 ;;   (window-set-fullscreen! h screen)   screen: an index into (screens): the window fills that
 ;;                                       display (a slide show, a presenter view); #f: it leaves full
 ;;                                       screen. The size change comes as a host-resize event
+;; Drag and drop with other applications, and between windows.
+;;   (window-begin-drag! h data actions picture) -> whether the system has it now
+;;       hands a drag that left window h to the system, while the button is held: data a drag-data, whose text and
+;;       files other applications see; actions what may be done with it; picture (frame/c) what goes with the
+;;       pointer, or #f. When it is over the backend posts one host-drag-ended for h
+;;   (window-answer-drag! h action)      what a drop would do now, the answer to the last host-drag-over of h;
+;;       #f: nothing there takes it. The OS wants its answer inside the callback that tells of the drag, so a
+;;       backend gives it the last one it was told; the pointer's next move brings a newer one
 ;;
 ;; Host events (all transparent structs; window is a handle):
 ;;   (host-pointer window type x y button clicks mods)   type: 'pointer-down 'pointer-up
@@ -102,8 +110,15 @@
 ;;   (host-popups-dismissed window)                      the person turned to something that closes menus: the window's
 ;;                                                       frame, or whatever else the system closes them for. Losing the
 ;;                                                       keyboard is a host-focus, and need not come as this too
+;;   (host-drag-over window x y data actions mods)       the system's drag is over the window at (x, y): data is a
+;;                                                       drag-data, or 'own for the one this process handed out;
+;;                                                       actions, what its source allows, in no order
+;;   (host-drag-leave window)                            it has left the window, or was given up over it
+;;   (host-drop window x y data actions mods)            it was dropped there; the last answer was not #f
+;;   (host-drag-ended window action)                     the drag that window handed out is over; action: what the
+;;                                                       other application did, or #f. After the host-drop, if any
 (require racket/contract/base racket/class (only-in racket/draw bitmap%)
-         "placement.rkt" "../../geom.rkt" "../../cursor.rkt" (only-in "../../menu-bar.rkt" menu-bar*?)
+         "placement.rkt" "../../geom.rkt" "../../cursor.rkt" "../../drag.rkt" (only-in "../../menu-bar.rkt" menu-bar*?)
          (only-in "../../accessibility-bridge.rkt" accessibility-update?))
 
 (define point/c real?)
@@ -130,6 +145,10 @@
 (struct host-choice-made (window token index) #:transparent)
 (struct host-popup-moved (window) #:transparent)
 (struct host-popups-dismissed (window) #:transparent)
+(struct host-drag-over (window x y data actions mods) #:transparent)
+(struct host-drag-leave (window) #:transparent)
+(struct host-drop (window x y data actions mods) #:transparent)
+(struct host-drag-ended (window action) #:transparent)
 (struct host-screen (x y w h scale work) #:transparent)
 
 ;; What open-window is given: a window as the program wants it. width and height are its content's. x and y are its top
@@ -151,7 +170,8 @@
 (define (host-event? v)
   (or (host-pointer? v) (host-wheel? v) (host-key? v) (host-text? v) (host-resize? v) (host-frame? v)
       (host-close? v) (host-focus? v) (host-appearance? v) (host-menu? v) (host-accessibility-action? v)
-      (host-file-chosen? v) (host-choice-made? v) (host-popup-moved? v) (host-popups-dismissed? v)))
+      (host-file-chosen? v) (host-choice-made? v) (host-popup-moved? v) (host-popups-dismissed? v)
+      (host-drag-over? v) (host-drag-leave? v) (host-drop? v) (host-drag-ended? v)))
 
 (struct popup-surfaces (room open! place! position present! close!))
 
@@ -166,6 +186,7 @@
                  ;; (request-clipboard-text! on-text): calls on-text once, at once or later from a pump
                  request-clipboard-text!
                  window-placement window-to-front!
+                 window-begin-drag! window-answer-drag!
                  popups   ; a popup-surfaces, or #f
                  window-set-edited! window-set-file! window-resize!))
 
@@ -189,6 +210,12 @@
   [struct host-choice-made ([window any/c] [token any/c] [index (or/c #f exact-nonnegative-integer?)])]
   [struct host-popup-moved ([window any/c])]
   [struct host-popups-dismissed ([window any/c])]
+  [struct host-drag-over ([window any/c] [x real?] [y real?] [data (or/c drag-data? 'own)]
+                          [actions (non-empty-listof drop-action/c)] [mods mods/c])]
+  [struct host-drag-leave ([window any/c])]
+  [struct host-drop ([window any/c] [x real?] [y real?] [data (or/c drag-data? 'own)]
+                     [actions (non-empty-listof drop-action/c)] [mods mods/c])]
+  [struct host-drag-ended ([window any/c] [action (or/c #f drop-action/c)])]
   [struct host-screen ([x real?] [y real?] [w real?] [h real?] [scale scale/c] [work rect?])]
   [struct window-options ([title string?] [width extent/c] [height extent/c] [x (or/c #f rational?)] [y (or/c #f rational?)]
                           [screen (or/c #f exact-nonnegative-integer?)] [maximized? boolean?]
@@ -238,6 +265,8 @@
      [request-clipboard-text! (-> (-> (or/c #f string?) any) any)]
      [window-placement (-> any/c placement?)]
      [window-to-front! (-> any/c any)]
+     [window-begin-drag! (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f frame/c) boolean?)]
+     [window-answer-drag! (-> any/c (or/c #f drop-action/c) any)]
      [popups (or/c #f popup-surfaces?)]
      [window-set-edited! (or/c #f (-> any/c boolean? any))]
      [window-set-file! (or/c #f (-> any/c (or/c #f string?) any))]

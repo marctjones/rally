@@ -12,9 +12,10 @@
 ;;   (presented-argb p x y)        (list a r g b) at device pixel x, y of what the layer shows (tests)
 ;;   (presenter-path p)            'iosurface or 'cgimage
 ;;   (release-presenter! p)        lets its surfaces go; what the layer shows stays with the layer
+;;   (bitmap->ns-image bitmap)     a retained NSImage of it, at its scale
 ;;   (refresh-layer! p)            set the layer's contents again (AppKit's updateLayer)
 (require ffi/unsafe racket/class racket/draw racket/draw/unsafe/cairo-lib "ffi.rkt" "../../geom.rkt")
-(provide make-presenter present-bitmap! presented-argb presenter-path refresh-layer! release-presenter!)
+(provide make-presenter present-bitmap! presented-argb presenter-path refresh-layer! release-presenter! bitmap->ns-image)
 
 (define cairo_surface_flush (get-ffi-obj "cairo_surface_flush" cairo-lib (_fun _pointer -> _void)))
 (define cairo_image_surface_get_data (get-ffi-obj "cairo_image_surface_get_data" cairo-lib (_fun _pointer -> _pointer)))
@@ -112,6 +113,17 @@
                          (bitwise-ior kCGBitmapByteOrder32Little kCGImageAlphaPremultipliedFirst) prov #f #f 0)
           (CGDataProviderRelease prov)
           (CFRelease data)))
+
+(import-class NSImage)
+(define (bitmap->ns-image bm)
+  (define cs (send bm get-handle))
+  (cairo_surface_flush cs)
+  (define (pixels v) (exact-ceiling (* v (send bm get-backing-scale))))
+  (define img (cgimage (cairo_image_surface_get_data cs) (cairo_image_surface_get_stride cs)
+                       (pixels (send bm get-width)) (pixels (send bm get-height))))
+  (begin0 (tell (tell NSImage alloc) initWithCGImage: #:type _pointer img
+                size: #:type _NSSize (make-NSSize (exact->inexact (send bm get-width)) (exact->inexact (send bm get-height))))
+          (CGImageRelease img)))
 
 (define (cgimage-argb img pw ph x y)
   (define buf (make-bytes 4 0))

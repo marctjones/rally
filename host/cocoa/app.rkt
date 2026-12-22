@@ -19,11 +19,14 @@
 ;; else: it is the one that waits under AppKit.
 ;;
 ;;   (start!)  (event-evt) -> evt  (pump!) -> host events, oldest first  (queue-event! e)
+;;   (call-on-pump! thunk #:while going?)   thunk on the pump's thread, as if AppKit had sent an event; then the pump fetches
+;;       events itself for as long as (going?): AppKit runs a drag from inside the fetch, for as long as the button is held,
+;;       and a fetch of the scheduler's, or of its sleep, could give no turns
 ;;   (promote-to-gui!)   a regular application: a Dock icon, the menu bar, in front
 ;;   (show! w)  (show-child! w parent)  (show-panel! asker w parent handler)   the only ways a window comes on the screen
 ;;   app  no-activate?  (add-quit-hook! thunk)   Quit (Command-Q) runs the hooks
 (require ffi/unsafe ffi/unsafe/schedule ffi/unsafe/atomic "ffi.rkt" "../native/callback.rkt" "../native/turns.rkt")
-(provide set-app-name! app start! event-evt pump! queue-event! promote-to-gui! post-dummy-event no-activate? frontmost-window
+(provide set-app-name! app start! event-evt pump! queue-event! call-on-pump! promote-to-gui! post-dummy-event no-activate? frontmost-window
          show! show-child! show-panel!)
 
 (import-class NSObject NSApplication NSEvent NSDate NSUserDefaults NSDictionary NSArray NSRunLoop
@@ -188,10 +191,19 @@
 (define-cf CFRunLoopTimerSetNextFireDate (_fun _pointer _CFTimeInterval -> _void))
 (define turn-interval 0.008)
 (define never 1e11)   ; seconds after 2001
+;; #:async-apply as above: in a turn during a drag the scheduler may wait in sleep-until-event, and the timer fires
+;; there too. give-turns does nothing then.
 (define turn-callback
-  (foreign-callback (lambda (timer info) (give-turns)) (callback-type (_fun #:atomic? #t _pointer _pointer -> _void) (void))))
+  (foreign-callback (lambda (timer info) (give-turns))
+                    (callback-type (_fun #:atomic? #t #:async-apply (lambda (f) (f)) _pointer _pointer -> _void) (void))))
 (define turn-timer (CFRunLoopTimerCreate #f never turn-interval 0 0 turn-callback #f))
 (CFRunLoopAddTimer (CFRunLoopGetMain) turn-timer kCFRunLoopCommonModes)
+
+;; One dispatch of AppKit's, with turns while it lasts.
+(define (with-turns thunk)
+  (CFRunLoopTimerSetNextFireDate turn-timer (+ (CFAbsoluteTimeGetCurrent) turn-interval))
+  (begin0 (call-dispatching thunk)
+          (CFRunLoopTimerSetNextFireDate turn-timer never)))
 
 ;; Sends every ready event to its window; each sendEvent: is a foreign call whose callbacks only queue.
 (define (dispatch-ready!)
@@ -200,11 +212,37 @@
       (with-autorelease
         (define e (next-event #f #t))
         (when e
-          (CFRunLoopTimerSetNextFireDate turn-timer (+ (CFAbsoluteTimeGetCurrent) turn-interval))
-          (call-dispatching (lambda () (send-event! e)))
-          (CFRunLoopTimerSetNextFireDate turn-timer never))
+          (with-turns (lambda () (send-event! e))))
         (and e #t)))
     (when more? (loop))))
+
+;; What the pump was asked to do: (cons thunk going?), oldest first; changed in atomic mode only.
+(define asked '())
+(define asked-sema (make-semaphore 0))
+(define (call-on-pump! thunk #:while [going? (lambda () #f)])
+  (start-atomic)
+  (set! asked (append asked (list (cons thunk going?))))
+  (end-atomic)
+  (semaphore-post asked-sema))
+(define (do-asked!)
+  (start-atomic)
+  (define next (car asked))
+  (set! asked (cdr asked))
+  (end-atomic)
+  (with-autorelease (with-turns (car next)))
+  (let loop ()
+    (when ((cdr next))
+      (with-autorelease
+        (define e (with-turns fetch-soon))
+        (when e (with-turns (lambda () (send-event! e)))))
+      (sleep 0)
+      (loop))))
+;; The next event, dequeued, or #f when none came in one turn's time. Not a blocking call: callbacks come under it.
+(define (fetch-soon)
+  (tell app nextEventMatchingMask: #:type _NSUInteger NSAnyEventMask
+        untilDate: (tell NSDate dateWithTimeIntervalSinceNow: #:type _double turn-interval)
+        inMode: NSDefaultRunLoopMode
+        dequeue: #:type _BOOL #t))
 
 ;; A key event reaches the key window. When the application is not active it has none, and AppKit
 ;; would drop a key posted to this process (CGEventPostToPid: tests, automation, accessibility
@@ -258,7 +296,7 @@
 (define home (current-custodian))
 (define (start-pump!)
   (parameterize ([current-custodian home])
-    (thread (lambda () (let loop () (sync appkit-evt) (dispatch-ready!) (loop))))))
+    (thread (lambda () (let loop () (if (eq? (sync appkit-evt asked-sema) asked-sema) (do-asked!) (dispatch-ready!)) (loop))))))
 
 (define started? #f)
 (define (start!)
