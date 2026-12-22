@@ -2,7 +2,7 @@
 ;; The gallery's page of live reload: a small program to edit beside the program as it runs. Saving writes it to a file and
 ;; loads it again (reload.rkt), as racket -l- rally/live does for an application at each save in an editor.
 (require racket/contract/base racket/file racket/list racket/runtime-path racket/string
-         "page.rkt" "../../element.rkt" "../../main.rkt" "../../editor.rkt" "../../element.rkt")
+         "page.rkt" "../../element.rkt" "../../main.rkt" "../../editor.rkt")
 (provide (contract-out [live-pages (listof page?)]))
 
 (define-runtime-path rally "../..")

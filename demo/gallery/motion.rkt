@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's page of motion: the same controls twice, on the same signals, as designed and with reduced motion.
 (require racket/contract/base racket/list
-         "page.rkt" "../../element.rkt" "../../main.rkt" "../../element.rkt" (only-in "../../test.rkt" fluent-theme headless-frame! headless-root light-theme make-headless root-close! root-focus!) "../../draw.rkt")
+         "page.rkt" "../../element.rkt" "../../main.rkt" (only-in "../../test.rkt" fluent-theme headless-frame! headless-root light-theme make-headless root-close! root-focus!) "../../draw.rkt")
 (provide (contract-out [motion-pages (listof page?)]))
 
 ;; Rally's buttons change at once. An application whose buttons fade says so in a rule.

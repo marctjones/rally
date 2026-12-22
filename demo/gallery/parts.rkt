@@ -2,7 +2,7 @@
 ;; The gallery's page of widgets that Rally has no name for, since a few of its parts make them: each with its code, under the
 ;; names other toolkits give it. To use one, copy the code.
 (require racket/contract/base racket/list racket/string
-         "example.rkt" "page.rkt" "../../main.rkt" (only-in "../../test.rkt" element-semantics element-theme focus-order headless-key! headless-root root-focus! root-overlays semantics-name semantics-role semantics-states) "../../editor.rkt" "../../draw.rkt" "../../element.rkt" "../../element.rkt")
+         "example.rkt" "page.rkt" "../../main.rkt" (only-in "../../test.rkt" element-semantics element-theme focus-order headless-key! headless-root root-focus! root-overlays semantics-name semantics-role semantics-states) "../../editor.rkt" "../../draw.rkt" "../../element.rkt")
 (provide (contract-out [part-pages (listof page?)]))
 
 (define group-box

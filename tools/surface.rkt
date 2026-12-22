@@ -356,7 +356,16 @@
               (note! "~a: only the names used, since another module this requires has one of its names" f)
               (format "(only-in ~a ~a)" path (string-join (map symbol->string used) " "))]
              [else path]))
-     (define new-specs (string-join (map facade-spec chosen) " "))
+     ;; a public module the program already requires whole is not written again
+     (define already
+       (for*/list ([form (in-list (let* ([body (syntax->list forms)] [mb (and body (>= (length body) 4) (syntax->list (cadddr body)))]) (or (and mb (cdr mb)) '())))]
+                   [l (in-value (syntax->list form))]
+                   #:when (and l (pair? l) (eq? (syntax-e (car l)) 'require))
+                   [spec (in-list (cdr l))]
+                   [d (in-value (syntax->datum spec))]
+                   #:when (and (string? d) (hash-has-key? facade-paths (simplify-path (build-path dir d)))))
+         (hash-ref facade-paths (simplify-path (build-path dir d)))))
+     (define new-specs (string-join (map facade-spec (filter (lambda (f) (not (memq f already))) chosen)) " "))
      (define without
        (for/fold ([text text]) ([span (in-list spans)])
          (define start (car span)) (define end (cdr span))
