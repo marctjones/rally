@@ -251,7 +251,7 @@
     (define bm (headless-bitmap hl))
     (define w (send bm get-width))
     (define scale (/ w 300))
-    (define from (if (eq? direction 'ltr) (- 300 100 8) 8))
+    (define from (if (eq? direction 'ltr) (- 300 100 12) 12))   ; list-inset from the side
     (for/list ([band '((8 22) (38 52))])
       (define columns
         (for*/list ([x (in-range (* scale (- from 2)) (* scale (+ from 100)))]
