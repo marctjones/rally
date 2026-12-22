@@ -8,7 +8,7 @@
                      rally/host/headless rally/host/window
                      rally/elements/text rally/elements/image rally/elements/button
                      rally/elements/text-field rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow
-                     (except-in rally/rally-text/main text?) rally/text-layout rally/pango-text rally/elements/scroll-area rally/elements/split-pane
+                     (except-in rally/rally-text/main text?) rally/text-layout rally/pango-text rally/elements/scroll-area rally/elements/split-pane rally/elements/slider rally/elements/progress
                      rally/elements/popup rally/elements/list-view rally/elements/signal-view
                      rally/controls/simple rally/controls/choice rally/controls/menu
                      rally/controls/icon-button rally/controls/toolbar rally/controls/tabs
@@ -21,7 +21,7 @@
                      rally/host/native/accesskit rally/host/native/callback))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/keys rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/controls/base
+@(ev '(require racket/contract/base rally/keys rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/progress rally/controls/base
                rally/element rally/subscribe rally/controls/task-view rally/semantics
                rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/layout
                rally/elements/list-view rally/item-source rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
@@ -1114,11 +1114,11 @@ that are pasted or set, drawn as symbols (@racket[line-break-symbols]); by defau
 caret to the end and does not call @racket[#:on-change].}
 @defproc[(line-break-symbols [s string?]) string?]{@racket[s] with each line break and tab as a
 symbol, one character for one, so a position in @racket[s] is a position in what is drawn.}
-@defproc[(text-input-key [state any/c] [e key-event?]) any/c]{One key on a field state, for an element that edits a line of text (a text field,
+@defproc[(text-input-key [state any/c] [e key-event?] [#:obscured? obscured? any/c #f]) any/c]{One key on a field state, for an element that edits a line of text (a text field,
 a grid's cell editor): the next state, @racket[#t] when the key was used without changing the state
 (a copy), @racket['paste] when the element should insert what @racket[call-with-clipboard-text] gives it, or
 @racket[#f] when it is not an editing key. Enter, Tab and Escape are the element's.}
-@defproc[(text-input-edit [state any/c] [edit edit/c]) any/c]{The same for an editing command: the next state,
+@defproc[(text-input-edit [state any/c] [edit edit/c] [#:obscured? obscured? any/c #f]) any/c]{The same for an editing command: the next state,
 @racket[#t] when there is nothing to change, or @racket['paste].}
 @defproc[(text-input-arrow [state any/c] [e key-event?] [shown string?] [font any/c] [affinity affinity/c])
          (values any/c affinity/c)]{Left or Right, alone or with Shift, on a field state whose text is drawn as
@@ -1524,6 +1524,38 @@ its right end when the direction is @racket['rtl]; 0 unless the area scrolls bot
 moved.}
 
 @defthing[scroll-area-type element-type?]{}
+
+@subsection{Sliders}
+@defmodule[rally/elements/slider]
+@constructor-entry[(rally/elements/slider slider) ()
+                   element?]{A value picked along a track, from @racket[#:min] to @racket[#:max] in steps of @racket[#:step], or
+any value between with a step of @racket[#f]. The pointer drags the thumb or presses the track; the arrow keys move a step,
+Page Up and Page Down a tenth of the range, Home and End to its ends. Right to left the least is at the right, and a vertical
+slider's is at the bottom. A value that is not on a step shows as the nearest that is. Give it a @racket[#:name];
+@racket[#:format] says its value in words, for a screen reader.}
+
+@examples[#:eval ev #:label #f
+(define zoom (slider #:name "Zoom" #:value 1 #:min 0.5 #:max 4 #:step 0.1))
+(slider-value zoom)]
+@deftogether[(@defproc[(slider? [v any/c]) boolean?] @defthing[slider-type element-type?]
+              @defproc[(slider-value [s slider?]) rational?])]{The last is the value it shows.}
+@defproc[(draw-slider* [g gfx?] [box rect?] [along (real-in 0 1)] [track (and/c hash? immutable?)] [fill (and/c hash? immutable?)] [thumb (and/c hash? immutable?)]
+                       [#:horizontal? horizontal? any/c #t] [#:from-end? from-end? any/c #f]) any]{The painter, with the looks of its
+three parts; the least is at the right or the bottom with @racket[from-end?].}
+
+@subsection{Progress bars}
+@defmodule[rally/elements/progress]
+@constructor-entry[(rally/elements/progress progress) ()
+                   element?]{How far work has come, from 0 to 1, or @racket[#f] while that is not known. It takes no input. Give it
+a @racket[#:name].}
+
+@examples[#:eval ev #:label #f
+(define copied (signal 0))
+(define copying (progress #:name "Copying" #:value copied))
+(signal-set! copied 1/2)]
+@deftogether[(@defproc[(progress? [v any/c]) boolean?] @defthing[progress-type element-type?]
+              @defproc[(draw-progress* [g gfx?] [w real?] [h real?] [value (or/c #f (real-in 0 1))] [track (and/c hash? immutable?)] [fill (and/c hash? immutable?)]
+                                       [#:from-end? from-end? any/c #f]) any])]{The last is its painter.}
 
 @subsection{Split panes}
 @defmodule[rally/elements/split-pane]
@@ -1953,7 +1985,7 @@ makes the children of any panel follow @racket[items], while the panel is in a @
 Controls are functions over the primitives. Each accepts every keyword of the primitive it is
 built on.
 
-@subsection{Checkboxes}
+@subsection[#:tag "simple-controls"]{Checkboxes, switches and radio buttons}
 @defmodule[rally/controls/simple]
 @constructor-entry[(rally/controls/simple checkbox) ([content (or/c string? signal? element?)])
                    element?]{A toggle button with a check mark;
@@ -1961,6 +1993,28 @@ see @racket[button] for @racket[#:checked?] and @racket[#:on-change].}
 @defproc[(checkbox? [v any/c]) boolean?]{}
 @defproc[(draw-check-mark [g gfx?] [w real?] [h real?] [look (and/c hash? immutable?)] [#:checked? checked? any/c]) any]{The
 painter of its box and mark.}
+
+@constructor-entry[(rally/controls/simple switch) ([content (or/c string? signal? element?)])
+                   element?]{A setting that is on or off as soon as it is turned. It works as a @racket[checkbox] does and
+reads as a switch; a checkbox suits a choice that waits for a button such as Save.}
+@defproc[(switch? [v any/c]) boolean?]{}
+
+@constructor-entry[(rally/controls/simple radio-group) ([choices (listof string?)])
+                   element?]{A few choices, all in view, of which one is chosen; @racket[choice] is for more. It is a
+@racket[stack] and one stop in the Tab order, at the chosen one, where the arrow keys choose.
+@racket[#:selection] is an index or a signal of one, or @racket[#f] while none is chosen. Give it a @racket[#:name].}
+
+@examples[#:eval ev #:label #f
+(define chosen-size (signal 1))
+(define sizes (radio-group '("Small" "Medium" "Large") #:name "Size" #:selection chosen-size
+                           #:on-change (lambda (i) (signal-set! chosen-size i))))
+(radio-group-selection sizes)]
+@deftogether[(@defproc[(radio-group? [v any/c]) boolean?]
+              @defproc[(radio-group-selection [g radio-group?]) (or/c #f exact-nonnegative-integer?)])]{The last is which one is chosen.}
+
+@deftogether[(@defproc[(draw-switch-mark [g gfx?] [w real?] [h real?] [look (and/c hash? immutable?)] [#:checked? checked? any/c] [#:from-end? from-end? any/c]) any]
+              @defproc[(draw-radio-mark [g gfx?] [w real?] [h real?] [look (and/c hash? immutable?)] [#:checked? checked? any/c]) any])]{The painters
+of a switch's pill, whose off side is the right with @racket[from-end?], and a radio button's circle.}
 
 @subsection{Choices}
 @defmodule[rally/controls/choice]
