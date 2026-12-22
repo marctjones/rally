@@ -57,8 +57,11 @@
        (when (eq? (element-boundary? k) 'measured) (set-element-boundary?! k #f)))
      (define s (bc-constrain c* ((element-type-layout (element-type el)) el c*)))
      ;; its painter may draw what its layout decided (a scroll bar's thumb): it runs again when the
-     ;; element is next painted; only a new size is damage
-     (if (equal? s (element-size el)) (mark-repaint! el) (invalidate! el '(paint)))
+     ;; element is next painted; only a new size is damage. One that is repainted where it differs is
+     ;; compared now, since the list it keeps must stay what is on screen
+     (if (and (equal? s (element-size el)) (not (element-type-damage-differences? (element-type el))))
+         (mark-repaint! el)
+         (invalidate! el '(paint)))
      (set-element-size! el s)
      (set-element-last-c! el c)
      (clear-flag! el 'measure) (clear-flag! el 'arrange)

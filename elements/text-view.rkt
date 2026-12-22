@@ -440,7 +440,8 @@
           (again (add1 n))]
          [else
           (define left (- tx 2))
-          (layout-child! layer (bc 0 (+ tw 4 pad-x) 0 (full-height el)))
+          ;; no further than where a press is on the scroll bar
+          (layout-child! layer (bc 0 (max 0 (min (+ tw 4 pad-x) (- (view-width el) scroll-bar-reach left))) 0 (full-height el)))
           (place-child! layer left 0)
           (for ([s (in-list now)] [e (in-list kids)])
             (define at (flow-shown-bounds s))
@@ -485,37 +486,42 @@
   (define from (view-selection-from s)) (define to (view-selection-to s))
   (define sel (look-ref (element-look el 'selection) 'background))
   (define caret-row (flow-row-at f (text-view-state-caret s) (text-view-state-affinity s)))
-  (define gutter? (pair? (property el 'gutter)))
   (hash-remove! (element-data el) 'caret-rect)
+  (define (paint-row r y)
+    (define rh (flow-row-height r))
+    (define line-ground (text-style-background (row-look-style (flow-row-look r))))
+    (when line-ground (fill-rect! g (flow-color f line-ground) 0 y w rh))
+    (when (pair? (property el 'gutter)) (paint-gutter el g f r y))
+    (call-with-clip g (- tx 2) 0 (+ tw 4 pad-x) h
+      (lambda ()
+        (draw-flow-row! g f r x y
+          #:under (lambda ()
+                    (when (< from to)
+                      (for ([sp (in-list (flow-spans f r from to))]) (fill-rect! g sel (+ x (car sp)) y (cdr sp) rh))
+                      ;; a line break that is selected shows as a little more than the line
+                      (when (and (flow-row-last? r) (<= from (flow-row-end r)) (> to (flow-row-end r)))
+                        (fill-rect! g sel (+ x (if (flow-row-rtl? r) -6 (flow-row-width r))) y 6 rh)))))
+        ;; an image covers what is under it, so a selected one is tinted
+        (when (< from to)
+          (define covered (flow-spans f r from to))
+          (define tint (let ([c (parse-color sel)]) (make-color (send c red) (send c green) (send c blue) 0.5)))
+          (for ([b (in-list (flow-row-shown r))] #:when (inline-image? (flow-shown-content b)))
+            (define at (flow-shown-bounds b))
+            (when (for/or ([sp (in-list covered)]) (<= (car sp) (+ (rect-x at) 0.5) (+ (car sp) (cdr sp))))
+              (fill-rect! g tint (+ x (rect-x at)) (+ y (rect-y at)) (rect-w at) (rect-h at)))))
+        (when (eq? r caret-row)
+          (define cx (floor (+ x (flow-caret-x f r (text-view-state-caret s) (text-view-state-affinity s)))))
+          (put! el 'caret-rect (rect cx y 1 rh))
+          (when (and focused? (= from to)) (fill-rect! g (look-ref look 'foreground) cx (+ y 1) 1 (- rh 2)))))))
   (call-with-clip g 0 0 w h
     (lambda ()
       (when (look-ref look 'background) (fill-rect! g (look-ref look 'background) 0 0 w h))
+      ;; each row in a clip of its own, so that a key repaints the rows it changed (#:damage-differences?). The clip
+      ;; leaves room for letters that reach out of their row, as stacked accents do
       (for ([r+y (in-list rows)])
         (define r (car r+y)) (define y (cdr r+y)) (define rh (flow-row-height r))
-        (define line-ground (text-style-background (row-look-style (flow-row-look r))))
-        (when line-ground (fill-rect! g (flow-color f line-ground) 0 y w rh))
-        (when gutter? (paint-gutter el g f r y))
-        (call-with-clip g (- tx 2) 0 (+ tw 4 pad-x) h
-          (lambda ()
-            (draw-flow-row! g f r x y
-              #:under (lambda ()
-                        (when (< from to)
-                          (for ([sp (in-list (flow-spans f r from to))]) (fill-rect! g sel (+ x (car sp)) y (cdr sp) rh))
-                          ;; a line break that is selected shows as a little more than the line
-                          (when (and (flow-row-last? r) (<= from (flow-row-end r)) (> to (flow-row-end r)))
-                            (fill-rect! g sel (+ x (if (flow-row-rtl? r) -6 (flow-row-width r))) y 6 rh)))))
-            ;; an image covers what is under it, so a selected one is tinted
-            (when (< from to)
-              (define covered (flow-spans f r from to))
-              (define tint (let ([c (parse-color sel)]) (make-color (send c red) (send c green) (send c blue) 0.5)))
-              (for ([b (in-list (flow-row-shown r))] #:when (inline-image? (flow-shown-content b)))
-                (define at (flow-shown-bounds b))
-                (when (for/or ([sp (in-list covered)]) (<= (car sp) (+ (rect-x at) 0.5) (+ (car sp) (cdr sp))))
-                  (fill-rect! g tint (+ x (rect-x at)) (+ y (rect-y at)) (rect-w at) (rect-h at)))))
-            (when (eq? r caret-row)
-              (define cx (floor (+ x (flow-caret-x f r (text-view-state-caret s) (text-view-state-affinity s)))))
-              (put! el 'caret-rect (rect cx y 1 rh))
-              (when (and focused? (= from to)) (fill-rect! g (look-ref look 'foreground) cx (+ y 1) 1 (- rh 2)))))))
+        (define spill (ceiling (/ rh 2)))
+        (call-with-clip g 0 (floor (- y spill)) w (ceiling (+ rh spill spill 1)) (lambda () (paint-row r y))))
       (paint-bar el g f rows w h))))
 
 (define (paint-gutter el g f r y)
@@ -608,6 +614,7 @@
   #:focusable? #t
   #:relayout-boundary? #t
   #:repaint-boundary? #t
+  #:damage-differences? #t
   #:role 'text-input
   #:semantics text-view-semantics
   #:rows shown-nodes)

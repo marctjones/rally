@@ -128,6 +128,7 @@
 (define (syntax-source t from to)
   (for*/list ([line (in-range (text-offset->line t from) (add1 (text-offset->line t to)))]
               [start (in-value (text-line->offset t line))]
+              #:when (<= from (+ start longest))
               [s (in-value (text-ref-string t start (min (text-line-end t line) (+ start longest))))]
               [rule (in-list rules)]
               [m (in-list (regexp-match-positions* (car rule) s))])

@@ -27,7 +27,7 @@
 ;;
 ;; Requires racket/draw only, never racket/gui: a canvas is reached by sending it `get-dc`, which
 ;; every racket/gui canvas answers.
-(require racket/class racket/draw racket/contract/base (only-in "color.rkt" color/c))
+(require racket/class racket/draw racket/contract/base (only-in "color.rkt" color/c) "geom.rkt")
 (define dim/c (and/c real? (not/c negative?)))
 (define font/c (is-a?/c font%))
 (define image/c (is-a?/c bitmap%))
@@ -285,7 +285,7 @@
    (contract-out
     [recording-gfx (-> gfx? gfx?)]
     [recorded (-> gfx? list?)]
-    [replay! (-> gfx? list? void?)]
+    [replay! (->* (gfx? list?) (#:within (or/c #f rect?)) void?)]
     [draw-or-record! (-> gfx? any/c (-> gfx? any) void?)]
     [path-datum (-> gfx-path? any/c)]))
   ;; What a path holds, as data two paths can be compared by.
@@ -301,8 +301,9 @@
   (define (recording-gfx over) (gfx (gfx-dc over) #f '()))
   ;; What it has recorded, oldest first.
   (define (recorded g) (reverse (or (gfx-ops g) '())))
-  ;; Draws a display list on g.
-  (define (replay! g ops)
+  ;; Draws a display list on g. within: the part of the surface that is painted, in the list's coordinates (#f: all
+  ;; of it); what is in a clip that lies outside it is passed over.
+  (define (replay! g ops #:within [within #f])
     (for ([op (in-list ops)])
       (define (at i) (vector-ref op i))
       (case (at 0)
@@ -316,8 +317,13 @@
         [(image-scaled) (draw-image-scaled! g (at 1) (at 2) (at 3) (at 4) (at 5))]
         [(smoothing) (gfx-set-smoothing! g (at 1))]
         [(drawn) (void ((at 2) g))]
-        [(clip) (call-with-clip g (at 1) (at 2) (at 3) (at 4) (lambda () (replay! g (at 5))))]
-        [(translate) (call-with-translation g (at 1) (at 2) (lambda () (replay! g (at 3))))]
+        [(clip)
+         (define inner (and within (rect-intersect within (rect (at 1) (at 2) (at 3) (at 4)))))
+         (unless (and inner (rect-empty? inner))
+           (call-with-clip g (at 1) (at 2) (at 3) (at 4) (lambda () (replay! g (at 5) #:within inner))))]
+        [(translate)
+         (define inner (and within (rect-translate within (- (at 1)) (- (at 2)))))
+         (call-with-translation g (at 1) (at 2) (lambda () (replay! g (at 3) #:within inner)))]
         [else (raise-argument-error 'replay! "a display-list operation" op)]))))
 
 (module+ test

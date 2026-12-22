@@ -357,7 +357,8 @@
     [(= line (text-line-count t)) (text-length t)]
     [else
      (define nl (sub1 (text-line->offset t (add1 line))))
-     (if (and (> nl (text-line->offset t line)) (char=? (text-char-ref t (sub1 nl)) #\return)) (sub1 nl) nl)]))
+     ;; a "\r" before the "\n" is on this line: the character there would be a "\n" were the line empty
+     (if (and (> nl 0) (char=? (text-char-ref t (sub1 nl)) #\return)) (sub1 nl) nl)]))
 
 (define (text-line-string t line)
   (text-ref-string t (text-line->offset t line) (text-line-end t line)))
