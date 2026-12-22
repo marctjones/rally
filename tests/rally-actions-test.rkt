@@ -157,3 +157,12 @@
   (define c (action->command (action 'show "Show" #:checked? shown? #:icon 'search #:run void)))
   (check-equal? (menu-command-check c) 'on)
   (check-equal? (menu-command*-icon c) 'search))
+
+(test-case "a host's bar follows the signal: the commands, computed, go from off to on (the macOS menu bar's path)"
+  (define shown? (signal #f))
+  (define show (action 'show "Show Toolbar" #:checked? shown? #:run void))
+  (define mb (menu-bar (bar-menu "View" show)))
+  (define now (computed (lambda () (menu-command-check (car (bar-menu*-items (car (menu-bar*-menus (menu-bar-commands mb)))))))))
+  (check-equal? (signal-ref now) 'off)
+  (signal-set! shown? #t)
+  (check-equal? (signal-ref now) 'on))
