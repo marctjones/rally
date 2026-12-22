@@ -29,7 +29,11 @@ environment variable or setting opens a door: the program calls @racket[open-doo
  @item{The format is not HTTP, so a page in a web browser cannot speak it.}]
 
 A program that runs as the same person can read the file, as it can read that person's other files. The door does
-not defend against it, and nothing running as that person could.
+not defend against it, and nothing running as that person could. Another person on the same machine can reach the
+port, and is closed out at the first line for want of the token. @racket[open-door] makes the folder it writes in
+the owner's alone, so name a folder of the program's own with @racket[#:directory], never a shared one. A program
+that is killed leaves its file behind: it names a port that another program may be given later, so a client should
+expect to be refused there, and sends its token only to a door it means to trust.
 
 @bold{What a client with the token can do.}
 
@@ -53,7 +57,9 @@ not defend against it, and nothing running as that person could.
  @item{The clipboard, the pixels of a window, files, or a window the program did not name.}
  @item{Anything from an element that is disabled: it offers no actions.}]
 
-With @racket[#:act? #f] a client reads and can do nothing.
+A client can press whatever a person can. If the program has a control that shows a password, a client can press
+it, and the field is then an ordinary one whose text is read. A program that opens a door to such a window decides
+that with open eyes, or opens the door with @racket[#:act? #f], with which a client reads and can do nothing.
 
 @section[#:tag "module-rally-door"]{Opening a door: @racketidfont{rally/door}}
 @defmodule[rally/door]
@@ -178,7 +184,7 @@ when the action has run. An action the node does not have raises @racket[exn:fai
 One request as the format has it, and its reply: for what no function here does, such as a part of a tree
 (@racket["tree"] with a @racket['node]) or a text's selection (@racket["text"]).}
 
-@defstruct[(exn:fail:door exn:fail) ([code string?])]{What is raised when a door refuses or is not there.
+@defstruct*[(exn:fail:door exn:fail) ([code string?])]{What is raised when a door refuses or is not there.
 @racket[code] is the door's own, listed with the format below, or one of the client's: @racket["no-door"],
 @racket["not-found"], @racket["closed"].}
 
@@ -204,8 +210,8 @@ may be 4 MiB at most.
              @litchar|{{"ok":true}}|))]
 
 @itemlist[
- @item{The first request must be the hello. With a wrong token, or anything else first, the door answers
-       @litchar{refused} and closes. With a version it does not speak it answers @litchar{version}, with the ones
+ @item{The first request must be the hello. With a wrong token, or another request first, the door answers
+       @litchar{refused} and closes; after a first line that is not a JSON object it closes and answers nothing. With a version it does not speak it answers @litchar{version}, with the ones
        it speaks in @litchar{"versions"}, and closes.}
  @item{@litchar{NODE} is @litchar|{{"id":ID,"role":S,"name":S,"value":V,"states":[S],"actions":[S],"bounds":[X,Y,W,H],"extras":{},"children":[NODE]}}|.
        A name or value that is not there is @litchar{null}. A tree request may name a @litchar{"node"}, and then the

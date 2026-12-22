@@ -41,7 +41,7 @@
   (define a (first (door-addresses #:directory dir)))
   (check-equal? (door-address-name a) "Account")
   (check-equal? (door-address-port a) (door-port door))
-  (check-false (regexp-match? #rx"[0-9a-f]{16}" (format "~a ~a" a door)) "the token is not printed"))
+  (check-false (regexp-match? #px"[0-9a-f]{16}" (format "~a ~a" a door)) "the token is not printed"))
 
 (test-case "a script reads the window and acts in it"
   (define c (door-connect "Account" #:directory dir))
@@ -68,7 +68,7 @@
   (define field (outside (door-find c w #:name "Password")))
   (check-not-false (member "protected" (hash-ref field 'states)))
   (check-equal? (hash-ref field 'value) (json-null))
-  (check-false (regexp-match? #rx"s3cret|•{3}|[*]{3}" (all-of tree)))
+  (check-false (regexp-match? #px"s3cret|•{3}|[*]{3}" (all-of tree)))
   (check-false (outside (door-text c w field)))
   (define said (outside (door-request c "text" (hasheq 'window (hash-ref w 'window) 'node (hash-ref field 'id)))))
   (check-true (hash-ref said 'protected))
