@@ -35,7 +35,7 @@
 ;;   (shortcut->string s #:os os) -> "Ctrl+Shift+Z" (os 'windows or 'unix), "⇧⌘Z" (os 'macosx)
 ;;   (shortcut-matches? s key mods #:os os) -> whether a key-down of key with mods is shortcut s
 (require racket/contract/base racket/list racket/string
-         (only-in "action.rkt" action action? action-title action-keys action-enabled-now? action-check-now action-icon)
+         (only-in "action.rkt" action action? action-title action-keys action-offered? action-check-now action-icon)
          (only-in "icon.rkt" icon-name?)
          (only-in "keys.rkt" os/c current-key-os key-chord pressed-chord key-mods-on))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
@@ -81,7 +81,7 @@
 (define (action->command a)
   (define keys (action-keys a))
   (define check (action-check-now a))
-  (menu-command (action-title a) a #:shortcut (and (pair? keys) (car keys)) #:enabled? (action-enabled-now? a)
+  (menu-command (action-title a) a #:shortcut (and (pair? keys) (car keys)) #:enabled? (action-offered? a)
                 #:checked? (eq? check 'on) #:checkable? (and check #t) #:icon (action-icon a)))
 (define (menu-bar-commands mb)
   (define (has-action? m) (ormap action? (bar-menu*-items m)))

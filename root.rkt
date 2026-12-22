@@ -66,6 +66,7 @@
   [root-key! (->* (root? (or/c 'key-down 'key-up 'char) key/c) (#:mods mods/c) any)]
   [root-text-input! (->* (root? (or/c 'compose 'commit) string?)
                          (#:start exact-nonnegative-integer? #:length exact-nonnegative-integer?) any)]
+  [root-perform! (->* (root? procedure?) (#:from (or/c #f element?)) any)]
   [root-caret-rect (-> root? (or/c #f rect?))]
   [root-focus! (-> root? (or/c #f element?) any)]
   [element-root-of (-> element? (or/c #f root?))]
@@ -552,6 +553,14 @@
 
 ;; ---- the keyboard and the focus ---------------------------------------------------------------------
 
+;; Runs what a menu item holds. An action that is a standard editing command goes first to the element with the
+;; focus and up from it, or to from and up (what a context menu opened at); the action itself runs when none takes it.
+(define (root-perform! r f #:from [from #f])
+  (define edit (and (action? f) (action-edit f)))
+  (define el (or (still-in r from) (root-focused r)))
+  (unless (and edit el (route! r el (edit-event edit (current-inexact-milliseconds))))
+    (perform f)))
+
 ;; The element with the focus: in the tree, or awaited there by the next frame.
 (define (root-focused r) (if (root-focus-awaited? r) (root-focus r) (still-in r (root-focus r))))
 
@@ -720,7 +729,8 @@
      => (lambda (found)
           (define menu (context-menu-of (car found)))
           (cond
-            [menu (root-open-overlay! r menu #f #f #:anchor (rect x y 0 0) #:placement 'pointer #:focus menu)
+            [menu (hash-set! (element-data menu) 'opened-at el)
+                  (root-open-overlay! r menu #f #f #:anchor (rect x y 0 0) #:placement 'pointer #:focus menu)
                   #t]
             [else #f]))]
     [else #f]))

@@ -53,7 +53,7 @@
 (define (as-item e)
   (cond [(action? e)
          (define keys (action-keys e))
-         (menu-item (action-title e) e (action-enabled-now? e) (and (pair? keys) (shortcut->string (car keys)))
+         (menu-item (action-title e) e (action-offered? e) (and (pair? keys) (shortcut->string (car keys)))
                     (action-check-now e) (action-icon e))]
         [else e]))
 ;; menu-separator is menu-bar.rkt's, the same binding, so both modules can be required together
@@ -79,10 +79,13 @@
   (define e (and (< i (length entries)) (list-ref entries i)))
   (when (and (menu-item? e) (menu-item-enabled? e))
     (define owner (element-owner (element-root el)))
-    (when owner (root-close-overlay! (owner 'root) el))
+    (define r (and owner (owner 'root)))
+    (when r (root-close-overlay! r el))
     (define on-close (hash-ref (element-data el) 'menu-on-close #f))
     (when on-close (perform on-close))
-    (perform (menu-item-action e)))
+    (if r
+        (root-perform! r (menu-item-action e) #:from (hash-ref (element-data el) 'opened-at #f))
+        (perform (menu-item-action e))))
   (void))
 
 ;; The letters the entries mark, each bound to run its entry; extra bindings (a bar's) are kept.

@@ -117,7 +117,8 @@ said once.
                  [#:keys keys (listof shortcut/c) '()]
                  [#:enabled? enabled? (or/c boolean? signal?) #t]
                  [#:checked? checked? (or/c 'none boolean? signal?) 'none]
-                 [#:icon icon (or/c #f icon-name?) #f]) action?]{
+                 [#:icon icon (or/c #f icon-name?) #f]
+                 [#:edit edit (or/c #f edit/c) #f]) action?]{
 A command. @racket[id] names it to tests and to views written as data. An @litchar{&} in
 @racket[title] marks its mnemonic. Menus show the first of @racket[keys]. An action is also a
 procedure of no arguments: applying it calls @racket[run] through the @tech{invoker}, or does nothing
@@ -128,6 +129,12 @@ menu shows it as a check item, marked while it is on, and a toolbar as a toggle.
 not it is on now, which assistive technology is told. Running the action is what changes the state; nothing
 that shows it turns it on by itself. @racket['none] is a plain command. @racket[icon] is shown by a toolbar,
 with the title as the button's name, and before the title in a menu Rally draws.
+
+A standard editing command says which one it is with @racket[edit]. Chosen from a menu, or by its shortcut in the
+menu bar, it goes first to the element with the focus: Copy copies from the text field the person is in, and
+@racket[run] is for when no element there takes it. In a context menu the element is the one the menu opened at.
+A menu shows such a command as one that can be chosen even while @racket[enabled?] is false, because the element
+with the focus may take it.
 
 Two actions are @racket[equal?] when their fields are, with @racket[run] and an @racket[enabled?]
 signal compared by identity.}
@@ -141,6 +148,10 @@ signal compared by identity.}
 @defproc[(action-check-now [a action?]) (or/c #f 'off 'on)]{Its check as a menu shows one: @racket[#f] for a
 plain command. Inside a computed signal it follows the action's signal.}
 @defproc[(action-icon [a action?]) (or/c #f icon-name?)]{}
+@defproc[(action-edit [a action?]) (or/c #f edit/c)]{}
+@defproc[(action-offered? [a action?]) boolean?]{Whether a menu lets the person choose it now: while it is enabled,
+and always for an editing command.}
+@defthing[edit/c flat-contract? #:value (or/c 'copy 'cut 'paste 'select-all 'undo 'redo)]{The standard editing commands.}
 @defthing[shortcut/c flat-contract?]{A key (a character or a symbol such as @racket['f5]), or a list
 of @racket['shift], @racket['control], @racket['alt] and @racket['meta] that ends in one.
 @racket['meta] is Command on macOS and Control elsewhere.}
@@ -786,6 +797,8 @@ symbol, one character for one, so a position in @racket[s] is a position in what
          any/c]{One key on a field state, for an element that edits a line of text (a text field,
 a grid's cell editor): the next state, @racket[#t] when the key was used without changing the state
 (a copy), or @racket[#f] when it is not an editing key. Enter, Tab and Escape are the element's.}
+@defproc[(text-input-edit [state any/c] [edit edit/c] [#:line-breaks line-breaks (or/c 'space 'keep) 'space])
+         any/c]{The same for an editing command: the next state, or @racket[#t] when there is nothing to change.}
 @defproc[(text-input-arrow [state any/c] [e key-event?] [shown string?] [font any/c] [affinity affinity/c])
          (values any/c affinity/c)]{Left or Right, alone or with Shift, on a field state whose text is drawn as
 @racket[shown]: the next state and the caret's @tech{affinity}, or @racket[#f] and @racket[affinity] for another key.
@@ -988,6 +1001,10 @@ What a key does is a value: a @deftech{keymap} is an immutable hash from keys to
 from where the view is to what comes next. A key is a character or a symbol, or a list that ends in one and begins with
 its modifiers in alphabetical order. Shift with a key that is not bound with it runs the key's command and extends the
 selection.
+
+A menu's editing command (@racket[action]'s @racket[#:edit]) is the view's while its keymap has a command of that name.
+An application with an undo of its own takes @racket['undo] and @racket['redo] out of the keymap, and its menu then runs
+its own.
 
 @examples[#:eval ev #:label "Tab indents, which no text view does by itself, so that Tab can leave it:"
 (define (indent c) (view-replace c "  "))
@@ -2161,6 +2178,9 @@ A canvas's actions receive events as structs.
                          [time real?])]{}
 @defstruct*[key-event ([type symbol?] [key (or/c char? symbol?)] [mods (listof symbol?)]
                        [time real?])]{}
+@defstruct*[edit-event ([type edit/c] [time real?])]{An editing command chosen from a menu (@racket[action]'s
+@racket[#:edit]), for the element with the focus and up from it. An element that edits text does it and answers
+@racket[#t].}
 @defproc[(event? [v any/c]) boolean?]{Whether @racket[v] is any of these.}
 @defproc[(event-type [e event?]) symbol?]{}
 @defproc[(mod? [e event?] [m symbol?]) boolean?]{Whether modifier @racket[m] was held.}

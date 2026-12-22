@@ -5,7 +5,7 @@
 ;; person must still check by hand (2x on a Retina display, a live resize, VoiceOver speaking,
 ;; typing Japanese with the system's input method) is listed in the findings for rally #52.
 (require rackunit racket/class racket/draw ffi/unsafe ffi/unsafe/objc
-         "../../geom.rkt" "../../element.rkt" "../../layout.rkt" "../../root.rkt" "../../menu-bar.rkt"
+         "../../geom.rkt" "../../element.rkt" "../../layout.rkt" "../../root.rkt" "../../action.rkt" "../../menu-bar.rkt"
          "../../controls/simple.rkt" "../../elements/text-field.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-ask-choice! native-window-handle native-window-frame-times open-windows)
@@ -202,6 +202,26 @@
   (perform-menu-command! "Open 1000")
   (settle)
   (check-equal? ran 1 "a command's action runs on the driver's thread"))
+
+(test-case "a menu command edits the front window's focused field, and works after the window the bar was set for closed (#83)"
+  (define ran '())
+  (define edit (for/list ([id '(select-all cut)] [key '(#\a #\x)])
+                 (action id (symbol->string id) #:keys `((meta ,key)) #:edit id #:enabled? #f #:run (lambda () (set! ran (cons id ran))))))
+  (define plain (action 'plain "Plain" #:run (lambda () (set! ran (cons 'plain ran)))))
+  (define kept (clipboard-text))
+  (set-menu-bar! (menu-bar (bar-menu "Edit" edit plain)))
+  (define other (text-field "second"))
+  (define w3 (open-window (column other) #:width 200 #:height 80 #:theme light-theme))
+  (root-focus! (window-root w3) other) (settle)
+  (check-true (car (menu-item-state "cut")) "offered, though the application's own is not enabled")
+  (define before (text-field-value name))
+  (perform-menu-command! "select-all") (perform-menu-command! "cut") (settle)
+  (check-equal? (list (text-field-value other) (text-field-value name) ran) (list "" before '()))
+  (check-equal? (clipboard-text) "second")
+  (window-close! w3) (settle)
+  (perform-menu-command! "Plain") (settle)
+  (check-equal? ran '(plain))
+  (set-clipboard-text! (or kept "")))
 
 ;; ---- host services: the work queue, timers, the clipboard, the appearance, the file panels ----------
 

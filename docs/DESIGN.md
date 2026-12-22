@@ -267,10 +267,12 @@ tokens imported from a pinned Avalonia release by `tools/import-fluent-tokens.rk
 unchecked. Gap: a theme's axes and roles have no schema (#33).
 
 **Input** (`input.rkt`): host-neutral transparent structs: `pointer-event`, `wheel-event`, `key-event`,
-`focus-event`, `text-event` (an input method's composition or commit). Hosts normalise once; the root routes to
+`focus-event`, `text-event` (an input method's composition or commit), `edit-event` (Copy, Paste, Undo and the like,
+chosen from a menu, #83). Hosts normalise once; the root routes to
 the target and bubbles through ancestors until a handler answers `#t`. That protocol is for element authors.
 Applications pass actions, bind keys with `#:keys` (a key to an action or a thunk), and give `#:context-menu` a
-list of actions.
+list of actions. An action that is a standard editing command says so (`#:edit 'copy`): a menu offers it to the
+element with the focus first (`root-perform!`), and runs the application's own procedure when no element takes it.
 
 **The root and the frame** (`root.rkt`): one root per window holds the tree and runs a frame in phases, each
 skipped when clean: style, layout, damage (at most six rectangles), then the accessibility update. Handlers only
