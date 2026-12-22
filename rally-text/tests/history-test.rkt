@@ -1,0 +1,384 @@
+#lang racket/base
+;; Undo by source (history.rkt, change.rkt, document-changes.rkt; rally #203): queues, undo past other sources'
+;; steps, redo, groups, the limit, kinds of change other than text, and text properties. The tree itself, and changes
+;; in the background, are in markers-test.rkt and state-test.rkt.
+(require rackunit racket/list "../main.rkt" "gen.rkt")
+
+(define mine person-queue)
+(define helper (undo-queue 'helper (lambda (source) (eq? source 'helper))))
+(define everyone (undo-queue 'everyone (lambda (source) (memq source '(person helper)))))
+
+;; A document driven by hand: a history and the text it is at.
+(struct doc (h t))
+(define (start str #:queues [queues (list mine helper everyone)] #:limit [limit #f])
+  (doc (make-history #:queues queues #:limit limit) (string->text str)))
+(define (edit d source from to str #:group [group #f] #:label [label #f])
+  (define c (changes-single (text-length (doc-t d)) from to str))
+  (doc (history-record (doc-h d) c (doc-t d) #:source source #:group group #:label label
+                       #:selection-before (selection-cursor from) #:selection-after (selection-cursor (+ from (string-length str))))
+       (changes-apply c (doc-t d))))
+(define (move step d q)
+  (define-values (h c sel) (step (doc-h d) (doc-t d) #:queue q))
+  (and h (doc h (changes-apply c (doc-t d)))))
+(define (undo d [q mine]) (move history-undo d q))
+(define (redo d [q mine]) (move history-redo d q))
+(define (str d) (and d (text->string (doc-t d))))
+
+(test-case "a queue is a name and a test; a history keeps what its queues want"
+  (check-equal? (undo-queue-name mine) 'person)
+  (check-equal? (map undo-queue-name (history-queues empty-history)) '(person))
+  (check-equal? (history-limit empty-history) 10000)
+  (check-exn #rx"symbol" (lambda () (undo-queue "mine" values)))
+  (check-exn #rx"-> any/c" (lambda () (undo-queue 'mine (lambda () #t))))
+  (check-exn #rx"non-empty list" (lambda () (make-history #:queues '())))
+  (check-exn #rx"one name" (lambda () (make-history #:queues (list mine (undo-queue 'person void)))))
+  (check-exn #rx"^history-undo: the history does not keep this queue" (lambda () (history-undo empty-history empty-text #:queue helper)))
+  (check-exn #rx"^history-node-time: .*no such node" (lambda () (history-node-time empty-history 7)))
+  ;; nobody's queue wants the program's change: it is in the background
+  (define d (edit (edit (start "" #:queues (list mine)) 'person 0 0 "typed") 'program 0 0 "> "))
+  (check-equal? (history-node-count (doc-h d)) 2)
+  (check-equal? (str (undo d)) "> "))
+
+(test-case "the worked example of the design: five steps by three sources"
+  (define numbering (undo-queue 'numbering (lambda (s) (eq? s 'numbering))))
+  (define assistant (undo-queue 'assistant (lambda (s) (eq? s 'assistant))))
+  (define d
+    (let* ([d (start "" #:queues (list mine numbering assistant))]
+           [d (edit d 'person 0 0 "Fees are due in 30 days." #:label "Typing")]
+           [d (edit d 'numbering 0 0 "4. ")]
+           [d (edit d 'assistant 27 27 " Late fees are 1% a month." #:label "Late fees")]
+           [d (edit d 'person 42 43 "2" #:label "Typing")])
+      (edit d 'person 53 53 " Notice is by email." #:label "Typing")))
+  (check-equal? (str d) "4. Fees are due in 30 days. Late fees are 2% a month. Notice is by email.")
+  (check-equal? (map (lambda (q) (history-undo-step (doc-h d) #:queue q)) (list mine numbering assistant)) '(5 2 3))
+  (check-equal? (history-node-label (doc-h d) (history-undo-step (doc-h d) #:queue assistant)) "Late fees")
+  (check-equal? (history-node-source (doc-h d) 2) 'numbering)
+  (check-equal? (str (undo d)) "4. Fees are due in 30 days. Late fees are 2% a month.")
+  (check-equal? (str (undo (undo d))) "4. Fees are due in 30 days. Late fees are 1% a month.")
+  (check-equal? (str (undo (undo (undo d)))) "4.  Late fees are 1% a month.")
+  (check-false (undo (undo (undo (undo d)))))
+  (define un-numbered (undo d numbering))
+  (check-equal? (str un-numbered) "Fees are due in 30 days. Late fees are 2% a month. Notice is by email.")
+  (check-equal? (history-node-undoes (doc-h un-numbered)) '(2) "the undo is a step, and says what it undid")
+  (check-equal? (history-node-undoes (doc-h un-numbered) 2) '())
+  (check-equal? (str (redo un-numbered numbering)) (str d))
+  (check-equal? (str (undo d assistant)) "4. Fees are due in 30 days.2 Notice is by email.")
+  (check-equal? (str (redo (undo d assistant) assistant)) (str d)))
+
+(test-case "each queue undoes and redoes in its own order, and only its own new edit takes Redo away"
+  (define d (edit (edit (edit (start "") 'person 0 0 "a") 'helper 1 1 "B") 'person 2 2 "c"))
+  (define gone (undo (undo d)))
+  (check-equal? (str gone) "B")
+  (check-false (undo gone))
+  (check-equal? (str (redo gone)) "aB" "the step undone last comes back first")
+  (check-equal? (str (redo (redo gone))) "aBc")
+  (check-false (redo (redo (redo gone))))
+  ;; the helper goes on: the person can still redo, and the helper undo
+  (define on (edit gone 'helper 1 1 "D"))
+  (check-equal? (str (redo (redo on))) "aBcD")
+  (check-equal? (str (undo (redo on) helper)) "aB")
+  ;; the person types: nothing to redo, but for the helper
+  (define typed (edit (undo gone helper) 'person 0 0 "x"))
+  (check-equal? (str typed) "x")
+  (check-false (redo typed))
+  (check-equal? (str (redo typed helper)) "Bx")
+  ;; a step undone through one queue is undone in all
+  (check-equal? (str (undo d everyone)) "aB")
+  (check-equal? (str (undo (undo d everyone))) "B")
+  (check-equal? (str (redo (undo d everyone))) "aBc"))
+
+(test-case "a step undone waits in its place inside another's text"
+  ;; "big " is typed inside a step of the person's, both are undone, and a helper writes between
+  (define d (edit (edit (start "") 'person 0 0 "hello world") 'person 6 6 "big "))
+  (define one (edit (undo d) 'helper 0 0 "> "))
+  (check-equal? (str one) "> hello world")
+  (define two (undo one))
+  (check-equal? (str two) "> ")
+  (check-equal? (str (redo (redo two))) "> hello big world"))
+
+(test-case "a deletion of what another typed, both undone, in either order"
+  (define d (edit (edit (start "") 'person 0 0 "abcdef") 'helper 0 3 ""))
+  (check-equal? (str (undo d)) "")
+  (check-equal? (str (redo (undo d))) "def")
+  (check-false (undo (undo d) helper) "nothing is left for it to give back")
+  (check-equal? (str (undo d helper)) "abcdef")
+  (check-equal? (str (undo (undo d helper))) "")
+  ;; an edit inside what an undo gave back keeps its place when an older step is undone
+  (define e (edit (undo (edit (edit (start "0abc9") 'person 0 0 "p") 'helper 2 5 "") helper) 'helper 3 3 "X"))
+  (check-equal? (str e) "p0aXbc9")
+  (check-equal? (str (undo e)) "0aXbc9"))
+
+(test-case "a group is one step while nothing comes between, and is undone together when something did"
+  (define (stream d text) (edit d 'helper (text-length (doc-t d)) (text-length (doc-t d)) text #:group 'run-1))
+  (define d (stream (stream (start "") "one ") "two "))
+  (check-equal? (history-node-count (doc-h d)) 2)
+  (define mixed (stream (edit d 'person 0 0 "me: ") "three"))
+  (check-equal? (str mixed) "me: one two three")
+  (check-equal? (history-node-count (doc-h mixed)) 4)
+  (check-equal? (str (undo mixed helper)) "me: ")
+  (check-equal? (history-node-undoes (doc-h (undo mixed helper))) '(3 1))
+  (check-equal? (str (redo (undo mixed helper) helper)) "me: one two three")
+  (check-equal? (str (undo mixed)) "one two three")
+  (define next (edit mixed 'helper 0 0 "!" #:group 'run-2))
+  (check-equal? (str (undo next helper)) "me: one two three" "another run is another step"))
+
+(test-case "the selection to restore is where the undone step was"
+  (define d (edit (edit (start "abc") 'person 3 3 "def") 'helper 0 0 ">>"))
+  (define-values (h c sel) (history-undo (doc-h d) (doc-t d)))
+  (check-equal? (selection-main sel) (caret 5))
+  (define-values (h2 c2 sel2) (history-redo h (changes-apply c (doc-t d))))
+  (check-equal? (selection-main sel2) (caret 8)))
+
+(test-case "over the limit the oldest steps become part of the start"
+  (define d (for/fold ([d (start "" #:limit 3)]) ([c (in-string "abcdef")] [i (in-naturals)]) (edit d 'person i i (string c))))
+  (check-equal? (str d) "abcdef")
+  (check-equal? (history-node-count (doc-h d)) 4)
+  (check-equal? (str (undo (undo (undo d)))) "abc")
+  (check-false (undo (undo (undo (undo d)))))
+  (check-equal? (str (redo (undo (undo d)))) "abcde")
+  ;; an undone step that leaves the record stays undone
+  (define e (undo (edit (edit (start "" #:limit 3) 'person 0 0 "a") 'helper 1 1 "B")))
+  (check-equal? (str e) "B")
+  (define f (edit (edit e 'helper 1 1 "C") 'helper 2 2 "D"))
+  (check-equal? (str f) "BCD")
+  (check-false (undo f))
+  (check-equal? (str (undo (undo f helper) helper)) "B"))
+
+;; ---- other kinds of change ---------------------------------------------------------------------------
+
+;; A whole value replaced: nothing can be told apart, so steps are undone from the last.
+(struct swap (new)
+  #:methods gen:change
+  [(define (change-apply c v) (values (swap-new c) (swap v)))
+   (define (change-compose a b [undone #f]) b)])
+
+(test-case "a kind of change that cannot be told from another is undone in order, and says what is in the way"
+  (define h (history-record (history-record (make-history #:queues (list mine helper)) (swap 'one) 'none) (swap 'two) 'one #:source 'helper))
+  (check-false (history-can-undo? h))
+  (check-equal? (history-obstacle h) 2)
+  (check-false (history-obstacle h #:queue helper))
+  (define-values (none c0 s0) (history-undo h 'two))
+  (check-false none)
+  (define-values (h2 c sel) (history-undo h 'two #:queue helper))
+  (check-equal? (swap-new c) 'one)
+  (define-values (h3 c3 sel3) (history-undo h2 'one))
+  (check-equal? (swap-new c3) 'none)
+  ;; and what no queue wants may be in the way too
+  (check-equal? (history-obstacle (history-map (history-record empty-history (swap 'one) 'none) (swap 'x))) 'background))
+
+;; Without change-compose, steps of one group stay apart.
+(struct add (n)
+  #:methods gen:change
+  [(define (change-apply c v) (values (+ v (add-n c)) (add (- (add-n c)))))
+   (define (change-rebase a b [back #f]) (values a b))
+   (define (change-empty? c) (zero? (add-n c)))])
+
+(test-case "a kind of change may leave out all but change-apply"
+  (define h (for/fold ([h (make-history #:queues (list mine helper))]) ([n '(1 10 100)] [source '(person person helper)] [v '(0 1 11)])
+              (history-record h (add n) v #:source source #:group 'g #:selection-after 'here)))
+  (check-equal? (history-node-count h) 4)
+  (check-equal? (history-children h 1) '(2))
+  (define-values (h2 c sel) (history-undo h 111 #:queue helper))
+  (check-equal? (add-n c) -100)
+  (check-equal? (history-obstacle h) 2 "two steps cannot be taken back as one"))
+
+;; ---- editor states: sources, groups, labels and text properties --------------------------------------
+
+(define (state str . exts) (make-editor-state str #:extensions (if (null? exts) (list (history-extension #:queues (list mine helper))) exts)))
+(define (change-state s specs #:effects [effects '()] . annotations)
+  (apply-transaction s (make-transaction s #:changes specs #:effects effects #:annotations annotations)))
+(define (undo-state s [q #f]) (apply-transaction s (undo-transaction s #:queue q)))
+(define (redo-state s [q #f]) (apply-transaction s (redo-transaction s #:queue q)))
+(define (typed s at str time [source 'person])
+  (change-state s (list (list at at str)) (cons user-event-annotation 'typing) (cons time-annotation time) (cons source-annotation source)))
+
+(test-case "the source of a transaction chooses its queue"
+  (define s (change-state (typed (state "") 0 "mine " 0) '((5 5 "theirs")) (cons source-annotation 'helper) (cons label-annotation "Suggest")))
+  (check-equal? (editor-state-string (undo-state s)) "theirs")
+  (check-equal? (editor-state-string (undo-state s helper)) "mine ")
+  (check-equal? (editor-state-string (redo-state (undo-state s))) "mine theirs")
+  (define h (state-history s))
+  (check-equal? (history-node-label h (history-undo-step h #:queue helper)) "Suggest")
+  ;; with the default queues, a source other than the person is in the background
+  (define d (change-state (typed (state "" history-field) 0 "mine " 0) '((5 5 "theirs")) (cons source-annotation 'helper)))
+  (check-equal? (editor-state-string (undo-state d)) "theirs")
+  (check-false (undo-transaction (undo-state d)))
+  (check-equal? (history-limit (state-history (state "" (history-extension #:limit 5)))) 5))
+
+(test-case "typing is one step also when a program writes between the letters"
+  (define s (for/fold ([s (state "")]) ([c (in-string "hello")] [i (in-naturals)])
+              (change-state (typed s i (string c) (* i 100)) (list (let ([end (+ i i 1)]) (list end end ".")))
+                            (cons source-annotation 'helper) (cons group-annotation 'run))))
+  (check-equal? (editor-state-string s) "hello.....")
+  (check-equal? (editor-state-string (undo-state s)) ".....")
+  (check-equal? (editor-state-string (undo-state s helper)) "hello")
+  (check-equal? (editor-state-string (redo-state (undo-state s))) "hello....."))
+
+(define (properties s) (property-set->list (editor-state-properties s)))
+(define (link from to v) (effect set-property-effect (list from to 'link v)))
+
+(test-case "ranges of one property that touch are one"
+  (run-property "one form" #:runs 2000
+    (lambda (rng run)
+      (for/fold ([ps empty-property-set]) ([_ (in-range 6)])
+        (define-values (a b) (values (random 9 rng) (random 9 rng)))
+        (define-values (from to) (values (min a b) (max a b)))
+        (define after
+          (case (random 4 rng)
+            [(0) (property-set-remove ps from to 'k)]
+            [(1 2) (property-set-put ps from to 'k (random 2 rng))]
+            [else (property-set-map ps (changes-single 8 (min from 8) (min to 8) ""))]))
+        (define ranges (property-set->list after))
+        (check-false (for*/or ([x ranges] [y ranges]) (and (= (cadr x) (car y)) (equal? (cddr x) (cddr y)))) (format "run ~a: ~s" run ranges))
+        after))))
+
+(test-case "text properties are undone and redone with the text"
+  (define s (change-state (state "see the note") '() #:effects (list (link 8 12 "a.md"))))
+  (check-equal? (properties (undo-state s)) '())
+  (check-equal? (properties (redo-state (undo-state s))) '((8 12 link "a.md")))
+  ;; a deletion takes the link with it, and its undo brings it back, also past another's edit
+  (define cut (change-state s '((7 12 ""))))
+  (check-equal? (properties cut) '())
+  (check-equal? (properties (undo-state cut)) '((8 12 link "a.md")))
+  (check-equal? (properties (undo-state (change-state cut '((0 0 "> ")) (cons source-annotation 'helper)))) '((10 14 link "a.md")))
+  (define half (change-state s '((10 12 ""))))
+  (check-equal? (properties half) '((8 10 link "a.md")))
+  (check-equal? (properties (undo-state half)) '((8 12 link "a.md")))
+  ;; the later of two on the same words stands, until it is undone as well
+  (define both (change-state s '() #:effects (list (link 8 12 "b.md")) (cons source-annotation 'helper)))
+  (check-false (undo-transaction both))
+  (check-equal? (properties (undo-state both helper)) '((8 12 link "a.md")))
+  (check-equal? (properties (undo-state (undo-state both helper))) '())
+  (define removed (change-state s '() #:effects (list (effect remove-property-effect (list 8 10 'link)))))
+  (check-equal? (properties removed) '((10 12 link "a.md")))
+  (check-equal? (properties (undo-state removed)) '((8 12 link "a.md")))
+  ;; what changes nothing is no step, and leaves Redo as it is
+  (define none (change-state (undo-state removed) '() #:effects (list (effect remove-property-effect (list 0 3 'link)))))
+  (check-equal? (properties (redo-state none)) '((10 12 link "a.md"))))
+
+(test-case "random edits of text and properties, undone and redone"
+  (run-property "properties" #:runs 300
+    (lambda (rng run)
+      (define s0 (random-text-string rng 20))
+      (define (random-effects len)
+        (for/list ([_ (in-range (random 3 rng))])
+          (define-values (a b) (values (random-pos rng len) (random-pos rng len)))
+          (define key (if (zero? (random 2 rng)) 'link 'bold))
+          (if (zero? (random 3 rng))
+              (effect remove-property-effect (list (min a b) (max a b) key))
+              (effect set-property-effect (list (min a b) (max a b) key (random 3 rng))))))
+      ;; each character's properties, for ranges that meet may be split otherwise than they were
+      (define (look s) (list (editor-state-string s) (for/list ([i (in-range (editor-state-length s))]) (property-set-at (editor-state-properties s) i))))
+      (define start (change-state (make-editor-state s0) '() #:effects (random-effects (string-length s0))))
+      (define first (make-editor-state (editor-state-text start) #:properties (editor-state-properties start)
+                                       #:extensions (list (history-extension #:queues (list mine helper everyone)))))
+      (define one-source? (zero? (random 2 rng)))
+      (define-values (last looks)
+        (for/fold ([s first] [looks '()]) ([step (in-range 10)])
+          (define specs (random-specs rng (editor-state-length s)))
+          (define len (changes-new-length (changes (editor-state-length s) specs)))
+          (define s2 (change-state s specs #:effects (random-effects len)
+                                   (cons source-annotation (if (or one-source? (zero? (random 2 rng))) 'person 'helper))))
+          (values s2 (if (equal? (history-current (state-history s2)) (history-current (state-history s))) looks (cons (look s) looks)))))
+      (when one-source?
+        (for/fold ([s last]) ([expected looks] [i (in-naturals)])
+          (define back (undo-state s))
+          (check-equal? (look back) expected (format "run ~a undo ~a" run i))
+          (check-equal? (look (redo-state back)) (look s) (format "run ~a redo ~a" run i))
+          back))
+      (define all (let loop ([s last])
+                    ;; at the end through the queue of both: when each set the same, neither has anything to undo alone
+                    (define tr (or (undo-transaction s) (undo-transaction s #:queue helper) (undo-transaction s #:queue everyone))) (if tr (loop (apply-transaction s tr)) s)))
+      (check-equal? (look all) (look first) (format "run ~a: the start" run)))))
+
+;; ---- random steps of random sources, against an oracle -----------------------------------------------
+
+;; Every character ever typed is another one, so a text says which are there. One is there when the edit that typed
+;; it is not undone and no edit that deleted it is in force. Two characters that were ever there together keep their
+;; order.
+(define (check-order! seen s where)
+  (for* ([i (in-range (string-length s))] [j (in-range (add1 i) (string-length s))])
+    (define a (string-ref s i)) (define b (string-ref s j))
+    (hash-set! seen (cons a b) #t)
+    (when (hash-ref seen (cons b a) #f) (fail (format "~a: ~a and ~a changed places" where a b)))))
+
+(define queues (list mine helper everyone))
+(define (edits-of h) (filter (lambda (id) (null? (history-node-undoes h id))) (range 1 (history-current h))))
+
+(define (random-history-run rng run #:background? background? #:groups? groups?)
+  (define fresh (let ([n #x4E00]) (lambda () (set! n (add1 n)) (integer->char n))))
+  (define (fresh-string k) (build-string k (lambda (_) (fresh))))
+  (define s0 (fresh-string (random 8 rng)))
+  (define seen (make-hash))
+  ;; edits: the newest first, as (vector source group typed deleted live?)
+  (define edits '())
+  (define permanent (make-hasheqv)) (define gone (make-hasheqv))
+  (for ([ch (in-string s0)]) (hash-set! permanent ch #t))
+  (define (expected)
+    (define there (hash-copy permanent))
+    (for ([e edits] #:when (vector-ref e 4)) (for ([ch (vector-ref e 2)]) (hash-set! there ch #t)))
+    (for ([e edits] #:when (vector-ref e 4)) (for ([ch (vector-ref e 3)]) (hash-remove! there ch)))
+    (for ([ch (in-hash-keys gone)]) (hash-remove! there ch))
+    (sort (hash-keys there) char<?))
+  (define (check! d where)
+    (check-equal? (sort (string->list (str d)) char<?) (expected) where)
+    (check-order! seen (str d) where))
+  ;; what an undo or redo did, read from the text: the edits whose state must have changed are those of one step
+  (define (live! id-set live?) (for ([e id-set]) (vector-set! e 4 live?)))
+  (define (wants? q e) (case (undo-queue-name q) [(person) (eq? (vector-ref e 0) 'person)] [(helper) (eq? (vector-ref e 0) 'helper)] [else #t]))
+  (define final
+    (for/fold ([d (start s0 #:queues queues)]) ([step (in-range 24)])
+      (define where (format "run ~a step ~a" run step))
+      (define len (text-length (doc-t d)))
+      (define q (list-ref queues (random 3 rng)))
+      (define d2
+        (case (random 6 rng)
+          [(0 1 2)
+           (define from (random (add1 len) rng))
+           (define to (min len (+ from (random 4 rng))))
+           (define new (fresh-string (random 4 rng)))
+           (define source (if (and background? (zero? (random 4 rng))) 'program (if (zero? (random 2 rng)) 'person 'helper)))
+           (define group (and groups? (zero? (random 2 rng)) (random 2 rng)))
+           (define typed (string->list new)) (define deleted (string->list (text-ref-string (doc-t d) from to)))
+           (cond
+             [(and (null? typed) (null? deleted)) d]
+             [(eq? source 'program)
+              (for ([ch typed]) (hash-set! permanent ch #t)) (for ([ch deleted]) (hash-set! gone ch #t))
+              (edit d source from to new)]
+             [else (set! edits (cons (vector source group typed deleted #t) edits))
+                   (edit d source from to new #:group group)])]
+          [(3 4)
+           (define u (undo d q))
+           (check-equal? (and u #t) (history-can-undo? (doc-h d) #:queue q) where)
+           (cond
+             [u
+              ;; the newest live edit of the queue, with its group, and before it any that by now have nothing to do
+              (define before (expected))
+              (let loop ([es edits])
+                (define e (findf (lambda (e) (and (vector-ref e 4) (wants? q e))) es))
+                (live! (filter (lambda (o) (or (eq? o e) (and (vector-ref e 1) (vector-ref o 4) (equal? (vector-ref o 1) (vector-ref e 1))
+                                                              (eq? (vector-ref o 0) (vector-ref e 0)))))
+                               es)
+                       #f)
+                (when (equal? before (expected)) (loop es)))
+              ;; and Redo gives it back
+              (define back (redo u q))
+              (check-equal? (str back) (str d) (format "~a: redo" where))
+              u]
+             [else d])]
+          [else d]))
+      (check! d2 where)
+      d2))
+  ;; undoing everything, whoever's turn it is, gives the start (but for the background)
+  (define left (let loop ([d final]) (define u (or (undo d (list-ref queues (random 3 rng))) (undo d everyone))) (if u (loop u) d)))
+  (for ([e edits]) (vector-set! e 4 #f))
+  (check-equal? (sort (string->list (str left)) char<?) (expected) (format "run ~a: all undone" run))
+  (unless background? (check-equal? (str left) s0 (format "run ~a: the start" run)))
+  (check-order! seen (str left) (format "run ~a: all undone" run))
+  (define again (let loop ([d left]) (define r (redo d everyone)) (if r (loop r) d)))
+  (check-order! seen (str again) (format "run ~a: redone" run)))
+
+(test-case "random steps of random sources, undone and redone through random queues"
+  (run-property "queues" #:runs 400 (lambda (rng run) (random-history-run rng run #:background? #f #:groups? #f)))
+  (run-property "queues, groups" #:runs 300 #:seed 2 (lambda (rng run) (random-history-run rng run #:background? #f #:groups? #t)))
+  (run-property "queues, background" #:runs 300 #:seed 3 (lambda (rng run) (random-history-run rng run #:background? #t #:groups? #t))))

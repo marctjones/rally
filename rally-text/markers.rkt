@@ -50,7 +50,7 @@
 (define (caret pos) (sel-range pos pos))
 
 ;; ranges: sorted by from, merged; main: an index into it.
-(struct selection (ranges main-index) #:transparent)
+(struct selection (ranges main-index) #:transparent #:property prop:mapped (lambda (s c) (selection-map s c)))
 (define (selection-main s) (list-ref (selection-ranges s) (selection-main-index s)))
 
 ;; Sorts and merges; the main range is the one the given main one ends up in.
