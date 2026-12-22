@@ -609,6 +609,11 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
   `(el arg)`, `#:keys` thunks, context-menu thunks) become actions and value callbacks.
 - A key is written with its modifiers in any order, and `'meta` is the system's shortcut key; `keys.rkt` turns a
   key as written and a key as pressed into one chord, for `#:keys`, the menu bar and described views alike (#163).
+- A submenu (#79) is data too: `(bar-submenu label item ...)`, to any depth, an item wherever an action or a
+  command is one. In a drawn menu its row shows a menu of its own, an overlay beside the row, while it is
+  highlighted; Right, Return or a click goes in, Left or Escape comes out one level, and a command at any depth
+  closes the chain, each menu telling its opener. The macOS menu bar keeps a nested `NSMenu` per submenu and
+  updates it in place; a toolbar shows a button that opens the menu. Windows shows the commands flat (#194).
 - `#:keys` maps keys to actions; a context menu is a list of actions; the menu bar data in `menu-bar.rkt` is
   built from actions. Done when the menu bar, a toolbar and a context menu in one test come from one list of
   actions on every host.

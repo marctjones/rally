@@ -58,6 +58,7 @@
                        menu-item?)]
           [menu-submenu (->* (string?) (#:enabled? any/c) #:rest (listof (or/c entry/c (listof entry/c))) bar-submenu*?)]
           [menu? (-> any/c boolean?)]
+          [menu-entry? (-> any/c boolean?)]
           [menu-entries (-> menu? entries/c)]
           [menu-set-entries! (-> menu? given/c void?)]
           [menu-highlight (-> menu? (or/c #f exact-nonnegative-integer?))]
