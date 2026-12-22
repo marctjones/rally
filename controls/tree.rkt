@@ -15,24 +15,23 @@
          "../elements/list-view.rkt" "base.rkt")
 (provide tree (contract-out [tree? (-> any/c boolean?)]))
 
-(define tree
-  (control-procedure 'tree list-view-type
-    (properties [label ~a #:contract (takes/c (-> any/c any/c))]
-                [icon (const #f) #:contract (takes/c (-> any/c any/c))]
-                [leaf? #f #:contract (or/c #f (takes/c (-> any/c any/c)))]
-                [item-key values #:contract (takes/c (-> any/c any/c))]
-                [enabled? (const #t) #:contract (takes/c (-> any/c any/c))]
-                [detail (const #f) #:contract (takes/c (-> any/c any/c))])
-    (lambda (opts pass roots children)
-      (define (opt k) (hash-ref opts k))
-      (define (source-of roots)
-        (tree-source roots children
-                     #:label (opt '#:label)
-                     #:icon (opt '#:icon)
-                     #:key (opt '#:item-key)
-                     #:leaf? (opt '#:leaf?)
-                     #:enabled? (opt '#:enabled?)
-                     #:detail (opt '#:detail)))
-      (pass list-view #:style 'list-view #:role 'tree
-            #:source (if (signal? roots) (signal-map source-of roots #:equal? eq?) (source-of roots))))))
+(define-control tree list-view-type
+  (properties [label ~a #:contract (takes/c (-> any/c any/c))]
+              [icon (const #f) #:contract (takes/c (-> any/c any/c))]
+              [leaf? #f #:contract (or/c #f (takes/c (-> any/c any/c)))]
+              [item-key values #:contract (takes/c (-> any/c any/c))]
+              [enabled? (const #t) #:contract (takes/c (-> any/c any/c))]
+              [detail (const #f) #:contract (takes/c (-> any/c any/c))])
+  (lambda (opts pass roots children)
+    (define (opt k) (hash-ref opts k))
+    (define (source-of roots)
+      (tree-source roots children
+                   #:label (opt '#:label)
+                   #:icon (opt '#:icon)
+                   #:key (opt '#:item-key)
+                   #:leaf? (opt '#:leaf?)
+                   #:enabled? (opt '#:enabled?)
+                   #:detail (opt '#:detail)))
+    (pass list-view #:style 'list-view #:role 'tree
+          #:source (if (signal? roots) (signal-map source-of roots #:equal? eq?) (source-of roots)))))
 (define (tree? v) (and (list-view? v) (eq? (list-view-role v) 'tree)))

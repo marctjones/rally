@@ -151,7 +151,7 @@
 (define (with-keyword kws vals k v)
   (define pairs (sort (cons (cons k v) (map cons kws vals)) keyword<? #:key car))
   (values (map car pairs) (map cdr pairs)))
-(define make-button
+(define-constructor make-button button-type '() '()
   (element-constructor-of 'button
       (make-keyword-procedure
        (lambda (kws0 vals0 . given)

@@ -34,7 +34,7 @@ headless host for tests. It has signals for state, function views, layout, theme
 an accessibility tree bridged to screen readers through AccessKit, inline input-method composition, and data
 views (list, tree, grid) that virtualise their rows.
 
-**Planned** (13.3, #364): drawing goes through a replaceable backend, with Skia as the second and later the default.
+Drawing goes through a replaceable backend (13.3): Skia on macOS where its library is, and otherwise `racket/draw`'s Cairo.
 
 Three facts bound everything else:
 
@@ -98,7 +98,7 @@ modules it covers (#154, #62).
 | Package | Where | What it holds | May require |
 | --- | --- | --- | --- |
 | `rally` | the repository root (collection `rally`) | the toolkit | `base`, `draw-lib`, the text package, the platform services |
-| `rally-platform` | `rally-platform/` (collection `rally/platform`) | services with no GUI: files and watching, trash, processes, search over SQLite, paths, paper, credentials, spelling, numbers, dates and plurals | `racket/base` and the foreign interface |
+| `rally-platform` | `rally-platform/` (collection `rally/platform`) | services with no GUI: files and watching, trash, processes, search over SQLite, paths, paper, credentials, spelling, numbers, dates and plurals, news of updates | `racket/base`, `json`, `net/url` and the foreign interface |
 | `rally-text` | `rally-text/` | the text model: rope, changes, markers, decorations, range sets, several selections; and undo by source, for any kind of data | `racket/base` libraries only |
 | `rally-kit` | `rally-kit/` | controls made of Rally's parts: the command palette, badges, cards, a console and more. All may change | the public modules of `rally` only |
 | `rally-racket-draw` | `rally-racket-draw/` | what Racket's own libraries make: `pict-view`, `plot-view`, and `lang-source`, which colours `#lang` code. All may change | the public modules of `rally`, `racket/draw`, `pict-lib`, `plot-lib`, `syntax-color-lib` |
@@ -145,9 +145,9 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 
 | Layer | What | Modules |
 | --- | --- | --- |
-| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `print-page.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/metal.rkt`, `private/shaped-text.rkt`, `cairo/`, `skia/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `platform-lib.rkt`, `private/recovery.rkt`, `private/one-copy.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt`, the door's format and its client `private/door-wire.rkt`, `door-link.rkt` |
-| 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, what a text's decorations say (section 11, C2), and what a host service is | `property.rkt`, `drag.rkt`, `host/service.rkt`, `host/print-service.rkt`, `host/global-keys.rkt`, `clipboard.rkt`, `text-span.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `settings.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/look-properties.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
-| 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows a text view's state, and what a program shows outside its windows | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `items.rkt`, `arriving.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `host/notifications.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
+| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `print-page.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/metal.rkt`, `private/shaped-text.rkt`, `cairo/`, `skia/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `platform-lib.rkt`, `private/recovery.rkt`, `private/one-copy.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/option-names.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt`, the door's format and its client `private/door-wire.rkt`, `door-link.rkt` |
+| 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, what a text's decorations say (section 11, C2), and what a host service is | `property.rkt`, `drag.rkt`, `host/service.rkt`, `host/print-service.rkt`, `host/global-keys.rkt`, `host/app-progress.rkt`, `clipboard.rkt`, `text-span.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `settings.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/look-properties.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
+| 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows a text view's state, and what a program shows outside its windows | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `items.rkt`, `arriving.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `host/notifications.rkt`, `host/tray.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `private/inspection.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `describe.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `private/text-drag.rkt`, `controls/description-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `controls/text-area.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/dialog.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens, and a tree as pages of paper | `theme/default.rkt`, `theme/fluent-tokens.rkt`, `pages.rkt` |
@@ -192,12 +192,19 @@ type's properties and hooks.
 
 The constructor takes properties as keywords and children as positional arguments; `#f` children are dropped, a
 non-element first argument sets the content property, and an unknown keyword is an error. Each value, or a
-signal's current value, is checked against its property's flat contract, blaming the caller. Because the
-constructor is a `make-keyword-procedure` wrapper, DrRacket and the language server see only
-`(arity-at-least 0)`. It carries its contract instead (`private/constructor.rkt`, #34): a `->*` with every keyword, made
+signal's current value, is checked against its property's flat contract, blaming the caller.
+
+An option that does not exist is an error while the caller's module compiles, at the option, and the message names the one that was
+meant (#346). The names come from the syntax of `#:properties`: a type, a list from `define-properties` and a constructor are bound to
+what knows them (`private/option-names.rkt`), so `(append look-properties (properties ...))` and `(type-properties stack-type)` can be read,
+and a control defined with `define-control` takes the names of its element's type. Applied, a constructor's name checks its literal
+keywords and becomes a call of the procedure; anywhere else it is the procedure. Where the names do not show, or a keyword comes
+by `keyword-apply`, the procedure refuses it when it runs. This is for constructors, not for `inputs` or the data forms.
+
+The procedure is a `make-keyword-procedure` wrapper, of which Racket shows only `(arity-at-least 0)`. It carries its contract instead (`private/constructor.rkt`, #34): a `->*` with every keyword, made
 from the property table, which `value-contract` gives. It is not wrapped around the constructor, which checks each value
 against the same property contracts itself. A control's own keywords are properties too, so `control-procedure`
-makes the same kind of constructor. The manual's entry for a constructor is made from it
+and `define-control` make the same kind of constructor. The manual's entry for a constructor is made from it
 (`scribblings/constructor-entry.rkt`), so its keywords, contracts and defaults are the code's.
 
 ### Properties: three sources and context
@@ -561,9 +568,6 @@ keys are pure functions over that data, so they are right in any script and agre
   `tools/engine-bench.rkt` has the scenarios.
 - Text that is over its box by less than a pixel is drawn whole: a box is placed on whole device pixels, which at a
   scale of 1.5 can take a third of a pixel from the width its text asked for.
-
-**Planned** (13.3, step 3): the shaper becomes part of the drawing backend, and shaped text becomes data in the display
-list, with no closure.
 
 ### Motion
 
@@ -968,6 +972,11 @@ on without a window until `quit-application!` or the person's Quit.
 - Notifications (`host/notifications.rkt`): a click or a button comes back as one procedure with a choice, whatever the system. macOS: UNUserNotificationCenter,
   which raises in a process without a bundle identifier, so a program started by `racket` has none. Linux: `org.freedesktop.Notifications`, and not GNotification,
   which wants a GApplication. Windows: what an icon of the notification area says, which needs no installed shortcut as a toast does, but shows no buttons.
+- The tray icon (`host/tray.rkt`): its menu is a menu bar's data, and follows the signals in it. macOS: NSStatusItem, with an NSMenu updated in place as the bar's
+  are. Windows: the notification area's icon, which notifications share (`host/win32/notify-icon.rkt`). Linux: a StatusNotifierItem and a `com.canonical.dbusmenu`,
+  two objects on the session bus; GNOME shows it only with an extension, which `host-offers?` finds out.
+- Progress on the icon (`host/app-progress.rkt`) is the program's and not a window's, as macOS and Linux have it. macOS: a view in the Dock tile. Windows:
+  ITaskbarList3, for each open window. Linux: the signal of Unity's launcher, which KDE and Ubuntu's dock hear.
 
 **Settings** (#347, `settings.rkt`) are signals that `keep-settings!` ties to a file. Until a program calls it, nothing is read or written, so a test
 that requires a module with settings touches no file.
@@ -1536,12 +1545,21 @@ They are in section 3's table.
   `dock-split-edit`, `color-over`, `gutter-mark`, `style-rule`. A menu bar, a drawn menu, a toolbar and a submenu take the
   same entries: actions, `menu-separator` and `submenu`. The old and new names are listed on #341.
 
-### The macOS application bundle (#349, built; unsigned)
+### Applications people can install (#349, built; unsigned)
 
 `rally-bundle/` is a command beside Rally, `raco rally-bundle description.rktd`, that nothing in Rally requires. The
-description is data: program, name, identifier, version, icon and file types. It runs `raco exe --gui`, assembles the
-distribution as `raco distribute` does, rewrites the Info.plist and makes a disk image with `hdiutil`. It signs nothing
-and takes no identity; the manual says how to. Windows and Linux installers and updates are not made.
+description is data: program, name, identifier, version, icons, file types, and what a Flatpak may do. On each system it makes
+that system's application, with `raco exe` and the steps of `raco distribute`, and then a file to install it from:
+
+- **macOS:** an `.app` with its Info.plist rewritten, and a disk image made with `hdiutil`.
+- **Linux:** a folder laid out as `/usr` is, and a Flatpak of it. Flatpak and not AppImage, because GNOME's runtime brings the GTK 4
+  that Rally needs, and because the desktop then learns the file types and the icon by itself. The executable is called by the
+  application's identifier, which GTK gives as the window's application id.
+- **Windows:** a folder with the `.exe`, and an installer by Inno Setup, for one person and without an administrator. Its script is left
+  beside the folder, so that who signs the `.exe` makes the installer again.
+
+It signs nothing and takes no identity; the manual says how to. A program that wants to tell of a new version asks
+`rally/platform/updates`, which reads a small file on the publisher's site; nothing installs a version by itself.
 
 ## 12. Open
 
@@ -1612,23 +1630,23 @@ section 6 "Drawing").
   backend draws.
 - A frame is pixels: a pointer, width, height, row length and scale, in premultiplied BGRA. It may have transparent
   areas. It can be a GPU texture instead, which Skia makes on macOS.
-- No drawing call takes or returns another library's object. A test loads `rally` with a plain Racket backend and fails
-  if `racket/draw` was loaded.
+- No drawing call takes or returns another library's object. With Skia in use `racket/draw` is
+  not loaded, which `tests/rally-without-racket-draw-test.rkt` holds. That stands in for a third backend in plain Racket, once planned.
 - One test suite judges every backend: measured sizes, caret positions, right-to-left order, clipping and sampled
   pixels. No screenshots are compared.
 
 Rally's own values replace `racket/draw`'s in every public name. All are immutable, compare with `equal?` and print
 readably: `rgba` (colour strings are still accepted), `font` (families in order of preference, size in logical pixels,
 weight, slant, features), `path` (`drawing-path?`, because `path?` is about files) and `picture` (opaque pixels with a size).
-A name that went gives an error that says what to write instead (the `gone` part of `tools/surface.rktd`). To come: `paragraph` (text with styled
-runs, alignment, direction and inline boxes). Pictures from `pict` and `plot` come in through a separate
+A name that went gives an error that says what to write instead (the `gone` part of `tools/surface.rktd`). The paragraph is `lay-out-text`'s `text-layout`: styled
+runs, direction, an indent and inline boxes. A control shows one with `text` (#345). Pictures from `pict` and `plot` come in through a separate
 package, `rally-racket-draw` (#353, built; section 3). Icons stay names that Rally draws as outlines.
 
 | Step | What changes | Release |
 | --- | --- | --- |
 | 1 | Skia trial: size, speed at 4K, a Windows build. It ends with go or stop | 0.2 |
 | 2 | Rally's own values replace `racket/draw` objects (done) | 0.2 |
-| 3 | Text as data | 0.2 |
+| 3 | Text as data (done) | 0.2 |
 | 4 | The backend interface; Cairo moves behind it (done) | 0.2 |
 | 5 | The Skia backend, through `rally-skia`, a small Rust library with a C interface Rally defines, built for each system so users build nothing (the backend is done; the Mac's libraries are packaged but not published, and there are none for Linux and Windows) | 0.3 |
 | 6 | Skia becomes the default (done on macOS, where its library is installed or built); Cairo stays selectable for one release | 0.3 |

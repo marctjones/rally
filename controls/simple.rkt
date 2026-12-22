@@ -59,12 +59,11 @@
   el)
 (define ((styled? style) v) (and (button? v) (eq? (property v 'style) style)))
 
-(define checkbox
-  (control-procedure 'checkbox button-type '()
-    (lambda (opts pass content)
-      (toggle pass 'checkbox
-              (lambda (g w h look mark el shown) (draw-check-mark! g w h look #:mark mark #:checked? (property el 'checked?)))
-              content))))
+(define-control checkbox button-type '()
+  (lambda (opts pass content)
+    (toggle pass 'checkbox
+            (lambda (g w h look mark el shown) (draw-check-mark! g w h look #:mark mark #:checked? (property el 'checked?)))
+            content)))
 (define checkbox? (styled? 'checkbox))
 
 ;; ---- switch ---------------------------------------------------------------------------------------
@@ -77,14 +76,13 @@
   (gfx-set-smoothing! g 'smoothed)   ; on its way the knob is between two pixels
   (draw-look! g (+ 4 (* (if from-end? (- 1 on) on) (- w h))) 4 d d mark draw-dot!)
   (gfx-set-smoothing! g 'aligned))
-(define switch
-  (control-procedure 'switch button-type '()
-    (lambda (opts pass content)
-      (toggle pass 'switch #:aspect 2
-              (lambda (g w h look mark el shown)
-                (draw-switch-mark! g w h look #:mark mark
-                                  #:on (motion-value el 'position (if (property el 'checked?) 1 0) #:part 'box #:draws shown)
-                                  #:from-end? (eq? (property el 'direction) 'rtl))) content))))
+(define-control switch button-type '()
+  (lambda (opts pass content)
+    (toggle pass 'switch #:aspect 2
+            (lambda (g w h look mark el shown)
+              (draw-switch-mark! g w h look #:mark mark
+                                #:on (motion-value el 'position (if (property el 'checked?) 1 0) #:part 'box #:draws shown)
+                                #:from-end? (eq? (property el 'direction) 'rtl))) content)))
 (define switch? (styled? 'switch))
 
 ;; ---- radio buttons --------------------------------------------------------------------------------
@@ -99,28 +97,27 @@
    (lambda (ks vs ctor . xs)
      (keyword-apply ctor #:checked? checked? #:on-change on-change ks vs xs))))
 
-(define radio-group
-  (control-procedure 'radio-group stack-type
-    (properties [selection 0 #:contract (or/c #f exact-nonnegative-integer?)]
-                [on-change #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? any)))])
-    (lambda (opts pass choices)
-      (define given (hash-ref opts '#:selection 0))
-      (define current (if (signal? given) given (signal given)))
-      (define on-change (hash-ref opts '#:on-change #f))
-      ;; pressing the chosen one changes nothing, so its own report that it is now off is not passed on
-      (define (choose! i on?)
-        (when on?
-          (unless (signal? given) (signal-set! current i))
-          (when on-change (on-change i))))
-      (define el
-        (apply pass stack #:role 'radio-group #:roving 'vertical #:align 'start
-               (for/list ([c (in-list choices)] [i (in-naturals)])
-                 (toggle (passing-with #:checked? (signal-map (lambda (s) (eqv? s i)) current)
-                                      #:on-change (lambda (on?) (choose! i on?)))
-                         'radio-button
-                         (lambda (g w h look mark el shown) (draw-radio-mark! g w h look #:mark mark #:checked? (property el 'checked?))) c))))
-      (hash-set! (element-data el) 'radio-selection current)
-      (unless (signal? given) (own-signal! el 'selection current))
-      el)))
+(define-control radio-group stack-type
+  (properties [selection 0 #:contract (or/c #f exact-nonnegative-integer?)]
+              [on-change #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? any)))])
+  (lambda (opts pass choices)
+    (define given (hash-ref opts '#:selection 0))
+    (define current (if (signal? given) given (signal given)))
+    (define on-change (hash-ref opts '#:on-change #f))
+    ;; pressing the chosen one changes nothing, so its own report that it is now off is not passed on
+    (define (choose! i on?)
+      (when on?
+        (unless (signal? given) (signal-set! current i))
+        (when on-change (on-change i))))
+    (define el
+      (apply pass stack #:role 'radio-group #:roving 'vertical #:align 'start
+             (for/list ([c (in-list choices)] [i (in-naturals)])
+               (toggle (passing-with #:checked? (signal-map (lambda (s) (eqv? s i)) current)
+                                    #:on-change (lambda (on?) (choose! i on?)))
+                       'radio-button
+                       (lambda (g w h look mark el shown) (draw-radio-mark! g w h look #:mark mark #:checked? (property el 'checked?))) c))))
+    (hash-set! (element-data el) 'radio-selection current)
+    (unless (signal? given) (own-signal! el 'selection current))
+    el))
 (define (radio-group? v) (and (element? v) (hash-ref (element-data v) 'radio-selection #f) #t))
 (define (radio-group-selection g) (signal-ref (hash-ref (element-data g) 'radio-selection)))

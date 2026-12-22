@@ -8,23 +8,22 @@
 (require racket/contract/base "../main.rkt" "../element.rkt" "private/parts.rkt")
 (provide badge)
 
-(define badge
-  (control-procedure 'badge stack-type #:without '(orientation gap padding align backdrop)
-    (properties [kind 'accent #:contract (or/c 'accent 'neutral 'success 'caution 'error)]
-                [most 99 #:contract exact-positive-integer?])
-    (lambda (opts pass content)
-      (define kind (hash-ref opts '#:kind))
-      (define most (hash-ref opts '#:most))
-      (define (shown v)
-        (cond [(string? v) v]
-              [(not (exact-nonnegative-integer? v)) (raise-argument-error 'badge "(or/c string? exact-nonnegative-integer?)" v)]
-              [(> v most) (format "~a+" most)]
-              [else (number->string v)]))
-      (define neutral? (eq? kind 'neutral))
-      ;; an empty row at each side: the gap is the room between the words and the round ends
-      (pass row #:gap 5 #:align 'center #:align-self 'center #:min-height 16
-            #:backdrop (ground #:fill (if neutral? 'control-pressed kind) #:radius 'round)
-            (row)
-            (text (if (signal? content) (signal-map shown content) (shown content))
-                  #:font 'caption #:foreground (if neutral? 'text 'on-accent))
-            (row)))))
+(define-control badge stack-type #:without '(orientation gap padding align backdrop)
+  (properties [kind 'accent #:contract (or/c 'accent 'neutral 'success 'caution 'error)]
+              [most 99 #:contract exact-positive-integer?])
+  (lambda (opts pass content)
+    (define kind (hash-ref opts '#:kind))
+    (define most (hash-ref opts '#:most))
+    (define (shown v)
+      (cond [(string? v) v]
+            [(not (exact-nonnegative-integer? v)) (raise-argument-error 'badge "(or/c string? exact-nonnegative-integer?)" v)]
+            [(> v most) (format "~a+" most)]
+            [else (number->string v)]))
+    (define neutral? (eq? kind 'neutral))
+    ;; an empty row at each side: the gap is the room between the words and the round ends
+    (pass row #:gap 5 #:align 'center #:align-self 'center #:min-height 16
+          #:backdrop (ground #:fill (if neutral? 'control-pressed kind) #:radius 'round)
+          (row)
+          (text (if (signal? content) (signal-map shown content) (shown content))
+                #:font 'caption #:foreground (if neutral? 'text 'on-accent))
+          (row))))

@@ -23,48 +23,47 @@
 (define waiting (outcome 'pending #f))
 (define no-input (string->uninterned-symbol "no-input"))
 
-(define task-view
-  (control-procedure 'task-view signal-view-type
-    (properties [pending #f #:required #:contract (takes/c (-> (or/c element? inputs?)))]
-                [done #f #:required #:contract (takes/c (-> any/c (or/c element? inputs?)))]
-                [failed #f #:required #:contract (takes/c (-> any/c (or/c element? inputs?)))]
-                [keep-last? #f])
-    (lambda (opts pass input work)
-      (unless (signal? input) (raise-argument-error 'task-view "signal?" 0 input work))
-      (unless (and (procedure? work) (procedure-arity-includes? work 1))
-        (raise-argument-error 'task-view "(-> any/c any/c)" 1 input work))
-      (define pending (hash-ref opts '#:pending))
-      (define done (hash-ref opts '#:done))
-      (define failed (hash-ref opts '#:failed))
-      (define keep-last? (hash-ref opts '#:keep-last? #f))
-      ;; the last run that finished: (cons its input, its outcome)
-      (define finished (signal (cons no-input waiting) #:equal? eq?))
-      (define (current? last i) (eq? (car last) i))
-      (define shown
-        (signal-map (lambda (last i)
-                      (if (or (current? last i) (and keep-last? (eq? (outcome-kind (cdr last)) 'done))) (cdr last) waiting))
-                    finished input))
-      (define ran #f)   ; the last run of this view's own that finished, as finished is
-      (define el
-       (pass signal-view shown
-             (lambda (o)
-               (case (outcome-kind o)
-                 [(pending) (pending)]
-                 [(done) (done (outcome-value o))]
-                 [else (failed (outcome-value o))]))))
-      ;; made again from changed code, it shows what the one before did until its own run, of the new work, is there
-      (own-signal! el 'finished finished)
-      (while-attached! el
-       (lambda ()
-         (define cancel! void)
-         (define (run! i)
-           (cancel!)
-           (set! cancel! void)
-           (unless (and ran (current? ran i))
-             (set! cancel! (start-run work i (lambda (o) (set! ran (cons i o)) (signal-set! finished ran))))))
-         (define stop (signal-observe! input run!))
-         (invoke-callback (lambda () (run! (signal-peek input))))     ; an input that fails is reported
-         (lambda () (stop) (cancel!)))))))
+(define-control task-view signal-view-type
+  (properties [pending #f #:required #:contract (takes/c (-> (or/c element? inputs?)))]
+              [done #f #:required #:contract (takes/c (-> any/c (or/c element? inputs?)))]
+              [failed #f #:required #:contract (takes/c (-> any/c (or/c element? inputs?)))]
+              [keep-last? #f])
+  (lambda (opts pass input work)
+    (unless (signal? input) (raise-argument-error 'task-view "signal?" 0 input work))
+    (unless (and (procedure? work) (procedure-arity-includes? work 1))
+      (raise-argument-error 'task-view "(-> any/c any/c)" 1 input work))
+    (define pending (hash-ref opts '#:pending))
+    (define done (hash-ref opts '#:done))
+    (define failed (hash-ref opts '#:failed))
+    (define keep-last? (hash-ref opts '#:keep-last? #f))
+    ;; the last run that finished: (cons its input, its outcome)
+    (define finished (signal (cons no-input waiting) #:equal? eq?))
+    (define (current? last i) (eq? (car last) i))
+    (define shown
+      (signal-map (lambda (last i)
+                    (if (or (current? last i) (and keep-last? (eq? (outcome-kind (cdr last)) 'done))) (cdr last) waiting))
+                  finished input))
+    (define ran #f)   ; the last run of this view's own that finished, as finished is
+    (define el
+     (pass signal-view shown
+           (lambda (o)
+             (case (outcome-kind o)
+               [(pending) (pending)]
+               [(done) (done (outcome-value o))]
+               [else (failed (outcome-value o))]))))
+    ;; made again from changed code, it shows what the one before did until its own run, of the new work, is there
+    (own-signal! el 'finished finished)
+    (while-attached! el
+     (lambda ()
+       (define cancel! void)
+       (define (run! i)
+         (cancel!)
+         (set! cancel! void)
+         (unless (and ran (current? ran i))
+           (set! cancel! (start-run work i (lambda (o) (set! ran (cons i o)) (signal-set! finished ran))))))
+       (define stop (signal-observe! input run!))
+       (invoke-callback (lambda () (run! (signal-peek input))))     ; an input that fails is reported
+       (lambda () (stop) (cancel!))))))
 
 ;; Runs (work i) under a custodian of its own and calls tell! with its outcome on the interface thread.
 ;; Gives the procedure that cancels it. What the work opened is closed when it ends, either way.

@@ -82,47 +82,46 @@
 ;; release, and nothing would be clicked.
 (define message-height 20)
 (define first-line 6)       ; from a control's top to the text of its first line
-(define record-form
-  (control-procedure 'record-form grid-type
-    (properties [on-change #f #:contract (or/c #f (takes/c (-> any/c any)))])
-    (lambda (opts pass fields record)
-      (unless (and (list? fields) (andmap field? fields)) (raise-argument-error 'record-form "(listof form-field?)" fields))
-      (define on-change (hash-ref opts '#:on-change))
-      (define shown (if (signal? record) record (signal record)))
-      (define ((report! f) v)
-        (define new ((field-set f) (signal-ref shown) v))
-        (unless (signal? record) (signal-set! shown new))
-        (when on-change (on-change new)))
-      (define controls
-        (for/list ([f (in-list fields)])
-          (define value (signal-map (field-get f) shown))
-          ;; a problem is about the value that was there: when the record gets another, it is over
-          (define problem (signal #f))
-          (define control
-            ((form-entry-make (field-entry f)) value (field-label f) (report! f)
-                                               (lambda (m) (signal-set! problem (and m (cons (signal-ref value) m))))))
-          (define message
-            (signal-map (lambda (p v) (if (and p (equal? (car p) v)) (cdr p) "")) problem value))
-          (own-signal! control 'problem problem)
-          (vector f control message)))
-      (define el
-        (apply pass grid #:columns (list 'auto (fr 1)) #:rows (if (null? fields) (list 'auto) (append* (for/list ([_ (in-list fields)]) (list 'auto message-height))))
-               #:column-gap 10 #:role 'form
-               (append*
-                (for/list ([c (in-list controls)] [i (in-naturals)])
-                  (define f (vector-ref c 0)) (define control (vector-ref c 1)) (define message (vector-ref c 2))
-                  (define (put! el row column) (set-property! el 'grid-row row) (set-property! el 'grid-column column) el)
-                  (append
-                   (case (form-entry-label (field-entry f))
-                     [(beside) (list (text (field-label f) #:grid-row (* 2 i) #:grid-column 0 #:align-self 'center))]
-                     [(top) (list (column #:grid-row (* 2 i) #:grid-column 0 #:align-self 'start (column #:height first-line) (text (field-label f))))]
-                     [else '()])
-                   (list (put! control (* 2 i) 1)
-                         (text message #:style-class 'error #:live 'polite #:visible? (signal-map (lambda (m) (not (string=? m ""))) message)
-                               #:grid-row (add1 (* 2 i)) #:grid-column 1)))))))
-      (unless (signal? record) (own-signal! el 'record shown))
-      (hash-set! (element-data el) 'form-controls (for/list ([c (in-list controls)]) (cons (vector-ref c 0) (vector-ref c 1))))
-      el)))
+(define-control record-form grid-type
+  (properties [on-change #f #:contract (or/c #f (takes/c (-> any/c any)))])
+  (lambda (opts pass fields record)
+    (unless (and (list? fields) (andmap field? fields)) (raise-argument-error 'record-form "(listof form-field?)" fields))
+    (define on-change (hash-ref opts '#:on-change))
+    (define shown (if (signal? record) record (signal record)))
+    (define ((report! f) v)
+      (define new ((field-set f) (signal-ref shown) v))
+      (unless (signal? record) (signal-set! shown new))
+      (when on-change (on-change new)))
+    (define controls
+      (for/list ([f (in-list fields)])
+        (define value (signal-map (field-get f) shown))
+        ;; a problem is about the value that was there: when the record gets another, it is over
+        (define problem (signal #f))
+        (define control
+          ((form-entry-make (field-entry f)) value (field-label f) (report! f)
+                                             (lambda (m) (signal-set! problem (and m (cons (signal-ref value) m))))))
+        (define message
+          (signal-map (lambda (p v) (if (and p (equal? (car p) v)) (cdr p) "")) problem value))
+        (own-signal! control 'problem problem)
+        (vector f control message)))
+    (define el
+      (apply pass grid #:columns (list 'auto (fr 1)) #:rows (if (null? fields) (list 'auto) (append* (for/list ([_ (in-list fields)]) (list 'auto message-height))))
+             #:column-gap 10 #:role 'form
+             (append*
+              (for/list ([c (in-list controls)] [i (in-naturals)])
+                (define f (vector-ref c 0)) (define control (vector-ref c 1)) (define message (vector-ref c 2))
+                (define (put! el row column) (set-property! el 'grid-row row) (set-property! el 'grid-column column) el)
+                (append
+                 (case (form-entry-label (field-entry f))
+                   [(beside) (list (text (field-label f) #:grid-row (* 2 i) #:grid-column 0 #:align-self 'center))]
+                   [(top) (list (column #:grid-row (* 2 i) #:grid-column 0 #:align-self 'start (column #:height first-line) (text (field-label f))))]
+                   [else '()])
+                 (list (put! control (* 2 i) 1)
+                       (text message #:style-class 'error #:live 'polite #:visible? (signal-map (lambda (m) (not (string=? m ""))) message)
+                             #:grid-row (add1 (* 2 i)) #:grid-column 1)))))))
+    (unless (signal? record) (own-signal! el 'record shown))
+    (hash-set! (element-data el) 'form-controls (for/list ([c (in-list controls)]) (cons (vector-ref c 0) (vector-ref c 1))))
+    el))
 
 (define (controls-of el) (hash-ref (element-data el) 'form-controls #f))
 (define (record-form? v) (and (element? v) (eq? (element-type v) grid-type) (controls-of v) #t))

@@ -60,47 +60,46 @@
         [(rational? low) (say 'at-least low)]
         [else (say 'at-most high)]))
 
-(define number-field
-  (control-procedure 'number-field text-field-type #:wraps? #t
-    (properties [min -inf.0 #:contract real?] [max +inf.0 #:contract real?] [step 1 #:contract (and/c rational? positive?)]
-                [decimals 0 #:contract exact-nonnegative-integer?]
-                [validate #f #:contract (or/c #f (takes/c (-> rational? (or/c #f string?))))])
-    (lambda (opts pass place value)
-      ;; each may be a signal
-      (define (now k)
-        (define v (hash-ref opts k))
-        (if (signal? v) (signal-ref v) v))
-      (define low+high (list (hash-ref opts '#:min) (hash-ref opts '#:max)))
-      (define range (if (ormap signal? low+high)
-                        (apply signal-map cons (for/list ([v (in-list low+high)]) (if (signal? v) v (signal v))))
-                        (apply cons low+high)))
-      (unless (<= (now '#:min) (now '#:max))
-        (raise-arguments-error 'number-field "#:min is over #:max" "min" (now '#:min) "max" (now '#:max)))
-      (define (step! by)
-        (text-field-enter-value! field (step-number (text-field-value field) by #:step (now '#:step) #:decimals (now '#:decimals)
-                                                    #:min (now '#:min) #:max (now '#:max))))
-      (define buttons
-        (stepper #:on-step (lambda (by)
-                             (define r (element-root-of field))
-                             (when r (root-focus! r field))
-                             (step! by))))
-      (define field
-        (pass text-field value #:role 'spin-button #:grow 1 #:range range #:on-step step!
-              #:format (lambda (n) (number->text n (now '#:decimals)))
-              #:parse (lambda (s) (text->number s (now '#:decimals)))
-              #:validate (lambda (n)
-                           (define validate (now '#:validate))
-                           (or (range-problem n (now '#:min) (now '#:max)) (and validate (validate n))))))
-      ;; a button with nowhere to go is grey
-      (define (sync!)
-        (define n (text-field-value field))
-        (define r (property field 'range))
-        (set-property! buttons 'up? (< n (cdr r)))
-        (set-property! buttons 'down? (> n (car r))))
-      (watch-properties! field '(value range) sync!)
-      (sync!)
-      (define el (place row field buttons))
-      (hash-set! (element-data el) 'number-field field)
-      el)))
+(define-control number-field text-field-type #:wraps? #t
+  (properties [min -inf.0 #:contract real?] [max +inf.0 #:contract real?] [step 1 #:contract (and/c rational? positive?)]
+              [decimals 0 #:contract exact-nonnegative-integer?]
+              [validate #f #:contract (or/c #f (takes/c (-> rational? (or/c #f string?))))])
+  (lambda (opts pass place value)
+    ;; each may be a signal
+    (define (now k)
+      (define v (hash-ref opts k))
+      (if (signal? v) (signal-ref v) v))
+    (define low+high (list (hash-ref opts '#:min) (hash-ref opts '#:max)))
+    (define range (if (ormap signal? low+high)
+                      (apply signal-map cons (for/list ([v (in-list low+high)]) (if (signal? v) v (signal v))))
+                      (apply cons low+high)))
+    (unless (<= (now '#:min) (now '#:max))
+      (raise-arguments-error 'number-field "#:min is over #:max" "min" (now '#:min) "max" (now '#:max)))
+    (define (step! by)
+      (text-field-enter-value! field (step-number (text-field-value field) by #:step (now '#:step) #:decimals (now '#:decimals)
+                                                  #:min (now '#:min) #:max (now '#:max))))
+    (define buttons
+      (stepper #:on-step (lambda (by)
+                           (define r (element-root-of field))
+                           (when r (root-focus! r field))
+                           (step! by))))
+    (define field
+      (pass text-field value #:role 'spin-button #:grow 1 #:range range #:on-step step!
+            #:format (lambda (n) (number->text n (now '#:decimals)))
+            #:parse (lambda (s) (text->number s (now '#:decimals)))
+            #:validate (lambda (n)
+                         (define validate (now '#:validate))
+                         (or (range-problem n (now '#:min) (now '#:max)) (and validate (validate n))))))
+    ;; a button with nowhere to go is grey
+    (define (sync!)
+      (define n (text-field-value field))
+      (define r (property field 'range))
+      (set-property! buttons 'up? (< n (cdr r)))
+      (set-property! buttons 'down? (> n (car r))))
+    (watch-properties! field '(value range) sync!)
+    (sync!)
+    (define el (place row field buttons))
+    (hash-set! (element-data el) 'number-field field)
+    el))
 (define (number-field? v) (and (element? v) (element-datum v 'number-field #f) #t))
 (define (number-field-text-field el) (element-datum el 'number-field #f))

@@ -30,26 +30,25 @@
         (stroke-line! g (look-ref look 'border) 1 (+ x (car a)) (+ y (cdr a)) (+ x (car b)) (+ y (cdr b)))))
   (gfx-set-smoothing! g 'aligned))
 
-(define star-rating
-  (control-procedure 'star-rating stack-type #:without '(orientation gap padding align roving role)
-    (properties [value 0 #:contract exact-nonnegative-integer?] [most 5 #:contract exact-positive-integer?]
-                [read-only? #f #:contract boolean?]
-                [on-change #f #:contract (or/c #f (takes/c (-> exact-positive-integer? any)))]
-                [name #f #:contract (or/c #f string?)])
-    (lambda (opts pass)
-      (define most (hash-ref opts '#:most))
-      (define name (hash-ref opts '#:name))
-      (define-values (current choose!) (choosing (hash-ref opts '#:value) (hash-ref opts '#:on-change)))
-      (define (said n) (kit-word 'of (number->string n) (number->string most)))
-      (define (star-at n)
-        (canvas (signal-map (lambda (now) (draw-star (<= n now))) current) #:width side #:height side #:foreground 'accent #:border 'text-2))
-      (define numbers (for/list ([i (in-range most)]) (add1 i)))
-      (if (hash-ref opts '#:read-only?)
-          (apply pass row #:role 'image #:gap 2 #:align-self 'start
-                 #:name (signal-map (lambda (now) (if name (string-append name ", " (said now)) (said now))) current)
-                 (map star-at numbers))
-          (apply pass row #:role 'radio-group #:roving 'horizontal #:align-self 'start #:name name
-                 (for/list ([n (in-list numbers)])
-                   (button (star-at n) #:name (said n) #:style-class 'subtle #:role 'radio-button #:toggle? #t #:min-width 0 #:padding-x 2
-                           #:checked? (signal-map (lambda (now) (eqv? now n)) current)
-                           #:on-change (lambda (_) (choose! n)))))))))
+(define-control star-rating stack-type #:without '(orientation gap padding align roving role)
+  (properties [value 0 #:contract exact-nonnegative-integer?] [most 5 #:contract exact-positive-integer?]
+              [read-only? #f #:contract boolean?]
+              [on-change #f #:contract (or/c #f (takes/c (-> exact-positive-integer? any)))]
+              [name #f #:contract (or/c #f string?)])
+  (lambda (opts pass)
+    (define most (hash-ref opts '#:most))
+    (define name (hash-ref opts '#:name))
+    (define-values (current choose!) (choosing (hash-ref opts '#:value) (hash-ref opts '#:on-change)))
+    (define (said n) (kit-word 'of (number->string n) (number->string most)))
+    (define (star-at n)
+      (canvas (signal-map (lambda (now) (draw-star (<= n now))) current) #:width side #:height side #:foreground 'accent #:border 'text-2))
+    (define numbers (for/list ([i (in-range most)]) (add1 i)))
+    (if (hash-ref opts '#:read-only?)
+        (apply pass row #:role 'image #:gap 2 #:align-self 'start
+               #:name (signal-map (lambda (now) (if name (string-append name ", " (said now)) (said now))) current)
+               (map star-at numbers))
+        (apply pass row #:role 'radio-group #:roving 'horizontal #:align-self 'start #:name name
+               (for/list ([n (in-list numbers)])
+                 (button (star-at n) #:name (said n) #:style-class 'subtle #:role 'radio-button #:toggle? #t #:min-width 0 #:padding-x 2
+                         #:checked? (signal-map (lambda (now) (eqv? now n)) current)
+                         #:on-change (lambda (_) (choose! n))))))))

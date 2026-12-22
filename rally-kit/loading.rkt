@@ -31,20 +31,16 @@
                           base)
                       0 0 w h (min radius (/ w 2) (/ h 2))))
 
-(define loading-shape
-  (control-procedure 'loading-shape stack-type #:without '(orientation gap padding align backdrop style)
-    (properties [radius 4 #:contract (>=/c 0)])
-    (lambda (opts pass)
-      (pass column #:style 'progress #:height 12 #:backdrop (draw-shape (hash-ref opts '#:radius))))))
+(define-control loading-shape stack-type #:without '(orientation gap padding align backdrop style)
+  (properties [radius 4 #:contract (>=/c 0)])
+  (lambda (opts pass)
+    (pass column #:style 'progress #:height 12 #:backdrop (draw-shape (hash-ref opts '#:radius)))))
 
 ;; An outline is one node for a screen reader, which is told when it comes.
-(define (outline who default-gap make)
-  (control-procedure who stack-type #:without '(orientation role live)
-    (properties [name #f #:contract (or/c #f string?)] [gap default-gap #:contract (>=/c 0)])
-    (lambda (opts pass n)
-      (unless (exact-positive-integer? n) (raise-argument-error who "exact-positive-integer?" n))
-      (pass column #:role 'progress #:live 'polite #:name (or (hash-ref opts '#:name) (kit-word 'loading))
-            #:gap (hash-ref opts '#:gap) (make n)))))
+(define ((outline who make) opts pass n)
+  (unless (exact-positive-integer? n) (raise-argument-error who "exact-positive-integer?" n))
+  (pass column #:role 'progress #:live 'polite #:name (or (hash-ref opts '#:name) (kit-word 'loading))
+        #:gap (hash-ref opts '#:gap) (make n)))
 
 (define (lines n)
   (for/list ([i (in-range n)])
@@ -58,5 +54,9 @@
          (loading-shape #:width 32 #:height 32 #:radius 16)
          (column #:grow 1 #:gap 6 (lines 2)))))
 
-(define loading-lines (outline 'loading-lines 8 lines))
-(define loading-rows (outline 'loading-rows 12 rows))
+(define-control loading-lines stack-type #:without '(orientation role live)
+  (properties [name #f #:contract (or/c #f string?)] [gap 8 #:contract (>=/c 0)])
+  (outline 'loading-lines lines))
+(define-control loading-rows stack-type #:without '(orientation role live)
+  (properties [name #f #:contract (or/c #f string?)] [gap 12 #:contract (>=/c 0)])
+  (outline 'loading-rows rows))

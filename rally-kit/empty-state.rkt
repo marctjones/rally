@@ -7,21 +7,20 @@
 (provide empty-state
          (contract-out [list-or-empty (-> (or/c items? signal?) element? element? element?)]))
 
-(define empty-state
-  (control-procedure 'empty-state stack-type #:without '(orientation gap padding align)
-    (properties [icon #f #:contract (or/c #f symbol?)] [message #f #:contract (or/c #f string?)] [action #f #:contract (or/c #f action?)])
-    (lambda (opts pass title)
-      (define picture (hash-ref opts '#:icon))
-      (define message (hash-ref opts '#:message))
-      (define action (hash-ref opts '#:action))
-      ;; a row that grows above and below: it stays in the middle of the room it is given
-      (pass column #:align 'center #:gap 10 #:padding 16 #:grow 1
-            (row #:grow 1)
-            (and picture (icon picture #:size 40 #:foreground 'text-2))
-            (text title #:style-class 'subtitle #:wrap? #t #:align 'center)
-            (and message (text message #:style-class 'secondary #:wrap? #t #:align 'center #:max-width 360))
-            (and action (button #:action action #:style-class 'accent))
-            (row #:grow 1)))))
+(define-control empty-state stack-type #:without '(orientation gap padding align)
+  (properties [icon #f #:contract (or/c #f symbol?)] [message #f #:contract (or/c #f string?)] [action #f #:contract (or/c #f action?)])
+  (lambda (opts pass title)
+    (define picture (hash-ref opts '#:icon))
+    (define message (hash-ref opts '#:message))
+    (define action (hash-ref opts '#:action))
+    ;; a row that grows above and below: it stays in the middle of the room it is given
+    (pass column #:align 'center #:gap 10 #:padding 16 #:grow 1
+          (row #:grow 1)
+          (and picture (icon picture #:size 40 #:foreground 'text-2))
+          (text title #:style-class 'subtitle #:wrap? #t #:align 'center)
+          (and message (text message #:style-class 'secondary #:wrap? #t #:align 'center #:max-width 360))
+          (and action (button #:action action #:style-class 'accent))
+          (row #:grow 1))))
 
 ;; xs: items, or a signal of them
 (define (list-or-empty xs full empty)

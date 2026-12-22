@@ -34,33 +34,32 @@
 (define (tab-page t) (tab-entry-page t))
 (define (tab-icon t) (tab-entry-icon t))
 
-(define tabs
-  (control-procedure 'tabs stack-type
-    (properties [selected 0 #:contract (or/c #f exact-nonnegative-integer?)]
-                [on-change #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? any)))]
-                [name #f #:contract (or/c #f string?)])
-    (lambda (opts pass entries)
-      (define given (hash-ref opts '#:selected 0))
-      (define current (if (signal? given) given (signal given)))
-      (define on-change (hash-ref opts '#:on-change #f))
-      (define (choose! i)
-        (unless (eqv? i (signal-ref current))
-          (unless (signal? given) (signal-set! current i))
-          (when on-change (on-change i))))
-      (define strip
-        (list-view #:source (list-source (range (length entries))
-                                     #:label (lambda (i) (tab-label (list-ref entries i)))
-                                     #:icon (lambda (i) (tab-icon (list-ref entries i))))
-               #:role 'tab-list #:style 'tab-list #:name (hash-ref opts '#:name #f) #:selected current #:on-select choose!))
-      (define page
-        (signal-view current #:keep? #t #:grow 1
-             (lambda (i)
-               (define p (and i (< -1 i (length entries)) (tab-page (list-ref entries i))))
-               (cond [(procedure? p) (p)] [p] [else (column)]))))
-      (define el (pass stack #:style 'tabs strip page))
-      (hash-set! (element-data el) 'tabs (vector strip page current))
-      (unless (signal? given) (own-signal! el 'selected current))
-      el)))
+(define-control tabs stack-type
+  (properties [selected 0 #:contract (or/c #f exact-nonnegative-integer?)]
+              [on-change #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? any)))]
+              [name #f #:contract (or/c #f string?)])
+  (lambda (opts pass entries)
+    (define given (hash-ref opts '#:selected 0))
+    (define current (if (signal? given) given (signal given)))
+    (define on-change (hash-ref opts '#:on-change #f))
+    (define (choose! i)
+      (unless (eqv? i (signal-ref current))
+        (unless (signal? given) (signal-set! current i))
+        (when on-change (on-change i))))
+    (define strip
+      (list-view #:source (list-source (range (length entries))
+                                   #:label (lambda (i) (tab-label (list-ref entries i)))
+                                   #:icon (lambda (i) (tab-icon (list-ref entries i))))
+             #:role 'tab-list #:style 'tab-list #:name (hash-ref opts '#:name #f) #:selected current #:on-select choose!))
+    (define page
+      (signal-view current #:keep? #t #:grow 1
+           (lambda (i)
+             (define p (and i (< -1 i (length entries)) (tab-page (list-ref entries i))))
+             (cond [(procedure? p) (p)] [p] [else (column)]))))
+    (define el (pass stack #:style 'tabs strip page))
+    (hash-set! (element-data el) 'tabs (vector strip page current))
+    (unless (signal? given) (own-signal! el 'selected current))
+    el))
 
 (define (tabs-part el i) (vector-ref (hash-ref (element-data el) 'tabs) i))
 (define (tabs? v) (and (stack? v) (eq? (property v 'style) 'tabs)))

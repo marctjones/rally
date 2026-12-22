@@ -285,6 +285,7 @@
 (define-glib g_variant_is_of_type (_fun _pointer _pointer -> _gboolean))
 (define-glib g_variant_get_type_string (_fun _pointer -> _string))
 (define-glib g_variant_get_uint32 (_fun _pointer -> _uint32))
+(define-glib g_variant_get_boolean (_fun _pointer -> _gboolean))
 (define-glib g_variant_get_double (_fun _pointer -> _double))
 (define-glib g_error_free (_fun _pointer -> _void))
 (define-gio g_dbus_error_get_remote_error (_fun _pointer -> _pointer))   ; a string of the caller's

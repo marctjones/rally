@@ -116,14 +116,16 @@
 ;; An element's or a control's entry is made from its constructor (scribblings/constructor-entry.rkt, rally #34), so it
 ;; has every keyword of the constructor's own, with the contract and default the code has. One written by hand would not
 ;; follow the code. keyed-view alone is: its #:key names an item, and it makes a stack with the keywords of one.
+;; What a module exports by this name, or #f for a form: a constructor is exported as syntax, which checks its options (#346).
+(define (exported-value path name) (with-handlers ([exn:fail:syntax? (lambda (e) #f)]) (dynamic-require path name)))
 (test-case "every constructor's entry in the manual is made from it"
   (define constructors
     (for*/list ([m (in-list documented)]
                 [path (in-value (build-path rally-root (string-append m ".rkt")))]
-                [exports (in-value (let-values ([(vars stxs) (module->exports path)]) vars))]
+                [exports (in-value (let-values ([(vars stxs) (module->exports path)]) (append vars stxs)))]
                 [phase (in-list exports)] #:when (eqv? (car phase) 0)
                 [name (in-list (map car (cdr phase)))]
-                #:when (constructor? (dynamic-require path name)))
+                #:when (constructor? (exported-value path name)))
       name))
   (check-not-false (memq 'button constructors))
   (check-equal? (remove-duplicates (filter (lambda (n) (not (made-entry? (symbol->string n)))) constructors)) '(keyed-view)))

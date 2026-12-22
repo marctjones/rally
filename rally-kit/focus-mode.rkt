@@ -31,10 +31,9 @@
 (define (dock-solo-apply l e) (if (or (dock-close-edit? e) (dock-select-edit? e)) (dock-apply l e) l))
 
 (define away (list (saturate 0.3) (fade 0.4)))
-(define dimmed
-  (control-procedure 'dimmed stack-type #:without '(orientation effects)
-    (properties [dimmed? #t #:contract boolean?])
-    (lambda (opts pass . children)
-      (define given (hash-ref opts '#:dimmed?))
-      (define (effects-when on?) (and on? away))
-      (pass column #:effects (if (signal? given) (signal-map effects-when given) (effects-when given)) children))))
+(define-control dimmed stack-type #:without '(orientation effects)
+  (properties [dimmed? #t #:contract boolean?])
+  (lambda (opts pass . children)
+    (define given (hash-ref opts '#:dimmed?))
+    (define (effects-when on?) (and on? away))
+    (pass column #:effects (if (signal? given) (signal-map effects-when given) (effects-when given)) children)))

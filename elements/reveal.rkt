@@ -32,9 +32,10 @@
   #:repaint-boundary? #t
   #:hit (lambda (el x y) #f))
 
-(define make-reveal
-  (control-procedure 'reveal reveal-type
-    (properties [gap 0 #:contract (>=/c 0)] [padding 0 #:contract (>=/c 0)] [align 'stretch #:contract (or/c 'stretch 'start 'center 'end)])
+(define-properties own-properties
+  [gap 0 #:contract (>=/c 0)] [padding 0 #:contract (>=/c 0)] [align 'stretch #:contract (or/c 'stretch 'start 'center 'end)])
+(define-constructor make-reveal reveal-type own-properties '()
+  (control-procedure 'reveal reveal-type own-properties
     (lambda (opts pass . children)
       (define inside
         (apply column #:gap (hash-ref opts '#:gap) #:padding (hash-ref opts '#:padding) #:align (hash-ref opts '#:align) children))

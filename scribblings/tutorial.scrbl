@@ -411,7 +411,7 @@ Most controls are other elements put together, and a function is all they need:
 @(cook '(let ([rating (signal 3)])
           (picture (row #:padding 12 (stars rating #:on-change (lambda (n) (signal-set! rating n)))) 290 56)))
 
-One that should take every keyword of the control it is made from is a @racket[control-procedure].
+One that should take every keyword of the control it is made from is a @racket[define-control].
 
 When no other element draws what you need, define one with @racket[define-element]. It says how large it wants to be, how it is
 painted, and what it means to somebody who cannot see it:

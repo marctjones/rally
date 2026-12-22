@@ -9,13 +9,18 @@
 ;;   (bus-listen! name path interface signal on-signal) -> id     (on-signal arguments); path #f: any
 ;;   (bus-ignore! id)
 ;;   (bus-own-name) -> string                    this connection's name on the bus
+;;   (bus-serve! path xml interface on-call property) -> id    an object others call, as the interface of this name in the introspection
+;;       xml; (on-call method arguments) -> the reply, a tuple's text, or #f for an empty one; (property name) -> its text
+;;   (bus-unserve! id)
+;;   (bus-signal! path interface signal arguments)    says it to all; arguments: a tuple's text, or #f
 ;;   (gv-string s)                               s as GVariant text
 ;;   (gv-child v i)                              a child: a reference of the caller's
 ;;   (gv-lookup dictionary key) -> the value's text or #f, for a string in an a{sv}
 ;;   (gv-text v)                                 a string's text
+;;   (gv-count v)                                how many children
 ;;   (gv-texts v)                                the texts of an array of strings
 (require ffi/unsafe "ffi.rkt" "../native/callback.rkt")
-(provide session-bus bus-call! bus-ask bus-listen! bus-ignore! bus-own-name gv-string gv-child gv-lookup gv-text gv-texts)
+(provide session-bus bus-call! bus-ask bus-listen! bus-ignore! bus-own-name bus-serve! bus-unserve! bus-signal! gv-string gv-child gv-lookup gv-text gv-texts gv-count)
 
 (define G_BUS_TYPE_SESSION 2)
 (define-gio g_dbus_connection_call
@@ -50,8 +55,9 @@
   (or v (raise-arguments-error 'bus-call! "not a value in GVariant's text form" "text" text)))
 (define (gv-text v) (g_variant_get_string v #f))
 (define (gv-child v i) (g_variant_get_child_value v i))
+(define (gv-count v) (g_variant_n_children v))
 (define (gv-texts v)
-  (for/list ([i (in-range (g_variant_n_children v))])
+  (for/list ([i (in-range (gv-count v))])
     (define c (gv-child v i))
     (begin0 (gv-text c) (g_variant_unref c))))
 (define (gv-lookup dictionary key)
@@ -100,3 +106,38 @@
   (hash-set! listeners id callback)
   id)
 (define (bus-ignore! id) (g_dbus_connection_signal_unsubscribe (session-bus) id))
+
+;; ---- an object of ours -------------------------------------------------------------------------------------
+(define-gio g_dbus_node_info_new_for_xml (_fun _string _pointer -> _pointer))
+(define-gio g_dbus_node_info_lookup_interface (_fun _pointer _string -> _pointer))
+(define-gio g_dbus_connection_register_object (_fun _pointer _string _pointer _pointer _pointer _pointer _pointer -> _uint))
+(define-gio g_dbus_connection_unregister_object (_fun _pointer _uint -> _gboolean))
+(define-gio g_dbus_method_invocation_return_value (_fun _pointer _pointer -> _void))
+(define-gio g_dbus_connection_emit_signal (_fun _pointer _string _string _string _string _pointer _pointer -> _gboolean))
+
+(define call-type (callback-type (_fun #:atomic? #t _pointer _string _string _string _string _pointer _pointer _pointer -> _void) (void)))
+(define property-type (callback-type (_fun #:atomic? #t _pointer _string _string _string _string _pointer _pointer -> _pointer) #f))
+(define served (make-hasheqv))   ; id -> its callbacks and their table, kept for the process: a call on its way may still come
+(define (bus-serve! path xml interface on-call property)
+  (define called
+    (foreign-callback (lambda (conn sender path interface method arguments invocation data)
+                        (define text (guarded #f (on-call method arguments)))   ; the caller waits, so it is answered whatever happened
+                        (define v (and text (parse text)))
+                        (g_dbus_method_invocation_return_value invocation v)
+                        (when v (g_variant_unref v)))
+                      call-type))
+  (define asked (foreign-callback (lambda (conn sender path interface name problem data) (parse (property name))) property-type))
+  ;; GDBusInterfaceVTable: the two, one that sets a property, and room for eight more
+  (define table (malloc 'raw (* 11 (ctype-sizeof _pointer))))
+  (memset table 0 (* 11 (ctype-sizeof _pointer)))
+  (ptr-set! table _pointer 0 called)
+  (ptr-set! table _pointer 1 asked)
+  (define info (g_dbus_node_info_lookup_interface (g_dbus_node_info_new_for_xml xml #f) interface))
+  (define id (g_dbus_connection_register_object (session-bus) path info table #f #f #f))
+  (hash-set! served id (list called asked table))
+  id)
+(define (bus-unserve! id) (void (g_dbus_connection_unregister_object (session-bus) id)))
+(define (bus-signal! path interface signal arguments)
+  (define v (and arguments (parse arguments)))
+  (when (session-bus) (void (g_dbus_connection_emit_signal (session-bus) #f path interface signal v #f)))
+  (when v (g_variant_unref v)))

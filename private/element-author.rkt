@@ -9,7 +9,7 @@
 (require racket/contract/base "element.rkt" "constructor.rkt" "../property.rkt" "../geom.rkt" "../signal.rkt")
 (define kind/c (or/c 'measure 'arrange 'paint 'accessibility 'style))
 (provide
- define-element properties takes/c
+ define-element properties define-properties takes/c
  (contract-out
   ;; element types
   [element-types (-> (listof element-type?))]

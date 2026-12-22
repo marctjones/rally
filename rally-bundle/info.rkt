@@ -5,4 +5,4 @@
 (define version "0.1")   ; beta, as Rally is
 (define deps '("base"))
 (define raco-commands
-  '(("rally-bundle" (submod rally/rally-bundle/command run) "make a macOS application and disk image" #f)))
+  '(("rally-bundle" (submod rally/rally-bundle/command run) "make an application people can install" #f)))
