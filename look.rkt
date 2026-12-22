@@ -83,8 +83,7 @@
 ;; One line of s. A line break in a label is drawn as a space.
 (define (one-line s) (if (regexp-match? #rx"[\n\r\u2028\u2029]" s) (regexp-replace* #rx"[\n\r\u2028\u2029]" s " ") s))
 
-;; The layouts kept, by text, font, colour and shaper; the widths by text and font; the places a text
-;; may be cut at.
+;; The layouts kept, by text, font and shaper, and the places a text may be cut at.
 ;; Two generations: when the young one is full it becomes the old one, and what was not asked for
 ;; since the last turn goes. A cache at the edge: it changes no answer, only when the work is done.
 (define keep-limit 4096)
@@ -114,25 +113,22 @@
 
 ;; s as one line in font and ink (a colour or a colour's name), laid out and kept.
 (define (label-layout s font ink)
-  (define c (if (string? ink) (or (send the-color-database find-color ink) (make-color 0 0 0)) ink))
+  (text-layout-in-ink (measured s font) ink))
+;; The same before its colour is known, which is all a measurement asks. One layout serves every colour, so a label
+;; is laid out once, and not again in a new theme.
+(define (measured s font)
   (define shaper (current-text-shaper))
-  (kept (vector s (font-key font) (send c red) (send c green) (send c blue) (send c alpha) shaper)
+  (kept (vector s (font-key font) shaper)
         (lambda ()
           (set! made (add1 made))
-          (define l (lay-out-text shaper (list (styled-run (one-line s) font c))))
-          (kept (vector 'width s (font-key font) shaper) (lambda () (text-layout-width l)))
-          l)))
-;; s's width in font, whatever its colour: a label is measured before its colour is known, and a new
-;; theme changes colours and no width.
-(define (label-width s font)
-  (define shaper (current-text-shaper))
-  (kept (vector 'width s (font-key font) shaper) (lambda () (text-layout-width (label-layout s font (ink 'text))))))
+          (lay-out-text shaper (list (styled-run (one-line s) font "black"))))))
+(define (label-width s font) (text-layout-width (measured s font)))
 
 ;; The line every label in a font is placed by: a label whose script needs a taller font keeps the
 ;; baseline of the plain text beside it, and a row of labels has one height.
 (define (plain-line font)
   (kept (vector 'line (font-key font) (current-text-shaper))
-        (lambda () (car (text-layout-lines (label-layout "Xg" font (ink 'text)))))))
+        (lambda () (car (text-layout-lines (measured "Xg" font))))))
 
 ;; s's width, and the height of a line of `font`, as two values. No surface is asked: a layout
 ;; measures the same at every scale.
@@ -171,7 +167,7 @@
 (define (cuts s font)
   (kept (vector 'cuts s (font-key font) (current-text-shaper))
         (lambda ()
-          (define l (label-layout s font (ink 'text)))
+          (define l (measured s font))
           (for/fold ([so-far 0] [out '()] #:result out)
                     ([c (in-list (sort (for*/list ([ln (in-list (text-layout-lines l))] [c (in-vector (layout-line-clusters ln))]) c)
                                        < #:key cluster-from))])

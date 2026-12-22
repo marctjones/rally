@@ -111,8 +111,8 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 
 | Layer | What | Modules |
 | --- | --- | --- |
-| 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), text styles and text decorations (section 11, C2) | `geom.rkt`, `gfx.rkt`, `color.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `pango-text.rkt`, `text-style.rkt`, `text-decoration.rkt`, `private/style-names.rkt` |
-| 1 Tree | properties, the invoker, signals, actions, semantics, elements | `property.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/view-values.rkt`, `element.rkt` |
+| 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), text styles (section 11, C2) | `geom.rkt`, `gfx.rkt`, `color.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `pango-text.rkt`, `text-style.rkt`, `private/style-names.rkt` |
+| 1 Tree | properties, the invoker, signals, actions, semantics, elements, and what a text's decorations say (section 11, C2) | `property.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/view-values.rkt`, `element.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, function views, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `view.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
@@ -318,13 +318,14 @@ keys are pure functions over that data, so they are right in any script and agre
   tooltips as well as the text field, through `look.rkt` (`text-size`, `fit-text`, `draw-label!`). `gfx.rkt` has no
   text calls. Text too wide is cut between two characters as the reader sees them, at the end as it is read. All
   labels in a font sit on the baseline of a plain line, whatever script they hold, so a row has one height.
-- A layout costs about 45 µs for a short label, of which Pango's shaping is about 20; the old measurement was 2 to
-  8. A layout draws about three times faster than the old call. `look.rkt` keeps layouts by text, font and colour,
-  widths by text and font, and the places a text may be cut at, in a bounded store. A label is laid out when it is
-  measured, and once more if it is drawn in another colour than the theme's text colour; a list's rows are not laid
-  out again when the list is drawn again; a theme switch and a column dragged wider lay nothing out again but what
-  changed. The first frame of new text is slower than it was (2,000 new labels: 26 ms to 133 ms) and every later
-  paint faster (a window of controls: 939 ms to 306 ms per 100). `tools/engine-bench.rkt` has the scenarios.
+- A layout costs about 15 µs for a short label, of which Pango's own work is about 13 (#173; 45 before it). A
+  line has its width from Pango, and its clusters are read when a caret, a click or a cut first asks for them, which a
+  label seldom does. A layout does not hold the ink its runs share: it is given when it is drawn, so one layout
+  serves a label in every colour. `look.rkt` keeps layouts by text and font, and the places a text may be cut at, in a
+  bounded store. A label is laid out once, when it is measured; a list drawn again, a theme switch and a column
+  dragged wider lay nothing out again but what changed. The first frame of 2,000 new labels takes 73 ms (128 before #173,
+  26 with the text calls before #164), and painting a window of controls 100 times 300 ms (939 before #164).
+  `tools/engine-bench.rkt` has the scenarios.
 - Text that is over its box by less than a pixel is drawn whole: a box is placed on whole device pixels, which at a
   scale of 1.5 can take a third of a pixel from the width its text asked for.
 
@@ -386,6 +387,9 @@ spreading:
   its own bounds (`#:child-boundaries?`). Ancestors that lie under the damage still run their painters until
   display lists replay them (#134, built: a keystroke in a field inside a fixed-size pane runs no painter outside
   the pane).
+- A boundary whose own size stays may ask to be laid out again alone: `(invalidate! el '(arrange))`, or a property
+  that affects `arrange`. A text view does when it scrolls or its text changes, since elements in the text move
+  (#174). In an element that is no boundary it is the same as `measure`.
 - An element type may declare itself a boundary in `define-element` (`#:relayout-boundary?`,
   `#:repaint-boundary?`, `#:child-boundaries?`). Otherwise the rules above decide. Applications do not set
   boundaries.
@@ -419,7 +423,7 @@ them. Names follow the glossary adopted 2026-12-20.
 | `text-field` | `elements/text-field.rkt` | caret, selection, clipboard, composition, over `field-model.rkt` |
 | `text-view` | `elements/text-view.rkt` | a text of any size: rows in view, caret, selection, clipboard, undo, composition, decorations, gutter (section 11, C2) |
 | `row`, `column` (`stack`), `grid` | `layout.rkt` | panels |
-| `scroll-area` | `elements/scroll-area.rkt` | a viewport and scroll bar |
+| `scroll-area` | `elements/scroll-area.rkt` | a viewport and a scroll bar that is dragged and pages (`private/scroll-bar.rkt`) |
 | `split-pane` | `elements/split-pane.rkt` | two panes and a divider |
 | `popup` | `elements/popup.rkt` | an anchored overlay with placement, dismissal and focus return |
 | `button` | `elements/button.rkt` | any content; hover, pressed, focused; activation by click, Space or Enter |
@@ -597,7 +601,7 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 | Module | What |
 | --- | --- |
 | `text-style.rkt` | a named text style: partial attributes, merged by priority. A theme names them (`make-theme #:text-styles`) |
-| `text-decoration.rkt` | what the text package's decorations carry: a style, a hidden or replaced range, virtual text, a line's prefixes, gutter marks and background |
+| `text-decoration.rkt` | what the text package's decorations carry: a style, a hidden or replaced range, virtual text, an image or an element in the place of either, a line's prefixes, gutter marks and background |
 | `text-flow.rkt` | a text with its decorations and a width, as rows; pure questions about places. Only the rows asked for are laid out |
 | `text-view-state.rkt` | one view's state (scroll, selection, preedit), the commands as pure functions, and the keymap value |
 | `elements/text-view.rkt` | the element: it paints rows, applies what a command returns, and tells the application |
@@ -606,7 +610,13 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   long paragraph lays out one piece again. A line over 10,000 characters is cut there as if it ended, so nothing walks a
   line of megabytes. Layouts are kept by content from one state to the next.
 - **Scrolling** is kept as a position in the text and a distance below its row, never as a height from the top, which
-  is not known. The scroll bar counts lines.
+  is not known. The scroll bar reckons a row for each line and one more for each row's length of characters, so it
+  can be dragged in a text of many lines and in one long line. While it is dragged the thumb stays under the pointer. A
+  press beside it goes a page, again while it is held. The bar's behaviour is one module, `private/scroll-bar.rkt`
+  (#176): an element says where its thumb is and how to scroll to a fraction and by a page, and hands the bar the
+  pointer events on it. The scroll area uses the same one; the data grid's bars (#106) are to.
+- **Held past the edge**, a selection goes on every 50 ms, faster further out. The clock is the root's
+  (`element-wake!`), so nothing runs unless an element asked for it.
 - **Shown and written.** A piece keeps which characters shown stand for which in the text. The caret passes a replaced
   range in one step and hidden text in none; Copy and the semantics read the text. A place beside a hint may be drawn
   on its far side where two directions meet, so a step of the arrow keys counts only when it is on the way as drawn.
@@ -621,8 +631,12 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   and commands.
 - **Cost** of a keystroke with its frame, headless, 900 by 800 at scale 2 on the owner's Mac: 2 ms in a text of 60,000
   lines, 3 ms in a line of 100,000 characters, 6 ms with 1,000 styled ranges in view (medians; the slowest 9 ms).
-- Not built: images and elements as shown content (#174); dragging the scroll bar, and scrolling on while a selection is
-  held past the edge (#175).
+- **Images and elements** in a range's place or as virtual content (#174) are a run of the paragraph that is only room
+  (`make-box-run`; Pango's shape attribute), so wrapping, direction and the caret treat them as one character. The flow
+  draws the images. An element is given as inputs with a key. The flow asks how large it is and never makes one; the
+  view makes, lays out and places those in view in its own layout, and lays the rows out again when one is another size
+  than they were laid out with. They are children of a layer that clips at the text's edges. Out of view they leave the
+  tree and are kept with their state, 500 of them; the one with the focus stays.
 - `demo/editor.rkt` (#125) is an application on Rally alone: a dock of text views, actions, a menu bar, folding and
   search. `tools/editor-bench.rkt` types into its whole window and fails when a median key is over 16 ms. On the owner's
   Mac, in a Cocoa window of 1000 by 700 at scale 2, from the key to the frame handed to the window system: 3 ms in a

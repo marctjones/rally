@@ -175,6 +175,24 @@
   (check-false (root-tooltip r) "no tooltip on an element without one")
   (check-false (root-next-deadline r)))
 
+(test-case "an element's wake: once, the last asked for, none once it has left the tree, beside a waiting tooltip"
+  (define b (button "Save" #:tooltip "Save the file"))
+  (define box (column #:padding 8 b))
+  (define hl (make-headless box #:theme light-theme))
+  (define r (headless-root hl))
+  (define calls '())
+  (define ((note v) now) (set! calls (cons v calls)))
+  (element-wake! b 100 (note 'first)) (element-wake! b 200 (note 'second)) (element-wake! box 50 (note 'box))
+  (headless-move! hl 20 20)
+  (headless-tick! hl 60) (check-equal? calls '(box))
+  (headless-tick! hl 150) (check-equal? calls '(box))
+  (headless-tick! hl 260) (check-equal? calls '(second box))
+  (headless-tick! hl 1000) (check-equal? calls '(second box)) (check-not-false (root-tooltip r))
+  (element-wake! b 10 (note 'no)) (element-wake! b 0 #f)
+  (check-false (root-next-deadline r))
+  (element-wake! b 10 (note 'gone)) (remove-child! box b)
+  (headless-tick! hl 100) (check-equal? calls '(second box)) (check-false (root-next-deadline r)))
+
 (test-case "tooltips: a container's tooltip covers its children; the tooltip follows the theme"
   (define inner (text "Inner"))
   (define box (column #:padding 8 #:tooltip "About this group" inner))

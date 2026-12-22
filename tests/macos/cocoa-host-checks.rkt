@@ -303,3 +303,17 @@
   (check-equal? (now) "abone\ntwc日o")
   (check-true (pair? (native-window-frame-times w2)))
   (window-close! w2) (settle))
+
+(test-case "a selection held below the window goes on by the loop's own clock, with no event (#175)"
+  (define tv (text-view (text-document (apply string-append (for/list ([_ 200]) "a line\n"))) #:grow 1 #:name "Text"))
+  (define w2 (open-window (column #:grow 1 tv) #:title "Rally held selection" #:width 320 #:height 160 #:theme light-theme))
+  (settle)
+  (define r (window-root w2))
+  (define (caret) (let-values ([(_a c) (text-view-selection tv)]) c))
+  (root-pointer! r 'pointer-down 40 20) (root-pointer! r 'pointer-move 40 200)
+  (define held (caret))
+  (define until (+ (current-inexact-milliseconds) 600))
+  (let loop () (when (< (current-inexact-milliseconds) until) (run-host-step! #:timeout 0.7) (loop)))
+  (check-true (> (caret) (+ held 14)))
+  (root-pointer! r 'pointer-up 40 200)
+  (window-close! w2) (settle))

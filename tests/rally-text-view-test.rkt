@@ -3,7 +3,7 @@
 ;; scrolling, two views of one text, an input method, folds, hints and the gutter (#123, #148).
 (require rackunit racket/list racket/string racket/class racket/draw "../geom.rkt" "../text-lib.rkt" "../text-flow.rkt" "../text-layout.rkt"
          "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../elements/text-view.rkt" "../element.rkt" "../layout.rkt"
-         "../root.rkt" "../input.rkt" "../signal.rkt" "../semantics.rkt" "../accessibility.rkt" "../host/headless.rkt" "../theme/default.rkt")
+         "../root.rkt" "../gfx.rkt" "../elements/button.rkt" (only-in "../elements/text.rkt" text-type) "../elements/text-field.rkt" "../input.rkt" "../signal.rkt" "../semantics.rkt" "../accessibility.rkt" "../host/headless.rkt" "../theme/default.rkt")
 
 (define (show el #:width [w 400] #:height [h 200])
   (define hl (make-headless el #:width w #:height h #:theme light-theme))
@@ -141,6 +141,8 @@
   (key! hk 'tab)
   (check-equal? (doc-string keyed) "\tab"))
 
+(define picture
+  (let ([im (make-image 40 30 #:opaque? #t)]) (fill-rect! (image-gfx im) "red" 0 0 40 30) im))
 (test-case "any keys, clicks and scrolling, with folds and hints: the places stay in the text and the caret in sight"
   (random-seed 123)
   (define (pick . xs) (list-ref xs (random (length xs))))
@@ -148,7 +150,7 @@
     (define text (string-append* (for/list ([_ 60]) (pick "word " "\u05E9\u05DC " "\n" "\t" "\U0001F468\u200D\U0001F469 " "e\u0301" "a long run of words that wraps " "\r\n"))))
     (define n (string-length text))
     (define ds (for/list ([_ 6]) (define a (random n)) (define b (min n (+ a 1 (random 30))))
-                 (pick (hide-range a b) (replace-range a b "...") (virtual-text a "a hint that is quite long") (style-range a b 'heading))))
+                 (pick (hide-range a b) (replace-range a b "...") (replace-range a b (inline-image picture)) (virtual-text a (inline-view (inputs button-type #:key a (inputs text-type "OK")))) (virtual-text a "a hint that is quite long") (style-range a b 'heading))))
     (define el (text-view (text-document text) #:wrap? (pick #t #t #f) #:decorations (list (decoration-set ds) (line-number-source)) #:gutter '((numbers . 3))))
     (define hl (show el #:width 160 #:height 90))
     (define (places) (cons (selection el) (editor-state-text (text-view-document el))))
@@ -161,10 +163,190 @@
           [(4) (key! hl (pick 'left 'right 'up 'down 'page-down) 'shift) #f]
           [(5) (key! hl (pick 'backspace 'delete)) #f]
           [(6) (key! hl #\z shortcut-mod) #f]
-          [(7) (headless-click! hl (random 160) (random 90)) #f]
+          [(7) (headless-click! hl (random 160) (random 90)) (root-focus! (headless-root hl) el) #f]   ; it may be a button's
           [else (root-pointer! (headless-root hl) 'wheel 20 20 #:dy (- (random 30) 15)) #t]))
       (define s (text-view-state-of el)) (define n (editor-state-length (text-view-document el)))
       (check-true (<= 0 (text-view-state-caret s) n)) (check-true (<= 0 (text-view-state-anchor s) n)) (check-true (<= 0 (text-view-state-top s) n))
       (headless-paint-all! hl)
       (define c (root-caret-rect (headless-root hl)))
       (unless (or scrolled? (equal? before (places))) (check-true (and c (<= -1 (rect-y c)) (<= (rect-y c) 90)) (format "~s ~s ~s" s (doc-string el) ds))))))
+
+;; ---- the scroll bar, and a pointer held past the edge (#175) -------------------------------------------
+
+(define (pointer! hl type x y #:clicks [n 1]) (root-pointer! (headless-root hl) type x y #:clicks n) (headless-frame! hl))
+(define (first-run el) (text-run-start (car (text-content-runs ((semantics-text-runs (element-semantics el)))))))
+(define (last-run el) (text-run-text (last (text-content-runs ((semantics-text-runs (element-semantics el)))))))
+(define (numbered n) (string-join (for/list ([i n]) (format "line ~a" i)) "\n"))
+
+(test-case "dragging the scroll bar goes to the end and back, a little for a little, and leaves the caret alone"
+  (for ([text (list (numbered 60) (numbered 20000) (string-append* (for/list ([_ 3000]) "one long line ")))])
+    (define el (text-view (text-document text)))
+    (define hl (show el #:width 300 #:height 200))
+    (pointer! hl 'pointer-down 295 4)
+    (define tops
+      (for/list ([y (in-range 4 260 8)])
+        (pointer! hl 'pointer-move 295 y)
+        (text-view-state-top (text-view-state-of el))))
+    (check-equal? tops (sort tops <)) (check-true (> (length (remove-duplicates tops)) 8))
+    (define end (string-length text))
+    (check-equal? (substring text (- end 5)) (let ([t (last-run el)]) (substring t (- (string-length t) 5))) "the last row is in view")
+    (pointer! hl 'pointer-move 295 -20)
+    (check-equal? (first-run el) 0)
+    (pointer! hl 'pointer-up 295 -20)
+    (pointer! hl 'pointer-move 295 100)
+    (check-equal? (first-run el) 0 "let go")
+    (check-equal? (selection el) '(0 . 0))))
+
+(test-case "a press on the scroll bar's track goes a page, and on while it is held, until the thumb is there"
+  (define el (text-view (text-document (numbered 400))))
+  (define hl (show el #:width 300 #:height 200))
+  (pointer! hl 'pointer-down 295 150)
+  (define one (first-run el))
+  (check-true (> one 0))
+  (headless-tick! hl 100) (check-equal? (first-run el) one "not yet")
+  (headless-tick! hl 500) (check-true (> (first-run el) one))
+  (for ([i 100]) (headless-tick! hl (+ 600 (* i 60))))
+  (define there (first-run el))
+  (check-false (root-next-deadline (headless-root hl)))
+  (check-true (< (* 1/2 (string-length (numbered 400))) there (* 9/10 (string-length (numbered 400)))))
+  (pointer! hl 'pointer-up 295 150) (pointer! hl 'pointer-down 295 10) (pointer! hl 'pointer-up 295 10)
+  (check-true (< (first-run el) there))
+  (headless-tick! hl 60000) (check-true (> (first-run el) 0) "one page, when it is let go"))
+
+(test-case "a short text has no scroll bar: a press at the edge is on the text"
+  (define el (text-view (text-document "short")))
+  (define hl (show el #:width 300 #:height 200))
+  (headless-click! hl 295 10)
+  (check-equal? (selection el) '(5 . 5)))
+
+(test-case "a selection held past the edge goes on, faster further out, until it is let go"
+  (define el (text-view (text-document (numbered 2000))))
+  (define hl (show el #:width 300 #:height 200))
+  (define (caret) (cdr (selection el)))
+  (define clock 0)
+  (define (wait n) (for ([_ n]) (set! clock (+ clock 60)) (headless-tick! hl clock)))
+  (define (hold y) (pointer! hl 'pointer-move 60 y) (define a (caret)) (wait 20) (abs (- (caret) a)))
+  (pointer! hl 'pointer-down 60 60)
+  (define anchor (car (selection el)))
+  (define near (hold 205)) (define far (hold 400))
+  (check-true (< 0 near far))
+  (check-equal? (car (selection el)) anchor)
+  (pointer! hl 'pointer-move 60 100)
+  (define inside (caret))
+  (headless-tick! hl 9000) (check-equal? (caret) inside "back inside, it rests")
+  (check-true (> (hold -300) 0))
+  (wait 400)
+  (check-true (<= 0 (caret) 6) "as far as the first line, under the pointer")
+  (check-equal? (first-run el) 0)
+  (pointer! hl 'pointer-move 60 300) (pointer! hl 'pointer-up 60 300)
+  (define done (selection el))
+  (headless-tick! hl 99000) (check-equal? (selection el) done)
+  (check-false (root-next-deadline (headless-root hl))))
+
+(test-case "a selection held past the right edge of a text that does not wrap goes on sideways"
+  (define el (text-view (text-document (make-string 500 #\a)) #:wrap? #f))
+  (define hl (show el #:width 300 #:height 200))
+  (pointer! hl 'pointer-down 60 10) (pointer! hl 'pointer-move 310 10)
+  (define a (cdr (selection el)))
+  (for ([i 200]) (headless-tick! hl (* 60 (add1 i))))
+  (check-true (< a (cdr (selection el)))) (check-equal? (cdr (selection el)) 500))
+
+;; ---- images and elements in the text (#174) -----------------------------------------------------------
+
+(define (pixel hl x y)
+  (define bs (make-bytes 4))
+  (send (headless-bitmap hl) get-argb-pixels (exact-floor* x) (exact-floor* y) 1 1 bs)
+  (bytes->list (subbytes bs 1)))
+(define (exact-floor* v) (inexact->exact (floor v)))
+(define (find-type el type) (for/or ([e (in-list (element-descendants el))]) (and (eq? (element-type e) type) e)))
+(define (caret-at hl el pos) (text-view-select! el pos pos) (headless-paint-all! hl) (root-caret-rect (headless-root hl)))
+
+(test-case "an image in place of a range and a button in virtual text: drawn, moved by an edit, passed in one step"
+  (define pressed 0)
+  (define el (text-view (text-document "see [img] here\nnext") #:grow 1
+                        #:decorations (decoration-set (list (replace-range 4 9 (inline-image picture))
+                                                            (virtual-text 14 (inline-view (inputs button-type #:key 'go (inputs text-type "Go") #:action (lambda () (set! pressed (add1 pressed))))))))))
+  (define hl (show el))
+  (define c (caret-at hl el 4))
+  (check-true (>= (rect-h c) 30))
+  (check-equal? (pixel hl (+ (rect-x c) 20) (+ (rect-y c) (/ (rect-h c) 2))) '(255 0 0))
+  (check-= (- (rect-x (caret-at hl el 9)) (rect-x c)) 40 1)
+  (text-view-select! el 3 3)
+  (check-equal? (for/list ([_ 3]) (key! hl 'right) (cdr (selection el))) '(4 9 10))
+  (define b (find-type el button-type))
+  (define (at) (element-absolute-bounds b))
+  (define before (at))
+  (check-true (> (rect-w before) 10))
+  (define next-row (rect-y (caret-at hl el 15)))
+  (check-true (>= next-row (rect-bottom before)) "the row is as tall as the button")
+  (check-equal? (accessibility-tree el) '(text-input #f #f (focused multiline) ((button "Go" #f () ()))))
+  (headless-click! hl (+ (rect-x before) 5) (+ (rect-y before) 5))
+  (check-equal? pressed 1)
+  (check-equal? (selection el) '(15 . 15) "a press on it leaves the caret")
+  (check-eq? (root-focused (headless-root hl)) b)
+  (type! hl "x") (check-equal? (doc-string el) "see [img] here\nnext" "a key for the button is not typed")
+  (root-focus! (headless-root hl) el)
+  (text-view-select! el 0 0) (type! hl "now ")
+  (check-eq? (find-type el button-type) b)
+  (check-true (> (rect-x (at)) (+ 10 (rect-x before))))
+  (check-= (- (rect-x (caret-at hl el 13)) (rect-x (caret-at hl el 8))) 40 1)
+  (text-view-select! el 4 13) (key! hl #\c shortcut-mod)
+  (check-equal? ((current-clipboard)) "see [img]" "what is copied is the text"))
+
+(test-case "elements in a long text: only those in view are in the tree, each keeps its state, and Tab reaches it"
+  (define text (string-join (for/list ([i 300]) (format "line ~a" i)) "\n"))
+  (define (source t from to)
+    (for/list ([line (in-range (text-offset->line t from) (add1 (text-offset->line t to)))])
+      (virtual-text (text-line->offset t line) (inline-view (inputs text-field-type #:key line #:width 60)) #:joins 'after)))
+  (define el (text-view (text-document text) #:grow 1 #:decorations source))
+  (define hl (show el))
+  (define (fields) (filter (lambda (e) (eq? (element-type e) text-field-type)) (element-descendants el)))
+  (define (scroll! dy) (root-pointer! (headless-root hl) 'wheel 20 20 #:dy dy) (headless-frame! hl))
+  (check-true (< 2 (length (fields)) 15))
+  (define one (car (fields)))
+  (root-key! (headless-root hl) 'key-down 'tab) (headless-frame! hl)
+  (check-eq? (root-focused (headless-root hl)) one)
+  (type! hl "kept") (check-equal? (text-field-value one) "kept")
+  (define at (element-absolute-bounds one))
+  (define before (selection el))
+  (for ([type '(pointer-down pointer-move pointer-up)] [dx '(4 40 40)])
+    (root-pointer! (headless-root hl) type (+ (rect-x at) dx) (+ (rect-y at) 8)))
+  (headless-frame! hl)
+  (check-equal? (selection el) before "a drag in the field selects in the field alone")
+  (scroll! 100)
+  (check-eq? (root-focused (headless-root hl)) one "the one with the focus stays, out of sight")
+  (check-true (< (rect-bottom (element-absolute-bounds one)) 0))
+  (root-focus! (headless-root hl) el) (scroll! 1)
+  (check-false (memq one (fields)))
+  (scroll! -1000)
+  (check-eq? (car (fields)) one) (check-equal? (text-field-value one) "kept"))
+
+(test-case "an element that grows moves the text after it; a wide image is made to fit"
+  (define label (signal "a"))
+  (define el (text-view (text-document "ab\ncd") #:grow 1
+                        #:decorations (decoration-set (list (virtual-text 1 (inline-view (inputs button-type #:key 'b (inputs text-type label))))
+                                                            (virtual-text 5 (inline-image picture #:width 900))))))
+  (define hl (show el))
+  (define x (rect-x (caret-at hl el 2)))
+  (signal-set! label "a much longer label") (headless-frame! hl)
+  (check-true (> (rect-x (caret-at hl el 2)) (+ x 40)))
+  (define c (caret-at hl el 5))
+  (check-true (<= 200 (rect-h c) 300) (format "~a" c)))
+
+(test-case "a keystroke in a text with elements lays out nothing outside it"
+  (define laid 0)
+  (define-element probe #:layout (lambda (el c) (set! laid (add1 laid)) (size 10 10)))
+  (define el (text-view (text-document "ab") #:grow 1
+                        #:decorations (decoration-set (list (virtual-text 1 (inline-view (inputs button-type #:key 'b (inputs text-type "B"))))))))
+  (define hl (make-headless (column (probe) el) #:width 300 #:height 200 #:theme light-theme))
+  (root-focus! (headless-root hl) el) (headless-frame! hl)
+  (define before laid)
+  (type! hl "xyz")
+  (check-equal? laid before)
+  (check-equal? (rect-h (element-bounds el)) 190))
+
+(test-case "a style's own colour, as #RRGGBB, is the one painted"
+  (define el (text-view (text-document "      ") #:decorations (decoration-set (list (style-range 0 6 (text-style #:background "#00FF00"))))))
+  (define hl (show el))
+  (define c (caret-at hl el 2))
+  (check-equal? (pixel hl (+ (rect-x c) 3) (+ (rect-y c) 5)) '(0 255 0)))

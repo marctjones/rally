@@ -132,9 +132,9 @@
   (define alike (make-font #:size (send font get-size #t) #:size-in-pixels? #t #:face (send font get-face) #:family (send font get-family)
                            #:weight (send font get-weight) #:style (send font get-style)))
   (text-size s alike)
-  (check-equal? (- (label-layouts-made) before) 1 "with the text colour of the theme it is the layout it was measured with")
+  (check-equal? (- (label-layouts-made) before) 1 "it is drawn with the layout it was measured with")
   (draw-label! (image-gfx (make-image 10 10)) s 0 0 font "red")
-  (check-equal? (- (label-layouts-made) before) 2 "another colour is another layout, and no new measurement"))
+  (check-equal? (- (label-layouts-made) before) 1 "and so in any colour"))
 
 (test-case "no label is shortened at the size it asked for, at scales 1, 1.5 and 2"
   (define labels '("Save" "Open Recent" "A label with several words" "\u0633\u0644\u0627\u0645 \u0639\u0644\u064A\u0643\u0645" "Wj.fi 12:30"))

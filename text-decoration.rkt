@@ -1,5 +1,5 @@
 #lang racket/base
-;; What a decoration of a text may say (layer 0; design section 11, C2, #148). A decoration is the text package's
+;; What a decoration of a text may say (layer 1; design section 11, C2, #148). A decoration is the text package's
 ;; (rally-text's decoration: a range, or a position, that moves with every edit); this module gives the values one
 ;; carries, under contract, and a constructor for each kind. A text view reads them; nothing here draws.
 ;;
@@ -7,21 +7,29 @@
 ;;   (hide-range from to)                           the range is not shown: a fold
 ;;   (replace-range from to "…" #:style 'dim)       the range is shown as other text
 ;;   (virtual-text pos ": int" #:style 'hint)       text that is not in the text: an inlay hint
+;;       in place of the text of these two, (inline-image bitmap) or (inline-view (inputs text-field-type #:key 'name))
 ;;   (line-decoration pos #:prefix #:wrap-prefix #:gutter #:style)   for the line that holds pos
 ;;   (gutter-mark 'numbers "12")                    what a line shows in one column of the gutter
 ;;
 ;; A view takes them in decoration sets, or as a source: a procedure (text from to) -> decorations, asked only about
 ;; the lines in view, for what follows from the text itself (line-number-source).
-(require racket/contract/base racket/string "text-lib.rkt" "text-style.rkt")
+(require racket/class racket/contract/base (only-in racket/draw bitmap%) "private/element.rkt" "text-lib.rkt" "text-style.rkt")
 (define shown/c (flat-named-contract 'text-without-line-breaks
                                      (lambda (s) (and (string? s) (not (regexp-match? #rx"[\r\n\u2028\u2029]" s))))))
+(define content/c (or/c shown/c (lambda (v) (or (inline-image? v) (inline-view? v)))))
 (define style/c (or/c symbol? text-style?))
 (define position/c exact-nonnegative-integer?)
 (define source/c (or/c decoration-set? (procedure-arity-includes/c 3)))
 (provide
  (contract-out
   [struct styled ([style style/c] [priority real?])]
-  [struct shown-as ([text shown/c] [style (or/c #f style/c)])]
+  [inline-image (->* ((is-a?/c bitmap%)) (#:width (or/c #f (>/c 0)) #:height (or/c #f (>/c 0))) inline-image?)]
+  [inline-image? (-> any/c boolean?)]
+  [inline-image-bitmap (-> inline-image? (is-a?/c bitmap%))]
+  [inline-image-width (-> inline-image? (>/c 0))]
+  [inline-image-height (-> inline-image? (>/c 0))]
+  [struct inline-view ([inputs (and/c inputs? inputs-key)])]
+  [struct shown-as ([content content/c] [style (or/c #f style/c)])]
   [struct line-look ([prefix (or/c shown/c (>=/c 0))] [wrap-prefix (or/c shown/c (>=/c 0))] [gutter (listof gutter-mark?)]
                      [style (or/c #f style/c)])]
   [struct mark ([column symbol?] [text shown/c] [style (or/c #f style/c)])]
@@ -29,8 +37,8 @@
   [gutter-mark (->* (symbol? shown/c) (#:style (or/c #f style/c)) mark?)]
   [style-range (->* (position/c position/c style/c) (#:priority real?) decoration?)]
   [hide-range (-> position/c position/c decoration?)]
-  [replace-range (->* (position/c position/c shown/c) (#:style (or/c #f style/c)) decoration?)]
-  [virtual-text (->* (position/c shown/c) (#:style (or/c #f style/c) #:joins (or/c 'before 'after)) decoration?)]
+  [replace-range (->* (position/c position/c content/c) (#:style (or/c #f style/c)) decoration?)]
+  [virtual-text (->* (position/c content/c) (#:style (or/c #f style/c) #:joins (or/c 'before 'after)) decoration?)]
   [line-decoration (->* (position/c) (#:prefix (or/c shown/c (>=/c 0)) #:wrap-prefix (or/c shown/c (>=/c 0))
                                       #:gutter (listof mark?) #:style (or/c #f style/c))
                         decoration?)]
@@ -39,7 +47,15 @@
 (define decoration-source/c source/c)
 
 (struct styled (style priority) #:transparent)
-(struct shown-as (text style) #:transparent)
+(struct shown-as (content style) #:transparent)
+;; A picture in the line, standing on its baseline. Given one of width and height, the other keeps its proportion.
+(struct inline-image (bitmap width height) #:transparent #:constructor-name image-of #:omit-define-syntaxes)
+(define (inline-image b #:width [w #f] #:height [h #f])
+  (define bw (send b get-width)) (define bh (send b get-height))
+  (image-of b (or w (if h (* bw (/ h bh)) bw)) (or h (if w (* bh (/ w bw)) bh))))
+;; An element in the line, centred on it. A source makes its decorations anew each time it is asked, so the element is
+;; given as inputs (element.rkt), and their key, one in a view, says which element it was.
+(struct inline-view (inputs) #:transparent)
 (struct line-look (prefix wrap-prefix gutter style) #:transparent)
 (struct mark (column text style) #:transparent)
 (define gutter-mark? mark?)

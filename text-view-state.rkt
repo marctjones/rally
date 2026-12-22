@@ -36,6 +36,9 @@
   [view-map (-> text-view-state? changes? text-view-state?)]
   [view-replace (->* (view-context? string?) (#:from position/c #:to position/c #:event symbol?) transaction?)]
   [view-scroll (-> text-view-state? text-flow? real? (>=/c 0) text-view-state?)]
+  [view-rows (-> text-flow? (or/c #f (>/c 0)) (>/c 0))]
+  [view-scroll-fraction (-> text-view-state? text-flow? (or/c #f (>/c 0)) (>/c 0) (real-in 0 1))]
+  [view-scroll-to-fraction (-> text-view-state? text-flow? (real-in 0 1) (or/c #f (>/c 0)) (>/c 0) (>=/c 0) text-view-state?)]
   [view-reveal (-> text-view-state? text-flow? (>=/c 0) (or/c #f (>=/c 0)) text-view-state?)]
   [text-commands (hash/c symbol? command/c #:immutable #t #:flat? #t)]
   [default-text-keymap keymap/c]
@@ -92,6 +95,39 @@
   (cond [(>= off 0) (values r off)]
         [(flow-row-before f r) => (lambda (b) (back f b (+ off (flow-row-height b))))]
         [else (values r 0)]))
+
+;; Where the view is in the whole text, for a scroll bar. The height of text not laid out is not known, so rows are
+;; reckoned: one for each line, and one more for each row-length characters (#f: rows do not wrap).
+(define (rows-to f pos row-length)
+  (define t (text-flow-text f))
+  (+ (sub1 (text-offset->line t pos)) (if row-length (/ pos row-length) 0)))
+(define (view-rows f row-length) (add1 (rows-to f (text-length (text-flow-text f)) row-length)))
+;; How far into a row's share of the reckoning off px is, as (values its start's rows, its share).
+(define (share-of f r row-length)
+  (define a (rows-to f (flow-row-start r) row-length))
+  (define next (flow-row-after f r))
+  (values a (if next (- (rows-to f (flow-row-start next) row-length) a) 1)))
+;; From 0, at the start, to 1, where the last row is in a view of `visible` rows.
+(define (view-scroll-fraction s f row-length visible)
+  (define-values (r off) (let ([top (flow-top-row f (min (text-view-state-top s) (text-length (text-flow-text f))))])
+                           (let loop ([r top] [off (text-view-state-offset s)])
+                             (define n (and (>= off (flow-row-height r)) (flow-row-after f r)))
+                             (if n (loop n (- off (flow-row-height r))) (values r off)))))
+  (define-values (a share) (share-of f r row-length))
+  (define span (- (view-rows f row-length) visible))
+  (if (<= span 0) (if (= a off 0) 0 1) (max 0 (min 1 (/ (+ a (* share (min 1 (/ off (flow-row-height r))))) span)))))
+(define (view-scroll-to-fraction s f fraction row-length visible h)
+  (define n (text-length (text-flow-text f)))
+  (cond
+    [(<= fraction 0) (struct-copy text-view-state s [top 0] [offset 0])]
+    [else
+     (define goal (* fraction (max 0 (- (view-rows f row-length) visible))))
+     ;; the last position the reckoning puts at or before the goal
+     (define pos (if (>= fraction 1) n (let loop ([lo 0] [hi n]) (if (= lo hi) lo (let ([mid (quotient (+ lo hi 1) 2)]) (if (<= (rows-to f mid row-length) goal) (loop mid hi) (loop lo (sub1 mid))))))))
+     (define r (flow-row-at f pos))
+     (define-values (a share) (share-of f r row-length))
+     (define off (* (flow-row-height r) (max 0 (min 1 (/ (- goal a) (max share 1e-6))))))
+     (view-scroll (at-top s f r (if (>= fraction 1) 0 off)) f 0 h)]))
 
 ;; Scrolls as little as shows the caret whole in a view h tall, and w wide when the text is not wrapped.
 (define (view-reveal s0 f h w)
