@@ -5813,12 +5813,15 @@ posts @racket[wake-message] to the window instead.}
 @deftogether[(@defproc[(accesskit-set-window-focused! [adapter any/c] [focused? boolean?]) void?]
               @defproc[(accesskit-close! [adapter any/c]) void?])]{Says whether the window has the keyboard, and frees the adapter.}
 @deftogether[(@defproc[(update->json [u accessibility-update?] [full? boolean? #f] [#:window-name window-name (or/c #f string?) #f]
-                                    [#:announcer slot (integer-in 0 1) 0])
+                                    [#:announcer slot (integer-in 0 1) 0]
+                                    [#:texts texts texts? (make-texts)]
+                                    [#:whole? whole? any/c #t])
                        jsexpr?]
               @defproc[(role->accesskit [role symbol?]) string?]
-              @defproc[(action-argument [request jsexpr?] [starts (or/c #f (listof exact-nonnegative-integer?))]) any/c])]{The translation, for tests: an
-update as AccessKit's; a role's name there, which is @racket["unknown"] for a role it has none for; and the argument in a request,
-where @racket[starts] has the position in the text at which each of the element's runs starts.
+              @defproc[(action-argument [request jsexpr?] [texts texts?]) any/c])]{The translation, for tests: an
+update as AccessKit's; a role's name there, which is @racket["unknown"] for a role it has none for; and the argument in a request.
+What was sent of each text is remembered in @racket[texts], from @filepath{host/native/accesskit-text.rkt}, so that a place in one means the
+same later. @racket[whole?] is whether somebody listens: then a text is sent beyond the rows in view.
 
 What live nodes say is told one way on every system: not by marking them live, since AccessKit's
 adapters announce only a changed name, but through two nodes of the window's own, of which @racket[slot] says which

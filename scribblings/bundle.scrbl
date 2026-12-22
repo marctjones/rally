@@ -4,7 +4,7 @@
 @title{An application people can install}
 
 @tt{raco rally-bundle} makes an application of a program, and a file that people install it from: a disk image on macOS, a
-Flatpak on Linux, an installer on Windows. A file says what the application is. Racket goes inside, so the person who gets it
+@tt{.deb} and a Flatpak on Linux, an installer on Windows. A file says what the application is. Racket goes inside, so the person who gets it
 needs none. The command makes what fits the system and the kind of processor it runs on, so run it once on each.
 
 @section{The description}
@@ -19,7 +19,8 @@ The file is data, read and never run. Paths in it are relative to its folder.
  (icon       "tasks.icns" "tasks.ico" "tasks.svg")  ; optional: macOS, Windows, Linux
  (file-type  "Task list" "tasks")   ; optional, once for each type: a title, then extensions without the dot
  (file-type  "Plain text" "text/plain" "txt" "text")  ; with a MIME type first, for a type that others have too
- (flatpak    "--share=network"))    ; optional: what more the Flatpak may do}|
+ (flatpak    "--share=network"))     ; optional: what more the Flatpak may do
+ (deb        "Depends: libsecret-1-0"))  ; optional: fields for the .deb}|
 
 @itemlist[
 @item{@bold{Identifier.} Give @racket[run-application] the same one, as its @racket[#:id].}
@@ -39,13 +40,21 @@ raco rally-bundle --no-installer tasks.rktd  # the application alone}|
 @tabular[#:sep @hspace[2] #:row-properties '(bottom-border ()) #:style 'boxed
 (list (list @bold{System} @bold{The application} @bold{What people install} @bold{Needs})
       (list "macOS" @filepath{Tasks.app} @filepath{Tasks-1.0.dmg} "nothing more")
-      (list "Linux" @elem{@filepath{Tasks}, laid out as @filepath{/usr} is} @filepath{Tasks-1.0.flatpak} @elem{@tt{flatpak}, with GNOME's runtime})
+      (list "Linux" @elem{@filepath{Tasks}, laid out as @filepath{/usr} is} @elem{@filepath{org.example.tasks_1.0_amd64.deb}, @filepath{Tasks-1.0.flatpak}} @elem{@tt{dpkg-deb} for the one; @tt{flatpak}, with GNOME's runtime, for the other})
       (list "Windows" @elem{@filepath{Tasks}, with @filepath{Tasks.exe}} @filepath{Tasks-1.0-setup.exe} "Inno Setup 6.3 or later"))]
 
 @filepath{demo/apps/notepad-bundle.rktd} is an example. The libraries Rally uses are copied in when they are built or installed
 at that moment (Skia, AccessKit).
 
-The Flatpak takes GTK 4 from GNOME's runtime, which is downloaded from Flathub when the person has it not yet. It runs apart from
+On Linux the command makes the package whose tool is there, and both when both are. It says which one it could not make.
+
+The @tt{.deb} is for Debian 13, Ubuntu 24.04 and later, and what is made from them: @tt{sudo apt install ./org.example.tasks_1.0_amd64.deb}.
+It uses the system's GTK 4, may do what any program may, and puts the application in @filepath{/opt}. It asks for the C library that
+Rally's libraries were built for, or a later one. A @tt{deb} clause gives fields of the package's control file, such as
+@tt{"Maintainer: Your Name <you at example.org>"} and @tt{"Homepage: https://example.org"}. What a @tt{Depends} field names is added to
+what Rally needs: a program that keeps passwords with @tt{rally-platform} needs @tt{libsecret-1-0}.
+
+The Flatpak is for every distribution. It takes GTK 4 from GNOME's runtime, which is downloaded from Flathub when the person has it not yet. It runs apart from
 the rest of the system: it may show windows, draw on the graphics card and send notifications, and gets the files that a person
 opens or chooses. A program that needs more says so with @tt{flatpak} clauses, whose strings are options of
 @tt{flatpak build-finish}: @tt{--share=network}, @tt{--filesystem=home}, or @tt{--talk-name=org.freedesktop.secrets} for passwords.
@@ -93,10 +102,10 @@ signtool sign /a /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 dist\Ta
 ISCC dist\Tasks.iss
 signtool sign /a /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 dist\Tasks-1.0-setup.exe}|
 
-@bold{Linux.} A Flatpak file needs no signature to be installed. One that comes from a repository, such as Flathub, is signed there.
+@bold{Linux.} A @tt{.deb} or a Flatpak file needs no signature to be installed. One that comes from a repository, such as Flathub, is signed there.
 
 @section{New versions}
 
 Installing a newer version replaces the older one and keeps the person's settings, as long as the identifier is the same. To tell
 people that there is one, a program asks @racketidfont{rally/platform/updates}, of the package @tt{rally-platform}, and shows the page to get it from. The Flatpak needs
-@tt{--share=network} for that; one from a repository is updated by the system.
+@tt{--share=network} for that; one from a repository is updated by the system. A newer @tt{.deb} is installed the same way as the first.

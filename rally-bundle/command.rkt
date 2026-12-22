@@ -9,15 +9,15 @@
      #:program "raco rally-bundle"
      #:once-each
      [("-o" "--output") path "Folder to write into (default: dist)" (set! folder path)]
-     [("--no-installer") "Make the application only: no disk image, Flatpak or installer" (set! installer? #f)]
+     [("--no-installer") "Make the application only: no disk image, .deb, Flatpak or installer" (set! installer? #f)]
      #:args (description) description))
   (define a (read-app-description file))
   ;; each for the system it runs on
-  (define-values (make-application make-package)
+  (define-values (make-application make-packages)
     (case (system-type 'os)
-      [(macosx) (values make-mac-application (lambda (application) (make-disk-image a application folder)))]
-      [(windows) (values make-windows-application (lambda (_application) (make-installer a folder)))]
-      [else (values make-linux-application (lambda (application) (make-flatpak a application folder)))]))
+      [(macosx) (values make-mac-application (lambda (application) (list (make-disk-image a application folder))))]
+      [(windows) (values make-windows-application (lambda (_application) (list (make-installer a folder))))]
+      [else (values make-linux-application (lambda (application) (make-linux-packages a application folder)))]))
   (define application (make-application a folder))
   (printf "~a\n" application)
-  (when installer? (printf "~a\n" (make-package application))))
+  (when installer? (for ([file (in-list (make-packages application))]) (printf "~a\n" file))))

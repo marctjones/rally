@@ -1584,13 +1584,15 @@ They are in section 3's table.
 ### Applications people can install (#349, built; unsigned)
 
 `rally-bundle/` is a command beside Rally, `raco rally-bundle description.rktd`, that nothing in Rally requires. The
-description is data: program, name, identifier, version, icons, file types, and what a Flatpak may do. On each system it makes
+description is data: program, name, identifier, version, icons, file types, what a Flatpak may do, and fields for a `.deb`. On each system it makes
 that system's application, as `raco exe` and `raco distribute` do, and then a file to install it from. It calls what `raco exe` calls
 (`compiler/embed`), because only so can `start.rkt` start the program and tell in a box what fails before there is a window (#398):
 
 - **macOS:** an `.app` with its Info.plist rewritten, and a disk image made with `hdiutil`.
-- **Linux:** a folder laid out as `/usr` is, and a Flatpak of it. Flatpak and not AppImage, because GNOME's runtime brings the GTK 4
-  that Rally needs, and because the desktop then learns the file types and the icon by itself. The executable is called by the
+- **Linux:** a folder laid out as `/usr` is, and two packages of it (Marc, 2026-12-22), each made when its tool is there. The `.deb` is for
+  Debian 13, Ubuntu 24.04 and later: it uses the system's GTK 4, and has no sandbox and nothing more to download. It puts the program
+  in `/opt`. The Flatpak is for the other distributions, since GNOME's runtime brings the GTK 4 that Rally needs. With both the
+  desktop learns the file types and the icon by itself, which it would not from an AppImage. The executable is called by the
   application's identifier, which GTK gives as the window's application id.
 - **Windows:** a folder with the `.exe`, which gets a manifest of its own in place of racket.exe's (`exe-manifest.rkt`, #103), and an installer by Inno Setup, for one person and without an administrator. Its script is left
   beside the folder, so that who signs the `.exe` makes the installer again.
