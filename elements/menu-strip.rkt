@@ -412,7 +412,9 @@
   #:role 'generic-container)
 
 (define (menu-bar-frame content #:bar [mb #f] #:os [os (this-os)])
-  (menu-bar-frame* (menu-strip #:bar mb #:os os) content))
+  (define f (menu-bar-frame* (menu-strip #:bar mb #:os os) content))
+  (hash-set! (element-data f) 'content content)   ; where keys go while nothing has the focus (root.rkt)
+  f)
 (define (menu-bar-frame? v) (menu-bar-frame*? v))
 (define menu-bar-frame-type menu-bar-frame*-type)
 (define (menu-bar-frame-set-bar! f mb)
