@@ -268,7 +268,7 @@
   (check-true (icon-mirrors? 'arrow-left))
   (check-false (icon-mirrors? 'add))
   (define (ink-at name dir x y)
-    (define bm (make-bitmap 40 40))
+    (define bm (make-image 40 40))
     (draw-icon! (image-gfx bm) name 0 0 40 "black" #:direction dir)
     (define px (make-bytes 4)) (get-argb-pixels bm x y 1 1 px) (bytes-ref px 0))
   (check-true (> (ink-at 'add 'ltr 20 20) 128) "the plus crosses the centre")

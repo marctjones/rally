@@ -6,13 +6,13 @@
  (only-in "color.rkt" color->hex color-over color-shade color-with-alpha color/c contrast-ratio parse-color relative-luminance rgba rgba-alpha rgba-blue rgba-green rgba-red rgba?)
  (only-in "font.rkt" font font-families font-features font-size font-slant font-weight font-with font?)
  (only-in "geom.rkt" constraints constraints-bounded-h? constraints-bounded-w? constraints-clamp constraints-deflate constraints-max-h constraints-max-w constraints-min-h constraints-min-w constraints-tight? constraints-with-max constraints? loose max-damage merge-damage place-rect popup-position rect rect-bottom rect-contains? rect-empty? rect-h rect-intersect rect-right rect-translate rect-union rect-w rect-x rect-y rect? round-edge size size-h size-w size? tight unbounded)
- (only-in "gfx.rkt" call-with-clip call-with-opacity call-with-translation clear-rect! draw-image! draw-image-scaled! draw-shadow! fill-path! fill-rect! fill-rounded-rect! gfx-backing-scale gfx-set-smoothing! gfx-size gfx? measure-gfx read-picture render-picture stroke-line! stroke-rect! stroke-rounded-rect! write-picture)
+ (only-in "gfx.rkt" call-with-clip call-with-opacity call-with-translation draw-image! draw-image-scaled! draw-shadow! fill-path! fill-rect! fill-rounded-rect! gfx-backing-scale gfx-set-smoothing! gfx-size gfx? read-picture render-picture stroke-line! stroke-rect! stroke-rounded-rect! write-pdf write-picture)
  (only-in "icon.rkt" draw-icon! icon-mirrors? icon-name? icon-names)
  (only-in "look.rkt" draw-label! fit-text ink text-size)
  (only-in "paint.rkt" gradient-stops gradient? linear-gradient linear-gradient-from linear-gradient-length linear-gradient? paint/c radial-gradient radial-gradient-center radial-gradient-radius radial-gradient? resolve-roles shadow shadow-blur shadow-color shadow-reach shadow-spread shadow-x shadow-y shadow? shadows/c side/c stops/c)
  (only-in "path.rkt" drawing-path? path path-scale path-steps)
  (only-in "picture.rkt" picture-pixels picture-scale picture-size picture? pixels->picture)
- (only-in "text-layout.rkt" affinity/c box-run-ascent box-run-descent box-run-width box-run? cluster cluster-from cluster-rtl? cluster-to cluster-w cluster-x cluster? current-caret-order draw-text-layout! draw-text-layout-line! lay-out-text layout-line-baseline layout-line-clusters layout-line-from layout-line-height layout-line-to layout-line-top layout-line-width layout-line-x layout-line? make-box-run make-layout-line styled-run styled-run-font styled-run-ink styled-run-text styled-run-underline? styled-run? text-layout-caret text-layout-height text-layout-hit text-layout-in-ink text-layout-ink text-layout-lines text-layout-move text-layout-rtl? text-layout-selection text-layout-step text-layout-text text-layout-width text-layout? text-shaper text-shaper-draw text-shaper-name text-shaper-shape text-shaper?)
+ (only-in "text-layout.rkt" affinity/c box-run-ascent box-run-descent box-run-width box-run? cluster cluster-from cluster-rtl? cluster-to cluster-w cluster-x cluster? current-caret-order draw-text-layout! draw-text-layout-line! lay-out-text layout-line-baseline layout-line-clusters layout-line-from layout-line-height layout-line-to layout-line-top layout-line-width layout-line-x layout-line? make-box-run styled-run styled-run-font styled-run-ink styled-run-text styled-run-underline? styled-run? text-layout-caret text-layout-height text-layout-hit text-layout-in-ink text-layout-ink text-layout-lines text-layout-move text-layout-rtl? text-layout-selection text-layout-step text-layout-text text-layout-width text-layout?)
  "private/gone.rkt")
 (provide
  affinity/c
@@ -23,7 +23,6 @@
  call-with-clip
  call-with-opacity
  call-with-translation
- clear-rect!
  cluster
  cluster-from
  cluster-rtl?
@@ -96,9 +95,7 @@
  linear-gradient?
  loose
  make-box-run
- make-layout-line
  max-damage
- measure-gfx
  merge-damage
  paint/c
  parse-color
@@ -177,18 +174,15 @@
  text-layout-text
  text-layout-width
  text-layout?
- text-shaper
- text-shaper-draw
- text-shaper-name
- text-shaper-shape
- text-shaper?
  text-size
  tight
  unbounded
+ write-pdf
  write-picture)
 ;; no longer here: using one is an error that says what to write instead
 (provide-gone
  [->gfx "render-picture for a surface to draw on; the package rally-racket-draw will draw on racket/draw's (#353)"]
+ [clear-rect! "render-picture, whose picture is clear to begin with"]
  [gfx-bitmap-target "the drawing calls of rally/draw: a surface no longer shows what is behind it"]
  [gfx-path? "drawing-path?"]
  [image-gfx "render-picture, which draws and returns a picture"]
@@ -198,4 +192,5 @@
  [path-curve-to! "path, with the step (curve x1 y1 x2 y2 x y)"]
  [path-line-to! "path, with the step (line x y)"]
  [path-move-to! "path, with the step (move x y)"]
- [path-scale! "path-scale, which returns another path"])
+ [path-scale! "path-scale, which returns another path"]
+ [text-shaper "lay-out-text without a shaper: the drawing backend shapes"])

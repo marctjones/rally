@@ -196,7 +196,7 @@
   (check-equal? (vector-ref (car ops) 0) 'text)
   (check-equal? (vector-ref (car ops) 2) 1)
   (check-true (for/or ([b (in-bytes direct)]) (< b 100)) "the line was drawn")
-  (check-equal? (shot (lambda (g) (replay! g ops))) direct)
+  (check-equal? (shot (lambda (g) (draw-list! g ops 0 0))) direct)
   (check-not-equal? (shot (lambda (g) (draw-text-layout-line! g l 0 4 5))) direct "another line is other pixels"))
 
 (test-case "a text wider than its string starts at the start edge: the right, where the direction is right to left (#200)"

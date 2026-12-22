@@ -74,12 +74,12 @@
   (for ([scale '(1 2)])
     (define whole (bytes-of (picture everything #:scale scale)))
     (define ops (let ([g (recording-gfx (measure-gfx))]) (everything g) (recorded g)))
-    (check-false (differ (bytes-of (picture (lambda (g) (replay! g ops)) #:scale scale)) whole))
+    (check-false (differ (bytes-of (picture (lambda (g) (draw-list! g ops 0 0)) #:scale scale)) whole))
     ;; Cairo steps along a gradient from where the clip starts, so a pixel of one that runs across may be 1 of 255 off
     (define parts (differ (bytes-of (picture #:scale scale
                                      (lambda (g)
                                        (for* ([x '(0 20 40)] [y '(0 30)])
-                                         (call-with-clip g x y 20 30 (lambda () (replay! g ops #:within (rect x y 20 30))))))))
+                                         (call-with-clip g x y 20 30 (lambda () (draw-list! g ops 0 0)))))))
                           whole))
     (check-true (or (not parts) (= (third parts) 1)) (format "in parts at ~ax: ~a" scale parts))))
 

@@ -102,12 +102,12 @@
   (at 100) (check-= (w) (+ start 40) 1)
   (at 116) (check-false (moving? hl)))
 
-(define (new-surface) (image-gfx (headless-picture (make-headless (column)))))
+(define (new-frame) (image-frame (make-image 200 100)))
 (test-case "a frame is asked for while something moves, and not after"
   (define asked 0) (define now 0)
   (define s (switch "Dark"))
   (define r (make-root (column s) #:theme light-theme #:clock (lambda () now) #:request-frame (lambda () (set! asked (add1 asked)))))
-  (define (frame! t) (set! now t) (set! asked 0) (root-paint! r (new-surface) (root-frame! r)) asked)
+  (define (frame! t) (set! now t) (set! asked 0) (root-paint! r (new-frame) (root-frame! r)) asked)
   (for ([t 3]) (frame! t))
   (check-equal? (frame! 10) 0 "still")
   (set-property! s 'checked? #t)

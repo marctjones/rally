@@ -60,7 +60,7 @@
     bs)
   (define direct (shot draw!))
   (define replayed
-    (shot (lambda (g) (define r (recording-gfx g)) (draw! r) (replay! g (recorded r)))))
+    (shot (lambda (g) (define r (recording-gfx g)) (draw! r) (draw-list! g (recorded r) 0 0))))
   (check-equal? replayed direct))
 
 (test-case "what an element draws, as text"

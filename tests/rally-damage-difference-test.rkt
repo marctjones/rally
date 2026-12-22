@@ -83,7 +83,7 @@
     (define g (image-gfx bm))
     (for ([r (in-list rects)])
       (call-with-clip g (rect-x r) (rect-y r) (rect-w r) (rect-h r)
-                      (lambda () (fill-rect! g "black" 0 0 60 60) (replay! g ops #:within r)))))
+                      (lambda () (fill-rect! g "black" 0 0 60 60) (draw-list! g ops 0 0)))))
   (parameterize ([current-pseudo-random-generator (make-pseudo-random-generator)])
     (random-seed 183)
     (for ([i 400])
@@ -112,7 +112,7 @@
   (define (pixels draw) (let ([bm (make-image 60 60)]) (draw (image-gfx bm)) (bytes-of bm)))
   (for ([wrap (list (lambda (g thunk) (call-with-clip g 40 40 5 5 thunk)) (lambda (g thunk) (call-with-translation g 1 1 thunk)))])
     (check-equal? (pixels (after wrap)) (pixels line))
-    (check-equal? (pixels (lambda (g) (replay! g (record (after wrap)) #:within (rect 0 0 30 30)))) (pixels line)))
+    (check-equal? (pixels (lambda (g) (draw-list! g (record (after wrap)) 0 0))) (pixels line)))
   (check-not-equal? (pixels (lambda (g) (gfx-set-smoothing! g 'smoothed) (line g))) (pixels line) "the mode shows"))
 
 (test-case "a line of text has the same pixels inside a clip that cuts it as without one (#188)"
@@ -142,8 +142,9 @@
   (define (pixels) (bytes-of (headless-picture hl)))
   (headless-paint-all! hl)
   (define once (pixels))
-  (root-paint! (headless-root hl) (image-gfx (headless-picture hl)) (list (rect 0 0 80 60) (rect 0 20 80 60)))
-  (check-true (equal? (pixels) once)))
+  (define twice (image-frame (make-image 80 80)))
+  (root-paint! (headless-root hl) twice (list (rect 0 0 80 60) (rect 0 20 80 60)))
+  (check-true (equal? (bytes-of twice) once)))
 
 ;; ---- the text view ------------------------------------------------------------------------------------
 

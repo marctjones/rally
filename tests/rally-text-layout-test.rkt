@@ -1,8 +1,8 @@
 #lang racket/base
-;; Text layout (text-layout.rkt, pango-text.rkt) and what the text field makes of it: the caret, a click and a
+;; Text layout (text-layout.rkt, cairo/text.rkt) and what the text field makes of it: the caret, a click and a
 ;; selection in right-to-left text, joined letters, emoji and accents (#149). The expected places are orders and
 ;; joins, never pixel numbers, which follow the machine's fonts.
-(require rackunit "pixels.rkt" racket/class racket/draw racket/list racket/promise racket/string "../color.rkt" "../font.rkt" "../geom.rkt" "../gfx.rkt" "../text-layout.rkt"
+(require rackunit "pixels.rkt" racket/list racket/promise racket/string "../color.rkt" "../font.rkt" "../geom.rkt" "../gfx.rkt" "../text-layout.rkt"
          "../text-lib.rkt" "../field-model.rkt" "../elements/text-field.rkt" "../private/element.rkt" "../root.rkt" "../input.rkt"
          "../host/headless.rkt" "../theme/default.rkt" "../fonts.rkt" "../layout.rkt" (only-in "../elements/text.rkt" text))
 
@@ -189,7 +189,7 @@
 
 (test-case "a layout made for one direction is drawn as measured after one of the other direction is made"
   (define (picture l)
-    (define bm (make-bitmap 120 24))
+    (define bm (make-image 120 24))
     (draw-text-layout! (image-gfx bm) l 0 0)
     (define px (make-bytes (* 4 120 24))) (get-argb-pixels bm 0 0 120 24 px) px)
   (define s "\u05E9\u05DC\u05D5\u05DD ab")
@@ -270,72 +270,16 @@
   (check-not-equal? (text-layout-width l) (text-layout-width unboxed))
   (check-equal? (text-layout-width (text-layout-in-ink l "red")) (text-layout-width l)))
 
-;; On a surface that is not an image, a printer's or a PDF's, a layout is drawn in outlines (#165). record-dc% is such a
-;; surface, and what it recorded can be drawn on an image and compared with the layout drawn there itself.
-(define arabic-and-emoji (string-append salaam " Ag \u2764\uFE0F \u05E9\u05DC"))
-(define (on-white draw)
-  (define im (make-image 200 60 #:scale 2 #:opaque? #t))
-  (define g (image-gfx im))
-  (fill-rect! g "white" 0 0 200 60)
-  (draw g)
-  (define bs (make-bytes (* 4 400 120)))
-  (get-argb-pixels im 0 0 400 120 bs #:unscaled? #t)
-  bs)
-(define (in-outlines draw)
-  (define dc (new record-dc% [width 200] [height 60]))
-  (draw (->gfx dc))
-  (define replay (send dc get-recorded-procedure))
-  (define im (make-image 200 60 #:scale 2 #:opaque? #t))
-  (define to (new bitmap-dc% [bitmap im]))
-  (send to set-background "white") (send to clear)
-  (replay to)
-  (define bs (make-bytes (* 4 400 120)))
-  (get-argb-pixels im 0 0 400 120 bs #:unscaled? #t)
-  bs)
-;; The ink in each block of 4 x 4 units, for each colour part. A system draws a letter's edges heavier or lighter than a
-;; fill of its outline, so pixels differ where what is drawn, and where, does not.
-(define (blocks bs)
-  (for*/list ([top (in-range 0 120 8)] [left (in-range 0 400 8)] [part (in-range 1 4)])
-    (for*/sum ([y (in-range top (+ top 8))] [x (in-range left (+ left 8))]) (- 255 (bytes-ref bs (+ part (* 4 (+ x (* 400 y)))))))))
-;; how much of a's ink b has elsewhere, in another amount or in another colour, as a part of a's
-(define (difference a b)
-  (define as (blocks a))
-  (/ (for/sum ([x (in-list as)] [y (in-list (blocks b))]) (abs (- x y))) 1.0 (max 1 (apply + as))))
-(define alike 0.2)
-
-(test-case "a layout drawn in outlines looks as it does on an image: Arabic, an emoji, colours, an underline, lines"
-  (define several (list (styled-run "ab" plain "#C02040") (make-box-run plain "black" 10 8 2) (styled-run salaam plain "#2040C0" #:underline? #t) (styled-run "cd \u2764\uFE0F" plain "#80204060")))
-  (for ([l (list (lay "Ag") (lay salaam) (lay "\u2764\uFE0F") (lay arabic-and-emoji) (lay-out-text several)
-                 (lay "one two three four five six" #:width 60) (lay (string-append salaam " " salaam) #:width 60 #:direction 'rtl))]
-        [i (in-naturals)])
-    (define (draw g) (draw-text-layout! g l 3 4))
-    (define direct (on-white draw)) (define outlined (in-outlines draw))
-    (check-true (< (difference direct outlined) alike) (format "layout ~a: ~a" i (difference direct outlined)))
-    (check-true (> (difference direct (in-outlines (lambda (g) (draw-text-layout! g l 6 4)))) alike) "3 units aside is told")))
-(test-case "one line drawn in outlines is that line, where it is on an image"
-  (define l (lay (string-append "one two " salaam " four") #:width 60))
-  (for ([i (in-range (length (text-layout-lines l)))])
-    (define (draw g) (draw-text-layout-line! g l i 5 7))
-    (define direct (on-white draw))
-    (check-true (< (difference direct (in-outlines draw)) alike) (format "line ~a: ~a" i (difference direct (in-outlines draw))))))
-(test-case "an emoji in outlines keeps its colours, and a letter is not taken for a picture"
-  (define (red? bs) (for/or ([p (in-range 0 (bytes-length bs) 4)])
-                      (> (bytes-ref bs (+ p 1)) (+ 60 (bytes-ref bs (+ p 2))))))
-  (check-true (red? (in-outlines (lambda (g) (draw-text-layout! g (lay "\u2764\uFE0F") 3 4)))))
-  (check-false (red? (in-outlines (lambda (g) (draw-text-layout! g (lay salaam) 3 4))))))
-(test-case "a layout with Arabic and an emoji draws into a PDF"
-  (define (pdf . layouts)
-    (define out (open-output-bytes))
-    (define dc (new pdf-dc% [interactive #f] [use-paper-bbox #f] [width 200] [height 60] [output out]))
-    (send* dc (start-doc "test") (start-page))
-    (for ([l (in-list layouts)]) (draw-text-layout! (->gfx dc) l 3 4))
-    (send* dc (end-page) (end-doc))
-    (get-output-bytes out))
-  (define written (pdf (lay arabic-and-emoji)))
+(test-case "a layout with Arabic and an emoji is drawn into a PDF, as text"
+  (define arabic-and-emoji (lay (string-append salaam " Ag \u2764\uFE0F \u05E9\u05DC")))
+  (define (pdf . layouts) (write-pdf 200 60 (lambda (g) (for ([l (in-list layouts)]) (draw-text-layout! g l 3 4)))))
+  (define written (pdf arabic-and-emoji))
   (check-true (regexp-match? #rx#"^%PDF" written))
-  (check-true (> (bytes-length written) (+ 500 (bytes-length (pdf)))))
-  (check-true (regexp-match? #rx#"/Subtype */Image" written) "the emoji")
-  (check-false (regexp-match? #rx#"/Subtype */Image" (pdf (lay salaam))) "letters are outlines"))
+  (check-true (regexp-match? #rx#"/FontFile" written) "its fonts are in it")
+  (check-false (regexp-match? #rx#"/FontFile" (pdf))))
+(test-case "a PDF has a page for each drawing"
+  (define (draw g) (draw-text-layout! g (lay "Ag") 3 4))
+  (check-equal? (length (regexp-match* #rx#"/Type */Page[^s]" (write-pdf 200 60 draw draw draw #:title "Three"))) 3))
 (test-case "a text is as wide at 1 device pixel a unit as at 2, and its ink ends where it was measured to (#41)"
   (define inter (ensure-inter!))
   (check-true (string? inter) "the font that comes with Rally")
