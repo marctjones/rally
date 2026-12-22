@@ -108,7 +108,9 @@
     (define way (cond [(< y (car place)) -1] [(>= y (+ (car place) (cdr place))) 1] [else 0]))
     (unless (= way 0)
       ((scroll-bar-page! bar) way)
-      (element-wake! el wait (lambda (now) (page-on! el bar (held el) now scroll-hold-step)) #:from now))))
+      ;; at the end a page moves nothing, and there is nothing to go on with
+      (unless (equal? ((scroll-bar-place bar)) place)
+        (element-wake! el wait (lambda (now) (page-on! el bar (held el) now scroll-hold-step)) #:from now)))))
 
 (module+ test
   (require rackunit)
