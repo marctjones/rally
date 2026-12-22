@@ -131,6 +131,7 @@
    "host/native/driver.rkt" 3
    "host/native/test-backend.rkt" 3
    "host/native/accesskit.rkt" 3
+   "host/native/accesskit-text.rkt" 3
    "controls/base.rkt" 4
    "controls/simple.rkt" 4
    "controls/record-form.rkt" 4
