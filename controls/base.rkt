@@ -11,7 +11,7 @@
 ;;
 ;;   look-properties                 the properties below, for a control's #:properties
 ;;   (element-look el [part])   the resolved look; with a part, that part's element-style rules
-(require racket/class racket/list racket/draw racket/contract/base "../gfx.rkt" (only-in "../look.rkt" text-size fit-text draw-label! focus-width focus-margin) "../property.rkt" "../text-style.rkt" "../private/constructor.rkt" "../private/element.rkt" "../theme.rkt" "../style.rkt" "../root.rkt" "../moving.rkt")
+(require racket/class racket/list racket/draw racket/contract/base "../gfx.rkt" (only-in "../look.rkt" text-size fit-text draw-label! focus-width focus-margin) "../property.rkt" "../text-style.rkt" "../private/constructor.rkt" "../private/element.rkt" "../private/kept-look.rkt" "../theme.rkt" "../style.rkt" "../root.rkt" "../moving.rkt")
 ;; Only that it is an immutable hash: a painter is handed one many times a frame.
 (define look/c (and/c hash? immutable?))
 (define box-drawer/c (-> gfx? real? real? real? real? look/c any))
@@ -24,7 +24,6 @@
   [draw-focus-ring* box-drawer/c]
   [draw-text-in (->* (gfx? string? real? real? real? real? look/c) (#:center? any/c #:end? any/c) any)]
   [focused? (-> element? boolean?)]
-  [looks-made (-> exact-nonnegative-integer?)]
   [ring-overflow (-> element? real?)]
   [control-procedure (->* (symbol? element-type? (listof property-spec?) procedure?) (#:wraps? boolean?) constructor?)]))
 
@@ -82,24 +81,6 @@
      (define look (kept-look el #f t #f #f make))
      (define spec (hash-ref (element-style-map el) 'transition #f))   ; the style's to say: no property of an element
      (if spec (moving el #f (hash-set look 'transition spec) reader) look)]))
-;; The look made last for el or its part, or (make) when what it is made from is another: the theme t, the element's type,
-;; its own values and style, and a part's rules, the application's s and the theme's th. Each is immutable and kept by its
-;; owner, so the same one has the same content, and an element laid out and painted has its look made once (rally #257).
-(struct kept (theme type locals style s th answer))
-(define made 0)
-(define (looks-made) made)               ; so far, for a test to count
-(define (kept-look el part t s th make)
-  (define table (hash-ref! (element-data el) 'looks make-hasheq))
-  (define k (hash-ref table part #f))
-  (cond
-    [(and k (eq? (kept-theme k) t) (eq? (kept-type k) (element-type el)) (eq? (kept-locals k) (element-locals el))
-          (eq? (kept-style k) (element-style-map el)) (eq? (kept-s k) s) (eq? (kept-th k) th))
-     (kept-answer k)]
-    [else
-     (set! made (add1 made))
-     (define look (make))
-     (hash-set! table part (kept t (element-type el) (element-locals el) (element-style-map el) s th look))
-     look]))
 (define (moving el part look reader)
   (if (hash-ref look 'transition #f) (moving-look el part look #:draws reader) look))
 

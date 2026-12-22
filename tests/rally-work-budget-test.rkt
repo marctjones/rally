@@ -9,8 +9,8 @@
 ;; set, the test prints what each frame used.
 (require rackunit racket/class racket/draw racket/list
          "../geom.rkt" "../private/element.rkt" "../layout.rkt" "../root.rkt" "../item-source.rkt" "../text-view-state.rkt" "../theme/default.rkt"
-         "../controls/base.rkt" "../controls/simple.rkt" "../elements/text.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" "../elements/list-view.rkt"
-         "../host/headless.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt" "../private/surface-bitmap.rkt"
+         "../controls/simple.rkt" "../elements/text.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" "../elements/list-view.rkt"
+         "../host/headless.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt" "../private/surface-bitmap.rkt" (only-in "../private/kept-look.rkt" looks-made)
          (only-in "../gfx.rkt" image-gfx fill-rect! fill-rounded-rect!))
 
 (define (a-field i) (text-field #:value (format "value ~a" i) #:width 260))

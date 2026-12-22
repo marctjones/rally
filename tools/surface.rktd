@@ -131,7 +131,6 @@
   ;; what a view reads from an item source is its author's; an application makes the source
   ("item-source.rkt" "^(rows-|source-)" rally/element settled)
   ;; signals: what a host and a test use
-  ("controls/base.rkt" "^looks-made$" internal)
   ("signal.rkt" "^(run-posted-signals!|set-signal-wake!|signals-posted-evt)$" internal)
   ("signal.rkt" "^signal-observer-count$" rally/test settled)
   ;; the menu bar: what a host reads of it
