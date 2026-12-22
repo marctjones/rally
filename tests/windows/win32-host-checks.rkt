@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The Win32 host's checks (Windows, RALLY_HOST=win32, a process of its own:
-;; tests/rally-win32-host-test.rkt runs this). Input is sent to the window as Windows sends it
+;; run it by itself, with raco test). Input is sent to the window as Windows sends it
 ;; (SendMessageW for one message, PostMessageW for the message loop's own path, with the thread's
 ;; keyboard state set for modifiers); dialogs are answered by a Racket thread, which runs while they are
 ;; up; UI Automation is asked from another process (Windows PowerShell's
@@ -407,7 +407,7 @@
 
 (defu SystemParametersInfoW (_wfun _uint32 _uint32 _pointer _uint32 -> _int))
 (define SPI_GETHIGHCONTRAST #x0042) (define SPI_SETHIGHCONTRAST #x0043) (define SPI_GETCLIENTAREAANIMATION #x1042) (define SPI_SETCLIENTAREAANIMATION #x1043)
-(define SPIF_SENDCHANGE 2)
+(define SPIF_TELL 3) (define WM_SETTINGCHANGE #x001A)     ; the person's settings are written, and only then are programs told
 (check-case "turning animations off and a contrast theme on are heard while the program runs (#306)"
   ;; Rally says what Windows says after each change. A server may refuse one, and is then told of here
   (define (heard? what now)
@@ -420,13 +420,17 @@
        (define seen
          (for/list ([on? (in-list '(#t #f #t #f))])
            (define ok (set-it! on?))
-           (check-true (heard? what now) (format "~a, asked for ~a: Rally has ~a and Windows ~a" name on? (what (system-appearance)) (now)))
+           (define heard (heard? what now))
+           (check-true heard (if heard "heard" (let ([rally (what (system-appearance))])
+                                            (SendMessageW hwnd WM_SETTINGCHANGE 0 0) (settle)
+                                            (format "~a, asked for ~a: Rally had ~a and Windows ~a; told by hand, Rally has ~a"
+                                                    name on? rally (now) (what (system-appearance))))))
            (cons ok (now))))
        (unless (equal? (map cdr seen) '(#t #f #t #f)) (eprintf "win32 host: ~a did not change as asked: ~s\n" name seen)))
      (lambda () (set-it! was) (settle))))
   (define flag (malloc 'raw 4))
   (try! "reduced motion"
-        (lambda (on?) (SystemParametersInfoW SPI_SETCLIENTAREAANIMATION 0 (cast (if on? 0 1) _intptr _pointer) SPIF_SENDCHANGE))
+        (lambda (on?) (SystemParametersInfoW SPI_SETCLIENTAREAANIMATION 0 (cast (if on? 0 1) _intptr _pointer) SPIF_TELL))
         system-look-reduced-motion?
         (lambda () (SystemParametersInfoW SPI_GETCLIENTAREAANIMATION 0 flag 0) (zero? (ptr-ref flag _int))))
   (free flag)
@@ -441,7 +445,7 @@
         (lambda (on?)
           (define flags (read-contrast!))
           (ptr-set! contrast _uint32 1 (if on? (bitwise-ior flags 1) (bitwise-and flags (bitwise-not 1))))
-          (SystemParametersInfoW SPI_SETHIGHCONTRAST 16 contrast SPIF_SENDCHANGE))
+          (SystemParametersInfoW SPI_SETHIGHCONTRAST 16 contrast SPIF_TELL))
         system-look-high-contrast?
         (lambda () (odd? (read-contrast!))))
   (free contrast))
