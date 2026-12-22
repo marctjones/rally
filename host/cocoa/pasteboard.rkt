@@ -4,14 +4,19 @@
 ;;   cocoa-clipboard                  the service the backend lists: the general pasteboard, which answers at once
 ;;   (use-private-pasteboard!)        from now on a pasteboard of this process's own, so that the host checks neither
 ;;                                    touch the person's nor meet another run of themselves there
-;;   (pasteboard-files pb)            the files on any pasteboard, as complete path strings; a dragging one too
+;; and for any pasteboard, a dragging one (drag.rkt) too:
+;;   (pasteboard-files pb)            its files, as complete path strings
+;;   (pasteboard-forms pb)            the forms it holds, best first
+;;   (pasteboard-ref get form)        the value in a form of the pasteboard that (get) gives, or #f. Not to be called in a pool
+;;   (made-parts clip)                a clip's forms with their values made, a picture as PNG. Not to be called in a pool
+;;   (pasteboard-items made)          -> retained NSPasteboardItems with made-parts' values
 ;;
 ;; A clip's values are made before the pasteboard is touched, and pictures are decoded after: an autorelease pool is
 ;; atomic (ffi.rkt), and neither a program's procedure nor a decoder belongs in one. So a part made by a procedure is
 ;; made when the clip is copied, not when another program asks (NSPasteboardItemDataProvider would do that; not built).
 ;; A picture goes out as PNG and comes in from PNG or TIFF, which is what most Mac programs copy.
 (require ffi/unsafe racket/list "ffi.rkt" "../../clipboard.rkt" (only-in "../../gfx.rkt" read-picture write-picture))
-(provide cocoa-clipboard use-private-pasteboard! pasteboard-files)
+(provide cocoa-clipboard use-private-pasteboard! pasteboard-files pasteboard-forms pasteboard-ref made-parts pasteboard-items)
 
 (import-class NSPasteboard NSPasteboardItem NSArray NSData NSURL NSBitmapImageRep NSDictionary)
 (define-appkit NSPasteboardTypeString _id)
@@ -65,11 +70,12 @@
     [(files) (let ([files (pasteboard-files pb)]) (and (pair? files) files))]
     [else (bytes-of pb (own-type form))]))
 
-;; A type of another program's that may be a form of its own: named as a reverse domain name, and not one of the system's.
+;; A type of another program's that may be a form of its own: named as a reverse domain name, and not one of the system's,
+;; nor the mark a drag of Rally's has.
 (define (own-form? name)
   (and (regexp-match? #rx"^[A-Za-z0-9-]+([.][A-Za-z0-9-]+)+$" name)
-       (not (regexp-match? #rx"^(public|com[.]apple|dyn|org[.]nspasteboard)[.]" name))))
-(define (forms-of pb)
+       (not (regexp-match? #rx"^(public|com[.]apple|dyn|org[.]nspasteboard|io[.]github[.]marctjones[.]rally)[.]" name))))
+(define (pasteboard-forms pb)
   (define names (filter values (map ns->string (items-of (tell pb types)))))
   (define (has? type) (and (member (ns->string type) names) #t))
   (append (if (has? NSPasteboardTypeString) '(text) '())
@@ -81,7 +87,7 @@
 
 ;; made: (form . value) in the clip's order, a picture already as PNG bytes. One item has every form and the first
 ;; file; each other file is an item of its own, as the Finder copies them.
-(define (write! pb made)
+(define (pasteboard-items made)
   (define (item) (tell (tell NSPasteboardItem alloc) init))
   (define (set-string! i s type) (void (tell #:type _BOOL i setString: #:type _NSString s forType: type)))
   (define (set-data! i bs type) (void (tell #:type _BOOL i setData: (ns-data bs) forType: type)))
@@ -102,7 +108,9 @@
            (set-string! i (file-url path) NSPasteboardTypeFileURL)
            (cons i others))]
         [else (set-data! main v (own-type (car part))) others])))
-  (define items (cons main others))
+  (cons main others))
+(define (write! pb made)
+  (define items (pasteboard-items made))
   (tellv pb clearContents)
   (void (tell #:type _BOOL pb writeObjects:
               (tell NSArray arrayWithObjects: #:type (_list i _id) items count: #:type _NSUInteger (length items))))
@@ -111,6 +119,13 @@
 ;; ---- the service ------------------------------------------------------------------------------------
 
 (define (decoded form raw) (if (eq? form 'picture) (read-picture raw) raw))
+(define (pasteboard-ref get form)
+  (define raw (with-autorelease (raw-ref (get) form)))
+  (and raw (decoded form raw)))
+(define (made-parts c)
+  (for/list ([form (in-list (clip-forms c))])
+    (define v (clip-ref c form))
+    (cons form (if (eq? form 'picture) (write-picture v 'png) v))))
 
 (define cocoa-clipboard
   (clipboard
@@ -120,13 +135,9 @@
        (cond
          [(null? wanted) (on-answer #f #f)]
          [else
-          (define raw (with-autorelease (raw-ref (pasteboard) (car wanted))))
-          (define v (and raw (decoded (car wanted) raw)))
+          (define v (pasteboard-ref pasteboard (car wanted)))
           (if v (on-answer (car wanted) v) (loop (cdr wanted)))])))
    (lambda (c)
-     (define made
-       (for/list ([form (in-list (clip-forms c))])
-         (define v (clip-ref c form))
-         (cons form (if (eq? form 'picture) (write-picture v 'png) v))))
+     (define made (made-parts c))
      (with-autorelease (write! (pasteboard) made)))
-   (lambda (on-forms) (on-forms (with-autorelease (forms-of (pasteboard)))))))
+   (lambda (on-forms) (on-forms (with-autorelease (pasteboard-forms (pasteboard)))))))

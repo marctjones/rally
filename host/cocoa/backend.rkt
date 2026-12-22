@@ -104,13 +104,14 @@
     [(or session (window-closed? w) (not held-event) (not (odd? (tell #:type _NSUInteger NSEvent pressedMouseButtons)))) #f]
     [else (start-session! w held-event data actions picture) #t]))
 (define (start-session! w event data actions picture)
+  (define items (drag-items data))   ; runs the program's code for a form that is made when it is wanted
   (set! session actions)
   (retain event)
   (call-on-pump!
    (lambda ()
      (guarded (end-session! w 0)
        (define-values (x y) (event-point (window-ns-view w) event))
-       (begin-session! (window-ns-view w) event data picture (+ x 12) (+ y 12)))
+       (begin-session! (window-ns-view w) event items picture (+ x 12) (+ y 12)))
      (release event))
    #:while (lambda () session)))
 (define (end-session! w operation)
@@ -154,9 +155,19 @@
   (define w (owner-of view))
   (define actions (mask->actions (tell #:type _NSUInteger info draggingSourceOperationMask)))
   (define taken? (and w (window-drag-in w) (window-answer w) (pair? actions)))
-  (cond [taken? (tell-now! (drag-event host-drop w view info actions)) (set-window-drag-in! w #f) (set-window-answer! w #f)]
-        [else (drag-left view)])
+  (cond
+    [taken?
+     (define promised? (promised-files? (tell info draggingPasteboard)))
+     (set-window-answer! w 'asked)
+     (tell-now! (drag-event host-drop w view info actions))
+     ;; a target asks for promised files in its #:on-drop, and AppKit wants that before this returns
+     (when promised?
+       (give-turns #:until (lambda () (or (window-closed? w) (not (eq? (window-answer w) 'asked)))) #:most slowest-drop))
+     (set-window-drag-in! w #f)
+     (set-window-answer! w #f)]
+    [else (drag-left view)])
   (and taken? #t))
+(define slowest-drop 2000)   ; ms
 
 (define (wheel view e)
   (define w (owner-of view))

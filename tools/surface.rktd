@@ -162,6 +162,7 @@
   ("clipboard.rkt" "^(text-clipboard|clip-part[?])$" internal)
   ("input.rkt" "clipboard" rally/element rally/test may-change)   ; the clipboard has forms now (#43)
   ("clipboard.rkt" "^set-system-clipboard!$" internal)
+  ("drag.rkt" "^(arriving-drag-data|drag-data-clip)$" internal)   ; a host makes the one and hands out the other
   ("host/window.rkt" "^headless-" rally/test settled)
   ("host/window.rkt" "^current-(choice-answer|file-choice)$" rally/test settled)
   ("host/window.rkt" "^(current-host-loop|run-host-step!|window-run-frame!|wait-for-answer)$" rally/test settled)

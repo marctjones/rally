@@ -456,7 +456,10 @@ and needs no code of its own for either. The driver hands a drag that leaves to 
 `host-drag-over` with what the target says (`window-answer-drag!`). The OS wants that answer inside its own callback, where no
 application code may run: a backend waits a moment for it where turns can be given (`turns.rkt`), and otherwise gives the last
 one, which the next move corrects. GDK takes the answer whenever it comes, and is told what a drop did once the driver has done it,
-so `window-answer-drag!` comes for a drop too. Over a window of the same process the drag is the original one, value and all. The dock's tabs are dragged this way; where a pane would go stays the dock's geometry.
+so `window-answer-drag!` comes for a drop too. What is dragged is a `clip`, the clipboard's value with its forms, and a
+value that stays in the process. A target knows the forms at once (`drag-data-forms`), has the text and the files at hand, and
+asks for the rest as of the clipboard (`request-drag-data`), since the data may come later: files that Mail or Photos only
+promised are written once they are dropped (#293). Over a window of the same process the drag is the original one, value and all. The dock's tabs are dragged this way; where a pane would go stays the dock's geometry.
 
 **Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes, paths, images, clips, translation, text). They draw
 nothing: each is kept as an operation of a display list, plain data. One value, a `drawing-backend`
