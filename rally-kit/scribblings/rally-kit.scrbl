@@ -75,6 +75,45 @@ chosen one, where the arrows choose. @racket[#:selection] is the index of the ch
 group, whose choices a screen reader calls ``1 of 5'', ``2 of 5'' and so on. @racket[0] is no star yet, which a person cannot
 choose. With @racket[#:read-only?] it is a picture with that name.}
 
+@constructor-entry[(rally/rally-kit/check-list check-list) ([items (or/c list? items? signal?)])
+                   element?]{Items of which any number are checked, in one stop for Tab: the arrows move, and Space, Return or a
+click checks and unchecks. @racket[#:checked] is an immutable set of the items checked, or a signal of one, and
+@racket[#:label] gives an item's words.}
+
+@constructor-entry[(rally/rally-kit/property-list property-list) ([entries (listof (or/c property-row? property-group?))])
+                   element?]{The settings of one thing, a label and a field each. The labels are @racket[#:label-width] wide.}
+@deftogether[(@defproc[(property-row [label string?] [value any/c]
+                                     [#:on-change on-change (or/c #f (-> any/c any)) #f]
+                                     [#:choices choices (or/c #f (listof string?)) #f]
+                                     [#:min min real? -inf.0] [#:max max real? +inf.0]
+                                     [#:step step (and/c rational? positive?) 1]
+                                     [#:decimals decimals exact-nonnegative-integer? 0]
+                                     [#:slider? slider? boolean? #f]) property-row?]
+              @defproc[(property-row? [v any/c]) boolean?]
+              @defproc[(property-group [title string?] [rows (listof property-row?)] [#:open? open? boolean? #t]) property-group?]
+              @defproc[(property-group? [v any/c]) boolean?])]{One setting, and several under a title that opens and closes
+them. @racket[value] is a value or a signal of one, and it says what the field is: a boolean a check box, a string a text field,
+a number a number field, or a slider with @racket[#:slider?]; with @racket[#:choices] it is a choice among those. A change by the
+person calls @racket[#:on-change].}
+
+@constructor-entry[(rally/rally-kit/color-picker color-picker) () element?]{Swatches, a slider for each of red, green and
+blue, and the hexadecimal value, all of one colour. @racket[#:value] is a colour or a signal of one, and @racket[#:on-change]
+gets @racket["#RRGGBB"]. @racket[#:colors] gives other swatches, each a name and a colour.}
+
+@constructor-entry[(rally/rally-kit/shortcut-recorder shortcut-recorder) () element?]{A button that takes the next keys
+pressed as a shortcut. @racket[#:value] is a key spec, as @racket[#:keys] takes, or @racket[#f], and @racket[#:on-change] gets
+the new one. Escape leaves what there was, and Tab goes on.}
+
+@section{Numbers}
+
+@constructor-entry[(rally/rally-kit/chart chart) ([data (or/c (listof (cons/c string? real?)) signal?)])
+                   element?]{Bars, or a line with @racket[#:kind] @racket['line], of values that each have a label, with their
+axis. The pointer picks out the value under it, and a screen reader says them all.}
+@constructor-entry[(rally/rally-kit/chart sparkline) ([numbers (or/c (listof real?) signal?)])
+                   element?]{A small line of numbers, to stand in a text or a table.}
+@constructor-entry[(rally/rally-kit/chart progress-ring) ([value (or/c #f (real-in 0 1) signal?)])
+                   element?]{How far work has come, as a ring; @racket[#f] while that is not known.}
+
 @section{Messages and places}
 
 @constructor-entry[(rally/rally-kit/info-bar info-bar) ([message (or/c string? signal?)])
@@ -86,7 +125,8 @@ where the application makes it go; @racket[#:action] gives it another button.}
 @constructor-entry[(rally/rally-kit/breadcrumb breadcrumb) ([places (or/c list? signal?)])
                    element?]{The way to the place that is shown, from the outermost. Each place is a button that calls
 @racket[#:on-go] with it, but for the last, which is where the person is. @racket[#:label] gives a place's words. Of more than
-@racket[#:most] places the first and the last ones show, and the others are in a menu between them.}
+@racket[#:most] places, or more than there is width for, the first and the last ones show, and the others are in a menu
+between them.}
 
 @section{Pages}
 

@@ -81,6 +81,7 @@ different in the first stable release; the others are settled.
 New here? Start with @secref["tutorial"], which makes a small application step by step. The other sections are the reference.
 
 @include-section["tutorial.scrbl"]
+@include-section["coming-from.scrbl"]
 
 @section[#:tag "module-rally"]{Applications: @racketidfont{rally}}
 @defmodule[rally]
@@ -312,14 +313,16 @@ in a theme for reduced motion (@racket[fluent-theme]). The window draws only whi
 (root-needs-frame? (headless-root soft-window))]
 
 @defthing[easing/c flat-contract?]{How a change goes along in its time: @racket['decelerate], fast and then slow, which suits
-what answers a person; @racket['linear]; or a @racket[cubic-bezier] of your own.}
+what answers a person; @racket['linear]; a @racket[cubic-bezier] of your own; or a procedure from the fraction of the time that
+is past to how far along the change is, such as a @racket[spring].}
 @defstruct*[cubic-bezier ([x1 (real-in 0 1)] [y1 real?] [x2 (real-in 0 1)] [y2 real?]) #:transparent]{A curve by its two middle
 points, as in CSS. One whose @racket[y1] or @racket[y2] is outside 0 to 1 may go past the end and come back.}
 @defproc[(ease [easing easing/c] [t (real-in 0 1)]) real?]{How far along the change is at the fraction @racket[t] of its time.}
 @deftogether[(@defproc[(mixable? [a any/c] [b any/c]) boolean?]
               @defproc[(interpolate [a any/c] [b any/c] [t real?]) any/c])]{Whether there is anything between two values, and what
 is there: numbers; colours and gradients; and shadows, one or a list. @racket[#f] beside a colour or a shadow is none at
-all, so either comes out of nothing. Two gradients mix when they run the same way. A value that cannot be mixed is @racket[b] at once.}
+all, so either comes out of nothing. Two gradients mix when they run the same way. So do structs of one type that has
+@racket[prop:interpolate]. A value that cannot be mixed is @racket[b] at once.}
 @deftogether[(@defthing[transition-value/c flat-contract?]
               @defproc[(transition-for [value transition-value/c] [name symbol?]) (or/c #f transition?)])]{What a rule may give for
 @racket['transition], and the one in it that covers a property.}
@@ -328,6 +331,8 @@ all, so either comes out of nothing. Two gradients mix when they run the same wa
 (ease 'decelerate 1/4)
 (interpolate 10 20 (ease 'linear 1/4))
 (mixable? 'left 'right)]
+
+@include-section["motion.scrbl"]
 
 @subsection{Themes}
 @declare-exporting[rally/element rally]
@@ -2715,6 +2720,8 @@ here.}
 @racket[(text-view-document view)], as an edit of this view's. When it sets a selection, the caret goes there and is
 scrolled into sight. When it sets none, as an edit by a program should not, the caret and the scroll stay with the
 characters they were at, and so they do when that edit is undone.}
+
+@include-section["text-overlay.scrbl"]
 
 @subsection[#:tag "text-decorations"]{Decorating a text}
 @declare-exporting[rally/editor]

@@ -4,7 +4,7 @@
 (require rackunit "pixels.rkt" racket/class racket/list
          "../motion.rkt" "../moving.rkt" "../color.rkt" "../geom.rkt" "../signal.rkt" "../layout.rkt" "../style.rkt" "../theme.rkt" "../root.rkt"
          "../private/element.rkt" "../theme/default.rkt" "../host/headless.rkt"
-         "../controls/base.rkt" "../controls/simple.rkt" "../elements/image.rkt" "../elements/progress.rkt" "../elements/reveal.rkt")
+         "../controls/base.rkt" "../controls/simple.rkt" "../elements/image.rkt" "../elements/progress.rkt" "../elements/reveal.rkt" "../elements/signal-view.rkt" "../elements/list-view.rkt" "../item-source.rkt")
 
 ;; ---- values -----------------------------------------------------------------------------------------
 
@@ -34,6 +34,25 @@
   (check-eq? (transition-for (list a b) 'background) b)
   (check-false (transition-for a 'background))
   (check-false (transition-for #f 'size)))
+
+;; ---- springs, and values of a package's own (rally #359) ------------------------------------------------
+
+(struct angle (degrees) #:transparent
+  #:property prop:interpolate (lambda (a b t) (angle (+ (angle-degrees a) (* t (- (angle-degrees b) (angle-degrees a)))))))
+
+(test-case "a spring ends at its end, goes past it only with a bounce, and is equal to its like"
+  (define (highest e) (apply max (for/list ([i (in-range 101)]) (ease e (/ i 100)))))
+  (check-true (<= (highest (spring)) 1))
+  (check-true (> (highest (spring #:bounce 1/2)) 1.1))
+  (for ([b '(0 1/5 9/10)]) (check-= (ease (spring #:bounce b) 999/1000) 1 1/500))
+  (check-true (> (easing-span (spring #:bounce 1/2)) (easing-span (spring)) 1))
+  (check-equal? (spring #:bounce 1/5) (spring #:bounce 1/5))
+  (check-equal? (ease (lambda (t) (* t t)) 1/2) 1/4))
+(test-case "a struct that says how it mixes does; place, arrive and leave are covered only by name"
+  (check-equal? (interpolate (angle 0) (angle 90) 1/3) (angle 30))
+  (check-false (mixable? (angle 0) 1))
+  (check-false (transition-for (transition 100) 'place))
+  (check-true (transition? (transition-for (transition 100 #:of '(place)) 'place))))
 
 ;; ---- in a window ------------------------------------------------------------------------------------
 
@@ -172,6 +191,79 @@
   (at2 700) (define-values (x w) (last-dot still))
   (check-equal? (list x w) '(67 67))
   (check-false (moving? hl2)))
+
+;; ---- place, arrive, leave (rally #359) ----------------------------------------------------------------
+
+(define moving-theme
+  (theme-refine light-theme 'button (element-style [transition (transition 100 #:of '(place arrive leave) #:easing 'linear)])))
+(define (rows-window names #:theme [theme moving-theme])
+  (define-values (hl at) (window (keyed-view names #:key values #:make (lambda (n) (button n #:key n))) #:theme theme))
+  (values hl at (lambda () (define b (headless-picture hl)) (define bs (make-bytes (* 4 300 200))) (get-argb-pixels b 0 0 300 200 bs) bs)))
+
+(test-case "rows put in another order are drawn on their way, and are at their new place at once"
+  (define names (signal '("One" "Two")))
+  (define-values (hl at pixels) (rows-window names))
+  (define one (car (focus-order (headless-root hl))))
+  (define was (element-bounds one)) (define before (pixels))
+  (signal-set! names '("Two" "One")) (at 0)
+  (check-false (equal? (element-bounds one) was))
+  (check-equal? (element-shown-bounds one) (element-absolute-bounds one))
+  (check-true (equal? (pixels) before) "nothing has moved yet")
+  (at 50) (define half (pixels))
+  (check-false (equal? half before))
+  (headless-paint-all! hl) (check-true (equal? half (pixels)))
+  (at 100) (at 116) (check-false (moving? hl))
+  (define there (pixels))
+  (headless-paint-all! hl) (check-true (equal? there (pixels)))
+  (check-false (equal? there half)))
+
+(test-case "a row that is taken out fades and is in no tree; one that is put in comes slowly"
+  (define names (signal '("One" "Two")))
+  (define-values (hl at pixels) (rows-window names))
+  (signal-set! names '("One")) (at 0)
+  (check-equal? (length (focus-order (headless-root hl))) 1)
+  (define full (pixels))
+  (at 50) (define half (pixels)) (check-false (equal? half full))
+  (headless-paint-all! hl) (check-true (equal? half (pixels)))
+  (at 100) (at 116) (check-false (moving? hl))
+  (define without (pixels)) (check-false (equal? without half))
+  (signal-set! names '("One" "Two")) (at 200)
+  (check-true (equal? (pixels) without) "not to be seen yet")
+  (at 316) (at 332) (check-false (moving? hl)))
+
+(test-case "with reduced motion all of it is at once"
+  (define names (signal '("One" "Two" "Three")))
+  (define-values (hl at pixels)
+    (rows-window names #:theme (theme-refine (fluent-theme #:reduced-motion? #t) 'button (element-style [transition (transition 'motion-fast #:of '(place arrive leave))]))))
+  (signal-set! names '("Three" "One")) (at 0)
+  (check-false (moving? hl)))
+
+;; ---- lists (rally #275) ---------------------------------------------------------------------------------
+
+(define (list-window)
+  (define l (list-view #:source (list-source (build-list 100 values)) #:height 100 #:width 200))
+  (define-values (hl at) (window l))
+  (values l hl at))
+(test-case "a wheel's notch takes its time, a trackpad's step does not, and a notch back turns at once"
+  (define-values (l hl at) (list-window))
+  (define (y) (- (rect-y (list-view-row-rect l 0))))
+  (define (wheel! dy [phase #f]) (root-pointer! (headless-root hl) 'wheel 50 50 #:dy dy #:phase phase))
+  (wheel! 3) (check-equal? (y) 0) (at 0)
+  (at 50) (define part (y)) (check-true (< 0 part 48))
+  (at 150) (check-equal? (y) 48)
+  (at 166) (at 182) (check-false (moving? hl))
+  (wheel! 1 'changed) (check-equal? (y) 64)
+  (wheel! 3) (at 200) (at 220) (define down (y))
+  (wheel! -3) (at 236) (at 260) (check-true (< (y) down)))
+(test-case "the mark goes to the row selected next, and with the row when only the data moves it"
+  (define-values (l hl at) (list-window))
+  (define (pixels) (define bs (make-bytes (* 4 300 200))) (get-argb-pixels (headless-picture hl) 0 0 300 200 bs) bs)
+  (set-property! l 'selected 0) (at 0) (at 16) (check-false (moving? hl))
+  (set-property! l 'selected 2) (at 20) (at 60) (define half (pixels))
+  (check-true (moving? hl))
+  (headless-paint-all! hl) (check-true (equal? half (pixels)))
+  (at 200) (at 216) (check-false (moving? hl))
+  (check-false (equal? half (pixels))))
 
 ;; ---- reveal -----------------------------------------------------------------------------------------
 

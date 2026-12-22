@@ -14,6 +14,7 @@
 (define pkg-authors '("marctjones"))
 (define license 'MIT)
 ;; rally-platform/ is a package of its own (rally #46), installed beside this one; until the split into
-;; packages (#1) this repository's root is also the rally package, so it leaves that folder alone.
-(define compile-omit-paths '("rally-platform"))
-(define test-omit-paths '("rally-platform"))
+;; packages (#1) this repository's root is also the rally package, so it leaves that folder alone. rally-racket-draw/ (#353)
+;; is left out because it needs pict-lib, plot-lib and syntax-color-lib, which rally does not.
+(define compile-omit-paths '("rally-platform" "rally-racket-draw"))
+(define test-omit-paths '("rally-platform" "rally-racket-draw"))

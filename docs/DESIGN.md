@@ -101,6 +101,7 @@ modules it covers (#154, #62).
 | `rally-platform` | `rally-platform/` (collection `rally/platform`) | services with no GUI: files and watching, trash, processes, search over SQLite, paths, paper, credentials, spelling, numbers, dates and plurals | `racket/base` and the foreign interface |
 | `rally-text` | `rally-text/` | the text model: rope, changes, markers, decorations, range sets, several selections; and undo by source, for any kind of data | `racket/base` libraries only |
 | `rally-kit` | `rally-kit/` | controls made of Rally's parts: the command palette, badges, cards and more. All may change | the public modules of `rally` only |
+| `rally-racket-draw` | `rally-racket-draw/` | what Racket's own libraries make: `pict-view`, `plot-view`, and `lang-source`, which colours `#lang` code. All may change | the public modules of `rally`, `racket/draw`, `pict-lib`, `plot-lib`, `syntax-color-lib` |
 | `rally-accesskit-<platform>` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built for one platform, with the licences of what is linked into it | Rust and AccessKit |
 | `rally-skia-<platform>` | `native/rally-skia/` | Skia behind Rally's own C interface, on macOS with Metal, with the licences of what is linked into it. macOS only so far | Rust and Skia |
 | `rally-platform-sqlite-<platform>` | `rally-platform/rally/platform/tools/build-sqlite.rkt` | SQLite with FTS5, built for one platform | SQLite's source |
@@ -114,7 +115,14 @@ neither `rally` nor `rally-platform` depends on them (#338, #90).
 demos do. A program requires `rally/rally-kit/main`. The layering test holds it to the public modules. Its words are its own
 table (`current-kit-words`).
 
-**Planned** (13.3): `rally-racket-draw` and font packages. `rally` stops requiring `draw-lib` once Skia is the default and Cairo has had one more
+`rally-racket-draw/` (#353) ships and loads Rally the same way, and a program requires `rally/rally-racket-draw/pict`, `plot` or
+`lang`, each alone, since `plot` is slow to load. `rally` does not depend on the libraries it needs, so `rally`'s `info.rkt` leaves
+the folder out of what it compiles, and until the split Racket compiles it where it is used. A pict or a plot is drawn by
+`racket/draw` on a bitmap of the display's own resolution and comes in as a picture; it never sees a `gfx`. `lang-source` keeps its
+tokens in chunks with the lexer's mode at each end, and after an edit reads on only until it meets an old chunk in the
+mode that chunk was read in.
+
+**Planned** (13.3): font packages. `rally` stops requiring `draw-lib` once Skia is the default and Cairo has had one more
 release.
 
 Rally's modules reach `rally-text` through `text-lib.rkt`, and Rackmac's by path inside this repository
@@ -559,10 +567,25 @@ what opens, progress. Hover and press answer at once. Other frameworks' motion i
   progress bar). A value that changes sizes marks `measure`, so `reveal` lays out its surroundings each
   frame; its content keeps its size and only changes place.
 
-Not built: the system's reduced motion setting (#274), a list's selection mark and wheel (#275).
+- **Place, coming and going** (#359). A transition covers `place`, `arrive` and `leave` only by name, since they are no looks.
+  The root does them, in its effects table. *place*: the element's drawing is offset from its new place, in whole pixels of
+  the display; its bounds, hits and accessibility are at the new place at once. It is the place in its container, so what moves with
+  its container does not move by itself. A window that changes its size moves nothing slowly, nor does another container. *arrive*: an element that
+  shows for the first time in a container that was painted already fades in; what comes with its window or its panel does not. An
+  overlay arrives too. *leave*: the element is out of the tree at once. The root keeps a picture made of the lists it last drew
+  and no painter runs; it fades in the container, below what is there now, and goes with the container.
+- **Easing** may be a function. `spring` is one, in a struct so that two styles with it are equal. A transition's duration is
+  about when the spring is first there; it takes `easing-span` durations to settle. A turn on the way starts from the place on
+  screen at rest: the speed is not carried over.
+- **A package's own values** mix by `prop:interpolate`; the root's own `place` is one.
 
-**Planned** (13.5, #359): elements that move to their place, arrive and leave, and easing given as a function, such as
-a spring.
+- **Lists** (#275). A list draws its rows, so it has two motions of its own. The mark of the selected row goes between rows, by the part
+  `indicator`'s transition of `place`; it moves when another row is selected, not when the data moves the row. A notch of a wheel is gone
+  over a while, by the list's transition of `scroll`: each frame's layout moves the list on by what `motion-value` says has been gone
+  since. More notches add up, one the other way turns at once, and any other move of the list ends it. A trackpad's events have a phase
+  and are followed as they come. Scroll areas, grids and text views still jump by the notch.
+
+Not built: an overlay that closes, or an element that is hidden, fading out.
 
 ### Containing a change
 
@@ -1199,6 +1222,10 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   Mac, in a Cocoa window of 1000 by 700 at scale 2, from the key to the frame handed to the window system: 3 ms in a
   page of prose and in 60,000 lines, 6 ms with the text shown twice, 7 ms with 1,000 styled ranges in view, 9 ms in one
   line of 100,000 characters (medians, 2026-12-21). GTK and Windows are still to be run.
+- **Where a position is, and drawing over the text** (#351). `text-view-position-rect`, `text-view-range-rects` and
+  `text-view-position-at` answer from the rows in view, in the view's coordinates, with document positions even while an
+  input method composes; a position in a fold or out of view has no rectangle. `#:overlay` is a painter the view runs as
+  its type's `#:paint-over`, so it is recorded with the view's own painting and is drawn again whenever that is.
 
 ### C2. Undo by source (#203)
 
@@ -1487,8 +1514,8 @@ Rally's own values replace `racket/draw`'s in every public name. All are immutab
 readably: `rgba` (colour strings are still accepted), `font` (families in order of preference, size in logical pixels,
 weight, slant, features), `path` (`drawing-path?`, because `path?` is about files) and `picture` (opaque pixels with a size).
 A name that went gives an error that says what to write instead (the `gone` part of `tools/surface.rktd`). To come: `paragraph` (text with styled
-runs, alignment, direction and inline boxes). Pictures from `racket/draw`, `pict` and `plot` come in through a separate
-package, `rally-racket-draw` (#353). Icons stay names that Rally draws as outlines.
+runs, alignment, direction and inline boxes). Pictures from `pict` and `plot` come in through a separate
+package, `rally-racket-draw` (#353, built; section 3). Icons stay names that Rally draws as outlines.
 
 | Step | What changes | Release |
 | --- | --- | --- |
