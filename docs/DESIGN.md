@@ -856,7 +856,8 @@ the default is the native host of the OS. Only the chosen host's modules are ins
   it changes; the driver keeps it in a signal and gives it to `#:follow-appearance`. `system-theme` (`theme/default.rkt`) is
   the one place where it becomes a theme, and what a window has that is given none. A person may choose any accent, so
   `system-theme` moves it until text on it has a contrast of 4.5:1; the contrast tests run over the accents systems offer.
-  A new thing to follow is a field there, not another event. macOS's own font cannot be drawn (#305), so Inter stands in;
+  A new thing to follow is a field there, not another event. macOS's own font, San Francisco, can be
+  drawn with Skia, whose fonts are CoreText's, and not with Cairo, where Inter stands in (#305);
   Windows' contrast, motion and font are not read yet (#306).
 
 Underneath, `host/native/driver.rkt` does everything that is the same on every OS (the root, the frame at

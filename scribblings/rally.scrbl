@@ -444,7 +444,7 @@ its movements take, in milliseconds.}
                          [reduced-transparency? boolean?])
             #:transparent #:omit-constructor]{What a desktop says of how things look. @racket[accent] is the colour the person
 chose, as @racket["#RRGGBB"], and @racket[font-face] the name of the interface font; each is @racket[#f] where the desktop
-gives none that can be used. @racket[text-scale] is how much larger than usual text is to be. A program gets one from
+gives none that can be used, as macOS's font cannot when Rally draws with Cairo. @racket[text-scale] is how much larger than usual text is to be. A program gets one from
 @racket[system-appearance] or in @racket[#:follow-appearance] and mostly hands it to @racket[system-theme].
 
 What each desktop tells: macOS the scheme, the contrast, the accent, the motion and the transparency; GNOME and others with GTK all but the transparency; Windows
