@@ -17,7 +17,8 @@
 ;;            (control 'drag-answer h)   what a drop over h would do, as the driver last answered
 ;;            (control 'appearance! look)  the desktop's look (system-look.rkt) becomes this one
 ;;            (control 'options h)    the window-options it was opened with
-;;            (control 'move! h x y [screen])  the person moves it: its corner in a display, the one it is in by default
+;;            (control 'move! h x y [screen])  the person moves it, and host-move is queued: its corner in a display, the
+;;                                                one it is in by default
 ;;            (control 'maximize! h on?)       the person maximizes it, or puts it back
 ;;            (control 'front)        the window that was opened, or brought to the front, last and is open still
 ;;   A window has no frame, and one with no place opens in the middle of the first display. 'resize! keeps to the
@@ -189,7 +190,8 @@
       [(move!)
        (define t (car args))
        (set-twin-x! t (cadr args)) (set-twin-y! t (caddr args))
-       (when (pair? (cdddr args)) (set-twin-screen! t (cadddr args)))]
+       (when (pair? (cdddr args)) (set-twin-screen! t (cadddr args)))
+       (post! (host-move t))]
       [(accessibility) (twin-updates (car args))]
       [(appearance!) (set! look (car args)) (post! (host-appearance look))]
       [(resize!)

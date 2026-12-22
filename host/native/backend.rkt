@@ -108,6 +108,7 @@
 ;;                                                       ends it; start/length its selected part,
 ;;                                                       in chars) or 'commit
 ;;   (host-resize window w h scale)  (host-frame window)  (host-close window)
+;;   (host-move window)                                  its place or its state is another, and its size need not be
 ;;   (host-focus window in?)  (host-appearance look)  (host-menu window id)
 ;;   (host-accessibility-action window id action arg)    an assistive technology asks for an action
 ;;   (host-file-chosen window token paths)               a file dialog closed (choose-file!)
@@ -146,6 +147,7 @@
 (struct host-key (window type key mods) #:transparent)
 (struct host-text (window type text start length) #:transparent)
 (struct host-resize (window w h scale) #:transparent)
+(struct host-move (window) #:transparent)
 (struct host-frame (window) #:transparent)
 (struct host-close (window) #:transparent)
 (struct host-focus (window in?) #:transparent)
@@ -179,7 +181,7 @@
   (and (or (window-options-x o) (window-options-y o) (window-options-screen o)) #t))
 
 (define (host-event? v)
-  (or (host-pointer? v) (host-wheel? v) (host-key? v) (host-text? v) (host-resize? v) (host-frame? v)
+  (or (host-pointer? v) (host-wheel? v) (host-key? v) (host-text? v) (host-resize? v) (host-move? v) (host-frame? v)
       (host-close? v) (host-focus? v) (host-appearance? v) (host-menu? v) (host-accessibility-action? v)
       (host-file-chosen? v) (host-choice-made? v)
       (host-drag-over? v) (host-drag-leave? v) (host-drop? v) (host-drag-ended? v)
@@ -214,6 +216,7 @@
   [struct host-text ([window any/c] [type (or/c 'compose 'commit)] [text string?]
                      [start exact-nonnegative-integer?] [length exact-nonnegative-integer?])]
   [struct host-resize ([window any/c] [w real?] [h real?] [scale scale/c])]
+  [struct host-move ([window any/c])]
   [struct host-frame ([window any/c])]
   [struct host-close ([window any/c])]
   [struct host-focus ([window any/c] [in? boolean?])]

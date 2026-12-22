@@ -452,6 +452,7 @@
             (give-turns #:until (lambda () (or (wwin-closed? w) (and (= pw (wwin-pw w)) (= ph (wwin-ph w)))))
                         #:most slowest-frame)))))
      0]
+    [(= m WM_MOVE) (post! (host-move w)) 0]
     [(= m WM_ENTERSIZEMOVE) (set-wwin-sizing?! w #t) (start-turns! hwnd) #f]
     [(= m WM_EXITSIZEMOVE) (set-wwin-sizing?! w #f) (stop-turns! hwnd) #f]
     [(= m WM_ENTERMENULOOP) (start-turns! hwnd) #f]

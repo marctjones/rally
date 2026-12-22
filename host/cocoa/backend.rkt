@@ -347,6 +347,7 @@
   [-a _void (windowDidChangeBackingProperties: [_id n])
       (guarded (void) (let ([w (owner-of self)])
                         (when w (define-values (vw vh) (size-of w)) (queue-event! (host-resize w vw vh (scale-of w))))))]
+  [-a _void (windowDidMove: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (queue-event! (host-move w)))))]
   ;; the person took hold of its frame: menus close, as AppKit's own do
   [-a _void (windowWillMove: [_id n]) (guarded (void) (dismiss-popups! self))]
   [-a _void (windowWillStartLiveResize: [_id n]) (guarded (void) (dismiss-popups! self))]

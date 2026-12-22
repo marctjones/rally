@@ -1993,6 +1993,18 @@ Closing a window that is closed does nothing. Every other function below that ta
                #:on-close (lambda ()
                             (put-preferences '(window) (list (placement->datum (window-placement window)))
                                              void places))))]}
+@deftogether[(@defproc[(window-width [window window?]) exact-positive-integer?]
+              @defproc[(window-height [window window?]) exact-positive-integer?])]{The size of the window's content now, in
+logical pixels. Where Rally draws the menu bar, the bar is part of it.
+
+These two, @racket[window-placement] and @racket[window-active?] are read as signals are: a @racket[computed] signal that asks one of them follows
+it, and is computed again when the person or the program has changed it. There is no way to set them;
+@racket[window-resize!] and the like ask the system.
+
+@racketblock[
+(define narrow? (computed (lambda () (< (window-width window) 600))))]}
+@defproc[(window-active? [window window?]) boolean?]{Whether the window has the keyboard. The @racket[on-activate] of
+@racket[open-window] is told of the same changes.}
 @defstruct*[placement ([screen rect?] [x (or/c #f rational?)] [y (or/c #f rational?)]
                        [width (and/c rational? positive?)] [height (and/c rational? positive?)]
                        [state (or/c 'normal 'maximized 'fullscreen)]) #:transparent]{A window's place: the rectangle of its
@@ -5048,10 +5060,12 @@ The driver keeps a modal window's owner from hearing input, and a backend only t
 @racket[text-event]. The first two may get more fields, so they are made by keyword and matched by field, as
 @racket[pointer-event] is.}
 @deftogether[(@defstruct*[host-resize ([window any/c] [w real?] [h real?] [scale (and/c real? positive?)]) #:transparent]
+              @defstruct*[host-move ([window any/c]) #:transparent]
               @defstruct*[host-frame ([window any/c]) #:transparent]
               @defstruct*[host-close ([window any/c]) #:transparent]
               @defstruct*[host-focus ([window any/c] [in? boolean?]) #:transparent]
-              @defstruct*[host-appearance ([look system-look?]) #:transparent])]{The window has another size or scale; a
+              @defstruct*[host-appearance ([look system-look?]) #:transparent])]{The window has another size or scale; it is
+elsewhere, or is maximized or full screen or no longer so, whether or not its size changed; a
 frame that was asked for may be drawn; the person wants the window closed, which it is not yet; the keyboard goes to the window
 or no longer does; and what the desktop says of looks changed, in any part.}
 @deftogether[(@defstruct*[host-menu ([window any/c] [id any/c]) #:transparent]
@@ -5128,8 +5142,10 @@ windows of a backend that are open.}
               @defproc[(native-window-render! [w native-window?]) void?])]{Closes a window, without asking @racket[can-close?] or
 calling @racket[on-close]; gives its title, and changes it; and draws what changed now, not at the display's next refresh.}
 @deftogether[(@defproc[(native-window-placement [w native-window?]) placement?]
-              @defproc[(native-window-to-front! [w native-window?]) void?])]{As @racket[window-placement] and
-@racket[window-to-front!].}
+              @defproc[(native-window-size [w native-window?]) (values exact-positive-integer? exact-positive-integer?)]
+              @defproc[(native-window-active? [w native-window?]) boolean?]
+              @defproc[(native-window-to-front! [w native-window?]) void?])]{As @racket[window-placement],
+@racket[window-width] with @racket[window-height], @racket[window-active?] and @racket[window-to-front!].}
 @defproc[(native-window-frame-times [w native-window?]) (listof real?)]{How many milliseconds each of the last frames took, the
 newest first.}
 

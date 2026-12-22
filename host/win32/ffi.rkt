@@ -103,7 +103,7 @@
                           [lpApplicationName _pointer] [hModule _pointer]) #:malloc-mode 'atomic-interior)
 
 ;; ---- constants --------------------------------------------------------------------------------------
-(define WM_CREATE #x0001) (define WM_DESTROY #x0002) (define WM_SIZE #x0005) (define WM_SETFOCUS #x0007)
+(define WM_CREATE #x0001) (define WM_DESTROY #x0002) (define WM_MOVE #x0003) (define WM_SIZE #x0005) (define WM_SETFOCUS #x0007)
 (define WM_KILLFOCUS #x0008) (define WM_PAINT #x000F) (define WM_CLOSE #x0010) (define WM_ERASEBKGND #x0014)
 (define WM_GETMINMAXINFO #x0024) (define WM_SETICON #x0080) (define ICON_SMALL 0) (define ICON_BIG 1)
 (define WM_SETTINGCHANGE #x001A) (define WM_DWMCOLORIZATIONCOLORCHANGED #x0320) (define WM_SETCURSOR #x0020) (define WM_GETOBJECT #x003D)
