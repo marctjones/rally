@@ -4,7 +4,7 @@
 ;; rally package and loads Rally by path, so a process has one copy of it; rally's info.rkt leaves it out of what it
 ;; compiles, so that rally does not depend on the libraries below.
 (define collection "rally-racket-draw")
-(define version "0.7")   ; beta, as Rally is
+(define version "0.7.1")   ; beta, as Rally is
 (define deps '("base" "draw-lib" "pict-lib" "plot-lib" "syntax-color-lib"))
 (define build-deps '("rackunit-lib" "scribble-lib" "racket-doc" "pict-doc" "plot-doc" "syntax-color-doc"))
 (define scribblings '(("scribblings/rally-racket-draw.scrbl" (multi-page) ("GUI Libraries"))))

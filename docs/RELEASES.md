@@ -2,6 +2,15 @@
 
 Rally is in beta: names and behaviour may change from one version to the next. The newest version is first.
 
+## 0.7.1, beta (22 December 2026)
+
+- Installing Rally ends without an error, and builds its manual. In 0.7 the manual named a module of `rally-platform`, a package of its
+  own, so `raco pkg install` ended with an error and without the manual unless that package was there (#340).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.7.1"`. This was tried on a Mac with
+nothing of Rally's installed. No library code has changed since 0.7, so the test suite was not run again. The libraries are still
+those of [rally-native-0.7](https://github.com/marctjones/rally/releases/tag/rally-native-0.7).
+
 ## 0.7, beta (22 December 2026)
 
 Windows and Linux brought up to the Mac. Nearly all of what 0.6 listed as never run there has run now, and what that found is fixed.
