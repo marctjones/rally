@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Rally M7 (issue #16): the data grid. grid-view over a grid source, and data-grid's cell bar. Headless.
 (require rackunit racket/list racket/string
-         "../geom.rkt" "../signal.rkt" "../element.rkt" "../layout.rkt" (only-in "../private/element.rkt" element-shown?) "../root.rkt" "../input.rkt" "../grid-source.rkt" "../items.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt"
+         "../geom.rkt" "../signal.rkt" "../private/element-author.rkt" "../layout.rkt" (only-in "../private/element.rkt" element-shown?) "../root.rkt" "../input.rkt" "../grid-source.rkt" "../items.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt"
          "../elements/grid-view.rkt" "../elements/text-field.rkt" "../controls/data-grid.rkt"
          "../theme/default.rkt" "../host/headless.rkt")
 

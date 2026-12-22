@@ -1,8 +1,8 @@
 #lang racket/base
 ;; Slow work and events tied to a view (rally #140): subscribe! and task-view.
 (require rackunit racket/list
-         "../element.rkt" (only-in "../private/element.rkt" carry-state!) "../signal.rkt" "../invoker.rkt" "../subscribe.rkt" "../layout.rkt" "../root.rkt" "../elements/signal-view.rkt" "../elements/text.rkt"
-         "../controls/task-view.rkt" "../host/headless.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt" "../theme/default.rkt" (only-in "../test.rkt" wait-until))
+         "../private/element-author.rkt" (only-in "../private/element.rkt" carry-state!) "../signal.rkt" "../invoker.rkt" "../subscribe.rkt" "../layout.rkt" "../root.rkt" "../elements/signal-view.rkt" "../elements/text.rkt"
+         "../controls/task-view.rkt" "../host/headless.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt" "../theme/default.rkt" (only-in "../private/test-kit.rkt" wait-until))
 
 (define (show . kids) (make-headless (apply column kids) #:theme light-theme))
 (define (top hl) (root-element (headless-root hl)))

@@ -2,7 +2,7 @@
 ;; Fields that parse and check what is typed (elements/text-field.rkt) and forms over a record (controls/record-form.rkt):
 ;; rally #139.
 (require rackunit racket/string "../geom.rkt"
-         "../element.rkt" (only-in "../private/element.rkt" element-style-states) "../layout.rkt" "../root.rkt" "../signal.rkt" "../accessibility-bridge.rkt" "../host/headless.rkt"
+         "../private/element-author.rkt" (only-in "../private/element.rkt" element-style-states) "../layout.rkt" "../root.rkt" "../signal.rkt" "../accessibility-bridge.rkt" "../host/headless.rkt"
          "../theme/default.rkt" "../host/native/accesskit.rkt" "../elements/text-field.rkt" "../elements/button.rkt"
          "../controls/simple.rkt" "../controls/choice.rkt" "../controls/record-form.rkt" "../controls/text-area.rkt" "../elements/text-view.rkt")
 

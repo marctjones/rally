@@ -1,10 +1,8 @@
 #lang racket/base
 ;; The gallery's pages of data: lists, trees and the data grid. Each shows far more rows than fit, since only those in
 ;; view are made.
-(require racket/contract/base racket/list racket/string racket/set (only-in "../../keys.rkt" current-key-os)
-         "page.rkt" "../../element.rkt" "../../geom.rkt" "../../signal.rkt" "../../layout.rkt" "../../item-source.rkt" "../../items.rkt" "../../elements/button.rkt" "../../elements/image.rkt" "../../elements/text.rkt" "../../grid-source.rkt" "../../root.rkt"
-         "../../controls/simple.rkt" "../../controls/tree.rkt" "../../controls/data-grid.rkt"
-         "../../elements/list-view.rkt" "../../drag.rkt" "../../elements/grid-view.rkt" "../../elements/text-field.rkt" "../../host/headless.rkt")
+(require racket/contract/base racket/list racket/string racket/set "../../main.rkt" "../../element.rkt" (only-in "../../test.rkt" headless-click! headless-down! headless-frame! headless-key! headless-move! headless-resize! headless-root headless-up! root-focus! root-focused)
+         "page.rkt" "../../element.rkt")
 (provide (contract-out [data-pages (listof page?)]))
 
 (define (count-text n) (regexp-replaces (number->string n) '([#px"(\\d)(\\d{3})$" "\\1,\\2"] [#px"(\\d)(\\d{3}),(\\d{3})$" "\\1,\\2,\\3"])))

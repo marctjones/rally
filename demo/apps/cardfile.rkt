@@ -7,10 +7,7 @@
 ;;
 ;; The file is JSON: a list of objects with a string for each field.
 (require racket/contract/base racket/list racket/match racket/string json
-         "files.rkt" "../../action.rkt" "../../edit-menu.rkt" "../../host/window.rkt" "../../item-source.rkt" "../../layout.rkt" "../../menu-bar.rkt"
-         "../../root.rkt" "../../signal.rkt"
-         "../../controls/choice.rkt" "../../controls/combo-box.rkt" "../../controls/record-form.rkt" "../../controls/simple.rkt" "../../controls/toolbar.rkt"
-         "../../elements/list-view.rkt" "../../elements/split-pane.rkt" "../../elements/text-field.rkt")
+         "files.rkt" "../../main.rkt")
 (provide (contract-out [open-cardfile (->* () ((or/c #f path-string?)) any/c)]))
 
 ;; ---- cards ------------------------------------------------------------------------------------------

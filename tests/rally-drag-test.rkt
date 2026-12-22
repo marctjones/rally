@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Drag and drop (rally #16): what the root does with a press that moves, and with a drag from elsewhere.
 (require rackunit racket/list
-         "../drag.rkt" "../element.rkt" "../geom.rkt" "../root.rkt" "../input.rkt" "../layout.rkt" "../signal.rkt" "../test.rkt" "../keys.rkt"
+         "../drag.rkt" "../private/element-author.rkt" "../geom.rkt" "../root.rkt" "../input.rkt" "../layout.rkt" "../signal.rkt" "../private/test-kit.rkt" "../keys.rkt"
          "../elements/text.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt" "../item-source.rkt" "../elements/image.rkt" "../controls/simple.rkt" "../controls/number-field.rkt" "../elements/slider.rkt" "../elements/stepper.rkt" "../elements/button.rkt"
          "../host/headless.rkt" "../theme/default.rkt")
 

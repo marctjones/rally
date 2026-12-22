@@ -1,9 +1,9 @@
 #lang racket/base
 ;; A view described in one place and drawn in another, and its events back (rally #129).
 (require rackunit racket/list racket/match racket/place syntax/location
-         "../controls/place-view.rkt" "../view-data.rkt" "../element.rkt" "../signal.rkt" "../layout.rkt" "../root.rkt" "../geom.rkt"
+         "../controls/place-view.rkt" "../view-data.rkt" "../private/element-author.rkt" "../signal.rkt" "../layout.rkt" "../root.rkt" "../geom.rkt"
          "../invoker.rkt" (only-in "../private/element.rkt" fresh-element-id carry-state!)
-         "../elements/signal-view.rkt" "../elements/text-field.rkt" "../host/headless.rkt" "../theme/default.rkt" (only-in "../test.rkt" wait-until find-all))
+         "../elements/signal-view.rkt" "../elements/text-field.rkt" "../host/headless.rkt" "../theme/default.rkt" (only-in "../private/test-kit.rkt" wait-until find-all))
 
 ;; The other place: a to-do list. It sends the view after every event, whether or not it changed.
 (module guest racket/base

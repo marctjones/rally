@@ -2,8 +2,8 @@
 ;; Items that change (rally #137): a list view follows its data's changes by what changed, so that a
 ;; change in a long list costs a page of rows, and the rows in view and the selection stay where they are.
 (require rackunit (rename-in rackcheck [property property*]) racket/list
-         (only-in "../element.rkt" [property el-property])
-         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../items.rkt" "../item-source.rkt" "../signal.rkt"
+         (only-in "../private/element-author.rkt" [property el-property])
+         "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../items.rkt" "../item-source.rkt" "../signal.rkt"
          "../accessibility.rkt" "../elements/list-view.rkt" "../elements/text.rkt"  "../elements/button.rkt" "../elements/text-field.rkt" "../controls/choice.rkt" (only-in "../controls/simple.rkt" checkbox) "../theme/default.rkt" "../host/headless.rkt")
 
 (define (shown el w h)

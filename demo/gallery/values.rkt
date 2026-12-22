@@ -2,10 +2,7 @@
 ;; The gallery's pages of values and pictures: sliders, progress, switches, radio buttons and a password; icons, a canvas, rows
 ;; that come and go, and slow work.
 (require racket/contract/base racket/list racket/string
-         "page.rkt" "../../element.rkt" "../../geom.rkt" "../../gfx.rkt" "../../icon.rkt" "../../layout.rkt" "../../root.rkt" "../../signal.rkt"
-         "../../controls/base.rkt" "../../controls/choice.rkt" "../../controls/number-field.rkt" "../../controls/icon-button.rkt" "../../controls/simple.rkt" "../../controls/task-view.rkt"
-         "../../elements/image.rkt" "../../elements/progress.rkt" "../../elements/scroll-area.rkt" "../../elements/signal-view.rkt" "../../elements/slider.rkt" "../../elements/stepper.rkt"
-         "../../elements/text-field.rkt" "../../host/headless.rkt")
+         "page.rkt" "../../element.rkt" "../../main.rkt" "../../element.rkt" (only-in "../../test.rkt" focus-order headless-click! headless-key! headless-root root-edits root-focus! root-pointer!) "../../draw.rkt")
 (provide (contract-out [value-pages (listof page?)]))
 
 ;; ---- values -----------------------------------------------------------------------------------------

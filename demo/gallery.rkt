@@ -10,9 +10,7 @@
 ;; The state is a few signals and the views read them. Checks run on new copies of a page, off screen. A speed is
 ;; measured on the page shown, by the input its exercise gives, so it is what the window takes.
 (require racket/contract/base racket/list racket/string
-         "../action.rkt" "../element.rkt" "../item-source.rkt" "../layout.rkt" "../menu-bar.rkt" "../reload.rkt" "../root.rkt" "../signal.rkt" "../theme.rkt"
-         "../system-look.rkt" "../theme/default.rkt" "../controls/choice.rkt" "../controls/simple.rkt" "../controls/tabs.rkt" "../elements/list-view.rkt" "../elements/signal-view.rkt"
-         "../host/headless.rkt"
+         (only-in "../main.rkt" action action-id action? button checkbox choice column dark-theme high-contrast-theme light-theme list-source list-view make-system-look reloadable root-focus! root-focused root? row signal signal-map signal-peek signal-set! signal-update! signal-view signal-view-child system-look? system-theme tab tabs text theme? with-transaction) (only-in "../test.rkt" dark-theme headless-frame! headless-root high-contrast-theme light-theme root-close! root-focus! root-focused root-set-theme! root? system-theme) "../element.rkt" "../menu-bar.rkt"
          "gallery/page.rkt" "gallery/data.rkt" "gallery/forms.rkt" "gallery/live.rkt" "gallery/values.rkt" "gallery/parts.rkt" "gallery/looks.rkt" "gallery/menus.rkt" "gallery/motion.rkt" "gallery/panels.rkt" "gallery/text.rkt" "gallery/undo.rkt" "gallery/dragging.rkt" "gallery/described.rkt")
 (provide
  (contract-out

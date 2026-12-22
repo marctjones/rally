@@ -3,7 +3,7 @@
 ;; theme in every scheme, and a theme switch on a live tree; with the density, OS, type and motion
 ;; axes and the bundled font. Headless: no window.
 (require rackunit syntax/macro-testing racket/class racket/draw racket/list racket/set
-         "../color.rkt" "../paint.rkt" "../theme.rkt" "../text-style.rkt" "../style.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../signal.rkt"
+         "../color.rkt" "../paint.rkt" "../theme.rkt" "../text-style.rkt" "../style.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../signal.rkt"
          "../fonts.rkt" "../system-look.rkt" "../geom.rkt" "../icon.rkt" (only-in "../gfx.rkt" image-gfx)
          "../controls/base.rkt" "../controls/simple.rkt" "../elements/text-field.rkt"
          "../property.rkt" "../private/style-names.rkt" "../theme/default.rkt" "../theme/fluent-tokens.rkt" "../host/headless.rkt")

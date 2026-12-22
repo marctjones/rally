@@ -11,9 +11,7 @@
 ;; does not close; closing the window does not ask. The window opens where it was closed last, and Find is a small window
 ;; that stays in front of it.
 (require racket/contract/base racket/file racket/list racket/path racket/string
-         "../action.rkt" "../dock-layout.rkt" "../edit-menu.rkt" "../element.rkt" "../layout.rkt" "../menu-bar.rkt" "../root.rkt" "../signal.rkt"
-         "../text-decoration.rkt" "../text-style.rkt" (except-in "../text-lib.rkt" text?)
-         "../controls/simple.rkt" "../controls/toolbar.rkt" "../elements/dock.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt")
+         (only-in "../main.rkt" action action-id action? close-edit-pane close-edit? column dock dock-apply dock-find dock-first-group dock-insert dock-layout dock-panes dock-tab dock-tabs edit-menu root-focus! row select-edit-pane select-edit? signal signal-map signal-peek signal-set! signal-update! signal? split-edit text text-field text? toolbar with-transaction) "../editor.rkt" "../element.rkt" "../menu-bar.rkt")
 (provide
  (contract-out
   [make-editor (->* () (#:choose-path (-> (or/c 'open 'save) string? (-> (or/c #f path-string?) any) any)
@@ -105,8 +103,8 @@
   (hash-set! (editor-views e) pane view)
   view)
 (define (place-text t from to)
-  (define line (text-offset->line t to))
-  (string-append (format "Line ~a, column ~a" line (add1 (- to (text-line->offset t line))))
+  (define line (rope-offset->line t to))
+  (string-append (format "Line ~a, column ~a" line (add1 (- to (rope-line->offset t line))))
                  (if (= from to) "" (format ", ~a selected" (- to from)))))
 
 (define (open-panes e) (dock-panes (signal-peek (editor-layout e))))
@@ -138,10 +136,10 @@
     (#px"\\((define|lambda|let|if|cond|for|require|provide|struct)\\b" . keyword) (#px"\\*\\*[^*\n]+\\*\\*" . strong) (#px"`[^`\n]+`" . code)))
 (define longest 4000)   ; of a line's start, so that a line of megabytes costs no more than another
 (define (syntax-source t from to)
-  (for*/list ([line (in-list (text-lines-in t from to))]
+  (for*/list ([line (in-list (rope-lines-in t from to))]
               [start (in-value (vector-ref line 1))]
               #:when (<= from (+ start longest))
-              [s (in-value (text-ref-string t start (min (vector-ref line 2) (+ start longest))))]
+              [s (in-value (rope-ref-string t start (min (vector-ref line 2) (+ start longest))))]
               [rule (in-list rules)]
               [m (in-list (regexp-match-positions* (car rule) s))])
     (style-range (+ start (car m)) (+ start (cdr m)) (cdr rule))))

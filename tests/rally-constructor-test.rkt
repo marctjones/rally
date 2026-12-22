@@ -2,7 +2,7 @@
 ;; Constructors and their contracts (private/constructor.rkt, rally #34): every element's and control's procedure carries a
 ;; contract that lists its keywords, each with its property's contract, and refuses what the contract refuses.
 (require rackunit racket/contract/base racket/list racket/set
-         "../element.rkt" "../property.rkt" "../signal.rkt" "../layout.rkt" "../item-source.rkt" "../view-data.rkt" "../dock-layout.rkt"
+         "../private/element-author.rkt" "../property.rkt" "../signal.rkt" "../layout.rkt" "../item-source.rkt" "../view-data.rkt" "../dock-layout.rkt"
          (only-in "../private/constructor.rkt" property-keyword) "../controls/base.rkt"
          "../elements/text.rkt" "../elements/image.rkt" "../elements/button.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt"
          "../elements/scroll-area.rkt" "../elements/split-pane.rkt" "../elements/popup.rkt" "../elements/list-view.rkt"

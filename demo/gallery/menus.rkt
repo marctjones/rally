@@ -1,10 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of what opens over a window: menus with submenus, and popups.
 (require racket/contract/base racket/list
-         "page.rkt" "../../action.rkt" "../../element.rkt" "../../geom.rkt" "../../signal.rkt" "../../layout.rkt" "../../item-source.rkt" "../../root.rkt"
-         "../../menu-bar.rkt" "../../theme/default.rkt"
-         "../../controls/simple.rkt" "../../controls/menu.rkt" "../../controls/combo-box.rkt" "../../elements/button.rkt" "../../elements/list-view.rkt" "../../elements/menu-strip.rkt" "../../elements/popup.rkt"
-         "../../elements/text-field.rkt" "../../host/headless.rkt")
+         "page.rkt" "../../main.rkt" (only-in "../../test.rkt" headless-click! headless-frame! headless-key! headless-move! headless-right-click! headless-root headless-tick! light-theme make-headless root-element root-focus! root-focused root-overlays) "../../draw.rkt" "../../element.rkt" "../../elements/menu-strip.rkt")
 (provide (contract-out [menu-pages (listof page?)]))
 
 (define (open-menus hl) (filter menu? (root-overlays (headless-root hl))))

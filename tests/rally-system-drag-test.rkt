@@ -2,7 +2,7 @@
 ;; Drags the system carries (rally #16): out of a window, into one from another application, and between two windows, as the
 ;; driver handles what a backend tells it. The backend is the test one; each system's checks drive its own.
 (require rackunit racket/class
-         "../drag.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../geom.rkt" "../keys.rkt" "../elements/text.rkt" "../theme/default.rkt"
+         "../drag.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../geom.rkt" "../keys.rkt" "../elements/text.rkt" "../theme/default.rkt"
          "../host/native/backend.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt")
 
 (define-values (b control) (make-test-backend #:scale 2))

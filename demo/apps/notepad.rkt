@@ -7,10 +7,7 @@
 ;; The state is a handful of signals, made in open-notepad. What can be worked out from them, such as the title and
 ;; whether there is something to save, is computed, never stored. The views show signals, and the actions change them.
 (require racket/contract/base racket/date racket/file racket/list racket/string
-         "files.rkt" "../../action.rkt" "../../edit-menu.rkt" "../../host/window.rkt" "../../layout.rkt" "../../menu-bar.rkt" "../../root.rkt" "../../signal.rkt"
-         "../../text-decoration.rkt" (except-in "../../text-lib.rkt" text?) "../../text-style.rkt"
-         "../../controls/simple.rkt" "../../controls/icon-button.rkt" "../../controls/toolbar.rkt"
-         "../../elements/text-field.rkt" "../../elements/text-view.rkt" "../../text-view-state.rkt")
+         "files.rkt" "../../main.rkt" "../../editor.rkt")
 (provide (contract-out [open-notepad (->* () ((or/c #f path-string?)) any/c)]))
 
 ;; ---- files ------------------------------------------------------------------------------------------
@@ -167,10 +164,10 @@
 ;; Where the selection is, as the status bar says it. The two change one after the other, so the place is held to the text.
 (define (place-text d selection)
   (define t (editor-state-text d))
-  (define to (min (cdr selection) (text-length t)))
-  (define line (text-offset->line t to))
+  (define to (min (cdr selection) (rope-length t)))
+  (define line (rope-offset->line t to))
   (define selected (- (cdr selection) (car selection)))
-  (string-append (format "Line ~a, column ~a" line (add1 (- to (text-line->offset t line))))
+  (string-append (format "Line ~a, column ~a" line (add1 (- to (rope-line->offset t line))))
                  (if (zero? selected) "" (format " (~a selected)" selected))))
 
 (module+ main

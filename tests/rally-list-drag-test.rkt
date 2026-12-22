@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Dragging a row of a list or a tree, and dropping before, on or after one (rally #247).
 (require rackunit racket/list
-         "../drag.rkt" "../element.rkt" "../geom.rkt" "../gfx.rkt" "../root.rkt" "../layout.rkt" "../items.rkt" "../item-source.rkt"
+         "../drag.rkt" "../private/element-author.rkt" "../geom.rkt" "../gfx.rkt" "../root.rkt" "../layout.rkt" "../items.rkt" "../item-source.rkt"
          "../elements/list-view.rkt" "../elements/text.rkt" "../elements/button.rkt" "../host/headless.rkt" "../theme/default.rkt"
          racket/class)
 

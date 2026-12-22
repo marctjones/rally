@@ -18,7 +18,7 @@
 ;; Prints a table of milliseconds and a line of S-expression for each scenario. The exit code is 1 when the median key
 ;; of any is over the budget, 16 ms unless --budget says otherwise; --report only prints.
 (require racket/cmdline racket/format racket/list racket/string
-         "../demo/editor.rkt" "../element.rkt" "../root.rkt" "../signal.rkt" "../text-decoration.rkt" "../text-lib.rkt"
+         "../demo/editor.rkt" "../private/element-author.rkt" "../root.rkt" "../signal.rkt" "../text-decoration.rkt" "../text-lib.rkt"
          "../elements/text-view.rkt" "../theme/default.rkt" "../host/window.rkt" "../tests/on-screen.rkt")
 (when (eq? (current-host) 'cocoa) (unless (on-screen? "editor-bench") (exit 0)))
 

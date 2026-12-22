@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Cardfile (demo/apps/cardfile.rkt) in a window of the headless host, used as a person uses it.
 (void (putenv "RALLY_HOST" "headless"))
-(require rackunit racket/file racket/list json "../demo/apps/cardfile.rkt" "../host/window.rkt" "../test.rkt" "../accessibility.rkt")
+(require rackunit racket/file racket/list json "../demo/apps/cardfile.rkt" "../host/window.rkt" "../private/test-kit.rkt" "../accessibility.rkt")
 
 (define dir (make-temporary-file "rally-cardfile-~a" 'directory))
 (define (file name) (build-path dir name))

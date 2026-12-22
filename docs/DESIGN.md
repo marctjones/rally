@@ -1201,7 +1201,11 @@ They are in section 3's table.
 
 - **What is promised.** Only the settled parts: they stay the same until the next major version. The newest parts, views
   as data and undo queues, are in the release and marked "may still change".
-  The table of it is `tools/surface.rktd` (#29): every module outside `private/` has a rule, the public module its names
+  A program requires one of six modules, never a file by path: `rally` (an application), `rally/editor` (the text view
+  and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/element` (a new kind
+  of element), `rally/test` and `rally/description` (an interface as data). They are written by a tool, as re-exports,
+  from a table; Rally's own modules go on requiring each other by path.
+  The table is `tools/surface.rktd` (#29): every module outside `private/` has a rule, the public module its names
   go to and whether they are settled, or internal, with exceptions by name and the renames. `racket tools/surface.rkt
   check` holds the table against what the modules export today, and `tests/rally-surface-test.rkt` fails when a module
   has no rule or a public name means two things. `list` prints the names, `facades` writes the six public modules as

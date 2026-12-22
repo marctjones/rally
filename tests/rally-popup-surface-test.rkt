@@ -2,7 +2,7 @@
 ;; Popups that reach past the window's edge (rally #253), over the test backend with popups of its own: which overlays get
 ;; one, where it goes, what is painted in it and in the window, that the pointer over it is the window's, and when it closes.
 (require rackunit racket/list racket/class (only-in racket/math exact-floor)
-         "../action.rkt" "../signal.rkt" "../geom.rkt" "../drag.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
+         "../action.rkt" "../signal.rkt" "../geom.rkt" "../drag.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../controls/choice.rkt" "../elements/popup.rkt" "../elements/text-field.rkt" "../elements/text.rkt" "../elements/signal-view.rkt"
          "../theme/default.rkt"
          "../host/native/backend.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt")

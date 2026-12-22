@@ -4,7 +4,7 @@
 ;; Nothing is written, and Racket's own manuals are not loaded, so references to Racket's bindings are not judged.
 ;; Loading a manual runs its examples; one that fails without eval:error fails here as well.
 (require rackunit racket/list racket/class racket/file racket/runtime-path scribble/base-render scribble/html-render
-         (only-in "../element.rkt" constructor?))
+         (only-in "../private/element-author.rkt" constructor?))
 (define-runtime-path rally-manual "../scribblings/rally.scrbl")
 (define-runtime-path rally-text-manual "../rally-text/scribblings/rally-text.scrbl")
 

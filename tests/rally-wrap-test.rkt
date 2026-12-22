@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A label that wraps, and the rows, grids and scroll areas that give it less than its natural width
 ;; (rally #217).
-(require rackunit racket/list racket/class "../geom.rkt" "../element.rkt" "../layout.rkt" "../elements/text.rkt"
+(require rackunit racket/list racket/class "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../elements/text.rkt"
          "../elements/text-field.rkt" "../elements/scroll-area.rkt" "../theme/default.rkt" "../host/headless.rkt" "../root.rkt")
 
 (define long "A paragraph in a dialog has to go onto several lines when the window is narrow.")

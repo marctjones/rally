@@ -3,7 +3,7 @@
 ;; and text as runs with a caret (rally #150). The property names are AccessKit 0.25's; that its own
 ;; parser takes them is checked where the library is built (tests/linux/, tests/windows/).
 (require rackunit racket/list
-         "../element.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt"
+         "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt"
          "../elements/text.rkt" "../elements/text-view.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt" "../item-source.rkt"
          "../theme/default.rkt" "../host/headless.rkt" "../host/native/accesskit.rkt")
 

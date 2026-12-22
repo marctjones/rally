@@ -3,7 +3,7 @@
 ;; role, name, value, states, bounds and actions; a session sends a bridge the tree, then only what
 ;; changed; a bridge's actions run as input would. Headless.
 (require rackunit racket/list
-         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../item-source.rkt" "../accessibility.rkt"
+         "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../item-source.rkt" "../accessibility.rkt"
          "../accessibility-bridge.rkt"
          "../controls/base.rkt" "../controls/simple.rkt" "../elements/text-field.rkt"
          "../controls/choice.rkt" "../controls/menu.rkt" "../elements/list-view.rkt"

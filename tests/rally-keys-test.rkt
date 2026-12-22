@@ -3,7 +3,7 @@
 ;; and give the modifiers in any order, on a plain element as in a menu bar. Each system is tried through
 ;; current-key-os. Headless.
 (require rackunit racket/list racket/match racket/runtime-path
-         "../keys.rkt" "../signal.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../action.rkt" "../controls/simple.rkt"
+         "../keys.rkt" "../signal.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../action.rkt" "../controls/simple.rkt"
          "../controls/data-view.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" (only-in "../text-lib.rkt" editor-state-string) "../theme/default.rkt" "../host/headless.rkt")
 
 (define-runtime-path here ".")

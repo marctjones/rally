@@ -2,7 +2,7 @@
 ;; Semantics (docs/DESIGN.md §7 and §11; rally #120, #145, #150): what elements and rows mean is
 ;; declared once and read once. Headless.
 (require rackunit racket/list
-         "../geom.rkt" "../element.rkt" "../signal.rkt" "../layout.rkt" "../root.rkt" "../semantics.rkt" "../action.rkt"
+         "../geom.rkt" "../private/element-author.rkt" "../signal.rkt" "../layout.rkt" "../root.rkt" "../semantics.rkt" "../action.rkt"
          "../accessibility.rkt" "../accessibility-bridge.rkt" "../item-source.rkt" "../grid-source.rkt"
          "../elements/text.rkt" "../elements/image.rkt" "../elements/button.rkt" "../elements/text-field.rkt"
          "../elements/list-view.rkt" "../elements/grid-view.rkt" "../elements/popup.rkt" "../elements/scroll-area.rkt"

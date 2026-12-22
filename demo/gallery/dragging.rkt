@@ -2,9 +2,7 @@
 ;; The gallery's page of drag and drop: rows put in order and moved between lists, text and files to and from other
 ;; applications, and controls that keep their press inside something that drags.
 (require racket/contract/base racket/list racket/path racket/string
-         "page.rkt" "../../drag.rkt" "../../element.rkt" "../../geom.rkt" "../../gfx.rkt" "../../item-source.rkt" "../../items.rkt" "../../layout.rkt" "../../root.rkt" "../../signal.rkt" "../../theme.rkt"
-         "../../controls/number-field.rkt" "../../controls/simple.rkt" "../../elements/list-view.rkt" "../../elements/slider.rkt" "../../elements/stepper.rkt"
-         "../../host/headless.rkt")
+         "page.rkt" "../../main.rkt" "../../element.rkt" (only-in "../../test.rkt" element-theme headless-down! headless-frame! headless-key! headless-move! headless-root headless-up! root-dragged root-drop! root-pointer!) "../../draw.rkt" "../../element.rkt")
 (provide (contract-out [drag-pages (listof page?)]))
 
 (define chores '("Water the plants" "Answer Ada" "Book the train" "Mend the gate"))

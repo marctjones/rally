@@ -88,7 +88,7 @@
 ;;       later; the host's loop runs until it does, then v is returned. The modal pattern, for a
 ;;       command that must have the answer before it returns; safe to call from a handler (it nests)
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
-(require racket/runtime-path racket/contract/base (for-syntax racket/base) "../menu-bar.rkt" (only-in "../element.rkt" element?)
+(require racket/runtime-path racket/contract/base (for-syntax racket/base) "../menu-bar.rkt" (only-in "../private/element-author.rkt" element?)
          "../signal.rkt"
          (only-in "../theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../system-look.rkt" system-look?) (only-in "../root.rkt" root? root-element root-edits root-add-key-hook! root-add-frame-hook! root-perform!) "native/driver.rkt" "native/test-backend.rkt"
          (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-screens

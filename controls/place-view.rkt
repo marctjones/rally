@@ -18,7 +18,7 @@
 ;; The channel is read while the view is in a root (subscribe.rkt). Out of one, descriptions wait on the
 ;; channel; the last of them is drawn when the view is back.
 (require racket/contract/base racket/place
-         "../element.rkt" (only-in "../private/element.rkt" own-signal!) "../signal.rkt" "../invoker.rkt" "../subscribe.rkt" "../view-data.rkt" "../private/view-kinds.rkt"
+         "../private/element-author.rkt" (only-in "../private/element.rkt" own-signal!) "../signal.rkt" "../invoker.rkt" "../subscribe.rkt" "../view-data.rkt" "../private/view-kinds.rkt"
          "../elements/signal-view.rkt" "base.rkt" "data-view.rkt")
 (provide place-view)
 

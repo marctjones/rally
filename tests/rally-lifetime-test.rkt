@@ -3,9 +3,9 @@
 ;; threads and subscriptions an application ties to it. And elements that move from one container to
 ;; another in a view's new inputs (rally #63).
 (require rackunit racket/list racket/place
-         "../element.rkt" "../signal.rkt" "../invoker.rkt" "../layout.rkt" "../root.rkt" "../dock-layout.rkt" "../view-data.rkt"
+         "../private/element-author.rkt" "../signal.rkt" "../invoker.rkt" "../layout.rkt" "../root.rkt" "../dock-layout.rkt" "../view-data.rkt"
          "../elements/dock.rkt" "../elements/list-view.rkt" "../items.rkt" "../item-source.rkt" "../elements/popup.rkt" "../elements/signal-view.rkt" "../elements/text.rkt" "../elements/text-field.rkt"
-         "../controls/data-grid.rkt" "../controls/place-view.rkt" "../grid-source.rkt" "../host/headless.rkt" "../theme/default.rkt" (only-in "../test.rkt" wait-until))
+         "../controls/data-grid.rkt" "../controls/place-view.rkt" "../grid-source.rkt" "../host/headless.rkt" "../theme/default.rkt" (only-in "../private/test-kit.rkt" wait-until))
 
 (define (show . kids) (make-headless (apply column kids) #:theme light-theme))
 (define (top hl) (root-element (headless-root hl)))

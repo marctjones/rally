@@ -3,7 +3,7 @@
 ;; text is, so Arabic is joined and an emoji is one character in every control. What a control draws is read
 ;; from its display list; pixels are read once, to show that what is drawn is as wide as the layout says.
 (require rackunit racket/class racket/draw racket/list racket/string
-         "../geom.rkt" "../gfx.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../look.rkt" "../controls/base.rkt" "../text-layout.rkt" "../pango-text.rkt"
+         "../geom.rkt" "../gfx.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../look.rkt" "../controls/base.rkt" "../text-layout.rkt" "../pango-text.rkt"
          "../private/display-list.rkt" "../item-source.rkt" "../menu-bar.rkt" "../theme.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../elements/list-view.rkt" "../elements/menu-strip.rkt"
          "../elements/text-field.rkt" "../theme/default.rkt" "../host/headless.rkt"

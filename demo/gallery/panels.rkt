@@ -1,9 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of arrangement: the layout panels, and the dock.
 (require racket/contract/base racket/list
-         "page.rkt" "../../dock-layout.rkt" "../../element.rkt" "../../geom.rkt" "../../signal.rkt" "../../layout.rkt" "../../root.rkt" "../../theme.rkt" "../../gfx.rkt"
-         "../../controls/simple.rkt" "../../controls/toolbar.rkt" "../../elements/dock.rkt" "../../elements/scroll-area.rkt" "../../elements/split-pane.rkt" "../../elements/text-field.rkt"
-         "../../host/headless.rkt")
+         "page.rkt" "../../main.rkt" (only-in "../../test.rkt" element-theme headless-down! headless-frame! headless-key! headless-move! headless-up! root-focus!) "../../draw.rkt" "../../element.rkt")
 (provide (contract-out [panel-pages (listof page?)]))
 
 ;; ---- layout -----------------------------------------------------------------------------------------

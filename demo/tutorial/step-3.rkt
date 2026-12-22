@@ -2,14 +2,7 @@
 ;; Tasks, step 3: a list with a checkbox and a button in each row.
 (require racket/list
          racket/string
-         "../../controls/simple.rkt"
-         "../../elements/list-view.rkt"
-         "../../elements/text-field.rkt"
-         "../../host/window.rkt"
-         "../../item-source.rkt"
-         "../../items.rkt"
-         "../../layout.rkt"
-         "../../signal.rkt")
+         "../../main.rkt")
 (provide open-tasks)
 
 (struct task (id title done?) #:transparent)

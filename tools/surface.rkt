@@ -330,7 +330,33 @@
      ;; take the old specs out, last first, and put the public modules where the first one was
      (define spans (sort (for/list ([stx (in-list replaced)]) (cons (sub1 (syntax-position stx)) (+ (sub1 (syntax-position stx)) (syntax-span stx)))) > #:key car))
      (define first-at (apply min (map car spans)))
-     (define new-specs (string-join (for/list ([f (in-list chosen)]) (format "~s" (as-require-string dir (build-path rally-root (facade-file t f))))) " "))
+     ;; A public module gives more names than the modules it stands for did. Where one of them is also a name of
+     ;; another module the program requires (its own helper, say), only the names the program uses are taken.
+     (define replaced-modules (for/list ([s (in-list specs)] #:when (memq (car s) replaced)) (cadr s)))
+     (define others
+       (for*/seteq ([form (in-list (let* ([body (syntax->list forms)] [mb (and body (>= (length body) 4) (syntax->list (cadddr body)))]) (or (and mb (cdr mb)) '())))]
+                    [l (in-value (syntax->list form))]
+                    #:when (and l (pair? l) (eq? (syntax-e (car l)) 'require))
+                    [spec (in-list (cdr l))]
+                    [d (in-value (syntax->datum spec))]
+                    #:when (string? d)
+                    [there (in-value (simplify-path (build-path dir d)))]
+                    #:when (and (file-exists? there) (not (member there replaced-modules)) (not (hash-has-key? facade-paths there))
+                                (string-prefix? (path->string there) (path->string rally-root)))
+                    [e (in-list (module-exports (rel there)))])
+         (export-name e)))
+     (define (facade-spec f)
+       (define path (format "~s" (as-require-string dir (build-path rally-root (facade-file t f)))))
+       (define all (for/list ([p (in-list publics)] #:when (eq? (public-facade p) f)) (public-name p)))
+       (cond [(ormap (lambda (n) (set-member? others n)) all)
+              (define used
+                (sort (remove-duplicates
+                       (for*/list ([ps (in-list needed)] [p (in-list ps)] #:when (eq? (public-facade p) f)) (public-name p)))
+                      symbol<?))
+              (note! "~a: only the names used, since another module this requires has one of its names" f)
+              (format "(only-in ~a ~a)" path (string-join (map symbol->string used) " "))]
+             [else path]))
+     (define new-specs (string-join (map facade-spec chosen) " "))
      (define without
        (for/fold ([text text]) ([span (in-list spans)])
          (define start (car span)) (define end (cdr span))

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Rally MVP 3 (issue #18): icons, icon buttons, the toolbar, tabs and the split pane. Headless.
 (require rackunit racket/list
-         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../icon.rkt" "../theme.rkt" "../color.rkt"
+         "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../icon.rkt" "../theme.rkt" "../color.rkt"
          "../controls/base.rkt" "../controls/simple.rkt" "../controls/icon-button.rkt"
          "../controls/toolbar.rkt" "../controls/tabs.rkt" "../elements/split-pane.rkt" "../controls/tree.rkt" "../elements/list-view.rkt" "../semantics.rkt" "../item-source.rkt"
          "../theme/default.rkt" "../host/headless.rkt" "../signal.rkt")

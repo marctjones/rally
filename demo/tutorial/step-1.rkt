@@ -1,8 +1,6 @@
 #lang racket/base
 ;; Tasks, step 1: a window with a text in it.
-(require "../../elements/text.rkt"
-         "../../host/window.rkt"
-         "../../layout.rkt")
+(require "../../main.rkt")
 (provide open-tasks)
 
 (define (open-tasks)

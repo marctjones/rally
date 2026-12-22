@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery (demo/gallery.rkt): every page's own checks, and the application around the pages. Headless.
 (require (except-in rackunit check) racket/list racket/string
-         "../demo/gallery.rkt" "../demo/gallery/page.rkt" "../action.rkt" "../controls/choice.rkt" "../controls/simple.rkt" "../element.rkt" "../elements/list-view.rkt" "../host/headless.rkt"
+         "../demo/gallery.rkt" "../demo/gallery/page.rkt" "../action.rkt" "../controls/choice.rkt" "../controls/simple.rkt" "../private/element-author.rkt" "../elements/list-view.rkt" "../host/headless.rkt"
          "../root.rkt" (only-in "../input.rkt" shortcut-mod) "../invoker.rkt" (only-in "../theme.rkt" default-theme) "../theme/default.rkt" "../system-look.rkt" "../layout.rkt")
 
 (for ([p (in-list gallery-pages)])

@@ -1,8 +1,8 @@
 #lang racket/base
 ;; Items that arrive over time (arriving.rkt; rally #153), and a list that shows them.
 (require rackunit racket/list (only-in racket/class send)
-         "../element.rkt" "../signal.rkt" "../items.rkt" "../arriving.rkt" "../item-source.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../semantics.rkt"
-         "../elements/list-view.rkt" "../elements/text.rkt" "../host/headless.rkt" "../theme/default.rkt" (only-in "../test.rkt" wait-until))
+         "../private/element-author.rkt" "../signal.rkt" "../items.rkt" "../arriving.rkt" "../item-source.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../semantics.rkt"
+         "../elements/list-view.rkt" "../elements/text.rkt" "../host/headless.rkt" "../theme/default.rkt" (only-in "../private/test-kit.rkt" wait-until))
 
 (define (show . kids) (make-headless (apply column #:padding 0 kids) #:width 200 #:height 200 #:theme light-theme))
 (define-check (check-comes hl ok?) (check-not-exn (lambda () (wait-until hl ok?))))

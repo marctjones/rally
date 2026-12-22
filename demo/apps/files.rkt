@@ -10,7 +10,7 @@
 ;; is told; read! then has changed nothing. After either, unsaved? is #f. ready? is asked before saving: #f
 ;; says that something typed is not right yet, which the application has shown, and nothing is saved.
 (require racket/contract/base racket/file racket/list racket/path
-         "../../action.rkt" "../../host/window.rkt" "../../signal.rkt")
+         "../../main.rkt")
 (provide
  (contract-out
   [document-files (->* ((-> any/c) #:unsaved? signal? #:new! (-> any) #:read! (-> path? any) #:write! (-> path? any))

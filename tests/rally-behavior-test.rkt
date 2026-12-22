@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The behaviours an element type composes (behavior.rkt, rally #143), in a type of a program's own.
 (require rackunit racket/list
-         "../element.rkt" "../semantics.rkt" "../geom.rkt" "../behavior.rkt" "../layout.rkt" "../root.rkt" "../host/headless.rkt" "../theme/default.rkt"
+         "../private/element-author.rkt" "../semantics.rkt" "../geom.rkt" "../behavior.rkt" "../layout.rkt" "../root.rkt" "../host/headless.rkt" "../theme/default.rkt"
          "../elements/button.rkt")
 
 (define names '("Amber" "Azure" "Beige" "New Rose" "New Sand" "Teal"))

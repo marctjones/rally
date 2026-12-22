@@ -2,7 +2,7 @@
 ;; Minesweeper (demo/apps/minesweeper.rkt) in a window of the headless host: the field by mouse and by keyboard, the
 ;; clock, and the sizes. The rules of the game are tested in the module itself.
 (void (putenv "RALLY_HOST" "headless"))
-(require rackunit racket/set "../demo/apps/minesweeper.rkt" "../host/window.rkt" "../test.rkt" "../accessibility.rkt")
+(require rackunit racket/set "../demo/apps/minesweeper.rkt" "../host/window.rkt" "../private/test-kit.rkt" "../accessibility.rkt")
 
 ;; mines at the two ends of the top row:  * 1 0 1 *
 ;;                                        1 1 0 1 1

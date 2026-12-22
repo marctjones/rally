@@ -2,7 +2,7 @@
 ;; Tasks, step 6: a test uses the program as a person does, by what is on the screen, in a window without a screen.
 (void (putenv "RALLY_HOST" "headless"))
 (require rackunit racket/file
-         "../../host/window.rkt"
+         "../../test.rkt" "../../main.rkt"
          "../../test.rkt"
          "step-5.rkt")
 

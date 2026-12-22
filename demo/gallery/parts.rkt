@@ -2,10 +2,7 @@
 ;; The gallery's page of widgets that Rally has no name for, since a few of its parts make them: each with its code, under the
 ;; names other toolkits give it. To use one, copy the code.
 (require racket/contract/base racket/list racket/string
-         "example.rkt" "page.rkt" "../../action.rkt" "../../element.rkt" "../../gfx.rkt" "../../item-source.rkt" "../../layout.rkt" "../../root.rkt" "../../semantics.rkt"
-         "../../accessibility.rkt" "../../signal.rkt" "../../text-style.rkt" "../../text-view-state.rkt" "../../theme.rkt"
-         "../../controls/choice.rkt" "../../controls/icon-button.rkt" "../../controls/menu.rkt" "../../controls/simple.rkt" "../../controls/tabs.rkt" "../../controls/toolbar.rkt"
-         "../../elements/image.rkt" "../../elements/list-view.rkt" "../../elements/popup.rkt" "../../elements/text-field.rkt" "../../elements/text-view.rkt" "../../host/headless.rkt")
+         "example.rkt" "page.rkt" "../../main.rkt" (only-in "../../test.rkt" element-semantics element-theme focus-order headless-key! headless-root root-focus! root-overlays semantics-name semantics-role semantics-states) "../../editor.rkt" "../../draw.rkt" "../../element.rkt" "../../element.rkt")
 (provide (contract-out [part-pages (listof page?)]))
 
 (define group-box

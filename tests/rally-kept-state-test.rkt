@@ -6,8 +6,8 @@
 ;; one has to look, and read to a screen reader, as the old one does, and still do so after both are used alike, which
 ;; finds state that did not show. What is not kept, and so is put away first: the focus, the hover, and what is open on top.
 (require rackunit racket/class racket/list racket/match racket/runtime-path racket/string
-         "../element.rkt" (only-in "../private/element.rkt" carry-state!) "../signal.rkt" "../invoker.rkt" "../root.rkt" "../layout.rkt" "../item-source.rkt" "../grid-source.rkt" "../dock-layout.rkt" "../view-data.rkt"
-         "../host/headless.rkt" "../test.rkt" "../controls/record-form.rkt" "../controls/tabs.rkt" "../controls/simple.rkt" "../elements/button.rkt" "../elements/text.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt")
+         "../private/element-author.rkt" (only-in "../private/element.rkt" carry-state!) "../signal.rkt" "../invoker.rkt" "../root.rkt" "../layout.rkt" "../item-source.rkt" "../grid-source.rkt" "../dock-layout.rkt" "../view-data.rkt"
+         "../host/headless.rkt" "../private/test-kit.rkt" "../controls/record-form.rkt" "../controls/tabs.rkt" "../controls/simple.rkt" "../elements/button.rkt" "../elements/text.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt")
 (define-runtime-path here "..")
 ;; RALLY_LONG_TESTS=1: many random uses of each sample, about a minute; for a control that is new or has new state.
 (define long? (and (getenv "RALLY_LONG_TESTS") #t))

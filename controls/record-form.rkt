@@ -15,7 +15,7 @@
 ;; the two for a field of a struct. Its entry makes the control: text-entry, text-area-entry, number-entry, check-entry,
 ;; choice-entry, or one of an application's own.
 (require racket/contract/base racket/list (for-syntax racket/base racket/syntax syntax/parse)
-         "../element.rkt" (only-in "../private/element.rkt" own-signal!) "../layout.rkt" "../root.rkt" "../signal.rkt" "../elements/text.rkt" "../elements/text-field.rkt"
+         "../private/element-author.rkt" (only-in "../private/element.rkt" own-signal!) "../layout.rkt" "../root.rkt" "../signal.rkt" "../elements/text.rkt" "../elements/text-field.rkt"
          "simple.rkt" "choice.rkt" "number-field.rkt" "text-area.rkt" "base.rkt")
 (define report/c (-> any/c any))
 (provide

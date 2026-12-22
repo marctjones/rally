@@ -15,7 +15,7 @@
 ;; With #:keep-last? the last result stays until the next one is there, in place of the pending view:
 ;; for a preview that follows typing.
 (require racket/contract/base
-         "../element.rkt" (only-in "../private/element.rkt" own-signal!) "../signal.rkt" "../invoker.rkt" "../elements/signal-view.rkt" "base.rkt")
+         "../private/element-author.rkt" (only-in "../private/element.rkt" own-signal!) "../signal.rkt" "../invoker.rkt" "../elements/signal-view.rkt" "base.rkt")
 (provide task-view)
 
 ;; kind: 'pending, 'done (value: what the work gave) or 'failed (value: what it raised)

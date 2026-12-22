@@ -11,7 +11,7 @@
 ;; change between monitors, Narrator speaking. They are listed in rally #54.
 (require rackunit racket/class racket/draw racket/list racket/file racket/port racket/system racket/string
          ffi/unsafe
-         "../../geom.rkt" "../../element.rkt" "../../layout.rkt" "../../root.rkt" "../../menu-bar.rkt"
+         "../../geom.rkt" "../../private/element-author.rkt" "../../layout.rkt" "../../root.rkt" "../../menu-bar.rkt"
          "../host-contract.rkt" "../../controls/simple.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt" "../../system-look.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-handle native-window-frame-times open-windows))

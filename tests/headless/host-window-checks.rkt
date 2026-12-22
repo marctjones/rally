@@ -3,7 +3,7 @@
 ;; tests/rally-headless-host-test.rkt: the host services an application uses, with no OS and
 ;; no racket/gui.
 (require rackunit racket/list "../../host/window.rkt" "../../controls/simple.rkt" "../../layout.rkt"
-         "../../theme/default.rkt" "../../system-look.rkt" (only-in "../../test.rkt" wait-until) (only-in "../../theme.rkt" set-theme-source! theme-axis) (only-in "../../controls/base.rkt" element-look look-ref) "../../menu-bar.rkt" "../../root.rkt" "../../geom.rkt" "../../element.rkt"
+         "../../theme/default.rkt" "../../system-look.rkt" (only-in "../../private/test-kit.rkt" wait-until) (only-in "../../theme.rkt" set-theme-source! theme-axis) (only-in "../../controls/base.rkt" element-look look-ref) "../../menu-bar.rkt" "../../root.rkt" "../../geom.rkt" "../../private/element-author.rkt"
          "../../elements/menu-strip.rkt" "../../host/native/backend.rkt" (except-in "../../host/native/driver.rkt" set-event-wrapper!)
          (only-in "../../elements/text-field.rkt" text-field text-field-value))
 

@@ -2,7 +2,7 @@
 ;; Rally MVP 2 (issue #17): popups that stay inside the window, context menus from the pointer and
 ;; the keyboard, and tooltips. Headless.
 (require rackunit racket/list
-         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../tooltip.rkt"
+         "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../tooltip.rkt"
          "../controls/base.rkt" "../controls/simple.rkt" "../controls/menu.rkt" "../controls/choice.rkt" "../elements/scroll-area.rkt"
          "../theme/default.rkt" "../host/headless.rkt")
 

@@ -1,9 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of controls: buttons and their kin, and a form.
 (require racket/contract/base racket/list racket/string
-         "page.rkt" "../../element.rkt" "../../action.rkt" "../../geom.rkt" "../../signal.rkt" "../../layout.rkt" "../../menu-bar.rkt" "../../root.rkt"
-         "../../controls/simple.rkt" "../../controls/icon-button.rkt" "../../controls/choice.rkt" "../../controls/tabs.rkt" "../../controls/toolbar.rkt" "../../controls/record-form.rkt" "../../controls/text-area.rkt"
-         "../../elements/text-field.rkt" "../../elements/scroll-area.rkt" "../../host/headless.rkt")
+         "page.rkt" "../../element.rkt" "../../main.rkt" (only-in "../../test.rkt" headless-key! headless-move! headless-root headless-tick! root-focus! root-overlays root-pointer! tooltip-delay))
 (provide (contract-out [form-pages (listof page?)]))
 
 ;; ---- controls ---------------------------------------------------------------------------------------

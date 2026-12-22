@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Rally MVP 3 (issue #18): one list-view over a data source, for flat lists and trees. Headless.
 (require rackunit (only-in racket/class send) (only-in racket/math exact-floor) racket/list racket/string
-         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" "../item-source.rkt" "../accessibility.rkt" (only-in "../private/display-list.rkt" call-with-replay-check)
+         "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" "../item-source.rkt" "../accessibility.rkt" (only-in "../private/display-list.rkt" call-with-replay-check)
          "../controls/base.rkt" "../elements/list-view.rkt" (only-in "../theme.rkt" theme-metric) "../theme/default.rkt" "../host/headless.rkt")
 
 ;; A file tree: an item is a path (a list of names); a folder is one with children.

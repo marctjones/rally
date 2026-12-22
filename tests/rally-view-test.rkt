@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Rally's signal state, bound properties, keyed views and the accessibility tree (design §7, §9).
 (require rackunit racket/list
-         "../signal.rkt" "../element.rkt" "../invoker.rkt" "../action.rkt" "../layout.rkt" "../root.rkt"
+         "../signal.rkt" "../private/element-author.rkt" "../invoker.rkt" "../action.rkt" "../layout.rkt" "../root.rkt"
          "../view.rkt" "../accessibility.rkt" "../geom.rkt"
          "../controls/simple.rkt" "../elements/text-field.rkt" "../elements/signal-view.rkt" "../theme/default.rkt"
          "../host/headless.rkt")

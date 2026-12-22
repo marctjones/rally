@@ -7,9 +7,7 @@
 ;;
 ;; The first square opened is never a mine, nor next to one. Opening a number that has its flags opens the rest around it.
 (require racket/contract/base racket/list racket/match racket/set
-         "../../action.rkt" "../../accessibility.rkt" "../../element.rkt" "../../geom.rkt" "../../gfx.rkt" "../../host/window.rkt"
-         "../../icon.rkt" "../../input.rkt" "../../layout.rkt" "../../look.rkt" "../../menu-bar.rkt" "../../root.rkt"
-         "../../semantics.rkt" "../../signal.rkt" "../../theme.rkt" (only-in "../../controls/base.rkt" focused?) "../../controls/simple.rkt")
+         "../../main.rkt" "../../draw.rkt" "../../element.rkt" "../../element.rkt")
 (define square/c exact-nonnegative-integer?)
 (provide (contract-out
           [new-field (->* (exact-positive-integer? exact-positive-integer? exact-nonnegative-integer?)

@@ -2,7 +2,7 @@
 ;; File Manager (demo/apps/file-manager.rkt) in a window of the headless host, over a temporary folder: the tree, the list,
 ;; the orders, a folder that is slow and one that cannot be read. How it sorts and writes sizes is tested in the module.
 (void (putenv "RALLY_HOST" "headless"))
-(require rackunit racket/file racket/list "../demo/apps/file-manager.rkt" "../host/window.rkt" "../test.rkt" "../accessibility.rkt" "../drag.rkt" "../element.rkt"
+(require rackunit racket/file racket/list "../demo/apps/file-manager.rkt" "../host/window.rkt" "../private/test-kit.rkt" "../accessibility.rkt" "../drag.rkt" "../private/element-author.rkt"
          "../rally-platform/rally/platform/files.rkt")
 
 ;; top: letters (old (attic (box.txt)), new.txt), pictures (empty), big.bin, a.txt, .hidden

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Choosing several rows of a list or a tree (rally #218).
 (require rackunit racket/list racket/set
-         "../drag.rkt" "../element.rkt" "../root.rkt" "../layout.rkt" "../signal.rkt" "../keys.rkt" "../items.rkt" "../item-source.rkt"
+         "../drag.rkt" "../private/element-author.rkt" "../root.rkt" "../layout.rkt" "../signal.rkt" "../keys.rkt" "../items.rkt" "../item-source.rkt"
          "../accessibility.rkt" "../accessibility-bridge.rkt" "../action.rkt" racket/class "../elements/list-view.rkt" "../elements/text.rkt" "../host/headless.rkt" "../theme/default.rkt")
 
 (define (press! hl x y . mods)

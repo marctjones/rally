@@ -1,10 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of the text view, and of what assistive technology is told.
 (require racket/contract/base racket/list racket/string
-         "page.rkt" "../../accessibility.rkt" "../../element.rkt" "../../geom.rkt" "../../signal.rkt" "../../layout.rkt" "../../root.rkt" "../../text-decoration.rkt"
-         (except-in "../../text-lib.rkt" text?)
-         "../../controls/simple.rkt" "../../controls/choice.rkt" "../../controls/tree.rkt" "../../elements/list-view.rkt" "../../elements/text-field.rkt" "../../elements/text-view.rkt"
-         "../../host/headless.rkt")
+         "page.rkt" "../../main.rkt" "../../editor.rkt" (only-in "../../test.rkt" accessibility-node-action-names accessibility-node-actions accessibility-node-children accessibility-node-id accessibility-node-name accessibility-node-role accessibility-node-states accessibility-node-value accessibility-node? accessibility-nodes headless-frame! headless-key! root-focus!) "../../element.rkt")
 (provide (contract-out [text-pages (listof page?)]))
 
 ;; ---- the text view ----------------------------------------------------------------------------------
@@ -28,9 +25,9 @@
   '((#px"^#{1,6} .*" . heading) (#px";.*$" . comment) (#px"\"[^\"\n]*\"" . string) (#px"https?://[^ )>]+[^ )>.]" . link)
     (#px"\\*\\*[^*\n]+\\*\\*" . strong) (#px"`[^`\n]+`" . code)))
 (define (styles t from to)
-  (for*/list ([line (in-list (text-lines-in t from to))]
+  (for*/list ([line (in-list (rope-lines-in t from to))]
               [start (in-value (vector-ref line 1))]
-              [s (in-value (text-ref-string t start (vector-ref line 2)))]
+              [s (in-value (rope-ref-string t start (vector-ref line 2)))]
               [rule (in-list rules)]
               [m (in-list (regexp-match-positions* (car rule) s))])
     (style-range (+ start (car m)) (+ start (cdr m)) (cdr rule))))
@@ -44,14 +41,14 @@
                #:on-change (lambda (d tr) (signal-set! document d))
                #:on-selection (lambda (from to)
                                 (define t (editor-state-text (signal-peek document)))
-                                (signal-set! place (format "Line ~a~a" (text-offset->line t to) (if (= from to) "" (format ", ~a selected" (- (max from to) (min from to)))))))))
+                                (signal-set! place (format "Line ~a~a" (rope-offset->line t to) (if (= from to) "" (format ", ~a selected" (- (max from to) (min from to)))))))))
   (column #:gap 8 #:grow 1
           (row #:gap 12 #:align 'center
                (checkbox "Wrap long lines" #:key 'wrap #:checked? wrap? #:on-change (lambda (v) (signal-set! wrap? v)))
                (text place #:key 'place #:style-class 'secondary))
           (row #:gap 8 #:grow 1 (one 'left "Text") (one 'right "The same text"))))
 
-(define (whole v) (define t (editor-state-text (text-view-document v))) (text-ref-string t 0 (text-length t)))
+(define (whole v) (define t (editor-state-text (text-view-document v))) (rope-ref-string t 0 (rope-length t)))
 (define (caret v) (define-values (a c) (text-view-selection v)) c)
 
 (define text-pg

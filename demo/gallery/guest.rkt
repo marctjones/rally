@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The program that runs in a place of its own for the gallery's page of views as data (described.rkt). It loads
 ;; nothing that draws: it sends descriptions and gets events.
-(require racket/contract/base racket/match racket/place "../../view-data.rkt")
+(require racket/contract/base racket/match racket/place "../../description.rkt")
 (provide (contract-out [main (-> place-channel? any)]))
 
 (define (view pressed worked)

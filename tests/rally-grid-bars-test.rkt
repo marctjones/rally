@@ -3,7 +3,7 @@
 ;; the bottom when the columns do not, each with a thumb that drags and a track that pages, on the scroll
 ;; bar the scroll area and the text view use (private/scroll-bar.rkt). Headless.
 (require rackunit racket/list
-         "../geom.rkt" "../element.rkt" "../root.rkt" "../input.rkt" "../grid-source.rkt" "../elements/grid-view.rkt"
+         "../geom.rkt" "../private/element-author.rkt" "../root.rkt" "../input.rkt" "../grid-source.rkt" "../elements/grid-view.rkt"
          "../private/display-list.rkt" "../theme/default.rkt" "../host/headless.rkt")
 
 (define (source rows cols)

@@ -4,7 +4,7 @@
 ;; follows the window's (fractional) scale, the accessibility bridge gets the tree and its actions
 ;; run, and the theme follows the desktop's appearance. No window system needed.
 (require rackunit racket/list racket/class racket/draw
-         "../action.rkt" "../signal.rkt" "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../accessibility-bridge.rkt"
+         "../action.rkt" "../signal.rkt" "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../accessibility-bridge.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt"
          "../elements/image.rkt" "../elements/split-pane.rkt"
          (only-in "../input.rkt" shortcut-mod current-clipboard memory-clipboard) (only-in "../rally-text/state.rkt" editor-state-string)

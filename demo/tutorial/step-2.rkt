@@ -1,11 +1,7 @@
 #lang racket/base
 ;; Tasks, step 2: a field and a button that change what the window says.
 (require racket/string
-         "../../controls/simple.rkt"
-         "../../elements/text-field.rkt"
-         "../../host/window.rkt"
-         "../../layout.rkt"
-         "../../signal.rkt")
+         "../../main.rkt")
 (provide open-tasks)
 
 (define (open-tasks)

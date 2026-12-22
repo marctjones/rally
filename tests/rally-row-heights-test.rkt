@@ -2,7 +2,7 @@
 ;; Rows of different heights in lists and trees (rally #138), on the headless host: which rows are asked their height,
 ;; that the place holds when heights change, and that the pointer, the keys and assistive technology find the rows.
 (require rackunit racket/list racket/set racket/string
-         "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../signal.rkt" "../input.rkt" "../item-source.rkt" "../items.rkt" "../accessibility.rkt"
+         "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../signal.rkt" "../input.rkt" "../item-source.rkt" "../items.rkt" "../accessibility.rkt"
          (only-in "../private/display-list.rkt" call-with-replay-check)
          "../controls/simple.rkt" "../elements/list-view.rkt" "../theme/default.rkt" "../host/headless.rkt")
 

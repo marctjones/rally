@@ -4,18 +4,7 @@
          racket/list
          racket/port
          racket/string
-         "../../action.rkt"
-         "../../controls/simple.rkt"
-         "../../controls/toolbar.rkt"
-         "../../edit-menu.rkt"
-         "../../elements/list-view.rkt"
-         "../../elements/text-field.rkt"
-         "../../host/window.rkt"
-         "../../item-source.rkt"
-         "../../items.rkt"
-         "../../layout.rkt"
-         "../../menu-bar.rkt"
-         "../../signal.rkt")
+         "../../main.rkt")
 (provide open-tasks)
 
 (struct task (id title done?) #:transparent)

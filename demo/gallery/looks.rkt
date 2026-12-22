@@ -1,10 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of looks: themes, effects and right-to-left text.
 (require racket/class racket/contract/base racket/list
-         "page.rkt" "../../element.rkt" "../../geom.rkt" "../../signal.rkt" "../../layout.rkt" "../../item-source.rkt" "../../theme.rkt" "../../color.rkt" "../../paint.rkt"
-         "../../theme/default.rkt" "../../gfx.rkt" "../../root.rkt"
-         "../../controls/simple.rkt" "../../controls/choice.rkt" "../../controls/icon-button.rkt" "../../controls/tree.rkt"
-         "../../elements/list-view.rkt" "../../elements/slider.rkt" "../../elements/image.rkt" "../../elements/text-field.rkt" "../../elements/text-view.rkt" "../../host/headless.rkt")
+         "page.rkt" "../../element.rkt" "../../main.rkt" "../../draw.rkt" (only-in "../../test.rkt" element-theme fluent-theme headless-bitmap headless-frame! headless-key! headless-root high-contrast-theme root-focus! root-set-theme!) "../../editor.rkt")
 (provide (contract-out [look-pages (listof page?)]))
 
 ;; ---- themes -----------------------------------------------------------------------------------------

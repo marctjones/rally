@@ -3,7 +3,7 @@
 ;; on the headless host and on a window of the headless window host.
 (void (putenv "RALLY_HOST" "headless"))
 (require (only-in "../look.rkt" text-size) (only-in "../theme.rkt" theme-font) rackunit racket/list
-         "../test.rkt" "../signal.rkt" "../geom.rkt" "../element.rkt" "../keys.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../item-source.rkt"
+         "../private/test-kit.rkt" "../signal.rkt" "../geom.rkt" "../private/element-author.rkt" "../keys.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../item-source.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../elements/text.rkt" "../elements/text-field.rkt"
          "../elements/list-view.rkt" "../elements/scroll-area.rkt" "../elements/signal-view.rkt"
          "../theme/default.rkt" "../host/headless.rkt" "../host/window.rkt")

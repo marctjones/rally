@@ -12,7 +12,7 @@
          (only-in xml read-xml) racket/logging
          (only-in racket/os getpid)
          "../../host/native/driver.rkt" "../../host/native/placement.rkt" "../../host/native/accesskit.rkt" "../../host/gtk/backend.rkt"
-         "../../accessibility.rkt" "../../semantics.rkt" "../../root.rkt" "../../input.rkt" "../../element.rkt" "../../geom.rkt" "../../layout.rkt"
+         "../../accessibility.rkt" "../../semantics.rkt" "../../root.rkt" "../../input.rkt" "../../private/element-author.rkt" "../../geom.rkt" "../../layout.rkt"
          "../host-contract.rkt" "../../controls/simple.rkt" "../../controls/menu.rkt" "../../elements/scroll-area.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt" "../../system-look.rkt"
          "../../elements/text-view.rkt" (only-in "../../rally-text/state.rkt" editor-state-string)
          "../../elements/slider.rkt" "../../elements/progress.rkt")

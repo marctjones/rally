@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The demo editor (demo/editor.rkt, #125) on the headless host: an application made of Rally alone edits a text in two
 ;; views, folds, finds and saves.
-(require rackunit racket/file racket/string racket/system racket/runtime-path compiler/find-exe "../demo/editor.rkt" "../host/headless.rkt" "../root.rkt" "../signal.rkt" "../input.rkt" "../element.rkt"
+(require rackunit racket/file racket/string racket/system racket/runtime-path compiler/find-exe "../demo/editor.rkt" "../host/headless.rkt" "../root.rkt" "../signal.rkt" "../input.rkt" "../private/element-author.rkt"
          "../text-lib.rkt" "../elements/text-view.rkt" "../elements/dock.rkt" "../semantics.rkt" "../accessibility.rkt" "../action.rkt" "../geom.rkt" "../theme/default.rkt")
 
 (define (open text #:choose-path [choose (lambda (mode name done) (done #f))])

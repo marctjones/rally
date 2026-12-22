@@ -11,8 +11,7 @@
 ;; A check runs on a new copy of the page in an off-screen window, so the app can run them while the page is in use.
 ;; It fails by raising, as expect does. An error in one of the page's own callbacks fails it too.
 (require racket/class racket/contract/base racket/list racket/math
-         "../../element.rkt" "../../geom.rkt" "../../invoker.rkt" "../../root.rkt" "../../semantics.rkt" "../../accessibility.rkt"
-         "../../theme.rkt" "../../theme/default.rkt" "../../layout.rkt" "../../controls/simple.rkt" "../../controls/menu.rkt" "../../input.rkt" (only-in "../../keys.rkt" key/c) "../../host/headless.rkt")
+         "../../element.rkt" "../../test.rkt" "../../main.rkt" "../../draw.rkt")
 (provide
  (contract-out
   [page? (-> any/c boolean?)]
