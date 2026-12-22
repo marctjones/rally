@@ -3,7 +3,7 @@
 ;; host events as a window system would. It proves the driver on every OS and in CI, and is what
 ;; the driver's tests run against; the GTK and Cocoa backends must behave the same way.
 ;;
-;;   (make-test-backend #:scale s #:appearance m) -> (values backend control)
+;;   (make-test-backend #:scale s #:appearance look) -> (values backend control)
 ;;   control: (control 'post! event)  queue a host event (a window handle is what open-window gave)
 ;;            (control 'windows)      the open handles, oldest first
 ;;            (control 'presents h)   (list bitmap damage) of the last 64 presents to h, newest first
@@ -14,6 +14,7 @@
 ;;            (control 'cursor h)     the pointer's shape over h
 ;;            (control 'dragged-out)  (list h data actions picture), the last drag handed out, or #f
 ;;            (control 'drag-answer h)   what a drop over h would do, as the driver last answered
+;;            (control 'appearance! look)  the desktop's look (system-look.rkt) becomes this one
 ;;            (control 'options h)    the window-options it was opened with
 ;;            (control 'move! h x y [screen])  the person moves it: its corner in a display, the one it is in by default
 ;;            (control 'maximize! h on?)       the person maximizes it, or puts it back
@@ -24,12 +25,12 @@
 ;;   current-file-choice: what a file dialog answers, a procedure
 ;;       (mode title directory name filters multiple? -> (listof path-string) or #f); default: cancelled
 ;;   current-choice-answer: what an alert answers, (message buttons -> index or #f); default: dismissed
-(require racket/contract/base racket/list "backend.rkt" "placement.rkt" "../../geom.rkt")
+(require racket/contract/base racket/list "backend.rkt" "placement.rkt" "../../geom.rkt" "../../system-look.rkt")
 (define current-file-choice (make-parameter (lambda (mode title dir name filters multiple?) #f)))
 (define current-choice-answer (make-parameter (lambda (message buttons) #f)))
 (provide current-file-choice current-choice-answer
          (contract-out
-          [make-test-backend (->* () (#:scale (and/c real? positive?) #:appearance (or/c 'light 'dark)
+          [make-test-backend (->* () (#:scale (and/c real? positive?) #:appearance system-look?
                                   #:accessibility? boolean? #:screens (listof host-screen?))
                                   (values backend? procedure?))]))
 
@@ -40,7 +41,7 @@
 ;; The newest records only, so a long test holds no growing history.
 (define (keep-recent l) (if (> (length l) 64) (take l 64) l))
 
-(define (make-test-backend #:scale [scale0 1] #:appearance [mode 'light] #:accessibility? [a11y? #t]
+(define (make-test-backend #:scale [scale0 1] #:appearance [look (make-system-look)] #:accessibility? [a11y? #t]
                            #:screens [screens (list (host-screen 0 0 1440 900 scale0 (rect 0 0 1440 900)))])
   (define queue '())
   (define sema (make-semaphore 0))
@@ -96,7 +97,7 @@
              (lambda (t full)
                (and a11y? (lambda (u) (set-twin-updates! t (keep-recent (cons u (twin-updates t)))))))
              (lambda (s) (set! clip s))
-             (lambda () mode)
+             (lambda () look)
              (lambda (t mode title dir name filters multiple? token)
                (define paths ((current-file-choice) mode title dir name filters multiple?))
                (post! (host-file-chosen t token (and paths (map (lambda (p) (if (path? p) (path->string p) p)) paths)))))
@@ -141,7 +142,7 @@
        (set-twin-x! t (cadr args)) (set-twin-y! t (caddr args))
        (when (pair? (cdddr args)) (set-twin-screen! t (cadddr args)))]
       [(accessibility) (twin-updates (car args))]
-      [(appearance!) (set! mode (car args)) (post! (host-appearance mode))]
+      [(appearance!) (set! look (car args)) (post! (host-appearance look))]
       [(resize!)
        (define t (car args))
        (set-twin-w! t (max (cadr args) (window-options-min-width (twin-options t))))

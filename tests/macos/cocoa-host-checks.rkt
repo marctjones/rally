@@ -6,15 +6,17 @@
 ;; typing Japanese with the system's input method) is listed in the findings for rally #52.
 (require rackunit racket/class racket/draw racket/list ffi/unsafe ffi/unsafe/objc
          "../../geom.rkt" "../../element.rkt" "../../signal.rkt" "../../layout.rkt" "../../root.rkt" "../../action.rkt" "../../menu-bar.rkt"
-         "../../controls/simple.rkt" "../../controls/toolbar.rkt" "../../drag.rkt" "../../elements/text.rkt" "../../elements/text-field.rkt" "../../elements/slider.rkt" "../../elements/progress.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt"
+         "../../controls/simple.rkt" "../../controls/toolbar.rkt" "../../drag.rkt" "../../elements/text.rkt" "../../elements/text-field.rkt" "../../elements/slider.rkt" "../../elements/progress.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt" "../../system-look.rkt" (only-in "../../theme.rkt" theme-axis)
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-ask-choice! native-window-handle native-window-frame-times open-windows)
-         "../host-contract.rkt" "../../host/native/backend.rkt")
+         "../on-screen.rkt" "../host-contract.rkt" "../../host/native/backend.rkt")
 
+(import-class NSApplication NSAppearance NSNotificationCenter NSWorkspace)
 (define cocoa (build-path (let-values ([(d n _) (split-path (variable-reference->module-source (#%variable-reference)))]) d)
                           'up 'up "host" "cocoa"))
 (define (from file name) (dynamic-require (build-path cocoa file) name))
 
+(unless (on-screen? "the Cocoa host's checks") (exit 0))
 (check-eq? (current-host) 'cocoa "RALLY_HOST=cocoa selects the Cocoa host")
 
 (define _NSPoint (from "ffi.rkt" '_NSPoint))
@@ -389,7 +391,30 @@
   (type! "!" 18) (command! "a" 0) (command! "c" 8)
   (check-equal? (wait-for-answer request-clipboard-text) "rally on cocoa!")
   (set-text-field-value! name held)
-  (check-not-false (memq (system-appearance) '(light dark))))
+  (check-regexp-match #px"^#[0-9A-F]{6}$" (system-look-accent (system-appearance)) "the accent NSColor answers"))
+
+(test-case "a window that follows the desktop is told of NSApp's appearance as it changes, and of nothing when nothing did"
+  (define looks '())       ; what it was told, newest first
+  (define w2 (open-window (column (text "follows")) #:width 200 #:height 100
+                          #:follow-appearance (lambda (look) (set! looks (cons look looks)) (system-theme look))))
+  (define (scheme) (theme-axis (element-theme (root-element (window-root w2))) 'scheme))
+  (define (appear! name)
+    (tellv (tell NSApplication sharedApplication) setAppearance:
+           (and name (tell NSAppearance appearanceNamed: #:type _NSString name)))
+    (for ([_ (in-range 5)]) (run-host-step! #:timeout 0.02))
+    (list (system-look-scheme (system-appearance)) (scheme)))
+  (unless (system-look-high-contrast? (system-appearance))
+    (check-equal? (appear! "NSAppearanceNameDarkAqua") '(dark dark))
+    (check-equal? (appear! "NSAppearanceNameAqua") '(light light))
+    ;; an unchanged look is no event
+    (set! looks '())
+    (tellv (tell NSNotificationCenter defaultCenter) postNotificationName: #:type _NSString "NSSystemColorsDidChangeNotification" object: #f)
+    (tellv (tell (tell NSWorkspace sharedWorkspace) notificationCenter)
+           postNotificationName: #:type _NSString "NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification" object: #f)
+    (for ([_ (in-range 5)]) (run-host-step! #:timeout 0.02))
+    (check-equal? looks '()))
+  (appear! #f)
+  (window-close! w2))
 
 (test-case "a panel's file types come from the filters' *.ext globs"
   (define-values (exts any?) ((from "panels.rkt" 'filter-extensions) '(("Text" ("*.md" "*.txt")) ("All" ("*.*")))))
@@ -427,7 +452,7 @@
                                             #:detail "Your changes will be lost." #:default 0)))
                 1))
 
-(import-class NSButton NSApplication)
+(import-class NSButton)
 (define (press-alert-button! alert-window title)
   (let look ([v (tell alert-window contentView)])
     (define kids (tell v subviews))
