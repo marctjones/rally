@@ -54,10 +54,13 @@
     (define o (element-owner (element-root b)))
     (define r (and o (o 'root)))
     (when r
-      (define m (menu (bar-submenu*-items s)))
-      (root-open-overlay! r m #f #f #:anchor (element-absolute-bounds b) #:placement 'below #:focus m)))
+      (define m (menu (bar-submenu*-items s) #:on-close (lambda () (signal-set! open? #f))))
+      (signal-set! open? #t)
+      (root-open-overlay! r m #f #f #:anchor (element-absolute-bounds b) #:placement 'below #:focus m
+                          #:on-dismiss (lambda () (signal-set! open? #f)))))
+  (define open? (signal #f))   ; for assistive technology: whether its menu is open
   (define b (button (menu-label-text (bar-submenu*-label s)) #:action open! #:style-class 'subtle #:min-width 0
-                    #:enabled? (bar-submenu*-enabled? s)))
+                    #:enabled? (bar-submenu*-enabled? s) #:has-popup? #t #:expanded? open?))
   b)
 ;; An action's button. A check item's state is the action's alone: given as a signal, so that a press never
 ;; turns the button on by itself, only the action's own change does.

@@ -11,6 +11,8 @@
 ;;                #:name, the element that labels it, its text, or (merging) its children's names
 ;;     value      a string, a number or #f: a field's text, a slider's position
 ;;     states     symbols: 'selected 'checked 'expanded 'collapsed 'busy 'read-only 'multiselectable ...
+;;                'has-popup: activating it opens a menu (a submenu's row, a menu button, a menu bar's title);
+;;                with it, 'expanded says the menu is open now and 'collapsed that it is not
 ;;     actions    what can be done to it: a hash from a name ('press 'toggle 'expand 'collapse 'select
 ;;                'set-value 'show-menu ...) to a procedure of one argument (a value, or #f), or a
 ;;                list of actions (action.rkt), each named by its id

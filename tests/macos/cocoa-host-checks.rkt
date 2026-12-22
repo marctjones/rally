@@ -6,7 +6,7 @@
 ;; typing Japanese with the system's input method) is listed in the findings for rally #52.
 (require rackunit racket/class racket/draw ffi/unsafe ffi/unsafe/objc
          "../../geom.rkt" "../../element.rkt" "../../layout.rkt" "../../root.rkt" "../../action.rkt" "../../menu-bar.rkt"
-         "../../controls/simple.rkt" "../../elements/text-field.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt"
+         "../../controls/simple.rkt" "../../controls/toolbar.rkt" "../../elements/text-field.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-ask-choice! native-window-handle native-window-frame-times open-windows)
          "../host-contract.rkt")
@@ -182,6 +182,29 @@
   (check-equal? clicks (add1 before) "press runs the button's action")
   (define f (tell #:type _NSRect ok-proxy accessibilityFrame))
   (check-true (> (NSSize-width (NSRect-size f)) 0) "a frame on screen"))
+
+(test-case "what opens a menu says so: a menu button, expanded while its menu is open, and show-menu opens it (#196)"
+  (define bar (toolbar (list (bar-submenu "View" (menu-command "Zoom" void) (bar-submenu "More" (menu-command "Deep" void))))))
+  (define w4 (open-window (column bar) #:width 240 #:height 160 #:theme light-theme))
+  (settle)
+  (define v4 (view-of (native-window-handle w4)))
+  (define (find r name) (for/first ([o (in-list (apply append (map ax-walk (children v4))))]
+                                    #:when (and (equal? (role o) r) (equal? (ax-label o) name))) o))
+  (define view-button (find "AXMenuButton" "View"))
+  (check-not-false view-button "a button with a popup is an AXMenuButton")
+  (check-false (tell #:type _BOOL view-button isAccessibilityExpanded))
+  (check-true (tell #:type _BOOL view-button accessibilityPerformShowMenu))
+  (settle)
+  (check-true (tell #:type _BOOL (find "AXMenuButton" "View") isAccessibilityExpanded) "its menu is open")
+  (define more (find "AXMenuItem" "More"))
+  (check-not-false more "the open menu's rows are menu items")
+  (check-false (tell #:type _BOOL more isAccessibilityExpanded))
+  (check-true (tell #:type _BOOL more accessibilityPerformShowMenu) "a submenu's row shows its menu")
+  (settle)
+  (check-true (tell #:type _BOOL (find "AXMenuItem" "More") isAccessibilityExpanded))
+  (check-not-false (find "AXMenuItem" "Deep"))
+  (check-false (tell #:type _BOOL (find "AXMenuItem" "Zoom") accessibilityPerformShowMenu) "a plain command has no menu to show")
+  (window-close! w4) (settle))
 
 ;; ---- the menu bar --------------------------------------------------------------------------------
 

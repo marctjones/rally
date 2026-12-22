@@ -499,6 +499,10 @@ and tests all read the same value.
                     [#:text-bounds text-bounds (or/c #f (-> exact-nonnegative-integer? exact-nonnegative-integer? (listof rect?))) #f]
                     [#:extras extras (listof (cons/c symbol? any/c)) '()]) semantics?]{
 @itemlist[
+@item{@racket[states] are symbols such as @racket['selected], @racket['checked], @racket['expanded] and
+      @racket['collapsed]. @racket['has-popup] says that activating the element opens a menu: a submenu's row, a
+      menu button, a menu bar's title. With it, @racket['expanded] says the menu is open now and
+      @racket['collapsed] that it is not.}
 @item{@racket[role] is a name from AccessKit's vocabulary. Without a @racket[name], Rally uses the
       element's @racket[#:name], what labels it, or its text.}
 @item{@racket[actions] is a hash from a name such as @racket['press] to a procedure of one argument,
@@ -856,6 +860,8 @@ when the drawing shows that itself.}
                  [#:checked? checked? (or/c boolean? signal?) #f]
                  [#:on-change on-change (or/c #f (-> boolean? any)) #f]
                  [#:focus-on-press? focus-on-press? boolean? #t]
+                 [#:has-popup? has-popup? boolean? #f]
+                 [#:expanded? expanded? (or/c 'n/a boolean? signal?) 'n/a]
                  [content (or/c #f string? signal? element?)] ...)
          element?]{Something a person presses with a click, Space or Return. Its content is any
 elements; a string, or a signal of one, becomes text in the button's look. A toggle reports its
@@ -863,7 +869,8 @@ new state through @racket[on-change]; given a signal for @racket[checked?] it sh
 so the caller stores the change. @racket[action] runs on every activation. Given an @tech{action},
 the button takes its title when it has no other content, and is enabled when the action is. A standard editing command
 (@racket[action]'s @racket[#:edit]) goes first to the element with the focus. A press on the button takes the focus there
-unless @racket[focus-on-press?] is @racket[#f].}
+unless @racket[focus-on-press?] is @racket[#f]. A button that opens a menu says so to assistive technology with
+@racket[has-popup?], and with @racket[expanded?] whether the menu is open.}
 
 @subsection{Text fields}
 @defmodule[rally/elements/text-field]
@@ -1452,10 +1459,13 @@ An @deftech{item source} says what the items are and how they nest; the view kee
                       [#:detail detail (-> any/c any/c) (const #f)]
                       [#:separator? separator? (or/c #f (-> any/c any/c)) #f]
                       [#:checked? checked? (-> any/c (or/c #f 'off 'on)) (const #f)]
+                      [#:popup popup (-> any/c (or/c #f 'closed 'open)) (const #f)]
                       [#:presents presents (-> any/c any/c) (lambda (item) item)]
                       [#:text text (or/c #f (-> any/c string?)) #f])
          item-source?]{A flat source. @racket[checked?] makes an item a check item: a menu draws
-its mark when @racket['on], and assistive technology hears a checkable menu item.
+its mark when @racket['on], and assistive technology hears a checkable menu item. @racket[popup] says
+that an item opens a menu (a submenu's row) and whether it is open, which assistive technology hears as
+@racket['has-popup] with @racket['collapsed] or @racket['expanded].
 @racket[presents] gives the value a row stands for, and @racket[text] its text when that is more
 than its label.}
 @defproc[(tree-source [roots list?] [children (-> any/c list?)]
