@@ -567,10 +567,19 @@ what opens, progress. Hover and press answer at once. Other frameworks' motion i
   progress bar). A value that changes sizes marks `measure`, so `reveal` lays out its surroundings each
   frame; its content keeps its size and only changes place.
 
-Not built: the system's reduced motion setting (#274), a list's selection mark and wheel (#275).
+- **Place, coming and going** (#359). A transition covers `place`, `arrive` and `leave` only by name, since they are no looks.
+  The root does them, in its effects table. *place*: the element's drawing is offset from its new place, in whole pixels of
+  the display; its bounds, hits and accessibility are at the new place at once. It is the place in its container, so what moves with
+  its container does not move by itself. A window that changes its size moves nothing slowly, nor does another container. *arrive*: an element that
+  shows for the first time in a container that was painted already fades in; what comes with its window or its panel does not. An
+  overlay arrives too. *leave*: the element is out of the tree at once. The root keeps a picture made of the lists it last drew
+  and no painter runs; it fades in the container, below what is there now, and goes with the container.
+- **Easing** may be a function. `spring` is one, in a struct so that two styles with it are equal. A transition's duration is
+  about when the spring is first there; it takes `easing-span` durations to settle. A turn on the way starts from the place on
+  screen at rest: the speed is not carried over.
+- **A package's own values** mix by `prop:interpolate`; the root's own `place` is one.
 
-**Planned** (13.5, #359): elements that move to their place, arrive and leave, and easing given as a function, such as
-a spring.
+Not built: a list's selection mark and wheel (#275); an overlay that closes, or an element that is hidden, fading out.
 
 ### Containing a change
 

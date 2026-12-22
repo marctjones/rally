@@ -29,7 +29,12 @@
    ;; a navigation sidebar and a pager
    'sections "Sections" 'pages "Pages" 'previous-page "Previous page" 'next-page "Next page"
    ;; a wizard
-   'step "Step ~a of ~a: ~a" 'progress "Progress" 'back "Back" 'next "Next" 'finish "Finish" 'cancel "Cancel"))
+   'step "Step ~a of ~a: ~a" 'progress "Progress" 'back "Back" 'next "Next" 'finish "Finish" 'cancel "Cancel"
+   ;; a colour picker: its swatches, its sliders and its field
+   'colors "Colors" 'black "Black" 'gray "Gray" 'white "White" 'red "Red" 'orange "Orange" 'yellow "Yellow"
+   'green "Green" 'teal "Teal" 'blue "Blue" 'purple "Purple" 'pink "Pink" 'brown "Brown"
+   'red-part "Red" 'green-part "Green" 'blue-part "Blue" 'hex "Hexadecimal color"
+   'not-a-color "Six digits from 0 to 9 and A to F"))
 
 (define (places text) (length (regexp-match* #rx"~a" text)))
 
