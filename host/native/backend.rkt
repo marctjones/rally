@@ -89,8 +89,8 @@
 ;;       hands a drag that left window h to the system, while the button is held: data a drag-data, whose text and
 ;;       files other applications see; actions what may be done with it; picture (frame/c) what goes with the
 ;;       pointer, or #f. When it is over the backend posts one host-drag-ended for h
-;;   (window-answer-drag! h action)      what a drop would do now, the answer to the last host-drag-over of h;
-;;       #f: nothing there takes it. The OS wants its answer inside the callback that tells of the drag, so a
+;;   (window-answer-drag! h action)      one answer for each host-drag-over and host-drop of h, in order: what a drop
+;;       would do now, or what the drop did; #f: nothing. The OS wants its answer inside the callback that tells of the drag, so a
 ;;       backend gives it the last one it was told; the pointer's next move brings a newer one
 ;;
 ;; Host events (all transparent structs; window is a handle):

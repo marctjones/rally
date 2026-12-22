@@ -17,9 +17,11 @@
 ;; Menus: a Linux window has no native menu bar here; Rally draws its own (rally #37,
 ;; elements/menu-strip.rkt, put in place by host/window.rkt), so window-set-menu-bar! does nothing.
 ;; Alt alone comes as the key 'alt, for the bar's Alt.
+;; Drag and drop (rally #16; drag.rkt has GDK's side): every step is a signal, so nothing here waits. The driver's answer
+;; to a move over the window reaches GDK when it comes, and a drop is finished with what the driver then did.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/schedule
-         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "ffi.rkt")
+         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "ffi.rkt" "drag.rkt")
 (provide (contract-out [gtk-backend backend?]
                        [gtk-available? (c:-> (or/c #t string?))]
                        [gtk-window-widget (c:-> any/c any/c)]
@@ -124,8 +126,13 @@
               [w #:mutable] [h #:mutable] [input? #:mutable] [closed? #:mutable] [native-surface #:mutable]
               [draw-scale #:mutable] [tick #:mutable] [tick-id #:mutable] [callbacks #:mutable] [draw-times #:mutable]
               [popups #:mutable]   ; the open ones, newest first
-              bar)   ; the height GTK's own title bar adds to the content's
+              bar    ; the height GTK's own title bar adds to the content's
+              click  ; the gesture that sees the buttons over the content: a drag begins from it
+              [visit #:mutable]     ; the drag that is over the window, or was dropped and is not finished, or #f
+              [asked #:mutable])    ; what the driver has yet to answer, oldest first: (cons visit 'over or 'drop)
   #:authentic)
+;; A drag from anywhere, over a window. data: a drag-data, 'own, 'reading, or #f for one with nothing we take.
+(struct visit (drop [data #:mutable] [x #:mutable] [y #:mutable] [dropped? #:mutable] [answer #:mutable]) #:authentic)
 (define (gtk-window-widget gw) (gwin-window gw))
 ;; The device scale of the Cairo target GTK last gave the draw function: equal to the frame's scale
 ;; when the frame reaches the screen without resampling.
@@ -174,6 +181,10 @@
 (define key-type (callback-type (_fun _pointer _uint _uint _uint _pointer -> _gboolean) #f))
 (define key-up-type (callback-type (_fun _pointer _uint _uint _uint _pointer -> _void) (void)))
 (define commit-type (callback-type (_fun _pointer _string/utf-8 _pointer -> _void) (void)))
+(define drag-over-type (callback-type (_fun _pointer _pointer _double _double _pointer -> _uint) 0))
+(define drag-leave-type (callback-type (_fun _pointer _pointer _pointer -> _void) (void)))
+(define drop-type (callback-type (_fun _pointer _pointer _double _double _pointer -> _gboolean) #f))
+(define cancel-type (callback-type (_fun _pointer _int _pointer -> _void) (void)))
 (define notify-type (callback-type (_fun _pointer _pointer _pointer -> _void) (void)))
 
 ;; Where a window goes is the desktop's to say: Wayland takes no position, and GTK 4 asks for none on X11.
@@ -212,7 +223,8 @@
   (when (window-options-maximized? o) (gtk_window_maximize win))
   (define im (gtk_im_multicontext_new))
   (define key (gtk_event_controller_key_new))
-  (define gw (gwin win area im key (new-store CAIRO_FORMAT_RGB24) (exact-round w) (exact-round h) #f #f #f #f #f #f callbacks '() '() bar))
+  (define click (gtk_gesture_click_new))
+  (define gw (gwin win area im key (new-store CAIRO_FORMAT_RGB24) (exact-round w) (exact-round h) #f #f #f #f #f #f callbacks '() '() bar click #f '()))
   ;; one frame-clock callback per window, made once: a callback made per frame would be kept forever
   (set-gwin-tick! gw (cb (lambda (w clock data) (set-gwin-tick-id! gw #f) (post! (host-frame gw)) #f) tick-type))
 
@@ -234,7 +246,7 @@
   (connect! win "close-request" close-type (lambda (wn data) (post! (host-close gw)) #t))
 
   ;; the pointer
-  (hear-pointer! gw area (lambda () (values 0 0)) (lambda () (gtk_widget_grab_focus area)))
+  (hear-pointer! gw area click (lambda () (values 0 0)) (lambda () (gtk_widget_grab_focus area)))
   ;; a press on the window's frame closes menus. One on a popup comes by here too, from the popup's own surface
   (define frame-press (gtk_gesture_click_new))
   (gtk_gesture_single_set_button frame-press 0)
@@ -247,6 +259,22 @@
                          (not (and (<= left x (+ left (gtk_widget_get_width area))) (<= top y (+ top (gtk_widget_get_height area))))))
                 (post! (host-popups-dismissed gw)))))
   (gtk_widget_add_controller win frame-press)
+
+  ;; drags over the window
+  (define drops (gtk_drop_target_async_new #f (actions->mask '(copy move))))
+  (connect! drops "drag-enter" drag-over-type (lambda (c drop x y data) (drag-enters! gw drop x y) 0))
+  (connect! drops "drag-motion" drag-over-type
+            (lambda (c drop x y data)
+              (define v (gwin-visit gw))
+              (cond [v (set-visit-x! v x) (set-visit-y! v y) (ask-over! gw v) (action->mask (visit-answer v))]
+                    [else 0])))
+  (connect! drops "drag-leave" drag-leave-type
+            (lambda (c drop data)
+              (define v (gwin-visit gw))
+              ;; one that was dropped leaves too, before it is finished
+              (when (and v (not (visit-dropped? v))) (visit-over! gw) (post! (host-drag-leave gw)))))
+  (connect! drops "drop" drop-type (lambda (c drop x y data) (dropped! gw x y) #t))
+  (gtk_widget_add_controller area drops)
 
   ;; keys, through the input method while a text field has the focus. A key the input method took is
   ;; not told as pressed, so it is not told as released either (rally #60).
@@ -296,7 +324,7 @@
 
 ;; The pointer over area, the window's or a popup's, as the window's events: offset gives where area is in the window's
 ;; content. press!: more to do at a press.
-(define (hear-pointer! gw area offset press!)
+(define (hear-pointer! gw area click offset press!)
   (define last-xy (cons 0 0))
   (define (at x y) (define-values (dx dy) (offset)) (set! last-xy (cons (+ x dx) (+ y dy))) (values (car last-xy) (cdr last-xy)))
   (define (mods c) (mods-of (gtk_event_controller_get_current_event_state c)))
@@ -306,7 +334,6 @@
   (connect! motion "motion" xy-type move)
   (connect! motion "leave" void-type (lambda (c data) (post! (host-pointer gw 'pointer-leave 0 0 #f 0 '()))))
   (gtk_widget_add_controller area motion)
-  (define click (gtk_gesture_click_new))
   (gtk_gesture_single_set_button click 0)
   (define (button-of g) (case (gtk_gesture_single_get_current_button g) [(1) 'left] [(2) 'middle] [(3) 'right] [else 'left]))
   (connect! click "pressed" click-type
@@ -343,8 +370,10 @@
 ;; ---- popups ---------------------------------------------------------------------------------------
 ;; A GtkPopover without its look, its arrow and its own idea of when to close. GDK places it, on Wayland the compositor,
 ;; by popup-position's rules: flip, then slide. Its parent is the window and not the drawing area: what a popover hears,
-;; its parents hear too, and the area would hear each press twice.
-(struct gpop (window popover area store [at #:mutable] [open? #:mutable] callbacks) #:authentic)
+;; its parents hear too, and the area would hear each press twice. A Wayland compositor takes no anchor outside the parent's
+;; surface, so the parent of one whose anchor is on another popup, past the window's edge, is that popup.
+;; parent: a gpop, or #f for the window; at: where it is and size: how large, in the window's content.
+(struct gpop (window parent popover area store [at #:mutable] [size #:mutable] [open? #:mutable] callbacks) #:authentic)
 (define (gtk-window-popup-widgets gw) (map gpop-popover (gwin-popups gw)))
 
 (define (strip-popovers!)
@@ -357,6 +386,15 @@
   (define r (placement-screen (window-place gw)))
   (values (rect-w r) (rect-h r)))
 
+;; The popup that has the anchor when the window's content does not: the newest, which is on top.
+(define (parent-of gw anchor)
+  (define (has? x y w h)   ; to the point: GDK places in whole points
+    (and (<= (- x 1) (rect-x anchor)) (<= (rect-right anchor) (+ x w 1)) (<= (- y 1) (rect-y anchor)) (<= (rect-bottom anchor) (+ y h 1))))
+  (and (not (has? 0 0 (gwin-w gw) (gwin-h gw)))
+       (for/first ([p (in-list (gwin-popups gw))]
+                   #:when (has? (car (gpop-at p)) (cdr (gpop-at p)) (car (gpop-size p)) (cdr (gpop-size p))))
+         p)))
+
 (define (popup-open! gw anchor w h placement direction)
   (define callbacks (box '()))
   (parameterize ([current-keep callbacks])
@@ -364,7 +402,8 @@
      (lambda ()
        (define popover (gtk_popover_new))
        (define area (gtk_drawing_area_new))
-       (define p (gpop gw popover area (new-store CAIRO_FORMAT_ARGB32) '(0 . 0) #t callbacks))
+       (define parent (parent-of gw anchor))
+       (define p (gpop gw parent popover area (new-store CAIRO_FORMAT_ARGB32) '(0 . 0) '(0 . 0) #t callbacks))
        (gtk_widget_add_css_class popover "rally-popup")
        (gtk_popover_set_autohide popover #f)
        (gtk_popover_set_has_arrow popover #f)
@@ -372,9 +411,9 @@
        (gtk_popover_set_child popover area)
        (gtk_drawing_area_set_draw_func
         area (cb (lambda (a cr cw ch data) (when (store-surface (gpop-store p)) (draw-store (gpop-store p) cr))) draw-type) #f #f)
-       (hear-pointer! gw area (lambda () (values (car (gpop-at p)) (cdr (gpop-at p)))) void)
+       (hear-pointer! gw area (gtk_gesture_click_new) (lambda () (values (car (gpop-at p)) (cdr (gpop-at p)))) void)
        (connect! popover "closed" closed-type (lambda (w data) (when (gpop-open? p) (post! (host-popups-dismissed gw)))))
-       (gtk_widget_set_parent popover (gwin-window gw))
+       (gtk_widget_set_parent popover (if parent (gpop-popover parent) (gwin-window gw)))
        (set-gwin-popups! gw (cons p (gwin-popups gw)))
        (aim! p anchor w h placement direction)
        (gtk_popover_popup popover)
@@ -385,21 +424,32 @@
          (connect! s "layout" layout-type
                    (lambda (s w h data)
                      (when (gpop-open? p)
-                       (define was (gpop-at p))
-                       (note-place! p)
-                       (unless (equal? was (gpop-at p)) (post! (host-popup-moved gw)))))))
+                       ;; those on it move with it, and an older one is noted before what is on it
+                       (define popups (reverse (gwin-popups gw)))
+                       (define was (map gpop-at popups))
+                       (for-each note-place! popups)
+                       (unless (equal? was (map gpop-at popups)) (post! (host-popup-moved gw)))))))
        p))))
 (define (popup-place! p anchor w h placement direction)
-  (call-as-atomic (lambda ()
-                    (aim! p anchor w h placement direction)
-                    (gtk_popover_present (gpop-popover p))
-                    (note-place! p))))
+  (when (gpop-open? p)
+    (call-as-atomic (lambda ()
+                      (aim! p anchor w h placement direction)
+                      (gtk_popover_present (gpop-popover p))
+                      (note-place! p)))))
 
+;; Where the content's corner is in the widget the popup belongs to, in that widget's points.
+(define (content-corner p)
+  (define gw (gpop-window p)) (define parent (gpop-parent p))
+  (cond
+    [parent (define-values (left top) (gtk_widget_compute_point (gpop-area parent) (gpop-popover parent)))
+            (values (- left (car (gpop-at parent))) (- top (cdr (gpop-at parent))))]
+    [else (gtk_widget_compute_point (gwin-area gw) (gwin-window gw))]))
 ;; Tells GTK where the popup goes and how large it is.
 (define (aim! p anchor w h placement direction)
-  (define gw (gpop-window p)) (define popover (gpop-popover p))
+  (define popover (gpop-popover p))
   (define rtl? (eq? direction 'rtl))
-  (define-values (left top) (gtk_widget_compute_point (gwin-area gw) (gwin-window gw)))
+  (define-values (left top) (content-corner p))
+  (set-gpop-size! p (cons w h))
   ;; a rectangle has at least one point's extent: for a pointer, the point whose corner is the pointer's
   (define-values (x y aw ah)
     (if (eq? placement 'pointer)
@@ -413,11 +463,11 @@
   (gtk_widget_set_valign popover GTK_ALIGN_START))
 ;; Where GDK put it, in the window's content.
 (define (note-place! p)
-  (define gw (gpop-window p)) (define popover (gpop-popover p))
+  (define popover (gpop-popover p)) (define parent (gpop-parent p))
   (define s (gtk_native_get_surface popover))
   (when s
-    (define-values (left top) (gtk_widget_compute_point (gwin-area gw) (gwin-window gw)))
-    (define-values (sx sy) (gtk_native_get_surface_transform (gwin-window gw)))
+    (define-values (left top) (content-corner p))
+    (define-values (sx sy) (gtk_native_get_surface_transform (if parent (gpop-popover parent) (gwin-window (gpop-window p)))))
     (define-values (px py) (gtk_native_get_surface_transform popover))
     (set-gpop-at! p (cons (- (+ (gdk_popup_get_position_x s) px) sx left) (- (+ (gdk_popup_get_position_y s) py) sy top)))))
 
@@ -427,6 +477,7 @@
   (when (gpop-open? p)
     (set-gpop-open?! p #f)
     (define gw (gpop-window p))
+    (for ([q (in-list (gwin-popups gw))] #:when (eq? (gpop-parent q) p)) (popup-close! q))   ; GTK wants them gone first
     (set-gwin-popups! gw (remq p (gwin-popups gw)))
     (call-as-atomic (lambda ()
                       (gtk_popover_popdown (gpop-popover p))
@@ -548,6 +599,7 @@
                       (gtk_im_context_set_client_widget (gwin-im gw) #f)
                       (gtk_window_destroy (gwin-window gw))
                       (g_object_unref (gwin-im gw))))
+    (when (gwin-visit gw) (call-as-atomic (lambda () (visit-over! gw))))
     (free-store! (gwin-store gw))
     (set! bridges (filter (lambda (b) (not (eq? (car b) gw))) bridges))
     ;; GTK drops its handlers with the widgets, but what holds a widget a little longer (its frame
@@ -609,6 +661,88 @@
     ((car a) (cdr a))))
 
 (define (set-clipboard-text! s) (call-as-atomic (lambda () (gdk_clipboard_set_text (clipboard) s))))
+
+;; ---- drag and drop ----------------------------------------------------------------------------------
+;; The data is read as the drag comes over the window, so that a target can say whether it takes it. Until it has come,
+;; the drag is refused, and a drop waits.
+(define (drag-enters! gw drop x y)
+  (when (gwin-visit gw) (visit-over! gw))
+  (g_object_ref drop)
+  (define v (visit drop 'reading x y #f #f))
+  (set-gwin-visit! gw v)
+  (define (known! data)
+    (when (eq? (gwin-visit gw) v)   ; it may have gone
+      (set-visit-data! v data)
+      (if (visit-dropped? v) (ask-drop! gw v) (ask-over! gw v))))
+  (if (own-drop? drop) (known! 'own) (read-drop! drop known!)))
+
+;; Posts what the driver answers with window-answer-drag!, one answer for each, in order.
+(define (ask! gw v make kind)
+  (define data (visit-data v))
+  (define actions (mask->actions (gdk_drop_get_actions (visit-drop v))))
+  (and data (not (eq? data 'reading)) (pair? actions)
+       (begin
+         (set-gwin-asked! gw (append (gwin-asked gw) (list (cons v kind))))
+         (post! (make gw (visit-x v) (visit-y v) data actions (mods-of (keyboard-state))))
+         #t)))
+(define (ask-over! gw v) (ask! gw v host-drag-over 'over))
+(define (ask-drop! gw v) (unless (ask! gw v host-drop 'drop) (visit-over! gw)))
+(define (dropped! gw x y)
+  (define v (gwin-visit gw))
+  (when v
+    (set-visit-x! v x) (set-visit-y! v y) (set-visit-dropped?! v #t)
+    (unless (eq? (visit-data v) 'reading) (ask-drop! gw v))))
+
+(define (answer-drag! gw action)
+  (define asked (gwin-asked gw))
+  (when (pair? asked)
+    (set-gwin-asked! gw (cdr asked))
+    (define v (car (car asked)))
+    (when (eq? v (gwin-visit gw))
+      (call-as-atomic
+       (lambda ()
+         (cond
+           [(eq? (cdr (car asked)) 'drop) (visit-over! gw action)]
+           [else
+            (set-visit-answer! v action)
+            ;; GDK tells only of moves, so it hears the answer now, not at the next one
+            (unless (visit-dropped? v)
+              (define mask (action->mask action))
+              (gdk_drop_status (visit-drop v) mask mask))]))))))
+
+;; It is over the window no more: a drop is finished with what was done.
+(define (visit-over! gw [action #f])
+  (define v (gwin-visit gw))
+  (set-gwin-visit! gw #f)
+  (when (visit-dropped? v) (gdk_drop_finish (visit-drop v) (action->mask action)))
+  (g_object_unref (visit-drop v)))
+
+;; The drag one of our windows handed out: (cons gw GdkDrag), or #f. There is one pointer to drag with.
+(define outgoing #f)
+(define (begin-drag! gw data actions picture)
+  (call-as-atomic
+   (lambda ()
+     (define click (gwin-click gw))
+     (define drag
+       (and (not outgoing) (not (gwin-closed? gw)) (gwin-native-surface gw) (gtk_gesture_is_active click)   ; a button is down
+            (begin-gdk-drag! (gwin-native-surface gw) (gtk_gesture_get_device click) data actions picture)))
+     (when drag
+       (set! outgoing (cons gw drag))
+       (g_signal_connect_data drag "dnd-finished" drag-finished #f #f 0)
+       (g_signal_connect_data drag "cancel" drag-cancelled #f #f 0)
+       ;; GDK has the pointer from here: the gesture will see no release
+       (gtk_event_controller_reset click))
+     (and drag #t))))
+(define (drag-ended! drag done?)
+  (when (and outgoing (ptr-equal? (cdr outgoing) drag))
+    (define gw (car outgoing))
+    (set! outgoing #f)
+    (define done (if done? (mask->actions (gdk_drag_get_selected_action drag)) '()))
+    (gdk_drag_drop_done drag done?)
+    (g_object_unref drag)
+    (post! (host-drag-ended gw (and (pair? done) (car done))))))
+(define drag-finished (cb (lambda (drag data) (drag-ended! drag #t)) void-type))
+(define drag-cancelled (cb (lambda (drag reason data) (drag-ended! drag #f)) cancel-type))
 
 ;; ---- file dialogs: GtkFileDialog (through the FileChooser portal where GTK uses portals) -----
 ;; One callback for every dialog; its user data is the dialog's number in `dialogs`.
@@ -869,9 +1003,7 @@
                                  (for ([area (in-list (cons (gwin-area gw) (map gpop-area (gwin-popups gw))))])
                                    (gtk_widget_set_cursor_from_name area (symbol->string shape)))))))
            request-clipboard-text!
-           window-place to-front!
-           ;; dragging to and from other applications: rally #16
-           (lambda (gw data actions picture) #f) void
+           window-place to-front! begin-drag! answer-drag!
            (popup-surfaces popup-room popup-open! popup-place! (lambda (p) (values (car (gpop-at p)) (cdr (gpop-at p))))
                            popup-present! popup-close!)
            #f #f resize!))

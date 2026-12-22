@@ -4083,8 +4083,9 @@ drag their selection and take text by themselves.
 A drag may leave the window, for another window of the program or for another application, and a target may be given text or files from
 one. Neither needs code of its own. Other applications see a drag's text and files; its @racket[value] goes only to the program's
 own windows. What comes from another application is offered as a copy, and as a move only when the person holds the key for that,
-Command on macOS and Shift elsewhere, so that a drop never takes something away from where it was by accident.
-@bold{So far this works on macOS}; on Linux and Windows a drag stays in its window (@hyperlink["https://github.com/marctjones/rally/issues/16"]{rally #16}).
+Command on macOS and Shift elsewhere, so that a drop never takes something away from where it was by accident. Under Wayland
+such a move may still give a copy.
+@bold{On Windows a drag stays in its window so far} (@hyperlink["https://github.com/marctjones/rally/issues/311"]{rally #311}).
 
 Dragging is hard or impossible for some people, and a screen reader's user cannot do it. Give what it does as a command or a key too.
 
@@ -4567,7 +4568,8 @@ the text or @racket[#f], at once or later from the host's loop. A paste uses it.
 @item{@racket[window-begin-drag!] hands a drag that has left the window to the system, while the button is held: what is dragged,
 what may be done with it, and a picture to go with the pointer, or @racket[#f]. It gives @racket[#f] when the system does not take it,
 and the drag stays in the window. Otherwise one @racket[host-drag-ended] says when it is over.}
-@item{@racket[window-answer-drag!] says what a drop would do now, after each @racket[host-drag-over]. Systems ask that inside the
+@item{@racket[window-answer-drag!] is called once for each @racket[host-drag-over] and @racket[host-drop], in order, with what a drop would do now,
+or with what the drop did. Systems ask that inside the
 call that tells of the drag, so a backend may answer them with what it was last told.}
 @item{@racket[popups] shows menus and tooltips past a window's edge, or is @racket[#f] where they stay inside.}
 @item{@racket[window-set-edited!] shows the system's own mark for unsaved changes, and is @racket[#f] where there is none: the
