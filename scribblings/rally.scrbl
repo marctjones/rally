@@ -143,7 +143,7 @@ A command that is on or off (Show Toolbar) says so with @racket[checked?], a boo
 menu shows it as a check item, marked while it is on, and a toolbar as a toggle. It is a check item whether or
 not it is on now, which assistive technology is told. Running the action is what changes the state; nothing
 that shows it turns it on by itself. @racket['none] is a plain command. @racket[icon] is shown by a toolbar,
-with the title as the button's name, and before the title in a menu Rally draws.
+with the title as the button's name, and before the title in a menu.
 
 A standard editing command says which one it is with @racket[edit]. Chosen from a menu, or by its shortcut in the
 menu bar, it goes first to the element with the focus: Copy copies from the text field the person is in, and
@@ -635,8 +635,12 @@ name, value, states and children; and with actions and extras.}
                 [#:row-index row-index (or/c #f exact-nonnegative-integer?) #f]
                 [#:column-index column-index (or/c #f exact-nonnegative-integer?) #f]
                 [#:text-range text-range (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)) #f]
-                [#:children children (listof vnode?) '()]) vnode?]{A row that is not an element, for a
-@racket[#:rows] hook. @racket[text-range] is for something shown in a text that is not in it: the range it stands for.}
+                [#:children children (listof vnode?) '()]
+                [#:element element (or/c #f element?) #f]) vnode?]{A row that is not an element, for a
+@racket[#:rows] hook. @racket[text-range] is for something shown in a text that is not in it: the range it stands for.
+@racket[element] is a child of the view that shows this row (a list's @racket[#:row]): the row is still one node,
+named by the view, and what in the element is more than plain text (a button, a field) is told under it, not beside
+the rows.}
 @defproc[(set-element-text-range! [el element?] [range (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))])
          any]{The same for an element shown in a text, said by the element that lays it out there. The node has it as its
 extra property @racket[text-range].}
@@ -1740,7 +1744,34 @@ to the first element in it that can take it, and back when it closes.}
 @constructor-entry[(rally/elements/list-view list-view) ()
                    element?]{Rows over an @tech{item source}, with a selection, keyboard navigation and
 type-ahead. Only the rows on screen are made. The role picks the keyboard profile: a tree opens
-and closes branches with Right and Left, a menu wraps and skips separators.}
+and closes branches with Right and Left, a menu wraps and skips separators.
+
+Without @racket[row] a row is the source's label, icon and cells, drawn by the list. With it, a row is
+whatever @racket[(row item selected?)] gives: any element, which the list makes its child and places in
+the row, after a tree's chevron. Rows are one height (@racket[#:row-height]). The function is asked when
+a row comes into view, and again when the row's item changes or it becomes selected or not; a row that
+scrolls out of view lets its element go, so 100,000 rows still cost a page of them. When it gives
+@racket[inputs] the element made before is brought up to date in what differs and stays, with its focus and
+what was typed in it; an element it gives replaces the one before. The list still draws the row's
+background and the selection. A press on a row's plain content selects the row; a control in a row (a button, a
+field: whatever takes the focus) takes its own presses, which neither select nor activate the row. When an item
+changes (@racket[items-set!], @racket[items-touch!]) only its row is asked for again. The source's label stays the row's name for assistive technology, type-ahead and Find, and
+what in the row can be acted on (a button, a field) is told under the row. A menu, a tab strip, a list
+with separators and one with @racket[#:columns] draw their own rows and refuse @racket[row].
+
+@examples[#:eval ev
+(define tasks (mutable-items '("Write" "Send")))
+(define todo
+  (list-view #:source (list-source tasks) #:row-height 30
+             #:row (lambda (task selected?)
+                     (row (text task #:grow 1)
+                          (button "Done" #:action (lambda () (void)))))))
+(define hl (make-headless todo #:width 240 #:height 120 #:theme light-theme))
+(length (element-children todo))
+(items-append! tasks "Rest")
+(void (headless-frame! hl))
+(length (element-children todo))
+(list-ref (accessibility-tree todo) 4)]}
 @defproc[(list-view? [v any/c]) boolean?]{}
 @defproc[(list-view-select! [l list-view?] [key any/c]) boolean?]{Selects the row with that key, as a
 click would, and scrolls to it, on screen or not; @racket[#f] when there is no such row.}
@@ -2189,8 +2220,8 @@ is now, for a host. Read inside a @racket[computed] signal, it follows the actio
                        [#:checkable? checkable? any/c #f] [#:icon icon (or/c #f icon-name?) #f])
          menu-command*?]{@racket[shortcut] lists modifiers and a key in Mod terms:
 @racket['(meta #\o)] is Command-O on macOS and Control-O elsewhere. A command that is on or off is
-@racket[checkable?], so that it is a check item while it is off too; a checked one is checkable. A drawn menu
-shows @racket[icon]; the macOS menu bar does not.}
+@racket[checkable?], so that it is a check item while it is off too; a checked one is checkable. Every menu
+shows @racket[icon], also the system's own menu bars on macOS and Windows.}
 @deftogether[(@defproc[(menu-command-ready? [c menu-command*?] [edits edits/c]) boolean?]
               @defproc[(menu-bar-ready [bar menu-bar*?] [edits edits/c]) menu-bar*?])]{Whether a command has anything to
 do where the elements take @racket[edits], and a bar of commands with each enabled when it has.}
