@@ -21,10 +21,13 @@
 ;;                'error-message to a list of targets: elements, or the #:key of an element nearby
 ;;     live       #f, 'polite or 'assertive: a change of its name or value is announced
 ;;     text-runs  a thunk giving a text-content, for text a person can move through, or #f
+;;     text-bounds  (from to) -> the rectangles, in the element's coordinates, where that range of the text is
+;;                drawn, as far as it is in view; for from = to, the caret's, of no width. #f: not known
 ;;     extras     further properties of the node: (row-count . n) (column-count . n) (shortcut . s)
 ;;
-;;   (text-content runs anchor caret)   text in runs (a line, or a part of one with a single style),
-;;       with the selection's ends as positions in the whole text, equal when nothing is selected.
+;;   (text-content runs anchor caret length)   text in runs (a line, or a part of one with a single style),
+;;       with the selection's ends as positions in the whole text, equal when nothing is selected, and
+;;       the whole text's length: the runs may be only the part in view.
 ;;       An editor gives two actions with it: 'set-selection, whose argument is (cons anchor caret),
 ;;       and 'replace-selection, whose argument is a string.
 ;;   (text-run start text bounds)       a run: where it starts in the whole text, its characters, and
@@ -37,13 +40,15 @@
 (define text/c (or/c #f string? (procedure-arity-includes/c 0)))
 (define live/c (or/c #f 'polite 'assertive))
 (define position/c exact-nonnegative-integer?)
+(define text-bounds/c (or/c #f (procedure-arity-includes/c 2)))
 (provide
  (contract-out
   [semantics (->* (#:role symbol?)
                   (#:name (or/c #f string?) #:value (or/c #f string? real?) #:states (listof symbol?)
                    #:actions actions/c #:presents any/c #:text text/c
                    #:relations (and/c immutable? (hash/c relation/c list? #:flat? #t)) #:live live/c
-                   #:text-runs (or/c #f (-> text-content?)) #:extras (listof (cons/c symbol? any/c)))
+                   #:text-runs (or/c #f (-> text-content?)) #:text-bounds text-bounds/c
+                   #:extras (listof (cons/c symbol? any/c)))
                   semantics?)]
   [semantics? (-> any/c boolean?)]
   [semantics-role (-> semantics? symbol?)]
@@ -57,9 +62,10 @@
   [semantics-relations (-> semantics? (and/c hash? immutable?))]
   [semantics-live (-> semantics? live/c)]
   [semantics-text-runs (-> semantics? (or/c #f (-> any)))]
+  [semantics-text-bounds (-> semantics? text-bounds/c)]
   [semantics-extras (-> semantics? (listof pair?))]
   [struct text-run ([start position/c] [text string?] [bounds (or/c #f rect?)])]
-  [struct text-content ([runs (listof text-run?)] [anchor position/c] [caret position/c])]
+  [struct text-content ([runs (listof text-run?)] [anchor position/c] [caret position/c] [length position/c])]
   [relation/c flat-contract?]
   [semantic-actions/c flat-contract?]
   [semantic-text/c flat-contract?]
@@ -69,15 +75,15 @@
 (define semantic-actions/c actions/c)
 (define semantic-text/c text/c)
 
-(struct semantics* (role name value states actions presents text relations live text-runs extras))
+(struct semantics* (role name value states actions presents text relations live text-runs text-bounds extras))
 (struct text-run (start text bounds) #:transparent)
-(struct text-content (runs anchor caret) #:transparent)
+(struct text-content (runs anchor caret length) #:transparent)
 
 (define (semantics #:role role #:name [name #f] #:value [value #f] #:states [states '()]
                    #:actions [actions (hasheq)] #:presents [presents #f] #:text [text #f]
-                   #:relations [relations (hasheq)] #:live [live #f] #:text-runs [text-runs #f]
+                   #:relations [relations (hasheq)] #:live [live #f] #:text-runs [text-runs #f] #:text-bounds [text-bounds #f]
                    #:extras [extras '()])
-  (semantics* role name value states (normalize-actions actions) presents text relations live text-runs extras))
+  (semantics* role name value states (normalize-actions actions) presents text relations live text-runs text-bounds extras))
 
 ;; One shape for actions: name -> procedure of one argument. A list's actions ignore the argument,
 ;; and one that is not enabled is not offered.
@@ -98,6 +104,7 @@
 (define semantics-relations semantics*-relations)
 (define semantics-live semantics*-live)
 (define semantics-text-runs semantics*-text-runs)
+(define semantics-text-bounds semantics*-text-bounds)
 (define semantics-extras semantics*-extras)
 
 ;; The text itself, asked for now.

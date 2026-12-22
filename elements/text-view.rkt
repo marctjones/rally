@@ -534,6 +534,20 @@
 
 ;; ---- what it means --------------------------------------------------------------------------------
 
+;; Where [from, to) of the text is drawn, a rectangle for each piece of a row in view; for from = to, the caret's place.
+(define (range-bounds el from to)
+  (define-values (f drawn) (shown el))
+  (define-values (tx _w) (text-column el))
+  (define x (- tx (text-view-state-scroll-x (or drawn (view el)))))
+  (define rows (rows-in-view el f))
+  (define (at r+y left width) (rect (+ x left) (cdr r+y) width (flow-row-height (car r+y))))
+  (cond
+    [(< from to)
+     (for*/list ([r+y (in-list rows)] [s (in-list (flow-spans f (car r+y) from to))]) (at r+y (car s) (cdr s)))]
+    [(for/last ([r+y (in-list rows)] #:when (<= (flow-row-start (car r+y)) from (flow-row-end (car r+y)))) r+y)
+     => (lambda (r+y) (list (at r+y (flow-caret-x f (car r+y) from) 0)))]
+    [else '()]))
+
 ;; Three things make up the text as assistive technology has it. The runs, caret and selection are of the document. What
 ;; is shown and is not in it, a hint, an image, an element, is a node under the view, whose text-range says where it stands.
 ;; An element is one by being a child; these are the others. One keeps its id while an edit moves it: its key is what it
@@ -567,7 +581,8 @@
                      (define r (car r+y)) (define a (flow-row-start r))
                      (text-run a (text-ref-string (text-flow-text f) a (let ([next (and (flow-row-last? r) (flow-row-after f r))]) (if next (flow-row-start next) (flow-row-end r))))
                                (rect tx (cdr r+y) (flow-row-width r) (flow-row-height r))))
-                   (min n (text-view-state-anchor (view el))) (min n (text-view-state-caret (view el)))))
+                   (min n (text-view-state-anchor (view el))) (min n (text-view-state-caret (view el))) n))
+   #:text-bounds (lambda (from to) (range-bounds el from to))
    #:actions
    (hasheq 'set-value (lambda (s) (text-view-select! el 0 (editor-state-length (text-view-document el))) (insert! (if (string? s) s "")))
            'replace-selection (lambda (s) (when (string? s) (insert! s)))

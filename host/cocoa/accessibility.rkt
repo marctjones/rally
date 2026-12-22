@@ -9,6 +9,10 @@
 ;; says with an announcement VoiceOver speaks. An action a client asks
 ;; for is handed to on-action, which queues it for the driver, which runs it as input would.
 ;;
+;; A node with text a person can move through (text-runs) is a proxy of a class of its own, which also answers for its
+;; characters, lines, caret, selection and where a range is on the screen (rally #180). Its whole text is read from the
+;; session when a client asks, never for a frame, and kept until the next update. Clients count UTF-16 units: ax-text.rkt.
+;;
 ;; AccessKit (design §9: the optional rally-accessibility package, one adapter per OS) would sit at
 ;; the same seam: its macOS adapter is driven by the same three view methods and the same updates.
 ;; This bridge is plain AppKit, so the spike needs no binary package.
@@ -18,15 +22,17 @@
 ;;   (ax-children b) (ax-focused b) (ax-hit b screen-point)   for the view's methods (atomic mode)
 ;;   (ax-node b id) (ax-proxy b id) (ax-root-id b) (ax-focus-id b)   for tests
 ;;   (ax-role-of role) -> the AX role string for a Rally role
-(require ffi/unsafe "ffi.rkt" "../../geom.rkt" "../../accessibility.rkt" "../../accessibility-bridge.rkt")
+;;   (text-changed? old new)   whether two text-contents are of different texts, for tests
+(require ffi/unsafe racket/list "ffi.rkt" "ax-text.rkt" "../../geom.rkt" "../../semantics.rkt" "../../accessibility.rkt" "../../accessibility-bridge.rkt")
 (provide make-ax-bridge ax-update! ax-detach! ax-children ax-focused ax-hit ax-node ax-proxy ax-root-id ax-focus-id
-         ax-role-of ax-press!)
+         ax-role-of text-changed?)
 
-(import-class NSAccessibilityElement NSMutableArray NSArray NSNumber NSMutableDictionary)
+(import-class NSAccessibilityElement NSMutableArray NSArray NSNumber NSMutableDictionary NSAttributedString)
 
 (define-appkit NSAccessibilityPostNotification (_fun _id _id -> _void))
 (define-appkit NSAccessibilityFocusedUIElementChangedNotification _id)
 (define-appkit NSAccessibilityValueChangedNotification _id)
+(define-appkit NSAccessibilitySelectedTextChangedNotification _id)
 (define-appkit NSAccessibilityLayoutChangedNotification _id)
 (define-appkit NSAccessibilityTitleChangedNotification _id)
 (define-appkit NSAccessibilityPostNotificationWithUserInfo (_fun _id _id _id -> _void))
@@ -58,14 +64,19 @@
           'splitter "AXSplitter" 'toolbar "AXToolbar" 'tooltip "AXHelpTag" 'slider "AXSlider"
           'grid "AXTable" 'cell "AXCell" 'column-header "AXCell" 'row-header "AXCell"))
 (define (ax-role-of role) (hash-ref roles role "AXGroup"))
+(define (role-of n)
+  (if (and (eq? (accessibility-node-role n) 'text-input) (memq 'multiline (accessibility-node-states n)))
+      "AXTextArea"
+      (ax-role-of (accessibility-node-role n))))
 
 ;; ---- the bridge -----------------------------------------------------------------------------------
 
-;; nodes: id -> accessibility-node (children as ids); parents: id -> parent id; proxies: id -> proxy
-(struct bridge (view on-action nodes parents proxies [root-id #:mutable] [focus-id #:mutable]))
+;; nodes: id -> accessibility-node (children as ids); parents: id -> parent id; proxies: id -> proxy; live: the last
+;; update's; texts: id -> (cons live-node ax-text), what clients asked about
+(struct bridge (view on-action nodes parents proxies [root-id #:mutable] [focus-id #:mutable] [live #:mutable] texts))
 
 (define (make-ax-bridge view on-action)
-  (bridge view on-action (make-hasheqv) (make-hasheqv) (make-hasheqv) #f #f))
+  (bridge view on-action (make-hasheqv) (make-hasheqv) (make-hasheqv) #f #f (lambda (id) #f) (make-hasheqv)))
 
 (define (ax-update! b u) (apply-update! b u))
 
@@ -86,6 +97,15 @@
       (and o (cons (accessibility-node-id n)
                    (not (and (equal? (accessibility-node-value o) (accessibility-node-value n))
                              (equal? (accessibility-node-states o) (accessibility-node-states n))))))))
+  ;; what happened to the texts: (list id changed? moved?)
+  (define texts
+    (for*/list ([n (in-list (accessibility-update-nodes u))]
+                [new (in-value (accessibility-node-content n))] #:when new
+                [o (in-value (hash-ref nodes (accessibility-node-id n) #f))]
+                [old (in-value (and o (accessibility-node-content o)))] #:when old)
+      (list (accessibility-node-id n) (text-changed? old new)
+            (not (and (= (text-content-anchor old) (text-content-anchor new)) (= (text-content-caret old) (text-content-caret new)))))))
+  (set-bridge-live! b (accessibility-update-live u))
   (define structure? (or (pair? (accessibility-update-removed u))
                          (for/or ([n (in-list (accessibility-update-nodes u))])
                            (define o (hash-ref nodes (accessibility-node-id n) #f))
@@ -97,6 +117,7 @@
   (for ([id (in-list (accessibility-update-removed u))])
     (hash-remove! nodes id)
     (hash-remove! (bridge-parents b) id)
+    (hash-remove! (bridge-texts b) id)
     (define p (hash-ref (bridge-proxies b) id #f))
     (when p (set-ivar! p bridge #f) (hash-remove! (bridge-proxies b) id) (release p)))
   (set-bridge-root-id! b (accessibility-update-root u))
@@ -105,6 +126,11 @@
   (with-autorelease
     (for ([c (in-list old-values)] #:when (and c (cdr c)))
       (NSAccessibilityPostNotification (ax-proxy b (car c)) NSAccessibilityValueChangedNotification))
+    (for ([t (in-list texts)])
+      (define p (ax-proxy b (first t)))
+      (when (and (second t) (not (assv (first t) (filter (lambda (c) (and c (cdr c))) old-values))))
+        (NSAccessibilityPostNotification p NSAccessibilityValueChangedNotification))
+      (when (or (second t) (third t)) (NSAccessibilityPostNotification p NSAccessibilitySelectedTextChangedNotification)))
     (when structure? (NSAccessibilityPostNotification (bridge-view b) NSAccessibilityLayoutChangedNotification))
     (when (and focus-changed? (bridge-focus-id b) (ax-node b (bridge-focus-id b)))
       (NSAccessibilityPostNotification (ax-proxy b (bridge-focus-id b)) NSAccessibilityFocusedUIElementChangedNotification))
@@ -113,7 +139,7 @@
 ;; The proxy for a node id, made the first time it is asked for.
 (define (ax-proxy b id)
   (or (hash-ref (bridge-proxies b) id #f)
-      (let ([p (tell (tell RallyAXElement alloc) init)])
+      (let ([p (tell (tell (if (text-node? (ax-node b id)) RallyAXText RallyAXElement) alloc) init)])
         (set-ivar! p bridge b)
         (set-ivar! p node-id id)
         (hash-set! (bridge-proxies b) id p)
@@ -156,8 +182,80 @@
         (or (loop (accessibility-node-children (ax-node b id))) id))))
   (and found (ax-proxy b found)))
 
-;; An action a client asks for, handed to the driver.
-(define (ax-press! b id action) (when b ((bridge-on-action b) id action #f)))
+(define (ax-ask! b id action [arg #f]) (when b ((bridge-on-action b) id action arg)))
+
+;; ---- text -----------------------------------------------------------------------------------------
+
+(define (text-node? n) (and n (accessibility-node-content n) #t))
+
+;; Whether the text itself changed, not only which part of it is in view: its length, or a character that both show.
+(define (text-changed? old new)
+  (define (runs c) (sort (text-content-runs c) < #:key text-run-start))
+  (or (not (= (text-content-length old) (text-content-length new)))
+      (for*/or ([a (in-list (runs old))] [b (in-list (runs new))])
+        (define a0 (text-run-start a)) (define b0 (text-run-start b))
+        (define from (max a0 b0))
+        (define to (min (+ a0 (string-length (text-run-text a))) (+ b0 (string-length (text-run-text b)))))
+        (and (< from to)
+             (not (string=? (substring (text-run-text a) (- from a0) (- to a0)) (substring (text-run-text b) (- from b0) (- to b0))))))))
+
+;; What a proxy's node says of its text now: an ax-text, its content and its live node, or #f #f #f.
+(define (text-of self)
+  (define b (get-ivar self bridge)) (define id (get-ivar self node-id))
+  (define n (and b ((bridge-live b) id)))
+  (define c (and n (accessibility-node-read-content n)))
+  (define kept (and c (hash-ref (bridge-texts b) id #f)))
+  (cond [(not c) (values #f #f #f)]
+        [(and kept (eq? (car kept) n)) (values (cdr kept) c n)]
+        [else (define t (make-ax-text (accessibility-node-read-text n) (text-content-runs c)))
+              (hash-set! (bridge-texts b) id (cons n t))
+              (values t c n)]))
+
+(define no-range (make-NSRange NSNotFound 0))
+(define (range t from to) (let ([a (char->unit t from)]) (make-NSRange a (- (char->unit t to) a))))
+;; -> a range's ends as characters
+(define (range-ends t r)
+  (define at (NSRange-location r))
+  (define a (unit->char t at))
+  (values a (max a (unit->char t (+ at (NSRange-length r))))))
+(define (selected c) (values (min (text-content-anchor c) (text-content-caret c)) (max (text-content-anchor c) (text-content-caret c))))
+(define (string-in t from to) (substring (ax-text-string t) from to))
+(define (visible c)
+  (define rs (text-content-runs c))
+  (if (null? rs) (values 0 0)
+      (values (apply min (map text-run-start rs)) (apply max (map (lambda (r) (+ (text-run-start r) (string-length (text-run-text r)))) rs)))))
+
+;; The rectangle on the screen that holds [from, to) of n's text, or #f when none of it is in view.
+(define (range-frame b n from to)
+  (define f (accessibility-node-text-bounds n))
+  (define rs (if f (f from to) '()))
+  (and (pair? rs)
+       (let* ([x (apply min (map rect-x rs))] [y (apply min (map rect-y rs))]
+              [right (apply max (map (lambda (r) (+ (rect-x r) (rect-w r))) rs))]
+              [bottom (apply max (map (lambda (r) (+ (rect-y r) (rect-h r))) rs))])
+         (screen-rect b (rect x y (max 1 (- right x)) (- bottom y))))))
+
+;; The character drawn at a point on the screen: in the row at its height, the one whose place holds it, else the
+;; row's last.
+(define (char-at b n c p)
+  (define view (bridge-view b))
+  (define win (tell view window))
+  (define q (tell #:type _NSPoint view convertPoint: #:type _NSPoint
+                  (if win (tell #:type _NSPoint win convertPointFromScreen: #:type _NSPoint p) p) fromView: #f))
+  (define-values (x y) (values (NSPoint-x q) (NSPoint-y q)))
+  (define f (accessibility-node-text-bounds n))
+  (define top (rect-y (accessibility-node-bounds n)))
+  (define row (for/first ([r (in-list (text-content-runs c))]
+                          #:when (let ([b (text-run-bounds r)]) (and b (<= (+ top (rect-y b)) y) (< y (+ top (rect-y b) (rect-h b))))))
+                r))
+  (and row f
+       (let* ([from (text-run-start row)] [to (+ from (string-length (text-run-text row)))])
+         (or (for/first ([i (in-range from to)]
+                         #:when (for/or ([r (in-list (f i (add1 i)))])
+                                  (and (<= (rect-y r) y) (< y (+ (rect-y r) (rect-h r)))
+                                       (<= (rect-x r) x) (< x (+ (rect-x r) (rect-w r))))))
+               i)
+             (max from (sub1 to))))))
 
 ;; ---- the proxy ------------------------------------------------------------------------------------
 
@@ -166,7 +264,7 @@
 (define-callback-class RallyAXElement NSAccessibilityElement
   [bridge node-id]
   [-a _NSString (accessibilityRole)
-      (guarded "AXGroup" (let ([n (node-of self)]) (if n (ax-role-of (accessibility-node-role n)) "AXGroup")))]
+      (guarded "AXGroup" (let ([n (node-of self)]) (if n (role-of n) "AXGroup")))]
   [-a _NSString (accessibilityLabel)
       (guarded "" (let ([n (node-of self)]) (or (and n (accessibility-node-name n)) "")))]
   [-a _id (accessibilityValue)
@@ -208,6 +306,62 @@
         (define n (node-of self))
         (define acts (if n (accessibility-node-actions n) '()))
         (define a (cond [(memq 'press acts) 'press] [(memq 'toggle acts) 'toggle] [else #f]))
-        (and a (begin (ax-press! (get-ivar self bridge) (get-ivar self node-id) a) #t)))]
+        (and a (begin (ax-ask! (get-ivar self bridge) (get-ivar self node-id) a) #t)))]
   [-a _void (setAccessibilityFocused: [_BOOL on?])
-      (guarded (void) (when on? (ax-press! (get-ivar self bridge) (get-ivar self node-id) 'focus)))])
+      (guarded (void) (when on? (ax-ask! (get-ivar self bridge) (get-ivar self node-id) 'focus)))])
+
+;; A proxy's answers about its text. Ranges are in UTF-16 units of the whole text.
+(define-syntax-rule (with-text self default (t c n) body ...)
+  (let-values ([(t c n) (text-of self)]) (if t (let () body ...) default)))
+(define zero-rect (make-NSRect (make-NSPoint 0.0 0.0) (make-NSSize 0.0 0.0)))
+(define-callback-class RallyAXText RallyAXElement
+  []
+  [-a _NSString (accessibilityValue) (guarded #f (with-text self #f (t c n) (ax-text-string t)))]
+  [-a _NSInteger (accessibilityNumberOfCharacters)
+      (guarded 0 (with-text self 0 (t c n) (char->unit t (string-length (ax-text-string t)))))]
+  [-a _NSRange (accessibilityVisibleCharacterRange)
+      (guarded no-range (with-text self no-range (t c n) (define-values (from to) (visible c)) (range t from to)))]
+  [-a _NSString (accessibilitySelectedText)
+      (guarded "" (with-text self "" (t c n) (define-values (from to) (selected c)) (string-in t from to)))]
+  [-a _NSRange (accessibilitySelectedTextRange)
+      (guarded no-range (with-text self no-range (t c n) (define-values (from to) (selected c)) (range t from to)))]
+  [-a _NSInteger (accessibilityInsertionPointLineNumber) (guarded 0 (with-text self 0 (t c n) (line-at t (text-content-caret c))))]
+  [-a _NSInteger (accessibilityLineForIndex: [_NSInteger i])
+      (guarded 0 (with-text self 0 (t c n) (line-at t (unit->char t (max 0 i)))))]
+  [-a _NSRange (accessibilityRangeForLine: [_NSInteger k])
+      (guarded no-range (with-text self no-range (t c n)
+        (define-values (from to) (if (>= k 0) (line-range t k) (values #f #f)))
+        (if from (range t from to) no-range)))]
+  [-a _NSRange (accessibilityRangeForIndex: [_NSInteger i])
+      (guarded no-range (with-text self no-range (t c n) (define-values (from to) (cluster-range t (unit->char t (max 0 i)))) (range t from to)))]
+  [-a _NSRange (accessibilityStyleRangeForIndex: [_NSInteger i])
+      (guarded no-range (with-text self no-range (t c n) (range t 0 (string-length (ax-text-string t)))))]
+  [-a _NSRange (accessibilityRangeForPosition: [_NSPoint p])
+      (guarded no-range (with-text self no-range (t c n)
+        (define i (char-at (get-ivar self bridge) n c p))
+        (cond [i (define-values (from to) (cluster-range t i)) (range t from to)] [else no-range])))]
+  [-a _NSString (accessibilityStringForRange: [_NSRange r])
+      (guarded #f (with-text self #f (t c n) (define-values (from to) (range-ends t r)) (string-in t from to)))]
+  [-a _id (accessibilityAttributedStringForRange: [_NSRange r])
+      (guarded #f (with-text self #f (t c n)
+        (define-values (from to) (range-ends t r))
+        (define a (tell (tell NSAttributedString alloc) initWithString: #:type _NSString (string-in t from to)))
+        (tellv a autorelease) a))]
+  [-a _NSRect (accessibilityFrameForRange: [_NSRange r])
+      (guarded zero-rect (with-text self zero-rect (t c n)
+        (define-values (from to) (range-ends t r))
+        (or (range-frame (get-ivar self bridge) n from to) zero-rect)))]
+  ;; what a client changes, which the driver does as an edit or a move of the caret
+  [-a _void (setAccessibilitySelectedTextRange: [_NSRange r])
+      (guarded (void) (with-text self (void) (t c n)
+        (define-values (from to) (range-ends t r))
+        (ax-ask! (get-ivar self bridge) (get-ivar self node-id) 'set-selection (cons from to))))]
+  [-a _void (setAccessibilitySelectedText: [_id s])
+      (guarded (void) (ax-ask! (get-ivar self bridge) (get-ivar self node-id) 'replace-selection (or (ns->string s) "")))]
+  [-a _void (setAccessibilityValue: [_id s])
+      (guarded (void) (ax-ask! (get-ivar self bridge) (get-ivar self node-id) 'set-value (or (ns->string s) "")))]
+  [-a _BOOL (isAccessibilitySelectorAllowed: [_SEL sel])
+      (guarded #t
+        (if (or (ptr-equal? sel (selector setAccessibilityValue:)) (ptr-equal? sel (selector setAccessibilitySelectedText:)))
+            (not (or (has? (node-of self) 'read-only) (has? (node-of self) 'disabled)))
+            (super-tell #:type _BOOL isAccessibilitySelectorAllowed: #:type _SEL sel)))])
