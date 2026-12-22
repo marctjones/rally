@@ -12,7 +12,7 @@
 ;; those for a whole subtree, are the data grid's own (base.rkt's #:wraps?); the rest are the grid-view's. The bar follows
 ;; the grid's source, revision and selection, whoever changes them: a new #:revision, as grid-view takes,
 ;; says that the data changed. It keeps line breaks (they show as symbols), so editing a cell there never changes text it did not touch.
-(require racket/contract/base "../private/element.rkt" "../layout.rkt" "../root.rkt" "../input.rkt"
+(require racket/contract/base "../private/element.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" (only-in "../words.rkt" word)
          "../grid-source.rkt" "../elements/grid-view.rkt" "../elements/text-field.rkt" "../elements/text.rkt"
          "base.rkt")
 (provide data-grid
@@ -25,7 +25,6 @@
 (define (data-grid-cell-bar dg) (vector-ref (hash-ref (element-data dg) 'data-grid) 1))
 (define (data-grid-name dg) (vector-ref (hash-ref (element-data dg) 'data-grid) 2))
 
-(define (root-of el) (let ([o (element-owner (element-root el))]) (and o (o 'root))))
 
 ;; The bar shows the draft while there is one, else the active cell's text.
 (define (sync-bar! dg)
@@ -49,13 +48,13 @@
       (define gv
         (pass grid-view #:grow 1
               #:on-draft (lambda (t) (when (dg) (sync-bar! (dg))) (when on-draft (on-draft t)))))
-      (define (back-to-grid!) (let ([r (root-of gv)]) (when r (root-focus! r gv))))
+      (define (back-to-grid!) (let ([r (element-root-of gv)]) (when r (root-focus! r gv))))
       (define bar?
         (hash-ref opts '#:cell-bar? #t))
       (define name (text "" #:width 56 #:style-class 'secondary))
       (define bar
         (and bar?
-             (text-field "" #:grow 1 #:line-breaks 'keep #:name "Cell contents"
+             (text-field "" #:grow 1 #:line-breaks 'keep #:name (word 'cell-contents)
                          #:on-change (lambda (t) (grid-view-set-draft! gv t))
                          #:on-enter (lambda (t)
                                       (when (grid-view-set-draft! gv t) (grid-view-commit! gv))

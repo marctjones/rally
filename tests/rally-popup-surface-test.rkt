@@ -3,7 +3,7 @@
 ;; one, where it goes, what is painted in it and in the window, that the pointer over it is the window's, and when it closes.
 (require rackunit racket/list racket/class
          "../action.rkt" "../signal.rkt" "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
-         "../controls/simple.rkt" "../controls/menu.rkt" "../controls/choice.rkt" "../elements/popup.rkt" "../elements/text.rkt" "../elements/signal-view.rkt"
+         "../controls/simple.rkt" "../controls/menu.rkt" "../controls/choice.rkt" "../elements/popup.rkt" "../elements/text-field.rkt" "../elements/text.rkt" "../elements/signal-view.rkt"
          "../theme/default.rkt"
          "../host/native/backend.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt")
 
@@ -172,6 +172,25 @@
   (define-values (b ctl nw h p) (opened))
   (native-window-close! nw)
   (check-equal? (ctl 'popups h) '()))
+
+(test-case "suggestions past the edge leave the focus in the field, take a press, and close when the person turns away (#214)"
+  (define picked 0)
+  (define rows (column #:width 150 #:height 200 (button "First" #:action (lambda () (set! picked (add1 picked))))))
+  (define list-popup (popup #:kind 'suggestions #:open? #t rows))
+  (define field (text-field "a"))
+  (define-values (b ctl nw h) (fixture (column #:padding 8 (row field list-popup))))
+  (define r (native-window-root nw))
+  (root-focus! r field) (drain! b)
+  (check-equal? (length (ctl 'popups h)) 1)
+  (define at (bounds-of rows))
+  (click! b ctl h (+ (car at) 20) (+ (cadr at) 10))
+  (check-equal? picked 1)
+  (check-eq? (root-focused r) field)
+  (check-equal? (length (ctl 'popups h)) 1)
+  (ctl 'post! (host-popups-dismissed h)) (drain! b)
+  (check-equal? (ctl 'popups h) '())
+  (check-false (popup-shown? list-popup))
+  (native-window-close! nw))
 
 (test-case "a modal window closes its owner's menus"
   (define-values (b ctl nw h p) (opened))

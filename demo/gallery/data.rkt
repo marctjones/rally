@@ -4,7 +4,7 @@
 (require racket/contract/base racket/list racket/string
          "page.rkt" "../../element.rkt" "../../geom.rkt" "../../signal.rkt" "../../layout.rkt" "../../item-source.rkt" "../../items.rkt" "../../elements/button.rkt" "../../elements/text.rkt" "../../grid-source.rkt" "../../root.rkt"
          "../../controls/simple.rkt" "../../controls/tree.rkt" "../../controls/data-grid.rkt"
-         "../../elements/list-view.rkt" "../../elements/grid-view.rkt" "../../elements/text-field.rkt" "../../host/headless.rkt")
+         "../../elements/list-view.rkt" "../../drag.rkt" "../../elements/grid-view.rkt" "../../elements/text-field.rkt" "../../host/headless.rkt")
 (provide (contract-out [data-pages (listof page?)]))
 
 (define (count-text n) (regexp-replaces (number->string n) '([#px"(\\d)(\\d{3})$" "\\1,\\2"] [#px"(\\d)(\\d{3}),(\\d{3})$" "\\1,\\2,\\3"])))
@@ -25,20 +25,22 @@
   (define query (signal ""))
   (define chosen (signal #f))
   (define opened (signal #f))
-  (define found
+  ;; What other toolkits call a filter model: the people a search keeps, as items that follow the search. The list
+  ;; is told what left and what came, so it keeps its selection and its place.
+  (define keep?
     (signal-map (lambda (q)
                   (define rx (regexp (string-append "(?i:" (regexp-quote q) ")")))
-                  (if (string=? q "") people (for/vector ([p (in-vector people)] #:when (regexp-match? rx (person-name p))) p)))
-                query #:equal? eq?))
-  (define source
-    (signal-map (lambda (ps) (list-source ps #:key person-number #:label person-name
-                                          #:cells (lambda (p) (list (person-city p) (number->string (person-number p))))))
-                found #:equal? eq?))
+                  (if (string=? q "") (lambda (p) #t) (lambda (p) (regexp-match? rx (person-name p)))))
+                query))
+  (define found (items-filter keep? people))
+  (define source (list-source found #:key person-number #:label person-name
+                              #:cells (lambda (p) (list (person-city p) (number->string (person-number p))))))
   (column #:gap 8 #:grow 1
           (row #:gap 8 #:align 'center
                (text-field query #:key 'filter #:name "Filter" #:placeholder "Filter by name" #:width 240
                            #:on-change (lambda (s) (signal-set! query s)))
-               (text (signal-map (lambda (ps) (string-append (count-text (vector-length ps)) " rows")) found) #:key 'count #:style-class 'secondary)
+               (text (signal-map (lambda (_) (string-append (count-text (items-count found)) " rows")) (items-revision found))
+                     #:key 'count #:style-class 'secondary)
                (text (signal-map (lambda (p o)
                                    (cond [o (format "Opened ~a" (person-name o))]
                                          [p (format "~a, ~a" (person-name p) (person-city p))]
@@ -91,7 +93,7 @@
                   (expect "a match" (string-suffix? (person-name (source-row-item (rows-ref rows 0))) "Turing") #t)
                   (type! hl "zz")
                   (expect "none" (said el 'count) "0 rows"))))
-        #:gaps (list (gap 218 "Several rows chosen at once") (gap 219 "Sorting by a press on a heading") (gap 138 "Rows of different heights") (gap 137 "Rows made of any elements") (gap 153 "Rows that arrive over time"))))
+        #:gaps (list (gap 218 "Several rows chosen at once") (gap 219 "Sorting by a press on a heading") (gap 138 "Rows of different heights") (gap 153 "Rows that arrive over time"))))
 
 ;; ---- trees ------------------------------------------------------------------------------------------
 
@@ -142,7 +144,7 @@
                   (define b (element-absolute-bounds t)) (define r0 (list-view-row-rect t 1))
                   (headless-click! hl (+ (rect-x b) 13) (+ (rect-y b) (rect-y r0) (/ (rect-h r0) 2)))
                   (expect "open" (rows-count (list-view-rows t)) 23))))
-        #:gaps (list (gap 153 "Branches that load over time") (gap 137 "Rows made of any elements"))))
+        #:gaps (list (gap 153 "Branches that load over time") )))
 
 ;; ---- the data grid ----------------------------------------------------------------------------------
 
@@ -238,11 +240,19 @@
                (text (signal-map (lambda (n) (string-append (count-text n) " tasks")) count) #:key 'count #:style-class 'secondary))
           (list-view #:key 'tasks #:grow 1 #:name "Tasks" #:row-height 36
                      #:source (list-source tasks #:key task-number #:label task-title)
-                     #:row task-row)))
+                     #:row task-row
+                     ;; a task is put in another place by dragging it: the list says which row the drop is at
+                     ;; and whether before or after it; a drop on a row is refused, so it goes to the nearer edge
+                     #:drag-row (lambda (t) (drag (drag-data #:value t #:text (task-title t)) #:actions '(move) #:within-window? #t))
+                     #:drop-row (row-drop #:over (lambda (e t place) (and (task? (drag-data-value (drop-event-data e))) (not (eq? place 'on)) 'move))
+                                          #:on-drop (lambda (e action t place)
+                                                      (define from (where (drag-data-value (drop-event-data e))))
+                                                      (define to (+ (where t) (if (eq? place 'after) 1 0)))
+                                                      (when from (items-move! tasks from (if (< from to) (sub1 to) to))))))))
 
 (define rows-page
   (page 'rows "Rows as views" #:icon 'navigation
-        #:about "A row can hold any elements: here a checkbox, a text and a button. The list follows its data as tasks come and go."
+        #:about "A row can hold any elements: here a checkbox, a text and a button. The list follows its data as tasks come and go. Drag a task to put it elsewhere."
         #:view rows-view
         #:checks
         (list
@@ -257,6 +267,16 @@
                   (define-values (rx ry) (middle (part (last (element-children l)) 'remove)))
                   (headless-click! hl rx ry)
                   (expect "three again" (said el 'count) "3 tasks")))
+         (check "a task dragged below another goes after it"
+                (lambda (hl el)
+                  (define l (part el 'tasks))
+                  (define (titles) (for/list ([r (in-list (element-children l))]) (property (second (element-children r)) 'text)))
+                  (define first-title (first (titles)))
+                  (define b (element-absolute-bounds l))
+                  (define x (+ (rect-x b) 120))
+                  (headless-down! hl x (+ (rect-y b) 18)) (headless-move! hl (+ x 10) (+ (rect-y b) 18))
+                  (headless-move! hl x (+ (rect-y b) 36 30)) (headless-up! hl x (+ (rect-y b) 36 30))
+                  (expect "second now" (second (titles)) first-title)))
          (check "a row's checkbox changes its task, and the row's element stays"
                 (lambda (hl el)
                   (define l (part el 'tasks))

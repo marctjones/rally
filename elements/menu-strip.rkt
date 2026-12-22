@@ -27,7 +27,7 @@
 ;; Element style 'menu-strip: the band's 'background and 'border (its bottom line), parts 'hover
 ;; and 'open for a title's highlight.
 (require racket/contract/base racket/list racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt"
-         "../layout.rkt" "../root.rkt" "../input.rkt" "../accessibility.rkt" "../menu-bar.rkt"
+         "../layout.rkt" "../root.rkt" "../input.rkt" "../accessibility.rkt" "../menu-bar.rkt" (only-in "../words.rkt" word)
          (only-in "../look.rkt" text-size draw-label! label-layout) (only-in "../text-layout.rkt" text-layout-selection) "../controls/base.rkt"
          (only-in "../controls/menu.rkt" menu menu-item menu-item? menu-item-enabled? menu-entries menu-set-entries!
                   menu-close-submenu!)
@@ -63,7 +63,7 @@
 ;; What the element that had the focus before the bar took it does with the editing commands now. Kept while a
 ;; menu is open, when the focus is the menu's.
 (define (edits-now el)
-  (define r (root-of el))
+  (define r (element-root-of el))
   (or (data el 'edits)
       (if r (root-edits r #:from (data el 'return-focus)) (hasheq))))
 
@@ -117,11 +117,10 @@
 (define (menu-strip-open-index el) (data el 'open))
 (define (menu-strip-active-index el) (data el 'active))
 (define (menu-strip-open-menu el) (data el 'menu))
-(define (root-of el) (let ([o (element-owner (element-root el))]) (and o (o 'root))))
 (define (changed! el) (invalidate! el '(paint accessibility)))
 
 (define (close-menu! el)
-  (define p (data el 'popup)) (define m (data el 'menu)) (define r (root-of el))
+  (define p (data el 'popup)) (define m (data el 'menu)) (define r (element-root-of el))
   (data! el 'open #f) (data! el 'popup #f) (data! el 'menu #f)
   (when m (menu-close-submenu! m))
   (data! el 'edits #f)
@@ -174,7 +173,7 @@
 
 ;; The bar takes the focus, the keyboard on the first title (or i).
 (define (enter! el [i 0])
-  (define r (root-of el))
+  (define r (element-root-of el))
   (when (and r (pair? (menus el)))
     (unless (data el 'active)
       (define f (root-focused r))
@@ -186,15 +185,14 @@
 
 ;; The bar gives the focus back to what had it.
 (define (leave! el)
-  (define r (root-of el)) (define back (data el 'return-focus))
+  (define r (element-root-of el)) (define back (data el 'return-focus))
   (define had? (data el 'active))
   (data! el 'active #f) (data! el 'underline? #f) (data! el 'return-focus #f)
   (changed! el)
   (when (and r had?)
     (define f (root-focused r))
     (when (or (not f) (eq? f el))
-      (root-focus! r (and back (element-root-of? r back) back)))))
-(define (element-root-of? r el) (eq? (element-root el) (root-element r)))
+      (root-focus! r (and back (eq? (element-root-of back) r) back)))))
 
 (define (toggle! el)
   (cond [(or (data el 'active) (data el 'open)) (close-menu! el) (leave! el)]
@@ -242,7 +240,7 @@
          [(shortcut-command el key mods)
           => (lambda (c)
                (when (or (data el 'open) (data el 'active)) (close-menu! el) (leave! el))
-               (root-perform! (root-of el) (menu-command*-action c))
+               (root-perform! (element-root-of el) (menu-command*-action c))
                #t)]
          [else #f])])))
 
@@ -376,7 +374,7 @@
   ;; a stop for the keyboard only while the bar is in use (Alt, F10), never in the Tab order
   #:focusable? (lambda (el) (and (data el 'active) #t))
   #:role 'menu-bar
-  #:semantics (lambda (el) (semantics #:role 'menu-bar #:name "Menu bar"))
+  #:semantics (lambda (el) (semantics #:role 'menu-bar #:name (word 'menu-bar)))
   #:rows a11y-titles
   #:active-row (lambda (el) (and (not (data el 'open)) (data el 'active))))
 
@@ -389,7 +387,7 @@
 (define (frame-layout el c)
   (define s (strip-of el)) (define k (menu-bar-frame-content el))
   ;; the bar's keys come first in whichever root the frame is in
-  (define r (let ([o (element-owner el)]) (and o (o 'root))))
+  (define r (element-root-of el))
   (when (and r (not (eq? (data el 'hooked) r)))
     (data! el 'hooked r)
     (root-add-key-hook! r (key-hook s)))

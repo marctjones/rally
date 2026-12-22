@@ -519,10 +519,10 @@ them. Names follow the glossary adopted 2026-12-20.
 | `dock`, `dock-tab` | `elements/dock.rkt` | panes in splits, tab groups and side panels, from a layout value (section 11, C2) |
 | `tooltip` | `tooltip.rkt` | the root's tooltip box (layer 2, so the root can make one) |
 
-Not built, each with an issue: a number field (#212), a dialog inside the window (#215), a wrapping panel (#216),
+Not built, each with an issue: a dialog inside the window (#215), a wrapping panel (#216),
 wrapping labels (#217), choosing several rows and sorting by a heading in a list (#218, #219), and a link (#220).
 Controls: checkbox, switch and radio group
-(`controls/simple.rkt`), icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
+(`controls/simple.rkt`), number field, combo box, record form, icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
 (`controls/data-view.rkt`, `controls/place-view.rkt`; section 11, C3).
 
 Data views read protocols that hold no view state. The data is `items.rkt`'s `gen:items` (#137), a `racket/generic`
@@ -532,10 +532,23 @@ removes, moves and updates after a revision, or `#f` for "read it all again". A 
 while it is in a root, which asks for a frame, and the frame asks what changed, once, however many changes there
 were. So no change is lost or seen half-made, a source keeps no view alive, and a source filled from another thread
 has only to post to the signal. Methods have fallbacks, so more can be added (a count not yet known and cancelling,
-#153). `mutable-items` is the one Rally provides, a treelist with a log of its last changes. `item-source.rkt`
+#153). `mutable-items` is the one Rally provides, a treelist with a log of its last changes. `items-filter`, `items-sort` and
+`items-map` (#255) are items made from other items: each keeps what it needs to read a row in O(1) (the kept
+positions, the order and the keys), translates its source's changes into its own when asked (an insert the filter
+drops is no change, a changed sort key is a move), and takes its predicate or order as a signal, so a search field
+or a column heading changes a list without resetting it. The source tells several changes at once and can only be
+read as it is at last, so a translator asks `items-index-after` where a changed item ended up. `item-source.rkt`
 (`list-source`, `tree-source`) says what a row tells of an item, as closures; its data is any items, read where it
 is. The list view brings a flat list's rows up to date by what changed: the row at the top stays there and the
-selected row is found where it went, at the cost of a page of rows. A tree's rows are walked again.
+selected row is found where it went, at the cost of a page of rows. A tree's rows are walked again. When the data
+says "read it all again" the list looks for the row that was at its top by its key and stays at it.
+
+Dragging rows (#247) is the application's to decide and the list's to locate. `#:drag-row` is asked what the
+row a press began on drags; `#:drop-row` is a `row-drop` whose `over` is asked whether a drop may go before, on
+or after a row, the list trying the likeliest place first and the others when that is refused, so one question
+serves a list that is put in order (no drop on a row) and a tree of folders (only on a row). The list draws the
+line or the frame and opens a closed branch a drag rests on. It moves no data itself: the drop handler changes
+the items, and the list follows as for any change.
 `grid-source.rkt` gives cells, labels, kinds and editability, and immutable
 `grid-selection` and `cell-edit` values the view reports; it is to move to the same items (#110). A list's `#:row (item selected?)` gives a row's element (#137): the
 list makes the rows in view its children in its layout, keeps each under its row's key while the row shows, the item
@@ -548,8 +561,40 @@ back or its element is made again, which an element's id would not be; its name,
 source and the list, the same for a row the list draws and one an element shows, so type-ahead, Find and a screen
 reader agree. The element's plain texts are left out, since the name already says them; a button or a field in the
 row is a real node under the row, focused and pressed as anywhere. Planned: choosing several rows
-(#218); rows of varying height (#138); rows that arrive over time (#153);
-`#:format`, `#:parse` and `#:validate` on `text-field` and a `record-form` helper (#139).
+(#218); rows of varying height (#138); rows that arrive over time (#153).
+
+### Forms without two-way binding (#139)
+
+A `text-field` holds a value of any kind: `#:format` gives a value's text, `#:parse` a text's value or `(invalid message)`,
+and `#:validate` says what is wrong with a value, or `#f`. The value goes one way, from the application to the field, and
+`on-change` reports only values that parse and pass, so an application's state is never half typed.
+
+- The field remembers which value its text stands for. The text stays as typed for as long as that is its value; another
+  value from outside replaces it, and leaving the field turns it into the value's own text without reporting anything.
+- A wrong text is not called wrong while it is first typed. The problem shows when the field is left or Enter is pressed, or by
+  `text-field-check!`, and goes at the keystroke that puts it right. Showing means the state `'invalid` for the theme,
+  `on-problem`, and AccessKit's `invalid` and `description` (`accessibilityHelp` on macOS).
+- `record-form` (`controls/record-form.rkt`) is a list of fields over an immutable record: a label, a getter, a functional
+  setter and an entry that makes the control. `record-field` writes getter and setter with `struct-copy`. It reports a whole new
+  record. A new kind of entry is a `form-entry`, a function, so the form knows no list of control types.
+
+### Behaviours (#143)
+
+Element types do not inherit. What several of them do with an event is a function in `behavior.rkt` (layer 3) that an
+`#:on-event` composes: `press-behavior`, `hold-behavior`, `roving-behavior`, `type-ahead-behavior`. A behaviour answers whether it
+used the event, keeps what it needs between events in the element's data, and draws nothing. The button, the lists, the dock's
+tabs and the stepper use them, so a type of an application's own acts as they do. A number field (`controls/number-field.rkt`,
+#212) is a text field with `#:on-step` and a `stepper` beside it.
+
+### Suggestions (#214)
+
+The list under a field that is typed in is a popup of the kind `'suggestions` (section 8's table of kinds is in `root.rkt`), and the
+field is told of it: `#:suggestions` is the `list-view` that the popup shows. That one property gives the rest. While the list is
+open the field hands it Up, Down, the paging keys and, when a row is chosen, Return, so what a key does in a list is written
+once; the field is `expanded` and `controls` the list; and its `#:active-row` is `(focus-in list)`, so assistive technology is
+told the focus is on the list's row while the keys are, and on the field while it is typed in. `controls/combo-box.rkt` puts the
+two together: what is typed, whether the list was asked for, and the choices are signals, and what the list shows and whether it
+is open follow from them, so choices that arrive late open it by themselves.
 
 ## 9. Hosts
 
@@ -608,15 +653,29 @@ tells no position, so x and y are `#f` on GTK. An owned window closes with its o
 OS is told too (`EnableWindow`, GTK's `modal` in a window group of the two), but no host runs a loop for it, so nothing
 else stops.
 
+**Popups past the window's edge** (#253). A menu, a list or a tooltip is an overlay of its window's root wherever it shows, and its
+place is in the window's points, which may lie outside the window. So hits, focus, themes, accessibility and dismissal have one
+rule each. Only two things differ: who places it, and where it is painted. When it does not fit in the window on its own side of its
+anchor, or is above another that did not, the root asks its `popup-host` (`root.rkt`), which the driver makes from the backend's
+`popup-surfaces`: a borderless panel on macOS, a `GtkPopover` without its look on GTK. The system places it, since on Wayland only
+the compositor can, and the root takes the answer. It gets a frame of its own, transparent at the round corners, and the
+pointer over it is posted as the window's, shifted by its place. One that has a surface keeps it until it closes, so it does not
+jump. The rest stay in the window, which is cheaper and is all there is on Windows (#295) and in a headless window.
+A person who turns to the title bar or to another window, or a modal window that opens, closes them (`root-dismiss-overlays!`).
+
+An overlay is as wide as its content's natural width, at most the room there is: content that takes all it is offered would be as
+wide as the display. A menu that fits its window stays in it even where the window itself hangs off the display.
+
 **Frame pacing.** `host/native/frame-clock.rkt` decides when a window that asked for a frame gets it: the first after a pause at
 once, the next at the display's tick, or after 100 ms when the display does not tick. On Windows an OS thread waits for the compositor
-(`DwmFlush`) and posts the tick as a message; Cocoa does not use the clock yet (#74).
+(`DwmFlush`) and posts the tick as a message. On macOS each window has a clock, and a display link of its view, which follows the
+display the window is on and is paused while no frame is wanted (macOS 14 and later; before, the clock goes by time) (#74).
 
 **Dialogs on Windows** are calls that return when the person has answered, so each runs on an OS thread of its own, which makes
 only foreign calls and posts a message at its end (`host/win32/dialogs.rkt`). Its COM calls, for the folder dialog, go through
 `host/win32/com.rkt`: `ffi/unsafe/com` keeps objects with custodians, which such a thread has not.
 
-Known gaps: frame pacing on Cocoa (#74); the Windows loops, dialogs and pacing above have not run on a Windows machine since they
+Known gaps: the Windows loops, dialogs and pacing above have not run on a Windows machine since they
 were rewritten (#54).
 
 **Packaged programs.** A program that uses Rally is packaged with `raco exe` and `raco distribute`
@@ -727,6 +786,10 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
 - `#:keys` maps keys to actions; a context menu is a list of actions; the menu bar data in `menu-bar.rkt` is
   built from actions. Done when the menu bar, a toolbar and a context menu in one test come from one list of
   actions on every host.
+- A text field and a text view have a context menu of their own (#254, `edit-menu.rkt`): the standard editing commands,
+  which the element it opens at runs. While it is open that element has the state `menu`, so its selection goes on showing.
+- Every word Rally itself shows or tells a screen reader is in `words.rkt`, and `current-words` replaces any of them
+  (#254). A test holds that no element or control has a name or a label in words of its own.
 - An action's procedure is called only by the one invoker.
 - Built with thunks still accepted wherever an action is, so an application can change over one command at a time.
 - Two actions are `equal?` when their fields are, the procedure and an `enabled?` signal by identity. That is the
@@ -797,6 +860,13 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   element's theme and direction unless it was given its own (#195): a context menu, a popup, a toolbar's menu, a
   submenu and a tooltip all pass it. Right to left, a submenu opens to the left, the arrows that go in and out
   swap, as do the bar's arrows between menus, and a text wider than its string starts at the right (#200).
+- **What an overlay does with the focus and the pointer** is its kind (#214). A `'menu` takes both, and a press outside closes it
+  and goes no further. `'suggestions` can be pressed but leave the focus where it is, and a press outside closes them and
+  still reaches what it hit. A `'tooltip` has neither. There is no flag beside the kind. The element that suggestions opened for is not
+  outside them, or the button that closes a list would close it at the press and open it again at the click. An overlay is
+  given what it is beside, a rectangle or a thunk that is asked in each frame, and never a place of its own, so where it goes
+  is for the root (and, with #253, the host) to say. Whoever closes one but the program goes through `root-dismiss-overlay!`'s
+  procedure, which tells its opener.
 - **Held past the edge**, a selection goes on every 50 ms, faster further out. The clock is the root's
   (`element-wake!`), so nothing runs unless an element asked for it.
 - **Shown and written.** A piece keeps which characters shown stand for which in the text. The caret passes a replaced
@@ -850,7 +920,9 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   passed (`change-rebase`). Reversing only the one step would not do: two steps that built on each other could then not
   be undone in both orders. So undoing all steps in any order gives exactly the start.
 - **Characters keep their identity in that pass.** Text that an undo puts back and a later step had taken out is the same
-  text, so an edit made inside it since keeps its place (`changes-compose-undo`). A change set therefore also
+  text, so an edit made inside it since keeps its place (`changes-compose-undo`). It is known by name and not by what
+  it says, since of two equal letters side by side the wrong one could come back (#258): the reverse of a deletion
+  names the characters it puts back, and the operations carry the names along. A change set therefore also
   remembers on which side of deleted text its insertion stands.
 - A new edit takes Redo away only from the queues that want it. For the others the undone steps are first put on the
   path as done and undone.

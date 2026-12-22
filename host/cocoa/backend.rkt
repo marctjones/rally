@@ -14,12 +14,13 @@
 ;; Instantiating this module opens AppKit, so only host/window.rkt loads it, on macOS.
 (require ffi/unsafe racket/class racket/draw
          "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt"
-         "../../geom.rkt" "../native/backend.rkt" "../native/placement.rkt" "../native/turns.rkt")
+         "../../geom.rkt" "../native/backend.rkt" "../native/placement.rkt" "../native/turns.rkt"
+         "../native/frame-clock.rkt")
 (provide cocoa-backend use-private-pasteboard! window-ns-view window-ns-window window-composition window-presented-argb
          window-present-path window-accessibility window-closed? window-cursor window-popups popup-ns-panel popup-ns-view
-         popup-presented-argb)
+         popup-presented-argb window-refresh)
 
-(import-class NSObject NSView NSWindow NSPanel NSColor NSArray NSTrackingArea NSPasteboard NSEvent NSScreen NSCursor)
+(import-class NSObject NSView NSWindow NSPanel NSColor NSArray NSTrackingArea NSPasteboard NSEvent NSScreen NSCursor NSRunLoop)
 
 ;; ---- a window's state -----------------------------------------------------------------------------
 
@@ -28,7 +29,8 @@
                 [caret #:mutable]          ; the caret (points, y down) the driver last set, or #f
                 [composition #:mutable]    ; (vector text start length) or #f
                 [accessibility #:mutable]  ; accessibility.rkt's bridge, or #f
-                [frame-queued? #:mutable] [closed? #:mutable]
+                clock link                 ; native/frame-clock.rkt's clock, and the display link that ticks it, or #f
+                [closed? #:mutable]
                 [cursor #:mutable]         ; the pointer's shape over the view, a cursor.rkt name
                 [normal #:mutable]         ; the frame to go back to, while it is zoomed or in full screen, or #f
                 [sent? #:mutable]          ; whether set-fullscreen! moved it to the display it fills
@@ -183,6 +185,13 @@
   [-a _void (scrollWheel: [_id e]) (guarded (void) (wheel self e))]
   [-a _void (keyDown: [_id e]) (guarded (void) (key-down self e))]
   [-a _void (keyUp: [_id e]) (guarded (void) (key self e 'key-up))]
+  [-a #:while-waiting _void (rallyFrame: [_id link])
+      (guarded (void)
+        (tellv link setPaused: #:type _BOOL #t)     ; the clock starts it again when a frame was wanted
+        (define w (owner-of self))
+        (when w
+          (clock-tick! (window-clock w))
+          (post-dummy-event)))]                     ; ends the wait, so that the driver gets the frame
   ;; NSTextInputClient
   [-a _void (insertText: [_id s] replacementRange: [_NSRange r])
       (guarded (void) (insert-text! self (or (ns->string s) "")))]
@@ -246,7 +255,8 @@
           ;; gets the time to draw the content for it, on its own thread
           (when (tell #:type _BOOL self inLiveResize)
             (define size (cons (ceiling vw) (ceiling vh)))
-            (give-turns #:until (lambda () (or (window-closed? w) (equal? (window-shown w) size))) #:most slowest-frame))))]
+            (call-with-frames-at-once (window-clock w) w      ; no tick comes while AppKit waits here
+              (lambda () (give-turns #:until (lambda () (or (window-closed? w) (equal? (window-shown w) size))) #:most slowest-frame))))))]
   [-a _void (windowDidChangeBackingProperties: [_id n])
       (guarded (void) (let ([w (owner-of self)])
                         (when w (define-values (vw vh) (size-of w)) (queue-event! (host-resize w vw vh (scale-of w))))))]
@@ -297,7 +307,11 @@
     (tellv nswin setContentMinSize: #:type _NSSize (make-NSSize (exact->inexact (window-options-min-width o))
                                                                 (exact->inexact (window-options-min-height o))))
     (if (window-options-place? o) (place! nswin o) (tellv nswin center))
-    (define w (window nswin view (make-presenter view) #f #f #f #f #f #f 'default #f #f '()))
+    (define link (display-link view))
+    (define clock (make-frame-clock (lambda () (when link (tellv link setPaused: #:type _BOOL #f)))
+                                    (lambda (w) (queue-event! (host-frame w)))
+                                    #:at-latest (if link 100 16)))
+    (define w (window nswin view (make-presenter view) #f #f #f #f clock link #f 'default #f #f '()))
     (set-ivar! view owner w)
     (set-ivar! nswin owner w)
     (set! windows (cons w windows))
@@ -377,12 +391,28 @@
                   (+ (NSPoint-y (NSRect-origin f)) (NSSize-height (NSRect-size f))))
                (NSSize-width content) (NSSize-height content) state)))
 
+;; Calls the view's rallyFrame: at each refresh of the display the window is on, in the loops AppKit runs to track the
+;; mouse too, while it is not paused. A view has one from macOS 14 on; before, #f, and the clock goes by time.
+(define-foundation NSRunLoopCommonModes _id)
+(define (display-link view)
+  (and (tell #:type _BOOL view respondsToSelector: #:type _SEL (selector displayLinkWithTarget:selector:))
+       (let ([link (retain (tell view displayLinkWithTarget: view selector: #:type _SEL (selector rallyFrame:)))])
+         (tellv link setPaused: #:type _BOOL #t)
+         (tellv link addToRunLoop: (tell NSRunLoop mainRunLoop) forMode: NSRunLoopCommonModes)
+         link)))
+
+;; What the display link is doing: 'running, 'paused, or #f when there is none (tests)
+(define (window-refresh w)
+  (and (window-link w) (if (tell #:type _BOOL (window-link w) isPaused) 'paused 'running)))
+
 (define (window-close! w)
   (unless (window-closed? w)
     (with-autorelease
       (for ([p (in-list (window-popups w))]) (popup-close! p))
       (set-window-closed?! w #t)
       (set! windows (remq w windows))
+      (clock-close! (window-clock w))
+      (when (window-link w) (tellv (window-link w) invalidate) (release (window-link w)))
       (when (window-accessibility w) (ax-detach! (window-accessibility w)))
       (set-ivar! (window-ns-view w) owner #f)
       (set-ivar! (window-ns-window w) owner #f)
@@ -463,23 +493,13 @@
       (release-presenter! (popup-presenter p))
       (tellv panel release))))
 
-;; No frame clock yet: a frame asked for is answered at the next pump (rally issue on vsync pacing).
-(define (request-frame! w)
-  (unless (window-frame-queued? w)
-    (set-window-frame-queued?! w #t)
-    (queue-event! (host-frame w))))
+;; Each window has a clock of its own, since two may be on displays that refresh at different rates.
+(define (request-frame! w) (unless (window-closed? w) (clock-request! (window-clock w) w)))
 
 ;; Whole, as far as AppKit's own drawing of the layer (updateLayer) can see
 (define (present! w bm damage)
   (with-autorelease (present-bitmap! (window-presenter w) bm damage))
   (set-window-shown! w (cons (exact->inexact (send bm get-width)) (exact->inexact (send bm get-height)))))
-
-;; A frame event handed to the driver is no longer queued: the next request queues another (the
-;; driver presents only when something was damaged, so presenting cannot be what clears it).
-(define (pump-events!)
-  (define es (pump!))
-  (for ([e (in-list es)] #:when (host-frame? e)) (set-window-frame-queued?! (host-frame-window e) #f))
-  es)
 
 ;; The menu bar is the application's, whichever window it was set for: an action comes back as a host-menu event
 ;; for the window that has the keyboard, or is in front, now. Its id is the action itself.
@@ -632,7 +652,7 @@
 (add-quit-hook! (lambda () (for ([w (in-list windows)]) (queue-event! (host-close w)))))
 
 (define cocoa-backend
-  (backend 'cocoa (lambda () (start!) (observe-appearance!)) event-evt pump-events!
+  (backend 'cocoa (lambda () (start!) (observe-appearance!)) event-evt pump!
            open-window present! size-of scale-of
            (lambda (w s) (with-autorelease (tellv (window-ns-window w) setTitle: #:type _NSString s)))
            window-close! request-frame!

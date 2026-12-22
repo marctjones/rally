@@ -3,7 +3,7 @@
 (require racket/contract/base racket/list
          "page.rkt" "../../action.rkt" "../../element.rkt" "../../geom.rkt" "../../signal.rkt" "../../layout.rkt" "../../item-source.rkt" "../../root.rkt"
          "../../menu-bar.rkt" "../../theme/default.rkt"
-         "../../controls/simple.rkt" "../../controls/menu.rkt" "../../elements/list-view.rkt" "../../elements/menu-strip.rkt" "../../elements/popup.rkt"
+         "../../controls/simple.rkt" "../../controls/menu.rkt" "../../controls/combo-box.rkt" "../../elements/button.rkt" "../../elements/list-view.rkt" "../../elements/menu-strip.rkt" "../../elements/popup.rkt"
          "../../elements/text-field.rkt" "../../host/headless.rkt")
 (provide (contract-out [menu-pages (listof page?)]))
 
@@ -104,22 +104,27 @@
                   (expect "ran" (unbox ran) "&Copy")
                   (expect "the focus is back" (root-focused (headless-root hl)) field))))
         #:gaps (list (gap 194 "On Windows the menu bar shows submenus flat")
-                     (gap 189 "The Mac's menu bar shows no icons") (gap 84 "Letters to press are not underlined while Alt is held")
+                     (gap 84 "Letters to press are not underlined while Alt is held")
                      (gap 87 "A drawn menu bar with the measures of Windows 11 and GNOME"))))
 
 ;; ---- popups -----------------------------------------------------------------------------------------
+
+;; for the field with suggestions
+(define cities '("Amsterdam" "Athens" "Barcelona" "Berlin" "Copenhagen" "Lisbon" "London" "Lyon" "Madrid" "New Delhi" "New York" "Oslo" "Paris" "York"))
+(define (whole-number s) (define n (string->number s)) (and (exact-positive-integer? n) n))
 
 (define flavours (for/list ([i (in-range 1 13)]) (format "Choice ~a" i)))
 
 (define (popups-view)
   ;; a button and what it opens
-  (define (opener label key content #:placement [placement 'below] #:match-width? [match? #f] #:modal? [modal? #t])
+  (define (opener label key content #:placement [placement 'below] #:match-width? [match? #f])
     (define open? (signal #f))
     (button label #:key key #:action (lambda () (signal-update! open? not)) #:expanded? open?
-            (popup #:key (list key 'popup) #:open? open? #:on-dismiss (lambda () (signal-set! open? #f)) #:placement placement #:match-width? match? #:modal? modal?
+            (popup #:key (list key 'popup) #:open? open? #:on-dismiss (lambda () (signal-set! open? #f)) #:placement placement #:match-width? match?
                    (content (lambda () (signal-set! open? #f))))))
   (define name (signal ""))
   (define picked (signal "nothing"))
+  (define city (signal "")) (define font-size (signal 12))
   (define ((choices tag) close!)
     (list-view #:key (list tag 'list) #:name "Choices" #:style 'popup-list #:source (list-source flavours)
                #:on-activate (lambda (v) (signal-set! picked v) (close!))))
@@ -135,6 +140,13 @@
                                  (button "Done" #:key 'done #:style-class 'accent #:action close!))))
                (button "Rest the pointer here" #:key 'tip #:tooltip "A tooltip, which takes neither the focus nor the pointer"))
           (row #:gap 8 (text (signal-map (lambda (p n) (format "Chosen: ~a. Name: ~a" p (if (string=? n "") "none" n))) picked name) #:key 'said))
+          (row #:gap 8 #:align 'center
+               (text "A search with suggestions")
+               (combo-box city cities #:key 'city #:name "City" #:button? #f #:placeholder "Type a city" #:width 200 #:on-change (lambda (v) (signal-set! city v)))
+               (text "Any size, or one of these")
+               (combo-box font-size '(9 10 11 12 14 18 24 36 48) #:key 'size #:name "Size" #:width 90 #:matches? #f
+                          #:format number->string #:parse (parse-with whole-number "A whole number") #:on-change (lambda (v) (signal-set! font-size v))))
+          (text (signal-map (lambda (c s) (format "City: ~a. Size: ~a" (if (string=? c "") "none" c) s)) city font-size) #:key 'said-typed)
           (column #:grow 1)
           (row #:gap 8 (opener "No room below" 'bottom (choices 'bottom)))))
 
@@ -181,6 +193,31 @@
                   (expect "the name" (said el 'said) "Chosen: nothing. Name: Ada")
                   (click! hl (part el 'form))
                   (expect "still there" (text-field-value (root-focused (headless-root hl))) "Ada")))
+         (check "suggestions open as you type, the focus stays in the field, and Down and Return choose"
+                (lambda (hl el)
+                  (define field (combo-box-text-field (part el 'city)))
+                  (focus! hl field) (type! hl "new y")
+                  (expect "open" (length (overlay-rects hl)) 1)
+                  (expect "the focus" (root-focused (headless-root hl)) field)
+                  (headless-key! hl 'down) (headless-key! hl 'enter)
+                  (expect "chosen" (said el 'said-typed) "City: New York. Size: 12")
+                  (expect "closed" (overlay-rects hl) '())))
+         (check "a press elsewhere closes the suggestions and still does what it does"
+                (lambda (hl el)
+                  (focus! hl (combo-box-text-field (part el 'city))) (type! hl "l")
+                  (click! hl (part el 'form))
+                  (expect "one is open" (length (overlay-rects hl)) 1)
+                  (expect "the focus is in the form" (property (root-focused (headless-root hl)) 'name) "Your name")
+                  (expect "what was typed" (said el 'said-typed) "City: l. Size: 12")))
+         (check "a combo box takes a size that is not in its list, and its button shows them all"
+                (lambda (hl el)
+                  (define c (part el 'size)) (define field (combo-box-text-field c))
+                  (focus! hl field) (text-field-select-all! field) (type! hl "13") (headless-key! hl 'enter)
+                  (expect "typed" (said el 'said-typed) "City: none. Size: 13")
+                  (click! hl (findf button? (element-descendants c)))
+                  (expect "open" (combo-box-open? c) #t)
+                  (headless-key! hl 'down) (headless-key! hl 'enter)
+                  (expect "chosen" (said el 'said-typed) "City: none. Size: 9")))
          (check "a tooltip comes after a rest, and goes with a press"
                 (lambda (hl el)
                   (define-values (x y) (middle (part el 'tip)))
@@ -188,7 +225,7 @@
                   (expect "there" (length (overlay-rects hl)) 1)
                   (headless-click! hl x y)
                   (expect "gone" (overlay-rects hl) '()))))
-        #:gaps (list (gap 21 "Animation and shadows") (gap 16 "Popups that reach outside the window")
+        #:gaps (list (gap 21 "Animation and shadows") (gap 253 "Popups that reach outside the window")
                      (gap 67 "What is open keeps its size when the window moves to a screen of another scale"))))
 
 (define menu-pages (list menus popups))
