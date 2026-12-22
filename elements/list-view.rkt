@@ -39,9 +39,14 @@
          "../item-source.rkt" "../icon.rkt" (only-in "../accessibility.rkt" vnode)
          (only-in "../look.rkt" text-size fit-text draw-label!)
          "../controls/base.rkt")
-(provide list-view list-view-type list-view? list-view-scroll-to! list-view-rows list-view-top list-view-expand! list-view-visible-rows
-         list-view-role
-         (contract-out [list-view-select! (-> list-view? any/c boolean?)]
+(provide list-view list-view-type list-view?
+         (contract-out [list-view-rows (-> list-view? rows?)]
+                       [list-view-role (-> list-view? symbol?)]
+                       [list-view-top (-> list-view? exact-nonnegative-integer?)]
+                       [list-view-visible-rows (-> list-view? exact-nonnegative-integer?)]
+                       [list-view-scroll-to! (-> list-view? any/c any)]
+                       [list-view-expand! (-> list-view? any/c boolean? any)]
+                       [list-view-select! (-> list-view? any/c boolean?)]
                        [list-view-row-rect (-> list-view? exact-nonnegative-integer? rect?)]))
 
 (define indent 16) (define chevron 12) (define icon-size 16) (define pad-x 8) (define gap 6)
@@ -532,9 +537,9 @@
                          [row-height #f measure paint #:contract (or/c #f (>/c 0))]
                          [columns #f measure paint #:contract (or/c #f (listof (list/c string? (or/c #f (>/c 0)))))]
                          [empty #f paint #:contract (or/c #f string?)]
-                         [on-select #f #:contract (callback/c 1)]
-                         [on-activate #f #:contract (callback/c 1)]
-                         [on-expand #f #:contract (callback/c 2)]
+                         [on-select #f #:contract (or/c #f (takes/c (-> any/c any)))]
+                         [on-activate #f #:contract (or/c #f (takes/c (-> any/c any)))]
+                         [on-expand #f #:contract (or/c #f (takes/c (-> any/c boolean? any)))]
                          [activate-on 'double #:contract (or/c 'double 'click)]))
   #:content 'source
   #:intrinsic intrinsic

@@ -115,7 +115,7 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 | 1 Tree | properties, the invoker, signals, actions, semantics, elements, and what a text's decorations say (section 11, C2) | `property.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/view-values.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, function views, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `view.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
-| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
+| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
 | 8 Windows | the host facade | `host/window.rkt` |
 | 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/` |
@@ -140,7 +140,7 @@ An element type is an immutable descriptor, made by `define-element`:
 ```racket
 (define-element dial
   #:properties (properties [value 0.0 paint accessibility #:contract (real-in 0 1)]
-                           [on-change #f #:contract (callback/c 1)])
+                           [on-change #f #:contract (or/c #f (takes/c (-> real? any)))])
   #:role 'slider
   #:focusable? #t
   #:intrinsic (λ (el) (size 48.0 48.0))
@@ -159,9 +159,12 @@ type's properties and hooks.
 The constructor takes properties as keywords and children as positional arguments; `#f` children are dropped, a
 non-element first argument sets the content property, and an unknown keyword is an error. Each value, or a
 signal's current value, is checked against its property's flat contract, blaming the caller. Because the
-constructor is a `make-keyword-procedure` wrapper, DrRacket, the language server and Scribble see only
-`(arity-at-least 0)`. #34 and the review make `define-element` emit a real keyword function with a generated
-`->*` contract through `contract-out`, from the same property table.
+constructor is a `make-keyword-procedure` wrapper, DrRacket and the language server see only
+`(arity-at-least 0)`. It carries its contract instead (`private/constructor.rkt`, #34): a `->*` with every keyword, made
+from the property table, which `value-contract` gives. It is not wrapped around the constructor, which checks each value
+against the same property contracts itself. A control's own keywords are properties too, so `control-procedure`
+makes the same kind of constructor. The manual's entry for a constructor is made from it
+(`scribblings/constructor-entry.rkt`), so its keywords, contracts and defaults are the code's.
 
 ### Properties: three sources and context
 
@@ -522,7 +525,8 @@ the default is the native host of the OS. Only the chosen host's modules are ins
 - The loop: `wait-for-windows`, `run-host-step!`, `call-soon`, `call-after` (returns a cancel thunk),
   `set-event-wrapper!` (an application wraps every event, timer and tick: Rackmac runs them as commands).
 - The clipboard elements copy to (`current-clipboard`, `input.rkt`) is the backend's once the driver has started it, and
-  in memory in a tree with no window. One a program sets itself wins.
+  in memory in a tree with no window. One a program sets itself wins. A paste does not wait for it: elements ask with `call-with-clipboard-text`, and a
+  backend answers when the system does (`request-clipboard-text!`, #61). `clipboard-text` still waits.
 - Services: `set-menu-bar!` (native on macOS, drawn elsewhere), `clipboard-text`, `set-clipboard-text!`,
   `choose-file`, `ask-choice`, `wait-for-answer`, `system-appearance`. Headless answers come from parameters such
   as `current-file-choice` and `current-choice-answer`.
@@ -710,6 +714,11 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   direction `'rtl` all three put the bar for up and down on the left, and a scroll area counts its sideways offset, and
   the bottom bar's track, from the right (#182); the grid's columns run from the left either way. A held
   page stops when a page moves nothing, so no clock runs at an end.
+- **An overlay** is a tree of its own under the window, so it would read as the window does, not as the part of
+  the window it belongs to. `root-open-overlay!` takes `#:from`, the element it opens for, and gives the overlay that
+  element's theme and direction unless it was given its own (#195): a context menu, a popup, a toolbar's menu, a
+  submenu and a tooltip all pass it. Right to left, a submenu opens to the left, the arrows that go in and out
+  swap, as do the bar's arrows between menus, and a text wider than its string starts at the right (#200).
 - **Held past the edge**, a selection goes on every 50 ms, faster further out. The clock is the root's
   (`element-wake!`), so nothing runs unless an element asked for it.
 - **Shown and written.** A piece keeps which characters shown stand for which in the text. The caret passes a replaced
@@ -744,6 +753,20 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   Mac, in a Cocoa window of 1000 by 700 at scale 2, from the key to the frame handed to the window system: 3 ms in a
   page of prose and in 60,000 lines, 6 ms with the text shown twice, 7 ms with 1,000 styled ranges in view, 9 ms in one
   line of 100,000 characters (medians, 2026-12-21). GTK and Windows are still to be run.
+
+### C2. Undo by source (#203; agreed 2026-12-22, not built)
+
+Any number of undo queues over one record of changes, for any kind of data. The design, with a worked example and the
+costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
+
+- It is in `rally-text/`, with nothing of Rally's elements, so it works and is tested without a window.
+- Each step carries its source, any immutable value. A queue is a name and a test on the source, and holds no state.
+  Changes no queue wants are the background, which is what `history-map` carries today.
+- The Undo key takes back the person's latest change and leaves everyone else's.
+- Undoing a step with others after it is recorded as a step itself; Redo undoes it. The tree is never rewritten.
+- A kind of data joins with a `racket/generic` change interface: apply, rebase, compose, empty.
+- After the first stable release: any older step, with the steps that build on it (#204; a history list shows them, then
+  undoes them together); lists, keyed values, whole values and dock layouts (#205); the history list element (#206).
 
 ### C2. The dock (#124, as amended)
 

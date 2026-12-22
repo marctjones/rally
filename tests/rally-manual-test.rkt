@@ -3,7 +3,8 @@
 ;; are, and no reference to a binding or a module of Rally's, a section or a term may be left without a target.
 ;; Nothing is written, and Racket's own manuals are not loaded, so references to Racket's bindings are not judged.
 ;; Loading a manual runs its examples; one that fails without eval:error fails here as well.
-(require rackunit racket/class racket/file racket/runtime-path scribble/base-render scribble/html-render)
+(require rackunit racket/list racket/class racket/file racket/runtime-path scribble/base-render scribble/html-render
+         (only-in "../element.rkt" constructor?))
 (define-runtime-path rally-manual "../scribblings/rally.scrbl")
 (define-runtime-path rally-text-manual "../rally-text/scribblings/rally-text.scrbl")
 
@@ -22,19 +23,84 @@
 (test-case "every name of Rally's in the manuals has a target"
   (check-equal? (filter ours? (undefined-tags (list rally-manual rally-text-manual))) '()))
 
-;; The window module's every public name is documented (rally #62). A name is documented by a definition form
-;; that starts with it, or as a structure's.
-(define-runtime-path window-module "../host/window.rkt")
+;; Every public name of every module the manual documents has an entry (rally #62, #154): a definition form that starts
+;; with it, a constructor's, made from the constructor (constructor-entry), or a structure's that has it as a field. A module is documented when the manual has a defmodule for it.
+(define-runtime-path rally-root "..")
+(define src (file->string rally-manual))
+(define documented (regexp-match* #rx"@defmodule[[]rally/([^]]+)[]]" src #:match-select cadr))
+(define (read-at i) (with-handlers ([exn:fail:read? (lambda (e) #f)]) (read (open-input-string (substring src i)))))
+(define structure-names ; what the entry of a structure stands for: its name, predicate and accessors
+  (for*/hash ([at (in-list (regexp-match-positions* #rx"@defstruct[*](?=[[])" src))]
+              [entry (in-value (read-at (cdr at)))] #:when (and entry (symbol? (car entry)))
+              [suffix (in-list (list* "" "?" (for/list ([f (in-list (cadr entry))]) (format "-~a" (car f)))))])
+    (values (format "~a~a" (car entry) suffix) #t)))
+(define (entry? name)
+  (or (regexp-match? (regexp (string-append "@def(proc|param|thing|form|idform)[[][(]?" (regexp-quote name) "[]) \n]")) src)
+      (made-entry? name)
+      (hash-has-key? structure-names name)))
+(define (made-entry? name) (regexp-match? (regexp (string-append "@constructor-entry[[][(][^ ]+ " (regexp-quote name) "[)]")) src))
 (define (undocumented module)
-  (define src (file->string rally-manual))
-  (define (entry? rx) (regexp-match? rx src))
-  (define-values (vars stxs) (begin (dynamic-require module (void)) (module->exports module)))
+  (define path (build-path rally-root (string-append module ".rkt")))
+  (dynamic-require path (void))
+  (define-values (vars stxs) (module->exports path))
   (for*/list ([phase (in-list (append vars stxs))] [name+origins (in-list (cdr phase))]
-              [n (in-value (symbol->string (car name+origins)))]
-              #:unless (entry? (regexp (string-append "@def(proc|param|thing)[[][(]?" (regexp-quote n) "[] )]")))
-              #:unless (for/or ([m (in-list (regexp-match* #rx"@defstruct[*][[]([^ ]+)" src #:match-select cadr))])
-                         (regexp-match? (string-append "^" (regexp-quote m) "([?]$|-|$)") n)))
+              [name (in-value (symbol->string (car name+origins)))]
+              #:unless (entry? (regexp-replace #rx"^struct:" name "")))
     (car name+origins)))
 
-(test-case "every public name of the window module has a manual entry"
-  (check-equal? (undocumented window-module) '()))
+(test-case "every public name of the modules in the manual has an entry"
+  (check-not-false (member "host/window" documented))
+  (for ([m (in-list documented)])
+    (check-equal? (undocumented m) '() m)))
+
+;; A second entry for a name breaks its links; Scribble only warns.
+(test-case "no name has two entries under one module"
+  (define sections (regexp-split #rx"@defmodule[[]" src))
+  (define twice
+    (for*/list ([section (in-list sections)]
+                [names (in-value (regexp-match* #px"@(?:def(?:proc|param|thing|form|idform)\\[\\(?|constructor-entry\\[\\(\\S+ )([^\\s\\])]+)" section #:match-select cadr))]
+                [again (in-value (check-duplicates names))] #:when again)
+      again))
+  (check-equal? twice '()))
+
+;; An element's or a control's entry is made from its constructor (scribblings/constructor-entry.rkt, rally #34), so it
+;; has every keyword of the constructor's own, with the contract and default the code has. One written by hand would not
+;; follow the code. keyed-view alone is: its #:key names an item, and it makes a stack with the keywords of one.
+(test-case "every constructor's entry in the manual is made from it"
+  (define constructors
+    (for*/list ([m (in-list documented)]
+                [path (in-value (build-path rally-root (string-append m ".rkt")))]
+                [exports (in-value (let-values ([(vars stxs) (module->exports path)]) vars))]
+                [phase (in-list exports)] #:when (eqv? (car phase) 0)
+                [name (in-list (map car (cdr phase)))]
+                #:when (constructor? (dynamic-require path name)))
+      name))
+  (check-not-false (memq 'button constructors))
+  (check-equal? (remove-duplicates (filter (lambda (n) (not (made-entry? (symbol->string n)))) constructors)) '(keyed-view)))
+
+;; An entry written by hand lists the keywords its function takes, and no other. An element's constructor (it takes #:style-class) also
+;; takes every common property, which the manual says once, so only what it does not take counts there.
+(define entry-keywords ; name -> the keywords of its entry
+  (for*/hasheq ([at (in-list (regexp-match-positions* #rx"@defproc(?=[[])" src))]
+                [entry (in-value (read-at (cdr at)))]
+                #:when (and entry (pair? (car entry)) (symbol? (caar entry))))
+    (values (caar entry) (sort (filter keyword? (map (lambda (a) (if (pair? a) (car a) a)) (cdar entry))) keyword<?))))
+
+(test-case "an entry lists the keywords that its function takes"
+  (check-true (> (hash-count entry-keywords) 500))
+  (define wrong
+    (for*/list ([m (in-list documented)]
+                [path (in-value (build-path rally-root (string-append m ".rkt")))]
+                [exports (in-value (let-values ([(vars stxs) (module->exports path)]) (append* (map cdr (append vars stxs)))))] ; a contracted function is exported as syntax
+                [name (in-list (map car exports))]
+                #:when (hash-has-key? entry-keywords name)
+                [f (in-value (dynamic-require path name (lambda () #f)))]
+                #:when (procedure? f)
+                [accepted (in-value (let-values ([(required accepted) (procedure-keywords f)]) accepted))]
+                #:when accepted ; #f: it takes any keyword, and hands them on
+                [listed (in-value (hash-ref entry-keywords name))]
+                [missing (in-value (if (memq '#:style-class accepted) '() (remove* listed accepted)))]
+                [unknown (in-value (remove* accepted listed))]
+                #:unless (and (null? missing) (null? unknown)))
+      (list m name 'missing missing 'unknown unknown)))
+  (check-equal? wrong '()))

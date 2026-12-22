@@ -225,7 +225,7 @@
     (check-equal? (bytes->list px) (bytes->list (ground-bytes t)) "the window ground is painted")))
 
 
-(require "../elements/text-field.rkt")
+(require "../elements/text-field.rkt" (only-in "../keys.rkt" current-key-os))
 
 (test-case "text input: typing, selection, the clipboard, undo, Enter, a value set from outside"
   (define changes '()) (define entered #f)
@@ -244,7 +244,7 @@
   (headless-key! hl 'end)
   (headless-key! hl #\v #:mods (list (shortcut-mod)))
   (check-equal? (text-field-value f) "hellolo")
-  (headless-key! hl 'backspace #:mods '(alt))
+  (headless-key! hl 'backspace #:mods (if (eq? (current-key-os) 'macosx) '(alt) '(control)))   ; delete a word
   (check-equal? (text-field-value f) "")
   (headless-key! hl #\z #:mods (list (shortcut-mod)))
   (check-equal? (text-field-value f) "hellolo" "undo")

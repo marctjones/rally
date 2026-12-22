@@ -36,7 +36,8 @@
   (when line (fill-rect! g line 0 (if (eq? (property el 'style-class) 'status) 0 (- h 1)) w 1)))
 
 (define toolbar
-  (control-procedure 'toolbar stack-type '(#:orientation)
+  (control-procedure 'toolbar stack-type
+    (properties [orientation 'horizontal #:contract (or/c 'horizontal 'vertical)])
     (lambda (opts pass . kids)
       ;; it roves along its own axis, whichever the caller chose
       (define axis (hash-ref opts '#:orientation 'horizontal))
@@ -56,7 +57,7 @@
     (when r
       (define m (menu (bar-submenu*-items s) #:on-close (lambda () (signal-set! open? #f))))
       (signal-set! open? #t)
-      (root-open-overlay! r m #f #f #:anchor (element-absolute-bounds b) #:placement 'below #:focus m
+      (root-open-overlay! r m #f #f #:anchor (element-absolute-bounds b) #:placement 'below #:focus m #:from b
                           #:on-dismiss (lambda () (signal-set! open? #f)))))
   (define open? (signal #f))   ; for assistive technology: whether its menu is open
   (define b (button (menu-label-text (bar-submenu*-label s)) #:action open! #:style-class 'subtle #:min-width 0

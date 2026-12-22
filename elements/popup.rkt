@@ -65,7 +65,7 @@
                          #:anchor (rect (+ (rect-x anchor) inset) (rect-y anchor) (- (rect-w anchor) (* 2 inset))
                                         (- (rect-h anchor) inset))
                          #:placement (property el 'placement)
-                         #:modal? (property el 'modal?)
+                         #:modal? (property el 'modal?) #:from el
                          #:focus (and (property el 'modal?)
                                       (findf element-focusable? (cons content (element-descendants content))))
                          #:on-dismiss (lambda () (dismissed! el)))]
@@ -83,7 +83,7 @@
 
 (define-element popup
   #:properties (properties [open? #f measure #:contract boolean?]
-                 [on-dismiss #f #:contract (callback/c 0)]
+                 [on-dismiss #f #:contract (or/c #f (takes/c (-> any)))]
                  [placement 'below measure #:contract (or/c 'below 'right 'pointer)]
                  [anchor #f measure #:contract (or/c #f rect?)]
                  [modal? #t measure #:contract boolean?]

@@ -18,6 +18,7 @@
 ;;   (native-host-queue! b thunk)   run thunk on the host's thread at the loop's next turn
 ;;   (native-host-after! b ms thunk) -> cancel   run thunk once, ms from now (cancel: a thunk)
 ;;   (native-clipboard-text b)  (native-set-clipboard-text! b s)   the system clipboard, plain text
+;;   (native-request-clipboard-text b on-text)   (on-text text-or-#f), once it has come
 ;;   (native-window-choose-file! w mode on-done #:title #:directory #:name #:filters #:multiple?)
 ;;       an open ('open) or save ('save) dialog over w; on-done gets a list of path strings, or #f
 ;;       when cancelled, on the host's thread. For w a backend, the dialog stands alone, over no window
@@ -65,6 +66,7 @@
   [native-clipboard-text (-> backend? (or/c #f string?))]
   [native-screens (-> backend? (listof host-screen?))]
   [native-set-clipboard-text! (-> backend? string? void?)]
+  [native-request-clipboard-text (-> backend? (-> (or/c #f string?) any) void?)]
   [native-window-ask-choice! (->* ((or/c native-window? backend?) string? (listof string?) (-> (or/c #f exact-nonnegative-integer?) any))
                                   (#:title (or/c #f string?) #:detail (or/c #f string?)
                                    #:default (or/c #f exact-nonnegative-integer?))
@@ -92,7 +94,8 @@
     ;; a signal written from another thread (signal-post!) is set here, on the host's thread
     (set-signal-wake! (lambda () (native-host-queue! b run-posted-signals!)))
     ;; what elements copy and paste is the system's clipboard
-    (set-system-clipboard! (case-lambda [() (native-clipboard-text b)] [(s) (native-set-clipboard-text! b s)]))))
+    (set-system-clipboard! (case-lambda [() (native-clipboard-text b)] [(s) (native-set-clipboard-text! b s)])
+                           (lambda (on-text) (native-request-clipboard-text b on-text)))))
 
 ;; The displays: the OS is asked once its window system has started (GTK knows none before).
 (define (native-screens b) (ensure-started! b) ((backend-screens b)))
@@ -316,6 +319,13 @@
 
 (define (native-clipboard-text b) ((backend-clipboard-text b)))
 (define (native-set-clipboard-text! b s) ((backend-set-clipboard-text! b) s) (void))
+;; An answer given at once runs within the event that asked; a later one on the host's thread, as a
+;; queued thunk, so inside the event wrapper.
+(define (native-request-clipboard-text b on-text)
+  (define asking? #t)
+  ((backend-request-clipboard-text! b)
+   (lambda (s) (if asking? (on-text s) (native-host-queue! b (lambda () (on-text s))))))
+  (set! asking? #f))
 
 ;; token -> on-done, for the file dialogs that are open
 (define choosers (make-hasheq))

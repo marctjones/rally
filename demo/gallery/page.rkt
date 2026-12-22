@@ -10,7 +10,7 @@
 ;;
 ;; A check runs on a new copy of the page in an off-screen window, so the app can run them while the page is in use.
 ;; It fails by raising, as expect does. An error in one of the page's own callbacks fails it too.
-(require racket/contract/base racket/list racket/math
+(require racket/class racket/contract/base racket/list racket/math
          "../../element.rkt" "../../geom.rkt" "../../invoker.rkt" "../../root.rkt" "../../semantics.rkt" "../../accessibility.rkt"
          "../../theme.rkt" "../../theme/default.rkt" "../../layout.rkt" "../../controls/simple.rkt" "../../host/headless.rkt")
 (provide
@@ -102,6 +102,14 @@
             (define n (length (focus-order r)))
             (define reached (for/list ([_ (in-range n)]) (press! r 'tab) (headless-frame! hl) (root-focused r)))
             (expect "stops" (length (remove-duplicates reached eq?)) n)))
+   (check "what is drawn a part at a time is what drawing it all gives"
+          (lambda (hl el)
+            (define r (headless-root hl))
+            (for ([key (in-list '(tab tab tab down down page-down up tab))]) (press! r key) (headless-frame! hl))
+            (wheel! r el 7) (headless-frame! hl)
+            (define by-parts (pixels hl))
+            (headless-paint-all! hl)
+            (expect "the same picture" (equal? by-parts (pixels hl)) #t)))
    (check "it draws right to left, in the dark and in high contrast"
           (lambda (hl el)
             (define r (headless-root hl))
@@ -109,6 +117,14 @@
             (for ([t (in-list (list dark-theme high-contrast-theme))])
               (root-set-theme! r t)
               (headless-paint-all! hl))))))
+
+;; The picture as bytes, to compare.
+(define (pixels hl)
+  (define b (headless-bitmap hl))
+  (define w (send b get-width)) (define h (send b get-height))
+  (define bytes (make-bytes (* 4 w h)))
+  (send b get-argb-pixels 0 0 w h bytes)
+  bytes)
 
 ;; ---- timing -----------------------------------------------------------------------------------------
 

@@ -19,7 +19,9 @@
                        [choice-selection (-> choice? (or/c #f exact-nonnegative-integer?))]))
 
 (define choice
-  (control-procedure 'choice button-type '(#:selection #:on-change)
+  (control-procedure 'choice button-type
+    (properties [selection 0 #:contract (or/c #f exact-nonnegative-integer?)]
+                [on-change #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? any)))])
     (lambda (opts pass choices)
       (define given (hash-ref opts '#:selection 0))
       (define current (if (signal? given) given (signal given)))       ; what the face shows

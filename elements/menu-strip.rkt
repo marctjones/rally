@@ -135,7 +135,9 @@
   (define edits (edits-now el))
   (define m (menu (entries-of el i)
                   #:on-close (lambda () (ran! el))
-                  #:keys (hash 'left (lambda () (step! el -1)) 'right (lambda () (step! el 1)))))
+                  ;; the neighbouring menu: right to left, the next one is to the left
+                  #:keys (let ([d (if (eq? (property el 'direction) 'rtl) -1 1)])
+                           (hash 'left (lambda () (step! el (- d))) 'right (lambda () (step! el d))))))
   ;; opened from the keyboard, the first command is highlighted, as Down on a title does
   (when keyboard?
     (define first-on (for/first ([e (in-list (menu-entries m))] [j (in-naturals)]

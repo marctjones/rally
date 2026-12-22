@@ -26,11 +26,11 @@
 ;; its own layer or lower ones. A rally module not listed here fails the test, so a new one is placed.
 (define layers
   (hash "geom.rkt" 0 "cursor.rkt" 0 "gfx.rkt" 0 "color.rkt" 0 "fonts.rkt" 0 "icon.rkt" 0 "icons/fluent.rkt" 0 "theme.rkt" 0 "look.rkt" 0 "text-lib.rkt" 0 "field-model.rkt" 0 "text-layout.rkt" 0 "text-style.rkt" 0 "pango-text.rkt" 0
-        "property.rkt" 1 "text-decoration.rkt" 1 "invoker.rkt" 1 "signal.rkt" 1 "action.rkt" 1 "keys.rkt" 1 "semantics.rkt" 1 "private/element.rkt" 1 "private/view-values.rkt" 1 "element.rkt" 1 "subscribe.rkt" 1 "private/style-names.rkt" 0 "private/display-difference.rkt" 0
+        "property.rkt" 1 "text-decoration.rkt" 1 "invoker.rkt" 1 "signal.rkt" 1 "action.rkt" 1 "keys.rkt" 1 "semantics.rkt" 1 "private/constructor.rkt" 1 "private/element.rkt" 1 "private/view-values.rkt" 1 "element.rkt" 1 "subscribe.rkt" 1 "private/style-names.rkt" 0 "private/display-difference.rkt" 0
         "layout.rkt" 2 "text-flow.rkt" 2 "text-view-state.rkt" 2 "style.rkt" 2 "input.rkt" 2 "accessibility.rkt" 2 "tooltip.rkt" 2 "item-source.rkt" 2 "grid-source.rkt" 2
         "menu-bar.rkt" 2 "dock-layout.rkt" 2 "private/dock-geometry.rkt" 2 "root.rkt" 3 "private/display-list.rkt" 3 "host/headless.rkt" 3 "view.rkt" 3 "accessibility-bridge.rkt" 3
         "host/native/callback.rkt" 3 "host/native/backend.rkt" 3 "host/native/driver.rkt" 3 "host/native/test-backend.rkt" 3 "host/native/accesskit.rkt" 3
-        "controls/base.rkt" 4 "controls/simple.rkt" 4 "elements/text-field.rkt" 4 "elements/text-view.rkt" 4 "controls/choice.rkt" 4 "elements/scroll-area.rkt" 4 "controls/menu.rkt" 4 "elements/list-view.rkt" 4 "controls/icon-button.rkt" 4 "controls/toolbar.rkt" 4 "controls/tabs.rkt" 4 "elements/split-pane.rkt" 4 "elements/signal-view.rkt" 4 "controls/tree.rkt" 4 "elements/text.rkt" 4 "elements/image.rkt" 4 "elements/button.rkt" 4 "elements/popup.rkt" 4 "elements/grid-view.rkt" 4 "controls/data-grid.rkt" 4 "private/scroll-bar.rkt" 4 "private/view-kinds.rkt" 4 "view-data.rkt" 4 "controls/data-view.rkt" 4 "controls/place-view.rkt" 4 "controls/task-view.rkt" 4 "elements/menu-strip.rkt" 4 "elements/dock.rkt" 4
+        "controls/base.rkt" 4 "controls/simple.rkt" 4 "elements/text-field.rkt" 4 "elements/text-view.rkt" 4 "controls/choice.rkt" 4 "elements/scroll-area.rkt" 4 "controls/menu.rkt" 4 "elements/list-view.rkt" 4 "controls/icon-button.rkt" 4 "controls/toolbar.rkt" 4 "controls/tabs.rkt" 4 "elements/split-pane.rkt" 4 "elements/signal-view.rkt" 4 "controls/tree.rkt" 4 "elements/text.rkt" 4 "elements/image.rkt" 4 "elements/button.rkt" 4 "elements/popup.rkt" 4 "elements/grid-view.rkt" 4 "controls/data-grid.rkt" 4 "private/scroll-bar.rkt" 4 "private/view-kinds.rkt" 4 "view-data.rkt" 4 "controls/data-view.rkt" 4 "controls/place-view.rkt" 4 "controls/task-view.rkt" 4 "elements/menu-strip.rkt" 4 "elements/dock.rkt" 4 "private/paste.rkt" 4
         "theme/default.rkt" 5 "theme/fluent-tokens.rkt" 5
         "host/window.rkt" 8 "demo/editor.rkt" 9 "demo/gallery.rkt" 9 "main.rkt" 9 "info.rkt" 9))
 (define (layer-of rel)
@@ -38,6 +38,7 @@
   ;; and the gallery's pages (demo/gallery/) are part of an application: layer 9
   (cond [(hash-ref layers rel #f)]
         [(string-prefix? rel "demo/gallery/") 9]
+        [(string-prefix? rel "scribblings/") 9]
         [(or (string-prefix? rel "host/gtk/") (string-prefix? rel "host/cocoa/") (string-prefix? rel "host/win32/")) 3]
         [else #f]))
 

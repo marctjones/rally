@@ -32,7 +32,7 @@
 (require racket/class racket/contract/base (only-in racket/draw make-color) racket/list racket/math racket/string
          "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) "../text-lib.rkt"
          "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../pango-text.rkt"
-         "../controls/base.rkt" "../private/scroll-bar.rkt")
+         "../controls/base.rkt" "../private/scroll-bar.rkt" "../private/paste.rkt")
 (define position/c exact-nonnegative-integer?)
 (provide text-view text-view-type
          (contract-out
@@ -219,7 +219,10 @@
 (define (perform! el r)
   (cond [(text-view-state? r) (set-view! el r) #t]
         [(transaction? r) (dispatch! el r) #t]
+        [(eq? r 'paste) (paste-clipboard! el (lambda (s) (dispatch! el (paste-transaction (context el) s)))) #t]
         [else (and r #t)]))
+(define (paste-transaction c s)
+  (view-replace c (regexp-replace* #rx"\r\n?" s "\n") #:event 'paste))
 (define (text-view-run! el command)
   (define proc (if (symbol? command)
                    (hash-ref text-commands command (lambda () (raise-argument-error 'text-view-run! "the name of a text command" command)))
@@ -656,8 +659,10 @@
                             [gutter '() arrange paint #:contract (listof (cons/c symbol? (>/c 0)))]
                             [wrap? #t arrange paint #:contract boolean?] [measure #f arrange paint #:contract (or/c #f (>/c 0))]
                             [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [read-only? #f accessibility #:contract boolean?]
-                            [on-change #f #:contract (callback/c 2)] [on-selection #f #:contract (callback/c 2)] [on-scroll #f #:contract (callback/c 1)]
-                            [on-gutter #f #:contract (callback/c 2)]))
+                            [on-change #f #:contract (or/c #f (takes/c (-> editor-state? transaction? any)))]
+                            [on-selection #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? exact-nonnegative-integer? any)))]
+                            [on-scroll #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? any)))]
+                            [on-gutter #f #:contract (or/c #f (takes/c (-> symbol? exact-positive-integer? any)))]))
   #:content 'document
   #:intrinsic (lambda (el) natural-size)
   #:layout lay-out

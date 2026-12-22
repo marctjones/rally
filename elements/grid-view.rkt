@@ -55,7 +55,7 @@
 ;; 'cell nodes (and 'column-header and 'row-header ones), each with its row and column index, the
 ;; actions 'select and, when editable, 'set-value.
 (require racket/contract/base racket/match racket/math racket/string racket/list
-         "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../root.rkt" "../input.rkt"
+         "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../root.rkt" "../input.rkt" "../private/paste.rkt"
          "../grid-source.rkt" "../field-model.rkt" (only-in "../accessibility.rkt" vnode) "../private/scroll-bar.rkt"
          (only-in "../look.rkt" text-size fit-text draw-label! box-pad-x focus-margin)
          "../controls/base.rkt" (only-in "text-field.rkt" draw-text-input* text-input-edit text-input-key text-input-arrow text-input-scroll line-break-symbols))
@@ -415,6 +415,14 @@
   (define e (edit el))
   (set-edit! el (vector (vector-ref e 0) (vector-ref e 1) st)))
 
+(define (paste-draft! el)
+  (define-values (row column) (let ([e (edit el)]) (values (vector-ref e 0) (vector-ref e 1))))
+  (paste-clipboard! el (lambda (s)
+                         (define e (edit el))
+                         ;; only into the cell the paste was asked in
+                         (when (and e (equal? (vector-ref e 0) row) (equal? (vector-ref e 1) column))
+                           (update-draft! el (field-insert (vector-ref e 2) s #:event 'paste #:line-breaks 'keep))))))
+
 ;; the font the cell editor draws in: the 'editor part's, or the grid's
 (define (editor-font el) (or (look-ref (element-look el 'editor) 'font) (look-ref (element-look el) 'font)))
 
@@ -440,8 +448,9 @@
      (define-values (moved side)
        (text-input-arrow st e (display-text (field-text st)) (editor-font el) (hash-ref (data el) 'affinity 'after)))
      (hash-set! (data el) 'affinity (if moved side 'after))
-     (define r (or moved (text-input-key st e #:line-breaks 'keep)))
-     (cond [(eq? r #t) #t]
+     (define r (or moved (text-input-key st e)))
+     (cond [(eq? r 'paste) (paste-draft! el) #t]
+           [(eq? r #t) #t]
            [r (update-draft! el r) #t]
            ;; a shortcut the editor does not use: commit, then let the application have it
            [else (when (or (shortcut? e) (mod? e 'control) (mod? e 'meta)) (grid-view-commit! el)) #f])]))
@@ -452,8 +461,9 @@
   (define edit* (event-type e))
   (cond
     [(grid-view-editing? el)
-     (define r (text-input-edit (vector-ref (edit el) 2) edit* #:line-breaks 'keep))
-     (unless (eq? r #t) (update-draft! el r))
+     (define r (text-input-edit (vector-ref (edit el) 2) edit*))
+     (cond [(eq? r 'paste) (paste-draft! el)]
+           [(not (eq? r #t)) (update-draft! el r)])
      #t]
     [(eq? edit* 'select-all) (and (current el) (select-all! el))]
     [else #f]))
@@ -859,12 +869,12 @@
                               [column-widths (hash) measure paint accessibility
                                              #:contract (and/c immutable? (hash/c exact-nonnegative-integer? (>/c 0) #:flat? #t))]
                               [empty #f paint #:contract (or/c #f string?)]
-                              [on-select #f #:contract (callback/c 1)]
-                              [on-edit #f #:contract (callback/c 1)]
-                              [on-clear #f #:contract (callback/c 1)]
-                              [on-column-resize #f #:contract (callback/c 2)]
-                              [on-draft #f #:contract (callback/c 1)]
-                              [on-key #f #:contract (callback/c 1)]))
+                              [on-select #f #:contract (or/c #f (takes/c (-> grid-selection? any)))]
+                              [on-edit #f #:contract (or/c #f (takes/c (-> cell-edit? any)))]
+                              [on-clear #f #:contract (or/c #f (takes/c (-> grid-range? any)))]
+                              [on-column-resize #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? (>/c 0) any)))]
+                              [on-draft #f #:contract (or/c #f (takes/c (-> (or/c #f string?) any)))]
+                              [on-key #f #:contract (or/c #f (takes/c (-> key-event? any/c)))]))
   #:content 'source
   #:intrinsic intrinsic
   #:paint paint

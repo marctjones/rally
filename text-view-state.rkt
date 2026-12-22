@@ -12,6 +12,7 @@
 ;;       preedit       an input method's composition, or #f
 ;;
 ;;   a command: view-context -> a text-view-state (the caret moved), a transaction (the text changed),
+;;              'paste (ask for the clipboard's text and insert it),
 ;;              #t (done, with nothing to change), or #f (not for this command: the key goes on)
 ;;   (view-context document state flow page extend? time)
 ;;   (key->command keymap key mods)   -> (values command extend?), or #f and #f
@@ -261,9 +262,8 @@
 (define (cut c)
   (copy c)
   (if (selected? (view-context-state c)) (view-replace c "" #:event 'cut) #t))
-(define (paste c)
-  (define s ((current-clipboard)))
-  (if (and s (not (string=? s ""))) (view-replace c (regexp-replace* #rx"\r\n?" s "\n") #:event 'paste) #t))
+;; the view asks for the clipboard's text, which the system may give only later (rally #61)
+(define (paste c) 'paste)
 
 (define text-commands
   (hasheq

@@ -12,7 +12,7 @@
 ;;   look-properties                 the properties below, for a control's #:properties
 ;;   (element-look el [part])   the resolved look; with a part, that part's element-style rules
 ;;   (resolve-look-value t v)   one value resolved against theme t
-(require racket/list racket/draw racket/contract/base "../gfx.rkt" (only-in "../look.rkt" text-size fit-text draw-label! focus-width) "../property.rkt" "../private/element.rkt" "../theme.rkt" "../style.rkt" "../root.rkt")
+(require racket/list racket/draw racket/contract/base "../gfx.rkt" (only-in "../look.rkt" text-size fit-text draw-label! focus-width) "../property.rkt" "../private/constructor.rkt" "../private/element.rkt" "../theme.rkt" "../style.rkt" "../root.rkt")
 ;; Only that it is an immutable hash: a painter is handed one many times a frame.
 (define look/c (and/c hash? immutable?))
 (define box-drawer/c (-> gfx? real? real? real? real? look/c any))
@@ -24,10 +24,9 @@
   [look-ref (->* (look/c symbol?) (any/c) any/c)]
   [draw-box* box-drawer/c]
   [draw-focus-ring* box-drawer/c]
-  [draw-text-in (->* (gfx? string? real? real? real? real? look/c) (#:center? any/c) any)]
+  [draw-text-in (->* (gfx? string? real? real? real? real? look/c) (#:center? any/c #:end? any/c) any)]
   [focused? (-> element? boolean?)]
-  [control-procedure (->* (symbol? element-type? (listof keyword?) procedure?) (#:wraps? boolean?) procedure?)]
-  [type-keywords (-> element-type? (listof keyword?))]))
+  [control-procedure (->* (symbol? element-type? (listof property-spec?) procedure?) (#:wraps? boolean?) constructor?)]))
 
 ;; background, border, foreground: a colour role or a colour; radius: a metric name or a number;
 ;; font: #f for the theme's, 'bold for its bold font, or a type role ('caption 'body 'body-strong
@@ -90,11 +89,12 @@
   (stroke-rounded-rect! g (look-ref look 'focus) focus-width (- x off) (- y off) (+ w (* 2 off)) (+ h (* 2 off))
                         (+ (look-ref look 'radius 0) off)))
 
-(define (draw-text-in g s x y w h look #:center? [center? #f])
+;; end?: at the box's right edge, where a right-to-left text starts
+(define (draw-text-in g s x y w h look #:center? [center? #f] #:end? [end? #f])
   (define font (look-ref look 'font))
   (define shown (fit-text s (max 0 w) font))
   (define-values (tw th) (text-size shown font))
-  (draw-label! g shown (floor (if center? (+ x (/ (- w tw) 2)) x)) (floor (+ y (/ (- h th) 2)))
+  (draw-label! g shown (floor (cond [center? (+ x (/ (- w tw) 2))] [end? (+ x (max 0 (- w tw)))] [else x])) (floor (+ y (/ (- h th) 2)))
                font (look-ref look 'foreground)))
 
 
@@ -104,9 +104,10 @@
 ;; ---- controls as functions -----------------------------------------------------------------------
 
 ;; A control is a function over a primitive (rally/elements/): (control-procedure name prim own build)
-;; makes a procedure that accepts its own keywords (own, a list) and every keyword the primitive's
-;; type accepts, so procedure-keywords lists them all. (build opts pass arg ...) gets the own
-;; keywords' values in opts (a hasheq keyword -> value) and `pass`, which calls a constructor with
+;; makes a constructor that accepts its own keywords and every keyword the primitive's type accepts. `own` is
+;; a list of properties (`properties`): a keyword, its default and its contract, which a value is checked against as
+;; an element's property is. (build opts pass arg ...) gets their values in opts (a hasheq keyword -> value, the
+;; default where the caller gave none) and `pass`, which calls a constructor with
 ;; the caller's other keywords: (pass button #:style 'button child ...). A keyword given to pass
 ;; is a default: the caller's own keyword wins.
 ;; #:wraps? #t is for a control that is not the primitive but a panel around it: (build opts pass place arg ...)
@@ -118,21 +119,23 @@
             #:grow #:align-self #:grid-row #:grid-column #:row-span #:column-span)
           (for/list ([p (in-list (type-properties base-type))] #:when (property-spec-inherits? p))
             (string->keyword (symbol->string (property-spec-name p))))))
-(define (type-keywords c)
-  (cons '#:key (for/list ([n (in-hash-keys (element-type-props c))]) (string->keyword (symbol->string n)))))
 (define (control-procedure name prim own build #:wraps? [wraps? #f])
-  (define kws (sort (remove-duplicates (append own (type-keywords prim))) keyword<?))
+  (define mine (for/hasheq ([p (in-list own)]) (values (property-keyword p) p)))
+  (define defaults (for/hasheq ([(k p) (in-hash mine)] #:unless (property-spec-required? p)) (values k (property-spec-default p))))
   (define proc
     (make-keyword-procedure
      (lambda (ks vs . args)
-       (define opts (for/hasheq ([k (in-list ks)] [v (in-list vs)] #:when (memq k own)) (values k v)))
-       (define given (for/list ([k (in-list ks)] [v (in-list vs)] #:unless (memq k own)) (cons k v)))
+       (define opts
+         (for/fold ([h defaults]) ([k (in-list ks)] [v (in-list vs)] #:when (hash-has-key? mine k))
+           (check-argument name (hash-ref mine k) v)
+           (hash-set h k v)))
+       (define given (for/list ([k (in-list ks)] [v (in-list vs)] #:unless (hash-has-key? mine k)) (cons k v)))
        (cond
          [wraps?
           (define-values (placing others) (partition (lambda (p) (memq (car p) placing-keywords)) given))
           (apply build opts (passing others) (passing placing) args)]
          [else (apply build opts (passing given) args)]))))
-  (procedure-rename (procedure-reduce-keyword-arity proc (arity-at-least 0) '() kws) name))
+  (element-constructor-of name proc prim #:own own #:result element?))
 ;; Calls a constructor with the keywords it is given, over which `given` win, a list of (cons keyword value).
 (define (passing given)
   (make-keyword-procedure
