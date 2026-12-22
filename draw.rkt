@@ -10,6 +10,7 @@
  (only-in "gfx.rkt" call-with-clip call-with-opacity call-with-translation draw-image! draw-image-scaled! draw-shadow! fill-path! fill-rect! fill-rounded-rect! gfx-backing-scale gfx-set-smoothing! gfx-size gfx? read-picture render-picture stroke-line! stroke-rect! stroke-rounded-rect! use-drawing-backend! write-pdf write-picture)
  (only-in "icon.rkt" draw-icon! icon-mirrors? icon-name? icon-names)
  (only-in "look.rkt" draw-label! fit-text ink text-size)
+ (only-in "material.rkt" material material-fallback material-source material? system-materials)
  (only-in "paint.rkt" gradient-stops gradient? linear-gradient linear-gradient-from linear-gradient-length linear-gradient? paint/c radial-gradient radial-gradient-center radial-gradient-radius radial-gradient? resolve-roles shadow shadow-blur shadow-color shadow-reach shadow-spread shadow-x shadow-y shadow? shadows/c side/c stops/c)
  (only-in "path.rkt" drawing-path? path path-scale path-steps)
  (only-in "picture.rkt" picture-pixels picture-scale picture-size picture? pixels->picture)
@@ -103,6 +104,10 @@
  linear-gradient?
  loose
  make-box-run
+ material
+ material-fallback
+ material-source
+ material?
  max-damage
  merge-damage
  paint/c
@@ -185,6 +190,7 @@
  styled-run-text
  styled-run-underline?
  styled-run?
+ system-materials
  text-layout-caret
  text-layout-height
  text-layout-hit
