@@ -11,7 +11,7 @@
 ;;
 ;;   look-properties                 the properties below, for a control's #:properties
 ;;   (element-look el [part])   the resolved look; with a part, that part's element-style rules
-(require racket/class racket/list racket/draw racket/contract/base "../gfx.rkt" (only-in "../look.rkt" text-size fit-text draw-label! focus-width focus-margin) "../property.rkt" "../text-style.rkt" "../private/constructor.rkt" "../private/element.rkt" "../theme.rkt" "../style.rkt" "../root.rkt" "../moving.rkt")
+(require racket/class racket/list racket/draw racket/contract/base "../gfx.rkt" (only-in "../look.rkt" text-size fit-text draw-label! focus-width focus-margin) "../property.rkt" "../text-style.rkt" "../private/constructor.rkt" "../private/element.rkt" "../private/kept-look.rkt" "../theme.rkt" "../style.rkt" "../root.rkt" "../moving.rkt")
 ;; Only that it is an immutable hash: a painter is handed one many times a frame.
 (define look/c (and/c hash? immutable?))
 (define box-drawer/c (-> gfx? real? real? real? real? look/c any))
@@ -69,13 +69,16 @@
      (define-values (s th)
        (resolve-look t (or (property el 'style) (element-type-name (element-type el))) part
                      (element-style-states el) (property el 'style-class)))
-     (define m (for/fold ([m (for/fold ([m th]) ([(k v) (in-hash s)]) (hash-set m k v))]) ([k (in-list '(font control-height))])
-                 (if (or (hash-has-key? m k) (not (type-property (element-type el) k))) m (hash-set m k (property el k)))))
-     (moving el part (for/hasheq ([(k v) (in-hash m)]) (values k (resolve-font t k (theme-value t v)))) reader)]
+     (define (make)
+       (define m (for/fold ([m (for/fold ([m th]) ([(k v) (in-hash s)]) (hash-set m k v))]) ([k (in-list '(font control-height))])
+                   (if (or (hash-has-key? m k) (not (type-property (element-type el) k))) m (hash-set m k (property el k)))))
+       (for/hasheq ([(k v) (in-hash m)]) (values k (resolve-font t k (theme-value t v)))))
+     (moving el part (kept-look el part t s th make) reader)]
     [else
-     (define look
+     (define (make)
        (for/hasheq ([n (in-list look-names)])
          (values n (resolve-font t n (theme-value t (property el n))))))
+     (define look (kept-look el #f t #f #f make))
      (define spec (hash-ref (element-style-map el) 'transition #f))   ; the style's to say: no property of an element
      (if spec (moving el #f (hash-set look 'transition spec) reader) look)]))
 (define (moving el part look reader)

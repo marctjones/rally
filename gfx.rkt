@@ -32,7 +32,7 @@
 ;;
 ;; Requires racket/draw only, never racket/gui: a canvas is reached by sending it `get-dc`, which
 ;; every racket/gui canvas answers.
-(require racket/class racket/draw racket/contract/base racket/math (only-in "color.rkt" color/c parse-color) "geom.rkt" "paint.rkt" "private/shadow-tile.rkt")
+(require racket/class racket/draw racket/contract/base racket/math (only-in "color.rkt" color/c parse-color) "geom.rkt" "paint.rkt" "private/shadow-tile.rkt" "private/surface-bitmap.rkt")
 (define dim/c (and/c real? (not/c negative?)))
 (define font/c (is-a?/c font%))
 (define image/c (is-a?/c bitmap%))
@@ -347,7 +347,7 @@
      (cond
        [(or (zero? alpha) (rect-empty? shown)) (void)]
        [else
-        (define image (make-image (units left (up (rect-right shown))) (units top (up (rect-bottom shown))) #:scale (exact->inexact scale)))
+        (define image (make-surface-bitmap (units left (up (rect-right shown))) (units top (up (rect-bottom shown))) #:alpha? #t #:backing-scale scale))
         (define group (new bitmap-dc% [bitmap image]))
         (send group set-smoothing (send dc get-smoothing))
         (define gx (/ left scale)) (define gy (/ top scale))     ; where the image is on the surface
