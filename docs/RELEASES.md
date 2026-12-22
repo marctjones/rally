@@ -2,7 +2,7 @@
 
 Rally is in beta: names and behaviour may change from one version to the next. The newest version is first.
 
-## 0.7, beta (draft, not released)
+## 0.7, beta (22 December 2026)
 
 Windows and Linux brought up to the Mac. Nearly all of what 0.6 listed as never run there has run now, and what that found is fixed.
 
@@ -15,8 +15,10 @@ Windows and Linux brought up to the Mac. Nearly all of what 0.6 listed as never 
 - Windows was tried on GitHub's machines, with the whole test suite, real windows and made-up input. Nobody has used it there by hand.
 - Linux was tried on GNOME Shell 46 and KDE's KWin 5.27, in a virtual machine without a real screen or a graphics card. The whole test suite has
   not run on Linux with Skia.
-- The test suite passes on a Mac with the headless host, which opens no windows: 126 files, on 3981f74. Six files were left out, as in 0.6.1.
-- TO FILL IN at the release: what of the Mac suite ran again after that commit; the result of the last Windows run and its commit.
+- The test suite passes on a Mac with the headless host, which opens no windows: 126 files, on 3981f74. The 11 that the version and the
+  manual's new addresses touch ran again after that. Six files were left out, as in 0.6.1.
+- On Windows everything passes on 2c51d1c (run 10): 1535 tests of the suite, 160 of `rally-platform`, 39 checks of real windows and 3 of a bundled
+  program and its installer (#371). After it only the version, the libraries' address and these notes changed.
 
 ### New
 
