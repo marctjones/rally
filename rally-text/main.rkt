@@ -8,7 +8,7 @@
 (require "rope.rkt" "change.rkt" "changes.rkt" "markers.rkt" "history.rkt" "properties.rkt" "decorations.rkt" "state.rkt" "multi.rkt" "graphemes.rkt" "search.rkt"
          (only-in "rangeset.rkt" ent ent? ent-from ent-to ent-value rangeset? empty-rangeset list->rangeset sorted-list->rangeset rangeset->list
                   rangeset-map rangeset-overlapping rangeset-remove-starting rangeset-insert rangeset-at))
-(provide (except-out (all-from-out "changes.rkt") prop:mapped changes-compose-undo)   ; for undo's own use
+(provide (except-out (all-from-out "changes.rkt") prop:mapped changes-compose-undo changes-alike?)   ; for undo's own use
          (all-from-out "rope.rkt" "change.rkt" "markers.rkt" "history.rkt" "properties.rkt"
                        "decorations.rkt" "state.rkt" "multi.rkt" "graphemes.rkt" "search.rkt")
          ;; the interval tree, for a client's own disjoint runs (the engine's text-style runs, #698)
