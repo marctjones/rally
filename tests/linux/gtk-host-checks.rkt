@@ -53,6 +53,24 @@
      (check-true (> (rect-w (element-bounds ok)) 0))
      (check-true (positive? (root-scale r))))
 
+   ;; GTK draws from a timer of its frame clock: the loop has to wake for it, or the last thing typed
+   ;; stays unseen until the next event
+   (test-case "a change reaches the screen with no further input"
+     ;; two frames close together: the second waits for the frame clock's timer
+     (define (draws) (gtk-window-draw-times (native-window-handle nw)))
+     (define (show s)
+       (define drawn (draws))
+       (define t0 (current-inexact-milliseconds))
+       (set-text-field-value! field s)
+       (native-window-render! nw)
+       (let loop () (when (and (eq? drawn (draws)) (< (- (current-inexact-milliseconds) t0) 3000))
+                      (native-host-step! gtk-backend #:timeout 2) (loop)))
+       (- (current-inexact-milliseconds) t0))
+     (run 500)
+     (for ([i 5])
+       (check-true (< (show (format "unprompted ~a" i)) 500) "drawn without waiting for another event"))
+     (set-text-field-value! field ""))
+
    (cond
      [(not xdotool?) (skip "pointer and keys: xdotool is not installed (or this is Wayland)")]
      [else

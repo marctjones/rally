@@ -54,7 +54,7 @@
     [(> n poll-n) (free poll-fds) (set! poll-n n) (set! poll-fds (malloc _GPollFD n 'raw)) (install-wakeups! ctx)]
     [else
      (define to (ptr-ref timeout-ms _int))
-     (when (>= to 0) (unsafe-poll-ctx-milliseconds-wakeup ctx (+ (current-inexact-milliseconds) to)))
+     (when (>= to 0) (unsafe-poll-ctx-milliseconds-wakeup ctx (+ (current-inexact-monotonic-milliseconds) to)))
      (for ([i (in-range n)])
        (define p (ptr-ref poll-fds _GPollFD i))
        (define ev (GPollFD-events p))
