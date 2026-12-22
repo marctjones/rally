@@ -4,8 +4,8 @@
 (provide note-recent-document! let-another-copy-forward!)
 
 (define SHARD_PATHW 3)
-(define-shell32 SHAddToRecentDocs (_fun _uint32 _string/utf-16 -> _void))
-(define (note-recent-document! path) (SHAddToRecentDocs SHARD_PATHW (path->string path)))
+(define-shell32 SHAddToRecentDocs (_fun _uint32 _pointer -> _void))
+(define (note-recent-document! path) (SHAddToRecentDocs SHARD_PATHW (wide-string (path->string path) 'atomic-interior)))
 
 ;; Windows lets only the program that the person started just now bring a window to the front. This one gives that to
 ;; whichever asks next: the copy that runs already.
