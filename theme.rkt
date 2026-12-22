@@ -64,12 +64,19 @@
   [current-theme (-> theme?)]
   [call-with-theme (-> (or/c #f theme?) (-> any) any)]
   [set-theme-source! (-> (or/c #f (-> theme?)) void?)]
-  [has-theme-source? (-> boolean?)]))
+  [has-theme-source? (-> boolean?)]
+  [same-theme? (-> theme? theme? boolean?)]))
 
 ;; controls: element type name -> its element style, a list of rules (style.rkt's `rule`), in order;
 ;; app-rules: the same, appended by the application (theme-refine), applied after them.
 (struct theme (colors font bold-font metrics controls app-rules type-ramp axes text-styles))
 (define theme/c (or/c theme? (-> theme?)))
+;; Whether a window looks the same in both: their parts are equal.
+(define (same-theme? a b)
+  (or (eq? a b)
+      (for/and ([part (in-list (list theme-colors theme-font theme-bold-font theme-metrics theme-controls theme-app-rules
+                                     theme-type-ramp theme-axes theme-text-styles))])
+        (equal? (part a) (part b)))))
 
 ;; Metrics a control's layout reads from its theme, with rally's own values.
 (define default-metrics

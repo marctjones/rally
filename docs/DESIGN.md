@@ -115,14 +115,14 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 | 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), text styles (section 11, C2) | `geom.rkt`, `gfx.rkt`, `color.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `pango-text.rkt`, `text-style.rkt`, `private/style-names.rkt`, `private/range.rkt` |
 | 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, and what a text's decorations say (section 11, C2) | `property.rkt`, `drag.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
-| 3 Runtime | the root, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `view.rkt`, `reload.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
+| 3 Runtime | the root, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `view.rkt`, `reload.rkt`, `private/inspection.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
 | 8 Windows | the host facade | `host/window.rkt` |
-| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `live.rkt`, which runs an application while it is written, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/` |
+| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `live.rkt`, which runs an application while it is written, `inspector.rkt`, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/` |
 
 Layers 6 and 7 are unused. The test checks three more rules: the top-level modules (all but `main.rkt`,
-`info.rkt`, `test.rkt` and `live.rkt`) never require `host/`; nothing in the repository, tests and tools included, requires racket/gui (GTK 4
+`info.rkt`, `test.rkt`, `live.rkt` and `inspector.rkt`) never require `host/`; nothing in the repository, tests and tools included, requires racket/gui (GTK 4
 cannot share a process with racket/gui's GTK 3); and `controls/` defines no element type.
 
 The modules the redesign adds get their layers in section 11.
@@ -994,6 +994,23 @@ are as sections 4 and 5 say, and `tools/engine-bench.rkt` gives the same times a
   an element notes the calls going on when it is made: `element-sources`, the innermost first.
 - Code that does not load, or a view that raises, goes to the invoker, and the old code or view stays until it is right.
 - `tests/rally-reload-test.rkt` holds each of these. The gallery shows its pages so.
+
+### The inspector (#15, built)
+
+`inspector.rkt` opens a second window that shows what a window of the program is made of: the tree of its elements, and for the
+chosen one its properties with where each value came from, its layout, what a screen reader gets and the lines of code that
+made it; and the window's latest events and frames. In a program run with `rally/live` Mod-Alt-I opens it, and any program can
+call `open-inspector`.
+
+- `private/inspection.rkt` says these things as data, and has no view.
+- The root has a place for one **watcher** (`root-watch!`, `root.rkt`). It hears of each event with the element that took it and
+  of each frame's time, layouts, painters and damage, may take the pointer first (Pick), and paints over the finished
+  window. The outline is thus no element, and what is looked at stays as it is. Without a watcher each of these costs one test.
+- It reads again at most ten times a second, after a frame, and holds the chosen element weakly.
+
+**Themes** follow a reload too: a root asks for its theme again, from the procedure it was given as its theme or from
+`set-root-theme-maker!`, which a window does for `#:follow-appearance`. When the new theme is `same-theme?` as the old one
+nothing is drawn. Rally's own default theme is loaded before live reload begins, so it is not reloaded.
 
 ### Layers of the new modules
 

@@ -232,6 +232,30 @@
     (check-equal? (srcloc-source (first (element-sources b))) (simplify-path (build-path dir "app.rkt")))
     (check-equal? (srcloc-line (first (element-sources (find el checkbox?)))) 7)))
 
+(test-case "a theme that is edited shows, in a window that can make it anew, and nothing is painted when it is the same"
+  (with-program (dir)
+    (define (theme! colour) (write-file! dir "look.rkt" (format "(require (file ~s)) (provide look other) (define other 1) (define look (theme-refine light-theme 'text (element-style [foreground ~s])))"
+                                                               (string-append rally "theme/default.rkt") colour)
+                                         (format "(require (file ~s) (file ~s))" (string-append rally "theme.rkt") (string-append rally "style.rkt"))))
+    (theme! "#112233")
+    (write-file! dir "app.rkt" "(require \"look.rkt\") (provide app now) (define (now) look) (define (app) (column (text \"a\")))")
+    (live-require (build-path dir "app.rkt"))
+    (define now (dynamic-require (build-path dir "app.rkt") 'now))
+    (define (window theme) (let ([hl (make-headless ((dynamic-require (build-path dir "app.rkt") 'app)) #:width 100 #:height 50 #:theme theme)]) (headless-frame! hl) hl))
+    (define by-procedure (window now))
+    (define by-maker (window (now)))
+    (set-root-theme-maker! (headless-root by-maker) now)
+    (define (colour hl) (property (find (root-element (headless-root hl)) text?) 'foreground))
+    (theme! "#445566")
+    (rally-reload!)
+    (for ([hl (list by-procedure by-maker)])
+      (check-not-equal? (headless-frame! hl) '())
+      (check-equal? (colour hl) "#445566"))
+    (define a (build-path dir "look.rkt"))
+    (display-to-file (string-append (file->string a) ";; a remark\n") a #:exists 'truncate)
+    (check-equal? (length (reloaded-files (rally-reload!))) 2)
+    (for ([hl (list by-procedure by-maker)]) (check-equal? (headless-frame! hl) '()))))
+
 (test-case "a program that is not being developed: no place, no source, no kept definitions"
   (check-true (text? (reloadable 'x (text "a"))))
   (check-equal? (view-state 'k (lambda () 1)) 1)

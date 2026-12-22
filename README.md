@@ -55,6 +55,9 @@ and scrolled kept:
 racket -l- rally/live demo/gallery.rkt
 ```
 
+Command-Option-I, or Ctrl-Alt-I, opens an inspector: the window's elements, where each property came from, and the line of
+code that made each.
+
 It works for any application whose views stand in a `reloadable`; the manual's section "Changing a running program" says
 how.
 

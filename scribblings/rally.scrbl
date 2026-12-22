@@ -18,7 +18,7 @@
                      racket/place rally/view-data rally/controls/data-view rally/controls/place-view
                      json (only-in ffi/unsafe ctype? cpointer? cast _fun _int _fpointer) rally/accessibility-bridge rally/host/native/backend (except-in rally/host/native/driver set-event-wrapper!)
                      (except-in rally/host/native/test-backend current-file-choice current-choice-answer)
-                     rally/host/native/accesskit rally/host/native/callback rally/test rally/reload rally/live))
+                     rally/host/native/accesskit rally/host/native/callback rally/test rally/reload rally/live rally/inspector))
 
 @(define ev (make-base-eval))
 @(ev '(require racket/contract/base rally/keys rally/words rally/edit-menu rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/progress rally/controls/base
@@ -49,6 +49,8 @@
 @(define drag-ev (make-base-eval))
 @(drag-ev '(require rally/test rally/drag rally/signal rally/layout rally/elements/text rally/elements/button rally/host/headless))
 @(define live-ev (make-base-eval))
+@(define inspector-ev (make-base-eval))
+@(inspector-ev '(require rally/inspector rally/element rally/elements/button rally/host/headless rally/theme/default))
 @(live-ev '(require racket/file rally/reload rally/signal rally/root rally/element rally/elements/text rally/host/headless rally/theme/default))
 @(define host-ev (make-base-eval))
 @(host-ev '(require rally/geom rally/layout rally/elements/button rally/elements/text rally/theme/default rally/root rally/signal
@@ -915,6 +917,7 @@ With no theme given it is the one from @racket[set-theme-source!], or else @rack
 for, such as @racket['scheme] and @racket['density].}
 @defproc[(set-theme-source! [source (or/c #f (-> theme?))]) void?]{Sets the theme of every window and drawing that is
 given none. @racket[source] is asked each time the theme is read; @racket[#f] takes it away.}
+@defproc[(same-theme? [a theme?] [b theme?]) boolean?]{Whether their parts are equal, so that a window looks the same in both.}
 @defproc[(has-theme-source?) boolean?]{Whether the program has set one.}
 @subsection{Rally's own themes}
 @defmodule[rally/theme/default]
@@ -1029,6 +1032,8 @@ An element type that places its children itself does it in its @racket[#:layout]
 constraints its parent sets, gives each child constraints of its own, places it, and returns its own size. An element's size
 goes up and constraints come down, in one pass.
 
+@defproc[(layouts-run) exact-nonnegative-integer?]{How many elements have been laid out since the program began, for a tool that
+counts what a frame does.}
 @defproc[(layout-child! [child element?] [c bc?]) size?]{Lays out @racket[child] and what is in it, and returns the size it
 takes, which is within @racket[c]. It costs nothing when nothing in the child has changed and @racket[c] is what it was. Lay
 out every child in each run of the hook, also one that gets no room.}
@@ -3418,6 +3423,23 @@ while a button is held. An element has one call to come: a later one takes its p
 own or the nearest above it, or else @racket[current-theme].}
 @defproc[(fire! [el element?] [e event?]) any]{Sends @racket[el] an event as if it had been input: to it, and then up from it
 until a handler takes it.}
+@defproc[(root-current-theme [r root?]) theme?]{The theme the tree is shown in now.}
+@deftogether[(@defproc[(set-root-theme-maker! [r root?] [make (or/c #f (-> (or/c #f theme/c)))]) void?]
+              @defproc[(root-renew-theme! [r root?] [was theme?]) void?])]{For live reload: @racket[make] gives the root's theme
+anew. @racket[root-renew-theme!] asks for it, or for what a procedure given as the theme gives, and shows the tree in it unless
+it is @racket[same-theme?] as @racket[was].}
+@defproc[(root-watch! [r root?] [watcher (or/c #f window-watcher?)]) void?]{Has @racket[watcher] told of what goes on in the
+window, for a tool such as @secref["inspector"]. A root has one at a time; @racket[#f] takes it away.}
+@defstruct*[window-watcher ([on-event (-> event? (or/c #f element?) (-> any/c any))] [on-frame (-> frame-work? any)]
+                            [on-pointer (-> symbol? real? real? any/c)] [paint (-> any/c any)] [on-close (-> any)])]{None of the
+procedures may change the tree. @racket[on-event] is called as an event goes to an element, or with @racket[#f] for a key that a
+hook took. What it gives is called with the element that took the event, @racket[#t] for the hook, or @racket[#f].
+@racket[on-pointer] is given the kind of a pointer event and its place before the window is, which does not get it when the answer is
+true. @racket[paint] draws over the finished window, in each part that is drawn. @racket[on-close] is called once the root is closed.}
+@defstruct*[frame-work ([ms real?] [layouts exact-nonnegative-integer?] [paints exact-nonnegative-integer?] [damage (listof rect?)])]{A
+frame: how long it took to lay out and paint, how many layouts and painters ran in the whole program meanwhile, and where it drew.}
+@defproc[(root-damage! [r root?] [where rect?]) void?]{Draws @racket[where], in the window's coordinates, again in the next frame.}
+@defproc[(set-root-made-hook! [hook (or/c #f (-> root? any))]) void?]{Calls @racket[hook] with each root that is made from now on.}
 @defproc[(root-theme-changed! [r root?]) void?]{Styles, lays out and paints everything again, for a theme given as a procedure
 that now gives another.}
 
@@ -3605,6 +3627,8 @@ not load, is written to the error port. The old code stays until the file is rig
 @item{A changed @racket[define-element] applies to every element of that type.}
 @item{A changed view shows where it stands in a @racket[reloadable]. Put one around each call of a view that you want to see
 change, such as the content of the window, or each page of it.}
+@item{A changed theme shows in each window that can make it anew: one that was given a procedure as its @racket[#:theme], such as
+@racket[(lambda () my-theme)], or @racket[#:follow-appearance]. Rally's own themes are not reloaded.}
 @item{A changed function is what every caller calls from then on.}]
 
 The file is loaded again, and so is each of the application's that requires it, directly or not. The @racketid[main]
@@ -3693,6 +3717,52 @@ Empty for an element that code outside of @racket[live-require]'s directories ma
 What @exec{racket -l- rally/live} does: runs the application in the file @racket[path], its @racketid[main] submodule
 included, with @racket[arguments] as its command line, and calls @racket[rally-reload!] each time a file is saved.
 Returns when the @racketid[main] submodule does.}
+
+@subsection[#:tag "inspector"]{The inspector}
+@defmodule[rally/inspector]
+
+The inspector is a second window that shows what a window of your program is made of. In a program run with
+@exec{rally/live}, press Command-Option-I on macOS, or Ctrl-Alt-I elsewhere, in the window you want to look at. The same keys close it.
+
+On the left is the tree of the window's elements. Choose one there, or turn on @italic{Pick} and click it in your window, which
+does not get that click. Your window shows an outline round it, and the pages on the right say:
+
+@itemlist[
+@item{@italic{Properties}: each value, and whether it came from an argument, a signal, the style, the context or the default;}
+@item{@italic{Layout}: where it is, and what size it was allowed;}
+@item{@italic{Accessibility}: what a screen reader gets;}
+@item{@italic{Source}: the lines of code that made it, the innermost call first. Return or a double click opens one;}
+@item{@italic{Events}: the latest events of the window, and which element took each;}
+@item{@italic{Frames}: the time each of the latest frames took, how many elements were laid out and painted, and how much of the window was drawn.}]
+
+To open a line in your editor, set the environment variable @envvar{RALLY_EDITOR} to its command, with @litchar{~a} for the
+file and then for the line, such as @litchar{code -g ~a:~a}. Without it the file and line go to the clipboard.
+
+@defproc[(open-inspector [r root?]) void?]{Opens the inspector for the window whose root is @racket[r], as @racket[window-root]
+gives it, or closes the one that is open. For a menu command, say. Where elements were made is known only in a program run
+with @exec{rally/live}.}
+@defproc[(inspect-on-key!) void?]{Has the keys above open it in every window that is opened from now on. @exec{rally/live} calls this.}
+@defparam[current-source-opener open (-> srcloc? (or/c #f string?))]{What opens a line of code. It gives a line to show in the
+inspector, or @racket[#f].}
+
+@deftogether[(@defproc[(make-window-inspector [r root?] [#:later later (-> (-> any) any) (lambda (thunk) (thunk))]
+                                       [#:on-close on-close (-> any) void]) window-inspector?]
+              @defproc[(window-inspector? [v any/c]) boolean?]
+              @defproc[(window-inspector-view [i window-inspector?]) element?]
+              @defproc[(window-inspector-chosen [i window-inspector?]) (or/c #f element?)]
+              @defproc[(window-inspector-choose! [i window-inspector?] [el element?]) void?]
+              @defproc[(window-inspector-close! [i window-inspector?]) void?])]{An inspector without a window of its own, for a program that shows it
+in a panel, and for tests. @racket[later] is given what reads the window again after a frame, and may put it off.
+@racket[on-close] is called when the root it looks at is closed.
+@racket[window-inspector-choose!] shows @racket[el]. A root has one inspector at a time; close it to let go of the root.}
+
+@examples[#:eval inspector-ev
+(define save (button "Save"))
+(define h (make-headless save #:theme light-theme))
+(define i (make-window-inspector (headless-root h)))
+(window-inspector-choose! i save)
+(eq? (window-inspector-chosen i) save)
+(window-inspector-close! i)]
 
 @section[#:tag "backends"]{Window backends}
 

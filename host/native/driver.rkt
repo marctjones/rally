@@ -111,6 +111,7 @@
   (define t (if follow (follow ((backend-appearance b))) theme))
   (define r (make-root tree #:width (points cw) #:height (points ch) #:scale scale #:theme t
                        #:request-frame (lambda () (request! (unbox nw-box)))))
+  (when follow (set-root-theme-maker! r (lambda () (follow ((backend-appearance b))))))
   (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate 'default))
   (set-box! nw-box nw)
   (hash-set! windows handle nw)
