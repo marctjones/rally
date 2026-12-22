@@ -17,7 +17,9 @@ Early work: the API is not stable. The design, as built and as it is changing, i
 
 ## Install
 
-Rally needs Racket 9.0 or later. On Linux it also needs GTK 4, which GNOME has; macOS and Windows need nothing more.
+Rally needs Racket 9.0 or later. On Linux it also needs GTK 4.10 or later, which a current GNOME desktop has; elsewhere
+install the package `libgtk-4-1` (Debian and Ubuntu, from Ubuntu 24.04 and Debian 13) or `gtk4` (Fedora and Arch). macOS and
+Windows need nothing more.
 
 ```sh
 raco pkg install --auto https://github.com/marctjones/rally.git
@@ -37,8 +39,15 @@ That installs the `main` branch and builds the manual, which `raco docs rally` t
 `rally/description` (an interface sent as data). The manual has a section for each.
 
 Screen readers work on macOS as installed. On Linux and Windows they need a small library that is not shipped built
-yet: with Rust installed, run `cargo build --release` in `native/rally-accesskit` of the installed package
-(`raco pkg show rally` says where it is). Without it everything else works.
+yet. With Rust 1.89 or later, which [rustup](https://rustup.rs) installs (Ubuntu 24.04's own package is older), build it in
+the installed package, and again after each `raco pkg update`, which replaces the package's folder:
+
+```sh
+cd "$(racket -l racket/base -l pkg/lib -e '(display (pkg-directory "rally"))')/native/rally-accesskit"
+cargo build --release
+```
+
+Without it everything else works.
 
 To learn it, start with "Getting started" in the manual ([its source](scribblings/tutorial.scrbl)). It makes a small
 application in steps, whose programs are in [demo/tutorial](demo/tutorial), and has recipes for common tasks.
