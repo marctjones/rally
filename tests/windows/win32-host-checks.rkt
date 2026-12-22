@@ -405,51 +405,6 @@
   (check-equal? (wait-for-answer request-clipboard-text) "rally on win32\nsecond line \U1F600")
   (check-pred system-look? (system-appearance)))
 
-(defu SystemParametersInfoW (_wfun _uint32 _uint32 _pointer _uint32 -> _int))
-(define SPI_GETHIGHCONTRAST #x0042) (define SPI_SETHIGHCONTRAST #x0043) (define SPI_GETCLIENTAREAANIMATION #x1042) (define SPI_SETCLIENTAREAANIMATION #x1043)
-(define SPIF_TELL 3) (define WM_SETTINGCHANGE #x001A)     ; the person's settings are written, and only then are programs told
-(check-case "turning animations off and a contrast theme on are heard while the program runs (#306)"
-  ;; Rally says what Windows says after each change. A server may refuse one, and is then told of here
-  (define (heard? what now)
-    (for/or ([_ 100]) (settle) (equal? (what (system-appearance)) (now))))
-  (define (try! name set-it! what now)
-    (define was (now))
-    (dynamic-wind
-     void
-     (lambda ()
-       (define seen
-         (for/list ([on? (in-list '(#t #f #t #f))])
-           (define ok (set-it! on?))
-           (define heard (heard? what now))
-           (check-true heard (if heard "heard" (let ([rally (what (system-appearance))])
-                                            (SendMessageW hwnd WM_SETTINGCHANGE 0 0) (settle)
-                                            (format "~a, asked for ~a: Rally had ~a and Windows ~a; told by hand, Rally has ~a"
-                                                    name on? rally (now) (what (system-appearance))))))
-           (cons ok (now))))
-       (unless (equal? (map cdr seen) '(#t #f #t #f)) (eprintf "win32 host: ~a did not change as asked: ~s\n" name seen)))
-     (lambda () (set-it! was) (settle))))
-  (define flag (malloc 'raw 4))
-  (try! "reduced motion"
-        (lambda (on?) (SystemParametersInfoW SPI_SETCLIENTAREAANIMATION 0 (cast (if on? 0 1) _intptr _pointer) SPIF_TELL))
-        system-look-reduced-motion?
-        (lambda () (SystemParametersInfoW SPI_GETCLIENTAREAANIMATION 0 flag 0) (zero? (ptr-ref flag _int))))
-  (free flag)
-  ;; HIGHCONTRASTW: its size, its flags, of which 1 is that it is on, and the theme's name
-  (define contrast (malloc 'raw 16))
-  (define (read-contrast!)
-    (memset contrast 0 16)
-    (ptr-set! contrast _uint32 16)
-    (SystemParametersInfoW SPI_GETHIGHCONTRAST 16 contrast 0)
-    (ptr-ref contrast _uint32 1))
-  (try! "a contrast theme"
-        (lambda (on?)
-          (define flags (read-contrast!))
-          (ptr-set! contrast _uint32 1 (if on? (bitwise-ior flags 1) (bitwise-and flags (bitwise-not 1))))
-          (SystemParametersInfoW SPI_SETHIGHCONTRAST 16 contrast SPIF_TELL))
-        system-look-high-contrast?
-        (lambda () (odd? (read-contrast!))))
-  (free contrast))
-
 ;; ---- loops Windows runs itself, and dialogs ------------------------------------------------------------
 ;; A Racket thread plays the person: it finds the dialog and answers it, which it can only do if
 ;; Racket's threads run while the dialog is up (rally #100). It ends with the answer given, or #f.
@@ -672,6 +627,55 @@ PS
   (check-true (<= (hash-ref after 'user) (hash-ref before 'user)) "USER objects (windows, menus)")
   ;; kernel handles: Racket's own (threads, timers) may vary a little; a leak would be 200 or more
   (check-true (<= (hash-ref after 'kernel) (+ (hash-ref before 'kernel) 8)) "kernel handles"))
+
+(defu SystemParametersInfoW (_wfun _uint32 _uint32 _pointer _uint32 -> _int))
+(define SPI_GETHIGHCONTRAST #x0042) (define SPI_SETHIGHCONTRAST #x0043) (define SPI_GETCLIENTAREAANIMATION #x1042) (define SPI_SETCLIENTAREAANIMATION #x1043)
+(define SPIF_TELL 3) (define WM_SETTINGCHANGE #x001A)     ; the person's settings are written, and only then are programs told
+(check-case "turning animations off and a contrast theme on are heard while the program runs (#306)"
+  ;; Rally says what Windows says after each change. Windows goes on with a theme after the call that asks for it, so each
+  ;; change is waited for, and this comes after the checks that a theme on its way would disturb. One that Windows refuses is
+  ;; told of here
+  (define (changes? now on?) (for/or ([_ 100]) (settle) (eq? on? (now))))
+  (define (heard? what now)
+    (for/or ([_ 100]) (settle) (equal? (what (system-appearance)) (now))))
+  (define (try! name set-it! what now)
+    (define was (now))
+    (dynamic-wind
+     void
+     (lambda ()
+       (define seen
+         (for/list ([on? (in-list '(#t #f #t #f))])
+           (define ok (set-it! on?))
+           (changes? now on?)
+           (define heard (heard? what now))
+           (check-true heard (if heard "heard" (let ([rally (what (system-appearance))])
+                                            (SendMessageW hwnd WM_SETTINGCHANGE 0 0) (settle)
+                                            (format "~a, asked for ~a: Rally had ~a and Windows ~a; told by hand, Rally has ~a"
+                                                    name on? rally (now) (what (system-appearance))))))
+           (cons ok (now))))
+       (unless (equal? (map cdr seen) '(#t #f #t #f)) (eprintf "win32 host: ~a did not change as asked: ~s\n" name seen)))
+     (lambda () (set-it! was) (changes? now was))))
+  (define flag (malloc 'raw 4))
+  (try! "reduced motion"
+        (lambda (on?) (SystemParametersInfoW SPI_SETCLIENTAREAANIMATION 0 (cast (if on? 0 1) _intptr _pointer) SPIF_TELL))
+        system-look-reduced-motion?
+        (lambda () (SystemParametersInfoW SPI_GETCLIENTAREAANIMATION 0 flag 0) (zero? (ptr-ref flag _int))))
+  (free flag)
+  ;; HIGHCONTRASTW: its size, its flags, of which 1 is that it is on, and the theme's name
+  (define contrast (malloc 'raw 16))
+  (define (read-contrast!)
+    (memset contrast 0 16)
+    (ptr-set! contrast _uint32 16)
+    (SystemParametersInfoW SPI_GETHIGHCONTRAST 16 contrast 0)
+    (ptr-ref contrast _uint32 1))
+  (try! "a contrast theme"
+        (lambda (on?)
+          (define flags (read-contrast!))
+          (ptr-set! contrast _uint32 1 (if on? (bitwise-ior flags 1) (bitwise-and flags (bitwise-not 1))))
+          (SystemParametersInfoW SPI_SETHIGHCONTRAST 16 contrast SPIF_TELL))
+        system-look-high-contrast?
+        (lambda () (odd? (read-contrast!))))
+  (free contrast))
 
 (check-case "the close box closes, after the program hears it"
   (SendMessageW hwnd WM_CLOSE 0 0)
