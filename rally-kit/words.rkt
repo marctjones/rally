@@ -40,7 +40,13 @@
    ;; a loading outline, and a notice's button
    'loading "Loading" 'undo "Undo"
    ;; an accent picker's first swatch, and a preview of a theme
-   'usual "Usual" 'preview "Preview" 'an-option "An option"))
+   'usual "Usual" 'preview "Preview" 'an-option "An option"
+   ;; a calendar; the names of months and days are here until rally/platform/locale has them (#348)
+   'calendar "Calendar" 'days "Days" 'previous-month "Previous month" 'next-month "Next month" 'choose-date "Choose a date"
+   'month-year "~a ~a"
+   'january "January" 'february "February" 'march "March" 'april "April" 'may "May" 'june "June" 'july "July"
+   'august "August" 'september "September" 'october "October" 'november "November" 'december "December"
+   'sunday "Su" 'monday "Mo" 'tuesday "Tu" 'wednesday "We" 'thursday "Th" 'friday "Fr" 'saturday "Sa"))
 
 (define (places text) (length (regexp-match* #rx"~a" text)))
 

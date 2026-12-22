@@ -122,6 +122,15 @@ on disk:
 blue, and the hexadecimal value, all of one colour. @racket[#:value] is a colour or a signal of one, and @racket[#:on-change]
 gets @racket["#RRGGBB"]. @racket[#:colors] gives other swatches, each a name and a colour.}
 
+@constructor-entry[(rally/rally-kit/calendar date-picker) () element?]{A button that shows a date, and opens a
+@racket[calendar] to choose another. @racket[#:value] is a @racket[date], @racket[#f] for none yet, or a signal of either, and
+@racket[#:on-change] gets the date chosen.}
+@constructor-entry[(rally/rally-kit/calendar calendar) () element?]{A month of days, with buttons for the month before and the one
+after. The arrows go by day and by week, Page Up and Page Down by month, Home and End to the ends of the week, and Return or a
+click chooses. The week starts where the person's settings say, and a screen reader says each day as a whole date.}
+@defproc[(day [year exact-integer?] [month (integer-in 1 12)] [day (integer-in 1 31)]) date?]{A date, as the two take and give
+them. Of a @racket[date] made in another way only the year, the month and the day count.}
+
 @constructor-entry[(rally/rally-kit/accent-picker accent-picker) () element?]{Swatches for the colour that a program's main
 buttons, marks and selections have. The first stands for the usual one: @racket[#:value] is @racket[#f] for that, or a colour, or
 a signal of either, and @racket[#:on-change] gets @racket[#f] or @racket["#RRGGBB"]. @racket[#:usual] is the colour the first
