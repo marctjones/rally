@@ -4,7 +4,7 @@
                      rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/controls/base
                      rally/element rally/subscribe rally/controls/task-view rally/semantics
                      rally/accessibility rally/style rally/system-look rally/theme rally/theme/default rally/geom rally/gfx rally/view
-                     rally/layout rally/input rally/drag rally/keys rally/item-source rally/items rally/root
+                     rally/layout rally/input rally/drag rally/keys rally/item-source rally/items rally/arriving rally/root
                      rally/host/headless rally/host/window
                      rally/elements/text rally/elements/image rally/elements/button
                      rally/elements/text-field rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow
@@ -24,7 +24,7 @@
 @(ev '(require racket/contract/base rally/keys rally/words rally/edit-menu rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/progress rally/elements/reveal rally/motion rally/moving rally/controls/base
                rally/element rally/subscribe rally/controls/task-view rally/semantics
                rally/accessibility rally/style rally/system-look rally/theme rally/geom rally/gfx rally/layout
-               rally/elements/list-view rally/item-source rally/items rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
+               rally/elements/list-view rally/item-source rally/items rally/arriving rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
                rally/controls/simple rally/controls/record-form rally/controls/number-field rally/controls/combo-box rally/controls/text-area rally/behavior rally/host/headless rally/theme/default rally/root
                rally/grid-source rally/elements/grid-view rally/controls/data-grid rally/elements/text-field
                rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow (except-in rally/text-lib text?)
@@ -2041,6 +2041,9 @@ changes (@racket[items-set!], @racket[items-touch!]) only its row is asked for a
 what in the row can be acted on (a button, a field) is told under the row. A menu, a tab strip, a list
 with separators and one with @racket[#:columns] draw their own rows and refuse @racket[row].
 
+A list with no rows shows @racket[#:empty]. While its items say that more may come (@racket[items-arriving]), it shows
+@racket[#:empty-while-arriving] instead where that is given, and assistive technology hears that it is @racket['busy].
+
 With @racket[#:selection 'many] several rows can be chosen (rally #218). @racket[#:selected] stays what it is with
 @racket['one]: the key of the current row, the one the keyboard moves and assistive technology calls active.
 @racket[#:selected-keys] is the immutable set of the keys of the rows chosen, and @racket[#:on-select-keys] hears the
@@ -2236,13 +2239,16 @@ once), so a source over a hundred thousand items costs nothing until rows show.
 @racket[leaf?], to learn whether an item has any. Where the roots, or an open item's children, are
 items that change, the tree follows them.}
 @defproc[(item-source? [v any/c]) boolean?]{}
+@defproc[(rows-arriving? [rows rows?]) boolean?]{Whether more may come to the data under @racket[rows], as
+@racket[items-arriving] says; in a tree, to any open branch.}
 @defproc[(rows-changes! [rows rows?]) (or/c 'reset (listof items-change?))]{For the author of a view over
 an item source: what happened to the data since @racket[rows] were made by @racket[source-rows], or
 since this was last asked. @racket['()] when nothing did. For a flat source, the changes, oldest first,
 after which @racket[rows] are as the data is now. @racket['reset] when the rows are to be made again:
 the data of a tree changed, or more happened than can be told.}
 @defproc[(rows-watch [rows rows?]) (listof signal?)]{The signals that change when the data under
-@racket[rows] does, for a view to observe while it is shown. Empty for data that never changes.}
+@racket[rows] does, for a view to observe while it is shown. Empty for data that never
+changes. The signals of @racket[items-arriving] are among them.}
 
 @subsubsection{Reading a source}
 For an element that shows an item source.
@@ -2289,7 +2295,7 @@ reads them through a generic interface, so a view can show data where it is kept
 
 @defthing[gen:items any/c]{The interface. A vector, a treelist and a list follow it as they are. A
 struct follows it by giving @racket[items-count] and @racket[items-ref]; one whose items change also
-gives @racket[items-revision] and @racket[items-changes-since].
+gives @racket[items-revision] and @racket[items-changes-since], and one that more may come to, @racket[items-arriving].
 
 @examples[#:eval ev
 (struct squares (n) #:methods gen:items
@@ -2308,6 +2314,10 @@ that reads it follows the items.}
          (or/c #f (listof items-change?))]{What happened after the revision @racket[revision], oldest
 first; @racket['()] when nothing did, and @racket[#f] when it is more than can be told, so that the
 items are to be read again. A view asks once a frame, however many changes there were.}
+@defproc[(items-arriving [xs items?]) (or/c #f signal?)]{@racket[#f] when what there is, is all there is until somebody
+changes it. Otherwise a signal of whether more may still come, as for @racket[arriving-items]. Items made with
+@racket[items-filter], @racket[items-sort] and @racket[items-map] say what their source says. A list is
+@racket['busy] to assistive technology while it is true.}
 @defstruct*[items-change ([kind (or/c 'insert 'remove 'update 'move)] [at exact-nonnegative-integer?]
                           [count exact-nonnegative-integer?] [to (or/c #f exact-nonnegative-integer?)])]{
 One change. @racket['insert]: @racket[count] items are now at @racket[at]. @racket['remove]:
@@ -2391,6 +2401,47 @@ last.
 @examples[#:eval ev
 (items-index-after 5 (items-change 'insert 2 3 #f))
 (items-index-after 5 (items-change 'remove 4 2 #f))]}
+
+@subsection{Items that arrive over time}
+@defmodule[rally/arriving]
+A folder, a search or a server's answer comes a part at a time, and may never say how much is left. Arriving items are
+@tech{items} that work on a thread of its own fills, so a list, a tree or a sorted list shows them as they come, and
+the selection and the reader's place stay where they were.
+
+@defproc[(arriving-items) arriving-items?]{Items with nothing in them yet.
+
+@examples[#:eval ev
+(define squares-found (arriving-items))
+(define squares-list
+  (list-view #:source (list-source squares-found) #:empty "None" #:empty-while-arriving "Looking…"))
+(define squares-window (make-headless squares-list #:width 200 #:height 100 #:theme light-theme))
+(items-fetch! squares-found (lambda (arrive!) (for ([i 5]) (arrive! (* i i)))))
+(signal-peek (arriving-items-state squares-found))
+(code:comment "a window's loop does this")
+(let loop ()
+  (when (signal-peek (items-arriving squares-found))
+    (sleep 0.01)
+    (headless-frame! squares-window)
+    (loop)))
+(items->list squares-found)]}
+@defproc[(arriving-items? [v any/c]) boolean?]{}
+@defproc[(items-fetch! [a arriving-items?] [work (-> (->* () #:rest list? void?) any)] [#:keep? keep? any/c #f]) void?]{
+Runs @racket[(work arrive!)] on a thread of its own, on another processor when there is one, and stops the fetch before
+it. @racket[work] calls @racket[arrive!] with the items it has found, as often as it likes; what came since the window
+last looked is one change. It must not touch elements or signals, and what it opened is closed when it ends.
+
+The items there were go at once. With @racket[keep?] they stay until the work is done, and what came then takes their
+place, as for a refresh; if the work fails they stay.}
+@defproc[(items-fetch-stop! [a arriving-items?]) void?]{Stops the fetch that runs, if one does: its thread ends, and the
+ports and processes it opened are closed. What had come stays, and nothing more comes.}
+@defproc[(arriving-items-state [a arriving-items?]) signal?]{A signal of @racket['idle] before the first fetch,
+@racket['arriving], @racket['done], @racket['stopped], or the exception that the work raised.}
+@defproc[(fetch-while-attached! [el element?] [a arriving-items?] [input signal?]
+                                [work (-> any/c (->* () #:rest list? void?) any)] [#:keep? keep? any/c #f]) element?]{
+Fetches @racket[(work i arrive!)] for the value @racket[i] of @racket[input] while @racket[el] is in a window: again when
+@racket[input] changes, as with a search's text, and stopped when @racket[el] leaves. When @racket[el] comes back, it is
+fetched again only if it was not all there. Gives @racket[el]. Where several views show the same items, call
+@racket[items-fetch!] from the program instead.}
 
 @subsection{Grids}
 @defmodule[rally/elements/grid-view]

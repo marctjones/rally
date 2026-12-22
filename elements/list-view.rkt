@@ -652,8 +652,10 @@
         (draw-focus-ring* g (- (x-of (car span) (cdr span)) 4) 4 (- (cdr span) 2) (- hh 8) look)))
     (define line (look-ref look 'border #f))
     (when line (fill-rect! g line 0 (- hh 1) w 1)))
-  (when (and (zero? (rows-count rs)) (property el 'empty))
-    (define t (fit-text (property el 'empty) (max 0 (- w (* 2 inset))) font))
+  (define nothing (and (zero? (rows-count rs))
+                       (or (and (rows-arriving? rs) (property el 'empty-while-arriving)) (property el 'empty))))
+  (when nothing
+    (define t (fit-text nothing (max 0 (- w (* 2 inset))) font))
     (define-values (ew eh) (text-size t font))
     (draw-label! g t (if rtl? (- w inset ew) inset) (+ (header-h el) (floor (/ (- (row-h el) eh) 2))) font
                 (look-ref (hash-ref looks 'detail) 'foreground (look-ref look 'foreground))))
@@ -1124,6 +1126,7 @@
                          [row-height #f measure paint #:contract (or/c #f (>/c 0))]
                          [columns #f measure paint #:contract (or/c #f (listof column/c))]
                          [empty #f paint #:contract (or/c #f string?)]
+                         [empty-while-arriving #f paint #:contract (or/c #f string?)]
                          [on-select #f #:contract (or/c #f (takes/c (-> any/c any)))]
                          [on-activate #f #:contract (or/c #f (takes/c (-> any/c any)))]
                          [on-expand #f #:contract (or/c #f (takes/c (-> any/c boolean? any)))]
@@ -1148,7 +1151,8 @@
   ;; 'select takes a row's key, so a row that is not in view can be chosen and shown
   #:semantics (lambda (el)
                 (semantics #:role (list-view-role el)
-                           #:states (if (many? el) '(multi-selectable) '())
+                           #:states (append (if (many? el) '(multi-selectable) '())
+                                            (if (rows-arriving? (list-view-rows el)) '(busy) '()))
                            #:actions (hasheq 'select (lambda (key) (list-view-select! el key)))))
   ;; a list of several takes Select All from a menu, as it takes the shortcut
   #:edits (lambda (el) (if (and (many? el) (element-enabled? el)) (hasheq 'select-all (positive? (n-rows el))) (hasheq)))

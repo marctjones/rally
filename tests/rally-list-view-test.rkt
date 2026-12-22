@@ -2,7 +2,7 @@
 ;; Rally MVP 3 (issue #18): one list-view over a data source, for flat lists and trees. Headless.
 (require rackunit (only-in racket/class send) (only-in racket/math exact-floor) racket/list racket/string
          "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" "../item-source.rkt" "../accessibility.rkt" (only-in "../private/display-list.rkt" call-with-replay-check)
-         "../controls/base.rkt" "../elements/list-view.rkt" "../theme/default.rkt" "../host/headless.rkt")
+         "../controls/base.rkt" "../elements/list-view.rkt" (only-in "../theme.rkt" theme-metric) "../theme/default.rkt" "../host/headless.rkt")
 
 ;; A file tree: an item is a path (a list of names); a folder is one with children.
 (define fs
@@ -251,7 +251,8 @@
     (define bm (headless-bitmap hl))
     (define w (send bm get-width))
     (define scale (/ w 300))
-    (define from (if (eq? direction 'ltr) (- 300 100 12) 12))   ; list-inset from the side
+    (define inset (theme-metric light-theme 'list-inset))
+    (define from (if (eq? direction 'ltr) (- 300 100 inset) inset))
     (for/list ([band '((8 22) (38 52))])
       (define columns
         (for*/list ([x (in-range (* scale (- from 2)) (* scale (+ from 100)))]
