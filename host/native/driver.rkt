@@ -57,7 +57,8 @@
          "../../private/interface-thread.rkt"
          "../../action.rkt" "../../invoker.rkt" "../../signal.rkt" "../../system-look.rkt" "../../geom.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt" "../../drag.rkt"
          (only-in "../../keys.rkt" current-key-os)
-         "../../accessibility-bridge.rkt" (only-in "../../accessibility.rkt" element-semantics) (only-in "../../semantics.rkt" semantics-states) (only-in "../../input.rkt" set-system-clipboard! clipboard) "../../private/current-backend.rkt" "../../private/drawing-backend.rkt" "backend.rkt" "placement.rkt" "watchdog.rkt")
+         "../../accessibility-bridge.rkt" (only-in "../../accessibility.rkt" element-semantics) (only-in "../../semantics.rkt" semantics-states) (only-in "../../input.rkt" set-system-clipboard! clipboard) "../../private/current-backend.rkt" "../../private/drawing-backend.rkt" "backend.rkt" "placement.rkt" "watchdog.rkt"
+         (only-in "../service.rkt" host-service?))
 
 (struct native-window (backend handle root [frame #:mutable] [pending? #:mutable]
                        [closed? #:mutable] [times #:mutable] [session #:mutable] follow can-close? on-close on-activate
@@ -120,6 +121,8 @@
   [native-host-queue! (-> backend? (-> any) void?)]
   [native-host-after! (-> backend? (>=/c 0) (-> any) (-> void?))]
   [native-screens (-> backend? (listof host-screen?))]
+  [native-host-services (-> backend? boolean? (listof host-service?))]
+  [native-host-callback (-> procedure? procedure?)]
   [native-system-look (-> backend? system-look?)]
   [native-set-clipboard-text! (-> backend? string? void?)]
   [native-request-clipboard-text (-> backend? (-> (or/c #f string?) any) void?)]
@@ -163,6 +166,16 @@
 
 ;; The displays: the OS is asked once its window system has started (GTK knows none before).
 (define (native-screens b) (ensure-started! b) ((backend-screens b)))
+
+;; The services b has (host/service.rkt): with start?, once its window system has started; otherwise only if it has
+;; already, so that asking for one in a program with no window starts nothing.
+(define (native-host-services b start?)
+  (when start? (ensure-started! b))
+  (if (hash-ref started b #f) (backend-services b) '()))
+;; proc as a service calls it back: an event, in the settings of who gave it.
+(define (native-host-callback proc)
+  (define s (settings-now))
+  (lambda args (in-settings s (lambda () (apply perform proc args)))))
 
 (define (open-native-window b tree #:title [title "Rally"] #:edited? [edited? #f] #:file [file #f] #:width [w 640] #:height [h 480]
                             #:theme [theme #f] #:follow-appearance [follow #f] #:can-close? [can-close? (lambda () #t)]
@@ -536,6 +549,8 @@
          (define t (perform-for nw #:default #f (native-window-follow nw) (host-appearance-look e)))
          (when t (root-set-theme! (native-window-root nw) t))))]
     [(host-drag-ended? e) (handed-back! (host-drag-ended-action e))]
+    ;; a service's own news (host/service.rkt): the driver knows nothing of it
+    [(host-call? e) ((host-call-thunk e))]
     [else
      (define nw (window-of (event-window e)))
      (when nw

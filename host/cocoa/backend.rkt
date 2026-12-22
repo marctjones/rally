@@ -812,4 +812,5 @@
            (lambda (w path)
              (with-autorelease
                (tellv (window-ns-window w) setRepresentedURL: (and path (tell NSURL fileURLWithPath: #:type _NSString path)))))
-           resize! set-secure-input!))
+           resize! set-secure-input!
+           '()))
