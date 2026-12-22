@@ -115,8 +115,11 @@
       [(and (pair? e) (eq? (car e) 'copy))
        (define-values (files links token) (values (cadr e) (caddr e) (cadddr e)))
        (when token ((dynamic-require gtk-backend 'gtk-set-activation-token!) token))
+       (define before (all-windows))
        (if (and (null? files) (null? links)) (unless (front-window) (open '())) (hand-over! files links))
-       (define w (front-window))
+       ;; the last window that this opened, which the system does not call active yet, or the one that is used
+       (define opened (filter (lambda (w) (not (memq w before))) (all-windows)))
+       (define w (if (pair? opened) (last opened) (front-window)))
        (when w (window-to-front! w))]))
   (set! deliver! (lambda (e) (call-soon (lambda () (event! e)))))
   (parameterize ([current-custodian helpers])

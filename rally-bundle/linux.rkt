@@ -95,7 +95,8 @@
   (define id (app-identifier a))
   (define types (app-file-types a))
   (string-append
-   "[Desktop Entry]\nType=Application\nTerminal=false\n"
+   ;; StartupNotify: the desktop gives a program the token that lets its window come to the front only when this says so
+   "[Desktop Entry]\nType=Application\nTerminal=false\nStartupNotify=true\n"
    (format "Name=~a\n" (app-name a))
    (if (app-summary a) (format "Comment=~a\n" (app-summary a)) "")
    (format "Exec=~a~a\n" id (if (null? types) "" " %F"))
