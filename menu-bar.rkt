@@ -46,7 +46,7 @@
 (require racket/contract/base racket/list racket/string
          (only-in "action.rkt" action action? action-title action-keys action-offered? action-ready? action-edit edits/c action-check-now action-icon)
          (only-in "icon.rkt" icon-name?) (only-in "words.rkt" word)
-         (only-in "keys.rkt" os/c current-key-os key-spec/c key-chord pressed-chord key-mods-on))
+         (only-in "keys.rkt" os/c current-key-os key/c key-spec/c key-chord pressed-chord key-mods-on))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (define shortcut/c (or/c #f (and/c pair? key-spec/c)))
 (provide
@@ -68,14 +68,14 @@
                      menu-command*?)]
   [menu-command-check (-> menu-command*? (or/c #f 'off 'on))]
   [menu-separator? (-> any/c boolean?)]
-  [shortcut-key (-> pair? (or/c char? symbol?))]
+  [shortcut-key (-> pair? key/c)]
   [shortcut-mods (-> pair? (listof symbol?))]
   [menu-label-text (-> string? string?)]
   [menu-label-mnemonic (-> string? (or/c #f char?))]
   [menu-label-mnemonic-index (-> string? (or/c #f exact-nonnegative-integer?))]
   [assign-mnemonics (-> (listof string?) (listof (or/c #f char?)))]
   [shortcut->string (->* (shortcut/c) (#:os os/c) string?)]
-  [shortcut-matches? (->* (shortcut/c (or/c char? symbol?) mods/c) (#:os os/c) boolean?)]))
+  [shortcut-matches? (->* (shortcut/c key/c mods/c) (#:os os/c) boolean?)]))
 
 (struct menu-bar* (menus) #:transparent)
 (struct bar-menu* (label items) #:transparent)

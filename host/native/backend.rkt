@@ -94,7 +94,7 @@
 ;;   (host-drag-ended window action)                     the drag that window handed out is over; action: what the
 ;;                                                       other application did, or #f. After the host-drop, if any
 (require racket/contract/base racket/class (only-in racket/draw bitmap%)
-         "placement.rkt" "../../geom.rkt" "../../cursor.rkt" "../../drag.rkt" (only-in "../../menu-bar.rkt" menu-bar*?)
+         "placement.rkt" "../../geom.rkt" "../../cursor.rkt" "../../drag.rkt" (only-in "../../menu-bar.rkt" menu-bar*?) (only-in "../../keys.rkt" key/c)
          (only-in "../../accessibility-bridge.rkt" accessibility-update?))
 
 (define point/c real?)
@@ -165,7 +165,7 @@
                         [x real?] [y real?] [button (or/c #f 'left 'middle 'right)]
                         [clicks exact-nonnegative-integer?] [mods mods/c])]
   [struct host-wheel ([window any/c] [x real?] [y real?] [dx real?] [dy real?] [mods mods/c])]
-  [struct host-key ([window any/c] [type (or/c 'key-down 'key-up)] [key (or/c char? symbol?)] [mods mods/c])]
+  [struct host-key ([window any/c] [type (or/c 'key-down 'key-up)] [key key/c] [mods mods/c])]
   [struct host-text ([window any/c] [type (or/c 'compose 'commit)] [text string?]
                      [start exact-nonnegative-integer?] [length exact-nonnegative-integer?])]
   [struct host-resize ([window any/c] [w real?] [h real?] [scale scale/c])]

@@ -290,7 +290,9 @@ and `grow`; start and end, so `'rtl` reverses a row) and `grid` (pixel, auto and
 **Themes and element styles** (`theme.rkt`, `style.rkt`, `theme/`): a theme is an immutable value of colour
 roles, fonts, a type ramp, metrics, axes (scheme, density, OS, reduced motion, primary modifier, dialog button
 order) and one element style per element type. An element style is an ordered list of rules; a rule matches on
-states, part and style class only, and the last match wins. `resolve-look` is pure and memoised, so elements in
+states, part and style class only, and the last match wins. A style or a class that an application gives and the theme has
+no rules for is logged once for each theme, with the names there are (#321); it is no error, since a frame is being drawn and
+a theme set later may never have heard of an extension's style. `resolve-look` is pure and memoised, so elements in
 one state share one map. Lookup never walks to another element type. The default theme is Fluent-inspired, with
 tokens imported from a pinned Avalonia release by `tools/import-fluent-tokens.rkt` and icons by
 `tools/import-fluent-icons.rkt`; licences are in `THIRD-PARTY-NOTICES.md`. Rules are written with `element-style` or

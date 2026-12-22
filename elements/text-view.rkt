@@ -249,7 +249,7 @@
 (define (on-key el e)
   (define key (key-event-key e)) (define mods (key-event-mods e))
   (define-values (command extend?) (key->command (keymap-of el) key mods))
-  (define ch (cond [(eq? key 'space) #\space] [(char? key) key] [else #f]))
+  (define ch (and (char? key) key))
   (cond
     [(and command (perform! el (command (context el #:extend? extend? #:time (event-time e))))) #t]
     [(and ch (not (char-iso-control? ch)) (not (memq 'control mods)) (not (memq 'meta mods)))

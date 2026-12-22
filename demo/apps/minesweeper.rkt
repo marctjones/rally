@@ -128,7 +128,7 @@
        ['right (go! (if (= (add1 column) (field-columns f)) at (add1 at)))]
        ['up (go! (if (zero? row) at (- at (field-columns f))))]
        ['down (go! (if (= (add1 row) (field-rows f)) at (+ at (field-columns f))))]
-       [(or #\space 'space 'enter) (act! 'on-open at)]
+       [(or #\space 'enter) (act! 'on-open at)]
        [#\f (act! 'on-flag at)]
        [_ #f])]
     [_ #f]))

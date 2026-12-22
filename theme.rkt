@@ -59,6 +59,7 @@
   [default-metrics metrics/c]
   [default-axes axes/c]
   [theme-control-rules (-> theme? symbol? (values list? list?))]
+  [theme-style-names (-> theme? (listof symbol?))]
   [theme-refine (-> theme? symbol? list? theme?)]
   [theme-set-control (-> theme? symbol? list? theme?)]
   [current-theme (-> theme?)]
@@ -116,6 +117,9 @@
 ;; An element type's rules: the element style's, then the application's.
 (define (theme-control-rules t type)
   (values (hash-ref (theme-controls t) type '()) (hash-ref (theme-app-rules t) type '())))
+;; The element styles t has rules for, in alphabetical order.
+(define (theme-style-names t)
+  (sort (hash-keys (for/fold ([m (theme-controls t)]) ([(k v) (in-hash (theme-app-rules t))]) (hash-set m k v))) symbol<?))
 ;; t with rules appended for an element type, applied after the theme's own.
 (define (theme-refine t type rules)
   (struct-copy theme t [app-rules (hash-update (theme-app-rules t) type (lambda (rs) (append rs rules)) '())]))

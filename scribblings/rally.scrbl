@@ -258,7 +258,8 @@ Every element accepts these properties:
       @racket[#:column-span].}
 @item{State: @racket[#:enabled?], @racket[#:visible?].}
 @item{Look: @racket[#:style] (the element style's name), @racket[#:style-class],
-      @racket[#:theme], @racket[#:direction], @racket[#:look-from].}
+      @racket[#:theme], @racket[#:direction], @racket[#:look-from]. A style or a class that the theme has no rules for
+      changes nothing but the look, and is logged once to the @racketidfont{rally} topic as an error, with the names there are.}
 @item{@racket[#:cursor], the pointer's shape over the element and what is in it, a @racket[cursor/c]; or a procedure
       of a position in the element that gives one, for an element whose parts differ. With @racket[#f], as it is at
       first, the element's type decides (an I-beam over text that can be selected), or else its container.}
@@ -1010,6 +1011,8 @@ the colour of @racket['text].}
 @deftogether[(@defproc[(theme-colors [t theme?]) hash?]
               @defproc[(theme-metrics [t theme?]) hash?]
               @defproc[(theme-axes [t theme?]) hash?])]{All of a theme's colours, measures and axes, by name.}
+@defproc[(theme-style-names [t theme?]) (listof symbol?)]{The element styles that @racket[t] has rules for, by name: element
+types, and what @racket[#:style] may be given.}
 @defproc[(theme-control-rules [t theme?] [type-name symbol?]) (values list? list?)]{An element type's rules: the theme's own,
 and those added with @racket[theme-refine], which are applied after them.}
 @deftogether[(@defproc[(current-theme) theme?]
@@ -1628,7 +1631,7 @@ The edit that puts @racket[text] in place of a range, the selection when none is
 @defproc[(view-move [state text-view-state?] [pos exact-nonnegative-integer?] [affinity affinity/c 'after]
                     [#:extend? extend? any/c #f] [#:goal-x goal-x (or/c #f real?) #f]) text-view-state?]{The state with
 the caret at @racket[pos], and the selection's other end left behind when @racket[extend?].}
-@defproc[(key->command [keymap text-keymap/c] [key (or/c char? symbol?)] [mods (listof symbol?)])
+@defproc[(key->command [keymap text-keymap/c] [key key/c] [mods (listof symbol?)])
          (values (or/c #f procedure?) boolean?)]{The command a key runs, and whether it extends the selection.}
 @defproc[(word-range [text text?] [pos exact-nonnegative-integer?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]{
 The word at a position, or the run of spaces or other signs there.}
@@ -2701,7 +2704,7 @@ removed, @litchar{&&} a literal @litchar{&}.}
 letter per label: the marked one, else the first letter of a word not yet taken, else any other.}
 @defproc[(shortcut->string [s (or/c #f pair?)] [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)])
          string?]{The shortcut as a menu shows it on @racket[os].}
-@defproc[(shortcut-matches? [s (or/c #f pair?)] [key (or/c char? symbol?)] [mods (listof symbol?)]
+@defproc[(shortcut-matches? [s (or/c #f pair?)] [key key/c] [mods (listof symbol?)]
                             [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)])
          boolean?]{Whether a key-down of @racket[key] with @racket[mods] is @racket[s]: whether the two are one
 @racket[key-chord].}
@@ -2715,7 +2718,7 @@ letter per label: the marked one, else the first letter of a word not yet taken,
 
 @deftogether[(@defproc[(menu-separator? [v any/c]) boolean?]
               @defproc[(menu-label-mnemonic-index [label string?]) (or/c #f exact-nonnegative-integer?)]
-              @defproc[(shortcut-key [shortcut pair?]) (or/c char? symbol?)]
+              @defproc[(shortcut-key [shortcut pair?]) key/c]
               @defproc[(shortcut-mods [shortcut pair?]) (listof symbol?)])]{Whether an item is a line between groups; where the
 marked letter is in a label as it is shown; and the key and the modifiers of a shortcut.}
 
@@ -3497,7 +3500,7 @@ With @envvar{RALLY_HOST} set to @tt{headless} before the first use of a window, 
 no screen. Nothing happens until @racket[run-host-step!] or @racket[wait-for-windows] runs, and the clipboard is in
 memory. The functions here whose names begin with @tt{headless} need that host. To test one tree without a window,
 use @racketmodname[rally/host/headless].
-@defproc[(headless-window-key! [window any/c] [key (or/c char? symbol?)]
+@defproc[(headless-window-key! [window any/c] [key key/c]
                                [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) void?]{A key pressed and
 released in the window.}
 @defproc[(headless-window-type! [window any/c] [text string?]) void?]{Text typed in the window.}
@@ -3560,7 +3563,7 @@ one that shows it. When the node is gone, these and all that take a handle raise
 @defproc[(click! [h handle?] [#:button button (or/c 'left 'right 'middle) 'left] [#:clicks clicks exact-positive-integer? 1]
                  [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) void?]{Moves the pointer to the middle of what shows
 of @racket[h], and presses and releases the button. It is an error when nothing of it is in view, or something else is in front.}
-@deftogether[(@defproc[(press! [to (or/c target? handle?)] [key (or/c char? symbol? pair?)]) void?]
+@deftogether[(@defproc[(press! [to (or/c target? handle?)] [key key-spec/c]) void?]
               @defproc[(type! [to (or/c target? handle?)] [text string?]) void?])]{Presses a key, and types a text, a character at a
 time. Given a handle, the focus goes there first; given a target, it stays where it is. A key is written as in an element's
 @racket[#:keys], so @racket['(meta #\s)] is Command-S on macOS and Control-S elsewhere.}
@@ -3614,6 +3617,12 @@ key: Command on macOS, and Control elsewhere, where a key written with @racket['
 An element's @racket[#:keys], a menu bar's shortcuts and a described view's keys are all
 matched this way.
 
+@defthing[named-keys (listof symbol?)]{The names of the keys that are no character, on every system: @racket['enter],
+@racket['escape], @racket['tab], @racket['backspace], @racket['delete], @racket['insert], the arrows @racket['left],
+@racket['right], @racket['up] and @racket['down], @racket['home], @racket['end], @racket['page-up], @racket['page-down],
+@racket['menu], @racket['help], @racket['alt] (Alt pressed alone, on Windows and Linux), and @racket['f1] to @racket['f24]. The space bar is @racket[#\space]. Any other name is refused
+where it is written, since no host would send it.}
+@defthing[key/c flat-contract?]{A key without modifiers, as a host sends it: a character, or one of @racket[named-keys].}
 @defthing[key-spec/c flat-contract?]{A key as an application may write it. Shift with a sign is refused: no host sends
 @racket['(meta shift #\=)], since what Shift makes of @litchar{=} on that keyboard is what arrives.}
 @defproc[(sign? [key any/c]) boolean?]{Whether a key is a character that is neither a letter nor a space. Shift does not
@@ -3621,14 +3630,14 @@ count with one.}
 @defthing[os/c contract? #:value (or/c 'macosx 'windows 'unix)]{A system, as far as its keys go.}
 @defparam[current-key-os os (or/c 'macosx 'windows 'unix)]{The system whose conventions hold: this one, unless a
 test says otherwise.}
-@defproc[(key-chord [key (or/c char? symbol? list?)] [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{
+@defproc[(key-chord [key key-spec/c] [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{
 The chord a key as written stands for on @racket[os]: the key alone, or the modifiers in a fixed order and then the
 key, a letter in lower case and a sign without Shift. Two keys are the same key when their chords are @racket[equal?].}
-@defproc[(pressed-chord [key (or/c char? symbol?)] [mods (listof symbol?)]
+@defproc[(pressed-chord [key key/c] [mods (listof symbol?)]
                         [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{The chord of a key-down.}
 @defproc[(key-mods-on [mods (listof symbol?)] [os (or/c 'macosx 'windows 'unix)]) (listof symbol?)]{The modifiers
 as they count on @racket[os]: each once, in a fixed order, Mod as Control outside macOS.}
-@defproc[(key-lookup [table (and/c hash? immutable?)] [key (or/c char? symbol?)] [mods (listof symbol?)]
+@defproc[(key-lookup [table (and/c hash? immutable?)] [key key/c] [mods (listof symbol?)]
                      [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{What a hash from keys as written
 holds for a key-down, or @racket[#f]. Where two of its keys are one chord on @racket[os], the one written without
 @racket['meta] is the one meant.}
@@ -3641,7 +3650,7 @@ go to the ends of the line, and Control with them to the ends of the text.
 @defproc[(default-text-keymap [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) text-keymap/c]{The keys of a
 text on @racket[os], each with the name of its command (@racket[text-commands]). Its keys are written with @racket['meta]
 for Mod and their modifiers in alphabetical order; write one the same way to put another command in its place.}
-@defproc[(keymap-lookup [keymap (and/c hash? immutable?)] [key (or/c char? symbol?)] [mods (listof symbol?)]
+@defproc[(keymap-lookup [keymap (and/c hash? immutable?)] [key key/c] [mods (listof symbol?)]
                         [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) (values any/c boolean?)]{What
 @racket[keymap] holds for a key-down, and whether it is to extend the selection: Shift with a key that is not bound with it
 is the key itself, extending.}
@@ -3713,7 +3722,7 @@ trackpad's pixels over @racket[wheel-step].
 @examples[#:eval ev
 (require rally/input)
 (* wheel-notch wheel-step)]}
-@defstruct*[key-event ([type symbol?] [key (or/c char? symbol?)] [mods (listof symbol?)]
+@defstruct*[key-event ([type symbol?] [key key/c] [mods (listof symbol?)]
                        [time real?])]{}
 @defstruct*[edit-event ([type edit/c] [time real?])]{An editing command chosen from a menu (@racket[action]'s
 @racket[#:edit]), for the element with the focus and up from it. An element that edits text does it and answers
@@ -3725,7 +3734,7 @@ input method. @racket['compose] is what is being written now, to show at the car
 @defproc[(make-pointer-event [type symbol?] [#:x x real? 0] [#:y y real? 0] [#:button button (or/c #f symbol?) #f]
                              [#:clicks clicks exact-nonnegative-integer? 1] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
                              [#:time time real? (current-inexact-milliseconds)]) pointer-event?]{}
-@defproc[(make-key-event [type symbol?] [key (or/c char? symbol?)]
+@defproc[(make-key-event [type symbol?] [key key/c]
                          [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
                          [#:time time real? (current-inexact-milliseconds)]) key-event?]{}
 @defproc[(event? [v any/c]) boolean?]{Whether @racket[v] is any of these.}
@@ -3843,7 +3852,7 @@ loses it.}
 @defproc[(root-focus! [r root?] [el (or/c #f element?)]) any]{Gives @racket[el] the focus, or takes it from
 every element. @racket[el] may be an element that the next frame adds, such as a view a signal was just
 set to: it gets the keys from now on, and loses the focus if that frame does not add it.}
-@defproc[(root-add-key-hook! [r root?] [hook (-> symbol? (or/c char? symbol?) (listof symbol?) any/c)])
+@defproc[(root-add-key-hook! [r root?] [hook (-> symbol? key/c (listof symbol?) any/c)])
          void?]{@racket[hook] sees every key before the focused element, newest hook first, and
 takes it by answering true: a drawn menu bar's shortcuts and Alt.}
 @defproc[(root-remove-key-hook! [r root?] [hook procedure?]) void?]{}
@@ -3881,7 +3890,7 @@ headless host's.
                         [#:clicks clicks exact-positive-integer? 1] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
                         [#:dx dx real? 0] [#:dy dy real? 0]) any]{The pointer did something. A move and a release go to the
 element that was pressed for as long as the button is held.}
-@defproc[(root-key! [r root?] [type (or/c 'key-down 'key-up 'char)] [key (or/c char? symbol?)] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) any]{A
+@defproc[(root-key! [r root?] [type (or/c 'key-down 'key-up 'char)] [key key/c] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) any]{A
 key, to the key hooks, then to the element with the focus and up from it. What nothing takes may still move the focus (Tab),
 close a popup (Escape) or open a context menu. The result is true when the key was used.}
 @deftogether[(@defproc[(root-text-input! [r root?] [type (or/c 'compose 'commit)] [text string?] [#:start start exact-nonnegative-integer? 0]
@@ -4032,7 +4041,7 @@ out what changed and paints it. Returns what was painted, so an empty list says 
               @defproc[(headless-down! [h headless?] [x real?] [y real?]) (listof rect?)]
               @defproc[(headless-up! [h headless?] [x real?] [y real?]) (listof rect?)])]{The pointer at @racket[x],
 @racket[y], and then a frame. A click is a move, a press and a release.}
-@defproc[(headless-key! [h headless?] [key (or/c char? symbol?)]
+@defproc[(headless-key! [h headless?] [key key/c]
                         [#:mods mods (listof symbol?) '()])
          any]{A key pressed and released, and then a frame.}
 @defproc[(headless-tick! [h headless?] [ms real?]) (listof rect?)]{Time passes: what is due @racket[ms] milliseconds
@@ -4254,7 +4263,7 @@ The driver keeps a modal window's owner from hearing input, and a backend only t
                                         [x real?] [y real?] [button (or/c #f 'left 'middle 'right)] [clicks exact-nonnegative-integer?]
                                         [mods (listof (or/c 'shift 'control 'alt 'meta))]) #:transparent]
               @defstruct*[host-wheel ([window any/c] [x real?] [y real?] [dx real?] [dy real?] [mods (listof (or/c 'shift 'control 'alt 'meta))]) #:transparent]
-              @defstruct*[host-key ([window any/c] [type (or/c 'key-down 'key-up)] [key (or/c char? symbol?)] [mods (listof (or/c 'shift 'control 'alt 'meta))])
+              @defstruct*[host-key ([window any/c] [type (or/c 'key-down 'key-up)] [key key/c] [mods (listof (or/c 'shift 'control 'alt 'meta))])
                           #:transparent]
               @defstruct*[host-text ([window any/c] [type (or/c 'compose 'commit)] [text string?] [start exact-nonnegative-integer?] [length exact-nonnegative-integer?])
                           #:transparent])]{Input. The amounts of a wheel are in steps, as

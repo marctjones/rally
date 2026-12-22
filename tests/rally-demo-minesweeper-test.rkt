@@ -38,7 +38,7 @@
   (with-game (w small)
     (press! w 'left) (press! w 'up) (type! w "f")
     (check-true (shows? w 1 1 "flag"))
-    (press! w 'right) (press! w 'right) (press! w 'space)
+    (press! w 'right) (press! w 'right) (press! w #\space)
     (check-true (shows? w 1 3 "empty"))
     (press! w 'right) (press! w 'right) (press! w 'right) (press! w 'enter)
     (check-true (shows? w 1 5 "mine"))

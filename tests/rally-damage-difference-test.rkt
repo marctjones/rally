@@ -192,7 +192,7 @@
     (step "committing it" (lambda () (root-text-input! r 'commit "日本")))
     (step "the wheel" (lambda () (root-pointer! r 'wheel 50 50 #:dy -3)))
     (step "the end" (lambda () (text-view-run! el 'text-end)))
-    (step "a long line" (lambda () (for ([i 90]) (key! (if (= 4 (modulo i 5)) 'space #\w)))))
+    (step "a long line" (lambda () (for ([i 90]) (key! (if (= 4 (modulo i 5)) #\space #\w)))))
     (step "decorations" (lambda () (set-property! el 'decorations (list (line-number-source)))))
     (step "no wrapping" (lambda () (set-property! el 'wrap? #f)))
     (step "the focus lost" (lambda () (root-focus! r #f)))

@@ -34,7 +34,7 @@
   (define s (element-size b))
   (check-equal? (size-w s) (size-h s) "square")
   (check-equal? (property b 'tooltip) "Save")
-  (check-equal? (property b 'style-class) 'subtle)
+  (check-equal? (property b 'style) 'icon-button "which the theme draws without a box")
   (click-on! hl b)
   (headless-key! hl #\space) (headless-key! hl 'enter)
   (check-equal? pressed 3)
