@@ -1993,9 +1993,11 @@ Without @racket[row] a row is the source's label, icon and cells, drawn by the l
 whatever @racket[(row item selected?)] gives: any element, which the list makes its child and places in
 the row, after a tree's chevron. Rows are one height (@racket[#:row-height]). The function is asked when
 a row comes into view, and again when the row's item changes or it becomes selected or not; a row that
-scrolls out of view lets its element go, so 100,000 rows still cost a page of them. When it gives
-@racket[inputs] the element made before is brought up to date in what differs and stays, with its focus and
-what was typed in it; an element it gives replaces the one before. The list still draws the row's
+scrolls out of view lets its element go, so 100,000 rows still cost a page of them. An element
+that it gives takes the place of the one before, and takes over what the person was doing there: the focus, the caret, what
+is typed. Its parts continue those before by @racket[#:key], or as the next of their kind, and a part that is given another
+value than before shows that value. When the function gives @racket[inputs], the element made before stays and is brought up to date in
+what differs, which is quicker for a row of many parts. The list still draws the row's
 background and the selection. A press on a row's plain content selects the row; a control in a row (a button, a
 field: whatever takes the focus) takes its own presses, which neither select nor activate the row. When an item
 changes (@racket[items-set!], @racket[items-touch!]) only its row is asked for again. The source's label stays the row's name for assistive technology, type-ahead and Find, and
