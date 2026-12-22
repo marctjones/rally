@@ -261,6 +261,22 @@
   (settle)
   (check-equal? ran 1 "a command's action runs on the driver's thread"))
 
+(test-case "AppKit runs a command whose key is a sign when the sign is typed with Shift, and a view hears it too (#288)"
+  (define ran 0)
+  (set-menu-bar! (menu-bar (bar-menu "View" (menu-command "Zoom In" (lambda () (set! ran (add1 ran))) #:shortcut '(meta #\+)))))
+  (define NSApp (tell (objc_lookUpClass "NSApplication") sharedApplication))
+  (define-values (command shift) (values (arithmetic-shift 1 20) (arithmetic-shift 1 17)))
+  (define (menu-takes? e) (begin0 (tell #:type _BOOL (tell NSApp mainMenu) performKeyEquivalent: e) (settle)))
+  (check-true (menu-takes? (key-event "+" 24 #:flags (+ command shift))) "the main keyboard")
+  (check-true (menu-takes? (key-event "+" 69 #:flags command)) "the number pad")
+  (check-equal? ran 2)
+  (check-false (menu-takes? (key-event "=" 24 #:flags command)) "the same key without Shift is another sign")
+  (define heard 0)
+  (set-property! (car (element-ancestors name)) 'keys (hash #\* (lambda () (set! heard (add1 heard)))))
+  (root-focus! r ok)
+  (type! "*" 28 #:flags shift)
+  (check-equal? heard 1))
+
 (test-case "a command's icon is in the menu bar, one image for each name, and goes when the command has none (#189)"
   (define (bar . icons)
     (menu-bar (bar-menu "File" (for/list ([i icons] [n (in-naturals)]) (menu-command (format "Item ~a" n) void #:icon i)))))

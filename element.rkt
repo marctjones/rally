@@ -26,7 +26,6 @@
   [constructor? (-> any/c boolean?)]
   [constructor-properties (-> constructor? (listof property-spec?))]
   [constructor-own-properties (-> constructor? (listof property-spec?))]
-  [key-spec/c flat-contract?]
   ;; elements and the tree
   [element? (-> any/c boolean?)]
   [element-id (-> element? exact-positive-integer?)]

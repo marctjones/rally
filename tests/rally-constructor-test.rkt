@@ -60,6 +60,16 @@
   (check-exn #rx"#:colour" (lambda () (keyword-apply dial '(#:colour) '("red") '())))
   (check-exn #rx"#:done" (lambda () (keyword-apply task-view '(#:failed #:pending) (list void void) (list (signal 1) add1)))))
 
+(test-case "a list among the children is the children in it, to any depth, for every way to say children (#289)"
+  (define a (text "a")) (define b (text "b")) (define c (text "c")) (define d (text "d"))
+  (check-equal? (element-children (row a (list b #f (list c)) '() d)) (list a b c d))
+  (check-equal? (length (element-children (grid (for/list ([s '("1" "2")]) (button s))))) 2 "a list alone")
+  (check-equal? (button-text (button (list "Save" (list "all")))) "Save all" "a control's words too")
+  (check-equal? (length (element-children (inputs->element (inputs stack-type (list (inputs text-type "a") (list (inputs text-type "b"))) #f)))) 2)
+  (check-equal? (row/data (list (text/data "a") (list (text/data "b"))) #f) (row/data (text/data "a") (text/data "b")))
+  (check-exn #rx"contract violation.*element[?]" (lambda () (row (list "a"))))
+  (check-exn #rx"text: contract violation.*string[?]" (lambda () (text '("a"))) "a list in the place of a type's content"))
+
 (test-case "a control's own properties give its build what the caller left out"
   (define seen #f)
   (define meter

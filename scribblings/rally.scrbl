@@ -1,6 +1,6 @@
 #lang scribble/manual
 @(require scribble/example "constructor-entry.rkt"
-          (for-label rally/words rally/edit-menu racket/base racket/contract/base (only-in racket/list first) racket/draw racket/treelist racket/generic
+          (for-label rally/words rally/edit-menu racket/base racket/contract/base (only-in racket/list first) racket/draw racket/treelist racket/generic racket/set
                      rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/controls/base
                      rally/element rally/subscribe rally/controls/task-view rally/semantics
                      rally/accessibility rally/style rally/theme rally/theme/default rally/geom rally/gfx rally/view
@@ -99,7 +99,21 @@ marks it, and the thunk runs once, when something next needs the value.}
 A read-only signal of @racket[f] applied to the values of the @racket[s]s.}
 @defproc[(signal-observe! [s signal?] [f (-> any/c any/c)]) (-> void?)]{Calls @racket[f] with each
 new value of @racket[s]; the result stops observing. @racket[f] is called through the
-@tech{invoker}, so an observer that raises does not stop the others.}
+@tech{invoker}, so an observer that raises does not stop the others.
+
+An observation lasts until it is stopped. The program need keep neither @racket[s] nor the result: while a
+@racket[computed] signal is observed, the signals it read keep it, and so does each signal in between. A computed signal
+that nobody observes is kept only by the program, and is collected once the program lets go of it. An observation that
+is to end with a view goes in @racket[while-attached!].}
+@defproc[(signal-observe-weakly! [s signal?] [f (-> any/c any/c)]) (-> void?)]{Observes @racket[s] without keeping it, for
+a view that may be dropped without a word, as Rally's own elements do. The observation lasts while the program keeps the
+result or @racket[s].}
+
+@examples[#:eval ev
+(define document (signal "Untitled"))
+(void (signal-observe! (signal-map string-upcase document) displayln))
+(collect-garbage)
+(signal-set! document "letter")]
 
 @defform[(with-transaction body ...+)]{Runs the @racket[body]s so that observers see the signals
 they change only once, after the last one, in a consistent state.}
@@ -256,7 +270,8 @@ Every element accepts these properties:
       of its descendants has the focus and nothing nearer takes the key. The modifiers are @racket['shift],
       @racket['control], @racket['alt] and @racket['meta], in any order; @racket['meta] is the system's shortcut key,
       Command on macOS and Control elsewhere, so @racket['(meta #\s)] is the same binding on each
-      (@racketmodname[rally/keys]). A key written any other way is refused;
+      (@racketmodname[rally/keys]). A sign is written without the Shift that makes it, @racket['(meta #\+)]. A key written
+      any other way is refused;
       @racket[#:context-menu], a list of actions, or a procedure that returns one, a menu or @racket[#f], and that takes
       nothing or the element; a text field and a text view have one of their own (@racket[edit-menu]);
       @racket[#:tooltip].}
@@ -450,8 +465,7 @@ and controls in this manual are made from them too.}
 (eval:error (row #:gap 'wide))]
 
 @deftogether[(@defthing[size/c flat-contract?]
-              @defform[(takes/c (-> argument ... result))]
-              @defthing[key-spec/c flat-contract?])]{Contracts for properties: a size or @racket[#f]; a procedure; a key.
+              @defform[(takes/c (-> argument ... result))])]{Contracts for properties: a size or @racket[#f]; a procedure.
 A property's contract is flat, so all that @racket[takes/c] checks of a procedure is how many arguments it takes. What they
 are is for the reader of an error or of a manual: @racket[(or/c #f (takes/c (-> string? any)))].}
 
@@ -1092,15 +1106,20 @@ sample]
 @section{Layout}
 @defmodule[rally/layout]
 
-@constructor-entry[(rally/layout row) ([child (or/c #f element?)] ...)
+@constructor-entry[(rally/layout row) ([child (or/c #f element? list?)] ...)
                    element?]{Lays its children out left to right (right to left when the direction is
 @racket['rtl]). Children with a @racket[#:grow] share the space left over in proportion. Accepts
-every common property.}
-@constructor-entry[(rally/layout column) ([child (or/c #f element?)] ...)
+every common property.
+
+Among the children of any element, @racket[#f] is no child, and a list is the children in it, to any depth:}
+@examples[#:eval ev
+(define choices (row (text "Size") (for/list ([s '("S" "M" "L")]) (button s))))
+(map button-text (cdr (element-children choices)))]
+@constructor-entry[(rally/layout column) ([child (or/c #f element? list?)] ...)
                    element?]{Lays its children out top to bottom.}
 @defthing[stack-type element-type?]{The type of a @racket[row] and a @racket[column], for a theme's rules or
 @racket[inputs].}
-@constructor-entry[(rally/layout grid) ([child (or/c #f element?)] ...)
+@constructor-entry[(rally/layout grid) ([child (or/c #f element? list?)] ...)
                    element?]{Places each child in the cell named by its @racket[#:grid-row] and
 @racket[#:grid-column]. A track is a size in pixels (@racket[px]), @racket[auto] (its content's
 size), or a share of what is left (@racket[fr]).}
@@ -1112,7 +1131,7 @@ size), or a share of what is left (@racket[fr]).}
 @defproc[(row? [v any/c]) boolean?]{}
 @defproc[(column? [v any/c]) boolean?]{}
 @defproc[(grid? [v any/c]) boolean?]{}
-@constructor-entry[(rally/layout stack) ([child (or/c #f element?)] ...)
+@constructor-entry[(rally/layout stack) ([child (or/c #f element? list?)] ...)
                    element?]{A @racket[column] or a @racket[row], for a control that can be either.}
 @defproc[(stack? [v any/c]) boolean?]{Whether @racket[v] is a row or a column.}
 @defthing[grid-type element-type?]{}
@@ -1188,11 +1207,12 @@ that compose them.
 @constructor-entry[(rally/elements/text text) #:content (text) ([content (or/c string? signal?)])
                    element?]{A line or paragraph of text, in the
 element style's font and colour. Accepts every common property. Given more width than its text needs, it draws at the
-start edge: the left, or the right where its @racket[#:direction] is @racket['rtl].
+start edge: the left, or the right where its @racket[#:direction] is @racket['rtl]. With @racket[#:align] it draws in the
+middle, or at the other edge, as a column of amounts does.
 
 A label is one line, cut with an ellipsis, unless @racket[#:wrap?] is true: then it goes over as many lines as its
 width needs and keeps the line breaks it has. It goes no narrower than its longest word. Lines that do not fit in a
-height it was given are not drawn.}
+height it was given are not drawn. @racket[#:align] places each line on its own.}
 @examples[#:eval ev #:label "A paragraph that follows the window's width:"
 (define note (text "A paragraph in a dialog goes onto as many lines as its width needs." #:wrap? #t))
 (define narrow (make-headless (column note) #:width 160 #:height 120 #:theme light-theme))
@@ -1200,8 +1220,9 @@ height it was given are not drawn.}
 @deftogether[(@defproc[(text? [v any/c]) boolean?] @defthing[text-type element-type?])]{Whether @racket[v] is such an
 element, and its type. The @racket[text?] of @racketmodname[rally/rally-text/main] is another: an editor's text.}
 @defproc[(draw-text* [g gfx?] [w real?] [h real?] [s string?] [look (and/c hash? immutable?)]
-                     [#:direction direction (or/c 'ltr 'rtl) 'ltr]) any]{A text's painter, in a box of that size: at its
-left, or at its right when the direction is @racket['rtl].}
+                     [#:direction direction (or/c 'ltr 'rtl) 'ltr]
+                     [#:align align (or/c 'start 'center 'end) 'start]) any]{A text's painter, in a box of that size. It
+starts at the left, or at the right when the direction is @racket['rtl].}
 
 @subsection{Images and drawing}
 @defmodule[rally/elements/image]
@@ -1971,6 +1992,70 @@ changes (@racket[items-set!], @racket[items-touch!]) only its row is asked for a
 what in the row can be acted on (a button, a field) is told under the row. A menu, a tab strip, a list
 with separators and one with @racket[#:columns] draw their own rows and refuse @racket[row].
 
+With @racket[#:selection 'many] several rows can be chosen (rally #218). @racket[#:selected] stays what it is with
+@racket['one]: the key of the current row, the one the keyboard moves and assistive technology calls active.
+@racket[#:selected-keys] is the immutable set of the keys of the rows chosen, and @racket[#:on-select-keys] hears the
+new set; given a signal the set is the application's, and changes only when it sets it. A click chooses one row. The
+shortcut modifier (Command on macOS, Control elsewhere) with a click adds a row or takes it away. Shift with a click, an
+arrow, Page Up or Down, Home or End chooses the rows from the anchor to that row, the anchor being the row last
+clicked, added or taken away. The shortcut modifier with A chooses every row that can be chosen, and Space adds or takes
+away the current row. A press on one of several chosen rows leaves them chosen until its click, so that
+@racket[#:drag-row] can give them all. A row is drawn selected, and told so to @racket[#:row]'s function and to
+assistive technology, when it is in the set. The list changes the set only by these gestures, and never adds a row that cannot be
+chosen. A key stays in the set when its row is hidden by a closed branch or a search, or goes: an application that
+hides rows decides whether they stay chosen. With no anchor yet, a range is from the current row. Select All from a
+menu (an action with @racket[#:edit 'select-all]) reaches a list of several that has the focus. Choosing all reads
+every row's key (a third of a second for 100,000). A menu, a tab strip and a list with separators choose one, and
+refuse @racket['many].
+
+@(ev '(require racket/set))
+@examples[#:eval ev
+(define picked (signal (set "b")))
+(define several
+  (list-view #:source (list-source '("a" "b" "c" "d")) #:row-height 20 #:selection 'many
+             #:selected-keys picked #:on-select-keys (lambda (keys) (signal-set! picked keys))))
+(define several-window (make-headless several #:width 200 #:height 100 #:theme light-theme))
+(code:comment "a click on a, then Shift with Down twice")
+(void (headless-click! several-window 30 10)
+      (headless-key! several-window 'down #:mods '(shift))
+      (headless-key! several-window 'down #:mods '(shift)))
+(sort (set->list (signal-peek picked)) string<?)
+(property several 'selected)]
+
+A list with @racket[#:columns] can be sorted by a press on a heading (rally #219). The application sorts; the list
+tells the press and shows the mark. @racket[#:on-sort] is called with the column's index and @racket['ascending] or
+@racket['descending] when a heading is clicked: the sorted column's heading asks for the other direction, another's for
+@racket['ascending]. @racket[#:sorted] is @racket[#f] or @racket[(cons column direction)], what the rows are sorted by
+now, and puts a mark after that heading. The list keeps no order of its own: the application sets @racket[#:sorted]
+from what it hears, and sorts with @racket[items-sort] under the source, its order a signal. With @racket[#:on-sort]
+each heading is told to assistive technology as a @racket['column-header] that can be pressed, the sorted one with the
+state @racket['sorted-ascending] or @racket['sorted-descending].
+
+When its data changes by more than it can tell (a search over many rows, another order, any change under a tree), the
+list finds the reader's place again from the rows that were in view. When those still there are in the order they
+had, the order was kept, and the first of them stays where it was on screen. In another order, as after a sort, the
+selected row stays where it was on screen if it was in view; otherwise the list stays as far down as it was. A list
+at its start stays at its start.
+
+@examples[#:eval ev
+(define fruit-order (signal #f))
+(define fruit-less?
+  (signal-map (lambda (by) (cond [(not by) (lambda (a b) #f)]
+                                 [(eq? (cdr by) 'ascending) string<?]
+                                 [else string>?]))
+              fruit-order))
+(define fruit-sorted (items-sort fruit-less? (vector "pear" "apple" "fig")))
+(define by-heading
+  (list-view #:columns '(("Fruit" #f)) #:row-height 20
+             #:source (list-source fruit-sorted)
+             #:sorted fruit-order
+             #:on-sort (lambda (column direction) (signal-set! fruit-order (cons column direction)))))
+(define fruit-window (make-headless by-heading #:width 200 #:height 100 #:theme light-theme))
+(code:comment "a click on the heading")
+(void (headless-click! fruit-window 30 10))
+(signal-peek fruit-order)
+(items->list fruit-sorted)]
+
 @examples[#:eval ev
 (define tasks (mutable-items '("Write" "Send")))
 (define todo
@@ -2211,9 +2296,8 @@ sorted or added to. Nothing is computed until something reads the result, and th
 @racket[keep?] says yes to. An insert asks @racket[keep?] of the new items only, and one that keeps none is no change;
 an update that makes an item kept is an insert, and one that drops it a remove. @racket[keep?] may be a signal of a
 procedure (the text of a search field, mapped): when it changes every item is asked once, and what left and what came
-is told as removes and inserts, or, past 128 of them, as "read it all again". A list view then looks for the row that
-was at its top by its key, so a search leaves the reader where they were when that row is still there; the selection,
-a key, is kept in either case. A @racket[keep?] that raises leaves the result to be made again at the next read.
+is told as removes and inserts, or, past 128 of them, as "read it all again". A list view then finds the reader's place
+again from the rows that were in view: see @racket[list-view]. The selection, a key, is kept in either case. A @racket[keep?] that raises leaves the result to be made again at the next read.
 
 @examples[#:eval ev
 (define numbers (mutable-items '(1 2 3 4)))
@@ -3451,15 +3535,20 @@ font, one system's measures, and no motion.}
 Keys as an application writes them and as a host sends them. A key is written as a character or a symbol, or as a
 list of modifiers, in any order, ending in one: @racket['(meta shift #\z)]. @racket['meta] is the system's shortcut
 key: Command on macOS, and Control elsewhere, where a key written with @racket['meta] and the same key written with
-@racket['control] are one. An element's @racket[#:keys], a menu bar's shortcuts and a described view's keys are all
+@racket['control] are one. A sign, such as @litchar{+}, is written as it is, without the Shift that a keyboard may need for it.
+An element's @racket[#:keys], a menu bar's shortcuts and a described view's keys are all
 matched this way.
 
+@defthing[key-spec/c flat-contract?]{A key as an application may write it. Shift with a sign is refused: no host sends
+@racket['(meta shift #\=)], since what Shift makes of @litchar{=} on that keyboard is what arrives.}
+@defproc[(sign? [key any/c]) boolean?]{Whether a key is a character that is neither a letter nor a space. Shift does not
+count with one.}
 @defthing[os/c contract? #:value (or/c 'macosx 'windows 'unix)]{A system, as far as its keys go.}
 @defparam[current-key-os os (or/c 'macosx 'windows 'unix)]{The system whose conventions hold: this one, unless a
 test says otherwise.}
 @defproc[(key-chord [key (or/c char? symbol? list?)] [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{
 The chord a key as written stands for on @racket[os]: the key alone, or the modifiers in a fixed order and then the
-key, a letter in lower case. Two keys are the same key when their chords are @racket[equal?].}
+key, a letter in lower case and a sign without Shift. Two keys are the same key when their chords are @racket[equal?].}
 @defproc[(pressed-chord [key (or/c char? symbol?)] [mods (listof symbol?)]
                         [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{The chord of a key-down.}
 @defproc[(key-mods-on [mods (listof symbol?)] [os (or/c 'macosx 'windows 'unix)]) (listof symbol?)]{The modifiers

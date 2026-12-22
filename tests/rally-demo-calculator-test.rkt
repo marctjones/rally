@@ -17,9 +17,9 @@
   (click-all! "Clear")
   (check-true (says? "0")))
 
-(test-case "the keyboard, + with Shift and without, before anything has the focus"
+(test-case "the keyboard, + as a main keyboard sends it, with Shift, and as a number pad does, before anything has the focus"
   (type! w "1200*2")
-  (press! w '(shift #\+)) (type! w "7+1") (press! w 'backspace) (type! w "3") (press! w 'enter)
+  (headless-window-key! w #\+ #:mods '(shift)) (type! w "7+1") (press! w 'backspace) (type! w "3") (press! w 'enter)
   (check-true (says? "2,410"))
   (press! w 'escape)
   (check-true (says? "0")))
