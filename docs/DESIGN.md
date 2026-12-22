@@ -755,6 +755,9 @@ Each element type may give one hook:
 - `semantics` is an immutable, contracted struct: `role`, `name`, `value`, `states`, `actions`, `presents`, `text`,
   and from #150 `relations` (labelled by, described by, ...), `live` (announce a change) and `text-runs` (text to
   move through, with its selection), and from #180 `text-bounds` (where a range of it is drawn).
+- What a live node now says is computed once (`accessibility-bridge.rkt`) and every host speaks it (#168): Cocoa posts
+  an announcement, the AccessKit bridge gives it to a node of the window's own. An element without a description of its
+  own gets what its describing elements say (#167).
 - `presents` is **opaque to Rally**: any value, carried and never inspected. `text` is a string, a thunk giving
   one, or `#f`. Rally defines no generic over the presented value and never requires the kernel's
   `gen:presentable`; Rackmac fills both fields from it when it builds an element.

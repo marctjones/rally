@@ -4146,12 +4146,18 @@ element has no name. On Windows, give the window's handle before the window is s
 posts @racket[wake-message] to the window instead.}
 @deftogether[(@defproc[(accesskit-set-window-focused! [adapter any/c] [focused? boolean?]) void?]
               @defproc[(accesskit-close! [adapter any/c]) void?])]{Says whether the window has the keyboard, and frees the adapter.}
-@deftogether[(@defproc[(update->json [u accessibility-update?] [full? boolean? #f] [#:window-name window-name (or/c #f string?) #f])
+@deftogether[(@defproc[(update->json [u accessibility-update?] [full? boolean? #f] [#:window-name window-name (or/c #f string?) #f]
+                                    [#:announcer slot (integer-in 0 1) 0])
                        jsexpr?]
               @defproc[(role->accesskit [role symbol?]) string?]
               @defproc[(action-argument [request jsexpr?] [starts (or/c #f (listof exact-nonnegative-integer?))]) any/c])]{The translation, for tests: an
 update as AccessKit's; a role's name there, which is @racket["unknown"] for a role it has none for; and the argument in a request,
-where @racket[starts] has the position in the text at which each of the element's runs starts.}
+where @racket[starts] has the position in the text at which each of the element's runs starts.
+
+What live nodes say is told one way on every system: not by marking them live, since AccessKit's
+adapters announce only a changed name, but through two nodes of the window's own, of which @racket[slot] says which
+speaks. A node's description is its own, or else what the elements that describe it say, since AT-SPI does not follow
+that relation.}
 
 @examples[#:eval host-ev
 (role->accesskit 'checkbox)

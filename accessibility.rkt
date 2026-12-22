@@ -127,7 +127,19 @@
              #:text-runs (semantics-text-runs own)
              #:text-bounds (semantics-text-bounds own)
              #:extras (let ([r (element-datum el 'text-range #f)])
-                        (if r (cons (cons 'text-range r) (semantics-extras own)) (semantics-extras own)))))
+                        (describe el relations
+                                  (if r (cons (cons 'text-range r) (semantics-extras own)) (semantics-extras own))))))
+;; A node's 'description is what assistive technology says after its name. Without one of its own it is
+;; what the elements that describe it say, for the systems that do not follow the relation (AT-SPI, #167).
+(define (describe el relations extras)
+  (define said
+    (and (not (assq 'description extras))
+         (joined (for*/list ([rel (in-list '(described-by error-message))]
+                             [t (in-list (hash-ref relations rel '()))]
+                             [e (in-value (relation-target el t))]
+                             #:when (and e (not (eq? e el))))
+                   (own-name e)))))
+  (if said (cons (cons 'description said) extras) extras))
 (define (set-element-text-range! el r) (hash-set! (element-data el) 'text-range r))
 
 (define (joined names)
