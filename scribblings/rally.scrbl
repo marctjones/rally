@@ -458,7 +458,7 @@ gives none that can be used, as macOS's font cannot when Rally draws with Cairo.
 @racket[system-appearance] or in @racket[#:follow-appearance] and mostly hands it to @racket[system-theme].
 
 What each desktop tells: macOS the scheme, the contrast, the accent, the motion and the transparency; GNOME and others with GTK all but the transparency; Windows
-the scheme, the accent and the text size.}
+all of them. Under one of Windows' contrast themes the accent is the theme's colour for what is selected.}
 @defproc[(make-system-look [#:scheme scheme (or/c 'light 'dark) 'light] [#:high-contrast? high-contrast? boolean? #f]
                            [#:accent accent (or/c #f string?) #f] [#:font-face font-face (or/c #f string?) #f]
                            [#:text-scale text-scale (real-in 1/2 4) 1] [#:reduced-motion? reduced-motion? boolean? #f]

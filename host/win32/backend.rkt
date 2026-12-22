@@ -44,7 +44,7 @@
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/math racket/string
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/os-thread ffi/unsafe/schedule 
          "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../keys.rkt" sign?) (only-in "../../clipboard.rkt" clipboard) "clip.rkt"
-         "ffi.rkt" "displays.rkt" "surface.rkt" "pointer.rkt" "popups.rkt" "dialogs.rkt" "print.rkt" "ime.rkt" "icon.rkt" (only-in "global-keys.rkt" win32-global-keys) (only-in "notifications.rkt" win32-notifications) (only-in "tray.rkt" win32-tray) (only-in "app-progress.rkt" win32-app-progress) (only-in "../../private/interface-thread.rkt" host-custodian))
+         "ffi.rkt" (only-in "look.rkt" read-look) "displays.rkt" "surface.rkt" "pointer.rkt" "popups.rkt" "dialogs.rkt" "print.rkt" "ime.rkt" "icon.rkt" (only-in "global-keys.rkt" win32-global-keys) (only-in "notifications.rkt" win32-notifications) (only-in "tray.rkt" win32-tray) (only-in "app-progress.rkt" win32-app-progress) (only-in "../../private/interface-thread.rkt" host-custodian))
 (provide (contract-out [win32-backend backend?]
                        [win32-available? (c:-> (or/c #t string?))]
                        [win32-handle-counts (c:-> (hash/c symbol? exact-nonnegative-integer?))]
@@ -141,7 +141,7 @@
                                     (LoadCursorW #f IDC_ARROW) #f #f class-name #f))
        (when (zero? (RegisterClassExW wc)) (error 'win32-backend "RegisterClassExW failed: ~a" (GetLastError)))
        (set! message-window (CreateWindowExW 0 class-name (wide-string "" 'atomic-interior) 0 0 0 0 0 HWND_MESSAGE #f hinstance #f))
-       (set! look (read-appearance))))
+       (set! look (read-look))))
     (start-refresh-thread! message-window)
     (start-pump!)
     (set! started? #t)))
@@ -414,11 +414,8 @@
     [(= m WM_CLOSE) (post! (host-close w)) 0]
     [(= m WM_SETFOCUS) (post! (host-focus w #t)) #f]
     [(= m WM_KILLFOCUS) (post! (host-focus w #f)) #f]
-    [(= m WM_SETTINGCHANGE)
-     (define p (cast lp _intptr _pointer))
-     (when (and p (equal? (wide-z->string p) "ImmersiveColorSet")) (appearance-changed!))
-     #f]
-    [(= m WM_DWMCOLORIZATIONCOLORCHANGED) (appearance-changed!) #f]
+    ;; Windows does not say for each of its settings which message tells of it, so any of these has them all read; it is little work
+    [(memv m (list WM_SETTINGCHANGE WM_SYSCOLORCHANGE WM_THEMECHANGED WM_DWMCOLORIZATIONCOLORCHANGED)) (appearance-changed!) #f]
     ;; ---- the pointer
     [(hear-pointer! (wwin-pointer w) hwnd m wp lp 0 0)]
     ;; a press on a window that waits for a modal one comes only as this. The driver brings the modal one forward
@@ -637,22 +634,8 @@
 
 ;; ---- what Windows says of looks ------------------------------------------------------------------------------------
 (define look (make-system-look))
-;; A number the person's settings hold, or #f.
-(define (user-setting path name)
-  (define v (malloc 4 'raw)) (define n (malloc 4 'raw))
-  (ptr-set! n _uint32 4)
-  (define r (RegGetValueW HKEY_CURRENT_USER (string-append "Software\\Microsoft\\" path) name RRF_RT_REG_DWORD #f v n))
-  (begin0 (and (zero? r) (ptr-ref v _uint32)) (free v) (free n)))
-;; High contrast and reduced motion are not read yet, nor another interface font.
-(define (read-appearance)
-  (define accent (user-setting "Windows\\DWM" "AccentColor"))                    ; #xAABBGGRR
-  (define (channel shift) (/ (bitwise-and (arithmetic-shift accent shift) 255) 255))
-  (define percent (user-setting "Accessibility" "TextScaleFactor"))              ; 100 to 225
-  (make-system-look #:scheme (if (eqv? 0 (user-setting "Windows\\CurrentVersion\\Themes\\Personalize" "AppsUseLightTheme")) 'dark 'light)
-                    #:accent (and accent (unit-rgb->hex (channel 0) (channel -8) (channel -16)))
-                    #:text-scale (if (and percent (<= 100 percent 225)) (/ percent 100) 1)))
 (define (appearance-changed!)
-  (define now (read-appearance))
+  (define now (read-look))
   (unless (equal? now look)
     (set! look now)
     (for ([w (in-hash-values windows)]) (set-dark-title-bar! (wwin-hwnd w)))
