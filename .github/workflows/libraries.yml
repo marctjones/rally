@@ -180,7 +180,7 @@ jobs:
       - name: Attach what the release does not have
         run: |
           gh release view "$RELEASE" >/dev/null 2>&1 ||
-            gh release create "$RELEASE" --target "$GITHUB_SHA" --prerelease \
+            gh release create "$RELEASE" --verify-tag --prerelease \
               --title "Prebuilt libraries, ${RELEASE#libraries-}" \
               --notes "AccessKit (screen readers, Linux and Windows), Skia (drawing) and SQLite with FTS5 (rally/platform/search), as Racket packages. The manual says how to install them."
           have=$(gh release view "$RELEASE" --json assets -q '.assets[].name')
