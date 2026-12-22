@@ -1580,7 +1580,8 @@ They are in section 3's table.
 
 `rally-bundle/` is a command beside Rally, `raco rally-bundle description.rktd`, that nothing in Rally requires. The
 description is data: program, name, identifier, version, icons, file types, and what a Flatpak may do. On each system it makes
-that system's application, with `raco exe` and the steps of `raco distribute`, and then a file to install it from:
+that system's application, as `raco exe` and `raco distribute` do, and then a file to install it from. It calls what `raco exe` calls
+(`compiler/embed`), because only so can `start.rkt` start the program and tell in a box what fails before there is a window (#398):
 
 - **macOS:** an `.app` with its Info.plist rewritten, and a disk image made with `hdiutil`.
 - **Linux:** a folder laid out as `/usr` is, and a Flatpak of it. Flatpak and not AppImage, because GNOME's runtime brings the GTK 4

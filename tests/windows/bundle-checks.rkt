@@ -78,6 +78,24 @@
 (test-case "the application runs from its folder"
   (check-program (build-path dist "Notepad" "Notepad.exe")))
 
+(test-case "a program that fails while it starts says so in a box (#398)"
+  (define folder (build-path test-temp-dir "broken"))
+  (make-directory folder)
+  (display-to-file "#lang racket/base\n(module+ main (error \"no such luck\"))\n" (build-path folder "broken.rkt"))
+  (write-to-file '((program "broken.rkt") (name "Broken") (identifier "org.rally.broken") (version "1")) (build-path folder "broken.rktd"))
+  (parameterize ([current-command-line-arguments
+                  (vector "--no-installer" "-o" (path->string folder) (path->string (build-path folder "broken.rktd")))]
+                 [current-namespace (make-base-namespace)])     ; the command runs when its module is new
+    (dynamic-require `(submod ,command run) #f))
+  (define-values (p out in err) (subprocess #f #f #f (build-path folder "Broken" "Broken.exe")))
+  (close-output-port in)
+  (define box (wait-for 30 (lambda () (window-titled (subprocess-pid p) "Something went wrong in Broken"))))
+  (check-true (cpointer? box) "the box")
+  (when box (PostMessageW box WM_CLOSE 0 0))
+  (check-true (wait-for 10 (lambda () (ended? p))) "it ends once the box is closed")
+  (unless (ended? p) (subprocess-kill p #t))
+  (check-equal? (subprocess-status p) 1))
+
 (define (registered? key name)
   (parameterize ([current-output-port (open-output-nowhere)] [current-error-port (open-output-nowhere)])
     (system* (find-executable-path "reg.exe") "query" (string-append "HKCU\\Software\\Classes\\" key) "/v" name)))
