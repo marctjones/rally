@@ -959,6 +959,8 @@ again when the desktop or a second start has some. It is called on the interface
   its word that launching is over, at most 0.3 s, so a file that was double-clicked is in the first call.
 - One running copy is a lock on a file, and what a second start was given is a file in a folder that the first one watches (`private/one-copy.rkt`). It is the same on every
   system, in place of GApplication and a named mutex, and needs no port. The first deletes it, which tells the second that it arrived.
+- On Linux the second start hands over its activation token too, without which a Wayland desktop does not let the running copy
+  come to the front.
 - Recent files are a setting, and each is told to the system's own list too (`host/gtk/shell.rkt`, `host/win32/shell.rkt`).
 - Settings and About are actions. `menu-bar-with-application` places them: in the application menu on macOS, else where the program's bar has them, else at the end of
   the first menu and in a Help menu.
