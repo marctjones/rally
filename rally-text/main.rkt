@@ -6,11 +6,13 @@
 ;; on them (multi.rkt). Beside them, the boundaries a caret may stop at (graphemes.rkt), and finding and
 ;; replacing (search.rkt). data-changes.rkt has the kinds of change for undo of lists, hashes and whole values.
 (require "rope.rkt" "change.rkt" "changes.rkt" "data-changes.rkt" "markers.rkt" "history.rkt" "properties.rkt" "decorations.rkt" "state.rkt" "multi.rkt" "graphemes.rkt" "search.rkt"
+         (only-in "document-changes.rkt" change-places)
          (only-in "rangeset.rkt" ent ent? ent-from ent-to ent-value rangeset? empty-rangeset list->rangeset sorted-list->rangeset rangeset->list
                   rangeset-map rangeset-overlapping rangeset-remove-starting rangeset-insert rangeset-at))
 (provide (except-out (all-from-out "changes.rkt") prop:mapped changes-compose-undo changes-alike? changes/any changes-invert/slice)   ; for undo's own use
          (all-from-out "rope.rkt" "change.rkt" "data-changes.rkt" "markers.rkt" "history.rkt" "properties.rkt"
                        "decorations.rkt" "state.rkt" "multi.rkt" "graphemes.rkt" "search.rkt")
+         change-places
          ;; the interval tree, for a client's own disjoint runs (the engine's text-style runs, #698)
          ent ent? ent-from ent-to ent-value rangeset? empty-rangeset list->rangeset sorted-list->rangeset rangeset->list
          rangeset-map rangeset-overlapping rangeset-remove-starting rangeset-insert rangeset-at)

@@ -13,7 +13,7 @@
 (test-case "rally's top-level modules never require a host"
   (define top (for/list ([p (in-list (directory-list rally #:build? #t))]
                          #:when (regexp-match? #rx"[.]rkt$" (path->string p))
-                         #:unless (member (path->string (file-name-from-path p)) '("main.rkt" "info.rkt" "test.rkt" "live.rkt" "inspector.rkt")))
+                         #:unless (member (path->string (file-name-from-path p)) '("main.rkt" "info.rkt" "test.rkt" "live.rkt" "inspector.rkt" "door.rkt")))
                 p))
   (check-true (>= (length top) 4))
   (for ([p (in-list top)])
@@ -30,6 +30,8 @@
    "private/current-backend.rkt" 0
    "private/metal.rkt" 0
    "geom.rkt" 0
+   "private/door-wire.rkt" 0
+   "door-link.rkt" 0
    "private/renamed.rkt" 0
    "private/interface-thread.rkt" 0
    "cursor.rkt" 0
@@ -73,6 +75,7 @@
    "drag.rkt" 1
    "host/service.rkt" 1
    "host/print-service.rkt" 1
+   "host/global-keys.rkt" 1
    "clipboard.rkt" 1
    "semantics.rkt" 1
    "private/constructor.rkt" 1
@@ -163,6 +166,7 @@
    "pages.rkt" 5
    "theme/fluent-tokens.rkt" 5
    "host/window.rkt" 8
+   "host/door.rkt" 8
    "host/documents.rkt" 8
    "host/print.rkt" 8
    "host/application.rkt" 8
@@ -177,6 +181,8 @@
    "editor.rkt" 9
    "draw.rkt" 9
    "description.rkt" 9
+   "door.rkt" 9
+   "door-client.rkt" 9
    "private/test-kit.rkt" 9
    "private/drawing-and-look.rkt" 9
    "info.rkt" 9))

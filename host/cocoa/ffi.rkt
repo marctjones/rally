@@ -12,9 +12,11 @@
 ;;       rather than while one is sent, says so: [-a #:while-waiting type signature body]
 ;;   (completion-block proc)   a block for a completion handler that takes an integer: (proc n). The
 ;;       block, and what it needs, live until it has run once
+;;   (file-block proc)         a block for a reader of files: (proc path), path #f for one that failed, once for each file. It
+;;       may be called while Racket waits for events. The block lives until proc has answered #f
 (require ffi/unsafe ffi/unsafe/atomic ffi/unsafe/objc ffi/unsafe/define "../native/callback.rkt" (for-syntax racket/base))
 (provide (except-out (all-from-out ffi/unsafe/objc) define-objc-class objc-block)
-         guarded define-callback-class completion-block
+         guarded define-callback-class completion-block file-block
          define-appkit define-foundation define-cf define-cg define-carbon
          _CGFloat _NSInteger _NSUInteger
          (struct-out NSPoint) _NSPoint (struct-out NSSize) _NSSize (struct-out NSRect) _NSRect
@@ -97,6 +99,14 @@
               (lambda (block n)
                 (hash-remove! blocks keep)
                 (guarded (void) (proc n)))
+              #:keep keep))
+(define (file-block proc)
+  (define keep (box null))
+  (hash-set! blocks keep #t)
+  (objc-block (_fun #:atomic? #t #:async-apply (lambda (f) (f)) #:keep keep _pointer _id _id -> _void)
+              (lambda (block url problem)
+                (guarded (void)
+                  (unless (proc (and url (not problem) (ns->string (tell url path)))) (hash-remove! blocks keep))))
               #:keep keep))
 
 ;; ---- keys -------------------------------------------------------------------------------------------

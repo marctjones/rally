@@ -55,5 +55,5 @@
   file)
 
 (define skia-backend
-  (drawing-backend engine '(blur font-features) families add-font! shape read-picture write-picture make-frame paint read-frame write-pdf))
+  (drawing-backend engine '(blur font-features system-font) families add-font! shape read-picture write-picture make-frame paint read-frame write-pdf))
 (define (open-skia) (or library-problem skia-backend))

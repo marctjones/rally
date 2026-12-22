@@ -8,7 +8,7 @@
          "../private/element-author.rkt" (only-in "../private/element.rkt" fresh-element-id set-element-owner! element-type-props) "../geom.rkt"
          "../signal.rkt" "../action.rkt" "../invoker.rkt" "../layout.rkt" "../root.rkt" "../item-source.rkt" "../accessibility.rkt" "../semantics.rkt"
          "../controls/simple.rkt" "../controls/choice.rkt" "../elements/image.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt"
-         "../elements/signal-view.rkt" "../theme/default.rkt" "../host/headless.rkt" "../input.rkt")
+         "../elements/signal-view.rkt" "../theme/default.rkt" "../host/headless.rkt" "../input.rkt" "../drag.rkt")
 
 ;; An element tree as a value: types, keys, every property's value and the children. A procedure is
 ;; compared only by being one, and a source by its rows.
@@ -393,3 +393,41 @@
   ;; what is not a check state or an icon's name is refused where it is written
   (check-exn exn:fail:contract? (lambda () (action-data 'pin "Pin" #:checked? 'on)))
   (check-exn exn:fail:contract? (lambda () (action-data 'pin "Pin" #:icon 'no-such-icon))))
+
+(test-case "what a description drags and takes is data, and a drop is an event (#249)"
+  (define takes (drop-description 'dropped '((value thing) text) #:actions '(copy)))
+  (define-values (s hl child events)
+    (show (column/data (text/data "Here" #:key 'here #:drop takes)
+                       (text/data "This" #:key 'this #:drag (drag-description #:text "this" #:value '(thing 7) #:on-end 'ended)))))
+  (match-define (list here this) (element-children (child)))
+  (define (drop! data #:actions [actions '(move copy)])
+    (define b (element-absolute-bounds here))
+    (root-drop! (headless-root hl) (+ (rect-x b) 1) (+ (rect-y b) 1) data #:actions actions))
+  (define given ((property this 'drag) 1 1))
+  (check-equal? (drag-data-text (drag-dragged given)) "this")
+  (check-equal? (drop! (drag-dragged given)) 'copy "only the actions it names")
+  (check-equal? (events) (list (view-event 'dropped 'here (dropped 'value '(thing 7) 'copy #f #f))))
+  ((drag-on-end given) 'copy)
+  (check-equal? (events) (list (view-event 'ended 'this 'copy)))
+  (drop! (drag-data #:text "from elsewhere" #:value '(other 7)))
+  (check-equal? (events) (list (view-event 'dropped 'here (dropped 'text "from elsewhere" 'copy #f #f))))
+  (check-false (drop! (drag-data #:value '(other 7))) "a value with another tag is not taken")
+  (check-false (drop! (drag-data #:text "x") #:actions '(move)))
+  (check-equal? (events) '()))
+
+(test-case "the rows of a described list drag their keys, all the chosen ones together, and hear where a drop goes (#249)"
+  (define-values (s hl child events)
+    (show (list/data (list (item 1 "Milk") (item 2 "Bread") (item 3 "Eggs")) #:key 'list #:height 200
+                     #:selection 'many #:selected-keys '(3 1)
+                     #:drag-row (row-drag-description 'thing) #:drop-row (drop-description 'moved '((value thing))))))
+  (define (dragged i) (drag-dragged ((property (child) 'drag-row) (list-ref (source-roots (property (child) 'source)) i))))
+  (check-equal? (drag-data-value (dragged 0)) '(thing 1 3) "in the list's order")
+  (check-equal? (drag-data-text (dragged 0)) "Milk\nEggs")
+  (check-equal? (drag-data-value (dragged 1)) '(thing 2))
+  (define b (element-absolute-bounds (child)))
+  (check-equal? (root-drop! (headless-root hl) (+ (rect-x b) 20) (+ (rect-y b) 190) (dragged 1)) 'move)
+  (check-equal? (events) (list (view-event 'moved 'list (dropped 'value '(thing 2) 'move 3 'after)))))
+
+(test-case "a forged drag or drop is refused where the view is drawn (#249)"
+  (for ([bad (list (hasheq 'drag 'anything) (hasheq 'drop (drag-description #:text "x")))])
+    (check-exn exn:fail:contract? (lambda () (render-view (forged 'text #f (hash-set bad 'text "x") '()))))))

@@ -217,16 +217,18 @@
         [(invoke-callback #:default #t (transcript-complete? t) s) (entering t d s #t)]
         [else (usual 'new-line c)]))
 
+(define (one-caret? c) (= 1 (selection-count (text-view-state-selection (view-context-state c)))))
+
 ;; Up goes through what is typed first, when that is several lines, and then through the history.
 (define ((up-command t) c)
   (define r (usual 'up c))
-  (if (and (typing? c) (not (view-context-extend? c)) (text-view-state? r)
+  (if (and (typing? c) (one-caret? c) (not (view-context-extend? c)) (text-view-state? r)
            (< (text-view-state-caret r) (input-of (view-context-document c))))
       (browse! t c 1)
       r))
 (define ((down-command t) c)
   (define text (editor-state-text (view-context-document c)))
-  (if (and (transcript-browsing t) (typing? c) (not (view-context-extend? c))
+  (if (and (transcript-browsing t) (typing? c) (one-caret? c) (not (view-context-extend? c))
            (= (rope-offset->line text (caret-of c)) (rope-line-count text)))
       (browse! t c -1)
       (usual 'down c)))
@@ -242,12 +244,14 @@
      (view-replace c (if (< next 0) (cdr now) (list-ref entries next)) #:from (input-of d) #:to (editor-state-length d) #:event 'history)]
     [else #t]))
 ;; The start of a row that begins with the prompt is after the prompt.
-(define (row-start-command c)
-  (define r (usual 'row-start c))
-  (define input (input-of (view-context-document c)))
-  (if (and (typing? c) (< (text-view-state-caret r) input))
-      (view-move (view-context-state c) input 'after #:extend? (view-context-extend? c))
-      r))
+(define row-start-command
+  (at-each-caret
+   (lambda (c)
+     (define r (usual 'row-start c))
+     (define input (input-of (view-context-document c)))
+     (if (and (typing? c) (< (text-view-state-caret r) input))
+         (view-move (view-context-state c) input 'after #:extend? (view-context-extend? c))
+         r))))
 
 ;; ---- what was written and is not in the text yet --------------------------------------------------------
 

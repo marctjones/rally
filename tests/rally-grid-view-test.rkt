@@ -3,7 +3,7 @@
 (require rackunit racket/list racket/string
          "../geom.rkt" "../signal.rkt" "../private/element-author.rkt" "../layout.rkt" (only-in "../private/element.rkt" element-shown?) "../root.rkt" "../input.rkt" "../grid-source.rkt" "../items.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt"
          "../elements/grid-view.rkt" "../elements/text-field.rkt" "../controls/data-grid.rkt"
-         "../theme/default.rkt" "../host/headless.rkt")
+         "../theme/default.rkt" "../host/headless.rkt" "../drag.rkt")
 
 ;; A small editable table: rows of strings the on-edit callback writes, as an application's model would.
 (define (table rows) (for/vector ([r (in-list rows)]) (list->vector r)))
@@ -495,3 +495,33 @@
   (point! 'pointer-down (+ (rect-x other) 4) (+ (rect-y other) 4))
   (check-false (grid-view-editing? el))
   (check-equal? (vector-ref (vector-ref t 1) 2) "Z"))
+
+(test-case "whole rows are dragged by their heading, and dropped between rows (#278)"
+  (define asked '()) (define dropped '())
+  (define el
+    (grid-view #:source (source-of (people)) #:selection (grid-selection 1 0 1 2) #:row-height 20
+               #:drag-cells (lambda (what range) (set! asked (cons what asked)) (drag (drag-data #:value range) #:actions '(move)))
+               #:drop-cells (grid-drop #:over (lambda (e place) (and (eq? (car place) 'before-row) 'move))
+                                       #:on-drop (lambda (e action place) (set! dropped (cons place dropped))))))
+  (define hl (make-headless el #:width 420 #:height 200 #:theme light-theme))
+  ;; the heading is 20 high, so row 1 is from 40 to 60 and row 3 from 80 to 100
+  (headless-down! hl 5 50) (headless-move! hl 5 60) (headless-move! hl 5 95) (headless-up! hl 5 95)
+  (check-equal? asked '(rows))
+  (check-equal? dropped '((before-row 4)))
+  (check-equal? (sel el) '(1 0 1 2) "a drag selects nothing"))
+
+(test-case "a selected range is dragged by its edge and keeps its place under the pointer (#278)"
+  (define places '())
+  (define el
+    (grid-view #:source (source-of (people)) #:selection (grid-selection 1 0 2 0) #:row-height 20 #:column-width 100
+               #:drag-cells (lambda (what range) (and (eq? what 'cells) (drag (drag-data #:value range))))
+               #:drop-cells (grid-drop #:over (lambda (e place) (and (eq? (car place) 'cell) 'move))
+                                       #:on-drop (lambda (e action place) (set! places (cons place places))))))
+  (define hl (make-headless el #:width 420 #:height 200 #:theme light-theme))
+  (define b (grid-view-cell-rect el 2 0))
+  (define x (+ (rect-x b) (rect-w b) -2)) (define y (+ (rect-y b) 10))
+  (headless-down! hl x y) (headless-move! hl (+ x 10) y) (headless-move! hl (+ x 50) (+ y 20)) (headless-up! hl (+ x 50) (+ y 20))
+  (check-equal? places '((cell 2 1)) "held in its second row, so its first goes a row higher than the pointer")
+  ;; let go without moving, the press is a click on the cell
+  (headless-down! hl x y) (headless-up! hl x y)
+  (check-equal? (sel el) '(2 0 2 0)))

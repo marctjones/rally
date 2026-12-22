@@ -645,8 +645,9 @@
 (define out #f)
 
 (define (hand-out! nw d)
-  (define took? ((backend-window-begin-drag! (native-window-backend nw)) (native-window-handle nw) (drag-dragged d) (drag-actions d)
-                                                                         (preview-picture nw)))
+  ;; the backend makes the forms of what is dragged, which may run the program's code
+  (define took? (perform #:default #f (backend-window-begin-drag! (native-window-backend nw))
+                         (native-window-handle nw) (drag-dragged d) (drag-actions d) (preview-picture nw)))
   (when took? (set! out (outgoing nw d 'elsewhere)))
   took?)
 (define (handed-back! action)

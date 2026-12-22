@@ -140,9 +140,7 @@
                   (text-view-select! v at at)
                   (for ([k '(correct (helper undo) (helper redo))])
                     (press-on! hl el k)
-                    (expect (format "after ~a" k) (before-caret) "Please")))))
-        #:gaps (list (gap 204 "Undo of an older step, chosen from all of them")
-                     (gap 206 "A list of the steps to undo from") (gap 205 "Undo for lists, values and dock layouts"))))
+                    (expect (format "after ~a" k) (before-caret) "Please")))))))
 
 ;; ---- a table ----------------------------------------------------------------------------------------
 

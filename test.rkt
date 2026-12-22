@@ -5,6 +5,7 @@
 (require
  (only-in "accessibility.rkt" accessibility-element accessibility-focus-id accessibility-node accessibility-node-action-names accessibility-node-actions accessibility-node-bounds accessibility-node-children accessibility-node-content accessibility-node-extras accessibility-node-id accessibility-node-ids accessibility-node-live accessibility-node-name accessibility-node-presents accessibility-node-read-content accessibility-node-read-text accessibility-node-relations accessibility-node-role accessibility-node-states accessibility-node-text accessibility-node-text-bounds accessibility-node-value accessibility-node? accessibility-nodes accessibility-root accessibility-tree accessibility-tree* element-semantics set-element-text-range! vnode vnode?)
  (only-in "host/application.rkt" headless-open-files!)
+ (only-in "host/global-keys.rkt" headless-global-key!)
  (only-in "host/headless.rkt" headless-click! headless-down! headless-frame! headless-frames headless-key! headless-move! headless-paint-all! headless-picture headless-resize! headless-right-click! headless-root headless-tick! headless-up! headless? make-headless)
  (only-in "host/print.rkt" current-print-answer)
  (only-in "host/window.rkt" current-choice-answer current-file-choice current-host-loop headless-activate! headless-close-box! headless-control headless-window-key! headless-window-type! run-host-step! wait-for-answer window-menu-strip window-run-frame!)
@@ -119,6 +120,7 @@
  headless-down!
  headless-frame!
  headless-frames
+ headless-global-key!
  headless-key!
  headless-move!
  headless-open-files!

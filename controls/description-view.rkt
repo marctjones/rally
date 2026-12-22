@@ -20,10 +20,10 @@
 ;; Each element is made from inputs (private/element.rkt) of the type private/view-kinds.rkt names, so it is the
 ;; element the constructor would make. Two kinds of field, 'check and 'choice, are controls made of
 ;; several elements (checkbox, choice); their constructors make those.
-(require racket/contract/base racket/list racket/set
-         "../action.rkt" "../input.rkt" "../item-source.rkt" "../layout.rkt" "../property.rkt" "../signal.rkt"
+(require racket/contract/base racket/list racket/set (only-in racket/string string-join)
+         "../action.rkt" "../clipboard.rkt" "../drag.rkt" "../input.rkt" "../item-source.rkt" "../layout.rkt" "../property.rkt" "../signal.rkt"
          "../private/element.rkt" "../private/view-values.rkt" "../private/view-kinds.rkt"
-         "../elements/button.rkt" "../elements/image.rkt" "../elements/signal-view.rkt"
+         "../elements/button.rkt" "../elements/image.rkt" (only-in "../elements/list-view.rkt" row-drop) "../elements/signal-view.rkt"
          "../elements/text.rkt" "base.rkt" "choice.rkt" "simple.rkt"
          "menu.rkt")   ; how a list of actions becomes a context menu
 (provide description-view
@@ -248,6 +248,12 @@
          (case name
            [(items actions keys label icon kind choices) args]
            [(columns) (hash-set args name (for/list ([c (in-list x)]) (if (string? c) (list c #f) c)))]
+           [(drag) (hash-set args name (and x (made-from '(drag) name (lambda () (drag-made x report)))))]
+           [(drop) (hash-set args name (and x (made-from '(drop) name (lambda () (drop-made x report)))))]
+           [(drag-row)
+            (hash-set args name (and x (made-from '(drag-row items) name
+                                                  (lambda () (row-drag-made x (given v 'items '()) (lambda () (live-element self)) report)))))]
+           [(drop-row) (hash-set args name (and x (made-from '(drop-row) name (lambda () (row-drop-made x report)))))]
            [(value)
             (case (given v 'kind)
               [(choice) args]                      ; its selection, in render-control
@@ -283,6 +289,61 @@
         (hasheq)
         (hasheq 'keys (made-from '(keys actions) 'keys bindings))))
   (join own extra bound))
+
+;; ---- drag and drop (rally #249) ---------------------------------------------------------------------------
+;; (report id value) sends the event. What a drop takes is settled here from the description alone: its author may
+;; be in another place, and the pointer does not wait for it.
+
+(define ((end-of id report) action) (when id (report id action)))
+(define ((drag-made d report) x y)
+  (define parts
+    (append (if (drag-description-text d) (list (as-text (drag-description-text d))) '())
+            (if (drag-description-html d) (list (as-html (drag-description-html d))) '())
+            (if (pair? (drag-description-files d)) (list (as-files (map path->complete-path (drag-description-files d)))) '())))
+  (drag (drag-data #:clip (apply clip parts) #:value (drag-description-value d))
+        #:actions (drag-description-actions d) #:on-end (end-of (drag-description-on-end d) report)))
+
+;; The pressed row, or all the rows chosen when it is one of them, in the list's order.
+(define ((row-drag-made d items list-element report) pressed)
+  (define el (list-element))
+  (define chosen (if (eq? (property el 'selection) 'many) (property el 'selected-keys) (set)))
+  (define dragged
+    (if (set-member? chosen (item-key pressed))
+        (let chosen-in ([items items])
+          (append* (for/list ([i (in-list items)])
+                     (define under (chosen-in (item-children i)))
+                     (if (set-member? chosen (item-key i)) (cons i under) under))))
+        (list pressed)))
+  (drag (drag-data #:text (string-join (map item-copy dragged) "\n")
+                   #:value (cons (row-drag-description-tag d) (map item-key dragged)))
+        #:actions (row-drag-description-actions d) #:on-end (end-of (row-drag-description-on-end d) report)))
+
+;; The first of what d takes that the drag has: its form, or #f.
+(define (form-taken d data)
+  (define value (drag-data-value data))
+  (define forms (drag-data-forms data))
+  (for/or ([t (in-list (drop-description-takes d))])
+    (cond [(symbol? t) (and (if (eq? t 'value) (and value (plain-data? value)) (member t forms)) t)]
+          [else (and (pair? value) (eq? (car value) (cadr t)) (plain-data? value) 'value)])))
+;; How a drop at e would be taken, or #f.
+(define (action-taken d e)
+  (define allowed (filter (lambda (a) (memq a (drop-description-actions d))) (drop-event-actions e)))
+  (and (pair? allowed) (form-taken d (drop-event-data e))
+       (drop-event-action (drop-event (drop-event-data e) (drop-event-x e) (drop-event-y e) allowed (drop-event-mods e)))))
+;; Reports it, once what was dropped has been read; what another application fails to give is no event.
+(define (report-drop d e action row place report)
+  (define data (drop-event-data e))
+  (define form (form-taken d data))
+  (define (tell value) (report (drop-description-id d) (dropped form value action row place)))
+  (cond [(eq? form 'value) (tell (drag-data-value data))]
+        [form (request-drag-data data (list form) (lambda (got value) (when got (tell value))))]))
+(define (drop-made d report)
+  (drop-target #:over (lambda (e) (action-taken d e))
+               #:on-drop (lambda (e action) (report-drop d e action #f #f report))))
+;; An empty list has no row to be before or after: a drop there is 'on no row, whatever the places.
+(define (row-drop-made d report)
+  (row-drop #:over (lambda (e it place) (and (or (not it) (memq place (drop-description-places d))) (action-taken d e)))
+            #:on-drop (lambda (e action it place) (report-drop d e action (and it (item-key it)) place report))))
 
 ;; Digits with a sign and a point: what is still being typed ("-", "3e") is not reported.
 (define (read-number s)
