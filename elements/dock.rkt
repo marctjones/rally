@@ -29,7 +29,7 @@
 ;; When the focus was in a pane that no longer shows, the pane in its place takes it.
 ;;
 ;; Semantics: a 'tab-list of 'tabs, a 'tab-panel named by its tab, and 'splitters whose value is a size
-;; in pixels. Why primitives and not a composition of split-pane and tabs: those own their position
+;; in pixels, named by the tab of the pane they size. Why primitives and not a composition of split-pane and tabs: those own their position
 ;; and choice and nest their panes, so moving a pane would rebuild or reparent it.
 (require racket/contract/base racket/list racket/match racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt"
          "../semantics.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" "../icon.rkt" "../dock-layout.rkt"
@@ -336,6 +336,15 @@
   (unless (= new (divider-spot-size spot))
     (define edit (divider-edit (layout-of d) spot new))
     (when edit (report! d edit))))
+;; What the divider sizes is named by the tab that shows in it, the first where it is itself split.
+(define (divider-labels v)
+  (define d (dock-of v))
+  (match-define (divider-spot path index _ _ _ _ _ _) (property v 'spot))
+  (let loop ([n (and d (dock-node-at (layout-of d) (if index (append path (list index)) path)))])
+    (cond [(not n) '()]
+          [(dock-split? n) (loop (first (dock-split-children n)))]
+          [else (define t (dock-tab-element d (dock-tabs-selected n)))
+                (if t (list t) '())])))
 (define (divider-event v e)
   (define spot (property v 'spot))
   (define across? (eq? (divider-spot-axis spot) 'horizontal))
@@ -371,6 +380,7 @@
   #:role 'splitter
   #:semantics (lambda (v)
                 (semantics #:role 'splitter #:value (divider-size v)
+                           #:relations (hasheq 'labelled-by (divider-labels v))
                            #:states (list (divider-spot-axis (property v 'spot)))
                            #:actions (hasheq 'set-value (lambda (n) (when (real? n) (set-divider! v n)))))))
 

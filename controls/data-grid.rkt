@@ -60,7 +60,7 @@
                          #:on-enter (lambda (t)
                                       (when (grid-view-set-draft! gv t) (grid-view-commit! gv))
                                       (back-to-grid!))
-                         #:keys (hash (list shortcut-mod 'enter)
+                         #:keys (hash '(meta enter)
                                       (lambda ()
                                         (when (grid-view-set-draft! gv (text-field-value (data-grid-cell-bar (dg))))
                                           (grid-view-commit! gv #:all? #t))

@@ -7,7 +7,7 @@
 ;;   (text-view (text-document "Dear all,") #:grow 1 #:on-change (lambda (document transaction) ...))
 ;;       #:decorations   a decoration set, a source (text-decoration.rkt), or a list of them, for this view alone; the
 ;;                       document's own providers are shown in every view of it
-;;       #:keymap        keys to commands (text-view-state.rkt)
+;;       #:keymap        keys to commands (text-view-state.rkt); #f, the default: the system's own (keys.rkt)
 ;;       #:gutter        the gutter's columns, left to right: (list (cons 'numbers 4)), a name and a width in digits
 ;;       #:on-gutter     (lambda (column line) ...) when a column is clicked at a line, counted from 1 as
 ;;                       the text package counts them
@@ -30,7 +30,7 @@
 ;; it has the focus. It is made from its inputs when its row first shows, and kept, with its state, when it scrolls away.
 ;; Tab is not used, so the focus can leave; a program editor binds it in its keymap.
 (require racket/class racket/contract/base (only-in racket/draw make-color) racket/list racket/math racket/string
-         "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" "../text-lib.rkt"
+         "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) "../text-lib.rkt"
          "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../pango-text.rkt"
          "../controls/base.rkt" "../private/scroll-bar.rkt")
 (define position/c exact-nonnegative-integer?)
@@ -228,9 +228,10 @@
 
 ;; ---- input ----------------------------------------------------------------------------------------
 
+(define (keymap-of el) (or (property el 'keymap) (default-text-keymap)))
 (define (on-key el e)
   (define key (key-event-key e)) (define mods (key-event-mods e))
-  (define-values (command extend?) (key->command (property el 'keymap) key mods))
+  (define-values (command extend?) (key->command (keymap-of el) key mods))
   (define ch (cond [(eq? key 'space) #\space] [(char? key) key] [else #f]))
   (cond
     [(and command (perform! el (command (context el #:extend? extend? #:time (event-time e))))) #t]
@@ -248,12 +249,12 @@
   (define ready (hasheq 'copy selected? 'cut (and selected? writable?) 'paste writable? 'select-all (positive? (editor-state-length d))
                         'undo (and h writable? (history-can-undo? h)) 'redo (and h writable? (history-can-redo? h))))
   (if (and (element-enabled? el) (not (focus-inside? el)))
-      (for/hasheq ([c (in-hash-values (property el 'keymap))] #:when (hash-has-key? ready c)) (values c (hash-ref ready c)))
+      (for/hasheq ([c (in-hash-values (keymap-of el))] #:when (hash-has-key? ready c)) (values c (hash-ref ready c)))
       (hasheq)))
 ;; An editing command from a menu is the view's when its keymap has that command: an application that keeps, say,
 ;; an undo of its own takes 'undo out of the keymap, and its menu's Undo is then its own too.
 (define (on-edit el command)
-  (and (for/or ([c (in-hash-values (property el 'keymap))]) (eq? c command))
+  (and (for/or ([c (in-hash-values (keymap-of el))]) (eq? c command))
        (text-view-run! el command)
        #t))
 
@@ -651,7 +652,7 @@
   #:properties (append look-properties
                 (properties [document (text-document) arrange paint accessibility #:contract editor-state?]
                             [decorations '() arrange paint accessibility #:contract (or/c decoration-source/c (listof decoration-source/c))]
-                            [keymap default-text-keymap #:contract text-keymap/c]
+                            [keymap #f #:contract (or/c #f text-keymap/c)]
                             [gutter '() arrange paint #:contract (listof (cons/c symbol? (>/c 0)))]
                             [wrap? #t arrange paint #:contract boolean?] [measure #f arrange paint #:contract (or/c #f (>/c 0))]
                             [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [read-only? #f accessibility #:contract boolean?]

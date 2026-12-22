@@ -40,7 +40,7 @@
 ;; t is a theme value (theme.rkt) or a thunk giving one (an application's source that follows light
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
-(require racket/contract/base racket/list "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" (only-in "keys.rkt" current-key-os key-chord pressed-chord) "theme.rkt" "tooltip.rkt"
+(require racket/contract/base racket/list "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" (only-in "keys.rkt" key-lookup) "theme.rkt" "tooltip.rkt"
          (only-in "gfx.rkt" call-with-clip call-with-translation fill-rect!) (submod "gfx.rkt" recording) "private/display-difference.rkt")
 (define real/c (and/c real? (not/c negative?)))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
@@ -84,7 +84,7 @@
   [root-theme-changed! (-> root? void?)]
   [root-open-overlay! (->* (root? element? (or/c #f real?) (or/c #f real?))
                            (#:on-dismiss (-> any) #:focus (or/c #f element?) #:anchor (or/c #f rect?)
-                            #:placement symbol? #:modal? boolean?)
+                            #:placement symbol? #:modal? boolean? #:from (or/c #f element?))
                            any)]
   [root-close-overlay! (-> root? element? any)]
   [rename root-overlays* root-overlays (-> root? (listof element?))]
@@ -464,26 +464,9 @@
   (and (key-event? e) (eq? (key-event-type e) 'key-down)
        (let ([keys (property target 'keys)])
          (and (positive? (hash-count keys))
-              (let ([f (hash-ref (bindings-by-chord target keys) (pressed-chord (key-event-key e) (key-event-mods e)) #f)])
+              (let ([f (key-lookup keys (key-event-key e) (key-event-mods e))])
                 ;; an action that cannot run now does not take its key
                 (and f (or (not (action? f)) (action-enabled-now? f)) f))))))
-;; An element's #:keys by the chord each key stands for on this system (keys.rkt), so that a key may be written
-;; with 'meta and with its modifiers in any order. Made once for each table an element is given. Where two keys
-;; as written are one chord ('meta and 'control outside macOS), the one written without 'meta is the one meant.
-(define (bindings-by-chord target keys)
-  (define os (current-key-os))
-  (define kept (element-datum target chords-key #f))
-  (cond
-    [(and kept (eq? (vector-ref kept 0) keys) (eq? (vector-ref kept 1) os)) (vector-ref kept 2)]
-    [else
-     (define (mod-free? spec) (not (and (pair? spec) (memq 'meta spec))))
-     (define by-chord
-       (for/fold ([h (hash)]) ([(spec f) (in-hash keys)])
-         (define chord (key-chord spec #:os os))
-         (if (and (hash-has-key? h chord) (not (mod-free? spec))) h (hash-set h chord f))))
-     (hash-set! (element-data target) chords-key (vector keys os by-chord))
-     by-chord]))
-(define chords-key (string->uninterned-symbol "keys-by-chord"))
 
 ;; Sends e to el, then up its ancestors, each seeing the pointer in its own coordinates: first, for
 ;; a key, the element's own key bindings (an application's #:keys win over what the element does
@@ -722,11 +705,30 @@
           (append* (for/list ([o (in-list (root-overlays r))])
                      (cons (overlay-element o) (element-descendants (overlay-element o)))))))
 
+;; An overlay is a tree of its own, so it is under the window's theme and direction, not those of the part of
+;; the window it belongs to. from is the element it opens for: el takes its theme and its direction, unless el
+;; was given its own. What was taken is remembered, so that the next opening, from elsewhere, takes anew.
+(define (take-context! el from)
+  (define given (hash-ref (element-data el) 'overlay-context (hasheq)))
+  (define now
+    (for/fold ([h given]) ([name (in-list '(theme direction))])
+      (define-values (own src) (property-source el name))
+      (cond
+        [(and (eq? src 'argument) (not (eq? own (hash-ref given name (void))))) h]   ; its own
+        [else
+         (define v (if (eq? name 'theme) (element-theme from) (property from name)))
+         (unless (and (eq? src 'argument) (eq? own v)) (set-property! el name v))
+         (hash-set h name v)])))
+  (hash-set! (element-data el) 'overlay-context now))
+
 ;; Opens el as an overlay at x, y (surface coordinates), or beside anchor (a rect in surface
-;; coordinates) by placement. focus: an element in it to focus, or #f.
+;; coordinates) by placement. focus: an element in it to focus, or #f. from: the element it opens for,
+;; whose theme and direction it takes.
 (define (root-open-overlay! r el x y #:on-dismiss [on-dismiss void] #:focus [focus #f]
-                            #:anchor [anchor #f] #:placement [placement 'below] #:modal? [modal? #t])
+                            #:anchor [anchor #f] #:placement [placement 'below] #:modal? [modal? #t]
+                            #:from [from #f])
   (check-free! 'root-open-overlay! el)
+  (when from (take-context! el from))
   (set-element-owner! el (root-owner r))
   (set-root-overlays! r (cons (overlay el (or x 0) (or y 0) anchor placement modal? on-dismiss (root-focus r))
                               (root-overlays r)))
@@ -788,7 +790,7 @@
           (define menu (context-menu-of (car found) (root-edits r #:from el)))
           (cond
             [menu (hash-set! (element-data menu) 'opened-at el)
-                  (root-open-overlay! r menu #f #f #:anchor (rect x y 0 0) #:placement 'pointer #:focus menu)
+                  (root-open-overlay! r menu #f #f #:anchor (rect x y 0 0) #:placement 'pointer #:focus menu #:from el)
                   #t]
             [else #f]))]
     [else #f]))
@@ -839,7 +841,7 @@
       (set-root-tip! r (cons owner tip))
       ;; below the pointer, clear of the cursor
       (root-open-overlay! r tip #f #f #:anchor (rect (vector-ref p 1) (+ (vector-ref p 2) 20) 0 0)
-                          #:placement 'pointer #:modal? #f))))
+                          #:placement 'pointer #:modal? #f #:from owner))))
 (define (root-tooltip r) (let ([t (root-tip r)]) (and t (cdr t))))
 ;; The root el's tree is in: its top element's owner answers 'root.
 (define (element-root-of el)

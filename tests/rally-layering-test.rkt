@@ -38,6 +38,7 @@
   ;; and the gallery's pages (demo/gallery/) are part of an application: layer 9
   (cond [(hash-ref layers rel #f)]
         [(string-prefix? rel "demo/gallery/") 9]
+        [(string-prefix? rel "scribblings/") 9]
         [(or (string-prefix? rel "host/gtk/") (string-prefix? rel "host/cocoa/") (string-prefix? rel "host/win32/")) 3]
         [else #f]))
 

@@ -228,3 +228,10 @@
   (define t (tree '("a" "b") (lambda (n) '())))
   (make-headless t #:width 200 #:height 100 #:theme light-theme)
   (check-equal? (rows-count (list-view-rows t)) 2))
+(test-case "a tree shows the roots a signal holds, and keeps what is chosen"
+  (define roots (signal '("a" "b")))
+  (define t (tree roots (lambda (n) '()) #:selected "b"))
+  (define hl (make-headless t #:width 200 #:height 100 #:theme light-theme))
+  (signal-set! roots '("c" "b" "d")) (headless-frame! hl)
+  (check-equal? (rows-count (list-view-rows t)) 3)
+  (check-equal? (property t 'selected) "b"))
