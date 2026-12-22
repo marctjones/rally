@@ -327,8 +327,10 @@
 ;; The undone steps below the current node, put on the path as done and then undone, so that what is recorded next
 ;; leaves them to be redone. The value stays v.
 (define (lay-out h v)
-  (define (undo-of id n)
-    (hnode #f 'undo (hnode-inverse n) (hnode-changes n) (hnode-sel-after n) (hnode-sel-before n) (hnode-time n)
+  ;; its inverse is worked out from the value v*, not taken from n: only so does it say which things it puts in again
+  (define (undo-of id n v*)
+    (define-values (_v back) (change-apply (hnode-inverse n) v*))
+    (hnode #f 'undo (hnode-inverse n) back (hnode-sel-after n) (hnode-sel-before n) (hnode-time n)
            (hnode-source n) (hnode-label n) #f #f (list id) '() #f '()))
   (let down ([h h] [v v] [laid '()])
     (define id (hnode-last-child (node h (history-current h))))
@@ -337,8 +339,8 @@
       [settled
        (define n (node settled id))
        (define-values (v* _) (change-apply (hnode-changes n) v))
-       (down (struct-copy history settled [current id]) v* (cons (cons id n) laid))]
-      [else (for/fold ([h h]) ([l (in-list laid)]) (add-step h (undo-of (car l) (cdr l))))])))
+       (down (struct-copy history settled [current id]) v* (cons (list id n v*) laid))]
+      [else (for/fold ([h h]) ([l (in-list laid)]) (add-step h (apply undo-of l)))])))
 
 ;; Records a change of v, the current node's value. It joins the current step when that has the same source and
 ;; group (or, with group?, whatever its group), nothing came after it, and the kind of change can say both.

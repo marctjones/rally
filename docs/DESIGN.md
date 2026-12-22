@@ -644,13 +644,14 @@ Two threads therefore make AppKit calls, though never at the same moment. What m
 
 **Frame pacing.** `host/native/frame-clock.rkt` decides when a window that asked for a frame gets it: the first after a pause at
 once, the next at the display's tick, or after 100 ms when the display does not tick. On Windows an OS thread waits for the compositor
-(`DwmFlush`) and posts the tick as a message; Cocoa does not use the clock yet (#74).
+(`DwmFlush`) and posts the tick as a message. On macOS each window has a clock, and a display link of its view, which follows the
+display the window is on and is paused while no frame is wanted (macOS 14 and later; before, the clock goes by time) (#74).
 
 **Dialogs on Windows** are calls that return when the person has answered, so each runs on an OS thread of its own, which makes
 only foreign calls and posts a message at its end (`host/win32/dialogs.rkt`). Its COM calls, for the folder dialog, go through
 `host/win32/com.rkt`: `ffi/unsafe/com` keeps objects with custodians, which such a thread has not.
 
-Known gaps: frame pacing on Cocoa (#74); the Windows loops, dialogs and pacing above have not run on a Windows machine since they
+Known gaps: the Windows loops, dialogs and pacing above have not run on a Windows machine since they
 were rewritten (#54).
 
 **Packaged programs.** A program that uses Rally is packaged with `raco exe` and `raco distribute`
@@ -888,7 +889,9 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   passed (`change-rebase`). Reversing only the one step would not do: two steps that built on each other could then not
   be undone in both orders. So undoing all steps in any order gives exactly the start.
 - **Characters keep their identity in that pass.** Text that an undo puts back and a later step had taken out is the same
-  text, so an edit made inside it since keeps its place (`changes-compose-undo`). A change set therefore also
+  text, so an edit made inside it since keeps its place (`changes-compose-undo`). It is known by name and not by what
+  it says, since of two equal letters side by side the wrong one could come back (#258): the reverse of a deletion
+  names the characters it puts back, and the operations carry the names along. A change set therefore also
   remembers on which side of deleted text its insertion stands.
 - A new edit takes Redo away only from the queues that want it. For the others the undone steps are first put on the
   path as done and undone.
