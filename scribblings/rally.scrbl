@@ -3007,7 +3007,8 @@ assistive technology reads and which is its tooltip; given an @tech{action}, its
 @constructor-entry[(rally/controls/toolbar toolbar) ([child (or/c #f element? action? 'separator bar-submenu*? (listof any/c))] ...)
                    element?]{A band of
 controls, one stop in the Tab order; the arrow keys move along it. An @tech{action} becomes a button,
-@racket['separator] a line, and a list is spliced in, so a menu's list of actions makes a toolbar. The button
+@racket['separator] a line, and a list is spliced in, so a menu's list of actions makes a toolbar. The actions and submenus
+that a narrow toolbar has no room for are in a menu behind a More button at its end. The button
 shows the action's icon, named by its title, or the title when it has none. An action that is on or off is a
 toggle that shows the action's state; pressing it runs the action. A press on an action's button leaves the focus where it
 is, so a Copy button copies from the text field the person is in. A submenu (@racket[bar-submenu]) is a button
@@ -3619,8 +3620,8 @@ timer or an answer, runs on that thread. One that raises is reported on the erro
                       [#:title title (or/c string? signal?) ""]
                       [#:edited? edited? (or/c boolean? signal?) #f]
                       [#:file file (or/c #f path-string? signal?) #f]
-                      [#:width width (and/c real? positive?) 480]
-                      [#:height height (and/c real? positive?) 320]
+                      [#:width width (or/c (and/c real? positive?) 'content) 480]
+                      [#:height height (or/c (and/c real? positive?) 'content) 320]
                       [#:theme theme (or/c #f theme/c) #f]
                       [#:follow-appearance follow (or/c #f (-> system-look? (or/c #f theme/c))) #f]
                       [#:can-close? can-close? (or/c (-> any/c) (-> (-> any) any)) (lambda () #t)]
@@ -3630,13 +3631,20 @@ timer or an answer, runs on that thread. One that raises is reported on the erro
                       [#:x x (or/c #f rational?) #f] [#:y y (or/c #f rational?) #f]
                       [#:screen screen (or/c #f exact-nonnegative-integer?) #f]
                       [#:placement placement (or/c #f placement?) #f]
-                      [#:min-width min-width (>=/c 0) 0] [#:min-height min-height (>=/c 0) 0]
+                      [#:min-width min-width (or/c (>=/c 0) 'content) 0]
+                      [#:min-height min-height (or/c (>=/c 0) 'content) 0]
                       [#:resizable? resizable? boolean? #t]
                       [#:owner owner any/c #f] [#:modal? modal? boolean? #f]
                       [#:icon icon (or/c #f frame/c) #f])
          any/c]{
 Opens a window that shows @racket[tree], and returns it for the functions below. Its size is in logical pixels and
-does not count the title bar.
+does not count the title bar. @racket['content] for one of them is what the tree takes by itself, in the fonts it is shown in:
+@racketblock[(open-window form #:title "New contact" #:width 'content #:height 'content #:min-width 'content #:min-height 'content)
+             (open-window message #:width 400 #:height 'content)]
+The second is as high as the message needs at that width. Text that wraps is one long line when it is measured without
+a width, so give a window of such text one. A window opened so gets no larger than what is free of its display, and
+opens in the middle of the display if it is told no place and has no owner. If the content changes later, the window does
+not: call @racket[window-resize!].
 
 Given neither @racket[theme] nor @racket[follow], the window looks as the desktop asks for: light or dark, with its
 accent colour, contrast, font and text size (@racket[system-theme]). If the program called @racket[set-theme-source!]
@@ -3675,7 +3683,8 @@ none of the three, a window with an owner opens over the owner's middle, and ano
 is brought wholly into what bars and docks leave free of the display, and gets smaller if it must. GTK 4 lets no program
 place a window, on X11 or Wayland, so on Linux only the size and the state count.
 
-@racket[min-width] and @racket[min-height] are the smallest size that the person can give the content;
+@racket[min-width] and @racket[min-height] are the smallest size that the person can give the content, and
+@racket['content] is what the tree takes by itself when the window opens;
 @racket[resizable?] says whether the person can resize the window at all. @racket[icon] is the window's icon on Windows. macOS
 and GNOME show the program's icon, and there it does nothing.
 

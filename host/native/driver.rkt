@@ -69,11 +69,11 @@
  (contract-out
   [open-native-window (->* (backend? element?)
                            (#:title (or/c string? signal?) #:edited? (or/c boolean? signal?)
-                            #:file (or/c #f path-string? signal?) #:width real? #:height real? #:theme (or/c #f theme/c)
+                            #:file (or/c #f path-string? signal?) #:width (or/c real? 'content) #:height (or/c real? 'content) #:theme (or/c #f theme/c)
                             #:follow-appearance (or/c #f (-> system-look? (or/c #f theme/c)))
                             #:can-close? can-close/c #:on-close (-> any) #:on-activate (-> boolean? any)
                             #:x (or/c #f rational?) #:y (or/c #f rational?) #:screen (or/c #f exact-nonnegative-integer?)
-                            #:placement (or/c #f placement?) #:min-width (>=/c 0) #:min-height (>=/c 0)
+                            #:placement (or/c #f placement?) #:min-width (or/c (>=/c 0) 'content) #:min-height (or/c (>=/c 0) 'content)
                             #:resizable? boolean? #:owner (or/c #f native-window?) #:modal? boolean? #:icon (or/c #f frame/c))
                            native-window?)]
   [native-window-placement (-> native-window? placement?)]
@@ -154,7 +154,14 @@
   (define displays ((backend-screens b)))
   (when (and screen (not placement) (>= screen (length displays)))
     (raise-arguments-error 'open-window "no display has this index" "screen" screen "displays" (length displays)))
-  (define-values (w1 h1) (if placement (values (placement-width placement) (placement-height placement)) (values w h)))
+  (define t (if follow (follow (signal-peek (look-signal b))) theme))
+  (define nw-box (box #f))
+  ;; the root is there before its window, which may open at the size of what the root holds
+  (define r (make-root tree #:theme t #:scale (if (pair? displays) (host-screen-scale (list-ref displays (or screen 0))) 1)
+                       #:request-frame (lambda () (request! (unbox nw-box)))))
+  (define sized? (and (not placement) (or (eq? w 'content) (eq? h 'content))))
+  (define-values (w0 h0 least-w least-h) (opening-size r w h min-width min-height (and (pair? displays) (list-ref displays (or screen 0)))))
+  (define-values (w1 h1) (if placement (values (placement-width placement) (placement-height placement)) (values w0 h0)))
   (define-values (x1 y1 screen1)
     (cond [placement (values (placement-x placement) (placement-y placement) (screen-of placement displays))]
           [(or x y screen) (values x y screen)]
@@ -162,20 +169,19 @@
           [owner (define at (native-window-placement owner))
                  (define-values (ox oy) (centred-in at w1 h1))
                  (values ox oy (screen-of at displays))]
+          ;; a window with a place is brought wholly into what is free of its display, which one as large as what it holds may need
+          [(and sized? (pair? displays)) (values #f #f 0)]
           [else (values #f #f #f)]))
   (define state (if placement (placement-state placement) 'normal))
-  (define nw-box (box #f))
   (define handle
     ((backend-open-window b)
      (make-window-options (title-shown b (now title) (now edited?)) w1 h1 #:x x1 #:y y1 #:screen screen1 #:maximized? (eq? state 'maximized)
-                          #:min-width min-width #:min-height min-height #:resizable? resizable?
+                          #:min-width least-w #:min-height least-h #:resizable? resizable?
                           #:owner (and owner (native-window-handle owner)) #:modal? modal? #:icon icon)))
   (define-values (cw ch) ((backend-window-size b) handle))
   (define scale ((backend-window-scale b) handle))
-  (define t (if follow (follow (signal-peek (look-signal b))) theme))
-  (define r (make-root tree #:width (points cw) #:height (points ch) #:scale scale #:theme t
-                       #:request-frame (lambda () (request! (unbox nw-box)))))
-  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate owner modal? 'default (hasheq) (now title) (now edited?) '() (cons min-width min-height) #f))
+  (root-resize! r (points cw) (points ch) scale)
+  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate owner modal? 'default (hasheq) (now title) (now edited?) '() (cons least-w least-h) #f))
   (set-box! nw-box nw)
   (when (backend-popups b) (root-set-popup-host! r (popup-host-of nw (backend-popups b))))
   (hash-set! windows handle nw)
@@ -192,6 +198,21 @@
   (when (now file) (show-file! nw (now file)))
   (request! nw)
   nw)
+
+;; The size to open at and the smallest, where 'content is what r's tree takes by itself: at the width that is given, if one
+;; is. No more than is free of the display; what has no end of its own, as a drawing that takes all there is, gets the usual size.
+(define (opening-size r w h min-w min-h display)
+  (define (given v) (and (not (eq? v 'content)) v))
+  (define-values (free-w free-h)
+    (if display (let ([work (host-screen-work display)]) (values (rect-w work) (rect-h work))) (values +inf.0 +inf.0)))
+  (define (some v usual most) (if (and (rational? v) (positive? v)) (min (ceiling v) most) usual))
+  (cond
+    [(memq 'content (list w h min-w min-h))
+     (define-values (natural-w natural-h) (root-natural-size r (given w)))
+     (define content-w (if (given w) (let-values ([(own _h) (root-natural-size r)]) own) natural-w))
+     (values (or (given w) (some natural-w 480 free-w)) (or (given h) (some natural-h 320 free-h))
+             (or (given min-w) (some content-w 0 free-w)) (or (given min-h) (some natural-h 0 free-h)))]
+    [else (values w h min-w min-h)]))
 
 ;; ---- what a window says of its document: values, or signals that it follows while it is open ----------------
 
