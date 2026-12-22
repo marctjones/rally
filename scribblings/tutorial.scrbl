@@ -421,7 +421,7 @@ painted, and what it means to somebody who cannot see it:
   #:intrinsic (lambda (el) (size 160 12))
   #:paint (lambda (el g w h)
             (define look (element-look el))
-            (draw-box* g 0 0 w h look)
+            (draw-box! g 0 0 w h look)
             (define full (* w (property el 'value)))
             (fill-rect! g (look-ref look 'foreground) 0 0 full h))
   #:semantics (lambda (el)

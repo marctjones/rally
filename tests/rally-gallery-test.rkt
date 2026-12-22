@@ -44,7 +44,7 @@
 
 (test-case "each page opens in the app, from the list of pages, and is kept"
   (define-values (g hl run!) (in-window))
-  (focus! hl (part (gallery-view g) 'pages))
+  (focus-on! hl (part (gallery-view g) 'pages))
   (for ([p (in-list gallery-pages)])
     (headless-key! hl 'down)
     (check-eq? (gallery-current g) (page-id p))
@@ -56,7 +56,7 @@
 (test-case "Return on the overview opens a page"
   (define-values (g hl run!) (in-window))
   (define l (part (gallery-view g) 'overview))
-  (focus! hl l) (headless-key! hl 'home) (headless-key! hl 'enter)
+  (focus-on! hl l) (headless-key! hl 'home) (headless-key! hl 'enter)
   (check-eq? (gallery-current g) (page-id (car gallery-pages))))
 
 (test-case "checking waits for the host's turn, and reports what fails and why"
@@ -81,7 +81,7 @@
   (define-values (g hl run!)
     (in-window #:pages (list (try-page 'a #:exercise (exercise "Count" (lambda (el r) (lambda (i) (set! steps (cons i steps)))))) (try-page 'still))))
   (define l (part (gallery-view g) 'overview))
-  (focus! hl l)
+  (focus-on! hl l)
   ((gallery-action g 'measure-all)) (run!)
   (check-true (> (length steps) 50))
   (check-equal? (hash-keys (gallery-speeds g)) '(a) "a page with nothing to measure has no speed")

@@ -21,7 +21,7 @@
 ;;       that one command shows is not another's, whatever keys that one has besides. hidden?: only by a key that no
 ;;       menu shows, for a host whose own menu bar hears the others. A character without a modifier is text, never a shortcut
 ;;   (menu-command-check c)                    #f for a plain command, else 'off or 'on
-;;   (bar-submenu label item ... #:enabled? e)  a menu inside a menu (File > Open Recent), to any depth: its
+;;   (submenu label item ... #:enabled? e)  a menu inside a menu (File > Open Recent), to any depth: its
 ;;       items are what a menu's are. One that is not enabled shows and does not open.
 ;;   menu-separator
 ;;   (menu-bar-commands mb)                    mb with each action as the command it is now: its title,
@@ -58,14 +58,14 @@
 (define shortcuts/c (or/c shortcut/c (listof (and/c pair? key-spec/c))))
 (provide
  menu-separator
- (struct-out menu-bar*) (struct-out bar-menu*) (struct-out menu-command*) (struct-out bar-submenu*)
+ (struct-out menu-bar*) (struct-out bar-menu*) (struct-out menu-command*) (struct-out submenu*)
  (contract-out
   [menu-bar (-> bar-menu*? ... menu-bar*?)]
-  [bar-menu (-> string? (or/c bar-item? (listof bar-item?)) ... bar-menu*?)]
-  [bar-submenu (->* (string?) (#:enabled? any/c) #:rest (listof (or/c bar-item? (listof bar-item?))) bar-submenu*?)]
-  [bar-items-commands (-> (listof bar-item?) (listof menu-command*?))]
-  [bar-items-flat (-> (listof bar-item?) (listof bar-item?))]
-  [bar-item? (-> any/c boolean?)]
+  [bar-menu (-> string? (or/c menu-entry? (listof menu-entry?)) ... bar-menu*?)]
+  [submenu (->* (string?) (#:enabled? any/c) #:rest (listof (or/c menu-entry? (listof menu-entry?))) submenu*?)]
+  [bar-items-commands (-> (listof menu-entry?) (listof menu-command*?))]
+  [bar-items-flat (-> (listof menu-entry?) (listof menu-entry?))]
+  [menu-entry? (-> any/c boolean?)]
   [menu-bar-commands (-> menu-bar*? menu-bar*?)]
   [menu-command-ready? (-> menu-command*? edits/c boolean?)]
   [menu-bar-ready (-> menu-bar*? edits/c menu-bar*?)]
@@ -89,18 +89,18 @@
 (struct menu-bar* (menus) #:transparent)
 (struct bar-menu* (label items) #:transparent)
 (struct menu-command* (label action shortcuts enabled? checked? checkable? icon) #:transparent)
-(struct bar-submenu* (label items enabled?) #:transparent)
+(struct submenu* (label items enabled?) #:transparent)
 (define menu-separator 'separator)
 (define (menu-separator? v) (eq? v menu-separator))
 
 (define (menu-bar . menus) (menu-bar* menus))
 (define (bar-menu label . items) (bar-menu* label (flatten items)))
-(define (bar-submenu label #:enabled? [enabled? #t] . items) (bar-submenu* label (flatten items) (and enabled? #t)))
+(define (submenu label #:enabled? [enabled? #t] . items) (submenu* label (flatten items) (and enabled? #t)))
 ;; a submenu's items are checked too: controls/menu.rkt makes the same struct around its own entries, which
 ;; are not a bar's
-(define (bar-item? v)
+(define (menu-entry? v)
   (or (action? v) (menu-command*? v) (menu-separator? v)
-      (and (bar-submenu*? v) (andmap bar-item? (bar-submenu*-items v)))))
+      (and (submenu*? v) (andmap menu-entry? (submenu*-items v)))))
 (define (menu-command label action #:shortcut [shortcut #f] #:enabled? [enabled? #t] #:checked? [checked? #f]
                       #:checkable? [checkable? #f] #:icon [icon #f])
   (define shortcuts (cond [(not shortcut) '()] [(and (pair? shortcut) (not (pair? (car shortcut)))) (list shortcut)] [else shortcut]))
@@ -123,17 +123,17 @@
   (define (ready items)
     (for/list ([c (in-list items)])
       (cond [(menu-command*? c) (struct-copy menu-command* c [enabled? (menu-command-ready? c edits)])]
-            [(bar-submenu*? c) (struct-copy bar-submenu* c [items (ready (bar-submenu*-items c))])]
+            [(submenu*? c) (struct-copy submenu* c [items (ready (submenu*-items c))])]
             [else c])))
   (menu-bar* (for/list ([m (in-list (menu-bar*-menus mb))])
                (bar-menu* (bar-menu*-label m) (ready (bar-menu*-items m))))))
 (define (menu-bar-commands mb)
   (define (has-action? items)
-    (for/or ([i (in-list items)]) (or (action? i) (and (bar-submenu*? i) (has-action? (bar-submenu*-items i))))))
+    (for/or ([i (in-list items)]) (or (action? i) (and (submenu*? i) (has-action? (submenu*-items i))))))
   (define (as-commands items)
     (for/list ([i (in-list items)])
       (cond [(action? i) (action->command i)]
-            [(bar-submenu*? i) (struct-copy bar-submenu* i [items (as-commands (bar-submenu*-items i))])]
+            [(submenu*? i) (struct-copy submenu* i [items (as-commands (submenu*-items i))])]
             [else i])))
   (if (for/or ([m (in-list (menu-bar*-menus mb))]) (has-action? (bar-menu*-items m)))
       (menu-bar* (for/list ([m (in-list (menu-bar*-menus mb))])
@@ -144,7 +144,7 @@
   (append* (for/list ([i (in-list items)])
              (cond [(menu-command*? i) (list i)]
                    [(action? i) (list (action->command i))]
-                   [(bar-submenu*? i) (if (bar-submenu*-enabled? i) (bar-items-commands (bar-submenu*-items i)) '())]
+                   [(submenu*? i) (if (submenu*-enabled? i) (bar-items-commands (submenu*-items i)) '())]
                    [else '()]))))
 (define (menu-bar-command-for mb key mods #:os [os (this-os)] #:hidden? [hidden? #f])
   (define commands (append-map (lambda (m) (bar-items-commands (bar-menu*-items m))) (menu-bar*-menus mb)))
@@ -155,9 +155,9 @@
 (define (bar-items-flat items)
   (define flat
     (append* (for/list ([i (in-list items)])
-               (if (bar-submenu*? i)
-                   (if (bar-submenu*-enabled? i)
-                       (append (list menu-separator) (bar-items-flat (bar-submenu*-items i)) (list menu-separator))
+               (if (submenu*? i)
+                   (if (submenu*-enabled? i)
+                       (append (list menu-separator) (bar-items-flat (submenu*-items i)) (list menu-separator))
                        '())
                    (list i)))))
   ;; no separator first, last, or twice running
@@ -264,13 +264,13 @@
   (test-case "a submenu holds what a menu holds, to any depth"
     (define save (action 'save "&Save" #:keys '((meta #\s)) #:run void))
     (define a (menu-command "A" void)) (define b (menu-command "B" void #:shortcut '(meta #\b)))
-    (define recent (bar-submenu "Open &Recent" a (bar-submenu "Older" (list b save)) menu-separator a))
-    (define bar (menu-bar (bar-menu "File" a recent) (bar-menu "Off" (bar-submenu "None" #:enabled? #f b))))
-    (check-true (bar-item? recent))
+    (define recent (submenu "Open &Recent" a (submenu "Older" (list b save)) menu-separator a))
+    (define bar (menu-bar (bar-menu "File" a recent) (bar-menu "Off" (submenu "None" #:enabled? #f b))))
+    (check-true (menu-entry? recent))
     (define now (menu-bar-commands bar))
-    (define older (cadr (bar-submenu*-items (cadr (bar-menu*-items (car (menu-bar*-menus now)))))))
-    (check-equal? (bar-submenu*-label older) "Older")
-    (check-true (menu-command*? (cadr (bar-submenu*-items older))) "an action inside is the command it is now")
+    (define older (cadr (submenu*-items (cadr (bar-menu*-items (car (menu-bar*-menus now)))))))
+    (check-equal? (submenu*-label older) "Older")
+    (check-true (menu-command*? (cadr (submenu*-items older))) "an action inside is the command it is now")
     (check-equal? (map menu-command*-label (bar-items-commands (bar-menu*-items (car (menu-bar*-menus bar)))))
                   '("A" "A" "B" "&Save" "A"))
     (check-equal? (bar-items-commands (bar-menu*-items (cadr (menu-bar*-menus bar)))) '()
@@ -304,7 +304,7 @@
     (define (run-by bar key mods #:hidden? [hidden? #f])
       (define c (menu-bar-command-for bar key mods #:os 'unix #:hidden? hidden?))
       (and c (menu-command*-label c)))
-    (define one (menu-bar (bar-menu "View" (bar-submenu "Zoom" zoom) off plain)))
+    (define one (menu-bar (bar-menu "View" (submenu "Zoom" zoom) off plain)))
     (check-equal? (for/list ([k '(#\+ #\= f8 #\j #\k #\-)]) (run-by one k (if (char? k) '(control) '())))
                   '("Zoom In" "Zoom In" "Zoom In" #f #f #f))
     (check-equal? (run-by one #\+ '(control shift)) "Zoom In" "Shift made the sign")

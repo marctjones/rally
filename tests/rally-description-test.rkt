@@ -3,8 +3,8 @@
 ;; same view written with constructors makes, what happens comes back as data, and drawing an equal
 ;; description again does nothing.
 (require rackunit racket/list racket/match
-         "../view-data.rkt" "../controls/data-view.rkt" "../private/view-kinds.rkt" "../property.rkt" (only-in "../controls/menu.rkt" menu menu-entries menu-item-check menu-item-icon)
-         (only-in "../private/view-values.rkt" [view-data forged])
+         "../describe.rkt" "../controls/description-view.rkt" "../private/view-kinds.rkt" "../property.rkt" (only-in "../controls/menu.rkt" menu menu-entries menu-item-check menu-item-icon)
+         (only-in "../private/view-values.rkt" [description forged])
          "../private/element-author.rkt" (only-in "../private/element.rkt" fresh-element-id set-element-owner! element-type-props) "../geom.rkt"
          "../signal.rkt" "../action.rkt" "../invoker.rkt" "../layout.rkt" "../root.rkt" "../item-source.rkt" "../accessibility.rkt" "../semantics.rkt"
          "../controls/simple.rkt" "../controls/choice.rkt" "../elements/image.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt"
@@ -42,11 +42,11 @@
         [(not (= (length kids) (length kids2))) (list type 'children (map car kids) (map car kids2))]
         [else (for/or ([x (in-list kids)] [y (in-list kids2)]) (difference x y))]))
 
-;; Boxes and events for a data-view in a headless window.
+;; Boxes and events for a description-view in a headless window.
 (define (show description)
   (define events '())
   (define s (signal description #:equal? eq?))
-  (define v (data-view s #:on-event (lambda (e) (set! events (append events (list e))))))
+  (define v (description-view s #:on-event (lambda (e) (set! events (append events (list e))))))
   (define hl (make-headless (column v) #:theme light-theme))
   (values s hl (lambda () (signal-view-child v)) (lambda () (begin0 events (set! events '())))))
 (define (set hl s v) (signal-set! s v) (headless-frame! hl))

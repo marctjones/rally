@@ -34,15 +34,17 @@
   [struct shown-as ([content content/c] [style (or/c #f style/c)])]
   [struct line-look ([prefix (or/c shown/c (>=/c 0))] [wrap-prefix (or/c shown/c (>=/c 0))] [gutter (listof gutter-mark?)]
                      [style (or/c #f style/c)])]
-  [struct mark ([column symbol?] [text shown/c] [style (or/c #f style/c)])]
-  [rename mark? gutter-mark? (-> any/c boolean?)]
-  [gutter-mark (->* (symbol? shown/c) (#:style (or/c #f style/c)) mark?)]
+  [gutter-mark? (-> any/c boolean?)]
+  [gutter-mark-column (-> gutter-mark? symbol?)]
+  [gutter-mark-text (-> gutter-mark? string?)]
+  [gutter-mark-style (-> gutter-mark? (or/c #f style/c))]
+  [gutter-mark (->* (symbol? shown/c) (#:style (or/c #f style/c)) gutter-mark?)]
   [style-range (->* (position/c position/c style/c) (#:priority real?) decoration?)]
   [hide-range (-> position/c position/c decoration?)]
   [replace-range (->* (position/c position/c content/c) (#:style (or/c #f style/c)) decoration?)]
   [virtual-text (->* (position/c content/c) (#:style (or/c #f style/c) #:joins (or/c 'before 'after)) decoration?)]
   [line-decoration (->* (position/c) (#:prefix (or/c shown/c (>=/c 0)) #:wrap-prefix (or/c shown/c (>=/c 0))
-                                      #:gutter (listof mark?) #:style (or/c #f style/c))
+                                      #:gutter (listof gutter-mark?) #:style (or/c #f style/c))
                         decoration?)]
   [line-number-source (->* () (#:column symbol? #:style style/c) source/c)]
   [search-source (->* (text-search?) (#:style style/c #:priority real?) source/c)]
@@ -61,9 +63,8 @@
 ;; given as inputs (element.rkt), and their key, one in a view, says which element it was.
 (struct inline-view (inputs) #:transparent)
 (struct line-look (prefix wrap-prefix gutter style) #:transparent)
-(struct mark (column text style) #:transparent)
-(define gutter-mark? mark?)
-(define (gutter-mark column text #:style [style #f]) (mark column text style))
+(struct gutter-mark (column text style) #:transparent #:constructor-name mark-of #:omit-define-syntaxes)
+(define (gutter-mark column text #:style [style #f]) (mark-of column text style))
 
 (define (style-range from to style #:priority [priority 0]) (decoration-mark from to (styled style priority)))
 (define (hide-range from to) (decoration-replace from to #f))

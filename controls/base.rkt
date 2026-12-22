@@ -20,9 +20,9 @@
   [look-properties (listof property-spec?)]
   [element-look (->* (element?) ((or/c #f symbol?)) look/c)]
   [look-ref (->* (look/c symbol?) (any/c) any/c)]
-  [draw-box* box-drawer/c]
-  [draw-focus-ring* box-drawer/c]
-  [draw-text-in (->* (gfx? string? real? real? real? real? look/c) (#:center? any/c #:end? any/c) any)]
+  [draw-box! box-drawer/c]
+  [draw-focus-ring! box-drawer/c]
+  [draw-text-in! (->* (gfx? string? real? real? real? real? look/c) (#:center? any/c #:end? any/c) any)]
   [focused? (-> element? boolean?)]
   [ring-overflow (-> element? real?)]
   [control-procedure (->* (symbol? element-type? (listof property-spec?) procedure?) (#:wraps? boolean?) constructor?)]))
@@ -94,7 +94,7 @@
 ;; ---- the parts controls draw ------------------------------------------------------------------
 
 ;; A box: the look's background and border, its radius.
-(define (draw-box* g x y w h look)
+(define (draw-box! g x y w h look)
   (define r (look-ref look 'radius 0))
   (define bg (look-ref look 'background)) (define line (look-ref look 'border))
   (when bg (if (> r 0) (fill-rounded-rect! g bg x y w h r) (fill-rect! g bg x y w h)))
@@ -105,13 +105,13 @@
         (stroke-rect! g line bw (+ x 0.5) (+ y 0.5) (- w 1) (- h 1)))))
 
 ;; The keyboard focus ring: a 2 px ring in the look's focus colour, outside the box.
-(define (draw-focus-ring* g x y w h look)
+(define (draw-focus-ring! g x y w h look)
   (define off (+ 1 (/ focus-width 2)))
   (stroke-rounded-rect! g (look-ref look 'focus) focus-width (- x off) (- y off) (+ w (* 2 off)) (+ h (* 2 off))
                         (+ (look-ref look 'radius 0) off)))
 
 ;; end?: at the box's right edge, where a right-to-left text starts
-(define (draw-text-in g s x y w h look #:center? [center? #f] #:end? [end? #f])
+(define (draw-text-in! g s x y w h look #:center? [center? #f] #:end? [end? #f])
   (define font (look-ref look 'font))
   (define shown (fit-text s (max 0 w) font))
   (define-values (tw th) (text-size shown font))

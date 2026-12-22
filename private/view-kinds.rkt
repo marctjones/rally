@@ -12,8 +12,8 @@
 ;; #:style-class picks among the theme's looks. A kind adds a few properties of its own, for what a
 ;; constructor takes as an object (a list's source is #:items here).
 ;;
-;; view-data.rkt reads this module while it compiles, to write the constructors; the renderer
-;; (controls/data-view.rkt) reads it as it runs, to check a description.
+;; describe.rkt reads this module while it compiles, to write the constructors; the renderer
+;; (controls/description-view.rkt) reads it as it runs, to check a description.
 (require racket/contract/base racket/list
          "element.rkt" "view-values.rkt" "../property.rkt" "../layout.rkt" "../action.rkt" (only-in "../keys.rkt" key-spec/c) "../icon.rkt" "../controls/base.rkt"
          "../elements/text.rkt" "../elements/button.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt")
@@ -26,7 +26,7 @@
   [kind-properties (-> symbol? (listof property-spec?))]
   [callback-property? (-> property-spec? boolean?)]
   [choice-pair/c flat-contract?]
-  [check-view (-> any/c view-data?)]))
+  [check-view (-> any/c description?)]))
 
 (struct kind (type* content* children?* own omit))
 
@@ -100,24 +100,24 @@
 ;; it is checked before any of it is drawn, so a bad one changes nothing.
 (define (check-view v)
   (let check ([v v] [where '()])
-    (unless (view-data? v) (wrong-at where "not a view description" v))
-    (define k (view-data-kind v))
+    (unless (description? v) (wrong-at where "not a view description" v))
+    (define k (description-kind v))
     (unless (memq k view-kinds) (wrong-at where "not a kind of view" k))
-    (let ([where (cons (if (view-data-key v) (list k (view-data-key v)) k) where)])
+    (let ([where (cons (if (description-key v) (list k (description-key v)) k) where)])
       (define (wrong what given) (wrong-at where what given))
-      (unless (plain-data? (view-data-key v)) (wrong "a key must be plain data" (view-data-key v)))
-      (define given (view-data-properties v))
+      (unless (plain-data? (description-key v)) (wrong "a key must be plain data" (description-key v)))
+      (define given (description-properties v))
       (unless (and (hash? given) (immutable? given)) (wrong "the properties must be an immutable hash" given))
       (define table (hash-ref property-tables k))
       (for ([(name x) (in-hash given)])
         (define p (hash-ref table name (lambda () (wrong (format "no property ~a" name) x))))
         (unless (value-ok? p x) (wrong (format "not a value for #:~a" name) x)))
-      (define children (view-data-children v))
+      (define children (description-children v))
       (unless (and (list? children) (or (null? children) (kind-children? k))) (wrong "it takes no such children" children))
       (for ([c (in-list children)])
         (check c where)
-        (when (and (eq? k 'form) (not (eq? (view-data-kind c) 'field))) (wrong "a form's children are fields" c)))
-      (define twice (check-duplicates (filter values (map view-data-key children))))
+        (when (and (eq? k 'form) (not (eq? (description-kind c) 'field))) (wrong "a form's children are fields" c)))
+      (define twice (check-duplicates (filter values (map description-key children))))
       (when twice (wrong "two children have one key" twice))
       (define item-twice (check-duplicates (item-keys (hash-ref given 'items '()))))
       (when item-twice (wrong "two items have one key" item-twice))
@@ -125,7 +125,7 @@
   v)
 
 (define (wrong-at where what given)
-  (raise-arguments-error 'view-data what "in" (reverse where) "given" given))
+  (raise-arguments-error 'description what "in" (reverse where) "given" given))
 
 (define (value-ok? p x)
   (cond

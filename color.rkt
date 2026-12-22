@@ -6,8 +6,8 @@
 ;;   (parse-color v)          v: "#RRGGBB", "#AARRGGBB" (XAML's order), a color% or a colour name
 ;;                            -> a color% (alpha kept)
 ;;   (color->hex c)           "#RRGGBB", or "#AARRGGBB" when c is translucent
-;;   (over fg bg)             fg composited onto bg (both colours), an opaque color%
-;;   (shade c dl)             c with its HSL lightness moved by dl (-1..1), as Avalonia and WinUI
+;;   (color-over fg bg)             fg composited onto bg (both colours), an opaque color%
+;;   (color-shade c dl)             c with its HSL lightness moved by dl (-1..1), as Avalonia and WinUI
 ;;                            derive an accent's light and dark shades
 ;;   (relative-luminance c)   WCAG 2.x relative luminance, 0..1
 ;;   (contrast-ratio a b)     WCAG 2.x contrast ratio, 1..21, of two opaque colours
@@ -17,8 +17,8 @@
   [color/c flat-contract?]
   [parse-color (-> color/c (is-a?/c color%))]
   [color->hex (-> color/c string?)]
-  [over (-> color/c color/c (is-a?/c color%))]
-  [shade (-> color/c real? (is-a?/c color%))]
+  [color-over (-> color/c color/c (is-a?/c color%))]
+  [color-shade (-> color/c real? (is-a?/c color%))]
   [relative-luminance (-> color/c (real-in 0 1))]
   [contrast-ratio (-> color/c color/c (>=/c 1))]))
 
@@ -46,7 +46,7 @@
   (define a (exact-round (* 255 (send c alpha))))
   (string-append "#" (if (= a 255) "" (h2 a)) (h2 (send c red)) (h2 (send c green)) (h2 (send c blue))))
 
-(define (over fg0 bg0)
+(define (color-over fg0 bg0)
   (define fg (parse-color fg0)) (define bg (parse-color bg0))
   (define a (send fg alpha))
   (define (mix f b) (exact-round (+ (* a f) (* (- 1 a) b))))
@@ -82,7 +82,7 @@
              [else p]))
      (values (hue (+ h 1/3)) (hue h) (hue (- h 1/3)))]))
 
-(define (shade c0 dl)
+(define (color-shade c0 dl)
   (define c (parse-color c0))
   (define-values (h s l) (rgb->hsl (/ (send c red) 255.0) (/ (send c green) 255.0) (/ (send c blue) 255.0)))
   (define-values (r g b) (hsl->rgb h s (max 0.0 (min 1.0 (+ l dl)))))

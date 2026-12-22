@@ -9,7 +9,7 @@
 ;;   (button "Save" #:action (lambda () ...) #:style-class 'accent)
 ;;   (button (image 'save #:look-from 'parent) "Save" #:action save!)
 ;;   (button #:style 'checkbox #:role 'checkbox #:toggle? #t #:checked? on #:on-change (lambda (on?) ...)
-;;           (image draw-check-mark #:look-from 'box) "Wrap lines")
+;;           (image draw-check-mark! #:look-from 'box) "Wrap lines")
 ;;
 ;; A toggle shows 'checked to its rules. Its checked? follows a signal it is given (one way: the
 ;; change is reported through on-change and shows when the caller stores it) or, given a plain
@@ -46,8 +46,8 @@
 ;; first child is at the right.
 (define (layout el c)
   (define nat (intrinsic el))
-  (define w (if (infinite? (bc-max-w c)) (size-w nat) (max (bc-min-w c) (min (bc-max-w c) (size-w nat)))))
-  (define h (if (infinite? (bc-max-h c)) (size-h nat) (max (bc-min-h c) (min (bc-max-h c) (size-h nat)))))
+  (define w (if (infinite? (constraints-max-w c)) (size-w nat) (max (constraints-min-w c) (min (constraints-max-w c) (size-w nat)))))
+  (define h (if (infinite? (constraints-max-h c)) (size-h nat) (max (constraints-min-h c) (min (constraints-max-h c) (size-h nat)))))
   (define-values (rw rh) (row-size el))
   (define inner (- w (* 2 (pad-x el))))
   (define rtl? (eq? (property el 'direction) 'rtl))
@@ -62,7 +62,7 @@
   (for/fold ([x start]) ([k (in-list (in-row el))])
     (define extra (if (memq k growing) (floor (* spare (/ (property k 'grow) weight))) 0))
     (define nat (size-w (intrinsic-size k)))
-    (define s (layout-child! k (bc (+ (if (memq k growing) nat 0) extra) (max 0 (- (+ (pad-x el) inner) x)) 0 h)))
+    (define s (layout-child! k (constraints (+ (if (memq k growing) nat 0) extra) (max 0 (- (+ (pad-x el) inner) x)) 0 h)))
     (define y (floor (/ (- h (size-h s)) 2)))
     (place-child! k (if rtl? (- w x (size-w s)) x) y)
     (+ x (size-w s) gap))
@@ -75,8 +75,8 @@
 (define (paint el g w h)
   (define look (element-look el))
   (define box (outline el w h))
-  (draw-box* g (rect-x box) (rect-y box) (rect-w box) (rect-h box) look)
-  (when (focused? el) (draw-focus-ring* g (rect-x box) (rect-y box) (rect-w box) (rect-h box) look)))
+  (draw-box! g (rect-x box) (rect-y box) (rect-w box) (rect-h box) look)
+  (when (focused? el) (draw-focus-ring! g (rect-x box) (rect-y box) (rect-w box) (rect-h box) look)))
 
 (define (toggle! el)
   (define on? (not (property el 'checked?)))

@@ -16,12 +16,12 @@
 (define (layout el c)
   (define k (content el))
   (define open (max 0 (motion-value el 'open (if (property el 'open?) 1 0) #:affects '(measure))))
-  (define s (layout-child! k (bc (bc-min-w c) (bc-max-w c) 0 +inf.0)))
+  (define s (layout-child! k (constraints (constraints-min-w c) (constraints-max-w c) 0 +inf.0)))
   (define h (* open (size-h s)))
   (place-child! k 0 (- h (size-h s)))
   (when (and (eqv? open 0) (property k 'visible?))
     (element-after-layout! el (lambda () (unless (property el 'open?) (set-property! k 'visible? #f)))))
-  (bc-constrain c (size (size-w s) h)))
+  (constraints-clamp c (size (size-w s) h)))
 
 (define-element reveal
   #:properties (properties [open? #f measure accessibility #:contract boolean?])

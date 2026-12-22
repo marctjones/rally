@@ -17,7 +17,7 @@
   #:properties (properties [name 'leaf] [w 10 measure] [h 10 measure] [tint 0 paint])
   #:intrinsic (lambda (el) (size (property el 'w) (property el 'h)))
   #:layout (lambda (el c) (set! laid (cons (property el 'name) laid))
-             (bc-constrain c (size (property el 'w) (property el 'h))))
+             (constraints-clamp c (size (property el 'w) (property el 'h))))
   #:paint (lambda (el g w h) (set! painted (cons (property el 'name) painted))))
 (define-element box
   #:properties (properties [name 'box] [orientation 'vertical measure] [gap 0 measure] [padding 0 measure]
@@ -148,7 +148,7 @@
     #:layout (lambda (el c)
                (define k (car (element-children el)))
                (layout-child! k unbounded) (place-child! k 0 0)
-               (size (bc-max-w c) (bc-max-h c))))
+               (size (constraints-max-w c) (constraints-max-h c))))
   (define wide (leaf #:name 'wide #:w 500 #:h 20))
   (define left (overflowing wide))
   (define right (box #:name 'right (leaf #:name 'r)))

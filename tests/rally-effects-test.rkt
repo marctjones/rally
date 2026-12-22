@@ -292,8 +292,8 @@
   (define line (linear-gradient (list (cons 0 'stroke) (cons 1 'accent))))
   (define t
     (theme-refine light-theme 'button
-                  (list (rule* 'transition (transition 100 #:easing 'linear) 'shadow #f)
-                        (rule* #:states '(hover) 'border line 'opacity 1/2 'shadow (shadow #:y 8 #:blur 12 #:color "black")))))
+                  (list (style-rule 'transition (transition 100 #:easing 'linear) 'shadow #f)
+                        (style-rule #:states '(hover) 'border line 'opacity 1/2 'shadow (shadow #:y 8 #:blur 12 #:color "black")))))
   (define now 1000)
   (define b (button "OK" #:key 'b))
   (define hl (make-headless (column #:padding 30 #:align 'start b) #:width 140 #:height 100 #:theme t #:clock (lambda () now)))

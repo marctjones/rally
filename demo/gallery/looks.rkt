@@ -70,7 +70,7 @@
                   (define c (part el 'density))
                   (define b (findf text-field? (element-descendants (part el 'light))))
                   (define before (rect-h (element-bounds b)))
-                  (focus! hl c) (headless-key! hl 'down) (headless-key! hl 'down)
+                  (focus-on! hl c) (headless-key! hl 'down) (headless-key! hl 'down)
                   (expect "taller" (> (rect-h (element-bounds b)) before) #t))))
         #:gaps (list (gap 24 "A side by side comparison with Avalonia"))))
 
@@ -146,7 +146,7 @@
                 (lambda (hl el)
                   (define b (part el 'faint))
                   (define (row-of) (for/list ([x (in-range 2 60)]) (colour-at hl b x 14)))
-                  (focus! hl (part el 'strength)) (headless-key! hl 'home)
+                  (focus-on! hl (part el 'strength)) (headless-key! hl 'home)
                   (expect "one colour, the ground's" (length (remove-duplicates (row-of))) 1)
                   (headless-key! hl 'end)
                   (expect "the label" (> (length (remove-duplicates (row-of))) 1) #t))))
@@ -193,13 +193,13 @@
          (check "typing goes in at the caret, and both panels show it"
                 (lambda (hl el)
                   (define f (part el '(rtl field)))
-                  (focus! hl f) (headless-key! hl 'home) (type! hl "\u05D0")
+                  (focus-on! hl f) (headless-key! hl 'home) (type! hl "\u05D0")
                   (expect "at the start" (string-ref (text-field-value f) 0) #\u05D0)
                   (expect "shared" (text-field-value (part el '(ltr field))) (text-field-value f))))
          (check "Left goes on through a line of Hebrew, English and Arabic, and into the next"
                 (lambda (hl el)
                   (define v (part el '(ltr text)))
-                  (focus! hl v) (text-view-select! v 0 0)
+                  (focus-on! hl v) (text-view-select! v 0 0)
                   (define seen (for/list ([_ (in-range 60)]) (headless-key! hl 'left) (let-values ([(a c) (text-view-selection v)]) c)))
                   (expect "the next line" (> (apply max seen) (string-length mixed)) #t))))))
 

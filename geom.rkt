@@ -3,8 +3,8 @@
 ;; that keeps neighbours from gapping or overlapping at fractional scales. Pure: no drawing.
 ;;
 ;;   (size w h)  (rect x y w h)                        immutable
-;;   (bc min-w max-w min-h max-h)                      box constraints; a max may be +inf.0
-;;   tight  loose  unbounded  bc-constrain  bc-deflate  bc-with-max  bc-tight?
+;;   (constraints min-w max-w min-h max-h)                      box constraints; a max may be +inf.0
+;;   tight  loose  unbounded  constraints-clamp  constraints-deflate  constraints-with-max  constraints-tight?
 ;;   rect-contains?  rect-intersect  rect-union  rect-translate  rect-empty?
 ;;   merge-damage                                       at most `max-damage` rectangles, near ones joined
 ;;   round-edge  place-rect                             edges, not sizes, rounded to device pixels
@@ -18,17 +18,17 @@
 ;; The three structs check their fields where they are made (#:guard) and their accessors check what
 ;; they are given, so they need no contract around them: layout makes and reads thousands a frame.
 (provide
- (struct-out size) (struct-out rect) (struct-out bc)
+ (struct-out size) (struct-out rect) (struct-out constraints)
  (contract-out
-  [tight (-> real? real? bc?)]
-  [loose (-> real? real? bc?)]
-  [unbounded bc?]
-  [bc-constrain (-> bc? size? size?)]
-  [bc-deflate (-> bc? real? real? bc?)]
-  [bc-with-max (->* (bc?) (#:w (or/c #f real?) #:h (or/c #f real?)) bc?)]
-  [bc-tight? (-> bc? boolean?)]
-  [bc-bounded-w? (-> bc? boolean?)]
-  [bc-bounded-h? (-> bc? boolean?)]
+  [tight (-> real? real? constraints?)]
+  [loose (-> real? real? constraints?)]
+  [unbounded constraints?]
+  [constraints-clamp (-> constraints? size? size?)]
+  [constraints-deflate (-> constraints? real? real? constraints?)]
+  [constraints-with-max (->* (constraints?) (#:w (or/c #f real?) #:h (or/c #f real?)) constraints?)]
+  [constraints-tight? (-> constraints? boolean?)]
+  [constraints-bounded-w? (-> constraints? boolean?)]
+  [constraints-bounded-h? (-> constraints? boolean?)]
   [rect-contains? (-> rect? real? real? boolean?)]
   [rect-intersect (-> rect? rect? rect?)]
   [rect-union (-> rect? rect? rect?)]
@@ -54,29 +54,29 @@
   (values a b c d))
 (struct size (w h) #:transparent #:guard reals2)
 (struct rect (x y w h) #:transparent #:guard reals4)
-(struct bc (min-w max-w min-h max-h) #:transparent #:guard reals4)
+(struct constraints (min-w max-w min-h max-h) #:transparent #:guard reals4)
 
-(define (tight w h) (bc w w h h))
-(define (loose w h) (bc 0 w 0 h))
-(define unbounded (bc 0 +inf.0 0 +inf.0))
-(define (bc-tight? c) (and (= (bc-min-w c) (bc-max-w c)) (= (bc-min-h c) (bc-max-h c))))
-(define (bc-bounded-w? c) (< (bc-max-w c) +inf.0))
-(define (bc-bounded-h? c) (< (bc-max-h c) +inf.0))
+(define (tight w h) (constraints w w h h))
+(define (loose w h) (constraints 0 w 0 h))
+(define unbounded (constraints 0 +inf.0 0 +inf.0))
+(define (constraints-tight? c) (and (= (constraints-min-w c) (constraints-max-w c)) (= (constraints-min-h c) (constraints-max-h c))))
+(define (constraints-bounded-w? c) (< (constraints-max-w c) +inf.0))
+(define (constraints-bounded-h? c) (< (constraints-max-h c) +inf.0))
 
 ;; s pulled inside c.
-(define (bc-constrain c s)
-  (size (max (bc-min-w c) (min (bc-max-w c) (size-w s)))
-        (max (bc-min-h c) (min (bc-max-h c) (size-h s)))))
+(define (constraints-clamp c s)
+  (size (max (constraints-min-w c) (min (constraints-max-w c) (size-w s)))
+        (max (constraints-min-h c) (min (constraints-max-h c) (size-h s)))))
 
 ;; c with dw, dh taken off every bound (padding, a border), never below 0.
-(define (bc-deflate c dw dh)
+(define (constraints-deflate c dw dh)
   (define (d v by) (if (= v +inf.0) v (max 0 (- v by))))
-  (bc (d (bc-min-w c) dw) (d (bc-max-w c) dw) (d (bc-min-h c) dh) (d (bc-max-h c) dh)))
+  (constraints (d (constraints-min-w c) dw) (d (constraints-max-w c) dw) (d (constraints-min-h c) dh) (d (constraints-max-h c) dh)))
 
 ;; c with its maxima replaced (#f keeps one), minima pulled down to fit.
-(define (bc-with-max c #:w [w #f] #:h [h #f])
-  (define mw (or w (bc-max-w c))) (define mh (or h (bc-max-h c)))
-  (bc (min (bc-min-w c) mw) mw (min (bc-min-h c) mh) mh))
+(define (constraints-with-max c #:w [w #f] #:h [h #f])
+  (define mw (or w (constraints-max-w c))) (define mh (or h (constraints-max-h c)))
+  (constraints (min (constraints-min-w c) mw) mw (min (constraints-min-h c) mh) mh))
 
 (define (rect-right r) (+ (rect-x r) (rect-w r)))
 (define (rect-bottom r) (+ (rect-y r) (rect-h r)))

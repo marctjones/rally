@@ -79,8 +79,8 @@
   ("host/headless.rkt" rally/test settled)
   ("accessibility.rkt" rally/test rally/element settled)
   ;; an interface as data
-  ("view-data.rkt" rally/description may-change)
-  ("controls/data-view.rkt" rally/description may-change)
+  ("describe.rkt" rally/description may-change)
+  ("controls/description-view.rkt" rally/description may-change)
   ("controls/place-view.rkt" rally/description may-change)
   ;; Rally's own
   ("main.rkt" internal)                 ; replaced by the facade
@@ -120,7 +120,7 @@
   ("host/window.rkt" "^(run-host-step!|window-run-frame!|wait-for-answer)$" rally/test settled)
   ("host/window.rkt" "^(set-event-wrapper!|current-host)$" internal)
   ;; a root: an application focuses and asks for the root; the rest is for element authors and tests
-  ("root.rkt" "^(root-focus!|root-focused|root-element|element-root-of|root[?])$" rally rally/element rally/test settled)
+  ("root.rkt" "^(root-focused|element-root-of|root[?])$" rally rally/element rally/test settled)
   ("root.rkt" "^(root-accessibility-dirty[?]|set-root-accessibility-dirty[?]!|all-roots|set-context-menu-maker!|root-set-drag-out!)$" internal)
   ;; an element: what an application uses of one
   ("element.rkt" "^(while-attached!|element[?]|property|set-property!|inputs|element-children|set-children!|append-child!|insert-child!|remove-child!|invalidate!)$" rally rally/element settled)
@@ -139,8 +139,22 @@
   ;; signals: what a host and a test use
   ("signal.rkt" "^(run-posted-signals!|set-signal-wake!|signals-posted-evt)$" internal)
   ("signal.rkt" "^signal-observer-count$" rally/test settled)
-  ;; the menu bar: what a host reads of it
-  ("menu-bar.rkt" "^(assign-mnemonics|bar-items-commands|bar-items-flat|action->command|menu-label-|menu-bar-commands|menu-bar-ready|menu-command-ready[?]|menu-command-check)" internal)
+  ;; a menu's entries are actions, separators and submenus; what a menu makes of them is its own
+  ("controls/menu.rkt" "^menu-(item|entries$|highlight|activate|open-submenu|close-submenu)" internal)
+  ;; the menu bar: what a host reads of it, and the command it makes of an action
+  ("menu-bar.rkt" "^(assign-mnemonics|bar-items-commands|bar-items-flat|action->command|shortcut-key$|shortcut-mods$|menu-bar-command-for|menu-command|menu-label-|menu-bar-commands|menu-bar-ready)" internal)
+  ;; an application gives an action, a key, a transition or a drag; who makes a control reads them
+  ("action.rkt" "^(action-check-now|action-enabled-now[?]|action-offered[?]|action-ready[?]|edits/c|perform)$" rally/element settled)
+  ("menu-bar.rkt" "^shortcut-matches[?]$" rally/element settled)
+  ("keys.rkt" "^os/c$" internal)
+  ("keys.rkt" "^(key/c|named-keys|sign[?]|key-chord|pressed-chord|key-lookup|keymap-lookup|key-mods-on)$" rally/element settled)
+  ("words.rkt" "^word$" internal)
+  ("theme.rkt" "^(theme-control-rules|theme-style-names|has-theme-source[?]|theme-value)$" rally/element settled)
+  ("motion.rkt" "^(interpolate|mixable[?]|ease|transition-for|transition-value/c|transition-(duration|easing|of)|cubic-bezier-[xy][12])$" rally/element may-change)
+  ("drag.rkt" "^(drag-(actions|dragged|on-end|preview|within-window[?])|drop-target-(over|on-drop|on-leave))$" rally/element may-change)
+  ("elements/text-field.rkt" "^line-break-symbols$" rally/element settled)
+  ("elements/list-view.rkt" "^list-view-role$" rally/element settled)
+  ("host/window.rkt" "^window-menu-strip$" rally/test settled)
   ;; newest
   ("items.rkt" "^items-(filter|sort|map|index-after|arriving)$" rally may-change)
   ("text-lib.rkt" "^(undo-queue|person-queue|history-queues)" rally/editor may-change)

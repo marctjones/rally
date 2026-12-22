@@ -15,7 +15,7 @@
 ;;       module compiles, so a misspelt one is a syntax error at the name. Names of your own are
 ;;       declared first: #:with-states (open), #:with-properties (needle), #:with-names (brand).
 ;;       transition, a rule's own property, says which of the others take time to change (motion.rkt).
-;;   (rule* #:states '(hover) #:part #f #:class #f 'prop value ...)
+;;   (style-rule #:states '(hover) #:part #f #:class #f 'prop value ...)
 ;;       one rule, unchecked: for styles that are not known until the program runs
 ;;   (resolve-look theme type-name part states style-class)   -> (values style-map theme-map)
 ;;   (apply-style! el theme)                                  sets the element's resolved style, and reports a style or a
@@ -28,19 +28,22 @@
 (provide
  element-style define-element-style
  (contract-out
-  [struct rule ([states (listof symbol?)] [part (or/c #f symbol?)] [class (or/c #f symbol?)]
-                [values (hash/c symbol? any/c #:immutable #t #:flat? #t)])]
-  [rule* (->* () (#:states (listof symbol?) #:part (or/c #f symbol?) #:class (or/c #f symbol?)) #:rest list? rule?)]
+  [style-rule? (-> any/c boolean?)]
+  [style-rule-states (-> style-rule? (listof symbol?))]
+  [style-rule-part (-> style-rule? (or/c #f symbol?))]
+  [style-rule-class (-> style-rule? (or/c #f symbol?))]
+  [style-rule-values (-> style-rule? (hash/c symbol? any/c #:immutable #t #:flat? #t))]
+  [style-rule (->* () (#:states (listof symbol?) #:part (or/c #f symbol?) #:class (or/c #f symbol?)) #:rest list? style-rule?)]
   [resolve-look (-> theme? symbol? (or/c #f symbol?) (listof symbol?) (or/c #f symbol?) (values hash? hash?))]
   [apply-style! (-> element? theme? any)]
   [clear-style-cache! (-> any)]))
 
 ;; states: every one must be among the element's; part: #f matches the element itself;
 ;; class: #f matches any style class. values: a hasheq of property -> value.
-(struct rule (states part class values) #:transparent)
-(define (rule* #:states [states '()] #:part [part #f] #:class [class #f] . kvs)
-  (unless (even? (length kvs)) (raise-arguments-error 'rule* "property and value pairs expected" "given" kvs))
-  (rule states part class
+(struct style-rule (states part class values) #:transparent #:constructor-name rule-of #:omit-define-syntaxes)
+(define (style-rule #:states [states '()] #:part [part #f] #:class [class #f] . kvs)
+  (unless (even? (length kvs)) (raise-arguments-error 'style-rule "property and value pairs expected" "given" kvs))
+  (rule-of states part class
         (for/hasheq ([k (in-list kvs)] [v (in-list (cdr kvs))] [i (in-naturals)] #:when (even? i)) (values k v))))
 
 (begin-for-syntax
@@ -61,7 +64,7 @@
       #:with (state* ...) (or (attribute state) '())
       #:with part* (or (attribute part) #'#f)
       #:with class* (or (attribute class) #'#f)
-      #:with rule #'(rule* #:states '(state* ...) #:part 'part* #:class 'class* (~@ 'prop value) ...)))
+      #:with rule #'(style-rule #:states '(state* ...) #:part 'part* #:class 'class* (~@ 'prop value) ...)))
   ;; id must be among known; the error is at id and lists them
   (define (check-name! stx id what known)
     (unless (memq (syntax-e id) known)
@@ -90,13 +93,13 @@
 (define-syntax-rule (define-element-style name part ...) (define name (element-style part ...)))
 
 (define (matches? r part states style-class)
-  (and (equal? (rule-part r) part)
-       (or (not (rule-class r)) (eq? (rule-class r) style-class))
-       (for/and ([s (in-list (rule-states r))]) (memq s states))))
+  (and (equal? (style-rule-part r) part)
+       (or (not (style-rule-class r)) (eq? (style-rule-class r) style-class))
+       (for/and ([s (in-list (style-rule-states r))]) (memq s states))))
 
 (define (fold-rules rules part states style-class)
   (for*/fold ([m (hasheq)]) ([r (in-list rules)] #:when (matches? r part states style-class)
-                             [(k v) (in-hash (rule-values r))])
+                             [(k v) (in-hash (style-rule-values r))])
     (hash-set m k v)))
 
 (define cache (make-weak-hasheq))       ; theme -> (hash key -> (cons style theme))
@@ -132,7 +135,7 @@
     (define name (or style type-name))
     (define (classes-of name)
       (define-values (own app) (theme-control-rules t name))
-      (sort (remove-duplicates (filter-map rule-class (append own app))) symbol<?))
+      (sort (remove-duplicates (filter-map style-rule-class (append own app))) symbol<?))
     (define (listed names) (if (null? names) "none" (string-join (map symbol->string names) ", ")))
     (cond
       [(null? styles) (void)]

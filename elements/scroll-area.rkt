@@ -60,10 +60,10 @@
 
 (define (scroll-layout el c)
   (define kid (content el))
-  (define w (bc-max-w c)) (define h (bc-max-h c))
+  (define w (constraints-max-w c)) (define h (constraints-max-h c))
   (define wide? (both? el))
   (cond
-    [(not kid) (bc-constrain c (size 0 0))]
+    [(not kid) (constraints-clamp c (size 0 0))]
     [else
      ;; The content is laid out in the whole area first, and again in what a bar leaves where it turns out
      ;; to need one; a bar along the bottom may in turn call for the one down the side.
@@ -72,7 +72,7 @@
        ;; the view's width; where the area scrolls sideways, the content's own width if that is more.
        ;; Always a width, never "as wide as you like": content that stretches would have no end.
        (define cw (if wide? (max vw (or (min-content-width kid) (size-w (intrinsic-size kid)))) vw))
-       (layout-child! kid (bc cw cw 0 +inf.0)))
+       (layout-child! kid (constraints cw cw 0 +inf.0)))
      (define (too-tall? s across?) (and (< h +inf.0) (> (size-h s) (- h (if across? gutter 0)))))
      (define (too-wide? s down?) (and wide? (> (size-w s) (- w (if down? gutter 0)))))
      (define s0 (lay! #f))
@@ -81,7 +81,7 @@
      (define across (too-wide? s1 down0))
      (define down (or down0 (and across (too-tall? s1 #t))))
      (define s (if (eq? down down0) s1 (lay! down)))
-     (define outer (bc-constrain c (size w (if (< h +inf.0) h (+ (size-h s) (if across gutter 0))))))
+     (define outer (constraints-clamp c (size w (if (< h +inf.0) h (+ (size-h s) (if across gutter 0))))))
      (hash-set! (data el) 'bar? down)
      (hash-set! (data el) 'bar-x? across)
      (define vw (- (size-w outer) (if down gutter 0))) (define vh (- (size-h outer) (if across gutter 0)))

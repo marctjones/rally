@@ -65,7 +65,6 @@
                #:on-selection (lambda (from to) (signal-set! selection (cons from to)))))
   (define (insert! s) (text-view-run! editor (lambda (view) (view-replace view s))))
   (define (contents) (editor-state-string (signal-peek document)))
-  (define (focus! el) (root-focus! (window-root window) el))
   (define (show-text! s form)
     (define new (text-document s))
     (with-transaction
@@ -103,7 +102,7 @@
     (signal-set! found (format "~a replaced" (length changes))))
   (define (show-find!)
     (signal-set! finding? #t)
-    (focus! find-field)
+    (focus! find-field window)
     (text-field-select-all! find-field))
   (define (hide-find!) (signal-set! finding? #f) (focus! editor))
 

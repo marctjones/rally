@@ -54,7 +54,7 @@
        (if (or (<= n 0) (<= (length-of el (append ks (list more))) room)) ks (fewer (sub1 n))))]))
 
 (define (toolbar-layout el c)
-  (define room (if (eq? (property el 'orientation) 'vertical) (bc-max-h c) (bc-max-w c)))
+  (define room (if (eq? (property el 'orientation) 'vertical) (constraints-max-h c) (constraints-max-w c)))
   (define more (more-of el))
   (when more
     (define in-bar? (and (memq more (element-children el)) #t))

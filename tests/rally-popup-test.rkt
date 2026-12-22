@@ -9,9 +9,9 @@
 ;; An element author's input hook: (handler e) answers whether it took the event.
 (define-element catcher
   #:properties (properties [handler #f])
-  #:layout (lambda (el bc)
+  #:layout (lambda (el constraints)
              (define k (car (element-children el)))
-             (begin0 (layout-child! k bc) (place-child! k 0 0)))
+             (begin0 (layout-child! k constraints) (place-child! k 0 0)))
   #:on-event (lambda (el e) (let ([f (property el 'handler)]) (and f (f e)))))
 
 (define win (rect 0 0 400 300))

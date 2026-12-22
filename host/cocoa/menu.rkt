@@ -5,7 +5,7 @@
 ;; NSMenuItem and only has its title, shortcut, enabled state and check mark set; only a position
 ;; whose kind changed (a command became a separator) or that is new or gone allocates or frees an
 ;; item. So an application that relabels or disables its commands every keystroke allocates nothing.
-;; A submenu (bar-submenu) is an item with an NSMenu of its own, kept and updated the same way, to any
+;; A submenu (submenu) is an item with an NSMenu of its own, kept and updated the same way, to any
 ;; depth. One that is not enabled is greyed, and its commands are disabled with it, so that their key
 ;; equivalents do not run.
 ;; A chosen command's action is handed to on-action (the backend queues it for the driver). Its
@@ -117,7 +117,7 @@
 ;; what a position holds now, and what it is to hold
 (define (item-kind it)
   (cond [(tell #:type _BOOL it isSeparatorItem) 'separator] [(tell it submenu) 'submenu] [else 'command]))
-(define (kind-of c) (cond [(menu-separator? c) 'separator] [(bar-submenu*? c) 'submenu] [else 'command]))
+(define (kind-of c) (cond [(menu-separator? c) 'separator] [(submenu*? c) 'submenu] [else 'command]))
 
 ;; Sets an existing command item to show c, touching only what differs. off?: it is inside a submenu that
 ;; is not enabled.
@@ -144,20 +144,20 @@
 
 ;; Sets an existing submenu item to show c, its own menu's items in place.
 (define (update-submenu! it c next-tag! off?)
-  (define label (menu-label-text (bar-submenu*-label c)))
+  (define label (menu-label-text (submenu*-label c)))
   (define sub (tell it submenu))
   (unless (equal? (tell #:type _NSString it title) label)
     (tellv it setTitle: #:type _NSString label)
     (tellv sub setTitle: #:type _NSString label))
-  (define on? (and (not off?) (bar-submenu*-enabled? c)))
+  (define on? (and (not off?) (submenu*-enabled? c)))
   (unless (eq? (tell #:type _BOOL it isEnabled) on?) (tellv it setEnabled: #:type _BOOL on?))
-  (update-menu! sub (bar-submenu*-items c) next-tag! (not on?)))
+  (update-menu! sub (submenu*-items c) next-tag! (not on?)))
 
 (define (new-item c next-tag! off?)
   (case (kind-of c)
     [(separator) (tell NSMenuItem separatorItem)]
     [(submenu)
-     (define label (menu-label-text (bar-submenu*-label c)))
+     (define label (menu-label-text (submenu*-label c)))
      (define it (tell (tell NSMenuItem alloc) init))
      (tellv it setTitle: #:type _NSString label)
      (define sub (tell (tell NSMenu alloc) initWithTitle: #:type _NSString label))

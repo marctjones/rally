@@ -5,12 +5,12 @@
 (require
  (only-in "accessibility.rkt" accessibility-element accessibility-focus-id accessibility-node accessibility-node-action-names accessibility-node-actions accessibility-node-bounds accessibility-node-children accessibility-node-content accessibility-node-extras accessibility-node-id accessibility-node-ids accessibility-node-live accessibility-node-name accessibility-node-presents accessibility-node-read-content accessibility-node-read-text accessibility-node-relations accessibility-node-role accessibility-node-states accessibility-node-text accessibility-node-text-bounds accessibility-node-value accessibility-node? accessibility-nodes accessibility-root accessibility-tree accessibility-tree* element-semantics set-element-text-range! vnode vnode?)
  (only-in "host/headless.rkt" headless-bitmap headless-click! headless-down! headless-frame! headless-frames headless-key! headless-move! headless-paint-all! headless-resize! headless-right-click! headless-root headless-tick! headless-up! headless? make-headless)
- (only-in "host/window.rkt" current-choice-answer current-file-choice headless-activate! headless-close-box! headless-control headless-window-key! headless-window-type! run-host-step! wait-for-answer window-run-frame!)
+ (only-in "host/window.rkt" current-choice-answer current-file-choice headless-activate! headless-close-box! headless-control headless-window-key! headless-window-type! run-host-step! wait-for-answer window-menu-strip window-run-frame!)
  (only-in "input.rkt" call-with-clipboard-text clipboard clipboard-read clipboard-write clipboard? copy-to-clipboard! current-clipboard edit-event edit-event-time edit-event-type edit-event? event-at event-mods event-time event-type event-x event-y event? focus-event focus-event-type focus-event? key-event key-event-key key-event-mods key-event-time key-event-type key-event? make-key-event make-pointer-event memory-clipboard mod? pointer-event pointer-event-button pointer-event-clicks pointer-event-mods pointer-event-time pointer-event-type pointer-event-x pointer-event-y pointer-event? set-system-clipboard! shortcut-mod shortcut? text-event text-event-length text-event-start text-event-text text-event-time text-event-type text-event? wheel-event wheel-event-dx wheel-event-dy wheel-event-mods wheel-event-time wheel-event-x wheel-event-y wheel-event? wheel-notch wheel-step)
  (only-in "invoker.rkt" current-invoker direct-invoker guarded-invoker invoke-callback invoker/c)
  (only-in "private/test-kit.rkt" act! check-semantics-snapshot click! drag! drop! find find-all handle-element handle-node handle? press! semantics-snapshot target? test-theme type! wait-until)
  (only-in "root.rkt" element-after-layout! element-animate! element-frame-time element-root-of element-theme element-wake! fire! focus-order make-root overlay-kind/c popup-host popup-host-close! popup-host-place! popup-host-room popup-host? root-accessibility-changed! root-add-frame-hook! root-add-key-hook! root-caret-rect root-close! root-close-overlay! root-cursor root-dismiss-overlay! root-dismiss-overlays! root-drag-ended! root-drag-leave! root-drag-over! root-drag-preview root-dragged root-drop! root-edits root-element root-focus! root-focused root-frame! root-height root-hit root-hovered root-key! root-natural-size root-needs-frame? root-next-deadline root-open-overlay! root-overlays root-paint! root-paint-element! root-paint-popup! root-perform! root-pointer! root-popup-damage root-remove-frame-hook! root-remove-key-hook! root-resize! root-scale root-set-popup-host! root-set-theme! root-text-input! root-theme-changed! root-tick! root-tooltip root-width root? tooltip-delay)
- (only-in "semantics.rkt" live/c normalize-actions read-text relation/c semantic-actions/c semantic-text/c semantics semantics-actions semantics-extras semantics-live semantics-name semantics-presents semantics-relations semantics-role semantics-states semantics-text semantics-text-bounds semantics-text-runs semantics-text-source semantics-value semantics? text-content text-content-anchor text-content-caret text-content-length text-content-runs text-content? text-run text-run-bounds text-run-start text-run-text text-run?)
+ (only-in "semantics.rkt" live/c normalize-actions read-text semantic-actions/c semantic-text/c semantics semantics-actions semantics-extras semantics-live semantics-name semantics-presents semantics-relations semantics-role semantics-states semantics-text semantics-text-bounds semantics-text-runs semantics-text-source semantics-value semantics? text-content text-content-anchor text-content-caret text-content-length text-content-runs text-content? text-run text-run-bounds text-run-start text-run-text text-run?)
  (only-in "signal.rkt" signal-observer-count)
  (only-in "theme/default.rkt" dark-theme default-control-themes effect-names fluent-theme high-contrast-theme light-theme motion-durations semantic-roles system-theme type-sizes))
 (provide
@@ -145,7 +145,6 @@
  popup-host?
  press!
  read-text
- relation/c
  root-accessibility-changed!
  root-add-frame-hook!
  root-add-key-hook!
@@ -256,4 +255,5 @@
  wheel-event?
  wheel-notch
  wheel-step
+ window-menu-strip
  window-run-frame!)

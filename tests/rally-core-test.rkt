@@ -17,9 +17,9 @@
 ;; An element author's input hook: (handler e) answers whether it took the event.
 (define-element catcher
   #:properties (properties [handler #f])
-  #:layout (lambda (el bc)
+  #:layout (lambda (el constraints)
              (define k (car (element-children el)))
-             (begin0 (layout-child! k bc) (place-child! k 0 0)))
+             (begin0 (layout-child! k constraints) (place-child! k 0 0)))
   #:on-event (lambda (el e) (let ([f (property el 'handler)]) (and f (f e)))))
 
 (define (hex c) (if (string? c) c (format "#~a~a~a" (h2 (send c red)) (h2 (send c green)) (h2 (send c blue)))))
@@ -119,7 +119,7 @@
   (define-values (s5 th5) (resolve-look light-theme 'button #f '(hover) #f))
   (check-eq? th5 th)
   ;; the application's rules sit at the style level, above the element style
-  (define t (theme-refine light-theme 'button (list (rule* #:class 'danger 'background 'error))))
+  (define t (theme-refine light-theme 'button (list (style-rule #:class 'danger 'background 'error))))
   (define-values (s6 th6) (resolve-look t 'button #f '() 'danger))
   (check-equal? (hash-ref s6 'background) 'error)
   (check-equal? (hash-ref th6 'background) 'control))
@@ -452,7 +452,7 @@
   (define laid '())
   (define-element probe
     #:properties (properties [n 0])
-    #:layout (lambda (el c) (set! laid (cons (property el 'n) laid)) (bc-constrain c (size 10 10))))
+    #:layout (lambda (el c) (set! laid (cons (property el 'n) laid)) (constraints-clamp c (size 10 10))))
   (define ks (for/list ([i 6]) (probe #:n i)))
   (define p (apply column ks))
   (define hl (make-headless p #:theme light-theme))
@@ -544,7 +544,7 @@
 (test-case "context: a property set on a subtree's top marks the subtree, and the root hears of it once"
   (define laid 0)
   (define-element probe
-    #:layout (lambda (el c) (set! laid (add1 laid)) (bc-constrain c (size 10 10))))
+    #:layout (lambda (el c) (set! laid (add1 laid)) (constraints-clamp c (size 10 10))))
   (define group (column (probe) (column (probe) (probe))))
   (define hl (make-headless (column group (probe)) #:theme light-theme))
   (set! laid 0)

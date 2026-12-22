@@ -587,7 +587,7 @@
     (let pass ([n 0])
       (restyle! r)
       (define width (or w (size-w (intrinsic-size el))))
-      (define s (layout-child! el (bc width width 0 +inf.0)))
+      (define s (layout-child! el (constraints width width 0 +inf.0)))
       (if (and (< n 3) (pair? (root-style-dirty r))) (pass (add1 n)) s)))   ; layout made elements, not styled yet
   (set-root-layout?! r #t)
   ((root-request r))
@@ -635,7 +635,7 @@
     (define-values (most-w most-h)
       (if host (values (max room-w (root-width r)) (max room-h (root-height r))) (values (root-width r) (root-height r))))
     ;; as wide as its content wants to be: one that takes all the width it is offered would be as wide as the display
-    (define s (layout-child! el (bc 0 (min most-w (size-w (intrinsic-size el))) 0 most-h)))
+    (define s (layout-child! el (constraints 0 (min most-w (size-w (intrinsic-size el))) 0 most-h)))
     (define-values (w h) (values (size-w s) (size-h s)))
     (define direction (property el 'direction))
     (define (beside where) (popup-position anchor w h where #:placement (overlay-placement o) #:direction direction))

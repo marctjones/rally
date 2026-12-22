@@ -11,7 +11,7 @@
 (define-element probe
   #:properties (properties [n 0 measure #:contract real?])
   #:content 'n
-  #:layout (lambda (el c) (set! layouts (add1 layouts)) (bc-constrain c (size 10 10))))
+  #:layout (lambda (el c) (set! layouts (add1 layouts)) (constraints-clamp c (size 10 10))))
 
 ;; What thunk and the frame after it do in hl's tree: the elements made, the types of the elements
 ;; marked as changed (every property set marks one), and the probes laid out.

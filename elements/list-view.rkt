@@ -765,8 +765,8 @@
                           (if on? (look-ref (hash-ref looks 'detail) 'foreground ink) ink)))])])
          (when (and current? focused (not (heading-on el)))
            (if h?
-               (draw-focus-ring* g (+ rx 1) 5 (- rw 2) (- rh 10) look)
-               (draw-focus-ring* g 5 (+ ry 3) (- w 10) (- rh 6) look)))]))
+               (draw-focus-ring! g (+ rx 1) 5 (- rw 2) (- rh 10) look)
+               (draw-focus-ring! g 5 (+ ry 3) (- w 10) (- rh 6) look)))]))
     (when (< (- i top) (vector-length first-keys)) (vector-set! first-keys (- i top) (source-row-key r))))
   (define (paint-rows) (for ([s (in-list shown)]) (paint-row (car s) (cdr s))))
   ;; a first row that shows in part is cut at the headings (the list's own bounds cut the last)
@@ -795,7 +795,7 @@
       (when mark
         (draw-icon! g mark (x-of (+ x cw 4) chevron) (floor (/ (- hh chevron) 2)) chevron ink))
       (when (and focused (eqv? i (heading-on el)))
-        (draw-focus-ring* g (- (x-of (car span) (cdr span)) 4) 4 (- (cdr span) 2) (- hh 8) look)))
+        (draw-focus-ring! g (- (x-of (car span) (cdr span)) 4) 4 (- (cdr span) 2) (- hh 8) look)))
     (define line (look-ref look 'border #f))
     (when line (fill-rect! g line 0 (- hh 1) w 1)))
   (define nothing (and (zero? (rows-count rs))
@@ -1083,7 +1083,7 @@
        ;; a menu may hold its selection while the pointer is on its way to an open submenu: controls/menu.rkt
        ;; leaves a procedure under 'select-hold in the element's data, asked at each move with the row (or #f)
        ;; and the place; a true answer leaves the selection where it is. Not a property: it is no event of a
-       ;; list, and a description (data-view.rkt) has nothing to say about it.
+       ;; list, and a description (description-view.rkt) has nothing to say about it.
        [(menu? el) (unless (let ([hold (hash-ref (element-data el) 'select-hold #f)]) (and hold (hold i (event-x e) (event-y e))))
                      (when (enabled-row? el i) (select-index! el i)))]
        [(and (not (measured? el)) (scroll-bar-move! el (bar-of el) (- (event-y e) (header-h el)))) (void)]
@@ -1120,7 +1120,7 @@
   (or (has-state? view 'pressed) (ormap pressed-within? (element-children view))))
 
 (define (layout el c)
-  (define s (bc-constrain c (intrinsic el)))
+  (define s (constraints-clamp c (intrinsic el)))
   (when (and (eq? (property el 'selection) 'many) (measured? el))
     (raise-arguments-error 'list-view "#:selection 'many is for a list or a tree (no menu, tab strip or list box)"
                            "role" (list-view-role el)))
@@ -1203,7 +1203,7 @@
     (unless (eq? (element-parent view) el)
       (replace-children! el (append (element-children el) (list view))))
     (define width (width-of i))
-    (max 1 (exact-ceiling (size-h (layout-child! view (bc width width 0 +inf.0))))))
+    (max 1 (exact-ceiling (size-h (layout-child! view (constraints width width 0 +inf.0))))))
   (define placed (if (content-height? el) (settle-content! el h content-height) (rows-shown el h)))
   (define shown (filter-not (lambda (p) (sep? el (placed-row-index p))) placed))
   ;; the focus in a row that leaves the view, or whose new element has nothing in its place, comes to the list

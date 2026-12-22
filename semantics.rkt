@@ -71,7 +71,6 @@
   [semantics-extras (-> semantics? (listof pair?))]
   [struct text-run ([start position/c] [text string?] [bounds (or/c #f rect?)])]
   [struct text-content ([runs (listof text-run?)] [anchor position/c] [caret position/c] [length position/c])]
-  [relation/c flat-contract?]
   [semantic-actions/c flat-contract?]
   [semantic-text/c flat-contract?]
   [live/c flat-contract?]

@@ -19,9 +19,9 @@
          (contract-out
           [image? (-> any/c boolean?)]
           [canvas? (-> any/c boolean?)]
-          [draw-image* (->* (gfx? real? real? picture/c real? (and/c hash? immutable?)) (#:direction (or/c 'ltr 'rtl)) any)]))
+          [draw-picture! (->* (gfx? real? real? picture/c real? (and/c hash? immutable?)) (#:direction (or/c 'ltr 'rtl)) any)]))
 
-(define (draw-image* g w h picture s look #:direction [direction 'ltr])
+(define (draw-picture! g w h picture s look #:direction [direction 'ltr])
   (define x (floor (/ (- w s) 2))) (define y (floor (/ (- h s) 2)))
   (cond
     [(not picture) (void)]
@@ -35,7 +35,7 @@
   #:content 'picture
   #:intrinsic (lambda (el) (size (property el 'size) (property el 'size)))
   #:paint (lambda (el g w h)
-            (draw-image* g w h (property el 'picture) (property el 'size) (element-look el)
+            (draw-picture! g w h (property el 'picture) (property el 'size) (element-look el)
                          #:direction (property el 'direction)))
   #:hit (lambda (el x y) (and (property el 'tooltip) #t))
   #:role 'image)
@@ -61,7 +61,7 @@
             (when d (perform d g w h (element-look el)))
             ;; inside the box, over the drawing: a canvas clips nothing for itself and has no margin (#35)
             (when (and (focused? el) (property el 'focus-ring?))
-              (draw-focus-ring* g focus-margin focus-margin (max 0 (- w (* 2 focus-margin))) (max 0 (- h (* 2 focus-margin)))
+              (draw-focus-ring! g focus-margin focus-margin (max 0 (- w (* 2 focus-margin))) (max 0 (- h (* 2 focus-margin)))
                                 (element-look el))))
   ;; a canvas that handles input takes every event of its kind: the action gets the event struct
   ;; (pointer-event or wheel-event in the canvas's coordinates, or key-event)

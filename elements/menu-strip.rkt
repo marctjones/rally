@@ -76,7 +76,7 @@
     (for/list ([c (in-list items)])
       (cond
         [(menu-separator? c) 'separator]
-        [(bar-submenu*? c) (struct-copy bar-submenu* c [items (entries (bar-submenu*-items c))])]
+        [(submenu*? c) (struct-copy submenu* c [items (entries (submenu*-items c))])]
         [else
          (menu-item (menu-command*-label c) (menu-command*-action c)
                     #:enabled? (menu-command-ready? c edits)
@@ -313,7 +313,7 @@
     (define hb (and part (look-ref pl 'background)))
     (when hb (fill-rounded-rect! g hb (rect-x r) (rect-y r) (rect-w r) (rect-h r) (max 0.01 radius)))
     (when (and (eqv? i active) (not open) (focused? el))
-      (draw-focus-ring* g (rect-x r) (rect-y r) (rect-w r) (rect-h r) look))
+      (draw-focus-ring! g (rect-x r) (rect-y r) (rect-w r) (rect-h r) look))
     (define text (menu-label-text (bar-menu*-label m)))
     (define ink (look-ref pl 'foreground (look-ref look 'foreground)))
     (define-values (tw th) (text-size text font))
@@ -330,7 +330,7 @@
   ;; the open menu's popup takes no room; laying it out opens it (popup.rkt)
   (for ([k (in-list (element-children el))]) (layout-child! k (tight 0 0)) (place-child! k 0 0))
   (sync-open-menu! el)
-  (size (if (infinite? (bc-max-w c)) (size-w (strip-intrinsic el)) (bc-max-w c)) (bar-height el)))
+  (size (if (infinite? (constraints-max-w c)) (size-w (strip-intrinsic el)) (constraints-max-w c)) (bar-height el)))
 
 (define (strip-intrinsic el)
   (define spans (title-spans el))
@@ -384,9 +384,9 @@
     (data! el 'hooked r)
     (root-add-key-hook! r (key-hook s)))
   (define nat (frame-intrinsic el))
-  (define w (if (infinite? (bc-max-w c)) (size-w nat) (bc-max-w c)))
-  (define h (if (infinite? (bc-max-h c)) (size-h nat) (bc-max-h c)))
-  (define bh (min h (size-h (layout-child! s (bc w w 0 h)))))
+  (define w (if (infinite? (constraints-max-w c)) (size-w nat) (constraints-max-w c)))
+  (define h (if (infinite? (constraints-max-h c)) (size-h nat) (constraints-max-h c)))
+  (define bh (min h (size-h (layout-child! s (constraints w w 0 h)))))
   (place-child! s 0 0)
   (layout-child! k (tight w (max 0 (- h bh))))
   (place-child! k 0 bh)

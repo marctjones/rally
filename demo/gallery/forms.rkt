@@ -37,7 +37,7 @@
                     (text (signal-map (lambda (i) (string-append "Chosen: " (list-ref fruit i))) picked) #:key 'picked)))
       (section "A toolbar, made of actions"
                (toolbar #:key 'toolbar #:name "Example" add bold menu-separator zero
-                        (bar-submenu "More" (action 'ten "Add ten" #:run (lambda () (signal-update! presses (lambda (n) (+ n 10))))) zero)))
+                        (submenu "More" (action 'ten "Add ten" #:run (lambda () (signal-update! presses (lambda (n) (+ n 10))))) zero)))
       (section "Tabs"
                (tabs #:key 'tabs #:name "Example" #:min-width 420 #:min-height 90
                      (list (tab "First" (lambda () (column #:padding 8 (text "Each page is made when it is first shown."))) #:icon 'document)
@@ -58,7 +58,7 @@
          (check "a click, Space and Return press a button; one that is disabled does nothing"
                 (lambda (hl el)
                   (click! hl (part el 'press))
-                  (focus! hl (part el 'press)) (headless-key! hl 'enter) (type! hl " ")
+                  (focus-on! hl (part el 'press)) (headless-key! hl 'enter) (type! hl " ")
                   (click! hl (part el 'dead))
                   (expect "presses" (said el 'presses) "Pressed 3 times")))
          (check "an action that cannot run greys its button"
@@ -77,10 +77,10 @@
          (check "the arrows change tabs, and a page keeps what was typed in it"
                 (lambda (hl el)
                   (define t (part el 'tabs))
-                  (focus! hl (tabs-strip t)) (headless-key! hl 'right)
+                  (focus-on! hl (tabs-strip t)) (headless-key! hl 'right)
                   (define field (findf text-field? (element-descendants t)))
-                  (focus! hl field) (type! hl "here")
-                  (focus! hl (tabs-strip t)) (headless-key! hl 'right) (headless-key! hl 'left)
+                  (focus-on! hl field) (type! hl "here")
+                  (focus-on! hl (tabs-strip t)) (headless-key! hl 'right) (headless-key! hl 'left)
                   (expect "the text" (text-field-value (findf text-field? (element-descendants t))) "here")))
          (check "a button's tooltip shows after a rest"
                 (lambda (hl el)
@@ -128,7 +128,7 @@
 
 (define (control el key) (record-form-control (part el 'person) key))
 (define (fill! hl el . texts)
-  (for ([k '(name email age)] [t (in-list texts)]) (focus! hl (control el k)) (type! hl t)))
+  (for ([k '(name email age)] [t (in-list texts)]) (focus-on! hl (control el k)) (type! hl t)))
 (define (problem el key) (text-field-problem (control el key)))
 
 (define form
@@ -159,7 +159,7 @@
                   (expect "20 is an age" (problem el 'age) #f)))
          (check "a field of several lines takes Return, and its text goes with the rest"
                 (lambda (hl el)
-                  (focus! hl (control el 'about))
+                  (focus-on! hl (control el 'about))
                   (type! hl "one") (headless-key! hl 'enter) (type! hl "two")
                   (expect "the text" (text-area-text (control el 'about)) "one\ntwo")
                   (expect "not saved by Return" (said el 'saved) "")

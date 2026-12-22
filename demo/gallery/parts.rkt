@@ -56,8 +56,8 @@
         (button (icon 'chevron-down #:look-from 'parent) #:key 'more #:name "More ways to save"
                 #:has-popup? #t #:expanded? open? #:action (lambda () (signal-set! open? #t)))
         (popup #:open? open? #:on-dismiss close!
-               (menu (list (menu-item "Save a copy" (save! "Saved a copy"))
-                           (menu-item "Save as a template" (save! "Saved as a template")))
+               (menu (list (action 'copy "Save a copy" #:run (save! "Saved a copy"))
+                           (action 'template "Save as a template" #:run (save! "Saved as a template")))
                      #:on-close close!))
         (text saved #:key 'saved))))
 
@@ -98,7 +98,7 @@
 ;; Shows the example with this id, and answers its part of the page.
 (define (show! hl el id)
   (define strip (tabs-strip (part el 'examples)))
-  (focus! hl strip) (headless-key! hl 'home)
+  (focus-on! hl strip) (headless-key! hl 'home)
   (for ([_ (in-range (index-where examples (lambda (e) (eq? (car e) id))))]) (headless-key! hl 'right))
   (part el id))
 
@@ -127,7 +127,7 @@
                 (lambda (hl el)
                   (define x (show! hl el 'search))
                   (define (rows) (rows-count (list-view-rows (part x 'found))))
-                  (focus! hl (part x 'query)) (type! hl "be") (expect "found" (rows) 2)
+                  (focus-on! hl (part x 'query)) (type! hl "be") (expect "found" (rows) 2)
                   (headless-key! hl 'escape) (expect "all" (rows) 8)
                   (type! hl "x") (click! hl (part x 'clear)) (expect "emptied" (text-field-value (part x 'query)) "")))
          (check "a split button does the usual thing, and offers the others"

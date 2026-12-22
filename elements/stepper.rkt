@@ -18,7 +18,7 @@
 (define (paint el g w h)
   (define look (element-look el))
   (define mid (floor (/ h 2)))
-  (draw-box* g 0 0 w h look)
+  (draw-box! g 0 0 w h look)
   (for ([half (in-list '(up down))] [y (in-list (list 0 mid))] [half-h (in-list (list mid (- h mid)))])
     (define on? (half-enabled? el half))
     (define over? (and on? (eq? half (element-datum el 'over #f))))

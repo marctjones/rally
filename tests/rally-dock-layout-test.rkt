@@ -31,51 +31,51 @@
   (check-false (dock-selected? two 'b)))
 
 (test-case "select, and a pane of a closed side panel opens it"
-  (check-true (dock-selected? (dock-apply two (select-edit 'b)) 'b))
-  (check-true (dock-side-open? (dock-side-of (dock-apply two (select-edit 'find)) 'bottom))))
+  (check-true (dock-selected? (dock-apply two (dock-select-edit 'b)) 'b))
+  (check-true (dock-side-open? (dock-side-of (dock-apply two (dock-select-edit 'find)) 'bottom))))
 
 (test-case "close: the neighbour is selected, an empty group goes, a split of one becomes it"
-  (check-equal? (center (dock-apply two (close-edit 'a)))
+  (check-equal? (center (dock-apply two (dock-close-edit 'a)))
                 (dock-split 'horizontal (list (dock-tabs '(b)) (dock-tabs '(c))) '(2 1)))
-  (check-equal? (center (dock-apply two (close-edit 'c))) (dock-tabs '(a b)))
-  (check-equal? (dock-side-content (dock-side-of (dock-apply two (close-edit 'files)) 'start)) (dock-tabs '())
+  (check-equal? (center (dock-apply two (dock-close-edit 'c))) (dock-tabs '(a b)))
+  (check-equal? (dock-side-content (dock-side-of (dock-apply two (dock-close-edit 'files)) 'start)) (dock-tabs '())
                 "a side panel stays, empty, at its size")
   (define abc (dock-layout (dock-tabs '(a b c) 'c)))
-  (check-equal? (center (dock-apply abc (close-edit 'c))) (dock-tabs '(a b) 'b))
-  (check-equal? (center (dock-apply (dock-layout (dock-tabs '(a b c) 'b)) (close-edit 'b))) (dock-tabs '(a c) 'c))
-  (check-equal? (center (dock-apply (dock-layout (dock-tabs '(a b c) 'b)) (close-edit 'a))) (dock-tabs '(b c) 'b)))
+  (check-equal? (center (dock-apply abc (dock-close-edit 'c))) (dock-tabs '(a b) 'b))
+  (check-equal? (center (dock-apply (dock-layout (dock-tabs '(a b c) 'b)) (dock-close-edit 'b))) (dock-tabs '(a c) 'c))
+  (check-equal? (center (dock-apply (dock-layout (dock-tabs '(a b c) 'b)) (dock-close-edit 'a))) (dock-tabs '(b c) 'b)))
 
 (test-case "move: along a strip, to another group, to a side panel"
-  (check-equal? (center (dock-apply (dock-layout (dock-tabs '(a b c))) (move-tab-edit 'a '(center) 1)))
+  (check-equal? (center (dock-apply (dock-layout (dock-tabs '(a b c))) (dock-move-tab-edit 'a '(center) 1)))
                 (dock-tabs '(b a c) 'a) "the index counts the other tabs")
-  (check-equal? (center (dock-apply two (move-tab-edit 'c '(center 0) 1))) (dock-tabs '(a c b) 'c))
-  (define moved (dock-apply two (move-tab-edit 'b '(bottom) 9)))
+  (check-equal? (center (dock-apply two (dock-move-tab-edit 'c '(center 0) 1))) (dock-tabs '(a c b) 'c))
+  (define moved (dock-apply two (dock-move-tab-edit 'b '(bottom) 9)))
   (check-equal? (dock-side-of moved 'bottom) (dock-side 'bottom (dock-tabs '(find b) 'b) #:open? #t)))
 
 (test-case "split: a new group beside, sharing the group's room; one axis is one split"
-  (check-equal? (center (dock-apply (dock-layout (dock-tabs '(a b))) (split-edit 'b '(center) 'top)))
+  (check-equal? (center (dock-apply (dock-layout (dock-tabs '(a b))) (dock-split-edit 'b '(center) 'top)))
                 (dock-split 'vertical (list (dock-tabs '(b)) (dock-tabs '(a)))))
-  (check-equal? (center (dock-apply two (split-edit 'b '(center 0) 'end)))
+  (check-equal? (center (dock-apply two (dock-split-edit 'b '(center 0) 'end)))
                 (dock-split 'horizontal (list (dock-tabs '(a)) (dock-tabs '(b)) (dock-tabs '(c))) '(1 1 1)))
-  (check-equal? (dock-apply two (split-edit 'c '(center 1) 'start)) two "a group of one cannot leave itself")
-  (check-equal? (center (dock-apply two (split-edit 'c '(center) 'bottom)))
+  (check-equal? (dock-apply two (dock-split-edit 'c '(center 1) 'start)) two "a group of one cannot leave itself")
+  (check-equal? (center (dock-apply two (dock-split-edit 'c '(center) 'bottom)))
                 (dock-split 'vertical (list (dock-tabs '(a b)) (dock-tabs '(c))))
                 "a split takes a new neighbour as a group does"))
 
 (test-case "resize"
-  (check-equal? (dock-split-weights (center (dock-apply two (resize-edit '(center) '(1 3))))) '(1 3))
-  (check-equal? (dock-side-size (dock-side-of (dock-apply two (resize-side-edit 'start 120)) 'start)) 120))
+  (check-equal? (dock-split-weights (center (dock-apply two (dock-resize-edit '(center) '(1 3))))) '(1 3))
+  (check-equal? (dock-side-size (dock-side-of (dock-apply two (dock-resize-side-edit 'start 120)) 'start)) 120))
 
 (test-case "a stale edit changes nothing"
-  (for ([e (list (close-edit 'x) (select-edit 'x) (move-tab-edit 'x '(center 0) 0) (move-tab-edit 'a '(center) 0)
-                 (move-tab-edit 'a '(end) 0) (split-edit 'a '(center 5) 'top) (resize-edit '(center) '(1 1 1))
-                 (resize-edit '(center 0) '(1 1)) (resize-side-edit 'end 10))])
+  (for ([e (list (dock-close-edit 'x) (dock-select-edit 'x) (dock-move-tab-edit 'x '(center 0) 0) (dock-move-tab-edit 'a '(center) 0)
+                 (dock-move-tab-edit 'a '(end) 0) (dock-split-edit 'a '(center 5) 'top) (dock-resize-edit '(center) '(1 1 1))
+                 (dock-resize-edit '(center 0) '(1 1)) (dock-resize-side-edit 'end 10))])
     (check-equal? (dock-apply two e) two (format "~a" e))))
 
 (test-case "insert and show: an application's own changes"
   (check-equal? (center (dock-insert (dock-layout (dock-tabs '())) 'a)) (dock-tabs '(a)))
   (check-equal? (dock-node-at (dock-insert two 'n '(center 1) #:index 0) '(center 1)) (dock-tabs '(n c) 'n))
-  (check-equal? (dock-insert two 'b) (dock-apply two (select-edit 'b)) "one that is there is selected")
+  (check-equal? (dock-insert two 'b) (dock-apply two (dock-select-edit 'b)) "one that is there is selected")
   (check-exn #rx"no tab group" (lambda () (dock-insert two 'n '(center))))
   (check-false (dock-side-open? (dock-side-of (dock-set-side-open two 'start #f) 'start))))
 
@@ -125,13 +125,13 @@
   (define pane (if (null? panes) 'none (pick panes a)))
   (define path (pick (paths l) b))
   (case kind
-    [(0) (move-tab-edit pane path (modulo c 4))]
-    [(1) (split-edit pane path (pick '(start end top bottom) c))]
+    [(0) (dock-move-tab-edit pane path (modulo c 4))]
+    [(1) (dock-split-edit pane path (pick '(start end top bottom) c))]
     [(2) (define n (dock-node-at l path))
-         (resize-edit path (if (dock-split? n) (for/list ([w (dock-split-children n)] [i (in-naturals 1)]) (+ i c)) '(1 1)))]
-    [(3) (resize-side-edit (pick '(start end bottom) b) (add1 c))]
-    [(4) (close-edit pane)]
-    [else (select-edit pane)]))
+         (dock-resize-edit path (if (dock-split? n) (for/list ([w (dock-split-children n)] [i (in-naturals 1)]) (+ i c)) '(1 1)))]
+    [(3) (dock-resize-side-edit (pick '(start end bottom) b) (add1 c))]
+    [(4) (dock-close-edit pane)]
+    [else (dock-select-edit pane)]))
 
 ;; No empty group but a part's only one, and no split directly inside a split of its axis.
 (define (tidy? n [top? #t])
@@ -147,16 +147,16 @@
      (define e (edit-for l seed))
      (define after (dock-apply l e))
      (define panes (sort (dock-panes l) <))
-     (check-equal? (sort (dock-panes after) <) (if (close-edit? e) (remove (close-edit-pane e) panes) panes))
+     (check-equal? (sort (dock-panes after) <) (if (dock-close-edit? e) (remove (dock-close-edit-pane e) panes) panes))
      (check-equal? (map dock-side-side (dock-layout-sides after)) (map dock-side-side (dock-layout-sides l)))
      (unless (equal? after l)
-       (when (or (move-tab-edit? e) (split-edit? e) (close-edit? e))
+       (when (or (dock-move-tab-edit? e) (dock-split-edit? e) (dock-close-edit? e))
          (check-true (andmap tidy? (part-nodes after))))
        (match e
-         [(move-tab-edit p _ _) (check-true (dock-selected? after p))]
-         [(split-edit p _ _)
+         [(dock-move-tab-edit p _ _) (check-true (dock-selected? after p))]
+         [(dock-split-edit p _ _)
           (check-equal? (dock-node-at after (dock-find after p)) (dock-tabs (list p)) "alone in its new group")]
-         [(select-edit p) (check-true (dock-selected? after p))]
+         [(dock-select-edit p) (check-true (dock-selected? after p))]
          [_ (void)])))))
 
 (test-case "a run of edits: undoing by keeping the old layout works, as no edit changes a value in place"
@@ -219,9 +219,9 @@
     (define t (dock-drop l (dock-arrange l 1000 800 #:direction dir) 1000 800 x y 'b (lambda (path x) (values 0 x)) #:direction dir))
     (and t (drop-target-edit t)))
   (check-false (at 500 400) "its own group's middle")
-  (check-equal? (at 60 400) (split-edit 'b '(center) 'start))
-  (check-equal? (at 60 400 'rtl) (split-edit 'b '(center) 'end))
-  (check-equal? (at 500 780) (split-edit 'b '(center) 'bottom))
-  (check-equal? (at 990 400) (move-tab-edit 'b '(end) 0))
-  (check-equal? (at 10 400 'rtl) (move-tab-edit 'b '(end) 0))
-  (check-equal? (at 10 10) (move-tab-edit 'b '(center) 0) "a strip wins over the dock's edge"))
+  (check-equal? (at 60 400) (dock-split-edit 'b '(center) 'start))
+  (check-equal? (at 60 400 'rtl) (dock-split-edit 'b '(center) 'end))
+  (check-equal? (at 500 780) (dock-split-edit 'b '(center) 'bottom))
+  (check-equal? (at 990 400) (dock-move-tab-edit 'b '(end) 0))
+  (check-equal? (at 10 400 'rtl) (dock-move-tab-edit 'b '(end) 0))
+  (check-equal? (at 10 10) (dock-move-tab-edit 'b '(center) 0) "a strip wins over the dock's edge"))

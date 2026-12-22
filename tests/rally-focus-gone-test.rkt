@@ -4,7 +4,7 @@
 (module+ test
   (require rackunit "../private/element-author.rkt" "../layout.rkt" "../signal.rkt" "../root.rkt" "../host/headless.rkt"
            "../elements/text-field.rkt" "../elements/button.rkt" "../elements/signal-view.rkt"
-           "../view-data.rkt" "../controls/data-view.rkt" "../theme/default.rkt")
+           "../describe.rkt" "../controls/description-view.rkt" "../theme/default.rkt")
 
   (define (find top pred) (findf* pred (cons top (element-descendants top))))
   (define (findf* pred els) (for/first ([e (in-list els)] #:when (pred e)) e))
@@ -41,7 +41,7 @@
 
   (test-case "data-view: a description without the field"
     (define v (signal (column/data (field/data #:key 'name) (button/data "Save" #:key 'save))))
-    (check-let-go (data-view v #:on-event void)
+    (check-let-go (description-view v #:on-event void)
                   (lambda () (signal-set! v (column/data (button/data "Save" #:key 'save))))))
 
   (test-case "an element taken out and put back before the frame keeps the focus"

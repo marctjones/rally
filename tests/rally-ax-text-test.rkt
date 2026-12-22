@@ -28,7 +28,7 @@
 (test-case "any text and any rows: the counts are UTF-16's, and the lines cover the text once"
   (random-seed 180)
   (for ([_ 200])
-    (define s (string-append* (for/list ([_ (random 25)]) (list-ref '("a" "bc " "\n" "\U0001F600" "\r\n" "\u05E9" "e\u0301") (random 7)))))
+    (define s (string-append* (for/list ([_ (random 25)]) (list-ref '("a" "constraints " "\n" "\U0001F600" "\r\n" "\u05E9" "e\u0301") (random 7)))))
     (define n (string-length s))
     (define cuts (sort (remove-duplicates (for/list ([_ (random 5)]) (random (add1 n)))) <))
     (define rows (if (< (length cuts) 2) '() (for/list ([a (in-list cuts)] [b (in-list (cdr cuts))]) (run a (substring s a b)))))

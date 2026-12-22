@@ -3,7 +3,7 @@
 ;; threads and subscriptions an application ties to it. And elements that move from one container to
 ;; another in a view's new inputs (rally #63).
 (require rackunit racket/list racket/place
-         "../private/element-author.rkt" "../signal.rkt" "../invoker.rkt" "../layout.rkt" "../root.rkt" "../dock-layout.rkt" "../view-data.rkt"
+         "../private/element-author.rkt" "../signal.rkt" "../invoker.rkt" "../layout.rkt" "../root.rkt" "../dock-layout.rkt" "../describe.rkt"
          "../elements/dock.rkt" "../elements/list-view.rkt" "../items.rkt" "../item-source.rkt" "../elements/popup.rkt" "../elements/signal-view.rkt" "../elements/text.rkt" "../elements/text-field.rkt"
          "../controls/data-grid.rkt" "../controls/place-view.rkt" "../grid-source.rkt" "../host/headless.rkt" "../theme/default.rkt" (only-in "../private/test-kit.rkt" wait-until))
 
@@ -136,11 +136,11 @@
   (headless-frame! hl)
   (check-equal? (map log '(a b pane shown)) '((start) () (start) ()))
   (signal-set! mode 'b) (signal-set! open? #t)
-  (signal-update! layout (lambda (l) (dock-apply l (select-edit 'other))))
+  (signal-update! layout (lambda (l) (dock-apply l (dock-select-edit 'other))))
   (headless-frame! hl) (headless-frame! hl)
   (check-equal? (map log '(a b pane shown)) '((start stop) (start) (start stop) (start)))
   (signal-set! open? #f)
-  (signal-update! layout (lambda (l) (dock-apply l (select-edit 'pane))))
+  (signal-update! layout (lambda (l) (dock-apply l (dock-select-edit 'pane))))
   (headless-frame! hl) (headless-frame! hl)
   (check-equal? (map log '(pane shown)) '((start stop start) (start stop)) "a pane in view again starts again"))
 

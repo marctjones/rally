@@ -43,7 +43,7 @@
   (row #:gap 16 #:grow 1 #:padding 4
        (column #:gap 8 #:grow 1
                (text "Described here" #:style-class 'heading)
-               (data-view (signal-map describe state) #:key 'here
+               (description-view (signal-map describe state) #:key 'here
                           #:on-event (lambda (e) (with-transaction (signal-update! state (lambda (s) (after s e)))
                                                    (signal-set! last-event (format "~a ~s" (view-event-id e) (view-event-value e))))))
                (row #:gap 6 (text "Last event:" #:style-class 'secondary) (text last-event #:key 'event)))
@@ -70,7 +70,7 @@
          (check "events come back as data, and the next description keeps the field and its focus"
                 (lambda (hl el)
                   (define field (car (inside el 'here text-field?)))
-                  (focus! hl field) (type! hl "Call Bo")
+                  (focus-on! hl field) (type! hl "Call Bo")
                   (expect "the event" (said el 'event) "typed \"Call Bo\"")
                   (expect "the same field" (root-focused (headless-root hl)) field)
                   (click! hl (car (inside el 'here button?)))
@@ -78,7 +78,7 @@
                   (expect "emptied" (text-field-value field) "")))
          (check "a list in a description reports the item by its key"
                 (lambda (hl el)
-                  (focus! hl (car (inside el 'here list-view?)))
+                  (focus-on! hl (car (inside el 'here list-view?)))
                   (headless-key! hl 'home) (headless-key! hl 'enter)
                   (expect "the event" (said el 'event) "toggled \"Write the plan\"")))
          (check "a view from another place arrives, and answers"
@@ -92,7 +92,7 @@
                   (click! hl (guest-button el "Work for a second"))
                   (define t0 (current-inexact-milliseconds))
                   (define field (car (inside el 'here text-field?)))
-                  (focus! hl field) (type! hl "still here")
+                  (focus-on! hl field) (type! hl "still here")
                   (expect "typed at once" (< (- (current-inexact-milliseconds) t0) 800) #t)
                   (expect "typed" (text-field-value field) "still here")
                   (wait-for hl "the end of its work" (lambda () (guest-says? el "Worked 1 times"))))))))

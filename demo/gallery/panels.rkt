@@ -53,7 +53,7 @@
          (check "a row gives twice as much more to one that grows by 2"
                 (lambda (hl el)
                   (define before (cons (w-of el 'one) (w-of el 'two)))
-                  (focus! hl (part el 'split)) (for ([_ 9]) (headless-key! hl 'right))
+                  (focus-on! hl (part el 'split)) (for ([_ 9]) (headless-key! hl 'right))
                   (expect "1 to 2" (near? (* 2 (- (w-of el 'one) (car before))) (- (w-of el 'two) (cdr before))) #t)))
          (check "the divider is dragged, and stops at its limits"
                 (lambda (hl el)
@@ -67,12 +67,12 @@
                 (lambda (hl el)
                   (define (tall) (rect-h (element-bounds (part el 'note))))
                   (define before (tall))
-                  (focus! hl (part el 'split)) (for ([_ 18]) (headless-key! hl 'left))
+                  (focus-on! hl (part el 'split)) (for ([_ 18]) (headless-key! hl 'left))
                   (expect "taller" (> (tall) before) #t)))
          (check "the focus scrolls to what is out of sight, both ways"
                 (lambda (hl el)
                   (define a (part el 'scroll))
-                  (focus! hl (part el '(20 7)))
+                  (focus-on! hl (part el '(20 7)))
                   (expect "down" (positive? (scroll-area-offset a)) #t)
                   (expect "sideways" (positive? (scroll-area-offset-x a)) #t))))))
 
@@ -89,10 +89,10 @@
   (define now (signal first-layout))
   (define status (signal "Drag a tab to an edge, or a divider."))
   (define (told e)
-    (cond [(close-edit? e) (format "Closed ~a" (hash-ref titles (close-edit-pane e)))]
-          [(select-edit? e) (format "Showed ~a" (hash-ref titles (select-edit-pane e)))]
-          [(move-tab-edit? e) (format "Moved ~a" (hash-ref titles (move-tab-edit-pane e)))]
-          [(split-edit? e) (format "Split off ~a" (hash-ref titles (split-edit-pane e)))]
+    (cond [(dock-close-edit? e) (format "Closed ~a" (hash-ref titles (dock-close-edit-pane e)))]
+          [(dock-select-edit? e) (format "Showed ~a" (hash-ref titles (dock-select-edit-pane e)))]
+          [(dock-move-tab-edit? e) (format "Moved ~a" (hash-ref titles (dock-move-tab-edit-pane e)))]
+          [(dock-split-edit? e) (format "Split off ~a" (hash-ref titles (dock-split-edit-pane e)))]
           [else "Changed a size"]))
   (column #:gap 6 #:grow 1
           (row #:gap 8 #:align 'center
@@ -129,7 +129,7 @@
                   (define d (part el 'dock))
                   (define pane (dock-pane-element d 'letter))
                   (define field (part pane '(letter field)))
-                  (focus! hl field) (type! hl "Dear all")
+                  (focus-on! hl field) (type! hl "Dear all")
                   (define b (element-absolute-bounds (dock-pane-element d 'notes)))
                   (drag! hl (dock-tab-element d 'letter) (+ (rect-x b) (/ (rect-w b) 2)) (+ (rect-y b) (rect-h b) -6))
                   (expect "said" (said el 'status) "Split off Letter")
@@ -138,7 +138,7 @@
          (check "Control, Shift and an arrow move a tab, and Delete closes it"
                 (lambda (hl el)
                   (define d (part el 'dock))
-                  (focus! hl (dock-tab-element d 'letter))
+                  (focus-on! hl (dock-tab-element d 'letter))
                   (headless-key! hl 'right #:mods '(control shift))
                   (expect "moved" (said el 'status) "Moved Letter")
                   (headless-key! hl 'delete)
@@ -152,7 +152,7 @@
                   (define (width id) (rect-w (element-bounds (dock-pane-element d id))))
                   (define before (+ (width 'files) (width 'letter) (width 'notes)))
                   (define files (width 'files))
-                  (focus! hl (car (dock-dividers d))) (headless-key! hl 'right)
+                  (focus-on! hl (car (dock-dividers d))) (headless-key! hl 'right)
                   (expect "wider" (width 'files) (+ files 10))
                   (expect "the same in all" (near? (+ (width 'files) (width 'letter) (width 'notes)) before) #t))))
         #:gaps (list (gap 159 "A menu of the tabs that do not fit") (gap 160 "Dragging a tab to a side that has no panel yet")

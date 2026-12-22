@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Views as data (layer 4; docs/DESIGN.md §11, C3; rally #127, #128): a view described by a tree of
-;; immutable values, which controls/data-view.rkt draws. Code that must not hold elements or
+;; immutable values, which controls/description-view.rkt draws. Code that must not hold elements or
 ;; procedures of the application (a confined extension, one in its own place) shows a view this way.
 ;;
 ;;   (column/data #:gap 8
@@ -20,8 +20,8 @@
 (provide
  (contract-out
   [plain-data? (-> any/c boolean?)]
-  [struct view-data ([kind symbol?] [key plain-data?] [properties (and/c hash? immutable? plain-data?)]
-                     [children (listof view-data?)])
+  [struct description ([kind symbol?] [key plain-data?] [properties (and/c hash? immutable? plain-data?)]
+                     [children (listof description?)])
     #:omit-constructor]
   [item (->* (plain-data? string?)
              (#:cells (listof string?) #:detail (or/c #f string?) #:icon (or/c #f symbol?) #:enabled? boolean?
@@ -58,7 +58,7 @@
 (define unset (string->uninterned-symbol "unset"))
 (define event-id/c (or/c #f symbol?))
 (define (describe kind key names given children)
-  (view-data kind key
+  (description kind key
              (for/hasheq ([n (in-list names)] [v (in-list given)] #:unless (eq? v unset)) (values n v))
              (filter values (flatten children))))
 
@@ -80,12 +80,12 @@
         (cond
           [content
            #`(begin
-               (provide (contract-out [name (->* () (plain-data? #:key plain-data? dom ... ...) view-data?)]))
+               (provide (contract-out [name (->* () (plain-data? #:key plain-data? dom ... ...) description?)]))
                (define (name [content unset] #:key [key #f] arg ... ...)
                  (describe 'kind key '(#,content prop ...) (list content id ...) '())))]
           [else
            #`(begin
-               (provide (contract-out [name (->* () (#:key plain-data? dom ... ...) #:rest (listof (or/c #f view-data? list?)) view-data?)]))
+               (provide (contract-out [name (->* () (#:key plain-data? dom ... ...) #:rest (listof (or/c #f description? list?)) description?)]))
                (define (name #:key [key #f] arg ... ... . children)
                  (describe 'kind key '(prop ...) (list id ...) children)))]))))
   #`(begin #,@(map constructor view-kinds)))

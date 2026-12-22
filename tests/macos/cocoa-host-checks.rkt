@@ -197,7 +197,7 @@
   (check-true (> (NSSize-width (NSRect-size f)) 0) "a frame on screen"))
 
 (test-case "what opens a menu says so: a menu button, expanded while its menu is open, and show-menu opens it (#196)"
-  (define bar (toolbar (list (bar-submenu "View" (menu-command "Zoom" void) (bar-submenu "More" (menu-command "Deep" void))))))
+  (define bar (toolbar (list (submenu "View" (menu-command "Zoom" void) (submenu "More" (menu-command "Deep" void))))))
   (define w4 (open-window (column bar) #:width 240 #:height 160 #:theme light-theme))
   (settle)
   (define v4 (view-of (native-window-handle w4)))
@@ -323,12 +323,12 @@
   (define (bar n)
     (menu-bar (bar-menu "File"
                         (menu-command "New Thing" (did 'new))
-                        (bar-submenu "Open Recent"
+                        (submenu "Open Recent"
                                      (menu-command (format "recent ~a" n) (did 'recent) #:shortcut '(meta #\1))
-                                     (bar-submenu "Older" (menu-command "oldest" (did 'oldest)))
+                                     (submenu "Older" (menu-command "oldest" (did 'oldest)))
                                      menu-separator
                                      (menu-command "Clear Recent" (did 'clear) #:enabled? (even? n)))
-                        (bar-submenu "Off" #:enabled? #f (menu-command "inside off" (did 'off) #:shortcut '(meta #\9))))
+                        (submenu "Off" #:enabled? #f (menu-command "inside off" (did 'off) #:shortcut '(meta #\9))))
               (bar-menu "Edit" (menu-command "Undo" (did 'undo) #:shortcut '(meta #\z)))))
   (set-menu-bar! (bar 0))
   (define before (menu-bar-items))

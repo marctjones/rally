@@ -43,7 +43,6 @@
 (define index/c exact-nonnegative-integer?)
 
 (provide
- kind/c align/c
  ;; Checked where they are made, by the structs' guards: a grid reads their fields for every cell it paints, and a
  ;; contract on each read cost two thirds of a frame (rally #110).
  (struct-out grid-range) (struct-out grid-selection) (struct-out cell-edit)

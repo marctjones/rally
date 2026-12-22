@@ -4,7 +4,7 @@
 ;; current-key-os. Headless.
 (require rackunit racket/list racket/match racket/runtime-path
          "../keys.rkt" "../signal.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../action.rkt" "../controls/simple.rkt"
-         "../controls/data-view.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" (only-in "../text-lib.rkt" editor-state-string) "../theme/default.rkt" "../host/headless.rkt")
+         "../controls/description-view.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" (only-in "../text-lib.rkt" editor-state-string) "../theme/default.rkt" "../host/headless.rkt")
 
 (define-runtime-path here ".")
 ;; the modifier a person holds for a shortcut on os

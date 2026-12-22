@@ -55,6 +55,8 @@
 ;;   (window-request-close! w)    closes it as the person does, for a program's own Close command
 ;;   (window-resize! w width height)   its content's size from now on; #f for one is what the content takes by itself
 ;;   (window-root w)  (window-close! w)  (window-closed? w)  (window-run-frame! w)
+;;   (focus! el)  (focus! el w)       el gets the keyboard focus, in the window it is in. Where it is in none yet, because
+;;                                    a signal was set just now that shows it, w is the window that is about to
 ;;   (window-placement w)             where w is, for #:placement; in a file with placement->datum and
 ;;                                    datum->placement (native/placement.rkt). Ask in #:on-close to open it there again
 ;;   (window-to-front! w)             in front of the program's others, with the keyboard
@@ -91,7 +93,7 @@
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
 (require racket/runtime-path racket/contract/base (for-syntax racket/base) "../menu-bar.rkt" (only-in "../private/element-author.rkt" element?)
          "../signal.rkt"
-         (only-in "../theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../system-look.rkt" system-look?) (only-in "../root.rkt" root? root-element root-edits root-add-key-hook! root-add-frame-hook! root-perform!) "native/driver.rkt" "native/test-backend.rkt"
+         (only-in "../theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../system-look.rkt" system-look?) (only-in "../root.rkt" root? root-focus! element-root-of root-element root-edits root-add-key-hook! root-add-frame-hook! root-perform!) "native/driver.rkt" "native/test-backend.rkt"
          (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-screens
                   backend-window-set-fullscreen! host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
                   host-screen-w host-screen-h host-screen-scale host-screen-work frame/c)
@@ -121,6 +123,7 @@
   [window-placement (-> any/c placement?)]
   [window-to-front! (-> any/c void?)]
   [window-root (-> any/c root?)]
+  [focus! (->* (element?) (any/c) any)]
   [window-content (-> any/c element?)]
   [window-menu-strip (-> any/c (or/c #f element?))]
   [window-close! (-> any/c any)]
@@ -284,6 +287,11 @@
   w)
 
 (define (window-root w) (native-window-root w))
+(define (focus! el [w #f])
+  (define r (if w (window-root w) (element-root-of el)))
+  (unless r
+    (raise-arguments-error 'focus! "the element is in no window yet; name the window that is about to show it" "element" el))
+  (root-focus! r el))
 (define (window-content w)
   (define f (hash-ref frames w #f))
   (if f (menu-bar-frame-content f) (root-element (native-window-root w))))

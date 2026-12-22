@@ -13,16 +13,16 @@
 ;; (toolbar (list save menu-separator close)). The button shows the action's icon, with its title as the
 ;; name and tooltip, or the title when it has no icon; an action that is on or off (#:checked?) is a toggle
 ;; that shows its state, and pressing it runs the action, which is what changes the state. A press leaves the focus
-;; where it is, so a toolbar's Copy copies from the text field the person is in. A submenu (bar-submenu,
-;; menu-submenu) in the list is a button with its title that opens its menu below it.
+;; where it is, so a toolbar's Copy copies from the text field the person is in. A submenu (submenu)
+;; in the list is a button with its title that opens its menu below it.
 ;;
 ;; What a bar has no room for goes in a menu behind a button at its end (elements/toolbar-panel.rkt).
 ;;
 ;; It accepts every keyword of a stack. The element style 'toolbar styles its band (part 'band: the
 ;; background and the line on its edge) and 'toolbar-separator the divider between groups.
 (require racket/contract/base racket/list "../gfx.rkt" "../private/element.rkt"
-         "../action.rkt" (only-in "../menu-bar.rkt" menu-separator? menu-label-text bar-submenu*? bar-submenu*-label bar-submenu*-items
-                                   bar-submenu*-enabled?)
+         "../action.rkt" (only-in "../menu-bar.rkt" menu-separator? menu-label-text submenu*? submenu*-label submenu*-items
+                                   submenu*-enabled?)
          (only-in "../root.rkt" element-root-of root-open-overlay!) (only-in "menu.rkt" menu)
          "../signal.rkt" "../words.rkt" "../elements/image.rkt" "../elements/button.rkt" "../elements/toolbar-panel.rkt" "icon-button.rkt" "base.rkt")
 (provide toolbar
@@ -46,7 +46,7 @@
       (define made
         (for/list ([k (in-list (flatten kids))] #:when k)
           (cond [(action? k) (cons (action-button k) k)]
-                [(bar-submenu*? k) (cons (submenu-button k) k)]
+                [(submenu*? k) (cons (submenu-button k) k)]
                 [(menu-separator? k)
                  (cons (toolbar-separator #:orientation (if (eq? axis 'horizontal) 'vertical 'horizontal)) 'separator)]
                 [else (cons k #f)])))
@@ -75,10 +75,10 @@
   b)
 ;; A submenu's button: its title.
 (define (submenu-button s)
-  (menu-button (lambda () (bar-submenu*-items s))
+  (menu-button (lambda () (submenu*-items s))
                (lambda (open! open?)
-                 (button (menu-label-text (bar-submenu*-label s)) #:action open! #:style-class 'subtle #:min-width 0
-                         #:enabled? (bar-submenu*-enabled? s) #:has-popup? #t #:expanded? open?))))
+                 (button (menu-label-text (submenu*-label s)) #:action open! #:style-class 'subtle #:min-width 0
+                         #:enabled? (submenu*-enabled? s) #:has-popup? #t #:expanded? open?))))
 ;; An action's button. A check item's state is the action's alone: given as a signal, so that a press never
 ;; turns the button on by itself, only the action's own change does.
 (define (action-button a)

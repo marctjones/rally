@@ -90,7 +90,7 @@
 
 (test-case "a submenu of one that is past the edge is a popup too, and closing takes both"
   (define picked #f)
-  (define t (column #:grow 1 #:context-menu (list (menu-submenu "More" (menu-item "Deep" (lambda () (set! picked #t)))) (menu-item "Copy" void)) (text "x")))
+  (define t (column #:grow 1 #:context-menu (list (submenu "More" (action 'deep "Deep" #:run (lambda () (set! picked #t)))) (menu-item "Copy" void)) (text "x")))
   (define-values (b ctl nw h) (fixture t))
   (click! b ctl h 190 90 'right)
   (define at (bounds-of (overlay-of nw)))

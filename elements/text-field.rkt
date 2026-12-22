@@ -58,7 +58,7 @@
                        [struct invalid ([message string?])]
                        [parse-with (-> (-> string? any/c) string? (-> string? any/c))]
                        [text-field-select-all! (-> text-field? any)]
-                       [draw-text-input*
+                       [draw-text-input!
                         (->* (gfx? real? real? string? (or/c #f (>=/c 0)) exact-nonnegative-integer? exact-nonnegative-integer?
                                    exact-nonnegative-integer? hash? hash? hash?)
                              (#:placeholder string? #:focused? any/c
@@ -100,7 +100,7 @@
         [else (if (text-layout-rtl? l) spare 0)]))
 
 ;; The scroll that shows the caret in inner-w, moving as little as it can from scroll; #f when the line fits. For
-;; any element that draws a line of text with draw-text-input* (a grid's cell editor).
+;; any element that draws a line of text with draw-text-input! (a grid's cell editor).
 (define (text-input-scroll s font scroll caret inner-w [affinity 'after])
   (define l (lay s font))
   (define hidden (- (text-layout-width l) inner-w))
@@ -118,12 +118,12 @@
 ;; scroll: text-input-scroll's. affinity: the caret's side (text-layout.rkt).
 ;; marked: (cons a b), the characters of s that are an input method's composition, underlined.
 ;; -> the caret's rectangle, in the element's coordinates.
-(define (draw-text-input* g w h s scroll from to caret look sel-look ph-look
+(define (draw-text-input! g w h s scroll from to caret look sel-look ph-look
                           #:placeholder [placeholder ""] #:focused? [focused? #f] #:marked [marked #f] #:affinity [affinity 'after])
   (define box-height (look-ref look 'control-height 22))
   (define font (look-ref look 'font)) (define ink (look-ref look 'foreground))
   (define by (floor (/ (- h box-height) 2)))
-  (draw-box* g 0 by w box-height look)
+  (draw-box! g 0 by w box-height look)
   (define inner-x box-pad-x) (define inner-w (max 0 (- w (* 2 box-pad-x))))
   (define selected? (and focused? (< from to)))
   (define l (if selected? (lay s font ink from to (or (look-ref sel-look 'foreground) ink)) (lay s font ink)))
@@ -150,7 +150,7 @@
   (define caret-x (floor (+ tx (rect-x (text-layout-caret l caret affinity)))))
   (when (and focused? (= from to))
     (fill-rect! g ink caret-x (+ by 4) 1 (- box-height 8)))
-  (when focused? (draw-focus-ring* g 0 by w box-height look))
+  (when focused? (draw-focus-ring! g 0 by w box-height look))
   (rect caret-x (+ by 4) 1 (- box-height 8)))
 
 ;; Left or Right without a modifier but Shift, for any element that edits a line of text: the next state and the
@@ -646,11 +646,11 @@
                  (define shown (string-append (substring s 0 from) (shown-text el t) (substring s to)))
                  (define caret (+ from (min cs (string-length t))))
                  (define scroll (text-input-scroll shown (font el) (scroll-of el) caret (inner-w el) 'before))
-                 (draw-text-input* g w h shown scroll caret caret caret
+                 (draw-text-input! g w h shown scroll caret caret caret
                                    (element-look el) (element-look el 'selection) (element-look el 'placeholder)
                                    #:focused? focused? #:affinity 'before #:marked (cons from (+ from (string-length t))))]
                 [else
-                 (draw-text-input* g w h (shown-text el (field-text st)) (scroll-of el) from to (field-caret st)
+                 (draw-text-input! g w h (shown-text el (field-text st)) (scroll-of el) from to (field-caret st)
                                    (element-look el) (element-look el 'selection) (element-look el 'placeholder)
                                    #:placeholder (property el 'placeholder) #:focused? focused? #:affinity (affinity-of el))]))
             (hash-set! (element-data el) 'selection-drawn? (and focused? (not c) (< from to)))

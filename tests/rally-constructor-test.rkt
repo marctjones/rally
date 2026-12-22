@@ -2,13 +2,13 @@
 ;; Constructors and their contracts (private/constructor.rkt, rally #34): every element's and control's procedure carries a
 ;; contract that lists its keywords, each with its property's contract, and refuses what the contract refuses.
 (require rackunit racket/contract/base racket/list racket/set
-         "../private/element-author.rkt" "../property.rkt" "../signal.rkt" "../layout.rkt" "../item-source.rkt" "../view-data.rkt" "../dock-layout.rkt"
+         "../private/element-author.rkt" "../property.rkt" "../signal.rkt" "../layout.rkt" "../item-source.rkt" "../describe.rkt" "../dock-layout.rkt"
          (only-in "../private/constructor.rkt" property-keyword) "../controls/base.rkt"
          "../elements/text.rkt" "../elements/image.rkt" "../elements/button.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt"
          "../elements/scroll-area.rkt" "../elements/split-pane.rkt" "../elements/popup.rkt" "../elements/list-view.rkt"
          "../elements/grid-view.rkt" "../elements/signal-view.rkt" "../elements/dock.rkt" "../elements/menu-strip.rkt"
          "../controls/simple.rkt" "../controls/text-area.rkt" "../controls/choice.rkt" "../controls/icon-button.rkt" "../controls/toolbar.rkt" "../controls/tabs.rkt"
-         "../controls/tree.rkt" "../controls/data-grid.rkt" "../controls/data-view.rkt" "../controls/task-view.rkt" "../controls/place-view.rkt")
+         "../controls/tree.rkt" "../controls/data-grid.rkt" "../controls/description-view.rkt" "../controls/task-view.rkt" "../controls/place-view.rkt")
 
 (define-element dial
   #:properties (properties [value 0.0 paint #:contract (real-in 0 1)] [on-change #f #:contract (or/c #f (takes/c (-> real? any)))]))
@@ -27,7 +27,7 @@
         (cons checkbox (lambda (f) (f "a" #:checked? #t))) (cons choice (lambda (f) (f '("a" "b") #:selection 1)))
         (cons icon-button (lambda (f) (f 'folder #:name "Open"))) (cons toolbar (lambda (f) (f (button "a") 'separator)))
         (cons tabs (lambda (f) (f (list (tab "a" (text "a"))) #:name "Pages"))) (cons tree (lambda (f) (f '(1) (lambda (v) '()))))
-        (cons data-grid (lambda (f) (f #:cell-bar? #f #:grow 1))) (cons data-view (lambda (f) (f (text/data "a"))))
+        (cons data-grid (lambda (f) (f #:cell-bar? #f #:grow 1))) (cons description-view (lambda (f) (f (text/data "a"))))
         (cons task-view (lambda (f) (f (signal 1) add1 #:pending (lambda () (text "")) #:done (lambda (v) (text "")) #:failed (lambda (e) (text "")))))))
 
 (define (~a* v) (format "~a" v))

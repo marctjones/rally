@@ -286,9 +286,9 @@
      (define a (parse-color accent))
      (define (step k) (hash-ref fluent-accent-steps k))
      (hasheq 'base a
-             'dark1 (shade a (- (step 'dark1step))) 'dark2 (shade a (- (step 'dark2step)))
-             'dark3 (shade a (- (step 'dark3step))) 'light1 (shade a (step 'light1step))
-             'light2 (shade a (step 'light2step)) 'light3 (shade a (step 'light3step)))]))
+             'dark1 (color-shade a (- (step 'dark1step))) 'dark2 (color-shade a (- (step 'dark2step)))
+             'dark3 (color-shade a (- (step 'dark3step))) 'light1 (color-shade a (step 'light1step))
+             'light2 (color-shade a (step 'light2step)) 'light3 (color-shade a (step 'light3step)))]))
 
 ;; Every palette token of a light or dark scheme, opaque, on the window's ground.
 (define (fluent-colors scheme accent)
@@ -296,14 +296,14 @@
   (define shades (accent-shades accent))
   (define ground (parse-color (hash-ref pal 'solid-background-fill-color-base)))
   (define tokens
-    (for/fold ([h (for/hasheq ([(k v) (in-hash pal)]) (values k (over (parse-color v) ground)))])
+    (for/fold ([h (for/hasheq ([(k v) (in-hash pal)]) (values k (color-over (parse-color v) ground)))])
               ([(k v) (in-hash (hash-ref fluent-accent-tokens scheme))])
       (define c (parse-color (hash-ref shades (car v))))
-      (hash-set h k (over (make-object color% (send c red) (send c green) (send c blue) (cadr v)) ground))))
+      (hash-set h k (color-over (make-object color% (send c red) (send c green) (send c blue) (cadr v)) ground))))
   (define roles
     (for/hasheq ([r (in-list semantic)]) (values (car r) (hash-ref tokens (cadr r)))))
   (for/fold ([h (hash-union tokens roles)])
-            ([(k v) (in-hash (hasheq 'selection (shade-until (over (hash-ref shades (if (eq? scheme 'light) 'light3 'dark2)) ground)
+            ([(k v) (in-hash (hasheq 'selection (shade-until (color-over (hash-ref shades (if (eq? scheme 'light) 'light3 'dark2)) ground)
                                                              (if (eq? scheme 'light) 0.02 -0.02)
                                                              (lambda (c) (readable? (hash-ref tokens 'text-fill-color-primary) c)))
                                      'on-selection (hash-ref tokens 'text-fill-color-primary)
@@ -312,7 +312,7 @@
 
 ;; c, made lighter or darker by dl at a time until ok? is true of it; c as it is when it never is.
 (define (shade-until c dl ok?)
-  (or (for/first ([i (in-range 51)] #:do [(define s (if (zero? i) c (shade c (* i dl))))] #:when (ok? s)) s) c))
+  (or (for/first ([i (in-range 51)] #:do [(define s (if (zero? i) c (color-shade c (* i dl))))] #:when (ok? s)) s) c))
 (define (readable? text ground) (>= (contrast-ratio text ground) 4.5))
 
 (define (hash-union a b) (for/fold ([a a]) ([(k v) (in-hash b)]) (hash-set a k v)))

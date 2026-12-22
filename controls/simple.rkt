@@ -13,23 +13,23 @@
 ;; #:tooltip, #:style-class, #:grow ...). The element styles 'checkbox, 'switch and 'radio-button style them.
 (require racket/contract/base "../geom.rkt" "../gfx.rkt" "../signal.rkt" "../layout.rkt" "../private/element.rkt" "../elements/text.rkt"
          "../elements/button.rkt" "../elements/image.rkt" "../moving.rkt" "base.rkt")
-(provide text text-type text? draw-text*
-         button button? checkbox switch radio-group draw-focus-ring* draw-box*
+(provide text text-type text? draw-text!
+         button button? checkbox switch radio-group draw-focus-ring! draw-box!
          (contract-out
           [checkbox? (-> any/c boolean?)]
           [switch? (-> any/c boolean?)]
           [radio-group? (-> any/c boolean?)]
           [radio-group-selection (-> radio-group? (or/c #f exact-nonnegative-integer?))]
-          [draw-switch-mark (-> gfx? real? real? (and/c hash? immutable?) #:on real? #:from-end? any/c any)]
-          [draw-radio-mark (-> gfx? real? real? (and/c hash? immutable?) #:checked? any/c any)]
-          [draw-check-mark (-> gfx? real? real? (and/c hash? immutable?) #:checked? any/c any)]))
+          [draw-switch-mark! (-> gfx? real? real? (and/c hash? immutable?) #:on real? #:from-end? any/c any)]
+          [draw-radio-mark! (-> gfx? real? real? (and/c hash? immutable?) #:checked? any/c any)]
+          [draw-check-mark! (-> gfx? real? real? (and/c hash? immutable?) #:checked? any/c any)]))
 
 ;; ---- checkbox -------------------------------------------------------------------------------------
 
 ;; The checkbox's mark: its box, and the check when the checkbox is checked. Drawn in the checkbox's
 ;; 'box part, whose rules see the checkbox's states.
-(define (draw-check-mark g w h look #:checked? checked?)
-  (draw-box* g 0 0 w h look)
+(define (draw-check-mark! g w h look #:checked? checked?)
+  (draw-box! g 0 0 w h look)
   (when checked?
     (define ink (look-ref look 'foreground))
     (gfx-set-smoothing! g 'smoothed)
@@ -51,16 +51,16 @@
   (control-procedure 'checkbox button-type '()
     (lambda (opts pass content)
       (toggle pass 'checkbox
-              (lambda (g w h look el mark) (draw-check-mark g w h look #:checked? (property el 'checked?))) content))))
+              (lambda (g w h look el mark) (draw-check-mark! g w h look #:checked? (property el 'checked?))) content))))
 (define checkbox? (styled? 'checkbox))
 
 ;; ---- switch ---------------------------------------------------------------------------------------
 
 ;; A pill with a knob: on says how far the knob is from the start, where it is off (0), to the end (1), or a little
 ;; past them, where a transition's curve goes.
-(define (draw-switch-mark g w h look #:on on #:from-end? from-end?)
+(define (draw-switch-mark! g w h look #:on on #:from-end? from-end?)
   (define r (/ h 2))
-  (draw-box* g 0 0 w h (hash-set look 'radius r))
+  (draw-box! g 0 0 w h (hash-set look 'radius r))
   (define d (- h 8))
   (gfx-set-smoothing! g 'smoothed)   ; on its way the knob is between two pixels
   (fill-rounded-rect! g (look-ref look 'foreground) (+ 4 (* (if from-end? (- 1 on) on) (- w h))) 4 d d (/ d 2))
@@ -70,14 +70,14 @@
     (lambda (opts pass content)
       (toggle pass 'switch #:aspect 2
               (lambda (g w h look el mark)
-                (draw-switch-mark g w h look #:on (motion-value el 'position (if (property el 'checked?) 1 0) #:part 'box #:draws mark)
+                (draw-switch-mark! g w h look #:on (motion-value el 'position (if (property el 'checked?) 1 0) #:part 'box #:draws mark)
                                   #:from-end? (eq? (property el 'direction) 'rtl))) content))))
 (define switch? (styled? 'switch))
 
 ;; ---- radio buttons --------------------------------------------------------------------------------
 
-(define (draw-radio-mark g w h look #:checked? checked?)
-  (draw-box* g 0 0 w h (hash-set look 'radius (/ w 2)))
+(define (draw-radio-mark! g w h look #:checked? checked?)
+  (draw-box! g 0 0 w h (hash-set look 'radius (/ w 2)))
   (when checked? (fill-rounded-rect! g (look-ref look 'foreground) 4 4 (- w 8) (- h 8) (/ (- w 8) 2))))
 
 ;; Calls a button's constructor with these two more keywords.
@@ -105,7 +105,7 @@
                  (toggle (passing-with #:checked? (signal-map (lambda (s) (eqv? s i)) current)
                                       #:on-change (lambda (on?) (choose! i on?)))
                          'radio-button
-                         (lambda (g w h look el mark) (draw-radio-mark g w h look #:checked? (property el 'checked?))) c))))
+                         (lambda (g w h look el mark) (draw-radio-mark! g w h look #:checked? (property el 'checked?))) c))))
       (hash-set! (element-data el) 'radio-selection current)
       (unless (signal? given) (own-signal! el 'selection current))
       el)))

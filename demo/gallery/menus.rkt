@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of what opens over a window: menus with submenus, and popups.
 (require racket/contract/base racket/list
-         "page.rkt" "../../main.rkt" (only-in "../../test.rkt" headless-click! headless-frame! headless-key! headless-move! headless-right-click! headless-root headless-tick! light-theme make-headless root-element root-focus! root-focused root-overlays) "../../draw.rkt" "../../element.rkt" "../../elements/menu-strip.rkt")
+         "page.rkt" "../../main.rkt" (only-in "../../test.rkt" headless-click! headless-frame! headless-key! headless-move! headless-right-click! headless-root headless-tick! light-theme make-headless root-element root-focus! root-focused root-overlays) "../../draw.rkt" "../../element.rkt" "../../elements/menu-strip.rkt" (only-in "../../controls/menu.rkt" menu-highlight))
 (provide (contract-out [menu-pages (listof page?)]))
 
 (define (open-menus hl) (filter menu? (root-overlays (headless-root hl))))
@@ -20,7 +20,7 @@
   (define sizes (for/list ([s '("Small" "Medium" "Large")])
                   (action (string->symbol s) s #:checked? (signal-map (lambda (v) (equal? v s)) size)
                           #:run (lambda () (signal-set! size s) (signal-set! last-run s)))))
-  (define more (bar-submenu "&More" (bar-submenu "&Size" sizes) (action 'about-note "&About" #:run (did "About"))))
+  (define more (submenu "&More" (submenu "&Size" sizes) (action 'about-note "&About" #:run (did "About"))))
   (define entries (list cut copy paste menu-separator show-grid more))
   (define open? (signal #f))
     (column #:gap 12 #:padding 4 #:grow 1 #:align 'start
@@ -36,12 +36,12 @@
 (define (right-click! hl el) (define-values (x y) (middle el)) (headless-right-click! hl x y) (headless-frame! hl))
 ;; A window with a drawn menu bar, as on Windows and Linux: the bar is of the window, not of a page. ran is a box.
 (define (barred-window ran)
-  (define (cmd title) (menu-command title (lambda () (set-box! ran title))))
+  (define (cmd title) (action 'ran title #:run (lambda () (set-box! ran title))))
   (define field (text-field "" #:name "Text"))
   (define hl (make-headless (menu-bar-frame (column field) #:os 'windows
                                             #:bar (menu-bar (bar-menu "&Edit" (cmd "Cu&t") (cmd "&Copy")) (bar-menu "&View" (cmd "&Grid"))))
                             #:width 400 #:height 300 #:theme light-theme))
-  (focus! hl field)
+  (focus-on! hl field)
   (values hl (findf menu-strip? (element-descendants (root-element (headless-root hl)))) field))
 
 (define menus
@@ -57,7 +57,7 @@
         (list
          (check "the keyboard goes into a submenu of a submenu and runs its command"
                 (lambda (hl el)
-                  (focus! hl (part el 'opener)) (headless-key! hl 'enter)
+                  (focus-on! hl (part el 'opener)) (headless-key! hl 'enter)
                   (expect "open" (length (open-menus hl)) 1)
                   (headless-key! hl 'end) (headless-key! hl 'right) (headless-key! hl 'right)
                   (expect "three menus" (length (open-menus hl)) 3)
@@ -66,7 +66,7 @@
                   (expect "all closed" (open-menus hl) '())))
          (check "Left and Escape come back out"
                 (lambda (hl el)
-                  (focus! hl (part el 'opener)) (headless-key! hl 'enter)
+                  (focus-on! hl (part el 'opener)) (headless-key! hl 'enter)
                   (headless-key! hl 'end) (headless-key! hl 'right) (headless-key! hl 'left)
                   (headless-key! hl 'escape)
                   (expect "closed" (open-menus hl) '())
@@ -193,7 +193,7 @@
          (check "suggestions open as you type, the focus stays in the field, and Down and Return choose"
                 (lambda (hl el)
                   (define field (combo-box-text-field (part el 'city)))
-                  (focus! hl field) (type! hl "new y")
+                  (focus-on! hl field) (type! hl "new y")
                   (expect "open" (length (overlay-rects hl)) 1)
                   (expect "the focus" (root-focused (headless-root hl)) field)
                   (headless-key! hl 'down) (headless-key! hl 'enter)
@@ -201,7 +201,7 @@
                   (expect "closed" (overlay-rects hl) '())))
          (check "a press elsewhere closes the suggestions and still does what it does"
                 (lambda (hl el)
-                  (focus! hl (combo-box-text-field (part el 'city))) (type! hl "l")
+                  (focus-on! hl (combo-box-text-field (part el 'city))) (type! hl "l")
                   (click! hl (part el 'form))
                   (expect "one is open" (length (overlay-rects hl)) 1)
                   (expect "the focus is in the form" (property (root-focused (headless-root hl)) 'name) "Your name")
@@ -209,7 +209,7 @@
          (check "a combo box takes a size that is not in its list, and its button shows them all"
                 (lambda (hl el)
                   (define c (part el 'size)) (define field (combo-box-text-field c))
-                  (focus! hl field) (text-field-select-all! field) (type! hl "13") (headless-key! hl 'enter)
+                  (focus-on! hl field) (text-field-select-all! field) (type! hl "13") (headless-key! hl 'enter)
                   (expect "typed" (said el 'said-typed) "City: none. Size: 13")
                   (click! hl (findf button? (element-descendants c)))
                   (expect "open" (combo-box-open? c) #t)

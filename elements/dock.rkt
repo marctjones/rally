@@ -34,7 +34,7 @@
 (require racket/contract/base racket/list racket/match racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt"
          "../semantics.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" "../behavior.rkt" (only-in "../drag.rkt" drag drag-data drag-data-value drop-event-data drop-event-x drop-event-y [drop-target make-drop-target]) "../icon.rkt" "../dock-layout.rkt"
          "../private/dock-geometry.rkt" (only-in "../look.rkt" text-size) "../controls/base.rkt"
-         (only-in "split-pane.rkt" draw-split-pane*))
+         (only-in "split-pane.rkt" draw-split-pane!))
 (provide dock dock-type dock-tab dock-tab-type
          (contract-out
           [dock? (-> any/c boolean?)]
@@ -62,8 +62,8 @@
 
 (define (select! t)
   (define d (dock-of t))
-  (unless (tab-selected? t) (report! d (select-edit (pane-of t)))))
-(define (close! t) (when (property t 'closable?) (report! (dock-of t) (close-edit (pane-of t)))))
+  (unless (tab-selected? t) (report! d (dock-select-edit (pane-of t)))))
+(define (close! t) (when (property t 'closable?) (report! (dock-of t) (dock-close-edit (pane-of t)))))
 (define (focus! el) (let ([r (element-root-of el)]) (when r (root-focus! r el))))
 
 ;; ---- tabs -------------------------------------------------------------------------------------------
@@ -102,7 +102,7 @@
   (when icon
     (draw-icon! g icon (if (rtl? t) (- w pad icon-size) pad) (floor (/ (- h icon-size) 2)) icon-size ink
                 #:direction (property t 'direction)))
-  (draw-text-in g (property t 'title) (if (rtl? t) after before) 0 (max 0 (- w before after)) h look)
+  (draw-text-in! g (property t 'title) (if (rtl? t) after before) 0 (max 0 (- w before after)) h look)
   (when (and (property t 'closable?) (or selected? hover?))
     (define c (close-rect t))
     (define over (and (data t 'over-close?) (look-ref (element-look t 'close-hover) 'background)))
@@ -110,7 +110,7 @@
     (draw-icon! g 'dismiss (+ (rect-x c) 2) (+ (rect-y c) 2) (- close-size 4) ink))
   (define mark (and selected? (look-ref (element-look t 'indicator) 'background)))
   (when mark (fill-rounded-rect! g mark pad (- h 3) (max 0 (- w (* 2 pad))) 3 1.5))
-  (when (focused? t) (draw-focus-ring* g 4 4 (- w 8) (- h 8) look)))
+  (when (focused? t) (draw-focus-ring! g 4 4 (- w 8) (- h 8) look)))
 
 (define (strip-tabs t) (element-children (element-parent t)))
 ;; Shows a tab's pane; the tab takes the focus, unless the application kept its layout.
@@ -121,7 +121,7 @@
   (define d (dock-of t)) (define tabs (strip-tabs t))
   (define to (+ (index-of tabs t eq?) by))
   (when (< -1 to (length tabs))
-    (report! d (move-tab-edit (pane-of t) (dock-find (layout-of d) (pane-of t)) to))))
+    (report! d (dock-move-tab-edit (pane-of t) (dock-find (layout-of d) (pane-of t)) to))))
 
 (define (tab-key t e)
   (define tabs (strip-tabs t))
@@ -236,7 +236,7 @@
 ;; A tab group's strip: its tabs at their natural widths, narrower when they do not all fit, and
 ;; scrolled by the wheel, or to show the selected tab, when even the narrowest do not.
 (define (strip-layout s c)
-  (define w (bc-max-w c)) (define h (bc-max-h c))
+  (define w (constraints-max-w c)) (define h (constraints-max-h c))
   (define tabs (element-children s))
   (define natural (map (lambda (t) (size-w (intrinsic-size t))) tabs))
   (define total (apply + natural))
@@ -281,7 +281,7 @@
 ;; Around a pane's element: clips it, names it by its tab, and remembers which of its elements had the
 ;; focus. The dock's 'here is the pane with the focus in it, so moving about inside one reports nothing.
 (define (pane-layout p c)
-  (define s (size (bc-max-w c) (bc-max-h c)))
+  (define s (size (constraints-max-w c) (constraints-max-h c)))
   (for ([k (in-list (element-children p))])
     (layout-child! k (tight (size-w s) (size-h s))) (place-child! k 0 0))
   s)
@@ -372,7 +372,7 @@
 (define-element dock-divider
   #:properties (append look-properties (properties [spot #f paint accessibility #:contract (or/c #f divider-spot?)]))
   #:paint (lambda (v g w h)
-            (draw-split-pane* g (rect 0 0 w h) (element-look v) #:focused? (focused? v)
+            (draw-split-pane! g (rect 0 0 w h) (element-look v) #:focused? (focused? v)
                               #:horizontal? (eq? (divider-spot-axis (property v 'spot)) 'horizontal)))
   #:on-event divider-event
   #:cursor (lambda (v x y) (if (eq? (divider-spot-axis (property v 'spot)) 'horizontal) 'col-resize 'row-resize))
@@ -427,8 +427,8 @@
 (define (strip-height d) (+ (look-ref (element-look d) 'control-height 24) 4))
 
 (define (dock-layout! d c)
-  (define w (if (infinite? (bc-max-w c)) 600 (bc-max-w c)))
-  (define h (if (infinite? (bc-max-h c)) 400 (bc-max-h c)))
+  (define w (if (infinite? (constraints-max-w c)) 600 (constraints-max-w c)))
+  (define h (if (infinite? (constraints-max-h c)) 400 (constraints-max-h c)))
   (for ([k (in-list '(tabs panes strips dividers))]) (unless (data d k) (data! d k (make-hash))))
   (define l (layout-of d))
   (define spots (dock-arrange l w h #:strip (strip-height d) #:direction (property d 'direction)))

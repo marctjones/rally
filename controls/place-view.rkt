@@ -3,7 +3,7 @@
 ;;
 ;;   (place-view ch #:grow 1)
 ;;
-;; The other place puts descriptions (view-data.rkt) on its end of the channel; each takes the last
+;; The other place puts descriptions (describe.rkt) on its end of the channel; each takes the last
 ;; one's place. What happens in the view goes back as view-events:
 ;;
 ;;   (define (main ch)                                 ; in the other place
@@ -18,8 +18,8 @@
 ;; The channel is read while the view is in a root (subscribe.rkt). Out of one, descriptions wait on the
 ;; channel; the last of them is drawn when the view is back.
 (require racket/contract/base racket/place
-         "../private/element-author.rkt" (only-in "../private/element.rkt" own-signal!) "../signal.rkt" "../invoker.rkt" "../subscribe.rkt" "../view-data.rkt" "../private/view-kinds.rkt"
-         "../elements/signal-view.rkt" "base.rkt" "data-view.rkt")
+         "../private/element-author.rkt" (only-in "../private/element.rkt" own-signal!) "../signal.rkt" "../invoker.rkt" "../subscribe.rkt" "../describe.rkt" "../private/view-kinds.rkt"
+         "../elements/signal-view.rkt" "base.rkt" "description-view.rkt")
 (provide place-view)
 
 (define place-view
@@ -28,7 +28,7 @@
       (unless (place-channel? ch) (raise-argument-error 'place-view "place-channel?" ch))
       (define described (signal (column/data)))
       (define (take! v) (signal-set! described (check-view v)))
-      (define el (pass data-view #:on-event (lambda (e) (place-channel-put ch e)) described))
+      (define el (pass description-view #:on-event (lambda (e) (place-channel-put ch e)) described))
       (own-signal! el 'described described)   ; made again, it shows the last one: the place does not send it twice
       (subscribe! el
                   (wrap-evt ch (lambda (v) (cons v (waiting-on ch))))

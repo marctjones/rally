@@ -18,11 +18,11 @@
 ;; its second child.
 ;;
 ;; Edits, each a dock-edit:
-;;   (move-tab-edit pane path index)   the pane into the tab group at path, before its index-th other tab
-;;   (split-edit pane path edge)       the pane into a new tab group at an edge of the node at path
-;;   (resize-edit path weights)        new weights for the split at path
-;;   (resize-side-edit side size)      a new size for a side panel
-;;   (close-edit pane)  (select-edit pane)
+;;   (dock-move-tab-edit pane path index)   the pane into the tab group at path, before its index-th other tab
+;;   (dock-split-edit pane path edge)       the pane into a new tab group at an edge of the node at path
+;;   (dock-resize-edit path weights)        new weights for the split at path
+;;   (dock-resize-side-edit side size)      a new size for a side panel
+;;   (dock-close-edit pane)  (dock-select-edit pane)
 ;;
 ;; (dock-apply layout edit) reads an edit's paths in the layout it is given. An edit that names a pane
 ;; or a node the layout does not have changes nothing: a stale edit is harmless. After a move, a split
@@ -71,12 +71,12 @@
   [dock-selected? (-> dock-layout? any/c boolean?)]
   ;; edits
   [dock-edit? (-> any/c boolean?)]
-  [struct move-tab-edit ([pane pane-id/c] [path dock-path/c] [index index/c])]
-  [struct split-edit ([pane pane-id/c] [path dock-path/c] [edge edge/c])]
-  [struct resize-edit ([path dock-path/c] [weights (listof weight/c)])]
-  [struct resize-side-edit ([side side/c] [size weight/c])]
-  [struct close-edit ([pane pane-id/c])]
-  [struct select-edit ([pane pane-id/c])]
+  [struct dock-move-tab-edit ([pane pane-id/c] [path dock-path/c] [index index/c])]
+  [struct dock-split-edit ([pane pane-id/c] [path dock-path/c] [edge edge/c])]
+  [struct dock-resize-edit ([path dock-path/c] [weights (listof weight/c)])]
+  [struct dock-resize-side-edit ([side side/c] [size weight/c])]
+  [struct dock-close-edit ([pane pane-id/c])]
+  [struct dock-select-edit ([pane pane-id/c])]
   [dock-apply (-> dock-layout? dock-edit? dock-layout?)]
   ;; changes an application makes itself
   [dock-insert (->* (dock-layout? pane-id/c) (dock-path/c #:index (or/c #f index/c)) dock-layout?)]
@@ -219,36 +219,36 @@
 ;; ---- edits ------------------------------------------------------------------------------------------
 
 (struct dock-edit () #:transparent)
-(struct move-tab-edit dock-edit (pane path index) #:transparent)
-(struct split-edit dock-edit (pane path edge) #:transparent)
-(struct resize-edit dock-edit (path weights) #:transparent)
-(struct resize-side-edit dock-edit (side size) #:transparent)
-(struct close-edit dock-edit (pane) #:transparent)
-(struct select-edit dock-edit (pane) #:transparent)
+(struct dock-move-tab-edit dock-edit (pane path index) #:transparent)
+(struct dock-split-edit dock-edit (pane path edge) #:transparent)
+(struct dock-resize-edit dock-edit (path weights) #:transparent)
+(struct dock-resize-side-edit dock-edit (side size) #:transparent)
+(struct dock-close-edit dock-edit (pane) #:transparent)
+(struct dock-select-edit dock-edit (pane) #:transparent)
 
 (define (dock-apply l e)
   (match e
-    [(move-tab-edit pane path index)
+    [(dock-move-tab-edit pane path index)
      #:when (and (dock-find l pane) (dock-tabs? (dock-node-at l path)))
      (tidy (put (remove-pane l pane) pane path index))]
-    [(split-edit pane path edge)
+    [(dock-split-edit pane path edge)
      #:when (and (dock-find l pane) (dock-node-at l path))
      (define new (tabs-of (list pane) pane))
      (define axis (if (memq edge '(start end)) 'horizontal 'vertical))
      (define (split n) (dock-split axis (if (memq edge '(start top)) (list new n) (list n new))))
      ;; the pane leaves first, with the shape kept, so path still names what it named
      (tidy (open-part (update-node (remove-pane l pane) path split) (car path)))]
-    [(resize-edit path weights)
+    [(dock-resize-edit path weights)
      #:when (match (dock-node-at l path)
               [(split-struct _ children _) (= (length weights) (length children))]
               [_ #f])
      (update-node l path (lambda (s) (split-of (dock-split-axis s) (dock-split-children s) weights)))]
-    [(resize-side-edit side size)
+    [(dock-resize-side-edit side size)
      (update-side l side (lambda (s) (side-of side (dock-side-content s) size (dock-side-open? s))))]
-    [(close-edit pane)
+    [(dock-close-edit pane)
      #:when (dock-find l pane)
      (tidy (remove-pane l pane))]
-    [(select-edit pane)
+    [(dock-select-edit pane)
      #:when (dock-find l pane)
      (define path (dock-find l pane))
      (open-part (update-node l path (lambda (g) (tabs-of (dock-tabs-panes g) pane))) (car path))]
@@ -273,6 +273,6 @@
 ;; where. One already in the layout is selected where it is.
 (define (dock-insert l pane [path (dock-first-group l 'center)] #:index [index #f])
   (define group (dock-node-at l path))
-  (cond [(dock-find l pane) (dock-apply l (select-edit pane))]
+  (cond [(dock-find l pane) (dock-apply l (dock-select-edit pane))]
         [(dock-tabs? group) (put l pane path (or index (length (dock-tabs-panes group))))]
         [else (raise-arguments-error 'dock-insert "no tab group at that path" "path" path "layout" l)]))

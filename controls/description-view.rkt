@@ -1,9 +1,9 @@
 #lang racket/base
-;; data-view (layer 4; docs/DESIGN.md §11, C3; rally #127, #128): draws a view described as data
-;; (view-data.rkt) and reports what happens in it as data.
+;; description-view (layer 4; docs/DESIGN.md §11, C3; rally #127, #128): draws a view described as data
+;; (describe.rkt) and reports what happens in it as data.
 ;;
 ;;   (define described (signal (column/data (button/data "Save" #:action 'save))))
-;;   (data-view described #:on-event (lambda (e) (match e [(view-event 'save _ _) (save!)])))
+;;   (description-view described #:on-event (lambda (e) (match e [(view-event 'save _ _) (save!)])))
 ;;
 ;; Setting the signal to another description changes the elements made for the last one, matched by
 ;; key, or by order for those without, so focus, a caret and a scroll position stay. A description, or a part of
@@ -26,7 +26,7 @@
          "../elements/button.rkt" "../elements/image.rkt" "../elements/signal-view.rkt"
          "../elements/text.rkt" "base.rkt" "choice.rkt" "simple.rkt"
          "menu.rkt")   ; how a list of actions becomes a context menu
-(provide data-view
+(provide description-view
          (contract-out [render-view (->* (any/c) (#:on-event (-> view-event? any)) element?)]))
 
 ;; An element on show: the description it was made from; the arguments its parent added (its place in a
@@ -38,8 +38,8 @@
 (struct live ([element #:mutable] reported))
 (define (node-element n) (live-element (node-live n)))
 
-(define data-view
-  (control-procedure 'data-view signal-view-type
+(define description-view
+  (control-procedure 'description-view signal-view-type
     (properties [on-event void #:contract (takes/c (-> view-event? any))])
     (lambda (opts pass description)
       (define on-event (hash-ref opts '#:on-event))
@@ -58,13 +58,13 @@
 ;; ---- reconciling ------------------------------------------------------------------------------------
 
 (define nowhere (hasheq))
-(define (given v name [default #f]) (hash-ref (view-data-properties v) name default))
+(define (given v name [default #f]) (hash-ref (description-properties v) name default))
 (define (join . hs) (for*/fold ([all (hasheq)]) ([h (in-list hs)] [(k v) (in-hash h)]) (hash-set all k v)))
 
 ;; Whether b continues the element made for a: the same kind and key, and the same kind of field.
 (define (continues? a b)
-  (and (eq? (view-data-kind a) (view-data-kind b)) (equal? (view-data-key a) (view-data-key b))
-       (or (not (eq? (view-data-kind a) 'field)) (eq? (given a 'kind 'text) (given b 'kind 'text)))))
+  (and (eq? (description-kind a) (description-kind b)) (equal? (description-key a) (description-key b))
+       (or (not (eq? (description-kind a) 'field)) (eq? (given a 'kind 'text) (given b 'kind 'text)))))
 
 ;; The node for v, given the one now in its place, or #f.
 (define (render old v placed on-event)
@@ -74,14 +74,14 @@
     [else
      (define self (if was (node-live was) (live #f (make-hasheq))))
      (define arguments (join (arguments-of was v self on-event) placed))
-     (if (and (eq? (view-data-kind v) 'field) (memq (given v 'kind 'text) '(check choice)))
+     (if (and (eq? (description-kind v) 'field) (memq (given v 'kind 'text) '(check choice)))
          (render-control was v placed arguments self on-event)
          (render-element was v placed arguments self on-event))]))
 
 (define (render-element was v placed arguments0 self on-event)
-  (define k (view-data-kind v))
+  (define k (description-kind v))
   (define nodes
-    (render-children (if was (node-children was) '()) (view-data-children v)
+    (render-children (if was (node-children was) '()) (description-children v)
                      (if (eq? k 'form) (lambda (i) (hasheq 'grid-row i 'grid-column 1)) (lambda (i) nowhere))
                      on-event))
   (define arguments
@@ -95,18 +95,18 @@
       [(form) (append* (for/list ([n (in-list nodes)] [i (in-naturals)]) (form-row (node-description n) i (node-element n))))]
       [(button) (button-content v)]
       [else (map node-element nodes)]))
-  (define i (checked-inputs (kind-type k) (view-data-key v) arguments children))
+  (define i (checked-inputs (kind-type k) (description-key v) arguments children))
   (set-live-element! self (if was (update-element! (live-element self) i) (inputs->element i)))
   (node v placed arguments nodes self #f))
 
 ;; The children's nodes: a child with a key continues the old one with that key, and one without the
 ;; next old one without. (place i) is what the parent adds to child i.
 (define (render-children old vs place on-event)
-  (define (key-of n) (view-data-key (node-description n)))
+  (define (key-of n) (description-key (node-description n)))
   (define by-key (for/hash ([n (in-list old)] #:when (key-of n)) (values (key-of n) n)))
   (for/fold ([acc '()] [unkeyed (filter (lambda (n) (not (key-of n))) old)] #:result (reverse acc))
             ([v (in-list vs)] [i (in-naturals)])
-    (define key (view-data-key v))
+    (define key (description-key v))
     (define was (if key (hash-ref by-key key #f) (and (pair? unkeyed) (car unkeyed))))
     (values (cons (render was v (place i) on-event) acc)
             (if (or key (null? unkeyed)) unkeyed (cdr unkeyed)))))
@@ -154,12 +154,12 @@
      (define report (hash-ref arguments0 'on-change #f))
      (define el
        (if choice?
-           (construct choice (view-data-key v) (map cdr choices)
+           (construct choice (description-key v) (map cdr choices)
                       (hash-set* arguments 'selection selection
                                  'on-change (lambda (i)
                                               (signal-set! selection i)
                                               (when report (report (car (list-ref choices i)))))))
-           (construct checkbox (view-data-key v) (given v 'label "") arguments)))
+           (construct checkbox (description-key v) (given v 'label "") arguments)))
      (when choice? (own-signal! el 'selection selection))
      (set-live-element! self el)])
   (node v placed arguments '() self selection))
@@ -191,9 +191,9 @@
 ;; name -> value. An argument that is not itself data (a callback, a source) is the one made last time
 ;; while the properties it is made from are equal, so the skip check sees it is the same.
 (define (arguments-of was v self on-event)
-  (define k (view-data-kind v)) (define key (view-data-key v))
-  (define now (view-data-properties v))
-  (define before (if was (view-data-properties (node-description was)) (hasheq)))
+  (define k (description-kind v)) (define key (description-key v))
+  (define now (description-properties v))
+  (define before (if was (description-properties (node-description was)) (hasheq)))
   (define (made-from names name make)
     (define last (and was (hash-ref (node-arguments was) name #f)))
     (if (and last (for/and ([n (in-list names)]) (equal? (hash-ref now n #f) (hash-ref before n #f)))) last (make)))

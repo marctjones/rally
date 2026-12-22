@@ -233,7 +233,7 @@
   (while-attached! files
     (lambda () (signal-observe! here (lambda (p) (set-window-title! window (title-of p))))))
   (look-into! (signal-peek top))
-  (root-focus! (window-root window) files)
+  (focus! files)
   window)
 
 (module+ main

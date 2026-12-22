@@ -1,9 +1,9 @@
 #lang racket/base
 ;; The values a view description is made of (layer 1; docs/DESIGN.md §11, C3; rally #127, #129). They
 ;; are prefab structs over plain data, so a description or an event can be sent to another place and
-;; compared with equal?. view-data.rkt gives applications the constructors, with their checks; a
+;; compared with equal?. describe.rkt gives applications the constructors, with their checks; a
 ;; prefab struct can be made without them, so whoever is handed one checks it (view-kinds.rkt).
-(provide plain-data? (struct-out view-data) (struct-out item-struct) (struct-out action-data-struct) (struct-out view-event))
+(provide plain-data? (struct-out description) (struct-out item-struct) (struct-out action-data-struct) (struct-out view-event))
 
 ;; Immutable data with no procedure, object or channel in it. A string may be mutable: sending one to
 ;; another place makes it so.
@@ -18,7 +18,7 @@
 
 ;; One element's description. kind: a name in the vocabulary (view-kinds.rkt); key: names it among
 ;; its siblings, and in its events; properties: an immutable hash from a name to plain data.
-(struct view-data (kind key properties children) #:prefab)
+(struct description (kind key properties children) #:prefab)
 
 ;; One row of a list, a tree or a table. presents: the value the row stands for, opaque to Rally.
 (struct item (key label cells detail icon enabled? presents text children) #:prefab

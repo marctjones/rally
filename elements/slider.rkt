@@ -17,7 +17,7 @@
          (contract-out
           [slider? (-> any/c boolean?)]
           [slider-value (-> slider? rational?)]
-          [draw-slider* (->* (gfx? rect? (real-in 0 1) (and/c hash? immutable?) (and/c hash? immutable?) (and/c hash? immutable?))
+          [draw-slider! (->* (gfx? rect? (real-in 0 1) (and/c hash? immutable?) (and/c hash? immutable?) (and/c hash? immutable?))
                              (#:horizontal? any/c #:from-end? any/c) any)]))
 
 ;; The thumb is as big as its part's control-height, which a theme sets by its metric mark-size.
@@ -83,7 +83,7 @@
 ;; ---- drawing ----------------------------------------------------------------------------------------
 
 ;; box: the slider's own rectangle, the thumb a fraction f of the way along it.
-(define (draw-slider* g box f track fill knob #:horizontal? [horizontal? #t] #:from-end? [from-end? #f])
+(define (draw-slider! g box f track fill knob #:horizontal? [horizontal? #t] #:from-end? [from-end? #f])
   (define-values (x y w h) (values (rect-x box) (rect-y box) (rect-w box) (rect-h box)))
   (define thumb (thumb-of knob))
   (define-values (a b) (travel (if horizontal? w h) thumb))
@@ -115,10 +115,10 @@
                 (define across (thumb-size el))
                 (if (h? el) (size length-at-least across) (size across length-at-least)))
   #:paint (lambda (el g w h)
-            (draw-slider* g (rect 0 0 w h) (fraction el) (element-look el 'track) (element-look el 'fill) (element-look el 'thumb)
+            (draw-slider! g (rect 0 0 w h) (fraction el) (element-look el 'track) (element-look el 'fill) (element-look el 'thumb)
                           #:horizontal? (h? el) #:from-end? (from-end? el))
             (when (focused? el)
-              (draw-focus-ring* g 0 0 w h (element-look el))))
+              (draw-focus-ring! g 0 0 w h (element-look el))))
   #:overflow ring-overflow
   #:hit (lambda (el x y) #t)
   #:on-event on-event

@@ -139,12 +139,12 @@
   (define node (dock-node-at l path))
   (cond
     [(<= new 0) #f]
-    [(not index) (resize-side-edit (car path) new)]
+    [(not index) (dock-resize-side-edit (car path) new)]
     [(and (dock-split? node) (< (add1 index) (length (dock-split-weights node))) (< new (+ lo hi)))
      (define weights (dock-split-weights node))
      (define both (+ (list-ref weights index) (list-ref weights (add1 index))))
      (define first-weight (exact->inexact (* both (/ new (+ lo hi)))))
-     (resize-edit path (list-set (list-set weights index first-weight) (add1 index) (- both first-weight)))]
+     (dock-resize-edit path (list-set (list-set weights index first-weight) (add1 index) (- both first-weight)))]
     [else #f]))
 
 (define (dock-drop l spots w h x y pane insertion #:direction [direction 'ltr])
@@ -155,7 +155,7 @@
        => (lambda (s)
             (define strip (group-spot-strip s))
             (define-values (index at) (insertion (group-spot-path s) x))
-            (values (move-tab-edit pane (group-spot-path s) index)
+            (values (dock-move-tab-edit pane (group-spot-path s) index)
                     (rect (max (rect-x strip) (min at (- (rect-right strip) 2))) (rect-y strip) 2 (rect-h strip))))]
       [(side-under l spots w h x y direction)
        => (lambda (side) (values (join l pane (dock-first-group l side)) (side-hint l side w h direction)))]
@@ -164,18 +164,18 @@
             (match-define (group-spot path _ body) s)
             (define edge (near-edge body x y))      ; left and right as seen; the layout has start and end
             (if edge
-                (values (split-edit pane path (if (eq? direction 'rtl) (case edge [(left) 'end] [(right) 'start] [else edge])
+                (values (dock-split-edit pane path (if (eq? direction 'rtl) (case edge [(left) 'end] [(right) 'start] [else edge])
                                                   (case edge [(left) 'start] [(right) 'end] [else edge])))
                         (half body edge))
                 (values (join l pane path) body)))]
       [else (values #f #f)]))
   (define after (and edit (dock-apply l edit)))
   ;; a dragged tab is already selected, so a drop that only selects it is none
-  (and edit (not (equal? after l)) (not (equal? after (dock-apply l (select-edit pane)))) (drop-target edit hint)))
+  (and edit (not (equal? after l)) (not (equal? after (dock-apply l (dock-select-edit pane)))) (drop-target edit hint)))
 
 ;; pane as the last tab of the group at path.
 (define (join l pane path)
-  (move-tab-edit pane path (length (remove pane (dock-tabs-panes (dock-node-at l path))))))
+  (dock-move-tab-edit pane path (length (remove pane (dock-tabs-panes (dock-node-at l path))))))
 (define (spot-under spots part x y)
   (for/first ([s (in-list spots)] #:when (and (group-spot? s) (rect-contains? (part s) x y))) s))
 

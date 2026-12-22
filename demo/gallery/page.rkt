@@ -11,7 +11,7 @@
 ;; A check runs on a new copy of the page in an off-screen window, so the app can run them while the page is in use.
 ;; It fails by raising, as expect does. An error in one of the page's own callbacks fails it too.
 (require racket/class racket/contract/base racket/list racket/math
-         "../../element.rkt" "../../test.rkt" "../../main.rkt" "../../draw.rkt")
+         "../../element.rkt" "../../test.rkt" "../../main.rkt" "../../draw.rkt" (only-in "../../controls/menu.rkt" menu-activate! menu-entries menu-item? menu-item-label))
 (provide
  (contract-out
   [page? (-> any/c boolean?)]
@@ -44,7 +44,7 @@
   [part (-> element? any/c element?)]
   [middle (-> element? (values real? real?))]
   [click! (-> headless? element? any)]
-  [focus! (-> headless? element? any)]
+  [focus-on! (-> headless? element? any)]
   [type! (-> headless? string? any)]
   [press! (->* (root? key/c) (#:mods (listof symbol?)) any)]
   [wheel! (-> root? element? real? any)]
@@ -180,7 +180,7 @@
 ;; So that a check does not touch what the person has copied.
 (define (call-with-own-clipboard proc)
   (parameterize ([current-clipboard (memory-clipboard "")]) (proc)))
-(define (focus! hl el) (root-focus! (headless-root hl) el) (headless-frame! hl))
+(define (focus-on! hl el) (root-focus! (headless-root hl) el) (headless-frame! hl))
 (define (type! hl s) (for ([c (in-string s)]) (headless-key! hl c)))
 (define (press! r key #:mods [mods '()])
   (root-key! r 'key-down key #:mods mods)

@@ -49,7 +49,7 @@
 (define-element leaf
   #:properties (properties [w 2 measure] [h 2 measure] [tint 0 paint])
   #:intrinsic (lambda (el) (size (property el 'w) (property el 'h)))
-  #:layout (lambda (el c) (count! el 'layout) (bc-constrain c (size (property el 'w) (property el 'h))))
+  #:layout (lambda (el c) (count! el 'layout) (constraints-clamp c (size (property el 'w) (property el 'h))))
   #:paint (lambda (el g w h) (count! el 'paint))
   #:focusable? #t)
 ;; A stack that counts: the stack type's own layout under a counter.

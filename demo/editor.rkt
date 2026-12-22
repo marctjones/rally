@@ -11,7 +11,7 @@
 ;; does not close; closing the window does not ask. The window opens where it was closed last, and Find is a small window
 ;; that stays in front of it.
 (require racket/contract/base racket/file racket/list racket/path racket/string
-         (only-in "../main.rkt" action action-id action? close-edit-pane close-edit? column dock dock-apply dock-find dock-first-group dock-insert dock-layout dock-panes dock-tab dock-tabs edit-menu root-focus! row select-edit-pane select-edit? signal signal-map signal-peek signal-set! signal-update! signal? split-edit text text-field text? toolbar with-transaction) "../editor.rkt" "../element.rkt" "../menu-bar.rkt")
+         (only-in "../main.rkt" action action-id action? dock-close-edit-pane dock-close-edit? column dock dock-apply dock-find dock-first-group dock-insert dock-layout dock-panes dock-tab dock-tabs edit-menu row dock-select-edit-pane dock-select-edit? signal signal-map signal-peek signal-set! signal-update! signal? dock-split-edit text text-field text? toolbar with-transaction) "../editor.rkt" "../element.rkt" "../menu-bar.rkt")
 (provide
  (contract-out
   [make-editor (->* () (#:choose-path (-> (or/c 'open 'save) string? (-> (or/c #f path-string?) any) any)
@@ -48,11 +48,11 @@
                   #:tab (lambda (pane) (dock-tab (title-of (doc-of e pane))))
                   #:pane (lambda (pane) (pane-view e pane))
                   #:on-edit (lambda (edit)
-                              (cond [(and (close-edit? edit) (unsaved-last-view? e (close-edit-pane edit)))
+                              (cond [(and (dock-close-edit? edit) (unsaved-last-view? e (dock-close-edit-pane edit)))
                                      (signal-set! (editor-status e) "Not closed: this text is not saved.")]
                                     [else (signal-update! (editor-layout e) (lambda (l) (dock-apply l edit)))])
-                              (when (close-edit? edit) (forget-closed! e))
-                              (when (select-edit? edit) (signal-set! (editor-active e) (select-edit-pane edit))))
+                              (when (dock-close-edit? edit) (forget-closed! e))
+                              (when (dock-select-edit? edit) (signal-set! (editor-active e) (dock-select-edit-pane edit))))
                   #:on-focus-pane (lambda (pane) (signal-set! (editor-active e) pane)))
             (toolbar #:name "Status" #:style-class 'status (text (editor-status e)))))
   e)
@@ -178,7 +178,7 @@
                 (define used (for/list ([p (in-list (dock-panes l))] #:when (eqv? (car p) (doc-id d))) (cdr p)))
                 (define pane (cons (doc-id d) (add1 (apply max used))))
                 (define path (dock-find l (active-pane e)))
-                (signal-set! (editor-layout e) (dock-apply (dock-insert l pane path) (split-edit pane path 'end)))
+                (signal-set! (editor-layout e) (dock-apply (dock-insert l pane path) (dock-split-edit pane path 'end)))
                 (signal-set! (editor-active e) pane)))
      (on-view 'fold "&Fold" '((meta alt #\f))
               (lambda (v d)
@@ -211,7 +211,7 @@
        (define view (make-find-view e #:on-close (lambda () (window-close! find-window))))
        (set! find-window (open-window view #:title "Find" #:width 340 #:height 56 #:min-width 240 #:min-height 56 #:owner window
                                       #:menu-bar? #f))
-       (root-focus! (window-root find-window) (car (element-children view)))]))
+       (focus! (car (element-children view)))]))
   ;; where the window was closed last
   (define places (build-path (find-system-path 'pref-dir) "rally-demo-editor.rktd"))
   (define (last-place) (datum->placement (get-preference 'window (lambda () #f) 'timestamp places)))
@@ -232,5 +232,5 @@
   (set-menu-bar! (editor-menu-bar e))
   (window-run-frame! window)
   (define v (editor-text-view e))
-  (when v (root-focus! (window-root window) v))
+  (when v (focus! v))
   (wait-for-windows))

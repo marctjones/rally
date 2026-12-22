@@ -20,10 +20,10 @@
 (test-case "colours: parsing, compositing, shades and WCAG contrast"
   (check-equal? (color->hex (parse-color "#336699")) "#336699")
   (check-equal? (color->hex (parse-color "#80FFFFFF")) "#80FFFFFF" "XAML's order: alpha first")
-  (check-equal? (color->hex (over "#80FFFFFF" "#000000")) "#808080")
+  (check-equal? (color->hex (color-over "#80FFFFFF" "#000000")) "#808080")
   (check-equal? (exact-round* (contrast-ratio "#000000" "#FFFFFF")) 21)
   (check-equal? (exact-round* (* 10 (contrast-ratio "#767676" "#FFFFFF"))) 45 "WCAG's own 4.5:1 grey")
-  (check-equal? (color->hex (shade "#808080" 0)) "#808080"))
+  (check-equal? (color->hex (color-shade "#808080" 0)) "#808080"))
 
 
 (test-case "tokens: imported from a pinned Avalonia release, every role in every scheme"
@@ -59,9 +59,9 @@
 
 ;; Every combination the rules of a class name: parts, style classes and state sets.
 (define (combinations rules)
-  (define parts (remove-duplicates (cons #f (map rule-part rules))))
-  (define classes (remove-duplicates (cons #f (map rule-class rules))))
-  (define states (remove-duplicates (cons '() (map rule-states rules))))
+  (define parts (remove-duplicates (cons #f (map style-rule-part rules))))
+  (define classes (remove-duplicates (cons #f (map style-rule-class rules))))
+  (define states (remove-duplicates (cons '() (map style-rule-states rules))))
   (for*/list ([p parts] [c classes] [s states]) (list p c s)))
 
 (define (resolved t cls part states sc)
@@ -276,13 +276,13 @@
   (check-true (> (ink-at 'arrow-left 'ltr 8 20) 128))
   (check-true (> (ink-at 'arrow-left 'rtl 32 20) 128)))
 
-(test-case "element-style checks its names while it compiles, and gives rule*'s rules"
+(test-case "element-style checks its names while it compiles, and gives style-rule's rules"
   (define-element-style s
     #:with-names (brand) #:with-states (open)
     [background 'surface radius 2]
     [#:states (hover open) #:part knob #:class accent background 'brand font 'title])
-  (check-equal? s (list (rule* 'background 'surface 'radius 2)
-                        (rule* #:states '(hover open) #:part 'knob #:class 'accent 'background 'brand 'font 'title)))
+  (check-equal? s (list (style-rule 'background 'surface 'radius 2)
+                        (style-rule #:states '(hover open) #:part 'knob #:class 'accent 'background 'brand 'font 'title)))
   (define-syntax-rule (refuses rx clause) (check-exn rx (lambda () (convert-compile-time-error (element-style clause)))))
   (refuses #rx"unknown state" [#:states (hovered) background 'surface])
   (refuses #rx"unknown style property" [backgruond 'surface])

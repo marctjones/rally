@@ -113,7 +113,6 @@
   (define current (signal-map (lambda (cs id) (findf (lambda (c) (equal? (card-id c) id)) cs)) cards chosen))
   (define chosen? (signal-map card? current))
 
-  (define (focus! el) (root-focus! (window-root window) el))
   (define (choose! c)
     (signal-set! chosen (and c (card-id c)))
     (signal-update! state (lambda (h) (struct-copy history h [step #f]))))
@@ -134,7 +133,7 @@
         (change! (cons c (signal-peek cards)) #f)
         (choose! c))
       (define name (record-form-control form 'name))
-      (focus! name)
+      (focus! name window)
       (text-field-select-all! name)))
   (define (edit! new)
     (define old (signal-peek current))

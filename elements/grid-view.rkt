@@ -59,7 +59,7 @@
          "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../root.rkt" "../input.rkt" "../private/paste.rkt"
          "../grid-source.rkt" (only-in "../signal.rkt" signal-observe! signal-peek) "../field-model.rkt" (only-in "../accessibility.rkt" vnode) "../private/scroll-bar.rkt"
          (only-in "../look.rkt" text-size fit-text draw-label! box-pad-x)
-         "../controls/base.rkt" (only-in "text-field.rkt" draw-text-input* text-input-edit text-input-key text-input-arrow text-input-scroll text-input-press text-input-drag line-break-symbols))
+         "../controls/base.rkt" (only-in "text-field.rkt" draw-text-input! text-input-edit text-input-key text-input-arrow text-input-scroll text-input-press text-input-drag line-break-symbols))
 (define index/c exact-nonnegative-integer?)
 (provide grid-view grid-view-type
          (contract-out
@@ -880,7 +880,7 @@
   (define caret-rect
     (call-with-translation g (rect-x cr) (rect-y cr)
       (lambda ()
-        (draw-text-input* g ew (rect-h cr) shown* scroll a b caret
+        (draw-text-input! g ew (rect-h cr) shown* scroll a b caret
                           box (element-look el 'editor-selection) box
                           #:focused? (active? el) #:marked marked #:affinity affinity))))
   (hash-set! (data el) 'caret-rect

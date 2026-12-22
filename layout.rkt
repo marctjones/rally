@@ -4,7 +4,7 @@
 ;; panel. A separate, cached, side-effect-free intrinsic query serves the few cases that need a
 ;; natural size before constraints (auto grid tracks, a leaf's own size).
 ;;
-;;   (layout-child! el bc) -> size     cached while el is clean and bc is the same
+;;   (layout-child! el constraints) -> size     cached while el is clean and constraints is the same
 ;;   (place-child! el x y)             x, y in the parent's coordinates; edges rounded, not sizes
 ;;   (relayout! el) -> boolean         a relayout boundary laid out again in place (root.rkt's frame)
 ;;   (intrinsic-size el) -> size       cached until el's size may have changed
@@ -21,7 +21,7 @@
 (require racket/contract/base racket/list racket/math "geom.rkt" "property.rkt" "private/element.rkt")
 (provide row column stack stack-type grid grid-type auto
          (contract-out
-          [layout-child! (-> element? bc? size?)]
+          [layout-child! (-> element? constraints? size?)]
           [place-child! (-> element? real? real? any)]
           [relayout! (-> element? boolean?)]
           [intrinsic-size (-> element? size?)]
@@ -41,11 +41,11 @@
 (define (own-constraints el c)
   (define w (property el 'width)) (define h (property el 'height))
   (define (clamp lo hi v) (max lo (min hi v)))
-  (define min-w (clamp (bc-min-w c) (bc-max-w c) (max (property el 'min-width) (or w 0))))
-  (define max-w (clamp min-w (bc-max-w c) (min (property el 'max-width) (or w +inf.0))))
-  (define min-h (clamp (bc-min-h c) (bc-max-h c) (max (property el 'min-height) (or h 0))))
-  (define max-h (clamp min-h (bc-max-h c) (min (property el 'max-height) (or h +inf.0))))
-  (bc min-w max-w min-h max-h))
+  (define min-w (clamp (constraints-min-w c) (constraints-max-w c) (max (property el 'min-width) (or w 0))))
+  (define max-w (clamp min-w (constraints-max-w c) (min (property el 'max-width) (or w +inf.0))))
+  (define min-h (clamp (constraints-min-h c) (constraints-max-h c) (max (property el 'min-height) (or h 0))))
+  (define max-h (clamp min-h (constraints-max-h c) (min (property el 'max-height) (or h +inf.0))))
+  (constraints min-w max-w min-h max-h))
 
 (define (layout-child! el c)
   (cond
@@ -56,13 +56,13 @@
      ;; a relayout boundary (design §6): its size cannot follow its content. An element its parent
      ;; first measured under loose constraints and then held tight (a grid's auto row) is none: the
      ;; tight size came from its content. 'measured says so until the parent's next layout
-     (define tight? (or (element-type-relayout-boundary? (element-type el)) (bc-tight? c*)))
+     (define tight? (or (element-type-relayout-boundary? (element-type el)) (constraints-tight? c*)))
      (set-element-boundary?! el (cond [(not tight?) 'measured]
                                       [(eq? (element-boundary? el) 'measured) 'measured]
                                       [else #t]))
      (for ([k (in-list (element-children el))])
        (when (eq? (element-boundary? k) 'measured) (set-element-boundary?! k #f)))
-     (define s (bc-constrain c* ((element-type-layout (element-type el)) el c*)))
+     (define s (constraints-clamp c* ((element-type-layout (element-type el)) el c*)))
      ;; its painter may draw what its layout decided (a scroll bar's thumb): it runs again when the
      ;; element is next painted; only a new size is damage. One that is repainted where it differs is
      ;; compared now, since the list it keeps must stay what is on screen
@@ -170,17 +170,17 @@
 (define (stack-layout el c0)
   (define-values (o gap pad align) (stack-properties el))
   (define v? (eq? o 'vertical))
-  (define c (bc-deflate c0 (* 2 pad) (* 2 pad)))
+  (define c (constraints-deflate c0 (* 2 pad) (* 2 pad)))
   (define kids (shown el))
-  (define cross-max (if v? (bc-max-w c) (bc-max-h c)))
-  (define main-max (if v? (bc-max-h c) (bc-max-w c)))
+  (define cross-max (if v? (constraints-max-w c) (constraints-max-h c)))
+  (define main-max (if v? (constraints-max-h c) (constraints-max-w c)))
   (define (a-of k) (or (property k 'align-self) align))
   ;; across: stretched children are given exactly the cross size when it is bounded
   (define (cross-c k)
     (if (and (eq? (a-of k) 'stretch) (< cross-max +inf.0)) (values cross-max cross-max) (values 0 cross-max)))
   (define (child-c k main-lo main-hi)
     (define-values (lo hi) (cross-c k))
-    (if v? (bc lo hi main-lo main-hi) (bc main-lo main-hi lo hi)))
+    (if v? (constraints lo hi main-lo main-hi) (constraints main-lo main-hi lo hi)))
   (define (main-of s) (if v? (size-h s) (size-w s)))
   (define (cross-of s) (if v? (size-w s) (size-h s)))
   (define gaps (* gap (max 0 (sub1 (length kids)))))
@@ -214,10 +214,10 @@
                         (let ([m (* left (/ (property k 'grow) total-weight))]) (layout-child! k (child-c k m m)))
                         (layout-child! k (child-c k 0 +inf.0))))))
   (define main-total (+ gaps (for/sum ([k (in-list kids)]) (main-of (hash-ref sizes k)))))
-  (define cross-total (for/fold ([m (if (< cross-max +inf.0) (if (bc-tight? c) cross-max 0) 0)]) ([k (in-list kids)])
+  (define cross-total (for/fold ([m (if (< cross-max +inf.0) (if (constraints-tight? c) cross-max 0) 0)]) ([k (in-list kids)])
                         (max m (cross-of (hash-ref sizes k)))))
   (define cross-size (if (and (< cross-max +inf.0) (for/or ([k (in-list kids)]) (eq? (a-of k) 'stretch))) cross-max cross-total))
-  (define outer (bc-constrain c0 (if v? (size (+ cross-size (* 2 pad)) (+ main-total (* 2 pad)))
+  (define outer (constraints-clamp c0 (if v? (size (+ cross-size (* 2 pad)) (+ main-total (* 2 pad)))
                                      (size (+ main-total (* 2 pad)) (+ cross-size (* 2 pad))))))
   ;; place: along the main axis in order (right to left for a horizontal stack under 'rtl)
   (define rtl? (and (not v?) (eq? (property el 'direction) 'rtl)))
@@ -335,16 +335,16 @@
 
 (define (grid-layout el c0)
   (define-values (cols rows cgap rgap pad) (grid-tracks el))
-  (define c (bc-deflate c0 (* 2 pad) (* 2 pad)))
+  (define c (constraints-deflate c0 (* 2 pad) (* 2 pad)))
   (define kids (shown el))
   (define cs (fit-columns cols
-                          (track-sizes cols kids (bc-max-w c) cgap (lambda (k) (size-w (intrinsic-size k)))
+                          (track-sizes cols kids (constraints-max-w c) cgap (lambda (k) (size-w (intrinsic-size k)))
                                        column-of column-span-of)
-                          kids (bc-max-w c) cgap))
+                          kids (constraints-max-w c) cgap))
   ;; rows: a child's natural height at the width its columns give it
   (define (height-at k)
-    (size-h (layout-child! k (bc 0 (span-size cs cgap (property k 'grid-column) (property k 'column-span)) 0 +inf.0))))
-  (define rs (track-sizes rows kids (bc-max-h c) rgap height-at
+    (size-h (layout-child! k (constraints 0 (span-size cs cgap (property k 'grid-column) (property k 'column-span)) 0 +inf.0))))
+  (define rs (track-sizes rows kids (constraints-max-h c) rgap height-at
                           (lambda (k) (property k 'grid-row)) (lambda (k) (property k 'row-span))))
   (define xs (offsets cs cgap)) (define ys (offsets rs rgap))
   (define rtl? (eq? (property el 'direction) 'rtl))
@@ -355,7 +355,7 @@
     (layout-child! k (tight cw rh))
     (define x (list-ref xs (min col (length cs))))
     (place-child! k (+ pad (if rtl? (- w x cw) x)) (+ pad (list-ref ys (min r (length rs))))))
-  (bc-constrain c0 (size (+ w (* 2 pad)) (+ (span-size rs rgap 0 (length rs)) (* 2 pad)))))
+  (constraints-clamp c0 (size (+ w (* 2 pad)) (+ (span-size rs rgap 0 (length rs)) (* 2 pad)))))
 
 (define tracks/c (listof (or/c (>=/c 0) 'auto fr?)))
 (define-element grid

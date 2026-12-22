@@ -44,7 +44,7 @@
   [flow-row-look (-> flow-row? row-look?)]
   [flow-row-shown (-> flow-row? (listof flow-shown?))]
   [struct flow-shown ([content (or/c string? inline-image? inline-view?)] [from position/c] [to position/c] [bounds rect?])]
-  [struct row-look ([style text-style?] [gutter (listof mark?)])]
+  [struct row-look ([style text-style?] [gutter (listof gutter-mark?)])]
   [flow-row-at (->* (text-flow? position/c) (affinity/c) flow-row?)]
   [flow-top-row (-> text-flow? exact-nonnegative-integer? flow-row?)]
   [flow-row-after (-> text-flow? flow-row? (or/c #f flow-row?))]

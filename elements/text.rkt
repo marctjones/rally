@@ -17,11 +17,11 @@
 (define align/c (or/c 'start 'center 'end))
 (provide text text-type
          (contract-out [text? (-> any/c boolean?)]
-                       [draw-text* (->* (gfx? real? real? string? (and/c hash? immutable?)) (#:direction (or/c 'ltr 'rtl) #:align align/c) any)]))
+                       [draw-text! (->* (gfx? real? real? string? (and/c hash? immutable?)) (#:direction (or/c 'ltr 'rtl) #:align align/c) any)]))
 
 ;; The start edge is the left, or the right where the direction is right to left (#200).
-(define (draw-text* g w h s look #:direction [direction 'ltr] #:align [align 'start])
-  (draw-text-in g s 0 0 w h look #:center? (eq? align 'center) #:end? (eq? align (if (eq? direction 'rtl) 'start 'end))))
+(define (draw-text! g w h s look #:direction [direction 'ltr] #:align [align 'start])
+  (draw-text-in! g s 0 0 w h look #:center? (eq? align 'center) #:end? (eq? align (if (eq? direction 'rtl) 'start 'end))))
 (define (font-of el) (look-ref (element-look el) 'font))
 
 ;; The line breaks a string may hold; each piece between them is a paragraph.
@@ -61,9 +61,9 @@
 
 (define (layout el c)
   (define n (natural-size el))
-  (bc-constrain c (if (and (property el 'wrap?) (< (bc-max-w c) (size-w n)))
-                      (size (bc-max-w c)
-                            (+ 2 (exact-ceiling (for/sum ([l (in-list (wrapped el (bc-max-w c)))]) (text-layout-height l)))))
+  (constraints-clamp c (if (and (property el 'wrap?) (< (constraints-max-w c) (size-w n)))
+                      (size (constraints-max-w c)
+                            (+ 2 (exact-ceiling (for/sum ([l (in-list (wrapped el (constraints-max-w c)))]) (text-layout-height l)))))
                       n)))
 
 ;; A line's start edge is the right where the element or the paragraph goes from right to left; its end edge is the other.
@@ -95,7 +95,7 @@
   #:paint (lambda (el g w h)
             (if (property el 'wrap?)
                 (draw-wrapped! g w h el)
-                (draw-text* g w h (property el 'text) (element-look el) #:direction (property el 'direction)
+                (draw-text! g w h (property el 'text) (element-look el) #:direction (property el 'direction)
                             #:align (property el 'align))))
   #:hit (lambda (el x y) (and (or (property el 'context-menu) (property el 'tooltip)) #t))
   #:role 'label

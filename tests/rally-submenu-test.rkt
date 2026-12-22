@@ -9,15 +9,15 @@
 
 (define ran '())
 (define (did what) (lambda () (set! ran (cons what ran))))
-(define (item s) (menu-item s (did s)))
+(define (item s) (menu-command s (did s)))
 (define (entries)
   (list (item "New")
-        (menu-submenu "Open &Recent"
+        (submenu "Open &Recent"
                      (item "a.rkt") (item "b.rkt")
-                     (menu-submenu "Older" (item "old-1") (item "old-2"))
+                     (submenu "Older" (item "old-1") (item "old-2"))
                      menu-separator
                      (item "Clear"))
-        (menu-submenu "Empty" #:enabled? #f (item "never"))
+        (submenu "Empty" #:enabled? #f (item "never"))
         menu-separator
         (item "Close")))
 
@@ -39,7 +39,7 @@
 (define (move-to! hl m i) (define-values (x y) (row-center m i)) (headless-move! hl x y) (headless-frame! hl))
 (define (click-on! hl m i) (define-values (x y) (row-center m i)) (headless-click! hl x y) (headless-frame! hl))
 (define (labels m) (for/list ([e (in-list (menu-entries m))])
-                     (cond [(menu-item? e) (menu-item-label e)] [(bar-submenu*? e) (list (bar-submenu*-label e))] [else e])))
+                     (cond [(menu-item? e) (menu-item-label e)] [(submenu*? e) (list (submenu*-label e))] [else e])))
 
 (test-case "the keyboard: Down to the submenu shows it, Right goes in, Left comes out, Return runs and closes all"
   (define-values (hl r m) (context))
@@ -148,8 +148,8 @@
 (test-case "one list for a menu bar, a context menu and a toolbar: a bar's submenu of commands and actions"
   (set! ran '())
   (define wrap (action 'wrap "Wrap" #:run (did 'wrap)))
-  (define items (list wrap (bar-submenu "&View" (menu-command "Zoom In" (did 'in) #:shortcut '(meta #\=)) wrap)
-                      (bar-submenu "Off" #:enabled? #f wrap)))
+  (define items (list wrap (submenu "&View" (menu-command "Zoom In" (did 'in) #:shortcut '(meta #\=)) wrap)
+                      (submenu "Off" #:enabled? #f wrap)))
   (check-true (menu-bar*? (menu-bar (bar-menu "Window" items))))
   ;; the context menu
   (define target (button "Target" #:context-menu items))
@@ -184,8 +184,8 @@
   (check-equal? ran '(wrap in))
   (check-equal? (root-overlays r) '())
   ;; what is not an entry is refused where it is given
-  (check-exn exn:fail:contract? (lambda () (bar-menu "File" (menu-submenu "Sub" (item "not a bar's")))))
-  (check-exn exn:fail:contract? (lambda () (menu (list (menu-submenu "Sub" (item "fine")) (bar-submenu* "Bad" (list 7) #t))))))
+  (check-exn exn:fail:contract? (lambda () (bar-menu "File" (submenu "Sub" "not an entry"))))
+  (check-exn exn:fail:contract? (lambda () (menu (list (submenu "Sub" (item "fine")) (submenu* "Bad" (list 7) #t))))))
 
 (test-case "a mnemonic goes into its submenu, and assistive technology is told the row and the menu"
   (define-values (hl r m) (context))
@@ -200,7 +200,7 @@
   (define-values (hl r m) (context))
   (key! hl 'down) (key! hl 'down) (key! hl 'right) (key! hl 'down)
   (define sub (menu-open-submenu m))
-  (menu-set-entries! m (list (item "New") (menu-submenu "Open &Recent" (item "a.rkt") (item "c.rkt") (item "d.rkt")) (item "Close")))
+  (menu-set-entries! m (list (item "New") (submenu "Open &Recent" (item "a.rkt") (item "c.rkt") (item "d.rkt")) (item "Close")))
   (headless-frame! hl)
   (check-eq? (menu-open-submenu m) sub "the same menu")
   (check-equal? (labels sub) '("a.rkt" "c.rkt" "d.rkt"))
@@ -216,11 +216,11 @@
 (define (bar)
   (menu-bar (bar-menu "&File"
                       (menu-command "&New" (did 'new) #:shortcut '(meta #\n))
-                      (bar-submenu "Open &Recent"
+                      (submenu "Open &Recent"
                                    (menu-command "a.rkt" (did 'a) #:shortcut '(meta #\1))
-                                   (bar-submenu "Older" (menu-command "old" (did 'old) #:shortcut '(meta shift #\o)))
+                                   (submenu "Older" (menu-command "old" (did 'old) #:shortcut '(meta shift #\o)))
                                    (action 'clear "Clear" #:keys '((meta shift #\k)) #:run (did 'clear)))
-                      (bar-submenu "Off" #:enabled? #f (menu-command "hidden" (did 'hidden) #:shortcut '(meta #\h))))
+                      (submenu "Off" #:enabled? #f (menu-command "hidden" (did 'hidden) #:shortcut '(meta #\h))))
             (bar-menu "&Edit" (menu-command "Undo" (did 'undo)))))
 (define (window)
   (set! ran '())
@@ -292,7 +292,7 @@
   (menu-bar-frame-set-bar! frame
                            (menu-bar (bar-menu "&File"
                                                (menu-command "&New" (did 'new))
-                                               (bar-submenu "Open &Recent" (menu-command "z.rkt" (did 'z)) (menu-command "y.rkt" (did 'y))))
+                                               (submenu "Open &Recent" (menu-command "z.rkt" (did 'z)) (menu-command "y.rkt" (did 'y))))
                                      (bar-menu "&Edit" (menu-command "Undo" (did 'undo)))))
   (headless-frame! hl)
   (check-eq? (menu-strip-open-menu s) m)
@@ -305,7 +305,7 @@
   (set! ran '())
   (define all (action 'select-all "Select All" #:edit 'select-all #:run (did 'app-select-all)))
   (define plain (action 'plain "Plain" #:run (did 'plain)))
-  (define field (text-field "words" #:context-menu (list (bar-submenu "Edit" all plain))))
+  (define field (text-field "words" #:context-menu (list (submenu "Edit" all plain))))
   (define other (text-field "other"))
   (define hl (make-headless (column #:padding 8 field other) #:width 600 #:height 400 #:theme light-theme))
   (define r (headless-root hl))
@@ -347,9 +347,9 @@
 (test-case "an action inside a submenu that changes state shows it when the entries are given again"
   (define on (signal #f))
   (define wrap (action 'wrap "Wrap" #:checked? on #:run void))
-  (define given (list (bar-submenu "View" wrap)))
+  (define given (list (submenu "View" wrap)))
   (define m (menu given))
-  (define (check-of m) (menu-item-check (car (bar-submenu*-items (car (menu-entries m))))))
+  (define (check-of m) (menu-item-check (car (submenu*-items (car (menu-entries m))))))
   (check-eq? (check-of m) 'off)
   (signal-set! on #t)
   (menu-set-entries! m given)
@@ -359,12 +359,12 @@
   (define copy (action 'copy "Copy" #:edit 'copy #:keys '((meta #\c)) #:run void))
   (define all (action 'select-all "Select All" #:edit 'select-all #:run void))
   ;; the data, for a host
-  (define ready (menu-bar-ready (menu-bar-commands (menu-bar (bar-menu "Edit" (bar-submenu "More" copy all))))
+  (define ready (menu-bar-ready (menu-bar-commands (menu-bar (bar-menu "Edit" (submenu "More" copy all))))
                                 (hasheq 'copy #f 'select-all #t)))
   (check-equal? (map menu-command*-enabled? (bar-items-commands (bar-menu*-items (car (menu-bar*-menus ready)))))
                 '(#f #t))
   ;; a context menu: nothing is selected in the field, so Copy has nothing to do
-  (define field (text-field "words" #:context-menu (list (bar-submenu "More" copy all))))
+  (define field (text-field "words" #:context-menu (list (submenu "More" copy all))))
   (define hl (make-headless (column #:padding 8 field) #:width 600 #:height 400 #:theme light-theme))
   (define r (headless-root hl))
   (root-focus! r field)
@@ -381,7 +381,7 @@
   (set! ran '())
   (define target (button "Target" #:context-menu
                          (list (item "A")
-                               (menu-submenu "Sub" (item "s1") (item "s2") (item "s3") (item "s4") (item "s5") (item "s6"))
+                               (submenu "Sub" (item "s1") (item "s2") (item "s3") (item "s4") (item "s5") (item "s6"))
                                (item "B") (item "C") (item "D") (item "E"))))
   (define hl (make-headless (column #:padding 8 #:align 'start target) #:width 600 #:height 400 #:theme light-theme))
   (define r (headless-root hl))
@@ -462,7 +462,7 @@
   (check-false (memq 'expand (list-ref (list-ref (list-ref (accessibility-tree* m) 6) 0) 4))))
 
 (test-case "a toolbar's menu button and a menu bar's titles say the same"
-  (define bar (toolbar (list (bar-submenu "View" (menu-command "Zoom" void)))))
+  (define bar (toolbar (list (submenu "View" (menu-command "Zoom" void)))))
   (define hl (make-headless (column bar) #:width 400 #:height 300 #:theme light-theme))
   (define r (headless-root hl))
   (headless-frame! hl)

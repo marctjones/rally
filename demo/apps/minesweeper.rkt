@@ -258,7 +258,7 @@
               (text (signal-map news game) #:align 'center #:live 'polite #:style-class 'secondary))))
   (while-attached! board (lambda () (lambda () (stop-clock!))))
   (set-menu-bar! (menu-bar (bar-menu "&Game" new-game menu-separator size-actions)))
-  (root-focus! (window-root window) board)
+  (focus! board)
   (window-resize! window #f #f)
   window)
 

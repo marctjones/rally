@@ -116,7 +116,7 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 | 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, and what a text's decorations say (section 11, C2) | `property.rkt`, `drag.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `items.rkt`, `arriving.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
-| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `private/text-drag.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `controls/text-area.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
+| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `describe.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `private/text-drag.rkt`, `controls/description-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `controls/text-area.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
 | 8 Windows | the host facade | `host/window.rkt` |
 | 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `live.rkt`, which runs an application while it is written, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/`, `demo/apps/` and `demo/tutorial/` |
@@ -296,7 +296,7 @@ a theme set later may never have heard of an extension's style. `resolve-look` i
 one state share one map. Lookup never walks to another element type. The default theme is Fluent-inspired, with
 tokens imported from a pinned Avalonia release by `tools/import-fluent-tokens.rkt` and icons by
 `tools/import-fluent-icons.rkt`; licences are in `THIRD-PARTY-NOTICES.md`. Rules are written with `element-style` or
-`define-element-style`, which check state, property and theme names at expansion; `rule*` builds one at run time,
+`define-element-style`, which check state, property and theme names at expansion; `style-rule` builds one at run time,
 unchecked. Gap: a theme's axes and roles have no schema (#33).
 
 **Paints, shadows and opacity** (`paint.rkt`, #21, #260, #261). A paint is a colour or a gradient, and a shadow is
@@ -601,7 +601,7 @@ Not built, each with an issue: a dialog inside the window (#215), a wrapping pan
 choosing several rows and sorting by a heading in a list (#218, #219), and a link (#220).
 Controls: checkbox, switch and radio group
 (`controls/simple.rkt`), number field, combo box, text area, record form, icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
-(`controls/data-view.rkt`, `controls/place-view.rkt`; section 11, C3).
+(`controls/description-view.rkt`, `controls/place-view.rkt`; section 11, C3).
 
 Data views read protocols that hold no view state. The data is `items.rkt`'s `gen:items` (#137), a `racket/generic`
 interface of two methods, a count and a read by position, which a vector, a treelist and a list follow as they are.
@@ -912,7 +912,7 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
   key as written and a key as pressed into one chord, for `#:keys`, the menu bar and described views alike (#163).
   What the keys do in a text is one table per system there (`default-text-keymap`, #40), which the text field, the
   grid's cell editor and the text view share. `current-key-os` is the one place that says whose conventions hold.
-- A submenu (#79) is data too: `(bar-submenu label item ...)`, to any depth, an item wherever an action or a
+- A submenu (#79) is data too: `(submenu label item ...)`, to any depth, an item wherever an action or a
   command is one. In a drawn menu its row shows a menu of its own, an overlay beside the row, while it is
   highlighted; Right, Return or a click goes in, Left or Escape comes out one level, and a command at any depth
   closes the chain, each menu telling its opener. The macOS menu bar keeps a nested `NSMenu` per submenu and
@@ -1113,7 +1113,7 @@ As built (`dock-layout.rkt`, `private/dock-geometry.rkt`, `elements/dock.rkt`):
 - Edits name a node by its path in the layout, such as `'(center 1 0)`. `dock-apply` ignores an edit that names
   what the layout does not have, and tidies after a move, a split or a close: no empty group in a split, no split
   with one child, no split directly inside another of its axis.
-- Splits share their room by weight; side panels have a size in pixels, changed by a sixth edit, `resize-side-edit`.
+- Splits share their room by weight; side panels have a size in pixels, changed by a sixth edit, `dock-resize-side-edit`.
   `#:tab` makes a pane's tab (title, icon, closable).
 - Every strip, pane and divider is the dock's own child, placed by the pure `dock-arrange`. A pane therefore keeps
   its element, with its scroll, caret and focus, wherever it moves: no move changes a parent.
@@ -1143,7 +1143,7 @@ Done. `host/gui/` and `tests/rally-gui-host-test.rkt` are deleted, with what onl
 
 Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to build on it:
 
-- `view-data.rkt` has a constructor for each kind: `row/data`, `column/data`, `text/data`, `button/data`,
+- `describe.rkt` has a constructor for each kind: `row/data`, `column/data`, `text/data`, `button/data`,
   `field/data`, `list/data`, `table/data`, `form/data`; and the values they hold, `item` (a row of a list or table)
   and `action-data`. All are prefab. The constructors are written while the module compiles, from the property
   tables, so a guest place that requires it loads no element and no drawing library.
@@ -1153,7 +1153,7 @@ Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to bu
   the theme's looks.
 - A field's `#:kind` is `'text`, `'number`, `'check` or `'choice`. A form is a grid of labels and fields. A table is
   a `list-view` with columns, not a `grid-view`: its rows are items, and editing a cell is not in the vocabulary.
-- `controls/data-view.rkt` draws a description, or a signal of them, through inputs (section 6, #146), matching
+- `controls/description-view.rkt` draws a description, or a signal of them, through inputs (section 6, #146), matching
   children by key and then by order. An equal description touches nothing. What happens comes back as
   `(view-event id key value)`; for a list's actions and keys the value is the selected row's key.
 - **A malformed description changes nothing.** The whole of it is checked first; the error names where it is wrong

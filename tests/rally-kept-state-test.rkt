@@ -6,7 +6,7 @@
 ;; one has to look, and read to a screen reader, as the old one does, and still do so after both are used alike, which
 ;; finds state that did not show. What is not kept, and so is put away first: the focus, the hover, and what is open on top.
 (require rackunit racket/class racket/list racket/match racket/runtime-path racket/string
-         "../private/element-author.rkt" (only-in "../private/element.rkt" carry-state!) "../signal.rkt" "../invoker.rkt" "../root.rkt" "../layout.rkt" "../item-source.rkt" "../grid-source.rkt" "../dock-layout.rkt" "../view-data.rkt"
+         "../private/element-author.rkt" (only-in "../private/element.rkt" carry-state!) "../signal.rkt" "../invoker.rkt" "../root.rkt" "../layout.rkt" "../item-source.rkt" "../grid-source.rkt" "../dock-layout.rkt" "../describe.rkt"
          "../host/headless.rkt" "../private/test-kit.rkt" "../controls/record-form.rkt" "../controls/tabs.rkt" "../controls/simple.rkt" "../elements/button.rkt" "../elements/text.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt")
 (define-runtime-path here "..")
 ;; RALLY_LONG_TESTS=1: many random uses of each sample, about a minute; for a control that is new or has new state.
@@ -64,7 +64,7 @@
           'toolbar (lambda (f) (f (button "a") 'separator (checkbox "b")))
           'toolbar-panel (lambda (f) (f (button "a") (checkbox "b")))
           'data-grid (lambda (f) (f #:source (hash-ref sources 'grid) #:grow 1))
-          'data-view (lambda (f) (f (column/data (field/data "a" #:label "A") (field/data #t #:kind 'check #:label "B") (field/data "x" #:kind 'choice #:choices '(("x" . "X") ("y" . "Y")) #:label "C"))))
+          'description-view (lambda (f) (f (column/data (field/data "a" #:label "A") (field/data #t #:kind 'check #:label "B") (field/data "x" #:kind 'choice #:choices '(("x" . "X") ("y" . "Y")) #:label "C"))))
           'record-form (lambda (f) (f entry-fields '("Ada" 5 . #f)))))
 
 ;; What these show comes in later, from a thread or a place: they have tests of their own, in rally-task-test.rkt and

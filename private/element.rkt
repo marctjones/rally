@@ -11,7 +11,7 @@
 ;;     #:intrinsic (el -> size)         natural size, side-effect free (cached by the layout)
 ;;     #:min-content (el -> width or #f)  the narrowest it can be without cutting anything, when that is
 ;;                                      less than its natural width (a text that wraps); #f, the default, when not
-;;     #:layout    (el bc -> size)      size under constraints; a panel lays out and places its children
+;;     #:layout    (el constraints -> size)      size under constraints; a panel lays out and places its children
 ;;     #:paint     (el g w h -> any)    draws at the element's origin, under its theme. What it drew is kept and
 ;;                                      drawn again while the element is unchanged (root.rkt's display
 ;;                                      lists): it runs again once the element is marked for paint, its
@@ -237,7 +237,7 @@
 (define (default-intrinsic el) (size 0 0))
 (define (default-layout el c)
   ;; a leaf: its natural size pulled inside the constraints
-  (bc-constrain c ((element-type-intrinsic (type-of el)) el)))
+  (constraints-clamp c ((element-type-intrinsic (type-of el)) el)))
 (define base-type
   (element-type* 'element #f (for/hasheq ([p (in-list base-properties)]) (values (property-spec-name p) p)) #f
           default-intrinsic default-layout (lambda (el g w h) (void)) (lambda (el x y) #t)

@@ -544,7 +544,7 @@
 ;; Holds them, over the text's column, and cuts them at its edges. It is never hit itself. A press on one of them stops
 ;; here: it is not for the text, which would move its caret and start a selection.
 (define-element text-inlines
-  #:layout (lambda (el c) (size (bc-max-w c) (bc-max-h c)))
+  #:layout (lambda (el c) (size (constraints-max-w c) (constraints-max-h c)))
   #:hit (lambda (el x y) #f)
   #:on-event (lambda (el e) (eq? (event-type e) 'pointer-down))
   #:repaint-boundary? #t)
@@ -588,7 +588,7 @@
        (define changed?
          (for/fold ([changed? #f]) ([s (in-list now)] [e (in-list kids)])
            (define k (hash-ref table (view-key (flow-shown-content s))))
-           (define s1 (layout-child! e (bc 0 (max 1 (min tw (size-w (intrinsic-size e)))) 0 +inf.0)))
+           (define s1 (layout-child! e (constraints 0 (max 1 (min tw (size-w (intrinsic-size e)))) 0 +inf.0)))
            (cond [(equal? s1 (inline-size k)) changed?] [else (set-inline-size! k s1) #t])))
        (cond
          [(and changed? (< n 8))
@@ -599,7 +599,7 @@
          [else
           (define left (- tx 2))
           ;; no further than where a press is on the scroll bar
-          (layout-child! layer (bc 0 (max 0 (min (+ tw 4 (pad-x el)) (- (view-width el) (if (bar-left? el) 0 scroll-bar-reach) left))) 0 (full-height el)))
+          (layout-child! layer (constraints 0 (max 0 (min (+ tw 4 (pad-x el)) (- (view-width el) (if (bar-left? el) 0 scroll-bar-reach) left))) 0 (full-height el)))
           (place-child! layer left 0)
           (for ([s (in-list now)] [e (in-list kids)])
             (define at (flow-shown-bounds s))
@@ -607,7 +607,7 @@
             (place-child! e (- (rect-x at) left) (rect-y at)))
           (when away
             (set-element-text-range! away #f)
-            (layout-child! away (bc 0 tw 0 +inf.0))
+            (layout-child! away (constraints 0 tw 0 +inf.0))
             (place-child! away 0 (- -10 (size-h (element-size away)))))
           (when (> (hash-count table) inlines-kept)
             (for ([(key k) (in-hash (hash-copy table))] #:unless (memq (inline-element k) all)) (hash-remove! table key)))])])))
@@ -621,7 +621,7 @@
   (define-values (_w line) (text-size "0" (font el)))
   (size 200 (if lines (+ (* 2 pad) (* lines (ceiling (* line (property el 'line-spacing))))) 100)))
 (define (lay-out el c)
-  (define s (bc-constrain c (natural-size el)))
+  (define s (constraints-clamp c (natural-size el)))
   (dynamic-wind (lambda () (put! el 'laying s)) (lambda () (settle-scroll! el) (lay-inlines! el)) (lambda () (put! el 'laying #f)))
   s)
 
@@ -680,8 +680,8 @@
           (when (and focused? (= from to)) (fill-rect! g (look-ref look 'foreground) cx (+ y 1) 1 (- rh 2)))))))
   (define edge (if (boxed? el) 1 0))
   (when (boxed? el)
-    (draw-box* g 0 0 w h look)
-    (when focused? (draw-focus-ring* g 0 0 w h look)))
+    (draw-box! g 0 0 w h look)
+    (when focused? (draw-focus-ring! g 0 0 w h look)))
   (call-with-clip g edge edge (max 0 (- w edge edge)) (max 0 (- h edge edge))
     (lambda ()
       (when (and (look-ref look 'background) (not (boxed? el))) (fill-rect! g (look-ref look 'background) 0 0 w h))
@@ -698,8 +698,8 @@
     (define marks (row-look-gutter (flow-row-look r)))
     (for/fold ([left (gutter-left el)]) ([c (in-list (property el 'gutter))])
       (define right (+ left (ceiling (* (cdr c) (digit el)))))
-      (for ([m (in-list marks)] #:when (eq? (mark-column m) (car c)))
-        (draw-flow-text! g f (mark-text m) (or (mark-style m) 'line-number) right (+ y (flow-row-baseline r)) #:right? #t))
+      (for ([m (in-list marks)] #:when (eq? (gutter-mark-column m) (car c)))
+        (draw-flow-text! g f (gutter-mark-text m) (or (gutter-mark-style m) 'line-number) right (+ y (flow-row-baseline r)) #:right? #t))
       (+ right column-gap))))
 
 (define (paint-bar el g f rows w h)

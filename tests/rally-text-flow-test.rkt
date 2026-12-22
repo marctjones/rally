@@ -111,7 +111,7 @@
   (define f (make-text-flow t #:shaper pango-shaper #:theme light-theme #:font font #:ink "black"
                             #:sources (list (lambda (t from to) (set! asked (cons from asked)) ((line-number-source) t from to)))))
   (define r (flow-row-at f 10000))
-  (check-equal? (map mark-text (row-look-gutter (flow-row-look r))) '("2001"))
+  (check-equal? (map gutter-mark-text (row-look-gutter (flow-row-look r))) '("2001"))
   (check-true (andmap (lambda (a) (<= 9000 a 10010)) asked) "from no further than a block of text away")
   (check-equal? asked (remove-duplicates asked) "once"))
 

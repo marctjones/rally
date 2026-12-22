@@ -77,7 +77,7 @@ END
   (define view (part el 'program))
   (define at (caar (regexp-match-positions (regexp-quote from) (editor-state-string (text-view-document view)))))
   (text-view-select! view at (+ at (string-length from)))
-  (focus! hl view)
+  (focus-on! hl view)
   (type! hl to)
   (click! hl (part el 'save)))
 
@@ -88,7 +88,7 @@ END
         (list
          (check "a saved change shows, and what was typed and counted stays"
                 (lambda (hl el)
-                  (focus! hl (part el 'name)) (type! hl "Ada")
+                  (focus-on! hl (part el 'name)) (type! hl "Ada")
                   (click! hl (part el 'wave)) (click! hl (part el 'wave))
                   (change! hl el "Who is there?" "Come in!")
                   (expect "the title" (said el 'title) "Come in!")
