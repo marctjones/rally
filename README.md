@@ -54,6 +54,18 @@ racket demo/gallery.rkt
 racket demo/gallery.rkt --report
 ```
 
+### See changes as you save
+
+`rally/live` runs an application and shows each change to its files as soon as it is saved, with what you typed, chose
+and scrolled kept:
+
+```sh
+racket -l- rally/live demo/gallery.rkt
+```
+
+It works for any application whose views stand in a `reloadable`; the manual's section "Changing a running program" says
+how.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
