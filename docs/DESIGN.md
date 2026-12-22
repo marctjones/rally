@@ -589,7 +589,8 @@ row. "Selected", for a row's look, its `#:row` element and assistive technology,
 
 Sorting by a heading (#219) is the same division: `#:on-sort` tells a click on a heading with the direction it
 asks for, `#:sorted` says what the rows are sorted by and draws the mark, and the sorting is `items-sort` under
-the source with its order a signal. The list holds no order of its own.
+the source with its order a signal. The list holds no order of its own. The keyboard reaches a
+heading by Up from the first row (#292), and the heading is then the list's active node for assistive technology.
 
 Dragging rows (#247) is the application's to decide and the list's to locate. `#:drag-row` is asked what the
 row a press began on drags; `#:drop-row` is a `row-drop` whose `over` is asked whether a drop may go before, on
@@ -598,7 +599,10 @@ serves a list that is put in order (no drop on a row) and a tree of folders (onl
 line or the frame and opens a closed branch a drag rests on. It moves no data itself: the drop handler changes
 the items, and the list follows as for any change.
 `grid-source.rkt` gives cells, labels, kinds and editability, and immutable
-`grid-selection` and `cell-edit` values the view reports; it is to move to the same items (#110). A list's `#:row (item selected?)` gives a row's element (#137): the
+`grid-selection` and `cell-edit` values the view reports. A source says when its data changed as items do: its
+`#:revision` is a signal a grid follows while it is in a window, and `items-grid-source` puts any items under a
+grid. A grid stays positional (a cell is a row and a column, the selection stays at its indexes), so a source has no
+keys and no finer change than a revision; a record's identity is the list view's (#110). A list's `#:row (item selected?)` gives a row's element (#137): the
 list makes the rows in view its children in its layout, keeps each under its row's key while the row shows, the item
 is `equal?` and the selection is as it was, and asks again otherwise; `inputs` update the element in place, so a
 field in a row keeps its focus. The list draws the row's background, selection and chevron; events climb from the

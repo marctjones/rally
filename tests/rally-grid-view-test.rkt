@@ -1,14 +1,14 @@
 #lang racket/base
 ;; Rally M7 (issue #16): the data grid. grid-view over a grid source, and data-grid's cell bar. Headless.
 (require rackunit racket/list racket/string
-         "../geom.rkt" "../signal.rkt" "../element.rkt" "../layout.rkt" (only-in "../private/element.rkt" element-shown?) "../root.rkt" "../input.rkt" "../grid-source.rkt" "../accessibility.rkt"
+         "../geom.rkt" "../signal.rkt" "../element.rkt" "../layout.rkt" (only-in "../private/element.rkt" element-shown?) "../root.rkt" "../input.rkt" "../grid-source.rkt" "../items.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt"
          "../elements/grid-view.rkt" "../elements/text-field.rkt" "../controls/data-grid.rkt"
          "../theme/default.rkt" "../host/headless.rkt")
 
 ;; A small editable table: rows of strings the on-edit callback writes, as an application's model would.
 (define (table rows) (for/vector ([r (in-list rows)]) (list->vector r)))
-(define (source-of t #:header-rows [hr 0])
-  (grid-source #:rows (lambda () (vector-length t))
+(define (source-of t #:header-rows [hr 0] #:revision [revision #f])
+  (grid-source #:revision revision #:rows (lambda () (vector-length t))
                #:columns (lambda () (if (zero? (vector-length t)) 0 (vector-length (vector-ref t 0))))
                #:cell (lambda (r c) (vector-ref (vector-ref t r) c))
                #:cell-kind (lambda (r c) (if (< r hr) 'header 'plain))))
@@ -29,14 +29,14 @@
 ;; The grid over t, editable, with everything it reports kept in log.
 (define (setup t #:w [w 420] #:h [h 200] #:edit? [edit? #t] #:frozen [frozen 0] #:theme [theme light-theme])
   (define log '())
+  (define revision (signal 0))
   (define el
-    (grid-view #:source (source-of t #:header-rows frozen) #:frozen-rows frozen
+    (grid-view #:source (source-of t #:header-rows frozen #:revision revision) #:frozen-rows frozen
                #:on-select (lambda (s) (set! log (cons (list 'select s) log)))
                #:on-edit (and edit? (lambda (ed) (set! log (cons (list 'edit ed) log)) (apply-edit! t ed)
-                                       (set-property! el* 'revision (gensym))))
+                                       (signal-update! revision add1)))
                #:on-clear (lambda (g) (set! log (cons (list 'clear g) log)) (clear! t g)
-                            (set-property! el* 'revision (gensym)))))
-  (define el* el)
+                            (signal-update! revision add1))))
   (define hl (make-headless el #:width w #:height h #:theme theme))
   (root-focus! (headless-root hl) el)
   (headless-frame! hl)
@@ -248,7 +248,7 @@
   (define t (people))
   (define revision (signal 0))
   (define dg
-    (data-grid #:source (source-of t) #:revision revision
+    (data-grid #:source (source-of t #:revision revision)
                #:on-edit (lambda (ed) (apply-edit! t ed) (signal-update! revision add1))))
   (define gv (data-grid-view dg)) (define bar (data-grid-cell-bar dg))
   (define hl (make-headless dg #:width 420 #:height 240 #:theme light-theme))
@@ -279,7 +279,8 @@
 (test-case "data-grid: the bar follows the grid's data and selection, whoever changes them (#109)"
   (define t (people))
   (define selected '())
-  (define dg (data-grid #:source (source-of t) #:on-edit void #:on-select (lambda (s) (set! selected (cons s selected)))))
+  (define changed (signal 0))
+  (define dg (data-grid #:source (source-of t #:revision changed) #:on-edit void #:on-select (lambda (s) (set! selected (cons s selected)))))
   (define gv (data-grid-view dg)) (define bar (data-grid-cell-bar dg))
   (define hl (make-headless dg #:width 420 #:height 240 #:theme light-theme))
   (root-focus! (headless-root hl) gv)
@@ -287,7 +288,7 @@
   (check-equal? (text-field-value bar) "36")
   (check-equal? (length selected) 2 "the program hears of a selection as it does from a grid-view")
   (vector-set! (vector-ref t 1) 1 "99")
-  (set-property! gv 'revision 1)
+  (signal-update! changed add1)
   (check-equal? (text-field-value bar) "99")
   (set-property! gv 'selection (grid-selection 0 0 0 0))
   (check-equal? (text-field-value bar) (vector-ref (vector-ref t 0) 0))
@@ -337,3 +338,127 @@
   (signal-set! shown #f)
   (headless-frame! hl)
   (check-false (element-shown? (data-grid-cell-bar dg)) "hidden, bar and all"))
+
+;; ---- a source that says when it changed (rally #110) ------------------------------------------------------------
+
+(test-case "a change of the source's revision repaints the cells in view and reaches assistive technology"
+  (define t (people))
+  (define changed (signal 0))
+  (define el (grid-view #:source (source-of t #:revision changed)))
+  (define hl (make-headless el #:width 420 #:height 200 #:theme light-theme))
+  (define updates '())
+  (attach-accessibility! (headless-root hl) (lambda (u) (set! updates (cons u updates))))
+  (define before (length updates))
+  (check-equal? (headless-frame! hl) '() "nothing changed: nothing painted")
+  (vector-set! (vector-ref t 1) 0 "Augusta")
+  (signal-update! changed add1)
+  (check-true (pair? (headless-frame! hl)) "a frame was asked for and painted")
+  (check-true (> (length updates) before))
+  (check-not-false (for/or ([n (in-list (accessibility-update-nodes (car updates)))]) (equal? (accessibility-node-name n) "Augusta"))))
+
+(test-case "rows that go from under a selection, or under a cell being edited, leave what still exists"
+  (define data (mutable-items (list (vector "a" "1") (vector "b" "2") (vector "c" "3"))))
+  (define el (grid-view #:source (items-grid-source data #:columns 2 #:cell (lambda (row c) (vector-ref row c)))
+                        #:selection (grid-selection 2 1 2 1) #:on-edit (lambda (e) (set! edits (cons e edits)))))
+  (define edits '())
+  (define hl (make-headless el #:width 420 #:height 200 #:theme light-theme))
+  (root-focus! (headless-root hl) el)
+  (grid-view-begin-edit! el "typed")
+  (check-true (grid-view-editing? el))
+  (items-remove! data 1 2)
+  (headless-frame! hl)
+  (check-equal? (sel el) '(0 1 0 1))
+  (check-equal? (grid-view-active-cell el) '(0 . 1))
+  (grid-view-commit! el)
+  (check-false (grid-view-editing? el))
+  (check-equal? edits '() "the cell is gone: its text goes nowhere")
+  ;; and Mod-Return's commit to the whole selection does not write either
+  (grid-view-begin-edit! el "again")
+  (items-remove! data 0 1)
+  (grid-view-commit! el #:all? #t)
+  (check-equal? edits '()))
+
+(test-case "a grid over items follows them: a filter whose predicate is a signal, and a sort"
+  (define data (mutable-items '(3 1 2)))
+  (define keep? (signal (lambda (n) #t)))
+  (define shown (items-sort < (items-filter keep? data)))
+  (define el (grid-view #:source (items-grid-source shown #:columns 1 #:cell (lambda (n c) (number->string n))
+                                                    #:align (lambda (n c) 'end) #:presents (lambda (n c) n))))
+  (define hl (make-headless el #:width 420 #:height 200 #:theme light-theme))
+  (define (cells) (for/list ([r (in-range (grid-source-rows (property el 'source)))]) (grid-source-cell (property el 'source) r 0)))
+  (check-equal? (cells) '("1" "2" "3"))
+  (items-append! data 0)
+  (check-true (pair? (headless-frame! hl)))
+  (check-equal? (cells) '("0" "1" "2" "3"))
+  (signal-set! keep? odd?)
+  (check-true (pair? (headless-frame! hl)))
+  (check-equal? (cells) '("1" "3"))
+  (check-equal? (grid-source-presents (property el 'source) 1 0) 3)
+  (check-equal? (grid-source-align (property el 'source) 0 0) 'end))
+
+(test-case "after another source is given the old one's changes do nothing; a source with no revision is never followed"
+  (define old (signal 0)) (define new (signal 0))
+  (define t (people))
+  (define el (grid-view #:source (source-of t #:revision old)))
+  (define hl (make-headless el #:width 420 #:height 200 #:theme light-theme))
+  (set-property! el 'source (source-of t #:revision new))
+  (headless-frame! hl)
+  (signal-update! old add1)
+  (check-equal? (headless-frame! hl) '())
+  (signal-update! new add1)
+  (check-true (pair? (headless-frame! hl)))
+  (set-property! el 'source (source-of t))
+  (headless-frame! hl)
+  (signal-update! new add1)
+  (check-equal? (headless-frame! hl) '()))
+
+(test-case "a source that lives on does not keep a grid that was let go"
+  (define changed (signal 0))
+  (define t (people))
+  (define source (source-of t #:revision changed))
+  (define box
+    (let* ([el (grid-view #:source source)] [holder (column el)]
+           [hl (make-headless holder #:width 200 #:height 100 #:theme light-theme)])
+      (headless-frame! hl)
+      (set-children! holder '())
+      (headless-frame! hl)
+      (make-weak-box el)))
+  (signal-update! changed add1)
+  (collect-garbage) (collect-garbage)
+  (check-false (weak-box-value box))
+  (check-equal? (grid-source-rows source) 5))
+
+(test-case "what a grid reports is checked: a range's top and left are not past its bottom and right"
+  (check-exn #rx"top and left are not past" (lambda () (grid-range 3 0 1 0)))
+  (check-exn exn:fail:contract? (lambda () (grid-selection -1 0 0 0)))
+  (check-equal? (grid-selection-range (grid-selection 3 4 1 6)) (grid-range 1 4 3 6)))
+
+(test-case "a table with no rows, no columns or one cell: the keys and the pointer select what there is and raise nothing"
+  (for ([rows (in-list '(() (()) (("only"))))])
+    (define-values (el hl log) (setup (table rows)))
+    (for ([k (in-list '(down up left right home end page-down page-up tab delete))])
+      (key! hl k) (key! hl k 'shift) (key! hl k 'meta) (key! hl k 'control) (key! hl k 'shift 'meta) (key! hl k 'shift 'control))
+    (key! hl #\a 'meta) (key! hl #\a 'control)
+    (headless-down! hl 5 5) (headless-up! hl 5 5)                 ; the corner
+    (headless-down! hl 80 5) (headless-move! hl 400 5) (headless-up! hl 400 5)      ; a column heading, dragged past the end
+    (headless-down! hl 5 40) (headless-move! hl 5 190) (headless-up! hl 5 190)      ; a row heading
+    (headless-down! hl 80 40) (headless-move! hl 410 190) (headless-up! hl 410 190) ; cells
+    (headless-frame! hl)
+    (check-equal? (and (grid-view-selection el) #t) (and (pair? rows) (pair? (car rows))))))
+
+(test-case "data-grid: the bar hears of a change made before the first frame, and of a new source's"
+  (define t (people))
+  (define changed (signal 0))
+  (define dg (data-grid #:source (source-of t #:revision changed) #:selection (grid-selection 1 0 1 0)))
+  (define bar (data-grid-cell-bar dg))
+  (define hl (make-headless dg #:width 420 #:height 240 #:theme light-theme))
+  (vector-set! (vector-ref t 1) 0 "Augusta")
+  (signal-update! changed add1)
+  (check-equal? (text-field-value bar) "Augusta")
+  (define other (signal 0))
+  (set-property! (data-grid-view dg) 'source (source-of t #:revision other))
+  (vector-set! (vector-ref t 1) 0 "Countess")
+  (signal-update! changed add1)
+  (check-equal? (text-field-value bar) "Augusta" "the old source's signal says nothing now")
+  (signal-update! other add1)
+  (check-equal? (text-field-value bar) "Countess"))
