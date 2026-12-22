@@ -30,7 +30,7 @@
 
 (test-case "the clipboard is in memory"
   (set-clipboard-text! "copied")
-  (check-equal? (clipboard-text) "copied"))
+  (check-equal? (wait-for-answer request-clipboard-text) "copied"))
 
 (test-case "choose-file answers from current-file-choice, later, on the host's thread"
   (define got 'none)

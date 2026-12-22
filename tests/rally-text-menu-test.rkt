@@ -7,8 +7,9 @@
 
 (define (show el) (make-headless (column #:align 'stretch el (button "Elsewhere")) #:width 400 #:height 240 #:theme light-theme))
 (define (with-clipboard proc)
-  (define held "")
-  (parameterize ([current-clipboard (case-lambda [() held] [(s) (set! held s)])]) (proc)))
+  (parameterize ([current-clipboard (memory-clipboard "")]) (proc)))
+;; what a paste would get: this clipboard answers at once
+(define (clip) (define got 'none) (call-with-clipboard-text (lambda (s) (set! got s))) got)
 (define (right-press! hl el dx)
   (define b (element-absolute-bounds el))
   (root-pointer! (headless-root hl) 'pointer-down (+ (rect-x b) dx) (+ (rect-y b) 14) #:button 'right)
@@ -34,7 +35,7 @@
      (check-eq? (root-focused (headless-root hl)) f "the focus is back in the field")
      (right-press! hl f field-edges)   ; on the selection, which stays
      (choose! hl "Cut")
-     (check-equal? (list (text-field-value f) ((current-clipboard))) '("" "one two"))
+     (check-equal? (list (text-field-value f) (clip)) '("" "one two"))
      (right-press! hl f field-edges) (choose! hl "Paste")
      (check-equal? (text-field-value f) "one two")
      (right-press! hl f field-edges) (choose! hl "Undo")

@@ -23,7 +23,7 @@
 ;;   (native-host-step! b #:timeout s)  one turn of it;  (open-windows b)
 ;;   (native-host-queue! b thunk)   run thunk on the host's thread at the loop's next turn
 ;;   (native-host-after! b ms thunk) -> cancel   run thunk once, ms from now (cancel: a thunk)
-;;   (native-clipboard-text b)  (native-set-clipboard-text! b s)   the system clipboard, plain text
+;;   (native-set-clipboard-text! b s)   sets the system clipboard, plain text
 ;;   (native-request-clipboard-text b on-text)   (on-text text-or-#f), once it has come
 ;;   (native-window-choose-file! w mode on-done #:title #:directory #:name #:filters #:multiple?)
 ;;       an open ('open) or save ('save) dialog over w; on-done gets a list of path strings, or #f
@@ -42,7 +42,7 @@
 ;; burst of input costs one frame per vsync.
 (require racket/contract/base racket/list racket/math racket/class racket/draw
          "../../action.rkt" "../../invoker.rkt" "../../signal.rkt" "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt"
-         "../../accessibility-bridge.rkt" (only-in "../../input.rkt" set-system-clipboard!) "backend.rkt" "placement.rkt")
+         "../../accessibility-bridge.rkt" (only-in "../../input.rkt" set-system-clipboard! clipboard) "backend.rkt" "placement.rkt")
 
 (struct native-window (backend handle root [bitmap #:mutable] [pending? #:mutable]
                        [closed? #:mutable] [times #:mutable] [session #:mutable] follow can-close? on-close on-activate
@@ -74,7 +74,6 @@
   [open-windows (-> backend? (listof native-window?))]
   [native-host-queue! (-> backend? (-> any) void?)]
   [native-host-after! (-> backend? (>=/c 0) (-> any) (-> void?))]
-  [native-clipboard-text (-> backend? (or/c #f string?))]
   [native-screens (-> backend? (listof host-screen?))]
   [native-set-clipboard-text! (-> backend? string? void?)]
   [native-request-clipboard-text (-> backend? (-> (or/c #f string?) any) void?)]
@@ -105,8 +104,8 @@
     ;; a signal written from another thread (signal-post!) is set here, on the host's thread
     (set-signal-wake! (lambda () (native-host-queue! b run-posted-signals!)))
     ;; what elements copy and paste is the system's clipboard
-    (set-system-clipboard! (case-lambda [() (native-clipboard-text b)] [(s) (native-set-clipboard-text! b s)])
-                           (lambda (on-text) (native-request-clipboard-text b on-text)))))
+    (set-system-clipboard! (clipboard (lambda (on-text) (native-request-clipboard-text b on-text))
+                                      (lambda (s) (native-set-clipboard-text! b s))))))
 
 ;; The displays: the OS is asked once its window system has started (GTK knows none before).
 (define (native-screens b) (ensure-started! b) ((backend-screens b)))
@@ -392,7 +391,6 @@
   (for/fold ([d #f]) ([t (in-list (unbox (work-timers (work-of b))))])
     (if (or (not d) (< (mcar t) d)) (mcar t) d)))
 
-(define (native-clipboard-text b) ((backend-clipboard-text b)))
 (define (native-set-clipboard-text! b s) ((backend-set-clipboard-text! b) s) (void))
 ;; An answer given at once runs within the event that asked; a later one on the host's thread, as a
 ;; queued thunk, so inside the event wrapper.

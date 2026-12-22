@@ -87,29 +87,29 @@
 ;; The modifier that is Mod on the system whose conventions hold (keys.rkt), as a host sends it: Command ('meta) on
 ;; macOS, Control elsewhere. A key binding is written with 'meta, which is Mod everywhere.
 (provide shortcut-mod shortcut? current-clipboard
-         (contract-out [set-system-clipboard! (->* ((case-> (-> (or/c #f string?)) (-> string? any)))
-                                                   ((-> (-> (or/c #f string?) any) any))
-                                                   void?)]
-                       [call-with-clipboard-text (-> (-> (or/c #f string?) any) any)]))
+         (contract-out (struct clipboard ([read (-> (-> (or/c #f string?) any) any)]
+                                          [write (-> string? any)]))
+                       [memory-clipboard (->* () ((or/c #f string?)) clipboard?)]
+                       [set-system-clipboard! (-> clipboard? void?)]
+                       [call-with-clipboard-text (-> (-> (or/c #f string?) any) any)]
+                       [copy-to-clipboard! (-> string? any)]))
 (define (shortcut-mod) (car (key-mods-on '(meta) (current-key-os))))
 (define (shortcut? e) (mod? e (shortcut-mod)))
 
-;; The clipboard an element copies to and pastes from: a procedure, (clip) gives the text or #f, (clip s)
-;; sets it. A program or a test may set its own. The one it has at first goes to the system's clipboard
-;; once a host has installed that (set-system-clipboard!, when the host starts, rally #184), and before
-;; then, as in a tree with no window, keeps the text in memory.
-;; A paste asks with call-with-clipboard-text, since a system may only answer later (rally #61): the
-;; host's reader, when it gave one, else (clip) at once. A program's own clipboard is asked directly.
-(define system-clipboard
-  (let ([text #f])
-    (case-lambda [() text] [(s) (set! text s)])))
-(define (read-now on-text) (on-text (system-clipboard)))
-(define system-read read-now)
-(define (set-system-clipboard! clip [read #f])
-  (set! system-clipboard clip)
-  (set! system-read (or read read-now)))
-(define initial-clipboard (case-lambda [() (system-clipboard)] [(s) (system-clipboard s)]))
-(define current-clipboard (make-parameter initial-clipboard))
-(define (call-with-clipboard-text on-text)
-  (define clip (current-clipboard))
-  (if (eq? clip initial-clipboard) (system-read on-text) (on-text (clip))))
+;; The clipboard an element copies to and pastes from. (read on-text) calls on-text once with the text
+;; or #f: at once, or later, when a system must first ask the program that owns it (rally #61). Nothing
+;; reads it any other way. (write s) sets it. A program or a test may set its own.
+(struct clipboard (read write))
+;; One that keeps the text in memory and answers at once.
+(define (memory-clipboard [text #f])
+  (clipboard (lambda (on-text) (on-text text)) (lambda (s) (set! text s))))
+;; The one current-clipboard has at first: the system's, once a host has installed that
+;; (set-system-clipboard!, when the host starts, rally #184), and before then, as in a tree with no
+;; window, one in memory.
+(define system-clipboard (memory-clipboard))
+(define (set-system-clipboard! c) (set! system-clipboard c))
+(define current-clipboard
+  (make-parameter (clipboard (lambda (on-text) ((clipboard-read system-clipboard) on-text))
+                             (lambda (s) ((clipboard-write system-clipboard) s)))))
+(define (call-with-clipboard-text on-text) ((clipboard-read (current-clipboard)) on-text))
+(define (copy-to-clipboard! s) ((clipboard-write (current-clipboard)) s))
