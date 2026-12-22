@@ -4,7 +4,7 @@
 ;; RALLY_ON_SCREEN=1: on-screen.rkt),
 ;; since choosing that host is where a packaged program failed; with the headless host elsewhere. The AccessKit
 ;; library is in the package when it has been built, and its absence does not stop the packaging.
-(require rackunit racket/file racket/port racket/runtime-path racket/string racket/system compiler/find-exe "on-screen.rkt")
+(require "temp.rkt" rackunit racket/file racket/port racket/runtime-path racket/string racket/system compiler/find-exe "on-screen.rkt")
 (define-runtime-path window-module "../host/window.rkt")
 (define-runtime-path look-module "../system-look.rkt")
 (define-runtime-path accesskit-module "../host/native/accesskit.rkt")
