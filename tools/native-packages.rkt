@@ -32,7 +32,7 @@
 
 (define-runtime-path accesskit "../native/rally-accesskit")
 (define-runtime-path skia "../native/rally-skia")
-(define version "0.1")
+(define version "0.7")
 
 ;; spec: as Racket names it, for #:platform and install-platform. rust: cargo's target, or #f for no AccessKit; glibc: the
 ;; oldest that will do, or #f; cc: zig's target or the arguments of a Mac's cc; skia: cargo's target.
