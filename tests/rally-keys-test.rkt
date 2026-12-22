@@ -1,0 +1,93 @@
+#lang racket/base
+;; Keys as written and as pressed (rally #163): an element's #:keys may name 'meta, the system's shortcut key,
+;; and give the modifiers in any order, on a plain element as in a menu bar. Each system is tried through
+;; current-key-os. Headless.
+(require rackunit
+         "../keys.rkt" "../signal.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../action.rkt" "../controls/simple.rkt"
+         "../controls/data-view.rkt" "../theme/default.rkt" "../host/headless.rkt")
+
+;; the modifier a person holds for a shortcut on os
+(define (mod-on os) (if (eq? os 'macosx) 'meta 'control))
+
+(for ([os (in-list '(macosx windows unix))])
+  (parameterize ([current-key-os os])
+    (test-case (format "~a: '(meta shift #\\s) and '(shift meta #\\s) are the system's shortcut key with Shift" os)
+      (for ([spec (in-list '((meta shift #\s) (shift meta #\s)))])
+        (define ran 0)
+        (define ok (button "OK"))
+        (define hl (make-headless (column #:keys (hash spec (lambda () (set! ran (add1 ran)))) ok)
+                                  #:width 200 #:height 100 #:theme light-theme))
+        (headless-frame! hl)
+        (root-focus! (headless-root hl) ok)
+        (headless-key! hl #\S #:mods (list 'shift (mod-on os)))
+        (check-equal? ran 1 (format "~s" spec))
+        (headless-key! hl #\s #:mods (list (mod-on os) 'shift))
+        (check-equal? ran 2 "the modifiers in the other order, the letter in the other case")
+        (headless-key! hl #\s #:mods (list (mod-on os)))
+        (headless-key! hl #\s #:mods '(shift))
+        (headless-key! hl #\s #:mods (list 'alt 'shift (mod-on os)))
+        (check-equal? ran 2 "fewer or more modifiers are another key")))
+
+    (test-case (format "~a: Control is the shortcut key except on macOS" os)
+      (define ran '())
+      (define ok (button "OK"))
+      (define hl (make-headless (column #:keys (hash '(meta #\s) (lambda () (set! ran (cons 'save ran)))
+                                                     '(alt left) (lambda () (set! ran (cons 'back ran)))
+                                                     'f5 (lambda () (set! ran (cons 'run ran))))
+                                        ok)
+                                #:width 200 #:height 100 #:theme light-theme))
+      (headless-frame! hl)
+      (root-focus! (headless-root hl) ok)
+      (headless-key! hl #\s #:mods '(control))
+      (check-equal? ran (if (eq? os 'macosx) '() '(save)))
+      (set! ran '())
+      (headless-key! hl 'left #:mods '(alt))
+      (headless-key! hl 'f5)
+      (check-equal? ran '(run back)))
+
+    (test-case (format "~a: an action's key that cannot run now is not taken; a nearer binding wins" os)
+      (define on? (signal #f))
+      (define ran '())
+      (define save (action 'save "Save" #:keys '((meta #\s)) #:enabled? on? #:run (lambda () (set! ran (cons 'inner ran)))))
+      (define ok (button "OK"))
+      (define hl (make-headless (column #:keys (hash '(meta #\s) (lambda () (set! ran (cons 'outer ran))))
+                                        (column #:keys (hash '(meta #\s) save) ok))
+                                #:width 200 #:height 100 #:theme light-theme))
+      (headless-frame! hl)
+      (root-focus! (headless-root hl) ok)
+      (headless-key! hl #\s #:mods (list (mod-on os)))
+      (check-equal? ran '(outer))
+      (signal-set! on? #t)
+      (headless-key! hl #\s #:mods (list (mod-on os)))
+      (check-equal? ran '(inner outer)))))
+
+(test-case "outside macOS a key written with 'control and one with 'meta are one key: the one written with 'control is meant"
+  (parameterize ([current-key-os 'unix])
+    (define ran '())
+    (define ok (button "OK"))
+    (define hl (make-headless (column #:keys (hash '(meta #\s) (lambda () (set! ran (cons 'meta ran)))
+                                                   '(control #\s) (lambda () (set! ran (cons 'control ran))))
+                                      ok)
+                              #:width 200 #:height 100 #:theme light-theme))
+    (headless-frame! hl)
+    (root-focus! (headless-root hl) ok)
+    (headless-key! hl #\s #:mods '(control))
+    (check-equal? ran '(control))))
+
+(test-case "a new table of keys takes the old one's place"
+  (define ran '())
+  (define ok (button "OK"))
+  (define col (column #:keys (hash 'f2 (lambda () (set! ran (cons 'old ran)))) ok))
+  (define hl (make-headless col #:width 200 #:height 100 #:theme light-theme))
+  (headless-frame! hl)
+  (root-focus! (headless-root hl) ok)
+  (headless-key! hl 'f2)
+  (set-property! col 'keys (hash 'f3 (lambda () (set! ran (cons 'new ran)))))
+  (headless-key! hl 'f2)
+  (headless-key! hl 'f3)
+  (check-equal? ran '(new old)))
+
+(test-case "a key written wrongly is refused where it is written"
+  (check-exn #rx"keys" (lambda () (column #:keys (hash '(#\s meta) void))))
+  (check-exn #rx"keys" (lambda () (column #:keys (hash '(cmd #\s) void))))
+  (check-exn #rx"keys" (lambda () (column #:keys (hash '() void)))))

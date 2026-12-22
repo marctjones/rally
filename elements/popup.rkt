@@ -13,7 +13,8 @@
 ;; #f; given a plain #t, the popup closes itself when dismissed. The anchor is the popup's parent,
 ;; or #:anchor, a rectangle in the parent's coordinates (a menu bar's title); #:placement is 'below
 ;; or 'right; #:match-width? gives the content at least the anchor's width.
-;; A modal popup (the default: menus, lists) takes the focus and the pointer while open.
+;; A modal popup (the default: menus, lists) takes the pointer while open, and the focus goes to its
+;; content, or to the first element in it that can take it.
 (require racket/contract/base racket/list "../geom.rkt" "../private/element.rkt" "../root.rkt"
          (only-in "../look.rkt" focus-margin) "../controls/base.rkt")
 (provide popup popup-type
@@ -36,6 +37,15 @@
   (when (and content (memq content (element-children el))) (remove-child! el content))
   (define want? (and (property el 'open?) (element-enabled? el) content r #t))
   (define shown (hash-ref (element-data el) 'shown #f))
+  ;; the content is outside the popup's part of the tree, so it is given the popup's theme, unless it has
+  ;; one of its own, and again whenever that changes, which lays the popup out (#69)
+  (when want?
+    (define given (hash-ref (element-data el) 'theme #f))
+    (define own (property content 'theme))
+    (when (or (not own) (eq? own given))
+      (define t (element-theme el))
+      (hash-set! (element-data el) 'theme t)
+      (set-property! content 'theme t)))
   (cond
     [(and want? (not shown))
      (define anchor
@@ -46,14 +56,14 @@
                [else (rect 0 0 0 0)])))
      (define inset (if (property el 'match-width?) focus-margin 0))
      (when (property el 'match-width?) (set-property! content 'min-width (max 0 (- (rect-w anchor) (* 2 inset)))))
-     (unless (property content 'theme) (set-property! content 'theme (element-theme el)))
      (hash-set! (element-data el) 'shown r)
      (root-open-overlay! r content #f #f
                          #:anchor (rect (+ (rect-x anchor) inset) (rect-y anchor) (- (rect-w anchor) (* 2 inset))
                                         (- (rect-h anchor) inset))
                          #:placement (property el 'placement)
                          #:modal? (property el 'modal?)
-                         #:focus (and (property el 'modal?) (element-focusable? content) content)
+                         #:focus (and (property el 'modal?)
+                                      (findf element-focusable? (cons content (element-descendants content))))
                          #:on-dismiss (lambda () (dismissed! el)))]
     [(and shown (not want?))
      (hash-remove! (element-data el) 'shown)

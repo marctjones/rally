@@ -107,7 +107,7 @@
                #:actions (list (action-data 'remove "Remove" #:keys '(delete))))
    (list-view (list-source '(ada) #:label (lambda (_) "Ada") #:cells (lambda (_) '("36")))
               #:columns '(("Name" #f) ("Age" 60)) #:on-activate void
-              #:keys (hash 'delete void) #:context-menu (list (action 'remove "Remove" #:run void)))))
+              #:keys (hash '(delete) void) #:context-menu (list (action 'remove "Remove" #:run void)))))   ; an action's key is a list
 
 ;; ---- events ------------------------------------------------------------------------------------------
 

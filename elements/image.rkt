@@ -12,7 +12,8 @@
 ;; Both are decorative to assistive technology unless named, and take the pointer only when they
 ;; have a tooltip (or, a canvas, an on-pointer action).
 (require racket/contract/base racket/class racket/draw racket/math "../geom.rkt" "../gfx.rkt" "../input.rkt"
-         "../private/element.rkt" "../action.rkt" "../icon.rkt" "../controls/base.rkt")
+         "../private/element.rkt" "../action.rkt" "../icon.rkt"
+         (only-in "../look.rkt" focus-margin) "../controls/base.rkt")
 (define picture/c (or/c #f icon-name? (is-a?/c bitmap%)))
 (provide image image-type icon canvas canvas-type
          (contract-out
@@ -46,12 +47,17 @@
   #:properties (append look-properties
                   (properties [draw #f paint #:incomparable #:contract (or/c #f (procedure-arity-includes/c 4))]
                               [on-pointer #f #:contract (or/c #f (procedure-arity-includes/c 1))]
-                              [on-key #f #:contract (or/c #f (procedure-arity-includes/c 1))]))
+                              [on-key #f #:contract (or/c #f (procedure-arity-includes/c 1))]
+                              [focus-ring? #t paint #:contract boolean?]))
   #:content 'draw
   #:intrinsic (lambda (el) (size 16 16))
   #:paint (lambda (el g w h)
             (define d (property el 'draw))
-            (when d (perform d g w h (element-look el))))
+            (when d (perform d g w h (element-look el)))
+            ;; inside the box, over the drawing: a canvas clips nothing for itself and has no margin (#35)
+            (when (and (focused? el) (property el 'focus-ring?))
+              (draw-focus-ring* g focus-margin focus-margin (max 0 (- w (* 2 focus-margin))) (max 0 (- h (* 2 focus-margin)))
+                                (element-look el))))
   ;; a canvas that handles input takes every event of its kind: the action gets the event struct
   ;; (pointer-event or wheel-event in the canvas's coordinates, or key-event)
   #:on-event (lambda (el e)

@@ -260,6 +260,35 @@
   (check-false (popup-shown? p))
   (check-false (property p 'open?)))
 
+(test-case "popup: a column's first button gets the focus, and it goes back on closing (#70)"
+  (define open? (signal #f))
+  (define off (button "Off" #:enabled? #f))
+  (define first-one (button "First"))
+  (define opener (button (text "A") (popup #:open? open? #:on-dismiss (lambda () (signal-set! open? #f))
+                                           (column (text "Pick one") off first-one (button "Second")))))
+  (define hl (make-headless (column #:padding 10 #:align 'start opener) #:width 300 #:height 200 #:theme light-theme))
+  (define r (headless-root hl))
+  (root-focus! r opener)
+  (signal-set! open? #t) (headless-frame! hl)
+  (check-eq? (root-focused r) first-one)
+  (headless-key! hl 'escape)
+  (check-eq? (root-focused r) opener))
+
+(test-case "popup: an open one follows the window's theme; content with a theme of its own keeps it (#69)"
+  (define plain (button "Plain"))
+  (define own (button "Own" #:theme light-theme))
+  (define hl (make-headless (column #:padding 10 #:align 'start (button (text "A") (popup #:open? #t #:modal? #f plain))
+                                    (button (text "B") (popup #:open? #t #:modal? #f own)))
+                            #:width 300 #:height 200 #:theme light-theme))
+  (headless-frame! hl)
+  (root-set-theme! (headless-root hl) dark-theme)
+  (headless-frame! hl)
+  (check-eq? (element-theme plain) dark-theme)
+  (check-eq? (element-theme own) light-theme)
+  (root-set-theme! (headless-root hl) light-theme)
+  (headless-frame! hl)
+  (check-eq? (element-theme plain) light-theme))
+
 ;; ---- a popup that closes during a press (rally #178) ----------------------------------------------------
 
 (test-case "a popup closing elsewhere does not end a press: the release is heard and is a click"

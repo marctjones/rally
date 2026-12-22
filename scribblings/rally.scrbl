@@ -3,7 +3,7 @@
           (for-label racket/base racket/contract/base (only-in racket/list first) racket/draw
                      rally/signal rally/action rally/invoker rally/element rally/semantics
                      rally/accessibility rally/style rally/theme rally/theme/default rally/geom rally/gfx rally/view
-                     rally/layout rally/input rally/item-source rally/root
+                     rally/layout rally/input rally/keys rally/item-source rally/root
                      rally/host/headless
                      rally/elements/text rally/elements/image rally/elements/button
                      rally/elements/text-field rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow
@@ -17,7 +17,7 @@
                      racket/place rally/view-data rally/controls/data-view rally/controls/place-view))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/element rally/semantics
+@(ev '(require racket/contract/base rally/keys rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/element rally/semantics
                rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/layout
                rally/elements/list-view rally/item-source rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
                rally/controls/simple rally/host/headless rally/theme/default rally/root
@@ -197,7 +197,10 @@ Every element accepts these properties:
       announced).}
 @item{Actions: @racket[#:keys], a hash from a key (a character or a symbol such as
       @racket['enter], or a list of modifiers then the key) to an @tech{action} or a thunk, run when the element or one
-      of its descendants has the focus and nothing nearer takes the key;
+      of its descendants has the focus and nothing nearer takes the key. The modifiers are @racket['shift],
+      @racket['control], @racket['alt] and @racket['meta], in any order; @racket['meta] is the system's shortcut key,
+      Command on macOS and Control elsewhere, so @racket['(meta #\s)] is the same binding on each
+      (@racketmodname[rally/keys]). A key written any other way is refused;
       @racket[#:context-menu], a list of actions, or a thunk that returns one, a menu or @racket[#f];
       @racket[#:tooltip].}
 @item{@racket[#:key], a value that identifies the element among its siblings.}]
@@ -716,10 +719,12 @@ element, and its type. The @racket[text?] of @racketmodname[rally/rally-text/mai
 icon by name, or a bitmap. Decorative to assistive technology unless it has a @racket[#:name].}
 @defproc[(canvas [draw (or/c #f (-> any/c real? real? hash? any))]
                  [#:on-pointer on-pointer (or/c #f (-> event? any)) #f]
-                 [#:on-key on-key (or/c #f (-> key-event? any)) #f])
+                 [#:on-key on-key (or/c #f (-> key-event? any)) #f]
+                 [#:focus-ring? focus-ring? boolean? #t])
          element?]{Runs @racket[(draw g w h look)] to paint its box. With @racket[on-pointer], it
 takes the pointer events over it, in its own coordinates; with @racket[on-key], it can take the
-focus and receives its keys.}
+focus and receives its keys. A ring just inside the box shows that it has the focus; give @racket[#:focus-ring? #f]
+when the drawing shows that itself.}
 
 @subsection{Buttons}
 @defmodule[rally/elements/button]
@@ -1077,6 +1082,7 @@ takes the pointer, only inside the view.
 
 It clips the child, so it is a @tech{repaint boundary}, and a @tech{relayout boundary} wherever its own size is fixed
 by what holds it (a pane, a growing child of a column).}
+@defproc[(scroll-area? [v any/c]) boolean?]{Whether @racket[v] is a scroll area.}
 @defproc[(scroll-area-offset [area scroll-area?]) real?]{How far down the child is scrolled, in pixels.}
 @defproc[(scroll-area-offset-x [area scroll-area?]) real?]{How far across; 0 unless the area scrolls both ways.}
 @defproc[(scroll-area-scroll-to! [area scroll-area?] [y real?] [x (or/c #f real?) #f]) boolean?]{Scrolls to
@@ -1183,7 +1189,8 @@ child, and a split directly inside another of its axis joins it.}
 @defproc[(dock [#:layout layout (or/c dock-layout? signal?)]
                [#:pane pane (-> any/c (or/c element? inputs?))]
                [#:tab tab (-> any/c dock-tab?) (lambda (id) (dock-tab (format "~a" id)))]
-               [#:on-edit on-edit (or/c #f (-> dock-edit? any)) #f])
+               [#:on-edit on-edit (or/c #f (-> dock-edit? any)) #f]
+               [#:on-focus-pane on-focus-pane (or/c #f (-> any/c any)) #f])
          element?]{Panes in splits, tab groups and side panels, as @racket[layout] says. The dock keeps no
 layout: what a person does is reported to @racket[on-edit], and shows once the application stores the
 layout @racket[dock-apply] makes of it. An application with undo can record the edits instead; dragging a
@@ -1192,6 +1199,10 @@ divider reports an edit for each step, so it will want to join those of one drag
 @racket[pane] makes a pane's element from its @tech{pane id} the first time the pane shows, and
 @racket[tab] its tab. Both are kept while the id is in the layout, wherever it moves, so a pane keeps its
 scroll position, caret and focus.
+
+@racket[on-focus-pane] is called with a pane's id each time the focus comes into the pane from outside it: by a
+click, by Tab, or because the application or the dock put it there. Moving about inside a pane reports
+nothing. The focus on a tab is not in a pane; choosing another tab reports a @racket[select-edit].
 
 Dragging a tab moves its pane: onto a strip, into the middle of a pane, near a pane's edge for a new group
 there, or to the dock's edge for a closed or empty side panel the layout has. Escape drops nothing. The
@@ -1205,6 +1216,10 @@ a @tech{repaint boundary}, as is each tab strip.}
                    [#:closable? closable? (or/c boolean? signal?) #t])
          dock-tab?]{A pane's tab. Every element's keywords work too, @racket[#:tooltip] and
 @racket[#:context-menu] among them.}
+@defproc[(dock-focus-pane! [d dock?] [pane any/c]) boolean?]{Puts the focus in @racket[pane]: on what had it
+there last, or on the first element that can take it. A pane the application has just put in the layout
+takes it in the next frame. The answer is @racket[#f], and nothing happens, when the layout does not show the
+pane.}
 @defproc[(dock? [v any/c]) boolean?]{}
 @defproc[(dock-tab? [v any/c]) boolean?]{}
 @defproc[(dock-pane-element [d dock?] [pane any/c]) (or/c #f element?)]{What @racket[pane] shows, once it
@@ -1223,7 +1238,18 @@ for @racket[inputs].}
 (code:comment "the divider's arrow key makes the side panel wider")
 (void (root-focus! (headless-root h) (first (dock-dividers d))))
 (void (headless-key! h 'right))
-(dock-side-size (dock-side-of (signal-peek layout) 'start))]
+(dock-side-size (dock-side-of (signal-peek layout) 'start))
+
+(code:comment "which pane has the focus, and giving it to another")
+(define current (signal #f))
+(define fields (dock #:layout (dock-layout (dock-split 'horizontal (list (dock-tabs '(a)) (dock-tabs '(b)))))
+                     #:pane (lambda (id) (column (text-field "")))
+                     #:on-focus-pane (lambda (id) (signal-set! current id))))
+(define h2 (make-headless fields #:width 400 #:height 200 #:theme light-theme))
+(void (headless-click! h2 300 42))
+(signal-peek current)
+(dock-focus-pane! fields 'a)
+(signal-peek current)]
 
 @subsection{Popups}
 @defmodule[rally/elements/popup]
@@ -1236,7 +1262,8 @@ for @racket[inputs].}
          element?]{Shows @racket[content] above the window, beside the popup's parent (or beside
 @racket[anchor], a rectangle in the parent's coordinates, such as a menu bar's title), while
 @racket[open?] is true. It takes no room in its parent. A click outside or Escape calls
-@racket[on-dismiss]; the caller closes it by changing @racket[open?].}
+@racket[on-dismiss]; the caller closes it by changing @racket[open?]. When it opens, the focus goes to @racket[content], or
+to the first element in it that can take it, and back when it closes.}
 @defproc[(popup? [v any/c]) boolean?]{}
 @defproc[(popup-shown? [p popup?]) boolean?]{Whether the popup is on screen now.}
 @defproc[(popup-content [p popup?]) (or/c #f element?)]{}
@@ -1519,11 +1546,12 @@ removed, @litchar{&&} a literal @litchar{&}.}
 @defproc[(menu-label-mnemonic [label string?]) (or/c #f char?)]{The marked letter, in lower case.}
 @defproc[(assign-mnemonics [labels (listof string?)]) (listof (or/c #f char?))]{One distinct
 letter per label: the marked one, else the first letter of a word not yet taken, else any other.}
-@defproc[(shortcut->string [s (or/c #f pair?)] [#:os os (or/c 'macosx 'windows 'unix) (system-type 'os)])
+@defproc[(shortcut->string [s (or/c #f pair?)] [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)])
          string?]{The shortcut as a menu shows it on @racket[os].}
 @defproc[(shortcut-matches? [s (or/c #f pair?)] [key (or/c char? symbol?)] [mods (listof symbol?)]
-                            [#:os os (or/c 'macosx 'windows 'unix) (system-type 'os)])
-         boolean?]{Whether a key-down of @racket[key] with @racket[mods] is @racket[s].}
+                            [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)])
+         boolean?]{Whether a key-down of @racket[key] with @racket[mods] is @racket[s]: whether the two are one
+@racket[key-chord].}
 
 @examples[#:eval ev
 (menu-label-text "Save &As…")
@@ -1890,6 +1918,29 @@ need not hold an ink that all runs share. @racket[lay-out-text] turns glyph clus
 
 @section{Running an interface}
 
+@subsection{Keys}
+@defmodule[rally/keys]
+Keys as an application writes them and as a host sends them. A key is written as a character or a symbol, or as a
+list of modifiers, in any order, ending in one: @racket['(meta shift #\z)]. @racket['meta] is the system's shortcut
+key: Command on macOS, and Control elsewhere, where a key written with @racket['meta] and the same key written with
+@racket['control] are one. An element's @racket[#:keys], a menu bar's shortcuts and a described view's keys are all
+matched this way.
+
+@defparam[current-key-os os (or/c 'macosx 'windows 'unix)]{The system whose conventions hold: this one, unless a
+test says otherwise.}
+@defproc[(key-chord [key (or/c char? symbol? list?)] [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{
+The chord a key as written stands for on @racket[os]: the key alone, or the modifiers in a fixed order and then the
+key, a letter in lower case. Two keys are the same key when their chords are @racket[equal?].}
+@defproc[(pressed-chord [key (or/c char? symbol?)] [mods (listof symbol?)]
+                        [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{The chord of a key-down.}
+@defproc[(key-mods-on [mods (listof symbol?)] [os (or/c 'macosx 'windows 'unix)]) (listof symbol?)]{The modifiers
+as they count on @racket[os]: each once, in a fixed order, Mod as Control outside macOS.}
+
+@examples[#:eval ev
+(key-chord '(shift meta #\S) #:os 'macosx)
+(key-chord '(shift meta #\S) #:os 'windows)
+(equal? (pressed-chord #\s '(control) #:os 'unix) (key-chord '(meta #\s) #:os 'unix))]
+
 @subsection{Events}
 @defmodule[rally/input]
 A canvas's actions receive events as structs.
@@ -1903,6 +1954,12 @@ A canvas's actions receive events as structs.
 @defproc[(event? [v any/c]) boolean?]{Whether @racket[v] is any of these.}
 @defproc[(event-type [e event?]) symbol?]{}
 @defproc[(mod? [e event?] [m symbol?]) boolean?]{Whether modifier @racket[m] was held.}
+@defparam[current-clipboard clip (case-> (-> (or/c #f string?)) (-> string? any))]{The clipboard that text fields and
+text views copy to and paste from: @racket[(clip)] is its text or @racket[#f], and @racket[(clip s)] sets it. At first it
+is the system's in a program with a window, and one in memory in a program without, such as a headless test. A program
+may set one of its own.}
+@defproc[(set-system-clipboard! [clip (case-> (-> (or/c #f string?)) (-> string? any))]) void?]{For a host: what
+@racket[current-clipboard] is at first goes to @racket[clip] from now on.}
 
 @subsection{Roots}
 @defmodule[rally/root]

@@ -260,23 +260,14 @@
       [(field) (if (and (given v 'label) (not (given v 'name))) (hasheq 'name (given v 'label)) (hasheq))]
       [else (hasheq)]))
   (define (bindings)
-    (for/fold ([h (for/hash ([(k id) (in-hash keys)]) (values (binding k) (lambda () (report-selection id))))])
+    (for/fold ([h (for/hash ([(k id) (in-hash keys)]) (values k (lambda () (report-selection id))))])
               ([a (in-list (hash-ref extra 'context-menu '()))])
-      (for/fold ([h h]) ([k (in-list (action-keys a))]) (hash-set h (binding k) a))))
+      (for/fold ([h h]) ([k (in-list (action-keys a))]) (hash-set h k a))))
   (define bound
     (if (and (hash-empty? keys) (andmap (lambda (a) (null? (action-data-keys a))) actions))
         (hasheq)
         (hasheq 'keys (made-from '(keys actions) 'keys bindings))))
   (join own extra bound))
-
-;; A key as the root looks one up: the modifiers sorted, and 'meta the shortcut key of this system, so
-;; a description means the same key on each.
-(define (binding k)
-  (define ks (if (pair? k) k (list k)))
-  (define-values (mods key) (split-at-right ks 1))
-  (if (null? mods)
-      (car key)
-      (append (sort (for/list ([m (in-list mods)]) (if (eq? m 'meta) shortcut-mod m)) symbol<?) key)))
 
 ;; Digits with a sign and a point: what is still being typed ("-", "3e") is not reported.
 (define (read-number s)

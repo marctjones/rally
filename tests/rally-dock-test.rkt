@@ -7,17 +7,19 @@
          "../host/headless.rkt" "../theme/default.rkt")
 
 ;; A dock over layout l, 1000 x 600; each pane is a named field. Edits are applied unless keep? is given.
-(struct world (hl dock layout edits made))
+(struct world (hl dock layout edits made focuses))
 (define (open l #:apply? [apply? #t] #:direction [direction 'ltr] #:tab [tab (lambda (id) (dock-tab (symbol->string id)))]
-              #:theme [theme light-theme] #:width [w 1000])
-  (define layout (signal l)) (define edits (box '())) (define made (box '()))
+              #:theme [theme light-theme] #:width [w 1000]
+              #:on-focus [on-focus void])
+  (define layout (signal l)) (define edits (box '())) (define made (box '())) (define focuses (box '()))
   (define d
     (dock #:layout layout #:direction direction #:tab tab
           #:pane (lambda (id) (set-box! made (cons id (unbox made))) (column (text-field "" #:name (symbol->string id))))
+          #:on-focus-pane (lambda (id) (set-box! focuses (cons id (unbox focuses))) (on-focus id layout))
           #:on-edit (lambda (e)
                       (set-box! edits (cons e (unbox edits)))
                       (when apply? (signal-update! layout (lambda (l) (dock-apply l e)))))))
-  (world (make-headless d #:width w #:height 600 #:theme theme) d layout edits made))
+  (world (make-headless d #:width w #:height 600 #:theme theme) d layout edits made focuses))
 (define (now w) (signal-peek (world-layout w)))
 (define (set-layout! w l) (signal-set! (world-layout w) l) (headless-frame! (world-hl w)))
 (define (last-edit w) (let ([es (unbox (world-edits w))]) (and (pair? es) (car es))))
@@ -102,6 +104,48 @@
   (check-eq? (focused w) (field-of w 'b))
   (click! w (tab-of w 'a))
   (check-eq? (focused w) (field-of w 'a)))
+
+;; The panes reported since the last time, oldest first.
+(define (focuses! w) (begin0 (reverse (unbox (world-focuses w))) (set-box! (world-focuses w) '())))
+
+(test-case "the pane the focus comes into is reported once, and the focus is given back by id"
+  (define w (open abc)) (define d (world-dock w))
+  (click! w (field-of w 'a)) (check-equal? (focuses! w) '(a))
+  (click! w (field-of w 'a)) (check-equal? (focuses! w) '() "it was there already")
+  (click! w (field-of w 'c)) (check-equal? (focuses! w) '(c) "the other half of the split")
+  (check-true (dock-focus-pane! d 'a))
+  (check-eq? (focused w) (field-of w 'a)) (check-equal? (focuses! w) '(a))
+  (focus! w (tab-of w 'c)) (check-equal? (focuses! w) '() "a tab is in no pane")
+  (key! w 'down) (check-equal? (focuses! w) '(c))
+  (focus! w (tab-of w 'c)) (key! w 'down) (check-equal? (focuses! w) '(c) "out of it and in again")
+  (check-false (dock-focus-pane! d 'b) "behind a's tab")
+  (check-false (dock-focus-pane! d 'none))
+  (check-eq? (focused w) (field-of w 'c)) (check-equal? (focuses! w) '())
+  (check-equal? (unbox (world-edits w)) '() "the focus is no edit"))
+
+(test-case "a pane just put in the layout takes the focus once it is laid out; one that moves keeps it"
+  (define w (open abc)) (define d (world-dock w))
+  (signal-set! (world-layout w) (dock-insert (now w) 'new '(center 1)))
+  (check-true (dock-focus-pane! d 'new))
+  (check-false (pane-of w 'new))
+  (headless-frame! (world-hl w))
+  (check-eq? (focused w) (field-of w 'new)) (check-equal? (focuses! w) '(new))
+  (set-layout! w (dock-apply (now w) (split-edit 'new '(center 0) 'top)))
+  (check-eq? (focused w) (field-of w 'new)) (check-equal? (focuses! w) '() "moved, not entered")
+  (set-layout! w (dock-set-side-open (now w) 'start #f))
+  (check-false (dock-focus-pane! d 'files) "a closed side panel shows nothing")
+  (set-layout! w (dock-apply (now w) (close-edit 'new)))
+  (check-equal? (focuses! w) '(a) "the pane that took its place"))
+
+(test-case "a layout set by the focus callback shows, also when the dock itself moved the focus"
+  (define (show-c id layout)
+    (when (eq? id 'b) (signal-update! layout (lambda (l) (dock-apply l (close-edit 'c))))))
+  (define w (open abc #:on-focus show-c))
+  (focus! w (field-of w 'a))
+  (set-layout! w (dock-apply (now w) (close-edit 'a)))
+  (check-equal? (dock-panes (now w)) '(b files))
+  (check-false (pane-of w 'c) "in the same frame")
+  (check-equal? (rect-w (bounds (pane-of w 'b))) 794))
 
 (test-case "closing: the ×, the middle button and Delete; not a tab that cannot close"
   (define w (open abc #:tab (lambda (id) (dock-tab (symbol->string id) #:closable? (not (eq? id 'files))))))

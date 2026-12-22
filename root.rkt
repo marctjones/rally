@@ -14,6 +14,9 @@
 ;;   root-open-overlay! r el x y #:anchor a #:placement p #:modal? m   a popup (below)
 ;;   root-tick! r now  root-next-deadline r   time: a host calls root-tick! at the deadline (ms)
 ;;   element-wake! el ms proc   (proc now) once, ms from now, if el is still in a root: a repeat while a button is held
+;;   element-after-layout! el proc   (proc) once, when this frame's layout is done: for what a layout finds must
+;;                         happen and may run application code (the focus moves), which must not change a tree
+;;                         that is being laid out. Not in a root: nothing.
 ;;   root-add-frame-hook! r h   (h r) at the end of each frame; root-accessibility-dirty? (below)
 ;;   root-add-key-hook! r h     (h type key mods) -> #t when it took the key: offered every key before
 ;;                         the focused element, newest hook first, as a menu bar's shortcuts and Alt
@@ -36,7 +39,7 @@
 ;; t is a theme value (theme.rkt) or a thunk giving one (an application's source that follows light
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
-(require racket/contract/base racket/list "geom.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "theme.rkt" "tooltip.rkt"
+(require racket/contract/base racket/list "geom.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" (only-in "keys.rkt" current-key-os key-chord pressed-chord) "theme.rkt" "tooltip.rkt"
          (only-in "gfx.rkt" call-with-clip call-with-translation) (submod "gfx.rkt" recording))
 (define real/c (and/c real? (not/c negative?)))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
@@ -84,6 +87,7 @@
   [root-tick! (-> root? real? any)]
   [root-next-deadline (-> root? (or/c #f real?))]
   [element-wake! (->* (element? real/c (or/c #f (-> real? any))) (#:from real?) void?)]
+  [element-after-layout! (-> element? (-> any) void?)]
   [root-tooltip (-> root? (or/c #f element?))]
   [root-add-frame-hook! (-> root? procedure? void?)]
   [root-remove-frame-hook! (-> root? procedure? void?)]
@@ -100,7 +104,8 @@
               [owner #:mutable] [overlays #:mutable]
               [tip-pending #:mutable] [tip #:mutable]
               [accessibility-dirty? #:mutable] [frame-hooks #:mutable] [key-hooks #:mutable]
-              [wakes #:mutable]))   ; element -> (cons due-ms proc)
+              [wakes #:mutable]     ; element -> (cons due-ms proc)
+              [settling #:mutable]))   ; thunks to run once layout is done, newest first
 
 ;; An overlay (a pop-up's menu, a context menu, a tooltip): an element tree of its own above the
 ;; main one, painted last. It is placed at x, y in surface coordinates, or beside an anchor
@@ -113,7 +118,7 @@
 
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void])
-  (define r (root el w h scale theme request '() #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq)))
+  (define r (root el w h scale theme request '() #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) '()))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
@@ -219,6 +224,15 @@
     (set-root-layout?! r #t)
     (set-root-damage! r (list (rect 0 0 w h)))))
 
+;; What layout put off (element-after-layout!), in the order it came up. It may mark the tree dirty again.
+(define (settle! r)
+  (define thunks (reverse (root-settling r)))
+  (set-root-settling! r '())
+  (for ([t (in-list thunks)]) (t)))
+(define (element-after-layout! el proc)
+  (define r (element-root-of el))
+  (when r (set-root-settling! r (cons proc (root-settling r)))))
+
 ;; One frame: styles, then layout, then the damage to repaint (surface coordinates), which it clears.
 (define (root-frame! r)
   ;; Layout can insert elements (a signal-view makes its child when measured): they are styled and laid
@@ -237,6 +251,7 @@
       (layout-child! el (tight (root-width r) (root-height r)))
       (place-child! el 0 0))
     (layout-boundaries! r)
+    (settle! r)
     (when (and (< n 3) (or (pair? (root-style-dirty r)) (root-layout? r) (pair? (root-boundaries r))))
       (pass (add1 n))))
   (for ([o (in-list (root-overlays r))])
@@ -253,6 +268,7 @@
     (unless (equal? b (hash-ref (element-data el) 'placed #f))
       (hash-set! (element-data el) 'placed b)
       (set-root-damage! r (cons b (root-damage r)))))
+  (settle! r)            ; what the overlays' layout left
   (let-go-of-gone! r)
   (for ([h (in-list (root-frame-hooks r))]) (h r))
   (define window (rect 0 0 (root-width r) (root-height r)))
@@ -383,11 +399,28 @@
 ;; A key binding of target's that matches e: a key-down whose key, with its modifiers, is bound.
 (define (binding-for target e)
   (and (key-event? e) (eq? (key-event-type e) 'key-down)
-       (let ([keys (property target 'keys)] [k (key-event-key e)] [mods (key-event-mods e)])
+       (let ([keys (property target 'keys)])
          (and (positive? (hash-count keys))
-              (let ([f (hash-ref keys (if (null? mods) k (append (sort mods symbol<?) (list k))) #f)])
+              (let ([f (hash-ref (bindings-by-chord target keys) (pressed-chord (key-event-key e) (key-event-mods e)) #f)])
                 ;; an action that cannot run now does not take its key
                 (and f (or (not (action? f)) (action-enabled-now? f)) f))))))
+;; An element's #:keys by the chord each key stands for on this system (keys.rkt), so that a key may be written
+;; with 'meta and with its modifiers in any order. Made once for each table an element is given. Where two keys
+;; as written are one chord ('meta and 'control outside macOS), the one written without 'meta is the one meant.
+(define (bindings-by-chord target keys)
+  (define os (current-key-os))
+  (define kept (hash-ref (element-data target) chords-key #f))
+  (cond
+    [(and kept (eq? (vector-ref kept 0) keys) (eq? (vector-ref kept 1) os)) (vector-ref kept 2)]
+    [else
+     (define (mod-free? spec) (not (and (pair? spec) (memq 'meta spec))))
+     (define by-chord
+       (for/fold ([h (hash)]) ([(spec f) (in-hash keys)])
+         (define chord (key-chord spec #:os os))
+         (if (and (hash-has-key? h chord) (not (mod-free? spec))) h (hash-set h chord f))))
+     (hash-set! (element-data target) chords-key (vector keys os by-chord))
+     by-chord]))
+(define chords-key (string->uninterned-symbol "keys-by-chord"))
 
 ;; Sends e to el, then up its ancestors, each seeing the pointer in its own coordinates: first, for
 ;; a key, the element's own key bindings (an application's #:keys win over what the element does
