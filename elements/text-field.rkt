@@ -444,6 +444,7 @@
     [(delete-word-back) (delete 'word-back)] [(delete-word-forward) (delete 'word-forward)]
     [(delete-to-row-start) (delete 'to-start)]
     [(select-all copy cut paste undo redo) (text-input-edit st command #:obscured? obscured?)]
+    [(paste-plain) 'paste]     ; a field has no styles, so its paste is that already
     [(#f) (cond [(or (mod? e 'control) (mod? e 'meta)) #f]
                 [(and (char? k) (not (char-iso-control? k))) (insert (string k))]
                 [else #f])]

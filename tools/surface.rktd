@@ -154,6 +154,9 @@
   ("text-decoration.rkt" "^styled-text-source$" rally/editor may-change)                                       ; styled text (#380): new
   ("text-lib.rkt" "^((state-)?styled-text.*|(html|rtf)->styled-text)$" rally/editor may-change)
   ("text-view-state.rkt" "^styled-text->clip$" rally/editor may-change)
+  ("elements/text-view.rkt" "^text-view-styles$" rally/editor may-change)                                     ; bold and italic by command (#343): new
+  ("text-view-state.rkt" "^(view-context-style(s|d[?])|text-view-state-switched)$" rally/editor may-change)
+  ("text-view-state.rkt" "^(text-view-state|view-context)$" internal)   ; no public constructor: they gain fields
   ("text-view-state.rkt" "^view-(singles|composing)$" internal)
   ("text-view-state.rkt" "^(at-each-caret|view-ranges|view-paste|text-view-state-others)$" rally/editor may-change)
   ("text-view-state.rkt" "^(completions?|completions?-.*|completions?[?]|word-completions)$" rally/editor may-change)

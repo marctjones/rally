@@ -17,8 +17,11 @@
 ;;       #:read-only?    the caret and the selection work and edits do nothing
 ;;       #:styled?       #t: what is pasted or dropped keeps its bold, italic, links and so on, where the other program gives
 ;;                       them (rally #380); else it takes the style of the text around it. The document's own are shown
-;;                       either way, and copied as HTML and RTF beside the text
-;;       #:on-selection  (lambda (from to) ...) after the selection changes: the ends of its main range
+;;                       either way, and copied as HTML and RTF beside the text. The person styles it too: the commands
+;;                       'bold, 'italic and 'paste-plain are in its menu, and what is typed goes on in the style of the text
+;;                       it follows (#343)
+;;       #:on-selection  (lambda (from to) ...) after the selection changes: the ends of its main range. Also when a command
+;;                       switched a style for what is typed next
 ;;       #:on-scroll     (lambda (position) ...) after another row is the top one: where in the text it starts
 ;;       #:on-zoom       (lambda (by) ...) when a pinch, or the wheel with Command or Control, asks for text that many times as
 ;;                       large (behavior.rkt's zoom-behavior): the program changes its #:font. What is under the pointer
@@ -40,6 +43,8 @@
 ;;   (text-view-scroll-to! el position)   shows the row that holds position at the top, or as near it as the text's end
 ;;                                     allows; before the view is first laid out too
 ;;   (text-view-run! el 'undo)         runs a command, as its key would
+;;   (text-view-styles el)             the styles that all of what is selected has, or that what is typed next will have, as
+;;                                     '(bold): for a toolbar. They may be others after on-selection and after on-change
 ;;   (text-view-dispatch! el tr)       applies a transaction made from text-view-document, as an edit of this view's
 ;;   (text-view-completions el)        the completions whose list is open at the caret, or #f; (text-view-completion-list el)
 ;;                                     is that list, a list-view, or #f
@@ -64,7 +69,7 @@
 ;; Tab is not used, so the focus can leave; a program editor binds it in its keymap.
 (require racket/contract/base racket/list racket/math racket/string
          "../signal.rkt" "../invoker.rkt" "../item-source.rkt" "list-view.rkt"
-         "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) (only-in "../edit-menu.rkt" edit-menu edit-commands) "../text-lib.rkt" (only-in "../words.rkt" word)
+         "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) (only-in "../edit-menu.rkt" edit-menu edit-commands) (only-in "../action.rkt" action) (only-in "../menu-bar.rkt" menu-separator) "../text-lib.rkt" (only-in "../words.rkt" word)
          "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt"
          "../controls/base.rkt" "../behavior.rkt" "../private/scroll-bar.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt")
 (define position/c exact-nonnegative-integer?)
@@ -79,6 +84,7 @@
           [text-view-set-selection! (-> text-view? selection? any)]
           [text-view-scroll-to! (-> text-view? position/c any)]
           [text-view-dispatch! (-> text-view? transaction? any)]
+          [text-view-styles (-> text-view? (listof symbol?))]
           [text-view-run! (-> text-view? (or/c symbol? procedure?) boolean?)]
           [text-view-position-rect (->* (text-view? position/c) (affinity/c) (or/c #f rect?))]
           [text-view-range-rects (-> text-view? position/c position/c (listof rect?))]
@@ -212,7 +218,8 @@
 (define (context el #:extend? [extend? #f] #:time [time (current-inexact-milliseconds)])
   (define f (flow-of el))
   (define row (flow-row-height (flow-row-at f (text-view-state-top (view el)))))
-  (view-context (text-view-document el) (view el) f (max 1 (sub1 (exact-floor (/ (view-height el) (max 1 row))))) extend? time))
+  (view-context (text-view-document el) (view el) f (max 1 (sub1 (exact-floor (/ (view-height el) (max 1 row))))) extend? time (property el 'styled?)))
+(define (text-view-styles el) (view-context-styles (context el)))
 
 ;; A new state, with the caret in sight unless only the scroll changed.
 (define (set-view! el s #:reveal? [reveal? #t] #:edit? [edit? #f])
@@ -224,7 +231,7 @@
   (put! el 'unsettled? (and reveal? (not (laid-out? el)) 'reveal))   ; with no size yet, there is no telling what is in sight
   (when (and reveal? (laid-out? el)) (reveal! el))
   (invalidate! el '(arrange paint accessibility))
-  (unless (same-selection? old s)
+  (unless (and (same-selection? old s) (equal? (text-view-state-switched old) (text-view-state-switched s)))
     (run-callback! el 'on-selection (view-selection-from s) (view-selection-to s)))
   (report-scroll! el))
 
@@ -295,6 +302,7 @@
 (define (perform! el r)
   (cond [(text-view-state? r) (set-view! el r) #t]
         [(transaction? r) (dispatch! el r) #t]
+        [(eq? r 'paste-plain) (paste-clipboard! el (lambda (t) (dispatch! el (view-paste (context el) (line-breaks-of t))))) #t]
         [(eq? r 'paste)
          ((if (property el 'styled?) paste-styled-clipboard! paste-clipboard!) el (lambda (t) (dispatch! el (view-paste (context el) (line-breaks-of t)))))
          #t]
@@ -316,8 +324,18 @@
 (define (own-menu el)
   (define keymap (keymap-of el))
   (define has (hash-values keymap))
-  (edit-menu #:keymap keymap
-             #:commands (filter (lambda (c) (memq c has)) (if (property el 'read-only?) '(copy select-all) edit-commands))))
+  (define (bound commands) (filter (lambda (c) (memq c has)) commands))
+  (append (edit-menu #:keymap keymap #:commands (bound (if (property el 'read-only?) '(copy select-all) edit-commands)))
+          (if (and (property el 'styled?) (not (property el 'read-only?))) (style-menu el keymap (bound '(paste-plain bold italic))) '())))
+;; What a text that the person may style has besides, after a line.
+(define (style-menu el keymap commands)
+  (define on (text-view-styles el))
+  (define items
+    (for/list ([c (in-list commands)])
+      (action c (word c) #:keys (for/first ([(k v) (in-hash keymap)] #:when (eq? v c)) (list k))
+              #:checked? (if (eq? c 'paste-plain) 'none (and (memq c on) #t))
+              #:run (lambda () (text-view-run! el c)))))
+  (if (null? items) '() (cons menu-separator items)))
 (define (keymap-of el) (or (property el 'keymap) (default-text-keymap)))
 (define (on-key el e)
   (define key (key-event-key e)) (define mods (key-event-mods e))
