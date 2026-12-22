@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` at `7d5b7fe`; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-22; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -80,9 +80,10 @@ fields with a guard and are provided as they are, and a theme's palette is check
 not when it is read. Contracts on both reads had doubled the time of a full repaint; as written they add about 6% to
 one and nothing measurable to typing or scrolling (`tools/host-bench.rkt`, macOS, 2026-12-21).
 
-What is not yet true of the code, and is tracked: constructors are `make-keyword-procedure` wrappers that tools
-cannot read, and carry their properties' contracts but no `contract-out` (#34); `look.rkt` provides syntax, which
-a contract cannot wrap; and the drawing, geometry, colour and theme modules have no Scribble entries (#154).
+An element's constructor checks its arguments itself and carries a contract that lists its keywords (section 4), instead
+of being wrapped by `contract-out`; `look.rkt` provides syntax, which a contract cannot wrap. `tests/rally-manual-test.rkt`
+holds rule 6's manual entries: it fails for a public name, a struct's field or a constructor's keyword without one in the
+modules it covers (#154, #62).
 
 ## 3. Repositories, packages and layers
 
@@ -92,7 +93,7 @@ a contract cannot wrap; and the drawing, geometry, colour and theme modules have
 | --- | --- | --- | --- |
 | `rally` | the repository root (collection `rally`) | the toolkit | `base`, `draw-lib`, the text package |
 | `rally-platform` | `rally-platform/` (collection `rally/platform`) | services with no GUI: files and watching, trash, processes, search over SQLite, paths, paper, credentials, spelling | `racket/base` and the foreign interface |
-| `rally-text` | `rally-text/` | the text model: rope, changes, history, markers, decorations, range sets, several selections | `racket/base` libraries only |
+| `rally-text` | `rally-text/` | the text model: rope, changes, markers, decorations, range sets, several selections; and undo by source, for any kind of data | `racket/base` libraries only |
 | `rally-accesskit` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built per OS | Rust and AccessKit |
 
 Rally's modules reach `rally-text` through `text-lib.rkt`, and Rackmac's by path inside this repository
@@ -111,11 +112,11 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 
 | Layer | What | Modules |
 | --- | --- | --- |
-| 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), text styles (section 11, C2) | `geom.rkt`, `gfx.rkt`, `color.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `pango-text.rkt`, `text-style.rkt`, `private/style-names.rkt` |
+| 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), text styles (section 11, C2) | `geom.rkt`, `gfx.rkt`, `color.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `pango-text.rkt`, `text-style.rkt`, `private/style-names.rkt`, `private/range.rkt` |
 | 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, and what a text's decorations say (section 11, C2) | `property.rkt`, `drag.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/view-values.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, function views, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `view.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
-| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
+| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
 | 8 Windows | the host facade | `host/window.rkt` |
 | 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/` |
@@ -503,6 +504,8 @@ them. Names follow the glossary adopted 2026-12-20.
 | `row`, `column` (`stack`), `grid` | `layout.rkt` | panels |
 | `scroll-area` | `elements/scroll-area.rkt` | a viewport, up and down or both ways, with paging keys and scroll bars that are dragged and page (`private/scroll-bar.rkt`) |
 | `split-pane` | `elements/split-pane.rkt` | two panes and a divider |
+| `slider` | `elements/slider.rkt` | a value along a track, by steps (`private/range.rkt`); drag, press and keys |
+| `progress` | `elements/progress.rkt` | how far work has come, or that it goes on |
 | `popup` | `elements/popup.rkt` | an anchored overlay with placement, dismissal and focus return |
 | `button` | `elements/button.rkt` | any content; hover, pressed, focused; activation by click, Space or Enter |
 | `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source: selection, keys, type-ahead |
@@ -512,7 +515,9 @@ them. Names follow the glossary adopted 2026-12-20.
 | `dock`, `dock-tab` | `elements/dock.rkt` | panes in splits, tab groups and side panels, from a layout value (section 11, C2) |
 | `tooltip` | `tooltip.rkt` | the root's tooltip box (layer 2, so the root can make one) |
 
-`slider` and `progress` are in the glossary and not built. Controls: checkbox, radio, switch and label
+Not built, each with an issue: a number field (#212), a dialog inside the window (#215), a wrapping panel (#216),
+wrapping labels (#217), choosing several rows and sorting by a heading in a list (#218, #219), and a link (#220).
+Controls: checkbox, switch and radio group
 (`controls/simple.rkt`), icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
 (`controls/data-view.rkt`, `controls/place-view.rkt`; section 11, C3).
 
@@ -601,8 +606,8 @@ Rally's part of the redesign is three milestones: **C1** semantics, actions and 
 the text package and the dock; **C3** views as data. Names below are the intended API; an issue may refine a
 name, and this section then changes with it.
 
-C1 is built, on macOS checked and on GTK and Windows compiled and still to be run there. Its sections say what
-was built where that differs from what was planned.
+C1, C2 and C3 are built, checked on macOS; what is still to be run on GTK and Windows is said where it is. The sections
+say what was built where that differs from what was planned. Live redefinition (#151) is not built.
 
 ### C1. One semantic declaration per element (#120, as amended)
 
@@ -702,8 +707,8 @@ recomputations.
 
 ### C2. The text package (#122)
 
-Built. The rope and edit model, once `rackmac-text` in Rackmac's repository, is `rally-text/` here (working name;
-the owner may still change it). It keeps `contract-out` and its rackunit tests. It is layer 0 for Rally, requires
+Built. The rope and edit model, once `rackmac-text` in Rackmac's repository, is `rally-text/` here (its name for good:
+Marc, 2026-12-22). It keeps `contract-out` and its rackunit tests. It is layer 0 for Rally, requires
 nothing of Rally, and the layering test holds it to `racket/base`'s libraries. Its Scribble manual is part of #122.
 
 ### C2. The multi-line text view (#123, as amended)
@@ -751,8 +756,9 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   ones after an edit, the view moves the old ones, so a fold does not slip off its text.
 - **Two views of one text** share a signal of the document. Each has its own caret; one given a document it did not make
   maps its places through the difference between the two (`changes-between` in `rally-text`).
-- **Undo is the person's.** A change kept out of undo (a program's, or someone else's) stays when the person undoes:
-  their steps are carried through it, each when undo comes to it (`changes-rebase`, `history-map`; #161).
+- **Undo is the person's.** The view and the text fields sign what the person types, pastes and deletes with the source
+  `'person`. The Undo key takes back the latest of those, also when a program or someone else has edited since, leaves
+  the others' changes, and scrolls to the place ("Undo by source", below).
 - **Repainting.** The view is a relayout and a repaint boundary. Its painter reads its own properties and state only
   (#147).
 - What it does not know: grammar, document structure, Markdown styles and link opening. Those reach it as decorations
@@ -776,17 +782,38 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   page of prose and in 60,000 lines, 6 ms with the text shown twice, 7 ms with 1,000 styled ranges in view, 9 ms in one
   line of 100,000 characters (medians, 2026-12-21). GTK and Windows are still to be run.
 
-### C2. Undo by source (#203; agreed 2026-12-22, not built)
+### C2. Undo by source (#203)
 
-Any number of undo queues over one record of changes, for any kind of data. The design, with a worked example and the
-costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
+Built: any number of undo queues over one record of changes, for any kind of data. The design, with a worked example and
+the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
 
-- It is in `rally-text/`, with nothing of Rally's elements, so it works and is tested without a window.
-- Each step carries its source, any immutable value. A queue is a name and a test on the source, and holds no state.
-  Changes no queue wants are the background, which is what `history-map` carries today.
-- The Undo key takes back the person's latest change and leaves everyone else's.
-- Undoing a step with others after it is recorded as a step itself; Redo undoes it. The tree is never rewritten.
-- A kind of data joins with a `racket/generic` change interface: apply, rebase, compose, empty.
+- It is in `rally-text/` (`history.rkt`, `change.rkt`), with nothing of Rally's elements, so it works and is tested
+  without a window.
+- Each step carries its source, any value compared with `equal?`. A queue is a name and a test on the source, and
+  holds no state: a step undone through one queue is undone in all. A history is made with the queues it keeps. A
+  change none of them wants is in the background (`history-map`), in every step's value and never undone.
+- Undoing the last step moves up the tree. Undoing a step with others after it is recorded as a step itself, which
+  names the edits it undid; Redo undoes that. Nothing recorded is rewritten.
+- **An undo is worked out as one goal**, the value without the edits that are undone, in one pass from the oldest of
+  them to the present: those edits, and the undos and redos recorded since, are taken back, and every other change is
+  passed (`change-rebase`). Reversing only the one step would not do: two steps that built on each other could then not
+  be undone in both orders. So undoing all steps in any order gives exactly the start.
+- **Characters keep their identity in that pass.** Text that an undo puts back and a later step had taken out is the same
+  text, so an edit made inside it since keeps its place (`changes-compose-undo`). A change set therefore also
+  remembers on which side of deleted text its insertion stands.
+- A new edit takes Redo away only from the queues that want it. For the others the undone steps are first put on the
+  path as done and undone.
+- A step that has nothing left to do is passed over, and undone with the next. Steps with one source and group are
+  undone together, also with others' steps between them; typing groups within 500 ms.
+- A kind of data joins with the `racket/generic` interface `gen:change`: apply (giving the reverse), rebase, compose,
+  empty, and how it moves a selection. All but apply may be left out. When a kind cannot tell a step from a later one,
+  Undo stops there and `history-obstacle` names the step in the way.
+- An editor state records its text together with the text properties (`document-changes.rkt`), so an undone deletion
+  comes back with its links. Where two sources set one property on the same text, the later setting stands until it
+  is undone too.
+- At most 10,000 steps are kept by default; the oldest then becomes part of the start.
+- **Cost** (macOS, 2026-12-22, a text of a million characters): recording a typed character takes 0.03 ms. Undoing a step
+  with 100, 1,000 and 10,000 later steps of others takes 0.1, 1.2 and 13 ms.
 - After the first stable release: any older step, with the steps that build on it (#204; a history list shows them, then
   undoes them together); lists, keyed values, whole values and dock layouts (#205); the history list element (#206).
 
@@ -893,16 +920,23 @@ production, dispatch and views work exactly as sections 4 and 5 describe.
 
 ### Layers of the new modules
 
-Planned, and entered in the layering test's table when each module lands: the text package outside Rally's table
-(its own package, layer 0 to Rally); `semantics` and `action` at layer 1 beside `element.rkt`; the invoker at layer
-1 (signals call it); text layout at layer 2; `dock-apply` and the dock layout values at layer 2; the `text-view`
-and `dock` elements at layer 4; the element-type
-registry for live redefinition at layer 1 beside `element.rkt`, and `rally-reload!` and `reloadable` at layer 3
-beside `view.rkt`.
+The modules built are in section 3's table. Planned: the element-type registry for live redefinition at layer 1 beside
+`element.rkt`, and `rally-reload!` and `reloadable` at layer 3 beside `view.rkt`.
+
+### The first stable release (#29, decided by Marc 2026-12-22; not built)
+
+- **What is promised.** Only the settled parts: they stay the same until the next major version. The newest parts, views
+  as data and undo queues, are in the release and marked "may still change".
+- **What a program requires.** `rally` for ordinary applications, and five modules more: text editors, drawing, making new
+  controls, testing, and views as data. Everything else is internal.
+- **Names** stay short, without a prefix for each area. Where a short name meets another library's, the program renames
+  one of them where it requires it.
+- **The text package** is called `rally-text`.
+
+The renames and the split into those modules are listed on #29.
 
 ## 12. Open
 
-- The text package's name: `rally-text` is the working name (#122).
 - From #120, proposed and not decided: views opened under an owner with a custodian (beyond #31's lifetimes), and
   capability-checked host services (clipboard read, key observation outside a view's region, opening files with
   the system), with permission prompts drawn where confined views cannot draw. Rackmac's trust work (its Core 4)
@@ -910,5 +944,3 @@ beside `view.rkt`.
 - Row views for virtualised views (#137): `#:rows` gives virtual nodes today, and a row that holds elements will
   need its elements' nodes instead.
 - gui-easy's operators in a later `rally/compat`, and contacting gui-easy's authors before Rally is announced.
-- The engine work (#131 to #134, #147) is built alongside C3 (Marc, 2026-12-21), each change with
-  `tools/engine-bench.rkt` before and after.

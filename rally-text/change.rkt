@@ -1,0 +1,30 @@
+#lang racket/base
+;; What a kind of change supplies so that undo (history.rkt) can record it, take it back, and take it back when
+;; other changes came after it. A change is an immutable value that edits one kind of value; the history never looks
+;; inside either. Text's change sets (changes.rkt) are one kind, a text with its properties (document-changes.rkt)
+;; another, and an application may add its own.
+;;
+;;   (change-apply c v)            -> the value c gives, and the change that takes it back
+;;   (change-rebase a b [back])    two changes of one value -> a for the value b gives, and b for the value a gives, so
+;;                                 that b then a* and a then b* give the same value; #f and #f when the two cannot be
+;;                                 told apart. Without it a step is undone only while it is the last. back, when given,
+;;                                 is the change that takes b back.
+;;   (change-compose a b [undone]) a, then b, as one change; #f when one change cannot say both. Without it steps never
+;;                                 join. undone, when given, is the change that a takes back: what a takes out and b
+;;                                 puts in again is then the same thing, which the result leaves where it is.
+;;   (change-empty? c)             whether c does nothing
+;;   (change-map-selection c sel)  a selection carried through c; without it, unchanged
+(require racket/generic)
+(provide gen:change change? change-apply change-rebase change-compose change-empty? change-map-selection)
+
+(define-generics change
+  (change-apply change value)
+  (change-rebase change other [back])
+  (change-compose change later [undone])
+  (change-empty? change)
+  (change-map-selection change selection)
+  #:fallbacks
+  [(define (change-rebase c other [back #f]) (values #f #f))
+   (define (change-compose c later [undone #f]) #f)
+   (define (change-empty? c) #f)
+   (define (change-map-selection c selection) selection)])
