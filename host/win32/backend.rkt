@@ -8,11 +8,11 @@
 ;;   win32-backend           the backend value (Windows starts on the first window)
 ;;   (win32-available?)      #t, or a string saying why not
 ;;   (win32-handle-counts)   the process's GDI, USER and kernel handle counts, as a hash
-;;   tests: win32-window-hwnd, win32-window-presented-argb, win32-window-menu-state,
+;;   tests: win32-window-hwnd, win32-window-presented-argb, win32-window-popups,
 ;;          win32-window-composition, win32-window-scale-of
 ;;
-;; Every handle's lifetime is explicit: a window owns its HWND, its HMENU bar and popups (menu.rkt),
-;; one memory DC and one DIB section (replaced only when the window's pixel size changes), its icon, and its
+;; Every handle's lifetime is explicit: a window owns its HWND, its popups (popups.rkt), one surface (surface.rkt; replaced only
+;; when the window's pixel size changes), its icon, and its
 ;; AccessKit adapter; close! frees them all, in that order's reverse. The process owns one window
 ;; class, one message-only window (the clipboard's owner) and the task dialog's activation context.
 ;; tests/windows/win32-host-checks.rkt holds the counts to a budget.
@@ -25,27 +25,26 @@
 ;; scheduler sleeps in MsgWaitForMultipleObjects, through unsafe-poll-ctx-eventmask-wakeup, as
 ;; racket/gui does). The pump, a Racket thread of its own, waits for it and peeks, translates and
 ;; dispatches every message in atomic mode; the window procedure only translates and queues host events,
-;; which the driver's thread takes with pump!. A window being dragged or sized, or a native menu that is
-;; open, has Windows loop inside that dispatch: a timer then sends WM_TIMER, from which the pump gives
+;; which the driver's thread takes with pump!. A window being dragged or sized, or its system menu while
+;; it is open, has Windows loop inside that dispatch: a timer then sends WM_TIMER, from which the pump gives
 ;; Racket's other threads turns (native/turns.rkt). A sizing step waits for the driver's frame of the new
 ;; size. Dialogs have OS threads of their own (dialogs.rkt).
 ;;
 ;; Frames are paced to the compositor (native/frame-clock.rkt): an OS thread waits for its next refresh
 ;; and posts a message.
 ;;
-;; Keys: Alt alone is Rally's key 'alt while the window has no native menu bar (Rally draws its own,
-;; rally #37), and neither it nor F10 opens Windows' menu loop then. A named key (arrows, Enter,
-;; F5, ...) or a key with Control, Alt or the Windows key is
-;; Rally's key-down at WM_KEYDOWN (after the menu bar's shortcuts, which win); the character
+;; Keys: Alt alone is Rally's key 'alt, for the menu bar that Rally draws (rally #37), and neither it nor F10 opens Windows'
+;; menu loop. A named key (arrows, Enter, F5, ...) or a key with Control, Alt or the Windows key is
+;; Rally's key-down at WM_KEYDOWN; the character
 ;; TranslateMessage makes for it is removed. Any other key types: its WM_CHAR is Rally's key-down
 ;; with the character (AltGr's characters too, without Control and Alt). Input methods: IMM32.
 ;; WM_IME_COMPOSITION's composition string is Rally's 'compose, its result string 'commit; Windows'
 ;; own composition window is hidden (Rally draws the composition inline) and its candidate window
 ;; is placed beside the caret.
-(require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math racket/string
-         ffi/unsafe ffi/unsafe/atomic ffi/unsafe/os-thread ffi/unsafe/schedule (only-in "../../private/drawing-backend.rkt" frame-wide frame-high frame-scale frame-pointer frame-stride)
-         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../keys.rkt" sign?) (only-in "../../input.rkt" wheel-notch) (only-in "../../clipboard.rkt" clipboard) "clip.rkt"
-         "ffi.rkt" "menu.rkt" "dialogs.rkt" "print.rkt" "ime.rkt" "icon.rkt" (only-in "global-keys.rkt" win32-global-keys) (only-in "notifications.rkt" win32-notifications) (only-in "tray.rkt" win32-tray) (only-in "app-progress.rkt" win32-app-progress) (only-in "../../private/interface-thread.rkt" host-custodian))
+(require (rename-in racket/contract/base [-> c:->]) racket/list racket/math racket/string
+         ffi/unsafe ffi/unsafe/atomic ffi/unsafe/os-thread ffi/unsafe/schedule 
+         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../keys.rkt" sign?) (only-in "../../clipboard.rkt" clipboard) "clip.rkt"
+         "ffi.rkt" "displays.rkt" "surface.rkt" "pointer.rkt" "popups.rkt" "dialogs.rkt" "print.rkt" "ime.rkt" "icon.rkt" (only-in "global-keys.rkt" win32-global-keys) (only-in "notifications.rkt" win32-notifications) (only-in "tray.rkt" win32-tray) (only-in "app-progress.rkt" win32-app-progress) (only-in "../../private/interface-thread.rkt" host-custodian))
 (provide (contract-out [win32-backend backend?]
                        [win32-available? (c:-> (or/c #t string?))]
                        [win32-handle-counts (c:-> (hash/c symbol? exact-nonnegative-integer?))]
@@ -53,7 +52,7 @@
                        [win32-window-scale-of (c:-> any/c real?)]
                        [win32-window-presented-argb (c:-> any/c exact-nonnegative-integer? exact-nonnegative-integer?
                                                           (or/c #f (listof byte?)))]
-                       [win32-window-menu-state (c:-> any/c any/c)]
+                       [win32-window-popups (c:-> any/c list?)]
                        [win32-window-composition (c:-> any/c (or/c #f string?))]
                        [win32-window-input-enabled? (c:-> any/c boolean?)]
                        [win32-task-dialog-available? (c:-> boolean?)]
@@ -161,20 +160,21 @@
 (define clock (make-frame-clock (lambda () (os-semaphore-post refresh-wanted)) (lambda (w) (post! (host-frame w)))))
 
 ;; ---- windows ------------------------------------------------------------------------------------
-(struct wwin (hwnd [title #:mutable] menu
-              [memdc #:mutable] [dib #:mutable] [old-bitmap #:mutable] [bits #:mutable] [pw #:mutable] [ph #:mutable]
+(struct wwin (hwnd [title #:mutable]
+              [surface #:mutable]            ; what it shows, or #f before its first frame
+              [pointer #:mutable] [popups #:mutable]
               [shown? #:mutable] [closed? #:mutable] [sizing? #:mutable]
               [input? #:mutable] [input-rect #:mutable] [composition #:mutable]
-              [tracking? #:mutable] [high-surrogate #:mutable] [last-down #:mutable]
+              [high-surrogate #:mutable]
+              [plain #:mutable]              ; what the key that types now types without Shift, or #f
               [ak #:mutable] [ak-pump #:mutable]
-              [cursor #:mutable]             ; the pointer's shape over the client area, a cursor.rkt name
               options                        ; the window-options it was opened with
               [icon #:mutable]               ; its HICON, or #f
               [waits #:mutable]              ; how many modal windows it waits for, disabled meanwhile
               [secure? #:auto #:mutable])    ; a password field has the focus: no input method then
   #:authentic)
 (define (win32-window-hwnd w) (wwin-hwnd w))
-(define (win32-window-menu-state w) (wwin-menu w))
+(define (win32-window-popups w) (popups-open (wwin-popups w)))
 (define (win32-window-composition w) (wwin-composition w))
 ;; Whether keys go through the input method: a text field has the focus, and it is not for a password.
 (define (win32-window-input-enabled? w) (and (wwin-input? w) (not (wwin-secure? w))))
@@ -251,8 +251,11 @@
                         CW_USEDEFAULT CW_USEDEFAULT CW_USEDEFAULT CW_USEDEFAULT
                         (if the-owner (hwnd-key (wwin-hwnd the-owner)) 0) #f hinstance #f))))
   (unless hwnd (error 'win32-backend "CreateWindowExW failed: ~a" (GetLastError)))
-  (define ww (wwin hwnd title (make-menu-state) #f #f #f #f 0 0 #f #f #f #f #f #f #f #f #f #f #f 'default
+  (define ww (wwin hwnd title #f #f #f #f #f #f #f #f #f #f #f #f #f
                    o (and (window-options-icon o) (picture->icon (window-options-icon o))) 0))
+  (define (scale) (scale-of ww))
+  (set-wwin-pointer! ww (make-pointer ww hwnd scale post! (lambda (h) (popups-own? (wwin-popups ww) h))))
+  (set-wwin-popups! ww (make-popups ww hwnd scale (wwin-pointer ww) post!))
   (hash-set! windows (hwnd-key hwnd) ww)
   (call-as-atomic
    (lambda ()
@@ -290,65 +293,35 @@
   (free b))
 
 ;; ---- presenting -------------------------------------------------------------------------------------
-;; The window's DIB at pw x ph device pixels, made (or remade) as needed
-(define (ensure-dib! w pw ph)
-  (unless (and (wwin-dib w) (= pw (wwin-pw w)) (= ph (wwin-ph w)))
-    (free-dib! w)
-    (define hdr (make-BITMAPINFOHEADER (ctype-sizeof _BITMAPINFOHEADER) pw (- ph) 1 32 BI_RGB 0 0 0 0 0))
-    (define-values (dib bits) (CreateDIBSection #f hdr DIB_RGB_COLORS #f 0))
-    (unless dib (error 'win32-backend "CreateDIBSection failed: ~a" (GetLastError)))
-    (define dc (CreateCompatibleDC #f))
-    (set-wwin-old-bitmap! w (SelectObject dc dib))
-    (set-wwin-memdc! w dc) (set-wwin-dib! w dib) (set-wwin-bits! w bits)
-    (set-wwin-pw! w pw) (set-wwin-ph! w ph)))
-(define (free-dib! w)
-  (when (wwin-dib w)
-    (SelectObject (wwin-memdc w) (wwin-old-bitmap w))
-    (DeleteObject (wwin-dib w))
-    (DeleteDC (wwin-memdc w))
-    (set-wwin-dib! w #f) (set-wwin-memdc! w #f) (set-wwin-bits! w #f) (set-wwin-old-bitmap! w #f)))
-
-;; Copies the damaged part of a frame of pixels into the window's DIB,
-;; then has Windows repaint that part.
+;; Copies the damaged part of a frame of pixels into the window's surface, then has Windows repaint that part.
 (define (present! w f damage)
   (unless (wwin-closed? w)
-    (define s (frame-scale f))
     (call-as-atomic
      (lambda ()
-       (define pw (frame-wide f)) (define ph (frame-high f))
-       (define src (frame-pointer f))
-       (define stride (frame-stride f))
-       (define whole? (not (and (wwin-dib w) (= pw (wwin-pw w)) (= ph (wwin-ph w)))))
-       (ensure-dib! w pw ph)
-       (define dst (wwin-bits w))
-       (define rects
-         (for/list ([d (in-list (if whole? (list (rect 0 0 (/ pw s) (/ ph s))) damage))])
-           (define x0 (max 0 (exact-floor (* s (rect-x d))))) (define y0 (max 0 (exact-floor (* s (rect-y d)))))
-           (define x1 (min pw (exact-ceiling (* s (+ (rect-x d) (rect-w d))))))
-           (define y1 (min ph (exact-ceiling (* s (+ (rect-y d) (rect-h d))))))
-           (for ([y (in-range y0 y1)])
-             (memcpy dst (+ (* y pw 4) (* x0 4)) src (+ (* y stride) (* x0 4)) (* 4 (max 0 (- x1 x0)))))
-           (make-RECT x0 y0 x1 y1)))
-       (GdiFlush)
+       (define old (wwin-surface w))
+       (define s (surface-for old f))
+       (set-wwin-surface! w s)
+       (define rects (surface-copy! s f (and (eq? s old) damage)))
        (show! w)
        (for ([r (in-list rects)]) (InvalidateRect (wwin-hwnd w) r 0))
        (UpdateWindow (wwin-hwnd w))))))
+(define (presented? w pw ph)
+  (define s (wwin-surface w))
+  (and s (= pw (surface-wide s)) (= ph (surface-high s))))
 
 (define (paint! w)
   (define ps (ptr-ref (malloc _PAINTSTRUCT 'atomic-interior) _PAINTSTRUCT))
   (define hdc (BeginPaint (wwin-hwnd w) ps))
-  (when (and hdc (wwin-memdc w))
+  (when (and hdc (wwin-surface w))
     (define r (PAINTSTRUCT-rcPaint ps))
     (BitBlt hdc (RECT-left r) (RECT-top r) (- (RECT-right r) (RECT-left r)) (- (RECT-bottom r) (RECT-top r))
-            (wwin-memdc w) (RECT-left r) (RECT-top r) SRCCOPY))
+            (surface-dc (wwin-surface w)) (RECT-left r) (RECT-top r) SRCCOPY))
   (EndPaint (wwin-hwnd w) ps))
 
 ;; The pixel the window shows at device pixel (x, y), as (list a r g b), or #f (tests)
 (define (win32-window-presented-argb w x y)
-  (and (wwin-bits w) (< x (wwin-pw w)) (< y (wwin-ph w))
-       (let* ([off (+ (* y (wwin-pw w) 4) (* x 4))]
-              [bgra (for/list ([i 4]) (ptr-ref (wwin-bits w) _uint8 (+ off i)))])
-         (list 255 (list-ref bgra 2) (list-ref bgra 1) (list-ref bgra 0)))))
+  (define pixel (and (wwin-surface w) (surface-argb (wwin-surface w) x y)))
+  (and pixel (cons 255 (cdr pixel))))
 
 (define (request-frame! w)
   (unless (wwin-closed? w) (clock-request! clock w)))
@@ -362,7 +335,7 @@
        (define hwnd (wwin-hwnd w))
        ;; AccessKit's subclass comes off before the window goes
        (when (wwin-ak w) (accesskit-close! (wwin-ak w)) (set-wwin-ak! w #f))
-       (destroy-window-menu-bar! hwnd (wwin-menu w))
+       (close-popups! (wwin-popups w))
        (hash-remove! windows (hwnd-key hwnd))
        ;; before this window goes: Windows then gives the keyboard to the owner, and to another program's window if
        ;; the owner is disabled still
@@ -372,7 +345,7 @@
          (when (and (zero? (wwin-waits o)) (not (wwin-closed? o))) (EnableWindow (wwin-hwnd o) 1)))
        (DestroyWindow hwnd)
        (when (wwin-icon w) (DestroyIcon (wwin-icon w)) (set-wwin-icon! w #f))
-       (free-dib! w)))))
+       (when (wwin-surface w) (free-surface! (wwin-surface w)) (set-wwin-surface! w #f))))))
 
 (define (set-title! w s)
   (set-wwin-title! w s)
@@ -389,55 +362,15 @@
   (or r (DefWindowProcW hwnd m wp lp)))
 (define the-wndproc (foreign-callback wndproc wndproc-type))
 
-(define (point-of w lp)
-  (define s (scale-of w))
-  (values (/ (GET_X_LPARAM lp) s) (/ (GET_Y_LPARAM lp) s)))
-(define (pointer-mods)
-  (append (if (key-down? VK_SHIFT) '(shift) '()) (if (key-down? VK_CONTROL) '(control) '())
-          (if (key-down? VK_MENU) '(alt) '()) (if (or (key-down? VK_LWIN) (key-down? VK_RWIN)) '(meta) '())))
-
-;; clicks: Windows' double-click time and distance, counted here so a third click is 3
-(define (click-count! w button x y)
-  (define now (current-inexact-milliseconds))
-  (define last (wwin-last-down w))
-  (define slop (/ (GetSystemMetricsForDpi 36 (dpi-of w)) 2 (scale-of w)))   ; SM_CXDOUBLECLK, in points
-  (define n (if (and last (eq? (vector-ref last 0) button) (< (- now (vector-ref last 1)) (GetDoubleClickTime))
-                     (<= (abs (- x (vector-ref last 2))) slop) (<= (abs (- y (vector-ref last 3))) slop))
-                (add1 (vector-ref last 4))
-                1))
-  (set-wwin-last-down! w (vector button now x y n))
-  n)
-
-(define (button-down! w hwnd button lp)
-  (define-values (x y) (point-of w lp))
-  (SetCapture hwnd)
-  (post! (make-host-pointer w 'pointer-down x y #:button button #:clicks (click-count! w button x y) #:mods (pointer-mods)))
-  0)
-(define (button-up! w button wp lp)
-  (define-values (x y) (point-of w lp))
-  (when (zero? (bitwise-and wp (bitwise-ior MK_LBUTTON MK_RBUTTON MK_MBUTTON))) (ReleaseCapture))
-  (define last (wwin-last-down w))
-  (post! (make-host-pointer w 'pointer-up x y #:button button #:clicks (if last (vector-ref last 4) 1) #:mods (pointer-mods)))
-  0)
-
-(define (wheel! w hwnd wp lp horizontal?)
-  (define p (make-POINT (GET_X_LPARAM lp) (GET_Y_LPARAM lp)))   ; screen coordinates
-  (ScreenToClient hwnd p)
-  (define s (scale-of w))
-  ;; WHEEL_DELTA (120) a notch, a precision touchpad's messages parts of one; up (away) is negative
-  (define notches (/ (signed16 (HIWORD wp)) 120.0))
-  (post! (if horizontal?
-             (make-host-wheel w (/ (POINT-x p) s) (/ (POINT-y p) s) #:dx (* wheel-notch notches) #:mods (pointer-mods))
-             (make-host-wheel w (/ (POINT-x p) s) (/ (POINT-y p) s) #:dy (* -1 wheel-notch notches) #:mods (pointer-mods))))
-  0)
-
+(define (dismiss-popups! w) (post! (host-popups-dismissed w)))
 (define (handle w hwnd m wp lp)
   (cond
     [(= m WM_PAINT) (paint! w) 0]
     [(= m WM_ERASEBKGND) 1]
     [(= m WM_RALLY_ACCESSKIT) (let ([p (wwin-ak-pump w)]) (when p (p))) 0]
     [(= m WM_SIZE)
-     (unless (= wp 1)   ; SIZE_MINIMIZED
+     (cond [(= wp SIZE_MINIMIZED) (dismiss-popups! w)] [else (popups-follow! (wwin-popups w))])
+     (unless (= wp SIZE_MINIMIZED)
        (define s (scale-of w))
        (post! (host-resize w (/ (LOWORD lp) s) (/ (HIWORD lp) s) s))
        ;; the person is dragging the edge: Windows shows the new size when this returns, so the driver
@@ -449,11 +382,12 @@
          (call-with-frames-at-once
           clock w
           (lambda ()
-            (give-turns #:until (lambda () (or (wwin-closed? w) (and (= pw (wwin-pw w)) (= ph (wwin-ph w)))))
+            (give-turns #:until (lambda () (or (wwin-closed? w) (presented? w pw ph)))
                         #:most slowest-frame)))))
      0]
-    [(= m WM_MOVE) (post! (host-move w)) 0]
-    [(= m WM_ENTERSIZEMOVE) (set-wwin-sizing?! w #t) (start-turns! hwnd) #f]
+    [(= m WM_MOVE) (popups-follow! (wwin-popups w)) (post! (host-move w)) 0]
+    [(= m WM_NCLBUTTONDOWN) (dismiss-popups! w) #f]
+    [(= m WM_ENTERSIZEMOVE) (dismiss-popups! w) (set-wwin-sizing?! w #t) (start-turns! hwnd) #f]
     [(= m WM_EXITSIZEMOVE) (set-wwin-sizing?! w #f) (stop-turns! hwnd) #f]
     [(= m WM_ENTERMENULOOP) (start-turns! hwnd) #f]
     [(= m WM_EXITMENULOOP) (stop-turns! hwnd) #f]
@@ -464,6 +398,7 @@
                    (bitwise-ior SWP_NOZORDER SWP_NOACTIVATE))
      (define-values (pw ph) (client-pixels hwnd))
      (define s (/ (LOWORD wp) 96))
+     (popups-follow! (wwin-popups w))
      (post! (host-resize w (/ pw s) (/ ph s) s))
      0]
     ;; the smallest size the person can give it, frame and all
@@ -485,37 +420,16 @@
      #f]
     [(= m WM_DWMCOLORIZATIONCOLORCHANGED) (appearance-changed!) #f]
     ;; ---- the pointer
-    [(= m WM_MOUSEMOVE)
-     (unless (wwin-tracking? w)
-       (set-wwin-tracking?! w #t)
-       (TrackMouseEvent (make-TRACKMOUSEEVENT (ctype-sizeof _TRACKMOUSEEVENT) TME_LEAVE hwnd 0)))
-     (define-values (x y) (point-of w lp))
-     (post! (make-host-pointer w 'pointer-move x y #:mods (pointer-mods)))
-     0]
-    ;; asked at every move: over the client area the shape is Rally's, over the frame Windows' own
-    [(and (= m WM_SETCURSOR) (= (LOWORD lp) HTCLIENT)) (SetCursor (win-cursor (wwin-cursor w))) 1]
+    [(hear-pointer! (wwin-pointer w) hwnd m wp lp 0 0)]
     ;; a press on a window that waits for a modal one comes only as this. The driver brings the modal one forward
     [(and (= m WM_SETCURSOR) (positive? (wwin-waits w)) (= (signed16 (LOWORD lp)) HTERROR)
           (memv (HIWORD lp) (list WM_LBUTTONDOWN WM_RBUTTONDOWN WM_MBUTTONDOWN)))
      (post! (make-host-pointer w 'pointer-down 0 0 #:button 'left))
      #f]
-    [(= m WM_MOUSELEAVE) (set-wwin-tracking?! w #f) (post! (make-host-pointer w 'pointer-leave 0 0)) 0]
-    [(= m WM_LBUTTONDOWN) (button-down! w hwnd 'left lp)]
-    [(= m WM_RBUTTONDOWN) (button-down! w hwnd 'right lp)]
-    [(= m WM_MBUTTONDOWN) (button-down! w hwnd 'middle lp)]
-    [(= m WM_LBUTTONUP) (button-up! w 'left wp lp)]
-    [(= m WM_RBUTTONUP) (button-up! w 'right wp lp)]
-    [(= m WM_MBUTTONUP) (button-up! w 'middle wp lp)]
-    [(= m WM_MOUSEWHEEL) (wheel! w hwnd wp lp #f)]
-    [(= m WM_MOUSEHWHEEL) (wheel! w hwnd wp lp #t)]
     ;; ---- keys
     [(or (= m WM_KEYDOWN) (= m WM_SYSKEYDOWN)) (key-down! w hwnd wp lp (= m WM_SYSKEYDOWN))]
     [(or (= m WM_KEYUP) (= m WM_SYSKEYUP)) (key-up! w wp (= m WM_SYSKEYUP))]
     [(or (= m WM_CHAR) (= m WM_SYSCHAR)) (char! w wp)]
-    [(= m WM_COMMAND)
-     (define a (and (zero? (HIWORD wp)) (zero? lp) (menu-command-action (wwin-menu w) (LOWORD wp))))
-     (when a (post! (host-menu w a)))
-     0]
     ;; ---- the input method
     [(= m WM_IME_SETCONTEXT)
      ;; Rally draws the composition inline: not Windows' composition window
@@ -538,18 +452,20 @@
 (define (modifier-vk? vk) (or (memv vk (list VK_SHIFT VK_CONTROL VK_MENU VK_LWIN VK_RWIN)) (<= #xA0 vk #xA5)))
 ;; AltGr: Windows reports it as Control and (right) Alt
 (define (altgr?) (and (key-down? VK_RMENU) (key-down? VK_CONTROL)))
-;; the character a key makes with no modifiers, lowercase, or #f; while Shift is held, the sign that the key makes with it
+;; What a key types in the layout in use, with Shift or without any modifier, or #f. A key that waits for its letter types none, and
+;; 4 leaves it waiting (Windows 10 1607 and later).
+(define (typed vk shift?)
+  (define keys (make-bytes 256 0))
+  (when shift? (bytes-set! keys VK_SHIFT #x80))
+  (define units (malloc 'atomic-interior 4 _uint16))
+  (define c (and (= 1 (ToUnicode vk (MapVirtualKeyW vk 0) keys units 4 4)) (ptr-ref units _uint16)))
+  (and c (> c #x20) (not (<= #xD800 c #xDFFF)) (integer->char c)))
+;; The character of a shortcut: a letter is the key's Latin one, lowercase, in every layout; Shift counts for a sign alone
 (define (vk->char vk)
   (define c (bitwise-and (MapVirtualKeyW vk MAPVK_VK_TO_CHAR) #x7FFFFFFF))
-  (or (and (key-down? VK_SHIFT) (shifted-sign vk))
+  (define shifted (and (key-down? VK_SHIFT) (typed vk #t)))
+  (or (and (sign? shifted) shifted)
       (and (positive? c) (>= c #x20) (char-downcase (integer->char c)))))
-(define (shifted-sign vk)
-  (define keys (make-bytes 256 0))
-  (bytes-set! keys VK_SHIFT #x80)
-  (define units (malloc 'atomic-interior 4 _uint16))
-  ;; 4: a dead key that waits for its letter is left waiting (Windows 10 1607 and later)
-  (define c (and (= 1 (ToUnicode vk (MapVirtualKeyW vk 0) keys units 4 4)) (ptr-ref units _uint16)))
-  (and c (> c #x20) (not (<= #xD800 c #xDFFF)) (let ([ch (integer->char c)]) (and (sign? ch) ch))))
 
 ;; drops the character TranslateMessage queued for the key being handled
 (define (drop-translated-char! hwnd)
@@ -557,39 +473,33 @@
   (or (not (zero? (PeekMessageW m hwnd WM_CHAR WM_DEADCHAR PM_REMOVE)))
       (PeekMessageW m hwnd WM_SYSCHAR (+ WM_SYSCHAR 1) PM_REMOVE)))
 
-(define (deliver-key! w hwnd k mods)
-  (define a (menu-shortcut-action (wwin-menu w) mods k))
-  (post! (if a (host-menu w a) (host-key w 'key-down k mods #f))))
-
 (define (alt-vk? vk) (memv vk (list VK_MENU #xA4 VK_RMENU)))
-;; With no native menu bar, Rally draws its own (rally #37): Alt alone is a key it hears, and
-;; neither Alt nor F10 may become SC_KEYMENU (Windows' menu loop on a bar that is not there)
-(define (drawn-bar? w) (null? (menu-state-handles (wwin-menu w))))
 
 (define (key-down! w hwnd vk lp sys?)
-  (define mods (pointer-mods))
+  (define mods (held-mods))
   (define named (vk->named vk))
   (cond
-    [(and (alt-vk? vk) (drawn-bar? w))
+    ;; Rally draws the menu bar: neither Alt nor F10 may become SC_KEYMENU, Windows' menu loop on a bar that is not there
+    [(alt-vk? vk)
      (unless (altgr?) (post! (host-key w 'key-down 'alt (remq 'alt mods) #f)))
      0]
     [(or (modifier-vk? vk) (= vk VK_PROCESSKEY)) #f]       ; a modifier alone; the input method's key
     ;; Alt-F4 closes the window, as everywhere on Windows (WM_CLOSE, so the program hears it)
-    [(and (eqv? named 'f4) (equal? mods '(alt)) (not (menu-shortcut-action (wwin-menu w) mods named))) #f]
-    [named (drop-translated-char! hwnd) (deliver-key! w hwnd named mods) 0]
+    [(and (eqv? named 'f4) (equal? mods '(alt))) #f]
+    [named (drop-translated-char! hwnd) (post! (host-key w 'key-down named mods #f)) 0]
     [(and (or (memq 'control mods) (memq 'alt mods) (memq 'meta mods)) (not (altgr?)))
      (define c (vk->char vk))
-     (cond [c (drop-translated-char! hwnd) (deliver-key! w hwnd c mods) 0]
+     (cond [c (drop-translated-char! hwnd) (post! (host-key w 'key-down c mods (typed vk #f))) 0]
            [else #f])]
-    [else 0]))                                              ; it types: its WM_CHAR follows
+    [else (set-wwin-plain! w (typed vk #f)) 0]))             ; it types: its WM_CHAR follows
 
 (define (key-up! w vk sys?)
   (define named (vk->named vk))
   (cond
-    [(and (alt-vk? vk) (drawn-bar? w)) (post! (host-key w 'key-up 'alt (remq 'alt (pointer-mods)) #f)) 0]
-    [(modifier-vk? vk) #f]                                   ; with a native bar, Alt's release opens it
+    [(alt-vk? vk) (post! (host-key w 'key-up 'alt (remq 'alt (held-mods)) #f)) 0]
+    [(modifier-vk? vk) #f]
     [else (define k (or named (vk->char vk)))
-          (when k (post! (host-key w 'key-up k (pointer-mods) #f)))
+          (when k (post! (host-key w 'key-up k (held-mods) (and (not named) (typed vk #f)))))
           0]))
 
 (define (char! w code)
@@ -602,7 +512,7 @@
                      [(<= #xD800 code #xDFFF) #f]
                      [(or (< code #x20) (= code #x7F)) #f]      ; control characters: their keys went as keys
                      [else (integer->char code)]))
-     (when c (post! (host-key w 'key-down c (if (key-down? VK_SHIFT) '(shift) '()) #f)))
+     (when c (post! (host-key w 'key-down c (if (key-down? VK_SHIFT) '(shift) '()) (wwin-plain w))))
      0]))
 
 ;; ---- the input method (IMM32) ----------------------------------------------------------------------
@@ -767,42 +677,7 @@
   (hasheq 'gdi (GetGuiResources p GR_GDIOBJECTS) 'user (GetGuiResources p GR_USEROBJECTS)
           'kernel (or (GetProcessHandleCount p) 0)))
 
-;; ---- displays and full screen -----------------------------------------------------------------------
-
-;; The monitors, the primary one first: its rectangle and what the task bar leaves of it, in desktop pixels (the
-;; process is per-monitor DPI aware), and its DPI, by which a screen's points are its pixels.
-(struct monitor (handle area work dpi primary?))
-(define (monitors)
-  (define found '())
-  (define each
-    (foreign-callback
-     (lambda (hmon hdc rect data)
-       (define mi (make-MONITORINFO (ctype-sizeof _MONITORINFO) (make-RECT 0 0 0 0) (make-RECT 0 0 0 0) 0))
-       (when (not (zero? (GetMonitorInfoW hmon mi)))
-         (set! found (cons (monitor hmon (MONITORINFO-rcMonitor mi) (MONITORINFO-rcWork mi) (or (GetDpiForMonitor hmon) 96)
-                                    (not (zero? (bitwise-and (MONITORINFO-dwFlags mi) MONITORINFOF_PRIMARY))))
-                           found)))
-       1)
-     monitor-enum-type))
-  (call-as-atomic (lambda () (EnumDisplayMonitors #f #f each 0)))
-  (void/reference-sink each)
-  (define all (reverse found))
-  (append (filter monitor-primary? all) (filter-not monitor-primary? all)))
-
-;; Displays of different scales share no desktop in points: a screen's corner is in its own, so its size and what is in
-;; it are exact, and corners tell the displays apart and in what order they lie.
-(define (monitor->screen m)
-  (define k (/ (monitor-dpi m) 96))
-  (define a (monitor-area m)) (define w (monitor-work m))
-  (define (extent from to) (/ (- to from) k))
-  (host-screen (/ (RECT-left a) k) (/ (RECT-top a) k) (extent (RECT-left a) (RECT-right a)) (extent (RECT-top a) (RECT-bottom a)) k
-               (rect (extent (RECT-left a) (RECT-left w)) (extent (RECT-top a) (RECT-top w))
-                     (extent (RECT-left w) (RECT-right w)) (extent (RECT-top w) (RECT-bottom w)))))
 (define (screens) (map monitor->screen (monitors)))
-(define (monitor-of r)   ; the one that holds most of r, or is nearest
-  (define h (call-as-atomic (lambda () (MonitorFromRect r MONITOR_DEFAULTTONEAREST))))
-  (define all (monitors))
-  (or (findf (lambda (m) (ptr-equal? h (monitor-handle m))) all) (car all)))
 
 ;; ---- where a window is ------------------------------------------------------------------------------
 
@@ -842,7 +717,8 @@
                    [(if (wwin-shown? w) (not (zero? (IsZoomed (wwin-hwnd w)))) (window-options-maximized? o)) 'maximized]
                    [else 'normal])))
 
-;; Full screen as Windows programs do it: the window loses its frame and covers the monitor; leaving
+;; ---- full screen ----------------------------------------------------------------------------------------
+;; As Windows programs do it: the window loses its frame and covers the monitor; leaving
 ;; gives back its style and place. window -> full, while full screen: normal is what it goes back to when it was
 ;; maximized before.
 (struct full (style rect normal))
@@ -871,15 +747,7 @@
                              (- (RECT-bottom r) (RECT-top r)) (bitwise-ior SWP_FRAMECHANGED SWP_NOZORDER)))])))))
 
 ;; The pointer's shape: kept for the next WM_SETCURSOR, and shown at once while the pointer is over the window.
-(define (set-cursor! w shape)
-  (set-wwin-cursor! w shape)
-  (when (and (not (wwin-closed? w)) (wwin-tracking? w))
-    (call-as-atomic (lambda () (SetCursor (win-cursor shape))))))
-;; Windows has no open or closed hand of its own: grab is the link's hand, grabbing the four arrows.
-(define (win-cursor shape)
-  (LoadCursorW #f (case shape
-                    [(text) IDC_IBEAM] [(pointer grab) IDC_HAND] [(col-resize) IDC_SIZEWE] [(row-resize) IDC_SIZENS]
-                    [(crosshair) IDC_CROSS] [(grabbing) IDC_SIZEALL] [(not-allowed) IDC_NO] [else IDC_ARROW])))
+(define (set-cursor! w shape) (unless (wwin-closed? w) (set-pointer-cursor! (wwin-pointer w) shape)))
 
 ;; ---- the backend ------------------------------------------------------------------------------------
 (define win32-backend
@@ -888,7 +756,7 @@
            take-queued!
            open-window present! window-size scale-of set-title!
            close! request-frame! set-input-rect! set-input-enabled!
-           (lambda (w mb) (unless (wwin-closed? w) (call-as-atomic (lambda () (set-window-menu-bar! (wwin-hwnd w) (wwin-menu w) mb)))))
+           void   ; Rally draws the menu bar here (rally #37), put in place by host/window.rkt
            attach-accessibility
            (lambda () (start!) look)
            choose-file! ask-choice!
@@ -896,7 +764,10 @@
            window-place to-front!
            ;; dragging to and from other applications: rally #311
            (lambda (w data actions picture) #f) void
-           #f #f #f resize! set-secure-input!
+           (popup-surfaces (lambda (w) (popups-room (wwin-popups w)))
+                           (lambda (w . asked) (apply popup-open! (wwin-popups w) asked))
+                           popup-place! popup-position-of popup-present! popup-close!)
+           #f #f resize! set-secure-input!
            (list system-clipboard
                  (win32-global-keys post!) (win32-notifications post!) (win32-tray post!) (win32-app-progress (lambda () (map wwin-hwnd (hash-values windows))))
                  (win32-print-service show-dialog! owner))))
