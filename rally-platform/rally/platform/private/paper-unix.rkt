@@ -1,5 +1,6 @@
 #lang racket/base
-;; Paper size on Linux and other Unix, in the order a print dialog uses:
+;; Paper size on Linux and other Unix:
+;; 0. what the person set for the default printer (CUPS' `media` option, as lpoptions and the settings write it);
 ;; 1. the locale's LC_PAPER, through glibc's nl_langinfo(_NL_PAPER_WIDTH/HEIGHT), when the
 ;;    effective LC_PAPER locale is a real one (not C or POSIX, whose A4 says nothing about the user);
 ;; 2. /etc/papersize (Debian's libpaper default);
@@ -8,7 +9,8 @@
 (require (rename-in racket/contract/base [-> c->]) racket/file racket/string ffi/unsafe "../paper.rkt")
 (provide (contract-out
           [unix-paper-backend (c-> paper-backend?)]
-          [unix-paper-size (->* () (#:locale-paper (c-> (or/c #f paper-size?))
+          [unix-paper-size (->* () (#:printer-paper (c-> (or/c #f paper-size?))
+                                     #:locale-paper (c-> (or/c #f paper-size?))
                                      #:papersize-file path-string?
                                      #:getenv (c-> string? (or/c #f string?)))
                                 paper-size?)]
@@ -17,13 +19,32 @@
 (define (unix-paper-backend)
   (make-paper-backend #:name 'unix #:default-paper-size unix-paper-size))
 
-(define (unix-paper-size #:locale-paper [locale-paper glibc-locale-paper]
+(define (unix-paper-size #:printer-paper [printer-paper cups-paper]
+                         #:locale-paper [locale-paper glibc-locale-paper]
                          #:papersize-file [papersize-file "/etc/papersize"]
                          #:getenv [env getenv])
-  (or (locale-paper)
+  (or (printer-paper)
+      (locale-paper)
       (papersize-file-size papersize-file)
       (locale-country-size env)
       paper-a4))
+
+;; ---- CUPS -----------------------------------------------------------------------------------
+(define cups (and (eq? (system-type) 'unix) (ffi-lib "libcups" '("2" #f) #:fail (lambda () #f))))
+(define-syntax-rule (define-cups name type)
+  (define name (and cups (get-ffi-obj (symbol->string 'name) cups type (lambda () #f)))))
+(define-cstruct _cups_dest ([name _pointer] [instance _pointer] [is_default _int] [num_options _int] [options _pointer]))
+(define-cups cupsGetNamedDest (_fun _pointer _pointer _pointer -> _cups_dest-pointer/null))
+(define-cups cupsGetOption (_fun _bytes _int _pointer -> _string/utf-8))
+(define-cups cupsFreeDests (_fun _int _cups_dest-pointer -> _void))
+
+;; #f without CUPS, without a default printer, or when nobody chose a paper for it
+(define (cups-paper)
+  (define dest (and cupsGetNamedDest cupsGetOption cupsFreeDests (cupsGetNamedDest #f #f #f)))
+  (and dest
+       (let ([media (cupsGetOption #"media\0" (cups_dest-num_options dest) (cups_dest-options dest))])
+         (cupsFreeDests 1 dest)
+         (and media (media-paper-size media)))))
 
 ;; ---- glibc ----------------------------------------------------------------------------------
 

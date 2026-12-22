@@ -9,6 +9,10 @@
 The paper a new document or a print starts with, from the user's own settings. Sizes are in
 PostScript points, 1/72 inch, portrait.
 
+The print system is asked first, since that is where the user chose a paper: the default paper size of the printer
+settings on macOS, the default printer's settings on Windows, and the @tt{media} option of CUPS' default printer on Linux.
+Where it does not say:
+
 @itemlist[
  @item{macOS: the region's country (System Settings, Language & Region), through CoreFoundation;
        a locale with no country goes by its measurement system.}
@@ -41,6 +45,10 @@ The known size within 2 points of @racket[width] by @racket[height], either way 
 @defproc[(paper-size-by-name [name (or/c symbol? string?)]) (or/c #f paper-size?)]{
 The known size called @racket[name], in any case, as @filepath{/etc/papersize} and CUPS spell it.
 @examples[#:eval ev (paper-size-by-name "A4")]}
+
+@defproc[(media-paper-size [name string?]) (or/c #f paper-size?)]{The size a print system means by @racket[name]: a plain
+name, or one that ends in the size, as CUPS writes them.
+@examples[#:eval ev (media-paper-size "na_letter_8.5x11in") (media-paper-size "auto")]}
 
 @defproc[(country-paper-size [code string?]) paper-size?]{
 Letter or A4 for an ISO 3166 country code. @examples[#:eval ev (country-paper-size "CA")]}
