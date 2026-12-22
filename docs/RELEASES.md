@@ -9,14 +9,14 @@ Fixes for what the test suite found in 0.6, and for a freeze found on the way.
 **What to know first**
 
 - This version also holds unfinished work for 0.7: touch, pens and gestures, input methods on Linux, Skia for Linux and Windows,
-  and rewritten parts of the Windows host. It has been compiled, and is not known to have run on Linux or Windows.
+  and rewritten parts of the Windows host. It is not known to have run on Linux. On Windows the test suite ran on a
+  slightly earlier state, on GitHub, and found failures that are not all fixed here (#371).
 - Skia, the screen reader library and the search library can be installed ready built, from
   [rally-native-0.6.1](https://github.com/marctjones/rally/releases/tag/rally-native-0.6.1). The manual says how. Rally draws with
   Skia wherever its library is installed.
-- 35 of the suite's files failed on 0.6. On a Mac, on the headless host, 34 of them pass on this version. The other one,
-  the search test of `rally-platform`, needs Rally's SQLite library, which that Mac did not have.
-- The 94 files that passed on 0.6 were not run again by themselves. Most of them ran inside the check for stale drawing, which
-  does not judge their own results.
+- The test suite passes: 130 files, on a Mac with the headless host, which opens no windows. Six files were left out: those of
+  the three window systems, two that would use the person's own keychain and Trash, and the search test of `rally-platform`, which
+  needs the search library installed.
 
 ### Fixed
 
@@ -40,13 +40,20 @@ Fixes for what the test suite found in 0.6, and for a freeze found on the way.
 - Painting part of a window again draws what painting all of it does.
 - Resizing a window takes 4.2 MB of new memory for each step, where it took 19 MB.
 - Charts, sparklines, the progress ring, the calendar's Return key, and the lines a console drops at its limit.
+- The procedure given as `#:follow-appearance` may read signals, and the window follows them.
 - Keys still work after the button that has the focus is disabled.
+- A new document can be saved on Windows, where the first Save raised an error.
 - `shortcut->string` takes a key alone.
 
 **The manual**
 
 - Every public name has its entry again, names that may still change are marked where they are described, and links that led
   nowhere are repaired.
+
+### Known problems
+
+- With the ready built Skia library on Windows and Linux, a frame that is redrawn in part can differ slightly from one redrawn whole,
+  and tab stops can be too wide on Windows. The libraries for 0.7 bring the fixes.
 
 ## 0.6, beta (22 December 2026)
 
