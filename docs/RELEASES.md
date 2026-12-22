@@ -90,37 +90,14 @@ still change (#362).
 
 ### What a program has to change
 
-[MIGRATION.md](MIGRATION.md) has the changes to windows, events, drawing, themes and the clipboard. The ones most programs meet:
+[MIGRATION.md](MIGRATION.md) has every change and the new names. The ones most programs meet:
 
 - After `open-window`, only the interface thread may change what shows. Put the code that opens and fills a window inside
   `(call-now (lambda () ...))`.
 - Colours, fonts, paths and pictures are made with `rgba`, `font`, `path` and `render-picture`.
 - An element style that names a part, or a state or property of one type, says for which: `(element-style #:for slider ...)`.
-
-These are not in MIGRATION.md:
-
-| 0.1 | 0.6 |
-| --- | --- |
-| `bar-submenu`, `menu-submenu` | `submenu` |
-| `menu-item`, `menu-command` | `action` |
-| `bar-item?` | `menu-entry?` |
-| `view-data` and `view-data-...` | `description` and `description-...` |
-| `data-view` | `description-view` |
-| `bc` and `bc-...` | `constraints` and `constraints-...`; `bc-constrain` is `constraints-clamp` |
-| `over`, `shade` | `color-over`, `color-shade` |
-| `mark?` and `mark-...` | `gutter-mark?` and `gutter-mark-...` |
-| `rule*`, `rule?` and `rule-...` | `style-rule`, `style-rule?` and `style-rule-...` |
-| `split-edit`, `move-tab-edit`, `resize-edit`, `resize-side-edit`, `close-edit`, `select-edit` | the same with `dock-` in front |
-| `draw-box*`, `draw-text*` and the other painters that end in `*` | the same with `!` for the `*`; `draw-image*` is `draw-picture!` |
-| `draw-text-in`, `draw-check-mark`, `draw-radio-mark`, `draw-switch-mark` | the same with `!` at the end |
-| `(root-focus! (window-root w) field)` | `(focus! field)`, or `(focus! field w)` |
-
-- What only the author of a control needs has moved from `rally` to `rally/element`: `perform`, `key-chord`, `theme-value`,
-  `interpolate`, `root-element` and others like them.
-- `text-view-state` and `view-context` have no public constructor. Their accessors stay.
-- A canvas's `#:on-key` answers whether it used the key: `#f` passes it on. Tab leaves the canvas unless the answer is `#t`
-  (#379).
-- A number field reads and writes the person's own decimal sign, so `2,5` where numbers are written that way (#348).
+- Many names changed, with no old name kept: `submenu` for `bar-submenu`, `action` for `menu-item`, `focus!` for `root-focus!`,
+  `description` for `view-data`, `style-rule` for `rule*`.
 
 ### What has not run
 
