@@ -16,6 +16,9 @@
 ;;                                      layout runs, or an ancestor's painter runs
 ;;     #:hit       (el x y -> boolean)  whether a point (element coordinates) is the element's
 ;;     #:on-event  (el ev -> boolean)   the type's own handling of a routed event; #t stops it
+;;     #:edits     (el -> hasheq)       the editing commands (action.rkt's edit/c) it takes, each with whether there
+;;                                      is anything for it to do now: menus show Copy enabled by it. Its #:on-event
+;;                                      handles the edit-event of each
 ;;     #:focusable? boolean or (el -> boolean)
 ;;     #:states    (el -> list)         more states for style rules (a checkbox's 'checked)
 ;;     #:role      its accessibility role (AccessKit's vocabulary), a symbol
@@ -83,7 +86,7 @@
 
 (struct element-type (name source props content intrinsic layout paint hit on-event focusable? states
                       role semantics merge-children? exclude-children? rows active-row out-of-flow?
-                      relayout-boundary? repaint-boundary? child-boundaries? damage-differences?)
+                      relayout-boundary? repaint-boundary? child-boundaries? damage-differences? edits)
   #:name element-type-struct #:constructor-name element-type*)
 
 (define (type-property c name) (hash-ref (element-type-props c) name #f))
@@ -191,7 +194,7 @@
 (define base-type
   (element-type* 'element #f (for/hasheq ([p (in-list base-properties)]) (values (property-spec-name p) p)) #f
           default-intrinsic default-layout (lambda (el g w h) (void)) (lambda (el x y) #t)
-          (lambda (el ev) #f) #f (lambda (el) '()) 'generic-container #f #f #f #f #f #f #f #f #f #f))
+          (lambda (el ev) #f) #f (lambda (el) '()) 'generic-container #f #f #f #f #f #f #f #f #f #f (lambda (el) (hasheq))))
 
 ;; An element type: its own properties over the base properties every element has, and its hooks,
 ;; each defaulting to the base's. Element types do not inherit from one another: behaviour two types
@@ -203,13 +206,14 @@
                            #:merge-children? [merge? #f] #:exclude-children? [exclude? #f]
                            #:rows [rows #f] #:active-row [active-row #f] #:out-of-flow? [out-of-flow? #f]
                            #:relayout-boundary? [relayout-boundary? #f] #:repaint-boundary? [repaint-boundary? #f]
-                           #:child-boundaries? [child-boundaries? #f] #:damage-differences? [damage-differences? #f])
+                           #:child-boundaries? [child-boundaries? #f] #:damage-differences? [damage-differences? #f]
+                           #:edits [edits #f])
   (define (hook who v arity)
     (unless (or (not v) (procedure-arity-includes? v arity))
       (raise-argument-error name (format "a procedure of ~a argument~a for ~a" arity (if (= arity 1) "" "s") who) v)))
   (hook '#:intrinsic intrinsic 1) (hook '#:layout layout 2) (hook '#:paint paint 4) (hook '#:hit hit 3)
   (hook '#:on-event on-event 2) (hook '#:states states 1) (hook '#:semantics semantics 1)
-  (hook '#:rows rows 1) (hook '#:active-row active-row 1)
+  (hook '#:edits edits 1) (hook '#:rows rows 1) (hook '#:active-row active-row 1)
   (when (procedure? focusable?) (hook '#:focusable? focusable? 1))
   (define base base-type)
   (element-type* name source
@@ -220,7 +224,8 @@
                  (or on-event (element-type-on-event base))
                  focusable? (or states (element-type-states base))
                  (or role (element-type-role base)) semantics merge? exclude? rows active-row out-of-flow?
-                 (and relayout-boundary? #t) (and repaint-boundary? #t) (and child-boundaries? #t) (and damage-differences? #t)))
+                 (and relayout-boundary? #t) (and repaint-boundary? #t) (and child-boundaries? #t) (and damage-differences? #t)
+                 (or edits (element-type-edits base))))
 
 (define-syntax (define-element stx)
   (syntax-case stx ()
