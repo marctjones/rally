@@ -95,7 +95,7 @@
           'menu-item-checkbox "menuItemCheckBox"
           'tab-list "tabList" 'tab "tab" 'tab-panel "tabPanel" 'toolbar "toolbar" 'separator "splitter" 'splitter "splitter"
           'scroll-area "scrollView" 'form "form" 'combo-box "comboBox" 'editable-combo-box "editableComboBox" 'group "group" 'generic-container "genericContainer"
-          'window "window" 'slider "slider" 'spin-button "spinButton" 'progress "progressIndicator" 'switch "switch"
+          'window "window" 'link "link" 'dialog "dialog" 'slider "slider" 'spin-button "spinButton" 'progress "progressIndicator" 'switch "switch"
           'radio-group "radioGroup" 'radio-button "radioButton" 'tooltip "tooltip"
           'grid "grid" 'cell "cell" 'column-header "columnHeader" 'row-header "rowHeader"))
 (define (role->accesskit r) (hash-ref roles r "unknown"))

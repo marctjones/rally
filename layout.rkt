@@ -15,11 +15,12 @@
 ;; the children that have a minimum, so that they wrap (rally #216, #217).
 ;;
 ;; The panels: stack (a row or a column, gaps not margins, children stretch across by default and
-;; share leftover space by their `grow`), and grid (pixel, auto and fractional tracks; children name
+;; share leftover space by their `grow`), wrap-row (a row that goes on in a new line when a child does
+;; not fit), and grid (pixel, auto and fractional tracks; children name
 ;; their cell with the attached grid-row, grid-column, row-span and column-span). Start and end, not
 ;; left and right: a horizontal stack runs right to left under direction 'rtl.
 (require racket/contract/base racket/list racket/math "geom.rkt" "property.rkt" "private/element.rkt")
-(provide row column stack stack-type grid grid-type auto
+(provide row column stack stack-type wrap-row wrap-row-type grid grid-type auto
          (contract-out
           [layout-child! (-> element? constraints? size?)]
           [layouts-run (-> exact-nonnegative-integer?)]
@@ -33,6 +34,7 @@
           [column? (-> any/c boolean?)]
           [stack? (-> any/c boolean?)]
           [grid? (-> any/c boolean?)]
+          [wrap-row? (-> any/c boolean?)]
           [fr (-> (and/c real? positive?) fr?)]
           [fr? (-> any/c boolean?)]
           [fr-weight (-> fr? (and/c real? positive?))]
@@ -261,6 +263,72 @@
 (define column (axis-procedure 'column 'vertical))
 (define (row? v) (and (stack? v) (eq? (property v 'orientation) 'horizontal)))
 (define (column? v) (and (stack? v) (eq? (property v 'orientation) 'vertical)))
+
+;; ---- wrap-row ---------------------------------------------------------------------------------------
+
+;; Children beside each other at their natural widths, on as many lines as the width needs (rally #216). gap is between
+;; the children of a line, line-gap between lines; align says where a child is in the height of its line. A child
+;; that is wider than a whole line gets that line's width. Those that grow share what is left of their own line.
+(define (wrap-intrinsic el)
+  (define gap (property el 'gap)) (define pad (property el 'padding))
+  (define sizes (map intrinsic-size (in-flow-children el)))
+  (size (+ (* 2 pad) (apply + (map size-w sizes)) (* gap (max 0 (sub1 (length sizes)))))
+        (+ (* 2 pad) (apply max 0 (map size-h sizes)))))
+(define (wrap-min-content el)
+  (define kids (in-flow-children el))
+  (and (pair? kids) (+ (* 2 (property el 'padding)) (apply max (map narrowest kids)))))
+
+;; Items in lines, each no wider than avail unless one item alone is: a list of lists, in order.
+(define (break-lines items width-of gap avail)
+  (define-values (lines line used)
+    (for/fold ([lines '()] [line '()] [used 0]) ([item (in-list items)])
+      (define w (width-of item))
+      (cond [(null? line) (values lines (list item) w)]
+            [(<= (+ used gap w) avail) (values lines (cons item line) (+ used gap w))]
+            [else (values (cons (reverse line) lines) (list item) w)])))
+  (reverse (if (null? line) lines (cons (reverse line) lines))))
+
+(define (wrap-layout el c0)
+  (define gap (property el 'gap)) (define pad (property el 'padding))
+  (define c (constraints-deflate c0 (* 2 pad) (* 2 pad)))
+  (define avail (constraints-max-w c))
+  (define widths (for/hasheq ([k (in-list (shown el))]) (values k (min avail (size-w (intrinsic-size k))))))
+  (define (natural k) (hash-ref widths k))
+  (define lines (break-lines (in-flow-children el) natural gap avail))
+  (define (line-width line width-of) (+ (for/sum ([k (in-list line)]) (width-of k)) (* gap (sub1 (length line)))))
+  ;; the width of each child of a line, its share of what is left there included; all the width there is, when that is bounded
+  (define (widths-in line)
+    (define weight (for/sum ([k (in-list line)]) (property k 'grow)))
+    (define left (if (and (> weight 0) (< avail +inf.0)) (max 0 (- avail (line-width line natural))) 0))
+    (for/list ([k (in-list line)])
+      (+ (natural k) (if (> left 0) (* left (/ (property k 'grow) weight)) 0))))
+  (define sizes
+    (for*/hasheq ([line (in-list lines)] [(k w) (in-parallel line (widths-in line))])
+      (values k (layout-child! k (constraints (if (> (property k 'grow) 0) w 0) w 0 +inf.0)))))
+  (define (size-of k) (hash-ref sizes k))
+  (define heights (for/list ([line (in-list lines)]) (apply max (map (lambda (k) (size-h (size-of k))) line))))
+  (define outer
+    (constraints-clamp c0 (size (+ (* 2 pad) (for/fold ([m 0]) ([line (in-list lines)]) (max m (line-width line (lambda (k) (size-w (size-of k)))))))
+                                (+ (* 2 pad) (apply + heights) (* (property el 'line-gap) (max 0 (sub1 (length lines))))))))
+  (define rtl? (eq? (property el 'direction) 'rtl))
+  (for/fold ([y pad]) ([line (in-list lines)] [h (in-list heights)])
+    (for/fold ([x pad]) ([k (in-list line)])
+      (define s (size-of k))
+      (define spare (- h (size-h s)))
+      (place-child! k (if rtl? (- (size-w outer) x (size-w s)) x)
+                    (+ y (case (or (property k 'align-self) (property el 'align)) [(center) (floor (/ spare 2))] [(end) spare] [else 0])))
+      (+ x (size-w s) gap))
+    (+ y h (property el 'line-gap)))
+  outer)
+
+(define-element wrap-row
+  #:properties (properties [gap 0 measure #:contract (>=/c 0)] [line-gap 0 measure #:contract (>=/c 0)]
+                           [padding 0 measure #:contract (>=/c 0)]
+                           [align 'center measure #:contract (or/c 'start 'center 'end)])
+  #:intrinsic wrap-intrinsic
+  #:min-content wrap-min-content
+  #:layout wrap-layout
+  #:role 'group)
 
 ;; ---- grid -------------------------------------------------------------------------------------------
 

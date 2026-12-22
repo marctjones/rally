@@ -22,6 +22,7 @@
  (only-in "drag.rkt" drag drag-data drag-data-files drag-data-text drag-data-value drag-data? drag? drop-action/c drop-event drop-event-action drop-event-actions drop-event-data drop-event-mods drop-event-x drop-event-y drop-event? drop-target drop-target?)
  (only-in "edit-menu.rkt" edit-commands edit-menu)
  (only-in "elements/button.rkt" button-text button-type)
+ (only-in "elements/dialog.rkt" dialog dialog-shown? dialog?)
  (only-in "elements/dock.rkt" dock dock-dividers dock-focus-pane! dock-pane-element dock-tab dock-tab-element dock-tab-type dock-tab? dock-type dock?)
  (only-in "elements/grid-view.rkt" grid-view grid-view-active-cell grid-view-begin-edit! grid-view-cancel-edit! grid-view-cell-rect grid-view-column-width grid-view-commit! grid-view-draft grid-view-editing? grid-view-left grid-view-scroll-to! grid-view-select! grid-view-selection grid-view-set-draft! grid-view-top grid-view-type grid-view-visible-rows grid-view?)
  (only-in "elements/image.rkt" canvas canvas-type canvas? image image-type image?)
@@ -42,7 +43,7 @@
  (only-in "item-source.rkt" item-source? list-source rows? tree-source)
  (only-in "items.rkt" gen:items items->list items-append! items-arriving items-change items-change-at items-change-count items-change-kind items-change-to items-change? items-changes-since items-count items-filter items-index-after items-insert! items-map items-move! items-ref items-remove! items-reset! items-revision items-set! items-sort items-touch! items? mutable-items mutable-items-treelist mutable-items?)
  (only-in "keys.rkt" current-key-os default-text-keymap key-spec/c)
- (only-in "layout.rkt" auto column column? fr fr-weight fr? grid grid-type grid? px row row? stack stack-type stack?)
+ (only-in "layout.rkt" auto column column? fr fr-weight fr? grid grid-type grid? px row row? stack stack-type stack? wrap-row wrap-row-type wrap-row?)
  (only-in "live.rkt" run-live)
  (only-in "menu-bar.rkt" bar-menu menu-bar menu-separator? shortcut->string)
  (only-in "motion.rkt" cubic-bezier cubic-bezier? easing/c transition transition?)
@@ -52,6 +53,7 @@
  (only-in "signal.rkt" call-with-transaction computed signal signal-drop signal-map signal-observe! signal-observe-weakly! signal-peek signal-post! signal-ref signal-set! signal-update! signal? with-transaction writable-signal?)
  (only-in "subscribe.rkt" subscribe!)
  (only-in "system-look.rkt" make-system-look system-look system-look-accent system-look-font-face system-look-high-contrast? system-look-reduced-motion? system-look-scheme system-look-text-scale system-look?)
+ (only-in "text-span.rkt" text-content-string text-content/c text-link text-span text-span-action text-span-style text-span-text text-span?)
  (only-in "theme.rkt" call-with-theme current-theme default-axes default-metrics default-text-styles default-theme make-theme set-theme-source! theme-axes theme-axis theme-bold-font theme-color theme-colors theme-effects theme-font theme-metric theme-metrics theme-refine theme-set-control theme-text-style theme-type theme/c theme?)
  (only-in "theme/default.rkt" dark-theme default-control-themes effect-names fluent-theme high-contrast-theme light-theme motion-durations semantic-roles system-theme type-sizes)
  (only-in "words.rkt" current-words english-words words/c))
@@ -128,6 +130,9 @@
  default-text-styles
  default-theme
  define-once
+ dialog
+ dialog-shown?
+ dialog?
  dock
  dock-apply
  dock-close-edit
@@ -501,6 +506,8 @@
  text-area
  text-area-entry
  text-area-text
+ text-content-string
+ text-content/c
  text-entry
  text-field
  text-field-check!
@@ -513,6 +520,12 @@
  text-field-type
  text-field-value
  text-field?
+ text-link
+ text-span
+ text-span-action
+ text-span-style
+ text-span-text
+ text-span?
  text-type
  text?
  theme-axes
@@ -558,4 +571,7 @@
  window?
  with-transaction
  words/c
+ wrap-row
+ wrap-row-type
+ wrap-row?
  writable-signal?)

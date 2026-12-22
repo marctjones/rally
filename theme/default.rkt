@@ -222,6 +222,12 @@
                   [#:part active border 'text-2]
                   [#:part editor background 'surface border 'accent foreground 'text radius 0]
                   [#:part editor-selection background 'selection foreground 'on-selection])
+   ;; the box of a dialog throws the shadow; the layer it is on draws both
+   'dialog
+   (element-style [shadow 'shadow-flyout shadow-radius 'radius-md])
+   'dialog-layer
+   (element-style [#:part scrim background 'smoke]
+                  [#:part box background 'window border 'stroke foreground 'text radius 'radius-md])
    ;; its painter has its own colours (tooltip.rkt); this is its shadow
    'tooltip
    (element-style [shadow 'shadow-card shadow-radius 'radius-md])

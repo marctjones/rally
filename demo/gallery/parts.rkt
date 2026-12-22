@@ -72,6 +72,37 @@
             (choice '("50%" "100%" "200%") #:name "Zoom" #:key 'zoom
                     #:selection zoom #:on-change (lambda (i) (signal-set! zoom i))))))
 
+(define dialog-box
+  (example
+   (define asking? (signal #f))
+   (define name (signal ""))
+   (define made (signal "No folder yet"))
+   (define (close!) (signal-set! asking? #f))
+   (define named? (signal-map (lambda (s) (not (string=? s ""))) name))
+   (define (create!) (signal-set! made (string-append "Made " (signal-ref name))) (close!))
+   (column #:gap 8 #:align 'start
+           (button "New folder" #:key 'ask #:action (lambda () (signal-set! asking? #t)))
+           (text made #:key 'made)
+           (dialog #:key 'dialog #:title "New folder" #:open? asking? #:on-dismiss close!
+                   #:default (action 'create "Create" #:enabled? named? #:run create!)
+                   (text-field name #:name "Name" #:placeholder "Name" #:on-edit (lambda (s) (signal-set! name s)))))))
+
+(define link-label
+  (example
+   (define opened (signal "Nothing opened"))
+   (column #:gap 8
+           (text (list "Prices are " (text-span "without" (text-style #:weight 'bold)) " tax. Read "
+                       (text-link "how we work them out" (lambda () (signal-set! opened "Opened the prices"))) ", or "
+                       (text-link "ask us" (lambda () (signal-set! opened "Opened a letter"))) ".")
+                 #:key 'prices #:wrap? #t)
+           (text opened #:key 'opened))))
+
+(define tag-panel
+  (example
+   (wrap-row #:gap 6 #:line-gap 6
+             (for/list ([tag '("Letters" "Drafts" "Invoices" "Travel" "Taxes" "Photos" "Recipes" "House" "Garden" "Manuals" "Contracts" "Receipts")])
+               (button tag #:style-class 'subtle #:toggle? #t)))))
+
 ;; ---- the page ---------------------------------------------------------------------------------------
 
 ;; id, name, what other toolkits call it, and the example
@@ -80,7 +111,10 @@
         (list 'expander-box "Expander" "Avalonia's Expander, GtkExpander, SwiftUI's DisclosureGroup" expander)
         (list 'search "Search field" "GtkSearchEntry, SwiftUI's searchable, a QLineEdit with a clear button" search-field)
         (list 'split "Split button" "Avalonia's SplitButton, AdwSplitButton, a QToolButton with a menu" split-button)
-        (list 'status "Status bar" "QStatusBar, racket/gui's status line" status-bar)))
+        (list 'status "Status bar" "QStatusBar, racket/gui's status line" status-bar)
+        (list 'dialog-box "Dialog" "QDialog, AdwDialog, SwiftUI's sheet, Avalonia's DialogHost" dialog-box)
+        (list 'links "Links in a text" "QLabel's rich text, SwiftUI's Text with a link, Avalonia's Inlines" link-label)
+        (list 'tags "Wrapping panel" "Avalonia's WrapPanel, GtkFlowBox, Qt's flow layout" tag-panel)))
 
 (define code-font (text-style #:family 'code #:size 6/7))
 (define (example-tab id name others made)
@@ -143,13 +177,32 @@
                   (define x (show! hl el 'status))
                   (define inside (element-descendants (findf toolbar? (element-descendants x))))
                   (expect "stops" (length (filter (lambda (e) (memq e inside)) (focus-order (headless-root hl)))) 1)))
+         (check "a dialog holds the input until it closes, and its button waits for a name"
+                (lambda (hl el)
+                  (define x (show! hl el 'dialog-box))
+                  (define d (part x 'dialog))
+                  (click! hl (part x 'ask)) (expect "open" (dialog-shown? d) #t)
+                  (headless-key! hl 'enter) (expect "no name yet" (dialog-shown? d) #t)
+                  (type! hl "Taxes") (headless-key! hl 'enter)
+                  (expect "closed" (dialog-shown? d) #f) (expect "made" (said x 'made) "Made Taxes")
+                  (click! hl (part x 'ask)) (headless-key! hl 'escape) (expect "Escape" (dialog-shown? d) #f)))
+         (check "a link in a text is found by its name, and Return runs it"
+                (lambda (hl el)
+                  (define x (show! hl el 'links))
+                  (define ask (findf (lambda (e) (equal? (semantics-name (element-semantics e)) "ask us")) (element-children (part x 'prices))))
+                  (expect "role" (semantics-role (element-semantics ask)) 'link)
+                  (focus-on! hl ask) (headless-key! hl 'enter) (expect "opened" (said x 'opened) "Opened a letter")))
+         (check "a wrapping panel goes on in a new line, inside its width"
+                (lambda (hl el)
+                  (define panel (findf wrap-row? (element-descendants (show! hl el 'tags))))
+                  (define width (rect-w (element-bounds panel)))
+                  (define bounds (map element-bounds (element-children panel)))
+                  (expect "inside" (andmap (lambda (b) (<= (+ (rect-x b) (rect-w b)) (+ width 1))) bounds) #t)))
          (check "the code shown is the code that ran"
                 (lambda (hl el)
                   (for ([e (in-list examples)])
                     (define code (example-code (last e)))
                     (expect "it reads" (pair? (for/list ([form (in-port read (open-input-string code))]) form)) #t)
-                    (expect "it starts at the margin" (regexp-match? #rx"^[(]" code) #t)))))
-        #:gaps (list (gap 215 "A dialog inside the window")
-                     (gap 216 "A panel that wraps its children") (gap 220 "A link"))))
+                    (expect "it starts at the margin" (regexp-match? #rx"^[(]" code) #t)))))))
 
 (define part-pages (list parts-page))
