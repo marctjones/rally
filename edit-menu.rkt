@@ -7,13 +7,15 @@
 ;;   (edit-menu #:commands '(paste select-all))    those of them, in the same order
 ;;   (append suggestions (list menu-separator) (edit-menu))       a menu that has more
 ;;   (bar-menu "&Edit" (edit-menu) menu-separator find)           the Edit menu
+;;   (edit-menu #:run (lambda (command) (text-view-run! main command)))    for an application with one text
 ;;
 ;; Each entry is an action with an #:edit, so the element with the focus does it, or the one a context menu opens at, and
-;; it shows whether that element has something for it to do now.
+;; it shows whether that element has something for it to do now. #:run is given a command that no element with the focus
+;; takes, as when it is on a button that was clicked; without it the command is then not enabled.
 (require racket/contract/base racket/list "action.rkt" "keys.rkt" "words.rkt" (only-in "menu-bar.rkt" menu-separator))
 (provide (contract-out
           [edit-commands (listof edit/c)]
-          [edit-menu (->* () (#:commands (listof edit/c) #:keymap (and/c hash? immutable?)) (listof (or/c action? 'separator)))]))
+          [edit-menu (->* () (#:commands (listof edit/c) #:keymap (and/c hash? immutable?) #:run (or/c #f (-> edit/c any))) (listof (or/c action? 'separator)))]))
 
 (define groups '((undo redo) (cut copy paste) (select-all)))
 (define edit-commands (append* groups))
@@ -28,12 +30,15 @@
                       (sort (for/list ([(k c) (in-hash keymap)] #:when (eq? c command)) k) string<? #:key (lambda (k) (format "~s" k)))))
   (findf (lambda (k) (eq? (hash-ref keymap k #f) command)) all))
 
-(define (edit-menu #:commands [commands edit-commands] #:keymap [keymap (default-text-keymap)])
+(define (edit-menu #:commands [commands edit-commands] #:keymap [keymap (default-text-keymap)] #:run [run #f])
   (define shown
     (for*/list ([g (in-list groups)] [these (in-value (filter (lambda (c) (memq c commands)) g))] #:unless (null? these))
       (for/list ([c (in-list these)])
         (define key (key-for c keymap))
-        (action c (word c) #:edit c #:keys (if key (list key) '())))))
+        (define keys (if key (list key) '()))
+        (if run
+            (action c (word c) #:edit c #:keys keys #:run (lambda () (run c)))
+            (action c (word c) #:edit c #:keys keys)))))
   (append* (add-between shown (list menu-separator))))
 
 (module+ test
@@ -45,4 +50,9 @@
   (check-equal? (map redo-key '(macosx windows unix)) '(((meta shift #\z)) ((meta #\y)) ((meta shift #\z))))
   (check-equal? (action-keys (car (edit-menu #:commands '(cut) #:keymap (hash 'f2 'cut)))) '((f2)))
   (check-equal? (action-keys (car (edit-menu #:commands '(cut) #:keymap (hash)))) '())
+  (define ran '())
+  (define with-run (car (edit-menu #:run (lambda (c) (set! ran (cons c ran))))))
+  (check-equal? (map (lambda (a) (action-ready? a (hasheq))) (list with-run (car (edit-menu)))) '(#t #f))
+  (perform with-run)
+  (check-equal? ran '(undo))
   (parameterize ([current-words (hasheq 'cut "Couper")]) (check-equal? (titles (edit-menu #:commands '(cut))) '("Couper"))))

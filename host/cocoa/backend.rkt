@@ -10,16 +10,18 @@
 ;;   (window-ns-view h) (window-ns-window h) (window-composition h) (window-presented-argb h x y)
 ;;   (window-present-path h) (window-accessibility h) (window-cursor h) (start-session! h event data actions picture)
 ;;   (session?)   for tests
+;;   (window-popups h)      its open popups, newest first; (popup-ns-panel p) (popup-ns-view p) (popup-presented-argb p x y)
 ;;
 ;; Instantiating this module opens AppKit, so only host/window.rkt loads it, on macOS.
 (require ffi/unsafe racket/class racket/draw
          "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt" "drag.rkt"
          "../../geom.rkt" "../../system-look.rkt" "../../drag.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "../native/backend.rkt" "../native/placement.rkt" "../native/turns.rkt" "../native/frame-clock.rkt")
 (provide cocoa-backend use-private-pasteboard! window-ns-view window-ns-window window-composition window-presented-argb
-         window-present-path window-accessibility window-closed? window-cursor window-refresh
+         window-present-path window-accessibility window-closed? window-cursor window-popups popup-ns-panel popup-ns-view
+         popup-presented-argb window-refresh
          start-session! session?)
 
-(import-class NSWorkspace NSNotificationCenter NSColor NSColorSpace NSObject NSView NSWindow NSArray NSTrackingArea NSPasteboard NSEvent NSScreen NSCursor NSRunLoop)
+(import-class NSWorkspace NSNotificationCenter NSColor NSColorSpace NSObject NSView NSWindow NSPanel NSArray NSTrackingArea NSPasteboard NSEvent NSScreen NSCursor NSRunLoop)
 
 ;; ---- a window's state -----------------------------------------------------------------------------
 
@@ -34,7 +36,11 @@
                 [normal #:mutable]         ; the frame to go back to, while it is zoomed or in full screen, or #f
                 [sent? #:mutable]          ; whether set-fullscreen! moved it to the display it fills
                 [drag-in #:mutable]        ; what the drag over it carries: a drag-data, 'own, or #f
-                [answer #:mutable]))       ; what the driver last answered it, or 'asked
+                [answer #:mutable]         ; what the driver last answered it, or 'asked
+                [popups #:mutable]))       ; newest first
+;; A popup: a panel that is the window's child, so it moves and hides with it. x and y are in the window's points.
+(struct popup (window ns-panel ns-view presenter [x #:mutable] [y #:mutable] [w #:mutable] [h #:mutable] [on? #:mutable]))
+(define (popup-presented-argb p x y) (presented-argb (popup-presenter p) x y))
 
 (define windows '())
 
@@ -56,7 +62,22 @@
 (define (event-point view e)
   (define p (tell #:type _NSPoint view convertPoint: #:type _NSPoint (tell #:type _NSPoint e locationInWindow)
                   fromView: #f))
-  (values (NSPoint-x p) (NSPoint-y p)))
+  (define pop (popup-of view))
+  (values (+ (NSPoint-x p) (if pop (popup-x pop) 0)) (+ (NSPoint-y p) (if pop (popup-y pop) 0))))
+;; The popup a view is the content of, or #f for a window's own.
+(define (popup-of view) (get-ivar view popup))
+;; Whether a point of the window's is over its content or a popup of it.
+(define (over-window? w x y)
+  (define-values (vw vh) (size-of w))
+  (define (in? l t rw rh) (and (<= l x) (< x (+ l rw)) (<= t y) (< y (+ t rh))))
+  (or (in? 0 0 vw vh)
+      (for/or ([p (in-list (window-popups w))]) (in? (popup-x p) (popup-y p) (popup-w p) (popup-h p)))))
+;; The pointer goes from the window to a popup of it and back with no leave between.
+(define (left view e)
+  (define w (owner-of view))
+  (when w
+    (define-values (x y) (event-point view e))
+    (unless (and (pair? (window-popups w)) (over-window? w x y)) (mouse view e 'pointer-leave #f))))
 (define (event-mods e) (mods-of (tell #:type _NSUInteger e modifierFlags)))
 
 (define (mouse view e type button)
@@ -213,19 +234,21 @@
 
 (define zero-rect (make-NSRect (make-NSPoint 0.0 0.0) (make-NSSize 0.0 0.0)))
 
+;; The content of a window and of each of its popups: owner is the window for both, and popup the popup or #f.
 (define-callback-class RallyView NSView
   #:protocols (NSTextInputClient)
-  [owner]
+  [owner popup]
   [-a _BOOL (isFlipped) #t]
   [-a _BOOL (acceptsFirstResponder) #t]
   [-a _BOOL (acceptsFirstMouse: [_id e]) #t]
   [-a _BOOL (wantsUpdateLayer) #t]
-  [-a _void (updateLayer) (guarded (void) (let ([w (owner-of self)]) (when w (refresh-layer! (window-presenter w)))))]
+  [-a _void (updateLayer) (guarded (void) (let ([w (owner-of self)])
+                                          (when w (refresh-layer! (if popup (popup-presenter popup) (window-presenter w))))))]
   [-a _void (mouseDown: [_id e]) (guarded (void) (hold-event! e) (mouse self e 'pointer-down 'left))]
   [-a _void (mouseUp: [_id e]) (guarded (void) (mouse self e 'pointer-up 'left))]
   [-a _void (mouseDragged: [_id e]) (guarded (void) (hold-event! e) (mouse self e 'pointer-move 'left))]
   [-a _void (mouseMoved: [_id e]) (guarded (void) (mouse self e 'pointer-move #f))]
-  [-a _void (mouseExited: [_id e]) (guarded (void) (mouse self e 'pointer-leave #f))]
+  [-a _void (mouseExited: [_id e]) (guarded (void) (left self e))]
   [-a _void (rightMouseDown: [_id e]) (guarded (void) (mouse self e 'pointer-down 'right))]
   [-a _void (rightMouseUp: [_id e]) (guarded (void) (mouse self e 'pointer-up 'right))]
   [-a _void (rightMouseDragged: [_id e]) (guarded (void) (mouse self e 'pointer-move 'right))]
@@ -295,7 +318,7 @@
       (guarded (void) (when current-key (key self current-key 'key-down)))]
   ;; accessibility: the view is the window's container; its children are Rally's nodes
   [-a _id (accessibilityChildren)
-      (guarded #f (let ([w (owner-of self)]) (and w (window-accessibility w) (ax-children (window-accessibility w)))))]
+      (guarded #f (let ([w (owner-of self)]) (and w (not popup) (window-accessibility w) (ax-children (window-accessibility w)))))]
   [-a _id (accessibilityFocusedUIElement)
       (guarded #f (let ([w (owner-of self)]) (and w (window-accessibility w) (ax-focused (window-accessibility w)))))]
   [-a _id (accessibilityHitTest: [_NSPoint p])
@@ -323,6 +346,10 @@
   [-a _void (windowDidChangeBackingProperties: [_id n])
       (guarded (void) (let ([w (owner-of self)])
                         (when w (define-values (vw vh) (size-of w)) (queue-event! (host-resize w vw vh (scale-of w))))))]
+  ;; the person took hold of its frame: menus close, as AppKit's own do
+  [-a _void (windowWillMove: [_id n]) (guarded (void) (dismiss-popups! self))]
+  [-a _void (windowWillStartLiveResize: [_id n]) (guarded (void) (dismiss-popups! self))]
+  [-a _void (windowWillMiniaturize: [_id n]) (guarded (void) (dismiss-popups! self))]
   ;; its frame before a zoom or full screen, which AppKit does not tell: a program that keeps the window's place needs it
   [-a _BOOL (windowShouldZoom: [_id sender] toFrame: [_NSRect r])
       (guarded #t (let ([w (owner-of self)]) (when w (note-normal-frame! w)) #t))]
@@ -337,6 +364,7 @@
   [-a _void (windowDidBecomeKey: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (queue-event! (host-focus w #t)))))]
   [-a _void (windowDidResignKey: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (queue-event! (host-focus w #f)))))])
 
+(define (dismiss-popups! nswin) (let ([w (owner-of nswin)]) (when w (queue-event! (host-popups-dismissed w)))))
 (define slowest-frame 100)   ; ms a live resize waits for the content to follow
 
 ;; ---- the backend's operations ---------------------------------------------------------------------
@@ -361,18 +389,7 @@
     (tellv nswin setDelegate: nswin)
     (tellv nswin setAcceptsMouseMovedEvents: #:type _BOOL #t)
     (tellv nswin setTitle: #:type _NSString (window-options-title o))
-    (define view (tell (tell RallyView alloc) initWithFrame: #:type _NSRect frame))
-    (tellv view setWantsLayer: #:type _BOOL #t)
-    (tellv view setLayerContentsPlacement: #:type _NSInteger 11)    ; top left: no stretching while resizing
-    (tellv view setLayerContentsRedrawPolicy: #:type _NSInteger 2)  ; on setNeedsDisplay
-    (tellv nswin setContentView: view)
-    (tellv view release)
-    (define ta (tell (tell NSTrackingArea alloc)
-                     initWithRect: #:type _NSRect zero-rect
-                     options: #:type _NSUInteger (bitwise-ior #x01 #x02 #x80 #x200) ; entered/exited, moved, always, visible rect
-                     owner: view userInfo: #f))
-    (tellv view addTrackingArea: ta)
-    (tellv ta release)
+    (define view (add-view! nswin frame))
     (tellv nswin setContentMinSize: #:type _NSSize (make-NSSize (exact->inexact (window-options-min-width o))
                                                                 (exact->inexact (window-options-min-height o))))
     (if (window-options-place? o) (place! nswin o) (tellv nswin center))
@@ -380,24 +397,35 @@
     (define clock (make-frame-clock (lambda () (when link (tellv link setPaused: #:type _BOOL #f)))
                                     (lambda (w) (queue-event! (host-frame w)))
                                     #:at-latest (if link 100 16)))
-    (define w (window nswin view (make-presenter view) #f #f #f #f clock link #f 'default #f #f #f #f))
+    (define w (window nswin view (make-presenter view) #f #f #f #f clock link #f 'default #f #f #f #f '()))
     (accept-drags! view)
     (set-ivar! view owner w)
     (set-ivar! nswin owner w)
     (set! windows (cons w windows))
     (promote-to-gui!)
-    (bring-forward! nswin)
+    (show! nswin)
     ;; once it is on the screen: Stage Manager moves a window as it appears, and one moved is no longer zoomed
     (when (window-options-maximized? o) (tellv nswin zoom: #f))
-    (when owner
-      (tellv (window-ns-window owner) addChildWindow: nswin ordered: #:type _NSInteger NSWindowAbove))
+    (when owner (show-child! nswin (window-ns-window owner)))
     (tellv nswin makeFirstResponder: view)
     w))
-(define NSWindowAbove 1)
-(define (bring-forward! nswin)
-  (if no-activate? (tellv nswin orderFrontRegardless) (tellv nswin makeKeyAndOrderFront: #f)))
+;; A RallyView as nswin's content.
+(define (add-view! nswin frame)
+  (define view (tell (tell RallyView alloc) initWithFrame: #:type _NSRect frame))
+  (tellv view setWantsLayer: #:type _BOOL #t)
+  (tellv view setLayerContentsPlacement: #:type _NSInteger 11)    ; top left: no stretching while resizing
+  (tellv view setLayerContentsRedrawPolicy: #:type _NSInteger 2)  ; on setNeedsDisplay
+  (tellv nswin setContentView: view)
+  (tellv view release)
+  (define ta (tell (tell NSTrackingArea alloc)
+                   initWithRect: #:type _NSRect zero-rect
+                   options: #:type _NSUInteger (bitwise-ior #x01 #x02 #x80 #x200) ; entered/exited, moved, always, visible rect
+                   owner: view userInfo: #f))
+  (tellv view addTrackingArea: ta)
+  (tellv ta release)
+  view)
 (define (to-front! w)
-  (unless (window-closed? w) (with-autorelease (bring-forward! (window-ns-window w)))))
+  (unless (window-closed? w) (with-autorelease (show! (window-ns-window w)))))
 
 ;; AppKit's y goes up from the main display's bottom left; a place is from its own display's top left, y down.
 (define (place! nswin o)
@@ -463,6 +491,7 @@
 (define (window-close! w)
   (unless (window-closed? w)
     (with-autorelease
+      (for ([p (in-list (window-popups w))]) (popup-close! p))
       (set-window-closed?! w #t)
       (set! windows (remq w windows))
       (clock-close! (window-clock w))
@@ -474,6 +503,78 @@
       (when parent (tellv parent removeChildWindow: (window-ns-window w)))
       (tellv (window-ns-window w) orderOut: #f)
       (tellv (window-ns-window w) close))))
+
+;; ---- popups ----------------------------------------------------------------------------------------
+
+(define NSWindowStyleMaskNonactivatingPanel (arithmetic-shift 1 7))
+
+;; What is free of the window's display, in the window's points.
+(define (room-around w)
+  (define nswin (window-ns-window w))
+  (define sc (or (tell nswin screen) (car (ns-screens))))
+  (define f (tell #:type _NSRect sc visibleFrame))
+  (define o (on-screen w 0 0))
+  (rect (- (NSPoint-x (NSRect-origin f)) (NSPoint-x o))
+        (- (NSPoint-y o) (+ (NSPoint-y (NSRect-origin f)) (NSSize-height (NSRect-size f))))
+        (NSSize-width (NSRect-size f)) (NSSize-height (NSRect-size f))))
+;; A point of the window's on the screen, whose y goes up.
+(define (on-screen w x y)
+  (define in-window (tell #:type _NSPoint (window-ns-view w) convertPoint: #:type _NSPoint
+                          (make-NSPoint (exact->inexact x) (exact->inexact y)) toView: #f))
+  (tell #:type _NSPoint (window-ns-window w) convertPointToScreen: #:type _NSPoint in-window))
+
+(define (popup-room w)
+  (with-autorelease (let ([r (room-around w)]) (values (rect-w r) (rect-h r)))))
+
+;; It takes neither the keyboard nor the application's activation, and is shown with its first frame.
+(define (popup-open! w anchor pw ph placement direction)
+  (with-autorelease
+    (define frame (make-NSRect (make-NSPoint 0.0 0.0) (make-NSSize (exact->inexact pw) (exact->inexact ph))))
+    (define panel (tell (tell NSPanel alloc)
+                        initWithContentRect: #:type _NSRect frame
+                        styleMask: #:type _NSUInteger NSWindowStyleMaskNonactivatingPanel   ; and no title: borderless
+                        backing: #:type _NSUInteger NSBackingStoreBuffered
+                        defer: #:type _BOOL #f))
+    (tellv panel setReleasedWhenClosed: #:type _BOOL #f)
+    (tellv panel setOpaque: #:type _BOOL #f)
+    (tellv panel setBackgroundColor: (tell NSColor clearColor))
+    (tellv panel setHasShadow: #:type _BOOL #f)
+    (tellv panel setHidesOnDeactivate: #:type _BOOL #f)
+    (tellv panel setMovable: #:type _BOOL #f)
+    (tellv panel setAcceptsMouseMovedEvents: #:type _BOOL #t)
+    (define view (add-view! panel frame))
+    (define p (popup w panel view (make-presenter view) 0 0 pw ph #f))
+    (set-ivar! view owner w)
+    (set-ivar! view popup p)
+    (set-window-popups! w (cons p (window-popups w)))
+    (popup-place! p anchor pw ph placement direction)
+    p))
+(define (popup-place! p anchor pw ph placement direction)
+  (with-autorelease
+    (define w (popup-window p))
+    (define-values (x y) (popup-position anchor pw ph (room-around w) #:placement placement #:direction direction))
+    (set-popup-x! p x) (set-popup-y! p y) (set-popup-w! p pw) (set-popup-h! p ph)
+    (define corner (on-screen w x (+ y ph)))
+    (tellv (popup-ns-panel p) setFrame: #:type _NSRect
+           (make-NSRect corner (make-NSSize (exact->inexact pw) (exact->inexact ph))) display: #:type _BOOL #f)))
+(define (popup-present! p bm damage)
+  (with-autorelease
+    (present-bitmap! (popup-presenter p) bm damage)
+    (unless (popup-on? p)
+      (set-popup-on?! p #t)
+      (show-child! (popup-ns-panel p) (window-ns-window (popup-window p))))))
+(define (popup-close! p)
+  (define w (popup-window p))
+  (when (memq p (window-popups w))
+    (with-autorelease
+      (set-window-popups! w (remq p (window-popups w)))
+      (set-ivar! (popup-ns-view p) owner #f)
+      (define panel (popup-ns-panel p))
+      (when (popup-on? p) (tellv (window-ns-window w) removeChildWindow: panel))
+      (tellv panel orderOut: #f)
+      (tellv panel close)
+      (release-presenter! (popup-presenter p))
+      (tellv panel release))))
 
 ;; Each window has a clock of its own, since two may be on displays that refresh at different rates.
 (define (request-frame! w) (unless (window-closed? w) (clock-request! (window-clock w) w)))
@@ -631,8 +732,7 @@
     (tellv nsw invalidateCursorRectsForView: view)
     (define p (tell #:type _NSPoint view convertPoint: #:type _NSPoint (tell #:type _NSPoint nsw mouseLocationOutsideOfEventStream)
                     fromView: #f))
-    (define-values (vw vh) (size-of w))
-    (when (and (tell #:type _BOOL nsw isKeyWindow) (<= 0 (NSPoint-x p) vw) (<= 0 (NSPoint-y p) vh))
+    (when (and (tell #:type _BOOL nsw isKeyWindow) (over-window? w (NSPoint-x p) (NSPoint-y p)))
       (tellv (ns-cursor shape) set))))
 ;; macOS 15 has cursors for columns and rows; before it, the ones for resizing.
 (define (ns-cursor shape)
@@ -664,4 +764,6 @@
            screens set-fullscreen! set-cursor!
            ;; the system answers at once
            (lambda (on-text) (on-text (clipboard-text)))
-           window-place to-front! begin-drag! set-window-answer!))
+           window-place to-front! begin-drag! set-window-answer!
+           (popup-surfaces popup-room popup-open! popup-place! (lambda (p) (values (popup-x p) (popup-y p)))
+                           popup-present! popup-close!)))

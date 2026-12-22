@@ -16,7 +16,7 @@
 ;;       WM_GETOBJECT itself); evt is never ready: AccessKit posts message m to the window, whose
 ;;       window procedure calls pump!
 ;;   (accesskit-close! a)   frees the adapter (on Windows, takes its subclass off the window)
-;;   (update->json u [full? #f])   the TreeUpdate as a jsexpr (for tests)
+;;   (update->json u [full? #f] #:announcer slot)   the TreeUpdate as a jsexpr (for tests)
 ;;   (action-argument js starts)   an ActionRequest's argument for the element's action (for tests)
 ;;   (accesskit-set-window-focused! a on?)
 ;;
@@ -31,7 +31,7 @@
 ;;
 ;; The window node: the root's node becomes AccessKit's window; its bounds are in surface
 ;; coordinates (points), which AccessKit takes as the window's client coordinates.
-(require (for-syntax racket/base) racket/contract/base racket/list racket/match racket/runtime-path json
+(require (for-syntax racket/base) racket/contract/base racket/list racket/match racket/string racket/runtime-path json
          (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/port
          "../../geom.rkt" "../../semantics.rkt" "../../accessibility.rkt" "../../accessibility-bridge.rkt")
 (provide
@@ -43,7 +43,7 @@
                                (values procedure? evt? (-> void?) any/c))]
   [accesskit-close! (-> any/c void?)]
   [accesskit-set-window-focused! (-> any/c boolean? void?)]
-  [update->json (->* (accessibility-update?) (boolean? #:window-name (or/c #f string?)) jsexpr?)]
+  [update->json (->* (accessibility-update?) (boolean? #:window-name (or/c #f string?) #:announcer (integer-in 0 1)) jsexpr?)]
   [action-argument (-> jsexpr? (or/c #f (listof exact-nonnegative-integer?)) any/c)]
   [role->accesskit (-> symbol? string?)]))
 
@@ -197,7 +197,10 @@
                           (cons 'columnCount (extra 'column-count))
                           (cons 'rowIndex (extra 'row-index))
                           (cons 'columnIndex (extra 'column-index))
-                          (cons 'live (case (accessibility-node-live n) [(polite) "polite"] [(assertive) "assertive"] [else #f]))
+                          (cons 'description (let ([x (assq 'description extras)]) (and x (cdr x))))
+                          (cons 'sortDirection (cond [(memq 'sorted-ascending states) "ascending"]
+                                                     [(memq 'sorted-descending states) "descending"]
+                                                     [else #f]))
                           (cons 'textSelection
                                 (and (pair? pieces)
                                      (let ([c (accessibility-node-content n)])
@@ -222,15 +225,39 @@
                                           (accessibility-node-actions n)))
                 'flags (flag-bits states) 'properties props*)))
 
-(define (update->json u [full? #f] #:window-name [window-name #f])
+(define (update->json u [full? #f] #:window-name [window-name #f] #:announcer [slot 0])
   (define root (accessibility-update-root u))
-  (hasheq 'nodes (append*
-                  (for/list ([n (in-list (accessibility-update-nodes u))])
-                    (define pieces (if (accessibility-node-content n) (text-pieces n) '()))
-                    (cons (node->json n (= (accessibility-node-id n) root) window-name pieces) (map piece->json pieces))))
+  (define said (accessibility-update-announcements u))
+  (hasheq 'nodes (append
+                  (append*
+                   (for/list ([n (in-list (accessibility-update-nodes u))])
+                     (define window? (= (accessibility-node-id n) root))
+                     (define pieces (if (accessibility-node-content n) (text-pieces n) '()))
+                     (define json (node->json n window? window-name pieces))
+                     (cons (if window? (with-announcers json) json) (map piece->json pieces))))
+                  (if (or full? (pair? said)) (announcer-nodes said slot) '()))
           'tree (and full? (hasheq 'root root 'toolkitName "Rally" 'toolkitVersion 'null))
           'treeId "00000000-0000-0000-0000-000000000000"
           'focus (or (accessibility-update-focus u) root)))
+
+;; What live nodes say is told one way on every system, Rally's (accessibility-update-announcements):
+;; AccessKit's adapters announce a live node only when its name changes, so a changed value would be
+;; silent (#168). The window has two nodes of its own for it; each announcement goes to the other one,
+;; so the same words said twice are two announcements. No node of Rally's tree is marked live.
+(define announcer-ids (list (- run-id-step 2) (- run-id-step 1)))
+(define (with-announcers node)
+  (define json (cadr node))
+  (define props (hash-ref json 'properties))
+  (list (car node) (hash-set json 'properties (hash-set props 'children (append (hash-ref props 'children) announcer-ids)))))
+(define (announcer-nodes said slot)
+  (define words (string-join (map cdr said) "; "))
+  (define level (if (assq 'assertive said) "assertive" "polite"))
+  (for/list ([id (in-list announcer-ids)] [i (in-naturals)])
+    (define speaks? (and (pair? said) (= i slot)))
+    (list id (hasheq 'role "label" 'childActions 0 'actions 0 'flags 0
+                     'properties (if speaks?
+                                     (hasheq 'children '() 'value words 'live level)
+                                     (hasheq 'children '()))))))
 
 ;; An action's argument as Rally's actions take it: a string, a number, or for set-selection a pair of
 ;; the anchor and the caret, in the element's own text. starts: where that text's runs start, or #f.
@@ -255,10 +282,12 @@
   (define a (ak p))
   (define first? #t)
   (define starts (make-hasheqv))   ; a text node's id -> where each of its runs starts
+  (define slot 0)                  ; the announcer node that speaks next
   (define (adapter u)
     (when (ak-ptr a) (adapter* u)))
   (define (adapter* u)
-    (define js (update->json u first? #:window-name (window-name)))
+    (define js (update->json u first? #:window-name (window-name) #:announcer slot))
+    (when (pair? (accessibility-update-announcements u)) (set! slot (- 1 slot)))
     (set! first? #f)
     (define status (ak-update p (jsexpr->string (if (hash-ref js 'tree #f) js (hash-remove js 'tree)) #:null 'null)))
     (unless (zero? status) (log-error "rally: AccessKit refused a tree update (~a); assistive technology sees the last one" status))
