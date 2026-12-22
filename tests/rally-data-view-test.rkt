@@ -2,7 +2,7 @@
 ;; Views as data (docs/DESIGN.md §11, C3; rally #127, #128, #146): a description draws the elements the
 ;; same view written with constructors makes, what happens comes back as data, and drawing an equal
 ;; description again does nothing.
-(require rackunit racket/list racket/match
+(require rackunit racket/list racket/match (only-in racket/set list->set)
          "../view-data.rkt" "../controls/data-view.rkt" "../private/view-kinds.rkt" "../property.rkt" (only-in "../controls/menu.rkt" menu menu-entries menu-item-check menu-item-icon)
          (only-in "../private/view-values.rkt" [view-data forged])
          "../private/element-author.rkt" (only-in "../private/element.rkt" fresh-element-id set-element-owner! element-type-props) "../geom.rkt"
@@ -107,7 +107,12 @@
                #:actions (list (action-data 'remove "Remove" #:keys '(delete))))
    (list-view (list-source '(ada) #:label (lambda (_) "Ada") #:cells (lambda (_) '("36")))
               #:columns '(("Name" #f) ("Age" 60)) #:on-activate void
-              #:keys (hash '(delete) void) #:context-menu (list (action 'remove "Remove" #:run void)))))   ; an action's key is a list
+              #:keys (hash '(delete) void) #:context-menu (list (action 'remove "Remove" #:run void))))   ; an action's key is a list
+  (check-same-tree
+   (table/data (list (item 'ada "Ada")) #:columns '("Name") #:sorted '(0 . descending) #:on-sort 'sort
+               #:selection 'many #:selected-keys '(ada) #:on-select-keys 'choose)
+   (list-view (list-source '(ada) #:label (lambda (_) "Ada")) #:columns '(("Name" #f)) #:sorted '(0 . descending) #:on-sort void
+              #:selection 'many #:selected-keys (list->set '(ada)) #:on-select-keys void)))
 
 ;; ---- events ------------------------------------------------------------------------------------------
 
@@ -151,6 +156,71 @@
   (headless-key! hl 'down) (headless-key! hl 'enter)
   (define got (events))
   (check-equal? (view-event-id (last got)) 'eat "the menu ran the action"))
+
+;; #291: the description's author sorts the items and describes the table again.
+(define people '((ada "Ada" 36) (bob "Bob" 7) (cy "Cy" 52)))
+(define (people-table sorted)
+  (define rows
+    (match sorted
+      [#f people]
+      [(cons column direction)
+       (define ascending (sort people (if (= column 0) string<? <) #:key (if (= column 0) second third)))
+       (if (eq? direction 'ascending) ascending (reverse ascending))]))
+  (table/data (for/list ([p (in-list rows)]) (item (first p) (second p) #:cells (list (number->string (third p)))))
+              #:key 'people #:columns '("Name" ("Age" 60)) #:row-height 20 #:height 120 #:selected 'ada
+              #:sorted sorted #:on-sort 'sort))
+
+(test-case "a press on a table's heading reports the column and the direction; the next description has the rows in order (#291)"
+  (define-values (s hl child events) (show (people-table #f)))
+  (define v (child))
+  (define (heading i) (list-ref (filter (lambda (n) (eq? (accessibility-node-role n) 'column-header))
+                                        (accessibility-node-children (accessibility-root v)))
+                                i))
+  (define (rows) (map car (rows-of (property v 'source))))
+  (define b (element-absolute-bounds v))
+  (define (press-age!) (headless-click! hl (+ (rect-x b) (rect-w b) -30) (+ (rect-y b) 10)))
+  (press-age!)
+  (check-equal? (events) (list (view-event 'sort 'people '(1 . ascending))))
+  (check-equal? (rows) '(ada bob cy) "the list sorts nothing itself")
+  (set hl s (people-table '(1 . ascending)))
+  (check-eq? (child) v)
+  (check-equal? (rows) '(bob ada cy))
+  (check-equal? (property v 'selected) 'ada "the selected row stays selected")
+  (check-not-false (memq 'sorted-ascending (accessibility-node-states (heading 1))))
+  (press-age!)
+  (check-equal? (events) (list (view-event 'sort 'people '(1 . descending))))
+  (set hl s (people-table '(1 . descending)))
+  (check-equal? (rows) '(cy ada bob))
+  ;; from the keyboard: Home, Up to the sorted heading, Left to the other
+  (focus! hl v)
+  (for ([k '(home up left enter)]) (headless-key! hl k))
+  (check-equal? (last (events)) (view-event 'sort 'people '(0 . ascending))))
+
+(test-case "a list of several reports the keys chosen, and its actions are about all of them (#291)"
+  (define (boxes chosen)
+    (list/data (list (item 'a "Apple") (item 'b "Pear") (item 'c "Fig")) #:key 'fruit #:height 100 #:row-height 20
+               #:selection 'many #:selected-keys chosen #:on-select-keys 'chose
+               #:actions (list (action-data 'eat "Eat" #:keys '((shift meta #\e))))))
+  (define-values (s hl child events) (show (boxes '())))
+  (define v (child))
+  (define b (element-absolute-bounds v))
+  (define (press! i . mods)
+    (for ([what '(pointer-down pointer-up)])
+      (root-pointer! (headless-root hl) what (+ (rect-x b) 40) (+ (rect-y b) (* 20 i) 10) #:mods mods)))
+  (define (as-sets es) (for/list ([e (in-list es)]) (list (view-event-id e) (list->set (view-event-value e)))))
+  (press! 0) (press! 2 (shortcut-mod))
+  (check-equal? (as-sets (events)) (list (list 'chose (list->set '(a))) (list 'chose (list->set '(a c)))))
+  ;; the answers, late and in an order of their own, undo nothing; another set is a request
+  (set hl s (boxes '(a)))
+  (check-equal? (property v 'selected-keys) (list->set '(a c)))
+  (set hl s (boxes '(c a)))
+  (set hl s (boxes '(a c)))
+  (check-equal? (property v 'selected-keys) (list->set '(a c)))
+  (focus! hl v)
+  (headless-key! hl #\e #:mods (list 'shift (shortcut-mod)))
+  (check-equal? (as-sets (events)) (list (list 'eat (list->set '(a c)))))
+  (set hl s (boxes '(b)))
+  (check-equal? (property v 'selected-keys) (list->set '(b))))
 
 (test-case "a row carries the value it presents and its text"
   (define v (render-view (list/data (list (item 1 "Ada" #:presents '(person 1) #:text "Ada Lovelace")))))
@@ -284,7 +354,11 @@
   (refused #rx"two children have one key" (row/data (text/data #:key 1) (text/data #:key 1)))
   (refused #rx"two items have one key" (list/data (list (item 1 "a" #:children (list (item 1 "b"))))))
   (refused #rx"this kind of field" (field/data 'c #:kind 'choice #:choices '((a . "A"))))
-  (refused #rx"this kind of field" (field/data 3)))
+  (refused #rx"this kind of field" (field/data 3))
+  (refused #rx"#:sorted" (table/data '() #:sorted '(0 . up)))
+  (refused #rx"no property sorted" (raw 'list (hasheq 'sorted '(0 . ascending))))
+  (refused #rx"#:selected-keys" (list/data '() #:selected-keys 'a))
+  (refused #rx"chooses one row" (list/data '() #:role 'menu #:selection 'many)))
 
 (test-case "constructors take data: ids for callbacks, no procedure or element, and no other keyword"
   (check-exn #rx"button/data.*contract violation" (lambda () (button/data "a" #:action void)))
@@ -299,7 +373,8 @@
   (define (callbacks k) (map property-spec-name (filter callback-property? (kind-properties k))))
   (check-equal? (for/list ([k view-kinds]) (cons k (callbacks k)))
                 '((row) (column) (text) (button action on-change) (field on-change on-enter)
-                        (list on-activate on-expand on-select) (table on-activate on-select) (form))
+                        (list on-activate on-expand on-select on-select-keys)
+                        (table on-activate on-select on-select-keys on-sort) (form))
                 "a new callback of an element is a new event of its description: say what value it gives"))
 
 (test-case "an action of a description may be a check item and have an icon (#190)"
