@@ -138,6 +138,8 @@
   ("elements/toolbar-panel.rkt" "-type$" internal)
   ("elements/text-view.rkt" "-type$" rally/editor rally/element may-change)
   ("elements/text-view.rkt" "^text-view-(position-rect|range-rects|position-at)$" rally/editor may-change)   ; where a position is on screen (#351): new
+  ("elements/text-view.rkt" "^text-view-completion" rally/editor may-change)                                  ; a list at the caret (#352): new
+  ("text-view-state.rkt" "^(completions?|completions?-.*|completions?[?]|word-completions)$" rally/editor may-change)
   ("elements/" "-type$" rally rally/element may-change)
   ("controls/" "-type$" rally rally/element may-change)
   ("layout.rkt" "^(grid|stack|wrap-row)-type$" rally rally/element may-change)
