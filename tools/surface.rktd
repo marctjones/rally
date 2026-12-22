@@ -127,6 +127,7 @@
   ("elements/menu-strip.rkt" "-style-names$" rally may-change)
   ("elements/toolbar-panel.rkt" "-type$" internal)
   ("elements/text-view.rkt" "-type$" rally/editor rally/element may-change)
+  ("elements/text-view.rkt" "^text-view-(position-rect|range-rects|position-at)$" rally/editor may-change)   ; where a position is on screen (#351): new
   ("elements/" "-type$" rally rally/element may-change)
   ("controls/" "-type$" rally rally/element may-change)
   ("layout.rkt" "^(grid|stack|wrap-row)-type$" rally rally/element may-change)

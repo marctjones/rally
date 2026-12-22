@@ -1185,6 +1185,10 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   Mac, in a Cocoa window of 1000 by 700 at scale 2, from the key to the frame handed to the window system: 3 ms in a
   page of prose and in 60,000 lines, 6 ms with the text shown twice, 7 ms with 1,000 styled ranges in view, 9 ms in one
   line of 100,000 characters (medians, 2026-12-21). GTK and Windows are still to be run.
+- **Where a position is, and drawing over the text** (#351). `text-view-position-rect`, `text-view-range-rects` and
+  `text-view-position-at` answer from the rows in view, in the view's coordinates, with document positions even while an
+  input method composes; a position in a fold or out of view has no rectangle. `#:overlay` is a painter the view runs as
+  its type's `#:paint-over`, so it is recorded with the view's own painting and is drawn again whenever that is.
 
 ### C2. Undo by source (#203)
 

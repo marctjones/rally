@@ -2716,6 +2716,8 @@ here.}
 scrolled into sight. When it sets none, as an edit by a program should not, the caret and the scroll stay with the
 characters they were at, and so they do when that edit is undone.}
 
+@include-section["text-overlay.scrbl"]
+
 @subsection[#:tag "text-decorations"]{Decorating a text}
 @declare-exporting[rally/editor]
 
