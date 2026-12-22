@@ -86,7 +86,7 @@
   (when w
     (define-values (x y) (event-point view e))
     (define clicks (if (memq type '(pointer-down pointer-up)) (max 1 (tell #:type _NSInteger e clickCount)) 1))
-    (queue-event! (host-pointer w type x y button clicks (event-mods e)))))
+    (queue-event! (make-host-pointer w type x y #:button button #:clicks clicks #:mods (event-mods e)))))
 
 ;; ---- drag and drop (drag.rkt; rally #16) ---------------------------------------------------------------
 
@@ -168,7 +168,7 @@
     (define dx (steps (tell #:type _CGFloat e scrollingDeltaX)))
     (define dy (steps (tell #:type _CGFloat e scrollingDeltaY)))
     (unless (and (zero? dx) (zero? dy))
-      (queue-event! (host-wheel w x y dx dy (event-mods e))))))
+      (queue-event! (make-host-wheel w x y #:dx dx #:dy dy #:mods (event-mods e))))))
 
 ;; ---- keys and the input method ----------------------------------------------------------------------
 ;; A key that types (no Command or Control, not a named key), and every key while a composition is

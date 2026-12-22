@@ -30,7 +30,7 @@
          "../host/headless.rkt" "../host/window.rkt"
          "../signal.rkt" "../drag.rkt" "../theme.rkt" "../fonts.rkt" (only-in "../theme/default.rkt" fluent-theme)
          (only-in "../host/native/driver.rkt" native-window? native-window-handle)
-         (only-in "../host/native/backend.rkt" host-pointer))
+         (only-in "../host/native/backend.rkt" make-host-pointer))
 
 (define (target? v) (or (headless? v) (native-window? v)))
 (define place/c (or/c target? (lambda (v) (handle? v))))
@@ -142,7 +142,7 @@
 (define (pointer! t type x y button clicks mods)
   (if (headless? t)
       (root-pointer! (headless-root t) type x y #:button button #:clicks clicks #:mods mods)
-      ((headless-control) 'post! (host-pointer (native-window-handle t) type x y button clicks mods)))
+      ((headless-control) 'post! (make-host-pointer (native-window-handle t) type x y #:button button #:clicks clicks #:mods mods)))
   (settle! t))
 
 (define (click! h #:button [button 'left] #:clicks [clicks 1] #:mods [mods '()])

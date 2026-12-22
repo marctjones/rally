@@ -16,3 +16,11 @@ What a program that uses Rally has to change. One line for each change; the manu
   `open-window`.
 - In a test, set `current-choice-answer` and `current-file-choice` around the turns of the loop, where the dialog is answered,
   and not around the call that opens it alone.
+
+## Input events
+
+- Match an event by field: `(struct* pointer-event ([type 'click] [x x] [y y]))` in place of
+  `(pointer-event 'click x y _ _ _ _)`. The old form does not compile, and the error names the fields.
+- Make one with a function that takes keywords: `make-pointer-event`, `make-wheel-event`, `make-key-event`,
+  `make-text-event`, `make-edit-event`, `make-focus-event`. For a host, `make-host-pointer` and `make-host-wheel`.
+- A `pointer-event` has a `device`, an `id` and a `pressure` too, and a `wheel-event` a `phase`.

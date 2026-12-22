@@ -6,7 +6,7 @@
 (check-host-contract b #:clipboard? #t)
 
 (test-case "the contract names what a host gave wrongly"
-  (check-exn #rx"host-pointer" (lambda () (host-pointer 'w 'pointer-sideways 0 0 #f 0 '())))
+  (check-exn #rx"host-pointer" (lambda () (make-host-pointer 'w 'pointer-sideways 0 0)))
   (check-exn #rx"host-text" (lambda () (host-text 'w 'commit #f 0 0)))
   (define h ((backend-open-window b) (make-window-options "t" 100 100)))
   (check-exn #rx"make-window-options" (lambda () (make-window-options "t" 100 100 #:min-width -1)))
