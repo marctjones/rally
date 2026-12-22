@@ -15,7 +15,8 @@
 ;; Instantiating this module opens AppKit, so only host/window.rkt loads it, on macOS.
 (require ffi/unsafe racket/class racket/draw
          "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt" "drag.rkt"
-         "../../geom.rkt" "../../system-look.rkt" "../../drag.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "../native/backend.rkt" "../native/placement.rkt" "../native/turns.rkt" "../native/frame-clock.rkt")
+         "../../geom.rkt" "../../system-look.rkt" "../../drag.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "../native/backend.rkt" "../native/placement.rkt" "../native/turns.rkt" "../native/frame-clock.rkt"
+         (only-in ffi/unsafe/custodian register-custodian-shutdown) "secure-input.rkt")
 (provide cocoa-backend use-private-pasteboard! window-ns-view window-ns-window window-composition window-presented-argb
          window-present-path window-accessibility window-closed? window-cursor window-popups popup-ns-panel popup-ns-view
          popup-presented-argb window-refresh
@@ -363,8 +364,8 @@
           (tellv self setFrame: #:type _NSRect (window-normal w) display: #:type _BOOL #t))
         ;; it is out of full screen only now, after the last of its new sizes was told
         (when w (define-values (vw vh) (size-of w)) (queue-event! (host-resize w vw vh (scale-of w)))))]
-  [-a _void (windowDidBecomeKey: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (queue-event! (host-focus w #t)))))]
-  [-a _void (windowDidResignKey: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (queue-event! (host-focus w #f)))))])
+  [-a _void (windowDidBecomeKey: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (secure-input-key! secure w #t) (queue-event! (host-focus w #t)))))]
+  [-a _void (windowDidResignKey: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (secure-input-key! secure w #f) (queue-event! (host-focus w #f)))))])
 
 (define (dismiss-popups! nswin) (let ([w (owner-of nswin)]) (when w (queue-event! (host-popups-dismissed w)))))
 (define slowest-frame 100)   ; ms a live resize waits for the content to follow
@@ -509,6 +510,7 @@
     (with-autorelease
       (for ([p (in-list (window-popups w))]) (popup-close! p))
       (set-window-closed?! w #t)
+      (secure-input-wanted! secure w #f) (secure-input-key! secure w #f)
       (set! windows (remq w windows))
       (clock-close! (window-clock w))
       (when (window-link w) (tellv (window-link w) invalidate) (release (window-link w)))
@@ -768,6 +770,24 @@
 ;; Quit (Command-Q, the application menu): each window gets a close, as its close box would give.
 (add-quit-hook! (lambda () (for ([w (in-list windows)]) (queue-event! (host-close w)))))
 
+;; ---- passwords -----------------------------------------------------------------------------------------
+
+(define-carbon EnableSecureEventInput (_fun -> _int32))
+(define-carbon DisableSecureEventInput (_fun -> _int32))
+(define secure (make-secure-input EnableSecureEventInput DisableSecureEventInput))
+(add-active-hook! (lambda (on?) (secure-input-active! secure on?)))
+(void (register-custodian-shutdown secure secure-input-off! #:at-exit? #t))
+
+;; As AppKit's own password field: other programs do not see the keys, and only keyboards that type letters as they are
+;; can be chosen, not an input method, which shows what is typed.
+(define-appkit NSAllRomanInputSourcesLocaleIdentifier _id)
+(define (set-secure-input! w on?)
+  (unless (window-closed? w)
+    (secure-input-wanted! secure w on?)
+    (with-autorelease
+      (tellv (tell (window-ns-view w) inputContext) setAllowedInputSourceLocales:
+             (and on? (tell NSArray arrayWithObject: NSAllRomanInputSourcesLocaleIdentifier))))))
+
 (define cocoa-backend
   (backend 'cocoa (lambda () (start!) (observe-appearance!)) event-evt pump!
            open-window present! size-of scale-of
@@ -788,4 +808,4 @@
            (lambda (w path)
              (with-autorelease
                (tellv (window-ns-window w) setRepresentedURL: (and path (tell NSURL fileURLWithPath: #:type _NSString path)))))
-           resize!))
+           resize! set-secure-input!))

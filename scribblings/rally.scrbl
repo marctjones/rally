@@ -558,6 +558,9 @@ The selection can be dragged, within the field and out of it, and text dropped o
 step for Undo (@secref["drag"]). A password's field takes text and gives none. A drag with files in it is left to what the field is
 in, and the field's own @racket[#:drag] and @racket[#:drop], when given, come first.
 
+While a password's field has the focus on macOS, no other program sees what is typed, as in the system's own password fields.
+That ends when the focus, the window or the application changes.
+
 A field can hold a value that is not text. @racket[#:format] gives a value's text, and @racket[#:parse] a text's value, or
 an @racket[invalid] when it is none. @racket[#:validate] says what is wrong with a value, or @racket[#f]. Then
 @racket[value], @racket[#:on-change] and @racket[#:on-enter] are about values, and only right ones are reported. What is typed
@@ -4775,7 +4778,8 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                      [popups (or/c #f popup-surfaces?)]
                      [window-set-edited! (or/c #f (-> any/c boolean? any))]
                      [window-set-file! (or/c #f (-> any/c (or/c #f string?) any))]
-                     [window-resize! (-> any/c (and/c rational? positive?) (and/c rational? positive?) any)])]{
+                     [window-resize! (-> any/c (and/c rational? positive?) (and/c rational? positive?) any)]
+                     [window-set-secure-input! (or/c #f (-> any/c boolean? any))])]{
 The fields, in order:
 @itemlist[
 @item{@racket[start!] connects to the system; @racket[event-evt] is ready when there may be events; @racket[pump!] runs what the
@@ -4810,7 +4814,10 @@ call that tells of the drag, so a backend may answer them with what it was last 
 @item{@racket[popups] shows menus and tooltips past a window's edge, or is @racket[#f] where they stay inside.}
 @item{@racket[window-set-edited!] shows the system's own mark for unsaved changes, and is @racket[#f] where there is none: the
 driver then puts a dot before the title. @racket[window-set-file!] shows the icon of a window's file, or is @racket[#f].}
-@item{@racket[window-resize!] gives the content of a window that is neither maximized nor full screen another size.}]}
+@item{@racket[window-resize!] gives the content of a window that is neither maximized nor full screen another size.}
+@item{@racket[window-set-secure-input!] says whether a password field has the focus. While it has, and the window has the
+keyboard, no other program should see the keys. The backend stops that by itself as soon as the window or the application
+loses the keyboard. It is @racket[#f] where a system has no such thing.}]}
 
 @defstruct*[popup-surfaces ([room (-> any/c (values real? real?))]
                             [open! (-> any/c rect? real? real? (or/c 'below 'right 'pointer) (or/c 'ltr 'rtl) any/c)]
@@ -5010,7 +5017,8 @@ the part of the system. This module also provides @racket[current-file-choice] a
                             [#:accessibility? accessibility? boolean? #t]
                             [#:screens screens (listof host-screen?) (list (host-screen 0 0 1440 900 scale (rect 0 0 1440 900)))]
                             [#:popups? popups? boolean? #f]
-                            [#:edited-mark? edited-mark? boolean? #f])
+                            [#:edited-mark? edited-mark? boolean? #f]
+                            [#:secure-input! secure-input! (or/c #f (-> any/c boolean? any)) #f])
          (values backend? procedure?)]{A backend, and a procedure @racket[_control] for the test, which takes one of these, with a
 @racket[_window] as the backend knows it:
 @itemlist[

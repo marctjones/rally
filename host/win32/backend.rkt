@@ -907,4 +907,4 @@
            window-place to-front!
            ;; dragging to and from other applications: rally #311
            (lambda (w data actions picture) #f) void
-           #f #f #f resize!))
+           #f #f #f resize! #f))

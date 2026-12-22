@@ -535,6 +535,17 @@
   (window-close! owner)
   (check-true (window-closed? find)))
 
+(test-case "a window opens at the size of its content, and gets no smaller (#323)"
+  (define w2 (open-window (column #:align 'start (column #:width 260 #:height 90)) #:title "Rally content" #:theme light-theme
+                          #:width 'content #:height 'content #:min-width 'content #:min-height 'content))
+  (settle)
+  (define r (window-root w2))
+  (define (now) (settle) (map exact-round (list (root-width r) (root-height r))))
+  (check-equal? (now) '(260 90))
+  (window-resize! w2 100 40)
+  (check-equal? (now) '(260 90))
+  (window-close! w2) (settle))
+
 (test-case "a window gets another size, its corner staying, and a zoomed one when it goes back (#300)"
   (define w2 (open-window (column #:align 'start (column #:width 260 #:height 90)) #:title "Rally size" #:width 300 #:height 200
                           #:x 400 #:y 120 #:theme light-theme))

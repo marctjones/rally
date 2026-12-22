@@ -49,7 +49,7 @@
 (require racket/contract/base racket/list racket/math racket/class racket/draw
          "../../action.rkt" "../../invoker.rkt" "../../signal.rkt" "../../system-look.rkt" "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt" "../../drag.rkt"
          (only-in "../../keys.rkt" current-key-os)
-         "../../accessibility-bridge.rkt" (only-in "../../input.rkt" set-system-clipboard! clipboard) "../../private/surface-bitmap.rkt" "backend.rkt" "placement.rkt")
+         "../../accessibility-bridge.rkt" (only-in "../../accessibility.rkt" element-semantics) (only-in "../../semantics.rkt" semantics-states) (only-in "../../input.rkt" set-system-clipboard! clipboard) "../../private/surface-bitmap.rkt" "backend.rkt" "placement.rkt")
 
 (struct native-window (backend handle root [bitmap #:mutable] [pending? #:mutable]
                        [closed? #:mutable] [times #:mutable] [session #:mutable] follow can-close? on-close on-activate
@@ -59,7 +59,9 @@
                        [title #:mutable] [edited? #:mutable]
                        [following #:mutable]    ; what stops following its signals: thunks
                        least                    ; the smallest content it was opened with, a pair
-                       [wanted #:mutable]))     ; the size to get once it is neither maximized nor full screen, a pair, or #f
+                       [wanted #:mutable]      ; the size to get once it is neither maximized nor full screen, a pair, or #f
+                       [secure #:auto #:mutable])   ; (cons focused secure?) as the backend was last told, or #f: not secure
+  #:auto-value #f)
 ;; A popup of the backend's: its handle, what it was last placed by, its size and its frame bitmap.
 (struct shown (handle [asked #:mutable] [bitmap #:mutable]))
 
@@ -336,6 +338,7 @@
         ((backend-window-present! b) h (native-window-bitmap nw) damage))
       (set-native-window-times! nw (take-up-to (cons (- (current-inexact-milliseconds) t0) (native-window-times nw)) 240)))
     (update-input-method! nw)
+    (update-secure-input! nw #:look-again? #t)
     (update-cursor! nw)))
 
 ;; After the pointer's own events, and after a frame, which may have put something else under a pointer at rest.
@@ -354,6 +357,21 @@
   (define text? (and f (eq? (element-type-role (element-type f)) 'text-input)))
   ((backend-window-set-input-enabled! b) h (and text? #t))
   (when text? ((backend-window-set-input-rect! b) h (or (root-caret-rect (native-window-root nw)) (element-absolute-bounds f)))))
+
+;; While a password field has the focus, no other program is to see the keys. Told as soon as the focus has moved, before
+;; the next key; a field may also become one, or stop being one, which a frame shows.
+(define (update-secure-input! nw #:look-again? [again? #f])
+  (define tell! (backend-window-set-secure-input! (native-window-backend nw)))
+  (define was (native-window-secure nw))
+  (define f (root-focused (native-window-root nw)))
+  (when (and tell! (not (native-window-closed? nw)) (or again? (not was) (not (eq? f (car was)))))
+    (define secure? (and f (memq 'protected (semantics-states (element-semantics f))) #t))
+    (set-native-window-secure! nw (cons f secure?))
+    (unless (eq? secure? (and was (cdr was))) (tell! (native-window-handle nw) secure?))))
+(define (end-secure-input! nw)
+  (define was (native-window-secure nw))
+  (set-native-window-secure! nw #f)
+  (when (and was (cdr was)) ((backend-window-set-secure-input! (native-window-backend nw)) (native-window-handle nw) #f)))
 
 (define (take-up-to l n) (if (> (length l) n) (take l n) l))
 (define (native-window-render! nw) (render! nw))
@@ -392,6 +410,7 @@
     (for ([w (in-list (owned-by nw))] #:unless (native-window-closed? w))
       (perform (native-window-on-close w))
       (native-window-close! w))
+    (end-secure-input! nw)
     (define s (native-window-session nw))
     (when s (detach-accessibility! s))
     (root-close! (native-window-root nw))
@@ -692,7 +711,8 @@
   (define now (current-inexact-milliseconds))
   (for ([nw (in-list (open-windows b))])
     (define x (root-next-deadline (native-window-root nw)))
-    (when (and x (<= x now)) (event-wrapper (lambda () (root-tick! (native-window-root nw) now))))))
+    (when (and x (<= x now)) (event-wrapper (lambda () (root-tick! (native-window-root nw) now)))))
+  (for ([nw (in-list (open-windows b))]) (update-secure-input! nw)))
 
 ;; How each event, queued thunk, timer and animation tick runs: (event-wrapper thunk). An application sets it
 ;; (set-event-wrapper!) to run them outside whatever its own code was doing when it entered the loop: a
@@ -703,7 +723,9 @@
 (define (open-windows b)
   (for/list ([nw (in-hash-values windows)] #:when (eq? (native-window-backend nw) b)) nw))
 (define (native-host-run! b #:until [done? (lambda () (null? (open-windows b)))])
-  (let loop ()
-    (unless (done?)
-      (native-host-step! b)
-      (loop))))
+  (dynamic-wind
+   void
+   (lambda () (let loop () (unless (done?) (native-host-step! b) (loop))))
+   ;; also when an error or a break ends the loop: its windows may stay on the screen, with nobody to hear that a field
+   ;; lost the focus
+   (lambda () (for-each end-secure-input! (open-windows b)))))

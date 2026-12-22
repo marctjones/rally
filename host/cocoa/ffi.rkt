@@ -15,7 +15,7 @@
 (require ffi/unsafe ffi/unsafe/atomic ffi/unsafe/objc ffi/unsafe/define "../native/callback.rkt" (for-syntax racket/base))
 (provide (except-out (all-from-out ffi/unsafe/objc) define-objc-class objc-block)
          guarded define-callback-class completion-block
-         define-appkit define-foundation define-cf define-cg
+         define-appkit define-foundation define-cf define-cg define-carbon
          _CGFloat _NSInteger _NSUInteger
          (struct-out NSPoint) _NSPoint (struct-out NSSize) _NSSize (struct-out NSRect) _NSRect
          (struct-out NSRange) _NSRange NSNotFound
@@ -27,6 +27,7 @@
 (define-ffi-definer define-foundation (framework "Foundation"))
 (define-ffi-definer define-cf (framework "CoreFoundation"))
 (define-ffi-definer define-cg (framework "CoreGraphics"))
+(define-ffi-definer define-carbon (framework "Carbon"))
 
 (define _CGFloat _double)
 (define _NSInteger _long)
