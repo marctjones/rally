@@ -26,7 +26,7 @@
   [draw-focus-ring* box-drawer/c]
   [draw-text-in (->* (gfx? string? real? real? real? real? look/c) (#:center? any/c #:end? any/c) any)]
   [focused? (-> element? boolean?)]
-  [control-procedure (-> symbol? element-type? (listof keyword?) procedure? procedure?)]
+  [control-procedure (->* (symbol? element-type? (listof keyword?) procedure?) (#:wraps? boolean?) procedure?)]
   [type-keywords (-> element-type? (listof keyword?))]))
 
 ;; background, border, foreground: a colour role or a colour; radius: a metric name or a number;
@@ -110,23 +110,38 @@
 ;; keywords' values in opts (a hasheq keyword -> value) and `pass`, which calls a constructor with
 ;; the caller's other keywords: (pass button #:style 'button child ...). A keyword given to pass
 ;; is a default: the caller's own keyword wins.
+;; #:wraps? #t is for a control that is not the primitive but a panel around it: (build opts pass place arg ...)
+;; gets a second such procedure, `place`, for the panel. The caller's keywords that say where the control is among its
+;; siblings, or that hold for a whole subtree (placing-keywords), go to it and the others to `pass`, so a control that is
+;; asked to grow, or to hide, does so whole (rally #201).
+(define placing-keywords
+  (append '(#:key #:visible? #:enabled? #:width #:height #:min-width #:min-height #:max-width #:max-height
+            #:grow #:align-self #:grid-row #:grid-column #:row-span #:column-span)
+          (for/list ([p (in-list (type-properties base-type))] #:when (property-spec-inherits? p))
+            (string->keyword (symbol->string (property-spec-name p))))))
 (define (type-keywords c)
   (cons '#:key (for/list ([n (in-hash-keys (element-type-props c))]) (string->keyword (symbol->string n)))))
-(define (control-procedure name prim own build)
+(define (control-procedure name prim own build #:wraps? [wraps? #f])
   (define kws (sort (remove-duplicates (append own (type-keywords prim))) keyword<?))
   (define proc
     (make-keyword-procedure
      (lambda (ks vs . args)
        (define opts (for/hasheq ([k (in-list ks)] [v (in-list vs)] #:when (memq k own)) (values k v)))
        (define given (for/list ([k (in-list ks)] [v (in-list vs)] #:unless (memq k own)) (cons k v)))
-       (define pass
-         (make-keyword-procedure
-          (lambda (ks2 vs2 ctor . xs)
-            (define merged
-              (for/fold ([h (for/hasheq ([k (in-list ks2)] [v (in-list vs2)]) (values k v))])
-                        ([p (in-list given)])
-                (hash-set h (car p) (cdr p))))
-            (define sorted (sort (hash-keys merged) keyword<?))
-            (keyword-apply ctor sorted (map (lambda (k) (hash-ref merged k)) sorted) xs))))
-       (apply build opts pass args))))
+       (cond
+         [wraps?
+          (define-values (placing others) (partition (lambda (p) (memq (car p) placing-keywords)) given))
+          (apply build opts (passing others) (passing placing) args)]
+         [else (apply build opts (passing given) args)]))))
   (procedure-rename (procedure-reduce-keyword-arity proc (arity-at-least 0) '() kws) name))
+;; Calls a constructor with the keywords it is given, over which `given` win, a list of (cons keyword value).
+(define (passing given)
+  (make-keyword-procedure
+   (lambda (ks vs ctor . xs)
+     (define merged
+       (for/fold ([h (for/hasheq ([k (in-list ks)] [v (in-list vs)]) (values k v))])
+                 ([p (in-list given)])
+         (hash-set h (car p) (cdr p))))
+     (define sorted (sort (hash-keys merged) keyword<?))
+     (keyword-apply ctor sorted (map (lambda (k) (hash-ref merged k)) sorted) xs))))
+

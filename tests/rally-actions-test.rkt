@@ -5,7 +5,7 @@
          "../element.rkt" "../action.rkt" "../signal.rkt" "../layout.rkt" "../root.rkt" "../menu-bar.rkt"
          "../accessibility.rkt" "../geom.rkt" (only-in "../input.rkt" current-clipboard)
          "../elements/text-field.rkt" "../elements/text-view.rkt" "../elements/grid-view.rkt" "../grid-source.rkt"
-         (only-in "../rally-text/state.rkt" editor-state-string) (only-in "../text-view-state.rkt" default-text-keymap)
+         (only-in "../rally-text/state.rkt" editor-state-string) (only-in "../keys.rkt" default-text-keymap)
          "../elements/button.rkt" "../elements/menu-strip.rkt" "../controls/toolbar.rkt" "../controls/menu.rkt"
          "../controls/icon-button.rkt" "../theme/default.rkt" "../host/headless.rkt")
 
@@ -214,7 +214,7 @@
   (call-with-clipboard
    (lambda ()
      (set! ran '())
-     (define own-undo (for/hash ([(k v) (in-hash default-text-keymap)] #:unless (memq v '(undo redo))) (values k v)))
+     (define own-undo (for/hash ([(k v) (in-hash (default-text-keymap))] #:unless (memq v '(undo redo))) (values k v)))
      (define tv (text-view (text-document "some text") #:keymap own-undo))
      (define hl (make-headless tv #:width 300 #:height 100 #:theme light-theme))
      (define r (headless-root hl))
