@@ -69,6 +69,7 @@
   [root-text-input! (->* (root? (or/c 'compose 'commit) string?)
                          (#:start exact-nonnegative-integer? #:length exact-nonnegative-integer?) any)]
   [root-perform! (->* (root? procedure?) (#:from (or/c #f element?)) any)]
+  [root-edits (->* (root?) (#:from (or/c #f element?)) edits/c)]
   [root-caret-rect (-> root? (or/c #f rect?))]
   [root-focus! (-> root? (or/c #f element?) any)]
   [element-root-of (-> element? (or/c #f root?))]
@@ -98,7 +99,7 @@
   [root-accessibility-dirty? (-> root? boolean?)]
   [set-root-accessibility-dirty?! (-> root? boolean? void?)]
   [root-accessibility-changed! (-> root? any)]
-  [set-context-menu-maker! (-> (-> list? element?) void?)]))
+  [set-context-menu-maker! (-> (-> (or/c list? element?) edits/c element?) void?)]))
 
 (struct root (element [width #:mutable] [height #:mutable] [scale #:mutable] [theme #:mutable] request
               [damage #:mutable] [differing #:mutable] [surface #:mutable] [focus #:mutable] [focus-awaited? #:mutable] [hover #:mutable] [capture #:mutable]
@@ -530,6 +531,8 @@
     (when el (add-state! el 'hover))))
 
 ;; type: 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'wheel; x, y in surface coordinates.
+(define (focus-on-press? el)
+  (or (not (type-property (element-type el) 'focus-on-press?)) (property el 'focus-on-press?)))
 (define (root-pointer! r type x y #:button [button 'left] #:clicks [clicks 1] #:mods [mods '()]
                        #:dx [dx 0] #:dy [dy 0])
   (define e (if (eq? type 'wheel)
@@ -548,7 +551,7 @@
        (dismiss-top! r))
      (when target
        (define f (findf element-focusable? (cons target (element-ancestors target))))
-       (when f (root-focus! r f))
+       (when (and f (focus-on-press? f)) (root-focus! r f))
        (when (and (element-enabled? target) (eq? button 'left))
          (set-root-capture! r target)
          (add-state! target 'pressed))
@@ -574,6 +577,14 @@
   (define el (or (still-in r from) (root-focused r)))
   (unless (and edit el (route! r el (edit-event edit (current-inexact-milliseconds))))
     (perform f)))
+
+;; The editing commands that elements take now, as root-perform! offers them, each with whether there is anything
+;; for it to do: the nearest element that takes one answers for it.
+(define (root-edits r #:from [from #f])
+  (define el (or (still-in r from) (root-focused r)))
+  (for*/fold ([h (hasheq)]) ([a (in-list (if el (cons el (element-ancestors el)) '()))]
+                             [(k ready?) (in-hash ((element-type-edits (element-type a)) a))])
+    (if (hash-has-key? h k) h (hash-set h k ready?))))
 
 ;; The element with the focus: in the tree, or awaited there by the next frame.
 (define (root-focused r) (if (root-focus-awaited? r) (root-focus r) (still-in r (root-focus r))))
@@ -723,10 +734,11 @@
 ;; What a 'context-menu property asks for, as a menu element or #f: a list of actions and separators,
 ;; or a thunk that gives a list, an element or #f. The menu itself is a control (controls/menu.rkt, a
 ;; higher layer), which registers how a list becomes one when it is loaded; every window host loads it.
-(define (context-menu-of m)
+(define (context-menu-of m edits)
   (define v (if (procedure? m) (perform #:default #f m) m))
-  (cond [(not (pair? v)) (and (element? v) v)]
-        [context-menu-maker (context-menu-maker v)]
+  (cond [(not (or (pair? v) (element? v))) #f]
+        [context-menu-maker (context-menu-maker v edits)]
+        [(element? v) v]
         [else (error 'context-menu "a menu given as a list needs controls/menu.rkt: require it")]))
 (define context-menu-maker #f)
 (define (set-context-menu-maker! f) (set! context-menu-maker f))
@@ -742,7 +754,7 @@
        (define m (property a 'context-menu))
        (and m (element-enabled? a) (list m)))
      => (lambda (found)
-          (define menu (context-menu-of (car found)))
+          (define menu (context-menu-of (car found) (root-edits r #:from el)))
           (cond
             [menu (hash-set! (element-data menu) 'opened-at el)
                   (root-open-overlay! r menu #f #f #:anchor (rect x y 0 0) #:placement 'pointer #:focus menu)

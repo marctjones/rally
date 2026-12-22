@@ -330,6 +330,7 @@
                                    #:placeholder (property el 'placeholder) #:focused? focused? #:affinity (affinity-of el))]))
             (hash-set! (element-data el) 'caret-rect caret-rect))
   #:on-event on-event
+  #:edits (lambda (el) (if (element-enabled? el) (field-edits (state el)) (hasheq)))
   #:focusable? #t
   #:role 'text-input
   #:semantics field-semantics)

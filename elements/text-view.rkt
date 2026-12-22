@@ -239,6 +239,17 @@
      #t]
     [else #f]))
 
+;; Those, each with whether there is anything for it to do now.
+(define (edits-of el)
+  (define d (text-view-document el)) (define s (view el))
+  (define selected? (not (= (text-view-state-anchor s) (text-view-state-caret s))))
+  (define writable? (not (property el 'read-only?)))
+  (define h (with-handlers ([exn:fail:contract? (lambda (e) #f)]) (state-history d)))   ; a document may keep none
+  (define ready (hasheq 'copy selected? 'cut (and selected? writable?) 'paste writable? 'select-all (positive? (editor-state-length d))
+                        'undo (and h writable? (history-can-undo? h)) 'redo (and h writable? (history-can-redo? h))))
+  (if (and (element-enabled? el) (not (focus-inside? el)))
+      (for/hasheq ([c (in-hash-values (property el 'keymap))] #:when (hash-has-key? ready c)) (values c (hash-ref ready c)))
+      (hasheq)))
 ;; An editing command from a menu is the view's when its keymap has that command: an application that keeps, say,
 ;; an undo of its own takes 'undo out of the keymap, and its menu's Undo is then its own too.
 (define (on-edit el command)
@@ -649,6 +660,7 @@
   #:layout lay-out
   #:paint paint
   #:on-event on-event
+  #:edits edits-of
   #:focusable? #t
   #:relayout-boundary? #t
   #:repaint-boundary? #t
