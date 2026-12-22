@@ -1449,6 +1449,31 @@ names, @racket['(cell row column)] or @racket['(row row)], and scrolls to it; @r
 @defproc[(grid-view-cell-rect [g grid-view?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?])
          (or/c #f rect?)]{The cell's rectangle in the grid, or @racket[#f] when it is not in view.}
 
+@defproc[(grid-drop [#:over over (-> drop-event? grid-place/c (or/c #f drop-action/c))]
+                    [#:on-drop on-drop (-> drop-event? drop-action/c grid-place/c any)])
+         grid-drop?]{What a grid takes when something is dropped on it: its @racket[#:drop-cells] (rally #278). @racket[over] is
+asked, as a drag moves over the grid, whether it may go to a place, and answers the action or @racket[#f]; @racket[on-drop] hears
+where it was dropped and changes the application's data, as @racket[#:on-edit]'s procedure does. Over the cells the cell is asked
+first, then the nearer line between two rows, then the one between two columns; over the headings and past the last row or
+column only the lines are. The grid frames the cells, or draws the line, where the drop would go. While a cell is being edited,
+only its text takes a drop.
+
+What a grid drags is its @racket[#:drag-cells]: a procedure from what is dragged and its @racket[grid-range] to a
+@racket[drag], or @racket[#f] for nothing. A press that moves in a grid selects a range, so a drag begins on the edge of the
+selected range, where the first argument is @racket['cells], or on the heading of rows or columns that are selected whole, where
+it is @racket['rows] or @racket['columns]. A range dragged by its edge within its grid keeps its place under the pointer: the cell
+that @racket[over] and @racket[on-drop] hear is where its first cell would go.
+
+@racketblock[
+(grid-view #:source source
+           #:drag-cells (lambda (what range) (and (eq? what 'rows) (drag (drag-data #:value range) #:actions '(move))))
+           #:drop-cells (grid-drop #:over (lambda (e place) (and (eq? (car place) 'before-row) 'move))
+                                   #:on-drop (lambda (e action place)
+                                               (move-rows! (drag-data-value (drop-event-data e)) (cadr place)))))]}
+@defproc[(grid-drop? [v any/c]) boolean?]{Whether @racket[v] is what @racket[grid-drop] makes.}
+@defthing[grid-place/c flat-contract?]{Where a drop on a grid goes: @racket[(list 'cell _row _column)],
+@racket[(list 'before-row _row)] or @racket[(list 'before-column _column)]. The last two may be one past the last row or column.}
+
 @subsection{Grid sources}
 @declare-exporting[rally]
 
