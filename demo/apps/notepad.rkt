@@ -6,11 +6,11 @@
 ;;
 ;; The state is a handful of signals, made in open-notepad. What can be worked out from them, such as the title and
 ;; whether there is something to save, is computed, never stored. The views show signals, and the actions change them.
-(require racket/contract/base racket/date racket/file racket/list racket/math racket/path racket/string
-         "../../action.rkt" (only-in "../../element.rkt" while-attached!) "../../host/window.rkt" "../../layout.rkt" "../../menu-bar.rkt" "../../root.rkt" "../../signal.rkt"
-         "../../text-decoration.rkt" (except-in "../../text-lib.rkt" text?) "../../text-style.rkt" "../../theme.rkt"
+(require racket/contract/base racket/date racket/file racket/list racket/path racket/string
+         "../../action.rkt" "../../edit-menu.rkt" (only-in "../../element.rkt" while-attached!) "../../host/window.rkt" "../../layout.rkt" "../../menu-bar.rkt" "../../root.rkt" "../../signal.rkt"
+         "../../text-decoration.rkt" (except-in "../../text-lib.rkt" text?) "../../text-style.rkt"
          "../../controls/simple.rkt" "../../controls/icon-button.rkt" "../../controls/toolbar.rkt"
-         "../../elements/text-field.rkt" "../../elements/text-view.rkt" "../../text-view-state.rkt" "../../theme/default.rkt")
+         "../../elements/text-field.rkt" "../../elements/text-view.rkt" "../../text-view-state.rkt")
 (provide (contract-out [open-notepad (->* () ((or/c #f path-string?)) any/c)]))
 
 ;; ---- files ------------------------------------------------------------------------------------------
@@ -39,23 +39,6 @@
       (write-string (if (place-crlf? to) (string-replace s "\n" "\r\n") s) out)))
   (file-or-directory-permissions path (or bits #o644)))
 
-;; ---- searching --------------------------------------------------------------------------------------
-
-;; Every match of query in s, as (cons from to), in order.
-(define (matches s query case?)
-  (if (string=? query "")
-      '()
-      (regexp-match-positions* (regexp-quote query case?) s)))
-
-;; The match to go to from a selection: the next one after it or the last one before it, round the end of the text.
-(define (match-after found to) (or (findf (lambda (m) (>= (car m) to)) found) (and (pair? found) (first found))))
-(define (match-before found from) (or (findf (lambda (m) (<= (cdr m) from)) (reverse found)) (and (pair? found) (last found))))
-
-;; Matches as decorations, for a text view, which asks only about the lines in view.
-(define ((highlight query case?) t from to)
-  (for/list ([m (in-list (matches (text-ref-string t from to) query case?))])
-    (style-range (+ from (car m)) (+ from (cdr m)) 'match)))
-
 ;; ---- the window -------------------------------------------------------------------------------------
 
 (define zooms '(50 75 90 100 110 125 150 175 200 250 300 400))
@@ -74,6 +57,7 @@
   (define query (signal ""))
   (define replacement (signal ""))
   (define case? (signal #f))
+  (define search (signal-map (lambda (q case?) (text-search q #:case? case?)) query case?))
   (define found (signal ""))                                           ; what the last search says
 
   (define unsaved? (signal-map (lambda (d s) (not (changes-empty? (changes-between s (editor-state-text d))))) document saved))
@@ -81,16 +65,15 @@
   (define title (signal-map (lambda (n unsaved?) (if unsaved? (string-append n " \u2022") n)) name unsaved?))
   (define font
     (signal-map (lambda (percent fixed?)
-                  (text-style-font (theme-font light-theme) (text-style #:size (/ percent 100) #:family (and fixed? 'code))))
+                  (text-style #:size (/ percent 100) #:family (and fixed? 'code)))
                 zoom fixed?))
 
   ;; ---- the text
   (define editor
     (text-view document #:name "Text" #:grow 1 #:wrap? wrap? #:font font
-               #:decorations (signal-map (lambda (on? q case?) (if on? (highlight q case?) '())) finding? query case?)
+               #:decorations (signal-map (lambda (on? s) (if on? (search-source s) '())) finding? search)
                #:on-change (lambda (new _) (signal-set! document new))
                #:on-selection (lambda (from to) (signal-set! selection (cons from to)))))
-  (define (edit! command) (lambda () (text-view-run! editor command)))
   (define (insert! s) (text-view-run! editor (lambda (view) (view-replace view s))))
   (define (contents) (editor-state-string (signal-peek document)))
   (define (focus! el) (root-focus! (window-root window) el))
@@ -131,22 +114,22 @@
         (next)))
 
   ;; ---- find and replace
-  (define (go-to! choose)
-    (define all (matches (contents) (signal-peek query) (signal-peek case?)))
-    (define m (choose all))
-    (signal-set! found (if m (format "~a of ~a" (add1 (index-of all m)) (length all)) "No match"))
+  (define (text-now) (editor-state-text (signal-peek document)))
+  (define (go-to! m)
+    (define s (signal-peek search))
+    (signal-set! found (if m (format "~a of ~a" (search-count s (text-now) #:to (cdr m)) (search-count s (text-now))) "No match"))
     (when m (text-view-select! editor (car m) (cdr m))))
-  (define (find-next!) (go-to! (lambda (all) (match-after all (cdr (signal-peek selection))))))
-  (define (find-previous!) (go-to! (lambda (all) (match-before all (car (signal-peek selection))))))
+  (define (find-next!) (go-to! (search-next (signal-peek search) (text-now) (cdr (signal-peek selection)))))
+  (define (find-previous!) (go-to! (search-previous (signal-peek search) (text-now) (car (signal-peek selection)))))
   (define (replace!)
-    (when (member (signal-peek selection) (matches (contents) (signal-peek query) (signal-peek case?)))
+    (define at (signal-peek selection))
+    (when (search-match? (signal-peek search) (text-now) (car at) (cdr at))
       (insert! (signal-peek replacement)))
     (find-next!))
   (define (replace-all!)
-    (define all (matches (contents) (signal-peek query) (signal-peek case?)))
-    (define changes (for/list ([m (in-list all)]) (list (car m) (cdr m) (signal-peek replacement))))
+    (define changes (search-replacements (signal-peek search) (text-now) (signal-peek replacement)))
     (text-view-dispatch! editor (make-transaction (signal-peek document) #:changes changes))
-    (signal-set! found (format "~a replaced" (length all))))
+    (signal-set! found (format "~a replaced" (length changes))))
   (define (show-find!)
     (signal-set! finding? #t)
     (focus! find-field)
@@ -164,12 +147,6 @@
   (define save (action 'save "&Save" #:keys '((meta #\s)) #:run save!))
   (define save-as (action 'save-as "Save &As\u2026" #:keys '((meta shift #\s)) #:run save-as!))
   (define close (action 'close "&Close" #:keys '((meta #\w)) #:run (lambda () (leave-text! (lambda () (window-close! window))))))
-  (define undo (action 'undo "&Undo" #:keys '((meta #\z)) #:edit 'undo #:run (edit! 'undo)))
-  (define redo (action 'redo "&Redo" #:keys '((meta shift #\z)) #:edit 'redo #:run (edit! 'redo)))
-  (define cut (action 'cut "Cu&t" #:keys '((meta #\x)) #:edit 'cut #:run (edit! 'cut)))
-  (define copy (action 'copy "&Copy" #:keys '((meta #\c)) #:edit 'copy #:run (edit! 'copy)))
-  (define paste (action 'paste "&Paste" #:keys '((meta #\v)) #:edit 'paste #:run (edit! 'paste)))
-  (define select-all (action 'select-all "Select &All" #:keys '((meta #\a)) #:edit 'select-all #:run (edit! 'select-all)))
   (define time-and-date
     (action 'time "Time and &Date" #:keys '(f5) #:run (lambda () (insert! (date->string (current-date) #t)))))
   (define find (action 'find "&Find and Replace\u2026" #:keys '((meta #\f)) #:run show-find!))
@@ -218,7 +195,7 @@
   (while-attached! editor (lambda () (show-title! (signal-peek title)) (signal-observe! title show-title!)))
   (set-menu-bar!
    (menu-bar (bar-menu "&File" new open menu-separator save save-as menu-separator close)
-             (bar-menu "&Edit" undo redo menu-separator cut copy paste select-all menu-separator
+             (bar-menu "&Edit" (edit-menu) menu-separator
                        find next previous menu-separator time-and-date)
              (bar-menu "&View" word-wrap fixed-width menu-separator zoom-in zoom-out actual-size menu-separator status-bar)))
   (if path (open! path) (focus! editor))
