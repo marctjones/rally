@@ -405,6 +405,35 @@
   (check-equal? (wait-for-answer request-clipboard-text) "rally on win32\nsecond line \U1F600")
   (check-pred system-look? (system-appearance)))
 
+(defu SystemParametersInfoW (_wfun _uint32 _uint32 _pointer _uint32 -> _int))
+(define SPI_GETHIGHCONTRAST #x0042) (define SPI_SETHIGHCONTRAST #x0043) (define SPI_SETCLIENTAREAANIMATION #x1043)
+(define SPIF_SENDCHANGE 2)
+(define (becomes? what want) (for/or ([_ 100]) (settle) (equal? want (what (system-appearance)))))
+(check-case "turning animations off and a contrast theme on are heard while the program runs (#306)"
+  (define moving? (not (system-look-reduced-motion? (system-appearance))))
+  (define (animate! on?) (SystemParametersInfoW SPI_SETCLIENTAREAANIMATION 0 (cast (if on? 1 0) _intptr _pointer) SPIF_SENDCHANGE))
+  (dynamic-wind
+   void
+   (lambda ()
+     (animate! #t) (check-true (becomes? system-look-reduced-motion? #f))
+     (animate! #f) (check-true (becomes? system-look-reduced-motion? #t)))
+   (lambda () (animate! moving?) (settle)))
+  ;; HIGHCONTRASTW: its size, its flags, of which 1 is that it is on, and the theme's name
+  (define contrast (malloc 'raw 16))
+  (memset contrast 0 16)
+  (ptr-set! contrast _uint32 16)
+  (check-false (zero? (SystemParametersInfoW SPI_GETHIGHCONTRAST 16 contrast 0)))
+  (define flags (ptr-ref contrast _uint32 1))
+  (define (contrast! on?)
+    (ptr-set! contrast _uint32 1 (if on? (bitwise-ior flags 1) (bitwise-and flags (bitwise-not 1))))
+    (SystemParametersInfoW SPI_SETHIGHCONTRAST 16 contrast SPIF_SENDCHANGE))
+  (dynamic-wind
+   void
+   (lambda ()
+     (contrast! #t) (check-true (becomes? system-look-high-contrast? #t))
+     (contrast! #f) (check-true (becomes? system-look-high-contrast? #f)))
+   (lambda () (contrast! (odd? flags)) (settle) (free contrast))))
+
 ;; ---- loops Windows runs itself, and dialogs ------------------------------------------------------------
 ;; A Racket thread plays the person: it finds the dialog and answers it, which it can only do if
 ;; Racket's threads run while the dialog is up (rally #100). It ends with the answer given, or #f.
@@ -610,6 +639,7 @@ PS
     (define w2 (open-window (column #:padding 8 (button "One") (text-field #:value "two")) #:title "cycle" #:width 300 #:height 200
                             #:theme light-theme))
     (set-menu-bar! bar)
+    (collect-garbage 'minor)     ; what Windows still holds and was not kept in place is overwritten (#113)
     (settle 3)
     (window-close! w2)
     (settle 1))
@@ -617,14 +647,14 @@ PS
   (for ([_ 3]) (cycle!))
   (collect-garbage)
   (define before (handle-counts))
-  (for ([_ 40]) (cycle!))
+  (for ([_ 200]) (cycle!))
   (collect-garbage)
   (settle)
   (define after (handle-counts))
-  (eprintf "win32 host: handles before ~s after 40 windows ~s\n" before after)
+  (eprintf "win32 host: handles before ~s after 200 windows ~s\n" before after)
   (check-true (<= (hash-ref after 'gdi) (hash-ref before 'gdi)) "GDI objects (DIB sections, memory DCs)")
   (check-true (<= (hash-ref after 'user) (hash-ref before 'user)) "USER objects (windows, menus)")
-  ;; kernel handles: Racket's own (threads, timers) may vary a little; a leak would be 40 or more
+  ;; kernel handles: Racket's own (threads, timers) may vary a little; a leak would be 200 or more
   (check-true (<= (hash-ref after 'kernel) (+ (hash-ref before 'kernel) 8)) "kernel handles"))
 
 (check-case "the close box closes, after the program hears it"
