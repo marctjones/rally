@@ -20,7 +20,10 @@
 ;;          #:set-size #:shortcut #:row-index #:column-index #:children)
 ;;     a row: bounds in the element's coordinates; actions: name -> (arg -> any); presents and text as
 ;;     semantics have them; children: more vnodes (a grid's row holds its cells), each key unique
-;;     within the element
+;;     within the element. text-range: for what is shown in a text and is not in it, (cons from to), the
+;;     range of the text it stands for, both ends the same when it only stands at a place
+;;   (set-element-text-range! el r)   the same for an element shown in a text: the text's view, which lays
+;;     it out, says where it is. It comes back as el's extra property text-range
 ;;
 ;;   (accessibility-tree el)       -> (list role name value states children)   for snapshot tests
 ;;   (accessibility-tree* el)      -> (list role name value states actions extras children), extras an
@@ -37,6 +40,7 @@
 ;;   (accessibility-node-read-content n)  its text-content now, or #f
 (require racket/contract/base racket/list racket/string "private/element.rkt" "geom.rkt" "semantics.rkt")
 (define index/c (or/c #f exact-nonnegative-integer?))
+(define text-range/c (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))
 (provide
  (contract-out
   [struct accessibility-node
@@ -47,9 +51,10 @@
               (#:value (or/c #f string? real?) #:states (listof symbol?) #:bounds rect?
                #:actions semantic-actions/c #:presents any/c #:text semantic-text/c
                #:level index/c #:position index/c #:set-size index/c #:shortcut (or/c #f string?)
-               #:row-index index/c #:column-index index/c #:children (listof vnode?))
+               #:row-index index/c #:column-index index/c #:text-range text-range/c #:children (listof vnode?))
               vnode?)]
   [vnode? (-> any/c boolean?)]
+  [set-element-text-range! (-> element? text-range/c any)]
   [element-semantics (-> element? semantics?)]
   [accessibility-tree (-> element? list?)]
   [accessibility-tree* (-> element? list?)]
@@ -70,13 +75,15 @@
                #:actions [actions (hasheq)] #:presents [presents #f] #:text [text #f]
                #:level [level #f] #:position [position #f]
                #:set-size [set-size #f] #:shortcut [shortcut #f]
-               #:row-index [row-index #f] #:column-index [column-index #f] #:children [children '()])
+               #:row-index [row-index #f] #:column-index [column-index #f]
+               #:text-range [text-range #f] #:children [children '()])
   (virtual-node key
                 (semantics #:role role #:name name #:value value #:states states #:actions actions
                            #:presents presents #:text text
                            #:extras (filter cdr `((level . ,level) (position . ,position) (set-size . ,set-size)
                                                   (shortcut . ,shortcut) (row-index . ,row-index)
-                                                  (column-index . ,column-index))))
+                                                  (column-index . ,column-index)
+                                                  (text-range . ,text-range))))
                 bounds children))
 
 ;; ---- the one reading ------------------------------------------------------------------------------
@@ -111,7 +118,9 @@
              #:relations relations
              #:live (or (semantics-live own) (property el 'live))
              #:text-runs (semantics-text-runs own)
-             #:extras (semantics-extras own)))
+             #:extras (let ([r (hash-ref (element-data el) 'text-range #f)])
+                        (if r (cons (cons 'text-range r) (semantics-extras own)) (semantics-extras own)))))
+(define (set-element-text-range! el r) (hash-set! (element-data el) 'text-range r))
 
 (define (joined names)
   (define ns (filter (lambda (n) (and n (not (string=? n "")))) names))
