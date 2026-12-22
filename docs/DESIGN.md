@@ -554,7 +554,7 @@ them. Names follow the glossary adopted 2026-12-20.
 | `tooltip` | `tooltip.rkt` | the root's tooltip box (layer 2, so the root can make one) |
 
 Not built, each with an issue: a dialog inside the window (#215), a wrapping panel (#216),
-wrapping labels (#217), choosing several rows and sorting by a heading in a list (#218, #219), and a link (#220).
+choosing several rows and sorting by a heading in a list (#218, #219), and a link (#220).
 Controls: checkbox, switch and radio group
 (`controls/simple.rkt`), number field, combo box, record form, icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
 (`controls/data-view.rkt`, `controls/place-view.rkt`; section 11, C3).
@@ -665,11 +665,12 @@ backend fields are appended last because the struct is positional. `host/native/
 OS. `host/headless.rkt` is the older offscreen host for tests of one tree. Host checks that need a real desktop run
 in child processes from `tests/macos/`, `tests/linux/`, `tests/windows/` and `tests/headless/`.
 
-On macOS `RALLY_HIDDEN=1` runs checks, benches or a demo with nothing to see: its windows, popups, sheets and alerts are on their
-display with all that gives them (a display link, a scale, a work area), but transparent and open to the pointer beneath. It
-includes `RALLY_NO_ACTIVATE=1`, which only leaves the keyboard alone. `tests/rally-cocoa-host-test.rkt` sets it. Two things show
-all the same: a native menu, whose check is in `tests/macos/native-menu-checks.rkt` and runs with `RALLY_VISIBLE_CHECKS=1`, and a
-window made full screen, which no check does (#309).
+On a Mac whatever opens a window (the Cocoa checks, the packaged program, the benches) is skipped, and says so, unless a setting
+asks for it (`tests/on-screen.rkt`), so `raco test tests` opens none (#309). `RALLY_ON_SCREEN=1` runs it all as it is.
+`RALLY_HIDDEN=1` runs it, or a demo, with nothing to see: windows, popups, sheets and alerts are on their display with all that
+gives them (a display link, a scale, a work area), but transparent and open to the pointer beneath. It includes
+`RALLY_NO_ACTIVATE=1`, which only leaves the keyboard alone. Two things would show all the same: a native menu, whose check is in
+`tests/macos/native-menu-checks.rkt` and needs `RALLY_ON_SCREEN=1`, and a window made full screen, which no check does.
 
 `backend.rkt` is a contract: it states each procedure, event and value a host gives, and that a frame is a
 `racket/draw` bitmap (the drawing seam, #134). `tests/host-contract.rkt` checks any backend's behaviour against it;

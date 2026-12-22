@@ -1,10 +1,10 @@
 #lang racket/base
 ;; What needs a native menu open. It shows on the screen, whatever RALLY_HIDDEN says, because AppKit makes a menu's
-;; window (#309); so it is apart from cocoa-host-checks.rkt, and tests/rally-cocoa-host-test.rkt runs it only with
-;; RALLY_VISIBLE_CHECKS=1.
+;; window (#309); so it is apart from cocoa-host-checks.rkt, and needs RALLY_ON_SCREEN=1.
 (require rackunit ffi/unsafe ffi/unsafe/objc
-         "../../element.rkt" "../../elements/text.rkt" "../../theme/default.rkt" "../../host/window.rkt"
-         (only-in "../../host/native/driver.rkt" native-window-handle) "support.rkt")
+         "../../layout.rkt" "../../elements/text.rkt" "../../theme/default.rkt" "../../host/window.rkt"
+         (only-in "../../host/native/driver.rkt" native-window-handle) "../on-screen.rkt" "support.rkt")
+(unless (on-screen? "the check of an open native menu" #:hidden? #f) (exit 0))
 (define _NSPoint (from "ffi.rkt" '_NSPoint))
 (define make-NSPoint (from "ffi.rkt" 'make-NSPoint))
 (define NSPoint-x (from "ffi.rkt" 'NSPoint-x))

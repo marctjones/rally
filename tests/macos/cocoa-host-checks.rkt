@@ -9,9 +9,10 @@
          "../../controls/simple.rkt" "../../controls/toolbar.rkt" "../../controls/choice.rkt" "../../elements/popup.rkt" "../../elements/text.rkt" "../../elements/text-field.rkt" "../../elements/slider.rkt" "../../elements/progress.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-ask-choice! native-window-handle native-window-frame-times open-windows)
-         "../host-contract.rkt" "../../host/native/backend.rkt" "support.rkt")
+         "../on-screen.rkt" "../host-contract.rkt" "../../host/native/backend.rkt" "support.rkt")
 
 
+(unless (on-screen? "the Cocoa host's checks") (exit 0))
 (check-eq? (current-host) 'cocoa "RALLY_HOST=cocoa selects the Cocoa host")
 
 (define _NSPoint (from "ffi.rkt" '_NSPoint))
@@ -335,6 +336,9 @@
   (set-menu-bar! (menu-bar (bar-menu "Edit" edit plain)))
   (define other (text-field "second"))
   (define w3 (open-window (column other) #:width 200 #:height 80 #:theme light-theme))
+  ;; A command is for the window with the keyboard, and for the one in front only while none has it: somebody clicked
+  ;; on a window of the checks, say, so this program is active (#276)
+  (when (tell (tell (objc_lookUpClass "NSApplication") sharedApplication) keyWindow) (tellv (nswin-of (native-window-handle w3)) makeKeyWindow))
   (root-focus! (window-root w3) other) (settle)
   (define (state t open?) (car (menu-item-state t #:open? open?)))
   (check-true (state "cut" #f) "its key is taken, though the application's own is not enabled")
