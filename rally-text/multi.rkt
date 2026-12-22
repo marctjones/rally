@@ -60,7 +60,7 @@
 
 ;; The text of every range, in order.
 (define (selection-strings t s)
-  (for/list ([r (in-list (selection-ranges s))]) (text-ref-string t (sel-range-from r) (sel-range-to r))))
+  (for/list ([r (in-list (selection-ranges s))]) (rope-ref-string t (sel-range-from r) (sel-range-to r))))
 
 ;; ---- one change per range -------------------------------------------------------------------------
 
@@ -167,7 +167,7 @@
 ;; exact. whole-word? wants a non-word character (or an edge) on each side. within: (cons from to), to
 ;; look only there (a match must lie inside it). An empty query has no matches.
 (define (text-find-all t query #:case-sensitive? [case-sensitive? #t] #:whole-word? [whole-word? #f] #:within [within #f])
-  (define s (text->string t))
+  (define s (rope->string t))
   (define n (string-length s))
   (define m (string-length query))
   (define lo (if within (car within) 0))

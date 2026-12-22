@@ -2,7 +2,7 @@
 ;; Text dragged into and out of the text field and the text view (rally #248).
 (require rackunit racket/list
          "../drag.rkt" "../private/element-author.rkt" "../geom.rkt" "../root.rkt" "../input.rkt" "../layout.rkt" "../signal.rkt" "../keys.rkt" "../private/test-kit.rkt"
-         "../semantics.rkt" "../accessibility.rkt" racket/class (except-in "../text-lib.rkt" text?) "../elements/text-field.rkt" "../elements/text-view.rkt" "../controls/number-field.rkt" (only-in "../elements/image.rkt" canvas)
+         "../semantics.rkt" "../accessibility.rkt" racket/class "../text-lib.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" "../controls/number-field.rkt" (only-in "../elements/image.rkt" canvas)
          "../host/headless.rkt" "../theme/default.rkt")
 
 (define (show . kids) (make-headless (apply column kids) #:width 400 #:height 400 #:theme test-theme))

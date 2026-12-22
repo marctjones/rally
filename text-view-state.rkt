@@ -45,7 +45,7 @@
   [text-commands (hash/c symbol? command/c #:immutable #t #:flat? #t)]
   [text-keymap/c contract?]
   [key->command (-> keymap/c key/c (listof symbol?) (values (or/c #f procedure?) boolean?))]
-  [word-range (-> text? position/c (values position/c position/c))]))
+  [word-range (-> rope? position/c (values position/c position/c))]))
 (define text-keymap/c keymap/c)
 
 (struct preedit (text start length) #:transparent)
@@ -101,8 +101,8 @@
 ;; reckoned: one for each line, and one more for each row-length characters (#f: rows do not wrap).
 (define (rows-to f pos row-length)
   (define t (text-flow-text f))
-  (+ (sub1 (text-offset->line t pos)) (if row-length (/ pos row-length) 0)))
-(define (view-rows f row-length) (add1 (rows-to f (text-length (text-flow-text f)) row-length)))
+  (+ (sub1 (rope-offset->line t pos)) (if row-length (/ pos row-length) 0)))
+(define (view-rows f row-length) (add1 (rows-to f (rope-length (text-flow-text f)) row-length)))
 ;; How far into a row's share of the reckoning off px is, as (values its start's rows, its share).
 (define (share-of f r row-length)
   (define a (rows-to f (flow-row-start r) row-length))
@@ -110,7 +110,7 @@
   (values a (if next (- (rows-to f (flow-row-start next) row-length) a) 1)))
 ;; From 0, at the start, to 1, where the last row is in a view of `visible` rows.
 (define (view-scroll-fraction s f row-length visible)
-  (define-values (r off) (let ([top (flow-top-row f (min (text-view-state-top s) (text-length (text-flow-text f))))])
+  (define-values (r off) (let ([top (flow-top-row f (min (text-view-state-top s) (rope-length (text-flow-text f))))])
                            (let loop ([r top] [off (text-view-state-offset s)])
                              (define n (and (>= off (flow-row-height r)) (flow-row-after f r)))
                              (if n (loop n (- off (flow-row-height r))) (values r off)))))
@@ -118,7 +118,7 @@
   (define span (- (view-rows f row-length) visible))
   (if (<= span 0) (if (= a off 0) 0 1) (max 0 (min 1 (/ (+ a (* share (min 1 (/ off (flow-row-height r))))) span)))))
 (define (view-scroll-to-fraction s f fraction row-length visible h)
-  (define n (text-length (text-flow-text f)))
+  (define n (rope-length (text-flow-text f)))
   (cond
     [(<= fraction 0) (struct-copy text-view-state s [top 0] [offset 0])]
     [else
@@ -133,7 +133,7 @@
 ;; Scrolls as little as shows the caret whole in a view h tall, and w wide when the text is not wrapped.
 (define (view-reveal s0 f h w)
   (define r (flow-row-at f (text-view-state-caret s0) (text-view-state-affinity s0)))
-  (define s (let ([top (flow-top-row f (min (text-view-state-top s0) (text-length (text-flow-text f))))])
+  (define s (let ([top (flow-top-row f (min (text-view-state-top s0) (rope-length (text-flow-text f))))])
               (at-top s0 f top (if (flow-row-after f top) (text-view-state-offset s0) (min (text-view-state-offset s0) (flow-row-height top))))))
   (define top (flow-top-row f (text-view-state-top s)))
   (define start (flow-row-start r))
@@ -161,9 +161,9 @@
 ;; ---- words ----------------------------------------------------------------------------------------
 
 (define (word-char? c) (or (char-alphabetic? c) (char-numeric? c) (memv c '(#\_ #\')) (memq (char-general-category c) '(mn mc me))))
-(define ((reader t) p) (text-char-ref t p))
+(define ((reader t) p) (rope-char-ref t p))
 (define (word-forward t pos)
-  (define n (text-length t)) (define ch (reader t))
+  (define n (rope-length t)) (define ch (reader t))
   (let* ([p (let skip ([p pos]) (if (and (< p n) (not (word-char? (ch p)))) (skip (add1 p)) p))])
     (let on ([p p]) (if (and (< p n) (word-char? (ch p))) (on (add1 p)) p))))
 (define (word-back t pos)
@@ -172,7 +172,7 @@
     (let on ([p p]) (if (and (> p 0) (word-char? (ch (sub1 p)))) (on (sub1 p)) p))))
 ;; The word at pos, or the run of spaces or of other characters, within its line.
 (define (word-range t pos)
-  (define n (text-length t)) (define ch (reader t))
+  (define n (rope-length t)) (define ch (reader t))
   (define (kind c) (cond [(char=? c #\newline) 'break] [(word-char? c) 'word] [(char-whitespace? c) 'space] [else 'other]))
   (define at (cond [(and (< pos n) (not (char=? (ch pos) #\newline))) pos]
                    [(and (> pos 0) (not (char=? (ch (sub1 pos)) #\newline))) (sub1 pos)]
@@ -216,12 +216,12 @@
       (if q (values q (add1 gone)) (values r gone))))
   (cond
     ;; past the first or the last row: to the text's end on that side
-    [(= gone 0) (to c (if (> n 0) (text-length (text-of c)) 0) (if (> n 0) 'before 'after) #:goal-x x)]
+    [(= gone 0) (to c (if (> n 0) (rope-length (text-of c)) 0) (if (> n 0) 'before 'after) #:goal-x x)]
     [else (define-values (p side) (flow-hit f r x)) (to c p side #:goal-x x)]))
 (define (row-now c) (flow-row-at (view-context-flow c) (text-view-state-caret (view-context-state c)) (text-view-state-affinity (view-context-state c))))
 (define (row-start c) (to c (flow-row-start (row-now c)) 'after))
 (define (row-end c) (to c (flow-row-end (row-now c)) 'before))
-(define (select-all c) (view-move (view-move (view-context-state c) 0) (text-length (text-of c)) 'before #:extend? #t))
+(define (select-all c) (view-move (view-move (view-context-state c) 0) (rope-length (text-of c)) 'before #:extend? #t))
 
 ;; ---- commands: editing ----------------------------------------------------------------------------
 
@@ -266,7 +266,7 @@
   (lambda (c) (or (with-handlers ([exn:fail:contract? (lambda (e) #f)]) (step (view-context-document c))) #t)))
 (define (selected-text c)
   (define s (view-context-state c))
-  (text-ref-string (text-of c) (view-selection-from s) (view-selection-to s)))
+  (rope-ref-string (text-of c) (view-selection-from s) (view-selection-to s)))
 (define (copy c)
   (when (selected? (view-context-state c)) (copy-to-clipboard! (selected-text c)))
   #t)
@@ -284,7 +284,7 @@
    'word-back (lambda (c) (to c (word-back (text-of c) (text-view-state-caret (view-context-state c)))))
    'word-forward (lambda (c) (to c (word-forward (text-of c) (text-view-state-caret (view-context-state c))) 'before))
    'row-start row-start 'row-end row-end
-   'text-start (lambda (c) (to c 0)) 'text-end (lambda (c) (to c (text-length (text-of c)) 'before))
+   'text-start (lambda (c) (to c 0)) 'text-end (lambda (c) (to c (rope-length (text-of c)) 'before))
    'select-all select-all
    'delete-back (delete-to (lambda (c p) (flow-step (view-context-flow c) p 'back)) 'delete)
    'delete-forward (delete-to (lambda (c p) (flow-step (view-context-flow c) p 'forward)) 'delete)

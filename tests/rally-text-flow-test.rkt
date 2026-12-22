@@ -7,11 +7,11 @@
 
 (define font (make-font #:size 14 #:family 'swiss #:size-in-pixels? #t))
 (define (flow s #:width [w #f] . ds)
-  (make-text-flow (if (string? s) (string->text s) s) #:shaper pango-shaper #:theme light-theme #:font font #:ink "black" #:width w
+  (make-text-flow (if (string? s) (string->rope s) s) #:shaper pango-shaper #:theme light-theme #:font font #:ink "black" #:width w
                   #:sources (list (decoration-set ds))))
 (define (rows f) (let loop ([r (flow-top-row f 0)]) (if r (cons r (loop (flow-row-after f r))) '())))
 (define (row-list f) (for/list ([r (rows f)]) (cons (flow-row-start r) (flow-row-end r))))
-(define (backwards f) (let loop ([r (flow-row-at f (text-length (text-flow-text f)))] [out '()]) (if r (loop (flow-row-before f r) (cons r out)) out)))
+(define (backwards f) (let loop ([r (flow-row-at f (rope-length (text-flow-text f)))] [out '()]) (if r (loop (flow-row-before f r) (cons r out)) out)))
 ;; the positions the caret passes from p until it stays
 (define (walk f p side dir)
   (let loop ([p p] [side side] [n 0])
@@ -107,7 +107,7 @@
 
 (test-case "a source is asked about what is laid out only"
   (define asked '())
-  (define t (string->text (string-join (for/list ([i 5000]) "line") "\n")))
+  (define t (string->rope (string-join (for/list ([i 5000]) "line") "\n")))
   (define f (make-text-flow t #:shaper pango-shaper #:theme light-theme #:font font #:ink "black"
                             #:sources (list (lambda (t from to) (set! asked (cons from asked)) ((line-number-source) t from to)))))
   (define r (flow-row-at f 10000))
@@ -188,7 +188,7 @@
 
 (test-case "a search's matches in view, a match that starts before what is asked about included, and little read of a long line"
   (define (marked s str from to)
-    (sort (map (lambda (d) (cons (decoration-from d) (decoration-to d))) ((search-source s) (string->text str) from to)) < #:key car))
+    (sort (map (lambda (d) (cons (decoration-from d) (decoration-to d))) ((search-source s) (string->rope str) from to)) < #:key car))
   (check-equal? (marked (text-search "ab") "ab x ab\nab" 1 6) '((0 . 2) (5 . 7)))
   (check-equal? (marked (text-search "b\nc") "ab\ncd" 3 5) '((1 . 4)))
   (check-equal? (marked (text-search "^a+" #:regexp? #t) "aaaa a" 3 6) '((0 . 4)))

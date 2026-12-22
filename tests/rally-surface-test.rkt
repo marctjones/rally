@@ -10,8 +10,8 @@
 (test-case "every exported name is placed, and the table has nothing stale"
   (check-equal? problems '()))
 
-(test-case "a name with two meanings is seen: without its new name, the text model's text? meets the label's"
-  (define-values (ps problems) (surface (table-without-rename t "text-lib.rkt" 'text?)))
+(test-case "a name with two meanings is seen: were the text model's rope? named text?, it would meet the label's"
+  (define-values (ps problems) (surface (table-with-rename t "text-lib.rkt" 'rope? 'text?)))
   (check-equal? (length problems) 1)
   (check-regexp-match #rx"^text[?] means 2 things" (car problems)))
 

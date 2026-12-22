@@ -67,93 +67,93 @@ untouched node with the old one, so any thread may read a text while another mak
 A line break is a newline character. A @racket["\r\n"] counts as one break, and the end of the line it
 closes is before the @racket["\r"]. A lone @racket["\r"] is not a break.
 
-@defproc[(text? [v any/c]) boolean?]{Whether @racket[v] is a text.}
-@defthing[empty-text text?]{The text with no characters.}
-@defproc[(string->text [s string?]) text?]{A text holding @racket[s].}
-@defproc[(bytes->text [bs bytes?] [#:invalid invalid (or/c 'replace 'error) 'replace]) text?]{
+@defproc[(rope? [v any/c]) boolean?]{Whether @racket[v] is a text.}
+@defthing[empty-rope rope?]{The text with no characters.}
+@defproc[(string->rope [s string?]) rope?]{A text holding @racket[s].}
+@defproc[(bytes->rope [bs bytes?] [#:invalid invalid (or/c 'replace 'error) 'replace]) rope?]{
 A text from the bytes of a file, built in one pass without making a string of the whole file. Bytes
 that are not UTF-8 are replaced with U+FFFD when @racket[invalid] is @racket['replace]. With
 @racket['error] they raise @racket[exn:fail], naming roughly where the bad bytes are.}
 
-@defproc[(text-length [t text?]) exact-nonnegative-integer?]{The number of characters of @racket[t].}
-@defproc[(text-byte-length [t text?]) exact-nonnegative-integer?]{The length of @racket[t] in UTF-8
+@defproc[(rope-length [t rope?]) exact-nonnegative-integer?]{The number of characters of @racket[t].}
+@defproc[(rope-byte-length [t rope?]) exact-nonnegative-integer?]{The length of @racket[t] in UTF-8
 bytes.}
-@defproc[(text-line-count [t text?]) exact-positive-integer?]{The number of lines of @racket[t]. A text
+@defproc[(rope-line-count [t rope?]) exact-positive-integer?]{The number of lines of @racket[t]. A text
 with no line break has one line, and so does the empty text.}
-@defproc[(text->string [t text?]) string?]{All of @racket[t] as a string.}
-@defproc[(text->bytes [t text?]) bytes?]{All of @racket[t] as UTF-8 bytes.}
-@defproc[(text-ref-string [t text?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])
+@defproc[(rope->string [t rope?]) string?]{All of @racket[t] as a string.}
+@defproc[(rope->bytes [t rope?]) bytes?]{All of @racket[t] as UTF-8 bytes.}
+@defproc[(rope-ref-string [t rope?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])
          string?]{The characters of @racket[t] from @racket[from] to @racket[to]. Raises
 @racket[exn:fail:contract] unless @racket[from] is at most @racket[to] and @racket[to] is at most
-@racket[(text-length t)].}
-@defproc[(text-char-ref [t text?] [pos exact-nonnegative-integer?]) char?]{The character at
+@racket[(rope-length t)].}
+@defproc[(rope-char-ref [t rope?] [pos exact-nonnegative-integer?]) char?]{The character at
 @racket[pos], which must be before the end of @racket[t].}
-@defproc[(text-chunks [t text?]) (listof bytes?)]{The chunks of @racket[t] in order, as fresh byte
+@defproc[(rope-chunks [t rope?]) (listof bytes?)]{The chunks of @racket[t] in order, as fresh byte
 strings, for a writer or a renderer that wants them.}
 
-@defproc[(text-replace [t text?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?]
-                       [str string?]) text?]{
+@defproc[(rope-replace [t rope?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?]
+                       [str string?]) rope?]{
 A new text with the characters from @racket[from] to @racket[to] replaced by @racket[str]. The text
 @racket[t] is unchanged. The chunks at the edges of the edit are re-chunked, so a run of edits does
 not leave small chunks behind.}
-@defproc[(text-insert [t text?] [pos exact-nonnegative-integer?] [str string?]) text?]{
-@racket[(text-replace t pos pos str)].}
-@defproc[(text-delete [t text?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])
-         text?]{@racket[(text-replace t from to "")].}
-@defproc[(text-append [a text?] [b text?]) text?]{The text @racket[a] followed by the text
+@defproc[(rope-insert [t rope?] [pos exact-nonnegative-integer?] [str string?]) rope?]{
+@racket[(rope-replace t pos pos str)].}
+@defproc[(rope-delete [t rope?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])
+         rope?]{@racket[(rope-replace t from to "")].}
+@defproc[(rope-append [a rope?] [b rope?]) rope?]{The text @racket[a] followed by the text
 @racket[b].}
 
-@defproc[(text-offset->line [t text?] [off exact-nonnegative-integer?]) exact-positive-integer?]{
+@defproc[(rope-offset->line [t rope?] [off exact-nonnegative-integer?]) exact-positive-integer?]{
 The line, counted from 1, that the offset @racket[off] is on.}
-@defproc[(text-line->offset [t text?] [line exact-positive-integer?]) exact-nonnegative-integer?]{
+@defproc[(rope-line->offset [t rope?] [line exact-positive-integer?]) exact-nonnegative-integer?]{
 The offset where @racket[line] starts. Raises @racket[exn:fail:contract] when there is no such line.}
-@defproc[(text-line-end [t text?] [line exact-positive-integer?]) exact-nonnegative-integer?]{
+@defproc[(rope-line-end [t rope?] [line exact-positive-integer?]) exact-nonnegative-integer?]{
 The offset where @racket[line] ends: before its line break, or at the end of the text on the last
 line.}
-@defproc[(text-line-string [t text?] [line exact-positive-integer?]) string?]{The characters of
+@defproc[(rope-line-string [t rope?] [line exact-positive-integer?]) string?]{The characters of
 @racket[line], without its line break.}
-@defproc[(text-lines-in [t text?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])
+@defproc[(rope-lines-in [t rope?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])
          (listof (vector/c exact-positive-integer? exact-nonnegative-integer? exact-nonnegative-integer?))]{
 The lines that meet the range, in order, each as its number, where it starts and where it ends. It reads the range once,
 so it costs less than asking about each line by itself.}
-@defproc[(text-shared-ends [a text?] [b text?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]{How many
+@defproc[(rope-shared-ends [a rope?] [b rope?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]{How many
 characters at the start and at the end two texts hold in the same chunks, without reading them. Texts made from one
 another by edits share all but the chunks that changed.}
-@defproc[(text-offset->byte [t text?] [off exact-nonnegative-integer?]) exact-nonnegative-integer?]{
+@defproc[(rope-offset->byte [t rope?] [off exact-nonnegative-integer?]) exact-nonnegative-integer?]{
 The index in the UTF-8 bytes of @racket[t] of the character at @racket[off].}
 
-@defthing[text-chunk-max (parameter/c (and/c exact-integer? (>=/c 16)))]{
+@defthing[rope-chunk-max (parameter/c (and/c exact-integer? (>=/c 16)))]{
 The largest chunk, in bytes, 1024 by default. It applies to texts built or edited while it is in
 force. A test can set it small to reach every split and merge of the tree with short strings.}
-@defproc[(text-chunk-min) exact-positive-integer?]{The smallest chunk a text of more than one chunk
-holds, in bytes, which follows from @racket[(text-chunk-max)].}
+@defproc[(rope-chunk-min) exact-positive-integer?]{The smallest chunk a text of more than one chunk
+holds, in bytes, which follows from @racket[(rope-chunk-max)].}
 
 The next three look at the tree itself, for tests and benchmarks.
-@defproc[(text-depth [t text?]) exact-nonnegative-integer?]{The height of the tree of @racket[t].}
-@defproc[(text-leaf-count [t text?]) exact-nonnegative-integer?]{The number of chunks of
+@defproc[(rope-depth [t rope?]) exact-nonnegative-integer?]{The height of the tree of @racket[t].}
+@defproc[(rope-leaf-count [t rope?]) exact-nonnegative-integer?]{The number of chunks of
 @racket[t].}
-@defproc[(text-invariant-errors [t text?]) (listof string?)]{Every broken invariant of the tree, in
+@defproc[(rope-invariant-errors [t rope?]) (listof string?)]{Every broken invariant of the tree, in
 words, or the empty list when it is sound.}
 
 @examples[#:eval ev
-(define t (string->text "one\ntwo\nthree"))
-(code:line (text-length t) (code:comment "13 characters"))
-(text-line-count t)
-(text-line-string t 2)
-(text-offset->line t 5)
-(text-line->offset t 3)
-(text-lines-in t 2 6)
-(define t2 (text-insert t 3 "!"))
-(text->string t2)
-(code:line (text->string t) (code:comment "the old text is unchanged"))
-(text-line-end (string->text "a\r\nb") 1)
-(define accented (string->text "h\u00e9llo"))
-(text-byte-length accented)
-(text-offset->byte accented 3)
-(text->string (bytes->text #"ab\377"))
-(eval:error (bytes->text #"ab\377" #:invalid 'error))
-(text-chunks (parameterize ([text-chunk-max 16]) (string->text (make-string 20 #\a))))
-(text-invariant-errors t)]
+(define t (string->rope "one\ntwo\nthree"))
+(code:line (rope-length t) (code:comment "13 characters"))
+(rope-line-count t)
+(rope-line-string t 2)
+(rope-offset->line t 5)
+(rope-line->offset t 3)
+(rope-lines-in t 2 6)
+(define t2 (rope-insert t 3 "!"))
+(rope->string t2)
+(code:line (rope->string t) (code:comment "the old text is unchanged"))
+(rope-line-end (string->rope "a\r\nb") 1)
+(define accented (string->rope "h\u00e9llo"))
+(rope-byte-length accented)
+(rope-offset->byte accented 3)
+(rope->string (bytes->rope #"ab\377"))
+(eval:error (bytes->rope #"ab\377" #:invalid 'error))
+(rope-chunks (parameterize ([rope-chunk-max 16]) (string->rope (make-string 20 #\a))))
+(rope-invariant-errors t)]
 
 @subsection[#:tag "graphemes"]{Characters as a reader sees them}
 @declare-exporting[rally/rally-text/main]
@@ -220,12 +220,12 @@ document of @racket[len] characters.}
 @defproc[(changes-new-length [c changes?]) exact-nonnegative-integer?]{The length of the document
 @racket[c] gives.}
 @defproc[(changes-empty? [c changes?]) boolean?]{Whether @racket[c] changes nothing.}
-@defproc[(changes-apply [c changes?] [t text?]) text?]{The text @racket[c] gives from @racket[t].
-@racket[(text-length t)] must be @racket[(changes-length c)].}
-@defproc[(changes-between [old text?] [new text?]) changes?]{One replacement that turns @racket[old] into
+@defproc[(changes-apply [c changes?] [t rope?]) rope?]{The text @racket[c] gives from @racket[t].
+@racket[(rope-length t)] must be @racket[(changes-length c)].}
+@defproc[(changes-between [old rope?] [new rope?]) changes?]{One replacement that turns @racket[old] into
 @racket[new], for when only the two texts are known. It compares only the chunks the texts do not share, so after a
 small edit of a large text it costs little. Edits in several places are covered by one replacement.}
-@defproc[(changes-invert [c changes?] [t text?]) changes?]{The change set that undoes @racket[c], given
+@defproc[(changes-invert [c changes?] [t rope?]) changes?]{The change set that undoes @racket[c], given
 the text @racket[t] that @racket[c] was applied to.}
 @defproc[(changes-compose [a changes?] [b changes?]) changes?]{The change set that does @racket[a] and
 then @racket[b]. @racket[(changes-new-length a)] must be @racket[(changes-length b)].}
@@ -255,26 +255,26 @@ A replacement section: it deletes @racket[del] characters of the old document an
 @racket[ins], whose length is @racket[ilen].}
 
 @examples[#:eval ev
-(define doc (string->text "Hello world"))
+(define doc (string->rope "Hello world"))
 (define c (changes 11 '((0 5 "Howdy") (6 11 "there"))))
 (list (changes-length c) (changes-new-length c))
-(text->string (changes-apply c doc))
+(rope->string (changes-apply c doc))
 (changes-replacements c)
 (changes-sections c)
 (define undo (changes-invert c doc))
-(text->string (changes-apply undo (changes-apply c doc)))
+(rope->string (changes-apply undo (changes-apply c doc)))
 (define ins (changes-single 5 2 2 "XY"))
 (code:line (changes-map-pos ins 2) (code:comment "stays before the insertion"))
 (code:line (changes-map-pos ins 2 #:side 'after) (code:comment "moves past it"))
 (define a (changes-single 3 1 1 "ab"))
 (define b (changes-single 5 0 0 ">"))
-(text->string (changes-apply (changes-compose a b) (string->text "xyz")))
+(rope->string (changes-apply (changes-compose a b) (string->rope "xyz")))
 (equal? (changes-compose* 3 (list a b)) (changes-compose a b))
 (define mine (changes-single 3 1 2 "MINE"))
 (define theirs (changes-single 3 3 3 " theirs"))
 (define-values (mine* theirs*) (changes-rebase mine theirs))
-(text->string (changes-apply mine* (changes-apply theirs (string->text "xyz"))))
-(text->string (changes-apply theirs* (changes-apply mine (string->text "xyz"))))
+(rope->string (changes-apply mine* (changes-apply theirs (string->rope "xyz"))))
+(rope->string (changes-apply theirs* (changes-apply mine (string->rope "xyz"))))
 (list (changes-touches? c 5) (changes-touches? c 12) (changes-empty? (changes-empty 4)))]
 
 @section[#:tag "markers"]{Markers and selections}
@@ -395,16 +395,16 @@ person did. Annotation types and effect types are compared with @racket[eq?].
 @subsection{States}
 
 @defproc[(editor-state? [v any/c]) boolean?]{Whether @racket[v] is an editor state.}
-@defproc[(make-editor-state [doc (or/c text? string? bytes?) ""]
+@defproc[(make-editor-state [doc (or/c rope? string? bytes?) ""]
                             [#:selection selection (or/c selection? #f) #f]
                             [#:properties properties property-set? empty-property-set]
                             [#:extensions extensions list? '()]) editor-state?]{
-A state holding @racket[doc]. Bytes are read as UTF-8 as @racket[bytes->text] does. With no
+A state holding @racket[doc]. Bytes are read as UTF-8 as @racket[bytes->rope] does. With no
 @racket[selection] there is a caret at the start. A selection that is not inside the document, or an
 item of @racket[extensions] that is not a state field, decoration provider, transaction filter or
 transaction listener, raises @racket[exn:fail:contract]. A field whose initial value is a procedure
 gets that procedure applied to the new state.}
-@deftogether[(@defproc[(editor-state-text [s editor-state?]) text?]
+@deftogether[(@defproc[(editor-state-text [s editor-state?]) rope?]
               @defproc[(editor-state-selection [s editor-state?]) selection?]
               @defproc[(editor-state-properties [s editor-state?]) property-set?]
               @defproc[(editor-state-length [s editor-state?]) exact-nonnegative-integer?]
@@ -685,29 +685,29 @@ included.}
 @examples[#:eval ev
 (define c1 (changes-single 0 0 0 "a"))
 (define c2 (changes-single 1 1 1 "b"))
-(define h1 (history-record empty-history c1 empty-text))
-(define h2 (history-record h1 c2 (string->text "a") #:label "Add b"))
+(define h1 (history-record empty-history c1 empty-rope))
+(define h2 (history-record h1 c2 (string->rope "a") #:label "Add b"))
 (list (history-current h2) (history-node-label h2) (history-can-undo? h2) (history-can-redo? h2))
-(define-values (h-up undo-change sel) (history-undo h2 (string->text "ab")))
+(define-values (h-up undo-change sel) (history-undo h2 (string->rope "ab")))
 (list (history-current h-up) (history-can-redo? h-up))
-(define-values (h-down redo-change sel2) (history-redo h-up (string->text "a")))
+(define-values (h-down redo-change sel2) (history-redo h-up (string->rope "a")))
 (history-current h-down)
 (define c3 (changes-single 1 1 1 "c"))
-(define h3 (history-record h-up c3 (string->text "a")))
+(define h3 (history-record h-up c3 (string->rope "a")))
 (history-children h-up)
 (history-node-count h3)
 (code:comment "steps of two sources: the older one's undo is a step, which says what it undid")
 (define both (make-history #:queues (list person-queue (undo-queue 'tool (lambda (source) (eq? source 'tool))))))
-(define h4 (history-record (history-record both c1 empty-text) c2 (string->text "a") #:source 'tool))
-(define-values (h5 undo-a sel3) (history-undo h4 (string->text "ab")))
-(text->string (changes-apply undo-a (string->text "ab")))
+(define h4 (history-record (history-record both c1 empty-rope) c2 (string->rope "a") #:source 'tool))
+(define-values (h5 undo-a sel3) (history-undo h4 (string->rope "ab")))
+(rope->string (changes-apply undo-a (string->rope "ab")))
 (list (history-node-count h5) (history-node-undoes h5))]
 
 @subsection[#:tag "change"]{Kinds of change}
 
 The history never looks inside a change or a value. A @deftech{change} is an immutable value with the generic
 interface @racket[gen:change], so the same record works for any kind of data. A @tech{change set} is one kind, for a
-@racket[text?]. An editor state records a text together with its properties.
+@racket[rope?]. An editor state records a text together with its properties.
 
 @defidform[gen:change]{The interface. Only @racket[change-apply] is required. A kind that cannot tell two changes apart,
 such as one that replaces a whole value, leaves out @racket[change-rebase]: its steps are then undone from the last, and
@@ -924,14 +924,14 @@ when it replaces the marks of one window of a large file.}
 The decorations that meet @racket[from] to @racket[to]: ranges that overlap it, and widgets and line
 decorations at positions from @racket[from] to @racket[to] inclusive. A range that only touches it at an
 edge is not included.}
-@defproc[(decorations-on-line [s decoration-set?] [t text?] [line exact-positive-integer?])
+@defproc[(decorations-on-line [s decoration-set?] [t rope?] [line exact-positive-integer?])
          (listof decoration?)]{The line decorations drawn on @racket[line] of the text @racket[t].}
 @defproc[(decoration-set-invariant-errors [s decoration-set?]) (listof string?)]{Every broken invariant
 of the tree, in words, or the empty list when it is sound.}
 @defproc[(decoration-set-depth [s decoration-set?]) exact-nonnegative-integer?]{The height of the tree.}
 
 @examples[#:eval ev
-(define dt (string->text "one\ntwo\nthree"))
+(define dt (string->rope "one\ntwo\nthree"))
 (define ds (decoration-set (list (decoration-mark 0 3 'keyword)
                                  (decoration-replace 4 7 "...")
                                  (decoration-widget 3 'preview)
@@ -1047,7 +1047,7 @@ the range at index @racket[i] as the main one.}
          selection?]{
 Every range through @racket[(f range index)], then sorted and merged: a motion, for every caret at
 once. The main range is the one the old main range becomes.}
-@defproc[(selection-strings [t text?] [s selection?]) (listof string?)]{The text of every range of
+@defproc[(selection-strings [t rope?] [s selection?]) (listof string?)]{The text of every range of
 @racket[s] in @racket[t], in order.}
 
 @subsection{One edit per range}
@@ -1098,7 +1098,7 @@ range, by its own string, as when pasting as many pieces as there are carets. Ra
 
 @subsection{Every match}
 
-@defproc[(text-find-all [t text?] [query string?]
+@defproc[(text-find-all [t rope?] [query string?]
                         [#:case-sensitive? case-sensitive? any/c #t]
                         [#:whole-word? whole-word? any/c #f]
                         [#:within within (or/c (cons/c exact-nonnegative-integer? exact-nonnegative-integer?) #f) #f])
@@ -1109,7 +1109,7 @@ character after @racket[char-foldcase], so offsets stay exact. With @racket[whol
 a character that is not a letter, digit or underscore, or an edge of the text, on each side.
 @racket[within] is a pair of offsets, and a match must lie inside it. An empty query has no matches.
 Raises @racket[exn:fail:contract] when @racket[within] is not inside the text.}
-@defproc[(selection-select-matches [t text?] [query string?]
+@defproc[(selection-select-matches [t rope?] [query string?]
                                    [#:near near exact-nonnegative-integer? 0]
                                    [#:case-sensitive? case-sensitive? any/c #t]
                                    [#:whole-word? whole-word? any/c #f]
@@ -1120,17 +1120,17 @@ Select All Matches in a find bar. The main range is the first match at or after 
 first one when there is none. The other arguments are those of @racket[text-find-all].}
 
 @examples[#:eval ev
-(define mt (string->text "foo bar foo\nfoo"))
+(define mt (string->rope "foo bar foo\nfoo"))
 (text-find-all mt "foo")
 (text-find-all mt "FOO" #:case-sensitive? #f #:within (cons 4 15))
-(text-find-all (string->text "a cat, concat") "cat" #:whole-word? #t)
+(text-find-all (string->rope "a cat, concat") "cat" #:whole-word? #t)
 (define sel (selection-select-matches mt "foo" #:near 5))
 (selection-main-index sel)
 (selection-strings mt sel)
 (define-values (cs sel2)
-  (multi-edit (text-length mt) sel
+  (multi-edit (rope-length mt) sel
               (for/list ([r (selection-ranges sel)]) (range-edit (sel-range-from r) (sel-range-to r) "qux"))))
-(text->string (changes-apply cs mt))
+(rope->string (changes-apply cs mt))
 (selection-ranges sel2)
 (selection-ranges (selection-update sel (lambda (r i) (caret (sel-range-to r)))))
 (selection-count (selection-drop sel 0))
@@ -1161,24 +1161,24 @@ line break. A plain query may hold line breaks. An empty query finds nothing.}
 looks for.}
 @defproc[(search-error [search text-search?]) (or/c #f string?)]{What is wrong with the pattern, to show to the person
 who is typing it, or @racket[#f]. A search with an error finds nothing.}
-@deftogether[(@defproc[(search-next [search text-search?] [text text?] [pos exact-nonnegative-integer?])
+@deftogether[(@defproc[(search-next [search text-search?] [text rope?] [pos exact-nonnegative-integer?])
                        (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]
-              @defproc[(search-previous [search text-search?] [text text?] [pos exact-nonnegative-integer?])
+              @defproc[(search-previous [search text-search?] [text rope?] [pos exact-nonnegative-integer?])
                        (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))])]{The first match that
 starts at @racket[pos] or after it, and the last that ends at @racket[pos] or before it. Where there is none they go
 round the end of the text, so the answer is @racket[#f] only when the text has no match.}
-@deftogether[(@defproc[(search-matches [search text-search?] [text text?] [#:from from exact-nonnegative-integer? 0]
-                                       [#:to to exact-nonnegative-integer? (text-length text)])
+@deftogether[(@defproc[(search-matches [search text-search?] [text rope?] [#:from from exact-nonnegative-integer? 0]
+                                       [#:to to exact-nonnegative-integer? (rope-length text)])
                        (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]
-              @defproc[(search-count [search text-search?] [text text?] [#:from from exact-nonnegative-integer? 0]
-                                     [#:to to exact-nonnegative-integer? (text-length text)])
+              @defproc[(search-count [search text-search?] [text rope?] [#:from from exact-nonnegative-integer? 0]
+                                     [#:to to exact-nonnegative-integer? (rope-length text)])
                        exact-nonnegative-integer?])]{The matches between two positions, in order, and how many they are.
 Counting up to the end of a match says which one it is.}
-@defproc[(search-match? [search text-search?] [text text?] [from exact-nonnegative-integer?]
+@defproc[(search-match? [search text-search?] [text rope?] [from exact-nonnegative-integer?]
                         [to exact-nonnegative-integer?]) boolean?]{Whether that range is a match, as a selection has to
 be before it is replaced.}
-@defproc[(search-replacements [search text-search?] [text text?] [with string?] [#:from from exact-nonnegative-integer? 0]
-                              [#:to to exact-nonnegative-integer? (text-length text)])
+@defproc[(search-replacements [search text-search?] [text rope?] [with string?] [#:from from exact-nonnegative-integer? 0]
+                              [#:to to exact-nonnegative-integer? (rope-length text)])
          (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))]{The changes that put
 @racket[with] in place of every match, for one @racket[make-transaction], and so for one undo. For a pattern,
 @litchar{\1} in @racket[with] is what its first group matched, up to @litchar{\9}, @litchar{\0} is the whole match,

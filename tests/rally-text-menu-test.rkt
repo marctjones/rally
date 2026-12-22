@@ -3,7 +3,7 @@
 (require rackunit racket/class racket/list racket/file racket/path racket/runtime-path
          "../action.rkt" "../edit-menu.rkt" "../private/element-author.rkt" "../geom.rkt" "../input.rkt" "../layout.rkt" "../root.rkt" "../semantics.rkt" "../style.rkt" "../theme.rkt" "../words.rkt" "../accessibility.rkt"
          "../controls/menu.rkt" "../controls/simple.rkt" "../controls/toolbar.rkt" "../elements/button.rkt" "../elements/menu-strip.rkt" "../menu-bar.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" "../elements/progress.rkt"
-         (except-in "../text-lib.rkt" text?) "../host/headless.rkt" "../theme/default.rkt")
+         "../text-lib.rkt" "../host/headless.rkt" "../theme/default.rkt")
 
 (define (show el #:theme [theme light-theme])
   (make-headless (column #:align 'stretch el (button "Elsewhere")) #:width 400 #:height 240 #:theme theme))
@@ -115,7 +115,9 @@
 (define-runtime-path rally "..")
 (test-case "no element or control has words of its own"
   (for* ([dir (in-list '("elements" "controls" "private"))] [p (in-list (directory-list (build-path rally dir) #:build? #t))]
-         #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
+         #:when (regexp-match? #rx"[.]rkt$" (path->string p))
+         ;; the three that gave the public modules their paths (rally #29) are not elements: the test kit names a font
+         #:unless (member (path->string (file-name-from-path p)) '("test-kit.rkt" "element-author.rkt" "drawing-and-look.rkt")))
     (define code (regexp-replace* #px"(?m:;[^\n]*$)" (file->string p) ""))
     (check-equal? (regexp-match* #px"\"[A-Z][a-z]{2,}[^\"]*\"" code) '() (path->string (file-name-from-path p)))))
 
