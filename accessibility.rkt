@@ -89,7 +89,7 @@
 
 ;; ---- the one reading ------------------------------------------------------------------------------
 
-(define style-states '(focused checked disabled pressed))
+(define style-states '(focused checked disabled pressed invalid))
 (define (sorted-states ss) (sort (remove-duplicates ss) symbol<?))
 
 (define (element-semantics el)

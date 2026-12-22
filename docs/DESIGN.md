@@ -506,14 +506,28 @@ them. Names follow the glossary adopted 2026-12-20.
 | `tooltip` | `tooltip.rkt` | the root's tooltip box (layer 2, so the root can make one) |
 
 `slider` and `progress` are in the glossary and not built. Controls: checkbox, radio, switch and label
-(`controls/simple.rkt`), icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
+(`controls/simple.rkt`), record form, icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
 (`controls/data-view.rkt`, `controls/place-view.rkt`; section 11, C3).
 
 Data views read protocols that hold no view state. `item-source.rkt` (`list-source`, `tree-source`) is a struct of
 closures whose rows are strings; `grid-source.rkt` gives cells, labels, kinds and editability, and immutable
 `grid-selection` and `cell-edit` values the view reports. Planned: item sources as a `racket/generic` protocol with
-change events and a row view function, so a row can hold any element (#137); rows of varying height (#138);
-`#:format`, `#:parse` and `#:validate` on `text-field` and a `record-form` helper (#139).
+change events and a row view function, so a row can hold any element (#137); rows of varying height (#138).
+
+### Forms without two-way binding (#139)
+
+A `text-field` holds a value of any kind: `#:format` gives a value's text, `#:parse` a text's value or `(invalid message)`,
+and `#:validate` says what is wrong with a value, or `#f`. The value goes one way, from the application to the field, and
+`on-change` reports only values that parse and pass, so an application's state is never half typed.
+
+- The field remembers which value its text stands for. The text stays as typed for as long as that is its value; another
+  value from outside replaces it, and leaving the field turns it into the value's own text without reporting anything.
+- A wrong text is not called wrong while it is first typed. The problem shows when the field is left or Enter is pressed, or by
+  `text-field-check!`, and goes at the keystroke that puts it right. Showing means the state `'invalid` for the theme,
+  `on-problem`, and AccessKit's `invalid` and `description` (`accessibilityHelp` on macOS).
+- `record-form` (`controls/record-form.rkt`) is a list of fields over an immutable record: a label, a getter, a functional
+  setter and an entry that makes the control. `record-field` writes getter and setter with `struct-copy`. It reports a whole new
+  record. A new kind of entry is a `form-entry`, a function, so the form knows no list of control types.
 
 ## 9. Hosts
 

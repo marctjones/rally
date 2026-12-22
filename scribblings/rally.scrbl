@@ -11,7 +11,7 @@
                      (except-in rally/rally-text/main text?) rally/text-layout rally/pango-text rally/elements/scroll-area rally/elements/split-pane
                      rally/elements/popup rally/elements/list-view rally/elements/signal-view
                      rally/controls/simple rally/controls/choice rally/controls/menu
-                     rally/controls/icon-button rally/controls/toolbar rally/controls/tabs
+                     rally/controls/icon-button rally/controls/toolbar rally/controls/tabs rally/controls/record-form
                      rally/controls/tree rally/grid-source rally/elements/grid-view rally/controls/data-grid
                      rally/menu-bar rally/elements/menu-strip
                      rally/dock-layout rally/elements/dock
@@ -25,7 +25,7 @@
                rally/element rally/subscribe rally/controls/task-view rally/semantics
                rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/layout
                rally/elements/list-view rally/item-source rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
-               rally/controls/simple rally/host/headless rally/theme/default rally/root
+               rally/controls/simple rally/controls/record-form rally/host/headless rally/theme/default rally/root
                rally/grid-source rally/elements/grid-view rally/controls/data-grid rally/elements/text-field
                rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow (except-in rally/text-lib text?)
                rally/menu-bar rally/elements/menu-strip
@@ -1102,16 +1102,49 @@ no @racket[#:name].}
 
 @subsection{Text fields}
 @defmodule[rally/elements/text-field]
-@constructor-entry[(rally/elements/text-field text-field) #:content (value) ([value (or/c string? signal?) ""])
+@constructor-entry[(rally/elements/text-field text-field) #:content (value) ([value any/c ""])
                    element?]{One line of editable text, with selection, the clipboard, undo and inline input
 methods. Each edit is reported to @racket[on-change]; given a signal, the field shows the signal,
 so the caller stores what is typed. With @racket[#:line-breaks 'keep] it keeps line breaks and tabs
-that are pasted or set, drawn as symbols (@racket[line-break-symbols]); by default they become spaces.}
+that are pasted or set, drawn as symbols (@racket[line-break-symbols]); by default they become spaces.
+
+A field can hold a value that is not text. @racket[#:format] gives a value's text, and @racket[#:parse] a text's value, or
+an @racket[invalid] when it is none. @racket[#:validate] says what is wrong with a value, or @racket[#f]. Then
+@racket[value], @racket[#:on-change] and @racket[#:on-enter] are about values, and only right ones are reported. What is typed
+stays as typed while the value is the one it stands for, and becomes the value's own text when the field is left.
+
+A wrong text is not called wrong while it is being typed. The problem shows when the field is left or Return is pressed: the
+field is in the state @racket['invalid], which the theme draws, assistive technology hears why, and @racket[#:on-problem] gets
+the message, for the application to show beside it. It gets @racket[#f] as soon as the text is right.
+@racket[record-form] does this for a whole record.}
 @deftogether[(@defproc[(text-field? [v any/c]) boolean?] @defthing[text-field-type element-type?]
-              @defproc[(text-field-value [f text-field?]) string?]
-              @defproc[(set-text-field-value! [f text-field?] [value string?]) any]
-              @defproc[(text-field-select-all! [f text-field?]) any])]{What is typed in the field now. Setting it moves the
-caret to the end and does not call @racket[#:on-change].}
+              @defproc[(text-field-value [f text-field?]) any/c]
+              @defproc[(text-field-text [f text-field?]) string?]
+              @defproc[(set-text-field-value! [f text-field?] [value any/c]) any]
+              @defproc[(text-field-reset! [f text-field?]) any]
+              @defproc[(text-field-select-all! [f text-field?]) any])]{The field's value and what is typed in it now. They
+are the same in a plain field; in one that parses, the value is the last right one. Setting the value shows its text with the
+caret at the end, and does not call @racket[#:on-change]. A field that follows a signal no longer does then, so set the signal
+instead; @racket[text-field-reset!] puts back the text of the value the field has, and leaves the signal.}
+@deftogether[(@defproc[(text-field-problem [f text-field?]) (or/c #f string?)]
+              @defproc[(text-field-check! [f text-field?]) (or/c #f string?)])]{What the field shows to be wrong, and the same
+after checking what is typed now, for a dialog's OK button.}
+@defstruct*[invalid ([message string?]) #:transparent]{What a @racket[#:parse] answers for a text that is no value.}
+@defproc[(parse-with [proc (-> string? any/c)] [message string?]) (-> string? any/c)]{A @racket[#:parse] from a procedure
+that answers @racket[#f] for a text it cannot read.}
+
+@examples[#:eval ev
+(define heard '())
+(define port
+  (text-field 80 #:format number->string #:parse (parse-with string->number "Enter a number")
+              #:validate (lambda (n) (and (not (<= 1 n 65535)) "Between 1 and 65535"))
+              #:on-change (lambda (n) (set! heard (cons n heard)))))
+(define h (make-headless (column port) #:theme light-theme))
+(root-focus! (headless-root h) port)
+(for ([c "80x"]) (headless-key! h c))
+heard
+(list (text-field-text port) (text-field-value port))
+(text-field-check! port)]
 @defproc[(line-break-symbols [s string?]) string?]{@racket[s] with each line break and tab as a
 symbol, one character for one, so a position in @racket[s] is a position in what is drawn.}
 @defproc[(text-input-key [state any/c] [e key-event?] [#:line-breaks line-breaks (or/c 'space 'keep) 'space])
@@ -2173,6 +2206,51 @@ which is what takes the focus.}
 and then enters it; Left closes it and then climbs.}
 
 @defproc[(tree? [v any/c]) boolean?]{}
+
+@subsection{Forms over a record}
+@defmodule[rally/controls/record-form]
+A settings dialog is a list of fields over one immutable value. Each field is a label and a control for a part of the record.
+@constructor-entry[(rally/controls/record-form record-form) ([fields (listof form-field?)] [record any/c])
+                   element?]{Two columns, labels and controls. It shows @racket[record], or a signal of one, and gives
+@racket[#:on-change] the whole new record that a change makes. Given a signal, the caller stores it. What is wrong with a field
+shows below it, when @racket[text-field] says so.}
+@defform[(record-field struct-id field-id label-expr maybe-entry) #:grammar ([maybe-entry (code:line) entry-expr])]{A
+@racket[form-field] for a field of a struct, changed with @racket[struct-copy]. Its key is @racket['field-id].}
+@defproc[(form-field [label string?] [get (-> any/c any/c)] [set (-> any/c any/c any/c)] [entry form-entry? (text-entry)]
+                     [#:key key any/c label]) form-field?]{A field of any value: @racket[get] reads its part of the record, and
+@racket[set] takes the record and a new part, and returns a new record.}
+@defproc[(form-field? [v any/c]) boolean?]{}
+@deftogether[(@defproc[(text-entry [#:format format (-> any/c string?)] [#:parse parse (-> string? any/c)]
+                                   [#:validate validate (-> any/c (or/c #f string?))] [#:placeholder placeholder string? ""]) form-entry?]
+              @defproc[(check-entry) form-entry?]
+              @defproc[(choice-entry [options (listof any/c)] [#:label label (-> any/c string?) (lambda (v) (format "~a" v))])
+                       form-entry?])]{The controls for a field: a @racket[text-field], a
+@racket[checkbox], or a @racket[choice] of @racket[options], where the field's value is one of them.}
+@defstruct*[form-entry ([make (-> signal? string? (-> any/c any) (-> (or/c #f string?) any) element?)] [labels-itself? boolean?])]{An
+entry of an application's own. @racket[make] gets a signal of the field's value, the label, a procedure to report a new value
+with, and one to say what is wrong. When it @racket[labels-itself?], as a checkbox does, the form shows no label beside it.}
+@defproc[(record-form? [v any/c]) boolean?]{}
+@defproc[(record-form-control [form record-form?] [key any/c]) (or/c #f element?)]{The control of the field with that key.}
+@defproc[(record-form-check! [form record-form?]) (listof (cons/c string? string?))]{Shows what is wrong with each field and
+gives the first wrong one the focus. The result has each one's label and message; it is empty when the form is right.}
+@defproc[(record-form-reset! [form record-form?]) any]{Puts back the text of the value each field has, for a Cancel or Clear
+button, since a wrong text is in no record.}
+
+@examples[#:eval ev
+(struct server (name port secure?) #:transparent)
+(define current (signal (server "main" 80 #f)))
+(define form
+  (record-form (list (record-field server name "Name")
+                     (record-field server port "Port"
+                                   (text-entry #:format number->string #:parse (parse-with string->number "Enter a number")))
+                     (record-field server secure? "Encrypt" (check-entry)))
+               current #:on-change (lambda (new) (signal-set! current new))))
+(define h (make-headless form #:width 320 #:height 160 #:theme light-theme))
+(root-focus! (headless-root h) (record-form-control form 'port))
+(for ([c "80"]) (headless-key! h c))
+(signal-ref current)
+(headless-key! h #\x)
+(record-form-check! form)]
 
 @subsection{Data grids}
 @defmodule[rally/controls/data-grid]

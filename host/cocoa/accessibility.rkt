@@ -269,6 +269,8 @@
       (guarded "AXGroup" (let ([n (node-of self)]) (if n (role-of n) "AXGroup")))]
   [-a _NSString (accessibilityLabel)
       (guarded "" (let ([n (node-of self)]) (or (and n (accessibility-node-name n)) "")))]
+  [-a _NSString (accessibilityHelp)   ; what is wrong with a field
+      (guarded "" (let* ([n (node-of self)] [d (and n (assq 'description (accessibility-node-extras n)))]) (if d (cdr d) "")))]
   [-a _id (accessibilityValue)
       (guarded #f
         (define n (node-of self))

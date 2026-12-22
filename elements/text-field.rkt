@@ -8,6 +8,17 @@
 ;;               #:on-enter (lambda (el s) ...))
 ;;   (text-field-value el)   (set-text-field-value! el s)   (text-field-select-all! el)
 ;;
+;; A field of something other than text (rally #139): #:format gives a value's text, #:parse a text's value or
+;; (invalid message), and #:validate what is wrong with a value, a message or #f. #:value, on-change and on-enter are
+;; then about values, and on-change hears only of right ones.
+;;
+;;   (text-field port #:format number->string #:parse (parse-with string->number "Enter a number")
+;;               #:validate (lambda (n) (and (not (<= 1 n 65535)) "Between 1 and 65535")) #:on-change ...)
+;;
+;; What is typed stays as typed, "1." too, for as long as the value is the one it stands for. A wrong text is not
+;; called wrong while it is being typed: the problem shows (the state 'invalid, on-problem, and to assistive technology)
+;; when the field is left or Enter is pressed, or by text-field-check!, and goes as soon as the text is right.
+;;
 ;; Keys: typing, Backspace and Delete (with Alt, by word), Left and Right (as drawn or in reading order,
 ;; text-layout.rkt's current-caret-order; with Alt, by word; with Shift, extending), Home and End, the shortcut modifier (Command on macOS, Control elsewhere) with
 ;; A, C, X, V, Z and Shift-Z. Enter calls on-enter. The pointer places the caret; a drag selects.
@@ -22,9 +33,15 @@
          (only-in "../text-lib.rkt" grapheme-next grapheme-previous)
          (only-in "../action.rkt" edit/c) (only-in "../look.rkt" focus-margin box-pad-x text-pad-y)
          "../controls/base.rkt")
-(provide text-field text-field-type text-field?
-         (contract-out [text-field-value (-> text-field? string?)]
-                       [set-text-field-value! (-> text-field? string? any)]
+(provide (rename-out [make-text-field text-field]) text-field-type text-field?
+         (contract-out [text-field-value (-> text-field? any/c)]
+                       [text-field-text (-> text-field? string?)]
+                       [set-text-field-value! (-> text-field? any/c any)]
+                       [text-field-reset! (-> text-field? any)]
+                       [text-field-problem (-> text-field? (or/c #f string?))]
+                       [text-field-check! (-> text-field? (or/c #f string?))]
+                       [struct invalid ([message string?])]
+                       [parse-with (-> (-> string? any/c) string? (-> string? any/c))]
                        [text-field-select-all! (-> text-field? any)]
                        [draw-text-input*
                         (->* (gfx? real? real? string? (or/c #f (>=/c 0)) exact-nonnegative-integer? exact-nonnegative-integer?
@@ -148,20 +165,70 @@
 
 ;; ---- the element ----------------------------------------------------------------------------------
 
-;; The editing state, kept with the element. A 'value set from outside (one the state does not
-;; already hold) starts a new state; typing keeps 'value in step, so its own changes never do.
+;; What #:parse answers for a text that is no value, and why.
+(struct invalid (message) #:transparent)
+;; A #:parse from a procedure that answers #f for a text it cannot read, as string->number does.
+(define ((parse-with proc message) s) (or (proc s) (invalid message)))
+
+;; A value's text.
+(define (text-of el v)
+  (define fmt (property el 'format))
+  (cond [fmt (fmt v)]
+        [(string? v) v]
+        [else (raise-arguments-error 'text-field "a value that is not a string needs #:format" "value" v)]))
+;; A text's value, or an `invalid`.
+(define (read-value el s)
+  (define parse (property el 'parse)) (define validate (property el 'validate))
+  (define v (if parse (parse s) s))
+  (define problem (and validate (not (invalid? v)) (validate v)))
+  (if problem (invalid problem) v))
+
+;; The editing state, kept with the element, and under 'for the value it was made for or last stood for. Another
+;; 'value, set from outside, starts a new state; typing keeps the two in step, so its own changes never do.
 (define (state el)
   (define v (property el 'value))
-  (define st (hash-ref (element-data el) 'state #f))
-  (cond [(and st (equal? v (field-text st))) st]
-        [else (define new (make-field-state v #:line-breaks (property el 'line-breaks)))
-              (hash-set! (element-data el) 'state new)
-              (hash-remove! (element-data el) 'scroll)
+  (define d (element-data el))
+  (define st (hash-ref d 'state #f))
+  (cond [(and st (equal? v (hash-ref d 'for))) st]
+        [else (define new (make-field-state (text-of el v) #:line-breaks (property el 'line-breaks)))
+              (hash-set! d 'state new)
+              (hash-set! d 'for v)
+              (for ([k (in-list '(scroll problem edited?))]) (hash-remove! d k))
               new]))
 (define (scroll-of el) (hash-ref (element-data el) 'scroll #f))
 (define (affinity-of el) (hash-ref (element-data el) 'affinity 'after))
-(define (text-field-value el) (field-text (state el)))
-(define (set-text-field-value! el s) (set-property! el 'value s))
+(define (text-field-text el) (field-text (state el)))
+(define (text-field-value el) (property el 'value))
+(define (set-text-field-value! el v)
+  (text-of el v)   ; one with no text is refused before it is the value
+  (set-property! el 'value v)
+  (text-field-reset! el))
+;; Puts back the text of the value the field has, in place of what was typed. A field that follows a signal still does.
+(define (text-field-reset! el)
+  (unless (string=? (text-of el (property el 'value)) (text-field-text el))
+    (hash-remove! (element-data el) 'state)
+    (invalidate! el '(paint accessibility)))
+  (set-problem! el #f))
+
+;; What is shown to be wrong with the text, or #f.
+(define (text-field-problem el) (state el) (hash-ref (element-data el) 'problem #f))
+(define (set-problem! el message)
+  (unless (equal? message (text-field-problem el))
+    (if message (hash-set! (element-data el) 'problem message) (hash-remove! (element-data el) 'problem))
+    (invalidate! el '(style paint accessibility))
+    (run-callback! el 'on-problem message)))
+;; Shows what is wrong with the text now, and answers it.
+(define (text-field-check! el)
+  (define v (read-value el (text-field-text el)))
+  (set-problem! el (and (invalid? v) (invalid-message v)))
+  (text-field-problem el))
+;; The field was left: a text that was typed in is checked, and a right one becomes its value's own text.
+(define (settle! el)
+  (define st (state el))
+  (when (and (hash-ref (element-data el) 'edited? #f) (not (text-field-check! el)) (property el 'format))
+    (define s (text-of el (property el 'value)))
+    (unless (string=? s (field-text st))
+      (hash-set! (element-data el) 'state (field-insert (field-select-all st) s #:line-breaks (property el 'line-breaks))))))
 ;; Selects the whole text, as Tab into a field does on macOS: a program that hands the field the
 ;; keyboard (a find bar opening over a query) selects what is there so typing replaces it.
 (define (text-field-select-all! el) (update! el (field-select-all (state el))))
@@ -180,8 +247,17 @@
              (text-input-scroll (shown-text (field-text new)) (font el) (scroll-of el) (field-caret new) (inner-w el) affinity))
   (invalidate! el '(paint accessibility))
   (unless (string=? (field-text new) (field-text old))
-    (set-uncontrolled! el 'value (field-text new))
-    (run-callback! el 'on-change (field-text new))))
+    (hash-set! (element-data el) 'edited? #t)
+    (define v (read-value el (field-text new)))
+    (cond
+      ;; not a value yet: the last right one stays, and nothing is said unless something was already wrong
+      [(invalid? v) (when (text-field-problem el) (set-problem! el (invalid-message v)))]
+      [else
+       (set-problem! el #f)
+       (unless (equal? v (property el 'value))
+         (hash-set! (element-data el) 'for v)
+         (set-uncontrolled! el 'value v)
+         (run-callback! el 'on-change v))])))
 
 ;; Puts the caret, or with extend? the selection's end, at the character nearest x.
 (define (place-at! el x extend?)
@@ -228,7 +304,8 @@
 (define (on-key el e)
   (cond
     [(and (eq? (key-event-key e) 'enter) (not (shortcut? e)) (not (mod? e 'control)) (not (mod? e 'meta)))
-     (run-callback! el 'on-enter (field-text (state el))) #t]
+     (unless (text-field-check! el) (run-callback! el 'on-enter (read-value el (text-field-text el))))
+     #t]
     [else
      (define-values (moved side) (text-input-arrow (state el) e (shown-text (field-text (state el))) (font el) (affinity-of el)))
      (define r (or moved (text-input-key (state el) e #:line-breaks (property el 'line-breaks))))
@@ -271,7 +348,8 @@
     [(pointer-move)
      (cond [(has-state? el 'pressed) (place-at! el (event-x e) #t) #t]
            [else #f])]
-    [(blur) (hash-remove! (element-data el) 'scroll) (hash-remove! (element-data el) 'composition)
+    [(blur) (settle! el)
+            (hash-remove! (element-data el) 'scroll) (hash-remove! (element-data el) 'composition)
             (invalidate! el '(paint)) #f]
     [else #f]))
 
@@ -284,6 +362,8 @@
   (define (inside p) (max 0 (min p (string-length (field-text (state el))))))
   (semantics
    #:role 'text-input #:value text #:text text
+   #:states (if (text-field-problem el) '(invalid) '())
+   #:extras (let ([p (text-field-problem el)]) (if p (list (cons 'description p)) '()))
    #:text-runs (lambda ()
                  (define b (element-bounds el))
                  (text-content (list (text-run 0 text (rect 0 0 (rect-w b) (rect-h b)))) (field-anchor st) (field-caret st) (string-length text)))
@@ -305,9 +385,13 @@
 
 (define-element text-field
   #:properties (append look-properties
-                  (properties [value "" paint accessibility #:contract string?] [line-breaks 'space paint #:contract (or/c 'space 'keep)] [placeholder "" paint accessibility #:contract string?] 
-                              [on-change #f #:contract (or/c #f (takes/c (-> string? any)))] 
-                              [on-enter #f #:contract (or/c #f (takes/c (-> string? any)))]))
+                  (properties [value "" style paint accessibility] [line-breaks 'space paint #:contract (or/c 'space 'keep)] [placeholder "" paint accessibility #:contract string?]
+                              [format #f #:contract (or/c #f (takes/c (-> any/c string?)))]
+                              [parse #f #:contract (or/c #f (takes/c (-> string? (or/c any/c invalid?))))]
+                              [validate #f #:contract (or/c #f (takes/c (-> any/c (or/c #f string?))))]
+                              [on-change #f #:contract (or/c #f (takes/c (-> any/c any)))]
+                              [on-enter #f #:contract (or/c #f (takes/c (-> any/c any)))]
+                              [on-problem #f #:contract (or/c #f (takes/c (-> (or/c #f string?) any)))]))
   #:content 'value
   #:intrinsic (lambda (el) (size (+ min-box-width (* 2 box-pad-x) (* 2 focus-margin)) (+ (hash-ref (element-look el) 'control-height) (* 2 focus-margin))))
   #:paint (lambda (el g w h)
@@ -333,7 +417,18 @@
             (hash-set! (element-data el) 'caret-rect caret-rect))
   #:on-event on-event
   #:cursor (lambda (el x y) 'text)
+  #:states (lambda (el) (if (text-field-problem el) '(invalid) '()))
   #:edits (lambda (el) (if (element-enabled? el) (field-edits (state el)) (hasheq)))
   #:focusable? #t
   #:role 'text-input
   #:semantics field-semantics)
+
+;; A value with no text is refused where the field is made, not when it is first drawn.
+(define make-text-field
+  (element-constructor-of 'text-field
+    (make-keyword-procedure
+     (lambda (kws vals . content)
+       (define el (keyword-apply text-field kws vals content))
+       (text-of el (property el 'value))
+       el))
+    text-field-type))

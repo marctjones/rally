@@ -71,6 +71,7 @@
    (element-style [background 'surface border 'stroke-strong foreground 'text radius 'radius-sm]
                   [#:states (hover) border 'text-2]
                   [#:states (focused) border 'stroke-strong]
+                  [#:states (invalid) border 'error]
                   [#:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled]
                   [#:part selection background 'selection foreground 'on-selection]
                   [#:part placeholder foreground 'text-2])

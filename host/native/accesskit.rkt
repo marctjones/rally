@@ -89,7 +89,7 @@
           'tree "tree" 'tree-item "treeItem" 'row "row" 'menu "menu" 'menu-item "menuItem" 'menu-bar "menuBar"
           'menu-item-checkbox "menuItemCheckBox"
           'tab-list "tabList" 'tab "tab" 'tab-panel "tabPanel" 'toolbar "toolbar" 'separator "splitter" 'splitter "splitter"
-          'scroll-area "scrollView" 'combo-box "comboBox" 'group "group" 'generic-container "genericContainer"
+          'scroll-area "scrollView" 'form "form" 'combo-box "comboBox" 'group "group" 'generic-container "genericContainer"
           'window "window" 'slider "slider" 'tooltip "tooltip"
           'grid "grid" 'cell "cell" 'column-header "columnHeader" 'row-header "rowHeader"))
 (define (role->accesskit r) (hash-ref roles r "unknown"))
@@ -182,6 +182,8 @@
                                                [(memq 'checkbox-role states) "false"] [else #f]))
                           (cons 'selected (and (memq 'selected states) #t))
                           (cons 'expanded (cond [(memq 'expanded states) #t] [(memq 'collapsed states) 'false] [else #f]))
+                          (cons 'invalid (and (memq 'invalid states) "true"))
+                          (cons 'description (let ([x (assq 'description extras)]) (and x (cdr x))))
                           (cons 'level (let ([x (assq 'level extras)]) (and x (cdr x))))
                           (cons 'positionInSet (let ([x (assq 'position extras)]) (and x (cdr x))))
                           (cons 'sizeOfSet (let ([x (assq 'set-size extras)]) (and x (cdr x))))
