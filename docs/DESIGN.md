@@ -778,6 +778,13 @@ or after a row, the list trying the likeliest place first and the others when th
 serves a list that is put in order (no drop on a row) and a tree of folders (only on a row). The list draws the
 line or the frame and opens a closed branch a drag rests on. It moves no data itself: the drop handler changes
 the items, and the list follows as for any change.
+
+A grid (#278) has the same division with two properties of its own, since its rows are positions and not items: `row-drop` is
+not reused. `#:drag-cells` is asked what a drag takes with it, `#:drop-cells` (a `grid-drop`) where one may go. A press
+that moves in a grid selects, so a drag begins on the selected range's edge, or on the heading of rows or columns that are
+selected whole. Such a press is held until it moves; let go, it is the click it would have been. A place is `(cell r c)`,
+`(before-row r)` or `(before-column c)`; one number for each gap, up to one past the last. `grid-source` has no part in it.
+
 `grid-source.rkt` gives cells, labels, kinds and editability, and immutable
 `grid-selection` and `cell-edit` values the view reports. A source says when its data changed as items do: its
 `#:revision` is a signal a grid follows while it is in a window, and `items-grid-source` puts any items under a
