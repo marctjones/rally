@@ -92,7 +92,8 @@
                   (type! hl "zz")
                   (expect "none" (said el 'count) "0 rows"))))
         #:gaps (list (gap 138 "Rows of different heights") (gap 137 "Rows made of any elements") (gap 153 "Rows that arrive over time")
-                     (gap 199 "The last row, when partly shown, is drawn past the list's edge"))))
+                     (gap 199 "The last row, when partly shown, is drawn past the list's edge")
+                     (gap 191 "The ends of a scroll bar darken as it moves"))))
 
 ;; ---- trees ------------------------------------------------------------------------------------------
 

@@ -12,10 +12,12 @@
          "../action.rkt" "../element.rkt" "../item-source.rkt" "../layout.rkt" "../menu-bar.rkt" "../root.rkt" "../signal.rkt" "../theme.rkt"
          "../theme/default.rkt" "../controls/choice.rkt" "../controls/simple.rkt" "../controls/tabs.rkt" "../elements/list-view.rkt" "../elements/signal-view.rkt"
          "../host/headless.rkt"
-         "gallery/page.rkt" "gallery/data.rkt" "gallery/forms.rkt" "gallery/looks.rkt")
+         "gallery/page.rkt" "gallery/data.rkt" "gallery/forms.rkt" "gallery/looks.rkt" "gallery/menus.rkt" "gallery/panels.rkt" "gallery/text.rkt" "gallery/described.rkt")
 (provide
  (contract-out
   [gallery-pages (listof page?)]
+  [general-gaps (listof gap?)]
+  [all-gaps (-> (listof page?) (listof gap?))]
   [make-gallery (->* () (#:pages (listof page?)) gallery?)]
   [gallery? (-> any/c boolean?)]
   [gallery-view (-> gallery? element?)]
@@ -31,7 +33,18 @@
   [gallery-status (-> gallery? string?)]
   [report (->* ((listof page?)) (output-port?) boolean?)]))
 
-(define gallery-pages (append data-pages form-pages look-pages))
+(define gallery-pages (append data-pages form-pages menu-pages panel-pages text-pages look-pages described-pages))
+
+;; What is missing that belongs to no one page. tools/gallery-gaps.rkt compares these and the pages' with the issues.
+(define general-gaps
+  (list (gap 16 "Dragging things between views and to other applications") (gap 21 "Animation and shadows")
+        (gap 39 "The system's accent colour, followed as it changes") (gap 41 "The system's own fonts and text size")
+        (gap 74 "Frames in step with the display, on the Mac") (gap 101 "Frames in step with the display, on Windows")
+        (gap 64 "The pointer's shape on Linux, still to be tried") (gap 60 "Details of keys and pointers on Linux")
+        (gap 58 "Sharp text on Linux at scales such as 125%") (gap 100 "On Windows, other work stops while a file dialog is open")
+        (gap 104 "On Windows, other work stops while a window is resized") (gap 15 "An inspector, and themes that reload as they are edited")))
+;; The general ones and the pages', each issue once.
+(define (all-gaps pages) (remove-duplicates (append general-gaps (append-map page-gaps pages)) #:key gap-issue))
 
 ;; what the gallery needs of the window it is in
 (struct place (root frame! soon appearance))
@@ -170,25 +183,27 @@
                     (button #:key 'measure-all #:action (gallery-action g 'measure-all) #:visible? (signal-map not on-page?))
                     (text (gallery-status* g) #:key 'status #:live 'polite #:grow 1))
                shown
-               (details g on-page?))))
+               (details g))))
 
 ;; Under a page: its checks and what is missing.
-(define (details g on-page?)
-  (define (rows f) (signal-map (lambda (id rs) (define p (page-of g id)) (if p (f p (hash-ref rs id #f)) '())) (gallery-current* g) (gallery-results* g)))
+(define (details g)
+  (define (rows f on-overview) (signal-map (lambda (id rs) (define p (page-of g id)) (if p (f p (hash-ref rs id #f)) (on-overview rs))) (gallery-current* g) (gallery-results* g)))
   (define (table name s label icon empty)
     (list-view #:grow 1 #:name name #:empty empty
                #:source (signal-map (lambda (items) (list-source (range (length items)) #:label (lambda (i) (label (list-ref items i))) #:icon (lambda (i) (icon (list-ref items i)))))
                                     s #:equal? eq?)))
   (define checks
-    (rows (lambda (p rs) (or rs (map (lambda (c) (result (check-what c) 'not-run)) (page-checks p))))))
-  (tabs #:key 'details #:name "About this page" #:min-height 160 #:max-height 160 #:visible? on-page?
+    (rows (lambda (p rs) (or rs (map (lambda (c) (result (check-what c) 'not-run)) (page-checks p))))
+          (lambda (rs) (failures (append* (for/list ([p (in-list (gallery-pages-of g))]) (hash-ref rs (page-id p) '())))))))
+  (tabs #:key 'details #:name "About this page" #:min-height 160 #:max-height 160
+        ;; on the overview: the checks that failed, and all that is missing
         (list (tab "Checks" (lambda ()
                               (table "Checks" checks
                                      (lambda (r) (if (string? (result-failure r)) (string-append (result-what r) ": " (string-replace (result-failure r) "\n" " ")) (result-what r)))
                                      (lambda (r) (case (result-failure r) [(#f) 'checkmark-circle] [(not-run) 'question-circle] [else 'error-circle]))
-                                     "No checks")))
+                                     "No check has failed")))
               (tab "What is missing" (lambda ()
-                                       (table "What is missing" (rows (lambda (p rs) (page-gaps p)))
+                                       (table "What is missing" (rows (lambda (p rs) (page-gaps p)) (lambda (rs) (all-gaps (gallery-pages-of g))))
                                               (lambda (x) (format "~a (Rally issue ~a)" (gap-what x) (gap-issue x))) (lambda (x) 'warning) "Nothing known"))))))
 
 (define (overview g)
@@ -243,6 +258,7 @@
 
 ;; Checks and times every page off screen and writes what it finds. Returns whether every check passed.
 (define (report pages [out (current-output-port)])
+  (define ok?
   (for/fold ([ok? #t]) ([p (in-list pages)])
     (define rs (run-checks p))
     (define-values (hl el) (open-offscreen p))
@@ -251,8 +267,10 @@
     (fprintf out "~a: ~a\n" (page-title p) (passed-text rs))
     (for ([r (in-list (failures rs))]) (fprintf out "  FAILS ~a\n    ~a\n" (result-what r) (result-failure r)))
     (fprintf out "  ~a\n" (speed-text p s))
-    (for ([x (in-list (page-gaps p))]) (fprintf out "  missing: ~a (#~a)\n" (gap-what x) (gap-issue x)))
     (and ok? (null? (failures rs)))))
+  (fprintf out "Missing:\n")
+  (for ([x (in-list (all-gaps pages))]) (fprintf out "  ~a (#~a)\n" (gap-what x) (gap-issue x)))
+  ok?)
 
 (module+ main
   (require racket/cmdline "../host/window.rkt")
