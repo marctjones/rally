@@ -3471,6 +3471,7 @@ layout or input, is defined with @racket[define-element]; do that when no compos
                             (code:line #:paint-over (el g w h . -> . any))
                             (code:line #:outline (lambda (el w h) rect))
                             (code:line #:overflow (lambda (el) distance))
+                            (code:line #:pans (lambda (el) axes))
                             (code:line #:style-names (declared ...))])]{
 Defines the constructor @racket[name], the predicate @racketidfont{name?} and the descriptor
 @racketidfont{name-type}. An element that shows text or rows must give @racket[#:semantics].
@@ -3494,6 +3495,10 @@ outside the tree), the code that changes that must call @racket[invalidate!] on 
 @racket[#:min-content] is for an element that can be narrower than its natural width, as a text that wraps is: the
 narrowest it can be without cutting anything, or @racket[#f]. A panel passes its children's up. See
 @racket[min-content-width].
+
+@racket[#:pans] gives the ways in which a finger scrolls the element now, a list of @racket['x] and @racket['y]. The scroll
+comes as @racket[wheel-event]s with a phase, as a touchpad's does. A finger that moves another way is a press, and its moves go
+to what is under it.
 
 @racket[#:cursor] gives the pointer's shape at a point, a @racket[cursor/c], or @racket[#f] to leave it to the container.
 While the element is pressed it is asked wherever the pointer has got to.
@@ -4813,13 +4818,19 @@ out what changed and paints it. Returns what was painted, so an empty list says 
               @defproc[(headless-right-click! [h headless?] [x real?] [y real?]
                        [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) (listof rect?)]
               @defproc[(headless-move! [h headless?] [x real?] [y real?]
-                       [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) (listof rect?)]
+                       [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
+                       [#:device device (or/c 'mouse 'touch 'pen) 'mouse]
+                       [#:id id exact-nonnegative-integer? 0]) (listof rect?)]
               @defproc[(headless-down! [h headless?] [x real?] [y real?]
-                       [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) (listof rect?)]
+                       [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
+                       [#:device device (or/c 'mouse 'touch 'pen) 'mouse]
+                       [#:id id exact-nonnegative-integer? 0]) (listof rect?)]
               @defproc[(headless-up! [h headless?] [x real?] [y real?]
-                       [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) (listof rect?)])]{The pointer at @racket[x],
+                       [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
+                       [#:device device (or/c 'mouse 'touch 'pen) 'mouse]
+                       [#:id id exact-nonnegative-integer? 0]) (listof rect?)])]{The pointer at @racket[x],
 @racket[y], and then a frame. A click is a move, a press and a release. @racket[mods] are the keys held meanwhile, such as
-@racket['(shift)].}
+@racket['(shift)]. A finger is a @racket[device] of @racket['touch], and each one that is down has an @racket[id] of its own.}
 @defproc[(headless-key! [h headless?] [key key/c]
                         [#:mods mods (listof symbol?) '()])
          any]{A key pressed and released, and then a frame.}

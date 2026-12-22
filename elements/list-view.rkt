@@ -1443,6 +1443,7 @@
   #:drag drag-at
   #:drop drop-of
   #:on-event on-event
+  #:pans (lambda (el) (if (and (not (measured? el)) (seen el)) '(y) '()))
   #:focusable? #t
   #:repaint-boundary? #t   ; the first and the last row may show in part
   #:role 'list

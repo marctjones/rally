@@ -215,4 +215,7 @@
   #:layout scroll-layout
   #:paint scroll-paint
   #:on-event on-event
+  #:pans (lambda (el)
+           (append (if (positive? (max-offset el)) '(y) '())
+                   (if (and (eq? (property el 'scroll) 'both) (positive? (max-offset-x el))) '(x) '())))
   #:role 'scroll-area)
