@@ -11,7 +11,7 @@
                      (except-in rally/rally-text/main text?) rally/text-layout rally/pango-text rally/elements/scroll-area rally/elements/split-pane rally/elements/slider rally/elements/progress
                      rally/elements/popup rally/elements/list-view rally/elements/signal-view
                      rally/controls/simple rally/controls/choice rally/controls/menu
-                     rally/controls/icon-button rally/controls/toolbar rally/controls/tabs rally/controls/record-form rally/controls/number-field rally/elements/stepper rally/behavior
+                     rally/controls/icon-button rally/controls/toolbar rally/controls/tabs rally/controls/record-form rally/controls/number-field rally/controls/combo-box rally/elements/stepper rally/behavior
                      rally/controls/tree rally/grid-source rally/elements/grid-view rally/controls/data-grid
                      rally/menu-bar rally/elements/menu-strip
                      rally/dock-layout rally/elements/dock
@@ -25,7 +25,7 @@
                rally/element rally/subscribe rally/controls/task-view rally/semantics
                rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/layout
                rally/elements/list-view rally/item-source rally/items rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
-               rally/controls/simple rally/controls/record-form rally/controls/number-field rally/behavior rally/host/headless rally/theme/default rally/root
+               rally/controls/simple rally/controls/record-form rally/controls/number-field rally/controls/combo-box rally/behavior rally/host/headless rally/theme/default rally/root
                rally/grid-source rally/elements/grid-view rally/controls/data-grid rally/elements/text-field
                rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow (except-in rally/text-lib text?)
                rally/menu-bar rally/elements/menu-strip
@@ -284,7 +284,7 @@ layout or input, is defined with @racket[define-element]; do that when no compos
                             (code:line #:on-event (el event . -> . boolean))
                             (code:line #:focusable? boolean-or-proc) (code:line #:states (el . -> . symbols))
                             (code:line #:role symbol) (code:line #:semantics (el . -> . semantics))
-                            (code:line #:rows (el . -> . vnodes)) (code:line #:active-row (el . -> . key))
+                            (code:line #:rows (el . -> . vnodes)) (code:line #:active-row (el . -> . key-or-focus-in))
                             (code:line #:merge-children? #t) (code:line #:exclude-children? #t)
                             (code:line #:out-of-flow? #t)
                             (code:line #:relayout-boundary? #t) (code:line #:repaint-boundary? #t)
@@ -298,6 +298,10 @@ Defines the constructor @racket[name], the predicate @racketidfont{name?} and th
 @racket[#:merge-children?] folds the children into this element for assistive technology, as a
 button's label is part of the button. @racket[#:exclude-children?] leaves them out, as decoration.
 @racket[#:out-of-flow?] gives the element no room in its panel, as for a popup.
+@racket[#:active-row] is the key of the row that has the focus when the element has it, or @racket[#f]; a @racket[focus-in]
+names another element instead, whose active row it is.
+@defstruct*[focus-in ([element element?])]{For @racket[#:active-row]: the keys move a row of @racket[element], as those of a
+field do in the list of its suggestions.}
 
 Rally keeps what a @racket[#:paint] procedure drew and draws that again for as long as the element is
 unchanged, so the procedure does not run each time the element's part of the window is repainted. It runs
@@ -1102,7 +1106,8 @@ new state through @racket[on-change]; given a signal for @racket[checked?] it sh
 so the caller stores the change. @racket[action] runs on every activation. Given an @tech{action},
 the button takes its title when it has no other content, and is enabled when the action is. A standard editing command
 (@racket[action]'s @racket[#:edit]) goes first to the element with the focus. A press on the button takes the focus there
-unless @racket[focus-on-press?] is @racket[#f]. A button that opens a menu says so to assistive technology with
+unless @racket[focus-on-press?] is @racket[#f]. With @racket[tab-stop?] @racket[#f] the button never has the focus, for one whose
+work the keys do elsewhere, such as the arrow of a @racket[combo-box]. A button that opens a menu says so to assistive technology with
 @racket[has-popup?], and with @racket[expanded?] whether the menu is open.}
 
 @deftogether[(@defproc[(button? [v any/c]) boolean?] @defthing[button-type element-type?])]{A @racket[checkbox] and an
@@ -1131,7 +1136,11 @@ the message, for the application to show beside it. It gets @racket[#f] as soon 
 @racket[record-form] does this for a whole record.
 
 With @racket[#:on-step], Up and Down call it with 1 and -1, and Page Up and Page Down with 10 and -10, instead of moving the
-caret; assistive technology can step the field too, and is told its @racket[#:range]. @racket[number-field] is such a field.}
+caret; assistive technology can step the field too, and is told its @racket[#:range]. @racket[number-field] is such a field.
+
+@racket[#:on-edit] gets the text after each edit, whether or not it is right. @racket[#:suggestions] is a @racket[list-view] that is
+the content of a @racket[popup] of the kind @racket['suggestions]: while it is open Up, Down and the paging keys move in it,
+Return activates its row, and assistive technology follows that row. @racket[combo-box] is such a field.}
 @deftogether[(@defproc[(text-field? [v any/c]) boolean?] @defthing[text-field-type element-type?]
               @defproc[(text-field-value [f text-field?]) any/c]
               @defproc[(text-field-text [f text-field?]) string?]
@@ -1783,8 +1792,13 @@ for @racket[inputs].}
                    element?]{Shows @racket[content] above the window, beside the popup's parent (or beside
 @racket[anchor], a rectangle in the parent's coordinates, such as a menu bar's title), while
 @racket[open?] is true. It takes no room in its parent. A click outside or Escape calls
-@racket[on-dismiss]; the caller closes it by changing @racket[open?]. When it opens, the focus goes to @racket[content], or
-to the first element in it that can take it, and back when it closes.}
+@racket[on-dismiss]; the caller closes it by changing @racket[open?].
+
+@racket[kind] says what it does with the focus and the pointer. For @racket['menu], as it is at first, the focus goes to
+@racket[content], or to the first element in it that can take it, and back when it closes, and a press outside does no more than
+close it. @racket['suggestions] leaves the focus where it is: a press in it works, and a press elsewhere, but for the popup's
+parent, closes it and still does what it does there; so do the wheel and the focus going elsewhere.
+@racket['tooltip] takes neither the focus nor the pointer.}
 @defproc[(popup? [v any/c]) boolean?]{}
 @defproc[(popup-shown? [p popup?]) boolean?]{Whether the popup is on screen now.}
 @defproc[(popup-content [p popup?]) (or/c #f element?)]{}
@@ -2425,6 +2439,39 @@ number's text and back, as the field has them.}
 (headless-key! h 'page-up)
 (signal-ref volume)
 (text->number "0.123" 2)]
+
+@subsection{Combo boxes}
+@defmodule[rally/controls/combo-box]
+@constructor-entry[(rally/controls/combo-box combo-box) ([value (or/c any/c signal?)] [choices (or/c list? signal?)])
+                   element?]{A @racket[text-field] that takes any text, with a list of values to choose from. Typing opens the list
+with those that go with the text, and the focus stays in the field; Up, Down and the button beside the field open all of
+them. In the open list Up and Down move, and Return or a click chooses. Escape, Tab and a press elsewhere close it and leave the text.
+Return with nothing chosen is the field's @racket[#:on-enter].
+
+@racket[#:matches?] says whether a choice goes with what is typed, given both texts; those that start with it come
+first. With @racket[#f] all are shown, as they come. The choices may be a signal, so a
+program can look them up when @racket[#:on-edit] tells it what is typed, and the list opens when they come. A choice is put in as
+if it were typed: @racket[#:on-change] hears of it, and undo takes it back. @racket[#:on-choose] hears only of choices.
+Without its @racket[#:button?] it is a search field with suggestions. It is given every keyword of
+@racket[text-field], so with @racket[#:format] and @racket[#:parse] its values need not be text. For one of a few things and
+no other, use @racket[choice].}
+@deftogether[(@defproc[(combo-box? [v any/c]) boolean?]
+              @defproc[(combo-box-text-field [c combo-box?]) text-field?]
+              @defproc[(combo-box-open? [c combo-box?]) boolean?])]{The field, for its text and the focus, and whether the list is open.}
+@defproc[(has-the-words? [typed string?] [choice string?]) boolean?]{Whether each word of @racket[typed] is somewhere in
+@racket[choice], in either case: what @racket[#:matches?] is at first.}
+
+@examples[#:eval ev
+(define city (signal ""))
+(define c (combo-box city '("Lisbon" "London" "New York") #:on-change (lambda (v) (signal-set! city v))))
+(define h (make-headless (column c) #:theme light-theme))
+(root-focus! (headless-root h) (combo-box-text-field c))
+(headless-key! h #\y)
+(combo-box-open? c)
+(headless-key! h 'down)
+(headless-key! h 'enter)
+(signal-ref city)
+(has-the-words? "yo ne" "New York")]
 
 @subsection{Forms over a record}
 @defmodule[rally/controls/record-form]
@@ -3307,13 +3354,17 @@ disabled. While a button is held it is the pressed element's.}
 @subsubsection{Overlays}
 An overlay is a tree of its own above the window's. @racket[popup], context menus and tooltips are made of them; an application
 uses those.
-@defproc[(root-open-overlay! [r root?] [el element?] [x (or/c #f real?)] [y (or/c #f real?)]
-                             [#:anchor anchor (or/c #f rect?) #f] [#:placement placement symbol? 'below]
-                             [#:modal? modal? boolean? #t] [#:focus focus (or/c #f element?) #f]
-                             [#:on-dismiss on-dismiss (-> any) void] [#:from from (or/c #f element?) #f]) any]{Shows @racket[el] at a point, or beside
-@racket[anchor], as @racket[popup-position] places it. While a modal one is open the pointer and the keys go to it, and a press
-outside it or Escape closes it and calls @racket[on-dismiss]. One that is not modal takes neither.
+@defproc[(root-open-overlay! [r root?] [el element?]
+                             [#:anchor anchor (or/c rect? (-> rect?))] [#:placement placement (or/c 'below 'right 'pointer) 'below]
+                             [#:kind kind overlay-kind/c 'menu] [#:focus focus (or/c #f element?) #f]
+                             [#:on-dismiss on-dismiss (-> any) void] [#:from from (or/c #f element?) #f]) any]{Shows @racket[el] beside
+@racket[anchor], in the window's coordinates, as @racket[popup-position] places it. A procedure is asked in each frame, so what it
+shows follows what it is beside. The @racket[kind] is as for @racket[popup]. When a press outside, Escape or the focus going
+elsewhere closes it, @racket[on-dismiss] is called.
 It has the theme and the direction of @racket[from], the element it opens for.}
+@defthing[overlay-kind/c flat-contract?]{@racket['menu], @racket['suggestions] or @racket['tooltip].}
+@defproc[(root-dismiss-overlay! [r root?] [el element?]) any]{Closes one of any kind as a press outside does, and calls its
+@racket[on-dismiss].}
 @deftogether[(@defproc[(root-close-overlay! [r root?] [el element?]) any]
               @defproc[(root-overlays [r root?]) (listof element?)])]{Closes one, which gives the focus back if it had it, and does
 not call its @racket[on-dismiss]; and those that are open.}

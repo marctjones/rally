@@ -166,9 +166,9 @@
      (hash-set! (element-data el) 'menu-sub (cons i child))
      (invalidate! el '(accessibility))
      (define b (element-absolute-bounds el)) (define row (list-view-row-rect el i))
-     (root-open-overlay! r child #f #f
+     (root-open-overlay! r child
                          #:anchor (rect (+ (rect-x b) (rect-x row)) (+ (rect-y b) (rect-y row)) (rect-w row) (rect-h row))
-                         #:placement 'right #:modal? #t #:from el   ; right to left, it opens to the left
+                         #:placement 'right #:from el   ; right to left, it opens to the left
                          ;; a press outside: the whole chain goes
                          #:on-dismiss (lambda () (hash-remove! (element-data el) 'menu-sub) (close-up! el)))
      child]))
