@@ -502,11 +502,17 @@ where the element was and where it is. Damaged rectangles that touch are joined 
 thumb's strip beside a row stays apart.
 
 Painting through a clip gives the pixels painting without one would, so what is on screen does not depend on which
-rectangles it was painted in (#188, #191). Three rules see to it. An image's surface starts `'aligned`, and a smoothing
+rectangles it was painted in (#188, #191). A few rules see to it. An image's surface starts `'aligned`, and a smoothing
 mode ends with the clip or translation it was set in. Text that a clip cuts is drawn whole on a scratch image and its
 part copied, because Cairo holds a cut line to extents that leave out the letters' faintest pixels on macOS. And
-`root-paint!` lays the ground of each damaged rectangle as it paints it, since two may overlap. What is left is a shade
-in a slanted edge's pixels at the clip, which is how Cairo reckons them.
+`root-paint!` lays the ground of each damaged rectangle as it paints it, since two may overlap. Skia reckons a
+smoothed edge from where the clip's bounds cut the shape, so on pixels in memory `native/rally-skia/src/frame.rs` holds the clip
+itself: it lays it round one drawing at a time, as a region with the bounds of the whole canvas. What is left is a shade in a slanted
+edge's pixels at the clip on Cairo, and 1 of 255 in a pixel, seldom, of a picture that is turned or scaled.
+
+An element that does not clip shows children that its layout put past its edge. `layout.rkt` keeps which those are
+(`overflowing-elements`), and the root counts them where it reckons what an element shows: in its damage, in whether a paint goes
+into it, and in the box its filters are laid on. Damage takes whole pixels, since what is drawn on part of one changes it.
 
 An element draws below its children. A type may also draw above them (`#:paint-over`, #277), for what they must not cover: a
 list's mark of where a drop would go. That is a second list, made by the same run, compared and replayed like the first.
@@ -519,7 +525,8 @@ through `private/display-list.rkt`.
 
 A frame (`frame`, in `private/drawing-backend.rkt`) is what a window, a popup or a picture is drawn on: pixels in memory, or a
 texture on a GPU of a kind that the window backend lists in `frame-kinds` (#372). Cairo makes
-pixels only. The backend's `paint` answers `#f` when a texture is lost, and so does the host's `window-present!`; the driver then
+pixels only. A window of another size needs another frame, and `make-frame` may give that the memory of the one before, so a drag of
+the window's edge does not take memory for all its pixels at each step. The backend's `paint` answers `#f` when a texture is lost, and so does the host's `window-present!`; the driver then
 paints all of it again in memory and goes on there.
 
 On macOS the kind is `metal` (#374). Skia draws on a texture, and `host/cocoa/present.rkt` has the GPU copy the damage into the

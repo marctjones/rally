@@ -18,15 +18,19 @@
   (rs-encode (picture-stored p) (picture-wide p) (picture-high p) (eq? format 'jpeg)))
 
 ;; A frame's pixels are Racket's memory, which stays in its place and goes when the frame's pointer does. It is clear, or white
-;; when nothing can be seen through it.
-(define (make-frame wide high scale transparent? kinds)
+;; when nothing can be seen through it. own: how many bytes that memory has, which may be more than the frame takes.
+(define (make-frame wide high scale transparent? kinds [old #f])
   (or (and (memq 'metal kinds) (make-gpu-frame skia-backend wide high scale transparent?))
-      (make-pixel-frame wide high scale transparent?)))
-(define (make-pixel-frame wide high scale transparent?)
+      (make-pixel-frame wide high scale transparent? old)))
+(define (make-pixel-frame wide high scale transparent? old)
   (define stride (* 4 wide)) (define size (* stride high))
-  (define pixels (malloc size 'atomic-interior))
+  (define there (if (and old (eq? (frame-backend old) skia-backend) (eq? (frame-kind old) 'pixels)) (frame-own old) 0))
+  (define serves? (<= size there (* 2 size)))
+  ;; one that follows another may be followed by a larger one, as when a window's edge is dragged
+  (define room (cond [serves? there] [old (+ size (quotient size 8))] [else size]))
+  (define pixels (if serves? (frame-pointer old) (malloc room 'atomic-interior)))
   (memset pixels (if transparent? 0 255) size)
-  (frame skia-backend wide high scale transparent? 'pixels pixels stride #f))
+  (frame skia-backend wide high scale transparent? 'pixels pixels stride room))
 
 (define (paint f ops clear)
   (define ws (make-words))

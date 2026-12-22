@@ -373,10 +373,10 @@
 ;; w and h are the root's whole points.
 (define (ensure-frame! nw w h s)
   (unless (frame-of? (native-window-frame nw) w h s)
-    (set-native-window-frame! nw (new-frame w h s (backend-frame-kinds (native-window-backend nw))))))
-;; A frame for w x h points, of a kind the backend shows.
-(define (new-frame w h s kinds #:transparent? [transparent? #f])
-  ((drawing-backend-make-frame (current-drawing-backend)) (pixels w s) (pixels h s) s transparent? kinds))
+    (set-native-window-frame! nw (new-frame w h s (backend-frame-kinds (native-window-backend nw)) #:old (native-window-frame nw)))))
+;; A frame for w x h points, of a kind the backend shows. old: one whose memory it may take over; a host copies what it presents.
+(define (new-frame w h s kinds #:transparent? [transparent? #f] #:old [old #f])
+  ((drawing-backend-make-frame (current-drawing-backend)) (pixels w s) (pixels h s) s transparent? kinds old))
 (define (pixels v s) (inexact->exact (ceiling (* s v))))
 (define (frame-of? f w h s) (and f (= (frame-wide f) (pixels w s)) (= (frame-high f) (pixels h s)) (= (frame-scale f) s)))
 ;; Paints damage on f and presents that, by (paint f damage) and (present f damage), which answer #f when the texture f is

@@ -392,7 +392,14 @@
 (define (element-datum el key default)
   (define data (element-data* el))
   (if data (hash-ref data key default) default))
-(define (set-local! el name v) (set-element-locals! el (hash-set (element-locals el) name v)))
+;; Whether el clips decides where all in it shows, past el's edge too, so that is painted again: both what shows before the
+;; change and what shows after it.
+(define (set-local! el name v) (change-locals! el name (hash-set (element-locals el) name v)))
+(define (change-locals! el name locals)
+  (define owner (and (eq? name 'clip-children?) (element-owner (element-root el))))
+  (when owner (owner 'subtree el '(paint)))
+  (set-element-locals! el locals)
+  (when owner (owner 'subtree el '(paint))))
 
 ;; An element's type now: the one it was made of, or what has replaced that since.
 (define (type-of el) (latest (element-type el)))
@@ -618,7 +625,7 @@
   (define p (the-property el name))
   (when (hash-has-key? (element-locals el) name)
     (check-thread! 'clear-property! el)
-    (set-element-locals! el (hash-remove (element-locals el) name))
+    (change-locals! el name (hash-remove (element-locals el) name))
     (changed! el p)))
 
 ;; What a callback property (or a key binding) holds, called through the invoker, exactly once: an
