@@ -3,13 +3,14 @@
 ;; run by tests/rally-gtk-host-test.rkt in a process of its own. Checks that need a tool the machine
 ;; lacks are skipped, and say so:
 ;;   input            xdotool (X11 only): real pointer and key events reach the tree
+;;   drags            xdotool (X11 only): between two windows, and with another process (drag-peer.rkt), both ways
 ;;   another program  xclip (X11 only): a paste from a clipboard owner that is slow to answer
 ;;   accessibility    librally_accesskit built, an AT-SPI bus and python3 with Atspi
 ;;   appearance       python3 with Gio, to stand in for the desktop settings portal
 ;; A missing GTK 4 or display skips everything.
 (require rackunit racket/list racket/string racket/system racket/port racket/file racket/math racket/runtime-path
          (only-in xml read-xml) racket/logging
-         (only-in racket/os getpid)
+         (only-in racket/os getpid) compiler/find-exe "../../drag.rkt"
          "../../host/native/driver.rkt" "../../host/native/placement.rkt" "../../host/native/accesskit.rkt" "../../host/gtk/backend.rkt"
          "../../accessibility.rkt" "../../semantics.rkt" "../../root.rkt" "../../input.rkt" "../../element.rkt" "../../geom.rkt" "../../layout.rkt"
          "../host-contract.rkt" "../../controls/simple.rkt" "../../controls/menu.rkt" "../../elements/scroll-area.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt"
@@ -19,6 +20,7 @@
 (define-runtime-path atspi-text-check "atspi-text-check.py")
 (define-runtime-path atspi-controls-check "atspi-controls-check.py")
 (define-runtime-path fake-portal "fake-settings-portal.py")
+(define-runtime-path drag-peer "drag-peer.rkt")
 
 (define (skip why) (printf "skipped: ~a\n" why))
 (define (run ms)
@@ -168,6 +170,85 @@
         (sh "xdotool search --name 'Open several' windowfocus key Escape") (run 1000)
         (check-false got "multiple-file dialog cancelled")
         (delete-directory/files dir))
+      (test-case "drags between two windows and with another application (#16)"
+        (define heard '())
+        (define (hear! . v) (set! heard (append heard (list v))))
+        (define (heard!) (begin0 heard (set! heard '())))
+        (define pear
+          (text "pear" #:height 60 #:drag (lambda (x y) (drag (drag-data #:text "pear ✓" #:files '("/tmp/pear 1.txt") #:value 'pear)
+                                                              #:preview (text "a pear") #:on-end (lambda (a) (hear! 'ended a))))))
+        (define basket
+          (text "basket" #:height 60
+                #:drop (drop-target #:over drop-event-action
+                                    #:on-drop (lambda (e action)
+                                                (define d (drop-event-data e))
+                                                (hear! action (drag-data-text d) (drag-data-files d) (drag-data-value d))))))
+        (define (open title el) (open-native-window gtk-backend (column #:align 'stretch el) #:title title #:width 200 #:height 60 #:theme light-theme))
+        (define from (open "Rally drag from" pear))
+        (define to (open "Rally drag to" basket))
+        (define-values (peer peer-out peer-in _err)
+          (subprocess #f #f (current-error-port) (find-exe) "-l" "racket/base" "-e" (format "(require (submod (file ~s) main))" (path->string drag-peer))))
+        (define said '())
+        (define reader (thread (lambda () (let loop () (define v (read peer-out)) (unless (eof-object? v) (set! said (append said (list v))) (loop))))))
+        (define (wait-for done?) (for ([_ 100] #:unless (done?)) (run 50)))
+        (define (said!) (begin0 said (set! said '())))
+        (dynamic-wind
+         void
+         (lambda ()
+           (for ([_ 400] #:unless (member '(ready) said)) (run 50))
+           (check-equal? (said!) '((ready)))
+           ;; there is no window manager: they are put side by side, clear of the others
+           (define (wid-of title) (sh "xdotool search --name '~a' | head -1" title))
+           (for ([title '("Rally drag from" "Rally drag to" "Rally drag peer")] [y '(500 600 700)])
+             (sh "xdotool windowmove ~a 600 ~a windowraise ~a" (wid-of title) y (wid-of title)))
+           (run 500)
+           ;; from and to are places on the screen; in steps, with the loop running, as a hand does it
+           (define (drag! x0 y0 x1 y1)
+             (sh "xdotool mousemove ~a ~a" x0 y0) (run 100)
+             (sh "xdotool mousedown 1") (run 100)
+             (for ([i (in-range 1 11)])
+               (define (part a b) (exact-round (+ a (* (/ i 10) (- b a)))))
+               (sh "xdotool mousemove ~a ~a" (part x0 x1) (part y0 y1)) (run 60))
+             (sh "xdotool mousemove ~a ~a" (add1 x1) y1) (run 400)
+             (sh "xdotool mouseup 1") (run 100))
+           (define (ended?) (assq 'ended heard))
+
+           (drag! 650 530 650 630)
+           (wait-for ended?)
+           (check-equal? (heard!) '((move "pear ✓" ("/tmp/pear 1.txt") pear) (ended move)) "to another window, value and all")
+
+           (drag! 650 530 650 790)
+           (wait-for (lambda () (and (ended?) (pair? said))))
+           (check-equal? (said!) '((dropped copy "pear ✓" ("/tmp/pear 1.txt"))) "to another application, a copy")
+           (check-equal? (heard!) '((ended copy)))
+
+           (drag! 650 730 650 630)
+           (wait-for (lambda () (and (pair? heard) (pair? said))))
+           (check-equal? (heard!) '((copy "from the peer ✓" ("/tmp/a b.txt" "/tmp/dïr/#1.txt") #f)) "from another application")
+           (check-equal? (said!) '((ended copy)))
+
+           (drag! 650 530 1000 530)
+           (wait-for ended?)
+           (check-equal? (heard!) '((ended #f)) "let go where nothing takes it")
+
+           (sh "xdotool mousemove 650 530 mousedown 1") (run 100)
+           (for ([x '(660 700 760 850 900)]) (sh "xdotool mousemove ~a 530" x) (run 60))
+           (sh "xdotool key Escape")
+           (wait-for ended?)
+           (sh "xdotool mouseup 1") (run 200)
+           (check-equal? (heard!) '((ended #f)) "Escape gives it up")
+
+           (drag! 650 530 650 630)
+           (wait-for ended?)
+           (check-equal? (length (heard!)) 2 "and the next drag works"))
+         (lambda ()
+           (close-output-port peer-in)
+           (for ([_ 60] #:when (eq? (subprocess-status peer) 'running)) (run 50))
+           (when (eq? (subprocess-status peer) 'running) (subprocess-kill peer #t))
+           (kill-thread reader)
+           (close-input-port peer-out)
+           (native-window-close! from) (native-window-close! to)
+           (run 100))))
       (test-case "Control-C and Control-V copy and paste in a text field and a text view"
         (define from (text-field "from a field"))
         (define to (text-field ""))

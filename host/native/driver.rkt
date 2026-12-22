@@ -330,7 +330,8 @@
           (unless data (root-drag-leave! r))
           (define done
             (and data (root-drop! r (host-drop-x e) (host-drop-y e) data #:actions actions #:mods (host-drop-mods e))))
-          (when (and out (eq? (host-drop-data e) 'own)) (set-outgoing-done! out done))]
+          (when (and out (eq? (host-drop-data e) 'own)) (set-outgoing-done! out done))
+          ((backend-window-answer-drag! (native-window-backend nw)) (native-window-handle nw) done)]
          [(host-focus? e)
           (when (and waits-for (host-focus-in? e)) (native-window-to-front! waits-for))
           (perform (native-window-on-activate nw) (host-focus-in? e))]

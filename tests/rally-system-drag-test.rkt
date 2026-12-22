@@ -68,8 +68,12 @@
   (drag-out!)
   (post! (host-drag-over h1 nx ny 'own both '()))
   (check-equal? (control 'drag-answer h1) 'move)
-  (post! (host-drop h1 nx ny 'own both '()) (host-drag-ended h1 'move))
-  (check-equal? (heard!) '((left) (move "pear" () pear) (end move))))
+  (post! (host-drag-over h1 nx 190 'own both '()))
+  (check-equal? (control 'drag-answer h1) #f)
+  (post! (host-drop h1 nx ny 'own both '()))
+  (check-equal? (control 'drag-answer h1) 'move "the backend hears what the drop did")
+  (post! (host-drag-ended h1 'move))
+  (check-equal? (heard!) '((left) (left) (move "pear" () pear) (end move))))
 
 (test-case "given up, or over a window that closed: the source hears that nothing took it"
   (drag-out!)

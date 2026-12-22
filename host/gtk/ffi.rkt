@@ -156,6 +156,51 @@
 (define-gtk gdk_clipboard_read_text_async (_fun _pointer _pointer _fpointer _intptr -> _void))
 (define-gtk gdk_clipboard_read_text_finish (_fun _pointer _pointer (_ptr io _pointer atomic-interior) -> _pointer))
 
+;; ---- drag and drop (drag.rkt) --------------------------------------------------------------------
+(define-gtk gtk_gesture_is_active (_fun _pointer -> _gboolean))
+(define-gtk gtk_gesture_get_device (_fun _pointer -> _pointer))
+(define-gtk gtk_event_controller_reset (_fun _pointer -> _void))
+(define-gtk gdk_display_get_default_seat (_fun _pointer -> _pointer))
+(define-gtk gdk_seat_get_keyboard (_fun _pointer -> _pointer))
+(define-gtk gdk_device_get_modifier_state (_fun _pointer -> _uint))
+(define-gtk gtk_drop_target_async_new (_fun _pointer _uint -> _pointer))
+(define-gtk gdk_drop_get_actions (_fun _pointer -> _uint))
+(define-gtk gdk_drop_get_drag (_fun _pointer -> _pointer))
+(define-gtk gdk_drop_get_formats (_fun _pointer -> _pointer))
+(define-gtk gdk_drop_status (_fun _pointer _uint _uint -> _void))
+(define-gtk gdk_drop_finish (_fun _pointer _uint -> _void))
+(define-gtk gdk_drop_read_value_async (_fun _pointer _size _int _pointer _fpointer _intptr -> _void))
+(define-gtk gdk_drop_read_value_finish (_fun _pointer _pointer (_ptr io _pointer atomic-interior) -> _pointer))
+(define-gtk gdk_content_formats_ref (_fun _pointer -> _pointer))
+(define-gtk gdk_content_formats_unref (_fun _pointer -> _void))
+(define-gtk gdk_content_formats_union_deserialize_gtypes (_fun _pointer -> _pointer))
+(define-gtk gdk_content_formats_contain_gtype (_fun _pointer _size -> _gboolean))
+(define-gtk gdk_file_list_get_type (_fun -> _size))
+(define-gtk gdk_file_list_get_files (_fun _pointer -> _pointer))
+(define-gtk gdk_file_list_new_from_array (_fun (_list i _pointer) _size -> _pointer))
+(define-gtk gdk_content_provider_new_for_value (_fun _pointer -> _pointer))
+(define-gtk gdk_content_provider_new_for_bytes (_fun _string _pointer -> _pointer))
+(define-gtk gdk_content_provider_new_union (_fun (_list i _pointer) _size -> _pointer))
+(define-gtk gdk_drag_begin (_fun _pointer _pointer _pointer _uint _double _double -> _pointer))
+(define-gtk gdk_drag_get_selected_action (_fun _pointer -> _uint))
+(define-gtk gdk_drag_drop_done (_fun _pointer _gboolean -> _void))
+(define-gtk gtk_drag_icon_set_from_paintable (_fun _pointer _pointer _int _int -> _void))
+(define-gtk gdk_memory_texture_new (_fun _int _int _int _pointer _size -> _pointer))
+(define-gtk gtk_snapshot_new (_fun -> _pointer))
+(define-gtk gtk_snapshot_append_texture (_fun _pointer _pointer (_list i _float) -> _void))    ; a graphene_rect_t
+(define-gtk gtk_snapshot_free_to_paintable (_fun _pointer (_list i _float) -> _pointer))       ; a graphene_size_t
+(define-gobject g_value_init (_fun _pointer _size -> _pointer))
+(define-gobject g_value_unset (_fun _pointer -> _void))
+(define-gobject g_value_set_string (_fun _pointer _string/utf-8 -> _void))
+(define-gobject g_value_get_string (_fun _pointer -> _string/utf-8))
+(define-gobject g_value_take_boxed (_fun _pointer _pointer -> _void))
+(define-gobject g_value_get_boxed (_fun _pointer -> _pointer))
+(define-glib g_bytes_new (_fun _pointer _size -> _pointer))
+(define-glib g_bytes_unref (_fun _pointer -> _void))
+(define-glib g_slist_free (_fun _pointer -> _void))
+(define G_TYPE_STRING 64)       ; 16 << G_TYPE_FUNDAMENTAL_SHIFT
+(define GDK_MEMORY_DEFAULT 0)   ; B8G8R8A8, premultiplied
+
 ;; ---- GIO: the desktop settings portal ------------------------------------------------------------
 (define-gio g_bus_get_sync (_fun _int _pointer (_ptr io _pointer atomic-interior) -> _pointer))
 (define-gio g_dbus_connection_call_sync
@@ -175,6 +220,10 @@
 ;; ---- Cairo ------------------------------------------------------------------------------------------
 (define-cairo cairo_image_surface_create (_fun _int _int _int -> _pointer))
 (define-cairo cairo_surface_destroy (_fun _pointer -> _void))
+(define-cairo cairo_image_surface_get_data (_fun _pointer -> _pointer))
+(define-cairo cairo_image_surface_get_width (_fun _pointer -> _int))
+(define-cairo cairo_image_surface_get_height (_fun _pointer -> _int))
+(define-cairo cairo_image_surface_get_stride (_fun _pointer -> _int))
 (define-cairo cairo_surface_flush (_fun _pointer -> _void))
 (define-cairo cairo_surface_get_device_scale
   (_fun _pointer (x : (_ptr o _double atomic-interior)) (y : (_ptr o _double atomic-interior)) -> _void -> (values x y)))

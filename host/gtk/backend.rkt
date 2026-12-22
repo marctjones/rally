@@ -16,9 +16,11 @@
 ;; Menus: a Linux window has no native menu bar here; Rally draws its own (rally #37,
 ;; elements/menu-strip.rkt, put in place by host/window.rkt), so window-set-menu-bar! does nothing.
 ;; Alt alone comes as the key 'alt, for the bar's Alt.
+;; Drag and drop (rally #16; drag.rkt has GDK's side): every step is a signal, so nothing here waits. The driver's answer
+;; to a move over the window reaches GDK when it comes, and a drop is finished with what the driver then did.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/schedule
-         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "ffi.rkt")
+         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "ffi.rkt" "drag.rkt")
 (provide (contract-out [gtk-backend backend?]
                        [gtk-available? (c:-> (or/c #t string?))]
                        [gtk-window-widget (c:-> any/c any/c)]
@@ -113,8 +115,13 @@
 (struct gwin (window area im key [surface #:mutable] [pw #:mutable] [ph #:mutable] [s #:mutable]
               [w #:mutable] [h #:mutable] [input? #:mutable] [closed? #:mutable] [native-surface #:mutable]
               [draw-scale #:mutable] [tick #:mutable] [tick-id #:mutable] [callbacks #:mutable] [draw-times #:mutable]
-              bar)   ; the height GTK's own title bar adds to the content's
+              bar    ; the height GTK's own title bar adds to the content's
+              click  ; the gesture that sees the buttons: a drag begins from it
+              [visit #:mutable]     ; the drag that is over the window, or was dropped and is not finished, or #f
+              [asked #:mutable])    ; what the driver has yet to answer, oldest first: (cons visit 'over or 'drop)
   #:authentic)
+;; A drag from anywhere, over a window. data: a drag-data, 'own, 'reading, or #f for one with nothing we take.
+(struct visit (drop [data #:mutable] [x #:mutable] [y #:mutable] [dropped? #:mutable] [answer #:mutable]) #:authentic)
 (define (gtk-window-widget gw) (gwin-window gw))
 ;; The device scale of the Cairo target GTK last gave the draw function: equal to the frame's scale
 ;; when the frame reaches the screen without resampling.
@@ -161,6 +168,10 @@
 (define key-type (callback-type (_fun _pointer _uint _uint _uint _pointer -> _gboolean) #f))
 (define key-up-type (callback-type (_fun _pointer _uint _uint _uint _pointer -> _void) (void)))
 (define commit-type (callback-type (_fun _pointer _string/utf-8 _pointer -> _void) (void)))
+(define drag-over-type (callback-type (_fun _pointer _pointer _double _double _pointer -> _uint) 0))
+(define drag-leave-type (callback-type (_fun _pointer _pointer _pointer -> _void) (void)))
+(define drop-type (callback-type (_fun _pointer _pointer _double _double _pointer -> _gboolean) #f))
+(define cancel-type (callback-type (_fun _pointer _int _pointer -> _void) (void)))
 (define notify-type (callback-type (_fun _pointer _pointer _pointer -> _void) (void)))
 
 ;; Where a window goes is the desktop's to say: Wayland takes no position, and GTK 4 asks for none on X11.
@@ -199,7 +210,8 @@
   (when (window-options-maximized? o) (gtk_window_maximize win))
   (define im (gtk_im_multicontext_new))
   (define key (gtk_event_controller_key_new))
-  (define gw (gwin win area im key #f 0 0 1 (exact-round w) (exact-round h) #f #f #f #f #f #f callbacks '() bar))
+  (define click (gtk_gesture_click_new))
+  (define gw (gwin win area im key #f 0 0 1 (exact-round w) (exact-round h) #f #f #f #f #f #f callbacks '() bar click #f '()))
   ;; one frame-clock callback per window, made once: a callback made per frame would be kept forever
   (set-gwin-tick! gw (cb (lambda (w clock data) (set-gwin-tick-id! gw #f) (post! (host-frame gw)) #f) tick-type))
 
@@ -232,7 +244,6 @@
               (post! (host-pointer gw 'pointer-move x y #f 0 (mods-of (gtk_event_controller_get_current_event_state c))))))
   (connect! motion "leave" void-type (lambda (c data) (post! (host-pointer gw 'pointer-leave 0 0 #f 0 '()))))
   (gtk_widget_add_controller area motion)
-  (define click (gtk_gesture_click_new))
   (gtk_gesture_single_set_button click 0)
   (define (button-of g) (case (gtk_gesture_single_get_current_button g) [(1) 'left] [(2) 'middle] [(3) 'right] [else 'left]))
   (connect! click "pressed" click-type
@@ -256,6 +267,22 @@
                                  (mods-of (gtk_event_controller_get_current_event_state c))))
               #t))
   (gtk_widget_add_controller area scroll)
+
+  ;; drags over the window
+  (define drops (gtk_drop_target_async_new #f (actions->mask '(copy move))))
+  (connect! drops "drag-enter" drag-over-type (lambda (c drop x y data) (drag-enters! gw drop x y) 0))
+  (connect! drops "drag-motion" drag-over-type
+            (lambda (c drop x y data)
+              (define v (gwin-visit gw))
+              (cond [v (set-visit-x! v x) (set-visit-y! v y) (ask-over! gw v) (action->mask (visit-answer v))]
+                    [else 0])))
+  (connect! drops "drag-leave" drag-leave-type
+            (lambda (c drop data)
+              (define v (gwin-visit gw))
+              ;; one that was dropped leaves too, before it is finished
+              (when (and v (not (visit-dropped? v))) (visit-over! gw) (post! (host-drag-leave gw)))))
+  (connect! drops "drop" drop-type (lambda (c drop x y data) (dropped! gw x y) #t))
+  (gtk_widget_add_controller area drops)
 
   ;; keys, through the input method while a text field has the focus
   (connect! key "key-pressed" key-type
@@ -383,6 +410,7 @@
                       (gtk_im_context_set_client_widget (gwin-im gw) #f)
                       (gtk_window_destroy (gwin-window gw))
                       (g_object_unref (gwin-im gw))))
+    (when (gwin-visit gw) (call-as-atomic (lambda () (visit-over! gw))))
     (when (gwin-surface gw) (cairo_surface_destroy (gwin-surface gw)) (set-gwin-surface! gw #f))
     (set! bridges (filter (lambda (b) (not (eq? (car b) gw))) bridges))
     ;; GTK drops its handlers with the widgets, but what holds a widget a little longer (its frame
@@ -444,6 +472,88 @@
     ((car a) (cdr a))))
 
 (define (set-clipboard-text! s) (call-as-atomic (lambda () (gdk_clipboard_set_text (clipboard) s))))
+
+;; ---- drag and drop ----------------------------------------------------------------------------------
+;; The data is read as the drag comes over the window, so that a target can say whether it takes it. Until it has come,
+;; the drag is refused, and a drop waits.
+(define (drag-enters! gw drop x y)
+  (when (gwin-visit gw) (visit-over! gw))
+  (g_object_ref drop)
+  (define v (visit drop 'reading x y #f #f))
+  (set-gwin-visit! gw v)
+  (define (known! data)
+    (when (eq? (gwin-visit gw) v)   ; it may have gone
+      (set-visit-data! v data)
+      (if (visit-dropped? v) (ask-drop! gw v) (ask-over! gw v))))
+  (if (own-drop? drop) (known! 'own) (read-drop! drop known!)))
+
+;; Posts what the driver answers with window-answer-drag!, one answer for each, in order.
+(define (ask! gw v make kind)
+  (define data (visit-data v))
+  (define actions (mask->actions (gdk_drop_get_actions (visit-drop v))))
+  (and data (not (eq? data 'reading)) (pair? actions)
+       (begin
+         (set-gwin-asked! gw (append (gwin-asked gw) (list (cons v kind))))
+         (post! (make gw (visit-x v) (visit-y v) data actions (mods-of (keyboard-state))))
+         #t)))
+(define (ask-over! gw v) (ask! gw v host-drag-over 'over))
+(define (ask-drop! gw v) (unless (ask! gw v host-drop 'drop) (visit-over! gw)))
+(define (dropped! gw x y)
+  (define v (gwin-visit gw))
+  (when v
+    (set-visit-x! v x) (set-visit-y! v y) (set-visit-dropped?! v #t)
+    (unless (eq? (visit-data v) 'reading) (ask-drop! gw v))))
+
+(define (answer-drag! gw action)
+  (define asked (gwin-asked gw))
+  (when (pair? asked)
+    (set-gwin-asked! gw (cdr asked))
+    (define v (car (car asked)))
+    (when (eq? v (gwin-visit gw))
+      (call-as-atomic
+       (lambda ()
+         (cond
+           [(eq? (cdr (car asked)) 'drop) (visit-over! gw action)]
+           [else
+            (set-visit-answer! v action)
+            ;; GDK tells only of moves, so it hears the answer now, not at the next one
+            (unless (visit-dropped? v)
+              (define mask (action->mask action))
+              (gdk_drop_status (visit-drop v) mask mask))]))))))
+
+;; It is over the window no more: a drop is finished with what was done.
+(define (visit-over! gw [action #f])
+  (define v (gwin-visit gw))
+  (set-gwin-visit! gw #f)
+  (when (visit-dropped? v) (gdk_drop_finish (visit-drop v) (action->mask action)))
+  (g_object_unref (visit-drop v)))
+
+;; The drag one of our windows handed out: (cons gw GdkDrag), or #f. There is one pointer to drag with.
+(define outgoing #f)
+(define (begin-drag! gw data actions picture)
+  (call-as-atomic
+   (lambda ()
+     (define click (gwin-click gw))
+     (define drag
+       (and (not outgoing) (not (gwin-closed? gw)) (gwin-native-surface gw) (gtk_gesture_is_active click)   ; a button is down
+            (begin-gdk-drag! (gwin-native-surface gw) (gtk_gesture_get_device click) data actions picture)))
+     (when drag
+       (set! outgoing (cons gw drag))
+       (g_signal_connect_data drag "dnd-finished" drag-finished #f #f 0)
+       (g_signal_connect_data drag "cancel" drag-cancelled #f #f 0)
+       ;; GDK has the pointer from here: the gesture will see no release
+       (gtk_event_controller_reset click))
+     (and drag #t))))
+(define (drag-ended! drag done?)
+  (when (and outgoing (ptr-equal? (cdr outgoing) drag))
+    (define gw (car outgoing))
+    (set! outgoing #f)
+    (define done (if done? (mask->actions (gdk_drag_get_selected_action drag)) '()))
+    (gdk_drag_drop_done drag done?)
+    (g_object_unref drag)
+    (post! (host-drag-ended gw (and (pair? done) (car done))))))
+(define drag-finished (cb (lambda (drag data) (drag-ended! drag #t)) void-type))
+(define drag-cancelled (cb (lambda (drag reason data) (drag-ended! drag #f)) cancel-type))
 
 ;; ---- file dialogs: GtkFileDialog (through the FileChooser portal where GTK uses portals) -----
 ;; One callback for every dialog; its user data is the dialog's number in `dialogs`.
@@ -645,6 +755,4 @@
              (unless (gwin-closed? gw)
                (call-as-atomic (lambda () (gtk_widget_set_cursor_from_name (gwin-area gw) (symbol->string shape))))))
            request-clipboard-text!
-           window-place to-front!
-           ;; dragging to and from other applications: rally #16
-           (lambda (gw data actions picture) #f) void))
+           window-place to-front! begin-drag! answer-drag!))
