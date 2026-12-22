@@ -677,6 +677,9 @@ the colour of @racket['text].}
               @defthing[default-text-styles hash?])]{What
 @racket[make-theme] starts from. The axes are what a theme was made
 for, such as @racket['scheme] and @racket['density].}
+@defproc[(set-theme-source! [source (or/c #f (-> theme?))]) void?]{Sets the theme of every window and drawing that is
+given none. @racket[source] is asked each time the theme is read; @racket[#f] takes it away.}
+@defproc[(has-theme-source?) boolean?]{Whether the program has set one.}
 @subsection{Rally's own themes}
 @defmodule[rally/theme/default]
 @defproc[(fluent-theme [#:scheme scheme (or/c 'light 'dark 'high-contrast) 'light]
@@ -2025,9 +2028,9 @@ timer or an answer, runs on that thread. One that raises is reported on the erro
 Opens a window that shows @racket[tree], and returns it for the functions below. Its size is in logical pixels and
 does not count the title bar.
 
-With @racket[#f] for @racket[theme], the window has @racket[default-theme], which has colours and fonts but no rules for
-controls; most applications give one of @racketmodname[rally/theme/default]'s. With @racket[follow], the window's theme is
-instead what @racket[follow] gives for the desktop's mode, now and whenever the mode changes.
+Given neither @racket[theme] nor @racket[follow], the window has @racket[light-theme] or @racket[dark-theme], as the
+desktop's mode is; if the program called @racket[set-theme-source!] first, it has that theme. With @racket[follow], the
+window's theme is instead what @racket[follow] gives for the desktop's mode, now and whenever the mode changes.
 
 When the person closes the window with its close box, a key or Quit, @racket[can-close?] is asked first. If it gives
 @racket[#f] or raises, the window stays. A program with unsaved work gives @racket[#f], asks with
