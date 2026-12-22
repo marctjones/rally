@@ -16,16 +16,10 @@
 @title[#:tag "search"]{Full-Text Search}
 @defmodule[rally/platform/search]
 
-@bold{Search needs a SQLite library that the package does not bring.} Install the one built for your computer, once, with
-the line for it:
+Search needs a SQLite library, which installing this package brings, already built: for macOS, Linux with glibc 2.28 or later, and
+Windows, each on Intel, AMD or ARM.
 
-@commandline{raco pkg install https://github.com/marctjones/rally/releases/download/rally-native-0.6.1/rally-platform-sqlite-aarch64-macosx.zip}
-
-That one is for a Mac with Apple silicon. For another computer, put its name in place of @tt{aarch64-macosx}:
-@tt{x86_64-macosx}, @tt{x86_64-linux} or @tt{aarch64-linux} (both need glibc 2.28 or later), @tt{win32-x86_64} or
-@tt{win32-arm64}.
-
-Or build it yourself, after installing this package. That downloads SQLite's source from @tt{sqlite.org}, checks it and
+To build it yourself instead, for another kind of computer: this downloads SQLite's source from @tt{sqlite.org}, checks it and
 compiles it, which takes a C compiler: on macOS @tt{xcode-select --install} installs one.
 
 @commandline{racket -l- rally/platform/tools/build-sqlite}

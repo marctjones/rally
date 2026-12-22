@@ -6,7 +6,7 @@
 The @tt{rally-platform} package holds the operating-system services a program needs beside its
 windows: the trash, the file manager, opening files, watching folders, full-text search, processes,
 standard paths, credentials, spelling, numbers, dates and plurals as the person writes them, and whether a newer version of the program is out. It needs only @racketmodname[racket/base] and the FFI, so
-a program without a GUI can install it alone. Search also needs a SQLite library, built once on each machine
+a program without a GUI can install it alone. Search also needs a SQLite library, which comes with it, built
 (@secref["search"]).
 
 Each service is one contracted interface with a backend per operating system (macOS, Windows, and

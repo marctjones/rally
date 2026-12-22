@@ -1,7 +1,6 @@
 #lang racket/base
 ;; The library rally-skia (native/rally-skia, whose README says what each function takes) from Racket (layer 0), and nothing
-;; else: text.rkt, paint.rkt and backend.rkt give it Rally's values. Requiring this looks for the library, so
-;; private/current-backend.rkt does it only when Skia is asked for.
+;; else: text.rkt, paint.rkt and backend.rkt give it Rally's values. Requiring this looks for the library.
 ;;
 ;;   library-problem     #f, or why the functions here cannot be called, as a string
 ;;   rs-...              the functions. One that could not do its work raises, with the library's own reason
@@ -24,9 +23,12 @@
       (define here (variable-reference->module-source (#%variable-reference)))
       (and (path? here) (let-values ([(folder name dir?) (split-path here)]) (file-exists? (build-path folder file)))))
     (if (or running? (there?)) (list file) '())))
-(define-runtime-path installed (list 'so (if (eq? (system-type 'os) 'windows) "rally_skia" "librally_skia")))
+;; Installed by a package, under the name of its set (tools/native-packages.rkt); the other is 0.7's
+(define-runtime-path-list installed
+  (let ([name (if (eq? (system-type 'os) 'windows) "rally_skia" "librally_skia")])
+    (list (list 'so (string-append name "-8")) (list 'so name))))
 (define given (getenv "RALLY_SKIA_LIB"))
-(define lib (for/or ([l (in-list (if given (list given) (list (car built) installed)))]) (ffi-lib l #:fail (lambda () #f))))
+(define lib (for/or ([l (in-list (if given (list given) (cons (car built) installed)))]) (ffi-lib l #:fail (lambda () #f))))
 
 (define missing '())
 (define (find name type)
@@ -110,7 +112,7 @@
     [(not lib)
      (if given
          (format "there is no library that can be loaded at ~a (RALLY_SKIA_LIB)" given)
-         "its library is not installed; to build it, run `cargo build --release` in native/rally-skia")]
+         "its library is not installed, or cannot be loaded here. The package rally-skia for this system brings it; to build it, run `cargo build --release` in native/rally-skia")]
     [(and its-interface (not (= its-interface interface)))
      (format "its library is another version, with interface ~a and not ~a; build native/rally-skia again" its-interface interface)]
     [(pair? missing) (format "its library is another version, without ~a; build native/rally-skia again" (car missing))]

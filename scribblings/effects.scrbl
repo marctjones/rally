@@ -13,8 +13,7 @@ with the @racket[#:effects] of @racket[make-theme]:
 @racket[blur-filter], @racket[saturate-filter], @racket[tint-filter] and @racket[fade-filter] change the picture, in the order given; then
 @racket[shift-filter], @racket[scale-filter] and @racket[rotate-filter] move it, in theirs. Layout goes on as if there were none, so nothing makes
 room. The pointer finds an element where it is drawn. A @racket[transition] that covers @racket['effects] takes one list to
-another filter by filter; two lists that do not go alike pass through doing nothing. Drawn by Cairo, an element is faded and
-moved, and neither blurred nor coloured.
+another filter by filter; two lists that do not go alike pass through doing nothing.
 
 @defproc[(blur-filter [sigma (and/c rational? (>=/c 0))]) blur-filter?]{Blurred, which spreads it over about three times @racket[sigma]
 logical pixels on each side.}
@@ -58,7 +57,7 @@ A material is a ground that lets through, blurred, what is behind it. An element
                (element-style [background (material (list (blur-filter 24) (saturate-filter 1.6) (tint-filter 'surface 0.72))
                                                     #:fallback 'surface)]))]
 It always says what is there instead, the @racket[#:fallback], for glass is not always to be had: not in high contrast, nor for a
-person who asked the desktop for less transparency, nor drawn by Cairo, which cannot blur, nor in a window whose frames
+person who asked the desktop for less transparency, nor in a window whose frames
 took too long with glass in them (three in a row over 40 ms, which is logged). No program and no painter has to ask.
 
 Glass is of what the window shows under the element, so the window paints the whole of it again when anything there changes, or

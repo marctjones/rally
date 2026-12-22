@@ -151,6 +151,6 @@
   (require rackunit)
   (check-equal? (bus-socket-paths "unix:path=/run/user/1000/bus" #f) '(#"/run/user/1000/bus"))
   (check-equal? (bus-socket-paths "tcp:host=x;unix:abstract=/tmp/a%20b,guid=12" "/run") '(#"\0/tmp/a b"))
-  (check-equal? (bus-socket-paths #f "/run/user/7") '(#"/run/user/7/bus"))
+  (check-equal? (bus-socket-paths #f "/run/user/7") (list (path->bytes (build-path "/run/user/7" "bus"))))
   (check-equal? (bus-socket-paths #f #f) '())
   (check-equal? (body-of '(("ab" "c") "")) #"\16\0\0\0\2\0\0\0ab\0\0\1\0\0\0c\0\0\0\0\0\0\0\0"))

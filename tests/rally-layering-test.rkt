@@ -1,6 +1,6 @@
 #lang racket/base
 ;; rally's layers (rally/, the widget toolkit; its design §5): the modules at its top (gfx, theme,
-;; look, field-model, text-lib, main excepted) require racket/draw at most, never a host, and nothing
+;; look, field-model, text-lib, main excepted) require no host, and nothing
 ;; in the repository requires racket/gui. That nothing in rally/ requires rackmac/ is Rackmac's layer lint's rule
 ;; (tools/layers.rkt there). Reads the sources, so it runs on every platform. tests/ is not a layer.
 (require rackunit racket/file racket/path racket/runtime-path racket/string)
@@ -201,7 +201,7 @@
   ;; a native backend (host/gtk/, host/cocoa/, host/win32/) is OS calls under the driver's interface: layer 3
   ;; and the gallery's pages (demo/gallery/), the example applications (demo/apps/), the tutorial's programs (demo/tutorial/) and the moved ones (demo/moved/): layer 9
   (cond [(hash-ref layers rel #f)]
-        [(or (string-prefix? rel "cairo/") (string-prefix? rel "skia/")) 0]
+        [(string-prefix? rel "skia/") 0]
         [(string-prefix? rel "demo/gallery/") 9]
         [(string-prefix? rel "demo/apps/") 9]
         [(string-prefix? rel "demo/tutorial/") 9]

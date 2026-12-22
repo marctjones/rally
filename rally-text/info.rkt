@@ -3,7 +3,7 @@
 ;; Until the repository splits into packages (#1), Rally and Rackmac load it by path inside this repository, as part of
 ;; the rally package, so a process has one copy of its structs.
 (define collection "rally-text")
-(define version "0.6.1")   ; beta, as Rally is
+(define version "0.7.1")   ; beta, as Rally is
 (define deps '("base"))
 (define build-deps '("rackunit-lib" "scribble-lib" "racket-doc"))
 (define scribblings '(("scribblings/rally-text.scrbl" (multi-page) ("Data Structures"))))

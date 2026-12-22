@@ -701,7 +701,7 @@
 
 ;; What the Mac says of looks (system-look.rkt). It has no setting for the text of all applications. Its interface font,
 ;; San Francisco, goes by a name that only CoreText knows, so a backend that draws with CoreText's fonts has it, as Skia
-;; does, and Cairo, whose Pango does not find it, has the theme's own (rally #305).
+;; does; with another the theme's own is used (rally #305).
 (define system-font-name ".AppleSystemUIFont")
 (define (interface-font)
   (and (memq 'system-font (drawing-backend-features (current-drawing-backend))) system-font-name))

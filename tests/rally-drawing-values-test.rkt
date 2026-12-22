@@ -22,10 +22,9 @@
   (define inter (ensure-inter!))
   (define (width f [s "1171 Wave"]) (text-layout-width (lay-out-text (list (styled-run s f "black")))))
   (check-= (width (font #:family (list "No Such Family" inter))) (width (font #:family inter)) 0.01)
-  ;; Inter's 1 is narrow but in figures of one width. Racket's Pango shapes with Core Text on macOS, which is not told of features
-  (unless (eq? (system-type) 'macosx)
-    (define tabular (font #:family inter #:features (hash "tnum" 1)))
-    (check-= (width tabular "1111") (width tabular "0000") 0.01)))
+  ;; Inter's 1 is narrow but in figures of one width
+  (define tabular (font #:family inter #:features (hash "tnum" 1)))
+  (check-= (width tabular "1111") (width tabular "0000") 0.01))
 
 (test-case "paths: a part starts with a move, and scaling makes another"
   (define p (path '((move 1 2) (curve 1 2 3 4 5 6) (line 0 0) (close))))

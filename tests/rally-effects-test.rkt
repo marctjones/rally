@@ -1,9 +1,9 @@
 #lang racket/base
 ;; Paints, shadows and opacity (docs/DESIGN.md §6; rally #21, #260, #261): the values and what lies between two of them,
 ;; what the drawing surface makes of them, and that a window shows after each change what painting all of it would.
-(require rackunit "pixels.rkt" racket/class racket/draw racket/list racket/math
+(require rackunit "pixels.rkt" racket/list racket/math
          "../color.rkt" "../paint.rkt" "../effect.rkt" "../motion.rkt" "../geom.rkt" "../theme.rkt" "../style.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording)
-         "../private/display-difference.rkt" "../cairo/shadow-tile.rkt" "../private/element.rkt" "../layout.rkt" "../root.rkt"
+         "../private/display-difference.rkt" "../private/element.rkt" "../layout.rkt" "../root.rkt"
          (only-in "../controls/base.rkt" element-look) "../elements/button.rkt" "../elements/scroll-area.rkt" "../elements/text.rkt" "../elements/popup.rkt" "../elements/text-field.rkt" "../controls/text-area.rkt" "../theme/default.rkt" "../host/headless.rkt")
 
 (define black (parse-color "black"))
@@ -75,7 +75,7 @@
     (define whole (bytes-of (picture everything #:scale scale)))
     (define ops (let ([g (recording-gfx (measure-gfx))]) (everything g) (recorded g)))
     (check-false (differ (bytes-of (picture (lambda (g) (draw-list! g ops 0 0)) #:scale scale)) whole))
-    ;; Cairo steps along a gradient from where the clip starts, so a pixel of one that runs across may be 1 of 255 off
+    ;; a pixel of a gradient that runs across may be 1 of 255 off
     (define parts (differ (bytes-of (picture #:scale scale
                                      (lambda (g)
                                        (for* ([x '(0 20 40)] [y '(0 30)])
@@ -101,10 +101,7 @@
 (test-case "a large box's shadow is that of a small one, stretched between the corners"
   (define s (list (shadow #:blur 6 #:color "black")))
   (define (across w) (define bm (picture #:size 200 (lambda (g) (draw-shadow! g s 20 20 w 100 4)))) (for/list ([x 40]) (grey bm x 70)))
-  (check-equal? (across 60) (across 150))
-  (define made (shadow-tiles-made))
-  (across 151) (across 152)
-  (check-equal? (shadow-tiles-made) made "and nothing is blurred again for another size"))
+  (check-equal? (across 60) (across 150)))
 
 (test-case "a group is one picture: what overlaps in it does not show through"
   (define bm (picture (lambda (g)
@@ -425,6 +422,8 @@
   (check-exn exn:fail? (lambda () (make-theme #:colors (hasheq 'text "black") #:effects (hasheq 'sunk (list (tint-filter 'accnt 1/2)))))))
 
 (test-case "random filters: the window is always whole"
+  (define seed (random 1000000))     ; told with a failure, to have the same steps again
+  (random-seed seed)
   (define ((pick . xs)) (list-ref xs (random (length xs))))
   (define filters (pick #f #f (list (blur-filter 2)) (list (saturate-filter 0)) (list (tint-filter 'accent 1/2)) (list (fade-filter 1/2)) (list (shift-filter 9 -4)) (list (scale-filter 3/2 1/2))
                         (list (rotate-filter 30)) (list (blur-filter 1) (fade-filter 1/2) (rotate-filter -90 #:origin '(0 . 0)))))
@@ -441,7 +440,7 @@
       [(4) (let ([p (element-parent b)]) (remove-child! p b) (append-child! (list-ref rows (random 2)) b))])
     ;; a picture that is turned or scaled is sampled in steps from where a row of it starts, so about one frame in 4,000 has
     ;; a pixel 1 of 255 off
-    (check-whole hl (format "step ~a" i) #:off 1)))
+    (check-whole hl (format "step ~a, seed ~a" i seed) #:off 1)))
 
 (test-case "the pointer finds an element where a filter puts it"
   (define b (column #:width 20 #:height 20 #:effects (list (shift-filter 50 0)) #:drag (lambda (x y) #f)))

@@ -23,6 +23,7 @@ permissions:
 
 env:
   RACKET_VERSION: '9.3'
+  SET: '8'   # the number in the packages' names: tools/native-packages.rkt
   SQLITE_ZIP: https://www.sqlite.org/2025/sqlite-amalgamation-3500200.zip   # the tool checks sqlite3.c's SHA-256
   RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref_name, 'rally-native-') && github.ref_name || inputs.release }}
 
@@ -88,10 +89,12 @@ jobs:
         include:
           - { name: x86_64-linux, os: ubuntu-22.04, arch: x64, targets: x86_64-unknown-linux-gnu, platforms: x86_64-linux }
           - { name: aarch64-linux, os: ubuntu-22.04-arm, arch: arm64, targets: aarch64-unknown-linux-gnu, platforms: aarch64-linux }
-          - { name: windows, os: windows-latest, arch: x64, targets: x86_64-pc-windows-msvc aarch64-pc-windows-msvc, platforms: win32-x86_64 win32-arm64 }
+          # these compile Skia itself, with the Visual Studio that rust-skia looks for
+          - { name: win32-x86_64, os: windows-2022, arch: x64, targets: x86_64-pc-windows-msvc, platforms: win32-x86_64 }
+          - { name: win32-arm64, os: windows-2022, arch: x64, targets: aarch64-pc-windows-msvc, platforms: win32-arm64 }
     name: skia (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 120
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
@@ -110,8 +113,17 @@ jobs:
         run: |
           rustup component add rust-docs
           rustup target add ${{ matrix.targets }}
+      # ninja takes no path of 260 characters, and Skia's are the folder compiled in, a ../ for each folder of it, and then
+      # the source's: so both are short, and on one drive
+      - name: Skia's sources in a short path
+        if: runner.os == 'Windows'
+        run: |
+          git config --global core.longpaths true
+          mkdir -p ~/.cargo
+          (cd native/rally-skia && cargo vendor --locked C:/v) >> ~/.cargo/config.toml
+          cat ~/.cargo/config.toml
       - name: Build the packages
-        run: racket tools/native-packages.rkt --dest packages --only skia ${{ matrix.platforms }}
+        run: racket tools/native-packages.rkt --dest packages --only skia ${{ runner.os == 'Windows' && '--work C:/w' || '' }} ${{ matrix.platforms }}
       - uses: actions/upload-artifact@v7
         with:
           name: packages-skia-${{ matrix.name }}
@@ -152,7 +164,7 @@ jobs:
       - name: Install this system's packages
         run: |
           for library in rally-platform-sqlite rally-accesskit rally-skia; do
-            zip="packages/$library-${{ matrix.platform }}.zip"
+            zip="packages/$library-${{ matrix.platform }}-$SET.zip"
             if [ -f "$zip" ]; then raco pkg install --batch "$zip"; fi
           done
           raco pkg install --batch --auto --no-docs --link --name rally-platform "$PWD/rally-platform"
@@ -218,7 +230,7 @@ jobs:
         run: |
           base="${{ github.server_url }}/${{ github.repository }}/releases/download/$RELEASE"
           for library in ${{ matrix.libraries }}; do
-            raco pkg install --batch "$base/$library-${{ matrix.platform }}.zip"
+            raco pkg install --batch "$base/$library-${{ matrix.platform }}-$SET.zip"
           done
           raco pkg install --batch --auto --no-docs --link --name rally-platform "$PWD/rally-platform"
       - name: Load them

@@ -67,6 +67,10 @@ jobs:
           RALLY_HOST: win32
           RALLY_ON_SCREEN: '1'
         run: raco test tests/windows/win32-host-checks.rkt 2>&1 | tee logs/windows.txt
+      - name: A bundled program and its installer
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        timeout-minutes: 10
+        run: raco test tests/windows/bundle-checks.rkt 2>&1 | tee logs/bundle.txt
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
