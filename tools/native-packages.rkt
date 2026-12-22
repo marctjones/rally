@@ -49,7 +49,7 @@
   (and (eq? (platform-os p) (system-type 'os))
        (or (not (eq? (platform-os p) 'unix)) (string-prefix? (platform-name p) (symbol->string (system-type 'arch))))))
 
-(define (fail fmt . args) (raise-user-error 'native-packages (apply format fmt args)))
+(define (fail fmt . args) (raise-user-error 'native-packages "~a" (apply format fmt args)))
 (define (program name)
   (or (find-executable-path (if (eq? (system-type 'os) 'windows) (string-append name ".exe") name)) (fail "~a is not on PATH" name)))
 (define (run! . command)
