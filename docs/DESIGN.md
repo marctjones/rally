@@ -34,7 +34,7 @@ headless host for tests. It has signals for state, function views, layout, theme
 an accessibility tree bridged to screen readers through AccessKit, inline input-method composition, and data
 views (list, tree, grid) that virtualise their rows.
 
-Drawing goes through a replaceable backend (13.3): Skia on macOS where its library is, and otherwise `racket/draw`'s Cairo.
+Drawing goes through a replaceable backend (13.3): Skia where its library is, and otherwise `racket/draw`'s Cairo.
 
 Three facts bound everything else:
 
@@ -103,7 +103,7 @@ modules it covers (#154, #62).
 | `rally-kit` | `rally-kit/` | controls made of Rally's parts: the command palette, badges, cards, a console and more. All may change | the public modules of `rally` only |
 | `rally-racket-draw` | `rally-racket-draw/` | what Racket's own libraries make: `pict-view`, `plot-view`, and `lang-source`, which colours `#lang` code. All may change | the public modules of `rally`, `racket/draw`, `pict-lib`, `plot-lib`, `syntax-color-lib` |
 | `rally-accesskit-<platform>` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built for one platform, with the licences of what is linked into it | Rust and AccessKit |
-| `rally-skia-<platform>` | `native/rally-skia/` | Skia behind Rally's own C interface, on macOS with Metal, with the licences of what is linked into it. macOS only so far | Rust and Skia |
+| `rally-skia-<platform>` | `native/rally-skia/` | Skia behind Rally's own C interface, on macOS with Metal, with the licences of what is linked into it | Rust and Skia |
 | `rally-platform-sqlite-<platform>` | `rally-platform/rally/platform/tools/build-sqlite.rkt` | SQLite with FTS5, built for one platform | SQLite's source |
 
 `tools/native-packages.rkt` makes the last three, for Linux and Windows from any system and for macOS on a Mac. Each puts its
@@ -478,10 +478,10 @@ promised are written once they are dropped (#293). Over a window of the same pro
 **Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes, paths, images, clips, translation, text). They draw
 nothing: each is kept as an operation of a display list, plain data. One value, a `drawing-backend`
 (`private/drawing-backend.rkt`), does everything a rasteriser does: it shapes text, lays a list on a frame, reads and writes
-pictures, and writes a PDF. `private/current-backend.rkt` says which one is in use: on macOS Skia's where its library is, and otherwise Cairo's (`cairo/`, the only
+pictures, and writes a PDF. `private/current-backend.rkt` says which one is in use: Skia's where its library is, and otherwise Cairo's (`cairo/`, the only
 folder that requires `racket/draw`), unless `RALLY_DRAWING` is `cairo` or `skia` or a program calls `use-drawing-backend!`. Skia's (`skia/`) turns a list into numbers for a library of
-Rally's own (`native/rally-skia`), which draws on the processor or on the Mac's GPU. On Linux and Windows neither its modules nor the library are loaded until it is asked for;
-without the library the log says so and Cairo stays. Each element has a display list (#134): the root runs an element's painter on a
+Rally's own (`native/rally-skia`), which draws on the processor or on the Mac's GPU. Without the
+library the log says so and Cairo is used. Each element has a display list (#134): the root runs an element's painter on a
 `gfx`, keeps what it drew on the element, and replays it for as long as the element is clean, so damage
 that passes over an unchanged element runs none of its code. A painter runs again when its element was marked for
 paint, when its layout ran, or when an ancestor's painter ran after its own, since an element may draw by what is
@@ -530,7 +530,7 @@ first frame for a window decides whether the process uses the GPU, and the log s
 without a Metal device, or when Skia cannot use the one there is. A GPU that is lost is not tried again. Pictures, PDF, the
 headless host and a frame larger than 16,384 pixels a side are always drawn on the processor.
 
-**Planned** (13.3): Skia as the default on Linux and Windows too, and a few kept layers.
+**Planned** (13.3): a few kept layers.
 
 **Text layout** (`text-layout.rkt`, #149). A paragraph is laid out into lines of grapheme clusters, each with its
 place, width and direction, as immutable data. The caret, a click, a selection's rectangles and a step of the arrow
@@ -1276,7 +1276,10 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   laid out. A view takes its own beside those the document's extensions provide. When an application has not made new
   ones after an edit, the view moves the old ones, so a fold does not slip off its text.
 - **Two views of one text** share a signal of the document. Each has its own caret; one given a document it did not make
-  maps its places through the difference between the two (`changes-between` in `rally-text`).
+  maps its places through the difference between the two (`changes-between` in `rally-text`). That is one replacement, so
+  an application that keeps the text itself may say what it did with `#:change`, a transaction (#391): the view uses it
+  when it leads from the text held to the text given, and takes its selection. The two properties arrive one after the
+  other, so the view looks after each is set and takes the change once they fit.
 - **Undo is the person's.** The view and the text fields sign what the person types, pastes and deletes with the source
   `'person`. The Undo key takes back the latest of those, also when a program or someone else has edited since, leaves
   the others' changes, and scrolls to the place ("Undo by source", below).
@@ -1674,8 +1677,8 @@ package, `rally-racket-draw` (#353, built; section 3). Icons stay names that Ral
 | 2 | Rally's own values replace `racket/draw` objects (done) | 0.2 |
 | 3 | Text as data (done) | 0.2 |
 | 4 | The backend interface; Cairo moves behind it (done) | 0.2 |
-| 5 | The Skia backend, through `rally-skia`, a small Rust library with a C interface Rally defines, built for each system so users build nothing (the backend is done; the Mac's libraries are packaged but not published, and there are none for Linux and Windows) | 0.3 |
-| 6 | Skia becomes the default (done on macOS, where its library is installed or built); Cairo stays selectable for one release | 0.3 |
+| 5 | The Skia backend, through `rally-skia`, a small Rust library with a C interface Rally defines, built for each system so users build nothing (the backend is done; the libraries for all three systems are packaged but not published) | 0.3 |
+| 6 | Skia becomes the default (done, where its library is installed or built); Cairo stays selectable for one release | 0.3 |
 | 7 | Glass, then the GPU only where a measurement shows a need | 0.3 |
 
 On Linux, GTK still loads Cairo and Pango for itself.

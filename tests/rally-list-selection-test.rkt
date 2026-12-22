@@ -5,8 +5,7 @@
          "../accessibility.rkt" "../accessibility-bridge.rkt" "../action.rkt" racket/class "../elements/list-view.rkt" "../elements/text.rkt" "../host/headless.rkt" "../theme/default.rkt")
 
 (define (press! hl x y . mods)
-  (root-pointer! (headless-root hl) 'pointer-down x y #:mods mods)
-  (root-pointer! (headless-root hl) 'pointer-up x y #:mods mods)
+  (headless-click! hl x y #:mods mods)
   (void (headless-frame! hl)))
 (define (row-y i) (+ (* i 20) 10))
 ;; A list of several over a to f, with any other keywords of list-view.
