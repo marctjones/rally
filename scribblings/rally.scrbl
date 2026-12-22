@@ -289,7 +289,10 @@ with them; @racket[value-contract] of a constructor gives them all.
 @bold{Keywords for the look.} Elements that draw (@racket[text], @racket[image], @racket[canvas], @racket[button],
 @racket[text-field], @racket[text-view], @racket[list-view], @racket[grid-view], @racket[split-pane], @racket[scroll-area],
 @racket[dock]), and controls built on them, also take these. The theme's @tech{element style} gives them, so an application seldom does. A colour is
-a theme's role or a colour, and a measure is one of a theme's metrics or a number.
+a theme's role or a colour, and a measure is one of a theme's metrics or a number. A font is a type role of the theme
+(@racket['title]), @racket['bold], a font, or a @racket[text-style] laid over the theme's font, which gives its size, weight,
+slant and family and may give nothing else. A signal of a style is how an application zooms a text:
+@racketblock[(text-view document #:font (signal-map (lambda (percent) (text-style #:size (/ percent 100))) zoom))]
 
 @constructor-keywords[(rally/elements/button button) #:style]
 
@@ -3606,10 +3609,13 @@ The usual commands of an Edit menu, made once: a list for a menu of a menu bar, 
 @racket[#:context-menu]. A text field and a text view open it at a right press, at the Menu key and at Shift-F10.
 
 @defproc[(edit-menu [#:commands commands (listof edit/c) edit-commands]
-                    [#:keymap keymap (and/c hash? immutable?) (default-text-keymap)]) (listof (or/c action? 'separator))]{The
+                    [#:keymap keymap (and/c hash? immutable?) (default-text-keymap)]
+                    [#:run run (or/c #f (-> edit/c any)) #f]) (listof (or/c action? 'separator))]{The
 standard editing commands as a list of @tech{actions} and separators: those in @racket[commands], in the
 usual order whatever theirs is, in Rally's words (@racket[word]), each with the key @racket[keymap] has for it. The element with
-the focus runs them, or the one that a context menu opens at, and a command is grey when that element has nothing for it to do. Put more before it or after it
+the focus runs them, or the one that a context menu opens at, and a command is grey when that element has nothing for it to do.
+Where the element with the focus takes no such command, as a button that was just clicked, @racket[run] is given its name. An
+application with one text runs it there, with @racket[text-view-run!]. Without a @racket[run] the command is not enabled then. Put more before it or after it
 for a menu that has both.}
 @defthing[edit-commands (listof edit/c)]{All of them, in the order of the menu.}
 

@@ -12,7 +12,7 @@
 ;; that stays in front of it.
 (require racket/contract/base racket/file racket/list racket/path racket/string
          "../action.rkt" "../dock-layout.rkt" "../edit-menu.rkt" "../element.rkt" "../layout.rkt" "../menu-bar.rkt" "../root.rkt" "../signal.rkt"
-         "../text-decoration.rkt" (except-in "../text-lib.rkt" text?)
+         "../text-decoration.rkt" "../text-style.rkt" (except-in "../text-lib.rkt" text?)
          "../controls/simple.rkt" "../controls/toolbar.rkt" "../elements/dock.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt")
 (provide
  (contract-out
@@ -35,11 +35,11 @@
 ;; that belong to places in the text and move with them, the folds
 (struct doc (id path state saved marks))
 ;; docs: id -> doc. layout: the dock's, whose panes are (cons doc-id n), n telling the views of one document apart.
-;; show-find: shows make-find-view somewhere. views: pane -> its text view. active: the pane that had the focus last, or was chosen since.
-(struct editor (docs layout views active query status next choose-path show-find [view #:auto #:mutable] [actions #:auto #:mutable]))
+;; zoom: a factor of the font's size. show-find: shows make-find-view somewhere. views: pane -> its text view. active: the pane that had the focus last, or was chosen since.
+(struct editor (docs layout views active query status zoom next choose-path show-find [view #:auto #:mutable] [actions #:auto #:mutable]))
 
 (define (make-editor #:choose-path [choose-path (lambda (mode name done) (done #f))] #:show-find [show-find void])
-  (define e (editor (make-hasheqv) (signal (dock-layout (dock-tabs '()))) (make-hash) (signal #f) (signal "") (signal "") (box 0) choose-path show-find))
+  (define e (editor (make-hasheqv) (signal (dock-layout (dock-tabs '()))) (make-hash) (signal #f) (signal "") (signal "") (signal 1) (box 0) choose-path show-find))
   (set-editor-actions! e (make-actions e))
   (define (a id) (editor-action e id))
   (set-editor-view! e
@@ -93,6 +93,7 @@
   (define d (doc-of e pane))
   (define view
     (text-view (doc-state d) #:grow 1 #:name "Text" #:gutter '((numbers . 4))
+               #:font (signal-map (lambda (z) (text-style #:size z)) (editor-zoom e))
                #:decorations (signal-map (lambda (marks query) (list marks syntax-source (search-source (text-search query)) (line-number-source)))
                                          (doc-marks d) (editor-query e))
                #:on-change (lambda (state tr)
@@ -148,6 +149,7 @@
 ;; ---- actions ----------------------------------------------------------------------------------------
 
 (define (make-actions e)
+  (define (zoom-by f) (lambda () (signal-update! (editor-zoom e) (lambda (z) (max 1/2 (min 4 (* z f)))))))
   (define any-open? (signal-map (lambda (l) (pair? (dock-panes l))) (editor-layout e)))
   ;; run: called with the active view and its document
   (define (on-view id title keys run)
@@ -187,14 +189,17 @@
                 (when (< from to)
                   (editor-decorate! e (list (replace-range from to " \u2026 " #:style 'dim)))
                   (text-view-select! v from from))))
+     (action 'zoom-in "Zoom &In" #:keys '((meta #\=)) #:run (zoom-by 5/4))
+     (action 'zoom-out "Zoom &Out" #:keys '((meta #\-)) #:run (zoom-by 4/5))
+     (action 'actual-size "&Actual Size" #:keys '((meta #\0)) #:run (lambda () (signal-set! (editor-zoom e) 1)))
      (on-view 'unfold "Unfold All" '((meta alt #\u)) (lambda (v d) (signal-set! (doc-marks d) empty-decoration-set)))))
   (for/hasheq ([a (in-list actions)]) (values (action-id a) a)))
 (define (editor-action e id) (hash-ref (editor-actions e) id))
 (define (editor-menu-bar e)
   (define (a id) (editor-action e id))
   (menu-bar (bar-menu "&File" (a 'new) (a 'open) menu-separator (a 'save) (a 'save-as))
-            (bar-menu "&Edit" (edit-menu) menu-separator (a 'find) (a 'find-next))
-            (bar-menu "&View" (a 'split) menu-separator (a 'fold) (a 'unfold))))
+            (bar-menu "&Edit" (edit-menu #:run (lambda (command) (define v (editor-text-view e)) (when v (text-view-run! v command)))) menu-separator (a 'find) (a 'find-next))
+            (bar-menu "&View" (a 'split) menu-separator (a 'fold) (a 'unfold) menu-separator (a 'zoom-in) (a 'zoom-out) (a 'actual-size))))
 
 (module+ main
   (require racket/cmdline "../host/window.rkt" (only-in "../element.rkt" element-children) "../theme/default.rkt")

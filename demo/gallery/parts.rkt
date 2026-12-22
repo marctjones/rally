@@ -1,9 +1,9 @@
 #lang racket/base
 ;; The gallery's page of widgets that Rally has no name for, since a few of its parts make them: each with its code, under the
 ;; names other toolkits give it. To use one, copy the code.
-(require racket/contract/base racket/list racket/string (only-in racket/draw make-font)
+(require racket/contract/base racket/list racket/string
          "example.rkt" "page.rkt" "../../action.rkt" "../../element.rkt" "../../gfx.rkt" "../../item-source.rkt" "../../layout.rkt" "../../root.rkt" "../../semantics.rkt"
-         "../../accessibility.rkt" "../../signal.rkt" "../../text-view-state.rkt" "../../theme.rkt"
+         "../../accessibility.rkt" "../../signal.rkt" "../../text-style.rkt" "../../text-view-state.rkt" "../../theme.rkt"
          "../../controls/choice.rkt" "../../controls/icon-button.rkt" "../../controls/menu.rkt" "../../controls/simple.rkt" "../../controls/tabs.rkt" "../../controls/toolbar.rkt"
          "../../elements/image.rkt" "../../elements/list-view.rkt" "../../elements/popup.rkt" "../../elements/text-field.rkt" "../../elements/text-view.rkt" "../../host/headless.rkt")
 (provide (contract-out [part-pages (listof page?)]))
@@ -85,7 +85,7 @@
         (list 'split "Split button" "Avalonia's SplitButton, AdwSplitButton, a QToolButton with a menu" split-button)
         (list 'status "Status bar" "QStatusBar, racket/gui's status line" status-bar)))
 
-(define code-font (make-font #:size 12 #:family 'modern #:size-in-pixels? #t))
+(define code-font (text-style #:family 'code #:size 6/7))
 (define (example-tab id name others made)
   (tab name
        (lambda ()
