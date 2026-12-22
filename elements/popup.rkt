@@ -71,7 +71,7 @@
 ;; What it is beside, in the window's coordinates, wherever that is by now.
 (define (anchor-of el)
   (define p (element-parent el))
-  (define b (if p (element-absolute-bounds p) (rect 0 0 0 0)))
+  (define b (if p (element-shown-bounds p) (rect 0 0 0 0)))
   (define own (property el 'anchor))
   (if own (rect-translate own (rect-x b) (rect-y b)) b))
 (define (hide! el)

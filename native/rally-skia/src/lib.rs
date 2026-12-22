@@ -11,9 +11,9 @@ mod gpu;
 mod tests;
 mod text;
 
-struct State { fonts: text::Fonts, texts: HashMap<u32, text::Shaped>, images: HashMap<u32, Image>, next: u32 }
+struct State { fonts: text::Fonts, texts: HashMap<u32, text::Shaped>, images: HashMap<u32, Image>, layers: HashMap<u32, frame::Layer>, next: u32 }
 impl State {
-    fn new() -> State { State { fonts: text::Fonts::new(), texts: HashMap::new(), images: HashMap::new(), next: 1 } }
+    fn new() -> State { State { fonts: text::Fonts::new(), texts: HashMap::new(), images: HashMap::new(), layers: HashMap::new(), next: 1 } }
     fn id(&mut self) -> u32 { let i = self.next; self.next += 1; i }
 }
 /// Skia's objects may go from thread to thread as long as one at a time uses them, which the lock sees to.
@@ -44,7 +44,7 @@ unsafe fn many<'a, T>(p: *const T, n: usize) -> &'a [T] { if n == 0 || p.is_null
 /// The number of this interface. It goes up when a function here takes or answers something else, so that a caller made for
 /// another one can tell.
 #[no_mangle]
-pub extern "C" fn rs_interface() -> c_int { 2 }
+pub extern "C" fn rs_interface() -> c_int { 3 }
 /// Why this thread's last call that could not do its work could not: the bytes are kept until the next such call. -> their count
 #[no_mangle]
 pub unsafe extern "C" fn rs_error(out: *mut *const u8) -> usize { ERROR.with(|e| { let e = e.borrow(); *out = e.as_ptr(); e.len() }) }
@@ -87,7 +87,7 @@ pub unsafe extern "C" fn rs_clusters(id: u32, out: *mut f64, room: usize) -> usi
 }
 /// Lets go of a shaped paragraph or a picture. An id that is not one is passed over.
 #[no_mangle]
-pub extern "C" fn rs_forget(id: u32) { with((), |s| { s.texts.remove(&id); s.images.remove(&id); Ok(()) }) }
+pub extern "C" fn rs_forget(id: u32) { with((), |s| { s.texts.remove(&id); s.images.remove(&id); s.layers.remove(&id); Ok(()) }) }
 
 /// Pixels (premultiplied BGRA), copied, as a picture to draw. -> its id, or 0
 #[no_mangle]
@@ -116,6 +116,10 @@ pub unsafe extern "C" fn rs_decode(bytes: *const u8, len: usize, size: *mut c_in
         Ok(keep(px, out))
     })
 }
+
+/// An id for a picture that rs_paint and rs_gpu_paint keep from one frame to the next (operation 17), until rs_forget. -> 0 when it cannot
+#[no_mangle]
+pub extern "C" fn rs_layer() -> u32 { with(0, |s| Ok(s.id())) }
 /// Pixels as rs_image takes them, as the bytes of a PNG file, or with jpeg 1 of a JPEG one, on white where they let the ground
 /// through. The bytes are kept as rs_pdf's are. -> their count, or 0
 #[no_mangle]
