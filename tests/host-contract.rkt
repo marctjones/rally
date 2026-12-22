@@ -7,7 +7,7 @@
 ;;   (check-host-contract b #:clipboard? c? #:maximizes? m?)   opens and closes windows of b. c?: also writes the
 ;;                                             clipboard, which on a person's machine is theirs. m?: whether
 ;;                                             a window can be maximized: not on X11 with no window manager
-(require rackunit racket/class racket/draw "../geom.rkt" "../host/native/backend.rkt" "../host/native/placement.rkt" "../accessibility-bridge.rkt")
+(require rackunit racket/class racket/draw "../geom.rkt" "../system-look.rkt" "../host/native/backend.rkt" "../host/native/placement.rkt" "../accessibility-bridge.rkt")
 (provide check-host-contract)
 
 (define (check-host-contract b #:clipboard? [clipboard? #f] #:maximizes? [maximizes? #t])
@@ -59,7 +59,7 @@
     (check-true #t))
 
   (test-case (string-append label ": the desktop is described")
-    (check-not-false (memq ((backend-appearance b)) '(light dark)))
+    (check-pred system-look? ((backend-appearance b)))
     (check-true (pair? ((backend-screens b))))
     (for ([s (in-list ((backend-screens b)))])
       (define work (host-screen-work s))
@@ -133,11 +133,8 @@
     (for-each close! (list nested modal owned least fixed)))
 
   (when clipboard?
-    (test-case (string-append label ": the clipboard gives back what it was given")
-      ((backend-set-clipboard-text! b) "naïve ✓\nline two")
-      (check-equal? ((backend-clipboard-text b)) "naïve ✓\nline two"))
-
     (test-case (string-append label ": the clipboard answers a request that does not wait")
+      ((backend-set-clipboard-text! b) "naïve ✓\nline two")
       (define got 'nothing-yet)
       ((backend-request-clipboard-text! b) (lambda (s) (set! got s)))
       (for ([_ (in-range 100)] #:when (eq? got 'nothing-yet))

@@ -89,6 +89,8 @@
   [root-dragged (-> root? (or/c #f drag-data?))]
   [root-drag-ended! (-> root? (or/c #f drop-action/c) void?)]
   [rename set-root-drag-out! root-set-drag-out! (-> root? (-> drag? any/c) void?)]
+  [root-drag-preview (-> root? (or/c #f element?))]
+  [root-paint-element! (-> root? element? any/c void?)]
   [root-perform! (->* (root? procedure?) (#:from (or/c #f element?)) any)]
   [root-edits (->* (root?) (#:from (or/c #f element?)) edits/c)]
   [root-caret-rect (-> root? (or/c #f rect?))]
@@ -146,6 +148,7 @@
               [press #:mutable]      ; a left press that may become a drag: (vector el x y), or #f
               [dragging #:mutable]   ; the drag there is, or #f
               [drag-out #:mutable]   ; the host's: (drag -> whether the system has taken it over)
+              [keyboard? #:mutable]  ; whether the person last used the keyboard, not the pointer: the focus then shows its ring
               clock                  ; -> ms, or #f: nothing moves
               [time #:mutable]       ; the last frame's, by the clock
               [in-frame? #:mutable]  ; whether a frame is being made or painted
@@ -192,7 +195,7 @@
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void] #:clock [clock current-inexact-milliseconds])
   (check-free! 'make-root el)
-  (define r (root el w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) clock #f #f (hasheq) #f #f #f))
+  (define r (root el w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) #t clock #f #f (hasheq) #f #f #f))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
@@ -663,7 +666,7 @@
     (when d
       (cond [(gone? (dragging-source d)) (end-drag! r #f)]
             [(gone? (dragging-target d)) (aim! r d #f #f)])))
-  (when (gone? (root-hover r)) (set-hover! r #f))
+  (when (gone? (root-hover r)) (hover-at! r (root-pointer r)))      ; what is there now
   (when (gone? (root-focus r)) (root-focus! r #f)))
 
 ;; ---- the pointer ------------------------------------------------------------------------------------
@@ -671,9 +674,15 @@
 (define (root-hovered r) (still-in r (root-hover r)))
 (define (set-hover! r el)
   (unless (eq? el (root-hover r))
-    (when (root-hover r) (remove-state! (root-hover r) 'hover))
+    (define before (root-hover r))
+    (when before (remove-state! before 'hover))
     (set-root-hover! r el)
-    (when el (add-state! el 'hover))))
+    (when el (add-state! el 'hover))
+    ;; told as an event too, for what is lit in a part of it: a list's row, a stepper's half
+    (when (still-in r before) (tell-left! r before))))
+(define (hoverable target) (and target (element-enabled? target) target))
+(define (hover-at! r at) (set-hover! r (and at (hoverable (root-hit r (car at) (cdr at))))))
+(define (tell-left! r el) (route! r el (make-pointer-event 'pointer-leave #:x -1 #:y -1)))
 
 ;; The shape the pointer has where it is: what the element it is over says, else the nearest container that says. A
 ;; press keeps the shape of what was pressed, so a divider's stays while it is dragged. Over a disabled element, the
@@ -714,11 +723,12 @@
   (case type
     [(pointer-leave) (set-hover! r #f) (hide-tooltip! r)]
     [(pointer-move)
-     (set-hover! r (and target (element-enabled? target) target))
+     (set-hover! r (hoverable target))
      (note-tooltip! r target x y (event-time e))
      (route! r (or (still-in r (root-capture r)) target (root-element r)) e)]
     [(pointer-down)
      (hide-tooltip! r)
+     (note-input! r #f)
      (dismiss-suggestions! r target)
      (when (and (not target) (pair? (menus r))) (dismiss! r (car (menus r))))
      (when target
@@ -737,7 +747,10 @@
      (route! r (or (still-in r cap) target (root-element r)) e)
      ;; a click: the left button released over the element it was pressed on
      (when (and cap target (eq? button 'left) (or (eq? target cap) (memq cap (element-ancestors target))) (element-enabled? cap))
-       (route! r cap (struct-copy pointer-event e [type 'click])))]
+       (route! r cap (struct-copy pointer-event e [type 'click])))
+     ;; what was pressed heard the moves outside it too, after it was told that the pointer left
+     (when (and (still-in r cap) (not (let ([h (root-hover r)]) (and h (memq cap (cons h (element-ancestors h)))))))
+       (tell-left! r cap))]
     [(wheel) (dismiss-suggestions! r target)
              (when target (route! r target e))]))
 
@@ -750,7 +763,7 @@
 
 ;; source: the element it began in, or #f for one from elsewhere; given: its drag, or #f; at: (cons x y) in the surface,
 ;; or #f while it is elsewhere; target, action: what takes it there, and how; out?: the system has it.
-(struct dragging (source given data actions [at #:mutable] [mods #:mutable] [target #:mutable] [action #:mutable]
+(struct dragging (source given data [actions #:mutable] [at #:mutable] [mods #:mutable] [target #:mutable] [action #:mutable]
                          [out? #:mutable] [scroll-at #:mutable] [preview-at #:auto #:mutable]))
 (define drag-start 5)            ; how far a press moves before it drags
 (define drag-scroll-edge 20)     ; how near its edge what scrolls does so under a drag
@@ -816,7 +829,18 @@
        (begin (set-dragging-out?! d #t) (root-drag-leave! r) (close-preview! r d) #t)))
 (define (close-preview! r d)
   (define preview (and (dragging-given d) (drag-preview (dragging-given d))))
-  (when preview (root-close-overlay! r preview)))
+  (when (and preview (root-element-overlay r preview)) (root-close-overlay! r preview)))
+;; The preview on show, for a host that gives the drag to the system.
+(define (root-drag-preview r)
+  (define d (root-dragging r))
+  (define preview (and d (dragging-given d) (drag-preview (dragging-given d))))
+  (and preview (root-element-overlay r preview) preview))
+;; el and what is in it alone, with its top left at g's.
+(define (root-paint-element! r el g)
+  (define b (element-bounds el))
+  (paint-element el g (rect 0 0 (rect-w b) (rect-h b)) (- (rect-x b)) (- (rect-y b)) #f)
+  (void))
+(define (root-element-overlay r el) (findf (lambda (o) (eq? (overlay-element o) el)) (root-overlays r)))
 ;; What shows what is dragged goes clear of the pointer.
 (define (preview-place x y) (rect (+ x 12) (+ y 12) 0 0))
 
@@ -832,8 +856,11 @@
   (aim! r d target action)
   action)
 (define (the-drag! r data actions)
-  (or (root-dragging r)
-      (let ([d (dragging #f #f data actions #f '() #f #f #f #f)]) (set-root-dragging! r d) d)))
+  (define d (or (root-dragging r)
+                (let ([d (dragging #f #f data actions #f '() #f #f #f #f)]) (set-root-dragging! r d) d)))
+  ;; what its source allows changes with the keys held
+  (unless (dragging-source d) (set-dragging-actions! d actions))
+  d)
 
 ;; The nearest element there that takes the drag, and how it would.
 (define (find-target r d)
@@ -1008,31 +1035,51 @@
     (define old (root-focus r))
     (set-root-focus! r el)
     (root-accessibility-changed! r)
-    (when old (remove-state! old 'focused) (route! r old (focus-event 'blur)))
+    (when old (remove-state! old 'focused) (remove-state! old 'focus-visible) (route! r old (focus-event 'blur)))
     (when el
       (for ([a (in-list (element-ancestors el))] #:when (property a 'roving))
         (hash-set! (element-data a) 'roving-current el))
-      (add-state! el 'focused) (route! r el (focus-event 'focus)))
+      (add-state! el 'focused)
+      (when (root-keyboard? r) (add-state! el 'focus-visible))
+      (route! r el (focus-event 'focus)))
     (dismiss-suggestions! r el)))
 
+;; The person used the keyboard, or the pointer. The focus shows its ring ('focus-visible) to who is moving it with
+;; keys, and one a press gave does not (#269); a program that moves it leaves this as it is, so a dialog opened by a
+;; click starts without a ring and one opened by a key with it.
+(define (note-input! r keyboard?)
+  (unless (eq? keyboard? (root-keyboard? r))
+    (set-root-keyboard?! r keyboard?)
+    (define f (root-focus r))
+    (when f (if keyboard? (add-state! f 'focus-visible) (remove-state! f 'focus-visible)))))
+
 ;; type: 'key-down 'key-up 'char. A key nothing takes: Tab and Shift-Tab move the focus.
+;; Where a key goes while nothing has the focus: the application's own tree. An element that Rally puts around that one,
+;; as the drawn menu bar's frame, names it under 'content in its element-data, and hears what it leaves.
+(define (unfocused-target r)
+  (define top (root-element r))
+  (element-datum top 'content top))
+
 (define (root-key! r type key #:mods [mods '()])
   (define e (make-key-event type key #:mods mods))
   (define f (let ([f (root-focused r)]) (and f (element-focusable? f) f)))
-  (when (eq? type 'key-down) (hide-tooltip! r))
+  (when (eq? type 'key-down)
+    (hide-tooltip! r)
+    ;; not a shortcut's key: copying what a click selected is still the pointer's work
+    (when (null? (remq 'shift mods)) (note-input! r #t)))
   (define dragged (let ([d (root-dragging r)]) (and d (not (dragging-out? d)) (dragging-source d))))
   (define taken (or (and dragged (begin (when (and (eq? key 'escape) (eq? type 'key-down)) (end-drag! r #f)) #t))
                     (and (for/or ([h (in-list (root-key-hooks r))]) (and (h type key mods) #t))
                          ;; a shortcut: no element got it
                          (let ([w (root-watcher r)]) (when w ((perform #:default void (window-watcher-on-event w) e #f) #t)) #t))
-                    (route! r (or f (root-element r)) e)))
+                    (route! r (or f (unfocused-target r)) e)))
   (cond
     [taken #t]
     [(and (eq? type 'key-down) (eq? key 'escape) (findf (of-kind? 'menu 'suggestions) (root-overlays r)))
      => (lambda (o) (dismiss! r o) #t)]
     [(and (eq? type 'key-down) (or (eq? key 'menu) (and (eq? key 'f10) (equal? mods '(shift)))))
      ;; the keyboard's context menu: under the focused element's caret, else at its lower left
-     (define el (or f (root-element r)))
+     (define el (or f (unfocused-target r)))
      (define caret (root-caret-rect r))
      (define at (and caret (rect-intersect caret (element-absolute-bounds el))))
      (define b (if (and at (not (rect-empty? at))) (rect-translate at -4 0) (element-absolute-bounds el)))
@@ -1052,7 +1099,7 @@
 (define (root-text-input! r type text #:start [start 0] #:length [len 0])
   (hide-tooltip! r)
   (define f (let ([f (root-focused r)]) (and f (element-focusable? f) f)))
-  (and (route! r (or f (root-element r)) (text-event type text start len (current-inexact-milliseconds))) #t))
+  (and (route! r (or f (unfocused-target r)) (text-event type text start len (current-inexact-milliseconds))) #t))
 
 (define (root-caret-rect r)
   (define f (still-in r (root-focus r)))

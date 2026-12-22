@@ -8,15 +8,19 @@
 ;;   appearance       python3 with Gio, to stand in for the desktop settings portal
 ;; A missing GTK 4 or display skips everything.
 (require rackunit racket/list racket/string racket/system racket/port racket/file racket/math racket/runtime-path
+         (only-in ffi/unsafe _fun _void _pointer _string/utf-8 _int get-ffi-obj) (only-in "../../host/gtk/ffi.rkt" gtk_settings_get_default gobject-lib)
          (only-in xml read-xml) racket/logging
          (only-in racket/os getpid)
          "../../host/native/driver.rkt" "../../host/native/placement.rkt" "../../host/native/accesskit.rkt" "../../host/gtk/backend.rkt"
          "../../accessibility.rkt" "../../semantics.rkt" "../../root.rkt" "../../input.rkt" "../../element.rkt" "../../geom.rkt" "../../layout.rkt"
-         "../host-contract.rkt" "../../controls/simple.rkt" "../../controls/menu.rkt" "../../elements/scroll-area.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt"
-         "../../elements/text-view.rkt" (only-in "../../rally-text/state.rkt" editor-state-string))
+         "../host-contract.rkt" "../../controls/simple.rkt" "../../controls/menu.rkt" "../../elements/scroll-area.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt" "../../system-look.rkt"
+         "../../elements/text-view.rkt" (only-in "../../rally-text/state.rkt" editor-state-string)
+         "../../elements/slider.rkt" "../../elements/progress.rkt")
 (define-runtime-path atspi-check "atspi-check.py")
 (define-runtime-path atspi-text-check "atspi-text-check.py")
+(define-runtime-path atspi-controls-check "atspi-controls-check.py")
 (define-runtime-path fake-portal "fake-settings-portal.py")
+(define (system-look-now) (native-system-look gtk-backend))
 
 (define (skip why) (printf "skipped: ~a\n" why))
 (define (run ms)
@@ -27,6 +31,11 @@
 (define xdotool? (and x11? (find-executable-path "xdotool")))
 (define python (for/or ([p '("python3.12" "python3")]) (find-executable-path p)))
 (define (python-has? module) (and python (system (format "~a -c 'import gi; gi.require_version(\"~a\", \"2.0\") if \"~a\" == \"Atspi\" else None; from gi.repository import ~a' 2>/dev/null" python module module module))))
+(define (clipboard-now)
+  (define got 'none)
+  (native-request-clipboard-text gtk-backend (lambda (s) (set! got s)))
+  (for ([_ (in-range 60)] #:when (eq? got 'none)) (run 50))
+  got)
 (define (centre el) (define a (element-absolute-bounds el)) (values (exact-round (+ (rect-x a) (/ (rect-w a) 2))) (exact-round (+ (rect-y a) (/ (rect-h a) 2)))))
 
 (define ok? (gtk-available?))
@@ -62,7 +71,7 @@
    (define (scroll-y) (scroll-area-offset wheeled))
    (define nw (open-native-window gtk-backend (column #:padding 8 #:gap 8 ok field target wheeled)
                                   #:title "Rally GTK checks" #:width 320 #:height 220 #:theme light-theme
-                                  #:follow-appearance (lambda (m) (if (eq? m 'dark) dark-theme light-theme))))
+                                  #:follow-appearance (lambda (look) (if (eq? (system-look-scheme look) 'dark) dark-theme light-theme))))
    (define r (native-window-root nw))
    (run 1000)
    (printf "GTK 4 host on ~a: ~a x ~a points at scale ~a\n" (if x11? "X11" "Wayland") (root-width r) (root-height r) (root-scale r))
@@ -111,6 +120,8 @@
      [(not xdotool?) (skip "pointer and keys: xdotool is not installed (or this is Wayland)")]
      [else
       (define wid (sh "xdotool search --name 'Rally GTK checks' | head -1"))
+      ;; without a window manager nothing gives the keyboard back to this window when a test above closes one of its own
+      (sh "xdotool windowfocus ~a" wid) (run 200)
       (test-case "real pointer and key events reach the tree"
         (define-values (bx by) (centre ok))
         (sh "xdotool mousemove --window ~a ~a ~a click 1" wid bx by) (run 300)
@@ -138,7 +149,7 @@
         (check-equal? (list (root-width r) (root-height r)) '(400 260)))
       (test-case "the clipboard round-trips, and file dialogs answer a save and a cancel"
         (native-set-clipboard-text! gtk-backend "from Rally ✓") (run 100)
-        (check-equal? (native-clipboard-text gtk-backend) "from Rally ✓")
+        (check-equal? (clipboard-now) "from Rally ✓")
         (define dir (make-temporary-directory))
         (define got 'none)
         (native-window-choose-file! nw 'save (lambda (p) (set! got p)) #:title "Save notes" #:directory dir
@@ -303,6 +314,50 @@
         (check-regexp-match #rx"push button 'OK'" tree)
         (check-regexp-match #rx"entry" tree)
         (check-equal? presses (add1 before)))
+      (test-case "AT-SPI reads a slider, progress bars, radio buttons, a switch and a password, and not what the password is"
+        (define secret (text-field "hunter2" #:obscured? #t #:name "Password"))
+        (define volume (slider #:name "Volume" #:value 30 #:step 5))
+        (define w (open-native-window gtk-backend
+                                      (column #:padding 8 #:gap 8
+                                              volume
+                                              (slider #:name "Height" #:value 1 #:max 4 #:orientation 'vertical)
+                                              (progress #:name "Copying" #:value 0.4)
+                                              (progress #:name "Searching" #:value #f)
+                                              (radio-group '("Small" "Large") #:name "Size" #:selection 1)
+                                              (switch "Wifi" #:checked? #t)
+                                              (switch "Bluetooth")
+                                              secret)
+                                      #:title "Rally GTK control checks" #:width 320 #:height 520 #:theme light-theme))
+        (define wr (native-window-root w))
+        (run 800)
+        (root-focus! wr secret) (run 300)
+        (define out (open-output-string))
+        (define p (process*/ports out #f (current-error-port) python (path->string atspi-controls-check) (number->string (getpid))))
+        (let loop () (when (eq? ((list-ref p 4) 'status) 'running) (run 50) (loop)))
+        (define tree (get-output-string out))
+        (display tree)
+        (check-regexp-match #rx"node slider 'Volume' \\['horizontal'\\] value 30 of 0\\.\\.100 step 5" tree)
+        (check-regexp-match #rx"node slider 'Height' \\['vertical'\\] value 1 of 0\\.\\.4 step 1" tree)
+        (check-regexp-match #rx"node progress bar 'Copying' [^\n]*value 40 of 0\\.\\.100" tree)
+        (check-regexp-match #rx"node progress bar 'Searching' \\[[^]\n]*'busy'" tree)
+        (check-regexp-match #rx"node radio button 'Small' \\[\\]" tree)
+        (check-regexp-match #rx"node radio button 'Large' \\['checked'\\]" tree)
+        (check-regexp-match #rx"node toggle button 'Wifi' \\['pressed'\\]" tree)
+        (check-regexp-match #rx"node toggle button 'Bluetooth' \\[\\]" tree)
+        (check-regexp-match #rx"node password text 'Password'" tree)
+        (check-false (regexp-match? #rx"hunter" tree) "the password is nowhere in the tree")
+        (run 300)
+        (check-equal? (slider-value volume) 55 "set through AT-SPI")
+        (when xdotool?
+          (native-set-clipboard-text! gtk-backend "before") (run 100)
+          (define wid3 (sh "xdotool search --name 'Rally GTK control checks' | head -1"))
+          (define-values (x y) (centre secret))
+          (sh "xdotool mousemove --window ~a ~a ~a click 1" wid3 x y) (run 300)
+          (for ([k '("ctrl+a" "ctrl+c" "ctrl+x")]) (sh "xdotool key ~a" k) (run 200))
+          (check-equal? (clipboard-now) "before" "copy and cut take nothing from a password")
+          (check-equal? (text-field-value secret) "hunter2"))
+        (native-window-close! w)
+        (run 300))
       (test-case "AT-SPI gets static text, the field's text and selection, its label, and announcements"
         ;; é is two UTF-8 bytes and 𝄞 four: the offsets AT-SPI gives must still count characters
         (define title (text "Search notes"))
@@ -358,7 +413,30 @@
         (define (theme) (element-theme (root-element r)))
         (check-eq? (theme) dark-theme "the portal said dark at start")
         (sh "pkill -USR1 -f fake-settings-portal.py") (run 800)
-        (check-eq? (theme) light-theme "SettingChanged to light"))])
+        (check-eq? (theme) light-theme "SettingChanged to light")
+        (check-equal? (system-look-accent (system-look-now)) #f "a colour out of range is none")
+        (sh "pkill -USR2 -f fake-settings-portal.py") (run 800)
+        (check-equal? (list (system-look-accent (system-look-now)) (system-look-high-contrast? (system-look-now))) '("#9933CC" #t))
+        (sh "pkill -USR2 -f fake-settings-portal.py") (run 800)
+        (check-equal? (list (system-look-accent (system-look-now)) (system-look-high-contrast? (system-look-now))) '(#f #f)))])
+
+   (test-case "the interface font, its size, the text's resolution and animations are GTK's settings, as they change (#41, #274)"
+     (define settings (gtk_settings_get_default))
+     (define (set-setting! name type v)
+       ((get-ffi-obj "g_object_set" gobject-lib
+                     (_fun #:varargs-after 2 _pointer _string/utf-8 type (_pointer = #f) -> _void))
+        settings name v))
+     (set-setting! "gtk-xft-dpi" _int (* 96 1024))
+     (set-setting! "gtk-font-name" _string/utf-8 "DejaVu Sans, Sans Bold 21")
+     (set-setting! "gtk-enable-animations" _int 0)
+     (run 100)
+     (define large (system-look-now))
+     (check-equal? (list (system-look-font-face large) (system-look-text-scale large) (system-look-reduced-motion? large))
+                   '("DejaVu Sans" 2 #t) "21 points at 96 dots an inch are 28 pixels, twice Rally's 14")
+     (set-setting! "gtk-xft-dpi" _int (* 144 1024))
+     (set-setting! "gtk-enable-animations" _int 1)
+     (run 100)
+     (check-equal? (list (system-look-text-scale (system-look-now)) (system-look-reduced-motion? (system-look-now))) '(3 #f)))
 
    (native-window-close! nw)
    (run 100)

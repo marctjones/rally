@@ -2,7 +2,7 @@
 ;; A view described in one place and drawn in another, and its events back (rally #129).
 (require rackunit racket/list racket/match racket/place syntax/location
          "../controls/place-view.rkt" "../view-data.rkt" "../element.rkt" "../signal.rkt" "../layout.rkt" "../root.rkt" "../geom.rkt"
-         "../invoker.rkt" (only-in "../private/element.rkt" fresh-element-id)
+         "../invoker.rkt" (only-in "../private/element.rkt" fresh-element-id carry-state!)
          "../elements/signal-view.rkt" "../elements/text-field.rkt" "../host/headless.rkt" "../theme/default.rkt" (only-in "../test.rkt" wait-until find-all))
 
 ;; The other place: a to-do list. It sends the view after every event, whether or not it changed.
@@ -73,3 +73,14 @@
     (wait-until hl (lambda () (and ((shows? "two")) (= reports 1))) #:what "the good one after the bad")
     (put-all! (text/data "three") 'garbage 'garbage)
     (wait-until hl (lambda () (and ((shows? "three")) (= reports 3))) #:what "the good one before the bad")))
+
+(test-case "one made again (rally #151) shows the last description, which the place does not send twice"
+  (define-values (ours theirs) (place-channel))
+  (define (said v) (map (lambda (k) (property k 'text)) (element-children (signal-view-child v))))
+  (define old (place-view ours)) (define hl (make-headless (column old) #:theme light-theme))
+  (place-channel-put theirs (column/data (text/data "Here")))
+  (check-true (frames-until! hl (lambda () (equal? (said old) '("Here")))))
+  (define new (place-view ours))
+  (carry-state! old new)
+  (define hl2 (make-headless (column new) #:theme light-theme))
+  (check-equal? (said new) '("Here")))

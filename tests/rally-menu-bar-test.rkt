@@ -245,3 +245,11 @@
   (define rows (list-ref (accessibility-tree m) 4))
   (check-equal? (car (car rows)) 'menu-item-checkbox)
   (check-not-false (memq 'checked (list-ref (car rows) 3))))
+
+(test-case "with nothing focused, keys go to the application's own tree, as where the system shows the bar, and then to the bar"
+  (set! log '())
+  (define frame (menu-bar-frame (column #:keys (hash #\5 (did! 'five)) (text "5")) #:bar (bar) #:os 'unix))
+  (define hl (make-headless frame #:width 200 #:height 100 #:theme light-theme))
+  (key! hl #\5)
+  (key! hl #\s #:mods '(control))
+  (check-equal? log '(save five)))

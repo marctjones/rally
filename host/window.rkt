@@ -35,8 +35,8 @@
 ;;       #:min-width #:min-height: the smallest size its content can be given; #:resizable? #f: none at all
 ;;       #:owner: a window this one stays in front of, and closes with. #:modal? #t: the owner takes no input until then
 ;;       #:icon: a bitmap% or #f, on Windows; macOS and GNOME show the program's icon
-;;       #:follow-appearance: ('light or 'dark -> theme); the window follows the desktop's mode. With neither
-;;       this nor #:theme, it does so with light-theme and dark-theme, or has the app's theme source (theme.rkt)
+;;       #:follow-appearance: (system-look -> theme); the window follows what the desktop says of looks. With neither
+;;       this nor #:theme, it does so with system-theme, or has the app's theme source (theme.rkt)
 ;;       #:can-close?: a thunk asked when the person closes the window (close box, Command-W, Quit). On
 ;;       #f, or when it raises, the window stays; the program may ask (ask-choice) and window-close! it
 ;;       #:on-close: a thunk run once, on the host's thread, when the person closes the window
@@ -62,13 +62,14 @@
 ;; Services, on the host's thread (the loop wait-for-windows or run-host-step! runs):
 ;;   (call-soon thunk)                 at the host's next turn
 ;;   (call-after ms thunk) -> cancel   once, after ms milliseconds; (cancel) before then stops it
-;;   (clipboard-text) -> string or #f  (set-clipboard-text! s)      plain text
+;;   (request-clipboard-text on-text)  (set-clipboard-text! s)      plain text; on-text gets the string or #f
+;;                                     once it has come, from the host's loop or at once
 ;;   (choose-file w mode on-done #:title #:directory #:name #:filters #:multiple?)
 ;;       the OS's open (mode 'open), save ('save) or choose-a-folder ('folder) dialog, attached to
 ;;       window w where the OS can;
 ;;       it does not block: (on-done paths) runs later, paths a list of path strings or #f if
 ;;       cancelled. filters: (list (list label (list glob ...)) ...), e.g. '(("Markdown" ("*.md")))
-;;   (system-appearance) -> 'light or 'dark
+;;   (system-appearance) -> what the desktop says of looks now (system-look.rkt); a computed that asks follows it
 ;;   (screens) -> (listof host-screen)   the displays, the main one first: host-screen-x -y (in the desktop) -w -h,
 ;;                                       in its own points, -scale, and -work, what bars and docks leave free of it
 ;;   (window-set-fullscreen! w on? #:screen i)   w fills display i (default: the main one), or leaves
@@ -83,15 +84,14 @@
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
 (require racket/runtime-path racket/contract/base (for-syntax racket/base) "../menu-bar.rkt" (only-in "../element.rkt" element?)
          "../signal.rkt"
-         (only-in "../theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" light-theme dark-theme) (only-in "../root.rkt" root? root-element root-edits root-add-frame-hook!) "native/driver.rkt" "native/test-backend.rkt"
-         (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-appearance backend-screens
+         (only-in "../theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../system-look.rkt" system-look?) (only-in "../root.rkt" root? root-element root-edits root-add-frame-hook!) "native/driver.rkt" "native/test-backend.rkt"
+         (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-screens
                   backend-window-set-fullscreen! host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
                   host-screen-w host-screen-h host-screen-scale host-screen-work frame/c)
          "native/placement.rkt"
          (only-in "../elements/menu-strip.rkt" menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-content
                   menu-bar-frame-strip))
 (define size/c (and/c real? positive?))
-(define mode/c (or/c 'light 'dark))
 (define filters/c (listof (list/c string? (listof string?))))
 (define paths/c (or/c #f (listof string?)))
 (provide
@@ -103,7 +103,7 @@
   [window-set-fullscreen! (->* (any/c boolean?) (#:screen exact-nonnegative-integer?) void?)]
   [current-host (-> (or/c 'cocoa 'gtk 'win32 'headless))]
   [open-window (->* (element?) (#:title string? #:width size/c #:height size/c #:theme (or/c #f theme/c)
-                                #:follow-appearance (or/c #f (-> mode/c (or/c #f theme/c))) #:can-close? (-> any/c) #:on-close (-> any)
+                                #:follow-appearance (or/c #f (-> system-look? (or/c #f theme/c))) #:can-close? (-> any/c) #:on-close (-> any)
                                 #:on-activate (-> boolean? any) #:menu-bar? boolean?
                                 #:x (or/c #f rational?) #:y (or/c #f rational?) #:screen (or/c #f exact-nonnegative-integer?)
                                 #:placement (or/c #f placement?) #:min-width (>=/c 0) #:min-height (>=/c 0) #:resizable? boolean?
@@ -123,13 +123,13 @@
   [run-host-step! (->* () (#:timeout (or/c #f (>=/c 0))) any)]
   [call-soon (-> (-> any) void?)]
   [call-after (-> (>=/c 0) (-> any) (-> void?))]
-  [clipboard-text (-> (or/c #f string?))]
+  [request-clipboard-text (-> (-> (or/c #f string?) any) void?)]
   [set-clipboard-text! (-> string? void?)]
   [choose-file (->* ((or/c #f any/c) (or/c 'open 'save 'folder) (-> paths/c any))
                     (#:title (or/c #f string?) #:directory (or/c #f path-string?)
                      #:name (or/c #f string?) #:filters filters/c #:multiple? boolean?)
                     void?)]
-  [system-appearance (-> mode/c)]
+  [system-appearance (-> system-look?)]
   [ask-choice (->* ((or/c #f any/c) string? (and/c (listof string?) pair? (lambda (l) (<= (length l) 3)))
                     (-> (or/c #f exact-nonnegative-integer?) any))
                    (#:title (or/c #f string?) #:detail (or/c #f string?)
@@ -257,7 +257,7 @@
                      #:owner [owner #f] #:modal? [modal? #f] #:icon [icon #f])
   (define frame (and bar? (draws-menu-bar?) (menu-bar-frame tree #:bar current-bar)))
   (define w (open-native-window (backend) (or frame tree) #:title title #:width width #:height height
-                                #:theme theme #:follow-appearance (or follow (and (not theme) (not (has-theme-source?)) default-look))
+                                #:theme theme #:follow-appearance (or follow (and (not theme) (not (has-theme-source?)) system-theme))
                                 #:can-close? can-close? #:on-close on-close
                                 #:x x #:y y #:screen screen #:placement placement #:min-width min-width #:min-height min-height
                                 #:resizable? resizable? #:owner owner #:modal? modal? #:icon icon
@@ -266,9 +266,6 @@
   (cond [frame (hash-set! frames w frame)]
         [(and current-bar (not (draws-menu-bar?))) (set-bar! w current-bar)])
   w)
-
-;; How a window looks when the program does not say.
-(define (default-look mode) (if (eq? mode 'dark) dark-theme light-theme))
 
 (define (window-root w) (native-window-root w))
 (define (window-content w)
@@ -320,7 +317,7 @@
 (define (call-after ms thunk)
   (define cancel (native-host-after! (backend) ms thunk))
   (lambda () (cancel) (void)))
-(define (clipboard-text) (native-clipboard-text (backend)))
+(define (request-clipboard-text on-text) (native-request-clipboard-text (backend) on-text))
 (define (set-clipboard-text! s) (native-set-clipboard-text! (backend) s) (void))
 (define (choose-file w mode on-done #:title [title #f] #:directory [dir #f] #:name [name #f]
                      #:filters [filters '()] #:multiple? [multiple? #f])
@@ -331,7 +328,7 @@
 (define (dialog-owner w)
   (define open (open-windows (backend)))
   (cond [(and w (memq w open)) w] [(pair? open) (car open)] [else (backend)]))
-(define (system-appearance) ((backend-appearance (backend))))
+(define (system-appearance) (native-system-look (backend)))
 (define (screens) (native-screens (backend)))
 (define (window-set-fullscreen! w on? #:screen [i 0])
   (define n (length (screens)))

@@ -2,13 +2,14 @@
 ;; The menu a text field and a text view have of their own, and the words Rally says itself (rally #254). Headless.
 (require rackunit racket/class racket/list racket/file racket/path racket/runtime-path
          "../action.rkt" "../edit-menu.rkt" "../element.rkt" "../geom.rkt" "../input.rkt" "../layout.rkt" "../root.rkt" "../semantics.rkt" "../words.rkt" "../accessibility.rkt"
-         "../controls/menu.rkt" "../controls/simple.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" "../elements/progress.rkt"
+         "../controls/menu.rkt" "../controls/simple.rkt" "../controls/toolbar.rkt" "../elements/button.rkt" "../elements/menu-strip.rkt" "../menu-bar.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" "../elements/progress.rkt"
          (except-in "../text-lib.rkt" text?) "../host/headless.rkt" "../theme/default.rkt")
 
 (define (show el) (make-headless (column #:align 'stretch el (button "Elsewhere")) #:width 400 #:height 240 #:theme light-theme))
 (define (with-clipboard proc)
-  (define held "")
-  (parameterize ([current-clipboard (case-lambda [() held] [(s) (set! held s)])]) (proc)))
+  (parameterize ([current-clipboard (memory-clipboard "")]) (proc)))
+;; what a paste would get: this clipboard answers at once
+(define (clip) (define got 'none) (call-with-clipboard-text (lambda (s) (set! got s))) got)
 (define (right-press! hl el dx)
   (define b (element-absolute-bounds el))
   (root-pointer! (headless-root hl) 'pointer-down (+ (rect-x b) dx) (+ (rect-y b) 14) #:button 'right)
@@ -34,7 +35,7 @@
      (check-eq? (root-focused (headless-root hl)) f "the focus is back in the field")
      (right-press! hl f field-edges)   ; on the selection, which stays
      (choose! hl "Cut")
-     (check-equal? (list (text-field-value f) ((current-clipboard))) '("" "one two"))
+     (check-equal? (list (text-field-value f) (clip)) '("" "one two"))
      (right-press! hl f field-edges) (choose! hl "Paste")
      (check-equal? (text-field-value f) "one two")
      (right-press! hl f field-edges) (choose! hl "Undo")
@@ -116,3 +117,29 @@
          #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
     (define code (regexp-replace* #px"(?m:;[^\n]*$)" (file->string p) ""))
     (check-equal? (regexp-match* #px"\"[A-Z][a-z]{2,}[^\"]*\"" code) '() (path->string (file-name-from-path p)))))
+
+(test-case "one list is the Edit menu, a toolbar and a context menu; what no element takes is grey"
+  (with-clipboard
+   (lambda ()
+     (define commands (edit-menu))
+     (define f (text-field "one two" #:context-menu commands))
+     (define elsewhere (button "Elsewhere" #:key 'elsewhere))
+     (define bar (toolbar commands))
+     (define frame (menu-bar-frame (column bar f elsewhere) #:os 'unix #:bar (menu-bar (bar-menu "&Edit" commands))))
+     (define hl (make-headless frame #:width 500 #:height 300 #:theme light-theme))
+     (define r (headless-root hl))
+     (define (edit-menu-opened)
+       (headless-key! hl 'f10) (headless-key! hl 'down) (headless-frame! hl)
+       (begin0 (filter pair? (offered (opened hl))) (headless-key! hl 'escape) (headless-key! hl 'escape)))
+     (root-focus! r f) (headless-frame! hl)
+     (check-equal? (edit-menu-opened) '(("Undo" . #f) ("Redo" . #f) ("Cut" . #f) ("Copy" . #f) ("Paste" . #t) ("Select All" . #t)))
+     (define (tool title) (findf (lambda (b) (and (button? b) (equal? (button-text b) title))) (element-children bar)))
+     (define (press! title)
+       (define b (element-absolute-bounds (tool title)))
+       (headless-click! hl (+ (rect-x b) 10) (+ (rect-y b) 10)))
+     (press! "Select All") (press! "Cut")
+     (check-equal? (list (text-field-value f) (clip)) '("" "one two"))
+     (headless-key! hl #\z #:mods '(control))
+     (check-equal? (text-field-value f) "one two")
+     (root-focus! r elsewhere) (headless-frame! hl)
+     (check-equal? (map cdr (edit-menu-opened)) '(#f #f #f #f #f #f)))))

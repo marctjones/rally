@@ -3,7 +3,7 @@
 ;; tests/rally-headless-host-test.rkt: the host services an application uses, with no OS and
 ;; no racket/gui.
 (require rackunit racket/list "../../host/window.rkt" "../../controls/simple.rkt" "../../layout.rkt"
-         "../../theme/default.rkt" (only-in "../../test.rkt" wait-until) (only-in "../../theme.rkt" set-theme-source!) (only-in "../../controls/base.rkt" element-look look-ref) "../../menu-bar.rkt" "../../root.rkt" "../../geom.rkt" "../../element.rkt"
+         "../../theme/default.rkt" "../../system-look.rkt" (only-in "../../test.rkt" wait-until) (only-in "../../theme.rkt" set-theme-source! theme-axis) (only-in "../../controls/base.rkt" element-look look-ref) "../../menu-bar.rkt" "../../root.rkt" "../../geom.rkt" "../../element.rkt"
          "../../elements/menu-strip.rkt" "../../host/native/backend.rkt" (except-in "../../host/native/driver.rkt" set-event-wrapper!)
          (only-in "../../elements/text-field.rkt" text-field text-field-value))
 
@@ -30,7 +30,7 @@
 
 (test-case "the clipboard is in memory"
   (set-clipboard-text! "copied")
-  (check-equal? (clipboard-text) "copied"))
+  (check-equal? (wait-for-answer request-clipboard-text) "copied"))
 
 (test-case "choose-file answers from current-file-choice, later, on the host's thread"
   (define got 'none)
@@ -60,30 +60,34 @@
   (check-equal? got '("folder:/tmp:#f")))
 
 (test-case "system-appearance is the backend's, and a following window gets a theme for it"
-  (check-eq? (system-appearance) 'light)
+  (check-equal? (system-appearance) (make-system-look))
   (define asked '())
   (define w2 (open-window (column (text "y")) #:follow-appearance (lambda (m) (set! asked (cons m asked)) light-theme)))
-  (check-equal? asked '(light))
-  ((headless-control) 'appearance! 'dark)
+  (check-equal? (map system-look-scheme asked) '(light))
+  ((headless-control) 'appearance! (make-system-look #:scheme 'dark))
   (turns 2)
-  (check-equal? asked '(dark light))
+  (check-equal? (map system-look-scheme asked) '(dark light))
   (window-close! w2))
 
-(test-case "a window given no theme has Rally's own look, light or dark as the desktop is; a program's theme source wins (#192)"
+(test-case "a window given no theme has Rally's own look, as the desktop asks for it; a program's theme source wins (#192)"
   (define (theme-now w) (element-theme (window-content w)))
-  ((headless-control) 'appearance! 'light) (turns 2)
+  ((headless-control) 'appearance! (make-system-look)) (turns 2)
+  (define (scheme w) (theme-axis (theme-now w) 'scheme))
   (define ok (button "OK"))
   (define w2 (open-window (column ok)))
-  (check-eq? (theme-now w2) light-theme)
+  (check-eq? (scheme w2) 'light)
   (turns 2)
   (check-not-false (look-ref (element-look ok) 'background) "a button has its box")
-  ((headless-control) 'appearance! 'dark) (turns 2)
-  (check-eq? (theme-now w2) dark-theme)
+  (for ([look (list (make-system-look #:scheme 'dark) (make-system-look #:high-contrast? #t) (make-system-look #:accent "#A550A7"))]
+        [expected '(dark high-contrast-light light)])
+    ((headless-control) 'appearance! look) (turns 2)
+    (check-equal? (system-appearance) look)
+    (check-eq? (scheme w2) expected))
   (window-close! w2)
   (set-theme-source! (lambda () high-contrast-theme))
   (define w3 (open-window (column (text "y"))))
   (check-eq? (theme-now w3) high-contrast-theme)
-  ((headless-control) 'appearance! 'light) (turns 2)
+  ((headless-control) 'appearance! (make-system-look)) (turns 2)
   (check-eq? (theme-now w3) high-contrast-theme)
   (set-theme-source! #f)
   (window-close! w3))

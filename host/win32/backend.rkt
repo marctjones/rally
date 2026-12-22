@@ -44,7 +44,7 @@
 ;; is placed beside the caret.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math racket/string
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/os-thread ffi/unsafe/schedule racket/draw/unsafe/cairo-lib
-         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../geom.rkt" (only-in "../../input.rkt" wheel-notch)
+         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../keys.rkt" sign?) (only-in "../../input.rkt" wheel-notch)
          "ffi.rkt" "menu.rkt" "dialogs.rkt" "ime.rkt" "icon.rkt")
 (provide (contract-out [win32-backend backend?]
                        [win32-available? (c:-> (or/c #t string?))]
@@ -148,7 +148,7 @@
                                     (LoadCursorW #f IDC_ARROW) #f #f class-name #f))
        (when (zero? (RegisterClassExW wc)) (error 'win32-backend "RegisterClassExW failed: ~a" (GetLastError)))
        (set! message-window (CreateWindowExW 0 class-name (wide-string "" 'atomic-interior) 0 0 0 0 0 HWND_MESSAGE #f hinstance #f))
-       (set! mode (read-appearance))))
+       (set! look (read-appearance))))
     (start-refresh-thread! message-window)
     (start-pump!)
     (set! started? #t)))
@@ -273,7 +273,7 @@
 
 (define (set-dark-title-bar! hwnd)
   (define b (malloc 4 'raw))
-  (ptr-set! b _int (if (eq? mode 'dark) 1 0))
+  (ptr-set! b _int (if (eq? (system-look-scheme look) 'dark) 1 0))
   (DwmSetWindowAttribute hwnd DWMWA_USE_IMMERSIVE_DARK_MODE b 4)
   (free b))
 
@@ -472,6 +472,7 @@
      (define p (cast lp _intptr _pointer))
      (when (and p (equal? (wide-z->string p) "ImmersiveColorSet")) (appearance-changed!))
      #f]
+    [(= m WM_DWMCOLORIZATIONCOLORCHANGED) (appearance-changed!) #f]
     ;; ---- the pointer
     [(= m WM_MOUSEMOVE)
      (unless (wwin-tracking? w)
@@ -526,10 +527,18 @@
 (define (modifier-vk? vk) (or (memv vk (list VK_SHIFT VK_CONTROL VK_MENU VK_LWIN VK_RWIN)) (<= #xA0 vk #xA5)))
 ;; AltGr: Windows reports it as Control and (right) Alt
 (define (altgr?) (and (key-down? VK_RMENU) (key-down? VK_CONTROL)))
-;; the character a key makes with no modifiers, lowercase, or #f
+;; the character a key makes with no modifiers, lowercase, or #f; while Shift is held, the sign that the key makes with it
 (define (vk->char vk)
   (define c (bitwise-and (MapVirtualKeyW vk MAPVK_VK_TO_CHAR) #x7FFFFFFF))
-  (and (positive? c) (>= c #x20) (char-downcase (integer->char c))))
+  (or (and (key-down? VK_SHIFT) (shifted-sign vk))
+      (and (positive? c) (>= c #x20) (char-downcase (integer->char c)))))
+(define (shifted-sign vk)
+  (define keys (make-bytes 256 0))
+  (bytes-set! keys VK_SHIFT #x80)
+  (define units (malloc 'atomic-interior 4 _uint16))
+  ;; 4: a dead key that waits for its letter is left waiting (Windows 10 1607 and later)
+  (define c (and (= 1 (ToUnicode vk (MapVirtualKeyW vk 0) keys units 4 4)) (ptr-ref units _uint16)))
+  (and c (> c #x20) (not (<= #xD800 c #xDFFF)) (let ([ch (integer->char c)]) (and (sign? ch) ch))))
 
 ;; drops the character TranslateMessage queued for the key being handled
 (define (drop-translated-char! hwnd)
@@ -708,20 +717,28 @@
                 (lambda (i) (host-choice-made w token i))))
 (define (win32-task-dialog-available?) (task-dialog-available?))
 
-;; ---- light and dark ------------------------------------------------------------------------------------
-(define mode 'light)
-(define (read-appearance)
+;; ---- what Windows says of looks ------------------------------------------------------------------------------------
+(define look (make-system-look))
+;; A number the person's settings hold, or #f.
+(define (user-setting path name)
   (define v (malloc 4 'raw)) (define n (malloc 4 'raw))
   (ptr-set! n _uint32 4)
-  (define r (RegGetValueW HKEY_CURRENT_USER "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"
-                          "AppsUseLightTheme" RRF_RT_REG_DWORD #f v n))
-  (begin0 (if (and (zero? r) (zero? (ptr-ref v _uint32))) 'dark 'light) (free v) (free n)))
+  (define r (RegGetValueW HKEY_CURRENT_USER (string-append "Software\\Microsoft\\" path) name RRF_RT_REG_DWORD #f v n))
+  (begin0 (and (zero? r) (ptr-ref v _uint32)) (free v) (free n)))
+;; High contrast and reduced motion are not read yet, nor another interface font.
+(define (read-appearance)
+  (define accent (user-setting "Windows\\DWM" "AccentColor"))                    ; #xAABBGGRR
+  (define (channel shift) (/ (bitwise-and (arithmetic-shift accent shift) 255) 255))
+  (define percent (user-setting "Accessibility" "TextScaleFactor"))              ; 100 to 225
+  (make-system-look #:scheme (if (eqv? 0 (user-setting "Windows\\CurrentVersion\\Themes\\Personalize" "AppsUseLightTheme")) 'dark 'light)
+                    #:accent (and accent (unit-rgb->hex (channel 0) (channel -8) (channel -16)))
+                    #:text-scale (if (and percent (<= 100 percent 225)) (/ percent 100) 1)))
 (define (appearance-changed!)
-  (define m (read-appearance))
-  (unless (eq? m mode)
-    (set! mode m)
+  (define now (read-appearance))
+  (unless (equal? now look)
+    (set! look now)
     (for ([w (in-hash-values windows)]) (set-dark-title-bar! (wwin-hwnd w)))
-    (post! (host-appearance m))))
+    (post! (host-appearance now))))
 
 ;; ---- accessibility: AccessKit's UI Automation adapter, one per window ------------------------------------
 (define (attach-accessibility w full)
@@ -865,10 +882,12 @@
            close! request-frame! set-input-rect! set-input-enabled!
            (lambda (w mb) (unless (wwin-closed? w) (call-as-atomic (lambda () (set-window-menu-bar! (wwin-hwnd w) (wwin-menu w) mb)))))
            attach-accessibility
-           clipboard-text set-clipboard-text!
-           (lambda () (start!) mode)
+           set-clipboard-text!
+           (lambda () (start!) look)
            choose-file! ask-choice!
            screens set-fullscreen! set-cursor!
            ;; the system answers at once
            (lambda (on-text) (on-text (clipboard-text)))
-           window-place to-front!))
+           window-place to-front!
+           ;; dragging to and from other applications: rally #16
+           (lambda (w data actions picture) #f) void))

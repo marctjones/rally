@@ -2,12 +2,14 @@
 ;; The Cocoa host (macOS; rally #52): a Rally window on AppKit with no racket/gui. AppKit and
 ;; racket/gui cannot share a process, and `raco test tests` runs every file in one, so on macOS this
 ;; runs macos/cocoa-host-checks.rkt in a child process with RALLY_HOST=cocoa; elsewhere it checks
-;; nothing.
-(require rackunit racket/system racket/runtime-path compiler/find-exe)
+;; nothing. It needs RALLY_ON_SCREEN=1 (on-screen.rkt).
+(require rackunit racket/system racket/runtime-path compiler/find-exe "on-screen.rkt")
 (define-runtime-path checks "macos/cocoa-host-checks.rkt")
 (define-runtime-path facade "../host/window.rkt")
 
-(when (eq? (system-type 'os) 'macosx)
+(define run? (and (eq? (system-type 'os) 'macosx) (on-screen? "the Cocoa host's checks")))
+
+(when run?
   (test-case "the Cocoa host's checks pass in a process of their own"
     (define env (environment-variables-copy (current-environment-variables)))
     (for ([kv '(("RALLY_HOST" . "cocoa") ("RALLY_NO_ACTIVATE" . "1"))])
@@ -15,7 +17,7 @@
     (check-true (parameterize ([current-environment-variables env])
                   (system* (find-exe) "-l-" "raco" "test" (path->string checks))))))
 
-(when (eq? (system-type 'os) 'macosx)
+(when run?
   (test-case "with RALLY_HOST unset and no racket/gui loaded, macOS gets the Cocoa host"
     (define env (environment-variables-copy (current-environment-variables)))
     (environment-variables-set! env #"RALLY_HOST" #f)

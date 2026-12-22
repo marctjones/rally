@@ -17,7 +17,8 @@
 ;;
 ;; What is typed stays as typed, "1." too, for as long as the value is the one it stands for. A wrong text is not
 ;; called wrong while it is being typed: the problem shows (the state 'invalid, on-problem, and to assistive technology)
-;; when the field is left or Enter is pressed, or by text-field-check!, and goes as soon as the text is right.
+;; when the field is left or Enter is pressed, or by text-field-check!, and goes as soon as the text is right. Until then
+;; it is in no value: (text-field-pending? el) is a signal that says so, for a program that asks before it is lost.
 ;;
 ;; #:obscured? #t is for a password: a dot is drawn for each character, Copy and Cut do nothing, the keys that go by word
 ;; do not stop at its words, and assistive technology is given the dots.
@@ -36,7 +37,7 @@
 ;; the selection and underlined, with the caret at its selected part, until it is committed (inserted
 ;; as one edit) or emptied. The painter keeps the caret's rectangle under 'caret-rect in the
 ;; element's data, where the host finds it for the candidate window (root.rkt's root-caret-rect).
-(require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt" "../private/paste.rkt"
+(require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../signal.rkt" "../root.rkt" "../input.rkt" "../private/paste.rkt"
          (only-in "../keys.rkt" default-text-keymap keymap-lookup)
          "../field-model.rkt" "../text-layout.rkt" "../pango-text.rkt"
          (only-in "../text-lib.rkt" grapheme-next grapheme-previous)
@@ -49,6 +50,7 @@
                        [text-field-enter-value! (-> text-field? any/c any)]
                        [text-field-reset! (-> text-field? any)]
                        [text-field-problem (-> text-field? (or/c #f string?))]
+                       [text-field-pending? (-> text-field? signal?)]
                        [text-field-check! (-> text-field? (or/c #f string?))]
                        [struct invalid ([message string?])]
                        [parse-with (-> (-> string? any/c) string? (-> string? any/c))]
@@ -223,7 +225,22 @@
   (unless (string=? (text-of el (property el 'value)) (text-field-text el))
     (hash-remove! (element-data el) 'state)
     (invalidate! el '(paint accessibility)))
-  (set-problem! el #f))
+  (set-problem! el #f)
+  (sync-pending! el))
+
+;; Whether what is typed is no value, and so is nowhere but here: a signal, made when it is first asked for.
+(define (text-field-pending? el)
+  (signal-map values
+    (hash-ref! (element-data el) 'pending
+               (lambda ()
+                 (watch-properties! el '(value parse validate) (lambda () (sync-pending! el)))
+                 (signal (pending-now? el))))))
+(define (pending-now? el)
+  (define s (text-field-text el))
+  (and (not (string=? s (text-of el (property el 'value)))) (invalid? (read-value el s))))
+(define (sync-pending! el)
+  (define pending (hash-ref (element-data el) 'pending #f))
+  (when pending (signal-set! pending (pending-now? el))))
 
 ;; What is shown to be wrong with the text, or #f.
 (define (text-field-problem el) (state el) (hash-ref (element-data el) 'problem #f))
@@ -273,6 +290,7 @@
          (hash-set! (element-data el) 'for v)
          (set-uncontrolled! el 'value v)
          (run-callback! el 'on-change v))])
+    (sync-pending! el)
     (run-callback! el 'on-edit (field-text new))))
 
 ;; Its suggestions, while they are open, or #f.
@@ -377,7 +395,7 @@
 
 (define (copy! st)
   (define s (field-selected-text st))
-  (unless (string=? s "") ((current-clipboard) s)))
+  (unless (string=? s "") (copy-to-clipboard! s)))
 
 ;; The composition in progress: (vector text start length), or #f.
 (define (composition el) (hash-ref (element-data el) 'composition #f))
@@ -462,7 +480,7 @@
                                                        #:extend? #t))))))))
 
 (define-element text-field
-  #:keeps '(state for edited? scroll affinity)
+  #:keeps '(state for edited? problem scroll affinity)
   #:properties (append look-properties
                   (properties [value "" style paint accessibility] [obscured? #f paint accessibility #:contract boolean?] [line-breaks 'space paint #:contract (or/c 'space 'keep)] [placeholder "" paint accessibility #:contract string?]
                               [format #f #:contract (or/c #f (takes/c (-> any/c string?)))]

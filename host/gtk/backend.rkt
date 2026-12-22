@@ -18,7 +18,7 @@
 ;; Alt alone comes as the key 'alt, for the bar's Alt.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/schedule
-         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "ffi.rkt")
+         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "ffi.rkt")
 (provide (contract-out [gtk-backend backend?]
                        [gtk-available? (c:-> (or/c #t string?))]
                        [gtk-window-widget (c:-> any/c any/c)]
@@ -414,14 +414,6 @@
 ;; inside a GLib iteration, so it only files the answer.
 ;; A GAsyncReadyCallback whose user data is a number: which request it answers.
 (define async-type (callback-type (_fun _pointer _pointer _intptr -> _void) (void)))
-;; Each read has a number. One that took too long answers later, to a number no longer waited for, so
-;; its text never passes for a later read's.
-(define reading 0)
-(define read-done #f) (define read-text #f)
-(define read-cb (cb (lambda (src res n)
-                      (define text (finish-read src res))
-                      (when (= n reading) (set! read-text text) (set! read-done #t)))
-                    async-type))
 (define (finish-read source result)
   (define p (gdk_clipboard_read_text_finish source result #f))
   (and p (begin0 (cast p _pointer _string/utf-8) (g_free p))))
@@ -451,20 +443,6 @@
     (semaphore-try-wait? answers-sema)
     ((car a) (cdr a))))
 
-;; Reading for a program's own call has to return the text, so it runs GLib until the answer comes, a
-;; second at the most. A paste uses request-clipboard-text! instead.
-(define (clipboard-text)
-  (set! reading (add1 reading))
-  (set! read-done #f) (set! read-text #f)
-  (call-as-atomic (lambda () (gdk_clipboard_read_text_async (clipboard) #f read-cb reading)))
-  (define until (+ (current-inexact-milliseconds) 1000))
-  (let loop ()
-    (unless (or read-done (> (current-inexact-milliseconds) until))
-      (call-as-atomic (lambda () (g_main_context_iteration (g_main_context_default) #f)))
-      (sync/timeout 0.005 the-glib-evt)
-      (loop)))
-  (unless read-done (log-warning "rally gtk: the clipboard's owner did not answer within a second"))
-  (begin0 read-text (set! read-text #f)))
 (define (set-clipboard-text! s) (call-as-atomic (lambda () (gdk_clipboard_set_text (clipboard) s))))
 
 ;; ---- file dialogs: GtkFileDialog (through the FileChooser portal where GTK uses portals) -----
@@ -557,34 +535,91 @@
      (hash-set! alerts alert-count (list gw token d))
      (gtk_alert_dialog_choose d (and gw (not (gwin-closed? gw)) (gwin-window gw)) #f alert-done alert-count))))
 
-;; ---- light and dark: the desktop settings portal ------------------------------------------------
-(define mode 'light)
-(define (scheme->mode v) (if (= v 1) 'dark 'light))   ; 0 no preference, 1 prefer dark, 2 prefer light
+;; ---- what the desktop says of looks: the settings portal, and GTK's settings ---------------------
+;; What the portal says is read as the window system starts, and heard of as it changes; GTK's own settings are asked
+;; each time, once there are any.
+(define look (make-system-look))
+(define portal-has (hash "color-scheme" 0 "contrast" 0 "accent-color" '()))    ; what each means when unset
 (define (unwrap v) (if (equal? (g_variant_get_type_string v) "v") (unwrap (g_variant_get_variant v)) v))
+;; -> a number, a list of three, or #f for a type none of the keys has
+(define (portal-value v0)
+  (define v (unwrap v0))
+  (define type (g_variant_get_type_string v))
+  (cond [(equal? type "u") (g_variant_get_uint32 v)]
+        [(equal? type "(ddd)") (for/list ([i 3]) (g_variant_get_double (g_variant_get_child_value v i)))]
+        [else #f]))
+(define (keep-portal-value! key v0)
+  (define v (portal-value v0))
+  (when v (set! portal-has (hash-set portal-has key v))))
+(define (read-look)
+  (define settings (gtk_settings_get_default))
+  (define accent (hash-ref portal-has "accent-color"))
+  (define-values (face size) (if settings (interface-font settings) (values #f #f)))
+  (make-system-look #:scheme (if (eqv? (hash-ref portal-has "color-scheme") 1) 'dark 'light)   ; 0 none, 2 light
+                    #:high-contrast? (eqv? (hash-ref portal-has "contrast") 1)
+                    ;; a colour out of range is the portal's word for none
+                    #:accent (and (pair? accent) (andmap (lambda (c) (<= 0 c 1)) accent) (apply unit-rgb->hex accent))
+                    #:font-face face
+                    #:text-scale (if size (max 1/2 (min 4 (/ size usual-text-size))) 1)
+                    #:reduced-motion? (and settings (not (gtk-setting settings "gtk-enable-animations" _gboolean)))))
+;; The interface font's family, and its size in pixels or #f: its points at the resolution text has, which is how GNOME's
+;; "Large Text" comes. So Rally's text is as large as the other applications'.
+(define (interface-font settings)
+  (define name (gtk-setting settings "gtk-font-name" _pointer))
+  (cond
+    [name
+     (define d (pango_font_description_from_string name))
+     (g_free name)
+     (define size (/ (pango_font_description_get_size d) 1024))
+     (define dpi (gtk-setting settings "gtk-xft-dpi" _int))              ; in 1024ths; -1 for the default
+     (define family (pango_font_description_get_family d))
+     (define px (cond [(zero? size) #f]
+                      [(pango_font_description_get_size_is_absolute d) size]
+                      [else (* size (/ (if (positive? dpi) (/ dpi 1024) 96) 72))]))
+     (pango_font_description_free d)
+     ;; the first of a list of families
+     (values (and family (not (string=? family "")) (car (regexp-match #rx"^[^,]*" family))) px)]
+    [else (values #f #f)]))
+(define (look-again!)
+  (define now (read-look))
+  (unless (equal? now look) (set! look now) (post! (host-appearance now))))
+
 (define dbus-type (callback-type (_fun _pointer _string _string _string _string _pointer _pointer -> _void) (void)))
 (define (start-appearance!)
   (define bus (g_bus_get_sync G_BUS_TYPE_SESSION #f #f))
   (when bus
-    (define reply
-      (g_dbus_connection_call_sync bus "org.freedesktop.portal.Desktop" "/org/freedesktop/portal/desktop"
-                                   "org.freedesktop.portal.Settings" "Read"
-                                   (g_variant_new_parsed "('org.freedesktop.appearance', 'color-scheme')")
-                                   #f 0 1000 #f #f))
-    (when reply
-      (define v (unwrap (g_variant_get_child_value reply 0)))
-      (when (equal? (g_variant_get_type_string v) "u") (set! mode (scheme->mode (g_variant_get_uint32 v)))))
+    ;; when nobody answers for the portal, asking for the other keys would only wait again
+    (for/and ([key '("color-scheme" "contrast" "accent-color")])
+      (define-values (reply portal?) (portal-read bus key))
+      (when reply (keep-portal-value! key (g_variant_get_child_value reply 0)))
+      portal?)
     (g_dbus_connection_signal_subscribe
      bus #f "org.freedesktop.portal.Settings" "SettingChanged" "/org/freedesktop/portal/desktop"
      "org.freedesktop.appearance" 0
      (cb (lambda (conn sender path iface signal params data)
            (define key (g_variant_get_string (g_variant_get_child_value params 1) #f))
-           (when (equal? key "color-scheme")
-             (define v (unwrap (g_variant_get_child_value params 2)))
-             (when (equal? (g_variant_get_type_string v) "u")
-               (define m (scheme->mode (g_variant_get_uint32 v)))
-               (unless (eq? m mode) (set! mode m) (post! (host-appearance m))))))
+           (when (hash-has-key? portal-has key)
+             (keep-portal-value! key (g_variant_get_child_value params 2))
+             (look-again!)))
          dbus-type)
-     #f #f)))
+     #f #f))
+  (define settings (gtk_settings_get_default))
+  (when settings
+    (for ([name '("gtk-font-name" "gtk-xft-dpi" "gtk-enable-animations")])
+      (connect! settings (string-append "notify::" name) notify-type (lambda (s spec data) (look-again!)))))
+  (set! look (read-look)))
+;; -> the reply or #f, and whether there is a portal: one that lacks a key replies with an error of its own.
+(define (portal-read bus key)
+  (define-values (reply e)
+    (g_dbus_connection_call_sync bus "org.freedesktop.portal.Desktop" "/org/freedesktop/portal/desktop"
+                                 "org.freedesktop.portal.Settings" "Read"
+                                 (g_variant_new_parsed (format "('org.freedesktop.appearance', '~a')" key))
+                                 #f 0 1000 #f))
+  (define name (and e (g_dbus_error_get_remote_error e)))
+  (define own? (and name (regexp-match? #rx"^org[.]freedesktop[.]portal[.]Error[.]" (cast name _pointer _string/utf-8))))
+  (when name (g_free name))
+  (when e (g_error_free e))
+  (values reply (or (and reply #t) own?)))
 
 ;; ---- accessibility: AccessKit's AT-SPI adapter, one per window -----------------------------------
 (define bridges '())   ; (list gw evt pump! ak)
@@ -657,8 +692,8 @@
            close! request-frame! set-input-rect! set-input-enabled!
            (lambda (gw menus) (void))
            attach-accessibility
-           clipboard-text set-clipboard-text!
-           (lambda () mode)
+           set-clipboard-text!
+           (lambda () look)
            choose-file!
            ask-choice!
            screens set-fullscreen!
@@ -667,4 +702,6 @@
              (unless (gwin-closed? gw)
                (call-as-atomic (lambda () (gtk_widget_set_cursor_from_name (gwin-area gw) (symbol->string shape))))))
            request-clipboard-text!
-           window-place to-front!))
+           window-place to-front!
+           ;; dragging to and from other applications: rally #16
+           (lambda (gw data actions picture) #f) void))

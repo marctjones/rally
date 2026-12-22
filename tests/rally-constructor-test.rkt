@@ -7,7 +7,7 @@
          "../elements/text.rkt" "../elements/image.rkt" "../elements/button.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt"
          "../elements/scroll-area.rkt" "../elements/split-pane.rkt" "../elements/popup.rkt" "../elements/list-view.rkt"
          "../elements/grid-view.rkt" "../elements/signal-view.rkt" "../elements/dock.rkt" "../elements/menu-strip.rkt"
-         "../controls/simple.rkt" "../controls/choice.rkt" "../controls/icon-button.rkt" "../controls/toolbar.rkt" "../controls/tabs.rkt"
+         "../controls/simple.rkt" "../controls/text-area.rkt" "../controls/choice.rkt" "../controls/icon-button.rkt" "../controls/toolbar.rkt" "../controls/tabs.rkt"
          "../controls/tree.rkt" "../controls/data-grid.rkt" "../controls/data-view.rkt" "../controls/task-view.rkt" "../controls/place-view.rkt")
 
 (define-element dial
@@ -19,7 +19,7 @@
         (cons grid (lambda (f) (f #:columns (list 10 auto (fr 1)))))
         (cons text (lambda (f) (f "a"))) (cons image (lambda (f) (f 'folder #:size 12))) (cons canvas (lambda (f) (f void)))
         (cons button (lambda (f) (f "OK" #:action void))) (cons text-field (lambda (f) (f (signal "a") #:placeholder "b")))
-        (cons text-view (lambda (f) (f (text-document "a")))) (cons scroll-area (lambda (f) (f (text "a"))))
+        (cons text-area (lambda (f) (f "a" #:lines 2))) (cons text-view (lambda (f) (f (text-document "a")))) (cons scroll-area (lambda (f) (f (text "a"))))
         (cons split-pane (lambda (f) (f #:position 100 (text "a") (text "b")))) (cons popup (lambda (f) (f #:open? #f (text "a"))))
         (cons list-view (lambda (f) (f #:source (list-source '(1 2))))) (cons grid-view (lambda (f) (f #:frozen-rows 1)))
         (cons signal-view (lambda (f) (f (signal "a") text #:keep? #t))) (cons keyed-view (lambda (f) (f (signal '("a")) text #:key values)))
@@ -59,6 +59,16 @@
   (check-exn #rx"grid: contract violation.*for #:columns" (lambda () (grid #:columns '(wide))))
   (check-exn #rx"#:colour" (lambda () (keyword-apply dial '(#:colour) '("red") '())))
   (check-exn #rx"#:done" (lambda () (keyword-apply task-view '(#:failed #:pending) (list void void) (list (signal 1) add1)))))
+
+(test-case "a list among the children is the children in it, to any depth, for every way to say children (#289)"
+  (define a (text "a")) (define b (text "b")) (define c (text "c")) (define d (text "d"))
+  (check-equal? (element-children (row a (list b #f (list c)) '() d)) (list a b c d))
+  (check-equal? (length (element-children (grid (for/list ([s '("1" "2")]) (button s))))) 2 "a list alone")
+  (check-equal? (button-text (button (list "Save" (list "all")))) "Save all" "a control's words too")
+  (check-equal? (length (element-children (inputs->element (inputs stack-type (list (inputs text-type "a") (list (inputs text-type "b"))) #f)))) 2)
+  (check-equal? (row/data (list (text/data "a") (list (text/data "b"))) #f) (row/data (text/data "a") (text/data "b")))
+  (check-exn #rx"contract violation.*element[?]" (lambda () (row (list "a"))))
+  (check-exn #rx"text: contract violation.*string[?]" (lambda () (text '("a"))) "a list in the place of a type's content"))
 
 (test-case "a control's own properties give its build what the caller left out"
   (define seen #f)

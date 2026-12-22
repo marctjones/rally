@@ -4,7 +4,7 @@
 ;; another in a view's new inputs (rally #63).
 (require rackunit racket/list racket/place
          "../element.rkt" "../signal.rkt" "../invoker.rkt" "../layout.rkt" "../root.rkt" "../dock-layout.rkt" "../view-data.rkt"
-         "../elements/dock.rkt" "../elements/popup.rkt" "../elements/signal-view.rkt" "../elements/text.rkt" "../elements/text-field.rkt"
+         "../elements/dock.rkt" "../elements/list-view.rkt" "../items.rkt" "../item-source.rkt" "../elements/popup.rkt" "../elements/signal-view.rkt" "../elements/text.rkt" "../elements/text-field.rkt"
          "../controls/data-grid.rkt" "../controls/place-view.rkt" "../grid-source.rkt" "../host/headless.rkt" "../theme/default.rkt" (only-in "../test.rkt" wait-until))
 
 (define (show . kids) (make-headless (apply column kids) #:theme light-theme))
@@ -179,11 +179,28 @@
   (check-false (weak-box-value gone))
   (check-equal? (signal-observer-count s) 0))
 
+(test-case "a tree dropped without being closed is collected, though what it follows refers to it"
+  (define s (signal "x")) (define data (signal '(1 2))) (define items (mutable-items '(1 2)))
+  (define gone
+    (let ()
+      (define (from f v) (computed (lambda () (f (signal-ref v)))))
+      (define box (column))
+      (append-child! box (text (from (lambda (v) (and box v)) s)))
+      (append-child! box (keyed-view (from (lambda (v) (and box v)) data) (lambda (i) (text "i")) #:key values))
+      (append-child! box (list-view #:source (list-source (items-filter (lambda (i) (and box #t)) items) #:label number->string)))
+      (headless-frame! (show box))
+      (make-weak-box box)))
+  (check-true (positive? (signal-observer-count s)))
+  (collect-garbage) (collect-garbage) (collect-garbage)
+  (check-false (weak-box-value gone))
+  (check-equal? (map signal-observer-count (list s data (items-revision items))) '(0 0 0)))
+
 (test-case "a data grid's cell bar catches up with it, and what watches the grid goes with it"
   (define cell (signal "one")) (define revision (signal 0))
   (define (make)
-    (data-grid #:source (grid-source #:rows (lambda () 1) #:columns (lambda () 1) #:cell (lambda (r c) (signal-peek cell)))
-               #:revision revision #:selection (grid-selection 0 0 0 0)))
+    (data-grid #:source (grid-source #:rows (lambda () 1) #:columns (lambda () 1) #:cell (lambda (r c) (signal-peek cell))
+                                     #:revision revision)
+               #:selection (grid-selection 0 0 0 0)))
   (define hl (show (text "stays")))
   (define (bar-text dg) (text-field-value (data-grid-cell-bar dg)))
   (define gone
