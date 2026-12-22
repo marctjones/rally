@@ -3,7 +3,7 @@
 ;; tests/rally-headless-host-test.rkt: the host services an application uses, with no OS and
 ;; no racket/gui.
 (require rackunit racket/list "../../host/window.rkt" "../../controls/simple.rkt" "../../layout.rkt"
-         "../../theme/default.rkt" "../../menu-bar.rkt" "../../root.rkt" "../../geom.rkt" "../../element.rkt"
+         "../../theme/default.rkt" (only-in "../../theme.rkt" set-theme-source!) (only-in "../../controls/base.rkt" element-look look-ref) "../../menu-bar.rkt" "../../root.rkt" "../../geom.rkt" "../../element.rkt"
          "../../elements/menu-strip.rkt" "../../host/native/backend.rkt" (except-in "../../host/native/driver.rkt" set-event-wrapper!)
          (only-in "../../elements/text-field.rkt" text-field text-field-value))
 
@@ -68,6 +68,25 @@
   (turns 2)
   (check-equal? asked '(dark light))
   (window-close! w2))
+
+(test-case "a window given no theme has Rally's own look, light or dark as the desktop is; a program's theme source wins (#192)"
+  (define (theme-now w) (element-theme (window-content w)))
+  ((headless-control) 'appearance! 'light) (turns 2)
+  (define ok (button "OK"))
+  (define w2 (open-window (column ok)))
+  (check-eq? (theme-now w2) light-theme)
+  (turns 2)
+  (check-not-false (look-ref (element-look ok) 'background) "a button has its box")
+  ((headless-control) 'appearance! 'dark) (turns 2)
+  (check-eq? (theme-now w2) dark-theme)
+  (window-close! w2)
+  (set-theme-source! (lambda () high-contrast-theme))
+  (define w3 (open-window (column (text "y"))))
+  (check-eq? (theme-now w3) high-contrast-theme)
+  ((headless-control) 'appearance! 'light) (turns 2)
+  (check-eq? (theme-now w3) high-contrast-theme)
+  (set-theme-source! #f)
+  (window-close! w3))
 
 (test-case "ask-choice answers from current-choice-answer, later"
   (define got 'none)

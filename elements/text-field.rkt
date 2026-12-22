@@ -19,7 +19,7 @@
 (require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../root.rkt" "../input.rkt"
          "../field-model.rkt" "../text-layout.rkt" "../pango-text.rkt"
          (only-in "../text-lib.rkt" grapheme-next grapheme-previous)
-         (only-in "../look.rkt" focus-margin box-pad-x text-pad-y)
+         (only-in "../action.rkt" edit/c) (only-in "../look.rkt" focus-margin box-pad-x text-pad-y)
          "../controls/base.rkt")
 (provide text-field text-field-type text-field? text-field-value set-text-field-value! text-field-select-all!
          draw-text-input*
@@ -28,6 +28,7 @@
                              (or/c #f (>=/c 0)))]
                        [text-input-arrow (-> any/c key-event? string? any/c affinity/c (values any/c affinity/c))]
                        [line-break-symbols (-> string? string?)]
+                       [text-input-edit (->* (any/c edit/c) (#:line-breaks (or/c 'space 'keep)) any)]
                        [text-input-key (->* (any/c key-event?) (#:line-breaks (or/c 'space 'keep))
                                             any/c)]))
 
@@ -182,6 +183,17 @@
 ;; editor): the next state, #t when the key was used with no change of state (a copy), or #f when
 ;; the key is not an editing key (Enter, Tab, Escape and the shortcuts it does not know are the
 ;; element's). line-breaks: 'keep when pasted line breaks stay (field-model.rkt).
+(define (text-input-edit st edit #:line-breaks [mode 'space])
+  (define-values (from to) (field-range st))
+  (case edit
+    [(select-all) (field-select-all st)]
+    [(copy) (copy! st) #t]
+    [(cut) (copy! st) (if (< from to) (field-delete st 'back) #t)]
+    [(paste) (define s ((current-clipboard)))
+             (if (and s (positive? (string-length s))) (field-insert st s #:event 'paste #:line-breaks mode) #t)]
+    [(undo) (field-undo st)]
+    [(redo) (field-redo st)]))
+
 (define (text-input-key st e #:line-breaks [mode 'space])
   (define k (key-event-key e))
   (define shift? (mod? e 'shift)) (define alt? (mod? e 'alt))
@@ -189,12 +201,11 @@
   (cond
     [(shortcut? e)
      (case (and (char? k) (char-downcase k))
-       [(#\a) (field-select-all st)]
-       [(#\c) (copy! st) #t]
-       [(#\x) (copy! st) (field-delete st 'back)]
-       [(#\v) (define s ((current-clipboard)))
-              (if (and s (positive? (string-length s))) (field-insert st s #:event 'paste #:line-breaks mode) #t)]
-       [(#\z) (if shift? (field-redo st) (field-undo st))]
+       [(#\a) (text-input-edit st 'select-all)]
+       [(#\c) (text-input-edit st 'copy)]
+       [(#\x) (text-input-edit st 'cut)]
+       [(#\v) (text-input-edit st 'paste #:line-breaks mode)]
+       [(#\z) (text-input-edit st (if shift? 'redo 'undo))]
        [else (case k
                [(left) (field-move st 'start #:extend? shift?)]
                [(right) (field-move st 'end #:extend? shift?)]
@@ -221,7 +232,11 @@
     [else
      (define-values (moved side) (text-input-arrow (state el) e (shown-text (field-text (state el))) (font el) (affinity-of el)))
      (define r (or moved (text-input-key (state el) e #:line-breaks (property el 'line-breaks))))
-     (cond [(eq? r #t) #t] [r (update! el r (if moved side 'after)) #t] [else #f])]))
+     (take! el r (if moved side 'after))]))
+(define (on-edit el e) (take! el (text-input-edit (state el) (event-type e) #:line-breaks (property el 'line-breaks)) 'after))
+;; What text-input-key or text-input-edit answered: the field's new state, #t for used, #f for not.
+(define (take! el r side)
+  (cond [(eq? r #t) #t] [r (update! el r side) #t] [else #f]))
 
 (define (copy! st)
   (define s (field-selected-text st))
@@ -249,6 +264,7 @@
   (case (event-type e)
     [(key-down) (and (element-enabled? el) (on-key el e))]
     [(compose commit) (and (element-enabled? el) (on-text el e))]
+    [(copy cut paste select-all undo redo) (and (element-enabled? el) (on-edit el e))]
     [(pointer-down)
      (place-at! el (event-x e) (mod? e 'shift))
      #t]

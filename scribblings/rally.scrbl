@@ -117,7 +117,8 @@ said once.
                  [#:keys keys (listof shortcut/c) '()]
                  [#:enabled? enabled? (or/c boolean? signal?) #t]
                  [#:checked? checked? (or/c 'none boolean? signal?) 'none]
-                 [#:icon icon (or/c #f icon-name?) #f]) action?]{
+                 [#:icon icon (or/c #f icon-name?) #f]
+                 [#:edit edit (or/c #f edit/c) #f]) action?]{
 A command. @racket[id] names it to tests and to views written as data. An @litchar{&} in
 @racket[title] marks its mnemonic. Menus show the first of @racket[keys]. An action is also a
 procedure of no arguments: applying it calls @racket[run] through the @tech{invoker}, or does nothing
@@ -128,6 +129,12 @@ menu shows it as a check item, marked while it is on, and a toolbar as a toggle.
 not it is on now, which assistive technology is told. Running the action is what changes the state; nothing
 that shows it turns it on by itself. @racket['none] is a plain command. @racket[icon] is shown by a toolbar,
 with the title as the button's name, and before the title in a menu Rally draws.
+
+A standard editing command says which one it is with @racket[edit]. Chosen from a menu, or by its shortcut in the
+menu bar, it goes first to the element with the focus: Copy copies from the text field the person is in, and
+@racket[run] is for when no element there takes it. In a context menu the element is the one the menu opened at.
+A menu shows such a command as one that can be chosen even while @racket[enabled?] is false, because the element
+with the focus may take it.
 
 Two actions are @racket[equal?] when their fields are, with @racket[run] and an @racket[enabled?]
 signal compared by identity.}
@@ -141,6 +148,10 @@ signal compared by identity.}
 @defproc[(action-check-now [a action?]) (or/c #f 'off 'on)]{Its check as a menu shows one: @racket[#f] for a
 plain command. Inside a computed signal it follows the action's signal.}
 @defproc[(action-icon [a action?]) (or/c #f icon-name?)]{}
+@defproc[(action-edit [a action?]) (or/c #f edit/c)]{}
+@defproc[(action-offered? [a action?]) boolean?]{Whether a menu lets the person choose it now: while it is enabled,
+and always for an editing command.}
+@defthing[edit/c flat-contract? #:value (or/c 'copy 'cut 'paste 'select-all 'undo 'redo)]{The standard editing commands.}
 @defthing[shortcut/c flat-contract?]{A key (a character or a symbol such as @racket['f5]), or a list
 of @racket['shift], @racket['control], @racket['alt] and @racket['meta] that ends in one.
 @racket['meta] is Command on macOS and Control elsewhere.}
@@ -197,7 +208,8 @@ A few properties (@racket[theme], @racket[direction], @racket[scale]) are inheri
 element's context when none of the three gives one.
 
 Most properties accept a signal in place of a value; the element then shows the signal's value as
-it changes.
+it changes. It follows the signal while it is in a @tech{root}: an element that is in none, because it is
+not shown yet or has left the tree, keeps the value it had and takes the signal's as it joins one.
 
 Every element accepts these properties:
 @itemlist[
@@ -286,6 +298,7 @@ A list of properties, for @racket[#:properties]. The affects say what a change c
   #:semantics (lambda (el) (semantics #:role 'meter #:value (property el 'value))))
 (define level (signal 1/4))
 (define m (meter #:value level #:name "Disk"))
+(define h (make-headless m #:theme light-theme))
 (signal-set! level 1/2)
 (accessibility-tree m)
 (eval:error (meter #:value 2))]
@@ -333,7 +346,9 @@ hash for the element's own state.}
               @defproc[(insert-child! [el element?] [child element?] [i exact-nonnegative-integer?]) any]
               @defproc[(remove-child! [el element?] [child element?]) any]
               @defproc[(set-children! [el element?] [children (listof element?)]) any])]{Change the
-tree. A child that had another parent leaves it. @racket[append-child!] takes constant time, and
+tree. An element is in one container: to put one that has a parent into another is an error that names both,
+as it is in a constructor, so take it out first with @racket[remove-child!]. (An element given among
+@tech{inputs} moves by itself when the new inputs of the same view put it elsewhere.) @racket[append-child!] takes constant time, and
 @racket[set-children!] takes one pass over the old and the new children: those that leave are let go, those
 that arrive are marked to be styled, laid out and painted, and those that stay keep their layout wherever
 they now stand, so reordering a long list lays out only its parent. An element given twice is an error.}
@@ -356,6 +371,34 @@ type is registered by its name and the module that defines it.}
               @defproc[(callback/c [arity exact-nonnegative-integer?]) flat-contract?]
               @defthing[key-spec/c flat-contract?])]{Contracts for properties: a size or @racket[#f]; a
 procedure of so many arguments or @racket[#f]; a key.}
+
+@subsection[#:tag "lifetimes"]{What lives as long as a view}
+
+@defproc[(while-attached! [el element?] [start (-> any)]) element?]{Ties an application's work to @racket[el]
+and returns @racket[el], so a function that makes a view can wrap what it returns. @racket[start] runs each
+time @racket[el] joins a @tech{root}, once the frame's layout is done. When @racket[el] leaves, or its window
+closes, the work ends: if @racket[start] returned a procedure, it is called, and then every thread, port
+and timer that @racket[start] made is shut down, since each run has a custodian of its own, under the one
+that was current when @racket[while-attached!] was called. An element that only moves within a frame
+keeps its work running. One kept for later, such as a pane behind another tab, starts it again when it is
+back. Both procedures are called through the @tech{invoker}.
+
+@racket[signal-observe!] returns what stops it, so an observer needs only be the last thing in
+@racket[start].}
+
+@examples[#:eval ev
+(define clock (signal 0))
+(define (ticking-label)
+  (while-attached! (text (signal-map number->string clock))
+                   (lambda ()
+                     (printf "started\n")
+                     (thread (lambda () (let loop () (sleep 60) (signal-post! clock 1) (loop))))
+                     (lambda () (printf "stopped\n")))))
+(define label (ticking-label))
+(define window-content (column label))
+(define h (make-headless window-content #:theme light-theme))
+(remove-child! window-content label)
+(void (headless-frame! h))]
 
 @subsection[#:tag "rebuilding"]{Rebuilding without redoing}
 
@@ -666,6 +709,9 @@ the colour of @racket['text].}
               @defthing[default-text-styles hash?])]{What
 @racket[make-theme] starts from. The axes are what a theme was made
 for, such as @racket['scheme] and @racket['density].}
+@defproc[(set-theme-source! [source (or/c #f (-> theme?))]) void?]{Sets the theme of every window and drawing that is
+given none. @racket[source] is asked each time the theme is read; @racket[#f] takes it away.}
+@defproc[(has-theme-source?) boolean?]{Whether the program has set one.}
 @subsection{Rally's own themes}
 @defmodule[rally/theme/default]
 @defproc[(fluent-theme [#:scheme scheme (or/c 'light 'dark 'high-contrast) 'light]
@@ -787,6 +833,8 @@ symbol, one character for one, so a position in @racket[s] is a position in what
          any/c]{One key on a field state, for an element that edits a line of text (a text field,
 a grid's cell editor): the next state, @racket[#t] when the key was used without changing the state
 (a copy), or @racket[#f] when it is not an editing key. Enter, Tab and Escape are the element's.}
+@defproc[(text-input-edit [state any/c] [edit edit/c] [#:line-breaks line-breaks (or/c 'space 'keep) 'space])
+         any/c]{The same for an editing command: the next state, or @racket[#t] when there is nothing to change.}
 @defproc[(text-input-arrow [state any/c] [e key-event?] [shown string?] [font any/c] [affinity affinity/c])
          (values any/c affinity/c)]{Left or Right, alone or with Shift, on a field state whose text is drawn as
 @racket[shown]: the next state and the caret's @tech{affinity}, or @racket[#f] and @racket[affinity] for another key.
@@ -989,6 +1037,10 @@ What a key does is a value: a @deftech{keymap} is an immutable hash from keys to
 from where the view is to what comes next. A key is a character or a symbol, or a list that ends in one and begins with
 its modifiers in alphabetical order. Shift with a key that is not bound with it runs the key's command and extends the
 selection.
+
+A menu's editing command (@racket[action]'s @racket[#:edit]) is the view's while its keymap has a command of that name.
+An application with an undo of its own takes @racket['undo] and @racket['redo] out of the keymap, and its menu then runs
+its own.
 
 @examples[#:eval ev #:label "Tab indents, which no text view does by itself, so that Tab can leave it:"
 (define (indent c) (view-replace c "  "))
@@ -1511,6 +1563,7 @@ under its key updates its element.}
 @examples[#:eval ev
 (define files (signal '("a.txt" "b.txt")))
 (define shown (keyed-view files text #:key values #:gap 2))
+(define h (make-headless shown #:theme light-theme))
 (define kept (cadr (element-children shown)))
 (signal-set! files '("b.txt" "c.txt"))
 (eq? kept (car (element-children shown)))]
@@ -1519,7 +1572,7 @@ under its key updates its element.}
 @defmodule[rally/view]
 @defproc[(keyed-children! [parent element?] [items signal?] [#:key key (-> any/c any/c) values]
                           [#:make make (-> any/c (or/c element? inputs?))]) any]{What @racket[keyed-view] is built on:
-makes the children of any panel follow @racket[items].}
+makes the children of any panel follow @racket[items], while the panel is in a @tech{root}.}
 
 @section{Controls}
 
@@ -1847,9 +1900,9 @@ every common property.}
 @subsection{Showing a view from another place}
 @defmodule[rally/controls/place-view]
 @defproc[(place-view [channel place-channel?]) signal-view?]{Shows the last @tech{description} put on the other
-end of @racket[channel], and puts each @racket[view-event] on it. Neither side waits for the other. The
-thread that reads the channel belongs to the custodian that is current when the view is made. Accepts
-every common property.}
+end of @racket[channel], and puts each @racket[view-event] on it. Neither side waits for the other. A
+thread reads the channel while the view is in a @tech{root}; out of one, what arrives waits on the channel.
+Accepts every common property.}
 
 The other place needs only @racketmodname[rally/view-data]. Here both ends are in one place:
 
@@ -2008,9 +2061,9 @@ timer or an answer, runs on that thread. One that raises is reported on the erro
 Opens a window that shows @racket[tree], and returns it for the functions below. Its size is in logical pixels and
 does not count the title bar.
 
-With @racket[#f] for @racket[theme], the window has @racket[default-theme], which has colours and fonts but no rules for
-controls; most applications give one of @racketmodname[rally/theme/default]'s. With @racket[follow], the window's theme is
-instead what @racket[follow] gives for the desktop's mode, now and whenever the mode changes.
+Given neither @racket[theme] nor @racket[follow], the window has @racket[light-theme] or @racket[dark-theme], as the
+desktop's mode is; if the program called @racket[set-theme-source!] first, it has that theme. With @racket[follow], the
+window's theme is instead what @racket[follow] gives for the desktop's mode, now and whenever the mode changes.
 
 When the person closes the window with its close box, a key or Quit, @racket[can-close?] is asked first. If it gives
 @racket[#f] or raises, the window stays. A program with unsaved work gives @racket[#f], asks with
@@ -2162,6 +2215,9 @@ A canvas's actions receive events as structs.
                          [time real?])]{}
 @defstruct*[key-event ([type symbol?] [key (or/c char? symbol?)] [mods (listof symbol?)]
                        [time real?])]{}
+@defstruct*[edit-event ([type edit/c] [time real?])]{An editing command chosen from a menu (@racket[action]'s
+@racket[#:edit]), for the element with the focus and up from it. An element that edits text does it and answers
+@racket[#t].}
 @defproc[(event? [v any/c]) boolean?]{Whether @racket[v] is any of these.}
 @defproc[(event-type [e event?]) symbol?]{}
 @defproc[(mod? [e event?] [m symbol?]) boolean?]{Whether modifier @racket[m] was held.}
@@ -2179,8 +2235,15 @@ input. A host makes one per window.
 @defproc[(make-root [el element?] [#:width width real? 400] [#:height height real? 300]
                     [#:scale scale real? 1] [#:theme theme (or/c #f theme/c) #f]
                     [#:request-frame request-frame (-> any) void])
-         root?]{}
+         root?]{@racket[el] may not be in a container or another root.}
 @defproc[(root? [v any/c]) boolean?]{}
+@defproc[(root-close! [r root?]) void?]{For a host whose window has closed: the tree and its popups leave the
+root, so their elements follow no signal and the work tied to them ends (@racket[while-attached!]). The
+tree can then go into another root.}
+@defproc[(element-after-layout! [el element?] [proc (-> any)]) void?]{Calls @racket[proc] once, when the layout
+of this frame is done. An element whose @racket[#:layout] finds that the focus must move, or that
+application code must hear of something, does it there: a change made to an element while it is being laid
+out is lost. When @racket[el] is in no root, nothing is called.}
 @defproc[(root-scale [r root?]) (and/c real? positive?)]{How many device pixels a logical pixel is.}
 @defproc[(root-frame! [r root?]) (listof rect?)]{Restyles, lays out and finds what changed;
 returns the damaged rectangles.}

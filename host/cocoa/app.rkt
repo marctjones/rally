@@ -20,7 +20,7 @@
 ;;   (promote-to-gui!)   a regular application: a Dock icon, the menu bar, in front
 ;;   app  no-activate?  (add-quit-hook! thunk)   Quit (Command-Q) runs the hooks
 (require ffi/unsafe ffi/unsafe/schedule ffi/unsafe/atomic "ffi.rkt" "../native/callback.rkt")
-(provide set-app-name! app start! event-evt pump! queue-event! promote-to-gui! post-dummy-event no-activate?)
+(provide set-app-name! app start! event-evt pump! queue-event! promote-to-gui! post-dummy-event no-activate? frontmost-window)
 
 (import-class NSObject NSApplication NSEvent NSDate NSUserDefaults NSDictionary NSArray NSRunLoop
               NSAutoreleasePool NSThread NSProcessInfo NSMenu NSMenuItem)

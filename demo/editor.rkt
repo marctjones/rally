@@ -158,10 +158,10 @@
 (define (make-actions e)
   (define any-open? (signal-map (lambda (l) (pair? (dock-panes l))) (editor-layout e)))
   ;; run: called with the active view and its document
-  (define (on-view id title keys run)
-    (action id title #:keys keys #:enabled? any-open?
+  (define (on-view id title keys run #:edit [edit #f])
+    (action id title #:keys keys #:enabled? any-open? #:edit edit
             #:run (lambda () (define v (editor-text-view e)) (when v (run v (doc-of e (active-pane e)))))))
-  (define (command id title keys) (on-view id title keys (lambda (v d) (text-view-run! v id))))
+  (define (command id title keys) (on-view id title keys (lambda (v d) (text-view-run! v id)) #:edit id))
   (define (save-as d)
     ((editor-choose-path e) 'save "Untitled.txt" (lambda (path) (when path (signal-set! (doc-path d) (simple-form-path path)) (write! d)))))
   (define (write! d)

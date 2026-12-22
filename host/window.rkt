@@ -28,7 +28,8 @@
 ;;       application runs them outside whatever it was doing when it entered the loop (rackmac: a command)
 ;;   (open-window tree #:title #:width #:height #:theme #:follow-appearance #:can-close? #:on-close #:on-activate #:menu-bar?)
 ;;       -> a window
-;;       #:follow-appearance: ('light or 'dark -> theme); the window follows the desktop's mode
+;;       #:follow-appearance: ('light or 'dark -> theme); the window follows the desktop's mode. With neither
+;;       this nor #:theme, it does so with light-theme and dark-theme, or has the app's theme source (theme.rkt)
 ;;       #:can-close?: a thunk asked when the person closes the window (close box, Command-W, Quit). On
 ;;       #f, or when it raises, the window stays; the program may ask (ask-choice) and window-close! it
 ;;       #:on-close: a thunk run once, on the host's thread, when the person closes the window
@@ -72,7 +73,7 @@
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
 (require racket/runtime-path racket/contract/base (for-syntax racket/base) "../menu-bar.rkt" (only-in "../element.rkt" element?)
          "../signal.rkt"
-         (only-in "../theme.rkt" theme/c) (only-in "../root.rkt" root? root-element) "native/driver.rkt" "native/test-backend.rkt"
+         (only-in "../theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" light-theme dark-theme) (only-in "../root.rkt" root? root-element) "native/driver.rkt" "native/test-backend.rkt"
          (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-appearance backend-screens
                   backend-window-set-fullscreen! host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
                   host-screen-w host-screen-h host-screen-scale)
@@ -236,11 +237,15 @@
                      #:menu-bar? [bar? #t])
   (define frame (and bar? (draws-menu-bar?) (menu-bar-frame tree #:bar current-bar)))
   (define w (open-native-window (backend) (or frame tree) #:title title #:width width #:height height
-                                #:theme theme #:follow-appearance follow #:can-close? can-close? #:on-close on-close
+                                #:theme theme #:follow-appearance (or follow (and (not theme) (not (has-theme-source?)) default-look))
+                                #:can-close? can-close? #:on-close on-close
                                 #:on-activate on-activate))
   (cond [frame (hash-set! frames w frame)]
         [(and current-bar (not (draws-menu-bar?))) (set-bar! w current-bar)])
   w)
+
+;; How a window looks when the program does not say.
+(define (default-look mode) (if (eq? mode 'dark) dark-theme light-theme))
 
 (define (window-root w) (native-window-root w))
 (define (window-content w)
