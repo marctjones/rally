@@ -575,6 +575,7 @@
                      (if (eq? (grid-source-cell-kind (src el) r c) 'header) bold font)))))))
 
 (define (on-pointer-down el e)
+  (claim-press! el)
   (define x (view-x-of el e)) (define y (event-y e))
   (cond [(on-bar? el x y) (when (eq? (pointer-event-button e) 'left) (bar-press! el x y)) #t]
         [else (on-cell-pointer-down el e x y)]))

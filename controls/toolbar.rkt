@@ -21,7 +21,7 @@
 (require racket/contract/base racket/list "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../layout.rkt"
          "../action.rkt" (only-in "../menu-bar.rkt" menu-separator? menu-label-text bar-submenu*? bar-submenu*-label bar-submenu*-items
                                    bar-submenu*-enabled?)
-         (only-in "../root.rkt" root-open-overlay!) (only-in "menu.rkt" menu)
+         (only-in "../root.rkt" element-root-of root-open-overlay!) (only-in "menu.rkt" menu)
          "../signal.rkt" "../elements/image.rkt" "../elements/button.rkt" "icon-button.rkt" "base.rkt")
 (provide toolbar
          (contract-out [toolbar? (-> any/c boolean?)]
@@ -52,8 +52,7 @@
 ;; A submenu's button: its title, and a press opens its menu below it.
 (define (submenu-button s)
   (define (open!)
-    (define o (element-owner (element-root b)))
-    (define r (and o (o 'root)))
+    (define r (element-root-of b))
     (when r
       (define m (menu (bar-submenu*-items s) #:on-close (lambda () (signal-set! open? #f))))
       (signal-set! open? #t)

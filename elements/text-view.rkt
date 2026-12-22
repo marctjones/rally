@@ -198,16 +198,21 @@
       (define c (transaction-changes tr*))
       (moved! el c)
       (put! el 'document new)
-      (define r (selection-main (editor-state-selection new)))
-      (define s (struct-copy text-view-state (view el) [anchor (sel-range-anchor r)] [caret (sel-range-head r)]
-                             [affinity (if (transaction-doc-changed? tr*) 'before 'after)] [preedit #f]))
+      ;; An edit that says where the caret goes puts it there, in sight. Any other, a program's for one, leaves this
+      ;; view's caret and scroll with their characters: the document's own selection is not where this view's is.
+      (define sel (transaction-selection tr*))
+      (define r (and sel (selection-main sel)))
+      (define s (if r
+                    (struct-copy text-view-state (view el) [anchor (sel-range-anchor r)] [caret (sel-range-head r)]
+                                 [affinity (if (transaction-doc-changed? tr*) 'before 'after)] [preedit #f])
+                    (view el)))
       (put! el 'view s)
       ;; the application hears of it before the caret is revealed, since new decorations may move the rows
       (set-uncontrolled! el 'document new)
       (run-callback! el 'on-change new tr*)
       (put! el 'view (struct-copy text-view-state before [anchor (min (text-view-state-anchor before) (editor-state-length (text-view-document el)))]
                                   [caret (min (text-view-state-caret before) (editor-state-length (text-view-document el)))]))
-      (set-view! el s))))
+      (set-view! el s #:reveal? (and r #t)))))
 
 (define (text-view-dispatch! el tr) (dispatch! el tr))
 (define (text-view-select! el anchor caret)
@@ -297,6 +302,7 @@
 (define (on-bar? el x)
   (and (if (bar-left? el) (< x scroll-bar-reach) (>= x (- (view-width el) scroll-bar-reach))) (bar-place el) #t))
 (define (on-pointer-down el e)
+  (claim-press! el)
   (cond [(and (eq? (pointer-event-button e) 'left) (on-bar? el (event-x e)))
          (scroll-bar-press! el (bar-of el) (event-y e))]
         [else (text-down! el e)]))

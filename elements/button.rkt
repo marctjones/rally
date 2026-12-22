@@ -22,7 +22,7 @@
 ;; Semantics: the role given (default 'button), its content merged into it, so its text names it;
 ;; actions 'press, or 'toggle for a toggle.
 (require racket/contract/base racket/list racket/math "../geom.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../layout.rkt"
-         "../root.rkt" "../input.rkt" (only-in "../look.rkt" focus-margin)
+         "../root.rkt" "../input.rkt" "../behavior.rkt" (only-in "../look.rkt" focus-margin)
          "../controls/base.rkt" "../signal.rkt" (only-in "../menu-bar.rkt" menu-label-text) "text.rkt")
 (provide (rename-out [make-button button]) button-type
          (contract-out [button? (-> any/c boolean?)] [button-text (-> element? (or/c #f string?))]))
@@ -88,16 +88,10 @@
   (define r (and (action? a) (action-edit a) (element-root-of el)))
   (if r (root-perform! r a) (run-callback! el 'action)))
 
+;; Return presses a button but not a toggle (a checkbox), so that it still reaches the dialog's default action, as on
+;; every desktop system.
 (define (on-event el e)
-  (case (event-type e)
-    [(click) (activate! el) #f]                                ; an on-click handler still sees it
-    [(key-down)
-     ;; Space presses anything; Return presses a button but not a toggle (a checkbox), so Return
-     ;; still reaches the dialog's default action, as on every desktop system
-     (cond [(or (eqv? (key-event-key e) #\space) (and (eq? (key-event-key e) 'enter) (not (property el 'toggle?))))
-            (fire! el (make-pointer-event 'click)) #t]
-           [else #f])]
-    [else #f]))
+  (press-behavior el e (lambda () (activate! el)) #:return? (not (property el 'toggle?))))
 
 ;; The text of a button's labels, for its accessible name.
 (define (button-text el)
