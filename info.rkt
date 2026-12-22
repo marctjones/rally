@@ -3,7 +3,7 @@
 ;; Rackmac; Rackmac depends on it.
 (define collection "rally")
 ;; Beta until the owner says that it is 1.0 (2026-12-22)
-(define version "0.6")
+(define version "0.6.1")
 (define deps '(("base" #:version "9.0") "draw-lib"
                "rackunit-lib"))   ; rally/test, the kit for an application's tests
 (define build-deps '("compiler-lib" "rackcheck-lib" "scribble-lib" "racket-doc" "draw-doc"
