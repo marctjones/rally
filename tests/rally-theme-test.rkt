@@ -225,7 +225,7 @@
 
 (test-case "the names element-style knows are the ones a theme and a look have"
   (define (same a b) (check-equal? (list->set a) (list->set b)))
-  (same (hash-keys style-properties) (map property-spec-name look-properties))
+  (same (hash-keys style-properties) (cons 'transition (map property-spec-name look-properties)))   ; a rule's own
   (same (hash-ref style-properties 'background) semantic-roles)
   (same (hash-ref style-properties 'radius) (hash-keys default-metrics))
   (same (remq 'bold (hash-ref style-properties 'font)) (map car (hash->list type-sizes))))

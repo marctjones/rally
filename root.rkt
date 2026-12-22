@@ -7,6 +7,10 @@
 ;;   (make-root el #:width w #:height h #:scale s #:theme t #:request-frame thunk)
 ;;   root-close! r         the root is done with: its trees leave it, and what lives while attached ends
 ;;   root-resize!  root-frame! (-> damage rects)  root-paint!  root-needs-frame?
+;;   element-frame-time el  the time of the frame that is being made or painted, in ms, or #f: outside one, and in a root whose
+;;                         #:clock is #f, where nothing moves
+;;   element-animate! el kinds   el shows something that is not there yet: kinds are marked in the next frame, which is asked
+;;                         for. Nobody asking, no frames (moving.rkt, for what an element shows on the way)
 ;;   root-pointer!  root-key!  root-focus!  root-focused  root-hovered  root-hit  focus-order
 ;;   element-root-of el -> the root el's tree is in, or #f (a tree no root holds)
 ;;   fire!  (an element sends itself an event, routed as input is)
@@ -49,8 +53,11 @@
  tooltip-delay
  (contract-out
   [make-root (->* (element?) (#:width real/c #:height real/c #:scale (and/c real? positive?)
-                              #:theme (or/c #f theme/c) #:request-frame (-> any))
+                              #:theme (or/c #f theme/c) #:request-frame (-> any)
+                              #:clock (or/c #f (-> real?)))
                   root?)]
+  [element-frame-time (-> element? (or/c #f real?))]
+  [element-animate! (-> element? (listof (or/c 'measure 'arrange 'paint)) void?)]
   [root? (-> any/c boolean?)]
   [root-close! (-> root? void?)]
   [root-element (-> root? element?)]
@@ -110,7 +117,11 @@
               [accessibility-dirty? #:mutable] [frame-hooks #:mutable] [key-hooks #:mutable]
               [wakes #:mutable]     ; element -> (cons due-ms proc)
               [pointer #:mutable]   ; where the pointer is, (cons x y), or #f when it is outside
-              [settling #:mutable]))   ; thunks to run once layout is done, newest first
+              [settling #:mutable]   ; thunks to run once layout is done, newest first
+              clock                  ; -> ms, or #f: nothing moves
+              [time #:mutable]       ; the last frame's, by the clock
+              [in-frame? #:mutable]  ; whether a frame is being made or painted
+              [moving #:mutable]))   ; element -> what to mark in the next frame
 
 ;; An overlay (a pop-up's menu, a context menu, a tooltip): an element tree of its own above the
 ;; main one, painted last. It is placed at x, y in surface coordinates, or beside an anchor
@@ -122,9 +133,9 @@
 (define tooltip-delay 500)
 
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
-                   #:request-frame [request void])
+                   #:request-frame [request void] #:clock [clock current-inexact-milliseconds])
   (check-free! 'make-root el)
-  (define r (root el w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '()))
+  (define r (root el w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() clock #f #f (hasheq)))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
@@ -241,7 +252,7 @@
         (when p (invalidate! p '(measure)))))))
 
 (define (root-needs-frame? r)
-  (or (pair? (root-settling r)) (root-layout? r) (pair? (root-boundaries r)) (pair? (root-style-dirty r)) (pair? (root-damage r)) (pair? (root-differing r))
+  (or (pair? (root-settling r)) (positive? (hash-count (root-moving r))) (root-layout? r) (pair? (root-boundaries r)) (pair? (root-style-dirty r)) (pair? (root-damage r)) (pair? (root-differing r))
       (and (root-accessibility-dirty? r) (pair? (root-frame-hooks r)))))
 
 ;; Frame hooks: (hook r) runs at the end of each frame, after layout, so it sees final bounds
@@ -277,10 +288,36 @@
   (for ([el (in-list (cons (root-element r) (map overlay-element (root-overlays r))))]) (set-element-owner! el #f))
   (set-root-overlays! r '())
   (set-root-wakes! r (hasheq))
+  (set-root-moving! r (hasheq))
   (settle! r))
 
+;; ---- time ---------------------------------------------------------------------------------------------
+
+;; Runs thunk as part of a frame: what it shows is as of the root's time.
+(define (in-frame r thunk)
+  (dynamic-wind (lambda () (set-root-in-frame?! r #t)) thunk (lambda () (set-root-in-frame?! r #f))))
+;; The clock is read once a frame, and what asked for this one is marked.
+(define (begin-frame! r)
+  (define clock (root-clock r))
+  (when clock (set-root-time! r (clock)))
+  (define moving (root-moving r))
+  (set-root-moving! r (hasheq))
+  (for ([(el kinds) (in-hash moving)] #:when (still-in r el)) (invalidate! el kinds)))
+(define (element-frame-time el)
+  (define r (element-root-of el))
+  (and r (root-in-frame? r) (root-time r)))
+(define (element-animate! el kinds)
+  (define r (element-root-of el))
+  (when r
+    (define asked (hash-ref (root-moving r) el '()))
+    (define more (filter (lambda (k) (not (memq k asked))) kinds))
+    (unless (null? more)
+      (set-root-moving! r (hash-set (root-moving r) el (append more asked)))
+      ((root-request r)))))
+
 ;; One frame: styles, then layout, then the damage to repaint (surface coordinates), which it clears.
-(define (root-frame! r)
+(define (root-frame! r) (begin-frame! r) (in-frame r (lambda () (make-frame! r))))
+(define (make-frame! r)
   ;; Layout can insert elements (a signal-view makes its child when measured): they are styled and laid
   ;; out again before anything paints, so no element is ever drawn without its style. A few passes at most.
   (let pass ([n 0])
@@ -326,7 +363,8 @@
 ;; Paints the tree into surface g, inside each damage rectangle (all of it when rects is #f), over the
 ;; theme's window colour. The ground of a rectangle is laid as it is painted and not before: two may
 ;; overlap, and what shows partly, as a round corner does, may not be drawn twice on one ground (rally #191).
-(define (root-paint! r g [rects #f])
+(define (root-paint! r g [rects #f]) (in-frame r (lambda () (paint-root! r g rects))))
+(define (paint-root! r g rects)
   (define ground (theme-color (element-theme (root-element r)) 'window))
   (set-root-surface! r g)   ; what damage-differences! measures as
   (define all (rect 0 0 (root-width r) (root-height r)))

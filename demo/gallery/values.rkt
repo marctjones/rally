@@ -85,7 +85,7 @@
                   (focus! hl f) (type! hl "open sesame")
                   (expect "kept" (text-field-value f) "open sesame")
                   (expect "cannot be copied" (hash-ref (root-edits (headless-root hl)) 'copy) #f))))
-        #:gaps (list (gap 21 "Animation and shadows") (gap 212 "A field for a number, with buttons to step it")
+        #:gaps (list (gap 21 "Shadows") (gap 212 "A field for a number, with buttons to step it")
                      (gap 222 "Other programs kept from reading the keys while a password is typed, on the Mac"))))
 
 ;; ---- pictures and slow work -------------------------------------------------------------------------

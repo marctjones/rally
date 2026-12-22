@@ -24,13 +24,14 @@
 ;; A translucent token is flattened onto the window's ground: Rally draws on one opaque canvas.
 ;; High contrast is Rally's own: every token maps to one of eight system colours, modelled on
 ;; Windows' "High Contrast Black", so a test can hold its text to 7:1.
-(require racket/class racket/draw "../theme.rkt" "../style.rkt" "../color.rkt" "../fonts.rkt" "fluent-tokens.rkt")
+(require racket/class racket/draw "../theme.rkt" "../style.rkt" "../motion.rkt" "../color.rkt" "../fonts.rkt" "fluent-tokens.rkt")
 (provide fluent-theme light-theme dark-theme high-contrast-theme default-control-themes
          semantic-roles motion-durations type-sizes)
 
 ;; ---- element styles ---------------------------------------------------------------------------------
 
-;; One element style per element type, in the order the rules apply (the last match wins).
+;; One element style per element type, in the order the rules apply (the last match wins). What takes time to change is
+;; what Avalonia's Fluent theme animates: the size and place of a control's parts more than its colours. A button answers at once.
 (define default-control-themes
   (hasheq
    'text
@@ -68,40 +69,50 @@
                   [#:part box #:states (disabled) background 'control-disabled border 'stroke]
                   [#:part box #:states (checked disabled) background 'text-disabled border 'text-disabled])
    'switch
-   (element-style [foreground 'text]
+   (element-style #:with-properties (size)
+                  [foreground 'text]
                   [#:states (disabled) foreground 'text-disabled]
-                  [#:part box background 'control border 'stroke-strong foreground 'stroke-strong]
-                  [#:part box #:states (hover) background 'control-hover]
-                  [#:part box #:states (pressed) background 'control-pressed]
+                  [#:part box background 'control border 'stroke-strong foreground 'stroke-strong size 8
+                   transition (list (transition 'motion-fast #:of '(position size))
+                                    (transition 'motion-faster #:of '(background border foreground) #:easing 'linear))]
+                  [#:part box #:states (hover) background 'control-hover size 9]
+                  [#:part box #:states (pressed) background 'control-pressed size 11]
                   [#:part box #:states (checked) background 'accent border 'accent foreground 'on-accent]
                   [#:part box #:states (checked hover) background 'accent-hover border 'accent-hover]
                   [#:part box #:states (checked pressed) background 'accent-pressed border 'accent-pressed]
                   [#:part box #:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled]
                   [#:part box #:states (checked disabled) background 'text-disabled border 'text-disabled foreground 'on-accent])
    'radio-button
-   (element-style [foreground 'text]
+   (element-style #:with-properties (size)
+                  [foreground 'text]
                   [#:states (disabled) foreground 'text-disabled]
-                  [#:part box background 'control border 'stroke-strong foreground 'on-accent]
+                  [#:part box background 'control border 'stroke-strong foreground 'on-accent size 0
+                   transition (transition 'motion-fast #:of '(size))]
                   [#:part box #:states (hover) background 'control-hover]
                   [#:part box #:states (pressed) background 'control-pressed]
-                  [#:part box #:states (checked) background 'accent border 'accent]
-                  [#:part box #:states (checked hover) background 'accent-hover border 'accent-hover]
-                  [#:part box #:states (checked pressed) background 'accent-pressed border 'accent-pressed]
+                  [#:part box #:states (checked) background 'accent border 'accent size 6]
+                  [#:part box #:states (checked hover) background 'accent-hover border 'accent-hover size 7]
+                  [#:part box #:states (checked pressed) background 'accent-pressed border 'accent-pressed size 5]
                   [#:part box #:states (disabled) background 'control-disabled border 'stroke]
                   [#:part box #:states (checked disabled) background 'text-disabled border 'text-disabled])
    'slider
-   (element-style [#:part track background 'stroke-strong]
+   (element-style #:with-properties (size)
+                  [#:part track background 'stroke-strong]
                   [#:part fill background 'accent]
-                  [#:part thumb background 'surface border 'stroke-strong foreground 'accent]
-                  [#:part thumb #:states (hover) foreground 'accent-hover]
-                  [#:part thumb #:states (pressed) foreground 'accent-pressed]
+                  [#:part thumb background 'surface border 'stroke-strong foreground 'accent size 8
+                   transition (transition 'motion-fast #:of '(size))]
+                  [#:part thumb #:states (hover) foreground 'accent-hover size 10]
+                  [#:part thumb #:states (pressed) foreground 'accent-pressed size 6]
                   [#:part track #:states (disabled) background 'stroke]
                   [#:part fill #:states (disabled) background 'text-disabled]
-                  [#:part thumb #:states (disabled) border 'stroke foreground 'text-disabled])
+                  [#:part thumb #:states (disabled) border 'stroke foreground 'text-disabled size 8])
    'progress
    (element-style [#:part track background 'control border 'stroke-strong]
-                  [#:part fill background 'accent]
+                  [#:part fill background 'accent
+                   transition (list (transition 'motion-fast #:of '(value)) (transition 2000 #:of '(busy) #:easing 'ease))]
                   [#:part fill #:states (disabled) background 'text-disabled])
+   'reveal
+   (element-style [transition (transition 'motion-normal #:of '(open))])
    'text-field
    (element-style [background 'surface border 'stroke-strong foreground 'text radius 'radius-sm]
                   [#:states (hover) border 'text-2]
@@ -115,7 +126,8 @@
                   [#:part selection background 'selection foreground 'on-selection]
                   [#:part scroll-bar background 'stroke-strong])
    'choice
-   (element-style [background 'control border 'stroke foreground 'text radius 'radius-sm padding-x 10]
+   (element-style [background 'control border 'stroke foreground 'text radius 'radius-sm padding-x 10
+                   transition (transition 'motion-faster #:of '(background) #:easing 'linear)]
                   [#:states (hover) background 'control-hover]
                   [#:states (pressed) background 'control-pressed]
                   [#:states (disabled) background 'control-disabled foreground 'text-disabled])

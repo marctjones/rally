@@ -12,11 +12,13 @@
     text text-2 text-disabled stroke stroke-strong divider line-highlight accent accent-hover accent-pressed
     accent-text on-accent focus-outer focus-inner success caution match error smoke selection on-selection shadow))
 (define metrics
-  '(radius-sm radius-md list-row-pad list-pad list-inset list-indent list-marker control-height))
+  '(radius-sm radius-md list-row-pad list-pad list-inset list-indent list-marker control-height
+    motion-faster motion-fast motion-normal motion-slow))
 (define fonts '(bold caption body body-strong subtitle title display))
 
-;; Each look property (controls/base.rkt) and the theme names its value may be.
+;; Each look property (controls/base.rkt), and transition, and the theme names its value may be.
 (define style-properties
   (hasheq 'background colours 'border colours 'foreground colours 'focus colours
           'radius metrics 'border-width metrics 'control-height metrics 'padding-x metrics
-          'font fonts))
+          'font fonts
+          'transition #f))   ; a rule's own: motion.rkt's transitions, which name no colour or metric directly
