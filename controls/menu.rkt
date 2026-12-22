@@ -36,7 +36,7 @@
          (only-in "../menu-bar.rkt" menu-label-text menu-label-mnemonic menu-separator shortcut->string
                   bar-submenu* bar-submenu*? bar-submenu*-label bar-submenu*-items bar-submenu*-enabled?
                   menu-command*? menu-command*-label menu-command*-action menu-command*-enabled?
-                  menu-command*-shortcut menu-command*-icon menu-command-check)
+                  menu-command-shortcut menu-command*-icon menu-command-check)
          (only-in racket/list flatten)
          "../geom.rkt"
          "../elements/list-view.rkt")
@@ -77,7 +77,7 @@
          (menu-item (action-title e) e (action-offered? e) (and (pair? keys) (shortcut->string (car keys)))
                     (action-check-now e) (action-icon e))]
         [(menu-command*? e)
-         (define s (menu-command*-shortcut e))
+         (define s (menu-command-shortcut e))
          (menu-item (menu-command*-label e) (menu-command*-action e) (menu-command*-enabled? e)
                     (and s (shortcut->string s)) (menu-command-check e) (menu-command*-icon e))]
         ;; a submenu's entries are items too, so that new entries are compared as what they show

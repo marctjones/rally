@@ -6,19 +6,24 @@
 ;;
 ;;   (open-native-window b tree #:title s #:width w #:height h #:theme t) -> native-window
 ;;       t: a theme or a thunk giving one, as make-root takes; with #:follow-appearance a procedure
-;;       ('light or 'dark -> theme), the window follows the desktop's light and dark mode. #:can-close?
-;;       is a thunk asked first when the person closes the window: on #f, or a raise, it stays. #:on-close
+;;       (system-look.rkt's look -> theme), the window follows what the desktop says of looks. #:can-close?
+;;       is asked first when the person closes the window: a thunk, and on #f, or a raise, it stays; or a procedure of
+;;       one argument, and it stays until that argument, a thunk, is called. #:on-close
 ;;       is a thunk run (on the host's thread) when the person closes the window, before it closes;
 ;;       native-window-close! does not run it. #:on-activate gets #t when the window becomes the one
 ;;       the keyboard goes to (the key window) and #f when it stops being it, on the host's thread.
 ;;       #:x #:y #:screen: its corner in that display; #:placement: where a window was (placement.rkt), which wins
-;;       over them and the size; #:min-width #:min-height, of the content; #:resizable?; #:icon.
+;;       over them and the size; #:title, #:edited? (whether there are unsaved changes) and #:file (the path it shows,
+;;       or #f): values, or signals that it follows while it is open; #:min-width #:min-height, of the content; #:resizable?; #:icon.
 ;;       #:owner: a window this one stays in front of and closes with (its on-close runs then; can-close? is not
 ;;       asked). #:modal?: until it closes, its owner takes no input, and a click there brings this one forward.
 ;;       That is a rule for the owner's events (blocker, below): the loop goes on as always
 ;;   (native-window-placement w)      where w is; (native-window-to-front! w)
 ;;   (native-window-root w)  (native-window-close! w)  (native-window-render! w)
+;;   (native-window-request-close! w)   closes it as the person does: asks can-close?, and runs on-close
 ;;   (native-window-set-title! w s)   the title bar's text
+;;   (native-window-resize! w width height)   its content's size; #f for one is what the tree takes by itself (root.rkt's
+;;       root-natural-size). One that is maximized or fills the display gets it when it goes back
 ;;   (native-host-run! b)    runs the loop on this thread until b's last window closes
 ;;   (native-host-step! b #:timeout s)  one turn of it;  (open-windows b)
 ;;   (native-host-queue! b thunk)   run thunk on the host's thread at the loop's next turn, or a later one when
@@ -42,21 +47,31 @@
 ;; (window-request-frame!), and the backend's frame clock answers with a host-frame event, so a
 ;; burst of input costs one frame per vsync.
 (require racket/contract/base racket/list racket/math racket/class racket/draw
-         "../../action.rkt" "../../invoker.rkt" "../../signal.rkt" "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt" "../../drag.rkt"
+         "../../action.rkt" "../../invoker.rkt" "../../signal.rkt" "../../system-look.rkt" "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt" "../../drag.rkt"
          (only-in "../../keys.rkt" current-key-os)
          "../../accessibility-bridge.rkt" (only-in "../../input.rkt" set-system-clipboard! clipboard) "backend.rkt" "placement.rkt")
 
 (struct native-window (backend handle root [bitmap #:mutable] [pending? #:mutable]
                        [closed? #:mutable] [times #:mutable] [session #:mutable] follow can-close? on-close on-activate
                        owner modal?            ; the native-window it belongs to, or #f; whether that one waits for it
-                       [cursor #:mutable]))   ; the pointer's shape the backend was last given
+                       [cursor #:mutable]      ; the pointer's shape the backend was last given
+                       [popups #:mutable]      ; element -> shown, the overlays that have a popup of the backend's
+                       [title #:mutable] [edited? #:mutable]
+                       [following #:mutable]    ; what stops following its signals: thunks
+                       least                    ; the smallest content it was opened with, a pair
+                       [wanted #:mutable]))     ; the size to get once it is neither maximized nor full screen, a pair, or #f
+;; A popup of the backend's: its handle, what it was last placed by, its size and its frame bitmap.
+(struct shown (handle [asked #:mutable] [bitmap #:mutable]))
 
+(define extent/c (and/c rational? positive?))
+(define can-close/c (or/c (-> any/c) (-> (-> any) any)))
 (provide
  (contract-out
   [open-native-window (->* (backend? element?)
-                           (#:title string? #:width real? #:height real? #:theme (or/c #f theme/c)
-                            #:follow-appearance (or/c #f (-> (or/c 'light 'dark) (or/c #f theme/c)))
-                            #:can-close? (-> any/c) #:on-close (-> any) #:on-activate (-> boolean? any)
+                           (#:title (or/c string? signal?) #:edited? (or/c boolean? signal?)
+                            #:file (or/c #f path-string? signal?) #:width real? #:height real? #:theme (or/c #f theme/c)
+                            #:follow-appearance (or/c #f (-> system-look? (or/c #f theme/c)))
+                            #:can-close? can-close/c #:on-close (-> any) #:on-activate (-> boolean? any)
                             #:x (or/c #f rational?) #:y (or/c #f rational?) #:screen (or/c #f exact-nonnegative-integer?)
                             #:placement (or/c #f placement?) #:min-width (>=/c 0) #:min-height (>=/c 0)
                             #:resizable? boolean? #:owner (or/c #f native-window?) #:modal? boolean? #:icon (or/c #f frame/c))
@@ -67,7 +82,10 @@
   [set-event-wrapper! (-> (-> (-> any) any) void?)]
   [native-window-root (-> native-window? root?)]
   [native-window-handle (-> native-window? any/c)]
+  [can-close/c contract?]
   [native-window-close! (-> native-window? void?)]
+  [native-window-request-close! (-> native-window? void?)]
+  [native-window-resize! (-> native-window? (or/c #f extent/c) (or/c #f extent/c) void?)]
   [native-window-set-title! (-> native-window? string? void?)]
   [native-window-render! (-> native-window? void?)]
   [native-window-frame-times (-> native-window? (listof real?))]
@@ -77,6 +95,7 @@
   [native-host-queue! (-> backend? (-> any) void?)]
   [native-host-after! (-> backend? (>=/c 0) (-> any) (-> void?))]
   [native-screens (-> backend? (listof host-screen?))]
+  [native-system-look (-> backend? system-look?)]
   [native-set-clipboard-text! (-> backend? string? void?)]
   [native-request-clipboard-text (-> backend? (-> (or/c #f string?) any) void?)]
   [native-window-ask-choice! (->* ((or/c native-window? backend?) string? (listof string?) (-> (or/c #f exact-nonnegative-integer?) any))
@@ -99,10 +118,18 @@
 ;; handle -> native-window, for the windows open in this process
 (define windows (make-hasheq))
 (define started (make-hasheq))   ; backend -> #t once started
+
+;; What the desktop says of looks: backend -> a signal of it, so what is computed from it follows its changes.
+;; Asking starts no window system; what is known without one is the answer until the first window starts it.
+(define looks (make-weak-hasheq))
+(define (look-signal b) (hash-ref! looks b (lambda () (signal ((backend-appearance b)) #:name 'system-look))))
+(define (native-system-look b) (signal-ref (look-signal b)))
+
 (define (ensure-started! b)
   (unless (hash-ref started b #f)
     ((backend-start! b))
     (hash-set! started b #t)
+    (signal-set! (look-signal b) ((backend-appearance b)))
     ;; a signal written from another thread (signal-post!) is set here, on the host's thread
     (set-signal-wake! (posted-signals-wake b))
     ;; what elements copy and paste is the system's clipboard
@@ -112,7 +139,7 @@
 ;; The displays: the OS is asked once its window system has started (GTK knows none before).
 (define (native-screens b) (ensure-started! b) ((backend-screens b)))
 
-(define (open-native-window b tree #:title [title "Rally"] #:width [w 640] #:height [h 480]
+(define (open-native-window b tree #:title [title "Rally"] #:edited? [edited? #f] #:file [file #f] #:width [w 640] #:height [h 480]
                             #:theme [theme #f] #:follow-appearance [follow #f] #:can-close? [can-close? (lambda () #t)]
                             #:on-close [on-close void]
                             #:on-activate [on-activate void]
@@ -140,36 +167,85 @@
   (define nw-box (box #f))
   (define handle
     ((backend-open-window b)
-     (make-window-options title w1 h1 #:x x1 #:y y1 #:screen screen1 #:maximized? (eq? state 'maximized)
+     (make-window-options (title-shown b (now title) (now edited?)) w1 h1 #:x x1 #:y y1 #:screen screen1 #:maximized? (eq? state 'maximized)
                           #:min-width min-width #:min-height min-height #:resizable? resizable?
                           #:owner (and owner (native-window-handle owner)) #:modal? modal? #:icon icon)))
   (define-values (cw ch) ((backend-window-size b) handle))
   (define scale ((backend-window-scale b) handle))
-  (define t (if follow (follow ((backend-appearance b))) theme))
+  (define t (if follow (follow (signal-peek (look-signal b))) theme))
   (define r (make-root tree #:width (points cw) #:height (points ch) #:scale scale #:theme t
                        #:request-frame (lambda () (request! (unbox nw-box)))))
-  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate owner modal? 'default))
+  (define nw (native-window b handle r #f #f #f '() #f follow can-close? on-close on-activate owner modal? 'default (hasheq) (now title) (now edited?) '() (cons min-width min-height) #f))
   (set-box! nw-box nw)
+  (when (backend-popups b) (root-set-popup-host! r (popup-host-of nw (backend-popups b))))
   (hash-set! windows handle nw)
   (root-set-drag-out! r (lambda (d) (hand-out! nw d)))
   (attach-bridge! nw)
-  (when modal? (let-go-of-pointer! (native-window-root owner)))
+  (when modal?
+    (root-dismiss-overlays! (native-window-root owner))
+    (let-go-of-pointer! (native-window-root owner)))
   (when (eq? state 'fullscreen) ((backend-window-set-fullscreen! b) handle (or screen1 0)))
+  (follow! nw title (lambda (s) (native-window-set-title! nw s)))
+  (follow! nw edited? (lambda (on?) (set-native-window-edited?! nw (and on? #t)) (show-edited! nw)))
+  (follow! nw file (lambda (path) (show-file! nw path)))
+  (when (native-window-edited? nw) (show-edited! nw))
+  (when (now file) (show-file! nw (now file)))
   (request! nw)
   nw)
+
+;; ---- what a window says of its document: values, or signals that it follows while it is open ----------------
+
+(define (now v) (if (signal? v) (signal-peek v) v))
+(define (follow! nw v show!)
+  (when (signal? v) (set-native-window-following! nw (cons (signal-observe! v show!) (native-window-following nw)))))
+;; Where the system has no mark for unsaved changes, the title has one, before the name as GNOME's programs have it, where
+;; a title that is cut short still shows it.
+(define (title-shown b title edited?)
+  (if (and edited? (not (backend-window-set-edited! b))) (string-append "\u2022 " title) title))
+(define (show-title! nw)
+  (define b (native-window-backend nw))
+  ((backend-window-set-title! b) (native-window-handle nw) (title-shown b (native-window-title nw) (native-window-edited? nw))))
+(define (show-edited! nw)
+  (define mark! (backend-window-set-edited! (native-window-backend nw)))
+  (if mark! (mark! (native-window-handle nw) (native-window-edited? nw)) (show-title! nw)))
+(define (show-file! nw path)
+  (define set-file! (backend-window-set-file! (native-window-backend nw)))
+  (when set-file! (set-file! (native-window-handle nw) (and path (path->string (path->complete-path path))))))
 
 ;; Ends what the pointer is doing in a window that is to hear no more of it: a release outside every element, which ends
 ;; a press or a drag and makes no click, and then the pointer is gone.
 (define (let-go-of-pointer! r)
-  (root-pointer! r 'pointer-up -1 -1)
-  (root-pointer! r 'pointer-leave -1 -1))
+  (root-pointer! r 'pointer-up nowhere nowhere)
+  (root-pointer! r 'pointer-leave nowhere nowhere))
+(define nowhere -1e9)   ; not just outside the window, where a popup may be
+
+;; The root's popups, on the backend's: one is asked to move only when what places it has changed.
+(define (popup-host-of nw p)
+  (define h (native-window-handle nw))
+  (popup-host (lambda () ((popup-surfaces-room p) h))
+              (lambda (el anchor w ht placement direction)
+                (define asked (list anchor (points w) (points ht) placement direction))
+                (define s (hash-ref (native-window-popups nw) el #f))
+                (cond
+                  [(not s) (set-native-window-popups! nw (hash-set (native-window-popups nw) el
+                                                                   (shown (apply (popup-surfaces-open! p) h asked) asked #f)))]
+                  [(not (equal? asked (shown-asked s)))
+                   (apply (popup-surfaces-place! p) (shown-handle s) asked)
+                   (set-shown-asked! s asked)])
+                ((popup-surfaces-position p) (shown-handle (hash-ref (native-window-popups nw) el))))
+              (lambda (el)
+                (define s (hash-ref (native-window-popups nw) el #f))
+                (set-native-window-popups! nw (hash-remove (native-window-popups nw) el))
+                (when s ((popup-surfaces-close! p) (shown-handle s))))))
 
 (define (screen-of p displays)
   (placement-screen-index p (for/list ([s (in-list displays)])
                               (rect (host-screen-x s) (host-screen-y s) (host-screen-w s) (host-screen-h s)))))
 (define (native-window-placement nw)
   (when (native-window-closed? nw) (raise-arguments-error 'window-placement "the window is closed" "window" nw))
-  ((backend-window-placement (native-window-backend nw)) (native-window-handle nw)))
+  (define p ((backend-window-placement (native-window-backend nw)) (native-window-handle nw)))
+  (define size (native-window-wanted nw))   ; what it goes back to is that by now
+  (if size (struct-copy placement p [width (car size)] [height (cdr size)]) p))
 (define (native-window-to-front! nw)
   (unless (native-window-closed? nw)
     ((backend-window-to-front! (native-window-backend nw)) (native-window-handle nw)))
@@ -201,9 +277,24 @@
 
 ;; w and h are the root's whole points.
 (define (ensure-bitmap! nw bw bh s)
-  (define bm (native-window-bitmap nw))
-  (unless (and bm (= (send bm get-width) bw) (= (send bm get-height) bh) (= (send bm get-backing-scale) s))
+  (unless (bitmap-of? (native-window-bitmap nw) bw bh s)
     (set-native-window-bitmap! nw (make-bitmap bw bh #f #:backing-scale s))))
+(define (bitmap-of? bm w h s) (and bm (= (send bm get-width) w) (= (send bm get-height) h) (= (send bm get-backing-scale) s)))
+
+;; What the frame changed in the popups that are the backend's.
+(define (render-popups! nw s)
+  (define r (native-window-root nw))
+  (for ([d (in-list (root-popup-damage r))])
+    (define el (car d)) (define b (element-bounds el))
+    (define p (hash-ref (native-window-popups nw) el))
+    (define-values (w h) (values (cadr (shown-asked p)) (caddr (shown-asked p))))
+    (define old? (bitmap-of? (shown-bitmap p) w h s))
+    (unless old? (set-shown-bitmap! p (make-bitmap w h #t #:backing-scale s)))
+    (define damage (if old? (cdr d) (list b)))
+    (root-paint-popup! r el (image-gfx (shown-bitmap p)) damage)
+    ((popup-surfaces-present! (backend-popups (native-window-backend nw)))
+     (shown-handle p) (shown-bitmap p)
+     (if old? (for/list ([c (in-list damage)]) (rect-translate c (- (rect-x b)) (- (rect-y b)))) (list (rect 0 0 w h))))))
 
 ;; One frame: style, layout, paint the damage into the frame bitmap, present it.
 (define (render! nw)
@@ -217,9 +308,11 @@
     (root-resize! r (points w) (points ht) s)
     (ensure-bitmap! nw (points w) (points ht) s)
     (define damage (root-frame! r))
-    (unless (null? damage)
-      (root-paint! r (image-gfx (native-window-bitmap nw)) damage)
-      ((backend-window-present! b) h (native-window-bitmap nw) damage)
+    (unless (and (null? damage) (null? (root-popup-damage r)))
+      (render-popups! nw s)
+      (unless (null? damage)
+        (root-paint! r (image-gfx (native-window-bitmap nw)) damage)
+        ((backend-window-present! b) h (native-window-bitmap nw) damage))
       (set-native-window-times! nw (take-up-to (cons (- (current-inexact-milliseconds) t0) (native-window-times nw)) 240)))
     (update-input-method! nw)
     (update-cursor! nw)))
@@ -247,12 +340,33 @@
 
 (define (native-window-set-title! nw s)
   (unless (native-window-closed? nw)
-    ((backend-window-set-title! (native-window-backend nw)) (native-window-handle nw) s))
+    (set-native-window-title! nw s)
+    (show-title! nw))
   (void))
+
+(define (native-window-resize! nw w h)
+  (unless (native-window-closed? nw)
+    (define r (native-window-root nw))
+    (define-values (natural-w natural-h) (if (and w h) (values w h) (root-natural-size r w)))
+    ;; What has no end of its own, as a drawing that takes all there is, stays as it is. Up to a whole point, so that no
+    ;; host rounds the width to less than a line of text needs.
+    (define (some v now least) (max least (if (and (rational? v) (positive? v)) (ceiling v) now)))
+    (set-native-window-wanted! nw (cons (some (or w natural-w) (root-width r) (car (native-window-least nw)))
+                                        (some (or h natural-h) (root-height r) (cdr (native-window-least nw)))))
+    (give-wanted-size! nw))
+  (void))
+(define (give-wanted-size! nw)
+  (define size (native-window-wanted nw))
+  (define b (native-window-backend nw))
+  (define h (native-window-handle nw))
+  (when (and size (eq? (placement-state ((backend-window-placement b) h)) 'normal))
+    (set-native-window-wanted! nw #f)
+    ((backend-window-resize! b) h (car size) (cdr size))))
 
 (define (native-window-close! nw)
   (unless (native-window-closed? nw)
     (set-native-window-closed?! nw #t)
+    (for ([stop! (in-list (native-window-following nw))]) (stop!))
     ;; what belongs to it goes first, while it is still there
     (for ([w (in-list (owned-by nw))] #:unless (native-window-closed? w))
       (perform (native-window-on-close w))
@@ -264,11 +378,28 @@
     (hash-remove! windows (native-window-handle nw)))
   (void))
 
+;; As the person closes it (close box, Command-W, Quit). It stays when the program says no, or fails to say; else the
+;; program hears so, then it closes. Asking may run the loop, and close it meanwhile. A can-close? that takes an
+;; argument answers by calling it, now or later.
+(define (native-window-request-close! nw)
+  (define (go!)
+    (unless (native-window-closed? nw)
+      (perform (native-window-on-close nw))
+      (native-window-close! nw)))
+  (define can-close? (native-window-can-close? nw))
+  (define waits-for (blocker nw))
+  (cond
+    [(native-window-closed? nw) (void)]
+    [waits-for (native-window-to-front! waits-for)]
+    [(procedure-arity-includes? can-close? 0) (when (perform #:default #f can-close?) (go!))]
+    [else (perform can-close? go!)])
+  (void))
+
 ;; ---- events --------------------------------------------------------------------------------
 
 (define (window-of handle) (hash-ref windows handle #f))
 
-(define (dispatch! e)
+(define (dispatch! b e)
   (cond
     ;; even when the window closed meanwhile, the caller hears how its dialog ended
     [(host-file-chosen? e)
@@ -285,10 +416,13 @@
      (define a (host-menu-id e))
      (define nw (window-of (host-menu-window e)))
      (when (procedure? a) (if nw (root-perform! (native-window-root nw) a) (perform a)))]
+    ;; the look the windows already have is no change, whoever says so
     [(host-appearance? e)
-     (for ([nw (in-hash-values windows)] #:when (native-window-follow nw))
-       (define t (perform #:default #f (native-window-follow nw) (host-appearance-mode e)))
-       (when t (root-set-theme! (native-window-root nw) t)))]
+     (unless (equal? (host-appearance-look e) (signal-peek (look-signal b)))
+       (signal-set! (look-signal b) (host-appearance-look e))
+       (for ([nw (in-hash-values windows)] #:when (and (eq? b (native-window-backend nw)) (native-window-follow nw)))
+         (define t (perform #:default #f (native-window-follow nw) (host-appearance-look e)))
+         (when t (root-set-theme! (native-window-root nw) t))))]
     [(host-drag-ended? e) (handed-back! (host-drag-ended-action e))]
     [else
      (define nw (window-of (event-window e)))
@@ -298,14 +432,10 @@
        (cond
          [(and waits-for (or (asks-for-window? e) (input? e))) (when (asks-for-window? e) (native-window-to-front! waits-for))]
          [(host-frame? e) (render! nw)]
-         [(host-resize? e) (request! nw)]
-         ;; the person closes it (close box, Command-W, Quit): it stays when the program says no, or fails to
-         ;; say; else the program hears so, then it closes. Asking may run the loop, and close it meanwhile.
-         [(host-close? e)
-          (when (and (not (native-window-closed? nw)) (perform #:default #f (native-window-can-close? nw))
-                     (not (native-window-closed? nw)))
-            (perform (native-window-on-close nw))
-            (native-window-close! nw))]
+         [(host-resize? e) (give-wanted-size! nw) (request! nw)]
+         [(host-popup-moved? e) (request! nw)]
+         [(host-popups-dismissed? e) (root-dismiss-overlays! r)]
+         [(host-close? e) (native-window-request-close! nw)]
          [(host-pointer? e)
           (root-pointer! r (host-pointer-type e) (host-pointer-x e) (host-pointer-y e)
                          #:button (or (host-pointer-button e) 'left) #:clicks (max 1 (host-pointer-clicks e))
@@ -334,6 +464,7 @@
           (when (and out (eq? (host-drop-data e) 'own)) (set-outgoing-done! out done))]
          [(host-focus? e)
           (when (and waits-for (host-focus-in? e)) (native-window-to-front! waits-for))
+          (unless (host-focus-in? e) (root-dismiss-overlays! r))   ; the person turned to another window
           (perform (native-window-on-activate nw) (host-focus-in? e))]
          [(host-accessibility-action? e)
           (define s (native-window-session nw))
@@ -360,6 +491,7 @@
         [(host-choice-made? e) (host-choice-made-window e)]
         [(host-drag-over? e) (host-drag-over-window e)] [(host-drag-leave? e) (host-drag-leave-window e)]
         [(host-drop? e) (host-drop-window e)]
+        [(host-popup-moved? e) (host-popup-moved-window e)] [(host-popups-dismissed? e) (host-popups-dismissed-window e)]
         [else #f]))
 
 ;; An input method's composition and committed text go to the focused element, which draws the
@@ -533,7 +665,7 @@
                 ((backend-event-evt b))
                 (semaphore-peek-evt (work-wake w))
                 (if d (alarm-evt d) never-evt))
-  (for ([e (in-list ((backend-pump! b)))]) (event-wrapper (lambda () (dispatch! e))))
+  (for ([e (in-list ((backend-pump! b)))]) (event-wrapper (lambda () (dispatch! b e))))
   (run-work! b)
   (define now (current-inexact-milliseconds))
   (for ([nw (in-list (open-windows b))])

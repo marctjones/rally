@@ -44,7 +44,7 @@
 ;; is placed beside the caret.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math racket/string
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/os-thread ffi/unsafe/schedule racket/draw/unsafe/cairo-lib
-         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../geom.rkt" (only-in "../../keys.rkt" sign?) (only-in "../../input.rkt" wheel-notch)
+         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../keys.rkt" sign?) (only-in "../../input.rkt" wheel-notch)
          "ffi.rkt" "menu.rkt" "dialogs.rkt" "ime.rkt" "icon.rkt")
 (provide (contract-out [win32-backend backend?]
                        [win32-available? (c:-> (or/c #t string?))]
@@ -148,7 +148,7 @@
                                     (LoadCursorW #f IDC_ARROW) #f #f class-name #f))
        (when (zero? (RegisterClassExW wc)) (error 'win32-backend "RegisterClassExW failed: ~a" (GetLastError)))
        (set! message-window (CreateWindowExW 0 class-name (wide-string "" 'atomic-interior) 0 0 0 0 0 HWND_MESSAGE #f hinstance #f))
-       (set! mode (read-appearance))))
+       (set! look (read-appearance))))
     (start-refresh-thread! message-window)
     (start-pump!)
     (set! started? #t)))
@@ -211,6 +211,39 @@
   (AdjustWindowRectExForDpi r (style-of o) 0 (ex-style-of o) dpi)
   (values (- (RECT-left r)) (- (RECT-top r)) (- (RECT-right r) (RECT-left r)) (- (RECT-bottom r) (RECT-top r))))
 
+;; The frame's corner in pixels, the content's size in points
+(define (points->pixels v dpi) (exact-round (* v (/ dpi 96))))
+(define (set-frame! ww o x y w h dpi flags)
+  (define-values (_l _t fw fh) (frame-extents o dpi))
+  (SetWindowPos (wwin-hwnd ww) 0 x y (+ (points->pixels w dpi) fw) (+ (points->pixels h dpi) fh)
+                (bitwise-ior flags SWP_NOZORDER SWP_NOACTIVATE)))
+;; Where and how large o says, brought into the display's work area.
+(define (place! ww o)
+  (define m (list-ref (monitors) (or (window-options-screen o) 0)))
+  (define-values (dpi k) (values (monitor-dpi m) (/ (monitor-dpi m) 96)))
+  (define-values (left top _fw _fh) (frame-extents o dpi))
+  (define-values (x y w h)
+    (fit-window (window-options-x o) (window-options-y o) (window-options-width o) (window-options-height o)
+                (host-screen-work (monitor->screen m)) #:frame-height (/ top k)
+                #:min-width (window-options-min-width o) #:min-height (window-options-min-height o)))
+  (define-values (px py) (values (- (+ (RECT-left (monitor-area m)) (points->pixels x dpi)) left)
+                                 (+ (RECT-top (monitor-area m)) (points->pixels y dpi))))
+  ;; twice: moved to a display of another scale, Windows has the window resize itself on the way (WM_DPICHANGED)
+  (set-frame! ww o px py w h dpi 0)
+  (set-frame! ww o px py w h dpi 0))
+;; Its corner stays, unless the window would leave the display's work area.
+(define (resize! ww w h)
+  (unless (wwin-closed? ww)
+    (define o (wwin-options ww))
+    (define p (window-place ww))
+    (define i (index-where (screens) (lambda (s) (and (= (host-screen-x s) (rect-x (placement-screen p)))
+                                                      (= (host-screen-y s) (rect-y (placement-screen p)))))))
+    (define to
+      (make-window-options (window-options-title o) w h #:x (placement-x p) #:y (placement-y p) #:screen (or i 0)
+                           #:min-width (window-options-min-width o) #:min-height (window-options-min-height o)
+                           #:resizable? (window-options-resizable? o) #:owner (window-options-owner o)))
+    (call-as-atomic (lambda () (place! ww to)))))
+
 (define (open-window o)
   (start!)
   (define title (window-options-title o))
@@ -227,26 +260,9 @@
   (hash-set! windows (hwnd-key hwnd) ww)
   (call-as-atomic
    (lambda ()
-     (define (points->pixels v dpi) (exact-round (* v (/ dpi 96))))
-     (define (set-place! x y w h dpi flags)   ; the frame's corner in pixels, the content's size in points
-       (define-values (_l _t fw fh) (frame-extents o dpi))
-       (SetWindowPos hwnd 0 x y (+ (points->pixels w dpi) fw) (+ (points->pixels h dpi) fh)
-                     (bitwise-ior flags SWP_NOZORDER SWP_NOACTIVATE)))
-     (cond
-       [(window-options-place? o)
-        (define m (list-ref (monitors) (or (window-options-screen o) 0)))
-        (define-values (dpi k) (values (monitor-dpi m) (/ (monitor-dpi m) 96)))
-        (define-values (left top _fw _fh) (frame-extents o dpi))
-        (define-values (x y w h)
-          (fit-window (window-options-x o) (window-options-y o) (window-options-width o) (window-options-height o)
-                      (host-screen-work (monitor->screen m)) #:frame-height (/ top k)
-                      #:min-width (window-options-min-width o) #:min-height (window-options-min-height o)))
-        (define-values (px py) (values (- (+ (RECT-left (monitor-area m)) (points->pixels x dpi)) left)
-                                       (+ (RECT-top (monitor-area m)) (points->pixels y dpi))))
-        ;; twice: moved to a display of another scale, Windows has the window resize itself on the way (WM_DPICHANGED)
-        (set-place! px py w h dpi 0)
-        (set-place! px py w h dpi 0)]
-       [else (set-place! 0 0 (window-options-width o) (window-options-height o) (dpi-of ww) SWP_NOMOVE)])
+     (if (window-options-place? o)
+         (place! ww o)
+         (set-frame! ww o 0 0 (window-options-width o) (window-options-height o) (dpi-of ww) SWP_NOMOVE))
      (when (wwin-icon ww)
        (for ([size (in-list (list ICON_SMALL ICON_BIG))]) (SendMessageW hwnd WM_SETICON size (cast (wwin-icon ww) _pointer _intptr))))
      (when (window-options-modal? o)
@@ -273,7 +289,7 @@
 
 (define (set-dark-title-bar! hwnd)
   (define b (malloc 4 'raw))
-  (ptr-set! b _int (if (eq? mode 'dark) 1 0))
+  (ptr-set! b _int (if (eq? (system-look-scheme look) 'dark) 1 0))
   (DwmSetWindowAttribute hwnd DWMWA_USE_IMMERSIVE_DARK_MODE b 4)
   (free b))
 
@@ -472,6 +488,7 @@
      (define p (cast lp _intptr _pointer))
      (when (and p (equal? (wide-z->string p) "ImmersiveColorSet")) (appearance-changed!))
      #f]
+    [(= m WM_DWMCOLORIZATIONCOLORCHANGED) (appearance-changed!) #f]
     ;; ---- the pointer
     [(= m WM_MOUSEMOVE)
      (unless (wwin-tracking? w)
@@ -716,20 +733,28 @@
                 (lambda (i) (host-choice-made w token i))))
 (define (win32-task-dialog-available?) (task-dialog-available?))
 
-;; ---- light and dark ------------------------------------------------------------------------------------
-(define mode 'light)
-(define (read-appearance)
+;; ---- what Windows says of looks ------------------------------------------------------------------------------------
+(define look (make-system-look))
+;; A number the person's settings hold, or #f.
+(define (user-setting path name)
   (define v (malloc 4 'raw)) (define n (malloc 4 'raw))
   (ptr-set! n _uint32 4)
-  (define r (RegGetValueW HKEY_CURRENT_USER "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"
-                          "AppsUseLightTheme" RRF_RT_REG_DWORD #f v n))
-  (begin0 (if (and (zero? r) (zero? (ptr-ref v _uint32))) 'dark 'light) (free v) (free n)))
+  (define r (RegGetValueW HKEY_CURRENT_USER (string-append "Software\\Microsoft\\" path) name RRF_RT_REG_DWORD #f v n))
+  (begin0 (and (zero? r) (ptr-ref v _uint32)) (free v) (free n)))
+;; High contrast and reduced motion are not read yet, nor another interface font.
+(define (read-appearance)
+  (define accent (user-setting "Windows\\DWM" "AccentColor"))                    ; #xAABBGGRR
+  (define (channel shift) (/ (bitwise-and (arithmetic-shift accent shift) 255) 255))
+  (define percent (user-setting "Accessibility" "TextScaleFactor"))              ; 100 to 225
+  (make-system-look #:scheme (if (eqv? 0 (user-setting "Windows\\CurrentVersion\\Themes\\Personalize" "AppsUseLightTheme")) 'dark 'light)
+                    #:accent (and accent (unit-rgb->hex (channel 0) (channel -8) (channel -16)))
+                    #:text-scale (if (and percent (<= 100 percent 225)) (/ percent 100) 1)))
 (define (appearance-changed!)
-  (define m (read-appearance))
-  (unless (eq? m mode)
-    (set! mode m)
+  (define now (read-appearance))
+  (unless (equal? now look)
+    (set! look now)
     (for ([w (in-hash-values windows)]) (set-dark-title-bar! (wwin-hwnd w)))
-    (post! (host-appearance m))))
+    (post! (host-appearance now))))
 
 ;; ---- accessibility: AccessKit's UI Automation adapter, one per window ------------------------------------
 (define (attach-accessibility w full)
@@ -874,11 +899,12 @@
            (lambda (w mb) (unless (wwin-closed? w) (call-as-atomic (lambda () (set-window-menu-bar! (wwin-hwnd w) (wwin-menu w) mb)))))
            attach-accessibility
            set-clipboard-text!
-           (lambda () (start!) mode)
+           (lambda () (start!) look)
            choose-file! ask-choice!
            screens set-fullscreen! set-cursor!
            ;; the system answers at once
            (lambda (on-text) (on-text (clipboard-text)))
            window-place to-front!
            ;; dragging to and from other applications: rally #16
-           (lambda (w data actions picture) #f) void))
+           (lambda (w data actions picture) #f) void
+           #f #f #f resize!))

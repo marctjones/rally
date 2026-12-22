@@ -3,13 +3,19 @@
 ;; theme in every scheme, and a theme switch on a live tree; with the density, OS, type and motion
 ;; axes and the bundled font. Headless: no window.
 (require rackunit syntax/macro-testing racket/class racket/draw racket/list racket/set
-         "../color.rkt" "../theme.rkt" "../text-style.rkt" "../style.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
-         "../fonts.rkt" "../geom.rkt" "../icon.rkt" (only-in "../gfx.rkt" image-gfx)
+         "../color.rkt" "../theme.rkt" "../text-style.rkt" "../style.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../signal.rkt"
+         "../fonts.rkt" "../system-look.rkt" "../geom.rkt" "../icon.rkt" (only-in "../gfx.rkt" image-gfx)
          "../controls/base.rkt" "../controls/simple.rkt" "../elements/text-field.rkt"
          "../property.rkt" "../private/style-names.rkt" "../theme/default.rkt" "../theme/fluent-tokens.rkt" "../host/headless.rkt")
 
 (define (exact-round* x) (inexact->exact (round x)))
-(define schemes (list (cons 'light light-theme) (cons 'dark dark-theme) (cons 'high-contrast high-contrast-theme)))
+(define schemes (list (cons 'light light-theme) (cons 'dark dark-theme) (cons 'high-contrast high-contrast-theme)
+                      (cons 'high-contrast (fluent-theme #:scheme 'high-contrast-light))))
+;; macOS's accents and Windows' and GNOME's default ones, and the two colours that leave no room on one side.
+(define accents '("#007AFF" "#A550A7" "#F74F9E" "#FF5257" "#F7821B" "#FFC600" "#62BA46" "#8C8C8C" "#0078D4" "#3584E4" "#000000" "#FFFFFF"))
+(define followed
+  (for*/list ([scheme '(light dark)] [accent (in-list accents)])
+    (cons (format "~a with ~a" scheme accent) (system-theme (make-system-look #:scheme scheme #:accent accent)))))
 
 (test-case "colours: parsing, compositing, shades and WCAG contrast"
   (check-equal? (color->hex (parse-color "#336699")) "#336699")
@@ -65,7 +71,7 @@
 
 (test-case "contrast matrix: every element style, part, style class and state, in every scheme"
   (define checked 0)
-  (for* ([p (in-list schemes)]
+  (for* ([p (in-list (append schemes followed))]
          [(cls rules) (in-hash default-control-themes)]
          [combo (in-list (combinations rules))])
     (define scheme (car p)) (define t (cdr p))
@@ -92,7 +98,7 @@
   (check-true (> checked 100) "the matrix covers the element styles"))
 
 (test-case "contrast: the roles a painter pairs outside the element styles"
-  (for ([p (in-list schemes)])
+  (for ([p (in-list (append schemes followed))])
     (define t (cdr p)) (define min (text-min (car p)))
     (for ([pair '((text window) (text surface) (text-2 window) (text-2 surface) (text line-highlight)
                   (on-selection selection) (on-accent accent) (accent-text surface) (error surface))])
@@ -181,6 +187,48 @@
   (check-= (send (hash-ref (element-look title) 'font) get-size) 28 0)
   (check-= (send (hash-ref (element-look body) 'font) get-size) 14 0)
   (check-true (> (rect-h (element-bounds title)) (rect-h (element-bounds body)))))
+
+(test-case "a text-style as a font is laid over the theme's: a signal of one zooms, in any control"
+  (define zoom (signal 1))
+  (define t (text "Total" #:font (signal-map (lambda (z) (text-style #:size z)) zoom)))
+  (define b (button "OK" #:font (text-style #:weight 'bold)))
+  (define hl (make-headless (column t b) #:theme light-theme))
+  (define (font-of el) (hash-ref (element-look el) 'font))
+  (define h (rect-h (element-bounds t)))
+  (signal-set! zoom 2) (headless-frame! hl)
+  (check-equal? (send (font-of t) get-size) (* 2 (send (theme-font light-theme) get-size)))
+  (check-equal? (send (font-of t) get-face) (send (theme-font light-theme) get-face))
+  (check-true (> (rect-h (element-bounds t)) (* 1.7 h)))
+  (check-equal? (send (font-of b) get-weight) 'bold)
+  (check-exn #rx"font" (lambda () (text "x" #:font (text-style #:color 'accent))) "what a font has no part in is refused")
+  (check-exn #rx"font" (lambda () (text "x" #:font 14))))
+
+;; ---- what the desktop asks for (rally #39, #41, #274) ------------------------------------------------------
+
+(test-case "system-theme: the desktop's scheme, contrast, accent, font, text size and motion"
+  (define plain (system-theme (make-system-look)))
+  (check-equal? (theme-axis plain 'scheme) 'light)
+  (check-equal? (hex (theme-color plain 'accent)) (hex (theme-color light-theme 'accent)) "no accent: Rally's own")
+  (check-equal? (send (theme-font plain) get-face) (ensure-inter!) "no font named: Rally's own")
+  (check-equal? (theme-axis (system-theme (make-system-look #:scheme 'dark)) 'scheme) 'dark)
+  (check-equal? (for/list ([s '(light dark)]) (theme-axis (system-theme (make-system-look #:scheme s #:high-contrast? #t #:accent "#FFC600")) 'scheme))
+                '(high-contrast-light high-contrast))
+  (check-equal? (hex (theme-color (system-theme (make-system-look #:high-contrast? #t #:accent "#FFC600")) 'window)) "#FFFFFF")
+  ;; an accent that can be read as it is stays the one Avalonia's ramp makes of it
+  (check-equal? (hex (theme-color (system-theme (make-system-look #:accent "#0078D4")) 'accent))
+                (hex (theme-color (fluent-theme #:accent "#0078D4") 'accent)))
+  (define large (system-theme (make-system-look #:font-face "Inter" #:text-scale 3/2 #:reduced-motion? #t) #:density 'normal))
+  (check-equal? (send (theme-font large) get-face) "Inter")
+  (check-= (send (theme-font large) get-size) 21 0)
+  (check-= (send (theme-type large 'title) get-size) 42 0)
+  (check-equal? (theme-metric large 'control-height) 48)
+  (check-equal? (list (theme-axis large 'reduced-motion?) (theme-metric large 'motion-fast)) '(#t 0))
+  (check-equal? usual-text-size (hash-ref type-sizes 'body) "what a backend's text-scale is measured by"))
+
+(test-case "system-look: equal when it says the same; the accent is one form of text"
+  (check-equal? (make-system-look #:accent "#0A84FF") (make-system-look #:accent (unit-rgb->hex 10/255 132/255 1.0)))
+  (check-equal? (unit-rgb->hex 0 -0.1 1.2) "#0000FF")
+  (check-exn exn:fail:contract? (lambda () (make-system-look #:accent "blue"))))
 
 (test-case "Inter is bundled and registered for this process, with its licence"
   (for ([f (in-list inter-files)]) (check-true (file-exists? f)))

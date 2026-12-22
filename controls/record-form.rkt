@@ -12,32 +12,35 @@
 ;; record each time, and only of right values. What is wrong with a field shows below it, as text-field.rkt says when.
 ;;
 ;; A field: its label, how to read its part of the record, and how to make the record with another; record-field writes
-;; the two for a field of a struct. Its entry makes the control: text-entry, number-entry, check-entry, choice-entry, or one of an
-;; application's own.
+;; the two for a field of a struct. Its entry makes the control: text-entry, text-area-entry, number-entry, check-entry,
+;; choice-entry, or one of an application's own.
 (require racket/contract/base racket/list (for-syntax racket/base racket/syntax syntax/parse)
          "../element.rkt" "../layout.rkt" "../root.rkt" "../signal.rkt" "../elements/text.rkt" "../elements/text-field.rkt"
-         "simple.rkt" "choice.rkt" "number-field.rkt" "base.rkt")
+         "simple.rkt" "choice.rkt" "number-field.rkt" "text-area.rkt" "base.rkt")
 (define report/c (-> any/c any))
 (provide
  record-form record-field
  (contract-out
   [form-field (->* (string? (-> any/c any/c) (-> any/c any/c any/c)) (form-entry? #:key any/c) form-field?)]
   [form-field? (-> any/c boolean?)]
-  [struct form-entry ([make (-> signal? string? report/c (-> (or/c #f string?) any) element?)] [labels-itself? boolean?])]
+  [struct form-entry ([make (-> signal? string? report/c (-> (or/c #f string?) any) element?)] [label (or/c 'beside 'top 'itself)])]
   [text-entry (->* () (#:format (-> any/c string?) #:parse (-> string? any/c) #:validate (-> any/c (or/c #f string?))
                        #:placeholder string?)
                    form-entry?)]
   [number-entry (->* () (#:min real? #:max real? #:step (and/c rational? positive?) #:decimals exact-nonnegative-integer?) form-entry?)]
+  [text-area-entry (->* () (#:lines exact-positive-integer?) form-entry?)]
   [check-entry (-> form-entry?)]
   [choice-entry (->* ((listof any/c)) (#:label (-> any/c string?)) form-entry?)]
   [record-form? (-> any/c boolean?)]
   [record-form-control (-> record-form? any/c (or/c #f element?))]
   [record-form-reset! (-> record-form? any)]
+  [record-form-pending (-> record-form? signal?)]
   [record-form-check! (-> record-form? (listof (cons/c string? string?)))]))
 
 ;; make: (value-signal label report! problem!) -> the control. report! takes a new value of the field, problem! what is
-;; wrong with what is typed, or #f. labels-itself?: the control shows the label, as a checkbox does.
-(struct form-entry (make labels-itself?))
+;; wrong with what is typed, or #f. label: where the form shows it: 'beside the middle of the control, or its first line
+;; ('top), or not at all, when the control shows it 'itself, as a checkbox does.
+(struct form-entry (make label))
 (struct field (label get set entry key))
 (define (form-field label get set [entry (text-entry)] #:key [key label]) (field label get set entry key))
 (define form-field? field?)
@@ -54,21 +57,23 @@
   (form-entry (lambda (value label report! problem!)
                 (text-field value #:name label #:placeholder placeholder #:format format #:parse parse #:validate validate
                             #:on-change report! #:on-problem problem!))
-              #f))
+              'beside))
 (define (number-entry #:min [low -inf.0] #:max [high +inf.0] #:step [step 1] #:decimals [decimals 0])
   (form-entry (lambda (value label report! problem!)
                 (number-field value #:name label #:min low #:max high #:step step #:decimals decimals
                               #:on-change report! #:on-problem problem!))
-              #f))
+              'beside))
+(define (text-area-entry #:lines [lines 4])
+  (form-entry (lambda (value label report! problem!) (text-area value #:name label #:lines lines #:on-change report!)) 'top))
 (define (check-entry)
-  (form-entry (lambda (value label report! problem!) (checkbox label #:checked? value #:on-change report!)) #t))
+  (form-entry (lambda (value label report! problem!) (checkbox label #:checked? value #:on-change report!)) 'itself))
 ;; One of some values, each shown by its label.
 (define (choice-entry options #:label [label-of (lambda (v) (format "~a" v))])
   (form-entry (lambda (value label report! problem!)
                 (choice (map label-of options) #:name label
                         #:selection (signal-map (lambda (v) (index-of options v)) value)
                         #:on-change (lambda (i) (report! (list-ref options i)))))
-              #f))
+              'beside))
 
 ;; ---- the form -------------------------------------------------------------------------------------
 
@@ -76,6 +81,7 @@
 ;; go, a press on a button below the form, which leaves the field and so shows its problem, would move the button away before the
 ;; release, and nothing would be clicked.
 (define message-height 20)
+(define first-line 6)       ; from a control's top to the text of its first line
 (define record-form
   (control-procedure 'record-form grid-type
     (properties [on-change #f #:contract (or/c #f (takes/c (-> any/c any)))])
@@ -106,9 +112,10 @@
                   (define f (vector-ref c 0)) (define control (vector-ref c 1)) (define message (vector-ref c 2))
                   (define (put! el row column) (set-property! el 'grid-row row) (set-property! el 'grid-column column) el)
                   (append
-                   (if (form-entry-labels-itself? (field-entry f))
-                       '()
-                       (list (text (field-label f) #:grid-row (* 2 i) #:grid-column 0 #:align-self 'center)))
+                   (case (form-entry-label (field-entry f))
+                     [(beside) (list (text (field-label f) #:grid-row (* 2 i) #:grid-column 0 #:align-self 'center))]
+                     [(top) (list (column #:grid-row (* 2 i) #:grid-column 0 #:align-self 'start (column #:height first-line) (text (field-label f))))]
+                     [else '()])
                    (list (put! control (* 2 i) 1)
                          (text message #:style-class 'error #:live 'polite #:visible? (signal-map (lambda (m) (not (string=? m ""))) message)
                                #:grid-row (add1 (* 2 i)) #:grid-column 1)))))))
@@ -120,9 +127,17 @@
 (define (record-form-control el key)
   (for/first ([c (in-list (controls-of el))] #:when (equal? (field-key (car c)) key)) (cdr c)))
 
-;; Puts back each field's text for the value it has, for a form whose record is as it was but not what is typed.
+;; Puts back each field's text for the value it has: for a Clear or Cancel, and when the form is to show another record,
+;; which it cannot tell from a change of this one, so a wrong text would stay where the two have the same value.
 (define (record-form-reset! el)
   (for* ([c (in-list (controls-of el))] [d (in-list (text-fields (cdr c)))]) (text-field-reset! d)))
+;; A signal of the labels of the fields where what is typed is no value, and so is not in the record.
+(define (record-form-pending el)
+  (define each
+    (for*/list ([c (in-list (controls-of el))] [d (in-list (text-fields (cdr c)))])
+      (define label (field-label (car c)))
+      (signal-map (lambda (pending?) (and pending? label)) (text-field-pending? d))))
+  (if (null? each) (signal '()) (apply signal-map (lambda labels (remove-duplicates (filter values labels))) each)))
 (define (text-fields el) (filter text-field? (cons el (element-descendants el))))
 
 ;; Shows what is wrong with every field, gives the first wrong one the focus, and answers each one's label and problem:

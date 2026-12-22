@@ -80,7 +80,7 @@
         [else
          (menu-item (menu-command*-label c) (menu-command*-action c)
                     #:enabled? (menu-command-ready? c edits)
-                    #:shortcut (let ([s (menu-command*-shortcut c)]) (and s (shortcut->string s #:os os)))
+                    #:shortcut (let ([s (menu-command-shortcut c)]) (and s (shortcut->string s #:os os)))
                     #:check (menu-command-check c)
                     #:icon (menu-command*-icon c))]))))
 
@@ -203,15 +203,7 @@
 (define (mnemonic-index el ch)
   (index-of (mnemonics el) (char-downcase ch)))
 
-;; The enabled command whose shortcut is key with mods, or #f. A key with no modifier that types a
-;; character is never taken: it is text.
-(define (shortcut-command el key mods)
-  (and (not (and (null? mods) (char? key)))
-       ;; the commands inside submenus too
-       (for*/first ([m (in-list (menus el))]
-                    [c (in-list (bar-items-commands (bar-menu*-items m)))]
-                    #:when (shortcut-matches? (menu-command*-shortcut c) key mods #:os (property el 'os)))
-         (and (menu-command*-enabled? c) c))))
+(define (shortcut-command el key mods) (menu-bar-command-for (menu-bar* (menus el)) key mods #:os (property el 'os)))
 
 (define (key-hook el)
   (lambda (type key mods)
