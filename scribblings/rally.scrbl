@@ -5129,7 +5129,7 @@ node as last sent.}
 @defmodule[rally/host/native/accesskit]
 
 The bridge on Linux and Windows. It hands each update to @hyperlink["https://accesskit.dev"]{AccessKit}, through the library in
-@filepath{native/rally-accesskit}. macOS has a bridge of its own.
+@filepath{native/rally-accesskit}: the one built there, else one that is installed among Racket's libraries. macOS has a bridge of its own.
 @defproc[(accesskit-available?) (or/c #t string?)]{@racket[#t], or why it cannot be used, such as that the library is not built.}
 @defproc[(make-accesskit-adapter [post-action! (-> exact-integer? symbol? any/c any)] [#:toolkit toolkit string? "Rally"]
                                  [#:window-name window-name (-> (or/c #f string?)) (lambda () #f)]

@@ -15,6 +15,8 @@
 (provide (contract-out
           [sqlite-version (c-> string?)]
           [sqlite-source-sha256 (c-> string?)]
+          [check-source! (c-> path-string? path?)]
+          [compile-command (->* (path? path? (or/c #f path? (listof (or/c path? string?)))) (#:os (or/c 'unix 'macosx 'windows)) list?)]
           [build-sqlite (->* () (#:source (or/c #f path-string?) #:dest path-string? #:compiler (or/c #f path-string?))
                              path?)]))
 
@@ -54,10 +56,16 @@
     (fail "~a has SHA-256 ~a, expected ~a (SQLite ~a)" c sum (sqlite-source-sha256) (sqlite-version)))
   c)
 
-;; The command line that compiles source into out.
-(define (compile-command source out compiler)
+;; The command line that compiles source into out, for os. compiler: a program, or one with its first arguments, as a
+;; compiler for another system needs.
+(define (compile-command source out compiler* #:os [os (system-type)])
   (define (find name) (find-executable-path name))
-  (case (system-type)
+  (define compiler (and compiler* (if (pair? compiler*) (car compiler*) compiler*)))
+  (define more (if (pair? compiler*) (cdr compiler*) '()))
+  (define command (compile-command* source out compiler find os))
+  (cons (car command) (append more (cdr command))))
+(define (compile-command* source out compiler find os)
+  (case os
     [(windows)
      (define cl (and (not compiler) (find "cl.exe")))
      (cond
@@ -72,7 +80,7 @@
                 (list "-o" (path->string out) (path->string source)))])]
     [(macosx)
      (append (list (or compiler (find "cc") (fail "no C compiler: install the Command Line Tools")) "-dynamiclib" "-O2"
-                   "-install_name" (string-append "@rpath/" (sqlite-library-file-name)))
+                   "-install_name" (string-append "@rpath/" (sqlite-library-file-name os)))
              (map (lambda (d) (string-append "-D" d)) defines)
              (list "-o" (path->string out) (path->string source)))]
     [else

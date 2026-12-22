@@ -22,7 +22,7 @@ package. This downloads SQLite's source from @tt{sqlite.org}, checks it and comp
 
 @commandline{racket -l- rally/platform/tools/build-sqlite}
 
-A program that is given to others brings the library file along and names it with @racket[current-sqlite-library]. Without
+@exec{raco distribute} takes the library along with a program. Without
 the library this module still loads, and opening a connection raises an error that says how to get it. The other
 services of this package do not need it. @secref["build-sqlite"] has the details.
 
@@ -48,7 +48,8 @@ closes the connection.
 @defparam[current-sqlite-library path (or/c #f path-string?)]{
 The SQLite library to load. @racket[#f], the default, means the file named by the
 @tt{RALLY_SQLITE_LIB} environment variable if it is set, else the one
-@racketmodname[rally/platform/tools/build-sqlite] built into the package's @tt{native/} folder.
+@racketmodname[rally/platform/tools/build-sqlite] built into the package's @tt{native/} folder, else one of the same name that
+is installed among Racket's libraries. @exec{raco distribute} takes the last two along with a program.
 When the library is missing, opening a connection raises @racket[exn:fail:unsupported] with a
 message that says how to build it.}
 

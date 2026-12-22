@@ -94,7 +94,13 @@ modules it covers (#154, #62).
 | `rally` | the repository root (collection `rally`) | the toolkit | `base`, `draw-lib`, the text package |
 | `rally-platform` | `rally-platform/` (collection `rally/platform`) | services with no GUI: files and watching, trash, processes, search over SQLite, paths, paper, credentials, spelling | `racket/base` and the foreign interface |
 | `rally-text` | `rally-text/` | the text model: rope, changes, markers, decorations, range sets, several selections; and undo by source, for any kind of data | `racket/base` libraries only |
-| `rally-accesskit` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built per OS | Rust and AccessKit |
+| `rally-accesskit-<platform>` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built for one platform, with the licences of what is linked into it | Rust and AccessKit |
+| `rally-platform-sqlite-<platform>` | `rally-platform/rally/platform/tools/build-sqlite.rkt` | SQLite with FTS5, built for one platform | SQLite's source |
+
+`tools/native-packages.rkt` makes the last two, for Linux and Windows from any system and for macOS on a Mac. Each puts its
+library among Racket's own as it is installed (`copy-foreign-libs`), where `host/native/accesskit.rkt` and
+`rally/platform/search` find it by name, after one that was built in the source folder. They are not published yet, so
+neither `rally` nor `rally-platform` depends on them (#338, #90).
 
 Rally's modules reach `rally-text` through `text-lib.rkt`, and Rackmac's by path inside this repository
 (`../rally/rally-text/`), so every way of installing gives a process one copy of its structs. Until the split (#1)
@@ -808,7 +814,7 @@ were rewritten (#54).
 
 **Packaged programs.** A program that uses Rally is packaged with `raco exe` and `raco distribute`
 (`tests/rally-packaging-test.rkt`). What Rally loads from its own folders is a runtime path, so it is copied in: the
-fonts, and the AccessKit library when it has been built. On Linux and Windows build it first, or the packaged program
+fonts, and the AccessKit library when it is installed or has been built. On Linux and Windows see to that first, or the packaged program
 runs without a screen reader's support and `accesskit-available?` says why.
 
 ## 10. Tests and budgets
