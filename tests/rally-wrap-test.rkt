@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A label that wraps, and the rows, grids and scroll areas that give it less than its natural width
 ;; (rally #217).
-(require rackunit racket/list "../geom.rkt" "../element.rkt" "../layout.rkt" "../elements/text.rkt"
+(require rackunit racket/list racket/class "../geom.rkt" "../element.rkt" "../layout.rkt" "../elements/text.rkt"
          "../elements/text-field.rkt" "../elements/scroll-area.rkt" "../theme/default.rkt" "../host/headless.rkt" "../root.rkt")
 
 (define long "A paragraph in a dialog has to go onto several lines when the window is narrow.")
@@ -25,6 +25,29 @@
   (check-true (< (height wraps) narrow))
   (headless-resize! hl 2000 400) (headless-frame! hl)
   (check-equal? (height wraps) one-line))
+
+(test-case "aligned: one line, and each line of a wrapped label on its own; start and end follow the direction (#290)"
+  ;; the columns of the first and the last ink in each band of rows that has any
+  (define (ink-edges align wrap? direction)
+    (define hl (shown (column (text (if wrap? "wide wide line\nx" "x") #:align align #:wrap? wrap? #:direction direction)) 200))
+    (define bm (headless-bitmap hl))
+    (define w (send bm get-width)) (define h (send bm get-height))
+    (define px (make-bytes (* 4 w h)))
+    (send bm get-argb-pixels 0 0 w h px)
+    (define (rgb x y) (subbytes px (+ 1 (* 4 (+ x (* y w)))) (+ 4 (* 4 (+ x (* y w))))))
+    (define paper (rgb (- w 1) (- h 1)))
+    (define rows (for/list ([y h]) (for/list ([x w] #:unless (equal? (rgb x y) paper)) x)))
+    ;; bands: runs of rows with ink
+    (define bands
+      (let loop ([rows rows])
+        (define from (dropf rows null?))
+        (if (null? from) '() (let-values ([(band rest) (splitf-at from pair?)]) (cons (append* band) (loop rest))))))
+    (define last-line (last bands))
+    (define at (/ (+ (apply min last-line) (apply max last-line)) 2))
+    (cond [(< at 20) 'left] [(< 90 at 110) 'middle] [(> at 180) 'right] [else at]))
+  (for ([wrap? '(#f #t)])
+    (check-equal? (for/list ([a '(start center end)]) (ink-edges a wrap? 'ltr)) '(left middle right) (format "wrap? ~a" wrap?))
+    (check-equal? (for/list ([a '(start center end)]) (ink-edges a wrap? 'rtl)) '(right middle left) (format "wrap? ~a, right to left" wrap?))))
 
 (test-case "its line breaks are kept at any width"
   (define t (text "one\ntwo\n\nfour" #:wrap? #t))

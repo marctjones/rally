@@ -129,22 +129,19 @@
             #:enabled? (if (memq key '(memory-clear memory-recall)) (show-of (lambda (c) (not (zero? (calc-memory c))))) #t)
             #:action (lambda () (press! key))))
   (define keypad
-    (apply grid #:columns (list (fr 1) (fr 1) (fr 1) (fr 1)) #:rows (for/list ([_ (in-list buttons)]) auto)
+    (grid #:columns (list (fr 1) (fr 1) (fr 1) (fr 1)) #:rows (for/list ([_ (in-list buttons)]) auto)
           (for*/list ([(specs row) (in-indexed buttons)] [(spec i) (in-indexed specs)])
             ;; 0 is two buttons wide
             (key-button spec row (if (and (= row 6) (> i 0)) (add1 i) i)))))
-  ;; + is typed with Shift on one keyboard and without on another, and to Rally these are two keys (rally #288)
   (define keys
-    (for*/hash ([specs (in-list buttons)] [spec (in-list specs)] [k (in-list (cdddr spec))] [chord (list k (list 'shift k))])
-      (values chord (lambda () (press! (car spec))))))
-  ;; a label is written at its start, so these are pushed to the end
-  (define (at-end label) (row (text "" #:grow 1) label))
+    (for*/hash ([specs (in-list buttons)] [spec (in-list specs)] [k (in-list (cdddr spec))])
+      (values k (lambda () (press! (car spec))))))
 
   (define window
     (open-window #:title "Calculator" #:width 280 #:height 420
       (column #:padding 8 #:gap 4 #:keys keys
-              (at-end (text (show-of calc-pending) #:style-class 'secondary))
-              (at-end (text face #:font (signal-map (lambda (s) (if (> (string-length s) 14) 'subtitle 'title)) face) #:live 'polite))
+              (text (show-of calc-pending) #:align 'end #:style-class 'secondary)
+              (text face #:align 'end #:font (signal-map (lambda (s) (if (> (string-length s) 14) 'subtitle 'title)) face) #:live 'polite)
               keypad)))
   (set-menu-bar!
    (menu-bar

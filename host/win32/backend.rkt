@@ -44,7 +44,7 @@
 ;; is placed beside the caret.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math racket/string
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/os-thread ffi/unsafe/schedule racket/draw/unsafe/cairo-lib
-         "../native/backend.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../geom.rkt"
+         "../native/backend.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../geom.rkt" (only-in "../../keys.rkt" sign?)
          "ffi.rkt" "menu.rkt" "dialogs.rkt" "ime.rkt")
 (provide (contract-out [win32-backend backend?]
                        [win32-available? (c:-> (or/c #t string?))]
@@ -458,10 +458,18 @@
 (define (modifier-vk? vk) (or (memv vk (list VK_SHIFT VK_CONTROL VK_MENU VK_LWIN VK_RWIN)) (<= #xA0 vk #xA5)))
 ;; AltGr: Windows reports it as Control and (right) Alt
 (define (altgr?) (and (key-down? VK_RMENU) (key-down? VK_CONTROL)))
-;; the character a key makes with no modifiers, lowercase, or #f
+;; the character a key makes with no modifiers, lowercase, or #f; while Shift is held, the sign that the key makes with it
 (define (vk->char vk)
   (define c (bitwise-and (MapVirtualKeyW vk MAPVK_VK_TO_CHAR) #x7FFFFFFF))
-  (and (positive? c) (>= c #x20) (char-downcase (integer->char c))))
+  (or (and (key-down? VK_SHIFT) (shifted-sign vk))
+      (and (positive? c) (>= c #x20) (char-downcase (integer->char c)))))
+(define (shifted-sign vk)
+  (define keys (make-bytes 256 0))
+  (bytes-set! keys VK_SHIFT #x80)
+  (define units (malloc 'atomic-interior 4 _uint16))
+  ;; 4: a dead key that waits for its letter is left waiting (Windows 10 1607 and later)
+  (define c (and (= 1 (ToUnicode vk (MapVirtualKeyW vk 0) keys units 4 4)) (ptr-ref units _uint16)))
+  (and c (> c #x20) (not (<= #xD800 c #xDFFF)) (let ([ch (integer->char c)]) (and (sign? ch) ch))))
 
 ;; drops the character TranslateMessage queued for the key being handled
 (define (drop-translated-char! hwnd)

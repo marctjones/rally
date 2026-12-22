@@ -254,7 +254,8 @@ Every element accepts these properties:
       of its descendants has the focus and nothing nearer takes the key. The modifiers are @racket['shift],
       @racket['control], @racket['alt] and @racket['meta], in any order; @racket['meta] is the system's shortcut key,
       Command on macOS and Control elsewhere, so @racket['(meta #\s)] is the same binding on each
-      (@racketmodname[rally/keys]). A key written any other way is refused;
+      (@racketmodname[rally/keys]). A sign is written without the Shift that makes it, @racket['(meta #\+)]. A key written
+      any other way is refused;
       @racket[#:context-menu], a list of actions, or a procedure that returns one, a menu or @racket[#f], and that takes
       nothing or the element; a text field and a text view have one of their own (@racket[edit-menu]);
       @racket[#:tooltip].}
@@ -444,8 +445,7 @@ and controls in this manual are made from them too.}
 (eval:error (row #:gap 'wide))]
 
 @deftogether[(@defthing[size/c flat-contract?]
-              @defform[(takes/c (-> argument ... result))]
-              @defthing[key-spec/c flat-contract?])]{Contracts for properties: a size or @racket[#f]; a procedure; a key.
+              @defform[(takes/c (-> argument ... result))])]{Contracts for properties: a size or @racket[#f]; a procedure.
 A property's contract is flat, so all that @racket[takes/c] checks of a procedure is how many arguments it takes. What they
 are is for the reader of an error or of a manual: @racket[(or/c #f (takes/c (-> string? any)))].}
 
@@ -996,15 +996,20 @@ sample]
 @section{Layout}
 @defmodule[rally/layout]
 
-@constructor-entry[(rally/layout row) ([child (or/c #f element?)] ...)
+@constructor-entry[(rally/layout row) ([child (or/c #f element? list?)] ...)
                    element?]{Lays its children out left to right (right to left when the direction is
 @racket['rtl]). Children with a @racket[#:grow] share the space left over in proportion. Accepts
-every common property.}
-@constructor-entry[(rally/layout column) ([child (or/c #f element?)] ...)
+every common property.
+
+Among the children of any element, @racket[#f] is no child, and a list is the children in it, to any depth:}
+@examples[#:eval ev
+(define choices (row (text "Size") (for/list ([s '("S" "M" "L")]) (button s))))
+(map button-text (cdr (element-children choices)))]
+@constructor-entry[(rally/layout column) ([child (or/c #f element? list?)] ...)
                    element?]{Lays its children out top to bottom.}
 @defthing[stack-type element-type?]{The type of a @racket[row] and a @racket[column], for a theme's rules or
 @racket[inputs].}
-@constructor-entry[(rally/layout grid) ([child (or/c #f element?)] ...)
+@constructor-entry[(rally/layout grid) ([child (or/c #f element? list?)] ...)
                    element?]{Places each child in the cell named by its @racket[#:grid-row] and
 @racket[#:grid-column]. A track is a size in pixels (@racket[px]), @racket[auto] (its content's
 size), or a share of what is left (@racket[fr]).}
@@ -1016,7 +1021,7 @@ size), or a share of what is left (@racket[fr]).}
 @defproc[(row? [v any/c]) boolean?]{}
 @defproc[(column? [v any/c]) boolean?]{}
 @defproc[(grid? [v any/c]) boolean?]{}
-@constructor-entry[(rally/layout stack) ([child (or/c #f element?)] ...)
+@constructor-entry[(rally/layout stack) ([child (or/c #f element? list?)] ...)
                    element?]{A @racket[column] or a @racket[row], for a control that can be either.}
 @defproc[(stack? [v any/c]) boolean?]{Whether @racket[v] is a row or a column.}
 @defthing[grid-type element-type?]{}
@@ -1092,11 +1097,12 @@ that compose them.
 @constructor-entry[(rally/elements/text text) #:content (text) ([content (or/c string? signal?)])
                    element?]{A line or paragraph of text, in the
 element style's font and colour. Accepts every common property. Given more width than its text needs, it draws at the
-start edge: the left, or the right where its @racket[#:direction] is @racket['rtl].
+start edge: the left, or the right where its @racket[#:direction] is @racket['rtl]. With @racket[#:align] it draws in the
+middle, or at the other edge, as a column of amounts does.
 
 A label is one line, cut with an ellipsis, unless @racket[#:wrap?] is true: then it goes over as many lines as its
 width needs and keeps the line breaks it has. It goes no narrower than its longest word. Lines that do not fit in a
-height it was given are not drawn.}
+height it was given are not drawn. @racket[#:align] places each line on its own.}
 @examples[#:eval ev #:label "A paragraph that follows the window's width:"
 (define note (text "A paragraph in a dialog goes onto as many lines as its width needs." #:wrap? #t))
 (define narrow (make-headless (column note) #:width 160 #:height 120 #:theme light-theme))
@@ -1104,8 +1110,9 @@ height it was given are not drawn.}
 @deftogether[(@defproc[(text? [v any/c]) boolean?] @defthing[text-type element-type?])]{Whether @racket[v] is such an
 element, and its type. The @racket[text?] of @racketmodname[rally/rally-text/main] is another: an editor's text.}
 @defproc[(draw-text* [g gfx?] [w real?] [h real?] [s string?] [look (and/c hash? immutable?)]
-                     [#:direction direction (or/c 'ltr 'rtl) 'ltr]) any]{A text's painter, in a box of that size: at its
-left, or at its right when the direction is @racket['rtl].}
+                     [#:direction direction (or/c 'ltr 'rtl) 'ltr]
+                     [#:align align (or/c 'start 'center 'end) 'start]) any]{A text's painter, in a box of that size. It
+starts at the left, or at the right when the direction is @racket['rtl].}
 
 @subsection{Images and drawing}
 @defmodule[rally/elements/image]
@@ -3235,15 +3242,20 @@ font, one system's measures, and no motion.}
 Keys as an application writes them and as a host sends them. A key is written as a character or a symbol, or as a
 list of modifiers, in any order, ending in one: @racket['(meta shift #\z)]. @racket['meta] is the system's shortcut
 key: Command on macOS, and Control elsewhere, where a key written with @racket['meta] and the same key written with
-@racket['control] are one. An element's @racket[#:keys], a menu bar's shortcuts and a described view's keys are all
+@racket['control] are one. A sign, such as @litchar{+}, is written as it is, without the Shift that a keyboard may need for it.
+An element's @racket[#:keys], a menu bar's shortcuts and a described view's keys are all
 matched this way.
 
+@defthing[key-spec/c flat-contract?]{A key as an application may write it. Shift with a sign is refused: no host sends
+@racket['(meta shift #\=)], since what Shift makes of @litchar{=} on that keyboard is what arrives.}
+@defproc[(sign? [key any/c]) boolean?]{Whether a key is a character that is neither a letter nor a space. Shift does not
+count with one.}
 @defthing[os/c contract? #:value (or/c 'macosx 'windows 'unix)]{A system, as far as its keys go.}
 @defparam[current-key-os os (or/c 'macosx 'windows 'unix)]{The system whose conventions hold: this one, unless a
 test says otherwise.}
 @defproc[(key-chord [key (or/c char? symbol? list?)] [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{
 The chord a key as written stands for on @racket[os]: the key alone, or the modifiers in a fixed order and then the
-key, a letter in lower case. Two keys are the same key when their chords are @racket[equal?].}
+key, a letter in lower case and a sign without Shift. Two keys are the same key when their chords are @racket[equal?].}
 @defproc[(pressed-chord [key (or/c char? symbol?)] [mods (listof symbol?)]
                         [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{The chord of a key-down.}
 @defproc[(key-mods-on [mods (listof symbol?)] [os (or/c 'macosx 'windows 'unix)]) (listof symbol?)]{The modifiers

@@ -7,18 +7,21 @@
 ;; A primitive because nothing else measures and draws text. The pointer goes through a label to
 ;; what is under it, unless the label has a tooltip or a context menu of its own.
 ;;
+;; With #:align it is in the middle of a box that is wider, or at its end edge, each line of a wrapped one on its own
+;; (rally #290).
 ;; With #:wrap? #t it goes over as many lines as its width needs, keeping the line breaks it has
 ;; (rally #217); lines that do not fit in its height are not drawn.
 (require racket/contract/base racket/math "../geom.rkt" (only-in "../gfx.rkt" gfx?) "../private/element.rkt" "../semantics.rkt"
          (only-in "../look.rkt" text-size) "../text-layout.rkt" (only-in "../pango-text.rkt" current-text-shaper)
          "../controls/base.rkt")
+(define align/c (or/c 'start 'center 'end))
 (provide text text-type
          (contract-out [text? (-> any/c boolean?)]
-                       [draw-text* (->* (gfx? real? real? string? (and/c hash? immutable?)) (#:direction (or/c 'ltr 'rtl)) any)]))
+                       [draw-text* (->* (gfx? real? real? string? (and/c hash? immutable?)) (#:direction (or/c 'ltr 'rtl) #:align align/c) any)]))
 
-;; At the start edge: the left, or the right where the direction is right to left (#200).
-(define (draw-text* g w h s look #:direction [direction 'ltr])
-  (draw-text-in g s 0 0 w h look #:end? (eq? direction 'rtl)))
+;; The start edge is the left, or the right where the direction is right to left (#200).
+(define (draw-text* g w h s look #:direction [direction 'ltr] #:align [align 'start])
+  (draw-text-in g s 0 0 w h look #:center? (eq? align 'center) #:end? (eq? align (if (eq? direction 'rtl) 'start 'end))))
 (define (font-of el) (look-ref (element-look el) 'font))
 
 ;; The line breaks a string may hold; each piece between them is a paragraph.
@@ -63,25 +66,28 @@
                             (+ 2 (exact-ceiling (for/sum ([l (in-list (wrapped el (bc-max-w c)))]) (text-layout-height l)))))
                       n)))
 
-;; Each line starts at the start edge: a left-to-right paragraph under a right-to-left element is set
-;; against the right.
+;; A line's start edge is the right where the element or the paragraph goes from right to left; its end edge is the other.
 (define (draw-wrapped! g w h el)
   (define ink (look-ref (element-look el) 'foreground))
-  (define rtl? (eq? (property el 'direction) 'rtl))
+  (define align (property el 'align))
+  (define (left-of line rtl?)
+    (define room (- w (layout-line-width line)))
+    (cond [(eq? align 'center) (floor (/ room 2))] [(eq? align (if rtl? 'start 'end)) room] [else 0]))
   (for/fold ([y 1]) ([l (in-list (wrapped el w))])
     (define inked (text-layout-in-ink l ink))
+    (define rtl? (or (eq? (property el 'direction) 'rtl) (text-layout-rtl? l)))
     (for ([line (in-list (text-layout-lines l))] [i (in-naturals)])
       (define top (+ y (layout-line-top line)))
       (when (<= (+ top (layout-line-height line)) (+ h 1))
-        (draw-text-layout-line! g inked i
-                                (if (and rtl? (not (text-layout-rtl? l))) (- w (layout-line-x line) (layout-line-width line)) 0)
-                                top)))
+        ;; the layout has a place for the line, which is taken off again
+        (draw-text-layout-line! g inked i (- (left-of line rtl?) (layout-line-x line)) top)))
     (+ y (text-layout-height l)))
   (void))
 
 (define-element text
   #:properties (append look-properties (properties [text "" measure paint accessibility #:contract string?]
-                                                   [wrap? #f measure paint #:contract boolean?]))
+                                                   [wrap? #f measure paint #:contract boolean?]
+                                                   [align 'start paint #:contract align/c]))
   #:content 'text
   #:intrinsic natural-size
   #:min-content widest-word
@@ -89,7 +95,8 @@
   #:paint (lambda (el g w h)
             (if (property el 'wrap?)
                 (draw-wrapped! g w h el)
-                (draw-text* g w h (property el 'text) (element-look el) #:direction (property el 'direction))))
+                (draw-text* g w h (property el 'text) (element-look el) #:direction (property el 'direction)
+                            #:align (property el 'align))))
   #:hit (lambda (el x y) (and (or (property el 'context-menu) (property el 'tooltip)) #t))
   #:role 'label
   #:semantics (lambda (el)
