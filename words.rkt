@@ -29,7 +29,16 @@
    ;; what only a screen reader says
    'menu-bar "Menu bar" 'cell-contents "Cell contents" 'show-choices "Show the choices" 'percent "~a%"
    ;; a dialog's
-   'cancel "Cancel"
+   'cancel "Cancel" 'ok "OK"
+   ;; a document's (host/documents.rkt): its actions, and what is asked and told of it
+   'untitled "Untitled" 'new "New" 'open "Open\u2026" 'save "Save" 'save-as "Save As\u2026" 'close "Close"
+   'save-changes "Save the changes to \u201C~a\u201D?" 'changes-lost "They are lost if you don\u2019t save them." 'dont-save "Don\u2019t Save"
+   'cannot-open "\u201C~a\u201D cannot be opened." 'not-saved "\u201C~a\u201D was not saved."
+   'changed-outside "\u201C~a\u201D was changed by another program." 'save-anyway "Save Anyway"
+   'saving-replaces "Saving replaces what the other program wrote."
+   'reload "Reload" 'keep-mine "Keep Mine" 'reload-or-keep "Reload shows the file as it is now, without your unsaved changes. If you keep yours, saving replaces the other program\u2019s."
+   'recover-one "\u201C~a\u201D had changes that were not saved." 'recover-many "~a documents had changes that were not saved."
+   'recover-detail "The program ended before they were saved. A copy was kept." 'recover "Recover" 'discard "Discard" 'not-now "Not Now"
    ;; the button for what a toolbar has no room for
    'more "More"
    ;; what is wrong in a number field

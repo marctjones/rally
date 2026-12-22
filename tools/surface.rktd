@@ -41,6 +41,8 @@
   ("arriving.rkt" rally may-change)        ; rows that are still being fetched (#153): new
   ("grid-source.rkt" rally settled)
   ("host/window.rkt" rally settled)
+  ("host/documents.rkt" rally may-change)    ; New, Open, Save, copies of unsaved work (#347): new
+  ("settings.rkt" rally may-change)          ; signals kept on disk (#347): new
   ("theme.rkt" rally rally/element settled)
   ("theme/default.rkt" rally rally/test settled)
   ("keys.rkt" rally settled)
@@ -107,12 +109,15 @@
   ("elements/toolbar-panel.rkt" internal)   ; controls/toolbar.rkt's own
   ("fonts.rkt" internal)
   ("text-flow.rkt" internal)
+  ("platform-lib.rkt" internal)         ; rally-platform's services, for Rally's own modules
   ("cairo/" internal)
   ("skia/" internal)
   ("look.rkt" internal)                 ; but see names: what a canvas needs to draw a label as a control does
   ("field-model.rkt" internal))
 
  (names
+  ;; a test keeps settings and copies in a folder of its own, and chooses how numbers are written
+  ("platform-lib.rkt" "^(current-paths-backend|make-test-paths-backend|current-locale-backend|make-test-locale-backend)$" rally/test may-change)
   ;; never public: a struct's descriptor, the menu bar's built values
   ("*" "^struct:" internal)
   ;; an element's type is what inputs takes, so whoever gives a list's row as inputs names one (#336)
