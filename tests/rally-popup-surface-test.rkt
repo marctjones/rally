@@ -2,7 +2,7 @@
 ;; Popups that reach past the window's edge (rally #253), over the test backend with popups of its own: which overlays get
 ;; one, where it goes, what is painted in it and in the window, that the pointer over it is the window's, and when it closes.
 (require rackunit racket/list racket/class
-         "../action.rkt" "../signal.rkt" "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
+         "../action.rkt" "../signal.rkt" "../geom.rkt" "../drag.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../controls/choice.rkt" "../elements/popup.rkt" "../elements/text-field.rkt" "../elements/text.rkt" "../elements/signal-view.rkt"
          "../theme/default.rkt"
          "../host/native/backend.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt")
@@ -218,4 +218,28 @@
   (define-values (b ctl nw h p) (opened))
   (click! b ctl h 190 5)
   (check-equal? (ctl 'popups h) '())
+  (native-window-close! nw))
+
+(test-case "a drag over a popup past the window's edge is the window's still; past both it goes to the system"
+  (define dropped #f)
+  (define pear (text "pear" #:width 80 #:height 60 #:drag (lambda (x y) (drag (drag-data #:text "pear") #:actions '(move)))))
+  (define bin (text "bin" #:width 80 #:height 60
+                    #:drop (drop-target #:over drop-event-action #:on-drop (lambda (e action) (set! dropped (drag-data-text (drop-event-data e)))))))
+  (define anchor (text "here"))
+  (define-values (b ctl nw h) (fixture (column #:align 'start anchor)))
+  (define r (native-window-root nw))
+  (root-open-overlay! r (column pear bin) #:anchor (rect 10 80 0 0) #:kind 'suggestions #:from anchor)
+  (drain! b)
+  (check-equal? (length (ctl 'popups h)) 1)
+  (define (middle el) (define b (bounds-of el)) (list (+ (car b) (/ (caddr b) 2)) (+ (cadr b) (/ (cadddr b) 2))))
+  (define (pointer! type at) (ctl 'post! (host-pointer h type (car at) (cadr at) 'left 1 '())) (drain! b))
+  (define from (middle pear)) (define to (middle bin))
+  (check-true (> (cadr from) 100) "past the window's edge")
+  (pointer! 'pointer-down from) (pointer! 'pointer-move (list (+ (car from) 10) (cadr from))) (pointer! 'pointer-move to)
+  (check-false (ctl 'dragged-out))
+  (pointer! 'pointer-up to)
+  (check-equal? dropped "pear")
+  (pointer! 'pointer-down from) (pointer! 'pointer-move (list (+ (car from) 10) (cadr from))) (pointer! 'pointer-move '(-300 50))
+  (check-equal? (drag-data-text (cadr (ctl 'dragged-out))) "pear")
+  (ctl 'post! (host-drag-ended h #f)) (drain! b)
   (native-window-close! nw))

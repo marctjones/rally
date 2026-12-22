@@ -8,10 +8,9 @@
 ;;
 ;;   cocoa-backend          the backend value; host/native/driver.rkt drives it
 ;;   (window-ns-view h) (window-ns-window h) (window-composition h) (window-presented-argb h x y)
-;;   (window-present-path h) (window-accessibility h) (window-cursor h)   for tests
-;;   (window-popups h)      its open popups, newest first; (popup-ns-panel p) (popup-ns-view p) (popup-presented-argb p x y)
 ;;   (window-present-path h) (window-accessibility h) (window-cursor h) (start-session! h event data actions picture)
 ;;   (session?)   for tests
+;;   (window-popups h)      its open popups, newest first; (popup-ns-panel p) (popup-ns-view p) (popup-presented-argb p x y)
 ;;
 ;; Instantiating this module opens AppKit, so only host/window.rkt loads it, on macOS.
 (require ffi/unsafe racket/class racket/draw

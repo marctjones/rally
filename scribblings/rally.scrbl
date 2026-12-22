@@ -290,7 +290,10 @@ with them; @racket[value-contract] of a constructor gives them all.
 @bold{Keywords for the look.} Elements that draw (@racket[text], @racket[image], @racket[canvas], @racket[button],
 @racket[text-field], @racket[text-view], @racket[list-view], @racket[grid-view], @racket[split-pane], @racket[scroll-area],
 @racket[dock]), and controls built on them, also take these. The theme's @tech{element style} gives them, so an application seldom does. A colour is
-a theme's role or a colour, and a measure is one of a theme's metrics or a number.
+a theme's role or a colour, and a measure is one of a theme's metrics or a number. A font is a type role of the theme
+(@racket['title]), @racket['bold], a font, or a @racket[text-style] laid over the theme's font, which gives its size, weight,
+slant and family and may give nothing else. A signal of a style is how an application zooms a text:
+@racketblock[(text-view document #:font (signal-map (lambda (percent) (text-style #:size (/ percent 100))) zoom))]
 
 @constructor-keywords[(rally/elements/button button) #:style]
 
@@ -2069,6 +2072,11 @@ refuse @racket['many].
 (sort (set->list (signal-peek picked)) string<?)
 (property several 'selected)]
 
+Each of a list's @racket[#:columns] is a @racket[column/c]: a heading and a width, @racket[#f] for what the others leave, and
+where wanted @racket['start], @racket['center] or @racket['end] for its heading and what is under it. The first shows the
+source's label, after its icon, and the others the source's cells. Numbers are compared by their ends, so give a column of them
+@racket['end]: @racket['(("Name" #f) ("Size" 80 end))]. The start and the end follow the direction of the writing.
+
 A list with @racket[#:columns] can be sorted by a press on a heading (rally #219). The application sorts; the list
 tells the press and shows the mark. @racket[#:on-sort] is called with the column's index and @racket['ascending] or
 @racket['descending] when a heading is clicked: the sorted column's heading asks for the other direction, another's for
@@ -2120,6 +2128,7 @@ at its start stays at its start.
 (length (element-children todo))
 (list-ref (accessibility-tree todo) 4)]}
 @defproc[(list-view? [v any/c]) boolean?]{}
+@defthing[column/c contract?]{A column of a list: @racket[(list heading width)] or @racket[(list heading width align)].}
 @defproc[(list-view-select! [l list-view?] [key any/c]) boolean?]{Selects the row with that key, as a
 click would, and scrolls to it, on screen or not; @racket[#f] when there is no such row.}
 @defproc[(list-view-expand! [l list-view?] [key any/c] [open? boolean?]) any]{Opens or closes a branch. When the selected
@@ -3112,13 +3121,13 @@ assistive technology reads.}
                                   [#:on-expand on-expand (or/c #f symbol?) #f]
                                   [#:actions actions (listof action-data?) '()]) view-data?]
               @defproc[(table/data [items (listof item?)] [#:key key plain-data? #f]
-                                   [#:columns columns (listof (or/c string? (list/c string? (or/c #f (>/c 0)))))]
+                                   [#:columns columns (listof (or/c string? column/c))]
                                    [#:selected selected plain-data? #f]
                                    [#:on-select on-select (or/c #f symbol?) #f]
                                    [#:on-activate on-activate (or/c #f symbol?) #f]
                                    [#:actions actions (listof action-data?) '()]) view-data?])]{
 A @racket[list-view] of @racket[items]; a tree when an item has children. A table shows each item's
-label and cells under @racket[columns], each a title, or a title and a width. Items are named by their
+label and cells under @racket[columns], each a title, or a title, a width and how it is aligned, as @racket[column/c] has them. Items are named by their
 keys: @racket[selected] is one, and so is the value of an event. @racket[actions] are the context menu,
 and their shortcuts work while the list has the focus.}
 @defproc[(form/data [#:key key plain-data? #f] [field view-data?] ...) view-data?]{Fields, one below the
@@ -3463,8 +3472,8 @@ gives @racket[#f].
 the index @racket[screen] of @racket[(screens)], the main one by default. @racket[#f] for one of them is the middle. With
 none of the three, a window with an owner opens over the owner's middle, and another where the system puts it.
 @racket[placement], from @racket[window-placement], wins over them and over the size. A window that is told where to open
-is brought wholly into what bars and docks leave free of the display, and gets smaller if it must. Wayland lets no program
-place a window, so on GNOME only the size and the state count.
+is brought wholly into what bars and docks leave free of the display, and gets smaller if it must. GTK 4 lets no program
+place a window, on X11 or Wayland, so on Linux only the size and the state count.
 
 @racket[min-width] and @racket[min-height] are the smallest size that the person can give the content;
 @racket[resizable?] says whether the person can resize the window at all. @racket[icon] is the window's icon on Windows. macOS
@@ -3750,10 +3759,13 @@ The usual commands of an Edit menu, made once: a list for a menu of a menu bar, 
 @racket[#:context-menu]. A text field and a text view open it at a right press, at the Menu key and at Shift-F10.
 
 @defproc[(edit-menu [#:commands commands (listof edit/c) edit-commands]
-                    [#:keymap keymap (and/c hash? immutable?) (default-text-keymap)]) (listof (or/c action? 'separator))]{The
+                    [#:keymap keymap (and/c hash? immutable?) (default-text-keymap)]
+                    [#:run run (or/c #f (-> edit/c any)) #f]) (listof (or/c action? 'separator))]{The
 standard editing commands as a list of @tech{actions} and separators: those in @racket[commands], in the
 usual order whatever theirs is, in Rally's words (@racket[word]), each with the key @racket[keymap] has for it. The element with
-the focus runs them, or the one that a context menu opens at, and a command is grey when that element has nothing for it to do. Put more before it or after it
+the focus runs them, or the one that a context menu opens at, and a command is grey when that element has nothing for it to do.
+Where the element with the focus takes no such command, as a button that was just clicked, @racket[run] is given its name. An
+application with one text runs it there, with @racket[text-view-run!]. Without a @racket[run] the command is not enabled then. Put more before it or after it
 for a menu that has both.}
 @defthing[edit-commands (listof edit/c)]{All of them, in the order of the menu.}
 
@@ -4631,12 +4643,18 @@ element has no name. On Windows, give the window's handle before the window is s
 posts @racket[wake-message] to the window instead.}
 @deftogether[(@defproc[(accesskit-set-window-focused! [adapter any/c] [focused? boolean?]) void?]
               @defproc[(accesskit-close! [adapter any/c]) void?])]{Says whether the window has the keyboard, and frees the adapter.}
-@deftogether[(@defproc[(update->json [u accessibility-update?] [full? boolean? #f] [#:window-name window-name (or/c #f string?) #f])
+@deftogether[(@defproc[(update->json [u accessibility-update?] [full? boolean? #f] [#:window-name window-name (or/c #f string?) #f]
+                                    [#:announcer slot (integer-in 0 1) 0])
                        jsexpr?]
               @defproc[(role->accesskit [role symbol?]) string?]
               @defproc[(action-argument [request jsexpr?] [starts (or/c #f (listof exact-nonnegative-integer?))]) any/c])]{The translation, for tests: an
 update as AccessKit's; a role's name there, which is @racket["unknown"] for a role it has none for; and the argument in a request,
-where @racket[starts] has the position in the text at which each of the element's runs starts.}
+where @racket[starts] has the position in the text at which each of the element's runs starts.
+
+What live nodes say is told one way on every system: not by marking them live, since AccessKit's
+adapters announce only a changed name, but through two nodes of the window's own, of which @racket[slot] says which
+speaks. A node's description is its own, or else what the elements that describe it say, since AT-SPI does not follow
+that relation.}
 
 @examples[#:eval host-ev
 (role->accesskit 'checkbox)

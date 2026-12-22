@@ -62,7 +62,7 @@
                      #:key 'chosen)
                (text (signal-map (lambda (ks) (if (> (set-count ks) 1) (format "~a chosen" (count-text (set-count ks))) "")) several)
                      #:key 'several #:style-class 'secondary))
-          (list-view #:key 'list #:grow 1 #:name "People" #:source source #:columns '(("Name" #f) ("City" 160) ("Number" 90))
+          (list-view #:key 'list #:grow 1 #:name "People" #:source source #:columns '(("Name" #f) ("City" 160) ("Number" 90 end))
                      #:empty "No one has that name"
                      #:selection 'many #:selected-keys several #:on-select-keys (lambda (ks) (signal-set! several ks))
                      #:sorted sorted #:on-sort (lambda (column direction) (signal-set! sorted (cons column direction)))

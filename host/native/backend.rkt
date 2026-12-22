@@ -106,10 +106,6 @@
 ;;   (host-accessibility-action window id action arg)    an assistive technology asks for an action
 ;;   (host-file-chosen window token paths)               a file dialog closed (choose-file!)
 ;;   (host-choice-made window token index)               an alert closed (ask-choice!)
-;;   (host-popup-moved window)                           the system put a popup of it elsewhere
-;;   (host-popups-dismissed window)                      the person turned to something that closes menus: the window's
-;;                                                       frame, or whatever else the system closes them for. Losing the
-;;                                                       keyboard is a host-focus, and need not come as this too
 ;;   (host-drag-over window x y data actions mods)       the system's drag is over the window at (x, y): data is a
 ;;                                                       drag-data, or 'own for the one this process handed out;
 ;;                                                       actions, what its source allows, in no order
@@ -117,6 +113,10 @@
 ;;   (host-drop window x y data actions mods)            it was dropped there; the last answer was not #f
 ;;   (host-drag-ended window action)                     the drag that window handed out is over; action: what the
 ;;                                                       other application did, or #f. After the host-drop, if any
+;;   (host-popup-moved window)                           the system put a popup of it elsewhere
+;;   (host-popups-dismissed window)                      the person turned to something that closes menus: the window's
+;;                                                       frame, or whatever else the system closes them for. Losing the
+;;                                                       keyboard is a host-focus, and need not come as this too
 (require racket/contract/base racket/class (only-in racket/draw bitmap%)
          "placement.rkt" "../../geom.rkt" "../../system-look.rkt" "../../cursor.rkt" "../../drag.rkt" (only-in "../../menu-bar.rkt" menu-bar*?)
          (only-in "../../accessibility-bridge.rkt" accessibility-update?))
@@ -143,12 +143,12 @@
 (struct host-accessibility-action (window id action arg) #:transparent)
 (struct host-file-chosen (window token paths) #:transparent)
 (struct host-choice-made (window token index) #:transparent)
-(struct host-popup-moved (window) #:transparent)
-(struct host-popups-dismissed (window) #:transparent)
 (struct host-drag-over (window x y data actions mods) #:transparent)
 (struct host-drag-leave (window) #:transparent)
 (struct host-drop (window x y data actions mods) #:transparent)
 (struct host-drag-ended (window action) #:transparent)
+(struct host-popup-moved (window) #:transparent)
+(struct host-popups-dismissed (window) #:transparent)
 (struct host-screen (x y w h scale work) #:transparent)
 
 ;; What open-window is given: a window as the program wants it. width and height are its content's. x and y are its top
@@ -170,8 +170,9 @@
 (define (host-event? v)
   (or (host-pointer? v) (host-wheel? v) (host-key? v) (host-text? v) (host-resize? v) (host-frame? v)
       (host-close? v) (host-focus? v) (host-appearance? v) (host-menu? v) (host-accessibility-action? v)
-      (host-file-chosen? v) (host-choice-made? v) (host-popup-moved? v) (host-popups-dismissed? v)
-      (host-drag-over? v) (host-drag-leave? v) (host-drop? v) (host-drag-ended? v)))
+      (host-file-chosen? v) (host-choice-made? v)
+      (host-drag-over? v) (host-drag-leave? v) (host-drop? v) (host-drag-ended? v)
+      (host-popup-moved? v) (host-popups-dismissed? v)))
 
 (struct popup-surfaces (room open! place! position present! close!))
 
@@ -208,14 +209,14 @@
   [struct host-accessibility-action ([window any/c] [id exact-integer?] [action symbol?] [arg any/c])]
   [struct host-file-chosen ([window any/c] [token any/c] [paths (or/c #f (listof string?))])]
   [struct host-choice-made ([window any/c] [token any/c] [index (or/c #f exact-nonnegative-integer?)])]
-  [struct host-popup-moved ([window any/c])]
-  [struct host-popups-dismissed ([window any/c])]
   [struct host-drag-over ([window any/c] [x real?] [y real?] [data (or/c drag-data? 'own)]
                           [actions (non-empty-listof drop-action/c)] [mods mods/c])]
   [struct host-drag-leave ([window any/c])]
   [struct host-drop ([window any/c] [x real?] [y real?] [data (or/c drag-data? 'own)]
                      [actions (non-empty-listof drop-action/c)] [mods mods/c])]
   [struct host-drag-ended ([window any/c] [action (or/c #f drop-action/c)])]
+  [struct host-popup-moved ([window any/c])]
+  [struct host-popups-dismissed ([window any/c])]
   [struct host-screen ([x real?] [y real?] [w real?] [h real?] [scale scale/c] [work rect?])]
   [struct window-options ([title string?] [width extent/c] [height extent/c] [x (or/c #f rational?)] [y (or/c #f rational?)]
                           [screen (or/c #f exact-nonnegative-integer?)] [maximized? boolean?]

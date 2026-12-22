@@ -810,7 +810,11 @@
               [else #f])]
        [else #f])]
     [else (when (memq type '(pointer-up pointer-down)) (set-root-press! r #f)) #f]))
-(define (outside? r x y) (not (and (<= 0 x) (< x (root-width r)) (<= 0 y) (< y (root-height r)))))
+;; Whether (x, y) is past the window, and over no popup of it that takes the pointer there.
+(define (outside? r x y)
+  (not (or (and (<= 0 x) (< x (root-width r)) (<= 0 y) (< y (root-height r)))
+           (for/or ([o (in-list (root-overlays r))] #:unless ((of-kind? 'tooltip) o))
+             (and (memq (overlay-element o) (root-surfaced r)) (rect-contains? (element-bounds (overlay-element o)) x y))))))
 (define (find-drag r el x y)
   (let up ([a el])
     (cond [(not a) (values #f #f)]

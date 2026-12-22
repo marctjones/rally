@@ -11,11 +11,11 @@
 ;;   (present-bitmap! p bitmap damage)   damage: geom.rkt rects in points, or #f for all of it
 ;;   (presented-argb p x y)        (list a r g b) at device pixel x, y of what the layer shows (tests)
 ;;   (presenter-path p)            'iosurface or 'cgimage
-;;   (release-presenter! p)        lets its surfaces go; what the layer shows stays with the layer
 ;;   (bitmap->ns-image bitmap)     a retained NSImage of it, at its scale
+;;   (release-presenter! p)        lets its surfaces go; what the layer shows stays with the layer
 ;;   (refresh-layer! p)            set the layer's contents again (AppKit's updateLayer)
 (require ffi/unsafe racket/class racket/draw racket/draw/unsafe/cairo-lib "ffi.rkt" "../../geom.rkt")
-(provide make-presenter present-bitmap! presented-argb presenter-path refresh-layer! release-presenter! bitmap->ns-image)
+(provide make-presenter present-bitmap! presented-argb presenter-path refresh-layer! bitmap->ns-image release-presenter!)
 
 (define cairo_surface_flush (get-ffi-obj "cairo_surface_flush" cairo-lib (_fun _pointer -> _void)))
 (define cairo_image_surface_get_data (get-ffi-obj "cairo_image_surface_get_data" cairo-lib (_fun _pointer -> _pointer)))

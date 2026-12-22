@@ -74,6 +74,19 @@
   (run! e hl 'find-next) (check-equal? (selected) '(10 . 12) "whatever the case")
   (run! e hl 'find-next) (check-equal? (selected) '(0 . 2)))
 
+(test-case "Zoom makes the text larger in both views, and Actual Size as it was"
+  (define-values (e hl) (open "# one\ntwo"))
+  (run! e hl 'split)
+  (define (heights)   ; of the caret, in each view
+    (for/list ([v (in-list (editor-text-views e))])
+      (root-focus! (headless-root hl) v) (headless-paint-all! hl)
+      (rect-h (root-caret-rect (headless-root hl)))))
+  (define before (heights))
+  (run! e hl 'zoom-in) (run! e hl 'zoom-in)
+  (check-true (andmap (lambda (now then) (> now (* 1.3 then))) (heights) before) (format "~a, then ~a" before (heights)))
+  (run! e hl 'zoom-out) (run! e hl 'actual-size)
+  (check-equal? (heights) before))
+
 (test-case "Save asks for a name once, writes the text, and a changed text's tab does not close"
   (define dir (make-temporary-file "rally-editor-~a" 'directory))
   (define asked 0)

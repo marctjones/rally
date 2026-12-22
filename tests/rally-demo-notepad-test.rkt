@@ -134,6 +134,9 @@
     (check-true (says? w "1 of 2"))
     (click! (find w #:role 'button #:name "Replace All"))
     (check-true (says? w "2 replaced"))
+    (press! w '(meta #\z)) (turns)      ; with the focus where the click left it
+    (check-equal? (contents w) "xy a.b a.b")
+    (click! (find w #:role 'button #:name "Replace All"))
     (check-equal? (contents w) "xy xy xy")
     (press! w '(meta #\z))
     (check-equal? (contents w) "xy a.b a.b")))

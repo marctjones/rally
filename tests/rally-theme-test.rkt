@@ -3,7 +3,7 @@
 ;; theme in every scheme, and a theme switch on a live tree; with the density, OS, type and motion
 ;; axes and the bundled font. Headless: no window.
 (require rackunit syntax/macro-testing racket/class racket/draw racket/list racket/set
-         "../color.rkt" "../theme.rkt" "../text-style.rkt" "../style.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
+         "../color.rkt" "../theme.rkt" "../text-style.rkt" "../style.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../signal.rkt"
          "../fonts.rkt" "../system-look.rkt" "../geom.rkt" "../icon.rkt" (only-in "../gfx.rkt" image-gfx)
          "../controls/base.rkt" "../controls/simple.rkt" "../elements/text-field.rkt"
          "../property.rkt" "../private/style-names.rkt" "../theme/default.rkt" "../theme/fluent-tokens.rkt" "../host/headless.rkt")
@@ -187,6 +187,21 @@
   (check-= (send (hash-ref (element-look title) 'font) get-size) 28 0)
   (check-= (send (hash-ref (element-look body) 'font) get-size) 14 0)
   (check-true (> (rect-h (element-bounds title)) (rect-h (element-bounds body)))))
+
+(test-case "a text-style as a font is laid over the theme's: a signal of one zooms, in any control"
+  (define zoom (signal 1))
+  (define t (text "Total" #:font (signal-map (lambda (z) (text-style #:size z)) zoom)))
+  (define b (button "OK" #:font (text-style #:weight 'bold)))
+  (define hl (make-headless (column t b) #:theme light-theme))
+  (define (font-of el) (hash-ref (element-look el) 'font))
+  (define h (rect-h (element-bounds t)))
+  (signal-set! zoom 2) (headless-frame! hl)
+  (check-equal? (send (font-of t) get-size) (* 2 (send (theme-font light-theme) get-size)))
+  (check-equal? (send (font-of t) get-face) (send (theme-font light-theme) get-face))
+  (check-true (> (rect-h (element-bounds t)) (* 1.7 h)))
+  (check-equal? (send (font-of b) get-weight) 'bold)
+  (check-exn #rx"font" (lambda () (text "x" #:font (text-style #:color 'accent))) "what a font has no part in is refused")
+  (check-exn #rx"font" (lambda () (text "x" #:font 14))))
 
 ;; ---- what the desktop asks for (rally #39, #41, #274) ------------------------------------------------------
 

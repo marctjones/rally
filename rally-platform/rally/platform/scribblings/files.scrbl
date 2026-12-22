@@ -26,9 +26,22 @@ Shows @racket[path] selected in the system's file manager. On Linux, when no fil
 @tt{org.freedesktop.FileManager1.ShowItems}, the folder holding it is opened instead.}
 
 @defproc[(open-file [path path-string?]) void?]{Opens @racket[path] with the application the system
-associates with it.}
+associates with it. Raises @racket[exn:fail:contract] for a file that @racket[runs-when-opened?], and
+@racket[exn:fail] when the system has nothing that opens it. It may wait for the system's answer for some
+seconds, so call it from a thread where a window must stay live.}
 
-@defproc[(open-url [url string?]) void?]{Opens @racket[url] with the system's handler for its scheme.}
+@defproc[(runs-when-opened? [path path-string?]) boolean?]{
+Whether the system would run @racket[path] rather than show it: a program, a script with leave to run, or a file
+that leads to one. The systems do that mostly without asking, so @racket[open-file] refuses such a file. A program
+can ask here first and say why. It goes by the name's ending and, where the file has leave to run, by how it starts;
+when it cannot tell, the answer is @racket[#t].
+
+@examples[#:eval ev
+(runs-when-opened? "letter.txt")
+(runs-when-opened? (if (eq? (system-type 'os) 'windows) "setup.exe" "Setup.jar"))]}
+
+@defproc[(open-url [url string?]) void?]{Opens @racket[url] with the system's handler for its scheme. A
+@tt{file:} url is opened as @racket[open-file] opens the file it names. A string without a scheme is refused.}
 
 @defproc[(cloud-only? [path path-string?]) boolean?]{
 Returns @racket[#t] when @racket[path] is a placeholder whose contents live in the cloud (iCloud

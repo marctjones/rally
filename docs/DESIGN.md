@@ -815,6 +815,9 @@ Each element type may give one hook:
 - `semantics` is an immutable, contracted struct: `role`, `name`, `value`, `states`, `actions`, `presents`, `text`,
   and from #150 `relations` (labelled by, described by, ...), `live` (announce a change) and `text-runs` (text to
   move through, with its selection), and from #180 `text-bounds` (where a range of it is drawn).
+- What a live node now says is computed once (`accessibility-bridge.rkt`) and every host speaks it (#168): Cocoa posts
+  an announcement, the AccessKit bridge gives it to a node of the window's own. An element without a description of its
+  own gets what its describing elements say (#167).
 - `presents` is **opaque to Rally**: any value, carried and never inspected. `text` is a string, a thunk giving
   one, or `#f`. Rally defines no generic over the presented value and never requires the kernel's
   `gen:presentable`; Rackmac fills both fields from it when it builds an element.
@@ -866,7 +869,7 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
   actions on every host.
 - A text field and a text view have a context menu of their own (#254, `edit-menu.rkt`): the standard editing commands,
   which the element it opens at runs. The same list is an application's Edit menu (#286): its actions have an `#:edit` and no
-  `#:run`, so the element with the focus does them and where none does they are grey. While it is open that element has the state `menu`, so its selection goes on showing.
+  `#:run`, so the element with the focus does them and where none does they are grey, or go to the menu's `#:run`: an application's one text. While it is open that element has the state `menu`, so its selection goes on showing.
 - Every word Rally itself shows or tells a screen reader is in `words.rkt`, and `current-words` replaces any of them
   (#254). A test holds that no element or control has a name or a label in words of its own.
 - An action's procedure is called only by the one invoker.
@@ -964,6 +967,8 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 - Finding and replacing (#285): a search is a value of the text package (`rally-text/search.rkt`), asked of any text, with a
   bad pattern a search that finds nothing and says why; `search-source` marks its matches in view, and Replace All is one
   transaction. The find bar is the application's.
+- Zoom (#284) is `#:font` given a `text-style`, a value or a signal: laid over the theme's font where any control's look is
+  resolved, so it is no feature of this view. Styles in decorations are factors of the element's font and follow it.
 - What it does not know: grammar, document structure, Markdown styles and link opening. Those reach it as decorations
   and commands.
 - **Cost** of a keystroke with its frame, headless, 900 by 800 at scale 2 on the owner's Mac: 2 ms in a text of 60,000
