@@ -16,6 +16,7 @@
 (unless (on-screen? "the Cocoa host's checks") (exit 0))
 (check-eq? (current-host) 'cocoa "RALLY_HOST=cocoa selects the Cocoa host")
 
+(define turns? (not (equal? (getenv "RALLY_NO_TURNS") "1")))   ; whether timers and threads run while AppKit loops
 (define _NSPoint (from "ffi.rkt" '_NSPoint))
 (define make-NSPoint (from "ffi.rkt" 'make-NSPoint))
 (define NSPoint-x (from "ffi.rkt" 'NSPoint-x)) (define NSPoint-y (from "ffi.rkt" 'NSPoint-y))
@@ -674,8 +675,25 @@
   (window-close! again))
 
 (define in-atomic-mode? (dynamic-require 'ffi/unsafe/atomic 'in-atomic-mode?))
+;; Without turns nothing here runs until AppKit's loop is over, so what ends the loop is in the queue before it begins.
+(unless turns?
+  (test-case "RALLY_NO_TURNS: a window's edge is dragged, and then the content has its last size and the loop goes on"
+    (define w2 (open-window (column (text "a")) #:title "Rally live resize" #:width 300 #:height 200 #:theme light-theme))
+    (define win2 (nswin-of (native-window-handle w2)))
+    (settle)
+    (define ticks 0)
+    (for ([i 5]) (call-after (* 10 i) (lambda () (set! ticks (add1 ticks)))))
+    (post-mouse! win2 1 299 1)
+    (for ([i 20]) (post-mouse! win2 6 (+ 299 (* 3 i)) 1))
+    (post-mouse! win2 2 356 1)
+    (step-until (lambda () (and (= ticks 5) (= (window-width w2) 357) (not (tell #:type _BOOL win2 inLiveResize)))) 5000)
+    (settle)
+    (check-equal? ticks 5)
+    (check-= (root-width (window-root w2)) 357 1)
+    (window-close! w2) (settle)))
 ;; Before #155 this never ended: the loop's timers post the events that end the drag.
-(test-case "while a window's edge is dragged, timers and threads run, and the content is drawn at each size (#155)"
+(when turns?
+ (test-case "while a window's edge is dragged, timers and threads run, and the content is drawn at each size (#155)"
   (define painted '())   ; whether each paint of it was in atomic mode
   (define seen (signal 0))
   (define words (text (computed (lambda () (set! painted (cons (in-atomic-mode?) painted)) (format "~a" (signal-ref seen))))))
@@ -704,7 +722,7 @@
   (check-true (> (length (remove-duplicates widths)) 5) (format "the content followed: ~a" (reverse (remove-duplicates widths))))
   (check-= (root-width (window-root w2)) 357 1)
   (check-true (and (pair? painted) (not (ormap values painted))) "no signal was computed in atomic mode")
-  (window-close! w2) (settle))
+  (window-close! w2) (settle)))
 
 ;; While a native menu is open: visible-checks.rkt, apart, because a menu shows on the screen (#309).
 
@@ -1044,14 +1062,21 @@
   (define (tick!) (when (session?) (set! ticks (add1 ticks))) (unless over? (call-after 10 tick!)))
   (define other (thread (lambda () (let loop () (sleep 0.01) (when (session?) (set! turns (add1 turns))) (loop)))))
   (tick!)
+  (define (post-moves! i) (post-mouse! win2 6 100 (- 60 i)))
+  (define (release!) (post-mouse! win2 2 100 40))
   ((from "backend.rkt" 'start-session!) h2 e (drag-data #:text "a") '(copy move) (image-picture (make-image 40 20 #:scale 2)))
   (check-true (session?))
-  (for ([i (in-range 20)]) (call-after (+ 100 (* 20 i)) (lambda () (post-mouse! win2 6 100 (- 60 i)))))
-  (call-after 700 (lambda () (post-mouse! win2 2 100 40)))
+  (cond [turns? (for ([i (in-range 20)]) (call-after (+ 100 (* 20 i)) (lambda () (post-moves! i))))
+                (call-after 700 release!)]
+        ;; no timer may run before it is over, so all is in the queue before it begins
+        [else (for ([i (in-range 20)]) (post-moves! i)) (release!)])
+  (define began (current-inexact-monotonic-milliseconds))
   (step-until (lambda () (not (session?))) 8000)
+  (define lasted (exact-round (- (current-inexact-monotonic-milliseconds) began)))
   (set! over? #t)
   (kill-thread other)
   (check-false (session?) "it ended")
-  (check-true (> ticks 15) (format "~a timers during the drag" ticks))
-  (check-true (> turns 15) (format "~a turns of another thread" turns))
+  (when turns?
+    (check-true (> ticks 15) (format "~a timers during the drag, of ~a ms" ticks lasted))
+    (check-true (> turns 15) (format "~a turns of another thread, in ~a ms" turns lasted)))
   (window-close! w2) (settle))

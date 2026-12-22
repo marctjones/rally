@@ -11,6 +11,9 @@
 ;;       again until (done?) or until ms have gone by. Anywhere else it does nothing
 ;;   (turns-open?)              whether give-turns would do anything here
 ;;
+;; RALLY_NO_TURNS=1 is the fallback for a Racket or an OS on which this does not hold: turns never open, so nothing below
+;; depends on what Racket does not promise. The window's timers and threads then stand still while the OS loops, and go on after it.
+;;
 ;; Racket CS runs a callback in atomic mode, which is a count of how often it was entered: this leaves
 ;; it, sleeps a moment, and enters it again as often. Racket's documentation does not promise that this
 ;; works in a callback: tests/rally-turns-test.rkt checks it on every OS. Native frames must be left in the order they were entered,
@@ -25,10 +28,11 @@
 
 (define open? #f)
 (define (turns-open?) open?)
+(define (turns-allowed?) (not (equal? (getenv "RALLY_NO_TURNS") "1")))
 
 (define (call-dispatching thunk)
   (when open? (error 'call-dispatching "the OS is dispatching already"))
-  (dynamic-wind (lambda () (start-atomic) (set! open? #t))
+  (dynamic-wind (lambda () (start-atomic) (set! open? (turns-allowed?)))
                 thunk
                 (lambda () (set! open? #f) (end-atomic))))
 
@@ -104,6 +108,27 @@
     (call-dispatching (lambda () (sorted numbers give-turns)))
     (thread-wait t2)
     (check-false inner))
+  (test-case "RALLY_NO_TURNS=1: no other thread runs until the OS call is over, and all of it is in atomic mode"
+    (define-values (ran during atomic?) (values 0 '() #t))
+    (define t (thread (lambda () (let loop () (set! ran (add1 ran)) (sleep 0) (loop)))))
+    (sleep 0)
+    (define env (environment-variables-copy (current-environment-variables)))
+    (environment-variables-set! env #"RALLY_NO_TURNS" #"1")
+    (parameterize ([current-environment-variables env])
+      (check-equal? (call-dispatching
+                     (lambda ()
+                       (set! ran 0)
+                       (sorted numbers (lambda ()
+                                         (give-turns #:until (lambda () #f) #:most 5000)
+                                         (set! atomic? (and atomic? (in-atomic-mode?)))
+                                         (set! during (cons ran during))))))
+                    in-order))
+    (check-true (and (pair? during) (andmap zero? during)))
+    (check-true atomic?)
+    (check-false (in-atomic-mode?))
+    (sleep 0.01)
+    (check-true (> ran 0) "it goes on afterwards")
+    (kill-thread t))
   (test-case "a raise inside shuts it again"
     (check-exn exn:fail? (lambda () (call-dispatching (lambda () (error "boom")))))
     (check-false (turns-open?)) (check-false (in-atomic-mode?))))

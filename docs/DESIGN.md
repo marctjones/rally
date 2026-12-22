@@ -836,8 +836,10 @@ This depends on Racket CS beyond its documentation, which says that a callback r
 `end-atomic` nest, not that a callback may end the atomic mode it was entered in. `tests/rally-turns-test.rkt` holds each Racket
 to it on every OS, with no window: 600 turns from callbacks under a C function and 600 under the OS's own loop, while other
 threads sleep, collect, raise and are called back. Tried: Racket CS 9.3 on macOS (arm64) and Linux (x86_64), which pass;
-not yet on Windows, nor on another version. Run it before moving to a new Racket. There is no second way to fall back to: if it fails, the
-hosts have to change (#155 describes the documented alternative).
+not yet on Windows, nor on another version. Run it before moving to a new Racket. If it fails, `RALLY_NO_TURNS=1` is the fallback: turns never open, and Rally then needs only
+what Racket documents. The price is what #155 was about. While an edge is dragged or a native menu is open, timers and threads stand still and
+the content keeps its last frame; they go on when it is over. It is no parameter, since it is for a whole process (#155 describes
+another way, that keeps them running).
 
 Two threads therefore make AppKit calls, though never at the same moment. What must be seen whole by the other
 (an autorelease pool, a present, an accessibility update) is atomic: `with-autorelease`.
@@ -876,9 +878,8 @@ only foreign calls and posts a message at its end (`host/win32/dialogs.rkt`). It
 Known gaps: the Windows loops, dialogs and pacing above have not run on a Windows machine since they
 were rewritten (#54).
 
-**Planned** (13.4, #365; 13.5 for services): each optional service of a host is a value the host has or lacks
-(#38) in place of new fields on the positional struct. A setting that never opens turns is added as the fallback this
-section says is missing.
+**Planned** (13.5 for services): each optional service of a host is a value the host has or lacks
+(#38) in place of new fields on the positional struct.
 
 **Packaged programs.** A program that uses Rally is packaged with `raco exe` and `raco distribute`
 (`tests/rally-packaging-test.rkt`). What Rally loads from its own folders is a runtime path, so it is copied in: the
@@ -1431,7 +1432,6 @@ and described in section 9. What is left:
 
 - A window's menu bar is its own option, with the application's as the default, and a dialog given no window stands
   alone.
-- A setting never opens turns, as the fallback.
 
 The Win32 host has still to run on Windows (#54).
 

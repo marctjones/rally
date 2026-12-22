@@ -16,7 +16,9 @@
 (define view-of (from "backend.rkt" 'window-ns-view))
 (define nswin-of (from "backend.rkt" 'window-ns-window))
 
-(test-case "while a native menu is open, timers and threads run (#155)"
+;; Its timers close the menu, so it needs turns
+(unless (equal? (getenv "RALLY_NO_TURNS") "1")
+ (test-case "while a native menu is open, timers and threads run (#155)"
   (define w2 (open-window (column #:grow 1 (text "menu")) #:title "Rally menu" #:width 200 #:height 120 #:theme light-theme))
   (define v2 (view-of (native-window-handle w2))) (define win2 (nswin-of (native-window-handle w2)))
   (settle)
@@ -51,7 +53,7 @@
   (post-mouse! win2 1 (NSPoint-x at) (NSPoint-y at))
   (check-not-false (sync/timeout 5 other) "a sleeping thread woke while the menu was open")
   (settle)
-  (window-close! w2) (settle))
+  (window-close! w2) (settle)))
 
 (test-case "a window that leaves full screen goes back to its own place (#252)"
   (define w (open-window (column #:grow 1 (text "Rally's check of full screen: it leaves by itself")) #:title "Rally full screen"
