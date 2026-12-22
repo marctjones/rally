@@ -6,8 +6,8 @@
 ;;   (words-count ws)          how many it holds; (words-data ws) the f64vector they are at the start of
 ;;   (put-clear! ws r)         makes a rectangle transparent
 ;;   (put-list! ws ops)        draws a list. The words name shaped text and pictures by ids that are good while ops is held
-(require racket/contract/base racket/list ffi/vector
-         "../color.rkt" "../geom.rkt" "../paint.rkt" "../path.rkt" "../picture.rkt" (submod "../picture.rkt" stored)
+(require racket/contract/base racket/flonum racket/list ffi/vector
+         "../color.rkt" "../effect.rkt" "../geom.rkt" "../paint.rkt" "../path.rkt" "../picture.rkt" (submod "../picture.rkt" stored)
          "../private/shaped-text.rkt" "library.rkt" "kept.rkt" "text.rkt")
 (provide (contract-out
           [words? (-> any/c boolean?)]
@@ -79,7 +79,28 @@
              ;; no need of a picture of its own
              [(= (at 1) 1) (put! ws 10 0 0) (put-group! ws (at 6))]
              [else (put! ws 11 (at 1) (at 2) (at 3) (at 4) (at 5)) (put-group! ws (at 6))])]
+      [(layer)
+       (define keeper (at 1))
+       (put! ws 17 (if keeper (layer-id keeper) 0) (at 2) (at 5) (at 6) (at 7) (at 8))
+       (for ([v (in-vector (or (at 4) #(1 0 0 1 0 0)))]) (put-word! ws v))
+       (put! ws (length (at 3)))
+       (for ([f (in-list (at 3))]) (put-filter! ws f))
+       ;; how many words its content takes, known once they are there
+       (define count-at (words-count ws))
+       (put! ws 0)
+       (put-list! ws (at 9))
+       (f64vector-set! (words-data ws) count-at (->fl (- (words-count ws) count-at 1)))]
       [else (raise-argument-error 'put-list! "a display-list operation" op)])))
+(define (put-filter! ws f)
+  (cond [(blur? f) (put! ws 1 (blur-sigma f))]
+        [(saturate? f) (put! ws 2 (saturate-amount f))]
+        [(tint? f)
+         (define c (parse-color (tint-color f)))
+         (put! ws 3 (color-word (rgba (rgba-red c) (rgba-green c) (rgba-blue c) (* (tint-amount f) (rgba-alpha c)))))]
+        [else (put! ws 4 (fade-opacity f))]))
+;; the library's id for the picture that a keeper stands for, good while the keeper is held
+(define layers (make-weak-hasheq))
+(define (layer-id keeper) (kept-id (hash-ref! layers keeper (lambda () (keep (rs-layer))))))
 (define (put-group! ws ops)
   (put-list! ws ops)
   (put! ws 12))

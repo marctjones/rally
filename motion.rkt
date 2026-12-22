@@ -11,10 +11,11 @@
 ;;   (ease easing t)              how far along a change is at the fraction t of its time
 ;;       easing: 'decelerate (fast, then slow: what a control does that answers a person), 'linear, or a
 ;;       cubic-bezier of an application's own, whose points are CSS's
-;;   (mixable? a b)  (interpolate a b t)   numbers; colours and gradients (paint.rkt); shadows, one or a list. #f is no
+;;   (mixable? a b)  (interpolate a b t)   numbers; colours and gradients (paint.rkt); shadows, one or a list; lists of filters
+;;       (effect.rkt), where one the other list has no like of goes to or comes from doing nothing. #f is no
 ;;       colour and no shadow, so either comes out of nothing. What cannot be mixed (a font, two gradients that run
 ;;       different ways) is b at once
-(require racket/list racket/math racket/contract/base "color.rkt" "paint.rkt")
+(require racket/list racket/math racket/contract/base "color.rkt" "effect.rkt" "paint.rkt")
 (define fraction/c (real-in 0 1))
 (provide
  (contract-out
@@ -72,7 +73,9 @@
   (define (both? kind?) (and (or a b) (or (not a) (kind? a)) (or (not b) (kind? b))))
   (or (and (rational? a) (rational? b))
       (and (both? paint?) (or (not (gradient? a)) (not (gradient? b)) (same-course? a b)))
-      (both? shadows?)))
+      (both? shadows?)
+      (both? filters?)))
+(define (filters? v) (and (list? v) (andmap filter-value? v)))
 
 ;; t may be a little outside 0 to 1, where a curve goes past its end and comes back.
 (define (interpolate a b t)
@@ -80,6 +83,7 @@
     [(or (= t 1) (not (mixable? a b))) b]
     [(= t 0) a]
     [(real? a) (mix a b t)]
+    [(ormap (lambda (v) (and (pair? v) (filter-value? (car v)))) (list a b)) (mix-filters (or a '()) (or b '()) t)]
     [(or (gradient? a) (gradient? b)) (mix-gradients a b (max 0 (min 1 t)))]
     [(and (shadow? a) (shadow? b)) (mix-shadow a b t)]
     [(ormap (lambda (v) (or (shadow? v) (list? v))) (list a b)) (mix-shadows (as-list a) (as-list b) t)]
@@ -146,3 +150,29 @@
   (define (between of) (mix (of a) (of b) t))
   (shadow #:x (between shadow-x) #:y (between shadow-y) #:blur (max 0 (between shadow-blur)) #:spread (between shadow-spread)
           #:color (mix-colours (shadow-color a) (shadow-color b) t)))
+;; Filter by filter while the two lists go alike, the longer one's rest against doing nothing; else all of the one goes
+;; while all of the other comes.
+(define (mix-filters as bs t)
+  (define-values (from to)
+    (if (for/and ([a (in-list as)] [b (in-list bs)]) (filter-alike? a b))
+        (let ([padded (lambda (these those) (append these (map filter-at-rest (drop those (min (length these) (length those))))))])
+          (values (padded as bs) (padded bs as)))
+        (values (append as (map filter-at-rest bs)) (append (map filter-at-rest as) bs))))
+  (map (lambda (a b) (mix-filter a b t)) from to))
+(define (mix-filter a b t)
+  (define (between of) (mix (of a) (of b) t))
+  (define (origin of) (cons (mix (car (of a)) (car (of b)) t) (mix (cdr (of a)) (cdr (of b)) t)))
+  (define (unit v) (max 0 (min 1 v)))
+  (cond
+    [(blur? a) (blur (max 0 (between blur-sigma)))]
+    [(saturate? a) (saturate (max 0 (between saturate-amount)))]
+    [(fade? a) (fade (unit (between fade-opacity)))]
+    [(shift? a) (shift (between shift-x) (between shift-y))]
+    [(scale? a) (scale (between scale-x) (between scale-y) #:origin (origin scale-origin))]
+    [(rotate? a) (rotate (between rotate-degrees) #:origin (origin rotate-origin))]
+    ;; a role has no colour until a theme gives it one, which the root sees to before it asks
+    [(or (symbol? (tint-color a)) (symbol? (tint-color b))) (tint (tint-color b) (unit (between tint-amount)))]
+    [else (tint (mix-colours (faded (tint-color a) (tint-amount a)) (faded (tint-color b) (tint-amount b)) t))]))
+(define (faded color amount)
+  (define c (parse-color color))
+  (rgba (rgba-red c) (rgba-green c) (rgba-blue c) (* amount (rgba-alpha c))))

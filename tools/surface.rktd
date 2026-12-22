@@ -70,6 +70,7 @@
   ("path.rkt" rally/draw settled)
   ("picture.rkt" rally/draw may-change)    ; its exact shape is still open (#364)
   ("paint.rkt" rally/draw may-change)      ; gradients and shadows (#21, #260): new
+  ("effect.rkt" rally/draw may-change)     ; filters (#358, #263): new
   ("icon.rkt" rally/draw settled)
   ("geom.rkt" rally/draw rally/element settled)
   ("text-layout.rkt" rally/draw settled)
@@ -148,7 +149,7 @@
   ("host/window.rkt" "^(set-event-wrapper!|current-event-wrapper|current-host|root-window-title)$" internal)
   ;; a root: an application focuses and asks for the root; the rest is for element authors and tests
   ("root.rkt" "^(root-focused|element-root-of|root[?])$" rally rally/element rally/test settled)
-  ("root.rkt" "^(root-accessibility-dirty[?]|set-root-accessibility-dirty[?]!|all-roots|set-context-menu-maker!|root-set-drag-out!)$" internal)
+  ("root.rkt" "^(root-accessibility-dirty[?]|set-root-accessibility-dirty[?]!|all-roots|set-context-menu-maker!|root-set-drag-out!|element-shown-bounds)$" internal)
   ("root.rkt" "^(root-current-theme|root-renew-theme!|set-root-theme-maker!|set-root-made-hook!|root-watch!|root-damage!|(struct:)?(window-watcher|frame-work).*)$" internal)   ; reload.rkt's and inspector.rkt's
   ;; an element: what an application uses of one
   ("element.rkt" "^(while-attached!|element[?]|property|set-property!|inputs|element-children|set-children!|append-child!|insert-child!|remove-child!|invalidate!)$" rally rally/element settled)
@@ -179,6 +180,7 @@
   ("keys.rkt" "^(key/c|named-keys|sign[?]|key-chord|pressed-chord|key-lookup|keymap-lookup|key-mods-on)$" rally/element settled)
   ("words.rkt" "^word$" internal)
   ("theme.rkt" "^(theme-control-rules|theme-style-names|has-theme-source[?]|theme-value)$" rally/element settled)
+  ("effect.rkt" "^(filters-(opacity|reach|matrix)|picture-filters|matrix-(point|inverse|box)|filter-(alike[?]|at-rest))$" internal)
   ("motion.rkt" "^(interpolate|mixable[?]|ease|transition-for|transition-value/c|transition-(duration|easing|of)|cubic-bezier-[xy][12])$" rally/element may-change)
   ("drag.rkt" "^(drag-(actions|dragged|on-end|preview|within-window[?])|drop-target-(over|on-drop|on-leave))$" rally/element may-change)
   ("elements/text-field.rkt" "^line-break-symbols$" rally/element settled)

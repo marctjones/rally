@@ -11,13 +11,17 @@
 //!  14 glass      x y w h radius sigma saturation tint     what is under it, blurred, its colours stronger or weaker, then the tint
 //!  15 edges      0 on whole pixels, 1 smoothed, 2 neither; a page has no pixels, so there it is always 1
 //!  16 clear      x y w h                  makes it transparent
+//!  17 layer      id version x y w h, a matrix a b c d e f, how many filters, 2 words each, then how many words its content takes, and
+//!                those: drawn as one picture, all of it in the box, filtered, and moved by the matrix (x goes to ax + cy + e, y to
+//!                bx + dy + f). With an id (rs_layer) the picture is kept, and its content drawn again only for another version
+//!                or size; with 0 it is not. A filter is 1 blur sigma | 2 saturation | 3 tint, a colour | 4 opacity
 //!
 //! A paint is 0 colour | 1 x0 y0 x1 y1 stops | 2 x y radius stops; stops are how many, then a place (0 to 1) and a colour
 //! for each. A colour is 0xAARRGGBB.
 use crate::{text::Mark, State};
 use skia_safe::{
     canvas::{SaveLayerRec, SrcRectConstraint}, color_filters, image_filters, images, surfaces, BlendMode, BlurStyle, Canvas, ClipOp, Color,
-    ColorMatrix, Data, FilterMode, IRect, Image, ImageFilter, MaskFilter, Paint, PaintStyle, PathBuilder, PathFillType, Pixmap, Point, RRect, Rect,
+    ColorMatrix, Data, FilterMode, IRect, Image, ImageFilter, MaskFilter, Matrix, Paint, PaintStyle, PathBuilder, PathFillType, Pixmap, Point, RRect, Rect,
     SamplingOptions, Shader, TileMode,
 };
 
@@ -169,11 +173,97 @@ fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, start: &mut usize) ->
                 if on != On::Paper { edges = told }
             }
             16 => { let mut p = Paint::default(); p.set_blend_mode(BlendMode::Clear); c.draw_rect(rect(r.take(4)?), &p); }
+            17 => {
+                let o = r.take(12)?;
+                let n = r.n()? as usize;
+                let filters = r.take(n.checked_mul(2)?)?;
+                let count = r.n()? as usize;
+                layer(c, s, o, filters, r.take(count)?, on)?;
+            }
             _ => return None,
         }
     }
     *start = r.at;
     open.is_empty().then_some(())
+}
+
+/// A picture kept from one frame to the next, with what it was made for.
+pub struct Layer { made: [f64; 7], image: Image }
+
+/// Filters in their order, as one; k: how many of the units a sigma is given in make one of the canvas's.
+fn filtered(filters: &[f64], k: f32) -> Option<ImageFilter> {
+    filters.chunks_exact(2).fold(None, |f, w| {
+        let v = w[1] as f32;
+        let mut m = ColorMatrix::default();
+        match w[0] as i32 {
+            1 if v > 0.0 => image_filters::blur((v * k, v * k), TileMode::Decal, f, None),
+            2 => { m.set_saturation(v.max(0.0)); image_filters::color_filter(color_filters::matrix(&m, None), f, None) }
+            3 => match color_filters::blend(color(w[1]), BlendMode::SrcATop) { Some(t) => image_filters::color_filter(t, f, None), None => f },
+            4 => { m.set_scale(1.0, 1.0, 1.0, Some(v.clamp(0.0, 1.0))); image_filters::color_filter(color_filters::matrix(&m, None), f, None) }
+            _ => f,
+        }
+    })
+}
+/// Operation 17. One that is neither kept nor moved is a layer of the canvas itself. Any other is drawn upright on a surface of
+/// its own, on the canvas's pixels, and that is laid through the matrix.
+fn layer(c: &Canvas, s: &mut State, o: &[f64], filters: &[f64], content: &[f64], on: On) -> Option<()> {
+    let mut inner = Reader { ops: content, at: 0 };
+    let mut at = 0;
+    let (id, b, t) = (o[0] as u32, rect(&o[2..6]), &o[6..12]);
+    let moved = t != [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+    let matrix = Matrix::new_all(t[0] as f32, t[2] as f32, t[4] as f32, t[1] as f32, t[3] as f32, t[5] as f32, 0.0, 0.0, 1.0);
+    if on == On::Paper || (id == 0 && !moved) {
+        let mut p = Paint::default();
+        p.set_image_filter(filtered(filters, 1.0));
+        c.save();
+        c.concat(&matrix);
+        c.save_layer(&SaveLayerRec::default().bounds(&b).paint(&p));
+        let read = play(c, s, &mut inner, if on == On::Pixels { On::Gpu } else { on }, &mut at);
+        c.restore();
+        c.restore();
+        return read;
+    }
+    let m = c.local_to_device_as_3x3();
+    let upright = m.skew_x() == 0.0 && m.skew_y() == 0.0;
+    let long = |x: f64, y: f64| x.hypot(y).max(1e-3);
+    let (sx, sy) = (long(m.scale_x() as f64, m.skew_y() as f64), long(m.skew_x() as f64, m.scale_y() as f64));
+    // on the canvas's own pixels, so that what is not moved looks as it would without a layer
+    let (left, top) = if upright {
+        let on_pixel = |v: f64, k: f64, d: f64| ((v * k + d + 1e-3).floor() - d) / k;
+        (on_pixel(o[2], sx, m.translate_x() as f64), on_pixel(o[3], sy, m.translate_y() as f64))
+    } else { (o[2], o[3]) };
+    // one that is not kept is drawn as large as it shows, so that its text is sharp; one that is kept may be on its way through sizes
+    let larger = if id == 0 { long(t[0], t[1]).max(long(t[2], t[3])).clamp(1.0, 4.0) } else { 1.0 };
+    let (wide, high) = ((o[2] + o[4] - left).max(0.0), (o[3] + o[5] - top).max(0.0));
+    let fit = (8192.0 / (wide * sx).max(high * sy).max(1.0)).min(larger);
+    let (kx, ky) = (sx * fit, sy * fit);
+    let made = [o[1], left, top, wide, high, kx, ky];
+    let kept = s.layers.get(&id).filter(|l| id != 0 && l.made == made && l.image.is_texture_backed() == c.recording_context().is_some()).map(|l| l.image.clone());
+    let image = match kept {
+        Some(image) => image,
+        None => {
+            let size = (((wide * kx).ceil() as i32).max(1), ((high * ky).ceil() as i32).max(1));
+            let mut own = c.new_surface(&crate::info(size.0, size.1), None).or_else(|| surfaces::raster_n32_premul(size))?;
+            let canvas = own.canvas();
+            canvas.clear(Color::TRANSPARENT);
+            canvas.scale((kx as f32, ky as f32));
+            canvas.translate(point(-left, -top));
+            play(canvas, s, &mut inner, on, &mut at)?;
+            let image = own.image_snapshot();
+            if id != 0 { s.layers.insert(id, Layer { made, image: image.clone() }); }
+            image
+        }
+    };
+    let mut p = Paint::default();
+    p.set_anti_alias(true);
+    p.set_image_filter(filtered(filters, kx as f32));
+    c.save();
+    c.concat(&matrix);
+    c.translate(point(left, top));
+    c.scale((1.0 / kx as f32, 1.0 / ky as f32));
+    c.draw_image_with_sampling_options(&image, (0, 0), linear(), Some(&p));
+    c.restore();
+    Some(())
 }
 
 /// Glass. On::Gpu here means: let Skia blur what is there at its full size, which on the processor takes 5 to 10 times as long.

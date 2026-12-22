@@ -44,7 +44,7 @@
 (define (candidate-modules)
   (sort (for/list ([p (in-directory rally-root)]
                    #:when (regexp-match? #rx"[.]rkt$" (path->string p))
-                   #:unless (regexp-match? #rx"^(tests|demo|tools|rally-platform|rally-kit|scribblings|native|icons|fonts)/|(^|/)(private|compiled|tests|bench)/|^info[.]rkt$|/info[.]rkt$"
+                   #:unless (regexp-match? #rx"^(tests|demo|tools|rally-platform|rally-kit|rally-bundle|scribblings|native|icons|fonts)/|(^|/)(private|compiled|tests|bench)/|^info[.]rkt$|/info[.]rkt$"
                                            (rel p))
                    #:unless (generated? p))
           (rel p))
