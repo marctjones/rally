@@ -88,8 +88,7 @@
                 (lambda (hl el)
                   (define-values (x y) (middle (part el 'press)))
                   (headless-move! hl x y) (headless-tick! hl (+ tooltip-delay 100))
-                  (expect "a tooltip" (length (root-overlays (headless-root hl))) 1))))
-        #:gaps (list)))
+                  (expect "a tooltip" (length (root-overlays (headless-root hl))) 1))))))
 
 ;; ---- a form -----------------------------------------------------------------------------------------
 
