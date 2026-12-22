@@ -794,7 +794,11 @@
               [else #f])]
        [else #f])]
     [else (when (memq type '(pointer-up pointer-down)) (set-root-press! r #f)) #f]))
-(define (outside? r x y) (not (and (<= 0 x) (< x (root-width r)) (<= 0 y) (< y (root-height r)))))
+;; Whether (x, y) is past the window, and over no popup of it that is the host's (the preview, beside the pointer, does not count).
+(define (outside? r x y)
+  (define preview (root-drag-preview r))
+  (not (or (and (<= 0 x) (< x (root-width r)) (<= 0 y) (< y (root-height r)))
+           (for/or ([el (in-list (root-surfaced r))] #:unless (eq? el preview)) (rect-contains? (element-bounds el) x y)))))
 (define (find-drag r el x y)
   (let up ([a el])
     (cond [(not a) (values #f #f)]
