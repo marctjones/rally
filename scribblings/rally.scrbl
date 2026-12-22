@@ -398,7 +398,9 @@ With no theme given it is the one from @racket[set-theme-source!], or else @rack
 for, such as @racket['scheme], @racket['density] and @racket['springy-scrolling?], whether what fingers scroll gives way past its
 end. Among the metrics are @racket['control-height], a button's or a field's;
 @racket['mark-size], how high a check box, a radio button, a switch and a slider's thumb are; and @racket['list-inset], how far a
-list's or a menu's text is from its sides.}
+list's or a menu's text is from its sides. @racket['thumb-reach], @racket['stepper-reach] and @racket['divider-reach] are how
+far beside its mark a slider, a stepper and a split pane's divider are still hit, which is more for fingers. A drawn menu bar has @racket['menu-bar-height], @racket['menu-title-height],
+@racket['menu-title-padding] and @racket['menu-title-radius].}
 @defproc[(set-theme-source! [source (or/c #f (-> theme?))]) void?]{Sets the theme of every window and drawing that is
 given none. @racket[source] is asked each time the theme is read; @racket[#f] takes it away.}
 @defproc[(has-theme-source?) boolean?]{Whether the program has set one.}
@@ -410,11 +412,13 @@ given none. @racket[source] is asked each time the theme is read; @racket[#f] ta
                        [#:accent accent (or/c #f color/c) #f]
                        [#:density density (or/c 'compact 'normal 'touch) 'compact]
                        [#:os os (or/c 'macos 'windows 'linux) (theme-axis default-theme 'os)]
+                       [#:desktop desktop (or/c 'gnome 'kde) _this-desktop]
                        [#:reduced-motion? reduced-motion? boolean? #f]
                        [#:reduced-transparency? reduced-transparency? boolean? #f]
                        [#:font-face font-face (or/c #f string?) #f]
                        [#:text-scale text-scale (>/c 0) 1]) theme?]{Rally's own theme. @racket[text-scale] makes all text,
-and the controls that hold it, so many times as large. With
+and the controls that hold it, so many times as large. @racket[desktop] is whose menu bar it has on Linux; without it, that of the
+desktop the program runs on. With
 @racket[reduced-motion?] nothing in it takes time, for a person who asked for less motion; with @racket[reduced-transparency?]
 every material shows its fallback.}
 @defproc[(system-theme [look system-look?] [#:density density (or/c 'compact 'normal 'touch) 'compact]) theme?]{That theme as
@@ -1733,7 +1737,7 @@ controls, one stop in the Tab order; the arrow keys move along it. An @tech{acti
 that a narrow toolbar has no room for are in a menu behind a More button at its end. The button
 shows the action's icon, named by its title, or the title when it has none. An action that is on or off is a
 toggle that shows the action's state; pressing it runs the action. A press on an action's button leaves the focus where it
-is, so a Copy button copies from the text field the person is in. A submenu (@racket[submenu]) is a button
+is, so a Copy button copies from the text field the person is in, and is dimmed while that has nothing to copy. A submenu (@racket[submenu]) is a button
 with its title that opens its menu below it.}
 @defproc[(toolbar? [v any/c]) boolean?]{}
 @defproc[(toolbar-separator [#:orientation orientation (or/c 'vertical 'horizontal) 'vertical])
@@ -2056,7 +2060,8 @@ not: call @racket[window-resize!].
 Given neither @racket[theme] nor @racket[follow], the window looks as the desktop asks for: light or dark, with its
 accent colour, contrast, font and text size (@racket[system-theme]). If the program called @racket[set-theme-source!]
 first, it has that theme. With @racket[follow], the window's theme is instead what @racket[follow] gives for the
-desktop's @racket[system-look], now and whenever that changes.
+desktop's @racket[system-look], now and whenever that changes or a @tech{signal} does that @racket[follow] asks, such as a
+@racket[setting] for a light or dark look.
 
 @racket[title] is the title bar's text. @racket[edited?] says whether there is something to save: macOS shows a dot in the close
 box, and elsewhere one comes before the title. @racket[file] is the file that the window shows, whose icon macOS puts beside the
@@ -2267,12 +2272,14 @@ Keys as an application writes them and as a host sends them. A key is written as
 list of modifiers, in any order, ending in one: @racket['(meta shift #\z)]. @racket['meta] is the system's shortcut
 key: Command on macOS, and Control elsewhere, where a key written with @racket['meta] and the same key written with
 @racket['control] are one. A sign, such as @litchar{+}, is written as it is, without the Shift that a keyboard may need for it.
+A key written with Shift and a sign or a digit, such as @racket['(meta shift #\7)], names Shift and that key, whatever
+Shift makes it type: it is heard when @litchar{7} is what was typed, or what the key types without Shift in the layout in
+use. A menu shows it as Shift and 7. A key written without Shift is tried first.
 An element's @racket[#:keys], a menu bar's shortcuts and a described view's keys are all
 matched this way.
 
 @defthing[key-spec/c flat-contract?]{A key as an application may write it: a character, a name in @racket[named-keys], or a list of modifiers
-that ends in one. Shift with a sign is refused: no host sends
-@racket['(meta shift #\=)], since what Shift makes of @litchar{=} on that keyboard is what arrives.}
+that ends in one.}
 @defparam[current-key-os os (or/c 'macosx 'windows 'unix)]{The system whose conventions hold: this one, unless a
 test says otherwise.}
 
@@ -2297,10 +2304,10 @@ What matches a key-down with a key as written, for an element that takes keys it
 where it is written, since no host would send it.}
 @defthing[key/c flat-contract?]{A key without modifiers, as a host sends it: a character, or one of @racket[named-keys].}
 @defproc[(sign? [key any/c]) boolean?]{Whether a key is a character that is neither a letter nor a space. Shift does not
-count with one.}
+count with a key-down of one, unless the key is written with it.}
 @defproc[(key-chord [key key-spec/c] [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{
 The chord a key as written stands for on @racket[os]: the key alone, or the modifiers in a fixed order and then the
-key, a letter in lower case and a sign without Shift. Two keys are the same key when their chords are @racket[equal?].}
+key, a letter in lower case. Two keys are the same key when their chords are @racket[equal?].}
 @defproc[(pressed-chord [key key/c] [mods (listof symbol?)]
                         [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{The chord of a key-down.}
 @defproc[(key-mods-on [mods (listof symbol?)] [os (or/c 'macosx 'windows 'unix)]) (listof symbol?)]{The modifiers
@@ -2650,7 +2657,8 @@ one may stay. It may start at any document with that text.
 shown in every view of it. Decorations that the application has not made anew after an edit move with the text
 meanwhile. @racket[gutter] lists the columns at the left, each a name and a width in digits, and @racket[on-gutter]
 is called with the column and the line, counted from 1, when one is clicked. @racket[measure] is the widest a row may be,
-in digits; the text is centred then. @racket[lines] is the height it asks for, in lines of its font. Without @racket[wrap?] the view scrolls sideways. In a @racket[read-only?] view the
+in digits; the text is centred then. @racket[lines] is the height it asks for, in lines of its font. Without @racket[wrap?] the view scrolls sideways. A finger that moves over text scrolls it where there is more than the view
+shows that way, and selects where there is not. In a @racket[read-only?] view the
 caret and the selection work, and edits do nothing.
 
 Text properties with the names that @racketmodname[rally/rally-text/main] gives them, @racket['bold], @racket['link] and so
@@ -3414,8 +3422,8 @@ Every element accepts these properties:
       of its descendants has the focus and nothing nearer takes the key. The modifiers are @racket['shift],
       @racket['control], @racket['alt] and @racket['meta], in any order; @racket['meta] is the system's shortcut key,
       Command on macOS and Control elsewhere, so @racket['(meta #\s)] is the same binding on each
-      (@racketmodname[rally]). A sign is written without the Shift that makes it, @racket['(meta #\+)]. A key written
-      any other way is refused;
+      (@racketmodname[rally]). A sign is written without the Shift that makes it, @racket['(meta #\+)], and Shift with a
+      digit or sign means the Shift key and that key (@racket['(meta shift #\7)]). A key written any other way is refused;
       @racket[#:context-menu], a list of actions, or a procedure that returns one, a menu or @racket[#f], and that takes
       nothing or the element; a text field and a text view have one of their own (@racket[edit-menu]);
       @racket[#:tooltip].}
@@ -3467,6 +3475,7 @@ layout or input, is defined with @racket[define-element]; do that when no compos
                             (code:line #:paint-over (el g w h . -> . any))
                             (code:line #:outline (lambda (el w h) rect))
                             (code:line #:overflow (lambda (el) distance))
+                            (code:line #:pans (lambda (el) axes))
                             (code:line #:style-names (declared ...))])]{
 Defines the constructor @racket[name], the predicate @racketidfont{name?} and the descriptor
 @racketidfont{name-type}. An element that shows text or rows must give @racket[#:semantics].
@@ -3490,6 +3499,10 @@ outside the tree), the code that changes that must call @racket[invalidate!] on 
 @racket[#:min-content] is for an element that can be narrower than its natural width, as a text that wraps is: the
 narrowest it can be without cutting anything, or @racket[#f]. A panel passes its children's up. See
 @racket[min-content-width].
+
+@racket[#:pans] gives the ways in which a finger scrolls the element now, a list of @racket['x] and @racket['y]. The scroll
+comes as @racket[wheel-event]s with a phase, as a touchpad's does. A finger that moves another way is a press, and its moves go
+to what is under it.
 
 @racket[#:cursor] gives the pointer's shape at a point, a @racket[cursor/c], or @racket[#f] to leave it to the container.
 While the element is pressed it is asked wherever the pointer has got to.
@@ -4089,6 +4102,7 @@ what kind of source it is.}
               @defproc[(source-cells [src item-source?] [item any/c]) (listof string?)]
               @defproc[(source-checked [src item-source?] [item any/c]) (or/c #f 'off 'on)]
               @defproc[(source-popup [src item-source?] [item any/c]) (or/c #f 'closed 'open)]
+              @defproc[(source-mnemonic [src item-source?] [item any/c]) (or/c #f exact-nonnegative-integer?)]
               @defproc[(source-enabled? [src item-source?] [item any/c]) boolean?]
               @defproc[(source-dimmed? [src item-source?] [item any/c]) boolean?]
               @defproc[(source-separator? [src item-source?] [item any/c]) boolean?]
@@ -4116,12 +4130,14 @@ keyword of @racket[list-source] gave.}
                       [#:dimmed? dimmed? (-> any/c any/c) (const #f)]
                       [#:checked? checked? (-> any/c (or/c #f 'off 'on)) (const #f)]
                       [#:popup popup (-> any/c (or/c #f 'closed 'open)) (const #f)]
+                      [#:mnemonic mnemonic (-> any/c (or/c #f exact-nonnegative-integer?)) (const #f)]
                       [#:presents presents (-> any/c any/c) (lambda (item) item)]
                       [#:text text (or/c #f (-> any/c string?)) #f])
          item-source?]{A flat source. @racket[checked?] makes an item a check item: a menu draws
 its mark when @racket['on], and assistive technology hears a checkable menu item. @racket[popup] says
 that an item opens a menu (a submenu's row) and whether it is open, which assistive technology hears as
-@racket['has-popup] with @racket['collapsed] or @racket['expanded].
+@racket['has-popup] with @racket['collapsed] or @racket['expanded]. @racket[mnemonic] is the place in the label of the
+letter that runs the item, which a menu underlines while it is used from the keyboard.
 @racket[cells] are the texts of the columns after the label, and a @racket[dimmed?] item is drawn as a disabled one is but
 can still be chosen. @racket[presents] gives the value a row stands for, and @racket[text] its text when that is more
 than its label. @racket[items] is read where it is, a row at a time, and never copied (but a list,
@@ -4147,6 +4163,7 @@ once), so a source over a hundred thousand items costs nothing until rows show.
                       [#:dimmed? dimmed? (-> any/c any/c) (const #f)]
                       [#:checked? checked? (-> any/c (or/c #f 'off 'on)) (const #f)]
                       [#:popup popup (-> any/c (or/c #f 'closed 'open)) (const #f)]
+                      [#:mnemonic mnemonic (-> any/c (or/c #f exact-nonnegative-integer?)) (const #f)]
                       [#:presents presents (-> any/c any/c) (lambda (item) item)]
                       [#:text text (or/c #f (-> any/c string?)) #f])
          item-source?]{A hierarchy. @racket[children] is asked only for open items, or, without
@@ -4430,9 +4447,11 @@ element that was pressed for as long as the button is held.}
                         [#:direction direction swipe-direction/c #f]
                         [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) any]{A gesture at a place, to the element there
 and up from it, as a @racket[gesture-event].}
-@defproc[(root-key! [r root?] [type (or/c 'key-down 'key-up 'char)] [key key/c] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) any]{A
+@defproc[(root-key! [r root?] [type (or/c 'key-down 'key-up 'char)] [key key/c] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
+                    [#:unshifted unshifted (or/c #f char?) #f]) any]{A
 key, to the key hooks, then to the element with the focus and up from it. What nothing takes may still move the focus (Tab),
-close a popup (Escape) or open a context menu. The result is true when the key was used.}
+close a popup (Escape) or open a context menu. The result is true when the key was used. @racket[unshifted] is what
+the key types without Shift, which a shortcut written with Shift and a digit or sign is also heard by.}
 @deftogether[(@defproc[(root-text-input! [r root?] [type (or/c 'compose 'commit)] [text string?] [#:start start exact-nonnegative-integer? 0]
                                          [#:length length exact-nonnegative-integer? 0]) any]
               @defproc[(root-caret-rect [r root?]) (or/c #f rect?)])]{Text from an input method, for the element with the focus
@@ -4658,8 +4677,9 @@ no screen. Nothing happens until @racket[run-host-step!] or @racket[wait-for-win
 memory. The functions here whose names begin with @tt{headless} need that host. To test one tree without a window,
 use @racketmodname[rally/test].
 @defproc[(headless-window-key! [window window?] [key key/c]
-                               [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) void?]{A key pressed and
-released in the window.}
+                               [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
+                               [#:unshifted unshifted (or/c #f char?) #f]) void?]{A key pressed and released in the
+window. @racket[unshifted] is what it types without Shift.}
 @defproc[(headless-window-type! [window window?] [text string?]) void?]{Text typed in the window.}
 @defproc[(headless-close-box! [window window?]) void?]{The person closes the window.}
 @defproc[(headless-activate! [window window?] [on? boolean?]) void?]{The keyboard starts or stops going to the window.}
@@ -4802,13 +4822,19 @@ out what changed and paints it. Returns what was painted, so an empty list says 
               @defproc[(headless-right-click! [h headless?] [x real?] [y real?]
                        [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) (listof rect?)]
               @defproc[(headless-move! [h headless?] [x real?] [y real?]
-                       [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) (listof rect?)]
+                       [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
+                       [#:device device (or/c 'mouse 'touch 'pen) 'mouse]
+                       [#:id id exact-nonnegative-integer? 0]) (listof rect?)]
               @defproc[(headless-down! [h headless?] [x real?] [y real?]
-                       [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) (listof rect?)]
+                       [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
+                       [#:device device (or/c 'mouse 'touch 'pen) 'mouse]
+                       [#:id id exact-nonnegative-integer? 0]) (listof rect?)]
               @defproc[(headless-up! [h headless?] [x real?] [y real?]
-                       [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) (listof rect?)])]{The pointer at @racket[x],
+                       [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
+                       [#:device device (or/c 'mouse 'touch 'pen) 'mouse]
+                       [#:id id exact-nonnegative-integer? 0]) (listof rect?)])]{The pointer at @racket[x],
 @racket[y], and then a frame. A click is a move, a press and a release. @racket[mods] are the keys held meanwhile, such as
-@racket['(shift)].}
+@racket['(shift)]. A finger is a @racket[device] of @racket['touch], and each one that is down has an @racket[id] of its own.}
 @defproc[(headless-key! [h headless?] [key key/c]
                         [#:mods mods (listof symbol?) '()])
          any]{A key pressed and released, and then a frame.}

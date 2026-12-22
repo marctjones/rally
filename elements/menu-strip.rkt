@@ -25,12 +25,13 @@
 ;; Accessibility: the strip is a 'menu-bar node whose titles are 'menu-item nodes, expanded while
 ;; their menu is open, each with 'press and 'show-menu; the open menu is a 'menu node.
 ;; Element style 'menu-strip: the band's 'background and 'border (its bottom line), parts 'hover
-;; and 'open for a title's highlight.
+;; and 'open for a title's highlight. Its control-height is the bar's height; the part 'title says how high a title is
+;; and, as its padding-x, how far its text is from its sides. What is left of the bar goes around each title.
 (require racket/contract/base racket/list racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt"
          "../layout.rkt" "../root.rkt" "../input.rkt" "../accessibility.rkt" "../menu-bar.rkt" (only-in "../words.rkt" word)
-         (only-in "../look.rkt" text-size draw-label! label-layout) (only-in "../text-layout.rkt" text-layout-selection) "../controls/base.rkt"
+         (only-in "../look.rkt" text-size draw-label! draw-label-mark!) "../controls/base.rkt"
          (only-in "../controls/menu.rkt" menu menu-item menu-item? menu-item-enabled? menu-entries menu-set-entries!
-                  menu-close-submenu!)
+                  menu-close-submenu! menu-show-mnemonics!)
          "popup.rkt")
 (define os/c (or/c 'macosx 'windows 'unix))
 (provide menu-strip-type menu-strip-style-names menu-bar-frame-type
@@ -45,9 +46,6 @@
           [menu-strip-active-index (-> menu-strip? (or/c #f exact-nonnegative-integer?))]
           [menu-strip-open-menu (-> menu-strip? (or/c #f element?))]
           [menu-strip-title-rect (-> menu-strip? exact-nonnegative-integer? rect?)]))
-
-(define title-pad 10)   ; a title's inset on each side
-(define band-pad 3)     ; above and below the titles
 
 (define (this-os) (let ([o (system-type 'os)]) (if (memq o '(macosx windows)) o 'unix)))
 
@@ -88,21 +86,26 @@
 
 (define (font-of el) (look-ref (element-look el) 'font))
 (define (bar-height el)
-  (if (null? (menus el)) 0 (+ (look-ref (element-look el) 'control-height 24) (* 2 band-pad))))
+  (if (null? (menus el)) 0 (look-ref (element-look el) 'control-height 30)))
+(define (title-look el) (element-look el 'title))
+(define (title-pad el) (look-ref (title-look el) 'padding-x 10))
+(define (title-height el) (min (bar-height el) (look-ref (title-look el) 'control-height 24)))
+(define (title-margin el) (floor (/ (- (bar-height el) (title-height el)) 2)))
 
 ;; Each title's (x . width), left to right; right to left, mirrored at draw and hit time.
 (define (title-spans el)
   (define font (font-of el))
-  (for/fold ([x 4] [acc '()] #:result (reverse acc)) ([t (in-list (titles el))])
+  (define pad (title-pad el)) (define margin (title-margin el))
+  (for/fold ([x margin] [acc '()] #:result (reverse acc)) ([t (in-list (titles el))])
     (define-values (tw th) (text-size t font))
-    (define w (+ (exact-ceiling tw) (* 2 title-pad)))
-    (values (+ x w) (cons (cons x w) acc))))
+    (define w (+ (exact-ceiling tw) (* 2 pad)))
+    (values (+ x w (* 2 margin)) (cons (cons x w) acc))))
 
 (define (menu-strip-title-rect el i)
   (define span (list-ref (title-spans el) i))
   (define w (rect-w (element-bounds el)))
   (define x (if (eq? (property el 'direction) 'rtl) (- w (car span) (cdr span)) (car span)))
-  (rect x band-pad (cdr span) (max 0 (- (bar-height el) (* 2 band-pad)))))
+  (rect x (title-margin el) (cdr span) (title-height el)))
 
 (define (title-at el x y)
   (for/first ([i (in-range (length (menus el)))]
@@ -118,6 +121,10 @@
 (define (menu-strip-active-index el) (data el 'active))
 (define (menu-strip-open-menu el) (data el 'menu))
 (define (changed! el) (invalidate! el '(paint accessibility)))
+;; The mnemonics show, or no longer do, in the titles and in the open menu.
+(define (underline! el on?)
+  (data! el 'underline? on?)
+  (when (data el 'menu) (menu-show-mnemonics! (data el 'menu) on?)))
 
 (define (close-menu! el)
   (define p (data el 'popup)) (define m (data el 'menu)) (define r (element-root-of el))
@@ -143,6 +150,7 @@
                                  #:when (and (menu-item? e) (menu-item-enabled? e)))
                        j))
     (set-property! m 'selected first-on))
+  (menu-show-mnemonics! m (and (data el 'underline?) #t))
   (define p (popup #:open? #t #:anchor (menu-strip-title-rect el i) #:placement 'below m))
   (set-property! p 'on-dismiss (lambda () (dismissed! el p)))
   (data! el 'edits edits)
@@ -179,7 +187,7 @@
       (define f (root-focused r))
       (data! el 'return-focus (and f (not (eq? f el)) f)))
     (data! el 'active i)
-    (data! el 'underline? #t)
+    (underline! el #t)
     (changed! el)
     (unless (eq? (root-focused r) el) (root-focus! r el))))
 
@@ -187,7 +195,7 @@
 (define (leave! el)
   (define r (element-root-of el)) (define back (data el 'return-focus))
   (define had? (data el 'active))
-  (data! el 'active #f) (data! el 'underline? #f) (data! el 'return-focus #f)
+  (data! el 'active #f) (underline! el #f) (data! el 'return-focus #f)
   (changed! el)
   (when (and r had?)
     (define f (root-focused r))
@@ -213,13 +221,13 @@
        (case type
          [(key-down)
           (data! el 'alt-tap? (null? (remq 'alt mods)))
-          (unless (data el 'underline?) (data! el 'underline? #t) (changed! el))
+          (unless (data el 'underline?) (underline! el #t) (changed! el))
           #f]
          [(key-up)
           (define tap? (data el 'alt-tap?))
           (data! el 'alt-tap? #f)
           (cond [tap? (toggle! el) #t]
-                [else (unless (or (data el 'active) (data el 'open)) (data! el 'underline? #f) (changed! el))
+                [else (unless (or (data el 'active) (data el 'open)) (underline! el #f) (changed! el))
                       #f])]
          [else #f])]
       [(not (eq? type 'key-down)) #f]
@@ -269,7 +277,7 @@
      #t]
     [(key-down) (strip-key! el e)]
     ;; the focus went elsewhere (not into the bar's own menu): the bar is no longer in use
-    [(blur) (unless (data el 'open) (when (data el 'active) (data! el 'active #f) (data! el 'underline? #f)
+    [(blur) (unless (data el 'open) (when (data el 'active) (data! el 'active #f) (underline! el #f)
                                        (data! el 'return-focus #f) (changed! el)))
             #f]
     [else #f]))
@@ -316,14 +324,11 @@
     (define text (menu-label-text (bar-menu*-label m)))
     (define ink (look-ref pl 'foreground (look-ref look 'foreground)))
     (define-values (tw th) (text-size text font))
-    (define tx (+ (rect-x r) title-pad)) (define ty (+ (rect-y r) (floor (/ (- (rect-h r) th) 2))))
+    (define tx (+ (rect-x r) (title-pad el))) (define ty (+ (rect-y r) (floor (/ (- (rect-h r) th) 2))))
     (draw-label! g text tx ty font ink)
     (define at (and underline? (mnemonic-position (bar-menu*-label m) ch)))
     (when at
-      ;; under the letter where the layout drew it, which in joined or right-to-left text no width of a
-      ;; beginning of the label gives
-      (for ([span (in-list (text-layout-selection (label-layout text font ink) at (add1 at)))])
-        (fill-rect! g ink (+ tx (rect-x span)) (+ ty th -2) (max 1 (rect-w span)) 1)))))
+      (draw-label-mark! g text at tx ty font ink))))
 
 (define (strip-layout el c)
   ;; the open menu's popup takes no room; laying it out opens it (popup.rkt)
@@ -333,7 +338,7 @@
 
 (define (strip-intrinsic el)
   (define spans (title-spans el))
-  (size (if (null? spans) 0 (+ 4 (car (last spans)) (cdr (last spans)))) (bar-height el)))
+  (size (if (null? spans) 0 (+ (title-margin el) (car (last spans)) (cdr (last spans)))) (bar-height el)))
 
 ;; New data while a menu is open: the same menu element takes the new entries; a menu that is gone
 ;; closes.
@@ -355,7 +360,7 @@
            #:presents m #:text t #:position (add1 i) #:set-size n)))
 
 (define-element menu-strip
-  #:style-names (#:parts (hover open))
+  #:style-names (#:parts (title hover open))
   #:properties (append look-properties
                        (properties [bar #f measure paint accessibility #:contract (or/c #f menu-bar*?)]
                                    [os (this-os) measure paint #:contract os/c]))

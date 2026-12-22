@@ -58,7 +58,7 @@
          (only-in "action.rkt" action action? action-title action-keys action-offered? action-ready? action-edit edits/c action-check-now action-icon)
          (only-in "signal.rkt" signal? signal-ref)
          (only-in "icon.rkt" icon-name?) (only-in "words.rkt" word)
-         (only-in "keys.rkt" os/c current-key-os key/c key-spec/c key-chord pressed-chord key-mods-on))
+         (only-in "keys.rkt" os/c current-key-os key/c key-spec/c key-chord pressed-chords key-mods-on))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (define shortcut/c (or/c #f (and/c pair? key-spec/c)))
 (define shortcuts/c (or/c shortcut/c (listof (and/c pair? key-spec/c))))
@@ -276,7 +276,7 @@
 
 ;; A letter's case comes from Shift, so it is compared without case; the modifiers as a set.
 (define (shortcut-matches? s key mods #:os [os (this-os)])
-  (and s (equal? (key-chord s #:os os) (pressed-chord key mods #:os os))))
+  (and s (member (key-chord s #:os os) (pressed-chords key mods #:os os)) #t))
 
 (module+ test
   (require rackunit (only-in "signal.rkt" signal signal-set!))

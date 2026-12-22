@@ -21,7 +21,8 @@
           [split-pane-position (-> split-pane? real?)]
           [draw-split-pane! (->* (gfx? rect? (and/c hash? immutable?)) (#:focused? any/c #:horizontal? any/c #:ring (and/c hash? immutable?)) any)]))
 
-(define grip 6)     ; the divider's width, all of it hit; the line drawn is 1 px in its middle
+;; The divider's width, all of it hit: the style's padding-x on each side of the line, 1 px in its middle.
+(define (grip el) (* 2 (look-ref (element-look el) 'padding-x)))
 
 (define (h? el) (eq? (property el 'orientation) 'horizontal))
 (define (rtl? el) (and (h? el) (eq? (property el 'direction) 'rtl)))
@@ -31,7 +32,7 @@
 (define (first-shown? el)
   (define kids (element-children el))
   (and (pair? kids) (element-visible? (car kids))))
-(define (grip-of el) (if (first-shown? el) grip 0))
+(define (grip-of el) (if (first-shown? el) (grip el) 0))
 
 ;; The position, clamped to the limits and to the space there is (0 while the first pane is hidden).
 (define (clamp el p room)
@@ -60,8 +61,8 @@
   (define c (look-ref look 'background))
   (when c
     (if horizontal?
-        (fill-rect! g c (+ (rect-x d) (quotient grip 2)) (rect-y d) 1 (rect-h d))
-        (fill-rect! g c (rect-x d) (+ (rect-y d) (quotient grip 2)) (rect-w d) 1)))
+        (fill-rect! g c (+ (rect-x d) (quotient (rect-w d) 2)) (rect-y d) 1 (rect-h d))
+        (fill-rect! g c (rect-x d) (+ (rect-y d) (quotient (rect-h d) 2)) (rect-w d) 1)))
   ;; the ring stays in the divider, which is all that is painted again when the focus leaves it
   (when focused?
     (define m focus-margin)
@@ -123,17 +124,18 @@
   ;; boundary by being laid out tight
   #:child-boundaries? #t
   #:properties (append look-properties
-                  (properties [orientation 'horizontal measure #:contract (or/c 'horizontal 'vertical)] [position 240 measure paint accessibility #:contract (>=/c 0)]
+                  (properties [padding-x 'divider-reach measure paint]
+                         [orientation 'horizontal measure #:contract (or/c 'horizontal 'vertical)] [position 240 measure paint accessibility #:contract (>=/c 0)]
                          [min 0 measure #:contract (>=/c 0)] [max +inf.0 measure #:contract (>=/c 0)] 
                          [on-change #f #:contract (or/c #f (takes/c (-> real? any)))]))
   #:intrinsic (lambda (el)
                 (define kids (element-children el))
                 (define ss (map intrinsic-size kids))
                 (if (h? el)
-                    (size (+ (if (first-shown? el) (+ (property el 'position) grip) 0) (if (> (length ss) 1) (size-w (cadr ss)) 0))
+                    (size (+ (if (first-shown? el) (+ (property el 'position) (grip el)) 0) (if (> (length ss) 1) (size-w (cadr ss)) 0))
                           (for/fold ([m 0]) ([s (in-list ss)]) (max m (size-h s))))
                     (size (for/fold ([m 0]) ([s (in-list ss)]) (max m (size-w s)))
-                          (+ (if (first-shown? el) (+ (property el 'position) grip) 0) (if (> (length ss) 1) (size-h (cadr ss)) 0)))))
+                          (+ (if (first-shown? el) (+ (property el 'position) (grip el)) 0) (if (> (length ss) 1) (size-h (cadr ss)) 0)))))
   #:layout layout
   #:paint (lambda (el g w h)
             (when (first-shown? el)

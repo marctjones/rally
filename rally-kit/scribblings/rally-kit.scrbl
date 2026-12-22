@@ -16,6 +16,7 @@ Everything here may still change. The package ships inside the @tt{rally} packag
 @racketmodname[rally/rally-kit/main]; that path will change when the repository splits into packages.
 
 @section{Commands}
+@declare-exporting[rally/rally-kit/main]
 
 @constructor-entry[(rally/rally-kit/command-palette command-palette) ([commands (or/c (listof action?) signal?)])
                    element?]{Every command of an application, found by typing. The commands are @racket[action]s, the ones the menu
@@ -39,6 +40,7 @@ in the title, in either case. Titles that start with what is typed come first, t
 each word typed.}
 
 @section{Showing things}
+@declare-exporting[rally/rally-kit/main]
 
 @constructor-entry[(rally/rally-kit/badge badge) ([content (or/c string? exact-nonnegative-integer? signal?)])
                    element?]{A count or a word on a small round ground. A count above @racket[#:most] is shown as that number and a
@@ -75,6 +77,7 @@ Space stays the list's own while a name is being typed to find a row, and in a l
 selected. @racket[#:peek-keys] gives other keys.}
 
 @section{Choosing}
+@declare-exporting[rally/rally-kit/main]
 
 @constructor-entry[(rally/rally-kit/segmented segmented) ([labels (listof string?)])
                    element?]{One of a few choices, all of them shown side by side. It is a radio group: one stop for Tab, at the
@@ -154,6 +157,7 @@ pressed as a shortcut. @racket[#:value] is a key spec, as @racket[#:keys] takes,
 the new one. Escape leaves what there was, and Tab goes on.}
 
 @section{Numbers}
+@declare-exporting[rally/rally-kit/main]
 
 @constructor-entry[(rally/rally-kit/chart chart) ([data (or/c (listof (cons/c string? real?)) signal?)])
                    element?]{Bars, or a line with @racket[#:kind] @racket['line], of values that each have a label, with their
@@ -164,6 +168,7 @@ axis. The pointer picks out the value under it, and a screen reader says them al
                    element?]{How far work has come, as a ring; @racket[#f] while that is not known.}
 
 @section{While something loads}
+@declare-exporting[rally/rally-kit/main]
 
 @deftogether[(@constructor-entry[(rally/rally-kit/loading loading-lines) ([n exact-positive-integer?]) element?]
               @constructor-entry[(rally/rally-kit/loading loading-rows) ([n exact-positive-integer?]) element?])]{The outline of
@@ -179,6 +184,7 @@ reduced motion. A screen reader hears its @racket[#:name], or that something is 
 pixels high and as wide as there is room, unless @racket[#:height] and @racket[#:width] say otherwise.}
 
 @section{Messages and places}
+@declare-exporting[rally/rally-kit/main]
 
 @constructor-entry[(rally/rally-kit/info-bar info-bar) ([message (or/c string? signal?)])
                    element?]{A message about what a page shows, which stays until it is dealt with. It comes and goes with
@@ -213,6 +219,7 @@ between them.}
 @include-section["console.scrbl"]
 
 @section{Pages}
+@declare-exporting[rally/rally-kit/main]
 
 @constructor-entry[(rally/rally-kit/nav-sidebar nav-sidebar) ([pages (listof tab?)])
                    element?]{The sections of a window in a list at one side, and the chosen one's page beside it, with a divider
@@ -236,6 +243,7 @@ was entered, and Back and Next put the focus in the step they show. @racket[#:se
 whether what it asks for has been given.}
 
 @section{Focus mode}
+@declare-exporting[rally/rally-kit/main]
 
 One pane of a @racket[dock], with the others out of the way or dimmed. The application keeps the whole layout, and what
 leaving focus mode brings back is as it was:
@@ -257,6 +265,7 @@ while one pane of it is alone: closing the pane counts, and moving or splitting 
 nearly grey while @racket[#:dimmed?] holds, for what stays in view beside the pane that is worked in. It can still be used.}
 
 @section{History}
+@declare-exporting[rally/rally-kit/main]
 
 The changes that led to what is shown. Each control is given an @racket[editor-state], or for data that is no text a pair of a
 @racket[history?] and the current value, or a signal of either.
@@ -313,6 +322,7 @@ others may go on editing. The slider then stays at its change, unless an undo ta
                    #:on-change (lambda (d tr) (signal-set! document d))))]}
 
 @section{The kit's words}
+@declare-exporting[rally/rally-kit/main]
 
 @defparam[current-kit-words words kit-words/c]{The words to say in place of the English ones, as @racket[current-words] is for
 Rally's. A word it leaves out is said in English. Set it before the first window opens.}

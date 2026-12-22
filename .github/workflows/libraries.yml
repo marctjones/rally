@@ -39,9 +39,11 @@ jobs:
           - name: linux-windows
             os: ubuntu-24.04
             platforms: x86_64-linux aarch64-linux win32-x86_64 win32-arm64
+            libraries: accesskit sqlite
           - name: macos
             os: macos-latest
             platforms: aarch64-macosx x86_64-macosx
+            libraries: sqlite skia
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -66,7 +68,9 @@ jobs:
         run: |
           curl -fsSL --retry 3 -o sqlite.zip "$SQLITE_ZIP"
           unzip -q -j sqlite.zip -d sqlite-src
-          racket tools/native-packages.rkt --dest packages --sqlite-source sqlite-src ${{ matrix.platforms }}
+          for library in ${{ matrix.libraries }}; do
+            racket tools/native-packages.rkt --dest packages --sqlite-source sqlite-src --only $library ${{ matrix.platforms }}
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: packages-${{ matrix.name }}

@@ -42,7 +42,7 @@
  (only-in "host/app-progress.rkt" set-app-progress!)
  (only-in "host/application.rkt" application-id application-name application? current-application forget-recent-files! note-recent-file! quit-application! recent-files recent-files-menu run-application)
  (only-in "host/document-set.rkt" document-set document-set-action document-set-close! document-set-front document-set-ids document-set-leave! document-set-menu document-set-new! document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set? open-document-set-window)
- (only-in "host/documents.rkt" document document-action document-check! document-close! document-kept document-leave! document-menu document-new! document-open! document-path document-recover! document-save! document-save-as! document-title document-unsaved document? leave-documents! offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!)
+ (only-in "host/documents.rkt" document document-action document-check! document-close! document-kept document-leave! document-menu document-new! document-not-kept document-open! document-path document-recover! document-save! document-save-as! document-title document-unsaved document? leave-documents! offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!)
  (only-in "host/global-keys.rkt" remove-global-key! set-global-key!)
  (only-in "host/native/watchdog.rkt" current-watchdog-limit)
  (only-in "host/notifications.rkt" notification notification-action notification-actions notification-body notification-id notification-title notification? notify! withdraw-notification!)
@@ -246,6 +246,7 @@
  document-leave!
  document-menu
  document-new!
+ document-not-kept
  document-open!
  document-path
  document-recover!

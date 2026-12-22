@@ -50,7 +50,8 @@
 ;;       #:min-width #:min-height: the smallest size its content can be given; #:resizable? #f: none at all
 ;;       #:owner: a window this one stays in front of, and closes with. #:modal? #t: the owner takes no input until then
 ;;       #:icon: a picture or #f, on Windows; macOS and GNOME show the program's icon
-;;       #:follow-appearance: (system-look -> theme); the window follows what the desktop says of looks. With neither
+;;       #:follow-appearance: (system-look -> theme); the window follows what the desktop says of looks, and the
+;;       signals that the procedure asks, such as a setting. With neither
 ;;       this nor #:theme, it does so with system-theme, or has the app's theme source (theme.rkt)
 ;;       #:title: a string, or a signal of one that the window follows. #:edited?, a boolean or a signal: whether there is
 ;;       something to save, shown by the dot in the close box on macOS and by a dot before the title elsewhere.
@@ -189,7 +190,9 @@
   [headless-close-box! (-> open/c void?)]
   [headless-activate! (-> open/c boolean? void?)]
   [current-event-wrapper (parameter/c (-> (-> any) any))]
-  [headless-window-key! (->* (open/c key/c) (#:mods (listof (or/c 'shift 'control 'alt 'meta))) void?)]
+  [headless-window-key! (->* (open/c key/c)
+                             (#:mods (listof (or/c 'shift 'control 'alt 'meta)) #:unshifted (or/c #f char?))
+                             void?)]
   [headless-window-type! (-> open/c string? void?)]
   [set-app-name! (-> string? void?)]))
 
@@ -279,11 +282,12 @@
 ;; The headless host's window comes to the front (#t) or goes behind another (#f), as a click would
 (define (headless-activate! w on?) ((headless-control) 'post! (host-focus (native-window-handle w) on?)) (void))
 
-;; The headless host: the person presses key in w with mods held, as the keyboard sends it (down, then up)
-(define (headless-window-key! w key #:mods [mods '()])
+;; The headless host: the person presses key in w with mods held, as the keyboard sends it (down, then up). unshifted
+;; is what that key types without Shift, as a US keyboard's #\7 key types #\& with it.
+(define (headless-window-key! w key #:mods [mods '()] #:unshifted [unshifted #f])
   (define h (native-window-handle w))
-  ((headless-control) 'post! (host-key h 'key-down key mods))
-  ((headless-control) 'post! (host-key h 'key-up key mods))
+  ((headless-control) 'post! (host-key h 'key-down key mods unshifted))
+  ((headless-control) 'post! (host-key h 'key-up key mods unshifted))
   (void))
 ;; The headless host: the person types text in w, as the system's text input commits it
 (define (headless-window-type! w text)

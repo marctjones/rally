@@ -115,7 +115,8 @@
 ;;   (make-host-gesture window type x y ...)             type: 'pinch 'rotate 'swipe; by keyword phase scale angle direction
 ;;                                                       mods, as input.rkt's gesture-event
 ;;       these three may get more fields, so they are made by keyword and matched by field (private/event-struct.rkt, #360)
-;;   (host-key window type key mods)                     type: 'key-down 'key-up; key as input.rkt
+;;   (host-key window type key mods unshifted)           type: 'key-down 'key-up; key as input.rkt; unshifted: the
+;;                                                        character the key types without Shift, or #f
 ;;   (host-text window type text start length)           type: 'compose (the composition so far, ""
 ;;                                                       ends it; start/length its selected part,
 ;;                                                       in chars) or 'commit
@@ -164,7 +165,7 @@
 (define (make-host-gesture window type x y #:phase [phase #f] #:scale [scale 1] #:angle [angle 0]
                            #:direction [direction #f] #:mods [mods '()])
   (gesture window type x y phase scale angle direction mods))
-(struct host-key (window type key mods) #:transparent)
+(struct host-key (window type key mods unshifted) #:transparent)
 (struct host-text (window type text start length) #:transparent)
 (struct host-resize (window w h scale) #:transparent)
 (struct host-move (window) #:transparent)
@@ -239,7 +240,8 @@
                           (#:phase gesture-phase/c #:scale (and/c real? positive?) #:angle real?
                            #:direction swipe-direction/c #:mods mods/c)
                           host-gesture?)]
-  [struct host-key ([window any/c] [type (or/c 'key-down 'key-up)] [key key/c] [mods mods/c])]
+  [struct host-key ([window any/c] [type (or/c 'key-down 'key-up)] [key key/c] [mods mods/c]
+                    [unshifted (or/c #f char?)])]
   [struct host-text ([window any/c] [type (or/c 'compose 'commit)] [text string?]
                      [start exact-nonnegative-integer?] [length exact-nonnegative-integer?])]
   [struct host-resize ([window any/c] [w real?] [h real?] [scale scale/c])]

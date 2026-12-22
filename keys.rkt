@@ -8,8 +8,12 @@
 ;; '(meta #\s), '(shift meta #\z). The modifiers may come in any order. 'meta is Mod: Command on macOS, and
 ;; the Control key elsewhere, where '(meta #\s) and '(control #\s) are one key. A letter's case comes from
 ;; Shift, so letters are compared without it. A sign is what Shift made already: + is #\+ whether or not the keyboard
-;; needs Shift for it, so Shift does not count, and a key written as Shift with a sign is refused (rally #288). The
-;; hosts send a key's character as Shift makes it.
+;; needs Shift for it (rally #288). The hosts send a key's character as Shift makes it.
+;;
+;; A key written as Shift with a sign or a digit, '(meta shift #\7), names Shift and the key, whatever Shift makes it
+;; type: it is heard when the character typed is that one, or the key types that one without Shift, which its host
+;; says (current-unshifted-key; rally #394). So it is the same shortcut on a US keyboard, where Shift makes 7 an &,
+;; and on a French one, where Shift is what makes the 7. A key written without Shift is tried first.
 ;;
 ;;   (current-key-os)                 the system whose conventions hold: 'macosx 'windows 'unix. A parameter,
 ;;                                    so a test can try each.
@@ -17,8 +21,10 @@
 ;;   key/c                            a key without modifiers, as a host sends it
 ;;   key-spec/c                       a key as an application may write it
 ;;   (sign? key)                      whether a key is a character that is neither a letter nor a space
+;;   (current-unshifted-key)          while a key-down is dispatched, what its key types without Shift, or #f
 ;;   (key-chord spec [#:os os])       the key as written -> the chord it stands for
 ;;   (pressed-chord key mods [#:os])  a key-down's key and modifiers -> its chord
+;;   (pressed-chords key mods [#:os]) every chord a key-down may be heard as, the one tried first first
 ;;   (key-lookup table key mods [#:os os])  what a hash from keys as written holds for a key-down, or #f. Of two keys
 ;;                                    as written that are one chord ('meta and 'control outside macOS), the one
 ;;                                    written without 'meta is the one meant
@@ -53,13 +59,10 @@
   (explained '|key/c (one of named-keys, or a character)|
              (lambda (v) (and (not (key? v)) (format "a character, or the name of a key: ~a" names-told)))))
 (define key-spec/c
-  (explained '|key-spec/c (one of named-keys or a character, or modifiers and one; a sign without shift)|
+  (explained '|key-spec/c (one of named-keys or a character, or modifiers and one)|
              (match-lambda
                [(? key?) #f]
-               [(list (or 'shift 'control 'alt 'meta) ... (? key? k))
-                #:when (not (sign? k)) #f]
-               [(list (and mods (or 'shift 'control 'alt 'meta)) ... (? sign?))
-                (and (memq 'shift mods) "the sign without shift, since Shift is what types it on some keyboards")]
+               [(list (or 'shift 'control 'alt 'meta) ... (? key?)) #f]
                [_ (format "a character, the name of a key, or a list of modifiers (~a) that ends in one; the names: ~a"
                           (string-join (map symbol->string modifiers) ", ") names-told)])))
 (define key-table/c (and/c hash? immutable?))
@@ -71,6 +74,8 @@
   [key-spec/c flat-contract?]
   [sign? (-> any/c boolean?)]
   [current-key-os (parameter/c os/c)]
+  [current-unshifted-key (parameter/c (or/c #f char?))]
+  [pressed-chords (->* (key/c (listof symbol?)) (#:os os/c) (non-empty-listof any/c))]
   [key-chord (->* (key-spec/c) (#:os os/c) any/c)]
   [pressed-chord (->* (key/c (listof symbol?)) (#:os os/c) any/c)]
   [key-mods-on (-> (listof symbol?) os/c (listof symbol?))]
@@ -86,15 +91,32 @@
   (define ms (for/list ([m (in-list mods)]) (if (and (eq? m 'meta) (not (eq? os 'macosx))) 'control m)))
   (for/list ([m (in-list '(alt control meta shift))] #:when (memq m ms)) m))
 
-(define (pressed-chord key mods #:os [os (current-key-os)])
+(define current-unshifted-key (make-parameter #f))
+
+;; key with mods as they stand, in the form two chords are compared in
+(define (chord-of key mods os)
   (define k (if (char? key) (char-downcase key) key))
-  (define ms (key-mods-on (if (sign? key) (remq* '(shift) mods) mods) os))
+  (define ms (key-mods-on mods os))
   (if (null? ms) k (append ms (list k))))
 
+(define (pressed-chord key mods #:os [os (current-key-os)])
+  (chord-of key (if (sign? key) (remq* '(shift) mods) mods) os))
+
+;; With Shift held and a sign typed: the chord without Shift, then Shift with the sign typed, then Shift with what
+;; the key types without it.
+(define (pressed-chords key mods #:os [os (current-key-os)])
+  (cons (pressed-chord key mods #:os os)
+        (if (and (sign? key) (memq 'shift mods))
+            (let ([base (current-unshifted-key)])
+              (cons (chord-of key mods os)
+                    (if (and (sign? base) (not (eqv? base key))) (list (chord-of base mods os)) '())))
+            '())))
+
+;; A key as written keeps its Shift.
 (define (key-chord spec #:os [os (current-key-os)])
   (if (pair? spec)
-      (pressed-chord (last spec) (drop-right spec 1) #:os os)
-      (pressed-chord spec '() #:os os)))
+      (chord-of (last spec) (drop-right spec 1) os)
+      (chord-of spec '() os)))
 
 ;; ---- tables of keys ---------------------------------------------------------------------------------
 
@@ -109,7 +131,8 @@
         (hash-set! tables table (hash-set kept os made))
         made)))
 (define (key-lookup table key mods #:os [os (current-key-os)])
-  (hash-ref (by-chord table os) (pressed-chord key mods #:os os) #f))
+  (define chords (by-chord table os))
+  (for/or ([chord (in-list (pressed-chords key mods #:os os))]) (hash-ref chords chord #f)))
 (define (keymap-lookup keymap key mods #:os [os (current-key-os)])
   (define (find mods) (key-lookup keymap key mods #:os os))
   (cond
@@ -175,11 +198,17 @@
     (check-not-equal? (pressed-chord #\A '(shift)) (key-chord #\a))
     (check-not-equal? (pressed-chord #\space '(shift)) (key-chord #\space))
     (check-not-equal? (pressed-chord 'tab '(shift)) (key-chord 'tab)))
-  (test-case "Shift written with a sign is refused"
+  (test-case "Shift with a digit is heard by the key, whatever Shift makes it type (#394)"
+    (define keys (hash '(meta shift #\7) 'seven))
+    (check-equal? (parameterize ([current-unshifted-key #\7]) (key-lookup keys #\& '(meta shift) #:os 'macosx)) 'seven "US")
+    (check-equal? (parameterize ([current-unshifted-key #\è]) (key-lookup keys #\7 '(meta shift) #:os 'macosx)) 'seven "French")
+    (check-false (key-lookup keys #\7 '(meta) #:os 'macosx))
+    (check-equal? (parameterize ([current-unshifted-key #\7])
+                    (key-lookup (hash-set keys '(meta #\&) 'and) #\& '(meta shift) #:os 'macosx))
+                  'and "the key written without Shift is tried first"))
+  (test-case "a key that is no key, or modifiers that are none, are refused"
     (define ok? (flat-contract-predicate key-spec/c))
-    (check-false (ok? '(meta shift #\=)))
-    (check-false (ok? '(shift #\+)))
-    (for ([k (in-list '(#\+ (meta #\+) (shift #\a) (shift #\space) (shift meta f5) enter))]) (check-true (ok? k) (format "~s" k)))
+    (for ([k (in-list '(#\+ (meta #\+) (meta shift #\7) (shift #\a) (shift #\space) (shift meta f5) enter))]) (check-true (ok? k) (format "~s" k)))
     (for ([k (in-list '(() (#\s meta) (cmd #\s)))]) (check-false (ok? k) (format "~s" k))))
   (test-case "a name that is no key's is refused, and the message has those there are"
     (define ok? (flat-contract-predicate key-spec/c))

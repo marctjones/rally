@@ -52,7 +52,7 @@
 ;; t is a theme value (theme.rkt) or a thunk giving one (an application's source that follows light
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
-(require racket/class racket/contract/base racket/list (only-in racket/math exact-ceiling) (only-in "color.rkt" color-with-alpha parse-color relative-luminance rgba-alpha) "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "drag.rkt" (only-in "keys.rkt" key-lookup key/c) "theme.rkt" "tooltip.rkt" "paint.rkt" "private/on-the-way.rkt" (only-in "motion.rkt" prop:interpolate transition-for)
+(require racket/class racket/contract/base racket/list (only-in racket/math exact-ceiling) (only-in "color.rkt" color-with-alpha parse-color relative-luminance rgba-alpha) "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "private/touch.rkt" "drag.rkt" (only-in "keys.rkt" current-unshifted-key key-lookup key/c) "theme.rkt" "tooltip.rkt" "paint.rkt" "private/on-the-way.rkt" (only-in "motion.rkt" prop:interpolate transition-for)
          (only-in "gfx.rkt" call-with-clip call-with-translation call-with-opacity draw-shadow! fill-rect! fill-rounded-rect! gfx?) (submod "gfx.rkt" recording)
          "effect.rkt" "material.rkt" "private/current-backend.rkt" "private/display-difference.rkt" "private/drawing-backend.rkt")
 (define real/c (and/c real? (not/c negative?)))
@@ -96,7 +96,7 @@
                       (#:phase gesture-phase/c #:scale (and/c real? positive?) #:angle real? #:direction swipe-direction/c
                        #:mods mods/c)
                       any)]
-  [root-key! (->* (root? (or/c 'key-down 'key-up 'char) key/c) (#:mods mods/c) any)]
+  [root-key! (->* (root? (or/c 'key-down 'key-up 'char) key/c) (#:mods mods/c #:unshifted (or/c #f char?)) any)]
   [root-text-input! (->* (root? (or/c 'compose 'commit) string?)
                          (#:start exact-nonnegative-integer? #:length exact-nonnegative-integer?) any)]
   [root-drag-over! (->* (root? real? real? drag-data?) (#:actions (non-empty-listof drop-action/c) #:mods mods/c) (or/c #f drop-action/c))]
@@ -161,7 +161,8 @@
               [backdrop-host #:mutable]   ; what tells it, or #f, with the names it has: (cons names proc)
               [slow #:mutable]       ; how many frames with glass in a row were over budget; at slow-frames it stays (time-glass!)
               [width #:mutable] [height #:mutable] [scale #:mutable] [theme #:mutable] request
-              [damage #:mutable] [differing #:mutable] [surface #:mutable] [focus #:mutable] [focus-awaited? #:mutable] [hover #:mutable] [capture #:mutable]
+              [damage #:mutable] [differing #:mutable] [surface #:mutable] [focus #:mutable] [focus-awaited? #:mutable] [hover #:mutable]
+              [contacts #:mutable]   ; the pointers that are down: id -> contact (private/touch.rkt)
               [layout? #:mutable] [boundaries #:mutable] [style-dirty #:mutable]
               [owner #:mutable] [overlays #:mutable]
               [tip-pending #:mutable] [tip #:mutable]
@@ -169,7 +170,7 @@
               [wakes #:mutable]     ; element -> (cons due-ms proc)
               [pointer #:mutable]   ; where the pointer is, (cons x y), or #f when it is outside
               [settling #:mutable]    ; thunks to run once layout is done, newest first
-              [press #:mutable]      ; a left press that may become a drag: (vector el x y), or #f
+              [pan #:mutable]        ; the finger that scrolls, or what it left running on, or #f
               [dragging #:mutable]   ; the drag there is, or #f
               [drag-out #:mutable]   ; the host's: (drag -> whether the system has taken it over)
               [keyboard? #:mutable]  ; whether the person last used the keyboard, not the pointer: the focus then shows its ring
@@ -244,7 +245,7 @@
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void] #:clock [clock current-inexact-milliseconds])
   (check-free! 'make-root el)
-  (define r (root el (make-weak-hasheq) '() (hasheq) (hasheq) '() #f 0 w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) #t clock #f #f (hasheq) #f '() '() '() #f #f #f '() '() #f '()))
+  (define r (root el (make-weak-hasheq) '() (hasheq) (hasheq) '() #f 0 w h scale theme request '() '() #f #f #f #f (hasheqv) #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) #t clock #f #f (hasheq) #f '() '() '() #f #f #f '() '() #f '()))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
@@ -259,7 +260,7 @@
                          [(context) (hasheq 'theme (root-theme* r) 'scale (root-scale r))]
                          [(fire) (apply route! r args)]
                          [(life) (put-off! r (lambda () (settle-life! (car args)))) (request)]
-                         [(claim-press) (set-root-press! r #f)]
+                         [(claim-press) (claim! r (car args))]
                          [(shown-bounds) (element-shown-bounds (car args))]
                          [(root) r])))
   (set-element-owner! el (root-owner r))
@@ -1413,13 +1414,27 @@
 ;; that is gone (rally #157).
 (define (still-in r el) (and el (eq? (element-root-of el) r) el))
 
-;; A press ends without its release, because the pressed element is gone: it left the tree, or the popup
+;; Each pointer that is down has a press of its own, by its id: what it was pressed on hears its moves until it is released.
+(define (contact-with r id) (hash-ref (root-contacts r) id #f))
+(define (captured-by r id) (let ([c (contact-with r id)]) (and c (eq? (contact-kind c) 'press) (contact-element c))))
+(define (add-contact! r c) (set-root-contacts! r (hash-set (root-contacts r) (contact-id c) c)))
+(define (drop-contact! r id) (set-root-contacts! r (hash-remove (root-contacts r) id)))
+(define (held? r el) (for/or ([c (in-hash-values (root-contacts r))]) (eq? (contact-element c) el)))
+;; c is no longer on what it was pressed on, which is pressed no more unless another pointer holds it.
+(define (let-go! r c)
+  (define el (contact-element c))
+  (set-contact-element! c #f)
+  (set-contact-drag-from! c #f)
+  (unless (eq? (contact-kind c) 'panning) (set-contact-kind! c (if (eq? (contact-kind c) 'press) 'press 'spent)))
+  (when (and el (not (held? r el))) (remove-state! el 'pressed)))
+;; Presses end without their release, because the pressed element is gone: it left the tree, or the popup
 ;; it was in closed. It is pressed no more, and the pointer is no one's until the next press.
-(define (release-capture! r)
-  (define cap (root-capture r))
-  (when cap
-    (set-root-capture! r #f)
-    (remove-state! cap 'pressed)))
+(define (release-captures! r [which (lambda (el) #t)])
+  (for ([c (in-hash-values (root-contacts r))] #:when (and (contact-element c) (which (contact-element c)))) (let-go! r c)))
+;; el follows the pointers that are pressed on it or in it, so they drag nothing.
+(define (claim! r el)
+  (for ([c (in-hash-values (root-contacts r))] #:when (and (contact-element c) (within? (contact-element c) el)))
+    (set-contact-drag-from! c #f)))
 
 ;; Lets go of what has left the tree, once a frame's layout is done: an element taken out and put back
 ;; before then (a pane that moves) keeps the focus. One that lost it hears 'blur. This is also where a
@@ -1428,7 +1443,7 @@
   (set-root-scrolling! r (filter (lambda (a) (still-in r a)) (root-scrolling r)))
   (set-root-focus-awaited?! r #f)
   (define (gone? el) (and el (not (still-in r el))))
-  (when (gone? (root-capture r)) (release-capture! r))
+  (release-captures! r gone?)
   (let ([d (root-dragging r)])
     (when d
       (cond [(gone? (dragging-source d)) (end-drag! r #f)]
@@ -1457,7 +1472,7 @@
 (define (root-cursor r)
   (define at (root-pointer r))
   (define d (root-dragging r))
-  (define el (and at (or (still-in r (root-capture r)) 
+  (define el (and at (or (for/or ([c (in-hash-values (root-contacts r))]) (still-in r (contact-element c)))
                          (root-find r (car at) (cdr at) (lambda (el x y) (or (claims? el x y) (and (property el 'cursor) #t)))))))
   (cond
     [d (if (dragging-action d) 'grabbing 'not-allowed)]
@@ -1484,35 +1499,40 @@
   (define watched? (let ([w (root-watcher r)]) (and w (perform #:default #f (window-watcher-on-pointer w) type x y))))
   (unless watched? (pointer-in! r type x y button mods e))
   (void))
+;; A finger is not over anything, so it hovers nowhere and shows no tooltip.
+(define (finger? e) (and (pointer-event? e) (eq? (pointer-event-device e) 'touch)))
 (define (pointer-in! r type x y button mods e)
+  (if (finger? e) (finger-in! r type x y mods e) (mouse-in! r type x y button mods e)))
+(define (mouse-in! r type x y button mods e)
+  (when (eq? type 'pointer-down) (stop-pan! r))
   (define target (and (not (eq? type 'pointer-leave)) (root-hit r x y)))
   (set-root-pointer! r (and (not (eq? type 'pointer-leave)) (cons x y)))
-  (unless (drag-pointer! r type x y button mods) (route-pointer! r type x y button mods e target)))
+  (unless (drag-pointer! r type x y button mods e) (route-pointer! r type x y button mods e target)))
 (define (route-pointer! r type x y button mods e target)
+  (define id (if (pointer-event? e) (pointer-event-id e) 0))
   (case type
     [(pointer-leave) (set-hover! r #f) (hide-tooltip! r)]
     [(pointer-move)
-     (set-hover! r (hoverable target))
-     (note-tooltip! r target x y (event-time e))
-     (route! r (or (still-in r (root-capture r)) target (root-element r)) e)]
+     (unless (finger? e)
+       (set-hover! r (hoverable target))
+       (note-tooltip! r target x y (event-time e)))
+     (route! r (or (still-in r (captured-by r id)) target (root-element r)) e)]
     [(pointer-down)
      (hide-tooltip! r)
      (note-input! r #f)
      (dismiss-suggestions! r target)
      (when (and (not target) (pair? (menus r))) (dismiss! r (car (menus r))))
      (when target
-       (define f (findf element-focusable? (cons target (element-ancestors target))))
-       (when (and f (focus-on-press? f)) (root-focus! r f))
+       (focus-pressed! r target)
        (when (and (element-enabled? target) (eq? button 'left))
-         (set-root-capture! r target)
-         (add-state! target 'pressed)
-         (set-root-press! r (vector target x y)))
+         (add-contact! r (contact id target e 'press (cons x y)))
+         (add-state! target 'pressed))
        (route! r target e)
        (when (eq? button 'right) (context-menu! r target x y e)))]
     [(pointer-up)
-     (define cap (root-capture r))
-     (set-root-capture! r #f)
-     (when cap (remove-state! cap 'pressed))
+     (define cap (captured-by r id))
+     (drop-contact! r id)
+     (when (and cap (not (held? r cap))) (remove-state! cap 'pressed))
      (route! r (or (still-in r cap) target (root-element r)) e)
      ;; a click: the left button released over the element it was pressed on
      (when (and cap target (eq? button 'left) (or (eq? target cap) (memq cap (element-ancestors target))) (element-enabled? cap))
@@ -1523,6 +1543,154 @@
     [(wheel) (dismiss-suggestions! r target)
              (define to (scroll-target! r target (wheel-event-phase e)))
              (when to (route! r to e))]))
+;; The focus goes to what was pressed, or the nearest above it that takes it.
+(define (focus-pressed! r target)
+  (define f (findf element-focusable? (cons target (element-ancestors target))))
+  (when (and f (focus-on-press? f)) (root-focus! r f)))
+
+;; ---- fingers (rally #383) -----------------------------------------------------------------------------
+;; What a finger means is not known when it comes down, so what it is on shows as pressed and is told nothing yet:
+;; - lifted where it was, it is a tap: the press and the release are told together, and make a click;
+;; - moved, it scrolls the nearest element above it that scrolls that way (an element type's #:pans), as wheel events with
+;;   the phases a touchpad's have, and what it began runs on when it is lifted. Where nothing scrolls that way it is a
+;;   press: told where it began, and its moves after it, so a slider in a page that scrolls down follows a finger sideways;
+;; - held, it opens the context menu, and where there is none it is a press.
+;; Each finger has its own contact. An element hears one at a time: a second one on it is let be, and so is one that would
+;; scroll while another does. A finger that comes down while a scroll runs on stops it, and taps nothing.
+(define (finger-in! r type x y mods e)
+  (define id (pointer-event-id e))
+  (define c (contact-with r id))
+  (define kind (and c (contact-kind c)))
+  (case type
+    [(pointer-down)
+     (define stopped? (stop-pan! r))
+     (define target (root-hit r x y))
+     (cond
+       [(root-dragging r) (void)]
+       [(not target) (route-pointer! r type x y 'left mods e #f)]
+       [(held? r target) (void)]
+       [else
+        (hide-tooltip! r)
+        (add-contact! r (contact id target e (if stopped? 'stopping 'waiting) #f))
+        (when (and (element-enabled? target) (not stopped?)) (add-state! target 'pressed))
+        ((root-request r))])]      ; the host is to know when it becomes a long press
+    [(pointer-move)
+     (cond
+       [(not c) (when (root-dragging r) (drag-pointer! r type x y 'left mods e))]
+       [else
+        (case kind
+          [(waiting stopping) (when (moved? c x y) (finger-moves! r c x y mods e))]
+          [(press) (finger-pressed! r type x y mods e)]
+          [(panning) (pan-to! r x y (event-time e))]
+          [else (void)])])]
+    [(pointer-up)
+     (cond
+       [(not c) (when (root-dragging r) (drag-pointer! r type x y 'left mods e))]
+       [else
+        (case kind
+          [(waiting)
+           (cond [(moved? c x y) (let-go! r c)]      ; the system took it: it ends outside the window
+                 [else (press-late! r c) (finger-pressed! r type x y mods e)])]
+          [(press) (finger-pressed! r type x y mods e)]
+          [(panning) (pan-to! r x y (event-time e)) (pan-lifted! r (event-time e))]
+          [else (void)])
+        (drop-contact! r id)])]
+    [else (void)]))
+(define (moved? c x y)
+  (define e (contact-event c))
+  (> (max (abs (- x (event-x e))) (abs (- y (event-y e)))) slop))
+(define (finger-pressed! r type x y mods e)
+  (unless (drag-pointer! r type x y 'left mods e)
+    (route-pointer! r type x y 'left mods (struct-copy pointer-event e [button 'left]) (root-hit r x y))))
+;; What c is on is told of the press now.
+(define (press-late! r c)
+  (define e (struct-copy pointer-event (contact-event c) [button 'left]))
+  (define target (still-in r (contact-element c)))
+  (let-go! r c)
+  (drop-contact! r (contact-id c))
+  (when target (route-pointer! r 'pointer-down (event-x e) (event-y e) 'left (event-mods e) e target)))
+(define (finger-moves! r c x y mods e)
+  (define from (contact-event c))
+  (define way (if (> (abs (- x (event-x from))) (abs (- y (event-y from)))) 'x 'y))
+  (define target (still-in r (contact-element c)))
+  (define (pans a) (if (element-enabled? a) ((element-type-pans (element-type a)) a) '()))
+  (define panner (and target (findf (lambda (a) (memq way (pans a))) (cons target (element-ancestors target)))))
+  (cond
+    [(and panner (not (root-pan r)))
+     (let-go! r c)
+     (set-contact-kind! c 'panning)
+     (dismiss-suggestions! r target)
+     (define now (event-time e))
+     (set-root-pan! r (pan (contact-id c) panner (pans panner) (list (list now x y)) 0 0 now))
+     (tell-pan! r (root-pan r) 'began 0 0 now)]
+    [(or panner (eq? (contact-kind c) 'stopping)) (let-go! r c)]
+    [else (press-late! r c)
+          (finger-pressed! r 'pointer-move x y mods e)]))
+
+;; A finger's way, in pixels, as a scroll of what it pans: the content goes with the finger.
+(define (tell-pan! r p phase dx dy time)
+  (define to (scroll-target! r (pan-panner p) phase))
+  (define (along axis d) (if (memq axis (pan-axes p)) (/ (- d) wheel-step) 0))
+  (when (still-in r to)
+    (define b (element-absolute-bounds to))
+    (route! r to (make-wheel-event #:x (+ (rect-x b) (/ (rect-w b) 2)) #:y (+ (rect-y b) (/ (rect-h b) 2))
+                                   #:dx (along 'x dx) #:dy (along 'y dy) #:phase phase #:time time))))
+(define (pan-to! r x y time)
+  (define p (root-pan r))
+  (when p
+    (define before (car (pan-places p)))
+    (define places (pan-places p))
+    (set-root-pan! r (struct-copy pan p [places (cons (list time x y) (if (> (length places) 20) (take places 20) places))]))
+    (tell-pan! r p 'changed (- x (cadr before)) (- y (caddr before)) time)))
+(define (pan-lifted! r time)
+  (define p (root-pan r))
+  (when p
+    (tell-pan! r p 'ended 0 0 time)
+    (define-values (vx vy) (pan-speed (pan-places p) time))
+    (define-values (x y) (values (if (memq 'x (pan-axes p)) vx 0) (if (memq 'y (pan-axes p)) vy 0)))
+    (set-root-pan! r (and (still-in r (pan-panner p)) (> (max (abs x) (abs y)) moving-speed)
+                          (not (theme-axis (element-theme (pan-panner p)) 'reduced-motion?))
+                          (struct-copy pan p [id #f] [vx x] [vy y] [time time])))
+    ((root-request r))))
+(define pan-step 16)     ; ms
+(define (pan-due r) (let ([p (root-pan r)]) (and p (not (pan-id p)) (+ (pan-time p) pan-step))))
+(define (run-pan! r now)
+  (define due (pan-due r))
+  (when (and due (>= now due))
+    (define p (root-pan r))
+    (define ms (- now (pan-time p)))
+    (define-values (dx vx) (run-on (pan-vx p) ms))
+    (define-values (dy vy) (run-on (pan-vy p) ms))
+    (cond
+      [(and (still-in r (pan-panner p)) (> (max (abs vx) (abs vy)) moving-speed))
+       (set-root-pan! r (struct-copy pan p [vx vx] [vy vy] [time now]))
+       (tell-pan! r p 'momentum dx dy now)]
+      [else (stop-pan! r now)])))
+;; What runs on stops. -> whether anything did
+(define (stop-pan! r [now (current-inexact-milliseconds)])
+  (define p (root-pan r))
+  (cond [(and p (not (pan-id p)))
+         (set-root-pan! r #f)
+         (tell-pan! r p 'momentum-ended 0 0 now)
+         #t]
+        [else #f]))
+;; The fingers held long enough, by now.
+(define (press-due r)
+  (for/fold ([due #f]) ([c (in-hash-values (root-contacts r))] #:when (eq? (contact-kind c) 'waiting))
+    (define at (+ (event-time (contact-event c)) long-press))
+    (if due (min due at) at)))
+(define (long-presses! r now)
+  (for ([c (in-list (hash-values (root-contacts r)))]
+        #:when (and (eq? (contact-kind c) 'waiting) (>= now (+ (event-time (contact-event c)) long-press))))
+    (define target (still-in r (contact-element c)))
+    (define e (struct-copy pointer-event (contact-event c) [button 'right]))
+    (when target
+      (note-input! r #f)
+      (focus-pressed! r target)
+      (if (context-menu! r target (event-x e) (event-y e) e)
+          (let-go! r c)
+          (press-late! r c)))))
+
 ;; A scroll stays with what it began on until the next begins, momentum and all, whatever has come under the pointer since:
 ;; the end of it is for the element that heard the beginning. When that one is gone, what held it goes on.
 (define (scroll-target! r target phase)
@@ -1548,7 +1716,8 @@
 ;; source: the element it began in, or #f for one from elsewhere; given: its drag, or #f; at: (cons x y) in the surface,
 ;; or #f while it is elsewhere; target, action: what takes it there, and how; out?: the system has it.
 (struct dragging (source given data [actions #:mutable] [at #:mutable] [mods #:mutable] [target #:mutable] [action #:mutable]
-                         [out? #:mutable] [scroll-at #:mutable] [preview-at #:auto #:mutable]))
+                         [out? #:mutable] [scroll-at #:mutable] [preview-at #:auto #:mutable]
+                         [pointer #:auto #:mutable]))      ; the id of the one that drags, #f in a drag from elsewhere
 (define drag-start 5)            ; how far a press moves before it drags
 (define drag-scroll-edge 20)     ; how near its edge what scrolls does so under a drag
 (define drag-scroll-step 50)     ; ms from one step to the next
@@ -1561,11 +1730,14 @@
 (define (drop-target-of el) (or (property el 'drop) ((element-type-drop (element-type el)) el)))
 
 ;; The pointer did something: #t when it was a drag's.
-(define (drag-pointer! r type x y button mods)
+(define (drag-pointer! r type x y button mods e)
   (define d (root-dragging r))
-  (define p (root-press r))
+  (define id (and (pointer-event? e) (pointer-event-id e)))
+  (define c (and id (contact-with r id)))
+  (define p (and c (contact-drag-from c)))
   (cond
     [(and d (or (dragging-out? d) (not (dragging-source d)))) #f]      ; the system tells of it
+    [(and d id (not (eq? type 'pointer-leave)) (not (eqv? id (dragging-pointer d)))) #t]              ; another pointer than the one that drags
     [d (case type
          [(pointer-move)
           (unless (and (outside? r x y) (hand-out! r d)) (root-drag-over! r x y (dragging-data d) #:mods mods))
@@ -1575,16 +1747,16 @@
          [(wheel) #f]
          [else #t])]
     [(and p (eq? type 'pointer-move))
-     (define el (still-in r (vector-ref p 0)))
+     (define el (still-in r (contact-element c)))
      (cond
-       [(not (and el (eq? el (root-capture r)))) (set-root-press! r #f) #f]
-       [(> (max (abs (- x (vector-ref p 1))) (abs (- y (vector-ref p 2)))) drag-start)
-        (set-root-press! r #f)
-        (define-values (source given) (find-drag r el (vector-ref p 1) (vector-ref p 2)))
-        (cond [given (begin-drag! r source given x y mods) #t]
+       [(not el) (set-contact-drag-from! c #f) #f]
+       [(> (max (abs (- x (car p))) (abs (- y (cdr p)))) drag-start)
+        (set-contact-drag-from! c #f)
+        (define-values (source given) (find-drag r el (car p) (cdr p)))
+        (cond [given (begin-drag! r source given x y mods id) #t]
               [else #f])]
        [else #f])]
-    [else (when (memq type '(pointer-up pointer-down)) (set-root-press! r #f)) #f]))
+    [else (when (and c (memq type '(pointer-up pointer-down))) (set-contact-drag-from! c #f)) #f]))
 ;; Whether (x, y) is past the window, and over no popup of it that takes the pointer there.
 (define (outside? r x y)
   (not (or (and (<= 0 x) (< x (root-width r)) (<= 0 y) (< y (root-height r)))
@@ -1597,12 +1769,14 @@
                 (define d (and (element-enabled? a) (drag-of a (- x (rect-x b)) (- y (rect-y b)))))
                 (if d (values a d) (up (element-parent a)))])))
 
-(define (begin-drag! r source given x y mods)
+(define (begin-drag! r source given x y mods id)
   (define preview (drag-preview given))
   (hide-tooltip! r)
-  (release-capture! r)
+  (release-captures! r)
+  (set-root-contacts! r (hasheqv))
   (set-hover! r #f)
   (set-root-dragging! r (dragging source given (drag-dragged given) (drag-actions given) #f mods #f #f #f #f))
+  (set-dragging-pointer! (root-dragging r) id)
   (when preview
     (define d (root-dragging r))
     (set-dragging-preview-at! d (preview-place x y))
@@ -1863,7 +2037,11 @@
   (define o (findf (of-kind? 'modal) (root-overlays r)))
   (and o (overlay-element o)))
 
-(define (root-key! r type key #:mods [mods '()])
+;; unshifted: what the key types without Shift, which a shortcut written with Shift and a sign is heard by (keys.rkt)
+(define (root-key! r type key #:mods [mods '()] #:unshifted [unshifted #f])
+  (parameterize ([current-unshifted-key unshifted])
+    (dispatch-key! r type key mods)))
+(define (dispatch-key! r type key mods)
   (define e (make-key-event type key #:mods mods))
   (define f (let ([f (root-focused r)]) (and f (element-focusable? f) f)))
   (when (eq? type 'key-down)
@@ -1958,8 +2136,7 @@
     (note-damage! r el)
     (hash-remove! (element-data el) 'effect)      ; opened again, it arrives again
     ;; a press inside the popup ends with it; one elsewhere (a thumb held while a tooltip goes) goes on
-    (let ([cap (root-capture r)])
-      (when (and cap (or (eq? cap el) (memq el (element-ancestors cap)))) (release-capture! r)))
+    (release-captures! r (lambda (cap) (within? cap el)))
     (set-hover! r #f)
     (set-element-owner! el #f)
     (let ([at (element-datum el 'opened-at #f)]) (when at (remove-state! at 'menu)))
@@ -2058,7 +2235,8 @@
 ;; The time, in milliseconds, at which the root wants root-tick! called, or #f.
 (define (root-next-deadline r)
   (define p (root-tip-pending r))
-  (define drag (let ([d (root-dragging r)]) (and d (dragging-scroll-at d))))
+  (define drag (let ([ds (filter values (list (let ([d (root-dragging r)]) (and d (dragging-scroll-at d))) (press-due r) (pan-due r)))])
+                 (and (pair? ds) (apply min ds))))
   (for/fold ([d (if (and p drag) (min (vector-ref p 3) drag) (or drag (and p (vector-ref p 3))))]) ([w (in-hash-values (root-wakes r))]) (if d (min d (car w)) (car w))))
 ;; Calls (proc now) once, ms after `from`, unless el has left the tree by then. An element has one such call to come: a
 ;; later one takes its place, and a proc of #f takes it back. A proc that wants another asks again, from its now.
@@ -2070,6 +2248,8 @@
     (set-root-wakes! r (hash-remove (root-wakes r) el))
     (when (eq? (element-root-of el) r) ((cdr w) now)))
   (drag-scroll! r now)
+  (long-presses! r now)
+  (run-pan! r now)
   (define p (root-tip-pending r))
   (when (and p (>= now (vector-ref p 3)))
     (set-root-tip-pending! r #f)

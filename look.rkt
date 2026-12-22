@@ -9,7 +9,7 @@
 ;; sizes like 15 px the ink runs a few pixels below the font's extent, so every box leaves at least
 ;; `text-pad-y` below its text.
 (require racket/contract/base "font.rkt" "gfx.rkt" "theme.rkt"
-         "color.rkt" "text-layout.rkt")
+         "color.rkt" "text-layout.rkt" (only-in "geom.rkt" rect-x rect-w))
 (define dim/c (and/c real? (not/c negative?)))
 (provide
  (contract-out
@@ -21,6 +21,7 @@
   [fit-text (->* (string? real?) (font?) string?)]
   [label-layout (-> string? font? color/c text-layout?)]
   [draw-label! (-> gfx? string? real? real? font? color/c void?)]
+  [draw-label-mark! (-> gfx? string? exact-nonnegative-integer? real? real? font? color/c void?)]
   [label-layouts-made (-> exact-nonnegative-integer?)]
   [ink (-> symbol? any/c)]))
 
@@ -89,6 +90,13 @@
   (define l (label-layout s font color))
   (draw-text-layout! g l x (+ y (- (layout-line-baseline (plain-line font))
                                             (layout-line-baseline (car (text-layout-lines l)))))))
+
+;; The line under the letter at place i of s, where draw-label! drew s at (x, y): it is where the layout put the letter,
+;; which in joined or right-to-left text no width of a beginning of s gives.
+(define (draw-label-mark! g s i x y font color)
+  (define-values (w h) (text-size s font))
+  (for ([span (in-list (text-layout-selection (label-layout s font color) i (add1 i)))])
+    (fill-rect! g color (+ x (rect-x span)) (+ y h -2) (max 1 (rect-w span)) 1)))
 
 ;; s, or the longest beginning of it with "…" that fits in w, never drawn under a clip. The cut is
 ;; between two characters as the reader sees them (never inside an emoji or between a letter and its

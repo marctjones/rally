@@ -28,12 +28,13 @@
 ;;       element's #:keys (a menu bar's Left and Right)
 ;;   (menu-set-entries! m entries)   new entries for an open menu, in place: the same element, the
 ;;                                   highlight kept on the same position
+;;   (menu-show-mnemonics! m on?)     underlines the letters that run the items, here and in an open submenu
 ;;
 ;; Keys and pointer are the items primitive's menu profile: Up and Down over the enabled items,
 ;; wrapping; Home, End; a letter jumps (or runs the item it marks); Return, Space or a click runs;
 ;; Escape closes (the root's).
 (require racket/contract/base "../private/element.rkt" "../action.rkt" "../root.rkt" "../item-source.rkt" (only-in "../icon.rkt" icon-name?) (only-in "../keys.rkt" key-spec/c)
-         (only-in "../menu-bar.rkt" menu-entry? submenu menu-label-text menu-label-mnemonic menu-separator shortcut->string
+         (only-in "../menu-bar.rkt" menu-entry? submenu menu-label-text menu-label-mnemonic menu-label-mnemonic-index menu-separator shortcut->string
                   submenu* submenu*? submenu*-label submenu*-items submenu*-enabled?
                   menu-command*? menu-command*-label menu-command*-action menu-command*-enabled?
                   menu-command-shortcut menu-command*-icon menu-command-check)
@@ -61,6 +62,7 @@
           [menu-highlight (-> menu? (or/c #f exact-nonnegative-integer?))]
           [menu-open-submenu (-> menu? (or/c #f menu?))]
           [menu-close-submenu! (-> menu? void?)]
+          [menu-show-mnemonics! (-> menu? boolean? void?)]
           [menu-activate! (-> menu? exact-nonnegative-integer? void?)])
          menu-style-names menu-entry? submenu menu-separator menu-item? menu-item-label menu-item-enabled? menu-item-shortcut menu-item-action
          menu-item-check menu-item-icon)
@@ -103,6 +105,8 @@
                ;; a submenu that can open says so to assistive technology, and whether it is open
                #:popup (lambda (p) (and (submenu p) (submenu*-enabled? (submenu p))
                                         (if (eqv? (open-index) (car p)) 'open 'closed)))
+               #:mnemonic (lambda (p) (define label (cond [(command p) => menu-item-label] [(submenu p) => submenu*-label] [else #f]))
+                                      (and label (menu-label-mnemonic-index label)))
                ;; the mark of a check item is in the icon's place
                #:icon (lambda (p) (and (command p) (not (menu-item-check (command p))) (menu-item-icon (command p))))
                #:separator? (lambda (p) (eq? (cdr p) menu-separator))))
@@ -159,6 +163,7 @@
                   #:keys given
                   #:back (lambda () (menu-close-submenu! el))))
      (hash-set! (element-data child) 'menu-parent el)
+     (set-property! child 'show-mnemonics (property el 'show-mnemonics))
      (hash-set! (element-data el) 'menu-sub (cons i child))
      (invalidate! el '(accessibility))
      (define b (element-absolute-bounds el)) (define row (list-view-row-rect el i))
@@ -332,6 +337,11 @@
       (define still (submenu-at el (car open)))
       (if still (menu-set-entries! (cdr open) (submenu*-items still)) (menu-close-submenu! el))))
   (void))
+
+(define (menu-show-mnemonics! el on?)
+  (set-property! el 'show-mnemonics on?)
+  (define sub (menu-open-submenu el))
+  (when sub (menu-show-mnemonics! sub on?)))
 
 (define (menu? v)
   (and (list-view? v) (eq? (list-view-role v) 'menu) (hash-has-key? (element-data v) 'menu-entries)))

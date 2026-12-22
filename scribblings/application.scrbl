@@ -131,9 +131,11 @@ A title, file or @racket[#:can-close?] that is given is used in place of the doc
 @deftogether[(@defproc[(document-title [document document?]) signal?]{}
               @defproc[(document-path [document document?]) signal?]{}
               @defproc[(document-unsaved [document document?]) signal?]{}
-              @defproc[(document-kept [document document?]) signal?]{})]{Signals: the file's name, or ``Untitled''; its path, or
-@racket[#f]; whether there is something to save; and when a copy of unsaved work was last kept, in seconds as
-@racket[current-seconds] counts them, or @racket[#f] when there is none.}
+              @defproc[(document-kept [document document?]) signal?]{}
+              @defproc[(document-not-kept [document document?]) signal?]{})]{Signals: the file's name, or ``Untitled''; its path, or
+@racket[#f]; whether there is something to save; when a copy of unsaved work was last kept, in seconds as
+@racket[current-seconds] counts them, or @racket[#f] when there is none; and why the last try to keep one
+failed, a string, or @racket[#f]. A program shows that one, since a crash would lose the work.}
 @defproc[(document-menu [document document?]) list?]{New, Open, Open Recent, Save, Save As and Close, for a File menu.}
 @defproc[(document-action [document document?] [id (or/c 'new 'open 'save 'save-as 'close)]) action?]{One of them.}
 

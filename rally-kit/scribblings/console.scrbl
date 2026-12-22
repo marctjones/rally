@@ -3,6 +3,7 @@
           (for-label racket/base racket/contract/base rally rally/draw rally/editor rally/element rally/rally-kit/main))
 
 @title{A console}
+@declare-exporting[rally/rally-kit/main]
 
 What a program prints and what a person types to it, in one text: an interactions window, a shell or a log. What it shows is a
 @deftech{transcript}. The program makes the transcript and keeps it, so it can be printed to before the console is on screen
@@ -53,6 +54,7 @@ does not know of:
 @defproc[(transcript? [v any/c]) boolean?]{Whether @racket[v] is a transcript.}
 
 @section{Printing}
+@declare-exporting[rally/rally-kit/main]
 
 All of these may be used from any thread. They do not wait: what they print is gathered, and shown as one change when the
 interface's thread comes to it. A program that prints faster than that loses only lines that the limit would drop.
@@ -73,6 +75,7 @@ the transcript's @racket[#:show] has it, on lines of its own. @racket[#:show] is
 otherwise: a @racket[picture?] as an image, void not at all, and anything else as @racket[print] has it.}
 
 @section{What was entered}
+@declare-exporting[rally/rally-kit/main]
 
 @defproc[(transcript-input [t transcript?]) input-port?]{A port that gives what is entered, each with a line break after it, when
 the transcript has no @racket[#:on-enter]. A thread that evaluates can @racket[read] expressions from it, and what it evaluates
