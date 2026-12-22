@@ -88,6 +88,29 @@ where the application makes it go; @racket[#:action] gives it another button.}
 @racket[#:on-go] with it, but for the last, which is where the person is. @racket[#:label] gives a place's words. Of more than
 @racket[#:most] places the first and the last ones show, and the others are in a menu between them.}
 
+@section{Pages}
+
+@constructor-entry[(rally/rally-kit/nav-sidebar nav-sidebar) ([pages (listof tab?)])
+                   element?]{The sections of a window in a list at one side, and the chosen one's page beside it, with a divider
+that can be moved. The pages are @racket[tab]s, as for @racket[tabs]. A page is made the first time it is shown and then kept.
+@racket[#:selection] is the index of the one shown, and @racket[#:sidebar-width] how wide the list is at first.
+
+@racketblock[
+(nav-sidebar (list (tab "General" (lambda () (general-page)) #:icon 'settings)
+                   (tab "Accounts" (lambda () (accounts-page)))))]}
+
+@constructor-entry[(rally/rally-kit/pager pager) ([pages (listof (or/c element? (-> element?)))])
+                   element?]{Pages shown one at a time, with a button back, one forward and a dot for each. The dots are a radio
+group, and Page Up and Page Down turn the page too. A screen reader hears which page of how many.}
+
+@constructor-entry[(rally/rally-kit/wizard wizard) ([steps (listof wizard-step?)])
+                   element?]{A task done one step at a time. Next waits until the step shown is complete, and on the last step it is
+Finish, which calls @racket[#:on-finish]. With @racket[#:on-cancel] there is a Cancel button. Steps are kept, so Back finds what
+was entered, and Back and Next put the focus in the step they show. @racket[#:selection] is the index of the step shown.}
+@deftogether[(@defproc[(wizard-step [title string?] [make (-> element?)] [#:complete? complete? (or/c boolean? signal?) #t]) wizard-step?]
+              @defproc[(wizard-step? [v any/c]) boolean?])]{One step of a @racket[wizard]: its title, what makes its page, and
+whether what it asks for has been given.}
+
 @section{The kit's words}
 
 @defparam[current-kit-words words kit-words/c]{The words to say in place of the English ones, as @racket[current-words] is for
