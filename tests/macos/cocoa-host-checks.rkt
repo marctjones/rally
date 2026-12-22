@@ -9,12 +9,13 @@
          "../../controls/simple.rkt" "../../controls/toolbar.rkt" "../../elements/text-field.rkt" "../../elements/slider.rkt" "../../elements/progress.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-ask-choice! native-window-handle native-window-frame-times open-windows)
-         "../host-contract.rkt" "../../host/native/backend.rkt")
+         "../on-screen.rkt" "../host-contract.rkt" "../../host/native/backend.rkt")
 
 (define cocoa (build-path (let-values ([(d n _) (split-path (variable-reference->module-source (#%variable-reference)))]) d)
                           'up 'up "host" "cocoa"))
 (define (from file name) (dynamic-require (build-path cocoa file) name))
 
+(unless (on-screen? "the Cocoa host's checks") (exit 0))
 (check-eq? (current-host) 'cocoa "RALLY_HOST=cocoa selects the Cocoa host")
 
 (define _NSPoint (from "ffi.rkt" '_NSPoint))

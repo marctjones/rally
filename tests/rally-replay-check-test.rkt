@@ -14,6 +14,7 @@
     "rally-display-list-test.rkt"   ; counts painter runs
     "rally-boundary-test.rkt"       ; counts painter runs
     "rally-layering-test.rkt"       ; reads sources, draws nothing
+    "rally-packaging-test.rkt"      ; packages a program, draws nothing here
     "rally-skip-test.rkt"))         ; runs raco test itself
 
 (define suites
