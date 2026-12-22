@@ -123,7 +123,8 @@
   #:child-boundaries? #t
   #:properties (append look-properties
                   (properties [orientation 'horizontal measure #:contract (or/c 'horizontal 'vertical)] [position 240 measure paint accessibility #:contract (>=/c 0)]
-                         [min 0 measure #:contract (>=/c 0)] [max +inf.0 measure #:contract (>=/c 0)] [on-change #f #:contract (callback/c 1)]))
+                         [min 0 measure #:contract (>=/c 0)] [max +inf.0 measure #:contract (>=/c 0)] 
+                         [on-change #f #:contract (or/c #f (takes/c (-> real? any)))]))
   #:intrinsic (lambda (el)
                 (define kids (element-children el))
                 (define ss (map intrinsic-size kids))

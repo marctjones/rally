@@ -45,9 +45,9 @@
 
 (define-element canvas
   #:properties (append look-properties
-                  (properties [draw #f paint #:incomparable #:contract (or/c #f (procedure-arity-includes/c 4))]
-                              [on-pointer #f #:contract (or/c #f (procedure-arity-includes/c 1))]
-                              [on-key #f #:contract (or/c #f (procedure-arity-includes/c 1))]
+                  (properties [draw #f paint #:incomparable #:contract (or/c #f (takes/c (-> gfx? real? real? hash? any)))]
+                              [on-pointer #f #:contract (or/c #f (takes/c (-> event? any)))]
+                              [on-key #f #:contract (or/c #f (takes/c (-> key-event? any)))]
                               [focus-ring? #t paint #:contract boolean?]))
   #:content 'draw
   #:intrinsic (lambda (el) (size 16 16))

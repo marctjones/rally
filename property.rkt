@@ -16,26 +16,38 @@
 ;; constructor checks each keyword against it and blames the caller), and whether two of its values
 ;; can be compared with equal? (a painter cannot: it always counts as changed, rally #146). An "attached" property, such as
 ;; a grid cell, is an ordinary one set on a child and read by its parent.
-(require racket/contract/base)
+;;
+;; It also says what the manual does (rally #34): required?, that a constructor must be given it, and default-source,
+;; the expression its default was written as, a datum, or #f when that is not known.
+(require racket/contract/base (for-syntax racket/base))
 (define affect/c (or/c 'measure 'arrange 'paint 'accessibility 'style))
 ;; property-spec checks its fields where it is made (#:guard); its accessors check what they are given,
 ;; so no contract is wrapped around them: every read of a property goes through one.
 (provide
  (struct-out property-spec)
+ takes/c
  (contract-out
   [make-property-spec (->* (symbol? any/c) (#:inherits? boolean? #:affects (listof affect/c) #:contract flat-contract?
-                                               #:comparable? boolean?)
+                                               #:comparable? boolean? #:required? boolean? #:default-source any/c)
                            property-spec?)]
   [property-spec-affects-layout? (-> property-spec? boolean?)]
   [property-accepts? (-> property-spec? any/c boolean?)]
   [property-same? (-> property-spec? any/c any/c boolean?)]))
 
-(struct property-spec (name default inherits? affects contract comparable?) #:transparent
-  #:guard (struct-guard/c symbol? any/c boolean? (listof affect/c) flat-contract? boolean?))
+(struct property-spec (name default inherits? affects contract comparable? required? default-source) #:transparent
+  #:guard (struct-guard/c symbol? any/c boolean? (listof affect/c) flat-contract? boolean? boolean? any/c))
 
 (define (make-property-spec name default #:inherits? [inherits? #f] #:affects [affects '(paint)] #:contract [c any/c]
-                            #:comparable? [comparable? #t])
-  (property-spec name default inherits? affects c comparable?))
+                            #:comparable? [comparable? #t] #:required? [required? #f] #:default-source [source #f])
+  (property-spec name default inherits? affects c comparable? required? source))
+
+;; (takes/c (-> argument ... result)): a flat contract on a callback. It checks that a procedure takes that many arguments,
+;; which is all that can be told of it unwrapped, and its name, in an error and in the manual, says what they are.
+(define-syntax (takes/c stx)
+  (syntax-case stx ()
+    [(_ (arrow argument ... result))
+     #`(flat-named-contract '(arrow argument ... result)
+                            (lambda (v) (and (procedure? v) (procedure-arity-includes? v #,(length (syntax->list #'(argument ...)))))))]))
 
 ;; Whether v meets p's contract.
 (define (property-accepts? p v) (and ((flat-contract-predicate (property-spec-contract p)) v) #t))

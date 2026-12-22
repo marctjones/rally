@@ -43,6 +43,7 @@
 ;; Process-wide.
 ;;   (start!)  (event-evt) -> evt  (pump!) -> (listof host-event)
 ;;   (clipboard-text) -> string or #f    (set-clipboard-text! s)
+;;   (request-clipboard-text! on-text)   the same, without waiting: a paste uses it
 ;;   (choose-file! h mode title directory name filters multiple? token)
 ;;       an open or save dialog that does not block: mode 'open or 'save; title, directory, name
 ;;       strings or #f; filters (listof (list label (listof glob))), e.g. '(("Markdown" ("*.md")));
@@ -111,7 +112,9 @@
                  clipboard-text set-clipboard-text! appearance choose-file! ask-choice!
                  ;; appended (positional): full screen and displays
                  screens window-set-fullscreen!
-                 window-set-cursor!))
+                 window-set-cursor!
+                 ;; (request-clipboard-text! on-text): calls on-text once, at once or later from a pump
+                 request-clipboard-text!))
 
 (provide
  (contract-out
@@ -159,4 +162,5 @@
                       (or/c #f string?) any/c any)]
      [screens (-> (listof host-screen?))]
      [window-set-fullscreen! (-> any/c (or/c #f exact-nonnegative-integer?) any)]
-     [window-set-cursor! (-> any/c cursor/c any)])]))
+     [window-set-cursor! (-> any/c cursor/c any)]
+     [request-clipboard-text! (-> (-> (or/c #f string?) any) any)])]))
