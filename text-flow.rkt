@@ -65,7 +65,8 @@
 (define piece-size 1000)
 (define cut-size 10000)
 
-;; runs memoises what one flow has worked out: a start -> its piece, a range -> its decorations.
+;; runs memoises what one flow has worked out: a start -> its piece, a range -> its decorations,
+;; a source's index -> what it was asked and answered.
 (struct text-flow (text shaper theme font ink width sources spacing cache view-size pieces ranges base))
 ;; Layouts by what was laid out, kept from one flow to the next: an edit makes a new flow, and nearly every piece of
 ;; it is laid out already. Two generations, so what was not used lately goes.
@@ -106,8 +107,23 @@
   (define (inside? d) (<= (decoration-to d) (text-length (text-flow-text f))))
   (hash-ref! (text-flow-ranges f) (cons from to)
              (lambda ()
-               (append* (for/list ([s (in-list (text-flow-sources f))])
-                          (if (decoration-set? s) (filter inside? (decorations-in s from to)) (s (text-flow-text f) from to)))))))
+               (append* (for/list ([s (in-list (text-flow-sources f))] [i (in-naturals)])
+                          (if (decoration-set? s) (filter inside? (decorations-in s from to)) (answer-of f s i from to)))))))
+;; What source i, a procedure, says of [from, to]. A flow asks about many small ranges close to one another, and an
+;; answer may cost the reading of a whole line, so a source is asked about blocks of block-size characters, once
+;; each, and a range inside one that was asked about is answered from that.
+(define block-size 1024)
+(define (answer-of f s i from to)
+  (define asked (hash-ref (text-flow-ranges f) i '()))
+  (define known (findf (lambda (a) (<= (vector-ref a 0) from to (vector-ref a 1))) asked))
+  (define answer
+    (or known
+        (let* ([a (* block-size (quotient from block-size))]
+               [b (min (text-length (text-flow-text f)) (* block-size (add1 (quotient to block-size))))]
+               [new (vector a b (s (text-flow-text f) a b))])
+          (hash-set! (text-flow-ranges f) i (cons new asked))
+          new)))
+  (for/list ([d (in-list (vector-ref answer 2))] #:when (and (<= (decoration-from d) to) (>= (decoration-to d) from))) d))
 
 ;; The ranges not shown as they are that meet [from, to]: a sorted list of disjoint (vector from to spec). Where two
 ;; overlap, the one that starts first is shown, the longer of two that start together, and the rest of the other is

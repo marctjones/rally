@@ -56,6 +56,8 @@
 ;; Sorts and merges; the main range is the one the given main one ends up in.
 (define (make-selection ranges [main 0])
   (when (null? ranges) (raise-argument-error 'make-selection "a non-empty list of ranges" ranges))
+  (unless (and (exact-nonnegative-integer? main) (< main (length ranges)))
+    (raise-argument-error 'make-selection "an index of a range" main))
   (define main-r (list-ref ranges main))
   (define sorted (sort (map (lambda (r i) (cons r (= i main))) ranges (range (length ranges)))
                        < #:key (lambda (p) (sel-range-from (car p)))))

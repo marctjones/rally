@@ -202,9 +202,9 @@ selections, properties and decorations, is mapped through each change in turn.
 A change set for a document of @racket[len] characters. Each spec is @racket[(list from to string)], in
 the coordinates of the old document, and replaces the characters from @racket[from] to @racket[to]
 with @racket[string]. The specs may be in any order but must not overlap, and must lie inside the
-document. Two may touch. Several insertions at one place keep their order, and an insertion at the
-start of a replaced range must come before that replacement in the list. Otherwise this raises
-@racket[exn:fail:contract].}
+document. Two may touch. Several insertions at one place keep their order, and come before a
+replacement that starts there. Raises @racket[exn:fail:contract] for specs that overlap or lie outside the
+document.}
 @defproc[(changes-single [len exact-nonnegative-integer?] [from exact-nonnegative-integer?]
                          [to exact-nonnegative-integer?] [ins string?]) changes?]{
 A change set with one replacement: @racket[(changes len (list (list from to ins)))].}
@@ -479,7 +479,7 @@ join typing into one undo step. Without it no step joins the one before.}
 A transaction for the state @racket[s]. @racket[changes] is a change set for the document of
 @racket[s], or a list of @racket[(list from to string)] ranges in it, which @racket[changes] turns
 into one. @racket[selection] is the selection after, or @racket[#f] to map the old one through the
-change. It must be inside the new document. Raises @racket[exn:fail:contract] when the change set is
+change. It must be inside the new document. Of two @racket[annotations] of one type the later wins. Raises @racket[exn:fail:contract] when the change set is
 for a document of another length.}
 @defproc[(transaction? [v any/c]) boolean?]{Whether @racket[v] is a transaction.}
 @deftogether[(@defproc[(transaction-start [tr transaction?]) editor-state?]
@@ -933,13 +933,12 @@ undo step, and undo restores every range as it was. @racket[(f range index)] giv
 range, as for @racket[multi-edit]. The annotations are the given ones: add a user event, and a time for
 grouping typing.}
 @defproc[(multi-insert-transaction [s editor-state?] [what (or/c string? (listof string?))]
-                                   [#:annotations annotations (or/c (listof (cons/c annotation-type? any/c)) #f) #f])
+                                   [#:annotations annotations (listof (cons/c annotation-type? any/c)) '()])
          transaction?]{
 Typing: every range replaced by @racket[what], or, when @racket[what] is a list with one string per
 range, by its own string, as when pasting as many pieces as there are carets. Raises
-@racket[exn:fail:contract] for any other list. When @racket[annotations] is @racket[#f] the only
-annotation is the user event @racket['typing]. When it is a list it replaces that annotation, so it
-should include a user event if one is wanted.}
+@racket[exn:fail:contract] for any other list. The transaction has @racket[annotations], and the user event
+@racket['typing] unless they have a user event of their own.}
 
 @subsection{Every match}
 
@@ -1009,8 +1008,8 @@ An edit of the characters from @racket[start] to @racket[end] of the old text, w
 A patch from @racket[edits], which may be in any order. It sorts them by start and then by end, keeping
 the order of edits that begin and end at the same place. It merges insertions at one point into a
 single insertion with their texts joined in that order, and drops an edit that changes nothing, which is
-one whose old characters in @racket[text] are already the new text. Raises an exception when two edits
-overlap.}
+one whose old characters in @racket[text] are already the new text. Raises @racket[exn:fail:contract] when two
+edits overlap, or when one is not inside @racket[text].}
 @defproc[(apply-edits [text string?] [edits (listof edit?)]) string?]{
 The new string. @racket[edits] must be a patch: sorted, without overlap, with offsets into
 @racket[text]. This is not checked, so give it a result of @racket[normalize-edits].}
@@ -1019,10 +1018,9 @@ The new string. @racket[edits] must be a patch: sorted, without overlap, with of
 Where the position @racket[pos] of the old text lands in the new one, for a patch @racket[edits]. A
 position before an edit stays, one after it moves by the difference in length. An insertion exactly at
 @racket[pos] puts it after the new text with the bias @racket['after] and before it with
-@racket['before]. A position inside a replaced range, or at its start, goes after the new text with
-@racket['after] and to its start with @racket['before]. A position at the end of a replaced range
-always goes after the new text, whatever the bias. This differs from @racket[changes-map-pos], which
-sends it to the start of the new text with the side @racket['before].}
+@racket['before]. A position inside a replaced range, or at either edge of it, goes after the new text with
+@racket['after] and to its start with @racket['before]. Edits that touch count as one. This is what
+@racket[changes-map-pos] gives for the same edits, but there the side is @racket['before] unless you say otherwise.}
 
 @examples[#:eval ev
 (define old "Hello world")

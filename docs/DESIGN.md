@@ -295,7 +295,21 @@ above it (a label takes its button's look). So a painter may read its element's 
 style, and its ancestors' properties, states and style; when anything else it reads changes (an ancestor's data,
 a model, a box), the element must be marked for paint. A layout
 that ran re-records its own element without making the elements inside it draw again. A text layout's drawing,
-which goes past `gfx` straight onto the image, is one operation of the list. `tests/rally-replay-check-test.rkt`
+which goes past `gfx` straight onto the image, is one operation of the list.
+
+An element that draws many parts that change apart may ask to be damaged by difference (`#:damage-differences?`,
+#183). Marked for paint, it damages nothing at once. When the frame's layout is done the root runs its painter,
+compares the list with the kept one, which is what is on screen, and damages where the two differ
+(`private/display-difference.rkt`). Two clips that are alike are compared by what is in them, and an operation that
+does not say where it draws counts as all of its clip, so the painter gives each part a clip of its own; a replay
+passes over the clips that lie outside the damage. The text view draws its rows so: a key repaints its row, a moved
+caret two slivers. The rows are not elements, so the element tree, hit testing and accessibility do not see them.
+An element that is hidden keeps no list, since something else is then on screen in its place. A move is still damage
+where the element was and where it is. Damaged rectangles that touch are joined only when that adds little: a scroll
+thumb's strip beside a row stays apart.
+
+`tests/rally-damage-difference-test.rkt` compares the window with one painted whole after each kind of change, and
+`tests/rally-replay-check-test.rkt`
 runs the other headless suites and, after every paint, compares each list kept in the window with what its painter
 draws at that moment, so a control that changes what it draws and marks nothing fails there. The recorder
 is the second implementation of the `gfx` interface (`(submod "gfx.rkt" recording)`: `recording-gfx`, `recorded`,
@@ -312,6 +326,8 @@ keys are pure functions over that data, so they are right in any script and agre
 - A layout is drawn by the shaper that measured it, straight onto the image. `racket/draw`'s own text drawing picks
   other fallback fonts and does not say where its glyphs went. So a layout draws on images only for now (#165), and
   a recording `gfx` (#134) must record it as an operation of its own.
+- A flow asks a decoration source that is a procedure about blocks of 1,024 characters, once each, and answers the
+  smaller ranges it needs from them: a source may read a whole line to answer, and a long line is asked about often.
 - Grapheme boundaries come from `rally-text` everywhere, not from Pango, whose rules differ in Indic scripts: the
   pure models and the drawn caret stop at the same places. A ligature's width is shared among its characters.
 - A position where two directions meet, or where a line wraps, has two places. The view holds which, its *affinity*;

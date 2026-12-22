@@ -118,3 +118,11 @@
   (check-true (< (- 200000 start end) 10000) "all but the chunks around the edit")
   (check-equal? (changes-replacements (changes-between big edited)) '((100000 100000 "b")))
   (check-true (changes-empty? (changes-between big big))))
+
+(test-case "an insertion at the start of a replaced range may be listed after it; a bad side raises (#161)"
+  (define c (changes 6 '((2 4 "R") (2 2 "I") (4 4 "E"))))
+  (check-equal? c (changes 6 '((2 2 "I") (2 4 "R") (4 4 "E"))))
+  (check-equal? (text->string (changes-apply c (string->text "abcdef"))) "abIREef")
+  (check-exn #rx"overlap" (lambda () (changes 6 '((2 4 "a") (3 5 "b")))))
+  (check-exn #rx"changes: contract violation" (lambda () (changes 6 '((2 4)))))
+  (check-exn #rx"changes-map-pos: contract violation" (lambda () (changes-map-pos c 1 #:side 'left))))

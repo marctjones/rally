@@ -264,3 +264,11 @@
         (define u (apply-transaction s2 (undo-transaction s2)))
         (check-equal? (editor-state-string u) str)
         (check-equal? (editor-state-selection u) sel)))))
+
+(test-case "typing keeps its user event beside other annotations, unless they have one (#161)"
+  (define s (make-editor-state "abc"))
+  (define (event anns) (transaction-annotation (multi-insert-transaction s "x" #:annotations anns) user-event-annotation 'none))
+  (check-equal? (event '()) 'typing)
+  (check-equal? (event (list (cons time-annotation 5))) 'typing)
+  (check-equal? (transaction-annotation (multi-insert-transaction s "x" #:annotations (list (cons time-annotation 5))) time-annotation) 5)
+  (check-equal? (event (list (cons user-event-annotation 'paste))) 'paste))

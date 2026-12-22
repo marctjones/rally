@@ -146,15 +146,17 @@
   (make-transaction s #:changes cs #:selection sel #:effects effects #:annotations anns))
 
 ;; Typing: every range replaced by str, or by its own string when given a list with one per range
-;; (pasting as many pieces as there are carets). The user event is 'typing unless annotations say.
-(define (multi-insert-transaction s what #:annotations [anns #f])
+;; (pasting as many pieces as there are carets). The user event is 'typing unless the
+;; annotations have one.
+(define (multi-insert-transaction s what #:annotations [anns '()])
   (define n (selection-count (editor-state-selection s)))
   (define strs (cond [(string? what) (make-list n what)]
                      [(and (list? what) (= (length what) n) (andmap string? what)) what]
                      [else (raise-arguments-error 'multi-insert-transaction
                                                   "needs a string or one string per range" "ranges" n "given" what)]))
   (multi-transaction s (lambda (r i) (range-edit (sel-range-from r) (sel-range-to r) (list-ref strs i)))
-                     #:annotations (or anns (list (cons user-event-annotation 'typing)))))
+                     ;; a later annotation wins
+                     #:annotations (cons (cons user-event-annotation 'typing) anns)))
 
 ;; ---- every match ----------------------------------------------------------------------------------
 

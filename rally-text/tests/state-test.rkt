@@ -168,3 +168,12 @@
                            expected-widgets)
              (check-equal? (editor-state-string st2) (apply-specs (editor-state-string st) reps))
              (loop st2 (hash-set strings (history-current (state-history st2)) (editor-state-string st2)) (add1 step))]))))))
+
+(test-case "an error names the function that was called (#161)"
+  (define s (make-editor-state "abc"))
+  (check-exn #rx"^make-editor-state:" (lambda () (make-editor-state "" #:extensions '(no))))
+  (check-exn #rx"^state-reconfigure:" (lambda () (state-reconfigure s '(no))))
+  (check-exn #rx"^state-history:" (lambda () (state-history s)))
+  (check-exn #rx"^undo-transaction:" (lambda () (undo-transaction s)))
+  (check-exn #rx"^redo-transaction:" (lambda () (redo-transaction s)))
+  (check-exn #rx"^history-boundary-transaction:" (lambda () (history-boundary-transaction s))))
