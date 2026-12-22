@@ -61,7 +61,10 @@
                        least                    ; the smallest content it was opened with, a pair
                        [wanted #:mutable]      ; the size to get once it is neither maximized nor full screen, a pair, or #f
                        [secure #:auto #:mutable])   ; (cons focused secure?) as the backend was last told, or #f: not secure
-  #:auto-value #f)
+  #:auto-value #f
+  ;; what a program holds as its window (host/window.rkt's window?): opaque, and it prints as one
+  #:property prop:custom-write
+  (lambda (nw out mode) (fprintf out "#<window: ~s~a>" (native-window-title nw) (if (native-window-closed? nw) " closed" ""))))
 ;; A popup of the backend's: its handle, what it was last placed by, its size and its frame bitmap.
 (struct shown (handle [asked #:mutable] [bitmap #:mutable]))
 
@@ -81,6 +84,7 @@
   [native-window-placement (-> native-window? placement?)]
   [native-window-to-front! (-> native-window? void?)]
   [native-window? (-> any/c boolean?)]
+  [native-window-closed? (-> native-window? boolean?)]
   [set-event-wrapper! (-> (-> (-> any) any) void?)]
   [native-window-root (-> native-window? root?)]
   [native-window-title (-> native-window? string?)]
