@@ -319,14 +319,16 @@
          (hash-ref! (element-data el) 'extents
                   (lambda ()
                     (define font (look-ref (element-look el) 'font))
+                    ;; a tab has room for its label in the font of the selected one too, so that choosing one moves no other
+                    (define chosen (look-ref (element-look el 'selected) 'font font))
+                    (define (label-w s) (let-values ([(w h) (text-size s font)] [(cw ch) (text-size s chosen)]) (max w cw)))
                     (define h? (horizontal? el))
                     (for/fold ([at (if h? 4 (if (menu? el) menu-pad 0))] [acc '()] #:result (list->vector (reverse acc)))
                               ([i (in-range (rows-count rs))])
                       (define it (source-row-item (rows-ref rs i)))
                       (define e
                         (cond [(source-separator? (src el) it) sep-h]
-                              [h? (let-values ([(tw th) (text-size (source-label (src el) it) font)])
-                                    (+ (* 2 tab-pad) (exact-ceiling tw) (if (source-icon (src el) it) (+ icon-size gap) 0)))]
+                              [h? (+ (* 2 tab-pad) (exact-ceiling (label-w (source-label (src el) it))) (if (source-icon (src el) it) (+ icon-size gap) 0))]
                               [else (row-h el)]))
                       (values (+ at e) (cons (cons at e) acc))))))))
 

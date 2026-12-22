@@ -50,7 +50,6 @@
                      [write (-> clip? any)]
                      [forms (-> (-> (listof form/c) any) any)])]
   [memory-clipboard (->* () ((or/c #f string? clip?)) clipboard?)]
-  [text-clipboard (-> (-> string? any) (-> (-> (or/c #f string?) any) any) clipboard?)]
   [set-system-clipboard! (-> clipboard? void?)]
   [set-clipboard! (-> clip? any)]
   [request-clipboard (-> (listof form/c) on-answer/c any)]
@@ -107,16 +106,6 @@
   (clipboard (lambda (wanted on-answer) (call-with-values (lambda () (clip-first held wanted)) on-answer))
              (lambda (c) (set! held c))
              (lambda (on-forms) (on-forms (clip-forms held)))))
-
-;; A system's clipboard that a host reaches for plain text only: write! takes a string, and (request! on-text) calls
-;; on-text with the string or #f, at once or later. A clip without text is not written.
-(define (text-clipboard write! request!)
-  (clipboard (lambda (wanted on-answer)
-               (if (memq 'text wanted)
-                   (request! (lambda (s) (if s (on-answer 'text s) (on-answer #f #f))))
-                   (on-answer #f #f)))
-             (lambda (c) (define s (clip-ref c 'text)) (when s (write! s)))
-             (lambda (on-forms) (request! (lambda (s) (on-forms (if s '(text) '())))))))
 
 (define system-clipboard (memory-clipboard))
 (define (set-system-clipboard! c) (set! system-clipboard c))

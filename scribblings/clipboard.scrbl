@@ -67,5 +67,5 @@ and answers at once, for a program or a test that wants its own. The headless ho
 @defparam[current-clipboard c clipboard?]{The clipboard in use. At first it is the system's in a program with a window,
 and one in memory in a program without, such as a headless test.}
 
-Which forms reach other programs depends on the host. On macOS all of them do; a picture is copied as PNG and read from
-PNG or TIFF. On Windows and Linux only plain text does so far, and a clip without text is not copied there.
+All the forms reach other programs, on every system. A picture is copied as PNG, and on Windows as a bitmap on white too, for
+the programs that know only that; it is read from PNG, or from TIFF on macOS, a bitmap on Windows and JPEG, BMP or GIF on Linux.

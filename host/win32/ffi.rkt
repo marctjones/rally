@@ -135,7 +135,7 @@
 (define ATTR_TARGET_CONVERTED 1) (define ATTR_TARGET_NOTCONVERTED 3)
 (define CFS_POINT 2) (define CFS_EXCLUDE #x80) (define IACE_DEFAULT #x10)
 (define ISC_SHOWUICOMPOSITIONWINDOW #x80000000)
-(define CF_UNICODETEXT 13) (define GMEM_MOVEABLE 2)
+(define CF_UNICODETEXT 13) (define CF_DIB 8) (define CF_HDROP 15) (define GMEM_MOVEABLE 2)
 (define MF_STRING 0) (define MF_GRAYED 1) (define MF_CHECKED 8) (define MF_POPUP #x10)
 (define MF_SEPARATOR #x800) (define MF_BYPOSITION #x400)
 (define MIIM_BITMAP #x80)
@@ -239,6 +239,11 @@
 (define-user32 EmptyClipboard (_wfun -> _BOOL))
 (define-user32 GetClipboardData (_wfun _UINT -> _HANDLE))
 (define-user32 SetClipboardData (_wfun _UINT _HANDLE -> _HANDLE))
+(define-user32 IsClipboardFormatAvailable (_wfun _UINT -> _BOOL))
+(define-user32 EnumClipboardFormats (_wfun _UINT -> _UINT))
+(define-user32 RegisterClipboardFormatW (_wfun _LPCWSTR -> _UINT))
+(define-user32 GetClipboardFormatNameW (_wfun _UINT _pointer _int -> _int))
+(define-shell32 DragQueryFileW (_wfun _HANDLE _UINT _pointer _UINT -> _UINT))
 (define-user32 MessageBoxW (_wfun #:blocking? #t _HWND _pointer _pointer _UINT -> _int))
 
 ;; ---- gdi32 ------------------------------------------------------------------------------------------
@@ -259,6 +264,7 @@
 (define-kernel32 GetProcessHandleCount (_wfun _HANDLE (n : (_ptr o _DWORD atomic-interior)) -> (ok : _BOOL) -> (and (not (zero? ok)) n)))
 (define-kernel32 GlobalAlloc (_wfun _UINT _size -> _HGLOBAL))
 (define-kernel32 GlobalFree (_wfun _HGLOBAL -> _HGLOBAL))
+(define-kernel32 GlobalSize (_wfun _HGLOBAL -> _size))
 (define-kernel32 GlobalLock (_wfun _HGLOBAL -> _pointer))
 (define-kernel32 GlobalUnlock (_wfun _HGLOBAL -> _BOOL))
 (define-kernel32 CreateActCtxW (_fun #:save-errno 'windows _ACTCTXW-pointer -> _HANDLE))
