@@ -70,7 +70,9 @@
          (values n (resolve-font t n (theme-value t (property el n))))))
      (define look (kept-look el #f t #f #f make))
      (define spec (hash-ref (element-style-map el) 'transition #f))   ; the style's to say: no property of an element
-     (if spec (moving el #f (hash-set look 'transition spec) reader) look)]))
+     (define shown (if spec (moving el #f (hash-set look 'transition spec) reader) look))
+     ;; the root lays glass in place of the background (root.rkt)
+     (if (element-datum el 'glass #f) (hash-set shown 'background #f) shown)]))
 (define (moving el part look reader)
   (if (hash-ref look 'transition #f) (moving-look el part look #:draws reader) look))
 
