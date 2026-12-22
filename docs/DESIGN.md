@@ -308,6 +308,13 @@ An element that is hidden keeps no list, since something else is then on screen 
 where the element was and where it is. Damaged rectangles that touch are joined only when that adds little: a scroll
 thumb's strip beside a row stays apart.
 
+Painting through a clip gives the pixels painting without one would, so what is on screen does not depend on which
+rectangles it was painted in (#188, #191). Three rules see to it. An image's surface starts `'aligned`, and a smoothing
+mode ends with the clip or translation it was set in. Text that a clip cuts is drawn whole on a scratch image and its
+part copied, because Cairo holds a cut line to extents that leave out the letters' faintest pixels on macOS. And
+`root-paint!` lays the ground of each damaged rectangle as it paints it, since two may overlap. What is left is a shade
+in a slanted edge's pixels at the clip, which is how Cairo reckons them.
+
 `tests/rally-damage-difference-test.rkt` compares the window with one painted whole after each kind of change, and
 `tests/rally-replay-check-test.rkt`
 runs the other headless suites and, after every paint, compares each list kept in the window with what its painter
@@ -598,7 +605,10 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
 - Built with thunks still accepted wherever an action is, so an application can change over one command at a time.
 - Two actions are `equal?` when their fields are, the procedure and an `enabled?` signal by identity. That is the
   skip rule of #146 for an action: one made again with a new closure counts as changed.
-- An action has no icon and no checked state yet (#156).
+- An action may be a check item (`#:checked?`, a boolean or a signal; `'none` is a plain command) and may have an
+  icon (#156). A menu bar, a context menu and a toolbar made from one list agree: a check item in the menus,
+  off or on (an unchecked toggle is a check item too, #85), a toggle in the toolbar whose state is the action's
+  signal and never the button's own, and the icon in drawn menus and on the toolbar's button.
 
 ### C1. One callback invoker (#117)
 

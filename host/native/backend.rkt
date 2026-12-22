@@ -48,7 +48,7 @@
 ;;       strings or #f; filters (listof (list label (listof glob))), e.g. '(("Markdown" ("*.md")));
 ;;       when it closes the backend posts (host-file-chosen window token paths), paths a list of
 ;;       path strings, or #f when cancelled
-;;   (ask-choice! h message detail buttons default title token)
+;;   (ask-choice! h message detail buttons default title token)     h #f, here and in choose-file!: over no window
 ;;       the OS's alert, attached to window h where the OS can, that does not block: buttons 1 to 3
 ;;       labels, the first the rightmost (macOS) or the affirmative one; default the index of the
 ;;       button Return presses, or #f; detail and title strings or #f. When it closes the backend

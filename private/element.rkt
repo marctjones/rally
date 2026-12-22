@@ -47,6 +47,7 @@
 ;;                                       element's rebuild compares it with the last one (rally #146)
 ;;   property  property-source                     a value, and which of the three sources gave it
 ;;   set-property!  clear-property!                    for element authors: an element's own change
+;;   watch-properties!                                 runs a procedure after a change of an element's own properties
 ;;   run-callback!                                     calls what a callback property holds, through the invoker
 ;;   element-children  append-child!  remove-child!  element-ancestors  element-root
 ;;   add-state!  remove-state!  has-state?               'hover 'pressed 'focused 'disabled 'checked ...
@@ -55,7 +56,7 @@
 ;; Each element has a process-unique id, also its accessibility node id, and a key for the view
 ;; layer's matching. The tree belongs to the interface thread.
 (require racket/list racket/string racket/contract/base (for-syntax racket/base racket/syntax)
-         "../property.rkt" "../geom.rkt" "../signal.rkt" "../action.rkt" "../semantics.rkt")
+         "../property.rkt" "../geom.rkt" (only-in "../theme.rkt" theme?) "../signal.rkt" "../action.rkt" "../semantics.rkt")
 (provide define-element properties (struct-out element-type-struct) base-type element-types run-callback!
          element? element-id element-type element-key set-element-key! element-parent element-children
          element-size element-bounds set-element-size! set-element-bounds! element-last-c set-element-last-c!
@@ -63,7 +64,7 @@
          element-style-map (rename-out [set-style-map! set-element-style-map!])
          element-owner set-element-owner!
          type-property type-properties element-is?
-         property set-property! clear-property! property-source
+         property set-property! clear-property! property-source watch-properties!
          append-child! insert-child! remove-child! set-children! element-ancestors element-root
          element-absolute-bounds element-descendants
          add-state! remove-state! has-state? set-state!
@@ -134,7 +135,7 @@
          [min-width 0 measure #:contract (>=/c 0)] [min-height 0 measure #:contract (>=/c 0)]
          [max-width +inf.0 measure #:contract (>=/c 0)] [max-height +inf.0 measure #:contract (>=/c 0)]
          [style-class #f style #:contract (or/c #f symbol?)]
-         [theme #f #:inherits style paint measure]
+         [theme #f #:inherits style paint measure #:contract (or/c #f theme? (procedure-arity-includes/c 0))]
          [direction 'ltr #:inherits measure #:contract (or/c 'ltr 'rtl)]
          [scale 1 #:inherits measure #:contract (>/c 0)]
          ;; attached: read by the parent
@@ -414,7 +415,15 @@
     [(context-name? (property-spec-name p))
      (context-changed!)
      (invalidate-subtree! el (property-spec-affects p))]
-    [else (invalidate! el (property-spec-affects p))]))
+    [else (invalidate! el (property-spec-affects p))])
+  (define watchers (hash-ref (element-data el) 'watchers #f))
+  (when watchers
+    (for ([w (in-list watchers)] #:when (memq (property-spec-name p) (car w))) ((cdr w)))))
+;; Runs proc after each change of a property of el's own that names has, however it came (a set, a signal, a
+;; rebuild): for a control made of several elements, one of which shows what another's properties say.
+(define (watch-properties! el names proc)
+  (for ([n (in-list names)]) (the-property el n))
+  (hash-update! (element-data el) 'watchers (lambda (ws) (append ws (list (cons names proc)))) '()))
 (define (set-property! el name v)
   (define p (the-property el name))
   (unless (equal? (hash-ref (element-locals el) name none) v)

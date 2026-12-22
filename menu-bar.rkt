@@ -8,12 +8,16 @@
 ;;   (menu-bar menu ...)                       the bar
 ;;   (bar-menu label item ...)                 one menu; items are actions (action.rkt), commands and
 ;;                                             separators, or lists of them
-;;   (menu-command label action #:shortcut s #:enabled? e #:checked? c)
+;;   (menu-command label action #:shortcut s #:enabled? e #:checked? c #:checkable? k #:icon i)
 ;;       action: a thunk, run on the host's UI thread. s: #f or a list of modifiers and a key, as
 ;;       an element's #:keys name them: '(meta #\o), '(meta shift #\z); 'meta is Command on macOS.
+;;       A command that is on or off is checkable, and is one whether or not it is checked now, so that
+;;       assistive technology reads an unchecked toggle as a toggle (rally #85); a checked one is checkable.
+;;       i: #f or an icon's name, shown in a drawn menu.
+;;   (menu-command-check c)                    #f for a plain command, else 'off or 'on
 ;;   menu-separator
 ;;   (menu-bar-commands mb)                    mb with each action as the command it is now: its title,
-;;       its first shortcut, whether it is enabled. Hosts and the drawn bar show this; inside a computed
+;;       its first shortcut, whether it is enabled, its check and its icon. Hosts and the drawn bar show this; inside a computed
 ;;       signal it follows the actions' enabled? signals (host/window.rkt keeps a shown bar current so)
 ;;   (action->command a)                       one action as a command
 ;;
@@ -31,7 +35,8 @@
 ;;   (shortcut->string s #:os os) -> "Ctrl+Shift+Z" (os 'windows or 'unix), "⇧⌘Z" (os 'macosx)
 ;;   (shortcut-matches? s key mods #:os os) -> whether a key-down of key with mods is shortcut s
 (require racket/contract/base racket/list racket/string
-         (only-in "action.rkt" action action? action-title action-keys action-enabled-now?)
+         (only-in "action.rkt" action action? action-title action-keys action-enabled-now? action-check-now action-icon)
+         (only-in "icon.rkt" icon-name?)
          (only-in "keys.rkt" os/c current-key-os key-chord pressed-chord key-mods-on))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (define shortcut/c (or/c #f (and/c pair? (lambda (l) (let ([k (car (reverse l))]) (or (char? k) (symbol? k)))))))
@@ -44,7 +49,10 @@
   [bar-item? (-> any/c boolean?)]
   [menu-bar-commands (-> menu-bar*? menu-bar*?)]
   [action->command (-> action? menu-command*?)]
-  [menu-command (->* (string? (-> any)) (#:shortcut shortcut/c #:enabled? any/c #:checked? any/c) menu-command*?)]
+  [menu-command (->* (string? (-> any))
+                     (#:shortcut shortcut/c #:enabled? any/c #:checked? any/c #:checkable? any/c #:icon (or/c #f icon-name?))
+                     menu-command*?)]
+  [menu-command-check (-> menu-command*? (or/c #f 'off 'on))]
   [menu-separator? (-> any/c boolean?)]
   [shortcut-key (-> pair? (or/c char? symbol?))]
   [shortcut-mods (-> pair? (listof symbol?))]
@@ -57,19 +65,24 @@
 
 (struct menu-bar* (menus) #:transparent)
 (struct bar-menu* (label items) #:transparent)
-(struct menu-command* (label action shortcut enabled? checked?) #:transparent)
+(struct menu-command* (label action shortcut enabled? checked? checkable? icon) #:transparent)
 (define menu-separator 'separator)
 (define (menu-separator? v) (eq? v menu-separator))
 
 (define (menu-bar . menus) (menu-bar* menus))
 (define (bar-menu label . items) (bar-menu* label (flatten items)))
 (define (bar-item? v) (or (action? v) (menu-command*? v) (menu-separator? v)))
-(define (menu-command label action #:shortcut [shortcut #f] #:enabled? [enabled? #t] #:checked? [checked? #f])
-  (menu-command* label action shortcut (and enabled? #t) (and checked? #t)))
+(define (menu-command label action #:shortcut [shortcut #f] #:enabled? [enabled? #t] #:checked? [checked? #f]
+                      #:checkable? [checkable? #f] #:icon [icon #f])
+  (menu-command* label action shortcut (and enabled? #t) (and checked? #t) (and (or checkable? checked?) #t) icon))
+(define (menu-command-check c)
+  (cond [(menu-command*-checked? c) 'on] [(menu-command*-checkable? c) 'off] [else #f]))
 
 (define (action->command a)
   (define keys (action-keys a))
-  (menu-command (action-title a) a #:shortcut (and (pair? keys) (car keys)) #:enabled? (action-enabled-now? a)))
+  (define check (action-check-now a))
+  (menu-command (action-title a) a #:shortcut (and (pair? keys) (car keys)) #:enabled? (action-enabled-now? a)
+                #:checked? (eq? check 'on) #:checkable? (and check #t) #:icon (action-icon a)))
 (define (menu-bar-commands mb)
   (define (has-action? m) (ormap action? (bar-menu*-items m)))
   (if (ormap has-action? (menu-bar*-menus mb))

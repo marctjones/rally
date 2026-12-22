@@ -14,6 +14,7 @@
 ;; and what follows from the OS: 'primary-modifier (cmd or ctrl), 'dialog-buttons (the order of
 ;; affirmative and cancel: '(cancel ok) on macOS and GNOME, '(ok cancel) on Windows),
 ;; 'overlay-scrollbars?. A theme made without them answers the defaults in default-axes.
+;;   theme/c                               what a root and a window take: a theme, or a thunk giving one
 ;;   (current-theme)                       the theme a drawing uses now (below)
 ;;   (call-with-theme t thunk)             draw with t: a control's own theme, for one paint
 ;;   (set-theme-source! thunk)             the app's theme when no drawing names one: a thunk, asked
@@ -23,7 +24,7 @@
 ;; a theme of its own paints under it), else the app's source, else rally's own light theme. A
 ;; drawing function never reads a theme from anywhere else, so a test draws any theme it is given.
 ;;
-;; The roles controls use: surface (a box's fill), text, text-2 (quieter text), text-disabled,
+;; The roles controls use: window (what everything is drawn on), surface (a box's fill), text, text-2 (quieter text), text-disabled,
 ;; stroke (outlines and rules), line-highlight (a sunk fill), selection, accent (focus, the chosen
 ;; item), match (behind what a search found), success, error. An app's theme may hold more; a role missing falls back to `text`.
 (require racket/class racket/draw racket/contract/base "color.rkt" "text-style.rkt")
@@ -36,6 +37,7 @@
 (provide
  (contract-out
   [theme? (-> any/c boolean?)]
+  [theme/c contract?]
   [theme-colors (-> theme? hash?)]
   [theme-font (-> theme? font/c)]
   [theme-bold-font (-> theme? font/c)]
@@ -65,6 +67,7 @@
 ;; controls: element type name -> its element style, a list of rules (style.rkt's `rule`), in order;
 ;; app-rules: the same, appended by the application (theme-refine), applied after them.
 (struct theme (colors font bold-font metrics controls app-rules type-ramp axes text-styles))
+(define theme/c (or/c theme? (-> theme?)))
 
 ;; Metrics a control's layout reads from its theme, with rally's own values.
 (define default-metrics
@@ -129,7 +132,7 @@
 
 ;; rally's own: a light, quiet palette.
 (define default-theme
-  (make-theme #:colors (hasheq 'surface "#F8F8F6" 'text "#2A2A28" 'text-2 "#686860" 'text-disabled "#888880"
+  (make-theme #:colors (hasheq 'window "#FFFFFF" 'surface "#F8F8F6" 'text "#2A2A28" 'text-2 "#686860" 'text-disabled "#888880"
                                'stroke "#DCDCD4" 'line-highlight "#EFEFE9" 'selection "#D5E3D3" 'match "#F6E8B4"
                                'accent "#4A7C4A" 'success "#3A5C3A" 'error "#7A3526")))
 
