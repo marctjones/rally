@@ -25,13 +25,14 @@
 ;; A translucent token is flattened onto the window's ground: Rally draws on one opaque canvas.
 ;; High contrast is Rally's own: every token maps to one of eight system colours, modelled on
 ;; Windows' "High Contrast Black", so a test can hold its text to 7:1.
-(require racket/class racket/draw "../theme.rkt" "../style.rkt" "../color.rkt" "../paint.rkt" "../fonts.rkt" "fluent-tokens.rkt")
+(require racket/class racket/draw "../theme.rkt" "../style.rkt" "../motion.rkt" "../color.rkt" "../paint.rkt" "../fonts.rkt" "fluent-tokens.rkt")
 (provide fluent-theme light-theme dark-theme high-contrast-theme default-control-themes
          semantic-roles effect-names motion-durations type-sizes)
 
 ;; ---- element styles ---------------------------------------------------------------------------------
 
-;; One element style per element type, in the order the rules apply (the last match wins).
+;; One element style per element type, in the order the rules apply (the last match wins). Only what goes from
+;; one place to another takes time (a switch, with its colours; what opens; progress); elsewhere hover and press answer at once.
 (define default-control-themes
   (hasheq
    'text
@@ -71,7 +72,7 @@
    'switch
    (element-style [foreground 'text]
                   [#:states (disabled) foreground 'text-disabled]
-                  [#:part box background 'control border 'stroke-strong foreground 'stroke-strong]
+                  [#:part box background 'control border 'stroke-strong foreground 'stroke-strong transition (transition 'motion-fast)]
                   [#:part box #:states (hover) background 'control-hover]
                   [#:part box #:states (pressed) background 'control-pressed]
                   [#:part box #:states (checked) background 'accent border 'accent foreground 'on-accent]
@@ -101,8 +102,11 @@
                   [#:part thumb #:states (disabled) border 'stroke foreground 'text-disabled])
    'progress
    (element-style [#:part track background 'control border 'stroke-strong]
-                  [#:part fill background 'accent]
+                  [#:part fill background 'accent
+                   transition (list (transition 'motion-fast #:of '(value)) (transition 'motion-loop #:of '(busy) #:easing 'linear))]
                   [#:part fill #:states (disabled) background 'text-disabled])
+   'reveal
+   (element-style [transition (transition 'motion-normal #:of '(open))])
    'text-field
    (element-style [background 'surface border 'stroke-strong foreground 'text radius 'radius-sm]
                   [#:states (hover) border 'text-2]
@@ -360,8 +364,8 @@
 
 ;; Type ramp (design §10): pixel sizes; body-strong is body in semibold.
 (define type-sizes (hasheq 'caption 12 'body 14 'body-strong 14 'subtitle 20 'title 28 'display 40))
-;; Motion (design §10): durations in milliseconds, all zero under reduced motion.
-(define motion-durations (hasheq 'faster 83 'fast 167 'normal 250 'slow 500))
+;; Motion (design §10): durations in milliseconds (loop: once round, for what goes on), all zero under reduced motion.
+(define motion-durations (hasheq 'fast 150 'normal 250 'loop 2000))
 
 (define (type-ramp face)
   (define (font px weight)

@@ -112,8 +112,7 @@
                   (expect "cannot be copied" (hash-ref (root-edits (headless-root hl)) 'copy) #f)
                   (define refused (with-handlers ([exn:fail:contract? (lambda (e) 'not-offered)]) (choose-at! hl f "Copy")))
                   (expect "Copy in its menu" refused 'not-offered))))
-        #:gaps (list (gap 21 "Animation and shadows")
-                     (gap 222 "Other programs kept from reading the keys while a password is typed, on the Mac"))))
+        #:gaps (list (gap 222 "Other programs kept from reading the keys while a password is typed, on the Mac"))))
 
 ;; ---- pictures and slow work -------------------------------------------------------------------------
 

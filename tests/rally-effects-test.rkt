@@ -1,8 +1,8 @@
 #lang racket/base
 ;; Paints, shadows and opacity (docs/DESIGN.md §6; rally #21, #260, #261): the values and what lies between two of them,
 ;; what the drawing surface makes of them, and that a window shows after each change what painting all of it would.
-(require rackunit racket/class racket/draw racket/list
-         "../color.rkt" "../paint.rkt" "../geom.rkt" "../theme.rkt" "../style.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording)
+(require rackunit racket/class racket/draw racket/list racket/math
+         "../color.rkt" "../paint.rkt" "../motion.rkt" "../geom.rkt" "../theme.rkt" "../style.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording)
          "../private/display-difference.rkt" "../private/shadow-tile.rkt" "../private/element.rkt" "../layout.rkt" "../root.rkt"
          "../elements/button.rkt" "../elements/scroll-area.rkt" "../elements/text.rkt" "../elements/popup.rkt" "../theme/default.rkt" "../host/headless.rkt")
 
@@ -24,13 +24,17 @@
   (check-equal? (gradient-stops (interpolate "white" g 0.999999)) (gradient-stops g) "a colour becomes a gradient")
   (check-equal? (map car (gradient-stops (interpolate g (linear-gradient (list (cons 0 "red") (cons 1/2 "red") (cons 1 "red")) #:from 'left) 1/2)))
                 '(0 1/2 1) "each has the other's stops")
-  (check-eq? (interpolate g (radial-gradient (gradient-stops g)) 1/4) g "two that run otherwise change over in the middle")
+  (define round (radial-gradient (gradient-stops g)))
+  (check-false (mixable? g round))
+  (check-eq? (interpolate g round 1/4) round "two that run otherwise change at once")
   (define low (shadow #:y 2 #:blur 4 #:color "black")) (define high (shadow #:y 8 #:blur 16 #:color "black"))
   (define mid (interpolate low (list high low) 1/2))
   (check-equal? (map shadow-y mid) '(5 2))
   (check-equal? (map (lambda (s) (alpha-of (shadow-color s))) mid) '(1.0 0.5) "one with no partner fades")
-  (check-equal? (interpolate #f 'a 1/4) #f)
-  (check-equal? (interpolate #f 'a 3/4) 'a))
+  (check-equal? (shadow-y (interpolate low high 1/2)) 5)
+  (check-equal? (shadow-blur (interpolate high (shadow #:color "black") 3/2)) 0 "a curve that goes past the end")
+  (check-equal? (map (lambda (p) (mixable? (car p) (cdr p))) (list (cons low #f) (cons '() low) (cons low "red") (cons g #f) (cons g 1)))
+                '(#t #t #f #t #f)))
 
 (test-case "how far shadows reach, and what is refused"
   (define-values (l t r b) (shadow-reach (list (shadow #:y 8 #:blur 16) (shadow #:x -30 #:blur 2))))
@@ -254,6 +258,33 @@
   ;; the shadow follows the button's box, inside its bounds
   (define o ((element-type-outline button-type) b 60 30))
   (check-equal? (rect-x o) 3))
+
+(test-case "a style's transition covers a gradient, a shadow and an opacity, and the window is whole all the way"
+  (define line (linear-gradient (list (cons 0 'stroke) (cons 1 'accent))))
+  (define t
+    (theme-refine light-theme 'button
+                  (list (rule* 'transition (transition 100 #:easing 'linear) 'shadow #f)
+                        (rule* #:states '(hover) 'border line 'opacity 1/2 'shadow (shadow #:y 8 #:blur 12 #:color "black")))))
+  (define now 1000)
+  (define b (button "OK" #:key 'b))
+  (define hl (make-headless (column #:padding 30 #:align 'start b) #:width 140 #:height 100 #:theme t #:clock (lambda () now)))
+  (define r (headless-root hl))
+  (define (at ms) (set! now (+ 1000 ms)) (check-whole hl (format "at ~a" ms)))
+  (define (below) (grey (headless-bitmap hl) 45 (exact-round (+ 5 (rect-y (element-absolute-bounds b)) (rect-h (element-bounds b))))))
+  (define ground (below))
+  (check-false (root-needs-frame? r) "a first showing is at once")
+  (headless-move! hl 45 42)
+  (at 0)
+  (check-equal? (below) ground "nothing yet")
+  (define darks (for/list ([ms '(25 50 75 100)]) (at ms) (below)))
+  (check-true (apply > ground darks) (format "~a" darks))
+  (check-false (root-needs-frame? r) "there, and no more frames")
+  (headless-move! hl 130 95)
+  (at 150)
+  (check-true (< (last darks) (below) ground) "half way back")
+  (at 200)
+  (check-equal? (below) ground)
+  (check-false (root-needs-frame? r)))
 
 (test-case "a popup throws a shadow while it is open, unless the theme says not"
   (define (open-with theme)

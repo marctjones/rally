@@ -75,8 +75,7 @@
                   (define before (rect-h (element-bounds b)))
                   (focus! hl c) (headless-key! hl 'down) (headless-key! hl 'down)
                   (expect "taller" (> (rect-h (element-bounds b)) before) #t))))
-        #:gaps (list (gap 24 "A side by side comparison with Avalonia")
-                     (gap 32 "Animation"))))
+        #:gaps (list (gap 24 "A side by side comparison with Avalonia"))))
 
 ;; ---- effects ----------------------------------------------------------------------------------------
 
@@ -154,8 +153,7 @@
                   (expect "one colour, the ground's" (length (remove-duplicates (row-of))) 1)
                   (headless-key! hl 'end)
                   (expect "the label" (> (length (remove-duplicates (row-of))) 1) #t))))
-        #:gaps (list (gap 32 "Values that change over time")
-                     (gap 262 "Blur of what is behind")
+        #:gaps (list (gap 262 "Blur of what is behind")
                      (gap 263 "Rotated and scaled elements"))))
 
 ;; ---- right to left ----------------------------------------------------------------------------------

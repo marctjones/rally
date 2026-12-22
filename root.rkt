@@ -7,6 +7,10 @@
 ;;   (make-root el #:width w #:height h #:scale s #:theme t #:request-frame thunk)
 ;;   root-close! r         the root is done with: its trees leave it, and what lives while attached ends
 ;;   root-resize!  root-frame! (-> damage rects)  root-paint!  root-needs-frame?
+;;   element-frame-time el  the time of the frame that is being made or painted, in ms, or #f: outside one, and in a root whose
+;;                         #:clock is #f, where nothing moves
+;;   element-animate! el kinds   el shows something that is not there yet: kinds are marked in the next frame, which is asked
+;;                         for. Nobody asking, no frames (moving.rkt, for what an element shows on the way)
 ;;   root-pointer!  root-key!  root-focus!  root-focused  root-hovered  root-hit  focus-order
 ;;   element-root-of el -> the root el's tree is in, or #f (a tree no root holds)
 ;;   fire!  (an element sends itself an event, routed as input is)
@@ -47,7 +51,7 @@
 ;; t is a theme value (theme.rkt) or a thunk giving one (an application's source that follows light
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
-(require racket/class racket/contract/base racket/list "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "drag.rkt" (only-in "keys.rkt" key-lookup) "theme.rkt" "tooltip.rkt" "paint.rkt"
+(require racket/class racket/contract/base racket/list "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "drag.rkt" (only-in "keys.rkt" key-lookup) "theme.rkt" "tooltip.rkt" "paint.rkt" "private/on-the-way.rkt"
          (only-in "gfx.rkt" call-with-clip call-with-translation call-with-opacity draw-shadow! fill-rect!) (submod "gfx.rkt" recording) "private/display-difference.rkt")
 (define real/c (and/c real? (not/c negative?)))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
@@ -56,8 +60,11 @@
  tooltip-delay
  (contract-out
   [make-root (->* (element?) (#:width real/c #:height real/c #:scale (and/c real? positive?)
-                              #:theme (or/c #f theme/c) #:request-frame (-> any))
+                              #:theme (or/c #f theme/c) #:request-frame (-> any)
+                              #:clock (or/c #f (-> real?)))
                   root?)]
+  [element-frame-time (-> element? (or/c #f real?))]
+  [element-animate! (-> element? (listof (or/c 'measure 'arrange 'paint)) void?)]
   [root? (-> any/c boolean?)]
   [root-close! (-> root? void?)]
   [root-element (-> root? element?)]
@@ -115,7 +122,7 @@
   [root-accessibility-changed! (-> root? any)]
   [set-context-menu-maker! (-> (-> (or/c list? element?) edits/c element?) void?)]))
 
-(struct root (element effects [width #:mutable] [height #:mutable] [scale #:mutable] [theme #:mutable] request
+(struct root (element effects [effects-due #:mutable] [width #:mutable] [height #:mutable] [scale #:mutable] [theme #:mutable] request
               [damage #:mutable] [differing #:mutable] [surface #:mutable] [focus #:mutable] [focus-awaited? #:mutable] [hover #:mutable] [capture #:mutable]
               [layout? #:mutable] [boundaries #:mutable] [style-dirty #:mutable]
               [owner #:mutable] [overlays #:mutable]
@@ -126,7 +133,11 @@
               [settling #:mutable]    ; thunks to run once layout is done, newest first
               [press #:mutable]      ; a left press that may become a drag: (vector el x y), or #f
               [dragging #:mutable]   ; the drag there is, or #f
-              [drag-out #:mutable]))  ; the host's: (drag -> whether the system has taken it over)
+              [drag-out #:mutable]   ; the host's: (drag -> whether the system has taken it over)
+              clock                  ; -> ms, or #f: nothing moves
+              [time #:mutable]       ; the last frame's, by the clock
+              [in-frame? #:mutable]  ; whether a frame is being made or painted
+              [moving #:mutable]))   ; element -> what to mark in the next frame
 
 ;; An overlay (a pop-up's menu, a context menu, a tooltip): an element tree of its own above the
 ;; main one, painted last. It is placed at x, y in surface coordinates, or beside an anchor
@@ -138,9 +149,9 @@
 (define tooltip-delay 500)
 
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
-                   #:request-frame [request void])
+                   #:request-frame [request void] #:clock [clock current-inexact-milliseconds])
   (check-free! 'make-root el)
-  (define r (root el (make-weak-hasheq) w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f)))
+  (define r (root el (make-weak-hasheq) '() w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) clock #f #f (hasheq)))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
@@ -178,7 +189,7 @@
   (when (or (memq 'accessibility kinds) (memq 'measure kinds)) (set-root-accessibility-dirty?! r #t))
   (when (memq 'style kinds) (set-root-style-dirty! r (cons el (root-style-dirty r))))
   (when (memq 'paint kinds)
-    (note-effect! r el)
+    (effect-due! r el)
     (define drawn (drawn-ink r el))
     (if (and (element-type-damage-differences? (element-type el)) (element-painted el))
         (set-root-differing! r (cons (cons el drawn) (root-differing r)))
@@ -202,8 +213,22 @@
 (define (spills? fx) (or (pair? (effect-shadows fx)) (positive? (effect-overflow fx))))
 (define (effect-of r el) (hash-ref (root-effects r) el no-effect))
 
-;; What el has now, from its arguments and its style.
+;; What el has now, from its arguments and its style; what the style's 'transition covers is on its way there, and the
+;; next frame looks again.
 (define (current-effect el)
+  (define goal (effect-goal el))
+  (define spec (hash-ref (element-style-map el) 'transition #f))
+  (define now (and spec (element-shown? el) (element-frame-time el)))
+  (cond
+    [now
+     (define target (hasheq 'transition spec 'shadow (effect-shadows goal) 'shadow-radius (effect-radius goal) 'opacity (effect-opacity goal)))
+     (define t (track-toward (hash-ref (element-data el) 'effect #f) (element-theme el) target now))
+     (hash-set! (element-data el) 'effect t)
+     (define-values (shown names) (track-now t now))
+     (unless (null? names) (element-animate! el '(effect)))
+     (effect (hash-ref shown 'shadow) (max 0 (hash-ref shown 'shadow-radius)) (effect-overflow goal) (max 0 (min 1 (hash-ref shown 'opacity))))]
+    [else (when (element-datum el 'effect #f) (hash-remove! (element-data el) 'effect)) goal]))
+(define (effect-goal el)
   (define given (property el 'shadow)) (define opacity (property el 'opacity))
   (define overflow ((element-type-overflow (element-type el)) el))
   (cond
@@ -215,7 +240,14 @@
      (if (null? shadows) (effect '() 0 overflow opacity) (effect shadows (if (real? radius) radius 0) overflow opacity))]
     [(and (eqv? opacity 1) (zero? overflow)) no-effect]
     [else (effect '() 0 overflow opacity)]))
-;; Brings the table up to date for el, whose style or property changed, and damages where that shows.
+;; Whose style or property changed is looked at in the frame, once its style and its place are settled.
+(define (effect-due! r el) (set-root-effects-due! r (cons el (root-effects-due r))))
+(define (settle-effects! r)
+  (define due (remove-duplicates (root-effects-due r) eq?))
+  (set-root-effects-due! r '())
+  (drop-effects! r)
+  (for ([el (in-list due)] #:when (still-in r el)) (note-effect! r el)))
+;; Brings the table up to date for el, and damages where that shows.
 (define (note-effect! r el)
   (define was (effect-of r el)) (define now (current-effect el))
   (unless (equal? was now)
@@ -343,7 +375,7 @@
         (when p (invalidate! p '(measure)))))))
 
 (define (root-needs-frame? r)
-  (or (pair? (root-settling r)) (root-layout? r) (pair? (root-boundaries r)) (pair? (root-style-dirty r)) (pair? (root-damage r)) (pair? (root-differing r))
+  (or (pair? (root-effects-due r)) (pair? (root-settling r)) (positive? (hash-count (root-moving r))) (root-layout? r) (pair? (root-boundaries r)) (pair? (root-style-dirty r)) (pair? (root-damage r)) (pair? (root-differing r))
       (and (root-accessibility-dirty? r) (pair? (root-frame-hooks r)))))
 
 ;; Frame hooks: (hook r) runs at the end of each frame, after layout, so it sees final bounds
@@ -380,10 +412,39 @@
   (end-drag! r #f)
   (set-root-overlays! r '())
   (set-root-wakes! r (hasheq))
+  (set-root-moving! r (hasheq))
   (settle! r))
 
+;; ---- time ---------------------------------------------------------------------------------------------
+
+;; Runs thunk as part of a frame: what it shows is as of the root's time.
+(define (in-frame r thunk)
+  (dynamic-wind (lambda () (set-root-in-frame?! r #t)) thunk (lambda () (set-root-in-frame?! r #f))))
+;; The clock is read once a frame, and what asked for this one is marked.
+(define (begin-frame! r)
+  (define clock (root-clock r))
+  (when clock (set-root-time! r (clock)))
+  (define moving (root-moving r))
+  (set-root-moving! r (hasheq))
+  (for ([(el kinds) (in-hash moving)] #:when (still-in r el))
+    (when (memq 'effect kinds) (effect-due! r el))
+    (define marks (remq 'effect kinds))
+    (unless (null? marks) (invalidate! el marks))))
+(define (element-frame-time el)
+  (define r (element-root-of el))
+  (and r (root-in-frame? r) (root-time r)))
+(define (element-animate! el kinds)
+  (define r (element-root-of el))
+  (when r
+    (define asked (hash-ref (root-moving r) el '()))
+    (define more (filter (lambda (k) (not (memq k asked))) kinds))
+    (unless (null? more)
+      (set-root-moving! r (hash-set (root-moving r) el (append more asked)))
+      ((root-request r)))))
+
 ;; One frame: styles, then layout, then the damage to repaint (surface coordinates), which it clears.
-(define (root-frame! r)
+(define (root-frame! r) (begin-frame! r) (in-frame r (lambda () (make-frame! r))))
+(define (make-frame! r)
   ;; Layout can insert elements (a signal-view makes its child when measured): they are styled and laid
   ;; out again before anything paints, so no element is ever drawn without its style. A few passes at most.
   (let pass ([n 0])
@@ -394,7 +455,7 @@
       (apply-style! el (element-theme el))
       (unless (equal? s0 (element-style-map el))
         (invalidate! el '(measure paint)))
-      (note-effect! r el))
+      (effect-due! r el))
     (when (root-layout? r)
       (set-root-layout?! r #f)
       (define el (root-element r))
@@ -420,7 +481,7 @@
       (note-damage! r el)))
   (settle! r)            ; what the overlays' layout left
   (let-go-of-gone! r)
-  (drop-effects! r)
+  (settle-effects! r)
   (for ([h (in-list (root-frame-hooks r))]) (h r))
   (damage-differences! r)
   (define window (rect 0 0 (root-width r) (root-height r)))
@@ -431,7 +492,8 @@
 ;; Paints the tree into surface g, inside each damage rectangle (all of it when rects is #f), over the
 ;; theme's window colour. The ground of a rectangle is laid as it is painted and not before: two may
 ;; overlap, and what shows partly, as a round corner does, may not be drawn twice on one ground (rally #191).
-(define (root-paint! r g [rects #f])
+(define (root-paint! r g [rects #f]) (in-frame r (lambda () (paint-root! r g rects))))
+(define (paint-root! r g rects)
   (define ground (theme-color (element-theme (root-element r)) 'window))
   (set-root-surface! r g)   ; what damage-differences! measures as
   (define all (rect 0 0 (root-width r) (root-height r)))
