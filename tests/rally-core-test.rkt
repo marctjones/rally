@@ -2,7 +2,7 @@
 ;; Rally's retained tree, properties, element styles, layout, input and the headless host
 ;; (the proving slice's first half, design §5, §6 and §12). No window: everything runs headless.
 (require rackunit racket/class racket/draw racket/list (only-in racket/math exact-round)
-         "../geom.rkt" "../private/element.rkt" "../layout.rkt" "../style.rkt"
+         "../color.rkt" "../geom.rkt" "../private/element.rkt" "../layout.rkt" "../style.rkt"
          "../theme.rkt" "../root.rkt" "../input.rkt"
          "../controls/base.rkt" "../controls/simple.rkt" (only-in "../elements/text-field.rkt" text-field) "../theme/default.rkt"
          "../host/headless.rkt")
@@ -22,7 +22,7 @@
              (begin0 (layout-child! k constraints) (place-child! k 0 0)))
   #:on-event (lambda (el e) (let ([f (property el 'handler)]) (and f (f e)))))
 
-(define (hex c) (if (string? c) c (format "#~a~a~a" (h2 (send c red)) (h2 (send c green)) (h2 (send c blue)))))
+(define (hex c) (if (string? c) c (format "#~a~a~a" (h2 (rgba-red c)) (h2 (rgba-green c)) (h2 (rgba-blue c)))))
 (define (h2 n) (string-upcase (if (< n 16) (format "0~x" n) (format "~x" n))))
 (define (bounds el) (let ([b (element-bounds el)]) (list (rect-x b) (rect-y b) (rect-w b) (rect-h b))))
 (define (lay el w h) (layout-child! el (tight w h)) (place-child! el 0 0) el)
@@ -206,7 +206,7 @@
 (define (exact-round* x) (inexact->exact (round x)))
 (define (ground-bytes t)
   (define c (theme-color t 'window))
-  (bytes 255 (send c red) (send c green) (send c blue)))
+  (bytes 255 (rgba-red c) (rgba-green c) (rgba-blue c)))
 
 (test-case "every control lays out and paints at 1x, 1.5x and 2x, light and dark"
   (for* ([scale '(1 1.5 2)] [t (list light-theme dark-theme)])

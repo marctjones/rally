@@ -2,7 +2,7 @@
 ;; The drawn menu bar (rally #37): the strip Rally draws on Windows and Linux from set-menu-bar!'s
 ;; data, its menus in popups, the keyboard (Alt, F10, mnemonics, arrows), shortcuts in Mod terms,
 ;; updates in place, and its accessibility nodes. Headless.
-(require rackunit racket/list racket/class racket/math (only-in "../color.rkt" parse-color) (only-in "../theme.rkt" theme-value) (only-in "../controls/base.rkt" element-look)
+(require rackunit racket/list racket/class racket/math (only-in "../color.rkt" parse-color rgba-red rgba-green rgba-blue) (only-in "../theme.rkt" theme-value) (only-in "../controls/base.rkt" element-look)
          "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt"
          "../menu-bar.rkt" "../controls/simple.rkt" "../controls/menu.rkt" "../elements/text-field.rkt"
          "../elements/menu-strip.rkt" "../theme/default.rkt" "../host/headless.rkt")
@@ -276,7 +276,7 @@
     (define px (make-bytes (* 4 w h)))
     (send bm get-argb-pixels 0 0 w h px)
     (for/or ([at (in-range 0 (bytes-length px) 4)])
-      (equal? (subbytes px (+ at 1) (+ at 4)) (bytes (send ring red) (send ring green) (send ring blue)))))
+      (equal? (subbytes px (+ at 1) (+ at 4)) (bytes (rgba-red ring) (rgba-green ring) (rgba-blue ring)))))
   (key! hl 'f10)
   (check-true (ring?) "F10")
   (define-values (x y) (title-center s 1))

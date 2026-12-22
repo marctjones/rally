@@ -170,8 +170,7 @@
 
 (test-case "what is on screen after each change is what painting all of it draws"
   (for ([scale (in-list '(1 2))])
-    (define picture (make-image 30 24))
-    (fill-rect! (image-gfx picture) "teal" 0 0 30 24)
+    (define picture (render-picture 30 24 (lambda (g) (fill-rect! g "teal" 0 0 30 24))))
     (define marks
       (decoration-set (list (style-range 12 30 (text-style #:background "yellow" #:underline 'wavy))
                             (replace-range 60 64 (inline-image picture #:description "a picture"))

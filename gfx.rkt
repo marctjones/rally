@@ -7,12 +7,11 @@
 ;;
 ;; The interface is kept small on purpose; a new backend implements exactly these:
 ;;
-;;   surfaces   gfx?  ->gfx  image-gfx  measure-gfx  gfx-backing-scale  gfx-size
+;;   surfaces   gfx?  measure-gfx  gfx-backing-scale  gfx-size
 ;;   mode       gfx-set-smoothing!   'aligned (snap to device pixels), 'smoothed, 'unsmoothed
 ;;   fills      fill-rect!  fill-path!  clear-rect! (to transparent, on an image)
 ;;   strokes    stroke-line!  stroke-rect!  stroke-rounded-rect!
-;;   paths      make-path  path-move-to!  path-line-to!  path-curve-to!  path-close!  path-scale!
-;;   images     make-image  draw-image!
+;;   pictures   draw-image!  render-picture  read-picture  write-picture
 ;;   shadows    draw-shadow!
 ;;   clipping   call-with-clip  call-with-translation
 ;;   groups     call-with-opacity
@@ -24,17 +23,15 @@
 ;; 'aligned, and a mode holds until it is set again or the clip or the translation it was set in ends, so
 ;; what one element's painter sets does not reach the next one (rally #188).
 ;;
-;; Values: a color is what color.rkt's parse-color takes, "#RRGGBB" and "#AARRGGBB" too, which racket/draw draws as black; a font is a
-;; font% (what theme.rkt's `ui-font` returns); an image is a bitmap%. These are racket/draw's
-;; descriptions, plain data with no drawing in them; another backend reads their fields (rgb,
-;; face, size, weight; pixels) rather than replacing them. A path is this module's own value. A paint is a
-;; color or a gradient (paint.rkt), which runs over the shape it fills; a shadow is paint.rkt's too.
+;; Values are Rally's own, immutable and with nothing of racket/draw in them: a color is what color.rkt's parse-color
+;; takes; a font is font.rkt's, a path path.rkt's, an image picture.rkt's. A paint is a color or a gradient
+;; (paint.rkt), which runs over the shape it fills; a shadow is paint.rkt's too.
 ;;
-;; Requires racket/draw only, never racket/gui: a canvas is reached by sending it `get-dc`, which
-;; every racket/gui canvas answers.
-(require racket/class racket/draw racket/contract/base racket/math (only-in "color.rkt" color/c parse-color) "geom.rkt" "paint.rkt" "private/shadow-tile.rkt" "private/surface-bitmap.rkt")
+;; For Rally's own modules, not its programs: a surface over a racket/draw dc<%> (->gfx) or bitmap% (image-gfx,
+;; make-image), and the image behind one (gfx-bitmap-target). Requires racket/draw only, never racket/gui.
+(require racket/class racket/draw racket/contract/base racket/file racket/math racket/port (only-in "color.rkt" color/c parse-color rgba-alpha) "geom.rkt" "paint.rkt" "path.rkt" "picture.rkt"
+         (only-in (submod "picture.rkt" stored) picture-at-scale) "private/draw-objects.rkt" "private/shadow-tile.rkt" "private/surface-bitmap.rkt")
 (define dim/c (and/c real? (not/c negative?)))
-(define font/c (is-a?/c font%))
 (define image/c (is-a?/c bitmap%))
 (provide
  (contract-out
@@ -49,20 +46,16 @@
   [fill-rect! (-> gfx? paint/c real? real? real? real? void?)]
   [clear-rect! (-> gfx? real? real? real? real? void?)]
   [fill-rounded-rect! (-> gfx? paint/c real? real? real? real? real? void?)]
-  [fill-path! (-> gfx? paint/c gfx-path? real? real? void?)]
+  [fill-path! (-> gfx? paint/c drawing-path? real? real? void?)]
   [stroke-line! (-> gfx? color/c dim/c real? real? real? real? void?)]
   [stroke-rect! (-> gfx? paint/c dim/c real? real? real? real? void?)]
   [stroke-rounded-rect! (-> gfx? paint/c dim/c real? real? real? real? real? void?)]
-  [gfx-path? (-> any/c boolean?)]
-  [make-path (-> gfx-path?)]
-  [path-move-to! (-> gfx-path? real? real? void?)]
-  [path-line-to! (-> gfx-path? real? real? void?)]
-  [path-curve-to! (-> gfx-path? real? real? real? real? real? real? void?)]
-  [path-close! (-> gfx-path? void?)]
-  [path-scale! (-> gfx-path? real? real? void?)]
   [make-image (->* (exact-positive-integer? exact-positive-integer?) (#:scale (and/c real? positive?) #:opaque? any/c) image/c)]
-  [draw-image! (->* (gfx? image/c real? real?) (#:part (or/c #f (list/c real? real? dim/c dim/c)) #:size (or/c #f (cons/c dim/c dim/c))) any)]
-  [draw-image-scaled! (-> gfx? image/c real? real? dim/c dim/c any)]
+  [draw-image! (->* (gfx? picture? real? real?) (#:part (or/c #f (list/c real? real? dim/c dim/c)) #:size (or/c #f (cons/c dim/c dim/c))) void?)]
+  [draw-image-scaled! (-> gfx? picture? real? real? dim/c dim/c void?)]
+  [render-picture (->* (exact-positive-integer? exact-positive-integer? (-> gfx? any)) (#:scale (and/c real? positive?)) picture?)]
+  [read-picture (->* ((or/c bytes? path-string? input-port?)) (#:scale (and/c real? positive?)) (or/c #f picture?))]
+  [write-picture (->* (picture?) ((or/c 'png 'jpeg)) bytes?)]
   [draw-shadow! (-> gfx? shadows/c real? real? real? real? dim/c void?)]
   [call-with-opacity (-> gfx? (real-in 0 1) real? real? real? real? (-> any) any)]
   [call-with-clip (-> gfx? real? real? real? real? (-> any) any)]
@@ -129,8 +122,8 @@
 (define no-pen (make-pen #:style 'transparent))
 (define no-brush (make-brush #:style 'transparent))
 
-;; A color as racket/draw takes it, which reads names but draws black for a "#RRGGBB".
-(define (ink color) (if (string? color) (parse-color color) color))
+;; A color as racket/draw takes it.
+(define (ink color) (color-object (parse-color color)))
 ;; Sets dc to fill with a paint, over a shape that takes the box x y w h.
 (define (fill-with! dc paint x y w h)
   (send dc set-pen no-pen)
@@ -139,7 +132,7 @@
       (send dc set-brush (ink paint) 'solid)))
 ;; A gradient of racket/draw's, over the box.
 (define (dc-gradient p x y w h)
-  (define stops (for/list ([s (in-list (gradient-stops p))]) (list (car s) (cdr s))))
+  (define stops (for/list ([s (in-list (gradient-stops p))]) (list (car s) (ink (cdr s)))))
   (cond
     [(linear-gradient? p)
      (define from (linear-gradient-from p))
@@ -212,29 +205,39 @@
 
 ;; ---- paths ------------------------------------------------------------------------------------
 
-(struct gfx-path (p))
-(define (make-path) (gfx-path (new dc-path%)))
-(define (path-move-to! p x y) (send (gfx-path-p p) move-to x y))
-(define (path-line-to! p x y) (send (gfx-path-p p) line-to x y))
-(define (path-curve-to! p x1 y1 x2 y2 x3 y3) (send (gfx-path-p p) curve-to x1 y1 x2 y2 x3 y3))
-(define (path-close! p) (send (gfx-path-p p) close))
-(define (path-scale! p sx sy) (send (gfx-path-p p) scale sx sy))
-
 ;; Fills `path` offset by (dx, dy), with the nonzero winding rule.
 (define (fill-path! g color path dx dy)
   (cond
     [(gfx-ops g) (record! g (vector 'fill-path color path dx dy))]
     [else
      (define dc (gfx-dc g))
-     (define-values (x y w h) (if (gradient? color) (send (gfx-path-p path) get-bounding-box) (values 0 0 0 0)))
+     (define-values (x y w h) (if (gradient? color) (send (path-object path) get-bounding-box) (values 0 0 0 0)))
      (fill-with! dc color (+ x dx) (+ y dy) w h)
-     (send dc draw-path (gfx-path-p path) dx dy 'winding)]))
+     (send dc draw-path (path-object path) dx dy 'winding)]))
 
 ;; ---- images -----------------------------------------------------------------------------------
 
 ;; A w x h (logical) image at `scale` device pixels per unit, transparent unless `opaque?`.
 (define (make-image w h #:scale [scale 1.0] #:opaque? [opaque? #f])
   (make-bitmap w h (not opaque?) #:backing-scale scale))
+
+;; What draw paints on a surface of w x h logical pixels, clear to begin with, as a picture.
+(define (render-picture w h draw #:scale [scale 1])
+  (define bm (make-surface-bitmap w h #:alpha? #t #:backing-scale scale))
+  (draw (image-gfx bm))
+  (bitmap->picture bm))
+
+;; The picture in a file, a port or bytes, in PNG, JPEG, GIF or BMP; #f when what is there is none of these. A file that is
+;; not there is an error, as for any other read. scale: how many of its pixels go to a logical one.
+(define (read-picture from #:scale [scale 1])
+  (define bs (cond [(bytes? from) from] [(input-port? from) (port->bytes from #:close? #f)] [else (file->bytes from)]))
+  (define bm (with-handlers ([exn:fail? (lambda (e) #f)]) (read-bitmap (open-input-bytes bs) 'unknown/alpha)))
+  (and bm (send bm ok?) (picture-at-scale (bitmap->picture bm) scale)))
+;; The bytes of a file that holds the picture.
+(define (write-picture p [format 'png])
+  (define out (open-output-bytes))
+  (send (picture-object (picture-at-scale p 1)) save-file out format)
+  (get-output-bytes out))
 
 ;; Draws img with its top left at x, y; or, given #:part (list sx sy sw sh), only that rectangle of
 ;; it (in the image's own units), with that rectangle's top left at x, y. Given #:size (cons w h),
@@ -243,16 +246,16 @@
 (define (draw-image! g img x y #:part [part #f] #:size [size #f])
   (cond
     [(gfx-ops g) (record! g (vector 'image img x y part size))]
-    [else
-     (define dc (gfx-dc g))
-     (define-values (sx sy sw sh)
-       (if part
-           (values (car part) (cadr part) (caddr part) (cadddr part))
-           (values 0 0 (send img get-width) (send img get-height))))
-     (cond
-       [size (draw-stretched! dc img x y (car size) (cdr size) sx sy sw sh)]
-       [part (send dc draw-bitmap-section img x y sx sy sw sh)]
-       [else (send dc draw-bitmap img x y)])]))
+    [else (draw-bitmap! (gfx-dc g) (picture-object img) x y part size)]))
+(define (draw-bitmap! dc img x y part size)
+  (define-values (sx sy sw sh)
+    (if part
+        (values (car part) (cadr part) (caddr part) (cadddr part))
+        (values 0 0 (send img get-width) (send img get-height))))
+  (void (cond
+          [size (draw-stretched! dc img x y (car size) (cdr size) sx sy sw sh)]
+          [part (send dc draw-bitmap-section img x y sx sy sw sh)]
+          [else (send dc draw-bitmap img x y)])))
 
 ;; Part of an image at another size. racket/draw's draw-bitmap-section-smooth is this, for a bitmap's dc only and not a printer's.
 (define (draw-stretched! dc img x y w h sx sy sw sh)
@@ -321,7 +324,7 @@
   (define left (pixels (+ x ox (shadow-x s) (- spread)))) (define top (pixels (+ y oy (shadow-y s) (- spread))))
   (define wide (- (pixels (+ x ox (shadow-x s) w spread)) left)) (define high (- (pixels (+ y oy (shadow-y s) h spread)) top))
   (define color (shadow-color s))
-  (when (and (> wide 0) (> high 0) (> w 0) (> h 0) (> (send color alpha) 0))
+  (when (and (> wide 0) (> high 0) (> w 0) (> h 0) (> (rgba-alpha color) 0))
     (define corner (min (if (> radius 0) (pixels (max 0 (+ radius spread))) 0) (quotient (min wide high) 2)))
     (define t (shadow-tile color (pixels (shadow-blur s)) corner wide high))
     (for* ([row (in-list (shadow-tile-rows t))] [column (in-list (shadow-tile-columns t))])
@@ -382,7 +385,7 @@
 (define (draw-image-scaled! g img x y w h)
   (if (gfx-ops g)
       (record! g (vector 'image-scaled img x y w h))
-      (draw-stretched! (gfx-dc g) img x y w h 0 0 (send img get-width) (send img get-height))))
+      (draw-bitmap! (gfx-dc g) (picture-object img) x y #f (cons w h))))
 
 ;; ---- recording (rally #134; docs/DESIGN.md §6 "Drawing") ---------------------------------------------
 ;;
@@ -423,10 +426,7 @@
     [recording-gfx (-> gfx? gfx?)]
     [recorded (-> gfx? list?)]
     [replay! (->* (gfx? list?) (#:within (or/c #f rect?)) void?)]
-    [draw-or-record! (-> gfx? any/c (-> gfx? any) void?)]
-    [path-datum (-> gfx-path? any/c)]))
-  ;; What a path holds, as data two paths can be compared by.
-  (define (path-datum p) (call-with-values (lambda () (send (gfx-path-p p) get-datum)) list))
+    [draw-or-record! (-> gfx? any/c (-> gfx? any) void?)]))
   ;; For drawing that goes past this module's calls (a text shaper's, straight onto the image): on a surface
   ;; that draws, draws now; on one that records, becomes one operation that draws when replayed. `what` says
   ;; what it is to a reader of the list; it is not drawn from.
@@ -472,12 +472,11 @@
 (module+ test
   (require rackunit)
   ;; #:size scales the image to fill the rectangle: a 2x2 red image drawn into 8x8 covers the corner pixels
-  (define red (make-image 2 2 #:opaque? #t))
-  (fill-rect! (image-gfx red) "red" 0 0 2 2)
+  (define red (render-picture 2 2 (lambda (g) (fill-rect! g "red" 0 0 2 2))))
   (define out (make-image 10 10 #:opaque? #t))
   (define g (image-gfx out))
   (fill-rect! g "white" 0 0 10 10)
-  (void (draw-image! g red 1 1 #:size (cons 8 8)))
+  (draw-image! g red 1 1 #:size (cons 8 8))
   (define (pixel x y)
     (define bs (make-bytes 4))
     (send out get-argb-pixels x y 1 1 bs)
@@ -495,5 +494,12 @@
   (stroke-rect! g "#FF0000" 4 5 5 10 10)
   (check-equal? (pixel 6 5) '(255 0 0))
   (fill-rect! g "white" 0 0 10 10)
-  (void (draw-image! g red 1 1 #:size (cons 8 8)))
-  (check-true (> (cadr (pixel 9 9)) 128)))
+  (draw-image! g red 1 1 #:size (cons 8 8))
+  (check-true (> (cadr (pixel 9 9)) 128))
+  ;; a picture is what was drawn, comes back from a file as it was, and is not mistaken for another kind of file
+  (define-values (w h pixels) (picture-pixels red))
+  (check-equal? (list w h (subbytes pixels 0 4)) (list 2 2 (bytes 255 0 0 255)))
+  (check-equal? (read-picture (write-picture red)) red)
+  (define half (render-picture 3 2 #:scale 2 (lambda (g) (fill-rect! g "#80204060" 0 0 1 2))))
+  (check-equal? (read-picture (write-picture half) #:scale 2) half)
+  (check-false (read-picture #"not a picture")))

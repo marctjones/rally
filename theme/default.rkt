@@ -27,7 +27,7 @@
 ;; A translucent token is flattened onto the window's ground: Rally draws on one opaque canvas.
 ;; High contrast is Rally's own: every token maps to one of eight system colours, modelled on
 ;; Windows' "High Contrast Black" and "High Contrast White", so a test can hold its text to 7:1.
-(require racket/class racket/draw "../theme.rkt" "../style.rkt" "../motion.rkt" "../color.rkt" "../paint.rkt" "../fonts.rkt" "../system-look.rkt" "fluent-tokens.rkt")
+(require "../theme.rkt" "../font.rkt" "../style.rkt" "../motion.rkt" "../color.rkt" "../paint.rkt" "../fonts.rkt" "../system-look.rkt" "fluent-tokens.rkt")
 (provide fluent-theme system-theme light-theme dark-theme high-contrast-theme default-control-themes
          semantic-roles effect-names motion-durations type-sizes)
 
@@ -299,7 +299,7 @@
     (for/fold ([h (for/hasheq ([(k v) (in-hash pal)]) (values k (color-over (parse-color v) ground)))])
               ([(k v) (in-hash (hash-ref fluent-accent-tokens scheme))])
       (define c (parse-color (hash-ref shades (car v))))
-      (hash-set h k (color-over (make-object color% (send c red) (send c green) (send c blue) (cadr v)) ground))))
+      (hash-set h k (color-over (color-with-alpha c (cadr v)) ground))))
   (define roles
     (for/hasheq ([r (in-list semantic)]) (values (car r) (hash-ref tokens (cadr r)))))
   (for/fold ([h (hash-union tokens roles)])
@@ -307,7 +307,7 @@
                                                              (if (eq? scheme 'light) 0.02 -0.02)
                                                              (lambda (c) (readable? (hash-ref tokens 'text-fill-color-primary) c)))
                                      'on-selection (hash-ref tokens 'text-fill-color-primary)
-                                     'shadow (make-object color% 0 0 0 (if (eq? scheme 'light) 0.14 0.26))))])
+                                     'shadow (rgba 0 0 0 (if (eq? scheme 'light) 0.14 0.26))))])
     (hash-set h k v)))
 
 ;; c, made lighter or darker by dl at a time until ok? is true of it; c as it is when it never is.
@@ -356,7 +356,7 @@
                       'subtle-hover (of 'hover) 'subtle-pressed (of 'pressed)
                       'line-highlight (of 'hover) 'match (of 'pressed)
                       'accent-hover (of 'hotlight) 'accent-pressed (of 'hotlight)
-                      'shadow (make-object color% 0 0 0 0.0))))
+                      'shadow (rgba 0 0 0 0.0))))
 
 ;; ---- effects --------------------------------------------------------------------------------------------
 
@@ -388,13 +388,8 @@
 (define motion-durations (hasheq 'fast 150 'normal 250 'loop 2000))
 
 (define (type-ramp face scale)
-  (define (font px0 weight)
-    (define px (* px0 scale))
-    (if face
-        (make-font #:face face #:size px #:size-in-pixels? #t #:weight weight)
-        (make-font #:family 'system #:size px #:size-in-pixels? #t #:weight weight)))
   (for/hasheq ([(role px) (in-hash type-sizes)])
-    (values role (font px (if (memq role '(body-strong subtitle title display)) 600 'normal)))))
+    (values role (font #:family (or face 'system) #:size (* px scale) #:weight (if (memq role '(body-strong subtitle title display)) 'semibold 'normal)))))
 
 (define this-os (case (system-type 'os) [(macosx) 'macos] [(windows) 'windows] [else 'linux]))
 

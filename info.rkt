@@ -10,7 +10,7 @@
 (define build-deps '("compiler-lib" "rackcheck-lib" "scribble-lib" "racket-doc" "draw-doc"
                      "rackunit-doc"))   ; the tutorial's tests link to rackunit's checks
 (define scribblings '(("scribblings/rally.scrbl" (multi-page) ("GUI Libraries"))))
-(define pkg-desc "A GUI toolkit with its own windows on macOS, GTK 4 and Windows, drawn through racket/draw")
+(define pkg-desc "A GUI toolkit with its own windows on macOS, GTK 4 and Windows, drawn by Rally itself")
 (define pkg-authors '("marctjones"))
 (define license 'MIT)
 ;; rally-platform/ is a package of its own (rally #46), installed beside this one; until the split into

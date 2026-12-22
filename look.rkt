@@ -1,28 +1,26 @@
 #lang racket/base
 ;; What the controls share when they draw: text measured, shortened to fit and drawn on one line, a theme's colour by
-;; name, and the metrics of the focus ring and of text in a box. Pure: every function draws on a gfx surface (or a dc<%>)
-;; it is handed, through gfx.rkt only, so tests render to a bitmap. racket/draw only. The painters of a box and of the
+;; name, and the metrics of the focus ring and of text in a box. Pure: every function draws on a gfx surface
+;; it is handed, through gfx.rkt only. The painters of a box and of the
 ;; focus ring are in controls/base.rkt.
 ;;
 ;; Text is a text layout (text-layout.rkt), shaped by the current shaper, in every control (below).
 ;; Text that is too wide is shortened with "…" (`fit-text`) and not left to a clip to cut. At text
 ;; sizes like 15 px the ink runs a few pixels below the font's extent, so every box leaves at least
 ;; `text-pad-y` below its text.
-(require racket/class racket/draw racket/contract/base "gfx.rkt" "theme.rkt"
+(require racket/contract/base "font.rkt" "gfx.rkt" "theme.rkt"
          "color.rkt" "text-layout.rkt" "pango-text.rkt")
 (define dim/c (and/c real? (not/c negative?)))
-(define surface/c (or/c gfx? (is-a?/c dc<%>)))
-(define font/c (is-a?/c font%))
 (provide
  (contract-out
   [focus-width dim/c]
   [focus-margin dim/c]
   [text-pad-y dim/c]
   [box-pad-x dim/c]
-  [text-size (->* (string?) (font/c) (values real? real?))]
-  [fit-text (->* (string? real?) (font/c) string?)]
-  [label-layout (-> string? font/c color/c text-layout?)]
-  [draw-label! (-> surface/c string? real? real? font/c color/c void?)]
+  [text-size (->* (string?) (font?) (values real? real?))]
+  [fit-text (->* (string? real?) (font?) string?)]
+  [label-layout (-> string? font? color/c text-layout?)]
+  [draw-label! (-> gfx? string? real? real? font? color/c void?)]
   [label-layouts-made (-> exact-nonnegative-integer?)]
   [ink (-> symbol? any/c)]))
 
@@ -63,15 +61,6 @@
          (hash-set! young key v)
          v]))
 
-;; What a font is, as data: two themes make their fonts apart, and text in two fonts that are alike is
-;; laid out once.
-(define font-keys (make-weak-hasheq))
-(define (font-key f)
-  (hash-ref! font-keys f
-             (lambda ()
-               (list (send f get-face) (send f get-family) (send f get-size #t) (send f get-weight) (send f get-style)
-                     (send f get-underlined) (send f get-feature-settings)))))
-
 ;; s as one line in font and ink (a colour or a colour's name), laid out and kept.
 (define (label-layout s font ink)
   (text-layout-in-ink (measured s font) ink))
@@ -79,7 +68,7 @@
 ;; is laid out once, and not again in a new theme.
 (define (measured s font)
   (define shaper (current-text-shaper))
-  (kept (vector s (font-key font) shaper)
+  (kept (vector s font shaper)
         (lambda ()
           (set! made (add1 made))
           (lay-out-text shaper (list (styled-run (one-line s) font "black"))))))
@@ -88,7 +77,7 @@
 ;; The line every label in a font is placed by: a label whose script needs a taller font keeps the
 ;; baseline of the plain text beside it, and a row of labels has one height.
 (define (plain-line font)
-  (kept (vector 'line (font-key font) (current-text-shaper))
+  (kept (vector 'line font (current-text-shaper))
         (lambda () (car (text-layout-lines (measured "Xg" font))))))
 
 ;; s's width, and the height of a line of `font`, as two values. No surface is asked: a layout
@@ -97,9 +86,9 @@
   (values (label-width s font) (layout-line-height (plain-line font))))
 
 ;; s with its top left at (x, y), where the top is that of a plain line of `font` (text-size's height).
-(define (draw-label! g0 s x y font color)
+(define (draw-label! g s x y font color)
   (define l (label-layout s font color))
-  (draw-text-layout! (->gfx g0) l x (+ y (- (layout-line-baseline (plain-line font))
+  (draw-text-layout! g l x (+ y (- (layout-line-baseline (plain-line font))
                                             (layout-line-baseline (car (text-layout-lines l)))))))
 
 ;; s, or the longest beginning of it with "…" that fits in w, never drawn under a clip. The cut is
@@ -126,7 +115,7 @@
 ;; with the width of the text up to there in the whole layout. That width is a first guess: the
 ;; letters before a cut may be shaped otherwise once the rest is gone.
 (define (cuts s font)
-  (kept (vector 'cuts s (font-key font) (current-text-shaper))
+  (kept (vector 'cuts s font (current-text-shaper))
         (lambda ()
           (define l (measured s font))
           (for/fold ([so-far 0] [out '()] #:result out)

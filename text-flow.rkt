@@ -20,12 +20,12 @@
 ;;   'hidden    in the text, not shown
 ;;   'replaced  shown as something else, and passed by the caret in one step
 ;;   'virtual   shown, not in the text
-(require racket/class racket/contract/base racket/draw racket/list racket/match racket/string
+(require "font.rkt" racket/contract/base racket/list racket/match racket/string
          "color.rkt" "geom.rkt" "gfx.rkt" "text-lib.rkt" "text-layout.rkt" "text-style.rkt" "text-decoration.rkt" "theme.rkt")
 (define position/c exact-nonnegative-integer?)
 (provide
  (contract-out
-  [make-text-flow (->* (rope? #:shaper text-shaper? #:theme theme? #:font (is-a?/c font%) #:ink color/c)
+  [make-text-flow (->* (rope? #:shaper text-shaper? #:theme theme? #:font font? #:ink color/c)
                        (#:width (or/c #f (>=/c 0)) #:sources (listof decoration-source/c) #:spacing (>=/c 1) #:cache flow-cache?
                         #:view-size (-> inline-view? (values (>=/c 0) (>=/c 0))))
                        text-flow?)]
@@ -56,7 +56,7 @@
   [flow-move (-> text-flow? position/c affinity/c (or/c 'left 'right) (values position/c affinity/c))]
   [flow-step (-> text-flow? position/c (or/c 'back 'forward) position/c)]
   [flow-hidden-range (-> text-flow? position/c position/c (or/c #f (cons/c position/c position/c)))]
-  [flow-style-font (-> text-flow? (or/c #f symbol? text-style?) (is-a?/c font%))]
+  [flow-style-font (-> text-flow? (or/c #f symbol? text-style?) font?)]
   [flow-style-ink (-> text-flow? (or/c #f symbol? text-style?) color/c)]
   [flow-color (-> text-flow? (or/c symbol? color/c) color/c)]
   [draw-flow-row! (->* (gfx? text-flow? flow-row? real? real?) (#:under (-> any)) void?)]
@@ -93,7 +93,7 @@
 ;; ---- styles ---------------------------------------------------------------------------------------
 
 (define (style-of f s) (cond [(not s) plain-text-style] [(symbol? s) (theme-text-style (text-flow-theme f) s)] [else s]))
-(define (flow-color f c) (parse-color (if (symbol? c) (theme-color (text-flow-theme f) c) c)))   ; gfx.rkt knows no "#RRGGBB"
+(define (flow-color f c) (parse-color (if (symbol? c) (theme-color (text-flow-theme f) c) c)))
 (define (font-of f st) (text-style-font (text-flow-font f) st))
 (define (ink-of f st) (let ([c (text-style-color st)]) (if c (flow-color f c) (text-flow-ink f))))
 (define (flow-style-font f s) (font-of f (style-of f s)))
@@ -641,7 +641,7 @@
   (for ([b (in-list (flow-row-shown r))])
     (define c (flow-shown-content b)) (define at (flow-shown-bounds b))
     (when (inline-image? c)
-      (draw-image! g (inline-image-bitmap c) (+ x (rect-x at)) (+ y (rect-y at)) #:size (cons (rect-w at) (rect-h at)))))
+      (draw-image! g (inline-image-picture c) (+ x (rect-x at)) (+ y (rect-y at)) #:size (cons (rect-w at) (rect-h at)))))
   (define ((ink-when has?) pt) (and (has? (paint-style pt)) (paint-ink pt)))
   (define under-y (+ (round baseline) 2))
   (each-span (ink-when (lambda (st) (eq? (text-style-underline st) 'line))) (lambda (ink sx w) (fill-rect! g ink sx under-y w 1)))

@@ -3,7 +3,7 @@
 ;; theme in every scheme, and a theme switch on a live tree; with the density, OS, type and motion
 ;; axes and the bundled font. Headless: no window.
 (require rackunit syntax/macro-testing racket/class racket/draw racket/list racket/set
-         "../color.rkt" "../paint.rkt" "../theme.rkt" "../text-style.rkt" "../style.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../signal.rkt"
+         "../color.rkt" "../font.rkt" "../paint.rkt" "../theme.rkt" "../text-style.rkt" "../style.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../signal.rkt"
          "../fonts.rkt" "../system-look.rkt" "../geom.rkt" "../icon.rkt" (only-in "../gfx.rkt" image-gfx)
          "../controls/base.rkt" "../controls/simple.rkt" "../elements/text-field.rkt"
          "../property.rkt" "../private/style-names.rkt" "../theme/default.rkt" "../theme/fluent-tokens.rkt" "../host/headless.rkt")
@@ -41,7 +41,7 @@
   ;; the steps were derived from the default accent's shades, so applied to it they land within a
   ;; rounding step of them
   (define computed (fluent-theme #:accent "#0078D8"))
-  (define (channels c) (let ([c (parse-color c)]) (list (send c red) (send c green) (send c blue))))
+  (define (channels c) (let ([c (parse-color c)]) (list (rgba-red c) (rgba-green c) (rgba-blue c))))
   (for ([a (channels (theme-color computed 'accent))] [b (channels (hash-ref fluent-default-accent-shades 'dark1))])
     (check-true (<= (abs (- a b)) 3)))
   (define green (fluent-theme #:accent "#107C10"))
@@ -118,11 +118,11 @@
   (check-equal? (theme-value t two) (theme-value t 'lift) "one written in an element style resolves the same")
   (check-equal? (theme-value t 'radius-sm) 3)
   (check-equal? (theme-value t 'nothing) 'nothing)
-  (check-equal? (send (shadow-color (theme-value (make-theme #:colors (hasheq 'text "black")) (shadow))) alpha) 0.0
+  (check-equal? (rgba-alpha (shadow-color (theme-value (make-theme #:colors (hasheq 'text "black")) (shadow)))) 0.0
                 "a theme with no shadow role draws none"))
 
 (test-case "high contrast has flat lines and no shadows"
-  (for* ([t (in-list (list high-contrast-theme (fluent-theme #:scheme 'high-contrast-light)))] [(name v) (in-hash (theme-effects t))]) (check-true (or (null? v) (is-a? v color%)) (format "~a" name)))
+  (for* ([t (in-list (list high-contrast-theme (fluent-theme #:scheme 'high-contrast-light)))] [(name v) (in-hash (theme-effects t))]) (check-true (or (null? v) (rgba? v)) (format "~a" name)))
   (check-true (gradient? (theme-value light-theme 'control-line))))
 
 ;; ---- the theme switch ---------------------------------------------------------------------------------
@@ -198,13 +198,13 @@
 
 (test-case "the type ramp, and labels that name a role"
   (for ([(role px) (in-hash type-sizes)])
-    (check-= (send (theme-type light-theme role) get-size) px 0 (format "~a" role)))
-  (check-equal? (send (theme-type light-theme 'body-strong) get-weight) 600)
+    (check-= (font-size (theme-type light-theme role)) px 0 (format "~a" role)))
+  (check-equal? (font-weight (theme-type light-theme 'body-strong)) 600)
   (define title (text "Settings" #:style-class 'title))
   (define body (text "Wrap lines"))
   (make-headless (column title body) #:theme light-theme)
-  (check-= (send (hash-ref (element-look title) 'font) get-size) 28 0)
-  (check-= (send (hash-ref (element-look body) 'font) get-size) 14 0)
+  (check-= (font-size (hash-ref (element-look title) 'font)) 28 0)
+  (check-= (font-size (hash-ref (element-look body) 'font)) 14 0)
   (check-true (> (rect-h (element-bounds title)) (rect-h (element-bounds body)))))
 
 (test-case "a text-style as a font is laid over the theme's: a signal of one zooms, in any control"
@@ -215,10 +215,10 @@
   (define (font-of el) (hash-ref (element-look el) 'font))
   (define h (rect-h (element-bounds t)))
   (signal-set! zoom 2) (headless-frame! hl)
-  (check-equal? (send (font-of t) get-size) (* 2 (send (theme-font light-theme) get-size)))
-  (check-equal? (send (font-of t) get-face) (send (theme-font light-theme) get-face))
+  (check-equal? (font-size (font-of t)) (* 2 (font-size (theme-font light-theme))))
+  (check-equal? (car (font-families (font-of t))) (car (font-families (theme-font light-theme))))
   (check-true (> (rect-h (element-bounds t)) (* 1.7 h)))
-  (check-equal? (send (font-of b) get-weight) 'bold)
+  (check-equal? (font-weight (font-of b)) 700)
   (check-exn #rx"font" (lambda () (text "x" #:font (text-style #:color 'accent))) "what a font has no part in is refused")
   (check-exn #rx"font" (lambda () (text "x" #:font 14))))
 
@@ -228,7 +228,7 @@
   (define plain (system-theme (make-system-look)))
   (check-equal? (theme-axis plain 'scheme) 'light)
   (check-equal? (hex (theme-color plain 'accent)) (hex (theme-color light-theme 'accent)) "no accent: Rally's own")
-  (check-equal? (send (theme-font plain) get-face) (ensure-inter!) "no font named: Rally's own")
+  (check-equal? (car (font-families (theme-font plain))) (ensure-inter!) "no font named: Rally's own")
   (check-equal? (theme-axis (system-theme (make-system-look #:scheme 'dark)) 'scheme) 'dark)
   (check-equal? (for/list ([s '(light dark)]) (theme-axis (system-theme (make-system-look #:scheme s #:high-contrast? #t #:accent "#FFC600")) 'scheme))
                 '(high-contrast-light high-contrast))
@@ -237,9 +237,9 @@
   (check-equal? (hex (theme-color (system-theme (make-system-look #:accent "#0078D4")) 'accent))
                 (hex (theme-color (fluent-theme #:accent "#0078D4") 'accent)))
   (define large (system-theme (make-system-look #:font-face "Inter" #:text-scale 3/2 #:reduced-motion? #t) #:density 'normal))
-  (check-equal? (send (theme-font large) get-face) "Inter")
-  (check-= (send (theme-font large) get-size) 21 0)
-  (check-= (send (theme-type large 'title) get-size) 42 0)
+  (check-equal? (car (font-families (theme-font large))) "Inter")
+  (check-= (font-size (theme-font large)) 21 0)
+  (check-= (font-size (theme-type large 'title)) 42 0)
   (check-equal? (theme-metric large 'control-height) 48)
   (check-equal? (list (theme-axis large 'reduced-motion?) (theme-metric large 'motion-fast)) '(#t 0))
   (check-equal? usual-text-size (hash-ref type-sizes 'body) "what a backend's text-scale is measured by"))
@@ -254,7 +254,7 @@
   (check-true (file-exists? (build-path (let-values ([(d n _) (split-path (car inter-files))]) d) "Inter-OFL.txt")))
   (when (memq (system-type 'os) '(unix macosx))
     (check-equal? (ensure-inter!) "Inter")
-    (check-equal? (send (theme-font light-theme) get-face) "Inter")))
+    (check-equal? (car (font-families (theme-font light-theme))) "Inter")))
 
 (test-case "motion tokens, all zero under reduced motion"
   (check-equal? (theme-metric light-theme 'motion-fast) 150)
@@ -269,7 +269,7 @@
   (check-false (icon-mirrors? 'add))
   (define (ink-at name dir x y)
     (define bm (make-bitmap 40 40))
-    (draw-icon! (image-gfx bm) name 0 0 40 (make-object color% 0 0 0) #:direction dir)
+    (draw-icon! (image-gfx bm) name 0 0 40 "black" #:direction dir)
     (define px (make-bytes 4)) (send bm get-argb-pixels x y 1 1 px) (bytes-ref px 0))
   (check-true (> (ink-at 'add 'ltr 20 20) 128) "the plus crosses the centre")
   ;; the arrow's head is at the left in ltr, at the right in rtl

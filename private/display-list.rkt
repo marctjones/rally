@@ -14,8 +14,8 @@
 ;;                              screen with what its painter draws now; -> the stale ones, each
 ;;                              (list element kept now), and how many were compared. Painters run
 ;;                              more often under it, so a test that counts painter runs cannot.
-(require racket/class racket/draw racket/contract/base
-         "element.rkt" "../geom.rkt" "../gfx.rkt" "../paint.rkt" (submod "../gfx.rkt" recording) "../theme.rkt" "../root.rkt"
+(require racket/contract/base
+         "element.rkt" "../color.rkt" "../font.rkt" "../geom.rkt" "../gfx.rkt" "../paint.rkt" "../path.rkt" "../picture.rkt" (submod "../gfx.rkt" recording) "../theme.rkt" "../root.rkt"
          (submod "../root.rkt" checking))
 (provide
  (contract-out
@@ -39,7 +39,7 @@
   (values (reverse stale) compared))
 ;; As readable, with a path as what it holds and each number inexact (14 and 14.0 draw the same).
 (define (comparable op)
-  (let inexact ([v (readable op path-datum)])
+  (let inexact ([v (readable op path-steps)])
     (cond [(pair? v) (cons (inexact (car v)) (inexact (cdr v)))]
           [(real? v) (exact->inexact v)]
           [else v])))
@@ -59,10 +59,10 @@
   (for/list ([v (in-vector op)])
     (let value ([v v])
     (cond
-      [(is-a? v color%) (color->string v)]
-      [(is-a? v font%) (list 'font (send v get-face) (send v get-size) (send v get-weight))]
-      [(is-a? v bitmap%) 'image]
-      [(gfx-path? v) (path v)]
+      [(rgba? v) (color->string v)]
+      [(font? v) (list 'font (car (font-families v)) (font-size v) (font-weight v))]
+      [(picture? v) 'image]
+      [(drawing-path? v) (path v)]
       [(or (gradient? v) (shadow? v)) (value (cdr (vector->list (struct->vector v))))]
       [(procedure? v) 'draw]
       [(and (pair? v) (vector? (car v))) (for/list ([o (in-list v)]) (readable o path))]
@@ -70,6 +70,6 @@
       [else v]))))
 (define (color->string c)
   (define (hex n) (string-append (if (< n 16) "0" "") (number->string n 16)))
-  (define a (send c alpha))
-  (string-append "#" (hex (send c red)) (hex (send c green)) (hex (send c blue))
+  (define a (rgba-alpha c))
+  (string-append "#" (hex (rgba-red c)) (hex (rgba-green c)) (hex (rgba-blue c))
                  (if (< a 1) (hex (inexact->exact (round (* 255 a)))) "")))

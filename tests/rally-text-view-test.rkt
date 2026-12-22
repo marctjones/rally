@@ -196,8 +196,7 @@
   (key! hk 'tab)
   (check-equal? (doc-string keyed) "\tab"))
 
-(define picture
-  (let ([im (make-image 40 30 #:opaque? #t)]) (fill-rect! (image-gfx im) "red" 0 0 40 30) im))
+(define picture (render-picture 40 30 (lambda (g) (fill-rect! g "red" 0 0 40 30))))
 (test-case "any keys, clicks and scrolling, with folds and hints: the places stay in the text and the caret in sight"
   (random-seed 123)
   (define (pick . xs) (list-ref xs (random (length xs))))

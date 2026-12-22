@@ -4,7 +4,7 @@
 ;; drawn. This module is data and pure functions over it. Shaping, which needs a font engine, is a text-shaper's
 ;; work (pango-text.rkt is one); a shaper gives the glyph clusters of each line and draws them, no more.
 ;;
-;;   (styled-run text font ink)                 a piece of the paragraph; ink is its colour
+;;   (styled-run text font ink #:underline? #f)   a piece of the paragraph; ink is its colour
 ;;   (lay-out-text shaper runs #:width #:direction)  -> text-layout
 ;;   (draw-text-layout! g layout x y)           its top left corner at x, y
 ;;   (draw-text-layout-line! g layout i x y)    line i alone, the top of it at y
@@ -17,8 +17,8 @@
 ;; Positions are characters in the paragraph's text, in logical order (the order it is read and stored in). Where a
 ;; left-to-right and a right-to-left run meet, and where a line wraps, one position has two places. Its affinity
 ;; says which: 'after is beside the character after the position, 'before beside the one before it.
-(require racket/class racket/contract/base racket/draw racket/list racket/promise racket/string
-         "color.rkt" "geom.rkt" "gfx.rkt" (only-in (submod "gfx.rkt" recording) draw-or-record!) (only-in "text-lib.rkt" grapheme-floor grapheme-next grapheme-previous))
+(require racket/contract/base racket/list racket/promise racket/string
+         "color.rkt" "font.rkt" "geom.rkt" "gfx.rkt" (only-in (submod "gfx.rkt" recording) draw-or-record!) (only-in "text-lib.rkt" grapheme-floor grapheme-next grapheme-previous))
 
 (define affinity/c (or/c 'before 'after))
 (define direction/c (or/c 'auto 'ltr 'rtl))
@@ -29,9 +29,14 @@
  affinity/c
  (struct-out cluster)   ; checks its fields itself: a paragraph has one for each character
  (contract-out
-  [struct styled-run ([text paragraph/c] [font (is-a?/c font%)] [ink color/c])]
+  [rename make-styled-run styled-run (->* (paragraph/c font? color/c) (#:underline? boolean?) styled-run?)]
+  [styled-run? (-> any/c boolean?)]
+  [styled-run-text (-> styled-run? paragraph/c)]
+  [styled-run-font (-> styled-run? font?)]
+  [styled-run-ink (-> styled-run? color/c)]
+  [styled-run-underline? (-> styled-run? boolean?)]
   [box-run? (-> any/c boolean?)]
-  [make-box-run (->i ([font (is-a?/c font%)] [ink color/c] [width (>=/c 0)] [ascent real?] [descent (ascent) (>=/c (- ascent))]) [r box-run?])]
+  [make-box-run (->i ([font font?] [ink color/c] [width (>=/c 0)] [ascent real?] [descent (ascent) (>=/c (- ascent))]) [r box-run?])]
   [box-run-width (-> box-run? (>=/c 0))]
   [box-run-ascent (-> box-run? real?)]
   [box-run-descent (-> box-run? real?)]
@@ -49,7 +54,7 @@
   [struct text-shaper ([name symbol?]
                        [shape (-> (listof styled-run?) (or/c #f (>=/c 0)) direction/c real? boolean?
                                   (values boolean? (listof layout-line?) any/c))]
-                       [draw (-> gfx? any/c (or/c #f exact-nonnegative-integer?) real? real? (or/c #f (is-a?/c color%)) any)])]
+                       [draw (-> gfx? any/c (or/c #f exact-nonnegative-integer?) real? real? (or/c #f rgba?) any)])]
   [lay-out-text (->* (text-shaper? (non-empty-listof styled-run?)) (#:width (or/c #f (>=/c 0)) #:direction direction/c #:indent real?)
                      text-layout?)]
   [text-layout? (-> any/c boolean?)]
@@ -58,7 +63,7 @@
   [text-layout-rtl? (-> text-layout? boolean?)]
   [text-layout-width (-> text-layout? (>=/c 0))]
   [text-layout-height (-> text-layout? (>=/c 0))]
-  [text-layout-ink (-> text-layout? (or/c #f (is-a?/c color%)))]
+  [text-layout-ink (-> text-layout? (or/c #f rgba?))]
   [text-layout-in-ink (-> (and/c text-layout? text-layout-ink) color/c text-layout?)]
   [draw-text-layout! (-> gfx? text-layout? real? real? void?)]
   [draw-text-layout-line! (->i ([g gfx?] [l text-layout?] [i (l) (integer-in 0 (sub1 (length (text-layout-lines l))))] [x real?] [y real?]) [r void?])]
@@ -72,11 +77,12 @@
                          (values [new exact-nonnegative-integer?] [side affinity/c]))]
   [current-caret-order (parameter/c (or/c 'visual 'logical))]))
 
-(struct styled-run (text font ink) #:transparent)
+(struct styled-run (text font ink underline?) #:transparent)
+(define (make-styled-run text font ink #:underline? [underline? #f]) (styled-run text font ink underline?))
 ;; A run that is room for something else, an image or an element: one character, U+FFFC, that takes this much place and
 ;; draws nothing. Its font and ink are those of the text around it.
 (struct box-run styled-run (width ascent descent) #:transparent)
-(define (make-box-run font ink width ascent descent) (box-run "\uFFFC" font ink width ascent descent))
+(define (make-box-run font ink width ascent descent) (box-run "\uFFFC" font ink #f width ascent descent))
 ;; One character as the reader sees it (a grapheme cluster), at x from the paragraph's left edge.
 (struct cluster (from to x w rtl?) #:transparent
   #:guard (lambda (from to x w rtl? who)
@@ -94,7 +100,7 @@
 ;; draw: a surface, the handle, a line's index or #f for all, a place, and the shared ink or #f.
 (struct text-shaper (name shape draw))
 ;; runs, wrap, direction, indent: what it was made from (wrap is the width it was given to wrap at, or #f). ink: the
-;; color% all its runs share, or #f.
+;; rgba all its runs share, or #f.
 (struct text-layout (text lines rtl? width height shaper handle runs wrap direction indent ink))
 
 ;; What the arrow keys follow in text of both directions: the drawn order, as on macOS and GNOME, or the reading
@@ -115,7 +121,7 @@
                (for/fold ([w 0]) ([ln (in-list cut)]) (max w (+ (layout-line-x ln) (layout-line-width ln))))
                (for/fold ([h 0]) ([ln (in-list cut)]) (max h (+ (layout-line-top ln) (layout-line-height ln))))
                shaper handle runs width direction indent ink))
-;; The color% all runs are drawn in, or #f when they differ.
+;; The rgba all runs are drawn in, or #f when they differ.
 (define (shared-ink runs)
   (define first-ink (styled-run-ink (car runs)))
   (and (for/and ([r (in-list (cdr runs))]) (or (eq? (styled-run-ink r) first-ink) (equal? (color->hex (styled-run-ink r)) (color->hex first-ink))))
@@ -134,6 +140,7 @@
 (define (made-from l)
   (list (for/list ([r (in-list (text-layout-runs l))])
           (append (list (styled-run-text r) (styled-run-font r) (styled-run-ink r))
+                  (if (styled-run-underline? r) '(underline) '())
                   (if (box-run? r) (list (box-run-width r) (box-run-ascent r) (box-run-descent r)) '())))
         (text-layout-wrap l) (text-layout-direction l) (text-layout-indent l)))
 (define (draw-text-layout! g l x y)

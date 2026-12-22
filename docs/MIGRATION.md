@@ -17,3 +17,18 @@ What a program that uses Rally has to change. One line for each change; the manu
 - Make one with a function that takes keywords: `make-pointer-event`, `make-wheel-event`, `make-key-event`,
   `make-text-event`, `make-edit-event`, `make-focus-event`. For a host, `make-host-pointer` and `make-host-wheel`.
 - A `pointer-event` has a `device`, an `id` and a `pressure` too, and a `wheel-event` a `phase`.
+
+## Drawing
+
+Colours, fonts, paths and pictures are values of Rally's own: they cannot change, and two that say the same are `equal?`.
+`racket/draw`'s objects are no longer taken or returned. A name that went is an error that says what to write instead.
+
+- Colours: `(rgba 0 120 212)` in place of a `color%`, read with `rgba-red` and the others. Strings work as before.
+- Fonts: `(font #:family "Inter" #:size 13)` in place of `make-font`. The size is in logical pixels on every system, where a
+  point was larger on Linux and Windows than on macOS. `font-with` changes a part of one.
+- An underline belongs to a run of text, `(styled-run "here" f "black" #:underline? #t)`, and no longer to its font.
+- Paths: `(path '((move 0 0) (line 10 0) (line 5 8) (close)))` in place of `make-path` and the calls that added to it.
+- Pictures: `render-picture` in place of `make-image` and `image-gfx`; `read-picture` and `write-picture` for files.
+  `inline-image-picture` in place of `inline-image-bitmap`.
+- A `gfx` is no longer made from a `dc<%>`, so a program cannot draw into a PDF or print until #283.
+- Still `racket/draw`'s for now: `headless-bitmap` and the icon of a window.

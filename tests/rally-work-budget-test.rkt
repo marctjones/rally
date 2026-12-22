@@ -11,7 +11,7 @@
          "../geom.rkt" "../private/element.rkt" "../layout.rkt" "../root.rkt" "../item-source.rkt" "../text-view-state.rkt" "../theme/default.rkt"
          "../controls/simple.rkt" "../elements/text.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" "../elements/list-view.rkt"
          "../host/headless.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt" "../private/surface-bitmap.rkt" (only-in "../private/kept-look.rkt" looks-made)
-         (only-in "../gfx.rkt" image-gfx fill-rect! fill-rounded-rect!))
+         (only-in "../color.rkt" rgba) (only-in "../gfx.rkt" image-gfx fill-rect! fill-rounded-rect!))
 
 (define (a-field i) (text-field #:value (format "value ~a" i) #:width 260))
 (define (a-list n) (list-view #:source (list-source (for/list ([i n]) (format "Row ~a: some text in a list" i))) #:grow 1))
@@ -98,7 +98,7 @@
     (define (draw! bm)
       (define g (image-gfx bm))
       (fill-rect! g "red" 2 2 10 10)
-      (fill-rounded-rect! g (make-color 0 0 200 0.5) 6 5 18 12 4)
+      (fill-rounded-rect! g (rgba 0 0 200 0.5) 6 5 18 12 4)
       bm)
     (check-equal? (bytes-of (draw! mine)) (bytes-of (draw! theirs)))
     (define (on-green bm)                                                 ; as an opacity layer is laid on a window

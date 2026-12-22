@@ -133,7 +133,7 @@
                 (lambda (hl el)
                   (define c (part el "shadow-flyout"))
                   (define (below) (colour-at hl c 60 58))
-                  (define (ground) (let ([w (parse-color (theme-color (element-theme el) 'window))]) (list (send w red) (send w green) (send w blue))))
+                  (define (ground) (let ([w (parse-color (theme-color (element-theme el) 'window))]) (list (rgba-red w) (rgba-green w) (rgba-blue w))))
                   (expect "darker" (< (apply + (below)) (apply + (ground))) #t)
                   (root-set-theme! (headless-root hl) high-contrast-theme)
                   (headless-frame! hl)
