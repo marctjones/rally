@@ -53,6 +53,8 @@
    "theme.rkt" 0
    "look.rkt" 0
    "text-lib.rkt" 0
+   "platform-lib.rkt" 0
+   "private/recovery.rkt" 0
    "field-model.rkt" 0
    "text-layout.rkt" 0
    "text-style.rkt" 0
@@ -60,6 +62,7 @@
    "text-decoration.rkt" 1
    "invoker.rkt" 1
    "signal.rkt" 1
+   "settings.rkt" 1
    "action.rkt" 1
    "keys.rkt" 1
    "drag.rkt" 1
@@ -149,6 +152,7 @@
    "theme/default.rkt" 5
    "theme/fluent-tokens.rkt" 5
    "host/window.rkt" 8
+   "host/documents.rkt" 8
    "demo/editor.rkt" 9
    "demo/gallery.rkt" 9
    "test.rkt" 9

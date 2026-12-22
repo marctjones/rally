@@ -2198,6 +2198,123 @@ on. Calls @racket[start] with a procedure, and runs the loop until that procedur
 result. @racket[(wait-for-answer (lambda (done) (ask-choice w "Save?" '("Save" "Cancel") done)))] gives the index of the
 button. An action may call this, since the loop can run inside itself.}
 
+@subsection[#:tag "documents"]{Documents}
+@declare-exporting[rally]
+@margin-note{Everything here may still change before the first stable release.}
+
+What a program that edits files does with them: New, Open, Save and Save As, asking before changes are lost, keeping a copy
+of unsaved work that outlives a crash, and noticing that another program changed the file. The program says what its
+content is and how it is read and written.
+
+@racketblock[
+(define notes (signal ""))
+(define file
+  (document notes #:read file->string
+            #:write (lambda (s path) (write-file! path (lambda (out) (write-string s out))))
+            #:recovery "Notes"))
+(open-document-window file (text-area notes #:on-change (lambda (s) (signal-set! notes s))))
+(set-menu-bar! (menu-bar (bar-menu "&File" (document-menu file))))
+(offer-recovery! "Notes" (lambda (r) (document-recover! file r)))]
+
+@defproc[(document [content signal?]
+                   [#:read read (-> path? any/c)]
+                   [#:write write (-> any/c path? any)]
+                   [#:new new (-> any/c) (lambda () first-content)]
+                   [#:show! show! (or/c #f (-> any/c any)) #f]
+                   [#:same? same? (-> any/c any/c any/c) equal?]
+                   [#:ready? ready? (-> any/c) (lambda () #t)]
+                   [#:file-name file-name string? "Untitled"]
+                   [#:filters filters (listof (list/c string? (listof string?))) '()]
+                   [#:window window (-> (or/c #f window?)) (lambda () #f)]
+                   [#:recovery recovery (or/c #f string?) #f]
+                   [#:autosave? autosave? boolean? #f]
+                   [#:autosave-after after (>=/c 0) 5000])
+         document?]{
+A document that is in no file yet. @racket[content] holds what the person edits, as an immutable value.
+@racket[read] gives the content of a file, and @racket[write] puts content in one. Either raises when it cannot, and the person is
+told. @racket[write] may run on a thread of its own, so it uses what it is given and reads no signals; @racket[write-file!]
+writes a file whole or not at all.
+
+@racket[show!] puts other content in place of what is there, as Open does. Without it @racket[content] is set, so it is
+needed for a computed signal. It gets what @racket[read] or @racket[new] returned, which may be of another form than what
+@racket[content] then holds. @racket[new] gives the content of a new document, at first the content there is now.
+
+There is something to save while @racket[(same? saved now)] is false. @racket[ready?] is asked before the person saves: with
+@racket[#f], which says that something typed is not right yet, nothing is saved. @racket[file-name] is what the dialog
+for saving proposes, and @racket[filters] is @racket[choose-file]'s. Questions are asked over @racket[window]'s window, which
+@racket[open-document-window] sets.
+
+With @racket[recovery], the name of the application, a copy of unsaved work is kept in its folder, @racket[after]
+milliseconds after a change; see @racket[recoveries]. With @racket[autosave?] the document is saved by itself in its own
+file then, once it has one, unless another program changed that file.}
+@defproc[(document? [v any/c]) boolean?]{}
+@defproc[(open-document-window [document document?] [tree element?] [option any/c] ...) window?]{As
+@racket[open-window], with the same options after their keywords. The window's title, its mark for unsaved changes and its file are the document's; closing it
+asks about unsaved changes; coming to the front looks whether another program changed the file; and closing it ends the document.
+A title, file or @racket[#:can-close?] that is given is used in place of the document's.}
+@deftogether[(@defproc[(document-title [document document?]) signal?]{}
+              @defproc[(document-path [document document?]) signal?]{}
+              @defproc[(document-unsaved [document document?]) signal?]{}
+              @defproc[(document-kept [document document?]) signal?]{})]{Signals: the file's name, or ``Untitled''; its path, or
+@racket[#f]; whether there is something to save; and when a copy of unsaved work was last kept, in seconds as
+@racket[current-seconds] counts them, or @racket[#f] when there is none.}
+@defproc[(document-menu [document document?]) (listof (or/c action? 'separator))]{New, Open, Save, Save As and Close, for a
+File menu.}
+@defproc[(document-action [document document?] [id (or/c 'new 'open 'save 'save-as 'close)]) action?]{One of them.}
+
+A program with several documents in a window, or that does other things as well, calls what the actions do:
+
+@deftogether[(@defproc[(document-new! [document document?]) void?]{}
+              @defproc[(document-open! [document document?] [path path-string?]) boolean?]{})]{Shows a new document, or the
+one in the file, without asking about what was there. @racket[document-open!] returns @racket[#f], and tells the person why, when the
+file cannot be read; nothing has changed then.}
+@deftogether[(@defproc[(document-save! [document document?] [next (-> any) void]) void?]{}
+              @defproc[(document-save-as! [document document?] [next (-> any) void]) void?]{})]{Saves the document, first
+asking for a file when it has none or another is wanted, and calls @racket[next] once it is saved. When another program has
+changed the file, the person is asked first.}
+@defproc[(document-leave! [document document?] [next (-> any)]) void?]{Calls @racket[next] once the person has saved the
+changes or given them up, at once when there are none. It is not called when they cancel.}
+@defproc[(leave-documents! [documents (listof document?)] [next (-> any)]) void?]{The same for several, one after another: for the
+@racket[#:can-close?] of a window that shows them all.}
+@defproc[(document-check! [document document?]) void?]{When another program has changed the file since it was read or
+written, asks whether to read it again. For @racket[open-window]'s @racket[#:on-activate].}
+@defproc[(document-close! [document document?]) void?]{Ends the document: the copy of unsaved work is deleted and no other is
+made. For when its tab or window has closed.}
+@defproc[(write-file! [path path-string?] [proc (-> output-port? any)]) void?]{All that @racket[proc] writes to the port
+becomes the file, or, when it raises, none of it. A link stays a link, and a file that was there keeps its permissions.}
+
+@subsubsection[#:style 'unnumbered]{Unsaved work after a crash}
+@margin-note{Everything here may still change before the first stable release.}
+
+@defproc[(offer-recovery! [application string?] [recover! (-> recovery? any)]) void?]{When there are copies of unsaved documents that
+no running program holds, asks whether to recover them, to discard them, or neither for now. @racket[recover!] is called
+with each. Call it when the program has started.}
+@defproc[(document-recover! [document document?] [recovery recovery?]) boolean?]{Makes @racket[document] the one that
+@racket[recovery] is a copy of, with its unsaved changes. @racket[#f] when that cannot be done.}
+@defproc[(recoveries [application string?]) (listof recovery?)]{The copies there are, the newest first. They are in the folder
+@filepath{Recovery} of the application's data. The program that made a copy holds it until it ends, however it ends.}
+@deftogether[(@defproc[(recovery? [v any/c]) boolean?]{}
+              @defproc[(recovery-path [recovery recovery?]) (or/c #f path?)]{}
+              @defproc[(recovery-time [recovery recovery?]) exact-integer?]{}
+              @defproc[(recovery-discard! [recovery recovery?]) void?]{})]{A copy: the file it is of, or @racket[#f]; when it was
+made, in seconds; and deleting it.}
+
+@subsection[#:tag "settings"]{Settings}
+@declare-exporting[rally]
+@margin-note{Everything here may still change before the first stable release.}
+
+@defproc[(setting [key symbol?] [default any/c] [#:contract contract flat-contract? any/c]) writable-signal?]{A signal that is
+kept on disk once @racket[keep-settings!] has been called, for what a person chooses once and finds again:
+@racketblock[
+(define font-size (setting 'font-size 14 #:contract (integer-in 6 72)))
+(keep-settings! "Notes")]
+Its value is data that @racket[write] writes and @racket[read] reads back: numbers, strings, symbols, lists, hashes. One
+key is one signal: asked for again, it is the same one.}
+@defproc[(keep-settings! [application string?]) void?]{From now on every setting is kept in the file
+@filepath{settings.rktd} of the application's configuration folder. Each takes the value that is there, unless it does not
+meet the contract, and each change is written soon after, or when the program ends. Until this is called no file is read
+or written, so a test can require a module that has settings.}
+
 @subsection{Keys}
 @declare-exporting[rally]
 
@@ -4395,6 +4512,17 @@ may be chosen. At first every dialog is cancelled.
 
 As a person does, the test answers a dialog while the loop turns: set these two around @racket[run-host-step!],
 @racket[wait-until] or @racket[wait-for-answer], wherever the window was opened.}
+
+@deftogether[(@defparam[current-paths-backend backend (or/c #f any/c)]{}
+              @defproc[(make-test-paths-backend [folder path-string?]) any/c]{})]{Where settings and copies of unsaved documents are
+kept: with @racket[(make-test-paths-backend folder)] in that folder, and with @racket[#f], the default, where the system has them.}
+@deftogether[(@defparam[current-locale-backend backend (or/c #f any/c)]{}
+              @defproc[(make-test-locale-backend [#:formats formats string? "en-US"] [#:language language (or/c #f string?) #f]
+                                                 [#:decimal decimal (or/c #f string?) #f] [#:group group (or/c #f string?) #f]
+                                                 [#:date-patterns patterns hash? (hash)] [#:first-day day (or/c #f (integer-in 0 6)) #f])
+                       any/c]{})]{How numbers are written: with a test's backend, as in the locale @racket[formats], such as @racket["de-DE"],
+and with @racket[#f], the default, as the person's system says.}
+@margin-note{May still change before the first stable release: @racket[current-paths-backend], @racket[make-test-paths-backend], @racket[current-locale-backend], @racket[make-test-locale-backend].}
 
 @examples[#:eval win-ev
 (current-host)

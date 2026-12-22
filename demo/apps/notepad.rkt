@@ -7,8 +7,8 @@
 ;; The state is a handful of signals, made in open-notepad. What can be worked out from them, such as the title and
 ;; whether there is something to save, is computed, never stored. The views show signals, and the actions change them.
 (require racket/contract/base racket/date racket/file racket/list racket/string
-         "files.rkt" "../../main.rkt" "../../editor.rkt")
-(provide (contract-out [open-notepad (->* () ((or/c #f path-string?)) any/c)]))
+         "../../main.rkt" "../../editor.rkt")
+(provide (contract-out [open-notepad (->* () ((or/c #f path-string?) #:keep (or/c #f string?) #:recover (or/c #f recovery?)) any/c)]))
 
 ;; ---- files ------------------------------------------------------------------------------------------
 
@@ -17,14 +17,21 @@
 (struct form (crlf? bom?) #:transparent)
 (define plain (form #f #f))
 
-;; -> the text and its form. Raises when the file cannot be read or is not UTF-8, which saving would spoil.
+;; What a document is: its text, a string or a rope, and its form.
+(struct content (text form))
+(define (same-content? a b)
+  (and (equal? (content-form a) (content-form b)) (changes-empty? (changes-between (content-text a) (content-text b)))))
+
+;; Raises when the file cannot be read or is not UTF-8, which saving would spoil.
 (define (read-text path)
   (define s (bytes->string/utf-8 (file->bytes path)))
   (define bom? (string-prefix? s "\uFEFF"))
   (define crlf? (and (regexp-match? #rx"\r\n" s) (not (regexp-match? #rx"(^|[^\r])\n" s))))
   (define text (if bom? (substring s 1) s))
-  (values (if crlf? (string-replace text "\r\n" "\n") text) (form crlf? bom?)))
-(define (write-text! path s as)
+  (content (if crlf? (string-replace text "\r\n" "\n") text) (form crlf? bom?)))
+(define (write-text! c path)
+  (define s (rope->string (content-text c)))
+  (define as (content-form c))
   (write-file! path
     (lambda (out)
       (when (form-bom? as) (write-string "\uFEFF" out))
@@ -34,10 +41,10 @@
 
 (define zooms '(50 75 90 100 110 125 150 175 200 250 300 400))
 
-;; Opens a window on the file at path, or on an empty text, and returns it.
-(define (open-notepad [path #f])
-  (define document (signal (text-document)))
-  (define saved (signal (editor-state-text (signal-peek document))))   ; the text as the file has it
+;; Opens a window on the file at path, on the copy recovered of one, or on an empty text, and returns it. Copies of
+;; unsaved text are kept for the application called keep, if any.
+(define (open-notepad [path #f] #:keep [keep #f] #:recover [recovered #f])
+  (define edited (signal (text-document)))
   (define as (signal plain))
   (define selection (signal '(0 . 0)))
   (define wrap? (signal #t))
@@ -51,7 +58,6 @@
   (define search (signal-map (lambda (q case?) (text-search q #:case? case?)) query case?))
   (define found (signal ""))                                           ; what the last search says
 
-  (define unsaved? (signal-map (lambda (d s) (not (changes-empty? (changes-between s (editor-state-text d))))) document saved))
   (define font
     (signal-map (lambda (percent fixed?)
                   (text-style #:size (/ percent 100) #:family (and fixed? 'code)))
@@ -59,32 +65,25 @@
 
   ;; ---- the text
   (define editor
-    (text-view document #:name "Text" #:grow 1 #:wrap? wrap? #:font font
+    (text-view edited #:name "Text" #:grow 1 #:wrap? wrap? #:font font
                #:decorations (signal-map (lambda (on? s) (if on? (search-source s) '())) finding? search)
-               #:on-change (lambda (new _) (signal-set! document new))
+               #:on-change (lambda (new _) (signal-set! edited new))
                #:on-selection (lambda (from to) (signal-set! selection (cons from to)))))
   (define (insert! s) (text-view-run! editor (lambda (view) (view-replace view s))))
-  (define (contents) (editor-state-string (signal-peek document)))
-  (define (show-text! s form)
-    (define new (text-document s))
+  (define (show! c)
     (with-transaction
-      (signal-set! document new)
-      (signal-set! saved (editor-state-text new))
-      (signal-set! as form))
+      (signal-set! edited (text-document (content-text c)))
+      (signal-set! as (content-form c)))
     (text-view-select! editor 0 0)
-    (focus! editor))
+    (focus! editor window))
 
-  (define files
-    (document-files (lambda () window) #:unsaved? unsaved? #:untitled "Untitled.txt"
-                    #:new! (lambda () (show-text! "" plain))
-                    #:read! (lambda (path) (call-with-values (lambda () (read-text path)) show-text!))
-                    #:write! (lambda (path)
-                               (define d (signal-peek document))
-                               (write-text! path (editor-state-string d) (signal-peek as))
-                               (signal-set! saved (editor-state-text d)))))
+  (define file
+    (document (signal-map (lambda (d form) (content (editor-state-text d) form)) edited as)
+              #:new (lambda () (content "" plain)) #:read read-text #:write write-text! #:show! show! #:same? same-content?
+              #:file-name "Untitled.txt" #:recovery keep))
 
   ;; ---- find and replace
-  (define (text-now) (editor-state-text (signal-peek document)))
+  (define (text-now) (editor-state-text (signal-peek edited)))
   (define (go-to! m)
     (define s (signal-peek search))
     (signal-set! found (if m (format "~a of ~a" (search-count s (text-now) #:to (cdr m)) (search-count s (text-now))) "No match"))
@@ -98,7 +97,7 @@
     (find-next!))
   (define (replace-all!)
     (define changes (search-replacements (signal-peek search) (text-now) (signal-peek replacement)))
-    (text-view-dispatch! editor (make-transaction (signal-peek document) #:changes changes))
+    (text-view-dispatch! editor (make-transaction (signal-peek edited) #:changes changes))
     (signal-set! found (format "~a replaced" (length changes))))
   (define (show-find!)
     (signal-set! finding? #t)
@@ -144,20 +143,22 @@
                  (button "Replace All" #:enabled? searching? #:action replace-all!))))
   (define status
     (toolbar #:name "Status" #:style-class 'status #:visible? status?
-             (text (signal-map place-text document selection) #:grow 1)
+             (text (signal-map place-text edited selection) #:grow 1)
              (text "Windows line ends" #:visible? (signal-map form-crlf? as))
              (text (signal-map (lambda (percent) (format "~a%" percent)) zoom))))
 
+  ;; the menus are those of the window at the front
+  (define menus
+    (menu-bar (bar-menu "&File" (document-menu file))
+              (bar-menu "&Edit" (edit-menu #:run (lambda (command) (text-view-run! editor command))) menu-separator
+                        find next previous menu-separator time-and-date)
+              (bar-menu "&View" word-wrap fixed-width menu-separator zoom-in zoom-out actual-size menu-separator status-bar)))
   (define window
-    (open-window (column find-bar editor status) #:title (files-name files) #:edited? unsaved? #:file (files-path files)
-                 #:width 720 #:height 560 #:can-close? (files-leave! files)))
-  (set-menu-bar!
-   (menu-bar (bar-menu "&File" (files-new files) (files-open files) menu-separator (files-save files) (files-save-as files) menu-separator
-                       (files-close files))
-             (bar-menu "&Edit" (edit-menu #:run (lambda (command) (text-view-run! editor command))) menu-separator
-                       find next previous menu-separator time-and-date)
-             (bar-menu "&View" word-wrap fixed-width menu-separator zoom-in zoom-out actual-size menu-separator status-bar)))
-  (if path (files-open-path! files path) (focus! editor))
+    (open-document-window file (column find-bar editor status) #:width 720 #:height 560
+                          #:on-activate (lambda (on?) (when on? (set-menu-bar! menus)))))
+  (set-menu-bar! menus)
+  (cond [recovered (document-recover! file recovered)] [path (document-open! file path)])
+  (focus! editor)
   window)
 
 ;; Where the selection is, as the status bar says it. The two change one after the other, so the place is held to the text.
@@ -173,5 +174,6 @@
   (require racket/cmdline)
   (define path (command-line #:program "notepad" #:args ([file #f]) file))
   (set-app-name! "Notepad")
-  (void (call-now (lambda () (open-notepad path))))
+  (void (call-now (lambda () (open-notepad path #:keep "Rally Notepad"))))
+  (offer-recovery! "Rally Notepad" (lambda (r) (open-notepad #:keep "Rally Notepad" #:recover r)))
   (wait-for-windows))

@@ -72,8 +72,7 @@ menu bar. [tools/editor-bench.rkt](tools/editor-bench.rkt) times a keystroke in 
 racket demo/editor.rkt README.md
 ```
 
-[demo/apps](demo/apps) holds small complete applications to use and to read: a file each, and
-[files.rkt](demo/apps/files.rkt) for what those with a document do to open and save it. In a program of your own, write
+[demo/apps](demo/apps) holds small complete applications to use and to read, a file each. In a program of your own, write
 `rally` where they write `"../../main.rkt"`, and so on for the other public modules.
 
 ```sh

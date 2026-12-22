@@ -1,11 +1,13 @@
 #lang racket/base
 ;; The demo editor (demo/editor.rkt, #125) on the headless host: an application made of Rally alone edits a text in two
 ;; views, folds, finds and saves.
-(require "temp.rkt" rackunit racket/file racket/string racket/system racket/runtime-path compiler/find-exe "../demo/editor.rkt" "../host/headless.rkt" "../root.rkt" "../signal.rkt" "../input.rkt" "../private/element-author.rkt"
+;; the dialogs are those of the window host
+(void (putenv "RALLY_HOST" "headless"))
+(require "temp.rkt" rackunit racket/file racket/string racket/system racket/runtime-path compiler/find-exe "../demo/editor.rkt" "../host/headless.rkt" (only-in "../host/window.rkt" run-host-step! current-choice-answer current-file-choice) "../root.rkt" "../signal.rkt" "../input.rkt" "../private/element-author.rkt"
          "../text-lib.rkt" "../elements/text-view.rkt" "../elements/dock.rkt" "../semantics.rkt" "../accessibility.rkt" "../action.rkt" "../geom.rkt" "../theme/default.rkt")
 
-(define (open text #:choose-path [choose (lambda (mode name done) (done #f))])
-  (define e (make-editor #:choose-path choose))
+(define (open text)
+  (define e (make-editor))
   (editor-open! e #:text text)
   (define hl (make-headless (editor-view e) #:width 900 #:height 500 #:theme light-theme))
   (root-focus! (headless-root hl) (editor-text-view e)) (headless-frame! hl)
@@ -87,22 +89,31 @@
   (run! e hl 'zoom-out) (run! e hl 'actual-size)
   (check-equal? (heights) before))
 
-(test-case "Save asks for a name once, writes the text, and a changed text's tab does not close"
+(test-case "Save asks for a name once and writes the text, and closing a changed text's tab asks"
   (define dir (make-temporary-file "rally-editor-~a" 'directory))
-  (define asked 0)
-  (define-values (e hl) (open "" #:choose-path (lambda (mode name done) (set! asked (add1 asked)) (done (build-path dir "note.txt")))))
-  (type! hl "hi")
-  (define-values (x y) (tab-close-point e))
-  (headless-click! hl x y)
-  (check-equal? (length (editor-text-views e)) 1 "not saved, so still open")
-  (run! e hl 'save)
-  (root-focus! (headless-root hl) (editor-text-view e)) (type! hl "!") (run! e hl 'save)
-  (check-equal? asked 1)
-  (check-equal? (file->string (build-path dir "note.txt")) "hi!")
-  (define-values (x2 y2) (tab-close-point e))   ; the tab has the file's name now
-  (headless-click! hl x2 y2)
-  (check-equal? (editor-text-views e) '())
-  (check-false (action-enabled-now? (editor-action e 'save)))
+  (define files 0)
+  (define questions '())
+  (define answer #f)
+  (define (turns hl) (for ([_ 5]) (run-host-step!)) (headless-frame! hl))
+  (parameterize ([current-choice-answer (lambda (message _buttons) (set! questions (cons message questions)) answer)]
+                 [current-file-choice (lambda _ (set! files (add1 files)) (list (path->string (build-path dir "note.txt"))))])
+    (define-values (e hl) (open ""))
+    (type! hl "hi")
+    (define-values (x y) (tab-close-point e))
+    (headless-click! hl x y) (turns hl)
+    (check-equal? questions '("Save the changes to \u201CUntitled\u201D?"))
+    (check-equal? (length (editor-text-views e)) 1 "dismissed, so still open")
+    (run! e hl 'save) (turns hl)
+    (root-focus! (headless-root hl) (editor-text-view e)) (type! hl "!") (run! e hl 'save) (turns hl)
+    (check-equal? files 1)
+    (check-equal? (file->string (build-path dir "note.txt")) "hi!")
+    (type! hl "?")
+    (set! answer 1)                                 ; Don't Save
+    (define-values (x2 y2) (tab-close-point e))     ; the tab has the file's name now
+    (headless-click! hl x2 y2) (turns hl)
+    (check-equal? (editor-text-views e) '())
+    (check-equal? (file->string (build-path dir "note.txt")) "hi!")
+    (check-false (action-enabled-now? (editor-action e 'save))))
   (delete-directory/files dir))
 
 (define-runtime-path bench "../tools/editor-bench.rkt")
