@@ -1,5 +1,5 @@
 #lang racket/base
-;; The gallery's page of rally-kit's pickers: a colour (rally #240), an accent and a page of settings (rally #362).
+;; The gallery's page of rally-kit's pickers: a colour (rally #240), a date (rally #239), an accent and a page of settings (rally #362).
 (require racket/contract/base racket/list
          "example.rkt" "example-tabs.rkt" "page.rkt" "../../main.rkt" "../../element.rkt" "../../rally-kit/main.rkt" (only-in "../../editor.rkt" text-style)
          (only-in "../../test.rkt" element-theme headless-frame! headless-key!))
@@ -33,13 +33,23 @@
                                 (property-row "Wrap lines" wrap? #:on-change (lambda (on?) (signal-set! wrap? on?)))))
            (text "A line in that size" #:font (signal-map (lambda (n) (text-style #:size (/ n 14))) font-size)))))
 
+(define dates
+  (example
+   (define due (signal (day 2026 12 22)))
+   (define (choose! d) (signal-set! due d))
+   (column #:gap 10 #:align 'start
+           (date-picker #:key 'due #:name "Due" #:value due #:on-change choose!)
+           (calendar #:key 'month #:value due #:on-change choose!)
+           (text (signal-map (lambda (d) (format "Day ~a" (date-day d))) due) #:key 'day))))
+
 (define entries
   (list (list 'color "Color picker" "Swatches, sliders and the hexadecimal value show one colour." color)
+        (list 'dates "Date picker" "The arrows go by day and week, and Page Up and Page Down by month." dates)
         (list 'accents "Accent picker" "The colour of a program's main buttons, with a preview in a theme of its own." accents)
         (list 'kept "Settings" "Signals that are kept on disk, on a page of their own." kept)))
 
 (define pickers-page
-  (page 'kit-pickers "Kit: pickers" #:icon 'edit #:about "A colour picker, an accent picker and a page of settings, from rally-kit, with their code."
+  (page 'kit-pickers "Kit: pickers" #:icon 'edit #:about "A colour picker, a date picker, an accent picker and a page of settings, from rally-kit, with their code."
         #:view (lambda () (example-tabs entries))
         #:exercise example-exercise
         #:checks
@@ -60,6 +70,13 @@
                   (headless-frame! hl)
                   (expect "chosen" (said x 'accent) "#107C10")
                   (expect "in the preview" (equal? (accent-now) before) #f)))
+         (check "a day is chosen by the pointer and by keys"
+                (lambda (hl el)
+                  (define x (show-example! hl el entries 'dates))
+                  (define (numbered n) (findf (lambda (e) (and (button? e) (equal? (button-text e) n))) (element-descendants (part x 'month))))
+                  (click! hl (numbered "10")) (headless-frame! hl) (expect "by the pointer" (said x 'day) "Day 10")
+                  (focus-on! hl (numbered "10")) (headless-key! hl 'down) (headless-frame! hl) (headless-key! hl 'enter) (headless-frame! hl)
+                  (expect "a week on" (said x 'day) "Day 17")))
          (example-code-check entries))))
 
 (define kit-picker-pages (list pickers-page))
