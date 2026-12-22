@@ -403,7 +403,7 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
 
 **Planned** (13.5): blur of what is already painted (#262), which widens damage by its reach.
 
-**Input** (`input.rkt`): host-neutral transparent structs: `pointer-event`, `wheel-event`, `key-event`,
+**Input** (`input.rkt`): host-neutral transparent structs: `pointer-event`, `wheel-event`, `gesture-event`, `key-event`,
 `focus-event`, `text-event` (an input method's composition or commit), `edit-event` (Copy, Paste, Undo and the like,
 chosen from a menu, #83). Hosts normalise once: a wheel's
 notches and a trackpad's pixels both come as steps of `wheel-step` pixels, or parts of one, and everything that scrolls
@@ -415,10 +415,16 @@ element with the focus first (`root-perform!`), and runs the application's own p
 
 An event may get more fields later, so it is matched by field, `(struct* pointer-event ([type 'click] [x x]))`, and made
 with a function that takes keywords (`make-pointer-event`). One matched or made by position does not compile, and the
-error says what to write (`private/event-struct.rkt`, #360). The host's `host-pointer` and `host-wheel` are the same. A
-pointer event has the device, which finger or pen, and the pressure; a wheel event has the phase of a scroll.
+error says what to write (`private/event-struct.rkt`, #360). The host's `host-pointer`, `host-wheel` and
+`host-gesture` are the same. A pointer event has the device, which finger or pen, and the pressure; a wheel event has the
+phase of a scroll: `'began`, `'changed`, `'ended` for the fingers, then `'momentum` and at last `'momentum-ended` if it runs
+on. A gesture event is a pinch, a rotation or a swipe the system recognised (`root-gesture!`), and tells what changed since
+the one before.
 
-**Planned** (#360): no host fills those in yet. All say `'mouse` and `#f` until touch, pen and gestures are built.
+macOS says the phases and sends the gestures (#360).
+
+**Planned** (#360): touch and pens on every host, and phases and gestures on Linux and Windows. Until then those say `'mouse`
+and `#f`.
 
 **The root and the frame** (`root.rkt`): one root per window holds the tree and runs a frame in phases, each
 skipped when clean: style, layout, damage (at most six rectangles), then the accessibility update. Handlers only

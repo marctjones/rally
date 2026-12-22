@@ -4264,9 +4264,27 @@ coordinates. @racket[id] tells apart the fingers, or pens, that are down at once
                          [time real?] [phase wheel-phase/c])
             #:transparent #:omit-constructor]{A wheel turned, or fingers moved over a trackpad. The amounts are in steps of
 @racket[wheel-step] pixels, and may be parts of one: scroll by @racket[(* wheel-step (wheel-event-dy e))].}
-@defthing[wheel-phase/c flat-contract? #:value (or/c #f 'began 'changed 'ended 'momentum)]{Where in a scroll a
-@racket[wheel-event] is: the fingers began, moved on or let go, or what they started runs on without them. It is
-@racket[#f] for a wheel with notches, and today for every wheel and trackpad.}
+@defthing[wheel-phase/c flat-contract? #:value (or/c #f 'began 'changed 'ended 'momentum 'momentum-ended)]{Where in a scroll a
+@racket[wheel-event] is: the fingers began, moved on or let go. What they started may run on without them: then
+@racket['momentum] events follow @racket['ended], and the last is @racket['momentum-ended]. At @racket['ended] nobody knows
+yet whether any will, so what waits for the scroll to be over starts there, and gives way to a @racket['momentum]. An event
+that begins or ends something may scroll by 0. The phase is @racket[#f] for a wheel with notches, and today for every wheel
+and trackpad on Linux and Windows.}
+@defstruct*[gesture-event ([type gesture-type/c] [x real?] [y real?] [phase gesture-phase/c]
+                           [scale (and/c real? positive?)] [angle real?] [direction swipe-direction/c]
+                           [mods (listof symbol?)] [time real?])
+            #:transparent #:omit-constructor]{The system recognised a gesture on a trackpad, over this place in the element. Each
+event tells what changed since the one before it: @racket[scale] is what to multiply by in a @racket['pinch], over 1 as the
+fingers part, and @racket[angle] is the turn in a @racket['rotate], in degrees, clockwise. A @racket['swipe] is one event, and
+@racket[direction] is where the fingers went. What a gesture has no use for is 1, 0 or @racket[#f]. Only macOS sends them today.
+@racketblock[
+(match e
+  [(struct* gesture-event ([type 'pinch] [scale s])) (zoom-by! el s) #t]
+  [_ #f])]}
+@deftogether[(@defthing[gesture-type/c flat-contract? #:value (or/c 'pinch 'rotate 'swipe)]
+              @defthing[gesture-phase/c flat-contract? #:value (or/c #f 'began 'changed 'ended)]
+              @defthing[swipe-direction/c flat-contract? #:value (or/c #f 'left 'right 'up 'down)])]{The kinds of gesture; where in
+one an event is, with @racket['ended] also for one that was given up, and @racket[#f] for a swipe; and where a swipe went.}
 @deftogether[(@defthing[wheel-step (and/c real? positive?)]
               @defthing[wheel-notch (and/c real? positive?)])]{How many pixels a step of the wheel scrolls, and how many steps a
 notch of a wheel is. A host turns what its system reports into steps with these: notches times @racket[wheel-notch], a
@@ -4294,6 +4312,11 @@ input method. @racket['compose] is what is being written now, to show at the car
                                          [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
                                          [#:time time real? (current-inexact-milliseconds)]
                                          [#:phase phase wheel-phase/c #f]) wheel-event?]
+              @defproc[(make-gesture-event [type gesture-type/c] [#:x x real? 0] [#:y y real? 0] [#:phase phase gesture-phase/c #f]
+                                           [#:scale scale (and/c real? positive?) 1] [#:angle angle real? 0]
+                                           [#:direction direction swipe-direction/c #f]
+                                           [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
+                                           [#:time time real? (current-inexact-milliseconds)]) gesture-event?]
               @defproc[(make-key-event [type symbol?] [key key/c] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
                                        [#:time time real? (current-inexact-milliseconds)]) key-event?]
               @defproc[(make-focus-event [type (or/c 'focus 'blur)]) focus-event?]
@@ -4384,6 +4407,11 @@ Painting gives @racket[#f] when what the frame was on is lost, as a GPU's memory
                         [#:id id exact-nonnegative-integer? 0] [#:pressure pressure pressure/c #f]
                         [#:phase phase wheel-phase/c #f]) any]{The pointer did something. A move and a release go to the
 element that was pressed for as long as the button is held.}
+@defproc[(root-gesture! [r root?] [type gesture-type/c] [x real?] [y real?] [#:phase phase gesture-phase/c #f]
+                        [#:scale scale (and/c real? positive?) 1] [#:angle angle real? 0]
+                        [#:direction direction swipe-direction/c #f]
+                        [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) any]{A gesture at a place, to the element there
+and up from it, as a @racket[gesture-event].}
 @defproc[(root-key! [r root?] [type (or/c 'key-down 'key-up 'char)] [key key/c] [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) any]{A
 key, to the key hooks, then to the element with the focus and up from it. What nothing takes may still move the focus (Tab),
 close a popup (Escape) or open a context menu. The result is true when the key was used.}
@@ -5362,12 +5390,19 @@ The driver keeps a modal window's owner from hearing input, and a backend only t
               @defproc[(make-host-wheel [window any/c] [x real?] [y real?] [#:dx dx real? 0] [#:dy dy real? 0]
                                         [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]
                                         [#:phase phase wheel-phase/c #f]) host-wheel?]
+              @defstruct*[host-gesture ([window any/c] [type gesture-type/c] [x real?] [y real?] [phase gesture-phase/c]
+                                        [scale (and/c real? positive?)] [angle real?] [direction swipe-direction/c]
+                                        [mods (listof (or/c 'shift 'control 'alt 'meta))]) #:transparent #:omit-constructor]
+              @defproc[(make-host-gesture [window any/c] [type gesture-type/c] [x real?] [y real?]
+                                          [#:phase phase gesture-phase/c #f] [#:scale scale (and/c real? positive?) 1]
+                                          [#:angle angle real? 0] [#:direction direction swipe-direction/c #f]
+                                          [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) host-gesture?]
               @defstruct*[host-key ([window any/c] [type (or/c 'key-down 'key-up)] [key key/c] [mods (listof (or/c 'shift 'control 'alt 'meta))])
                           #:transparent]
               @defstruct*[host-text ([window any/c] [type (or/c 'compose 'commit)] [text string?] [start exact-nonnegative-integer?] [length exact-nonnegative-integer?])
                           #:transparent])]{Input. The amounts of a wheel are in steps, as
-@racket[wheel-event]'s, and a @racket[host-text] is as
-@racket[text-event]. The first two may get more fields, so they are made by keyword and matched by field, as
+@racket[wheel-event]'s, a gesture's are as @racket[gesture-event]'s, and a @racket[host-text] is as
+@racket[text-event]. The first three may get more fields, so they are made by keyword and matched by field, as
 @racket[pointer-event] is.}
 @deftogether[(@defstruct*[host-resize ([window any/c] [w real?] [h real?] [scale (and/c real? positive?)]) #:transparent]
               @defstruct*[host-move ([window any/c]) #:transparent]

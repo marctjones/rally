@@ -91,6 +91,10 @@
                        #:dx real? #:dy real? #:device device/c #:id exact-nonnegative-integer? #:pressure pressure/c
                        #:phase wheel-phase/c)
                       any)]
+  [root-gesture! (->* (root? gesture-type/c real? real?)
+                      (#:phase gesture-phase/c #:scale (and/c real? positive?) #:angle real? #:direction swipe-direction/c
+                       #:mods mods/c)
+                      any)]
   [root-key! (->* (root? (or/c 'key-down 'key-up 'char) key/c) (#:mods mods/c) any)]
   [root-text-input! (->* (root? (or/c 'compose 'commit) string?)
                          (#:start exact-nonnegative-integer? #:length exact-nonnegative-integer?) any)]
@@ -1329,6 +1333,15 @@
        (tell-left! r cap))]
     [(wheel) (dismiss-suggestions! r target)
              (when target (route! r target e))]))
+
+;; The system recognised a gesture at (x, y): it goes to what is there and up from it (input.rkt's gesture-event).
+(define (root-gesture! r type x y #:phase [phase #f] #:scale [scale 1] #:angle [angle 0] #:direction [direction #f]
+                       #:mods [mods '()])
+  (define target (root-hit r x y))
+  (when target
+    (route! r target (make-gesture-event type #:x x #:y y #:phase phase #:scale scale #:angle angle #:direction direction
+                                         #:mods mods)))
+  (void))
 
 ;; ---- drag and drop ----------------------------------------------------------------------------------
 ;; One drag at a time, whoever began it (rally #16). Its own begins with a left press that has moved, on the nearest
