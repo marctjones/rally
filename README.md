@@ -3,7 +3,7 @@
 A widget toolkit for Racket: a retained element tree with properties, layout (row, column, grid),
 element styles, signals and keyed views, an accessibility tree, inline input-method composition, and
 elements such as a text field, a list view for 100,000 rows, a choice and a scroll area. It draws everything itself, with
-Skia on macOS where its library has been built and with Cairo elsewhere, in windows opened by its own native hosts (AppKit
+Skia, in windows opened by its own native hosts (AppKit
 on macOS, GTK 4 on Linux, Win32 on Windows), with a headless host for tests. It is developed for
 macOS, Windows and Linux (GNOME) and is the GUI framework of the [Rackmac](https://github.com/marctjones/rackmac)
 editor, but requires nothing of it.

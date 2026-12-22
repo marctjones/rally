@@ -1,7 +1,6 @@
 #lang racket/base
 ;; The library rally-skia (native/rally-skia, whose README says what each function takes) from Racket (layer 0), and nothing
-;; else: text.rkt, paint.rkt and backend.rkt give it Rally's values. Requiring this looks for the library, so
-;; private/current-backend.rkt does it only when Skia is asked for.
+;; else: text.rkt, paint.rkt and backend.rkt give it Rally's values. Requiring this looks for the library.
 ;;
 ;;   library-problem     #f, or why the functions here cannot be called, as a string
 ;;   rs-...              the functions. One that could not do its work raises, with the library's own reason
@@ -110,7 +109,7 @@
     [(not lib)
      (if given
          (format "there is no library that can be loaded at ~a (RALLY_SKIA_LIB)" given)
-         "its library is not installed; to build it, run `cargo build --release` in native/rally-skia")]
+         "its library is not installed, or cannot be loaded here. The package rally-skia for this system brings it; to build it, run `cargo build --release` in native/rally-skia")]
     [(and its-interface (not (= its-interface interface)))
      (format "its library is another version, with interface ~a and not ~a; build native/rally-skia again" its-interface interface)]
     [(pair? missing) (format "its library is another version, without ~a; build native/rally-skia again" (car missing))]

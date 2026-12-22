@@ -1,5 +1,5 @@
 #lang racket/base
-;; Text layout (text-layout.rkt, cairo/text.rkt) and what the text field makes of it: the caret, a click and a
+;; Text layout (text-layout.rkt, skia/text.rkt) and what the text field makes of it: the caret, a click and a
 ;; selection in right-to-left text, joined letters, emoji and accents (#149). The expected places are orders and
 ;; joins, never pixel numbers, which follow the machine's fonts.
 (require rackunit "pixels.rkt" file/gunzip racket/list racket/promise racket/string "../color.rkt" "../font.rkt" "../geom.rkt" "../gfx.rkt" "../text-layout.rkt"
@@ -130,7 +130,7 @@
     (check-true (< (from-start 1) (from-start 2) (from-start 3) (from-start 4)))
     (check-= (text-layout-width l) (from-start 4) 0.01)))
 
-(test-case "a line break is refused, and characters Pango stops at are not"
+(test-case "a line break is refused, and a character of code 0 is not"
   (check-exn exn:fail:contract? (lambda () (lay "a\nb")))
   (check-equal? (vector-length (layout-line-clusters (car (text-layout-lines (lay "a\u0000b"))))) 3))
 

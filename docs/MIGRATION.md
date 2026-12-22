@@ -1,3 +1,9 @@
+# From 0.7 to 0.8
+
+- Skia draws everything, and Cairo is gone. Without Skia's library Rally does not start: `(require rally)` raises an error that says so.
+- `use-drawing-backend!` and the environment variable `RALLY_DRAWING` are gone. Take the call out; the variable does nothing.
+- `rally` no longer depends on `draw-lib`. A program that uses `racket/draw` itself names `draw-lib` in its own `info.rkt`.
+
 # From 0.6 to 0.7
 
 What a program that uses Rally has to change, or may notice.
@@ -115,7 +121,7 @@ Colours, fonts, paths and pictures are values of Rally's own: they cannot change
 
 Rally draws with Skia where its library is installed or built (`native/rally-skia`), and with Cairo elsewhere. Lines of text
 can be slightly less high. On macOS `'monospace` is Menlo and not Courier New, and `'system` is the system's own font. `RALLY_DRAWING=cairo`,
-or `(use-drawing-backend! 'cairo)` before the first window or text, goes back to Cairo for one more release.
+or `(use-drawing-backend! 'cairo)` before the first window or text, goes back to Cairo in 0.6 and 0.7.
 
 ## Themes
 

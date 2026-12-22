@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A text laid out in rows (text-flow.rkt): wrapping in pieces, folds, replaced and virtual text, merged styles,
 ;; prefixes, and the caret over all of them (#123, #148). Expected places are orders, never pixel numbers.
-(require rackunit racket/class racket/draw racket/list racket/string "../text-lib.rkt" "../text-flow.rkt" "../text-layout.rkt"
+(require rackunit racket/list racket/string "../text-lib.rkt" "../text-flow.rkt" "../text-layout.rkt"
          "../text-style.rkt" "../font.rkt" "../text-decoration.rkt" "../theme/default.rkt" "../host/headless.rkt"
          "../geom.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording))
 

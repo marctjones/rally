@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Rally's retained tree, properties, element styles, layout, input and the headless host
 ;; (the proving slice's first half, design §5, §6 and §12). No window: everything runs headless.
-(require rackunit "pixels.rkt" racket/class racket/draw racket/list (only-in racket/math exact-round)
+(require rackunit "pixels.rkt" racket/list (only-in racket/math exact-round)
          "../color.rkt" "../geom.rkt" "../private/element.rkt" "../layout.rkt" "../style.rkt"
          "../theme.rkt" "../root.rkt" "../input.rkt" (only-in "../clipboard.rkt" request-clipboard)
          "../controls/base.rkt" "../controls/simple.rkt" (only-in "../elements/text-field.rkt" text-field) "../theme/default.rkt"

@@ -1,8 +1,7 @@
 # rally-skia
 
 Skia for Rally: rust-skia 0.159.0 behind eighteen C functions, fourteen that every system has and four for the Mac's GPU.
-Rally's Skia backend (`skia/`) draws with it: by default where the library is, and not when `RALLY_DRAWING` is
-`cairo` or a program asks for Cairo (#364, #382).
+Rally's Skia backend (`skia/`) draws everything with it, so without the library Rally does not start (#364, #386).
 What was measured before it was built is on the branch `claude/skia-trial`, in the README there.
 
     cargo build --release      a prebuilt Skia is fetched; no C++ compiler builds it
@@ -40,7 +39,7 @@ The words of a run, a line and a cluster are at the top of `src/text.rs`; those 
 rust-skia and the C libraries inside this version of Skia, at the revisions its `DEPS` file names. A new version of Skia needs them again.
 
 On Linux the library uses the desktop's libstdc++, Fontconfig and FreeType, and the glibc of Ubuntu 22.04 (2.35) or later. On Windows it
-needs Microsoft's Visual C++ runtime; a PC without it draws with Cairo, and the log says why.
+needs Microsoft's Visual C++ runtime; on a PC without it Rally does not start (#398).
 
 ## What a caller has to know
 

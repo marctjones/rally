@@ -3,7 +3,7 @@
 ;; relies on. Frames are paced by the backend's frame clock, input reaches the tree, the bitmap
 ;; follows the window's (fractional) scale, the accessibility bridge gets the tree and its actions
 ;; run, and the theme follows the desktop's appearance. No window system needed.
-(require rackunit "pixels.rkt" racket/list racket/class racket/draw
+(require rackunit "pixels.rkt" racket/list
          "../action.rkt" "../signal.rkt" "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../accessibility-bridge.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt"
          "../elements/image.rkt" "../elements/split-pane.rkt"
