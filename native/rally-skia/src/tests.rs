@@ -25,14 +25,15 @@ fn red((b, g, r): (u8, u8, u8)) -> bool { r > 180 && g < 90 && b < 90 }
 
 struct Run<'a>(&'a str, f64, f64, [f64; 3]);      // text, flags, ink, box
 fn plain(t: &str) -> Run<'_> { Run(t, 0.0, -1.0, [0.0; 3]) }
-fn shape(runs: &[Run], width: f64, direction: i32) -> (u32, Vec<f64>) {
+fn shape(runs: &[Run], width: f64, direction: i32) -> (u32, Vec<f64>) { shape_in(runs, width, 0.0, direction) }
+fn shape_in(runs: &[Run], width: f64, indent: f64, direction: i32) -> (u32, Vec<f64>) {
     static INTER: &[u8] = include_bytes!("../../../fonts/Inter-Regular.ttf");
     assert_eq!(unsafe { rs_font(INTER.as_ptr(), INTER.len(), b"Inter".as_ptr(), 5) }, 1);
     let text: String = runs.iter().map(|r| r.0).collect();
     let words: Vec<f64> = runs.iter().flat_map(|r| [r.0.len() as f64, 20.0, 400.0, 5.0, r.1, r.2, r.3[0], r.3[1], r.3[2]]).collect();
     let fams = "Inter".repeat(runs.len());
     let mut out = vec![0.0; 100];
-    let id = unsafe { rs_shape(text.as_ptr(), text.len(), words.as_ptr(), runs.len(), fams.as_ptr(), fams.len(), width, direction, out.as_mut_ptr(), out.len()) };
+    let id = unsafe { rs_shape(text.as_ptr(), text.len(), words.as_ptr(), runs.len(), fams.as_ptr(), fams.len(), width, indent, direction, out.as_mut_ptr(), out.len()) };
     assert!(id > 0, "{}", why());
     (id, out)
 }
@@ -87,6 +88,35 @@ fn right_to_left_text_with_no_width_is_a_line_that_starts_at_0() {
         assert!(cs.iter().all(|c| c[3] > -0.5 && c[3] + c[4] < out[6] + 0.5), "{t}: {cs:?} in {}", out[6]);
         assert!(Shot::of(&text_op(id, BLACK)).count(|p| p.0 < 128) > 40, "{t} is drawn");
     }
+}
+
+#[test]
+fn an_indent_moves_the_first_line_or_the_others() {
+    let text = "😀 one two three four five six seven eight nine ten";
+    let n = text.chars().count() as f64;
+    let line = |out: &[f64], i: usize| out[2 + 7 * i..9 + 7 * i].to_vec();     // from to x top width height baseline
+    for (indent, xs) in [(30.0, [30.0, 0.0]), (-30.0, [0.0, 30.0])] {
+        let (id, out) = shape_in(&[plain(text)], 150.0, indent, 0);
+        let count = out[0] as usize;
+        assert!(count > 2);
+        let lines: Vec<Vec<f64>> = (0..count).map(|i| line(&out, i)).collect();
+        assert_eq!((lines[0][2], lines[1][2], lines[2][2]), (xs[0], xs[1], xs[1]));
+        assert_eq!((lines[0][0], lines[count - 1][1]), (0.0, n));
+        assert!(lines.iter().all(|l| l[2] + l[4] <= 150.5), "{lines:?}");
+        for p in lines.windows(2) { assert!(p[0][1] <= p[1][0] && (p[0][3] + p[0][5] - p[1][3]).abs() < 0.01 && p[0][6] < p[1][6], "{p:?}") }
+        // each character once, on the line that has it
+        let cs = clusters(id);
+        for c in &cs { let l = &lines[c[0] as usize]; assert!(l[0] <= c[1] && c[1] < l[1] && c[3] >= l[2] - 0.5, "{c:?} in {l:?}") }
+        let mut starts: Vec<i64> = cs.iter().map(|c| c[1] as i64).collect();
+        starts.dedup();
+        assert!(starts.windows(2).all(|p| p[0] < p[1]), "{starts:?}");
+    }
+    // a line that does not wrap is only moved
+    let (_, out) = shape_in(&[plain("one")], -1.0, 30.0, 0);
+    assert_eq!((out[0], out[4]), (1.0, 30.0));
+    // right to left, the first line ends sooner at its right edge
+    let (_, out) = shape_in(&[plain("שלום שלום שלום שלום שלום שלום")], 100.0, 30.0, -1);
+    assert!(out[0] > 1.0 && (out[4] + out[6] - 70.0).abs() < 1.0 && (out[11] + out[13] - 100.0).abs() < 1.0, "{out:?}");
 }
 
 #[test]
@@ -203,7 +233,7 @@ fn a_list_that_cannot_be_read_says_where() {
 #[test]
 fn text_that_cannot_be_shaped_says_why() {
     let mut out = [0.0; 9];
-    let mut go = |t: &[u8], runs: &[f64]| unsafe { rs_shape(t.as_ptr(), t.len(), runs.as_ptr(), runs.len() / 9, b"Inter".as_ptr(), 5, -1.0, 0, out.as_mut_ptr(), 9) };
+    let mut go = |t: &[u8], runs: &[f64]| unsafe { rs_shape(t.as_ptr(), t.len(), runs.as_ptr(), runs.len() / 9, b"Inter".as_ptr(), 5, -1.0, 0.0, 0, out.as_mut_ptr(), 9) };
     assert_eq!(go(&[0xFF, 0xFE], &[2.0, 14.0, 400.0, 5.0, 0.0, -1.0, 0.0, 0.0, 0.0]), 0);
     assert_eq!(go("é".as_bytes(), &[1.0, 14.0, 400.0, 5.0, 0.0, -1.0, 0.0, 0.0, 0.0]), 0);
     assert!(why().contains("inside a character"), "{}", why());
@@ -272,6 +302,9 @@ fn the_gpu_draws_what_the_processor_does() {
         read(&mut h);
         assert!(red(h.at(5, 5)) && h.at(200, 100) == g.at(200, 100));
         assert_eq!(rs_gpu_paint(texture, W as i32, H as i32, 1.0, [99.0].as_ptr(), 1, null(), 0, 1), 1);
+        let mut back = Shot::new();
+        assert_eq!(rs_gpu_read(texture, W as i32, H as i32, back.0.as_mut_ptr(), W * 4), 1, "{}", why());
+        assert_eq!(back.apart(&h), 0, "read back by Skia as by Metal");
         rs_gpu_close();
         assert_eq!(rs_gpu_paint(texture, W as i32, H as i32, 1.0, dot.as_ptr(), dot.len(), null(), 0, 1), usize::MAX);
     }
@@ -311,7 +344,7 @@ fn families_in_order_and_features() {
     let width = |family: &str| {
         let words = [4.0, 20.0, 400.0, family.len() as f64, 0.0, -1.0, 0.0, 0.0, 0.0];
         let mut out = [0.0; 20];
-        assert!(unsafe { rs_shape(b"1171".as_ptr(), 4, words.as_ptr(), 1, family.as_ptr(), family.len(), -1.0, 0, out.as_mut_ptr(), 20) } > 0, "{}", why());
+        assert!(unsafe { rs_shape(b"1171".as_ptr(), 4, words.as_ptr(), 1, family.as_ptr(), family.len(), -1.0, 0.0, 0, out.as_mut_ptr(), 20) } > 0, "{}", why());
         out[6]
     };
     assert_eq!(width("No Such Font,Inter"), width("Inter"));

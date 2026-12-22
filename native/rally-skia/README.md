@@ -1,6 +1,6 @@
 # rally-skia
 
-Skia for Rally: rust-skia 0.159.0 behind fifteen C functions, twelve that every system has and three for the Mac's GPU.
+Skia for Rally: rust-skia 0.159.0 behind seventeen C functions, thirteen that every system has and four for the Mac's GPU.
 Rally's Skia backend (`skia/`) draws with it when `RALLY_DRAWING` is `skia` or a program asks; Cairo is the default (#364).
 What was measured before it was built is on the branch `claude/skia-trial`, in the README there.
 
@@ -16,9 +16,10 @@ crash it. Pointers and the sizes given with them are trusted.
 
 | Function | What it does |
 |---|---|
+| `rs_interface` | the number of this interface, for a caller made for another one. It goes up when a function changes |
 | `rs_font` | makes a font file's bytes known by a family name |
 | `rs_families` | the names of the families text can be drawn in |
-| `rs_shape` | shapes a paragraph of runs, wrapped or not; gives an id and the lines. Direction 0 is left to right, 1 right to left, -1 the first letter's |
+| `rs_shape` | shapes a paragraph of runs, wrapped or not, its first line or its others set in; gives an id and the lines. Direction 0 is left to right, 1 right to left, -1 the first letter's |
 | `rs_lines` | the lines again, for more than there was room for |
 | `rs_clusters` | the glyph clusters, for carets and selections. Only when asked |
 | `rs_forget` | lets go of shaped text or a picture |
@@ -27,9 +28,14 @@ crash it. Pointers and the sizes given with them are trusted.
 | `rs_paint` | lays a display list on pixels in memory (premultiplied BGRA), whole or only the damage |
 | `rs_pdf` | writes a PDF of display lists, a page each. Its text can be searched, Arabic too |
 | `rs_error` | why the last call could not |
-| `rs_gpu_open`, `rs_gpu_paint`, `rs_gpu_close` | macOS: the same list into a Metal texture the host owns. When it cannot, `rs_paint` still can |
+| `rs_gpu_open`, `rs_gpu_paint`, `rs_gpu_read`, `rs_gpu_close` | macOS: the same list into a Metal texture the host owns, and its pixels. When it cannot, `rs_paint` still can |
 
 The words of a run, a line and a cluster are at the top of `src/text.rs`; those of a display list at the top of `src/frame.rs`.
+
+## The package
+
+`tools/native-packages.rkt` makes `rally-skia-<platform>` for both kinds of Mac, with the texts in `licenses/`: those of Skia,
+rust-skia and the C libraries inside this version of Skia, at the revisions its `DEPS` file names. A new version of Skia needs them again.
 
 ## What a caller has to know
 

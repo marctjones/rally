@@ -2926,7 +2926,10 @@ before it opens a window, lays out text or makes a picture: text that one has la
 
 Skia needs a library that Rally does not come with yet. @exec{cargo build --release} in Rally's folder @filepath{native/rally-skia}
 builds it, and @envvar{RALLY_SKIA_LIB} can name one that is elsewhere. When it is not there, the log says so as an error and what was
-in use stays. Skia draws OpenType features on every system. It does not indent the first line of a paragraph yet.}
+in use stays. Skia draws OpenType features on every system.
+
+On macOS Skia draws windows on the GPU when it can, and the log, at the level @racket['info], says so or why not. With the environment
+variable @envvar{RALLY_GPU} set to @tt{off} it draws on the processor. When a GPU stops working, windows go on in memory.}
 @deftogether[(@defproc[(pixels->picture [w exact-positive-integer?] [h exact-positive-integer?] [pixels bytes?]
                                         [#:scale scale (>/c 0) 1]) picture?]
               @defproc[(picture-pixels [p picture?]) (values exact-positive-integer? exact-positive-integer? bytes?)])]{From

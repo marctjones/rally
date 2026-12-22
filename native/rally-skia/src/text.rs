@@ -44,10 +44,14 @@ struct Style { bytes: Range<usize>, flags: u32, ink: Option<u32> }
 pub enum Mark { Glyphs(TextBlob), Bar(Rect) }
 /// Something to draw, of one line, where it is in the paragraph, in a colour of its own or in the drawing's.
 pub struct Piece { pub line: usize, pub ink: Option<u32>, pub mark: Mark }
-pub struct Shaped { para: Paragraph, text: String, styles: Vec<Style>, boxes: Vec<usize>, rtl: bool, lines: Vec<Line>, pieces: Option<Vec<Piece>> }
+/// Skia knows no indent. A paragraph with one is laid out as two where it wraps: its first line at one width, and the text after
+/// that line at another. This is a paragraph of Skia's and what it stands for: the bytes of the text it starts at and that count
+/// in it, the first of its lines, and where it is.
+struct Part { para: Paragraph, from: usize, to: usize, line: usize, lines: usize, x: f64, y: f64 }
+pub struct Shaped { parts: Vec<Part>, text: String, styles: Vec<Style>, boxes: Vec<usize>, rtl: bool, lines: Vec<Line>, pieces: Option<Vec<Piece>> }
 
 impl Shaped {
-    pub fn new(fonts: &Fonts, bytes: &[u8], runs: &[f64], families: &[u8], width: f64, direction: i32) -> Result<Shaped, String> {
+    pub fn new(fonts: &Fonts, bytes: &[u8], runs: &[f64], families: &[u8], width: f64, indent: f64, direction: i32) -> Result<Shaped, String> {
         let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?.to_string();
         let families = std::str::from_utf8(families).map_err(|e| e.to_string())?;
         // the direction of the first letter that has one, as Pango finds it
@@ -60,36 +64,54 @@ impl Shaped {
         if let Some(r) = runs.first_chunk::<RUN>() {     // the height of a paragraph with no text
             ps.set_text_style(&style(r, families.get(..r[3] as usize).ok_or("a family's name runs past the end")?, false));
         }
-        let mut b = ParagraphBuilder::new(&ps, fonts.all.clone());
         let (mut at, mut fam) = (0usize, 0usize);
-        let (mut styles, mut boxes) = (Vec::new(), Vec::new());
+        let (mut styles, mut boxes, mut told) = (Vec::new(), Vec::new(), Vec::new());
         for r in runs.chunks_exact(RUN) {
             let part = text.get(at..at.saturating_add(r[0] as usize)).ok_or("a run ends past the text, or inside a character")?;
             let family = families.get(fam..fam.saturating_add(r[3] as usize)).ok_or("a family's name runs past the end")?;
             let flags = r[4] as u32;
             if flags & 8 != 0 {
                 if part != "\u{FFFC}" { return Err("a box's text is one U+FFFC".into()) }
-                b.push_style(&style(r, family, false));
-                b.add_placeholder(&PlaceholderStyle::new(r[6] as f32, (r[7] + r[8]) as f32, PlaceholderAlignment::Baseline, TextBaseline::Alphabetic, r[7] as f32));
                 boxes.push(at);
-                b.pop();
-            } else {
-                for (piece, emoji) in by_emoji(part) { b.push_style(&style(r, family, emoji)); b.add_text(piece); b.pop(); }
             }
+            told.push((r, family));
             styles.push(Style { bytes: at..at + part.len(), flags, ink: (r[5] >= 0.0).then_some(r[5] as u32) });
             at += part.len();
             fam += family.len();
         }
         if at != text.len() { return Err("text with no run".into()) }
-        let mut para = b.build();
-        para.layout(if width < 0.0 { f32::INFINITY } else { width as f32 });
+        // the text from a byte on, laid out in a width, or in none below 0
+        let lay = |from: usize, width: f64| {
+            let mut b = ParagraphBuilder::new(&ps, fonts.all.clone());
+            for ((r, family), Style { bytes, flags, .. }) in told.iter().zip(&styles).filter(|(_, s)| s.bytes.end > from) {
+                if flags & 8 != 0 {
+                    b.push_style(&style(r, family, false));
+                    b.add_placeholder(&PlaceholderStyle::new(r[6] as f32, (r[7] + r[8]) as f32, PlaceholderAlignment::Baseline, TextBaseline::Alphabetic, r[7] as f32));
+                    b.pop();
+                } else {
+                    for (piece, emoji) in by_emoji(&text[bytes.start.max(from)..bytes.end]) { b.push_style(&style(r, family, emoji)); b.add_text(piece); b.pop(); }
+                }
+            }
+            let mut para = b.build();
+            para.layout(if width < 0.0 { f32::INFINITY } else { width as f32 });
+            para
+        };
+        // an indent moves left-to-right lines; right-to-left ones it makes end sooner, at their right edge
         let units = Units::new(&text);
-        let mut top = 0.0;
-        let mut lines: Vec<Line> = para.get_line_metrics().iter().map(|l| {
-            let line = Line { from: units.chars(l.start_index), to: units.chars(l.end_index), x: if width < 0.0 { 0.0 } else { l.left }, top, width: l.width, height: l.height, baseline: l.baseline };
-            top += l.height;
-            line
-        }).collect();
+        let (first, others) = (indent.max(0.0), (-indent).max(0.0));
+        let within = |by: f64| if width < 0.0 { width } else { (width - by).max(0.0) };
+        let shift = |by: f64| if rtl { 0.0 } else { by };
+        let mut parts = vec![Part { para: lay(0, within(first)), from: 0, to: text.len(), line: 0, lines: usize::MAX, x: shift(first), y: 0.0 }];
+        let mut lines: Vec<Line> = Vec::new();
+        add_lines(&mut lines, &parts[0], 0, &units, width < 0.0);
+        if indent != 0.0 && lines.len() > 1 {
+            let (next, y) = (lines[1].from, lines[1].top);
+            let from = text.char_indices().nth(next).map_or(text.len(), |c| c.0);
+            lines.truncate(1);
+            (parts[0].to, parts[0].lines) = (from, 1);
+            parts.push(Part { para: lay(from, within(others)), from, to: text.len(), line: 1, lines: usize::MAX, x: shift(others), y });
+            add_lines(&mut lines, &parts[1], units.of_char(next), &units, false);
+        }
         // Skia tells no line of a paragraph with no text. It has one, the line of a space with no width: the paragraph's own
         // baseline is a fraction off that of a line with text.
         if text.is_empty() {
@@ -97,9 +119,9 @@ impl Shaped {
             b.add_text(" ");
             let mut space = b.build();
             space.layout(f32::INFINITY);
-            lines = space.get_line_metrics().iter().map(|l| Line { from: 0, to: 0, x: 0.0, top: 0.0, width: 0.0, height: l.height, baseline: l.baseline }).collect();
+            lines = space.get_line_metrics().iter().map(|l| Line { from: 0, to: 0, x: parts[0].x, top: 0.0, width: 0.0, height: l.height, baseline: l.baseline }).collect();
         }
-        Ok(Shaped { para, text, styles, boxes, rtl, lines, pieces: None })
+        Ok(Shaped { parts, text, styles, boxes, rtl, lines, pieces: None })
     }
 
     /// Lines that do not fit in `out` are left out. -> the words all of them take
@@ -115,21 +137,25 @@ impl Shaped {
     pub fn tell_clusters(&mut self, out: &mut [f64]) -> usize {
         // glyphs, and boxes: line, byte, x, width
         let mut all: Vec<(usize, usize, f64, f64)> = Vec::new();
-        self.para.visit(|line, info| if let Some(i) = info {
-            // positions are from the run's origin, and its advance is where it ends in the paragraph
-            let (ps, starts, x) = (i.positions(), i.utf8_starts(), i.origin().x);
-            for g in 0..i.count() {
-                let next = if g + 1 < i.count() { ps[g + 1].x } else { i.advance_x() - x };
-                let (byte, left, w) = (starts[g] as usize, (x + ps[g].x) as f64, (next - ps[g].x) as f64);
-                match all.last_mut() {
-                    Some(c) if c.0 == line && c.1 == byte => c.3 += w,      // a letter and its mark
-                    _ => all.push((line, byte, left, w)),
+        for part in &mut self.parts {
+            let (from, dx, dy) = (part.from, part.x, part.y);
+            part.visit(|line, i| {
+                // positions are from the run's origin, and its advance is where it ends in the paragraph
+                let (ps, starts, x) = (i.positions(), i.utf8_starts(), i.origin().x);
+                for g in 0..i.count() {
+                    let next = if g + 1 < i.count() { ps[g + 1].x } else { i.advance_x() - x };
+                    let (byte, left, w) = (from + starts[g] as usize, dx + (x + ps[g].x) as f64, (next - ps[g].x) as f64);
+                    match all.last_mut() {
+                        Some(c) if c.0 == line && c.1 == byte => c.3 += w,      // a letter and its mark
+                        _ => all.push((line, byte, left, w)),
+                    }
                 }
+            });
+            for (b, at) in part.para.get_rects_for_placeholders().iter().zip(self.boxes.iter().filter(|at| **at >= from)) {
+                if *at >= part.to { break }
+                let line = self.lines.iter().rposition(|l| l.top <= dy + b.rect.center_y() as f64).unwrap_or(0);
+                all.push((line, *at, dx + b.rect.left as f64, b.rect.width() as f64));
             }
-        });
-        for (b, at) in self.para.get_rects_for_placeholders().iter().zip(&self.boxes) {
-            let line = self.lines.iter().rposition(|l| l.top <= b.rect.center_y() as f64).unwrap_or(0);
-            all.push((line, *at, b.rect.left as f64, b.rect.width() as f64));
         }
         all.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.total_cmp(&b.2)));
         let level = if self.rtl { unicode_bidi::Level::rtl() } else { unicode_bidi::Level::ltr() };
@@ -150,49 +176,69 @@ impl Shaped {
 
     /// What draws the paragraph, made when it is first drawn: text that is only measured does not pay for it.
     pub fn pieces(&mut self) -> &[Piece] {
-        let Shaped { para, text, styles, pieces, .. } = self;
-        pieces.get_or_insert_with(|| cut(para, text, styles))
+        let Shaped { parts, text, styles, pieces, .. } = self;
+        pieces.get_or_insert_with(|| cut(parts, text, styles))
+    }
+}
+impl Part {
+    /// The runs of glyphs of the lines that count, each with its line in the whole paragraph.
+    fn visit(&mut self, mut f: impl FnMut(usize, &paragraph::VisitorInfo)) {
+        let (first, lines) = (self.line, self.lines);
+        self.para.visit(|line, info| if let Some(i) = info { if line < lines { f(first + line, i) } });
+    }
+}
+/// Puts a part's lines after those there are. start: the UTF-16 unit it starts at; unbroken: it was laid out in no width.
+fn add_lines(lines: &mut Vec<Line>, part: &Part, start: usize, units: &Units, unbroken: bool) {
+    let mut top = part.y;
+    for l in part.para.get_line_metrics().iter() {
+        lines.push(Line { from: units.chars(start + l.start_index), to: units.chars(start + l.end_index), x: part.x + if unbroken { 0.0 } else { l.left },
+                          top, width: l.width, height: l.height, baseline: part.y + l.baseline });
+        top += l.height;
     }
 }
 
 /// The glyphs of a paragraph, cut where the colour or the lines through and under them change. They carry
 /// the text they stand for: a PDF is searched by it, and a joined Arabic letter's glyph alone does not say its letter.
-fn cut(para: &mut Paragraph, text: &str, styles: &[Style]) -> Vec<Piece> {
+fn cut(parts: &mut [Part], text: &str, styles: &[Style]) -> Vec<Piece> {
     let mut out = Vec::new();
     let mut ends: Vec<usize> = Vec::new();     // where clusters start, and so where the ones before them end
-    para.visit(|_, info| if let Some(i) = info { ends.extend(i.utf8_starts()[..i.count()].iter().map(|b| *b as usize)) });
+    for part in &mut *parts { let from = part.from; part.visit(|_, i| ends.extend(i.utf8_starts()[..i.count()].iter().map(|b| from + *b as usize))); }
     ends.push(text.len());
     ends.sort_unstable();
-    para.visit(|line, info| if let Some(i) = info {
-        let (o, ps, gs, starts) = (i.origin(), i.positions(), i.glyphs(), i.utf8_starts());
-        let of = |g: usize| styles.partition_point(|s| s.bytes.end <= starts[g] as usize).min(styles.len() - 1);
-        let mut from = 0;
-        while from < i.count() {
-            let style = of(from);
-            let to = (from..i.count()).find(|g| of(*g) != style).unwrap_or(i.count());
-            let Style { flags, ink, .. } = styles[style];
-            let mut b = TextBlobBuilder::new();
-            let first = starts[from..to].iter().min().map_or(0, |b| *b as usize);
-            let last = starts[from..to].iter().max().map_or(0, |b| *b as usize);
-            let end = ends.get(ends.partition_point(|e| *e <= last)).copied().unwrap_or(text.len());
-            let (g2, p2, t2, c2) = b.alloc_run_text_pos(i.font(), to - from, end - first, None);
-            t2.copy_from_slice(&text.as_bytes()[first..end]);
-            for (to, s) in c2.iter_mut().zip(&starts[from..to]) { *to = s - first as u32 }
-            g2.copy_from_slice(&gs[from..to]);
-            for (to, p) in p2.iter_mut().zip(&ps[from..to]) { *to = Point::new(p.x + o.x, p.y + o.y) }
-            if let Some(blob) = b.make() { out.push(Piece { line, ink, mark: Mark::Glyphs(blob) }) }
-            if flags & 5 != 0 {
-                let (left, right) = (o.x + ps[from].x, if to < i.count() { o.x + ps[to].x } else { i.advance_x() });
-                let (_, m) = i.font().metrics();
-                let size = i.font().size();
-                let mut bar = |middle: f32, thick: f32| out.push(Piece { line, ink, mark: Mark::Bar(Rect::new(left, o.y + middle - thick / 2.0, right, o.y + middle + thick / 2.0)) });
-                let thick = m.underline_thickness().filter(|t| *t > 0.0).unwrap_or(size / 14.0);
-                if flags & 1 != 0 { bar(m.underline_position().filter(|p| *p > 0.0).unwrap_or(size / 9.0), thick) }
-                if flags & 4 != 0 { bar(m.strikeout_position().filter(|p| *p < 0.0).unwrap_or(-size * 0.3), thick) }
+    for part in parts {
+        let (start, at) = (part.from, Point::new(part.x as f32, part.y as f32));
+        part.visit(|line, i| {
+            let (o, ps, gs) = (i.origin() + at, i.positions(), i.glyphs());
+            let starts: Vec<usize> = i.utf8_starts()[..i.count()].iter().map(|b| start + *b as usize).collect();
+            let of = |g: usize| styles.partition_point(|s| s.bytes.end <= starts[g]).min(styles.len() - 1);
+            let mut from = 0;
+            while from < i.count() {
+                let style = of(from);
+                let to = (from..i.count()).find(|g| of(*g) != style).unwrap_or(i.count());
+                let Style { flags, ink, .. } = styles[style];
+                let mut b = TextBlobBuilder::new();
+                let first = starts[from..to].iter().min().copied().unwrap_or(0);
+                let last = starts[from..to].iter().max().copied().unwrap_or(0);
+                let end = ends.get(ends.partition_point(|e| *e <= last)).copied().unwrap_or(text.len());
+                let (g2, p2, t2, c2) = b.alloc_run_text_pos(i.font(), to - from, end - first, None);
+                t2.copy_from_slice(&text.as_bytes()[first..end]);
+                for (to, s) in c2.iter_mut().zip(&starts[from..to]) { *to = (s - first) as u32 }
+                g2.copy_from_slice(&gs[from..to]);
+                for (to, p) in p2.iter_mut().zip(&ps[from..to]) { *to = Point::new(p.x + o.x, p.y + o.y) }
+                if let Some(blob) = b.make() { out.push(Piece { line, ink, mark: Mark::Glyphs(blob) }) }
+                if flags & 5 != 0 {
+                    let (left, right) = (o.x + ps[from].x, if to < i.count() { o.x + ps[to].x } else { at.x + i.advance_x() });
+                    let (_, m) = i.font().metrics();
+                    let size = i.font().size();
+                    let mut bar = |middle: f32, thick: f32| out.push(Piece { line, ink, mark: Mark::Bar(Rect::new(left, o.y + middle - thick / 2.0, right, o.y + middle + thick / 2.0)) });
+                    let thick = m.underline_thickness().filter(|t| *t > 0.0).unwrap_or(size / 14.0);
+                    if flags & 1 != 0 { bar(m.underline_position().filter(|p| *p > 0.0).unwrap_or(size / 9.0), thick) }
+                    if flags & 4 != 0 { bar(m.strikeout_position().filter(|p| *p < 0.0).unwrap_or(-size * 0.3), thick) }
+                }
+                from = to;
             }
-            from = to;
-        }
-    });
+        });
+    }
     out
 }
 
@@ -238,5 +284,6 @@ impl Units {
         let mut at = 0;
         Units(Some(text.chars().map(|c| { let a = at; at += c.len_utf16(); a }).chain([usize::MAX]).collect()))
     }
+    fn of_char(&self, at: usize) -> usize { match &self.0 { None => at, Some(v) => v[at] } }
     fn chars(&self, unit: usize) -> usize { match &self.0 { None => unit, Some(v) => v.partition_point(|u| *u < unit).min(v.len() - 1) } }
 }

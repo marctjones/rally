@@ -5,6 +5,8 @@
 ;;
 ;;   library-problem     #f, or why the functions here cannot be called, as a string
 ;;   rs-...              the functions. One that could not do its work raises, with the library's own reason
+;;   rs-gpu-...          on macOS only. These answer #f when the GPU could not do it, except for reading, which raises
+;;   (rs-problem)        why the last call of this thread could not
 ;;
 ;; It is looked for at RALLY_SKIA_LIB when that is set; else where cargo builds it, and then among Racket's own libraries,
 ;; where a package can put it. raco exe carries it along when it has been built here, as it does rally-accesskit
@@ -12,7 +14,8 @@
 (require (for-syntax racket/base) racket/contract/base racket/runtime-path (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/atomic ffi/vector)
 (provide
  (contract-out [library-problem (or/c #f string?)])
- rs-font rs-families rs-shape rs-lines rs-clusters rs-forget rs-image rs-decode rs-encode rs-paint rs-pdf)
+ rs-font rs-families rs-shape rs-lines rs-clusters rs-forget rs-image rs-decode rs-encode rs-paint rs-pdf
+ rs-gpu-open rs-gpu-paint rs-gpu-read rs-gpu-close rs-problem)
 
 (define-runtime-path-list built #:runtime?-id running?
   (let ([file (string-append "../native/rally-skia/target/release/" (if (eq? (system-type 'os) 'windows) "" "lib") "rally_skia"
@@ -28,6 +31,10 @@
 (define missing '())
 (define (find name type)
   (and lib (get-ffi-obj name lib type (lambda () (set! missing (cons name missing)) #f))))
+(define (find-on-mac name type) (and (eq? (system-type 'os) 'macosx) (find name type)))
+;; the number of the interface these definitions are for (native/rally-skia/src/lib.rs)
+(define interface 2)
+(define its-interface (let ([f (find "rs_interface" (_fun f:-> _int))]) (and f (f))))
 
 ;; The bytes a function keeps for its caller go with its thread's next call, so they are copied before another can run.
 (define (copied p n)
@@ -37,6 +44,7 @@
 (define-syntax-rule (define-keeping (id arg ...) f) (define (id arg ...) (call-as-atomic (lambda () (f arg ...)))))
 
 (define error-text (find "rs_error" (_fun (p : (_ptr o _pointer)) f:-> (n : _size) f:-> (bytes->string/utf-8 (copied p n) #\?))))
+(define (rs-problem) (error-text))
 (define (fail who) (error 'skia "~a: ~a" who (error-text)))
 (define-syntax-rule (or-fail who e) (or (let ([v e]) (and (not (eqv? v 0)) v)) (fail who)))
 
@@ -46,9 +54,9 @@
 (define-keeping (rs-families) families)
 
 (define shape (find "rs_shape" (_fun (t : _bytes) (_size = (bytes-length t)) _f64vector _size (f : _bytes) (_size = (bytes-length f))
-                                     _double _int (o : _f64vector) (_size = (f64vector-length o)) f:-> _uint32)))
-;; runs: their words, and how many runs there are; width: -1.0 for none; direction: 0, 1 or -1. The lines are put in out
-(define (rs-shape text runs n families width direction out) (or-fail "shape" (shape text runs n families width direction out)))
+                                     _double _double _int (o : _f64vector) (_size = (f64vector-length o)) f:-> _uint32)))
+;; runs: their words, and how many runs there are; width: -1.0 for none; indent: the first line's; direction: 0, 1 or -1. The lines are put in out
+(define (rs-shape text runs n families width indent direction out) (or-fail "shape" (shape text runs n families width indent direction out)))
 (define rs-lines (find "rs_lines" (_fun _uint32 (o : _f64vector) (_size = (f64vector-length o)) f:-> _size)))
 (define rs-clusters (find "rs_clusters" (_fun _uint32 (o : _f64vector) (_size = (f64vector-length o)) f:-> _size)))
 (define rs-forget (find "rs_forget" (_fun _uint32 f:-> _void)))
@@ -68,11 +76,31 @@
 (define paint (find "rs_paint" (_fun _pointer _int _int _size _double _f64vector _size (_pointer = #f) (_size = 0) f:-> _size)))
 (define (rs-paint pointer wide high stride scale words n)
   (define bad (paint pointer wide high stride scale words n))
+  (check-list-read bad))
+(define (check-list-read bad)
   (unless (zero? bad) (error 'skia "paint: the display list could not be read at word ~a" (sub1 bad))))
+
 (define pdf (find "rs_pdf" (_fun (ps : _f64vector) (_size = (quotient (f64vector-length ps) 3)) _f64vector _size (t : _bytes) (_size = (bytes-length t))
                                  (p : (_ptr o _pointer)) f:-> (n : _size) f:-> (copied p n))))
 (define-keeping (rs-pdf* pages words n title) pdf)
 (define (rs-pdf pages words n title) (some-or-fail "write a PDF" (rs-pdf* pages words n title)))
+
+;; ---- the Mac's GPU ------------------------------------------------------------------------------------
+
+(define gpu-open (find-on-mac "rs_gpu_open" (_fun _pointer _pointer f:-> _int)))
+(define (rs-gpu-open device queue) (= 1 (gpu-open device queue)))
+(define rs-gpu-close (find-on-mac "rs_gpu_close" (_fun f:-> _void)))
+(define gpu-paint (find-on-mac "rs_gpu_paint" (_fun _pointer _int _int _double _f64vector _size (_pointer = #f) (_size = 0) (_int = 0) f:-> _size)))
+(define could-not (sub1 (expt 2 (* 8 (ctype-sizeof _size)))))
+;; texture: a MTLTexture. The work is with the queue when this returns, and may not be done
+(define (rs-gpu-paint texture wide high scale words n)
+  (define bad (gpu-paint texture wide high scale words n))
+  (and (not (= bad could-not)) (begin (check-list-read bad) #t)))
+(define gpu-read (find-on-mac "rs_gpu_read" (_fun _pointer _int _int _bytes _size f:-> _int)))
+(define (rs-gpu-read texture wide high)
+  (define stored (make-bytes (* 4 wide high)))
+  (or-fail "read a frame" (gpu-read texture wide high stored (* 4 wide)))
+  stored)
 
 (define library-problem
   (cond
@@ -80,5 +108,7 @@
      (if given
          (format "there is no library that can be loaded at ~a (RALLY_SKIA_LIB)" given)
          "its library is not installed; to build it, run `cargo build --release` in native/rally-skia")]
+    [(and its-interface (not (= its-interface interface)))
+     (format "its library is another version, with interface ~a and not ~a; build native/rally-skia again" its-interface interface)]
     [(pair? missing) (format "its library is another version, without ~a; build native/rally-skia again" (car missing))]
     [else #f]))

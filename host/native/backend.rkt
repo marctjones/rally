@@ -26,6 +26,9 @@
 ;;                                       pixels w*scale x h*scale; damage: rects in points changed
 ;;                                       since the last present. The backend copies what it needs
 ;;                                       before it returns, so the driver may draw again at once.
+;;                                       -> #f when the frame is a texture that was lost, and nothing was shown: the driver
+;;                                       presents all of it again in memory. Of a frame of pixels
+;;                                       the answer says nothing
 ;;   (window-size h) -> (values w h)     (window-scale h) -> positive real
 ;;   (window-set-title! h s)  (window-close! h)  (window-request-frame! h)
 ;;   (window-resize! h w ht)             gives its content another size, which the driver keeps at least its smallest. Its
