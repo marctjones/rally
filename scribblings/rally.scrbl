@@ -814,6 +814,7 @@ either direction, and screen readers read its rows.
                     [#:read-only? read-only? boolean? #f]
                     [#:on-change on-change (or/c #f (-> editor-state? transaction? any)) #f]
                     [#:on-selection on-selection (or/c #f (-> exact-nonnegative-integer? exact-nonnegative-integer? any)) #f]
+                    [#:on-scroll on-scroll (or/c #f (-> exact-nonnegative-integer? any)) #f]
                     [#:on-gutter on-gutter (or/c #f (-> symbol? exact-positive-integer? any)) #f])
          element?]{A view of @racket[document]. Each edit is reported to @racket[on-change] with the new document and the
 transaction that made it. Given a signal, the view shows the signal, so the caller stores the new document. Two views of
@@ -834,6 +835,27 @@ caret and the selection work, and edits do nothing.}
 is its fixed end and its caret, equal when nothing is selected.}
 @defproc[(text-view-select! [view text-view?] [anchor exact-nonnegative-integer?] [caret exact-nonnegative-integer?]) any]{
 Selects from @racket[anchor] to @racket[caret] and shows the caret.}
+@defproc[(text-view-scroll-to! [view text-view?] [position exact-nonnegative-integer?]) any]{
+Shows the row that holds @racket[position] at the top, or the last page when the text ends sooner. The caret stays
+where it is, in sight or not. It works before the view is first shown as well.
+
+To bring a view back as it was, keep the last position given to @racket[on-scroll], which is called with where the top
+row starts each time the view scrolls to another row, and pass it here after @racket[text-view-select!], which scrolls
+to the caret. A position is a place in the text, so it holds in a window of another width. An edit made in another
+view of the same text moves the place without a call: when saving, read
+@racket[(text-view-state-top (text-view-state-of view))].
+
+@examples[#:eval ev #:label #f
+(define kept 0)
+(define long-text (apply string-append (for/list ([i 100]) (format "line ~a\n" i))))
+(define before (text-view (text-document long-text) #:on-scroll (lambda (position) (set! kept position))))
+(define before-window (make-headless before #:width 200 #:height 80 #:theme light-theme))
+(text-view-scroll-to! before 400)
+kept
+(define after (text-view (text-document long-text)))
+(text-view-scroll-to! after kept)
+(define after-window (make-headless after #:width 200 #:height 80 #:theme light-theme))
+(text-view-state-top (text-view-state-of after))]}
 @defproc[(text-view-run! [view text-view?] [command (or/c symbol? procedure?)]) boolean?]{Runs a command, a name from
 @racket[text-commands] or a procedure, as its key would. The result is @racket[#f] when the command had nothing to do
 here.}
@@ -845,7 +867,7 @@ here.}
 A @deftech{decoration} says how a place in a text looks or what is shown there. The text itself is not changed, so what
 is copied, saved and read aloud stays what was written. Decorations go to a view in a @racket[decoration-set], which
 moves with every edit, or as a source: a procedure of the text and two positions that returns the decorations between
-them, asked only about the lines laid out.
+them, asked only about the stretches of text around the lines laid out.
 
 @examples[#:eval ev #:label "A fold, an inlay hint and line numbers:"
 (define program

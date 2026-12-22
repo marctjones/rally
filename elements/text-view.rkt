@@ -15,8 +15,11 @@
 ;;       #:measure       the widest a row may be, in digits, or #f; the text is then centred
 ;;       #:read-only?    the caret and the selection work and edits do nothing
 ;;       #:on-selection  (lambda (from to) ...) after either changes
+;;       #:on-scroll     (lambda (position) ...) after another row is the top one: where in the text it starts
 ;;
 ;;   (text-view-document el)  (text-view-selection el) -> anchor, caret  (text-view-select! el anchor caret)
+;;   (text-view-scroll-to! el position)   shows the row that holds position at the top, or as near it as the text's end
+;;                                     allows; before the view is first laid out too
 ;;   (text-view-run! el 'undo)         runs a command, as its key would
 ;;   (text-view-dispatch! el tr)       applies a transaction made from text-view-document, as an edit of this view's
 ;;
@@ -39,6 +42,7 @@
           [text-view-state-of (-> text-view? text-view-state?)]
           [text-view-selection (-> text-view? (values position/c position/c))]
           [text-view-select! (-> text-view? position/c position/c any)]
+          [text-view-scroll-to! (-> text-view? position/c any)]
           [text-view-dispatch! (-> text-view? transaction? any)]
           [text-view-run! (-> text-view? (or/c symbol? procedure?) boolean?)]))
 
@@ -149,10 +153,32 @@
   (define old (view el))
   (put! el 'view s)
   (put! el 'revealed? reveal?)
+  (put! el 'unsettled? #f)
   (when reveal? (reveal! el))
   (invalidate! el '(arrange paint accessibility))
   (unless (and (= (text-view-state-anchor old) (text-view-state-anchor s)) (= (text-view-state-caret old) (text-view-state-caret s)))
-    (run-callback! el 'on-selection (view-selection-from s) (view-selection-to s))))
+    (run-callback! el 'on-selection (view-selection-from s) (view-selection-to s)))
+  (report-scroll! el))
+
+;; Tells the application where the top row starts, when that is not what it was last told. Before the first layout the
+;; view has no rows to speak of, and what it said would replace the place about to be restored.
+(define (laid-out? el) (not (rect-empty? (element-bounds el))))
+(define (report-scroll! el)
+  (define top (text-view-state-top (view el)))
+  (when (and (laid-out? el) (not (= top (ref el 'reported 0))))
+    (put! el 'reported top)
+    (run-callback! el 'on-scroll top)))
+(define (text-view-scroll-to! el position)
+  (define top (min position (editor-state-length (text-view-document el))))
+  (define s (struct-copy text-view-state (view el) [top top] [offset 0]))
+  (cond
+    [(laid-out? el) (set-view! el #:reveal? #f (view-scroll s (flow-of el) 0 (view-height el)))]
+    [else (put! el 'view s) (put! el 'reported top) (put! el 'revealed? #f) (put! el 'unsettled? #t)]))
+;; A place given before the view had a size, held to a row's start and to the text's end now that it has one.
+(define (settle-scroll! el)
+  (when (ref el 'unsettled?)
+    (put! el 'unsettled? #f)
+    (put! el 'view (view-scroll (view el) (flow-of el) 0 (view-height el)))))
 
 (define (reveal! el)
   (define s (view el))
@@ -461,7 +487,7 @@
 (define natural-size (size 200 100))
 (define (lay-out el c)
   (define s (bc-constrain c natural-size))
-  (dynamic-wind (lambda () (put! el 'laying s)) (lambda () (lay-inlines! el)) (lambda () (put! el 'laying #f)))
+  (dynamic-wind (lambda () (put! el 'laying s)) (lambda () (settle-scroll! el) (lay-inlines! el)) (lambda () (put! el 'laying #f)))
   s)
 
 ;; ---- painting -------------------------------------------------------------------------------------
@@ -604,7 +630,7 @@
                             [gutter '() arrange paint #:contract (listof (cons/c symbol? (>/c 0)))]
                             [wrap? #t arrange paint #:contract boolean?] [measure #f arrange paint #:contract (or/c #f (>/c 0))]
                             [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [read-only? #f accessibility #:contract boolean?]
-                            [on-change #f #:contract (callback/c 2)] [on-selection #f #:contract (callback/c 2)]
+                            [on-change #f #:contract (callback/c 2)] [on-selection #f #:contract (callback/c 2)] [on-scroll #f #:contract (callback/c 1)]
                             [on-gutter #f #:contract (callback/c 2)]))
   #:content 'document
   #:intrinsic (lambda (el) natural-size)
