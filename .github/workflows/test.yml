@@ -1,8 +1,8 @@
 # Rally's tests on macOS, Linux (GTK under a virtual display) and Windows, started by hand (see `on:` below).
 name: test
 
-# Manual only (owner, 2026-12-21): start it from the Actions tab or `gh workflow run`. Each develop commit gets a
-# quick check on the laptop, and the full suites run there daily and before develop moves to main.
+# Manual only (owner, 2026-12-21): start it from the Actions tab or `gh workflow run`. Nothing runs it
+# automatically; tests run on Marc's Mac, only for what changed, and in full only when he asks.
 on:
   workflow_dispatch:
 
