@@ -2006,6 +2006,12 @@ to have something done on the windows' thread. Thunks run in the order they were
 milliseconds, the rest wait for the turns after, so that the windows still paint and hear input.}
 @defproc[(call-after [ms (>=/c 0)] [thunk (-> any)]) (-> void?)]{Runs @racket[thunk] once, @racket[ms] milliseconds
 from now. Call the result before then to stop it.}
+@defparam[current-watchdog-limit ms (or/c #f (and/c real? positive?))]{How long the windows' thread may work without
+taking a turn of the loop. When it has worked longer, the windows stand still, and the @racket['rally] topic of the log gets
+one error that says for how long and where in the program the thread is. Racket prints such an error unless it is told
+otherwise. At first this is 2000 where a program runs from its files, and @racket[#f], no report, in an executable that
+@exec{raco exe} made. A program that ships chooses by setting it before its first window opens. A foreign call that does
+not return stops the whole of Racket, and so this too. May still change: @racket[current-watchdog-limit].}
 
 @subsubsection[#:style 'unnumbered]{The loop and timers, from @racketmodname[rally/test]}
 @declare-exporting[rally/test]

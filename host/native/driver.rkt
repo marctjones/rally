@@ -49,7 +49,7 @@
 (require racket/contract/base racket/list racket/math racket/class racket/draw
          "../../action.rkt" "../../invoker.rkt" "../../signal.rkt" "../../system-look.rkt" "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt" "../../drag.rkt"
          (only-in "../../keys.rkt" current-key-os)
-         "../../accessibility-bridge.rkt" (only-in "../../accessibility.rkt" element-semantics) (only-in "../../semantics.rkt" semantics-states) (only-in "../../input.rkt" set-system-clipboard! clipboard) "../../private/surface-bitmap.rkt" "backend.rkt" "placement.rkt")
+         "../../accessibility-bridge.rkt" (only-in "../../accessibility.rkt" element-semantics) (only-in "../../semantics.rkt" semantics-states) (only-in "../../input.rkt" set-system-clipboard! clipboard) "../../private/surface-bitmap.rkt" "backend.rkt" "placement.rkt" "watchdog.rkt")
 
 (struct native-window (backend handle root [bitmap #:mutable] [pending? #:mutable]
                        [closed? #:mutable] [times #:mutable] [session #:mutable] follow can-close? on-close on-activate
@@ -587,11 +587,12 @@
 ;; Each box is swapped whole. A lock would be left held by a thread that is killed inside it, as a
 ;; view's threads are when it leaves its window (rally #140), and the loop would wait for it for ever.
 ;; ready: the thunks a turn took and had no time for, oldest first. Only the host's thread has to do with it.
-(struct work (queue timers wake [ready #:mutable]))
+;; watchdog: told when that thread works and when it waits.
+(struct work (queue timers wake [ready #:mutable] watchdog))
 (define works (box (hasheq)))
 (define (work-of b)
   (or (hash-ref (unbox works) b #f)
-      (begin (swap! works (lambda (h) (if (hash-ref h b #f) h (hash-set h b (work (box '()) (box '()) (make-semaphore 0) '())))))
+      (begin (swap! works (lambda (h) (if (hash-ref h b #f) h (hash-set h b (work (box '()) (box '()) (make-semaphore 0) '() (make-watchdog))))))
              (work-of b))))
 ;; Puts (f v) in place of v, and gives v.
 (define (swap! bx f)
@@ -704,10 +705,17 @@
 (define (native-host-step! b #:timeout [timeout #f])
   (define d (let ([a (next-deadline b)] [t (next-timer b)]) (if (and a t) (min a t) (or a t))))
   (define w (work-of b))
+  (define dog (work-watchdog w))
+  (define within? (watchdog-rest! dog))   ; whether this turn is inside another's work (native-host-wait)
   (sync/timeout (if (work-waits? w) 0 timeout)
                 ((backend-event-evt b))
                 (semaphore-peek-evt (work-wake w))
                 (if d (alarm-evt d) never-evt))
+  (dynamic-wind
+   (lambda () (watchdog-work! dog))
+   (lambda () (take-turn! b w))
+   (lambda () (if within? (watchdog-work! dog) (watchdog-rest! dog)))))
+(define (take-turn! b w)
   (for ([e (in-list ((backend-pump! b)))]) (event-wrapper (lambda () (dispatch! b e))))
   (run-work! b)
   (define now (current-inexact-milliseconds))
