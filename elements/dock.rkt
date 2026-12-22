@@ -509,10 +509,10 @@
   #:properties (append look-properties
                        (properties [layout (dock-layout (dock-tabs '())) measure accessibility #:contract dock-layout?]
                                    [pane (lambda (id) (raise-arguments-error 'dock "needs #:pane, what makes a pane's element"))
-                                         #:contract (procedure-arity-includes/c 1)]
-                                   [tab (lambda (id) (dock-tab (format "~a" id))) #:contract (procedure-arity-includes/c 1)]
-                                   [on-edit #f #:contract (callback/c 1)]
-                                   [on-focus-pane #f #:contract (callback/c 1)]))
+                                         #:required #:contract (takes/c (-> any/c (or/c element? inputs?)))]
+                                   [tab (lambda (id) (dock-tab (format "~a" id))) #:contract (takes/c (-> any/c dock-tab?))]
+                                   [on-edit #f #:contract (or/c #f (takes/c (-> dock-edit? any)))]
+                                   [on-focus-pane #f #:contract (or/c #f (takes/c (-> any/c any)))]))
   #:intrinsic (lambda (d) (size 600 400))
   #:layout dock-layout!
   #:hit (lambda (d x y) #f)

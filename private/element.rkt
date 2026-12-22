@@ -65,7 +65,7 @@
 ;; Each element has a process-unique id, also its accessibility node id, and a key for the view
 ;; layer's matching. The tree belongs to the interface thread.
 (require racket/list racket/string racket/contract/base (for-syntax racket/base racket/syntax)
-         "../property.rkt" "../geom.rkt" "../cursor.rkt" (only-in "../theme.rkt" theme?) "../signal.rkt" "../invoker.rkt" "../action.rkt" "../semantics.rkt")
+         "../property.rkt" "../geom.rkt" "../cursor.rkt" (only-in "../theme.rkt" theme?) "../signal.rkt" "../invoker.rkt" "../action.rkt" "../semantics.rkt" "constructor.rkt")
 (provide define-element properties (struct-out element-type-struct) base-type element-types run-callback!
          element? element-id element-type element-key set-element-key! element-parent element-children
          element-size element-bounds set-element-size! set-element-bounds! element-last-c set-element-last-c!
@@ -83,7 +83,7 @@
          element-boundary? set-element-boundary?! element-clips? element-clip-rect set-element-clip-rect! element-damage-bounds element-clip-bounds element-shown?
          element-focusable? element-visible? element-enabled? element-style-states
          make-element bind-property! check-bound-values? element-binding set-uncontrolled! fresh-element-id
-         size/c callback/c key-spec/c element-in-flow?
+         size/c takes/c key-spec/c element-constructor-of element-in-flow?
          (rename-out [make-inputs inputs]) checked-inputs inputs? inputs-type inputs-key inputs-arguments inputs-children
          inputs-with-key same-inputs? inputs->element update-element! update-arguments! element-inputs)
 
@@ -107,7 +107,7 @@
 ;; (properties [name default affect ... option ...] ...): a list of properties. An affect is measure,
 ;; arrange, paint, accessibility or style; the options are #:inherits (it inherits), #:contract c (a flat
 ;; contract on its values, checked by constructors) and #:incomparable (two values cannot be compared,
-;; as a painter's cannot, so a new one always counts as changed).
+;; as a painter's cannot, so a new one always counts as changed) and #:required (a constructor must be given it).
 (define-syntax (properties stx)
   (syntax-case stx ()
     [(_ clause ...)
@@ -115,22 +115,23 @@
         #,@(for/list ([c (in-list (syntax->list #'(clause ...)))])
              (syntax-case c ()
                [(name default rest ...)
-                (let loop ([rest (syntax->list #'(rest ...))] [affects '()] [inherits? #f] [contract #'any/c] [comparable? #t])
+                (let loop ([rest (syntax->list #'(rest ...))] [affects '()] [inherits? #f] [contract #'any/c] [comparable? #t] [required? #f])
                   (cond
                     [(null? rest)
                      #`(make-property-spec 'name default #:inherits? #,inherits?
                                   #:affects '#,(if (null? affects) '(paint) (reverse affects))
-                                  #:contract #,contract #:comparable? #,comparable?)]
-                    [(eq? (syntax-e (car rest)) '#:inherits) (loop (cdr rest) affects #t contract comparable?)]
-                    [(eq? (syntax-e (car rest)) '#:incomparable) (loop (cdr rest) affects inherits? contract #f)]
+                                  #:contract #,contract #:comparable? #,comparable?
+                                  #:required? #,required? #:default-source 'default)]
+                    [(eq? (syntax-e (car rest)) '#:inherits) (loop (cdr rest) affects #t contract comparable? required?)]
+                    [(eq? (syntax-e (car rest)) '#:incomparable) (loop (cdr rest) affects inherits? contract #f required?)]
+                    [(eq? (syntax-e (car rest)) '#:required) (loop (cdr rest) affects inherits? contract comparable? #t)]
                     [(and (eq? (syntax-e (car rest)) '#:contract) (pair? (cdr rest)))
-                     (loop (cddr rest) affects inherits? (cadr rest) comparable?)]
-                    [(identifier? (car rest)) (loop (cdr rest) (cons (syntax-e (car rest)) affects) inherits? contract comparable?)]
-                    [else (raise-syntax-error 'props "expected an affect, #:inherits, #:incomparable or #:contract" c (car rest))]))])))]))
+                     (loop (cddr rest) affects inherits? (cadr rest) comparable? required?)]
+                    [(identifier? (car rest)) (loop (cdr rest) (cons (syntax-e (car rest)) affects) inherits? contract comparable? required?)]
+                    [else (raise-syntax-error 'props "expected an affect, #:inherits, #:incomparable, #:required or #:contract" c (car rest))]))])))]))
 
 ;; Contracts the properties share.
 (define size/c (or/c #f (>=/c 0)))
-(define (callback/c n) (or/c #f (procedure-arity-includes/c n)))
 ;; A key binding's key: a char or a symbol, or a list of modifiers, in any order, ending in one (keys.rkt says
 ;; which key each stands for). A key that is not last, or a modifier that is none of the four, is refused here,
 ;; where it is written, not left never to match (rally #163).
@@ -145,7 +146,7 @@
          [min-width 0 measure #:contract (>=/c 0)] [min-height 0 measure #:contract (>=/c 0)]
          [max-width +inf.0 measure #:contract (>=/c 0)] [max-height +inf.0 measure #:contract (>=/c 0)]
          [style-class #f style #:contract (or/c #f symbol?)]
-         [theme #f #:inherits style paint measure #:contract (or/c #f theme? (procedure-arity-includes/c 0))]
+         [theme #f #:inherits style paint measure #:contract (or/c #f theme? (takes/c (-> theme?)))]
          [direction 'ltr #:inherits measure paint accessibility #:contract (or/c 'ltr 'rtl)]
          [scale 1 #:inherits measure #:contract (>/c 0)]
          ;; attached: read by the parent
@@ -157,14 +158,14 @@
          ;; keys: key bindings in this subtree, a hash from a key (a char or a symbol, or a list of
          ;; modifiers ending in one: '(shift tab)) to an action (or a plain thunk). A key the focused
          ;; element does not use goes up its ancestors, and the nearest binding that is enabled runs.
-         [keys (hash) #:contract (hash/c key-spec/c (procedure-arity-includes/c 0) #:flat? #t)]
+         [keys (hash) #:contract (hash/c key-spec/c (takes/c (-> any)) #:flat? #t)]
          ;; a string shown after the pointer rests on the element; the element's context menu: a list
          ;; of actions and separators, or a thunk that gives such a list, a menu element or #f
          [tooltip #f #:contract (or/c #f string?)]
-         [context-menu #f #:contract (or/c #f list? (procedure-arity-includes/c 0))]
+         [context-menu #f #:contract (or/c #f list? (takes/c (-> (or/c #f list? element?))))]
          ;; the pointer's shape over the element and what is in it, or (x y -> shape or #f) for one that differs
          ;; from place to place; #f: the type's own, or the container's
-         [cursor #f paint #:contract (or/c #f cursor/c (procedure-arity-includes/c 2))]
+         [cursor #f paint #:contract (or/c #f cursor/c (takes/c (-> real? real? (or/c #f cursor/c))))]
          ;; what assistive technology, Find and tests are told, beyond the type's own semantics: a
          ;; name; the elements (or their #:key) that label and describe it; whether changes in the
          ;; subtree are announced; the value it stands for, opaque to Rally
@@ -184,7 +185,7 @@
          [clip-children? #f paint #:contract boolean?]
          ;; backdrop: (el g w h -> any), drawn under the element's own paint and its children (a
          ;; toolbar's band, drawn from its element style by a control function)
-         [backdrop #f paint #:incomparable #:contract (or/c #f (procedure-arity-includes/c 4))]
+         [backdrop #f paint #:incomparable #:contract (or/c #f (takes/c (-> element? gfx? real? real? any)))]
          ;; roving: a group that is one stop in the Tab order. Tab enters it at the descendant last
          ;; focused (the first at the start); the arrow keys along its axis, Home and End move among
          ;; its focusable descendants, wrapping (the WAI-ARIA roving tab index)
@@ -303,23 +304,13 @@
 (define no-bounds (rect 0 0 0 0))
 (define (seteq*) '())
 
-;; A value given for property name of type c, or a signal's current value, meets the property's
-;; contract, or the caller is blamed.
-(define (check-argument c name v)
-  (define p (type-property c name))
-  (define v* (if (signal? v) (signal-ref v) v))
-  (unless (property-accepts? p v*)
-    (raise-argument-error (element-type-name c) (format "~a for #:~a" (contract-name (property-spec-contract p)) name) v*)))
-
 ;; The constructor: keywords set properties, positional arguments are children (#f dropped), and a
 ;; non-element first argument sets the type's content property. It accepts exactly the type's
 ;; properties as keywords (plus #:key), so procedure-keywords lists them and Racket rejects any other
 ;; at the call; each value, or a signal's current value, is checked against its property's
 ;; contract, blaming the caller.
 (define (element-constructor c)
-  (define kws (sort (cons '#:key (for/list ([n (in-hash-keys (element-type-props c))]) (string->keyword (symbol->string n))))
-                    keyword<?))
-  (define (check! name v) (check-argument c name v))
+  (define (check! name v) (check-argument (element-type-name c) (type-property c name) v))
   (define proc
     (make-keyword-procedure
      (lambda (kws vals . args)
@@ -344,7 +335,23 @@
          (unless (element? ch) (raise-argument-error (element-type-name c) "element?" ch))
          (add-child! (element-type-name c) el ch))
        el)))
-  (procedure-rename (procedure-reduce-keyword-arity proc (arity-at-least 0) '() kws) (element-type-name c)))
+  (element-constructor-of (element-type-name c) proc c))
+;; A constructor of elements of type c, or of what a control makes of one: without the properties named in `without`,
+;; with `own`, properties of its own that go before the type's.
+(define (element-constructor-of name proc c #:own [own '()] #:without [without '()]
+                                #:rest [rest #f]
+                                #:result [result (flat-named-contract (string->symbol (format "~a?" (element-type-name c))) (lambda (v) (element-is? v c)))])
+  (define hidden (append without (map property-spec-name own)))
+  (define its (for/list ([p (in-list (type-properties c))] #:unless (memq (property-spec-name p) hidden)) p))
+  (define kid/c (or/c #f element?))
+  (define content (let ([n (element-type-content c)]) (and n (null? own) (not (memq n without)) (type-property c n))))
+  (make-constructor name proc (append own its)
+                    #:own (if (null? own) (filter (lambda (p) (not (hash-ref (element-type-props base-type) (property-spec-name p) #f))) its) own)
+                    #:result result
+                    #:rest (cond [rest rest]
+                                 [(pair? own) (listof any/c)]
+                                 [content (or/c (listof kid/c) (cons/c (or/c signal? (property-spec-contract content)) (listof kid/c)))]
+                                 [else (listof kid/c)])))
 
 ;; A property that follows a signal: its local value is the signal's, now and after
 ;; each change. Binding is one way, as in gui-easy: data flows down, and a control reports a change
@@ -690,7 +697,7 @@
     (raise-argument-error (element-type-name c) "(or/c inputs? element?)" k))
   (for ([(name v) (in-hash given)])
     (unless (type-property c name) (raise-arguments-error (element-type-name c) (format "no property ~a" name)))
-    (check-argument c name v))
+    (check-argument (element-type-name c) (type-property c name) v))
   (define twice (check-duplicates (filter values (map child-key kids))))
   (when twice (raise-arguments-error (element-type-name c) "two children have one key" "key" twice))
   (inputs c key given kids))

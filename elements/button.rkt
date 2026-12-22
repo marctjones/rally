@@ -110,10 +110,10 @@
 
 (define-element button
   #:properties (append look-properties
-                  (properties [action #f #:contract (callback/c 0)]
+                  (properties [action #f #:contract (or/c #f (takes/c (-> any)))]
                          [toggle? #f accessibility #:contract boolean?]
                          [checked? #f style paint accessibility #:contract boolean?]
-                         [on-change #f #:contract (callback/c 1)]
+                         [on-change #f #:contract (or/c #f (takes/c (-> boolean? any)))]
                          [focus-on-press? #t #:contract boolean?]
                          [center? #t measure #:contract boolean?]
                          ;; for assistive technology: a value (a chooser's choice), whether it is
@@ -152,9 +152,7 @@
   (define pairs (sort (cons (cons k v) (map cons kws vals)) keyword<? #:key car))
   (values (map car pairs) (map cdr pairs)))
 (define make-button
-  (let-values ([(req all) (procedure-keywords button)])
-    (procedure-rename
-     (procedure-reduce-keyword-arity
+  (element-constructor-of 'button
       (make-keyword-procedure
        (lambda (kws0 vals0 . content0)
          (define act (let ([a (keyword-value kws0 vals0 '#:action)]) (and (action? a) a)))
@@ -168,5 +166,4 @@
          (define el (keyword-apply button kws vals kids))
          (when (and (ormap texty? content) (not (memq '#:min-width kws))) (set-property! el 'min-width 64))
          el))
-      (arity-at-least 0) '() all)
-     'button)))
+      button-type #:rest (listof (or/c #f string? signal? element?))))

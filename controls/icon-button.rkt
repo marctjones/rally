@@ -17,7 +17,9 @@
 (provide icon icon-button (contract-out [icon-button? (-> any/c boolean?)]))
 
 (define icon-button
-  (control-procedure 'icon-button button-type '(#:text #:name #:toggle? #:action)
+  (control-procedure 'icon-button button-type
+    (properties [text #f #:contract (or/c #f string?)] [name #f #:contract (or/c #f string?)]
+                [toggle? #f #:contract boolean?] [action #f #:contract (or/c #f (takes/c (-> any)))])
     (lambda (opts pass name)
       (define caption (hash-ref opts '#:text #f))
       (define act (hash-ref opts '#:action #f))

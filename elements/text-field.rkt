@@ -309,7 +309,9 @@
 
 (define-element text-field
   #:properties (append look-properties
-                  (properties [value "" paint accessibility #:contract string?] [line-breaks 'space paint #:contract (or/c 'space 'keep)] [placeholder "" paint accessibility #:contract string?] [on-change #f #:contract (callback/c 1)] [on-enter #f #:contract (callback/c 1)]))
+                  (properties [value "" paint accessibility #:contract string?] [line-breaks 'space paint #:contract (or/c 'space 'keep)] [placeholder "" paint accessibility #:contract string?] 
+                              [on-change #f #:contract (or/c #f (takes/c (-> string? any)))] 
+                              [on-enter #f #:contract (or/c #f (takes/c (-> string? any)))]))
   #:content 'value
   #:intrinsic (lambda (el) (size (+ min-box-width (* 2 box-pad-x) (* 2 focus-margin)) (+ (hash-ref (element-look el) 'control-height) (* 2 focus-margin))))
   #:paint (lambda (el g w h)

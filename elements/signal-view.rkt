@@ -21,13 +21,12 @@
 ;;
 ;;   (signal-view doc (lambda (d) (inputs text-type (doc-title d))))
 ;;
-;; Both take the keywords of the element they make, and those are checked against its properties, so
-;; their contracts leave the keywords open and the two positional arguments are checked here.
+;; Both take the keywords of the element they make, checked against its properties; the two positional arguments are
+;; checked here.
 (require racket/contract/base "../geom.rkt" "../signal.rkt" "../private/element.rkt" "../layout.rkt" "../view.rkt")
 (provide signal-view-type
-         (contract-out [rename make-signal-view signal-view (unconstrained-domain-> signal-view?)]
-                       [keyed-view (unconstrained-domain-> element?)]
-                       [signal-view? (-> any/c boolean?)]
+         (rename-out [make-signal-view signal-view]) keyed-view   ; constructors, which carry their contracts
+         (contract-out [signal-view? (-> any/c boolean?)]
                        [signal-view-child (-> signal-view? element?)]))
 
 (define (check-arguments who v make)
@@ -35,16 +34,34 @@
   (unless (and (procedure? make) (procedure-arity-includes? make 1))
     (raise-argument-error who "(-> any/c (or/c element? inputs?))" 1 v make)))
 
-(define make-signal-view
-  (procedure-rename
-   (make-keyword-procedure
-    (lambda (kws vals v make)
-      (check-arguments 'signal-view v make)
-      (keyword-apply signal-view kws vals '() #:value v #:make make)))
-   'signal-view))
+(define-element signal-view
+  #:properties (properties [value #f measure accessibility]
+                 [make (lambda (v) (raise-argument-error 'signal-view "#:make" v)) measure
+                       #:contract (takes/c (-> any/c (or/c element? inputs?)))]
+                 [keep? #f #:contract boolean?])
+  #:intrinsic (lambda (el) (intrinsic-size (signal-view-child el)))
+  #:min-content (lambda (el) (min-content-width (signal-view-child el)))
+  #:layout (lambda (el c)
+             (define k (signal-view-child el))
+             (define s (layout-child! k c))
+             (place-child! k 0 0)
+             s))
 
+;; the two positional arguments of both
+(define signal-and-make/c (list signal? (takes/c (-> any/c (or/c element? inputs?)))))
+
+(define make-signal-view
+  (element-constructor-of 'signal-view
+    (make-keyword-procedure
+     (lambda (kws vals v make)
+       (check-arguments 'signal-view v make)
+       (keyword-apply signal-view kws vals '() #:value v #:make make)))
+    signal-view-type #:without '(value make) #:rest signal-and-make/c))
+
+;; its own #:key is what names an item, not the element's
 (define keyed-view
-  (make-keyword-procedure
+  (element-constructor-of 'keyed-view
+   (make-keyword-procedure
    (lambda (kws vals v make)
      (check-arguments 'keyed-view v make)
      (define given (for/hasheq ([k (in-list kws)] [x (in-list vals)]) (values k x)))
@@ -58,7 +75,8 @@
          [else (raise-argument-error 'keyed-view "(or/c 'horizontal 'vertical)" orientation)]))
      (define-values (stack-kws stack-vals)
        (for/lists (ks xs) ([k (in-list kws)] [x (in-list vals)] #:unless (memq k '(#:key #:orientation))) (values k x)))
-     (keyed-children! (keyword-apply stack stack-kws stack-vals '()) v #:key key #:make make))))
+     (keyed-children! (keyword-apply stack stack-kws stack-vals '()) v #:key key #:make make)))
+   stack-type #:rest signal-and-make/c))
 
 ;; The element made for the value now, made on first need.
 (define (signal-view-child el)
@@ -80,16 +98,3 @@
      (hash-set! data 'child k)
      (unless (equal? (element-children el) (list k)) (set-children! el (list k)))
      k]))
-
-(define-element signal-view
-  #:properties (properties [value #f measure accessibility]
-                 [make (lambda (v) (raise-argument-error 'signal-view "#:make" v)) measure
-                       #:contract (procedure-arity-includes/c 1)]
-                 [keep? #f #:contract boolean?])
-  #:intrinsic (lambda (el) (intrinsic-size (signal-view-child el)))
-  #:min-content (lambda (el) (min-content-width (signal-view-child el)))
-  #:layout (lambda (el c)
-             (define k (signal-view-child el))
-             (define s (layout-child! k c))
-             (place-child! k 0 0)
-             s))

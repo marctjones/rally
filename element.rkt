@@ -6,10 +6,10 @@
 ;; An application mostly needs none of this: it makes elements with their constructors and gives
 ;; them signals and actions. An element's author needs it: a hook gets the element, reads its
 ;; properties, keeps its state in element-data, and says what changed with invalidate!.
-(require racket/contract/base "private/element.rkt" "geom.rkt" "signal.rkt")
+(require racket/contract/base "private/element.rkt" "private/constructor.rkt" "property.rkt" "geom.rkt" "signal.rkt")
 (define kind/c (or/c 'measure 'arrange 'paint 'accessibility 'style))
 (provide
- define-element properties
+ define-element properties takes/c
  (contract-out
   ;; element types
   [element-types (-> (listof element-type?))]
@@ -21,7 +21,10 @@
   [element-type-has-semantics? (-> element-type? boolean?)]
   [element-type-has-rows? (-> element-type? boolean?)]
   [size/c flat-contract?]
-  [callback/c (-> exact-nonnegative-integer? flat-contract?)]
+  ;; constructors: what an element's or a control's procedure takes
+  [constructor? (-> any/c boolean?)]
+  [constructor-properties (-> constructor? (listof property-spec?))]
+  [constructor-own-properties (-> constructor? (listof property-spec?))]
   [key-spec/c flat-contract?]
   ;; elements and the tree
   [element? (-> any/c boolean?)]

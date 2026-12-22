@@ -118,10 +118,10 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
 | 8 Windows | the host facade | `host/window.rkt` |
-| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/` |
+| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/` |
 
-Layers 6 and 7 are unused. The test checks three more rules: the top-level modules (all but `main.rkt` and
-`info.rkt`) never require `host/`; nothing in the repository, tests and tools included, requires racket/gui (GTK 4
+Layers 6 and 7 are unused. The test checks three more rules: the top-level modules (all but `main.rkt`,
+`info.rkt` and `test.rkt`) never require `host/`; nothing in the repository, tests and tools included, requires racket/gui (GTK 4
 cannot share a process with racket/gui's GTK 3); and `controls/` defines no element type.
 
 The modules the redesign adds get their layers in section 11.
@@ -140,7 +140,7 @@ An element type is an immutable descriptor, made by `define-element`:
 ```racket
 (define-element dial
   #:properties (properties [value 0.0 paint accessibility #:contract (real-in 0 1)]
-                           [on-change #f #:contract (callback/c 1)])
+                           [on-change #f #:contract (or/c #f (takes/c (-> real? any)))])
   #:role 'slider
   #:focusable? #t
   #:intrinsic (λ (el) (size 48.0 48.0))
@@ -159,9 +159,12 @@ type's properties and hooks.
 The constructor takes properties as keywords and children as positional arguments; `#f` children are dropped, a
 non-element first argument sets the content property, and an unknown keyword is an error. Each value, or a
 signal's current value, is checked against its property's flat contract, blaming the caller. Because the
-constructor is a `make-keyword-procedure` wrapper, DrRacket, the language server and Scribble see only
-`(arity-at-least 0)`. #34 and the review make `define-element` emit a real keyword function with a generated
-`->*` contract through `contract-out`, from the same property table.
+constructor is a `make-keyword-procedure` wrapper, DrRacket and the language server see only
+`(arity-at-least 0)`. It carries its contract instead (`private/constructor.rkt`, #34): a `->*` with every keyword, made
+from the property table, which `value-contract` gives. It is not wrapped around the constructor, which checks each value
+against the same property contracts itself. A control's own keywords are properties too, so `control-procedure`
+makes the same kind of constructor. The manual's entry for a constructor is made from it
+(`scribblings/constructor-entry.rkt`), so its keywords, contracts and defaults are the code's.
 
 ### Properties: three sources and context
 
@@ -271,7 +274,11 @@ An element is attached while a root holds its tree, as the window's tree or as a
 
 **Layout** (`layout.rkt`): single-pass box constraints. A parent calls `layout-child!` with constraints, gets a
 size, and calls `place-child!`; edges, not sizes, are rounded to device pixels. A cached, side-effect-free
-`intrinsic-size` serves auto tracks and leaves. Panels: `row` and `column` (one element type, `stack`, with gaps
+`intrinsic-size` serves auto tracks and leaves. Height for a width is what `layout-child!` answers under a
+bounded width. An element that can be narrower than its natural width says how narrow (`#:min-content`,
+`min-content-width`), and what would hand out more room than it has takes width back from those: a row whose
+children do not fit, a grid's auto columns, and a scroll area that goes both ways (#217). A wrapping label is the
+one built-in that has a minimum; a wrapping panel would be another (#216). Panels: `row` and `column` (one element type, `stack`, with gaps
 and `grow`; start and end, so `'rtl` reverses a row) and `grid` (pixel, auto and fractional tracks).
 
 **Themes and element styles** (`theme.rkt`, `style.rkt`, `theme/`): a theme is an immutable value of colour
@@ -568,7 +575,10 @@ runs without a screen reader's support and `accesskit-available?` says why.
   `tools/host-bench.rkt` and `tools/host-frame-bench.rkt` measure frames per host, and `tools/engine-bench.rkt`
   counts the engine's work headless (layout hooks run, elements painted) and times it. Each performance change in
   #131 to #134 lands with a benchmark before and after.
-- Tests by role and name over semantics, so a test, a screen reader and a recording name the same thing (#141).
+- Tests by role and name over semantics, so a test, a screen reader and a recording name the same thing (#141):
+  `rally/test` (`test.rkt`), for Rally's tests and an application's. It reads the tree the accessibility bridge sends, and
+  clicks through the pointer's own hit test, so a test cannot press what is scrolled away or covered. It acts alike on the
+  offscreen host and on a window of the headless window host. New tests of controls use it, not coordinates.
 
 ## 11. The core redesign's changes
 
@@ -756,7 +766,7 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 Any number of undo queues over one record of changes, for any kind of data. The design, with a worked example and the
 costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
 
-- It is in `rally-text/`, with nothing of Rally's elements, so that Rackmac's kernel can use it without a window.
+- It is in `rally-text/`, with nothing of Rally's elements, so it works and is tested without a window.
 - Each step carries its source, any immutable value. A queue is a name and a test on the source, and holds no state.
   Changes no queue wants are the background, which is what `history-map` carries today.
 - The Undo key takes back the person's latest change and leaves everyone else's.
@@ -886,4 +896,4 @@ beside `view.rkt`.
   need its elements' nodes instead.
 - gui-easy's operators in a later `rally/compat`, and contacting gui-easy's authors before Rally is announced.
 - The engine work (#131 to #134, #147) is built alongside C3 (Marc, 2026-12-21), each change with
-  `tools/engine-bench.rkt` before and after. The quality issue not tied to a C milestone: #141.
+  `tools/engine-bench.rkt` before and after.
