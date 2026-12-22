@@ -34,7 +34,7 @@ headless host for tests. It has signals for state, function views, layout, theme
 an accessibility tree bridged to screen readers through AccessKit, inline input-method composition, and data
 views (list, tree, grid) that virtualise their rows.
 
-**Planned** (13.3, #364): drawing goes through a replaceable backend, with Skia as the second and later the default.
+Drawing goes through a replaceable backend (13.3): Skia on macOS where its library is, and otherwise `racket/draw`'s Cairo.
 
 Three facts bound everything else:
 
@@ -568,9 +568,6 @@ keys are pure functions over that data, so they are right in any script and agre
   `tools/engine-bench.rkt` has the scenarios.
 - Text that is over its box by less than a pixel is drawn whole: a box is placed on whole device pixels, which at a
   scale of 1.5 can take a third of a pixel from the width its text asked for.
-
-**Planned** (13.3, step 3): the shaper becomes part of the drawing backend, and shaped text becomes data in the display
-list, with no closure.
 
 ### Motion
 
@@ -1626,23 +1623,23 @@ section 6 "Drawing").
   backend draws.
 - A frame is pixels: a pointer, width, height, row length and scale, in premultiplied BGRA. It may have transparent
   areas. It can be a GPU texture instead, which Skia makes on macOS.
-- No drawing call takes or returns another library's object. A test loads `rally` with a plain Racket backend and fails
-  if `racket/draw` was loaded.
+- No drawing call takes or returns another library's object. With Skia in use `racket/draw` is
+  not loaded, which `tests/rally-without-racket-draw-test.rkt` holds. That stands in for a third backend in plain Racket, once planned.
 - One test suite judges every backend: measured sizes, caret positions, right-to-left order, clipping and sampled
   pixels. No screenshots are compared.
 
 Rally's own values replace `racket/draw`'s in every public name. All are immutable, compare with `equal?` and print
 readably: `rgba` (colour strings are still accepted), `font` (families in order of preference, size in logical pixels,
 weight, slant, features), `path` (`drawing-path?`, because `path?` is about files) and `picture` (opaque pixels with a size).
-A name that went gives an error that says what to write instead (the `gone` part of `tools/surface.rktd`). To come: `paragraph` (text with styled
-runs, alignment, direction and inline boxes). Pictures from `pict` and `plot` come in through a separate
+A name that went gives an error that says what to write instead (the `gone` part of `tools/surface.rktd`). The paragraph is `lay-out-text`'s `text-layout`: styled
+runs, direction, an indent and inline boxes. A control shows one with `text` (#345). Pictures from `pict` and `plot` come in through a separate
 package, `rally-racket-draw` (#353, built; section 3). Icons stay names that Rally draws as outlines.
 
 | Step | What changes | Release |
 | --- | --- | --- |
 | 1 | Skia trial: size, speed at 4K, a Windows build. It ends with go or stop | 0.2 |
 | 2 | Rally's own values replace `racket/draw` objects (done) | 0.2 |
-| 3 | Text as data | 0.2 |
+| 3 | Text as data (done) | 0.2 |
 | 4 | The backend interface; Cairo moves behind it (done) | 0.2 |
 | 5 | The Skia backend, through `rally-skia`, a small Rust library with a C interface Rally defines, built for each system so users build nothing (the backend is done; the Mac's libraries are packaged but not published, and there are none for Linux and Windows) | 0.3 |
 | 6 | Skia becomes the default (done on macOS, where its library is installed or built); Cairo stays selectable for one release | 0.3 |

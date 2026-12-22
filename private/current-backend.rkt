@@ -8,21 +8,37 @@
 ;;                                   library, is told of in the log as an error, and the one in use stays
 ;;   (add-font-file! path family)    as the backend's add-font!, for the one in use and any chosen later
 ;;
-;; Skia's modules, and its library, are loaded only on macOS or when it is asked for. Cairo goes one release after Skia has
-;; become the default everywhere.
-(require racket/contract/base racket/lazy-require "drawing-backend.rkt" "../cairo/backend.rkt")
-(lazy-require ["../skia/backend.rkt" (open-skia)])
+;; Only the modules of the one in use are loaded: with Skia, racket/draw is not, nor its Cairo and Pango. Cairo goes one release
+;; after Skia has become the default everywhere.
+(require racket/contract/base racket/lazy-require "drawing-backend.rkt")
+(lazy-require ["../skia/backend.rkt" (open-skia)]
+              ["../cairo/backend.rkt" (open-cairo)])
 (provide (contract-out
           [current-drawing-backend (parameter/c drawing-backend?)]
           [use-drawing-backend! (-> (or/c 'cairo 'skia) symbol?)]
           [add-font-file! (-> path? string? boolean?)]))
-(define current-drawing-backend (make-parameter cairo-backend))
 
 (define (say level fmt . args) (log-message (current-logger) level 'rally (apply format fmt args) #f))
 
+;; Skia's, or Cairo's where there is none, which the log tells of at this level
+(define (skia-or-cairo level)
+  (define skia (open-skia))
+  (cond [(string? skia) (say level "Rally draws with Cairo, and not Skia: ~a" skia) (open-cairo)]
+        [else skia]))
+
+(define current-drawing-backend
+  (make-parameter
+   (let ([asked (getenv "RALLY_DRAWING")])
+     (case asked
+       [(#f "") (if (eq? (system-type 'os) 'macosx) (skia-or-cairo 'warning) (open-cairo))]
+       [("cairo") (open-cairo)]
+       [("skia") (skia-or-cairo 'error)]
+       [else (say 'error "RALLY_DRAWING is ~s, and can be cairo or skia. Rally draws with cairo" asked)
+             (open-cairo)]))))
+
 (define (use-drawing-backend! name)
   (define was (current-drawing-backend))
-  (define backend (if (eq? name 'skia) (open-skia) cairo-backend))
+  (define backend (if (eq? name 'skia) (open-skia) (open-cairo)))
   (cond
     [(string? backend) (say 'error "Rally cannot draw with Skia: ~a. It goes on with ~a" backend (drawing-backend-name was))]
     [(not (eq? backend was))
@@ -36,15 +52,3 @@
   (define file (cons path family))
   (unless (member file font-files) (set! font-files (cons file font-files)))
   ((drawing-backend-add-font! (current-drawing-backend)) path family))
-
-(let ([asked (getenv "RALLY_DRAWING")])
-  (case asked
-    [(#f "")
-     (when (eq? (system-type 'os) 'macosx)
-       (define skia (open-skia))
-       (if (string? skia)
-           (say 'warning "Rally draws with Cairo, and not Skia: ~a" skia)
-           (current-drawing-backend skia)))]
-    [("cairo") (void)]
-    [("skia") (void (use-drawing-backend! 'skia))]
-    [else (say 'error "RALLY_DRAWING is ~s, and can be cairo or skia. Rally draws with cairo" asked)]))
