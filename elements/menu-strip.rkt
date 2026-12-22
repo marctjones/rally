@@ -312,7 +312,7 @@
     (define pl (if part (element-look el part) look))
     (define hb (and part (look-ref pl 'background)))
     (when hb (fill-rounded-rect! g hb (rect-x r) (rect-y r) (rect-w r) (rect-h r) (max 0.01 radius)))
-    (when (and (eqv? i active) (not open) (has-state? el 'focused))
+    (when (and (eqv? i active) (not open) (focused? el))
       (draw-focus-ring* g (rect-x r) (rect-y r) (rect-w r) (rect-h r) look))
     (define text (menu-label-text (bar-menu*-label m)))
     (define ink (look-ref pl 'foreground (look-ref look 'foreground)))
