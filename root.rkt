@@ -205,7 +205,7 @@
         (set-root-damage! r (cons (rect-intersect clip (rect x y (rect-w b) (rect-h b))) (root-damage r))))
       (define kids (element-children e))
       (unless (null? kids)
-        (define inner (if (element-clips? e) (rect-intersect clip (rect x y (rect-w b) (rect-h b))) clip))
+        (define inner (if (element-clips? e) (rect-intersect clip (rect-translate (element-clip-rect e) x y)) clip))
         (for ([k (in-list kids)]) (walk k x y inner)))))
   ((root-request r)))
 
@@ -389,7 +389,7 @@
                (call-with-clip g (rect-x inner) (rect-y inner) (rect-w inner) (rect-h inner)
                                (lambda () (paint-element c g inner x y t below)))))]
           [(element-clips? el)
-           (define inner (rect-intersect clip (rect x y (rect-w b) (rect-h b))))
+           (define inner (rect-intersect clip (rect-translate (element-clip-rect el) x y)))
            (call-with-clip g (rect-x inner) (rect-y inner) (rect-w inner) (rect-h inner)
                            (lambda () (for ([c (in-list kids)]) (paint-element c g inner x y t below))))]
           [else (for ([c (in-list kids)]) (paint-element c g clip x y t below))]))
@@ -408,8 +408,10 @@
     (define lx (- x ox (rect-x b))) (define ly (- y oy (rect-y b)))
     (and (element-visible? el)
          (<= 0 lx) (< lx (rect-w b)) (<= 0 ly) (< ly (rect-h b))
-         (or (for/or ([c (in-list (reverse (element-children el)))])
-               (loop c (+ ox (rect-x b)) (+ oy (rect-y b))))
+         ;; a child is found only where it shows: inside what an element that clips shows it through
+         (or (and (or (not (element-clips? el)) (rect-contains? (element-clip-rect el) lx ly))
+                  (for/or ([c (in-list (reverse (element-children el)))])
+                    (loop c (+ ox (rect-x b)) (+ oy (rect-y b)))))
              (and ((element-type-hit (element-type el)) el lx ly) el)))))
 
 ;; ---- routing ----------------------------------------------------------------------------------------
@@ -453,16 +455,21 @@
 ;; that is gone (rally #157).
 (define (still-in r el) (and el (eq? (element-root-of el) r) el))
 
+;; A press ends without its release, because the pressed element is gone: it left the tree, or the popup
+;; it was in closed. It is pressed no more, and the pointer is no one's until the next press.
+(define (release-capture! r)
+  (define cap (root-capture r))
+  (when cap
+    (set-root-capture! r #f)
+    (remove-state! cap 'pressed)))
+
 ;; Lets go of what has left the tree, once a frame's layout is done: an element taken out and put back
 ;; before then (a pane that moves) keeps the focus. One that lost it hears 'blur. This is also where a
 ;; focus given ahead of its element (root-focus!) is settled: the element is there by now, or it is let go.
 (define (let-go-of-gone! r)
   (set-root-focus-awaited?! r #f)
   (define (gone? el) (and el (not (still-in r el))))
-  (define capture (root-capture r))
-  (when (gone? capture)
-    (set-root-capture! r #f)
-    (remove-state! capture 'pressed))
+  (when (gone? (root-capture r)) (release-capture! r))
   (when (gone? (root-hover r)) (set-hover! r #f))
   (when (gone? (root-focus r)) (root-focus! r #f)))
 
@@ -637,7 +644,9 @@
     (define b (element-bounds el))
     (set-root-overlays! r (remq o (root-overlays r)))
     (set-root-damage! r (cons b (root-damage r)))
-    (when (root-capture r) (set-root-capture! r #f))
+    ;; a press inside the popup ends with it; one elsewhere (a thumb held while a tooltip goes) goes on
+    (let ([cap (root-capture r)])
+      (when (and cap (or (eq? cap el) (memq el (element-ancestors cap)))) (release-capture! r)))
     (set-hover! r #f)
     (set-element-owner! el #f)
     (set-root-accessibility-dirty?! r #t)

@@ -279,7 +279,9 @@ focus return), pointer capture, the overlay layer for popups, menus and tooltips
 drawn menu bar's shortcuts run before focus), time (`root-tick!`, deadlines) and the caret rectangle for input
 methods. An element that leaves the tree loses the focus, the hover and the pointer capture once the frame's layout
 is done (#157), so no container has to repair them; one that only moves keeps them. An element may be given the focus
-before the frame that adds it (#166): it has the keys from then, and loses them if that frame does not add it.
+before the frame that adds it (#166): it has the keys from then, and loses them if that frame does not add it. A popup
+that closes ends a press only if the pressed element was in it (#178), and then the element is pressed no more; a
+press elsewhere goes on, so a tooltip that goes away does not interrupt a drag.
 
 **Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes, paths, images, clips, translation, text) over
 `racket/draw`; the only module that sends to a `dc<%>`. Native hosts present the frame bitmap; Cairo stays the
@@ -386,7 +388,9 @@ spreading:
   (`element-damage-bounds`), so what is scrolled out of view damages nothing; a split pane clips each pane to
   its own bounds (`#:child-boundaries?`). Ancestors that lie under the damage still run their painters until
   display lists replay them (#134, built: a keystroke in a field inside a fixed-size pane runs no painter outside
-  the pane).
+  the pane). An element that clips may show its children through a part of its bounds only (`element-clip-rect`,
+  set by its layout; #177): a scroll area's view is what its bars leave. Children are drawn, damaged and found by the
+  pointer only inside it, so content scrolled under a bar is not there.
 - A boundary whose own size stays may ask to be laid out again alone: `(invalidate! el '(arrange))`, or a property
   that affects `arrange`. A text view does when it scrolls or its text changes, since elements in the text move
   (#174). In an element that is no boundary it is the same as `measure`.
@@ -430,12 +434,12 @@ them. Names follow the glossary adopted 2026-12-20.
 | `text-field` | `elements/text-field.rkt` | caret, selection, clipboard, composition, over `field-model.rkt` |
 | `text-view` | `elements/text-view.rkt` | a text of any size: rows in view, caret, selection, clipboard, undo, composition, decorations, gutter (section 11, C2) |
 | `row`, `column` (`stack`), `grid` | `layout.rkt` | panels |
-| `scroll-area` | `elements/scroll-area.rkt` | a viewport and a scroll bar that is dragged and pages (`private/scroll-bar.rkt`) |
+| `scroll-area` | `elements/scroll-area.rkt` | a viewport, up and down or both ways, with paging keys and scroll bars that are dragged and page (`private/scroll-bar.rkt`) |
 | `split-pane` | `elements/split-pane.rkt` | two panes and a divider |
 | `popup` | `elements/popup.rkt` | an anchored overlay with placement, dismissal and focus return |
 | `button` | `elements/button.rkt` | any content; hover, pressed, focused; activation by click, Space or Enter |
 | `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source: selection, keys, type-ahead |
-| `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing |
+| `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing, scroll bars |
 | `signal-view`, `keyed-view` | `elements/signal-view.rkt` | structure that follows a signal (section 5) |
 | `menu-strip`, `menu-bar-frame` | `elements/menu-strip.rkt` | the drawn menu bar on hosts other than Cocoa |
 | `dock`, `dock-tab` | `elements/dock.rkt` | panes in splits, tab groups and side panels, from a layout value (section 11, C2) |
@@ -487,6 +491,8 @@ runs without a screen reader's support and `accesskit-available?` says why.
 
 ## 10. Tests and budgets
 
+- `tests/rally-manual-test.rkt` resolves both manuals together and fails when one names a binding of Rally's that
+  neither documents, so a new public name used in the prose gets its entry in the same commit.
 - Everything runs headless; CI and agents never need a window. `raco test tests` (Linux: `xvfb-run -a raco test
   tests`). The full suite runs on the owner's laptop against `develop`, not on GitHub's runners.
 - Pixels are asserted with probes and contrast checks, never golden images. Structure is asserted on layout, the
@@ -621,7 +627,9 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   can be dragged in a text of many lines and in one long line. While it is dragged the thumb stays under the pointer. A
   press beside it goes a page, again while it is held. The bar's behaviour is one module, `private/scroll-bar.rkt`
   (#176): an element says where its thumb is and how to scroll to a fraction and by a page, and hands the bar the
-  pointer events on it. The scroll area uses the same one; the data grid's bars (#106) are to.
+  pointer events on it, measured along the bar from its track's start. A bar has an axis, so an element may have one
+  each way and holds one at a time. The scroll area (#176, #177) and the data grid (#106) use the same one. A held
+  page stops when a page moves nothing, so no clock runs at an end.
 - **Held past the edge**, a selection goes on every 50 ms, faster further out. The clock is the root's
   (`element-wake!`), so nothing runs unless an element asked for it.
 - **Shown and written.** A piece keeps which characters shown stand for which in the text. The caret passes a replaced
