@@ -503,7 +503,7 @@ height it was given are not drawn. @racket[#:align] places each line on its own.
 (define narrow (make-headless (column note) #:width 160 #:height 120 #:theme light-theme))
 (> (rect-h (element-bounds note)) 40)]
 @deftogether[(@defproc[(text? [v any/c]) boolean?])]{Whether @racket[v] is such an
-element, and its type. An editor's text is a @racket[rope?].}
+element. An editor's text is a @racket[rope?].}
 
 @subsubsection[#:style 'unnumbered]{Text, from @racketmodname[rally/element]}
 @declare-exporting[rally/element]
@@ -527,8 +527,7 @@ when the drawing shows that itself. Without a @racket[#:width] and @racket[#:hei
 @racket[#:aspect], as high as its element style's @racket[control-height] and that many times as wide, so that a theme sizes it.}
 @constructor-entry[(rally/elements/image icon) #:content (picture) ([name (or/c icon-name? signal?)])
                    element?]{The same as @racket[image].}
-@deftogether[(@defproc[(image? [v any/c]) boolean?] @defproc[(canvas? [v any/c]) boolean?]
-             )]{}
+@deftogether[(@defproc[(image? [v any/c]) boolean?] @defproc[(canvas? [v any/c]) boolean?])]{}
 
 @subsubsection[#:style 'unnumbered]{Images and drawing, from @racketmodname[rally/element]}
 @declare-exporting[rally/element]
@@ -726,14 +725,14 @@ a @racket[#:name]. While it is not known a part of the bar goes along it, or sta
 (define copied (signal 0))
 (define copying (progress #:name "Copying" #:value copied))
 (signal-set! copied 1/2)]
-@deftogether[(@defproc[(progress? [v any/c]) boolean?])]{The last is its painter.
-With no @racket[value], @racket[phase] is how far the moving part has come, or @racket[#f] for one that stands still.}
+@defproc[(progress? [v any/c]) boolean?]{Whether @racket[v] is a progress bar.}
 
 @subsubsection[#:style 'unnumbered]{Progress bars, from @racketmodname[rally/element]}
 @declare-exporting[rally/element]
 
 @deftogether[(@defproc[(draw-progress* [g gfx?] [w real?] [h real?] [value (or/c #f (real-in 0 1))] [track (and/c hash? immutable?)] [fill (and/c hash? immutable?)]
-                                       [#:from-end? from-end? any/c #f] [#:phase phase (or/c #f (real-in 0 1)) #f]) any])]{See @racket[progress?].}
+                                       [#:from-end? from-end? any/c #f] [#:phase phase (or/c #f (real-in 0 1)) #f]) any])]{The painter of a @racket[progress].
+With no @racket[value], @racket[phase] is how far the moving part has come, or @racket[#f] for one that stands still.}
 
 @subsection{Content that opens and closes}
 @declare-exporting[rally]
@@ -1124,7 +1123,7 @@ drags nothing.
 
 @subsection{Items}
 @declare-exporting[rally]
-@margin-note{May still change before the first stable release: @racket[items-arriving], @racket[items-filter], @racket[items-sort], @racket[items-map], @racket[items-index-after].}
+@margin-note{May still change before the first stable release: @racket[items-arriving].}
 
 @deftech{Items} are the data under a list, a tree or a grid: so many values, read by position. Rally
 reads them through a generic interface, so a view can show data where it is kept (rally #137).
@@ -1192,6 +1191,7 @@ their rows are drawn again.}
 the items.}
 
 @subsubsection{Items made from other items}
+@margin-note{May still change before the first stable release: @racket[items-filter], @racket[items-sort], @racket[items-map], @racket[items-index-after].}
 What other toolkits call a filter or sort model. Each of these gives @tech{items} that follow their source: it tells
 its own changes from the source's, so a list over it keeps its selection and its place while the data is searched,
 sorted or added to. Nothing is computed until something reads the result, and they chain (rally #255).
@@ -1626,10 +1626,8 @@ text, and runs nothing.}
 (shortcut-matches? '(meta #\o) #\o '(control) #:os 'unix)]
 
 @deftogether[(@defproc[(menu-separator? [v any/c]) boolean?]
-             
               @defproc[(shortcut-key [shortcut pair?]) key/c]
-              @defproc[(shortcut-mods [shortcut pair?]) (listof symbol?)])]{Whether an item is a line between groups; where the
-marked letter is in a label as it is shown; and the key and the modifiers of a shortcut.}
+              @defproc[(shortcut-mods [shortcut pair?]) (listof symbol?)])]{Whether an item is a line between groups; and the key and the modifiers of a shortcut.}
 
 @subsection{Icon buttons}
 @declare-exporting[rally]
@@ -2202,8 +2200,9 @@ drag their selection and take text by themselves.
 A drag may leave the window, for another window of the program or for another application, and a target may be given text or files from
 one. Neither needs code of its own. Other applications see a drag's text and files; its @racket[value] goes only to the program's
 own windows. What comes from another application is offered as a copy, and as a move only when the person holds the key for that,
-Command on macOS and Shift elsewhere, so that a drop never takes something away from where it was by accident.
-@bold{So far this works on macOS}; on Linux and Windows a drag stays in its window (@hyperlink["https://github.com/marctjones/rally/issues/16"]{rally #16}).
+Command on macOS and Shift elsewhere, so that a drop never takes something away from where it was by accident. Under Wayland
+such a move may still give a copy.
+@bold{On Windows a drag stays in its window so far} (@hyperlink["https://github.com/marctjones/rally/issues/311"]{rally #311}).
 
 Dragging is hard or impossible for some people, and a screen reader's user cannot do it. Give what it does as a command or a key too.
 
@@ -2979,8 +2978,7 @@ need not hold an ink that all runs share. @racket[lay-out-text] turns glyph clus
 of it as fits in @racket[width] with an ellipsis where it is cut, and drawing it with its top left corner at @racket[x],
 @racket[y]. The text is shaped as in a text field, whatever its script.}
 
-@deftogether[(@defproc[(ink [role symbol?]) any/c]
-             )]{The theme's colour for a role, and the same for
+@deftogether[(@defproc[(ink [role symbol?]) any/c])]{The theme's colour for a role, and the same for
 text, which is @racket['text-disabled] when the state is not enabled.}
 
 @section[#:tag "module-rally-element"]{New kinds of element: @racketidfont{rally/element}}
@@ -3234,7 +3232,6 @@ coordinates and in the window's.}
               @defproc[(element-type? [v any/c]) boolean?]
               @defproc[(element-type [el element?]) element-type?]
               @defproc[(element-type-name [t element-type?]) symbol?]
-             
               @defproc[(element-type-properties [t element-type?]) (listof symbol?)]
               @defproc[(element-type-has-semantics? [t element-type?]) boolean?]
               @defproc[(element-type-has-rows? [t element-type?]) boolean?])]{What a tool can ask. A
@@ -3953,7 +3950,6 @@ item holds. A standard editing command goes first to the element with the focus,
               @defproc[(root-remove-frame-hook! [r root?] [hook procedure?]) void?])]{@racket[hook] is called at the end of each
 frame, when everything has its place.}
 @deftogether[(
-             
               @defproc[(root-accessibility-changed! [r root?]) any])]{Whether what assistive technology reads may have changed
 since a frame hook last said that it has not; and marking it changed, with a frame to follow.}
 
@@ -4753,7 +4749,8 @@ the text or @racket[#f], at once or later from the host's loop. A paste uses it.
 @item{@racket[window-begin-drag!] hands a drag that has left the window to the system, while the button is held: what is dragged,
 what may be done with it, and a picture to go with the pointer, or @racket[#f]. It gives @racket[#f] when the system does not take it,
 and the drag stays in the window. Otherwise one @racket[host-drag-ended] says when it is over.}
-@item{@racket[window-answer-drag!] says what a drop would do now, after each @racket[host-drag-over]. Systems ask that inside the
+@item{@racket[window-answer-drag!] is called once for each @racket[host-drag-over] and @racket[host-drop], in order, with what a drop would do now,
+or with what the drop did. Systems ask that inside the
 call that tells of the drag, so a backend may answer them with what it was last told.}
 @item{@racket[popups] shows menus and tooltips past a window's edge, or is @racket[#f] where they stay inside.}
 @item{@racket[window-set-edited!] shows the system's own mark for unsaved changes, and is @racket[#f] where there is none: the
@@ -5211,7 +5208,7 @@ for @racket[inputs].}
 @subsection{@racketidfont{rally/menu-bar}: what is not public}
 @defmodule[rally/menu-bar]
 
-@defproc[(menu-label-mnemonic-index [label string?]) (or/c #f exact-nonnegative-integer?)]{See @racket[menu-separator?].}
+@defproc[(menu-label-mnemonic-index [label string?]) (or/c #f exact-nonnegative-integer?)]{Where the marked letter is in a label as it is shown.}
 
 @defproc[(bar-items-commands [items (listof bar-item?)]) (listof menu-command*?)]{Every command among
 @racket[items], those inside enabled submenus too, in order: how a host finds the command a shortcut runs.}

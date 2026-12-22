@@ -365,7 +365,8 @@ host, and one from outside comes in by the same procedures (`root-drag-over!`, `
 and needs no code of its own for either. The driver hands a drag that leaves to the backend (`window-begin-drag!`) and answers each
 `host-drag-over` with what the target says (`window-answer-drag!`). The OS wants that answer inside its own callback, where no
 application code may run: a backend waits a moment for it where turns can be given (`turns.rkt`), and otherwise gives the last
-one, which the next move corrects. Over a window of the same process the drag is the original one, value and all. The dock's tabs are dragged this way; where a pane would go stays the dock's geometry.
+one, which the next move corrects. GDK takes the answer whenever it comes, and is told what a drop did once the driver has done it,
+so `window-answer-drag!` comes for a drop too. Over a window of the same process the drag is the original one, value and all. The dock's tabs are dragged this way; where a pane would go stays the dock's geometry.
 
 **Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes, paths, images, clips, translation, text) over
 `racket/draw`; the only module that sends to a `dc<%>`. Native hosts present the frame bitmap; Cairo stays the

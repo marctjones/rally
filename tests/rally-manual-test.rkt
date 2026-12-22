@@ -78,6 +78,23 @@
       (public-name p)))
   (check-equal? (remove-duplicates elsewhere) '()))
 
+;; A name the table marks "may still change" says so where its entry is: the part's note names it, or says that
+;; everything there may change.
+(test-case "a name that may still change is marked in the manual"
+  (define-values (publics problems) (surface (read-table)))
+  (define parts (regexp-split #rx"(?m:^@(?:sub)*section)" rally-source))
+  (define (entry-in? name text)
+    (regexp-match? (regexp (string-append "@(def(proc|param|thing|form|idform|struct[*]?)[[][(]?|constructor-entry[[][(][^ ]+ )" (regexp-quote name) "[]) \n]")) text))
+  (define unmarked
+    (for*/list ([p (in-list publics)] #:when (eq? (public-status p) 'may-change)
+                [name (in-value (symbol->string (public-name p)))]
+                [part (in-list parts)] #:when (entry-in? name part)
+                #:unless (or (regexp-match? #rx"Everything here may still change" part)
+                             (regexp-match? (regexp (string-append "May still change[^\n]*@racket[[]" (regexp-quote name) "[]]")) part)))
+      (public-name p)))
+  (check-true (for/or ([p (in-list publics)]) (eq? (public-status p) 'may-change)))
+  (check-equal? (remove-duplicates unmarked) '()))
+
 ;; A second entry for a name breaks its links; Scribble only warns.
 (test-case "no name has two entries under one module"
   (define sections (regexp-split #rx"@defmodule[[]" src))

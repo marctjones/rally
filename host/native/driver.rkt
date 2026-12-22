@@ -49,7 +49,7 @@
 (require racket/contract/base racket/list racket/math racket/class racket/draw
          "../../action.rkt" "../../invoker.rkt" "../../signal.rkt" "../../system-look.rkt" "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt" "../../drag.rkt"
          (only-in "../../keys.rkt" current-key-os)
-         "../../accessibility-bridge.rkt" (only-in "../../input.rkt" set-system-clipboard! clipboard) "backend.rkt" "placement.rkt")
+         "../../accessibility-bridge.rkt" (only-in "../../input.rkt" set-system-clipboard! clipboard) "../../private/surface-bitmap.rkt" "backend.rkt" "placement.rkt")
 
 (struct native-window (backend handle root [bitmap #:mutable] [pending? #:mutable]
                        [closed? #:mutable] [times #:mutable] [session #:mutable] follow can-close? on-close on-activate
@@ -278,7 +278,7 @@
 ;; w and h are the root's whole points.
 (define (ensure-bitmap! nw bw bh s)
   (unless (bitmap-of? (native-window-bitmap nw) bw bh s)
-    (set-native-window-bitmap! nw (make-bitmap bw bh #f #:backing-scale s))))
+    (set-native-window-bitmap! nw (make-surface-bitmap bw bh #:backing-scale s))))
 (define (bitmap-of? bm w h s) (and bm (= (send bm get-width) w) (= (send bm get-height) h) (= (send bm get-backing-scale) s)))
 
 ;; What the frame changed in the popups that are the backend's.
@@ -289,7 +289,7 @@
     (define p (hash-ref (native-window-popups nw) el))
     (define-values (w h) (values (cadr (shown-asked p)) (caddr (shown-asked p))))
     (define old? (bitmap-of? (shown-bitmap p) w h s))
-    (unless old? (set-shown-bitmap! p (make-bitmap w h #t #:backing-scale s)))
+    (unless old? (set-shown-bitmap! p (make-surface-bitmap w h #:alpha? #t #:backing-scale s)))
     (define damage (if old? (cdr d) (list b)))
     (root-paint-popup! r el (image-gfx (shown-bitmap p)) damage)
     ((popup-surfaces-present! (backend-popups (native-window-backend nw)))
@@ -461,7 +461,8 @@
           (unless data (root-drag-leave! r))
           (define done
             (and data (root-drop! r (host-drop-x e) (host-drop-y e) data #:actions actions #:mods (host-drop-mods e))))
-          (when (and out (eq? (host-drop-data e) 'own)) (set-outgoing-done! out done))]
+          (when (and out (eq? (host-drop-data e) 'own)) (set-outgoing-done! out done))
+          ((backend-window-answer-drag! (native-window-backend nw)) (native-window-handle nw) done)]
          [(host-focus? e)
           (when (and waits-for (host-focus-in? e)) (native-window-to-front! waits-for))
           (unless (host-focus-in? e) (root-dismiss-overlays! r))   ; the person turned to another window
