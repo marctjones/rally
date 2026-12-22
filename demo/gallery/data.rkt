@@ -2,7 +2,7 @@
 ;; The gallery's pages of data: lists, trees and the data grid. Each shows far more rows than fit, since only those in
 ;; view are made.
 (require racket/contract/base racket/list racket/string
-         "page.rkt" "../../element.rkt" "../../geom.rkt" "../../signal.rkt" "../../layout.rkt" "../../item-source.rkt" "../../grid-source.rkt" "../../root.rkt"
+         "page.rkt" "../../element.rkt" "../../geom.rkt" "../../signal.rkt" "../../layout.rkt" "../../item-source.rkt" "../../items.rkt" "../../elements/button.rkt" "../../elements/text.rkt" "../../grid-source.rkt" "../../root.rkt"
          "../../controls/simple.rkt" "../../controls/tree.rkt" "../../controls/data-grid.rkt"
          "../../elements/list-view.rkt" "../../elements/grid-view.rkt" "../../elements/text-field.rkt" "../../host/headless.rkt")
 (provide (contract-out [data-pages (listof page?)]))
@@ -211,4 +211,59 @@
         #:gaps (list (gap 107 "Move columns by dragging, a menu on headings, a line to add a row") (gap 105 "Merged cells, and a look for one cell")
                      (gap 110 "What a workbook needs: frozen columns, row heights, kinds of value") (gap 108 "VoiceOver's own table commands"))))
 
-(define data-pages (list lists trees grid-page))
+;; ---- rows that are views, over a list that changes ----------------------------------------------------------
+;; What other toolkits call a list of custom cells: here a list-view whose #:row gives each row's element, over
+;; a mutable-items that the list follows as tasks are added and removed.
+
+(struct task (number title done?) #:transparent)
+
+(define (rows-view)
+  (define next 4)
+  (define tasks (mutable-items (list (task 1 "Write the report" #t) (task 2 "Send it to Ada" #f) (task 3 "Book the room" #f))))
+  (define count (signal-map (lambda (_) (items-count tasks)) (items-revision tasks)))
+  (define (where t) (for/first ([i (in-range (items-count tasks))] #:when (equal? (task-number (items-ref tasks i)) (task-number t))) i))
+  (define (task-row t selected?)
+    (inputs stack-type #:orientation 'horizontal #:gap 8 #:align 'center
+            (inputs button-type #:key 'done #:toggle? #t #:checked? (task-done? t) #:style 'checkbox #:role 'checkbox #:min-width 0
+                    #:name (string-append "Done: " (task-title t))
+                    #:on-change (lambda (on?) (items-set! tasks (where t) (struct-copy task t [done? on?]))))
+            (inputs text-type (task-title t) #:grow 1 #:style-class (if (task-done? t) 'secondary #f))
+            (inputs button-type #:key 'remove (inputs text-type "Remove")
+                    #:name (string-append "Remove: " (task-title t))
+                    #:action (lambda () (items-remove! tasks (where t))))))
+  (column #:gap 8 #:grow 1
+          (row #:gap 8 #:align 'center
+               (button "Add a task" #:key 'add
+                       #:action (lambda () (items-append! tasks (task next (format "Task ~a" next) #f)) (set! next (add1 next))))
+               (text (signal-map (lambda (n) (string-append (count-text n) " tasks")) count) #:key 'count #:style-class 'secondary))
+          (list-view #:key 'tasks #:grow 1 #:name "Tasks" #:row-height 36
+                     #:source (list-source tasks #:key task-number #:label task-title)
+                     #:row task-row)))
+
+(define rows-page
+  (page 'rows "Rows as views" #:icon 'navigation
+        #:about "A row can hold any elements: here a checkbox, a text and a button. The list follows its data as tasks come and go."
+        #:view rows-view
+        #:checks
+        (list
+         (check "adding a task adds a row, and its button removes it"
+                (lambda (hl el)
+                  (define l (part el 'tasks))
+                  (expect "three rows" (length (element-children l)) 3)
+                  (define-values (ax ay) (middle (part el 'add)))
+                  (headless-click! hl ax ay)
+                  (expect "four rows" (length (element-children l)) 4)
+                  (expect "the count" (said el 'count) "4 tasks")
+                  (define-values (rx ry) (middle (part (last (element-children l)) 'remove)))
+                  (headless-click! hl rx ry)
+                  (expect "three again" (said el 'count) "3 tasks")))
+         (check "a row's checkbox changes its task, and the row's element stays"
+                (lambda (hl el)
+                  (define l (part el 'tasks))
+                  (define second-row (second (element-children l)))
+                  (define-values (x y) (middle (part second-row 'done)))
+                  (headless-click! hl x y)
+                  (expect "the same element" (eq? (second (element-children l)) second-row) #t)
+                  (expect "checked" (property (part second-row 'done) 'checked?) #t))))))
+
+(define data-pages (list lists rows-page trees grid-page))

@@ -518,8 +518,13 @@ has only to post to the signal. Methods have fallbacks, so more can be added (a 
 is. The list view brings a flat list's rows up to date by what changed: the row at the top stays there and the
 selected row is found where it went, at the cost of a page of rows. A tree's rows are walked again.
 `grid-source.rkt` gives cells, labels, kinds and editability, and immutable
-`grid-selection` and `cell-edit` values the view reports; it is to move to the same items (#110). Planned: a row view
-function, so a row can hold any element (#137); rows of varying height (#138);
+`grid-selection` and `cell-edit` values the view reports; it is to move to the same items (#110). A list's `#:row (item selected?)` gives a row's element (#137): the
+list makes the rows in view its children in its layout, keeps each under its row's key while the row shows, the item
+is `equal?` and the selection is as it was, and asks again otherwise; `inputs` update the element in place, so a
+field in a row keeps its focus. The list draws the row's background, selection and chevron; events climb from the
+row's element to the list, so a press on plain content selects. A row is one node for assistive technology, named by
+the source, with what can be acted on in its element under it (`vnode`'s `#:element`). Planned: choosing several rows
+(#218); rows of varying height (#138); rows that arrive over time (#153);
 `#:format`, `#:parse` and `#:validate` on `text-field` and a `record-form` helper (#139).
 
 ## 9. Hosts
