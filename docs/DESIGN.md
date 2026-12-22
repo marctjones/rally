@@ -821,7 +821,8 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
   built from actions. Done when the menu bar, a toolbar and a context menu in one test come from one list of
   actions on every host.
 - A text field and a text view have a context menu of their own (#254, `edit-menu.rkt`): the standard editing commands,
-  which the element it opens at runs. While it is open that element has the state `menu`, so its selection goes on showing.
+  which the element it opens at runs. The same list is an application's Edit menu (#286): its actions have an `#:edit` and no
+  `#:run`, so the element with the focus does them and where none does they are grey. While it is open that element has the state `menu`, so its selection goes on showing.
 - Every word Rally itself shows or tells a screen reader is in `words.rkt`, and `current-words` replaces any of them
   (#254). A test holds that no element or control has a name or a label in words of its own.
 - An action's procedure is called only by the one invoker.
@@ -916,6 +917,9 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   the others' changes, and scrolls to the place ("Undo by source", below).
 - **Repainting.** The view is a relayout and a repaint boundary. Its painter reads its own properties and state only
   (#147).
+- Finding and replacing (#285): a search is a value of the text package (`rally-text/search.rkt`), asked of any text, with a
+  bad pattern a search that finds nothing and says why; `search-source` marks its matches in view, and Replace All is one
+  transaction. The find bar is the application's.
 - What it does not know: grammar, document structure, Markdown styles and link opening. Those reach it as decorations
   and commands.
 - **Cost** of a keystroke with its frame, headless, 900 by 800 at scale 2 on the owner's Mac: 2 ms in a text of 60,000

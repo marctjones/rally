@@ -147,7 +147,7 @@ An @deftech{action} is one command, wherever it shows. A button, a toolbar, a me
 menu and a key binding all take the same value, so its title, its keys and whether it can run now are
 said once.
 
-@defproc[(action [id symbol?] [title string?] [#:run run (-> any)]
+@defproc[(action [id symbol?] [title string?] [#:run run (-> any) #f]
                  [#:keys keys (listof shortcut/c) '()]
                  [#:enabled? enabled? (or/c boolean? signal?) #t]
                  [#:checked? checked? (or/c 'none boolean? signal?) 'none]
@@ -166,7 +166,8 @@ with the title as the button's name, and before the title in a menu.
 
 A standard editing command says which one it is with @racket[edit]. Chosen from a menu, or by its shortcut in the
 menu bar, it goes first to the element with the focus: Copy copies from the text field the person is in, and
-@racket[run] is for when no element there takes it. In a context menu the element is the one the menu opened at.
+@racket[run] is for when no element there takes it, and may be left out: the command is then not enabled there. Any other
+action needs a @racket[run]. @racket[edit-menu] makes the usual ones. In a context menu the element is the one the menu opened at.
 A menu shows such a command as enabled while that element has something for it to do, so Copy is grey until something is
 selected. @racket[enabled?] says so only when no element takes the command.
 
@@ -1533,6 +1534,17 @@ style, whose background fills the row.}
               @defproc[(gutter-mark? [v any/c]) boolean?])]{What a line shows in one column of the gutter.}
 @defproc[(line-number-source [#:column column symbol? 'numbers] [#:style style (or/c symbol? text-style?) 'line-number])
          decoration-source/c]{Numbers the lines in a column of the gutter.}
+@defproc[(search-source [search text-search?] [#:style style (or/c symbol? text-style?) 'match] [#:priority priority real? 1])
+         decoration-source/c]{Marks every match of a @racket[text-search] that is in view. The searching itself, with
+@racket[search-next], @racket[search-count] and @racket[search-replacements], is in the text package.}
+@examples[#:eval ev
+(define fish (text-document "one fish, two fish"))
+(define a-search (text-search "fish"))
+(define found (text-view fish #:decorations (search-source a-search)))
+(define next (search-next a-search (editor-state-text fish) 5))
+(text-view-select! found (car next) (cdr next))
+(define found-window (make-headless found #:width 200 #:height 40 #:theme light-theme))
+(headless-bitmap found-window)]
 @defthing[decoration-source/c contract?]{A @racket[decoration-set?] or a procedure of a text and two positions that
 returns a list of decorations.}
 @deftogether[(@defstruct*[styled ([style (or/c symbol? text-style?)] [priority real?])]
@@ -3573,22 +3585,25 @@ is the key itself, extending.}
 (keymap-lookup (default-text-keymap #:os 'macosx) 'left '(alt shift) #:os 'macosx)
 (keymap-lookup (default-text-keymap #:os 'windows) 'left '(control) #:os 'windows)]
 
-@subsection{The menu of a text}
+@subsection{The editing commands}
 @defmodule[rally/edit-menu]
-A text field and a text view open this menu at a right press, at the Menu key and at Shift-F10.
+The usual commands of an Edit menu, made once: a list for a menu of a menu bar, a @racket[toolbar] or a
+@racket[#:context-menu]. A text field and a text view open it at a right press, at the Menu key and at Shift-F10.
 
 @defproc[(edit-menu [#:commands commands (listof edit/c) edit-commands]
                     [#:keymap keymap (and/c hash? immutable?) (default-text-keymap)]) (listof (or/c action? 'separator))]{The
-standard editing commands as a list of @tech{actions} for a @racket[#:context-menu]: those in @racket[commands], in the
-usual order whatever theirs is, in Rally's words (@racket[word]), each with the key @racket[keymap] has for it. The element that
-the menu opens at runs them, and a command is grey when that element has nothing for it to do. Put more before it or after it
+standard editing commands as a list of @tech{actions} and separators: those in @racket[commands], in the
+usual order whatever theirs is, in Rally's words (@racket[word]), each with the key @racket[keymap] has for it. The element with
+the focus runs them, or the one that a context menu opens at, and a command is grey when that element has nothing for it to do. Put more before it or after it
 for a menu that has both.}
 @defthing[edit-commands (listof edit/c)]{All of them, in the order of the menu.}
 
 @examples[#:eval ev
 (define spelling (list (action 'fix "receive" #:run void) menu-separator))
 (define note (text-field "recieve" #:context-menu (lambda () (append spelling (edit-menu #:commands '(cut copy paste))))))
-(map (lambda (entry) (if (action? entry) (action-title entry) entry)) (edit-menu))]
+(map (lambda (entry) (if (action? entry) (action-title entry) entry)) (edit-menu))
+(define find (action 'find "&Find" #:keys '((meta #\f)) #:run void))
+(define bar (menu-bar (bar-menu "&Edit" (edit-menu) menu-separator find)))]
 
 @subsection{Rally's own words}
 @defmodule[rally/words]
