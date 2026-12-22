@@ -86,12 +86,12 @@
 
 ;; The line decorations drawn on line (from 1) of text t.
 (define (decorations-on-line s t line)
-  (define from (text-line->offset t line))
+  (define from (rope-line->offset t line))
   ;; Every position from the line's start up to its "\n" is on the line.
-  (define to (if (= line (text-line-count t)) (text-length t) (sub1 (text-line->offset t (add1 line)))))
+  (define to (if (= line (rope-line-count t)) (rope-length t) (sub1 (rope-line->offset t (add1 line)))))
   (for/list ([d (in-list (decorations-in s from to))]
              #:when (and (eq? (decoration-kind d) 'line)
-                         (= (text-offset->line t (decoration-from d)) line)))
+                         (= (rope-offset->line t (decoration-from d)) line)))
     d))
 
 (define (decoration-set-invariant-errors s) (rangeset-invariant-errors (decoration-set-rs s)))

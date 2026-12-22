@@ -94,14 +94,14 @@
 ;; ---- states and transactions ----------------------------------------------------------------------
 
 (struct editor-state (text selection properties fields config))
-(define (editor-state-length s) (text-length (editor-state-text s)))
-(define (editor-state-string s) (text->string (editor-state-text s)))
+(define (editor-state-length s) (rope-length (editor-state-text s)))
+(define (editor-state-string s) (rope->string (editor-state-text s)))
 
 (define (make-editor-state [doc ""] #:selection [sel #f] #:properties [props empty-property-set] #:extensions [exts '()])
-  (define t (cond [(text? doc) doc] [(string? doc) (string->text doc)] [(bytes? doc) (bytes->text doc)]
-                  [else (raise-argument-error 'make-editor-state "(or/c text? string? bytes?)" doc)]))
+  (define t (cond [(rope? doc) doc] [(string? doc) (string->rope doc)] [(bytes? doc) (bytes->rope doc)]
+                  [else (raise-argument-error 'make-editor-state "(or/c rope? string? bytes?)" doc)]))
   (define s0 (editor-state t (or sel (selection-cursor 0)) props (hasheq) (make-config 'make-editor-state exts)))
-  (check-selection 'make-editor-state (editor-state-selection s0) (text-length t))
+  (check-selection 'make-editor-state (editor-state-selection s0) (rope-length t))
   (init-fields s0 (config-fields (editor-state-config s0)) (hasheq)))
 
 (define (init-fields s fields kept)

@@ -3,7 +3,7 @@
 ;; what reading it whole does.
 (require rackunit racket/list racket/string "../main.rkt" "gen.rkt")
 
-(define (all s str) (search-matches s (string->text str)))
+(define (all s str) (search-matches s (string->rope str)))
 (define (found s str) (map (lambda (m) (substring str (car m) (cdr m))) (all s str)))
 
 (test-case "plain text: letters whatever their case, unless it counts; nothing that overlaps"
@@ -25,14 +25,14 @@
   (check-equal? (found (text-search "^a.*$" #:regexp? #t) "abc\r\nxa\nA1") '("abc" "A1"))
   (check-equal? (found (text-search "\\s+" #:regexp? #t) "a \n b") '(" " " "))
   (check-equal? (found (text-search "x*" #:regexp? #t) "axxb") '("xx"))
-  (check-equal? (search-next (text-search "^a" #:regexp? #t) (string->text "ba a") 1) #f "the middle of a line is not its start")
+  (check-equal? (search-next (text-search "^a" #:regexp? #t) (string->rope "ba a") 1) #f "the middle of a line is not its start")
   (define bad (text-search "a)|(b" #:regexp? #t))
   (check-true (string? (search-error bad)))
-  (check-equal? (list (search-next bad (string->text "ab") 0) (all bad "ab")) '(#f ()))
+  (check-equal? (list (search-next bad (string->rope "ab") 0) (all bad "ab")) '(#f ()))
   (check-false (search-error (text-search "(" ))))
 
 (test-case "next and previous go round the ends"
-  (define s (text-search "ab")) (define t (string->text "ab x ab y AB"))
+  (define s (text-search "ab")) (define t (string->rope "ab x ab y AB"))
   (define (steps go) (for/list ([pos '(0 1 7 11 12)]) (go s t pos)))
   (check-equal? (steps search-next) '((0 . 2) (5 . 7) (10 . 12) (0 . 2) (0 . 2)))
   (check-equal? (steps search-previous) '((10 . 12) (10 . 12) (5 . 7) (5 . 7) (10 . 12)))
@@ -40,7 +40,7 @@
   (check-false (search-previous (text-search "q") t 3)))
 
 (test-case "counting up to a match says which it is; a range is a match or not"
-  (define s (text-search "ab")) (define t (string->text "ab x ab y AB"))
+  (define s (text-search "ab")) (define t (string->rope "ab x ab y AB"))
   (check-equal? (list (search-count s t) (search-count s t #:to 7) (search-count s t #:from 1 #:to 6)) '(3 2 0))
   (check-equal? (list (search-match? s t 5 7) (search-match? s t 5 6) (search-match? s t 4 7) (search-match? s t 3 3) (search-match? s t 11 20))
                 '(#t #f #f #f #f)))
@@ -51,17 +51,17 @@
     (editor-state-string (apply-transaction e (make-transaction e #:changes (search-replacements s (editor-state-text e) with)))))
   (check-equal? (replaced (text-search "a") "banana" "\\1") "b\\1n\\1n\\1")
   (check-equal? (replaced (text-search "(\\w+), (\\w+)(x)?" #:regexp? #t) "Doe, Jo\nRoe, Al" "\\2 \\1\\3[\\0]\\\\\\n") "Jo Doe[Doe, Jo]\\\n\nAl Roe[Roe, Al]\\\n")
-  (check-equal? (search-replacements (text-search "a") (string->text "aXa") "b" #:from 1) '((2 3 "b"))))
+  (check-equal? (search-replacements (text-search "a") (string->rope "aXa") "b" #:from 1) '((2 3 "b"))))
 
 (test-case "two searches made alike are equal, so a view given one again has nothing new"
   (check-equal? (text-search "a" #:regexp? #t) (text-search "a" #:regexp? #t))
   (check-not-equal? (text-search "a") (text-search "a" #:case? #t)))
 
 (test-case "a match over the seam of two stretches is found from both sides"
-  (define t (string->text (string-append "b\n" (make-string 995 #\c) "\n" (make-string 30000 #\d))))
+  (define t (string->rope (string-append "b\n" (make-string 995 #\c) "\n" (make-string 30000 #\d))))
   (for ([query '("b\nc" "c\nd")])
-    (check-equal? (search-previous (text-search query) t (text-length t)) (search-next (text-search query) t 0)))
-  (define long (string->text (make-string 50000 #\e)))
+    (check-equal? (search-previous (text-search query) t (rope-length t)) (search-next (text-search query) t 0)))
+  (define long (string->rope (make-string 50000 #\e)))
   (define s (text-search (make-string 45000 #\e)))
   (check-equal? (search-previous s long 50000) '(0 . 45000) "told apart from the start of the line, as search-matches does"))
 
@@ -75,7 +75,7 @@
     (lambda (rng run)
       (define str (random-long-string rng))
       (define s (text-search "ab" #:regexp? (odd? run)))
-      (define t (string->text str))
+      (define t (string->rope str))
       (define matches (regexp-match-positions* #rx"ab" str))
       (define pos (random-pos rng (string-length str)))
       (check-equal? (search-matches s t) matches)

@@ -76,7 +76,7 @@
   (decoration-line pos (line-look prefix wrap-prefix gutter style)))
 
 (define ((line-number-source #:column [column 'numbers] #:style [style 'line-number]) t from to)
-  (for/list ([line (in-list (text-lines-in t from to))])
+  (for/list ([line (in-list (rope-lines-in t from to))])
     (line-decoration (vector-ref line 1) #:gutter (list (gutter-mark column (number->string (vector-ref line 0)) #:style style)))))
 
 ;; The matches that meet [from, to]. They are told apart from the start of the line, as search-matches does it from the
@@ -84,9 +84,9 @@
 (define far 10000)
 (define ((search-source s #:style [style 'match] #:priority [priority 1]) t from to)
   (define n (string-length (text-search-query s)))
-  (define line-start (text-line->offset t (text-offset->line t from)))
-  (define line-end (text-line-end t (text-offset->line t to)))
+  (define line-start (rope-line->offset t (rope-offset->line t from)))
+  (define line-end (rope-line-end t (rope-offset->line t to)))
   (define start (max 0 (- (max line-start (- from far)) n)))
-  (define end (min (text-length t) (max (+ to n) (min line-end (+ to far)))))
+  (define end (min (rope-length t) (max (+ to n) (min line-end (+ to far)))))
   (for/list ([m (in-list (search-matches s t #:from start #:to end))] #:when (and (<= (car m) to) (>= (cdr m) from)))
     (style-range (car m) (cdr m) style #:priority priority)))

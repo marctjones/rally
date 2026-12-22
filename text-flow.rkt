@@ -25,12 +25,12 @@
 (define position/c exact-nonnegative-integer?)
 (provide
  (contract-out
-  [make-text-flow (->* (text? #:shaper text-shaper? #:theme theme? #:font (is-a?/c font%) #:ink color/c)
+  [make-text-flow (->* (rope? #:shaper text-shaper? #:theme theme? #:font (is-a?/c font%) #:ink color/c)
                        (#:width (or/c #f (>=/c 0)) #:sources (listof decoration-source/c) #:spacing (>=/c 1) #:cache flow-cache?
                         #:view-size (-> inline-view? (values (>=/c 0) (>=/c 0))))
                        text-flow?)]
   [text-flow? (-> any/c boolean?)]
-  [text-flow-text (-> text-flow? text?)]
+  [text-flow-text (-> text-flow? rope?)]
   [make-flow-cache (-> flow-cache?)]
   [flow-cache? (-> any/c boolean?)]
   [flow-row? (-> any/c boolean?)]
@@ -104,7 +104,7 @@
 ;; Every source's decorations that meet [from, to], in the sources' order.
 (define (decorations-of f from to)
   ;; a set made for a longer text, whose owner has not caught up with an edit, may reach past this one's end
-  (define (inside? d) (<= (decoration-to d) (text-length (text-flow-text f))))
+  (define (inside? d) (<= (decoration-to d) (rope-length (text-flow-text f))))
   (hash-ref! (text-flow-ranges f) (cons from to)
              (lambda ()
                (append* (for/list ([s (in-list (text-flow-sources f))] [i (in-naturals)])
@@ -119,7 +119,7 @@
   (define answer
     (or known
         (let* ([a (* block-size (quotient from block-size))]
-               [b (min (text-length (text-flow-text f)) (* block-size (add1 (quotient to block-size))))]
+               [b (min (rope-length (text-flow-text f)) (* block-size (add1 (quotient to block-size))))]
                [new (vector a b (s (text-flow-text f) a b))])
           (hash-set! (text-flow-ranges f) i (cons new asked))
           new)))
@@ -143,7 +143,7 @@
 
 ;; The unit that holds the character at pos, or #f.
 (define (unit-over f pos)
-  (for/first ([u (in-list (units-in f pos (min (add1 pos) (text-length (text-flow-text f)))))]
+  (for/first ([u (in-list (units-in f pos (min (add1 pos) (rope-length (text-flow-text f)))))]
               #:when (and (<= (vector-ref u 0) pos) (< pos (vector-ref u 1))))
     u))
 ;; The unit that hides a line break in [from, to), as (cons from to): the fold that keeps two lines on one row.
@@ -184,22 +184,22 @@
     [(and last (<= (car last) pos (cdr last))) last]
     [else
      (define t (text-flow-text f))
-     (define n (text-offset->line t pos))
-     (define found (cons (text-line->offset t n) (text-line-end t n)))
+     (define n (rope-offset->line t pos))
+     (define found (cons (rope-line->offset t n) (rope-line-end t n)))
      (set-box! (text-flow-line f) found)
      found]))
 (define (line-start-of f pos) (car (line-of f pos)))
 (define (line-end-of f pos) (cdr (line-of f pos)))
 ;; The start of the line after the break at end, a line's end; #f when no break is there: a cut, or the text's end.
 (define (after-break t end)
-  (define s (text-ref-string t end (min (text-length t) (+ end 2))))
+  (define s (rope-ref-string t end (min (rope-length t) (+ end 2))))
   (cond [(regexp-match? #rx"^\n" s) (add1 end)] [(string=? s "\r\n") (+ end 2)] [else #f]))
 
 ;; The cuts of an overlong line: every cut-size characters from its start, moved off the middle of a character.
 (define (cut-at t line-start k)
   (define p (+ line-start (* k cut-size)))
   (define from (- p 32))
-  (+ from (grapheme-floor (text-ref-string t from (min (text-length t) (+ p 32))) 32)))
+  (+ from (grapheme-floor (rope-ref-string t from (min (rope-length t) (+ p 32))) 32)))
 (define (next-cut f pos)
   (define t (text-flow-text f))
   (define ls (line-start-of f pos)) (define le (line-end-of f pos))
@@ -219,7 +219,7 @@
   (define s (last-cut f pos))
   (define u (and (> s 0) (unit-over f (sub1 s))))
   (cond [(and u (> (vector-ref u 1) s)) (walk-start f (vector-ref u 0))]
-        [(and u (char=? (text-char-ref t (sub1 s)) #\newline)) (walk-start f (vector-ref u 0))]
+        [(and u (char=? (rope-char-ref t (sub1 s)) #\newline)) (walk-start f (vector-ref u 0))]
         [else s]))
 
 (define (piece-at f start) (hash-ref! (text-flow-pieces f) start (lambda () (make-piece f start))))
@@ -234,7 +234,7 @@
       (define cut (next-cut f start))
       (define stop (if cut (min cut line) line))
       (define e (max least (if (< enough stop) (grapheme-end t enough) stop)))
-      (define over (for/last ([u (in-list (units-in f start (min (add1 e) (text-length t))))]   ; one may start at the line break
+      (define over (for/last ([u (in-list (units-in f start (min (add1 e) (rope-length t))))]   ; one may start at the line break
                               #:when (and (<= (vector-ref u 0) e) (> (vector-ref u 1) e) (or (< (vector-ref u 0) e) (= e line))))
                      (vector-ref u 1)))
       (cond [over (loop over (max over enough))]
@@ -264,7 +264,7 @@
   ;; the last row of a piece that stops short of its line may not be full: the next piece starts with it
   (define-values (kept next)
     (cond
-      [complete? (values (length lines) (cond [(= end (text-length t)) #f] [else (or (after-break t end) end)]))]
+      [complete? (values (length lines) (cond [(= end (rope-length t)) #f] [else (or (after-break t end) end)]))]
       [(and width (> (length lines) 1))
        (define-values (p _side) (shown->text segs start (layout-line-from (last lines)) 'after))
        (if (> p start) (values (sub1 (length lines)) p) (values (length lines) end))]
@@ -286,7 +286,7 @@
   p)
 (define (grapheme-end t p)
   (define from (max 0 (- p 32)))
-  (+ from (grapheme-floor (text-ref-string t from (min (text-length t) (+ p 32))) (- p from))))
+  (+ from (grapheme-floor (rope-ref-string t from (min (rope-length t) (+ p 32))) (- p from))))
 (define (prefix-width f p) (if (string? p) (if (string=? p "") 0 (text-layout-width (lay-plain f p 'dim))) p))
 (define (lay-plain f s style)
   (define run (styled-run s (flow-style-font f style) (flow-style-ink f style)))
@@ -295,7 +295,7 @@
 ;; A paragraph reads the way its first letter does, and every piece of it as the first one.
 (define (line-direction f pos)
   (define ls (line-start-of f pos))
-  (define s (text-ref-string (text-flow-text f) ls (min (line-end-of f pos) (+ ls 200))))
+  (define s (rope-ref-string (text-flow-text f) ls (min (line-end-of f pos) (+ ls 200))))
   (or (for/first ([c (in-string s)] #:when (or (char-alphabetic? c) (right-to-left? c))) (if (right-to-left? c) 'rtl 'ltr)) 'ltr))
 (define (right-to-left? c)
   (define n (char->integer c))
@@ -313,7 +313,7 @@
 ;; -> segments, styled runs (at least one), paints and spots, for the text in [start, end], in rows of width.
 (define (shown f start end decorations line-style width)
   (define t (text-flow-text f))
-  (define str (text-ref-string t start end))
+  (define str (rope-ref-string t start end))
   (define units (for/list ([u (in-list (units-in f start end))]
                            #:when (and (< (vector-ref u 0) end) (> (vector-ref u 1) start)))
                   (vector (max start (vector-ref u 0)) (vector-ref u 1) (vector-ref u 2))))
@@ -449,7 +449,7 @@
                                          #:when (< y (+ (layout-line-top ln) (layout-line-height ln)))) i) 0))
 
 (define (flow-row-at f pos0 [affinity 'after])
-  (define pos (min pos0 (text-length (text-flow-text f))))
+  (define pos (min pos0 (rope-length (text-flow-text f))))
   (define p
     (let loop ([p (piece-at f (walk-start f pos))])
       (define next (piece-next p))
@@ -562,7 +562,7 @@
 ;; One character on in reading order. Something shown in place of text is one step; what is hidden is none, so the
 ;; step goes on to the next character that shows.
 (define (flow-step f pos dir)
-  (define t (text-flow-text f)) (define len (text-length t))
+  (define t (text-flow-text f)) (define len (rope-length t))
   (define forward? (eq? dir 'forward))
   (let loop ([pos pos])
     (cond
@@ -574,7 +574,7 @@
          [u (loop (vector-ref u (if forward? 1 0)))]
          [else
           (define from (max 0 (- pos 64))) (define to (min len (+ pos 64)))
-          (define s (text-ref-string t from to))
+          (define s (rope-ref-string t from to))
           (+ from (if forward? (grapheme-next s (- pos from)) (grapheme-previous s (- pos from))))])])))
 (define (visible-unit? u) (visible? (vector-ref u 2)))
 
@@ -613,7 +613,7 @@
            [(piece-joined? p) (if (eq? affinity 'before) (flow-move f pos 'after dir) (values pos affinity))]
            [else (values (piece-next p) 'after)])]
     [(= (piece-start p) 0) (values pos affinity)]
-    [(char=? (text-char-ref (text-flow-text f) (sub1 (piece-start p))) #\newline) (values (line-end-of f (sub1 (piece-start p))) 'before)]
+    [(char=? (rope-char-ref (text-flow-text f) (sub1 (piece-start p))) #\newline) (values (line-end-of f (sub1 (piece-start p))) 'before)]
     [(eq? affinity 'after) (flow-move f pos 'before dir)]
     [else (values pos affinity)]))
 

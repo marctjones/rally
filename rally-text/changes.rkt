@@ -203,14 +203,14 @@
 ;; One replacement that makes the text new of the text old, as small as it can be, for a client that has only the two:
 ;; a second view of a text that someone else edited. Several edits at once are covered by one.
 (define (changes-between old new)
-  (define-values (start end) (text-shared-ends old new))
-  (define a (text-ref-string old start (- (text-length old) end)))
-  (define b (text-ref-string new start (- (text-length new) end)))
+  (define-values (start end) (rope-shared-ends old new))
+  (define a (rope-ref-string old start (- (rope-length old) end)))
+  (define b (rope-ref-string new start (- (rope-length new) end)))
   (define room (min (string-length a) (string-length b)))
   (define p (let loop ([i 0]) (if (and (< i room) (char=? (string-ref a i) (string-ref b i))) (loop (add1 i)) i)))
   (define s (let loop ([i 0])
               (if (and (< i (- room p)) (char=? (string-ref a (- (string-length a) i 1)) (string-ref b (- (string-length b) i 1)))) (loop (add1 i)) i)))
-  (changes-single (text-length old) (+ start p) (+ start (- (string-length a) s)) (substring b p (- (string-length b) s))))
+  (changes-single (rope-length old) (+ start p) (+ start (- (string-length a) s)) (substring b p (- (string-length b) s))))
 
 ;; The replacements, as (list from to string) in the old document's coordinates.
 (define (changes-replacements c)
@@ -229,16 +229,16 @@
 ;; ---- apply and invert -----------------------------------------------------------------------------
 
 (define (check-len who c t)
-  (unless (= (changes-len c) (text-length t))
+  (unless (= (changes-len c) (rope-length t))
     (raise-arguments-error who "the change set is for a document of another length"
-                           "change set" (changes-len c) "text" (text-length t))))
+                           "change set" (changes-len c) "text" (rope-length t))))
 
 ;; Replacements are applied from the last to the first, so each one's offsets are still those of
 ;; the old document.
 (define (changes-apply c t)
   (check-len 'changes-apply c t)
   (for/fold ([t t]) ([r (in-list (reverse (changes-replacements c)))])
-    (text-replace t (car r) (cadr r) (caddr r))))
+    (rope-replace t (car r) (cadr r) (caddr r))))
 
 ;; The change set that undoes c, given the text c was applied to.
 (define (changes-invert c t)
@@ -247,7 +247,7 @@
   (finish-parts
    (for/fold ([acc '()] [at 0] #:result acc) ([p (in-list (parts c))])
      (values (cond [(ins? p) (put-del acc (after-length p) (ins-ids p))]
-                   [(del? p) (put-ins acc (text-ref-string t at (+ at (del-length p))) (named (del-ids p) fresh at))]
+                   [(del? p) (put-ins acc (rope-ref-string t at (+ at (del-length p))) (named (del-ids p) fresh at))]
                    [else (put-keep acc p)])
              (+ at (before-length p))))))
 ;; ids with those of no token given names of `fresh`, by where they are in the document.

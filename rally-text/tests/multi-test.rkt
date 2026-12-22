@@ -48,7 +48,7 @@
                               (lambda (r i) (caret (+ (sel-range-head r) (if (< i 2) (- 3 (sel-range-head r)) 0))))))
   (check-equal? (selection-ranges u) (list (caret 3) (caret 7)))
   (check-equal? (selection-main-index u) 1)
-  (check-equal? (selection-strings (string->text "abcdefghij") s) '("ab" "" "ghi")))
+  (check-equal? (selection-strings (string->rope "abcdefghij") s) '("ab" "" "ghi")))
 
 (test-case "typing into every range: one transaction, one undo step, a caret after each"
   (define s (make-editor-state "one two three" #:extensions (list (history-extension))
@@ -116,14 +116,14 @@
   (check-equal? (ranges-of s5) '((1 . 1)) "the caret was in the deleted text: one caret"))
 
 (test-case "every match of a string"
-  (define t (string->text "Cat cat concat CAT cat."))
+  (define t (string->rope "Cat cat concat CAT cat."))
   (check-equal? (text-find-all t "cat") '((4 . 7) (11 . 14) (19 . 22)))
   (check-equal? (text-find-all t "cat" #:case-sensitive? #f) '((0 . 3) (4 . 7) (11 . 14) (15 . 18) (19 . 22)))
   (check-equal? (text-find-all t "cat" #:case-sensitive? #f #:whole-word? #t) '((0 . 3) (4 . 7) (15 . 18) (19 . 22)))
   (check-equal? (text-find-all t "cat" #:case-sensitive? #f #:within '(4 . 19)) '((4 . 7) (11 . 14) (15 . 18)))
-  (check-equal? (text-find-all (string->text "aaaa") "aa") '((0 . 2) (2 . 4)) "not overlapping")
+  (check-equal? (text-find-all (string->rope "aaaa") "aa") '((0 . 2) (2 . 4)) "not overlapping")
   (check-equal? (text-find-all t "") '())
-  (check-equal? (text-find-all (string->text "Straße STRASSE") "straße" #:case-sensitive? #f) '((0 . 6)) "folds by character, offsets exact")
+  (check-equal? (text-find-all (string->rope "Straße STRASSE") "straße" #:case-sensitive? #f) '((0 . 6)) "folds by character, offsets exact")
   (define sel (selection-select-matches t "cat" #:case-sensitive? #f #:near 10))
   (check-equal? (selection-count sel) 5)
   (check-equal? (selection-main-index sel) 2 "the first match at or after 10")
@@ -131,7 +131,7 @@
   (check-false (selection-select-matches t "dog"))
   ;; every match as a transaction: replace them all, as one step
   (define s (make-editor-state "x cat y cat" #:extensions (list (history-extension))
-                               #:selection (selection-select-matches (string->text "x cat y cat") "cat")))
+                               #:selection (selection-select-matches (string->rope "x cat y cat") "cat")))
   (define s2 (state-dispatch s (multi-insert-transaction s "dog")))
   (check-equal? (editor-state-string s2) "x dog y dog")
   (check-equal? (editor-state-string (apply-transaction s2 (undo-transaction s2))) "x cat y cat")
@@ -249,7 +249,7 @@
     (lambda (rng run)
       (define str (string-append* (for/list ([_ (in-range (random 40 rng))]) (vector-ref (vector "a" "b" "ab" " " "A" "\n") (random 6 rng)))))
       (define q (vector-ref (vector "a" "ab" "b a" "aa" "A") (random 5 rng)))
-      (define t (string->text str))
+      (define t (string->rope str))
       (define expect (map (lambda (p) (cons (car p) (cdr p))) (regexp-match-positions* (regexp (regexp-quote q)) str)))
       (check-equal? (text-find-all t q) expect)
       (define sel (selection-select-matches t q))

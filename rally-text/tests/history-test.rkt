@@ -11,9 +11,9 @@
 ;; A document driven by hand: a history and the text it is at.
 (struct doc (h t))
 (define (start str #:queues [queues (list mine helper everyone)] #:limit [limit #f])
-  (doc (make-history #:queues queues #:limit limit) (string->text str)))
+  (doc (make-history #:queues queues #:limit limit) (string->rope str)))
 (define (edit d source from to str #:group [group #f] #:label [label #f])
-  (define c (changes-single (text-length (doc-t d)) from to str))
+  (define c (changes-single (rope-length (doc-t d)) from to str))
   (doc (history-record (doc-h d) c (doc-t d) #:source source #:group group #:label label
                        #:selection-before (selection-cursor from) #:selection-after (selection-cursor (+ from (string-length str))))
        (changes-apply c (doc-t d))))
@@ -22,7 +22,7 @@
   (and h (doc h (changes-apply c (doc-t d)))))
 (define (undo d [q mine]) (move history-undo d q))
 (define (redo d [q mine]) (move history-redo d q))
-(define (str d) (and d (text->string (doc-t d))))
+(define (str d) (and d (rope->string (doc-t d))))
 
 (test-case "a queue is a name and a test; a history keeps what its queues want"
   (check-equal? (undo-queue-name mine) 'person)
@@ -32,7 +32,7 @@
   (check-exn #rx"-> any/c" (lambda () (undo-queue 'mine (lambda () #t))))
   (check-exn #rx"non-empty list" (lambda () (make-history #:queues '())))
   (check-exn #rx"one name" (lambda () (make-history #:queues (list mine (undo-queue 'person void)))))
-  (check-exn #rx"^history-undo: the history does not keep this queue" (lambda () (history-undo empty-history empty-text #:queue helper)))
+  (check-exn #rx"^history-undo: the history does not keep this queue" (lambda () (history-undo empty-history empty-rope #:queue helper)))
   (check-exn #rx"^history-node-time: .*no such node" (lambda () (history-node-time empty-history 7)))
   ;; nobody's queue wants the program's change: it is in the background
   (define d (edit (edit (start "" #:queues (list mine)) 'person 0 0 "typed") 'program 0 0 "> "))
@@ -109,7 +109,7 @@
   (check-equal? (str (undo e)) "0aXbc9"))
 
 (test-case "a group is one step while nothing comes between, and is undone together when something did"
-  (define (stream d text) (edit d 'helper (text-length (doc-t d)) (text-length (doc-t d)) text #:group 'run-1))
+  (define (stream d text) (edit d 'helper (rope-length (doc-t d)) (rope-length (doc-t d)) text #:group 'run-1))
   (define d (stream (stream (start "") "one ") "two "))
   (check-equal? (history-node-count (doc-h d)) 2)
   (define mixed (stream (edit d 'person 0 0 "me: ") "three"))
@@ -140,7 +140,7 @@
     (random-seed seed)
     (define (letters n) (build-string n (lambda (_) (string-ref "ab" (random 2)))))
     (for/fold ([d (start "abba" #:queues (list mine helper))]) ([_ (in-range 14)])
-      (define n (text-length (doc-t d)))
+      (define n (rope-length (doc-t d)))
       (define q (if (zero? (random 2)) mine helper))
       (define-values (from r) (values (random (add1 n)) (random 10)))
       (define next-d
@@ -436,7 +436,7 @@
   (define final
     (for/fold ([d (start s0 #:queues queues)]) ([step (in-range 24)])
       (define where (format "run ~a step ~a" run step))
-      (define len (text-length (doc-t d)))
+      (define len (rope-length (doc-t d)))
       (define q (list-ref queues (random 3 rng)))
       (define d2
         (case (random 6 rng)
@@ -446,7 +446,7 @@
            (define new (fresh-string (random 4 rng)))
            (define source (if (and background? (zero? (random 4 rng))) 'program (if (zero? (random 2 rng)) 'person 'helper)))
            (define group (and groups? (zero? (random 2 rng)) (random 2 rng)))
-           (define typed (string->list new)) (define deleted (string->list (text-ref-string (doc-t d) from to)))
+           (define typed (string->list new)) (define deleted (string->list (rope-ref-string (doc-t d) from to)))
            (cond
              [(and (null? typed) (null? deleted)) d]
              [(eq? source 'program)
