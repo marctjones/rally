@@ -20,10 +20,12 @@
 ;; - Fields update in the order they were given, each seeing the new state with the fields before
 ;;   it already updated.
 ;; - Text properties are part of the document, beside the text (properties.rkt): mapped through
-;;   every change, and set with the set-property effect. Their changes are not in undo yet (§8).
+;;   every change, and set with the set-property effect. Undo takes them back with the text
+;;   (document-changes.rkt).
 ;; - Undo is an ordinary extension (history-extension): a field holding the undo tree, and
-;;   undo-transaction / redo-transaction, which build transactions like any command's.
-(require racket/list "rope.rkt" "changes.rkt" "markers.rkt" "properties.rkt" "decorations.rkt" "history.rkt")
+;;   undo-transaction / redo-transaction, which build transactions like any command's. Whose step a
+;;   transaction is, its source annotation says; the extension's queues say which sources are kept.
+(require racket/list "rope.rkt" "changes.rkt" "markers.rkt" "properties.rkt" "decorations.rkt" "history.rkt" "change.rkt" "document-changes.rkt")
 (provide editor-state? make-editor-state editor-state-text editor-state-selection editor-state-properties
          editor-state-length editor-state-string state-field-ref state-reconfigure
          state-field state-field? state-field-name
@@ -31,6 +33,7 @@
          transaction-filter transaction-filter? transaction-listener transaction-listener?
          effect-type effect-type? effect effect? effect-value effect-of? effect-map
          annotation-type annotation-type? user-event-annotation add-to-history-annotation time-annotation
+         source-annotation label-annotation group-annotation
          make-transaction transaction? transaction-start transaction-changes transaction-selection
          transaction-effects transaction-annotation transaction-doc-changed? transaction-new-selection
          transaction-with-selection
@@ -81,6 +84,12 @@
 (define add-to-history-annotation (annotation-type 'add-to-history))
 ;; Milliseconds, for grouping typing into one undo step (without it, no step joins the last).
 (define time-annotation (annotation-type 'time))
+;; Who or what made the change, any value compared with equal?; 'person without it. The undo queues choose by it.
+(define source-annotation (annotation-type 'source))
+;; What an Undo command calls the step, a string.
+(define label-annotation (annotation-type 'label))
+;; Any value: the changes of one source with one group are undone together, as a program's in one run.
+(define group-annotation (annotation-type 'group))
 
 ;; ---- states and transactions ----------------------------------------------------------------------
 
@@ -200,51 +209,76 @@
 
 ;; ---- undo as an extension -------------------------------------------------------------------------
 
-;; The field holds (cons history last) where last is (cons user-event time) of the step that may
-;; still take more typing, or #f.
+;; The field holds the history and, for each source, the run of typing or deleting that its next edit may still join.
+(struct undo-state (history runs))
+(struct run (event time token))
+;; A run's group: a value equal? only to itself, so no two runs, and no program's group, are one.
+(struct token ())
 (define history-move-effect (make-effect-type 'history-move))
 (define group-events '(typing delete))
 
+(define (state-document s) (document (editor-state-text s) (editor-state-properties s)))
+(define (property-effect->step e)
+  (define v (effect-value e))
+  (cond [(effect-of? e set-property-effect) (list (pstep (first v) (second v) (third v) (fourth v) #t))]
+        [(effect-of? e remove-property-effect) (list (pstep (first v) (second v) (third v) #f #f))]
+        [else '()]))
+(define (step->property-effect p)
+  (define range (list (pstep-from p) (pstep-to p) (pstep-key p)))
+  (if (pstep-put? p) (effect set-property-effect (append range (list (pstep-value p)))) (effect remove-property-effect range)))
+
 (define (history-update group-ms)
   (lambda (old tr new-state)
-    (define h (car old))
+    (define h (undo-state-history old))
+    (define runs (undo-state-runs old))
     (define moved (for/first ([e (transaction-effects tr)] #:when (effect-of? e history-move-effect)) (effect-value e)))
-    (define ev (transaction-annotation tr user-event-annotation))
-    ;; With no time annotation a step is never joined to the last: the update stays pure.
-    (define time (transaction-annotation tr time-annotation))
+    (define change (document-change (transaction-changes tr) (append-map property-effect->step (transaction-effects tr))))
     (cond
-      [moved (cons moved #f)]
-      [(not (transaction-doc-changed? tr)) old]
+      [moved (undo-state moved (hash))]
+      [(change-empty? change) old]
       ;; A change kept out of undo: Undo takes back the steps before it and leaves it in the text.
-      [(eq? (transaction-annotation tr add-to-history-annotation #t) #f) (cons (history-map h (transaction-changes tr)) (cdr old))]
+      [(eq? (transaction-annotation tr add-to-history-annotation #t) #f) (undo-state (history-map h change) runs)]
       [else
-       (define last (cdr old))
-       (define group? (and last time (cdr last) (memq ev group-events) (eq? ev (car last)) (<= (- time (cdr last)) group-ms)))
-       (define cs (transaction-changes tr))
+       (define source (transaction-annotation tr source-annotation 'person))
+       (define ev (transaction-annotation tr user-event-annotation))
+       ;; With no time annotation a step is never joined to the last: the update stays pure.
+       (define time (transaction-annotation tr time-annotation))
+       (define last (hash-ref runs source #f))
+       (define group
+         (cond [(transaction-annotation tr group-annotation)]
+               [(not (and time (memq ev group-events))) #f]
+               [(and last (eq? ev (run-event last)) (<= (- time (run-time last)) group-ms)) (run-token last)]
+               [else (token)]))
        (define start (transaction-start tr))
-       (cons (history-record h cs (editor-state-text start)
-                             #:selection-before (editor-state-selection start)
-                             #:selection-after (editor-state-selection new-state)
-                             #:time (or time 0) #:group? (and group? #t))
-             (and (memq ev group-events) (cons ev time)))])))
+       (undo-state (history-record h change (state-document start) #:source source #:group group
+                                   #:label (transaction-annotation tr label-annotation)
+                                   #:selection-before (editor-state-selection start)
+                                   #:selection-after (editor-state-selection new-state)
+                                   #:time (or time 0))
+                   (if (token? group) (hash-set runs source (run ev time group)) (hash-remove runs source)))])))
 
-(define history-field (state-field 'history #:init (cons empty-history #f) #:update (history-update 500)))
+(define (make-history-field group-ms h)
+  (state-field 'history #:init (undo-state h (hash)) #:update (history-update group-ms)))
+(define history-field (make-history-field 500 empty-history))
 
 ;; The extension: the history field, grouping typing (or deleting) that comes within group-ms of
-;; the last into one step. Use history-field for the default 500 ms.
-(define (history-extension #:group-ms [group-ms 500])
-  (if (= group-ms 500) history-field (state-field 'history #:init (cons empty-history #f) #:update (history-update group-ms))))
+;; the last into one step. queues: what is kept, the one that Undo means without a queue first. limit: how many
+;; steps are kept, #f for all. Use history-field for the defaults.
+(define (history-extension #:group-ms [group-ms 500] #:queues [queues (list person-queue)] #:limit [limit 10000])
+  (if (and (eqv? group-ms 500) (equal? queues (list person-queue)) (eqv? limit 10000))
+      history-field
+      (make-history-field group-ms (make-history #:queues queues #:limit limit))))
 
 (define (find-history-field who s)
   (or (for/first ([f (config-fields (editor-state-config s))] #:when (eq? (state-field-name f) 'history)) f)
       (raise-arguments-error who "the state has no history extension")))
 (define (state-history s) (history-of 'state-history s))
-(define (history-of who s) (car (state-field-ref s (find-history-field who s))))
+(define (history-of who s) (undo-state-history (state-field-ref s (find-history-field who s))))
 
 (define (move-transaction who s step event)
-  (define-values (h2 cs sel) (step (history-of who s) (editor-state-text s)))
-  (and h2 (make-transaction s #:changes cs #:selection sel
-                            #:effects (list (effect history-move-effect h2))
+  (define-values (h2 c sel) (step (history-of who s) (state-document s)))
+  (and h2 (make-transaction s #:changes (document-change-text c) #:selection sel
+                            #:effects (cons (effect history-move-effect h2) (map step->property-effect (document-change-properties c)))
                             #:annotations (list (cons user-event-annotation event)))))
 
 ;; A transaction that changes nothing but ends the step that may still take typing: the next edit is
@@ -252,8 +286,9 @@
 (define (history-boundary-transaction s)
   (make-transaction s #:effects (list (effect history-move-effect (history-of 'history-boundary-transaction s)))))
 
-;; A transaction that undoes the last step, or #f when there is none.
-(define (undo-transaction s) (move-transaction 'undo-transaction s history-undo 'undo))
-;; A transaction that redoes the step last undone (or child, another branch), or #f.
-(define (redo-transaction s [child #f]) (move-transaction 'redo-transaction s (lambda (h t) (history-redo h t child)) 'redo))
-
+;; A transaction that undoes the queue's last step, or #f when there is none. Without a queue, the first.
+(define (undo-transaction s #:queue [q #f])
+  (move-transaction 'undo-transaction s (lambda (h d) (history-undo h d #:queue q)) 'undo))
+;; A transaction that redoes the queue's step last undone (or child, another branch), or #f.
+(define (redo-transaction s [child #f] #:queue [q #f])
+  (move-transaction 'redo-transaction s (lambda (h d) (history-redo h d child #:queue q)) 'redo))
