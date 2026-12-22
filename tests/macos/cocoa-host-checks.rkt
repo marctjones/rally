@@ -1070,11 +1070,13 @@
                 (call-after 700 release!)]
         ;; no timer may run before it is over, so all is in the queue before it begins
         [else (for ([i (in-range 20)]) (post-moves! i)) (release!)])
+  (define began (current-inexact-monotonic-milliseconds))
   (step-until (lambda () (not (session?))) 8000)
+  (define lasted (exact-round (- (current-inexact-monotonic-milliseconds) began)))
   (set! over? #t)
   (kill-thread other)
   (check-false (session?) "it ended")
   (when turns?
-    (check-true (> ticks 15) (format "~a timers during the drag" ticks))
-    (check-true (> turns 15) (format "~a turns of another thread" turns)))
+    (check-true (> ticks 15) (format "~a timers during the drag, of ~a ms" ticks lasted))
+    (check-true (> turns 15) (format "~a turns of another thread, in ~a ms" turns lasted)))
   (window-close! w2) (settle))
