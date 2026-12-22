@@ -275,7 +275,11 @@ An element is attached while a root holds its tree, as the window's tree or as a
 
 **Layout** (`layout.rkt`): single-pass box constraints. A parent calls `layout-child!` with constraints, gets a
 size, and calls `place-child!`; edges, not sizes, are rounded to device pixels. A cached, side-effect-free
-`intrinsic-size` serves auto tracks and leaves. Panels: `row` and `column` (one element type, `stack`, with gaps
+`intrinsic-size` serves auto tracks and leaves. Height for a width is what `layout-child!` answers under a
+bounded width. An element that can be narrower than its natural width says how narrow (`#:min-content`,
+`min-content-width`), and what would hand out more room than it has takes width back from those: a row whose
+children do not fit, a grid's auto columns, and a scroll area that goes both ways (#217). A wrapping label is the
+one built-in that has a minimum; a wrapping panel would be another (#216). Panels: `row` and `column` (one element type, `stack`, with gaps
 and `grow`; start and end, so `'rtl` reverses a row) and `grid` (pixel, auto and fractional tracks).
 
 **Themes and element styles** (`theme.rkt`, `style.rkt`, `theme/`): a theme is an immutable value of colour
